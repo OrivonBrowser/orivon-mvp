@@ -1136,17 +1136,6 @@ Orivon is an engineering call, tagged AI-REC and not brought to the owner.
 - **Who decides:** owner
 - **Blocks:** nothing
 
-### A259: Closing a window with two or more tabs throws in main **[AI-REC]**
-
-- **Question:** On teardown the window dies first; forgetting the active tab activates the next,
-  whose `tabBounds` (`src/main/shell/window.ts`) reads the destroyed window and throws.
-- **Why it matters:** the uncaught error becomes `app.exit(1)`; untested for a person closing the
-  real window, or on macOS. E2e suites close their tabs first, so none sees it.
-- **Options:** guard a destroyed window in `TabManager.activateTab` or its caller, as `closeWindow`
-  does for one tab, with a test that quits with two tabs open (rec.).
-- **Who decides:** AI, the recommendation stands unless the owner objects
-- **Blocks:** nothing
-
 ### A260: `ipfs://` subresources inside a page do not load **[RESEARCH]**
 
 - **Question:** Navigations to `ipfs://`/`ipns://` load (ADR-0038); an `<img>`, `fetch`, script
@@ -1288,6 +1277,178 @@ Orivon is an engineering call, tagged AI-REC and not brought to the owner.
 - **Who decides:** AI, the recommendation stands unless the owner objects
 - **Blocks:** nothing
 
+### A273: `orivon.fs.rm` cannot remove an empty directory in one call **[AI-REC]**
+
+- **Question:** Should the broker remove a directory with a non-recursive `rm` when it is empty,
+  and fail `ENOTEMPTY` otherwise, as POSIX `rmdir` does?
+- **Why it matters:** `rm` removes a directory only recursively, so the WASI host's
+  `path_remove_directory` checks emptiness and then deletes; a file created in between is lost.
+- **Options:** map a non-recursive `rm` on a directory to `rmdir` in `src/broker/` (rec.), no
+  contract type change; add an `rmdir` method, a contracts change; keep the window.
+- **Who decides:** AI, the recommendation stands unless the owner objects
+- **Blocks:** nothing
+
+### A274: A second profile counts as a second install in usage statistics **[OWNER]**
+
+- **Question:** Should a second profile send its own usage statistics, or share the default's install id?
+- **Why it matters:** telemetry's install id is kept in the data directory, so each profile reports its
+  own time and a person with two profiles counts as two installs. The success metric counts people.
+- **Options:** the default profile's directory keeps the id and other profiles send nothing (rec.);
+  other profiles share its id; leave it. Each is a small change to `src/telemetry/`.
+- **Who decides:** owner
+- **Blocks:** nothing
+
+### A275: The update check is off until the owner decides **[OWNER]**
+
+- **Question:** Should looking for a newer release be on by default, and should Settings link to it?
+- **Why it matters:** the check asks GitHub once a day and installs nothing (`update-check.ts`); a
+  request to a third party at every start is a decision about what the browser tells one. It only
+  notifies, and Settings gives no way to the release page.
+- **Options:** keep it off, with "Check now" in Settings (rec.); on by default with a disclosure.
+- **Who decides:** owner
+- **Blocks:** nothing
+
+### A276: What happens to a download is not settled **[RESEARCH]**
+
+- **Question:** Where does a download go, does it ask, and what may an app tab download?
+- **Why it matters:** Settings has no downloads section because none of it was checked against a real
+  page; a control would promise behaviour nobody measured. A private window keeps downloaded files.
+- **Options:** download from a website tab and an app tab in each kind of window, then decide the
+  folder (rec.).
+- **Who decides:** research first
+- **Blocks:** a downloads section in Settings
+
+### A277: Dragging a tab into another window is best effort on Wayland **[RESEARCH]**
+
+- **Question:** Can a tab dropped over another window find it under Wayland?
+- **Why it matters:** where the pointer let go is read from the screen. Wayland tells an application
+  neither where its windows are nor lets it move them, so a drop may miss and a torn-off window opens
+  where the compositor puts it. The tab's menu and the commands never depend on position.
+- **Options:** measure drag and drop on a real Wayland session (rec.); use the compositor's protocol.
+- **Who decides:** research first
+- **Blocks:** nothing
+
+### A278: A development run and an installed one share a data directory **[OWNER]**
+
+- **Question:** Should a development run and an installed browser use different directories by default?
+- **Why it matters:** both use the operating system's directory, and a profile allows one browser at a
+  time, so starting one while the other runs hands over to it (`ADR-0042`). Both at once needs
+  `--user-data-dir`.
+- **Options:** keep sharing and document the switch (rec.); separate them by default.
+- **Who decides:** owner
+- **Blocks:** nothing
+
+### A279: Sweeping a private session's directory on Windows is unmeasured **[RESEARCH]**
+
+- **Question:** Does the sweep remove a crashed private session's directory on Windows?
+- **Why it matters:** the sweep checks this user owns the directory; Windows has no owner id to compare
+  and refuses to delete a file another process holds open, so it may survive a start (`ADR-0042`).
+- **Options:** run a private session's start, crash and sweep on Windows (rec.).
+- **Who decides:** research first
+- **Blocks:** nothing
+
+### A280: History's defaults are provisional, and it feeds nothing yet **[AI-REC]**
+
+- **Question:** Is 90 days the right retention, and should the address bar suggest from history?
+- **Why it matters:** 90 is a guess at what a person expects, and nothing else reads history. It is one
+  SQLite file through Node's experimental `node:sqlite`, behind an interface.
+- **Options:** keep the guess until people ask otherwise (rec.); set it from measured use.
+- **Who decides:** AI, the recommendation stands unless the owner objects
+- **Blocks:** nothing
+
+### A281: Clearing app data reaches the apps that hold permissions **[AI-REC]**
+
+- **Question:** Should "Clear browsing data" also reach an app that is installed but holds none?
+- **Why it matters:** it clears the browser storage of every app that holds a permission; an app whose
+  code is pinned but which holds none keeps its own session and is not reached.
+- **Options:** list apps from what is pinned as well as granted, once a real app is installed without a
+  grant (rec.).
+- **Who decides:** AI, the recommendation stands unless the owner objects
+- **Blocks:** nothing
+
+### A282: The first-run usage statistics screen is not built **[OWNER]**
+
+- **Question:** Where in the welcome flow does the usage statistics question sit?
+- **Why it matters:** `ADR-0004` calls for a first-run screen with the exact text and two buttons,
+  neither preselected. Settings has the same choice, undecided until made and nothing sent before it,
+  but no screen asks on first run.
+- **Options:** build it on the welcome flow once the owner says where (rec.).
+- **Who decides:** owner
+- **Blocks:** nothing
+
+### A283: Fs confinement checks a path, then the adapter opens it by name **[AI-REC]**
+
+- **Question:** `confinePath` proves a path stays inside its root, then the fs adapter and the
+  synchronous `readFileSync` path open the joined path by name, so a symlink planted at the leaf,
+  or a directory swapped for one, in between still escapes. How is the open tied to the check?
+- **Why it matters:** `src/contracts/handles.ts` promises an escaping symlink is refused. No app
+  can create a symlink through the broker, so the writer is another local process sharing a root.
+- **Options:** open the canonical path the check resolved, with `O_NOFOLLOW`, for open, read,
+  write and stat, and act on the joined path for rm and rename (rec.; a blanket `O_NOFOLLOW` on
+  the joined path refuses in-root symlinks the check allows); wait for an atomic beneath-root open.
+- **Who decides:** AI, the recommendation stands unless the owner objects
+- **Blocks:** nothing
+
+### A285: CCIP-Read egress validates a resolved hostname, then fetches the hostname again **[OWNER]**
+
+- **Question:** `urlRefusal` resolves a CCIP gateway hostname and checks every address against
+  T12, but `requestOne` then fetches the ORIGINAL url string, which resolves again -- a
+  DNS-rebinding TOCTOU `direct-fetch.ts`'s `pinnedLookup` already avoids on the sibling path.
+- **Why it matters:** a `.eth` name's own resolver contract controls the CCIP gateway url, so a
+  short-TTL rebind could point the verifier-host process at an internal address.
+- **Options:** reuse `pinnedLookup` for CCIP's POST/redirect-following path (rec.; a real change,
+  since CCIP needs a body and its own redirect loop, unlike `createDirectFetch`'s GET/HEAD-only
+  shape); accept the residual, narrowed by the existing `https`-only rule.
+- **Who decides:** owner
+- **Blocks:** nothing
+
+### A287: A CommonJS `require()` of a shim module gets no named refusal **[AI-REC]**
+
+- **Question:** Refusal by name lives on each module's default export. A CommonJS dependency
+  bundled by esbuild 0.25 gets the ESM namespace from `require('os')`, where an unbuilt member
+  (`os.userInfo`) is `undefined`, called as a bare `TypeError`. Vite's and webpack's: unverified.
+- **Why it matters:** most Node dependencies are CommonJS, so a port sees `undefined is not a
+  function` with no name.
+- **Options:** export a refusing stand-in by name for each Node member a module lacks, generated
+  from Node's own export list (rec.); a CommonJS wrapper per module; accept it, as documented.
+- **Who decides:** AI, the recommendation stands unless the owner objects
+- **Blocks:** nothing: it degrades an error message, never a working call
+
+### A288: One extension instance everywhere undoes per-app sessions **[OWNER]**
+
+- **Question:** The owner chose one extension instance for granted apps too (2026-09-28). Does a
+  grant then stop implying a session partition, with only a pinned cache keeping one?
+- **Why it matters:** ADR-0018, ADR-0003 and T18/T22 isolate each granted origin in
+  `persist:app-*`; Electron loads an extension per session, so one instance means one session.
+- **Options:** granted network-served origins join the default session, cache-served ones keep
+  their partition until pins are served on the network path (rec.); an extension copy per app.
+- **Who decides:** owner
+- **Blocks:** extensions build plan package 6
+
+### A289: What Orivon does for extensions when it cannot run sandboxed **[RESEARCH]**
+
+- **Question:** Under `--no-sandbox` a `'service-worker'`-type session preload never runs. Sandboxed it
+  runs, though a fresh extension's first worker races it and misses every time (20/20 fixture, 4/4 real)
+  -- the reload in place recovers every miss. `--no-sandbox` was a Playwright default, not Orivon's/the
+  kernel's; an AppImage on a namespace-restricted machine would; a `.deb` installs the setuid helper.
+- **Why it matters:** there, every worker keeps Electron's native, partial `chrome.tabs`/`windows`
+  permanently, with no reload able to fix it.
+- **Options:** confirm real packaged-launch flags on such a machine (rec., unresearched); warn and
+  run with partial APIs; refuse to load extensions when unsandboxed.
+- **Who decides:** research first
+- **Blocks:** extensions build plan package 4's MV3 service-worker API surface
+
+### A291: The packaged app carries no licence texts for its bundled code **[OWNER]**
+
+- **Question:** The packaged app (`out/**` plus `package.json`) bundles vendored and npm code
+  with no licence texts anywhere in it. Does the package ship any?
+- **Why it matters:** `vendor/`'s GPL-3.0, MIT and BSD-3-Clause code, and every npm dependency's
+  own licence, reach a person's machine with nothing beside them once packaged.
+- **Options:** a generated third-party notices file shipped in the package (rec.); the licence
+  texts shipped beside each bundle instead.
+- **Who decides:** owner
+- **Blocks:** the first public release
+
 ### B4: UI words for app keys, named identities and wallets **[OWNER]**
 
 - **Question:** What words tell apart silent per-origin app keys, named identities (shared
@@ -1357,5 +1518,17 @@ Orivon is an engineering call, tagged AI-REC and not brought to the owner.
   address-bar click flake has a bounded retry.
 - **Options:** close as not worth pursuing (rec.); probe the untried causes (the `<video>`
   element, a raw CDP client).
+- **Who decides:** AI, the recommendation stands unless the owner objects
+- **Blocks:** nothing
+
+### A295: A `<webview>`'s own `webpreferences` attribute may reach a shown page **[AI-REC]**
+
+- **Question:** If Electron parses a `<webview>`'s `webpreferences` attribute into `webPreferences`
+  before `will-attach-webview`, deleting `params.webpreferences` in `hardenGuest` stops nothing, and
+  a key it does not set itself (`experimentalFeatures`, say) reaches a `web.embed` guest. Does it?
+- **Why it matters:** a shown page is another site's document; every preference it runs with
+  should be the shell's choice, never the embedding app's. No escalation through it is known.
+- **Options:** measure it in an e2e and, if the attribute gets through, build the guest's
+  `webPreferences` from an allowlist rather than overriding named keys (rec.); leave it as it is.
 - **Who decides:** AI, the recommendation stands unless the owner objects
 - **Blocks:** nothing

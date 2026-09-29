@@ -27,6 +27,33 @@ function embedderOrigin (embedder: WebContents): string | null {
 }
 
 /**
+ * The app origin behind an embed partition's session, recorded once in
+ * `partitionReady` when the session is first configured. `did-attach-webview`
+ * reads it back from the attached guest's OWN `webContents.session` -- never
+ * from the embedder's top frame at that later instant, which may have
+ * navigated since `will-attach-webview` admitted it -- so a guest is
+ * attributed to the app whose grant hardened the partition it actually ended
+ * up in, order-independent of every other attach in flight on the same or
+ * another tab. See README.md's Design notes for why this holds.
+ */
+const embedSessionOrigins = new WeakMap<Session, string>()
+
+/**
+ * `embedSession`'s own resolver, wrapped to `guestRequestAllowed`'s
+ * `resolve` shape -- the whole point of A286's check. Resolving through
+ * THIS SPECIFIC session, not `net.resolveHost`/`dns`, is what shares
+ * Chromium's host cache with the load `onBeforeRequest` is about to admit
+ * or refuse: the same name, asked again moments later to actually connect,
+ * answers from that same cache rather than re-querying DNS a second time.
+ */
+function resolveViaSession (embedSession: Session): (host: string) => Promise<readonly string[]> {
+  return async (host) => {
+    const resolved = await embedSession.resolveHost(host)
+    return resolved.endpoints.map((endpoint) => endpoint.address)
+  }
+}
+
+/**
  * Wires one embed partition's session, once per process: no downloads, and
  * every document request judged against the app's LIVE grant, read fresh
  * per request so a revoke or a narrowed re-consent reaches the next load.
@@ -35,8 +62,13 @@ function embedderOrigin (embedder: WebContents): string | null {
  */
 function configureEmbedSession (embedSession: Session, appOrigin: string, broker: Broker): void {
   embedSession.on('will-download', (event) => { event.preventDefault() })
+  const resolve = resolveViaSession(embedSession)
   embedSession.webRequest.onBeforeRequest((details, callback) => {
-    callback({ cancel: !guestRequestAllowed(details.url, details.resourceType, broker.embed.originsSync(appOrigin)) })
+    guestRequestAllowed(details.url, details.resourceType, broker.embed.originsSync(appOrigin), resolve)
+      // A callback Electron waits on is called exactly once: a rejection
+      // refuses, the way every refusal here fails closed.
+      .then((allowed) => !allowed, () => true)
+      .then((cancel) => { callback({ cancel }) })
   })
 }
 
@@ -49,7 +81,9 @@ export function installEmbedHost (broker: Broker, preloadPath = join(import.meta
     const partition = embedPartitionFor(appOrigin)
     if (!configured.has(partition)) {
       configured.add(partition)
-      configureEmbedSession(electronSession.fromPartition(partition), appOrigin, broker)
+      const embedSession = electronSession.fromPartition(partition)
+      embedSessionOrigins.set(embedSession, appOrigin)
+      configureEmbedSession(embedSession, appOrigin, broker)
     }
     return partition
   }
@@ -83,8 +117,8 @@ export function installEmbedHost (broker: Broker, preloadPath = join(import.meta
       hardenGuest(webPreferences, params, { preloadPath, partition: partitionReady(appOrigin), devTools: devModeEnabled() })
     })
     contents.on('did-attach-webview', (_attachEvent, guest) => {
-      const appOrigin = embedderOrigin(contents)
-      if (appOrigin === null) {
+      const appOrigin = embedSessionOrigins.get(guest.session)
+      if (appOrigin === undefined) {
         if (!guest.isDestroyed()) guest.close()
         return
       }

@@ -13,6 +13,50 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ### Added
 
+- **Chrome extensions.** Install from the Chrome Web Store, a `.crx`/`.zip` file or a folder, and manage them at
+  `orivon://extensions`, which always says who updates each one. Content scripts, service workers, toolbar buttons,
+  popups and options pages work on every website; blocking rules and apps holding permissions come next.
+- **`worker_threads` and `vm` import**: `worker_threads` answers as Node's main thread does, and
+  `vm` runs code in the page's own context; starting a thread, or a context of its own, refuses
+  by name.
+- **A `.eth` name is shown as `ipfs://<name>`** wherever an address or origin is shown; typing or
+  linking either `ipfs://<name>` or `ipns://<name>` opens the name's own, unchanged origin
+  (ADR-0038).
+- **A spawned program can open sockets**: `spawn` runs a WASI 0.2 component from the jco output
+  shipped beside it, its files and sockets reaching `orivon.fs` and `orivon.net` under the app's
+  grants (ADR-0040). A Rust program built for `wasm32-wasip2` runs, whether it blocks on `std::net`
+  or runs tokio.
+- **A Settings page, and the browser features a person lives in.** `orivon://settings` has a section for
+  everything Orivon implements: appearance (theme, bookmarks bar, page zoom), search, tabs and windows,
+  profiles, privacy and data, the apps that hold permissions, the Ethereum light client, remappable
+  keyboard shortcuts, developer tools, and About. It searches, links to each section, marks what differs
+  from the default and applies a change at once. The browser gained a main menu, keyboard shortcuts for
+  everything it does (each can be changed, swapped, cleared or restored), zoom kept for each site, a
+  history that stays on this computer (`orivon://history`, searchable, kept 90 days by default, with
+  Clear browsing data), and developer tools on any page with F12, which ask once before opening on an app
+  that holds permissions.
+- **Tabs move, and two can share a window.** Tabs reorder by dragging or with Ctrl+Shift+PageUp and
+  PageDown, go to another window or a window of their own from their menu or by being dragged out, and keep
+  the page as it was. Two tabs can be shown side by side or stacked, made by dragging a tab to a page edge,
+  from a tab's menu or "Open Link in Split View", with a divider that resizes and a pane that follows the
+  click.
+- **Profiles and private windows.** A profile is a separate browser with its own bookmarks, history,
+  permissions and apps, made and managed at `orivon://profiles`; each runs as a process of its own, and a
+  second start of one already open hands over to it. A private window (Ctrl+Shift+N) starts empty on a
+  directory of its own, keeps no history, statistics or identity, asks for every permission again and is
+  deleted when its last window closes. `ADR-0042`.
+- **A native addon reaches the app's files from a forked child** of a cross-origin isolated app,
+  each call blocking on the page's `orivon.fs`; that child's `fs.readFileSync` works too
+  (ADR-0040).
+- **A native addon loads as its WebAssembly build**: `process.dlopen` and `createRequire` take
+  the `.node` path and load the build beside it through Node-API for WebAssembly; the `.node`
+  machine code never runs (ADR-0040).
+- **`child_process` works for ported apps**, every child in a Web Worker: `spawn`/`exec` run a
+  WASI program from the app's bundle and `fork` an app module with IPC, both under the app's
+  grants; a native program refuses by name (ADR-0040).
+- **A WASI program runs inside an app's tab** through Node's `wasi` module, its every file call an
+  `orivon.fs` call under the app's grant; native modules and child processes will come as
+  WebAssembly too, never as machine code (ADR-0040).
 - **An app can show a website inside its own page** (`web.embed`, ADR-0039), each shown page
   sandboxed in the app's own session; a manifest can also ask for cross-origin isolation, which
   turns on `SharedArrayBuffer` for WebAssembly threads.
@@ -65,6 +109,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ### Fixed
 
+- **A `.eth` or `ipfs://` site can be framed only by a page of its own origin**, so another site cannot
+  lay it under its own page to steer the person's clicks; an app granted `web.embed` for it still shows it.
+- **A native addon built with napi-rs loads**: its WebAssembly build gets Node-API and memory the way
+  napi-rs's own loaders provide them, which a real napi-rs 3 addon needs.
+- **An app that listens for TCP connections receives them**: the broker now hands each accepted
+  connection's port over by transfer alone, which Electron requires.
 - **The toolbar no longer creates a session partition for every website visited.**
 - **An OIDC sign-in that leaves an app's tab and returns can complete.**
 - **Entering fullscreen keeps the page's keyboard focus.**

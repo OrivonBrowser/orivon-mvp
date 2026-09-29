@@ -11,9 +11,9 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
           cache: npm
@@ -97,9 +97,9 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
           cache: npm
@@ -109,6 +109,14 @@ jobs:
       # ubuntu-latest has no display server, and Electron's window needs one.
       - name: Install a virtual display
         run: sudo apt-get update && sudo apt-get install -y xvfb
+
+      # The extension e2e files launch with the Chromium sandbox, since Electron
+      # runs no service-worker preload without it. The runner restricts user
+      # namespaces, so Chromium needs its setuid helper, as a .deb install sets up.
+      - name: Enable Chromium's setuid sandbox helper
+        run: |
+          sudo chown root:root node_modules/electron/dist/chrome-sandbox
+          sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
 
       # Builds first (the app launches from out/), then runs the e2e config.
       - name: Capability-enforcement end-to-end test

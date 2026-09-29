@@ -16,6 +16,7 @@ import { connect as netConnect } from 'node:net'
 import type { ElectronApplication } from 'playwright'
 import { closeElectron, APP_CLOSE_RACE_MS } from './launch-electron.mjs'
 import { evaluateRetrying, findChrome, findViewShowing, waitFor, waitForTab } from './smoke-helpers.mjs'
+import { BUILTIN_ADDRESSES } from '../src/protocols/builtin.js'
 /** Ceiling for waitForAddressBarStable below. Named so the budget
  * arithmetic beneath it can reuse the real number instead of retyping
  * `8_000` in two places that could quietly drift apart. */
@@ -198,6 +199,15 @@ export async function runPhase (
  * surfaces as an ordinary thrown error into the calling phase's own
  * try/catch instead of a named check.
  */
+/**
+ * Waits until the fixture page's script has defined `name` on its global.
+ * The page's title is parsed before a `<script src>` in its head has run, so
+ * a tab showing the right title may not have that global yet.
+ */
+export async function waitForPageGlobal (view: ReturnType<typeof findChrome>, name: string, timeoutMs = 30_000): Promise<void> {
+  await view.waitForFunction((global: string) => (globalThis as Record<string, unknown>)[global] !== undefined, name, { timeout: timeoutMs })
+}
+
 export async function navigateToFixture (
   app: ElectronApplication,
   url: string,
@@ -207,8 +217,9 @@ export async function navigateToFixture (
   const chrome = findChrome(app)
   await waitForAddressBarStable(chrome)
   await clickAddressBarRetrying(chrome, url)
-  const navigated = await waitForTab(chrome, { address: url, title: expectedTitle })
-  if (!navigated.ok) throw new Error(`fixture tab did not navigate to ${url}: ${JSON.stringify(navigated.info)}`)
+  const shown = BUILTIN_ADDRESSES.displayUrl(url)
+  const navigated = await waitForTab(chrome, { address: shown, title: expectedTitle })
+  if (!navigated.ok) throw new Error(`fixture tab did not navigate to ${shown}: ${JSON.stringify(navigated.info)}`)
   const view = findViewShowing(app, chrome, url)
   if (view === undefined) throw new Error(`no view found showing ${url}`)
   return view
@@ -276,3 +287,16 @@ export async function closeElectronApp (app: ElectronApplication, raceMs = APP_C
   })
 }
 
+
+/** Presses a key on the webContents whose URL contains `urlPart`, through the
+ * browser process, the way a key from the keyboard arrives. Playwright's own
+ * `keyboard` goes straight to the renderer and never reaches the browser's
+ * shortcut handling. `keyCode` is Electron's name for the key ('T', 'Tab', 'F5'). */
+export async function pressKey (app: ElectronApplication, urlPart: string, keyCode: string, modifiers: string[] = []): Promise<void> {
+  await app.evaluate(({ webContents }, [part, code, mods]) => {
+    const target = webContents.getAllWebContents().find((contents) => contents.getURL().includes(part as string))
+    if (target === undefined) throw new Error(`no webContents at ${part as string}`)
+    const events = [{ type: 'keyDown' }, { type: 'keyUp' }] as const
+    for (const { type } of events) target.sendInputEvent({ type, keyCode: code as string, modifiers: mods as Array<'control'> })
+  }, [urlPart, keyCode, modifiers] as const)
+}

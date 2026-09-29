@@ -24,6 +24,7 @@
 import type { Subsystem } from './registry.js'
 import { permissionGateSubsystem } from './sessions/permission-gate.js'
 import { verifierSubsystem } from './verifier/verifier-subsystem.js'
+import { extensionsSubsystem } from './extensions/extensions-subsystem.js'
 import { brokerIpcSubsystem } from '../broker/transport/ipc.js'
 import { devGrantSubsystem } from './dev/dev-grant.js'
 import { requestGrantSubsystem } from './consent/request-grant-subsystem.js'
@@ -32,6 +33,7 @@ import { loaderSubsystem } from '../loader/subsystem.js'
 import { appInstallSubsystem } from './install/app-install-subsystem.js'
 import { manifestHintSubsystem } from './install/manifest-hint.js'
 import { telemetrySubsystem } from '../telemetry/runner.js'
+import { pagesSubsystem } from './pages/pages-subsystem.js'
 
 export const subsystems: Subsystem[] = [
   // Listed first, ahead of everything else here: its beforeReady attaches
@@ -41,6 +43,10 @@ export const subsystems: Subsystem[] = [
   // from either of those -- only this one, self-imposed.
   permissionGateSubsystem, // security -> src/main/permission-gate.ts
   verifierSubsystem, // .eth names: resolver rules, certificate check, verifier host -> src/main/verifier/. Reads neither ctx.broker nor ctx.loader.
+  // extensions -> src/main/extensions/. Listed here, before anything else
+  // touches session.defaultSession (extensions/README.md's Design notes).
+  // Reads neither ctx.broker nor ctx.loader.
+  extensionsSubsystem,
   brokerIpcSubsystem, // build step 2: broker -> src/broker/. Writes ctx.broker -- anything reading it must be listed below this line.
   devGrantSubsystem, // queue item 0.3: dev-only grant hook -> src/main/dev-grant.ts. Reads ctx.broker -- must stay below brokerIpcSubsystem.
   requestGrantSubsystem, // queue item 4.1: app.requestGrant's mechanism -> src/main/request-grant.ts. Reads ctx.broker -- must stay below brokerIpcSubsystem.
@@ -55,5 +61,6 @@ export const subsystems: Subsystem[] = [
   manifestHintSubsystem,
   // build step 7: trust     -> src/trust/
   // nostr -> src/nostr/, parked: an idea, not a build step
-  telemetrySubsystem // build step 8: telemetry -> src/telemetry/
+  telemetrySubsystem, // build step 8: telemetry -> src/telemetry/
+  pagesSubsystem // the shell's own pages: their scheme and session -> src/main/pages/. Reads neither ctx.broker nor ctx.loader.
 ]

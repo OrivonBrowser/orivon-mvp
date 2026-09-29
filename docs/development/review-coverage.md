@@ -103,6 +103,15 @@ Not run: `ca:review` and `ca:security-reviewer`, which need an initialised `.cod
 asked only for exploitable vulnerabilities, passed all three PRs; the defects it set aside as
 denial of service are the ones that would have failed `.eth` pages and favicons for real users.
 
+### The browser-grade shell branch: Settings, profiles, history, zoom, tabs, split view, private windows, DevTools (2026-09-28)
+
+Reviewed once the branch was complete and before it merged. The fixes are in the same PR.
+
+| Mechanism | Scope | Outcome |
+|---|---|---|
+| Correctness review by a subagent, read-only, with throwaway probes for the findings it could reproduce | The tab, split and window code | 10 findings, none a crash in main: a listener leaked per tab per redraw, a split's survivor left half-size, a fullscreen claim that outlived its tab, a close reported twice, a joined pair split by a move. All fixed with a test each |
+| Adversarial security review by a subagent, read-only | The new IPC, internal-page, launch and history surface | 9 findings and a dev-only nit, none a way for a page to reach a domain it should not. Availability and privacy: a failed peer start ended the browser, a failed prune ended it at every start, the visit list of IPNS names was copied into private sessions, history could grow without bound and kept cleared addresses in its file, DevTools' question was asked by address and not by session. All fixed with a test each |
+
 ## Adding an entry
 
 When an independent review event finishes (a hand-review, an adversarial pass, a security
@@ -110,3 +119,73 @@ scan, a clean-checkout run) add one row naming the PR or range it covered, what 
 outcome. This is not filled in per ordinary PR; most PRs here merge on their author's own
 verification, and recording that would not tell a later reader anything they could not already
 see in the PR itself.
+
+### `stream/wasi-host`: the WASI host (2026-09-28)
+
+| Mechanism | Scope | Outcome |
+|---|---|---|
+| `/code-review`, high effort, run by a forked reviewer | The branch against `main`: `src/shim/wasi/`, the `wasi` module row, its tests and e2e, and the docs | 10 findings, with no verify pass. Eight were correctness defects: a kill that could not end a pending read or sleep, a handle leaked by a kill, a reactor whose memory was never bound, a reactor's files closed after `_initialize`, a sleep over 24.8 days firing at once, a readdir cookie at or above 2^63 trapping, a path decoded from shared memory, and a window in `path_remove_directory`. The other two were a Rule 2 phrase in `scope.md` and serial stats in `fd_readdir`. Nine fixed in the same PR, with a test where one applies; the window needs a broker change and is filed as A273 |
+
+### `stream/child-process`: `child_process` over Web Workers (2026-09-28)
+
+| Mechanism | Scope | Outcome |
+|---|---|---|
+| `/code-review`, high effort, run by a forked reviewer | `src/shim/worker/` and `src/shim/child-process/` against the WASI-host branch | 10 findings, all fixed in the same branch with a test each: the stdout sink transferred the buffer the WASI host then measured, so `fd_write` reported 0 bytes and a real libc would rewrite forever (the hand-assembled test programs ignored the count); a forked child never ended on its own; `kill()` emitted `exit` synchronously and `kill(0)` threw; a Worker that could not be created was an unhandled rejection; a load failure after a kill emitted a second `error`; held IPC deadlocked a top-level `await` on the first message; a handle's `closed` lost its `platformCode`; `execFile(file, undefined, options)` dropped its options; and `#` was not refused as a shell comment |
+
+### `stream/native-addons`: native addons through emnapi (2026-09-28)
+
+| Mechanism | Scope | Outcome |
+|---|---|---|
+| `/code-review`, high effort, run by a forked reviewer | `src/shim/addon/`, the `module` target, and the WASI host's synchronous imports | 10 findings, all fixed in the same branch, with a test where one applies: a concurrent preload could instantiate an addon twice; `createRequire(import.meta.url)` misread an https URL; a command build crashed inside emnapi instead of refusing; addon output bypassed a forked child's stdout and a line without a newline was lost; the synchronous `fd_write` answered NOSYS for a bad descriptor; a preload's errors were not wrapped; the cache key was not normalised; every host built the synchronous imports eagerly; and the polyfills README missed the new module |
+
+### `stream/addon-files`: an addon's files through a Worker's synchronous calls (2026-09-28)
+
+| Mechanism | Scope | Outcome |
+|---|---|---|
+| `/code-review`, high effort, run by a forked reviewer | The WASI host's effect generators and drivers, `src/shim/worker/sync-channel.ts` with the server and client changes, and the addon loader's synchronous fs | 9 findings, all fixed in the same branch with a test where one applies: a refused synchronous reply left what it opened open on the page; a reply that failed to encode left the Worker waiting forever; `fd_renumber` became a suspending import; one revoked call disabled an addon for good; the reply writer pinned the last reply; an invalid reply channel threw on the page; stdin read end of input silently under the synchronous driver; sub-millisecond `poll_oneoff` waits began yielding; and the limit retry and the driver loop existed twice |
+
+### The whole-repository review: `main`, the WASI stack, the shell, and their fixes in #36 and #38 (2026-09-28)
+
+| Mechanism | Scope | Outcome |
+|---|---|---|
+| Conventional review lanes, one per area, triaged by hand | `main`: `src/broker/` (two passes), `src/main/` with `src/preload/` and `src/protocols/`, `src/loader/` with the shims, and telemetry, trust, nostr, contracts, CI and dependencies; the WASI stack #31-#34; the shell branch; `stream/security-hardening` | On `main`, a `web.embed` `"*"` grant reached private and loopback hosts through any host name (fixed in #36, d-0182, residual A286); the fs confinement race (filed as A283, see below); an app tab's flag surviving an in-place navigation (fixed in #38); smaller fixes in #36. `stream/security-hardening` is superseded by `main` and was not merged |
+| `security-review` skill | The stack; the shell branch | No finding at its bar on either |
+| `adversarial-reviewer` skill | The stack; `main`'s broker and loader | The `"*"` embed finding above; one LOW on the stack, fixed |
+| `named-persona-adversarial-review` skill | The shell branch | ADR-0041 and ADR-0042 held; a reused pid after a reboot kept a private directory unswept, fixed |
+| Alignment and privacy lane | All pending work | Stack and shell aligned; their colliding ids resolved by renumbering the shell |
+| `/code-review`, high effort, run by the verify lanes | #36's diff; #38's whole branch | #36: the first fs fix refused in-root symlinks, so it was reverted and A283 records the fix it needs. #38: a DevTools teardown crash, a split at the tab limit, and a private window that lost the sandbox switch in CI; all fixed |
+| Gate, smoke and e2e, headless | #36 and #38 | Typecheck, unit, the 12 guards, smoke and e2e pass; the two FreeTube e2e files fail on `main` as well (the network) |
+
+### `stream/wasi-p2`: a WASI 0.2 host for spawned components (2026-09-28)
+
+| Mechanism | Scope | Outcome |
+|---|---|---|
+| `/code-review`, high effort, run by a forked reviewer | `src/shim/wasi-p2/`, component resolution in `child_process`, the Worker's component path | 12 findings, all fixed in the same branch with a test where one applies: the glue check failed open, so a fallback page made a missing program ENOEXEC; a late connect, listen or bind after drop leaked its handle; a listener leaked queued connections and could hang; an empty write while busy trapped; a shared address sent the wrong resolved name; error codes crossed interfaces; lookup failures had the wrong code; a revoked grant did not stop the component; a mapped address was accepted; clocks, randomness and the path checks existed twice; two docs lines were false; and several finish, send and shutdown edges departed from the spec |
+| Real programs built outside the repository, run against the hosts (opt-in tests) | A Rust `std` program and a tokio program for `wasm32-wasip2`; a napi-rs 3 addon | Four gaps no fixture showed, each fixed or recorded: UDP's stream resource classes were missing, so no such program instantiated; a napi-rs build's imported memory and registration exports were unsupported, so none loaded; `finish-listen` and UDP `finish-bind` answered `would-block`, which fails every tokio listener and UDP bind; tokio's own name resolution traps for want of a thread, which the WASI 0.2 README now states with the workaround |
+
+### `stream/napi-rs-packages`: published napi-rs packages, `worker_threads` and `vm` (2026-09-29)
+
+| Mechanism | Scope | Outcome |
+|---|---|---|
+| Self-review, with a bundling probe | The two new module targets, as an ESM default import and as a CommonJS `require()` bundled by esbuild | Found that `require()` gets a shim module's namespace, where an unbuilt member is `undefined` rather than refused by name, in every shim module: A287, and the shim README corrected |
+| Negative run of the opt-in e2e | `test/e2e-napi-rs-package.test.ts` with `crossOriginIsolated: false` | Fails, so the check depends on the isolation Orivon serves |
+| Review before merge, inline | The branch against `main` | No defect in the branch's own code. CI's one failure was a flake in `setImmediate`'s tests, which waited a fixed 10 ms for a MessageChannel task; they now wait on a sentinel immediate |
+
+### `stream/extensions`: Chrome extensions (2026-09-29)
+
+| Mechanism | Scope | Outcome |
+|---|---|---|
+| `/code-review`, high effort | The branch against `main`, `vendor/` limited to Orivon's patches | Ten findings, all fixed: a URL-policy check that never refused, a `.crx` able to take another extension's id, library channels trusting the named extension id, a refused store install reported as success, same-version reinstall, a corrupt registry being overwritten, and comments telling history |
+| `security-review` skill, each finding verified separately | The same diff | Three HIGH, all fixed: a manifest `version` that walked the install directory out of the extensions folder, `chrome.cookies` with no permission or host check, tab URLs and titles reaching extensions without `tabs` or host access |
+| Gate, smoke and e2e, headless | The branch | Typecheck, unit, the 12 guards and smoke pass; e2e passes except the three files whose fixture ports the unrelated local server holds, which fail identically on `main` |
+| Five review agents in parallel, each finding verified before a fix | This branch in three slices (install path, runtime boundary, docs and licences) | Install path, three major: a PEM-armoured manifest `key` loaded one extension under another's id, a folder install followed symlinks out of its tree, registry writes raced. Runtime, five major: `chrome.windows.*` leaked every tab's URL, an id-less `crx-msg` reached the toolbar-only handlers, a listener error exited the browser, `insertCSS` needed no host access, `tabs.create` handed out a granted app's tab. Eight minor, the docs' measured claims and the vendored licence notices. All fixed, each with a test |
+| Opt-in real-extension e2e, after the fixes | uBOL, Dark Reader, Bitwarden, MetaMask | Caught one of the fixes gating the worker preload on `location`, which a worker's preload realm lacks: every extension worker lost `chrome.*` and Dark Reader stopped styling pages, with CI green. Fixed; the toolbar e2e now fails if an extension preload cannot load. All pass |
+
+### `stream/rf-security`: served-content framing, `web.embed` attach pairing, the sync-reply fallback (2026-09-29)
+
+| Mechanism | Scope | Outcome |
+|---|---|---|
+| Conductor hand-review of each diff under `src/main/`, `src/shim/` and `src/protocols/` | The branch against `main` | `hardenGuest` forces a guest's partition and drops any `session`, so looking an attaching guest up by its session cannot credit it to another app; no defect |
+| `/code-review`, high effort | The same diff | Nine findings, all acted on: a refused successful reply kept its handles; the fallback error said retryable; a 304 let a copy cached before the change stay frameable; a redirect carried a directive browsers ignore there; a decision id in the security model and history in test comments (Rule 2); two tests left ports open; no end-to-end check that Chromium enforces the header, now `test/e2e-eth-framing.test.ts`; plain-text replies stay without it, and the decision says which responses carry it |
+| Security review (the `security-review` method, applied to the branch diff by an agent) | The same diff | No exploitable finding. Fixed a leak of the same class (a successful reply that fails to encode kept its handles); scoped "only its own origin" to what the verifier serves, a `web.embed` grant still showing the site; filed A295 (whether a `<webview>`'s own `webpreferences` attribute reaches the guest) |
+| Gate, smoke and e2e, headless | The branch | Typecheck, unit, the 12 guards and smoke pass; e2e passes, 64 of 65 files with 4 opt-in skipped, the files on ports the unrelated local server holds run as port-swapped copies; the one failure is FreeTube's live playback, which reaches the real network |

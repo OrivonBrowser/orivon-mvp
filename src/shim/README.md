@@ -12,11 +12,16 @@
 
 | Folder | Holds |
 |---|---|
-| (top level) | `globals.ts`, `virtual-root.ts`, `module-map.ts` (the alias table), `node-errors.ts`, `errors.ts`, `unimplemented.ts`, `orivon-global.ts`, `stream-bytes.ts`, `encoding.ts` |
+| (top level) | `globals.ts`, `virtual-root.ts`, `module-map.ts` (the alias table), `node-errors.ts`, `errors.ts`, `unimplemented.ts`, `orivon-global.ts`, `stream-bytes.ts`, `encoding.ts`, `warn-once.ts` |
 | [`fs/`](fs/) | Node's `fs` over `orivon.fs` |
 | [`net/`](net/) | `net`, `tls`, `dgram` and `dns` over `orivon.net` |
 | [`http/`](http/) | `http` and `https`, over `net/`'s real socket |
 | [`polyfills/`](polyfills/) | The core polyfills |
+| [`wasi/`](wasi/) | A WASI preview1 host over `orivon.fs`, and Node's `wasi` module over it |
+| [`wasi-p2/`](wasi-p2/) | A WASI 0.2 host over `orivon.fs` and `orivon.net`, for a component `spawn` runs from jco's output |
+| [`worker/`](worker/) | What a child needs to run in a Web Worker, its `orivon.*` calls carried to the page |
+| [`child-process/`](child-process/) | Node's `child_process` over those Workers |
+| [`addon/`](addon/) | Native addons, loaded as their WebAssembly builds through emnapi |
 
 **A bundler must alias each specifier exactly** (`module-map.ts`'s `aliasPattern`). A prefix
 alias also captures subpaths and sends the shim's own imports back into the shim
@@ -33,7 +38,9 @@ chosen: [`shim-dependency-review.md`](../../docs/planning/shim-dependency-review
 **What it depends on.** [`src/contracts/`](../contracts/), and
 [`src/shim-electron/unimplemented.ts`](../shim-electron/unimplemented.ts)'s `refusingProxy`, the
 one import across the two sibling packages (`unimplemented.ts` says why not `src/shared/`;
-provisional until the owner confirms it, A160).
+provisional until the owner confirms it, A160). Its npm dependencies are the polyfill packages
+and `@emnapi/core` and `@emnapi/runtime`, which `addon/` loads native addons' WebAssembly builds
+through (`d-0163`).
 
 **What it must never import.** `electron`, or [`src/broker/`](../broker/). The shim runs in the
 renderer and reaches the broker only through `orivon.*`; importing the broker would hand it
@@ -73,7 +80,9 @@ member throws a named `OrivonShimError` when **called**, never when read, so fea
 (`typeof`, `?.`, destructuring) cannot crash. The cost: `typeof` says `'function'`, which is true
 of real Node for almost all of this surface. A member Node exposes as **data** (`fs.constants`,
 `dns.promises`) must be listed in `refusingProxy`'s `known` with a real value; a throwing stand-in
-would lie about its type.
+would lie about its type. The refusal reaches a caller through the default export: an ESM
+default import, or a bundler's interop that hands `require()` the default. esbuild hands
+`require()` the module's namespace instead, where an unbuilt member is `undefined` (A287).
 
 **Why a second error class.** A Node-stdlib gap and an Electron desktop-shell gap are different
 situations for a porting developer (code-guidelines Rule 3), so this package has its own
