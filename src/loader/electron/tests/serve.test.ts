@@ -196,7 +196,7 @@ describe('registerServingFor -- the served bundle\'s CSP reads the LIVE broker g
     const response = await handler(new Request('https://app.example/'))
 
     expect(response.headers.get('content-security-policy')).toBe(
-      "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' data: blob:; " +
+      "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; object-src 'none'; connect-src 'self' data: blob:; " +
       "img-src 'self' data: blob:; font-src 'self' data: blob:; media-src 'self' data: blob:; worker-src 'self' blob:; frame-src 'self' data: blob:"
     )
 
@@ -301,9 +301,36 @@ describe('registerServingFor -- the served bundle\'s CSP reads the LIVE broker g
     const response = await handler(new Request('https://app.example/'))
 
     expect(response.headers.get('content-security-policy')).toBe(
-      "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' data: blob:; " +
+      "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; object-src 'none'; connect-src 'self' data: blob:; " +
       "img-src 'self' data: blob:; font-src 'self' data: blob:; media-src 'self' data: blob:; worker-src 'self' blob:; frame-src 'self' data: blob:"
     )
+
+    vi.doUnmock('electron')
+  })
+})
+
+// registerServingFor's early grant hydration (A158) and its request handler
+// share ONE whole-tree re-verification of the pinned bundle, via
+// resolveVerifiedBundle's single result, rather than each running its own.
+describe('registerServingFor -- re-verifies the pinned tree once, not twice', () => {
+  it('reads each pinned asset\'s bytes only once while registering serving for it', async () => {
+    const userData = await mkdtemp(join(tmpdir(), 'orivon-serving-hash-once-'))
+    const storage = nodeLoaderStorage(userData)
+    await pinRealOrigin(storage, 'https://app.example')
+    const readAsset = vi.spyOn(storage, 'readAsset')
+
+    const session = fakeSession()
+    vi.doMock('electron', () => ({ session: { fromPartition: () => session } }))
+    const { registerServingFor } = await import('../serve.js')
+
+    await registerServingFor(storage, 'https://app.example')
+
+    // One read per pinned asset (index.html, the manifest) -- a second,
+    // independent whole-tree verification would show up here as each path
+    // being read twice over.
+    const paths = readAsset.mock.calls.map(([, path]) => path)
+    const uniquePaths = new Set(paths)
+    expect(paths.length).toBe(uniquePaths.size)
 
     vi.doUnmock('electron')
   })
@@ -482,7 +509,7 @@ describe('restorePinnedServing across a restart -- A158, resolved for every dire
     const response = await handler(new Request(`${ORIGIN}/`))
 
     expect(response.headers.get('content-security-policy')).toBe(
-      "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; " +
+      "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; object-src 'none'; " +
       "connect-src 'self' data: blob: https://granted.example:443; " +
       "img-src 'self' data: blob: https://granted.example:443; font-src 'self' data: blob: https://granted.example:443; " +
       "media-src 'self' data: blob: https://granted.example:443; worker-src 'self' blob:; frame-src 'self' data: blob:"
@@ -676,7 +703,7 @@ describe('restorePinnedServing across a restart -- A158, resolved for every dire
     if (handler === undefined) throw new Error('no handler was registered')
     const response = await handler(new Request(`${ORIGIN}/`))
     expect(response.headers.get('content-security-policy')).toBe(
-      "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' data: blob:; " +
+      "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; object-src 'none'; connect-src 'self' data: blob:; " +
       "img-src 'self' data: blob:; font-src 'self' data: blob:; media-src 'self' data: blob:; worker-src 'self' blob:; frame-src 'self' data: blob:"
     )
 

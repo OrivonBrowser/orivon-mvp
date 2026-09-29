@@ -128,6 +128,16 @@ describe('describeGrantRequest', () => {
     expect(content.title).toBe(ORIGIN)
     expect(content.detail).toContain(manifest.name)
   })
+
+  // macOS drops the dialog's title (A127) -- the origin must still be
+  // readable in the body every platform actually shows.
+  it('names the origin in the body too, not only in the title', () => {
+    const manifest = manifestWith({ fs: {} })
+
+    const content = describeGrantRequest(ORIGIN, manifest, 'fs', [])
+
+    expect(content.detail).toContain(ORIGIN)
+  })
 })
 
 // ADR-0034: `tcp.listen.local`/`udp.bind.local` read differently from their
@@ -428,6 +438,7 @@ describe('describeGrantRequest -- the confusable is elided everywhere the origin
     expect(content.title).toBe(ORIGIN)
     expect(content.detail.endsWith(ORIGIN)).toBe(true)
   })
+
 })
 
 // d-0025 (ADR-0012's 2026-09-13 amendment) / queue item S4-4: one dialog for
@@ -647,6 +658,7 @@ describe('describeInstallConsent', () => {
 
     expect(content.detail).not.toContain('[Already allowed]')
   })
+
 })
 
 // Owner decision, 2026-09-14: every dialog that shows an origin moves it to

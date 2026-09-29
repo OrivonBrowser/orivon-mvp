@@ -6,7 +6,7 @@
 
 import { join } from 'node:path'
 import { app, session, utilityProcess } from 'electron'
-import type { Session, WebFrameMain } from 'electron'
+import type { Session, WebFrameMain, WebRequestFilter } from 'electron'
 import type { Subsystem } from '../registry.js'
 import { devEthNames } from '../dev/eth-resolver.js'
 import type { HostConfig, LightClientState, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
@@ -16,6 +16,7 @@ import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { PARTITION_HEADER } from '../../loader/fetch/content-root.js'
 import { verifierCertificateVerdict } from './certificate-check.js'
 import { requestPartition, withPartition } from './partition.js'
+import { RUN_LAST, webRequestOwnerFor } from '../sessions/web-request-owner.js'
 import { contentAddressOf } from './content-address.js'
 import { chooseCheckpoint, slotTimestamp } from './checkpoint.js'
 import type { CheckpointChoice } from './checkpoint.js'
@@ -64,15 +65,39 @@ function installCertificateCheck (target: Session): void {
   })
 }
 
+/** Only a request whose host a protocol actually routes to the verifier --
+ * `verifiedHostFilter` below builds Electron's own coarse `{ urls }` filter
+ * from the same `routedSuffixes()`, so this is the precise check the owner
+ * runs on whatever that filter already let through. */
+function targetsVerifiedHost (url: string): boolean {
+  if (!url.startsWith('https://')) return false
+  let hostname: string
+  try {
+    hostname = new URL(url).hostname
+  } catch {
+    return false
+  }
+  return BUILTIN_ADDRESSES.routesToVerifier(hostname)
+}
+
+/** Electron's own `{ urls }` filter for `installPartitionStamp` below --
+ * `*.` matches a suffix's own bare host as well as any subdomain (Chromium's
+ * match-pattern syntax), covering exactly what `routesToVerifier` (and so
+ * `targetsVerifiedHost` above) accepts. */
+function verifiedHostFilter (): WebRequestFilter {
+  return { urls: BUILTIN_ADDRESSES.routedSuffixes().map((suffix) => `https://*.${suffix}/*`) }
+}
+
 /**
  * Stamps every page's request to the verifier with the partition its top-level page
  * owns, and strips whatever a request set itself: a worker's request has no
  * frame, and could otherwise name any partition. Installed on the default
- * session only: see README.md's Design notes for why no other.
+ * session only (see README.md's Design notes for why no other), LAST among
+ * `onBeforeSendHeaders` handlers there, so nothing that runs before it --
+ * including a future extension rule -- can set or remove this header.
  */
 function installPartitionStamp (target: Session): void {
-  const urls = BUILTIN_ADDRESSES.routedSuffixes().map((suffix) => `https://*.${suffix}/*`)
-  target.webRequest.onBeforeSendHeaders({ urls }, (details, callback) => {
+  webRequestOwnerFor(target).onBeforeSendHeaders(RUN_LAST, verifiedHostFilter(), targetsVerifiedHost, (details, current) => {
     let frame: WebFrameMain | null | undefined
     try {
       frame = details.frame
@@ -80,7 +105,7 @@ function installPartitionStamp (target: Session): void {
       frame = undefined
     }
     const partition = requestPartition({ url: details.url, resourceType: details.resourceType, topUrl: frame?.top?.url })
-    callback({ requestHeaders: withPartition(details.requestHeaders, PARTITION_HEADER, partition) })
+    return { ...current, requestHeaders: withPartition(current.requestHeaders, PARTITION_HEADER, partition) }
   })
 }
 
@@ -104,6 +129,23 @@ async function unproxiedGatewaysFor (gateways: readonly string[], seamActive: bo
   return await unproxiedGateways(gateways, async (url) => await app.resolveProxy(url))
 }
 
+/**
+ * Whether the default session has no proxy in front of it at all, checked
+ * against a generic https URL rather than a real gateway: a CCIP-Read
+ * destination is a name's own resolver contract's choice, not known until
+ * long after the host has already started, so nothing narrower exists to
+ * check yet. Reuses `unproxiedGateways`'s own timeout and fail-closed
+ * (proxied) direction -- a check that cannot answer must never make
+ * `guardedCcipRequest` go around a proxy that is actually there. `false`
+ * (treated as proxied) under the test seam, same reasoning as
+ * `unproxiedGatewaysFor`.
+ */
+async function ccipDirectFor (seamActive: boolean): Promise<boolean> {
+  if (seamActive) return false
+  const unproxied = await unproxiedGateways(['https://example.com/'], async (url) => await app.resolveProxy(url))
+  return unproxied.length > 0
+}
+
 async function hostConfig (): Promise<HostConfig> {
   const seam = ethTestSeam()
   const stored = verifierStore()
@@ -122,6 +164,7 @@ async function hostConfig (): Promise<HostConfig> {
     ...lightClient,
     gateways,
     unproxiedGateways: await unproxiedGatewaysFor(gateways, seam !== undefined),
+    ccipDirect: await ccipDirectFor(seam !== undefined),
     ipnsNameServices: seam === undefined ? DEFAULT_ENDPOINTS.ipnsNameServices : [],
     dnsOverHttps: seam?.dnsOverHttps ?? DEFAULT_ENDPOINTS.dnsOverHttps,
     ipnsSequences: stored.ipnsSequences(),
@@ -235,7 +278,13 @@ export const verifierSubsystem: Subsystem = {
       }
     })
     supervisor = host
-    app.on('will-quit', () => { host.stop() })
+    app.on('will-quit', () => {
+      host.stop()
+      // Blocking on purpose: nothing after `will-quit` can be awaited, so an
+      // async write here would race process exit and lose whatever the
+      // debounce had not yet flushed, the same as a crash would.
+      store?.flushSync()
+    })
     startAfterFirstPage(() => { host.start() })
   }
 }

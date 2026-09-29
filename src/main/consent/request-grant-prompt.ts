@@ -14,7 +14,7 @@
 // manifest once, for decideGrantRequest, before ever calling consent().
 
 import { dialog } from 'electron'
-import type { MessageBoxOptions } from 'electron'
+import type { BaseWindow, MessageBoxOptions } from 'electron'
 import { describeGrantRequest } from './grant-prompt-render.js'
 import type { Broker } from '../../broker/broker-contracts.js'
 import type { ConsentPrompt } from './request-grant.js'
@@ -30,10 +30,17 @@ import type { ScoreLevel } from '../../trust/website-level.js'
  *
  * `levelOverrideFor` defaults to never overriding (ADR-0037); the real
  * `../dev/score-levels.js` function is wired in at
- * `./request-grant-subsystem.ts`.
+ * `./request-grant-subsystem.ts`. `extensionsOnSite` (the extensions disclosure,
+ * docs/planning/extensions-exploration.md) is the same shape, wired to the
+ * real `../extensions/site-reach-runner.js` at the same place, and
+ * defaults to always naming none.
  */
-export function createGrantPrompt (broker: Broker, levelOverrideFor: (origin: string) => ScoreLevel | undefined = () => undefined): ConsentPrompt {
-  return async (origin, capability, patterns) => {
+export function createGrantPrompt (
+  broker: Broker,
+  levelOverrideFor: (origin: string) => ScoreLevel | undefined = () => undefined,
+  extensionsOnSite: (origin: string) => Promise<readonly string[]> = async () => []
+): ConsentPrompt {
+  return async (origin, capability, patterns, caller) => {
     let manifest
     try {
       manifest = await broker.app.manifest(origin)
@@ -41,7 +48,14 @@ export function createGrantPrompt (broker: Broker, levelOverrideFor: (origin: st
       return false
     }
 
-    const content = describeGrantRequest(origin, manifest, capability, patterns, levelOverrideFor(origin))
+    const names = await extensionsOnSite(origin)
+    // The page that asked may have navigated the tab elsewhere, or closed
+    // it, while the manifest and extensions above were being read -- never
+    // show a dialog for a page the person is no longer looking at
+    // (request-grant.ts's own `DialogCaller` doc).
+    if (caller !== undefined && !caller.stillOn(origin)) return false
+
+    const content = describeGrantRequest(origin, manifest, capability, patterns, levelOverrideFor(origin), names)
     const options: MessageBoxOptions = {
       type: content.warning ? 'warning' : 'question',
       buttons: ['Allow', 'Deny'],
@@ -51,7 +65,11 @@ export function createGrantPrompt (broker: Broker, levelOverrideFor: (origin: st
       message: content.message,
       detail: content.detail
     }
-    const { response } = await dialog.showMessageBox(options)
+    // Parented to the tab's own window when one can be found, so the dialog
+    // reads as belonging to that tab rather than floating free of every
+    // window on screen.
+    const parent = caller?.window() as BaseWindow | undefined
+    const { response } = parent === undefined ? await dialog.showMessageBox(options) : await dialog.showMessageBox(parent, options)
     return response === 0
   }
 }

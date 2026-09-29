@@ -203,7 +203,7 @@ describe('verifiedManifestFor', () => {
   })
 })
 
-const DEFAULT_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; " +
+const DEFAULT_CSP = "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; object-src 'none'; " +
   "connect-src 'self' data: blob:; img-src 'self' data: blob:; font-src 'self' data: blob:; media-src 'self' data: blob:; " +
   "worker-src 'self' blob:; frame-src 'self' data: blob:"
 
@@ -215,12 +215,22 @@ describe('createAppRequestHandler -- CSP (S4-6, ADR-0007/ADR-0006)', () => {
     expect(response.headers.get('content-security-policy')).toBe(DEFAULT_CSP)
   })
 
+  // content-type here is always derived from the pinned path's own
+  // extension, never sniffed from bytes -- nosniff stops a browser that DOES
+  // sniff from overriding that and running a pinned, non-script asset as one.
+  it('sets X-Content-Type-Options: nosniff on every pinned response', async () => {
+    const handler = await createAppRequestHandler(await installedStorage(), ORIGIN)
+    const response = await handler(new Request(`${ORIGIN}/`))
+
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff')
+  })
+
   it('widens connect-src to the live granted tcp.connect patterns', async () => {
     const handler = await createAppRequestHandler(await installedStorage(), ORIGIN, async () => ['api.example.com:443'])
     const response = await handler(new Request(`${ORIGIN}/`))
 
     expect(response.headers.get('content-security-policy')).toBe(
-      "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; " +
+      "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; object-src 'none'; " +
       "connect-src 'self' data: blob: api.example.com:443; img-src 'self' data: blob:; font-src 'self' data: blob:; " +
       "media-src 'self' data: blob:; worker-src 'self' blob:; frame-src 'self' data: blob:"
     )

@@ -16,8 +16,11 @@
 import type { Subsystem, SubsystemContext } from '../registry.js'
 import { publishRequestGrant } from '../registry.js'
 import { requestGrant } from './request-grant.js'
+import type { PendingGrantPrompts, PendingGrantRequests } from './request-grant.js'
 import { createGrantPrompt } from './request-grant-prompt.js'
 import { scoreLevelOverrideFor } from '../dev/score-levels.js'
+import { extensionNamesForOrigin } from '../extensions/site-reach-runner.js'
+import { isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
 
 export const requestGrantSubsystem: Subsystem = {
   name: 'request-grant',
@@ -27,7 +30,27 @@ export const requestGrantSubsystem: Subsystem = {
     }
     const broker = ctx.broker
     // ADR-0037: same developer-only override as app-install-subsystem.ts.
-    const consent = createGrantPrompt(broker, scoreLevelOverrideFor)
-    publishRequestGrant(ctx, async (origin, request) => await requestGrant(broker, consent, origin, request))
+    // The extensions disclosure (docs/planning/extensions-exploration.md): listed
+    // fresh from ctx.extensions on every prompt, never cached -- extensions
+    // are installed and enabled far less often than a grant prompt fires,
+    // but a stale list would still be the wrong list to show. extensionsSubsystem
+    // runs before this one (../subsystems.ts), so ctx.extensions is already
+    // published by the time a real page can trigger a prompt.
+    const extensionsOnSite = async (origin: string): Promise<readonly string[]> => {
+      const extensions = ctx.extensions
+      return extensions === undefined ? [] : await extensionNamesForOrigin(extensions, origin, isOriginServedFromCacheSync)
+    }
+    const consent = createGrantPrompt(broker, scoreLevelOverrideFor, extensionsOnSite)
+    // ONE map for this running app's whole lifetime: every app.requestGrant
+    // call, from any tab, shares it, so a burst of concurrent calls asking
+    // for the same capability gets one dialog, not one per call -- see
+    // PendingGrantRequests's own doc (./request-grant.js).
+    const pending: PendingGrantRequests = new Map()
+    // A second map, also for this running app's whole lifetime: serialises
+    // the dialog itself across DIFFERENT capabilities of the same origin, so
+    // a page cannot stack one dialog per capability it asks for at once --
+    // see PendingGrantPrompts's own doc.
+    const prompts: PendingGrantPrompts = new Map()
+    publishRequestGrant(ctx, async (origin, request, caller, abandoned) => await requestGrant(broker, consent, origin, request, pending, caller, prompts, abandoned))
   }
 }
