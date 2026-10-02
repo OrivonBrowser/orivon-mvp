@@ -67,6 +67,11 @@ export const MANIFEST_HINT_CHANNEL = 'orivon-loader:manifest-hint'
  * origin from `event.senderFrame`, never from the payload, and answers only the top frame of a tab. */
 export const FORM_WATCH_CHANNEL = 'orivon-forms:watch'
 
+/** A registered app's tab -> main: a browser key the app left unhandled, as `{ command }` (src/preload/page-keys.ts).
+ * One-way. Main accepts only a listed command, only from the top frame of the tab in front, and runs it on that tab's window
+ * (src/main/shortcuts/page-key-ipc.ts). */
+export const PAGE_KEY_CHANNEL = 'orivon-shortcuts:page-key'
+
 /** Main -> an ordinary tab's top frame: whether the watcher may act, and the account a person chose in
  * Orivon's own chooser. A page cannot send on it; the watcher writes the values into its own fields. */
 export const FORM_FILL_CHANNEL = 'orivon-forms:fill'
@@ -181,3 +186,6 @@ export const EXTENSION_SANDBOX_PAGE_QUERY_CHANNEL = 'orivon-extensions:sandbox-p
 
 /** Main -> an app's page: a shown page asked for a window or started a download (ADR-0047). The page's preload turns it into an event on the `<webview>` element. */
 export const EMBED_EVENT_CHANNEL = 'orivon-embed:event'
+
+/** A page's `alert`, `confirm` or `prompt`, from the wrapper a tab's preload puts over them: a synchronous send from any frame of the tab, answered by main once the person has. */
+export const PAGE_DIALOG_CHANNEL = 'orivon-page-dialog'

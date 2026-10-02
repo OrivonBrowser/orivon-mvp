@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   describeExtensionInstall, describeHostAccess, describeStrippedPermissions, loadableManifest,
-  GRANTED_APPS_CLAUSE, readExtensionManifest, updateRequiresConsent,
+  GRANTED_APPS_CLAUSE, LOADED_DNR_KEY, readExtensionManifest, updateRequiresConsent,
   type ExtensionManifestFacts, type StrippedRecord
 } from '../extension-manifest.js'
 
@@ -318,6 +318,13 @@ describe('loadableManifest', () => {
     expect(stripped.declarativeNetRequest).toEqual({ rule_resources: [] })
   })
 
+  it('keeps the removed declarative_net_request under its own key, and never one an extension supplied', () => {
+    const withRules = loadableManifest({ manifest_version: 3, name: 'x', version: '1.0.0', declarative_net_request: { rule_resources: [{ id: 'a' }] } })
+    expect(withRules.manifest[LOADED_DNR_KEY]).toEqual({ rule_resources: [{ id: 'a' }] })
+    const spoofed = loadableManifest({ manifest_version: 3, name: 'x', version: '1.0.0', [LOADED_DNR_KEY]: { rule_resources: [{ id: 'spoof' }] } })
+    expect(Object.hasOwn(spoofed.manifest, LOADED_DNR_KEY)).toBe(false)
+  })
+
   it('leaves a manifest with none of the stripped permissions unchanged, recording nothing removed', () => {
     const raw = { manifest_version: 3, name: 'x', version: '1.0.0', permissions: ['storage'] }
     const { manifest, stripped } = loadableManifest(raw)
@@ -428,15 +435,16 @@ describe('describeStrippedPermissions', () => {
     expect(describeStrippedPermissions(EMPTY)).toEqual([])
   })
 
-  it('names network blocking rules for a webRequest or declarativeNetRequest permission, from either list', () => {
-    expect(describeStrippedPermissions({ ...EMPTY, permissions: ['webRequest'] })).toEqual(['Network blocking rules: Orivon does not run these yet'])
-    expect(describeStrippedPermissions({ ...EMPTY, optionalPermissions: ['declarativeNetRequestWithHostAccess'] }))
-      .toEqual(['Network blocking rules: Orivon does not run these yet'])
+  it('names webRequest, from either list', () => {
+    expect(describeStrippedPermissions({ ...EMPTY, permissions: ['webRequest'] })).toEqual(['Watching and changing network requests (webRequest)'])
+    expect(describeStrippedPermissions({ ...EMPTY, optionalPermissions: ['webRequestBlocking'] }))
+      .toEqual(['Watching and changing network requests (webRequest)'])
   })
 
-  it('names network blocking rules when only the declarative_net_request key was stripped', () => {
-    expect(describeStrippedPermissions({ ...EMPTY, declarativeNetRequest: { rule_resources: [] } }))
-      .toEqual(['Network blocking rules: Orivon does not run these yet'])
+  it('does not list declarativeNetRequest, which Orivon runs', () => {
+    expect(describeStrippedPermissions({ ...EMPTY, permissions: ['declarativeNetRequest'] })).toEqual([])
+    expect(describeStrippedPermissions({ ...EMPTY, optionalPermissions: ['declarativeNetRequestWithHostAccess'] })).toEqual([])
+    expect(describeStrippedPermissions({ ...EMPTY, declarativeNetRequest: { rule_resources: [] } })).toEqual([])
   })
 
   it('names native messaging for a stripped nativeMessaging permission', () => {
@@ -446,7 +454,7 @@ describe('describeStrippedPermissions', () => {
 
   it('names both, in order, when both were stripped', () => {
     expect(describeStrippedPermissions({ ...EMPTY, permissions: ['webRequest', 'nativeMessaging'] })).toEqual([
-      'Network blocking rules: Orivon does not run these yet',
+      'Watching and changing network requests (webRequest)',
       'Talking to programs on your computer: not available in Orivon'
     ])
   })

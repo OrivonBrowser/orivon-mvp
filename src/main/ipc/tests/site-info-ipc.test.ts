@@ -143,7 +143,7 @@ describe('registerSiteInfoIpc -- apply', () => {
 
     expect(controller.turnOn).toHaveBeenCalledWith(ORIGIN, 'fs', [])
     expect(controller.turnOff).toHaveBeenCalledWith(ORIGIN, 'tcp.connect')
-    expect(result).toEqual({ info: EMPTY_INFO, staleCapabilities: [] })
+    expect(result).toEqual({ info: EMPTY_INFO, staleCapabilities: [], refusedCapabilities: [] })
   })
 
   it('collects which capabilities came back stale, without aborting the rest', async () => {
@@ -162,6 +162,23 @@ describe('registerSiteInfoIpc -- apply', () => {
 
     expect(controller.turnOn).toHaveBeenCalledTimes(2)
     expect((result as { staleCapabilities: readonly string[] }).staleCapabilities).toEqual(['fs'])
+  })
+
+  it('reports a capability the broker did not grant (no manifest loaded, or no longer declared), so the card does not tell the person to reload for it', async () => {
+    const answers: Record<string, 'not-registered' | 'not-declared' | 'ok'> = { fs: 'not-registered', id: 'not-declared', 'tcp.connect': 'ok' }
+    const controller = fakeController({ turnOn: vi.fn(async (_origin, capability) => answers[capability] ?? 'ok') })
+    register(controller)
+
+    const result = await dispatch({
+      type: 'apply',
+      changes: [
+        { capability: 'fs', on: true, shownPatterns: [] },
+        { capability: 'id', on: true, shownPatterns: [] },
+        { capability: 'tcp.connect', on: true, shownPatterns: [] }
+      ]
+    })
+
+    expect(result).toEqual({ info: EMPTY_INFO, staleCapabilities: [], refusedCapabilities: ['fs', 'id'] })
   })
 })
 
@@ -385,5 +402,20 @@ describe('registerSiteInfoIpc -- contentHeight', () => {
     await dispatch({ type: 'contentHeight', height: Number.POSITIVE_INFINITY })
 
     expect(onContentHeight).not.toHaveBeenCalled()
+  })
+})
+
+describe('registerSiteInfoIpc -- close', () => {
+  it('asks the popup to close, after the reply has gone, and only for the popup itself', async () => {
+    const close = vi.fn()
+    registerSiteInfoIpc(siteInfoWebContents, POPUP_URL, fakeController(), ORIGIN, '/tmp/orivon-test-userdata', () => undefined, vi.fn(), vi.fn(), vi.fn(), undefined, undefined, undefined, close)
+    await dispatch({ type: 'close' })
+    expect(close).not.toHaveBeenCalled()
+    await new Promise((resolve) => { setImmediate(resolve) })
+    expect(close).toHaveBeenCalledTimes(1)
+    await dispatch({ type: 'close' }, OTHER_FRAME_URL)
+    await dispatch({ type: 'close' }, OTHER_FRAME)
+    await new Promise((resolve) => { setImmediate(resolve) })
+    expect(close).toHaveBeenCalledTimes(1)
   })
 })

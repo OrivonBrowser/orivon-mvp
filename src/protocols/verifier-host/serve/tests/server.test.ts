@@ -17,6 +17,7 @@ import { Sites } from '../sites.js'
 
 const ROOT = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const BIG = MAX_BUFFERED_BYTES + 1024
+const CUT = 200 * 1024
 
 interface StubFile { bytes: Buffer, failAfter?: number, failure?: ResolutionError }
 const FILES: Record<string, StubFile> = {
@@ -24,7 +25,8 @@ const FILES: Record<string, StubFile> = {
   '/docs/index.html': { bytes: Buffer.from('<h1>docs</h1>') },
   '/app.js': { bytes: Buffer.from('run()') },
   '/bad.js': { bytes: Buffer.from('x'.repeat(100)), failAfter: 10, failure: new ResolutionError('unverifiable', 'block does not hash to its CID') },
-  '/big.bin': { bytes: Buffer.alloc(BIG, 7), failAfter: 1024 * 1024, failure: new ResolutionError('unverifiable', 'tampered') }
+  '/big.bin': { bytes: Buffer.alloc(BIG, 7), failAfter: 1024 * 1024, failure: new ResolutionError('unverifiable', 'tampered') },
+  '/cut.js': { bytes: Buffer.alloc(CUT, 7), failAfter: 64 * 1024, failure: new ResolutionError('unverifiable', 'tampered') }
 }
 
 function open (path: string, range?: { start: number, end: number }): GatheredFile {
@@ -64,6 +66,13 @@ function streamed (signal: AbortSignal | undefined): GatheredFile {
   }
 }
 
+/** A site whose root is one file: served at `/`, with the type its bytes gave. */
+const FILE_ROOT = Buffer.from('<!doctype html><title>x</title>')
+function fileRoot (range: { start: number, end: number } | undefined): GatheredFile {
+  const bytes = range === undefined ? FILE_ROOT : FILE_ROOT.subarray(range.start, range.end + 1)
+  return { servedPath: '/', size: FILE_ROOT.length, contentType: 'text/html; charset=utf-8', body: (async function * () { yield bytes })() }
+}
+
 const opened: string[] = []
 const partitions: string[] = []
 const site: MountedSite = {
@@ -72,6 +81,7 @@ const site: MountedSite = {
   pointers: [],
   open: async (p, r, signal) => {
     opened.push(p)
+    if (p === '/file-root') return fileRoot(r)
     return p === '/stream.bin' ? streamed(signal) : open(p, r)
   },
   ddoc: () => ({ status: 'met', refusals: [] })
@@ -130,6 +140,18 @@ describe('the .eth loopback server', () => {
     expect(reply.headers['cache-control']).toBe('no-cache')
     expect(reply.headers['x-content-type-options']).toBe('nosniff')
     expect(reply.headers['content-security-policy']).toBe("treat-as-public-address; frame-ancestors 'self'")
+  })
+
+  it('serves a file-valued root with the type it was given, keeping nosniff, whole and by range', async () => {
+    const whole = await get('/file-root')
+    expect(whole.status).toBe(200)
+    expect(whole.headers['content-type']).toBe('text/html; charset=utf-8')
+    expect(whole.headers['x-content-type-options']).toBe('nosniff')
+    expect(whole.body.toString()).toBe(FILE_ROOT.toString())
+    const part = await get('/file-root', { headers: { range: 'bytes=0-4' } })
+    expect(part.status).toBe(206)
+    expect(part.headers['content-type']).toBe('text/html; charset=utf-8')
+    expect(part.body.toString()).toBe('<!doc')
   })
 
   it('answers a matching validator with 304 before opening anything, carrying the same CSP a full reply would', async () => {
@@ -241,6 +263,14 @@ describe('the .eth loopback server', () => {
     expect(reply.status).toBe(502)
     expect(reply.body.toString()).not.toContain('xxxx')
     expect(reply.body.toString()).toContain('Cannot verify this site')
+  })
+
+  it('streams even a small file to an install, which names its root and checks every byte itself, so a slow gateway still reads as progress', async () => {
+    expect((await get('/cut.js')).status).toBe(502)
+    const install = await get('/cut.js', { headers: { 'x-orivon-content-root': ROOT } })
+    expect(install.status).toBe(200)
+    expect(Number(install.headers['content-length'])).toBe(CUT)
+    expect(install.body.length).toBeLessThan(CUT)
   })
 
   it('cuts a large file that fails verification mid-stream, so it arrives short of its length', async () => {

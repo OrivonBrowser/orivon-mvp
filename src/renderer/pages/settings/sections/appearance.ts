@@ -1,4 +1,6 @@
 import type { Section } from '../model.js'
+import { sidePanelRows } from './rows/side-panel.js'
+import { toolbarRows } from './rows/toolbar.js'
 
 export const appearance: Section = {
   id: 'appearance',
@@ -35,6 +37,21 @@ export const appearance: Section = {
       }
     },
     {
+      id: 'extensions-button',
+      label: 'Extensions button',
+      help: 'The puzzle piece beside the menu button, which lists your extensions and runs the ones that are not on the toolbar.',
+      keywords: ['extensions', 'addons', 'plugins', 'puzzle', 'toolbar', 'button', 'show', 'hide'],
+      control: {
+        type: 'choice',
+        key: 'toolbar.extensions',
+        options: [
+          { value: 'auto', label: 'Only when I have extensions' },
+          { value: 'always', label: 'Always show it' },
+          { value: 'never', label: 'Never show it' }
+        ]
+      }
+    },
+    {
       id: 'default-zoom',
       label: 'Page zoom',
       help: 'How large websites are shown, unless you have zoomed a site yourself. Zoom a site with Ctrl and the mouse wheel, or Ctrl + and Ctrl -.',
@@ -56,6 +73,8 @@ export const appearance: Section = {
           { value: 'never', label: 'Never' }
         ]
       }
-    }
+    },
+    ...sidePanelRows,
+    ...toolbarRows
   ]
 }

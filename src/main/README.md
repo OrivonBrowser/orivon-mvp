@@ -45,7 +45,13 @@ rather than editing here.
 | [`session-restore/`](session-restore/) | The tabs and windows that were closed, for reopening, and the open windows kept in `session.json` | `session.json` on disk, the closed stack in memory | `session-hook.ts` only |
 | [`sad-tab/`](sad-tab/) | The card over a tab whose page crashed or stopped answering, with Reload and Close tab | no | no |
 | [`omnibox/`](omnibox/) | The address bar's suggestions: rows from history, bookmarks, open tabs and, if asked, the default engine's suggestions, the text finished inline, and what choosing a row does | the rows and the selection of the last query, in memory | no (types only, but the overlay and the actions use the window) |
+| [`tab-groups/`](tab-groups/) | Named, coloured, collapsible tab groups: the store, the rules for where grouped tabs sit, the commands, the bubble | each tab's group on its record; the groups of a window in `session.json` (never when private) | no (types only) |
 | [`tab-search/`](tab-search/) | The tab search list: open tabs of every window and recently closed ones, and what choosing a row does | which tab was in front last, in memory | no (types only) |
+| [`side-panel/`](side-panel/) | The panel docked beside the page: bookmarks, history, a reading list view that nothing fills yet, and downloads views, and the slot an extension's view fills | the width and last view in `side-panel.json` (memory in a private window); which windows have it open, in memory | the host, the overlay and the store (types only elsewhere) |
+| [`memory-saver/`](memory-saver/) | Putting an idle tab to sleep and waking it: the rules for which tab may sleep, the sweep, the sleeping tab's look, the energy saver | what each sleeping tab keeps, on its record; when each tab was last in front, in memory | the sweep, the swap and the page question (types only elsewhere) |
+| [`reader/`](reader/) | Reader view: the article taken from a page in an isolated world, the validated block model, the reader tab and what its page may ask | the article each window's reader tab shows, in memory | the extraction, the command, the picture copy and the installer |
+| [`focus/`](focus/) | Keyboard focus across the chrome, the side panel and the page (F6), and caret browsing with its question sheet | which pane had focus last, in memory | the pane cycle, the caret runner and the sheet |
+| [`appearance/`](appearance/) | The stylesheet of token overrides inserted into Orivon's own surfaces, never into a site's tab | no | `shell-style-runner.ts` only |
 | [`qr/`](qr/) | The page's address as a QR code, with copy and save as PNG | no | `qr-real.ts` only |
 | [`startup/`](startup/) | What a cold start opens (the new tab page, last session, chosen pages) and the offer to restore after a crash | no | `startup-overlays.ts` only |
 | [`settings/`](settings/) | What the person set, validated, persisted and told to whoever listens | `settings.json` on disk | no |
@@ -62,7 +68,7 @@ rather than editing here.
 | [`verifier/`](verifier/) | Start the `.eth` verifier, trust its certificate, choose its checkpoint | host process, checkpoint, IPNS sequences | `verifier-subsystem.ts` only |
 | [`embed/`](embed/) | The pages an app shows inside itself, in a `<webview>` (`ADR-0039`) | which app owns which guest | `embed-host.ts` and `embed-subsystem.ts` only |
 | [`children/`](children/) | The hidden host each app's forked/threaded children run in, and how long they live (`ADR-0046`) | live pages per origin, one offscreen host per origin | `watch-pages.ts`, `child-host.ts` and `children-subsystem.ts` only |
-| [`extensions/`](extensions/) | Install, register and load Chrome extensions | the installed-extension registry | all but `crx.ts`, `crx3-format.ts`, `electron-chrome-extensions-lib.d.ts`, `extension-host-access.ts`, `extension-sender-id-check.ts`, `extension-tab-details.ts`, `extension-url-policy.ts`, `extensions-domain.ts`, `extensions-view-runner.ts`, `extensions-view.ts`, `registry-runner.ts`, `registry.ts`, `store-download-seam.ts`, `store-runner.ts`, `store-test-hook.ts` and `unpack-runner.ts` |
+| [`extensions/`](extensions/) | Install, register and load Chrome extensions | the installed-extension registry | all but `action-pins-runner.ts`, `action-pins.ts`, `base-manifest-source.ts`, `crx.ts`, `crx3-format.ts`, `details-optional.ts`, `dnr-action-options.ts`, `dnr-api.ts`, `dnr-match-log.ts`, `effective-manifest.ts`, `electron-chrome-extensions-lib.d.ts`, `extension-commands.ts`, `extension-host-access.ts`, `extension-known-permissions.ts`, `extension-permission-check.ts`, `extension-prefs-runner.ts`, `extension-prefs.ts`, `extension-sender-id-check.ts`, `extension-tab-details.ts`, `extension-tab-invocation.ts`, `extension-url-policy.ts`, `extensions-detail-parts.ts`, `extensions-domain.ts`, `extensions-install-test-hook.ts`, `extensions-menu-command.ts`, `extensions-menu-model.ts`, `extensions-menu-names.ts`, `extensions-menu-overlay.ts`, `extensions-menu-points.ts`, `extensions-page-commands.ts`, `extensions-view-runner.ts`, `extensions-view.ts`, `granted-host-rule.ts`, `granted-reconcile.ts`, `install-lifecycle.ts`, `install-private.ts`, `install-store-runner.ts`, `manifest-stage-granted.ts`, `manifest-stage-site-access.ts`, `optional-permissions.ts`, `permission-nag-limit.ts`, `permission-prompt-overlay.ts`, `registry-runner.ts`, `registry.ts`, `shortcuts-page.ts`, `site-reach-runner.ts`, `site-reach.ts`, `store-download-seam.ts`, `store-runner.ts`, `store-test-hook.ts` and `unpack-runner.ts` |
 
 ### The organising rule
 
@@ -72,7 +78,7 @@ decision and its dialog share a folder.
 | Suffix | Meaning |
 |---|---|
 | `<name>.ts` | The decision. No `electron` import, unit-tested under plain vitest |
-| `<name>-prompt.ts` | The native `dialog.showMessageBox` that shows it |
+| `<name>-prompt.ts` | The question that shows it, asked through `askQuestion` into the panel of the tab it belongs to ([`shell/question/`](shell/question/)). Leave this page opens a native box for now; `npm run check:native-dialogs` lists it |
 | `<name>-subsystem.ts` | Registers it into the running app via `registry.ts` |
 | `<name>-runner.ts` | The real I/O around it |
 

@@ -449,13 +449,13 @@ Member lists: [`table-3i-windows-and-lifecycle.md`](compatibility/table-3i-windo
 | One window is one tab, and what a page can do to its window | `outside` | 46 of 80 build two or more `BrowserWindow`s; apps that size or place their window | 🚫 excluded by design | An app runs in a tab and `new BrowserWindow` refuses. `parent`, `modal`, `alwaysOnTop` and `setBounds` have no equivalent. `window.resizeTo`, `moveTo` and the `width`/`height` of `window.open` do nothing. A second view of the app is a popup or a link. The tab shows the page's own title and favicon, not the manifest's name and icons |
 | `window.open()` popups that keep `window.opener` | `outside` | OAuth and wallet sign-in | ✅ built | A popup the page can talk to becomes a tab in its opener's session ([`popups.ts`](../../src/main/shell/popups.ts)); `noopener` and plain links open ordinary tabs; a popup into a cross-origin isolated app loses its opener. Popups cannot be intercepted by the app (`setWindowOpenHandler` has no effect) |
 | Two tabs of one app | `outside` | apps that assume one instance | ⚠️ partial | Both tabs share one partition, so `storage` events, `BroadcastChannel`, IndexedDB and `navigator.locks` behave as in two browser tabs. No single-instance lock exists for an app page; an app that wants one takes a Web Lock itself |
-| Quitting, closing, reloading and crashing: `beforeunload`, `pagehide`, `app.on('before-quit')` | `outside` | editors and sync engines with unsaved work | ⚠️ partial | `beforeunload` asks Leave or Stay on reload and navigation (A231). Closing a tab or the browser asks nothing, so unsaved work is lost. `app.on` is missing on the shim's `app`, so registering `before-quit` or any of the 30 `app` events crashes with a `TypeError`. A crashed tab shows nothing and is not restored. Reload loses everything in memory |
-| Hidden-tab throttling | `outside` | seeding, syncing and polling loops that ran in the main process | ⚠️ partial | An inactive tab gets Chromium's hidden-page rules: timers clamp to one second and `requestAnimationFrame` pauses (not measured). A Worker or the app's child host is the way out: the host runs with throttling off ([`child-host.ts`](../../src/main/children/child-host.ts)) |
+| Quitting, closing, reloading and crashing: `beforeunload`, `pagehide`, `app.on('before-quit')` | `outside` | editors and sync engines with unsaved work | ⚠️ partial | `beforeunload` asks Leave or Stay in the question panel on reload and navigation (A231). Closing a tab or the browser asks nothing, so unsaved work is lost. `app.on` is missing on the shim's `app`, so registering `before-quit` or any of the 30 `app` events crashes with a `TypeError`. A crashed tab shows nothing and is not restored. Reload loses everything in memory |
+| Hidden-tab throttling | `outside` | seeding, syncing and polling loops that ran in the main process | ⚠️ partial | An inactive tab reads `visibilityState` `'hidden'` (measured) and so gets Chromium's hidden-page rules: timers clamp to one second and `requestAnimationFrame` pauses (not measured). A Worker or the app's child host is the way out: the host runs with throttling off ([`child-host.ts`](../../src/main/children/child-host.ts)) |
 | Background lifetime (after the tab closes, after the browser closes, at login) | `outside` | seeding, syncing, pinning, tray apps, downloaders | ❌ missing | Nothing runs once an app's last tab closes, or once the browser quits. No autostart, scheduler or push service exists: `app.setLoginItemSettings` is missing, and 20 of 80 scanned apps call it. `scope.md` counts `backgroundSec` in the metric, and no grant gives an app background time |
-| Keys the browser takes before the page | `outside` | apps with their own `Ctrl+T`, `Ctrl+W`, `Ctrl+L`, `F5`, `F11` or `Ctrl+1` to `Ctrl+9`: terminals, editors, remote desktops | ⚠️ partial | The browser sees each key first and swallows a matched chord, so the page never gets its `keydown` (35 default chords; a person can rebind them). Editing keys (`Ctrl+C`, `Ctrl+V`, `Ctrl+Z`) and `Ctrl+F`, `Ctrl+S`, `Ctrl+K` always reach the page. In fullscreen the page keeps every key ([`commands.ts`](../../src/main/shortcuts/commands.ts)) |
-| The right-click menu | `outside` | copy, paste, open a link | ✅ built | In tabs and the address bar ([`context-menu.ts`](../../src/main/shell/context-menu.ts)): open a link in a new tab, copy a link or image, cut, copy, paste, select all, Inspect. A page that cancels `contextmenu` opens no menu. No spelling suggestions, Back or Save image |
-| `prompt()`, and `alert()` and `confirm()` | `outside` | apps that ask for text or a yes this way | ❌ missing | `prompt()` returns `null` at once: Electron draws no prompt dialog and offers no hook to supply one (A232). `alert()` and `confirm()` open a native message box, and a page that loops `alert` cannot be dismissed with a checkbox |
-| Drag and drop, downloads, printing, zoom, find in page, spell check | `outside` | importers and file managers (46 of 80 read a dropped file's path); export buttons; invoice apps | ⚠️ partial | A dropped file reads normally but `File.path` is missing (a folder drop is refused). A download the page starts is saved by the shell into the Downloads folder and listed at `orivon://downloads`, and the page hears no result. There is no print command and no find bar. Zoom per origin works from the keyboard; `webFrame.setZoomFactor` refuses. Media autoplays without a gesture, and `F12` opens developer tools |
+| Keys the browser takes before the page | `outside` | apps with their own `Ctrl+T`, `Ctrl+W`, `Ctrl+L`, `F5`, `F11` or `Ctrl+1` to `Ctrl+9`: terminals, editors, remote desktops | ⚠️ partial | The browser sees each key first and swallows a matched chord, so the page never gets its `keydown` (35 default chords; a person can rebind them). Editing keys (`Ctrl+C`, `Ctrl+V`, `Ctrl+Z`) and `Ctrl+F`, `Ctrl+S`, `Ctrl+K` always reach the page; a `Ctrl+F` the page does not use then opens the browser's find bar. In fullscreen the page keeps every key ([`commands.ts`](../../src/main/shortcuts/commands.ts)) |
+| The right-click menu | `outside` | copy, paste, open a link | ✅ built | In tabs and the address bar ([`context-menu.ts`](../../src/main/shell/context-menu.ts)): open a link in a new tab, copy a link or image, cut, copy, paste, select all, Inspect. A page that cancels `contextmenu` opens no menu. No spelling suggestions, Back or Save image. The menu is a native one: on Linux X11 it scrolls for a right-click inside a primary-monitor work area the desktop reports shorter than the menu (A347) |
+| `prompt()`, and `alert()` and `confirm()` | `outside` | apps that ask for text or a yes this way | ✅ built | All three are asked in the question panel of the page's tab, headed with the asking frame's own origin ("An embedded page on <origin> says" for a frame inside the page), and the page waits for the answer as it does for a native box. `alert()` and `confirm()` are taken from Electron's own dialog event, which Chromium raises per frame only after its own checks, so a dialog Chromium ignores (a sandbox without `allow-modals`, a call while the page is being left) stays ignored; `prompt()` is caught in the top frame by the tab's preload, and a subframe's keeps Electron's behaviour and throws. A document's third dialog offers to stop the rest, a navigation of the tab, or a frame removed by its page, answers any still open as dismissed, and a page an app shows in a `<webview>` is asked in the app's tab the same way. `prompt()` returns the typed text, or `null` on Cancel (`src/main/shell/page-dialogs.ts`, `ADR-0052`) |
+| Drag and drop, downloads, printing, zoom, find in page, spell check | `outside` | importers and file managers (46 of 80 read a dropped file's path); export buttons; invoice apps | ⚠️ partial | A dropped file reads normally but `File.path` is missing (a folder drop is refused). A download the page starts is saved by the shell into the Downloads folder and listed at `orivon://downloads`, and the page hears no result. `Ctrl+F` opens the find bar; in an app's tab, when the app leaves the key unhandled. `Ctrl+P` opens the system print dialog. Zoom per origin works from the keyboard; `webFrame.setZoomFactor` refuses. Media autoplays without a gesture, and `F12` opens developer tools |
 | The desktop shell: tray, application menu, dock, badges, autostart, protocol handlers, file types, global shortcuts, power events | `outside` | tray-resident apps (50 of 80 build a `Tray`), wallet and torrent links (38 of 80 register a URL scheme), chat badges | ❌ missing | `Tray` and `Menu` throw a clear "not supported" error; `globalShortcut`, `powerMonitor` and `nativeTheme` refuse; `app.dock`, `setAsDefaultProtocolClient`, `setBadgeCount` and `setLoginItemSettings` are missing. The manifest's `protocols` is checked and registers nothing. A second launch opens `http` and `https` URLs only ([`desktop-shell.ts`](../../src/shim-electron/desktop-shell.ts)) |
 | What the packager and the running executable provide: `process.execPath`, `app.relaunch`, `autoUpdater`, `crashReporter`, command-line switches, `webPreferences` | `outside` | `process.execPath` in 51 of 80, `app.relaunch` in 52, `electron-updater` in 41, `appendSwitch` in 55 | ❌ missing | There is no executable and no installer. `process.execPath` is missing, `app.relaunch` and `app.commandLine` read `undefined`, `crashReporter` refuses, and no app can change a tab's `webPreferences` (the shell fixes `sandbox` and `contextIsolation`). Updates happen through the loader, with no event for the app. Bundled files are `assets` fetched from the app's origin |
 | A sign-in that sends the tab away and back (OIDC, OAuth redirects) | `outside` | Matrix clients and any app behind an OIDC provider | ⚠️ partial | The tab gets the app's own view back on return, with its `sessionStorage` and back history ([`tab-parking.ts`](../../src/main/shell/tab-parking.ts)). A form `POST` back across the app boundary arrives as a `GET` (A233). A provider that accepts only a loopback redirect needs a loopback origin. Google's sign-in hosts are shown a Firefox identity; not confirmed against a real account |
@@ -624,8 +624,10 @@ scripts (isolated and MAIN world, MV2 and MV3), run with the Chromium sandbox on
 | Reload (Developer mode) | ✅ | |
 | File access (`--allow-file-access`) | 🚫 | Never granted to any extension |
 | Incognito access | ➖ | Moot: no private window runs any extension (Table 7d) |
-| An extension's own errors/crash log page | ❌ | No `orivon://extensions?errors=` equivalent |
-| Load warning for a permission this build actually provides (`contextMenus`, `cookies`, `webNavigation`, `notifications`, others in 7c) | ✅ | No longer logs "Permission '\<name\>' is unknown" for one this build honours; a genuinely absent permission still logs it (`vendor/electron-chrome-extensions`) |
+| An extension's own errors/crash log page | ❌ | No error log; the extensions page has no errors view |
+| Load warning for a permission this build actually provides (`bookmarks`, `contextMenus`, `cookies`, `history`, `notifications`, `search`, `topSites`, `webNavigation`, others in 7c) | ✅ | Loads without the "Permission '\<name\>' is unknown" line; a permission this build does not provide still logs it (`extension-known-permissions.ts`) |
+| Install prompt: what an extension may later ask for | ✅ | Lists up to six optional permissions and sites under "It may later ask for" (`src/broker/policy/extension-manifest.ts`) |
+| Install in a private or guest window | ❌ | Every install route refuses and nothing loads there (`install-private.ts`) |
 
 ### Table 7b: Manifest keys
 
@@ -640,22 +642,22 @@ scripts (isolated and MAIN world, MV2 and MV3), run with the Chromium sandbox on
 | `content_scripts`: `run_at` | ✅ | `document_idle` measured |
 | `background.service_worker`, `"type": "module"` | ✅ | The worker's first start after a fresh load is reloaded once to receive events it raced (Table 7d) |
 | `background.scripts` (MV2 persistent page) | ✅ | Loads (a deprecation warning only, does not block); reachable with the same full extension-page API surface as MV3's service worker |
-| `action` (MV3) / `browser_action` (MV2): `default_popup`, `default_icon`, `default_title` | ✅ | Toolbar button, badge and popup |
+| `action` (MV3) / `browser_action` (MV2): `default_popup`, `default_icon`, `default_title` | ✅ | Toolbar button when pinned, badge and popup; an unpinned extension runs from the Extensions menu |
 | `options_page` | ✅ | Opens in a tab |
 | `options_ui` | ⚠️ | Opens in a tab, same as `options_page`; the embedded (`open_in_new_tab: false`) mode is not implemented |
-| `chrome_url_overrides` (`newtab`, `history`, `bookmarks`) | ❌ | Never honoured; a new tab always shows Orivon's own dashboard |
-| `devtools_page` | ⚠️ | Electron supports `chrome.devtools.*` natively; not separately measured loading a `devtools_page` |
+| `chrome_url_overrides` (`newtab`, `history`, `bookmarks`) | ❌ | Not honoured: a new tab shows Orivon's own dashboard, History and Bookmarks their own pages; an extension's page can still be opened as a tab with `chrome.tabs.create` |
+| `devtools_page` | ✅ | Runs in the DevTools frame and `chrome.devtools.panels.create` calls back (`vendor/electron-chrome-extensions/UPSTREAM.md`, `test/e2e-extensions-sweep.test.ts`) |
 | `web_accessible_resources` | ✅ | Tracked for the install prompt; Chromium enforces the resource list itself |
-| `externally_connectable` | ❌ | No wiring for `runtime.onMessageExternal`/`onConnectExternal` |
-| `commands` | ⚠️ | `getAll` lists each declared command with an empty shortcut; no key is ever registered, so `onCommand` never fires; no page to view or rebind a combination |
+| `externally_connectable` | ✅ | Chromium's own: a page whose address matches gets `chrome.runtime.sendMessage` and `connect`, and the extension's `onMessageExternal` and `onConnectExternal` fire; no Orivon code; the sender's `tab` carries `windowId` 0 |
+| `commands` | ✅ | Suggested keys are bound when free; `_execute_action` activates the extension; rebinding at `orivon://extensions/shortcuts`; Orivon's own shortcuts win; macOS key names are not run on a Mac (`extension-commands.ts`, `extension-commands-runner.ts`) |
 | `omnibox` | ❌ | Orivon's own address bar is unrelated code |
 | `side_panel` | ❌ | `chrome.sidePanel` is a no-op stub (Table 7c); the key drives no real panel surface |
-| `host_permissions` | ✅ | Gates `chrome.cookies`/`chrome.tabs`/`insertCSS`/`webNavigation` API access |
-| `optional_permissions` / `optional_host_permissions` | ⚠️ | `request`/`contains`/`getAll` work; `remove` always reports success without removing anything; a granted optional permission is not persisted across a reload |
+| `host_permissions` | ✅ | Gates `chrome.cookies`/`chrome.tabs`/`insertCSS`/`webNavigation` API access; an optional site the person allowed counts at once (`granted-host-rule.ts`) |
+| `optional_permissions` / `optional_host_permissions` | ✅ | Asked in an Orivon sheet, only for what the manifest declares (`permissions-api.ts`); kept in `prefs.json` across restarts; `remove` takes it back; Orivon's own checks follow at once, Chromium's own at the extension's next quiet reload (`manifest-stage-granted.ts`) |
 | `incognito` (`spanning`/`split`/`not_allowed`) | ➖ | Moot: no private window runs any extension |
 | `storage.managed_schema` | ❌ | No enterprise policy delivery in this build |
-| `declarative_net_request` (ruleset key) | ⚠️ | Read and recorded, not applied; the API it would drive is a stub (Table 7c) |
-| `content_security_policy` | ⚠️ | Chromium enforces an extension's own declared CSP; not separately measured |
+| `declarative_net_request` (ruleset key) | ✅ | Each `rule_resources` ruleset is read and applied by Orivon, enabled or not as the manifest says (`dnr/dnr-runner.ts`, `extensions-dnr.ts`) |
+| `content_security_policy` | ✅ | Chromium enforces an `extension_pages` policy (measured: inline script, `eval` and remote scripts blocked); a policy with `'unsafe-eval'` makes the load fail |
 | `sandbox` (sandboxed pages) | ⚠️ | No `chrome.*` from the library and Chrome's own CSP `sandbox`, an opaque origin (`d-0208`); a doubled-slash spelling of the page still answers `chrome.tabs.query` (A303) |
 | `file_browser_handlers`, `file_handlers` | ➖ | ChromeOS / native file-handler surfaces with no equivalent here |
 | `default_locale`, `_locales/*/messages.json` (`__MSG_...`) | ✅ | The extensions page resolves a name/description/icon reference the same way Chrome does |
@@ -680,46 +682,50 @@ is not the same as it doing anything: read the note, not just the symbol.
 
 | API | Works | Note |
 |---|---|---|
-| `action` (MV3) / `browserAction` (MV2) | ✅ | Toolbar button, badge, title, icon, popup and `getUserSettings`, which always answers `isOnToolbar: true` |
+| `action` (MV3) / `browserAction` (MV2) | ✅ | Toolbar button, badge, title, icon, popup, and `getUserSettings` answering the real pin state with `onUserSettingsChanged` firing; `enable` and `disable` are no-ops (`action-pins-runner.ts`, `preload/extension-apis/action-settings.ts`) |
 | `alarms` | ✅ | `create` + `onAlarm` measured firing |
-| `commands` | ⚠️ | `getAll` returns each command the manifest declares with an empty shortcut, and no key is registered, so `onCommand` never fires (measured; `vendor/electron-chrome-extensions/src/browser/api/commands.ts`) |
-| `contextMenus` | ✅ | `create`/`remove`/`removeAll`/`onClicked` work; `update` is a no-op |
+| `bookmarks` | ✅ | The tree as Chrome shapes it (bar `1`, other `2`), search, create, update, move, remove and the four change events derived from the store; writes count against Chrome's quota; the reading root is never visible; `javascript:` and `data:` addresses are refused; `onChildrenReordered`, `onImportBegan` and `onImportEnded` never fire (`api/bookmarks-api.ts`) |
+| `commands` | ✅ | `getAll` with the live shortcut, `onCommand` and `onChanged` through the shortcut dispatcher; a command key counts as an invocation on that tab (`extension-commands-runner.ts`, `api/commands-api.ts`) |
+| `contextMenus` | ✅ | `create`/`remove`/`removeAll`/`onClicked` work; `update` is a no-op (`vendor/electron-chrome-extensions/src/renderer/index.ts`) |
 | `cookies` | ✅ | `get`/`getAll`/`set`/`remove`/`getAllCookieStores`/`onChanged`, gated on the `cookies` permission and per-URL host access |
 | `devtools.inspectedWindow`, `devtools.network`, `devtools.panels` | ✅ | Native to Electron |
 | `dns` | ⚠️ | `chrome.dns.resolve` exists as a real function, not exercised in measurement; dev-channel-only in real Chrome too |
 | `downloads` | ⚠️ | Every method and event is a declared no-op stub; nothing downloads, cancels or reports |
 | `extension` | ⚠️ | `isAllowedFileSchemeAccess`/`isAllowedIncognitoAccess` always answer `false`; `getViews` always `[]` |
-| `i18n` | ⚠️ | `getMessage` resolves the real `_locales` string and `getUILanguage` returns the real UI language (measured: `en-GB`); `getAcceptLanguages` is not measured |
+| `history` | ✅ | `search` (24 hours by default), `addUrl`, `deleteUrl`, `deleteRange`, `deleteAll`, `onVisited` and `onVisitRemoved` over Orivon's history; `getVisits` returns one visit per address; `onVisitRemoved` covers the newest 200 pages; a registered app's pages are never listed or deleted (`api/history-api.ts`) |
+| `i18n` | ✅ | `getMessage` resolves the real `_locales` string; `getUILanguage` and `getAcceptLanguages` answer from the system locale (measured: `en-GB`) |
 | `idle` | ✅ | `queryState()` measured returning `"active"` |
 | `management` | ⚠️ | Only `getPermissionWarningsByManifest`/`getSelf`/`uninstallSelf` are real; `getAll` is not a function |
-| `notifications` | ⚠️ | `clear`/`getAll`/`update`/its three events present; `create`'s live effect is untested by policy (nothing here reaches a real OS notification) |
+| `notifications` | ⚠️ | `create` builds an OS notification (measured with a stand-in class: `priority` and `requireInteraction` map to urgency and timeout, `buttons` are ignored); `clear`/`getAll`/`update` and three events present; `onPermissionLevelChanged` and `onShowSettings` are missing |
 | `offscreen` | ✅ | `createDocument`/`closeDocument`/`hasDocument`; one document per extension, in no window, with no `window.open` and no navigation off the extension |
-| `permissions` | ⚠️ | `contains`/`getAll`/`request` work against the manifest's declared set; `remove` always reports success without removing anything |
+| `permissions` | ✅ | `contains`/`getAll`/`request`/`remove`, `addHostAccessRequest`/`removeHostAccessRequest` and `onAdded`/`onRemoved`; a request is asked in a sheet and `remove` takes a grant back (`permissions-api.ts`, `preload/extension-apis/permissions.ts`) |
 | `power` | ✅ | `requestKeepAwake`/`releaseKeepAwake` callable; not independently verified to keep the OS awake |
 | `printerProvider` | ⚠️ | Exists as an object; no working members measured |
 | `privacy` | ⚠️ | Inert `ChromeSetting` placeholders; a `get` call triggers a native "Unknown Extension API" log |
 | `proxy` | ⚠️ | Exists as a namespace; `settings.get` explicitly rejects `"Access to extension API denied."` |
-| `runtime` | ⚠️ | `id`/`getManifest`/`getURL`/`connect`/`sendMessage`/lifecycle events/`openOptionsPage` work; `getContexts` lists the worker, popup, tab pages and offscreen document; `connectNative`/`disconnectNative`/`sendNativeMessage` throw by design (below) |
-| `scripting` | ✅ | `executeScript` measured running a real function in a tab and returning its result |
+| `browser` global | ✅ | The same object as `chrome` for every namespace Orivon provides, so an extension that takes `self.browser \|\| self.chrome` gets `permissions`, `webRequest` and the rest (measured with a fixture) |
+| `runtime` | ⚠️ | `id`/`getManifest`/`getURL`/`connect`/`sendMessage`/`openOptionsPage` work; `onMessageExternal` and `onConnectExternal` fire for a matching page (Table 7b); `getContexts` lists the worker, popup, tab pages and offscreen document; `connectNative`/`disconnectNative`/`sendNativeMessage` throw by design (below); `onInstalled` fires once in a service worker after an install or update, with `reason` and, for an update, `previousVersion` (Electron never fires its own); `getManifest` still carries the `declarative_net_request` the extension shipped, which a blocker reads at start-up |
+| `scripting` | ✅ | `registerContentScripts` with `world: 'MAIN'` measured running in the page's own world, and an isolated one staying out of it; `executeScript` measured running a real function in a tab and returning its result; it needs host access, and `activeTab` alone is refused (Table 7d) |
+| `search` | ✅ | `query` opens the default engine's results in the current tab, a new tab or a new window (`api/search-api.ts`) |
 | `sidePanel` | ⚠️ | Every method resolves as a no-op; no panel surface opens |
 | `storage.local` | ✅ | Native to Electron |
 | `storage.sync`, `storage.managed` | ⚠️ | Alias `local`; no real multi-device sync or policy delivery |
 | `storage.session` | ✅ | Measured round-tripping in a service worker/popup/options/tab; present as a real function in an MV3 isolated content script, absent in MV2's |
 | `system.cpu`, `system.display`, `system.memory`, `system.storage` | ✅ | `system.cpu.getInfo()` measured returning real hardware data (actual CPU model, core count, per-core usage) |
-| `tabCapture` | ✅ | `getMediaStreamId`/`getCapturedTabs`/`onStatusChanged`; needs a click on the extension's toolbar button on that tab; only an http(s) tab of no app holding grants; the tab is muted locally while captured |
-| `tabs` | ⚠️ | A rich working set, filtered by permission/host access; `pinned` comes from the tab's record and `audible` and `mutedInfo` from its page, but `update({ pinned, muted })` changes neither; `captureVisibleTab` specifically is not a function |
-| `topSites` | ⚠️ | `get()` resolves an empty stub |
+| `tabCapture` | ✅ | `getMediaStreamId`/`getCapturedTabs`/`onStatusChanged`; needs the extension invoked on that tab, by its toolbar icon, its row in the Extensions menu or its command key; only an http(s) tab of no app holding grants; the tab is muted locally while captured |
+| `tabs` | ⚠️ | A rich working set, filtered by permission/host access; `pinned` comes from the tab's record; `update({ muted })` mutes the tab and `update({ pinned })` is ignored; `mutedInfo` can lag a mute made from Orivon's own strip; `captureVisibleTab`, `duplicate`, `move`, `highlight`, `discard` and `group` are not functions; a sleeping tab reads `discarded: true` with the address and title it wakes to, and `groupId` is always -1 (`src/main/extensions/extension-tab-details.ts`) |
+| `topSites` | ✅ | The most visited web addresses from history, up to ten, one per site (`api/history-api.ts`) |
 | `userScripts` | ⚠️ | Every method resolves as a no-op; no user-script world runs |
 | `webNavigation` | ✅ | `getFrame`/`getAllFrames` and the full event set work |
-| `webRequest` | ⚠️ | Every event object exists so feature-detection does not throw, but none of it ever fires -- Orivon owns the session's one `webRequest` listener |
-| `declarativeNetRequest` | ⚠️ | Write methods reject "not supported"; read methods resolve empty; the ruleset key is read and recorded, never enforced |
+| `webRequest` | ⚠️ | Every event object and the `ResourceType` and `*Options` enums exist so feature-detection and a listener filter built from them do not throw, but no extension listener is ever called (measured); the permission is removed from the loaded copy (`ADR-0043`) and Orivon owns the session's `webRequest` handlers; `declarativeNetRequest` is the way to block |
+| `declarativeNetRequest` | ✅ | Static, dynamic and session rules, applied by Orivon (`ADR-0051`); `responseHeaders` conditions are refused; websites' worker requests are not matched. Static rules past 30,000 per extension draw on a shared pool of 300,000, and its constants and enums (the `MAX_NUMBER_OF_*` rule limits, `GETMATCHEDRULES_QUOTA_INTERVAL`, `ResourceType`, `UnsupportedRegexReason` and the rest) are present, the quota constants holding Chrome's values while the engine enforces no unsafe-rule quota and no `getMatchedRules` call limit; `RuleConditionKeys` lists only the keys the engine evaluates, so it has no `TOP_DOMAINS` |
 | `windows` | ⚠️ | A rich working set, filtered the same as `tabs` |
 
 **Not there** (`typeof === 'undefined'` in every context measured, including the most privileged):
 
 | API | Works |
 |---|:--:|
-| `bookmarks`, `browsingData`, `contentSettings`, `debugger`, `declarativeContent`, `desktopCapture`, `dom`, `fontSettings`, `gcm`, `history`, `identity`, `instanceID`, `mimeHandler`, `omnibox`, `pageCapture`, `processes` (dev-channel-only in Chrome itself too), `publicSuffix`, `readingList`, `search`, `sessions`, `tabGroups`, `tts`, `ttsEngine`, `types`, `webAuthenticationProxy` | ❌ |
+| `browsingData`, `contentSettings`, `debugger`, `declarativeContent`, `desktopCapture`, `dom`, `fontSettings`, `gcm`, `identity`, `instanceID`, `mimeHandler`, `omnibox`, `pageCapture`, `processes` (dev-channel-only in Chrome itself too), `publicSuffix`, `readingList`, `sessions`, `tabGroups`, `tts`, `ttsEngine`, `types`, `webAuthenticationProxy` | ❌ |
 
 **Excluded by design:**
 
@@ -741,7 +747,7 @@ policy source this build has no equivalent of.
 | Behaviour | Works | Note |
 |---|---|---|
 | Extension pages: popup | ✅ | A child `BrowserWindow` |
-| Extension pages: options tab | ✅ | Both `options_page` and `options_ui` open a tab |
+| Extension pages: options tab | ✅ | Both `options_page` and `options_ui` open a tab; the embedded mode of `options_ui` is not implemented |
 | Extension pages: an extension's own full page opened as a tab | ✅ | Same URL policy as any extension-initiated navigation |
 | Extension pages: offscreen documents | ✅ | `chrome.offscreen`; one per extension, never shown (Table 7c) |
 | Extension popup: closes on focus loss elsewhere in Orivon, on tab switch and navigation | ✅ | |
@@ -752,24 +758,26 @@ policy source this build has no equivalent of.
 | Service worker: first-start race | ⚠️ | A fresh load's first worker can miss its own preload registration on the first attempt; Orivon detects the miss and reloads once, which recovers every measured case |
 | Messaging: `runtime.sendMessage`/`connect` (same extension) | ✅ | Sender-id checked against the caller's own `chrome-extension://<id>/` origin, so one extension cannot read or trigger another's handlers by claiming its id |
 | Messaging: `tabs.sendMessage` | ✅ | |
-| Messaging: `externally_connectable` (web-page-initiated) | ❌ | Not wired |
+| Messaging: `externally_connectable` (web-page-initiated) | ✅ | Chromium's own (Table 7b) |
 | Messaging: native messaging | 🚫 | Refused (Table 7c) |
 | Storage: `local` | ✅ | Native to Electron |
 | Storage: `sync`/`managed` | ⚠️ | Alias `local`, not real sync or policy delivery (Table 7c) |
 | Storage: `session` | ✅ | Confirmed round-tripping (Table 7c) |
-| Storage: quotas | ⚠️ | Whatever Electron's own `storage.local` implementation enforces; not measured separately |
+| Storage: quotas | ✅ | `local` holds 10 MiB (`QUOTA_BYTES` 10485760) and a write past it rejects with Chrome's quota error; `session` rejects past its own quota; `sync` and `managed` report the same limit |
 | i18n / `_locales` | ✅ | Name/description/icon resolution on the extensions page; `chrome.i18n` answers from Electron's own implementation (Table 7c) |
-| Toolbar: pin/unpin, badge, icon, title | ⚠️ | Badge, icon and title work. There is no pin or unpin: `getUserSettings` always answers `isOnToolbar: true` and no pin control exists (measured) |
-| Toolbar: enable/disable a button per tab | ✅ | `getState`/`activate` |
-| Site access controls: "on click" / "on specific sites" / "on all sites" picker | ❌ | Not modelled; host access is all-or-nothing per the manifest's own declared patterns, decided once at install/update |
-| Site access controls: `activeTab` (temporary grant on click) | ❌ | Treated like any other declared permission, not as a one-click temporary host grant |
-| Incognito / private windows | ❌ | A private session loads no extensions at all; the `incognito` manifest key drives nothing |
+| Toolbar: pin/unpin, badge, icon, title | ✅ | Pinned per extension from the Extensions menu or the icon's right-click menu; a new extension is pinned by default (`extensions.pinNew`); an unpinned extension runs from the menu and its badge shows on its row (`action-pins-runner.ts`, `extensions-menu-overlay.ts`) |
+| Toolbar: the Extensions button and its menu | ✅ | Lists every extension with its badge, pin and a More list (options, pin, manage, remove); shown when an extension is loaded, always or never as chosen in Appearance; never in a private window (`extensions-button.ts`, `extensions-menu-overlay.ts`) |
+| Toolbar: enable/disable a button per tab | ❌ | `action.enable` and `action.disable` do nothing, so a button is never greyed out for a tab (`vendor/electron-chrome-extensions/src/renderer/index.ts`) |
+| Site access controls: "on click" / "on specific sites" / "on all sites" picker | ❌ | Not modelled; host access is the manifest's declared patterns, decided at install or update, plus the sites the person allows an extension to ask for (Table 7b) |
+| Site access controls: `activeTab` (temporary grant on click) | ❌ | Refused: `scripting.executeScript` with only `activeTab` is rejected with "Cannot access contents of the page", before and after a toolbar click, and `tabs.query` keeps hiding the tab's address; only `tabCapture` honours an invocation (Table 7c) |
+| Incognito / private windows | ❌ | A private or guest session loads no extensions and every install route refuses; the `incognito` manifest key drives nothing; the extensions page says so (`install-private.ts`) |
 | Updates from the Web Store | ✅ | Table 7a |
 | Install from CRX/zip/unpacked | ✅ | Table 7a |
 | Enabling/disabling/uninstalling | ✅ | Table 7a |
 | Errors page | ❌ | Table 7a |
-| Keyboard shortcuts page | ❌ | `chrome.commands.getAll` lists commands with empty shortcuts (Table 7c); no page to view or rebind a combination |
-| Extension devtools/inspect views | ⚠️ | `chrome.devtools.*` is native to Electron; no test exercises it end to end |
+| Details page | ✅ | `orivon://extensions/details?id=` shows the id, source, who updates it, site access, where it runs, the permissions Orivon does not provide, and the optional access the person allowed, each removable (`views/details-about.ts`, `details-optional.ts`) |
+| Keyboard shortcuts page | ✅ | `orivon://extensions/shortcuts` lists, records, clears and moves the keys of extension commands; a details section links to it (`views/shortcuts.ts`, `shortcuts-page.ts`) |
+| Extension devtools/inspect views | ⚠️ | `chrome.devtools.*` and a manifest's `devtools_page` work; nothing lists an extension's worker and pages to inspect |
 | Running without the Chromium sandbox | ❌ | The service-worker preload that injects most `chrome.*` APIs is silently never invoked for any worker when Electron launches `--no-sandbox`; every automated launch here runs sandboxed instead (`A289`) |
 | Apps a person has granted permissions to | ✅ | One instance, in the default session (`ADR-0044`); extension code is refused at `window.orivon`, a filter rather than a session split (`ADR-0045`). An app served from its pinned copy keeps its own partition and runs none |
 
@@ -783,7 +791,7 @@ the reference set, and whether this build has it.
 | Feature | Orivon | Note |
 |---|---|---|
 | Back / forward | ✅ | `webContents.goBack/goForward` (`src/main/shell/tabs.ts`), `Alt+Left`/`Alt+Right` |
-| Reload / stop | ✅ | `nav.reload`/`nav.hardReload`; the reload button becomes Stop while a tab loads (`nav.stop`, `src/renderer/chrome/reload-stop.ts`), and Escape in the page stops a load (`src/main/shell/signals/stop-key.ts`) |
+| Reload / stop | ✅ | `nav.reload`/`nav.hardReload`; the reload button always reads Reload, and a click while a page loads restarts that load (for a navigation that has not answered yet, the address it was going to, `src/main/shell/tab-navigation.ts`); Escape in the page stops a load (`src/main/shell/signals/stop-key.ts`) and `nav.stop` stops it from the command list |
 | Home button | ✅ | A toolbar button (`toolbar.home`, off by default; `src/renderer/chrome/home-button.ts`) and `nav.home` (`Alt+Home`) open the home page in the current tab; a middle or Ctrl click opens a background tab |
 | Omnibox: address-or-search classification | ✅ | `src/main/browsing/omnibox.ts` classifies typed text as an address, a search or a refusal: `javascript:`, `data:`, `file:` and `about:` are refused, except `about:<name>` and `chrome://<name>`, which open the Orivon page of the same purpose (`src/main/pages/internal-aliases.ts`); a leading `?` always searches |
 | Search suggestions (live dropdown) | ✅ | Off by default: Settings > Search turns on the default engine's own suggestions under the typed text, for DuckDuckGo, Startpage, Ecosia, Qwant, Bing and Google (Brave Search, Mojeek and a custom engine give none); never in a private window, requested without cookies or a referrer, and only for text that would be searched as typed (`src/main/omnibox/suggest-fetch.ts`) |
@@ -815,12 +823,13 @@ the reference set, and whether this build has it.
 | Drag to reorder | ✅ | `tab-drag.ts`, `tab-order.ts`; a pinned tab stays in the leading run, and a split refuses a pinned tab |
 | Tear off into a new window | ✅ | `tear-drag.ts` |
 | Move tab to another open window | ✅ | `tab-menu.ts`, `tab-move.ts` |
-| Tab groups (named/coloured) | ❌ | No grouping concept |
+| Tab groups (named/coloured) | ✅ | `tab.group` and the tab menu add a tab to a new or an existing group; a chip heads each group and opens a bubble to name, colour, collapse, move or close it; groups are per window and are kept in `session.json`, never in a private window (`src/main/tab-groups/`, `src/renderer/chrome/tab-groups.ts`) |
 | Vertical tabs | ❌ | Tab strip is horizontal only |
 | Tab search (Ctrl+Shift+A style) | ✅ | `tab.search` (`Ctrl+Shift+A`), More tools and the strip's button list every open tab of every window and the recently closed ones, filtered by title and address as you type (`src/main/tab-search/`, overlay `tab-search`) |
 | Hover preview / thumbnail | ❌ | Not found |
-| Tab discarding / memory saver | ❌ | No discard/suspend logic |
+| Tab discarding / memory saver | ✅ | A tab out of front for 15 minutes to 4 hours (2 hours by default, `performance.sleepAfter`) closes its page and keeps its address, title, icon and history, and wakes where it was, scroll included, when opened; a pinned, audible, captured, typed-into, prompt-waiting, app, other-session or kept-site tab stays awake, and a restored session brings its unpinned background tabs back asleep (`src/main/memory-saver/`, `tab.sleep`) |
 | Split view (two tabs side by side) | ✅ | `split-controller.ts`, `split-model.ts`, `split-frame.ts` |
+| Window size and move | ⚠️ partial | A window stops at 500 by 400, and below 640 px wide the toolbar drops its two placeholders and shows one extension button and clips the rest (`window-frame.ts`, `toolbar.css`). The empty end of the tab strip is a native drag region, so the window manager moves the window; a middle click there opens no tab (A292) |
 | Close other tabs | ✅ | `tab.closeOthers` and the tab menu close every unpinned tab but the one chosen (`src/main/shell/tab-commands.ts`) |
 | Close tabs to the right | ✅ | `tab.closeRight` and the tab menu close the unpinned tabs right of a tab, or of its split pair (`src/main/shell/tab-commands.ts`) |
 | Next/previous tab, go to tab N | ✅ | `tab.next`/`tab.previous`/`tab.goto1..9`/`tab.gotoLast` |
@@ -828,7 +837,7 @@ the reference set, and whether this build has it.
 | Open a link in a background tab (keeps the current tab focused) | ✅ | A middle click or a plain ctrl+click opens a background tab; the current tab stays in front (`popups.ts`) |
 | Open a link in a new window (Shift+click) | ✅ | Opens a real new window; a private window's shift+click opens a private window (`popups.ts`) |
 | Middle-click a tab to close it | ✅ | `auxclick`/`mousedown` guard on each tab element |
-| Middle-click the empty end of the tab strip to open a tab | ⚠️ | Linux X11 only (`docs/open-questions.md` A292) |
+| Middle-click the empty end of the tab strip to open a tab | ❌ | The empty end is a native drag region, which hands the page no event of any button, so no tab opens on any platform; on Linux the desktop's own middle-click title-bar action applies there (`docs/open-questions.md` A292) |
 | Tab loading spinner | ✅ | `.loading` class on the favicon element |
 | Tab title tooltip on hover | ✅ | Title, host, and whether the tab is playing audio, muted, in a split view or crashed (`src/renderer/chrome/tab-badges.ts`, `tab-crashed.ts`) |
 | Tab close button appears on hover | ✅ | `.tab:hover .close`; a pinned tab has none, and an inactive tab too narrow for one shows none |
@@ -863,7 +872,7 @@ the reference set, and whether this build has it.
 
 | Feature | Orivon | Note |
 |---|---|---|
-| Bookmarks bar | ✅ | Nested folders open as drop-down menus with Open all, an overflow chevron, a right-click menu (open in tab, window or private window, edit, rename, add folder, copy link, delete) and drag to reorder or into a folder; `appearance.bookmarksBar` (`auto`/`always`/`never`) and `bookmarks.toggleBar` (`Mod+Shift+B`) show or hide it (`src/renderer/chrome/bookmarks-bar.ts`, `src/main/shell/bookmarks-bar/`) |
+| Bookmarks bar | ✅ | Nested folders open as drop-down menus with Open all, an overflow chevron, a right-click menu on the bar and on the rows inside a folder menu (open in tab, window or private window, edit, rename, add folder, copy link, move to the bar, delete; Delete or `Ctrl+Backspace` also deletes a focused row) and drag to reorder or into a folder; `appearance.bookmarksBar` (`auto`/`always`/`never`) and `bookmarks.toggleBar` (`Mod+Shift+B`) show or hide it (`src/renderer/chrome/bookmarks-bar.ts`, `src/main/shell/bookmarks-bar/`) |
 | Bookmark manager page | ✅ | `orivon://bookmarks` (`Mod+Shift+O`): folder tree, list, search, inline edit, move by dialog or drag, delete with undo (`src/renderer/pages/bookmarks/`, `src/main/browsing/bookmarks-domain.ts`) |
 | Folders | ✅ | Nested folders in `bookmarks.json` (stable ids, roots `bar`, `other` and `reading`, at most 20,000 nodes and 12 levels); the bar, the manager and the edit bubble file into them (`src/main/browsing/bookmark-tree.ts`, `bookmark-file.ts`) |
 | Import/export as HTML | ✅ | Export writes the Netscape bookmark file from the manager through the save dialog (`src/main/browsing/bookmarks-html-export.ts`); import reads one at `orivon://import` (`src/main/import/bookmarks-html-import.ts`) |
@@ -1011,12 +1020,12 @@ the reference set, and whether this build has it.
 
 | Feature | Orivon | Note |
 |---|---|---|
-| Find in page | ✅ | `find.open` (`Ctrl+F`), `find.next` (`Ctrl+G`, `F3`), `find.previous`: a bar with a live count, match case and Enter/Shift+Enter, per tab; `Ctrl+F` and `Ctrl+G` go to a registered app's tab (`src/main/find/`, overlay `find`) |
+| Find in page | ✅ | `find.open` (`Ctrl+F`), `find.next` (`Ctrl+G`, `F3`), `find.previous`: a bar with a live count, match case and Enter/Shift+Enter, per tab; `Ctrl+F` and `Ctrl+G` go to a registered app's tab first, and a `Ctrl+F` the app's page leaves unhandled opens the bar (`src/main/find/`, `src/main/shortcuts/page-key-ipc.ts`, overlay `find`) |
 | Zoom (page) | ✅ | `zoom.in`/`zoom.out`/`zoom.reset`, per-origin; a tab zooms per webContents (`isolated` mode) so the page's pixels scale and `innerWidth` follows (`src/main/zoom/attach-zoom.ts`) |
-| Print / print preview | ⚠️ | `page.print` (`Ctrl+P`, menu, More tools) opens the system print dialog with backgrounds on, and with no printer offers Save as PDF instead; no in-browser preview (`src/main/page-tools/print.ts`) |
+| Print / print preview | ⚠️ | `page.print` (`Ctrl+P`, menu, More tools) opens the system print dialog with backgrounds on, and with no printer goes straight to Save as PDF; no in-browser preview (`src/main/page-tools/print.ts`) |
 | Save page as | ✅ | `page.save` (`Ctrl+S`) saves complete HTML, a single-file `.mhtml` by extension, and downloads an image, PDF or text page as it is; `page.pdf` saves the page as PDF (`src/main/page-tools/save-page.ts`, `save-pdf.ts`) |
 | View source | ✅ | `page.viewSource` (`Ctrl+U`) opens `view-source:` beside the page for an http(s) page that is not an app's tab (`src/main/page-tools/view-source.ts`) |
-| Reader mode | ❌ | Not found |
+| Reader mode | ✅ | `page.reader` (`F9`), the address bar's book button, More tools and the page menu open an article in `orivon://reader`, a tab beside it, drawn from a validated block model taken in an isolated world with `@mozilla/readability`; font, size, width and colours are set in the page's bubble (`src/main/reader/`, `src/renderer/pages/reader/`) |
 | Translate | ❌ | Not found |
 | Spellcheck | ⚠️ | `spellcheck.enabled` (on by default) checks text in every tab; the menu offers up to five suggestions, Add to Dictionary and a Check Spelling switch; no language picker, and Chromium downloads each dictionary once (`src/main/spellcheck/`) |
 | Dictionary / look up word | ❌ | Not found |
@@ -1026,16 +1035,16 @@ the reference set, and whether this build has it.
 | Media controls / global media hub | ❌ | Not found |
 | Casting (Chromecast/AirPlay) | ❌ | Not found |
 | Screenshots / page capture | ✅ | `page.screenshot` (`Ctrl+Shift+S`): the visible area or the whole page, to the clipboard or a PNG file; a page longer than 16,384 device pixels is cut there (`src/main/page-tools/screenshot.ts`, overlay `screenshot`) |
-| Text-to-speech / read aloud | ❌ | No "read aloud" UI; the page's own `speechSynthesis` call is ungated |
+| Text-to-speech / read aloud | ⚠️ | The reader page reads the article with the system's voices (`speechSynthesis`) with play, pause, paragraph steps, speed and voice; the button is hidden where no voice is installed, and the page's own `speechSynthesis` call is ungated (`src/renderer/pages/reader/speech.ts`) |
 | Forced dark mode for light-only sites | ⚠️ | `appearance.theme` flips OS-level `prefers-color-scheme`; no forced repaint of a site with no dark styles |
 | Page fonts / minimum font size | ❌ | Not found |
 | Text encoding override | ❌ | Not found |
-| Alert / confirm / prompt dialogs | ⚠️ | `alert` and `confirm` open Electron's native message box (not measured) with no "prevent additional dialogs" checkbox (`safeDialogs` is off). `prompt()` returns `null` at once: Electron draws no prompt dialog and offers no hook to supply one (A232) |
+| Alert / confirm / prompt dialogs | ✅ | Drawn in the tab's question panel under the asking frame's own origin, with a "do not let this page show more dialogs" tick from a document's third dialog. `alert` and `confirm` come from Electron's own dialog event and `prompt` from the tab's top-frame preload (a subframe's `prompt` throws, as in Electron). Electron's native box is not drawn for a tab or a `<webview>` guest. A call Chromium ignores (a sandbox without `allow-modals`, a handler running because the page is being left) is ignored here too |
 | Pinch zoom, smooth scrolling, autoscroll (middle-click drag on a page) | ➖ | Chromium's own default applies to page content |
 | Drag-and-drop of links/images/files into the page | ➖ | Chromium's own default applies |
 | Network / DNS / certificate error pages ("can't be reached") | ➖ | Chromium's own built-in interstitials apply |
 | "Aw, snap" crash page / sad-tab reload | ✅ | Overlay `sad-tab` (`src/main/sad-tab/`) over a crashed active tab with Reload and Close tab; an unresponsive page gets the same card with Wait and Reload; a background crash shows only the strip icon until the tab is activated |
-| `beforeunload` guard | ✅ | Asks Leave/Stay (`leave-page-prompt.ts`) |
+| `beforeunload` guard | ✅ | Asks Leave/Stay in the question panel while the page stays; Leave runs again a navigation the shell started, and a page's own navigation is repeated by the person (`leave-page-prompt.ts`) |
 
 ### Context menus
 
@@ -1059,6 +1068,7 @@ the reference set, and whether this build has it.
 | Page: back/forward/reload in menu | ✅ | Back, Forward and Reload when nothing more specific was clicked; Back and Forward follow the tab's history |
 | Page: save page as, print, screenshot, view source | ✅ | In the same group, for a web page; an internal page shows only Back, Forward and Reload |
 | Page: inspect element | ✅ | Opens DevTools at the clicked element |
+| Page: open in reader view | ✅ | Shown on a page that looks like an article, for the same address the book button in the address bar shows (`context-menu-groups.ts`, `src/main/reader/reader-signal.ts`) |
 | Cut/copy/paste/select all (editable fields) | ✅ | Undo, Redo, Cut, Copy, Paste, Paste as Plain Text, Select All and Check Spelling, each enabled from the field's state; a misspelt word adds suggestions and Add to Dictionary; plus the chrome's own edit menu |
 | Video/audio: open, save, copy address, picture in picture | ✅ | Open Video in New Tab, Save Video As, Copy Video Address and a Picture in Picture check (`context-menu-groups.ts`) |
 
@@ -1112,12 +1122,15 @@ the reference set, and whether this build has it.
 | Install/update from the Chrome Web Store | ✅ | Table 7a |
 | Content scripts (isolated + `"world": "MAIN"`, in frames/subframes) | ✅ | Table 7b |
 | Service worker with core `chrome.*` APIs | ✅ | Table 7c |
-| Toolbar button, badge, popup | ✅ | Table 7d |
-| Options page | ✅ | Table 7b |
+| Toolbar button, badge, popup | ✅ | Extensions button and menu; pinned icons; the popup anchors under the button; a new extension is pinned by default (Table 7d) |
+| Options page | ✅ | Opens in a tab, also from the menu and the icon's right-click menu (Table 7b) |
 | Extension popup stays open, and closes only on focus loss, tab switch or navigation | ✅ | Table 7d |
 | `chrome.offscreen`, `chrome.tabCapture`, `chrome.runtime.getContexts` | ✅ | Table 7c/7d; Volume Master captures a tab it was invoked on |
-| `declarativeNetRequest` | ⚠️ | Present so extensions start; rules are not applied (Table 7c) |
-| `webRequest` | ⚠️ | Present, never fires (Table 7c) |
+| `declarativeNetRequest` | ✅ | Static, dynamic and session rules are applied (Table 7c) |
+| Extension shortcuts | ✅ | An extension's command keys bind when free, rebind at `orivon://extensions/shortcuts`, and never take a key Orivon uses (Table 7b) |
+| Asking for more access later | ✅ | `chrome.permissions.request` asks in a sheet and the person can take a grant back from the details page (Table 7b) |
+| Bookmarks, history, top sites and search for extensions | ✅ | Over Orivon's own stores; history and top sites never list an app's pages (Table 7c) |
+| `webRequest` | ⚠️ | Present, no extension listener is ever called (Table 7c) |
 | `sidePanel`, `userScripts` | ⚠️ | Present as no-ops (Table 7c) |
 | Native messaging | 🚫 | Off by design: it would start desktop programs outside the broker |
 | Extensions inside apps a person has granted permissions to | ✅ | Table 7d |
@@ -1129,12 +1142,12 @@ the reference set, and whether this build has it.
 
 | Feature | Orivon | Note |
 |---|---|---|
-| Screen reader support | ➖ | Manual, partial ARIA labelling on several controls, not a dedicated subsystem |
-| Caret browsing | ❌ | Not found |
+| Screen reader support | ➖ | Manual ARIA labelling, not a dedicated subsystem and not tested with a screen reader: the toolbar and the tab strip carry a role and a name, a group chip has `aria-expanded`, and a live region announces the pane entered and the tab reached (`src/renderer/chrome/panes.ts`) |
+| Caret browsing | ✅ | `caret.toggle` (`F7`) or Settings > Accessibility turns it on for every tab of the profile, asking first by default; F7 goes to an app's own tab instead (`src/main/focus/caret-runner.ts`, overlay `caret-confirm`) |
 | High contrast mode | ❌ | Beyond the system light/dark theme choice |
 | Live captions | ❌ | Not found |
 | UI zoom (browser chrome zoom, not page zoom) | ❌ | `zoom.*` shortcuts affect page zoom only |
-| Keyboard navigation of the chrome (Tab order, F6 pane-cycle) | ⚠️ | Tab elements carry `role="tab"`; no F6-style pane-cycling shortcut |
+| Keyboard navigation of the chrome (Tab order, F6 pane-cycle) | ✅ | `F6` and `Shift+F6` step through the address bar, toolbar, tab strip, bookmarks bar, the side panel when open, and the page; the toolbar and the strip are one Tab stop each, with arrow keys, Home, End, Enter and Delete, and every control shows a focus ring (`src/main/focus/pane-cycle.ts`, `src/renderer/chrome/roving.ts`) |
 | Emoji picker (OS-level, e.g. Win+.) | ➖ | An OS-level input-method feature |
 
 ### Customisation
@@ -1147,7 +1160,7 @@ the reference set, and whether this build has it.
 | Toolbar customisation | ❌ | Not found |
 | Keyboard shortcuts, remappable | ✅ | Full remapping UI |
 | Gestures (mouse/trackpad) | ❌ | Not found |
-| Side panel | ❌ | Not found (also absent for extensions) |
+| Side panel | ✅ | Docked beside the page on the right or the left (`sidePanel.side`), 280 to 640 px wide, from `Mod+Alt+B`, the toolbar button or More tools, with Bookmarks, History, a Reading list that stays empty while nothing saves to it, Downloads, and one slot for an extension's view that no extension fills yet; the page narrows rather than being covered, and the panel is hidden below 760 px, in HTML fullscreen and in a kiosk (`src/main/side-panel/`, `src/renderer/overlay/side-panel/`) |
 | Settings, History and Profiles update live, without a restart | ✅ | Confirmed across Apps, Privacy, Usage, Updates and Profiles settings, History and the Profiles page, including across separate profile processes (`grant-events.ts`, `start-internal-pages.ts`) |
 
 ### Updates, crash reporting, OS integration and misc
@@ -1161,7 +1174,7 @@ the reference set, and whether this build has it.
 | Open links from other apps (OS-level URL handling) | ✅ | A link handed to the running app opens as a tab: a second launch on Linux and Windows, an `open-url` event on macOS; only http(s) addresses are taken, at most eight; a cold start is `shell/first-window.ts` (`src/main/os/open-url.ts`, `src/main/launch/launch-context.ts`) |
 | "Create shortcut" for a site/app | ⚠️ | A sheet writes a desktop entry (Linux) or a desktop link (Windows) that opens the site in an ordinary Orivon window; not offered on macOS, in a private window or for a page that is not http(s); the Windows link is untested on Windows (`src/main/os/site-shortcut.ts`, `shortcut-overlay.ts`) |
 | OS integration: handoff / share sheet | ⚠️ | Share in the main menu and the tab menu copies the link, starts an email after a confirmation, or opens the QR code; there is no operating-system share sheet (`src/main/os/share-commands.ts`) |
-| Energy saver / performance mode | ❌ | Tab discarding is also absent |
+| Energy saver / performance mode | ⚠️ | With `performance.energySaver` set to "battery", an idle tab sleeps after 5 minutes on battery, also with the memory saver off; no frame-rate or background-work limit beyond Chromium's own (`src/main/memory-saver/sleep-rules.ts`) |
 | Telemetry, with opt-out and disclosure | ✅ | First-run disclosure and a "what was sent" page (`src/telemetry/`) |
 | Languages / UI locale switcher | ❌ | No i18n/locale-switching code; UI strings are hard-coded English |
 | Enterprise policy support | ❌ | Not found |

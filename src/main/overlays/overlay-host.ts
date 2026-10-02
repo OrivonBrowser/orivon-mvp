@@ -140,6 +140,7 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
     mine = createOverlayView({
       dirname: deps.dirname,
       def: slot.def,
+      square: slot.def.placement.kind === 'dock',
       port: {
         ready: () => {
           if (!current()) return { shown: false }
@@ -159,12 +160,14 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
         },
         request: (command) => current() ? slot.handler?.request(command) : undefined,
         size: (height) => {
-          if (!current() || !slot.open) return
+          // A dock's height is the window's, never its content's.
+          if (!current() || !slot.open || slot.def.placement.kind === 'dock') return
           slot.height = height
           slot.view?.setBounds(boundsFor(slot))
         },
         close: (reason) => { if (current()) closeSlot(slot, reason) }
       },
+      onKey: (key) => current() && slot.open && slot.handler?.key?.(key) === true,
       onBlur: () => { if (current() && slot.open && slot.def.closeOn.blur) closeSlot(slot, 'blur') },
       onGone: () => { if (current()) discardView(slot) },
       // A click gave focus to a view that must never hold it: hand it straight back.
@@ -252,21 +255,28 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
     slot.anchor = isAnchor(anchor) ? anchor : slot.anchor
     slot.open = true
     if (!wasOpen) openOrder.push(slot)
-    view.setBounds(boundsFor(slot))
-    const result = showResult(handler, payload)
-    // The handler runs at once, and may close this overlay or open another popup over it: nothing is left to attach then.
-    if (!slot.open || slot.view !== view) return
-    if (slot.pageReady) {
-      void result.then((reply) => {
-        if (slot.open && slot.view === view && reply.shown) view.send(OVERLAY_EVENT_CHANNEL, { type: 'show', payload: reply.payload })
-      })
-    } else {
-      slot.pending = result
+    // A throw past this point (a view that cannot take bounds, or attach) must not leave the slot open with nothing
+    // on screen: the next toggle would read as a close and the overlay could never open again.
+    try {
+      view.setBounds(boundsFor(slot))
+      const result = showResult(handler, payload)
+      // The handler runs at once, and may close this overlay or open another popup over it: nothing is left to attach then.
+      if (!slot.open || slot.view !== view) return
+      if (slot.pageReady) {
+        void result.then((reply) => {
+          if (slot.open && slot.view === view && reply.shown) view.send(OVERLAY_EVENT_CHANNEL, { type: 'show', payload: reply.payload })
+        })
+      } else {
+        slot.pending = result
+      }
+      view.attach(deps.contentView)
+      restack()
+      recordPopoverShown(view.id, true)
+      if (slot.def.focus === 'take' && !inBackground()) view.focusWhenReady(() => slot.open && slot.view === view)
+    } catch (error) {
+      console.error(`[overlay] showing "${slot.def.name}" failed`, error)
+      closeSlot(slot, 'request')
     }
-    view.attach(deps.contentView)
-    restack()
-    recordPopoverShown(view.id, true)
-    if (slot.def.focus === 'take' && !inBackground()) view.focusWhenReady(() => slot.open && slot.view === view)
   }
 
   function send (name: string, event: unknown): void {
@@ -310,7 +320,10 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
     relayout () {
       for (const slot of openSlots()) {
         if (slot.def.closeOn.layout) closeSlot(slot, 'layout')
-        else slot.view?.setBounds(boundsFor(slot))
+        else {
+          slot.view?.setBounds(boundsFor(slot))
+          try { slot.handler?.moved?.() } catch (error) { console.error('[overlay] moved hook failed', error) }
+        }
       }
       for (const panel of adopted) panel.close()
     },

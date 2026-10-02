@@ -41,6 +41,8 @@ export interface ApplyResult {
    * doc. The popup redraws from `info` regardless; this is what lets it
    * also say WHY one row did not move. */
   readonly staleCapabilities: readonly CapabilityKind[]
+  /** Capabilities the person tried to turn on that nothing could grant: no manifest is loaded for the site, or it no longer declares them. Nothing changed for these, so a reload would not apply anything. */
+  readonly refusedCapabilities: readonly CapabilityKind[]
 }
 
 export type SiteInfoCommand =
@@ -71,6 +73,8 @@ export type SiteInfoCommand =
   | { type: 'certificate' }
   /** Same contract as ./permissions-ipc.ts's own `contentHeight`. */
   | { type: 'contentHeight'; height: number }
+  /** Escape in the popup's page: closes the popup. No argument. */
+  | { type: 'close' }
 
 /** Identity alone is not enough (open-questions.md A269), the same reason
  * ./permissions-ipc.ts's own `isFromPermissionsPanel` checks the URL too --
@@ -116,7 +120,8 @@ export function registerSiteInfoIpc (
   openExtensions: () => void,
   onContentHeight: (height: number) => void = () => {},
   openCertificate: () => void = () => {},
-  sitePermissions: SitePermissionsAccess = { view: () => null, set: () => null }
+  sitePermissions: SitePermissionsAccess = { view: () => null, set: () => null },
+  closePopup: () => void = () => {}
 ): void {
   // On the popup's own webContents: the handler goes with it, and two windows
   // can each have one open.
@@ -135,15 +140,17 @@ export function registerSiteInfoIpc (
         return await collectSiteData(controller, origin, userDataPath, activeWebContents)
       case 'apply': {
         const staleCapabilities: CapabilityKind[] = []
+        const refusedCapabilities: CapabilityKind[] = []
         for (const change of command.changes) {
           if (change.on) {
             const result = await controller.turnOn(origin, change.capability, change.shownPatterns)
             if (result === 'stale') staleCapabilities.push(change.capability)
+            else if (result !== 'ok') refusedCapabilities.push(change.capability)
           } else {
             await controller.turnOff(origin, change.capability)
           }
         }
-        return { info: await controller.siteInfoFor(origin), staleCapabilities }
+        return { info: await controller.siteInfoFor(origin), staleCapabilities, refusedCapabilities }
       }
       case 'sitePermissions':
         return sitePermissions.view(origin)
@@ -182,6 +189,10 @@ export function registerSiteInfoIpc (
         return
       case 'openExtensions':
         openExtensions()
+        return
+      case 'close':
+        // After the reply: this popup's close destroys the webContents, which would drop an invoke still waiting.
+        setImmediate(closePopup)
         return
       case 'certificate':
         openCertificate()

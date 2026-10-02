@@ -4,6 +4,7 @@ import { app, clipboard, session } from 'electron'
 import { devModeEnabled } from '../dev/dev-mode.js'
 import type { ShellServices } from '../shell/shell-services.js'
 import { extensionsDomain } from '../extensions/extensions-domain.js'
+import { extensionHost } from '../extensions/extension-host.js'
 import { readExtensionFacts } from '../extensions/extensions-view-runner.js'
 import { pickExtensionFile, pickExtensionFolder } from '../extensions/extensions-picker-runner.js'
 import { searchEnginesDomain } from '../browsing/search-engines-domain.js'
@@ -40,6 +41,8 @@ import { endProcess, focusTab, listTasks } from '../info/tasks-runner.js'
 import type { TasksEnv } from '../info/tasks-runner.js'
 import { passwordsDomainFor } from '../passwords/passwords-runner.js'
 import { privacyDomain } from '../privacy/privacy-domain.js'
+import { readerDomain } from '../reader/reader-domain.js'
+import { readerArticles } from '../reader/reader-store.js'
 import { siteDataDomain } from '../privacy/site-data-domain.js'
 import { siteSettingsControllerFor } from '../site-settings/site-settings-runner.js'
 import { sitesDomain } from '../site-settings/sites-domain.js'
@@ -105,14 +108,27 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       copy: copyToClipboard
     }),
     profiles: profilesDomain(services.profiles),
+    reader: readerDomain({
+      articles: readerArticles,
+      settings: services.settings,
+      ownerOf: (contents) => {
+        const found = services.windows.findTab(contents)
+        const record = found === null ? undefined : found.window.tabs.record(found.tabId)
+        return found === null || record === undefined ? undefined : { key: record, tabs: found.window.tabs, tabId: found.tabId, print: () => { services.commands.run('page.print', found.window) } }
+      }
+    }),
     pages: pagesDomain(services.windows),
     passwords: passwordsDomainFor(services),
     extensions: extensionsDomain({
       extensions,
+      prefs: extensions.prefs,
+      host: extensionHost,
+      shell: services,
+      isPrivate: services.isPrivate,
       readFacts: readExtensionFacts,
       developerModeEnabled: () => services.settings.get('extensions.developerMode'),
-      pickFolder: pickExtensionFolder,
-      pickFile: pickExtensionFile,
+      pickFolder: async (page) => await pickExtensionFolder(services.windows.findOwner(page)?.window),
+      pickFile: async (page) => await pickExtensionFile(services.windows.findOwner(page)?.window),
       notify: () => { services.internalPages.publish('extensions.changed', undefined, ['extensions']) }
     }),
     privacy: privacyDomain(services.history, services.zoomStore, {
@@ -156,6 +172,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     ),
     about: aboutDomain()
   })
+  extensions.prefs.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['extensions']) })
+  extensions.commandKeys.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['extensions']) })
   onVerifierChange(() => { services.internalPages.publish('web3.changed', verifierView(), ['settings']) })
   // Reaches 'extensions' too: it reads and writes 'extensions.developerMode' through this same domain.
   services.settings.onChange((change) => { services.internalPages.publish('settings.changed', change, ['settings', 'extensions']) })

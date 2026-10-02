@@ -10,6 +10,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, launchElectron, mainOutput } from './launch-electron.mjs'
 import { clickAddressBarRetrying, pressKey } from './e2e-helpers.js'
+import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from './question-support.js'
 import { delay, findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from './smoke-helpers.mjs'
 import type { DevGrantRequest } from '../src/main/dev/dev-grant.js'
 import type { Grant, Manifest } from '../src/contracts/index.js'
@@ -74,7 +75,7 @@ it('opens and closes on F12 and Ctrl+Shift+I, and closes when they are turned of
     expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://settings')))).toBe(true)
     const settings = app.windows().find((w) => w.url().startsWith('orivon://settings')) as Page
     await settings.waitForSelector('#row-developer-tools')
-    await settings.locator('#row-developer-tools input[type=checkbox]').evaluate((input) => { (input as HTMLInputElement).click() })
+    await settings.locator('#row-developer-tools input[type=checkbox]').click()
     expect(await waitFor(async () => await toolsOpenAt(app, address) === false)).toBe(true)
     await settings.waitForSelector('#row-developer-dock', { state: 'detached' })
     expect(mainOutput(app)).not.toContain('uncaught exception')
@@ -137,37 +138,95 @@ it('asks once before opening them on an app that holds permissions, and not agai
     }, { origin: appOrigin, manifest: manifest(), capability: 'tcp.connect', patterns: ['127.0.0.1:9'] } satisfies DevGrantRequest)
     expect(registered).toBe(true)
 
-    // The question is a native dialog no driver can answer: the answers are given here, and counted.
-    await app.evaluate(({ dialog }) => {
-      const state = globalThis as unknown as { __asked: string[], __answer: number }
-      state.__asked = []
-      state.__answer = 1
-      dialog.showMessageBoxSync = ((_window: unknown, options: { message: string }) => {
-        state.__asked.push(options.message)
-        return state.__answer
-      }) as unknown as typeof dialog.showMessageBoxSync
-    })
-    const asked = async (): Promise<string[]> => await app.evaluate(() => (globalThis as unknown as { __asked: string[] }).__asked)
-
+    await stubNativeDialogs(app)
     const address = `${appOrigin}/app`
     await open(app, chrome, address)
 
-    // Cancel: nothing opens.
+    // The question is drawn in the tab. A key typed at the page does not answer it, and Cancel opens nothing.
     await pressKey(app, address, 'F12')
-    expect(await waitFor(async () => (await asked()).length === 1)).toBe(true)
-    expect((await asked())[0]).toContain(appOrigin)
+    const question = await readQuestion(await waitQuestion(app))
+    expect(question.message).toContain(appOrigin)
+    expect(question.buttons).toEqual(['Cancel', 'Open developer tools'])
+    await pressKey(app, address, 'Enter')
+    await delay(400)
+    expect(await questionGone(app)).toBe(false)
+    expect(await toolsOpenAt(app, address)).toBe(false)
+    await answerQuestion(app, 'Cancel')
+    expect(await waitFor(async () => await questionGone(app))).toBe(true)
     expect(await toolsOpenAt(app, address)).toBe(false)
 
     // Open: they open, and closing and opening again does not ask again.
-    await app.evaluate(() => { (globalThis as unknown as { __answer: number }).__answer = 0 })
     await pressKey(app, address, 'F12')
+    await answerQuestion(app, 'Open developer tools')
     expect(await waitFor(async () => await toolsOpenAt(app, address) === true)).toBe(true)
-    expect((await asked()).length).toBe(2)
     await pressKey(app, address, 'F12')
     expect(await waitFor(async () => await toolsOpenAt(app, address) === false)).toBe(true)
     await pressKey(app, address, 'F12')
     expect(await waitFor(async () => await toolsOpenAt(app, address) === true)).toBe(true)
-    expect((await asked()).length).toBe(2)
+    expect(await questionGone(app)).toBe(true)
+    expect(await noNativeDialogs(app)).toEqual([])
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, TEST_TIMEOUT_MS)
+
+// Closing the tools destroys their own webContents; inside the key event's delivery that is a CHECK in
+// ~WebContentsImpl that ends the main process, so a key's command must have returned before the tools open
+// or close. Observed from the main process: a listener placed before and one after the shortcut dispatcher's
+// mark the span of the event.
+type ToolCall = { call: string, inside: boolean }
+
+async function recordToolCalls (app: ElectronApplication, address: string): Promise<void> {
+  await app.evaluate(({ webContents }, part) => {
+    const state = globalThis as unknown as { __insideKey: boolean, __calls: ToolCall[] }
+    state.__insideKey = false
+    state.__calls = []
+    const contents = webContents.getAllWebContents().find((c) => c.getURL().includes(part))
+    if (contents === undefined) throw new Error('no page')
+    contents.prependListener('before-input-event', () => { state.__insideKey = true })
+    contents.on('before-input-event', () => { state.__insideKey = false })
+    for (const call of ['openDevTools', 'closeDevTools'] as const) {
+      const original = contents[call].bind(contents) as (...args: unknown[]) => void
+      ;(contents as unknown as Record<string, unknown>)[call] = (...args: unknown[]) => {
+        state.__calls.push({ call, inside: state.__insideKey })
+        original(...args)
+      }
+    }
+  }, address)
+}
+
+const toolCalls = async (app: ElectronApplication): Promise<ToolCall[]> =>
+  await app.evaluate(() => (globalThis as unknown as { __calls: ToolCall[] }).__calls)
+
+it('opens and closes the tools after the key event has returned, never inside it', async () => {
+  const { app, chrome } = await launched()
+  try {
+    const address = `${siteOrigin}/page`
+    await open(app, chrome, address)
+    await recordToolCalls(app, address)
+    await pressKey(app, address, 'F12')
+    expect(await waitFor(async () => await toolsOpenAt(app, address) === true)).toBe(true)
+    await pressKey(app, address, 'F12')
+    expect(await waitFor(async () => await toolsOpenAt(app, address) === false)).toBe(true)
+    expect(await toolCalls(app)).toEqual([{ call: 'openDevTools', inside: false }, { call: 'closeDevTools', inside: false }])
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, TEST_TIMEOUT_MS)
+
+it('closes the tools of a tab closed with Ctrl+W after the key event has returned, never inside it', async () => {
+  const { app, chrome } = await launched()
+  try {
+    const address = `${siteOrigin}/page`
+    await open(app, chrome, address)
+    await recordToolCalls(app, address)
+    await pressKey(app, address, 'F12')
+    expect(await waitFor(async () => await toolsOpenAt(app, address) === true)).toBe(true)
+    await pressKey(app, address, 'W', ['control'])
+    expect(await waitFor(async () => (await toolsOpenAt(app, address)) !== true && (await toolCalls(app)).some((c) => c.call === 'closeDevTools'))).toBe(true)
+    expect(await toolCalls(app)).toEqual([{ call: 'openDevTools', inside: false }, { call: 'closeDevTools', inside: false }])
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)

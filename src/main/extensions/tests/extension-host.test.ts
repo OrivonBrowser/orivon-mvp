@@ -14,13 +14,15 @@ import type { SubsystemContext } from '../../registry.js'
 let capturedOptions: any
 
 const getExtension = vi.fn<(id: string) => unknown>()
+const setMaxListeners = vi.fn()
+let maxListeners = 10
 
 vi.mock('electron', () => ({
   app: { on: vi.fn() },
   ipcMain: { on: vi.fn() },
   session: {
     defaultSession: {
-      extensions: { getExtension, addListener: vi.fn() },
+      extensions: { getExtension, addListener: vi.fn(), setMaxListeners, getMaxListeners: () => maxListeners },
       serviceWorkers: { on: vi.fn() },
       webRequest: { onBeforeRequest: vi.fn(), onBeforeSendHeaders: vi.fn(), onHeadersReceived: vi.fn() }
     },
@@ -67,12 +69,12 @@ vi.mock('orivon:crx-extensions-tab-capture', () => ({
   setTabCaptureConsumedCheck: vi.fn()
 }))
 
-const { createExtensionHost, attachExtensionShell } = await import('../extension-host.js')
+const { createExtensionHost, attachExtensionShell, EXTENSIONS_LISTENER_ROOM } = await import('../extension-host.js')
 
 const AN_EXTENSION_ID = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
 
 function buildShell (): { services: ShellServices, openTrusted: ReturnType<typeof vi.fn> } {
-  const openTrusted = vi.fn((target?: string) => target === undefined ? undefined : ['tab-id', {}])
+  const openTrusted = vi.fn((target?: string) => target === undefined ? undefined : ['tab-id', { on: vi.fn() }])
   const win = { id: 1 } as unknown as BaseWindow
   const shellWindow = { window: win, tabs: { openTrusted } }
   const services = {
@@ -80,10 +82,29 @@ function buildShell (): { services: ShellServices, openTrusted: ReturnType<typeo
       all: () => [shellWindow],
       focused: () => shellWindow
     },
-    tabLifecycle: { subscribe: vi.fn() }
+    tabLifecycle: { subscribe: vi.fn() },
+    settings: { onChange: vi.fn() }
   } as unknown as ShellServices
   return { services, openTrusted }
 }
+
+describe('extension-host: the session\'s extensions emitter', () => {
+  it('has room for every subsystem\'s extension-unloaded listener before the first one attaches', () => {
+    setMaxListeners.mockReset()
+    maxListeners = 10
+    createExtensionHost('preload.js')
+    expect(setMaxListeners).toHaveBeenCalledWith(EXTENSIONS_LISTENER_ROOM)
+    expect(EXTENSIONS_LISTENER_ROOM).toBeGreaterThan(16)
+  })
+
+  it('never lowers a ceiling someone raised higher', () => {
+    setMaxListeners.mockReset()
+    maxListeners = 100
+    createExtensionHost('preload.js')
+    expect(setMaxListeners).toHaveBeenCalledWith(100)
+    maxListeners = 10
+  })
+})
 
 describe('extension-host: createTab', () => {
   beforeEach(() => {

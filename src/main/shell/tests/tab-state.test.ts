@@ -14,8 +14,10 @@ interface FakeContents extends EventEmitter {
   getTitle: () => string
   navigationHistory: { canGoBack: () => boolean, canGoForward: () => boolean, getAllEntries: () => Array<{ url: string, title: string, pageState?: string }>, getActiveIndex: () => number, restore: ReturnType<typeof vi.fn> }
   setWindowOpenHandler: ReturnType<typeof vi.fn>
+  ipc: { on: ReturnType<typeof vi.fn> }
   setAudioMuted: ReturnType<typeof vi.fn>
   isCurrentlyAudible: ReturnType<typeof vi.fn>
+  focus: ReturnType<typeof vi.fn>
   close: ReturnType<typeof vi.fn>
 }
 interface RecordedView { webContents: FakeContents, setBounds: ReturnType<typeof vi.fn>, setBackgroundColor: ReturnType<typeof vi.fn> }
@@ -33,8 +35,10 @@ function makeFakeWebContents (): FakeContents {
   emitter.getTitle = () => ''
   emitter.navigationHistory = { canGoBack: () => false, canGoForward: () => false, getAllEntries: () => [{ url: 'https://a.example/', title: '' }], getActiveIndex: () => 0, restore: vi.fn(async () => {}) }
   emitter.setWindowOpenHandler = vi.fn()
+  emitter.ipc = { on: vi.fn() }
   emitter.setAudioMuted = vi.fn()
   emitter.isCurrentlyAudible = vi.fn(() => false)
+  emitter.focus = vi.fn()
   emitter.close = vi.fn(() => { destroyed = true; emitter.emit('destroyed') })
   return emitter
 }
@@ -58,7 +62,7 @@ beforeEach(() => { createdViews.length = 0 })
 const APP_CTX = { broker: { app: { isRegisteredSync: (origin: string) => origin === 'https://app.example' }, dropOrigin: async () => {} } } as unknown as SubsystemContext
 
 function newManager (ctx: SubsystemContext = {} as SubsystemContext): InstanceType<typeof TabManager> {
-  return new TabManager({ addChildView: vi.fn(), removeChildView: vi.fn() } as never, () => ({ x: 0, y: 0, width: 800, height: 600 }), vi.fn(), 'http://localhost:5999/newtab/', ctx)
+  return new TabManager({ children: [], addChildView: vi.fn(), removeChildView: vi.fn() } as never, () => ({ x: 0, y: 0, width: 800, height: 600 }), vi.fn(), 'http://localhost:5999/newtab/', ctx)
 }
 
 /** A strip of `n` tabs, ids in strip order. */
@@ -262,6 +266,43 @@ describe('opening a tab beside another', () => {
     const ids = order(manager)
     expect(ids.slice(0, 2)).toEqual([a, b])
     expect(ids.indexOf(c)).toBe(3)
+  })
+
+  it('opens in the group of the tab it opens beside', () => {
+    const manager = newManager()
+    const [a, b] = strip(manager, 2) as [string, string]
+    const record = manager.record(a)
+    if (record !== undefined) record.groupId = 'g-1'
+
+    newTabToRight(manager, a)
+
+    const copy = order(manager)[1] ?? ''
+    expect(manager.record(copy)?.groupId).toBe('g-1')
+    expect(manager.record(b)?.groupId ?? null).toBeNull()
+  })
+
+  it('leaves its group when it is pinned', () => {
+    const manager = newManager()
+    const [a] = strip(manager, 2) as [string, string]
+    const record = manager.record(a)
+    if (record !== undefined) record.groupId = 'g-1'
+
+    setPinned(manager, a, true)
+
+    expect(manager.record(a)?.groupId).toBeNull()
+  })
+
+  it('tells the move hook after a tab moves, and not when nothing moved', () => {
+    const manager = newManager()
+    const [a, b] = strip(manager, 2) as [string, string]
+    const moved: string[] = []
+    manager.afterMove = (id) => { moved.push(id) }
+
+    manager.moveTab(b, 0)
+    manager.moveTab(b, 0)
+
+    expect(moved).toEqual([b])
+    expect(order(manager)).toEqual([b, a])
   })
 
   it('opens beside a pinned tab at the start of the tabs that are not', () => {

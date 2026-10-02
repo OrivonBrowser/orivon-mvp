@@ -13,6 +13,7 @@ import { registerShellIpc } from '../ipc/ipc.js'
 import { shellActions } from './window-actions.js'
 import { SplitFrame } from './split-frame.js'
 import { CHROME_TOP_ROWS, createWindowLayout } from './window-layout.js'
+import { sidePanelInsets, wireSidePanel } from '../side-panel/side-panel-host.js'
 import { createOverlayHost } from '../overlays/overlay-host.js'
 import { OVERLAYS } from '../overlays/overlays.js'
 import { createWindowPanels } from './window-panels.js'
@@ -31,7 +32,7 @@ import { showIntro } from './intro-view.js'
 import { createWindowFrame, showWhenReady, windowBackgroundColor } from './window-frame.js'
 import { recordViewBackground } from './view-background-test-hook.js'
 import { onThemeUpdated } from './theme-colors.js'
-import { dragModeFor } from './drag-mode.js'
+import { followActiveTabBacking } from './window-backing.js'
 import type { ShellServices } from './shell-services.js'
 import { resolveCurrent } from '../browsing/search-current.js'
 import { bookmarksBarShown as barShown } from './bookmarks-bar/bar-visibility.js'
@@ -58,12 +59,6 @@ export function createShellWindow (ctx: SubsystemContext, services: ShellService
   // same string, the pattern `--orivon-newtab-url` already establishes
   // below for the dashboard.
   const chromeUrl = rendererEntryUrl(import.meta.dirname, devServerUrl, '/', '../renderer/index.html')
-  // Which strip-drag mode the chrome uses for the empty tail after the
-  // new-tab button (drag-mode.ts's own doc: a real caption click there is
-  // eaten by Chromium's window-event filter under X11, so Linux drives it
-  // from JS instead; everywhere else the native drag region still works).
-  const dragMode = dragModeFor(process.platform, process.env, app.commandLine.getSwitchValue('ozone-platform'))
-
   const chrome = new WebContentsView({
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/shell.js'),
@@ -72,7 +67,7 @@ export function createShellWindow (ctx: SubsystemContext, services: ShellService
       sandbox: true,
       nodeIntegration: false,
       webSecurity: true,
-      additionalArguments: [`--orivon-shell-url=${chromeUrl}`, `--orivon-drag-mode=${dragMode}`]
+      additionalArguments: [`--orivon-shell-url=${chromeUrl}`]
     }
   })
   // Set BEFORE addChildView: a freshly created WebContentsView defaults to
@@ -83,13 +78,18 @@ export function createShellWindow (ctx: SubsystemContext, services: ShellService
   // window shown `instant` before either view exists; it does not cover
   // THIS view's own separate surface once attached. Kept live across an OS
   // theme change while the window stays open (theme-colors.ts's
-  // `onThemeUpdated` below), the same pattern window-frame.ts already uses
-  // for the window's own background and title-bar overlay.
+  // `onThemeUpdated` below). window-frame.ts sets the window's creation
+  // colour and keeps its title-bar overlay live; window-backing.ts owns the
+  // window's background once a tab is shown.
   const chromeBackground = windowBackgroundColor(services.profiles.isPrivate)
   chrome.setBackgroundColor(chromeBackground)
   recordViewBackground(chrome.webContents.id, chromeBackground)
   win.contentView.addChildView(chrome)
-  function applyChromeBackgroundForTheme (): void { chrome.setBackgroundColor(windowBackgroundColor(services.profiles.isPrivate)) }
+  function applyChromeBackgroundForTheme (): void {
+    const color = windowBackgroundColor(services.profiles.isPrivate)
+    chrome.setBackgroundColor(color)
+    recordViewBackground(chrome.webContents.id, color)
+  }
   const unregisterChromeThemeListener = onThemeUpdated(applyChromeBackgroundForTheme)
   win.on('closed', () => { unregisterChromeThemeListener() })
   // The chrome preload is unconditionally privileged (src/preload/shell.ts
@@ -129,7 +129,9 @@ export function createShellWindow (ctx: SubsystemContext, services: ShellService
     hideNotice: () => { notice.hide() }
   })
 
-  const { chromeHeight, layoutChrome, tabBounds } = createWindowLayout({ win, chrome, fullscreenTabId: () => fullscreen.tabId, bookmarksBarShown, kiosk })
+  const { chromeHeight, layoutChrome, tabBounds } = createWindowLayout({
+    win, chrome, fullscreenTabId: () => fullscreen.tabId, bookmarksBarShown, kiosk, pageInsets: () => sidePanelInsets(win)
+  })
 
   function layoutAll (): void {
     layoutChrome()
@@ -192,7 +194,8 @@ export function createShellWindow (ctx: SubsystemContext, services: ShellService
     win, contentView: win.contentView, dirname: import.meta.dirname, defs: OVERLAYS,
     context: () => context, area: tabBounds, activeContents: () => tabs.activeWebContents()
   })
-  const entry: ShellWindow = { window: win, chrome, tabs, overlays, shortcutsSuspended: () => fullscreen.tabId !== null }
+  wireSidePanel(win, { adopt: overlays.adopt, area: tabBounds })
+  const entry: ShellWindow = { window: win, chrome, tabs, overlays, shortcutsSuspended: () => fullscreen.tabId !== null, relayout: layoutAll }
 
   const context: WindowContext = { window: entry, services }
   const panels = createWindowPanels({ ctx, win, services, tabs, overlays, dirname: import.meta.dirname })
@@ -272,6 +275,7 @@ export function createShellWindow (ctx: SubsystemContext, services: ShellService
   })
 
   layoutChrome()
+  win.on('closed', followActiveTabBacking(win, tabs))
   if (first === undefined) tabs.createTab()
   else first(tabs)
   // After the first tab, so the view stacks above it.

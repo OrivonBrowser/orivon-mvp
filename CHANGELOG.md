@@ -13,6 +13,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ### Added
 
+- **Tabs can be grouped**: name and colour a group from the tab menu, collapse it to one chip, drag it, move it to its own
+  window, and get it back after a restart; a link opened from a member opens inside the group.
+- **Idle tabs go to sleep** (Settings > Performance): after 2 hours by default a tab frees its page and wakes where it was
+  when you open it; sound, pinned, typed-in and prompt-waiting tabs stay awake, and an energy saver sleeps sooner on battery.
+- **Reader view** (F9, the book button in the address bar): an article opens in its own tab with your font, size, width and
+  colours, and can be read aloud with the system's voices.
+- **A side panel** (Ctrl+Alt+B) beside the page, on the right or the left, resizable, lists bookmarks, history and downloads.
+- **F6 steps through the address bar, toolbar, tabs, bookmarks bar, side panel and page**; the toolbar and tab strip take
+  arrow keys, and every control shows a focus ring.
+- **Caret browsing** (F7, Settings > Accessibility) moves a text cursor through any page, asking first by default.
 - **A website asks once for the camera, microphone, location, clipboard, MIDI, idle detection, window placement and
   notifications**, in a prompt under the address bar; the answer is remembered and changes from the address bar chip,
   the site's popover or Settings > Site settings. Location is asked, but no position is ever delivered.
@@ -99,6 +109,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
   default, binds `127.0.0.1`, and the shim maps a loopback host onto it (ADR-0034).
 - **`http.createServer` in the Node shim**, with `Server`, `ServerResponse` and `OutgoingMessage`, over
   `orivon.net.listen`; `https.createServer` still refuses.
+- **Content blockers.** MV3 blockers such as uBlock Origin Lite block ads and trackers: Orivon applies their
+  `declarativeNetRequest` rules itself, with Firefox's matcher, and shows each one's per-tab count on its badge.
+- **Chrome extensions.** Install from the Chrome Web Store, a `.crx`/`.zip` file or a folder, and manage them at
+  `orivon://extensions`, which always says who updates each one. Content scripts, service workers, toolbar buttons,
+  popups and options pages work on every website and on apps holding permissions, whose `window.orivon` refuses extension code.
+- **An Extensions button lists every extension**: its badge, a pin that puts its icon on the toolbar (a new one is pinned),
+  options, Manage and a two-click Remove. It shows while an extension is loaded unless Appearance says otherwise, and
+  an unpinned extension runs from its row.
+- **An extension asks for more access in a sheet**: nothing is granted until you press Allow, the install prompt says
+  what it may later ask for, grants last across restarts, and each can be taken back from its details page.
+- **Each extension has a details page** (`orivon://extensions/details`) with its source, who updates it, where it runs,
+  what Orivon does not provide and the extra access you allowed.
+- **Extension keyboard shortcuts work**: a command binds its suggested key when it is free, never takes one Orivon uses, and
+  can be changed, cleared or moved at `orivon://extensions/shortcuts`.
+- **Extensions can use bookmarks, history, top sites and search** (`chrome.bookmarks`, `history`, `topSites`, `search`);
+  they cannot save a script address as a bookmark, and an app's pages never reach them.
+- **An extension's DevTools panel works**: a manifest's `devtools_page` runs and `chrome.devtools.panels.create` answers.
 - **Google's sign-in pages are shown a Firefox identity**, since Google rejects this browser as "not secure"; the
   request headers, `navigator.userAgent` and the missing `navigator.userAgentData` agree on `accounts.google.com`
   and `accounts.youtube.com` alone. Not yet confirmed against a real account.
@@ -222,6 +249,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ### Fixed
 
+- **An app opened from `ipfs://` or a `.eth` name asks for its grants again over slow gateways**: its install gave up when a
+  file took over 20 seconds to start arriving, so no consent prompt ever appeared. A refused install now logs its reason.
 - **An app that shows pages it serves itself is granted `web.embed` again**: a local pattern (`http://*.localhost:<port>`) or an exact
   `http://` origin was read as a `host:port` pattern, which it is not, so no manifest declaring one was ever allowed to grant it. The
   subset check now compares any whole-origin pattern exactly.

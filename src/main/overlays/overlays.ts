@@ -4,7 +4,10 @@ import { authSheetOverlay } from '../auth/auth-sheet-real.js'
 import { certErrorOverlay } from '../auth/cert-error-overlay.js'
 import { certificateOverlay } from '../auth/certificate-real.js'
 import { chooserOverlay } from '../auth/chooser-overlay.js'
+import { caretConfirmOverlay } from '../focus/caret-confirm-overlay.js'
 import { downloadsOverlay, downloadsPeekOverlay } from '../downloads/downloads-overlay.js'
+import { extensionsMenuOverlay } from '../extensions/extensions-menu-overlay.js'
+import { permissionOverlay } from '../extensions/permission-prompt-overlay.js'
 import { findOverlay } from '../find/find-overlay.js'
 import { screenshotOverlay, toastOverlay } from '../page-tools/page-overlays.js'
 import { shortcutOverlay } from '../os/shortcut-real.js'
@@ -16,10 +19,13 @@ import { bookmarkFolderOverlay } from '../shell/bookmarks-bar/folder-overlay.js'
 import { passwordFillOverlay, passwordSuggestOverlay } from '../passwords/chooser-overlays.js'
 import { passwordSaveOverlay } from '../passwords/password-overlays.js'
 import { menuOverlay } from '../shell/menu-overlay.js'
+import { questionOverlay, questionSheetOverlay } from '../shell/question/question-overlay.js'
 import { omniboxOverlay } from '../omnibox/omnibox-overlay.js'
 import { popupsBlockedOverlay } from '../site-settings/popups-overlay.js'
 import { sitePromptOverlay } from '../site-settings/site-prompt-overlay.js'
 import { restoreOverlay } from '../startup/startup-overlays.js'
+import { sidePanelOverlay } from '../side-panel/side-panel-overlay.js'
+import { tabGroupOverlay } from '../tab-groups/tab-group-overlay.js'
 import { tabSearchOverlay } from '../tab-search/tab-search-overlay.js'
 import type { OverlayDef } from './overlay-types.js'
 
@@ -28,11 +34,13 @@ export const OVERLAYS: readonly OverlayDef[] = [
   bookmarkAllTabsOverlay,
   bookmarkEditOverlay,
   bookmarkFolderOverlay,
+  caretConfirmOverlay,
   certErrorOverlay,
   certificateOverlay,
   chooserOverlay,
   downloadsOverlay,
   downloadsPeekOverlay,
+  extensionsMenuOverlay,
   findOverlay,
   httpsWarningOverlay,
   menuOverlay,
@@ -40,13 +48,18 @@ export const OVERLAYS: readonly OverlayDef[] = [
   passwordFillOverlay,
   passwordSaveOverlay,
   passwordSuggestOverlay,
+  permissionOverlay,
   popupsBlockedOverlay,
   qrOverlay,
+  questionOverlay,
+  questionSheetOverlay,
   restoreOverlay,
   sadTabOverlay,
   screenshotOverlay,
   shortcutOverlay,
+  sidePanelOverlay,
   sitePromptOverlay,
+  tabGroupOverlay,
   tabSearchOverlay,
   toastOverlay
 ]

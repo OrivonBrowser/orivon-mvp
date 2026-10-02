@@ -12,7 +12,7 @@ that differ from the defaults, in `<userData>/shortcuts.json`. `shortcut-service
 command does this chord run", "what is bound to what", and the changes: set, clear, reset, trade two,
 and record the next key pressed. `dispatcher.ts` listens for keys, `run-command.ts` and
 `command-bus.ts` carry a command out on a window, `install-shortcuts.ts` puts the dispatcher on every
-view the process makes, and `app-menu.ts` builds the macOS menu. `shortcuts-domain.ts` is what
+view the process makes, `page-key-ipc.ts` takes the one key an app's page reports back (a `Ctrl+F` the app left unhandled opens find), and `app-menu.ts` builds the macOS menu. `shortcuts-domain.ts` is what
 Settings may ask of all this.
 
 **What it depends on.** `electron` (`dispatcher.ts` types, `install-shortcuts.ts` and `app-menu.ts`);
@@ -40,6 +40,14 @@ page cannot take a browser shortcut and a handled key never reaches it. A menu a
 key before this runs and reaches only the windows that have a menu, which is why Linux and Windows have
 no application menu and macOS's is display-only (its accelerators are switched off).
 
+**An Orivon command runs after the key event returns.** A command can close a tab, a window or the developer
+tools. Closing the tools destroys their webContents at once, and closing, moving or closing others on a tab with
+its tools open closes them, so such a command run inside the `before-input-event` delivery trips a check in
+Chromium's `~WebContentsImpl` that ends the main process. `dispatcher.ts` keeps the key from the page inside the
+event and runs the command on the next turn of the event loop, skipping it when its window is closing or gone by
+then. An extension's command is the exception: it runs inside the event, because its result decides whether the
+page sees the key.
+
 **A chord is matched by what it means, not always by the key it prints.** Letters and symbols match on
 the character produced, so a remapped layout keeps Ctrl+T on the T it shows; digits match on the physical
 key, because Shift changes the character but not the position a person means.
@@ -47,6 +55,12 @@ key, because Shift changes the character but not the position a person means.
 **Everything is suspended while a page has the screen.** A page in HTML fullscreen keeps every key
 except the one that leaves it, which the browser handles itself; a shortcut that closed the tab
 would give the page no way to be seen leaving.
+
+**Extensions' commands are asked second.** `dispatcher.ts` takes an optional `extensionKeys` (the
+table `../extensions/extension-commands-runner.ts` keeps): while a page records a key for one, it
+takes the next chord first; and a chord no Orivon command holds goes to it unless the key is
+auto-repeating or the window holds the screen. Orivon's own commands therefore always win, and this
+directory imports nothing from `../extensions/`.
 
 **Recording happens in main.** Settings asks to record; the next chord pressed in that page is
 captured by the dispatcher, checked against the rules and the other commands, and sent back as an

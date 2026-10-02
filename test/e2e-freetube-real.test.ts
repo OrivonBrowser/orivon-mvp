@@ -27,12 +27,14 @@
 //   ORIVON_ORDINARY_BUILD=1 npx vitest run --config test/vitest.e2e.config.ts test/e2e-freetube-real.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ChildProcess } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import type { Page } from 'playwright'
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from './launch-electron.mjs'
 import { findChrome, tabViews, waitFor } from './smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, killChild, runPhase, waitForAddressBarStable } from './e2e-helpers.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, asPage, clickAddressBarRetrying, closeElectronApp, killChild, runPhase, waitForAddressBarStable } from './e2e-helpers.js'
 import { PORT_APP_FREETUBE_REAL, startOwnServer } from './freetube-fixture.js'
+import { answerEveryQuestion, stubNativeDialogs } from './question-support.js'
 
 const ORDINARY_BUILD = process.env['ORIVON_ORDINARY_BUILD'] === '1'
 
@@ -44,6 +46,17 @@ const ORDINARY_BUILD = process.env['ORIVON_ORDINARY_BUILD'] === '1'
 const PORTS_ROOT = process.env['ORIVON_PORTS_ROOT'] ?? join(process.cwd(), '..', 'orivon-ports')
 const ROOT = process.env['ORIVON_FREETUBE_REAL_ROOT'] ?? join(PORTS_ROOT, 'out', 'freetube', 'static')
 const BUILT = existsSync(join(ROOT, 'index.html'))
+
+/**
+ * `window.orivon` answers only a call made by a script the page itself loaded (ADR-0045), so the datastore
+ * checks run through asPage (e2e-helpers.ts), which loads a real same-origin `<script src>`. The static
+ * server here is the sibling's, so the script is a file written under the prepared build's root for the
+ * length of the run, and removed again in the `finally`.
+ */
+const AS_PAGE_SCRIPT_NAME = '__as-page-script.js'
+const AS_PAGE_SCRIPT_PATH = join(ROOT, AS_PAGE_SCRIPT_NAME)
+const setAsPageScript = (js: string): void => { writeFileSync(AS_PAGE_SCRIPT_PATH, js, 'utf8') }
+const clearAsPageScript = (): void => { try { unlinkSync(AS_PAGE_SCRIPT_PATH) } catch { /* never written */ } }
 
 /**
  * Playback needs a minted PoToken (ftElectron.generatePoToken, ADR-0019's
@@ -122,9 +135,23 @@ it.skipIf(!ORDINARY_BUILD || !BUILT)(
         check(`a plain static server is serving the prepared upstream build (${ROOT})`, true)
 
         app = await launchElectron({ appPath: '.' })
-        await app.evaluate(({ dialog }) => {
-          dialog.showMessageBox = (async () => ({ response: 0, checkboxChecked: false })) as unknown as typeof dialog.showMessageBox
-        })
+        await stubNativeDialogs(app)
+        answerEveryQuestion(app)
+        // Every page and frame from launch, so a refusal logged while a document loads is kept, and
+        // each line whole enough to name its cause: a console error is the only place a blocked
+        // inline script, a failed routed request or a token-minting failure shows up.
+        const consoleLines: string[] = []
+        const collect = (page: Page): void => {
+          page.on('console', (message) => {
+            if (message.type() === 'error' || message.type() === 'warning') consoleLines.push(`${message.type()}: ${message.text().slice(0, 600)}`)
+          })
+          // The STACK, not just the message: an uncaught TypeError's message names no code, and this build is unminified precisely so the frames are readable.
+          page.on('pageerror', (error) => {
+            consoleLines.push(`pageerror: ${error.message} :: ${(error.stack ?? '(no stack)').slice(0, 900)}`)
+          })
+        }
+        for (const page of app.windows()) collect(page)
+        app.on('window', collect)
 
         await waitFor(() => (app as NonNullable<typeof app>).windows().length === 2)
         const chrome = findChrome(app)
@@ -163,6 +190,55 @@ it.skipIf(!ORDINARY_BUILD || !BUILT)(
         })
         check(`what upstream FreeTube rendered: ${JSON.stringify(report)}`, report.appChildren > 0)
 
+        // The decipher helper: upstream posts code to `iframe#sigFrame` and waits for the answer, with no
+        // timeout, so a helper that never starts hangs every video silently. No YouTube needed to ask it
+        // for 1 + 1. The post is repeated until it answers, because the frame may still be loading.
+        const sigFrame = await view.evaluate(async () => {
+          const frame = document.getElementById('sigFrame') as HTMLIFrameElement | null
+          if (frame === null) return 'there is no sigFrame element'
+          return await new Promise<string>((resolve) => {
+            const finish = (outcome: string): void => { clearInterval(timer); clearTimeout(giveUp); window.removeEventListener('message', onMessage); resolve(outcome) }
+            const onMessage = (event: MessageEvent): void => {
+              if (event.source !== frame.contentWindow || typeof event.data !== 'string') return
+              try {
+                const answer = JSON.parse(event.data) as { id?: string, result?: number }
+                if (answer.id === 'probe') finish(answer.result === 2 ? 'answered 2' : `answered ${event.data.slice(0, 100)}`)
+              } catch { /* not the helper's answer */ }
+            }
+            const ask = (): void => { frame.contentWindow?.postMessage(JSON.stringify({ id: 'probe', code: 'return 1+1' }), '*') }
+            const timer = setInterval(ask, 500)
+            const giveUp = setTimeout(() => { finish('no answer within 5 s') }, 5_000)
+            window.addEventListener('message', onMessage)
+            ask()
+          })
+        })
+        const refusedInline = consoleLines.filter((line) => /(Refused to execute|Executing) inline script/.test(line))
+        check(`the decipher helper in sigFrame runs its script and answers (${sigFrame}; ${JSON.stringify(refusedInline.slice(0, 2))})`, sigFrame === 'answered 2' && refusedInline.length === 0)
+
+        // The helper script belongs to the sandboxed frame. Loaded into the top document it must install
+        // no message listener there, or the page itself would evaluate code posted to it.
+        const topAnswer = await view.evaluate(async () => {
+          await new Promise<void>((resolve) => {
+            const script = document.createElement('script')
+            script.src = '/orivon/sig-frame.js'
+            script.onload = () => { setTimeout(resolve, 200) }
+            script.onerror = () => { resolve() }
+            document.head.appendChild(script)
+          })
+          return await new Promise<string>((resolve) => {
+            const onMessage = (event: MessageEvent): void => {
+              if (event.source !== window || typeof event.data !== 'string' || !event.data.includes('topprobe') || !/"(result|error)"/.test(event.data)) return
+              clearTimeout(timer)
+              window.removeEventListener('message', onMessage)
+              resolve(event.data)
+            }
+            const timer = setTimeout(() => { window.removeEventListener('message', onMessage); resolve('no answer') }, 1_500)
+            window.addEventListener('message', onMessage)
+            window.postMessage(JSON.stringify({ id: 'topprobe', code: 'return 7' }), '*')
+          })
+        })
+        check(`the decipher helper script loaded in the top document answers nothing (${topAnswer})`, topAnswer === 'no answer')
+
         // Opening a video: does FreeTube's own Local API reach YouTube through
         // the routed fetch and populate the watch page?
         //
@@ -170,17 +246,6 @@ it.skipIf(!ORDINARY_BUILD || !BUILT)(
         // a same-origin route in an app tab that already holds its grants, so
         // it needs no repartition -- and driving the omnibox for it only adds
         // a view swap to race against.
-        const consoleErrors: string[] = []
-        view.on('console', (message: { type: () => string, text: () => string }) => {
-          if (message.type() === 'error') consoleErrors.push(message.text().slice(0, 200))
-        })
-        // The STACK, not just the message: an uncaught TypeError's message
-        // names no code, and this build is unminified precisely so the frames
-        // are readable.
-        view.on('pageerror', (error: Error) => {
-          consoleErrors.push(`pageerror: ${error.message} :: ${(error.stack ?? '(no stack)').slice(0, 900)}`)
-        })
-
         // FreeTube's router is createWebHashHistory() and its route is
         // `/watch/:id`, so the video URL is a HASH route. A path like
         // `/watch?id=...` is not a route at all: the static server's SPA
@@ -213,8 +278,17 @@ it.skipIf(!ORDINARY_BUILD || !BUILT)(
         check(
           'FreeTube populated the watch page with real video details',
           populated,
-          populated ? undefined : JSON.stringify({ watch, consoleErrors: consoleErrors.slice(0, 6) })
+          populated ? undefined : JSON.stringify({ watch, console: consoleLines.slice(0, 20) })
         )
+
+        // App.vue asks api.github.com for the latest release shortly after the data is ready; a failure logs
+        // 'errored while checking for updates'. (The banner itself shows only when upstream publishes a
+        // release newer than the pinned build, so it cannot be asserted.)
+        // Absence-only: a bounded wait first, so a slow failure still lands in consoleLines, but a check that
+        // never ran passes too.
+        await new Promise((resolve) => setTimeout(resolve, 3_000))
+        const updateCheckErrors = consoleLines.filter((line) => /errored while checking for updates/.test(line))
+        check('the update check logged no error (absence-only)', updateCheckErrors.length === 0, JSON.stringify(updateCheckErrors.slice(0, 2)))
 
         if (REQUIRE_PLAYBACK) {
           // readyState/a mounted <video> is not enough: a manifest with no
@@ -260,7 +334,7 @@ it.skipIf(!ORDINARY_BUILD || !BUILT)(
           const rootView = viewAtOrigin(app, chrome, ORIGIN)
           const statResults: Record<string, { ok: boolean, size?: number, error?: string }> = rootView === undefined
             ? {}
-            : await rootView.evaluate(async (files: readonly string[]) => {
+            : await asPage(rootView, setAsPageScript, `${ORIGIN}/${AS_PAGE_SCRIPT_NAME}`, async (files: readonly string[]) => {
               const orivon = (globalThis as unknown as OrivonPageGlobal).orivon
               const out: Record<string, { ok: boolean, size?: number, error?: string }> = {}
               for (const file of files) {
@@ -294,7 +368,7 @@ it.skipIf(!ORDINARY_BUILD || !BUILT)(
             const view = viewAtOrigin(app as NonNullable<typeof app>, chrome, ORIGIN)
             if (view === undefined) return undefined
             try {
-              return await view.evaluate(async () => {
+              return await asPage(view, setAsPageScript, `${ORIGIN}/${AS_PAGE_SCRIPT_NAME}`, async () => {
                 const orivon = (globalThis as unknown as OrivonPageGlobal).orivon
                 const bytes = await orivon.fs.readFile('history.db')
                 return new TextDecoder().decode(bytes)
@@ -333,6 +407,7 @@ it.skipIf(!ORDINARY_BUILD || !BUILT)(
           )
         }
       } finally {
+        clearAsPageScript()
         if (app !== undefined) await closeElectronApp(app)
         if (server !== undefined) await killChild(server)
       }

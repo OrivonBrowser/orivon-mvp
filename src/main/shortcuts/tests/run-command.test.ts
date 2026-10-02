@@ -23,17 +23,17 @@ function harness (tabs: Tab[], activeTabId: string | null, options: { kiosk?: bo
   const window = { close: vi.fn(), setFullScreen: vi.fn(), isFullScreen: vi.fn(() => false), isAlwaysOnTop: vi.fn(() => false), setAlwaysOnTop: vi.fn(), getBounds: vi.fn(() => ({ x: 10, y: 20, width: 800, height: 600 })) }
   const target = {
     window,
-    chrome: { webContents: { focus: vi.fn(), send, isDestroyed: () => false } },
+    chrome: { webContents: { focus: vi.fn(), send, isDestroyed: () => false, isFocused: () => false } },
     tabs: {
       getState: () => ({ tabs, activeTabId }),
       tabCount: tabs.length,
-      splits: { toggle: calls['toggle'], focusOther: calls['focusOther'], swap: calls['swap'], rotate: calls['rotate'], groups: { partnerOf: () => null } },
+      splits: { toggle: calls['toggle'], focusOther: calls['focusOther'], swap: calls['swap'], rotate: calls['rotate'], groups: { partnerOf: (id: string) => tabs.find((t) => t.id === id)?.splitWith ?? null, pairs: () => [] } },
       record: (id: string) => ({ pinned: tabs.find((t) => t.id === id)?.pinned, muted: tabs.find((t) => t.id === id)?.muted, view: { webContents: { isDestroyed: () => false, setAudioMuted: calls['setAudioMuted'] } } }),
       ids: () => tabs.map((t) => t.id),
       hasRoom: () => true,
       liveWebContents: () => undefined,
       faviconFor: () => 'data:icon',
-      activeWebContents: () => ({ reloadIgnoringCache: calls['reloadIgnoringCache'], stop: calls['stop'] }),
+      activeWebContents: () => ({ reloadIgnoringCache: calls['reloadIgnoringCache'], stop: calls['stop'], focus: vi.fn() }),
       ...calls
     },
     overlays: { show: calls['overlayShow'], toggle: calls['overlayToggle'], isOpen: () => false, close: vi.fn(), send: vi.fn() },
@@ -89,7 +89,7 @@ describe('runCommand', () => {
   it('hands each page command to the page tools, the ones that write with the real dependencies', () => {
     const { target, deps } = harness([tab('a')], 'a')
     const expected: Array<[Parameters<typeof runCommand>[0], keyof typeof pageCommands, boolean]> = [
-      ['page.print', 'printCommand', false], ['page.pdf', 'pdfCommand', true], ['page.save', 'saveCommand', true],
+      ['page.print', 'printCommand', true], ['page.pdf', 'pdfCommand', true], ['page.save', 'saveCommand', true],
       ['page.viewSource', 'viewSourceCommand', false], ['page.screenshot', 'screenshotCommand', false], ['page.pip', 'pipCommand', false]
     ]
     for (const [id, name, withDeps] of expected) {
@@ -299,13 +299,13 @@ describe('runCommand', () => {
   it('toggles developer tools on the active tab\'s page', () => {
     const { target, deps, devtools } = harness([tab('a')], 'a')
     runCommand('devtools.toggle', target, deps)
-    expect(devtools.toggle).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ reloadIgnoringCache: expect.anything() }), target.window)
+    expect(devtools.toggle).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ reloadIgnoringCache: expect.anything() }))
   })
 
   it('opens developer tools on the active tab\'s Console panel', () => {
     const { target, deps, devtools } = harness([tab('a')], 'a')
     runCommand('devtools.console', target, deps)
-    expect(devtools.openConsole).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ reloadIgnoringCache: expect.anything() }), target.window)
+    expect(devtools.openConsole).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ reloadIgnoringCache: expect.anything() }))
   })
 
   it('opens the About page and the task manager as shell pages', () => {
@@ -373,6 +373,15 @@ describe('runCommand', () => {
     }
   })
 
+  it('starts a group round the tab in front and asks the chrome to open its bubble, and ungroups only a tab in a group', () => {
+    const { target, send, deps, calls } = harness([tab('a'), tab('b')], 'b')
+    runCommand('tab.group', target, deps)
+    expect(send).toHaveBeenCalledWith(expect.any(String), { type: 'module', module: 'tab-groups', payload: { type: 'menu', id: expect.stringMatching(/^g-\d+$/) } })
+    calls['moveTab']?.mockClear()
+    runCommand('tab.ungroup', target, deps)
+    expect(calls['moveTab']).not.toHaveBeenCalled()
+  })
+
   it('works the split of the active tab', () => {
     const { target, calls, deps } = harness([tab('a'), tab('b')], 'b')
     runCommand('split.toggle', target, deps)
@@ -422,5 +431,35 @@ describe('runCommand', () => {
     const { target, calls, deps } = harness([tab('a')], 'a')
     runCommand('bookmarks.open', target, deps)
     expect(calls['openInternal']).toHaveBeenCalledWith('bookmarks')
+  })
+})
+
+describe('the Extensions menu command', () => {
+  const extensionsEvent = { type: 'module', module: 'extensions-button', payload: { type: 'open' } }
+
+  it('asks the chrome to open the menu under its button', () => {
+    const { target, deps, send } = harness([tab('a')], 'a')
+    runCommand('extensions.menu', target, deps)
+    expect(send).toHaveBeenCalledWith(expect.any(String), extensionsEvent)
+  })
+
+  it('closes the menu when it is already open, and asks for nothing', () => {
+    const { target, deps, send } = harness([tab('a')], 'a')
+    const close = vi.fn()
+    Object.assign(target.overlays, { isOpen: (name: string) => name === 'extensions-menu', close })
+    runCommand('extensions.menu', target, deps)
+    expect(close).toHaveBeenCalledWith('extensions-menu')
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('does nothing in a private window, which runs no extension', () => {
+    const { target, deps, send } = harness([tab('a')], 'a')
+    Object.assign(deps.services, { isPrivate: true })
+    runCommand('extensions.menu', target, deps)
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('is a command with no key of its own, listed with the window commands', () => {
+    expect(COMMANDS.find((command) => command.id === 'extensions.menu')).toEqual({ id: 'extensions.menu', label: 'Extensions menu', category: 'window' })
   })
 })

@@ -3,6 +3,7 @@ import { createShellWindow, resolveDashboardUrl } from './shell/window.js'
 import { openUrlsOnSecondLaunch } from './shell/opener.js'
 import { createShellServices } from './shell/shell-services.js'
 import { runShellInstallers } from './shell/shell-installers.js'
+import { askQuestion } from './shell/question/ask-question.js'
 import { SHELL_PARTITION } from './shell/shell-session.js'
 import { attachExtensionShell } from './extensions/extension-host.js'
 import { registerNewTabIpc } from './ipc/newtab-ipc.js'
@@ -11,10 +12,12 @@ import { startInternalPages } from './pages/start-internal-pages.js'
 import { installShortcuts } from './shortcuts/install-shortcuts.js'
 import { installSpellcheck } from './spellcheck/install-spellcheck.js'
 import { installZoom } from './zoom/install-zoom.js'
+import { installShellStyle } from './appearance/shell-style-runner.js'
+import { internalSession } from './pages/internal-session.js'
 import { installHistory } from './history/install-history.js'
 import { installDownloads } from './downloads/install-downloads.js'
 import { installDownloadsPeek } from './downloads/auto-open.js'
-import { createSubsystemContext, criticalFailureMessage, publishWindowForSender, runAfterReady, runBeforeReady, type SubsystemFailure } from './registry.js'
+import { createSubsystemContext, criticalFailureMessage, publishShowNotice, publishWindowForSender, runAfterReady, runBeforeReady, type SubsystemFailure } from './registry.js'
 import { subsystems } from './subsystems.js'
 import { DebouncedWriter } from './storage/debounced-writer.js'
 import { devOnlySwitches } from './shell/dev-switches.js'
@@ -107,8 +110,12 @@ app.on('before-quit', (event) => {
 /** A private directory a crash left is removed a while after start, when nothing else needs the disk. */
 const SWEEP_DELAY_MS = 20_000
 
+/** `web-contents-created` takes a listener from each installer; past Node's default of ten it warns of a leak that is not one. */
+const APP_LISTENER_ROOM = 24
+
 /** Starts the browser this process is. */
 function boot (runtime: Runtime): void {
+  app.setMaxListeners(Math.max(app.getMaxListeners(), APP_LISTENER_ROOM))
   const beforeReadyFailures = runBeforeReady(subsystems)
   report(beforeReadyFailures)
 
@@ -162,6 +169,8 @@ function boot (runtime: Runtime): void {
     // for the thunks that read ctx.windowForSender only when a real dialog
     // is about to show one.
     publishWindowForSender(ctx, (sender) => shell.windows.findTab(sender)?.window.window)
+    // A refusal the person should read, drawn in the window they are using.
+    publishShowNotice(ctx, ({ title, message }) => { void askQuestion({}, { kind: 'notice', title, message, buttons: ['OK'], cancelId: 0 }) })
     // Before the first window, so it opens in the chosen theme with the chosen
     // bookmarks bar rather than changing after it is on screen.
     await Promise.all([shell.settings.load(), shell.searchEngines.load(), shell.shortcutStore.load(), shell.windowState.load(), shell.zoomStore.load(), shell.session.load()])
@@ -177,8 +186,9 @@ function boot (runtime: Runtime): void {
     shell.profiles.startWatching()
     app.once('will-quit', () => { shell.profiles.stopWatching() })
     shell.commands.bind({ services: shell, openWindow: (options) => { createShellWindow(ctx, shell, options) }, displays: () => screen.getAllDisplays(), quit: () => { app.quit() } })
-    installShortcuts(app, shell.shortcuts, shell.windows, shell.commands)
+    installShortcuts(app, shell.shortcuts, shell.windows, shell.commands, ctx.extensions?.commandKeys)
     installZoom(app, shell.windows, shell.zoom)
+    installShellStyle(app, shell.settings, { shellSession: session.fromPartition(SHELL_PARTITION), internalSession, dashboardUrl: resolveDashboardUrl() })
     installSpellcheck(app, shell.windows, shell.settings)
     installHistory(app, shell.windows, shell.internalPages, shell.history)
     runShellInstallers(app, shell, ctx, runtime)

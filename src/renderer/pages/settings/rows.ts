@@ -37,7 +37,11 @@ function renderToggle (control: Extract<Control, { type: 'toggle' }>, state: Set
   // A switch that cannot act shows what is really happening: off.
   const disabled = control.disabled?.(state) === true
   const input = h('input', { type: 'checkbox', id, checked: !disabled && state.value(control.key) === true, disabled })
-  input.addEventListener('change', () => { void state.set(control.key, input.checked) })
+  input.addEventListener('change', () => {
+    // A click leaves the switch focused, and a focused input that is not settled holds every redraw (main.ts).
+    input.dataset['settled'] = 'true'
+    void state.set(control.key, input.checked)
+  })
   return h('span', { className: 'switch' }, input, h('span', { className: 'track' }))
 }
 
@@ -146,7 +150,7 @@ export function renderRow (row: Row, state: SettingsState): HTMLElement {
     case 'engines': field = renderEngines(state); break
     case 'usage': field = renderUsage(state); break
     case 'custom': field = control.render(state); break
-    case 'info': field = h('span', { className: 'value', textContent: control.text(state) }); break
+    case 'info': field = h(control.keys === true ? 'kbd' : 'span', { className: 'value', textContent: control.text(state) }); break
   }
 
   const helpText = row.helpFor?.(state) ?? row.help ?? ''
