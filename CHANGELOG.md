@@ -25,6 +25,10 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 - **`file-calls-complete-beside-hung-dials`**: asynchronous `fs` calls queue in the shim under half the per-origin
   operation bound and socket dials under a quarter, so a program that writes at full speed or abandons many dials
   waits where Node would, and no longer meets `limit`. Apps that retried `limit` on files may drop it. Recheck: webtorrent.
+- **`socket-destroy-abandons-dial`** and **`connect-signal-abandons-dial`**: `socket.destroy()` on a `net.Socket` that is
+  still connecting now abandons its connection attempt at once, as in Node, and `orivon.net.connect` and `connectSecure`
+  take a `signal` that does the same; the origin's in-flight slot is free at once instead of after the 30 s dial timeout.
+  Apps that destroyed abandoned sockets and waited for the timeout need no change. Recheck: webtorrent.
 - **`node-constants-and-exec-path`**: `require('constants')` resolves to Node's table (Linux values) and `process.execPath`
   is `''` rather than `undefined`. Apps that stubbed either for their bundle: remove the stub. Recheck: webtorrent.
 - **`page-shows-own-files-by-url`**: an app that holds `fs` may point `<img>`, a CSS image, `<audio>` and `<video>` at
@@ -54,6 +58,9 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 - **`ipfs-url-opens`**: an `ipns://` key now opens the site its signed record names, as an `ipns://` DNSLink name
   already did; nothing changes for apps already published. Apps that keep grants across releases may ship under a key.
   Recheck: none.
+- **`contracts/capability-api.ts`**, **`contracts/net-options.ts`** and **`contracts/index.ts`**: `orivon.net.connect` and `orivon.net.connectSecure` take an optional `signal`
+  (an `AbortSignal`); aborting it before the call settles abandons the dial and rejects with `'closed'`. Nothing changes
+  for a call that passes none. Recheck: none.
 - **`contracts/manifest.ts`**: a manifest may carry `domain`, the one ENS name or DNS host the app calls home; a
   malformed value rejects the manifest and absence is allowed. Apps published under a name set `domain` to that name,
   as a lower-case host with no scheme, port or path. Recheck: every port.
