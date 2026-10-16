@@ -16,7 +16,7 @@ import { partitionFor } from '../../broker/grants/origin-hash.js'
 import { isPersistableOrigin } from '../../broker/policy/origin.js'
 import { setLeavingRoutes } from './leaving-routes.js'
 import { answerRouteChallenge, lookupSessionFor, setDirectLookupSource, setLookupSessionSource, setRouteChallengeSource } from './lookup-session.js'
-import { hasOwnProxy, markOwnProxy } from './own-proxy.js'
+import { followsSystem, hasOwnProxy, markFollowsSystem, markOwnProxy } from './own-proxy.js'
 import { migrateRouteKinds, moveNymProfileToProxy } from './kinds-migration.js'
 import { migrateLegacySites } from './legacy-sites.js'
 import { setOwnRequests } from './own-requests.js'
@@ -37,6 +37,7 @@ import { createRouteService } from './route-service.js'
 import { SHARED_ORIGIN } from './route-hub.js'
 import { tunnelDefaultChanged } from '../verifier/verifier-subsystem.js'
 import { RouteStore } from './route-store.js'
+import { profileIsolationSecret } from './isolation-secret.js'
 import { startDeadEnd } from './dead-end.js'
 import type { DeadEnd } from './dead-end.js'
 
@@ -66,8 +67,10 @@ export const routeSubsystem: Subsystem = {
     const store = new RouteStore(ctx.privateSession ? null : join(userData, 'routes.json'), { ...(heldToNym ? { onlyKind: 'nym' as const } : {}), legacyKind: savedKind })
     // Before any session is made: the folder a session opens is moved first, and the choice is not guessed when the settings cannot be read.
     migrateRouteKinds(store, () => moveNymProfileToProxy(userData), settingsFileProblem(join(userData, 'settings.json')) === undefined)
+    const isolationSecret = profileIsolationSecret(userData)
     const routes = createRouteService({
       store,
+      isolationSecret,
       savedProxy: readSettingBeforeReady(join(userData, 'settings.json'), 'network.route.proxy'),
       // A settings file that cannot be used counts as the whole browser being on the tunnel (Settings says why).
       savedEverywhere: heldToNym || everywhereBeforeReady(join(userData, 'settings.json')),
@@ -90,6 +93,7 @@ export const routeSubsystem: Subsystem = {
         sharedBypass: () => BUILTIN_ADDRESSES.routedSuffixes().map((suffix) => `*.${suffix}`).join(';'),
         setAppProxy: async (config) => { await app.setProxy(config) },
         ownProxy: hasOwnProxy,
+        followsSystem,
         deadEnd: deadEndRule,
         embedPartition: embedPartitionFor,
         allContents: () => webContents.getAllWebContents(),
@@ -119,6 +123,7 @@ export const routeSubsystem: Subsystem = {
       if (systemSession === undefined) {
         systemSession = session.fromPartition('orivon-system-proxy')
         markOwnProxy(systemSession)
+        markFollowsSystem(systemSession)
         systemSession.setProxy({ mode: 'system' }).catch((error: unknown) => { console.error('[route] could not put the system-proxy session on the system\'s proxy:', error) })
       }
       return systemSession
@@ -127,10 +132,13 @@ export const routeSubsystem: Subsystem = {
     setDirectLookupSource(() => routes.everywhere() ? systemProxySession() : undefined)
     const tunnelFetch = createRequestFetch({ net, session: session.defaultSession, answer: answerRouteChallenge })
     const directFetch = createRequestFetch({ net, session: systemProxySession(), answer: (_info, callback) => { callback() } })
-    // A website with its tunnel on is asked about (its app manifest, its files by the loader) in its tunnel profile's session, not the default one, which is direct while the whole browser is off the tunnel.
-    const siteSession = async (origin: string): Promise<Session | undefined> => {
+    // A website with a tunnel of its own is asked about (its app manifest, its files by the loader) in that tunnel's profile session, never the default one, which is direct while the whole browser is off the tunnel and may be the other tunnel when it is on.
+    const siteTunnelled = (origin: string): boolean => {
       const profile = routes.hub.profileFor(origin)
-      if (profile === undefined || profile === 'direct') return undefined
+      return profile !== undefined && profile !== 'direct'
+    }
+    const siteSession = async (origin: string): Promise<Session | undefined> => {
+      if (!siteTunnelled(origin)) return undefined
       const routed = await lookupSessionFor(origin)
       // A website that belongs in a tunnel profile is never asked about from the default session instead.
       if (routed === undefined) throw new Error('the tunnel profile is not available, so this website is not asked about')
@@ -140,7 +148,7 @@ export const routeSubsystem: Subsystem = {
       const routed = await siteSession(origin)
       return routed === undefined ? undefined : createRequestFetch({ net, session: routed, answer: answerRouteChallenge })
     }
-    setOwnRequests({ everywhere: routes.everywhere, isRouted: routes.hub.isRouted, tunnel: tunnelFetch, direct: directFetch, directSession: systemProxySession, settled: routes.controller.sharedSettled, siteSession, through, nodeEndpoint: routes.nodeEndpoint, onNodeRouteMoved: routes.onNodeRouteMoved })
+    setOwnRequests({ everywhere: routes.everywhere, isRouted: routes.hub.isRouted, tunnel: tunnelFetch, direct: directFetch, directSession: systemProxySession, settled: routes.controller.sharedSettled, siteTunnelled, siteSession, through, nodeEndpoint: routes.nodeEndpoint, onNodeRouteMoved: routes.onNodeRouteMoved })
 
     const siteSessions = createSiteSessions({
       controller: routes.controller,
@@ -199,6 +207,7 @@ export const routeSubsystem: Subsystem = {
     setRouteChallengeSource(routes.controller.challengeCredentials)
     beforeAppSessionServes(async (appSession, origin) => { await routes.controller.appSessionRegistered(origin, appSession) })
     const temporary = createTemporaryRoutes({
+      isolationSecret,
       controller: routes.controller,
       targetOf: routes.targetOf,
       providerFor: routes.providerFor,
