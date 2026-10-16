@@ -1,11 +1,13 @@
-import type { SiteInfo, SiteTunnel } from '../../main/permissions/site-info.js'
+import type { SiteInfo, SiteTunnel, SiteTunnelKind } from '../../main/permissions/site-info.js'
 import { createSwitch } from './switch.js'
 import { tunnelIcon } from './icons.js'
-import type { TunnelListModel, TunnelRowModel } from './tunnels-model.js'
+import { ADDRESS_PROBLEM } from './tunnels-model.js'
+import type { AddressModel, TunnelListModel, TunnelRowModel } from './tunnels-model.js'
 
-// The tunnels page of the site-info popup: the row of the tunnel in use with the switch that sends this website through it,
-// the line that says what that does and, the first time a website would move into storage of its own, the notice that
-// comes before it. The rows are `tunnels-model.ts`'s. The words are composed here, never from anything a site wrote.
+// The tunnels page of the site-info popup: a row for each tunnel with the switch that sends this website or app through it
+// (turning one on turns the other off, turning the lit one off sends the page through none), the line that says what that does
+// and, the first time a website would move into storage of its own, the notice that comes before it. The rows are
+// `tunnels-model.ts`'s. The words are composed here, never from anything a site wrote.
 
 export const TUNNEL_PAGE_TITLE = 'Tunnels'
 
@@ -19,7 +21,6 @@ export function storageNotice (profile: 'tunnel' | 'direct'): string {
 /** Why the switch is fixed, or what it leaves outside the tunnel; one sentence, or undefined when there is nothing to add. */
 export function tunnelHint (tunnel: SiteTunnel): string | undefined {
   if (tunnel.unreadable) return 'Orivon could not read your tunnel settings, so while a tunnel is set every site goes through it. Mend or remove routes.json in your profile folder and restart Orivon to choose again.'
-  if (tunnel.blocked === 'no-proxy' && !tunnel.on) return 'Set a tunnel under Tunnels first.'
   if (tunnel.swarm) return SWARM_HINT
   return undefined
 }
@@ -38,7 +39,19 @@ export function extensionsHint (names: readonly string[], profile: 'tunnel' | 'd
 export const TUNNEL_FAILED = 'The tunnel could not be changed for this site.'
 
 export interface TunnelCallbacks {
-  readonly onToggle: (next: boolean) => void
+  /** A switch was moved: `next` is the position of the switch of `kind`. */
+  readonly onToggle: (kind: SiteTunnelKind, next: boolean) => void
+  /** The address field changed: the page keeps the text so a redraw puts it back. */
+  readonly onAddressInput: (text: string) => void
+  /** Save was pressed with this text. */
+  readonly onSaveAddress: (text: string) => void
+  /** Change was pressed: the field opens with the saved address. */
+  readonly onChangeAddress: () => void
+  /** The question before an address others use is changed was answered. */
+  readonly onConfirmAddress: () => void
+  readonly onCancelAddress: () => void
+  /** Test was pressed on the row of this tunnel. */
+  readonly onTest: (kind: SiteTunnelKind) => void
   readonly onConfirm: () => void
   readonly onCancel: () => void
   /** A link to Settings > Tunnels; `everywhere` lands on the browser-wide switch. */
@@ -46,10 +59,10 @@ export interface TunnelCallbacks {
 }
 
 export interface TunnelViewState {
-  /** The notice is open, about this profile: the person moved the switch and has not yet confirmed. */
+  /** The notice is open, about this profile: the person moved a switch and has not yet confirmed. */
   readonly notice: 'tunnel' | 'direct' | null
-  /** The state the switch was moved to while the notice is open. */
-  readonly next: boolean | null
+  /** The tunnel the switches were moved to while the notice is open (null: none), undefined while it is not. */
+  readonly pending: SiteTunnelKind | null | undefined
   /** The last change did not take. */
   readonly failed: boolean
 }
@@ -87,7 +100,65 @@ function renderLogo (row: TunnelRowModel): HTMLElement {
   return img
 }
 
-function renderRow (row: TunnelRowModel, callbacks: TunnelCallbacks): HTMLElement {
+function button (id: string, className: string, text: string, onClick: () => void): HTMLButtonElement {
+  const el = document.createElement('button')
+  el.type = 'button'
+  el.id = id
+  el.className = className
+  el.textContent = text
+  el.addEventListener('click', onClick)
+  return el
+}
+
+/** The proxy row's address: the field and Save while none is saved or Change was pressed, else the address and Change; and the question before a change others feel. */
+function renderAddress (address: AddressModel, callbacks: TunnelCallbacks): HTMLElement {
+  const box = document.createElement('div')
+  box.className = 'tunnel-address'
+  if (address.confirm !== null) {
+    const asking = document.createElement('div')
+    asking.className = 'tunnel-notice'
+    asking.setAttribute('role', 'alertdialog')
+    asking.append(paragraph('tunnel-notice-text', address.confirm))
+    const buttons = document.createElement('div')
+    buttons.className = 'staged-buttons'
+    buttons.append(button('tunnel-proxy-cancel', 'btn-secondary', 'Cancel', callbacks.onCancelAddress), button('tunnel-proxy-confirm', 'btn-primary', 'Confirm', callbacks.onConfirmAddress))
+    asking.append(buttons)
+    box.append(asking)
+    return box
+  }
+  if (!address.editing) {
+    box.append(paragraph('route-line', `Address: ${address.saved}`), link('tunnel-proxy-change', 'Change', callbacks.onChangeAddress))
+    return box
+  }
+  const field = document.createElement('input')
+  field.type = 'text'
+  field.id = 'tunnel-proxy-address'
+  field.className = 'tunnel-address-field'
+  field.placeholder = '127.0.0.1:9050'
+  field.value = address.text
+  field.setAttribute('aria-label', 'Address of your proxy')
+  field.setAttribute('autocomplete', 'off')
+  field.spellcheck = false
+  field.addEventListener('input', () => { callbacks.onAddressInput(field.value) })
+  field.addEventListener('keydown', (event) => { if (event.key === 'Enter') callbacks.onSaveAddress(field.value) })
+  const save = button('tunnel-proxy-save', 'btn-secondary', 'Save', () => { callbacks.onSaveAddress(field.value) })
+  const line = document.createElement('div')
+  line.className = 'tunnel-address-line'
+  const label = document.createElement('label')
+  label.htmlFor = field.id
+  label.className = 'tunnel-address-label'
+  label.textContent = 'Address'
+  line.append(label, field, save)
+  box.append(line)
+  if (address.error !== null) {
+    const problem = paragraph('route-line route-line-down', address.error === ADDRESS_PROBLEM ? ADDRESS_PROBLEM : address.error)
+    problem.setAttribute('role', 'alert')
+    box.append(problem)
+  }
+  return box
+}
+
+function renderRow (row: TunnelRowModel, noun: 'site' | 'app', callbacks: TunnelCallbacks): HTMLElement {
   const el = document.createElement('div')
   el.className = 'tunnel-row'
   el.dataset['tunnel'] = row.kind.id
@@ -100,9 +171,9 @@ function renderRow (row: TunnelRowModel, callbacks: TunnelCallbacks): HTMLElemen
   state.className = row.state.down ? 'tunnel-state tunnel-state-down' : 'tunnel-state'
   state.textContent = row.state.text
   text.append(name, state)
-  const control = createSwitch(row.on, row.disabled, callbacks.onToggle)
-  control.id = 'tunnel-switch'
-  control.setAttribute('aria-label', `Use ${row.kind.name} for this site`)
+  const control = createSwitch(row.on, row.disabled, (next) => { callbacks.onToggle(row.kind.id, next) })
+  control.id = `tunnel-switch-${row.kind.id}`
+  control.setAttribute('aria-label', `Use ${row.kind.who} for this ${noun}`)
   el.append(renderLogo(row), text, control)
   return el
 }
@@ -123,11 +194,20 @@ export function renderTunnelsPage (container: HTMLElement, info: SiteInfo, model
 
   const section = document.createElement('div')
   section.className = 'tunnel-section'
+  const noun = info.tunnel?.subject === 'app' ? 'app' : 'site'
   for (const row of model.rows) {
-    section.append(renderRow(row, callbacks))
-    for (const note of row.notes) section.append(paragraph(note.down ? 'route-line route-line-down' : 'route-line', note.text))
-    if (row.settingsLink) section.append(link('tunnel-settings-link', 'Switch it on in Tunnels settings', () => { callbacks.onOpenSettings(false) }))
+    section.append(renderRow(row, noun, callbacks))
+    if (row.address !== null) section.append(renderAddress(row.address, callbacks))
+    if (row.canTest) section.append(button(`tunnel-test-${row.kind.id}`, 'link-button', row.testLine?.busy === true ? 'Testing…' : 'Test', () => { callbacks.onTest(row.kind.id) }))
+    if (row.testLine !== null) {
+      const answer = paragraph(row.testLine.down ? 'route-line route-line-down' : 'route-line', row.testLine.text)
+      answer.id = `tunnel-test-result-${row.kind.id}`
+      answer.setAttribute('role', row.testLine.down ? 'alert' : 'status')
+      section.append(answer)
+    }
+    if (row.settingsLink !== null) section.append(link(`tunnel-settings-link-${row.kind.id}`, row.settingsLink, () => { callbacks.onOpenSettings(false) }))
   }
+  for (const note of model.notes) section.append(paragraph(note.down ? 'route-line route-line-down' : 'route-line', note.text))
   if (model.empty !== null) section.append(paragraph('route-line', model.empty))
   if (view.failed) section.append(paragraph('route-line route-line-down', TUNNEL_FAILED))
 

@@ -1,36 +1,14 @@
 // What Settings knows about the tunnel: what Nym is doing, whether a test is under way and what the last one found. The
 // tests are main's (the one of Nym brings it up; the one of an address sends a SOCKS5 greeting); this keeps the answer
 // for the row to draw.
-import type { NymState, NymTestResult } from '../../../main/route/nym-status.js'
+import type { NymState } from '../../../main/route/nym-status.js'
 import type { OrivonInternal } from '../shared/bridge.js'
+import { resultOf } from '../shared/proxy-words.js'
+import type { ProxyTestResult } from '../shared/proxy-words.js'
 import type { SettingsPart } from './settings-parts.js'
 
-export type ProxyTestResult =
-  | { readonly nym?: undefined, readonly ok: true, readonly authentication: 'none' | 'password' }
-  | { readonly nym?: undefined, readonly ok: false, readonly reason: 'no-proxy' | 'unreachable' | 'silent' | 'not-socks5' | 'refused' }
-  | ({ readonly nym: true } & NymTestResult)
-
-const REASONS = ['no-proxy', 'unreachable', 'silent', 'not-socks5', 'refused'] as const
-const NYM_REASONS = ['unavailable', 'failed', 'silent'] as const
 const NYM_STATES = ['off', 'idle', 'connecting', 'ready', 'failed', 'unavailable'] as const
 const CAUSES = ['not-in-build', 'proxy', 'other'] as const
-
-/** An answer that is not one of main's is read as "nothing answered", never as a proxy that works. */
-export function resultOf (reply: unknown): ProxyTestResult {
-  if (typeof reply === 'object' && reply !== null) {
-    const { ok, authentication, reason, nym, ms, detail } = reply as { ok?: unknown, authentication?: unknown, reason?: unknown, nym?: unknown, ms?: unknown, detail?: unknown }
-    if (nym === true) {
-      if (ok === true && typeof ms === 'number' && Number.isFinite(ms) && ms >= 0) return { nym: true, ok: true, ms }
-      const known = NYM_REASONS.find((candidate) => candidate === reason)
-      if (ok === false && known !== undefined) return { nym: true, ok: false, reason: known, detail: typeof detail === 'string' ? detail : '' }
-      return { nym: true, ok: false, reason: 'failed', detail: '' }
-    }
-    if (ok === true && (authentication === 'none' || authentication === 'password')) return { ok: true, authentication }
-    const known = REASONS.find((candidate) => candidate === reason)
-    if (ok === false && known !== undefined) return { ok: false, reason: known }
-  }
-  return { ok: false, reason: 'unreachable' }
-}
 
 /** What Nym is doing, from what main sent; anything else is read as not started. */
 export function nymStateOf (value: unknown): NymState {
@@ -45,46 +23,40 @@ export function nymStateOf (value: unknown): NymState {
   return { state: 'off' }
 }
 
-/** The result in words for the person, about the tunnel rather than the protocol. */
-export function proxyTestWords (result: Exclude<ProxyTestResult, { readonly nym: true }>): string {
-  if (result.ok) return result.authentication === 'password' ? 'The tunnel answered. It asks for a user name and password, and each app gets its own.' : 'The tunnel answered.'
-  switch (result.reason) {
-    case 'no-proxy': return 'Enter an address first.'
-    case 'unreachable': return 'Nothing answered at that address.'
-    case 'silent': return 'It did not answer in time.'
-    case 'not-socks5': return 'Something answered, but it is not a SOCKS5 server.'
-    case 'refused': return 'The tunnel answered, but it takes neither of the ways Orivon signs in.'
-  }
-}
-
 /** One site or app with a tunnel setting or storage of its own, as main lists it. */
 export interface TunnelRowView {
   readonly origin: string
   readonly kind: 'app' | 'site'
-  readonly entry: 'on' | 'off' | undefined
+  /** The tunnel the person chose for it, `off`, or none (kept only for its storage). */
+  readonly entry: 'nym' | 'socks5' | 'off' | undefined
   readonly state: 'off' | 'no-proxy' | 'idle' | 'ok' | 'down'
   /** The profile its entry puts a website in. */
-  readonly profile: 'tunnel' | 'direct' | undefined
+  readonly profile: 'nym' | 'socks5' | 'direct' | undefined
   readonly apart: boolean
   /** The profiles it has storage in. */
-  readonly apartIn: readonly ('tunnel' | 'direct')[]
+  readonly apartIn: readonly ('nym' | 'socks5' | 'direct')[]
 }
 
-/** What a row says about the origin's tunnel, in words. */
+/** How a sentence names a tunnel's profile and the tunnel itself. */
+export const PROFILE_NAMES = { nym: 'Nym', socks5: 'proxy', direct: 'direct' } as const
+const TUNNEL_NAMES = { nym: 'Nym', socks5: 'your proxy' } as const
+
+/** What a row says about the origin's tunnel, in words that name the tunnel. */
 export function tunnelRowWords (row: TunnelRowView): string {
   const subject = row.kind === 'app' ? 'app' : 'site'
   if (row.entry === undefined) {
-    const kept = row.apartIn.length === 0 ? '' : ` What it stored in your ${row.apartIn.join(' and ')} profile is kept.`
+    const kept = row.apartIn.length === 0 ? '' : ` What it stored in your ${row.apartIn.map((profile) => PROFILE_NAMES[profile]).join(' and ')} profile is kept.`
     return `This ${subject} follows your browser's tunnel setting.${kept}`
   }
   if (row.entry === 'off') return `The tunnel is off for this ${subject}.${row.kind === 'site' ? ' It lives in your direct profile.' : ''}`
-  const where = row.kind === 'site' ? ' It lives in your tunnel profile.' : ''
+  const tunnel = TUNNEL_NAMES[row.entry]
+  const where = row.kind === 'site' ? ` It lives in your ${PROFILE_NAMES[row.entry]} profile.` : ''
   switch (row.state) {
-    case 'no-proxy': return `On, but no tunnel is set, so this ${subject}'s traffic is stopped.${where}`
-    case 'down': return `On, but your tunnel is not answering, so this ${subject}'s traffic is stopped.${where}`
+    case 'no-proxy': return `Through ${tunnel}, but no address is set for it, so this ${subject}'s traffic is stopped.${where}`
+    case 'down': return `Through ${tunnel}, but it is not answering, so this ${subject}'s traffic is stopped.${where}`
     case 'off':
     case 'idle':
-    case 'ok': return `On: this ${subject}'s traffic goes through your tunnel.${where}`
+    case 'ok': return `Through ${tunnel}: this ${subject}'s traffic goes through it.${where}`
   }
 }
 
@@ -100,12 +72,14 @@ export class RoutePart implements SettingsPart {
 
   /** The test was pressed and main has not answered. */
   busy = false
+  /** Which tunnel the test under way is of. */
+  testing: 'nym' | 'socks5' | null = null
   /** What Nym is doing, kept in step with main. */
   nym: NymState = { state: 'off' }
   /** The settings file could not be used, so the whole browser is on the tunnel until the person turns that off. */
   heldOn = false
-  /** The last answer and what it was for (Nym, or the address it asked): it is shown only while the setting still holds that. */
-  last: { readonly subject: string, readonly result: ProxyTestResult } | null = null
+  /** The last answer, the tunnel it was for and what that tunnel was then (Nym, or the address it asked): it is shown only while the setting still holds that. */
+  last: { readonly kind: 'nym' | 'socks5', readonly subject: string, readonly result: ProxyTestResult } | null = null
 
   constructor (private readonly bridge: OrivonInternal, private readonly notify: () => void) {}
 
@@ -161,17 +135,19 @@ export class RoutePart implements SettingsPart {
     await this.load()
   }
 
-  /** Tests the tunnel the settings hold now: `subject` is Nym, or the address saved. */
-  async test (subject: string): Promise<void> {
+  /** Tests a tunnel: `subject` is Nym, or the address saved for the proxy, which the answer is shown against; main tests what is saved, whatever the page says. */
+  async test (subject: string, kind: 'nym' | 'socks5'): Promise<void> {
     if (this.busy) return
     this.busy = true
+    this.testing = kind
     this.notify()
     try {
-      this.last = { subject, result: resultOf(await this.bridge.request('route', { type: 'test' })) }
+      this.last = { kind, subject, result: resultOf(await this.bridge.request('route', { type: 'test', kind })) }
     } catch {
-      this.last = { subject, result: { ok: false, reason: 'unreachable' } }
+      this.last = { kind, subject, result: { ok: false, reason: 'unreachable' } }
     } finally {
       this.busy = false
+      this.testing = null
     }
     this.notify()
   }
