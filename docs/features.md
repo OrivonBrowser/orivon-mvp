@@ -71,7 +71,7 @@ rely on, row by row. A new feature adds its line here when it lands.
 - **Chrome extensions**, MV3 and MV2, from the Chrome Web Store, a `.crx` or `.zip`, or a folder; full uBlock Origin works.
 - **Extension controls**: a toolbar menu with pinning, side panels, access sheets and command keys.
 - **Extensions in the tunnel and direct profiles**: your extensions run for websites you set to on or to off as they do for the rest, one copy of each per profile and not one per site; the toolbar follows the tab in front. Each profile's copies run only while a site of it is open, so an idle profile costs no memory, and with the whole browser on the tunnel no extension makes a direct request while no excluded site is open. Each profile keeps its own extension settings; side panels and command keys stay with your normal browsing.
-- **Orivon and the operating system**: default browser registration, links from other programs, dock and taskbar entries, Share, and Create shortcut.
+- **Orivon and the operating system**: default browser registration (Settings, or a question the default profile asks once after your first app opens or on your second day of use and then weekly, with "Don't ask again" on every ask), links from other programs, dock and taskbar entries, Share, and Create shortcut.
 - **About and a task manager**: `orivon://about` and `orivon://tasks`, with a way to end a tab that hangs.
 - **Real tab icons**, fetched by the main process and handed to the interface as data.
 
@@ -82,5 +82,5 @@ rely on, row by row. A new feature adds its line here when it lands.
 - **Packages for Linux, Windows and macOS** on every GitHub release (deb, AppImage, NSIS installer, dmg for Apple silicon and Intel), also published on IPFS. On macOS a one-line Terminal command installs or updates Orivon with no Gatekeeper warning.
 - **A Microsoft Store package** built with every Windows build and kept for upload to Partner Center (not on the release); a Store install is updated by the Store and looks for no update itself.
 - **winget**: every release's Windows installer is offered to winget-pkgs by the release workflow (`Orivon.Browser`, and `Orivon.Browser.Preview` for a pre-release), once the owner has stored the token and submitted the first version of each.
-- **Update check**: once a day, on by default (Settings > About turns it off), Orivon asks GitHub whether a newer release exists and links to its page; it installs nothing.
+- **Update check**: once a day, on by default (Settings > About turns it off), Orivon asks GitHub whether a newer release (pre-releases included) exists and links to its page; it installs nothing.
 - **Run from source** on Linux, Windows and macOS with `npm install && npm start`.
