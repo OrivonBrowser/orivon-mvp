@@ -170,6 +170,20 @@ release's version, Orivon Browser is in the application menu with its icon and i
 **Fails if:** the script asks for a password, the digest check is skipped, it installs a release that is not the
 newest one with an AppImage attached, or a computer without `libfuse2` gets an Orivon that does not start.
 
+## 7. A tagged package
+
+**Precondition.** A published release, and a Windows machine or a Linux machine that has never run Orivon.
+
+**Input.** Download `Orivon-Setup-<version>-x64.freetube.exe` (or the AppImage tagged `freetube`) and run it on a machine with no Orivon profile.
+
+**Assertions.** After the welcome screen, a tab opens on FreeTube's address and asks what it may do; nothing is granted by itself.
+FreeTube is first in Orivon Featured. On Windows, `installer-name.txt` beside the program holds the installer's file name, and
+uninstalling removes it. A second download named `... .freetube (1).exe` behaves the same. On a Mac, `curl ... | bash -s freetube` (section 5's command) does the same on the first launch it starts. Running the plain installer, or the tagged one on a
+profile that has run before, opens the plain first run.
+
+**Fails if:** the app opens without its question, the tag changes a profile that has history, or the file's name is not what
+`installer-name.txt` holds.
+
 ---
 
 ## Scheduled additions
@@ -195,11 +209,12 @@ forgotten.
       an install of a release past that fetches a fresh one from two beacon servers when they are
       reachable and agree, and verifies no `.eth` name when they are not.
 - [ ] `npm run typecheck && npm test && npm run check:natives && npm run check:contracts` green.
-- [ ] CI green on `main`.
+- [ ] CI green on `main`. The Release workflow's `ublock` job runs the uBlock Origin spec before any package is built; a red one means the Electron this release ships does not run the extension ([`testing.md`](testing.md) section Electron upgrades).
 - [ ] After publishing: the Release workflow is green and the release carries the deb, the
       AppImage, the Windows installer, both dmgs and `ipfs.json` ([`packaging.md`](packaging.md)
       section Releases); its description lists the version's changes, the "Which file is mine?" table and the
       IPFS section; within about 15 minutes `ipfs://<cid>` from its notes opens in Orivon.
+- [ ] Pin the new release on the additional pinning service: `PINNING_ENDPOINT=<service url> PINNING_TOKEN=<token> node scripts/pin-extra.mjs --extra <file of name=cid lines> --prune` ([`scripts/README.md`](../../scripts/README.md)); `--dry-run` first prints what it would change.
 - [ ] **The Microsoft Store package submitted** ([`packaging.md`](packaging.md) section The Microsoft Store package):
       after the release's workflow run is green, open the `store` job's page. Its summary says it submitted the package
       and shows the submission's status; Partner Center certifies it from there. A warning instead names what is
