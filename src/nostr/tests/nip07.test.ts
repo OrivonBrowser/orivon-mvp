@@ -16,16 +16,18 @@ function notImplemented (name: string) {
  * an unstubbed capability fails loudly instead of passing by accident.
  */
 function fakeOrivon (requestIdentity: Orivon['id']['requestIdentity']): Orivon {
+  const app: Orivon['app'] = {
+    manifest: notImplemented('app.manifest'),
+    grants: notImplemented('app.grants'),
+    requestGrant: notImplemented('app.requestGrant'),
+    onOpenUrl: notImplemented('app.onOpenUrl'),
+    requestSchemeHandler: notImplemented('app.requestSchemeHandler'),
+    isSchemeHandler: notImplemented('app.isSchemeHandler')
+  }
   return {
     version: 0,
-    app: {
-      manifest: notImplemented('app.manifest'),
-      grants: notImplemented('app.grants'),
-      requestGrant: notImplemented('app.requestGrant'),
-      onOpenUrl: notImplemented('app.onOpenUrl'),
-      requestSchemeHandler: notImplemented('app.requestSchemeHandler'),
-      isSchemeHandler: notImplemented('app.isSchemeHandler')
-    },
+    app,
+    site: app,
     net: {
       connect: notImplemented('net.connect'),
       connectSecure: notImplemented('net.connectSecure'),

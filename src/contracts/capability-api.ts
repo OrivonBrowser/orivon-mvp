@@ -38,7 +38,7 @@ import type {
   UdpSocket,
   WebContext
 } from './handles.js'
-import type { OrivonApp } from './app.js'
+import type { OrivonApp, OrivonSite } from './app.js'
 import type { ConnectOptions, SecureConnectOptions } from './net-options.js'
 import type { OrivonTrust } from './trust.js'
 
@@ -48,6 +48,12 @@ export type { ConnectOptions, SecureConnectOptions }
 export interface Orivon {
   readonly version: 0
   readonly app: OrivonApp
+  /**
+   * The same object as `app` (`orivon.site === orivon.app` in a page), named
+   * for the Web3site it describes. Either name may be used; neither is
+   * deprecated.
+   */
+  readonly site: OrivonSite
   readonly net: OrivonNet
   readonly fs: OrivonFs
   readonly id: OrivonId

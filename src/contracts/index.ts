@@ -77,7 +77,7 @@ export type {
   BindScope
 } from './capability-api.js'
 
-export type { OrivonApp, CapabilityRequest } from './app.js'
+export type { OrivonApp, OrivonSite, CapabilityRequest } from './app.js'
 
 export type { OrivonTrust, WebsiteScore } from './trust.js'
 
