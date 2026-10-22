@@ -1,0 +1,441 @@
+# Integrations practice tests
+
+A practice test is a check that a later tester runs through Playwright for what a change's unit
+tests and e2e specs could not prove: a prompt that has to look right, a real network's timing, a
+real node or device, two real integrations agreeing, a seal a hostile page might get through, a
+step that was mocked because the real thing was not there yet. The author of a change writes the
+entry while developing it, because only the author knows what needs one, and the entry goes in
+the same commit as the change. Write every entry for a reader who has none of your context.
+
+## Entry shape
+
+````
+PT-<package>-<n>  <title>
+  Added:     <date>, <package id>, branch wip/int-<package id>
+  Check:     what is being checked, in one sentence
+  Why here:  why a unit test or e2e spec could not prove it
+  Setup:     state, environment variables and fixtures the run needs
+  Steps:     the actions, numbered
+  Expected:  what is seen when it works
+  Failure:   what is seen when it does not, and what it means
+  Evidence:  the screenshot, log or file the run keeps
+  Status:    open
+````
+
+## Rules
+
+- **Ids.** `PT-<package>-<n>`, for example `PT-P1-07a-1` or `PT-S4-02a-3`. The package id makes an
+  id unique without coordination between parallel builders; an id is never renumbered here.
+- **The Added line** names the branch, because a commit hash cannot be known inside its own commit.
+- **Status words.** `open`, `passed <commit> <date>`, `failed <commit> <date>: <what was seen>`,
+  `obsolete: <why>`. An author never marks their own entry passed. A failed entry becomes a bug fix
+  with a spec wherever one can be written. Nobody deletes an entry: a later change that makes one
+  wrong fixes it in that change's own commit.
+- **Where an entry goes.** Under the heading of the package that adds it, and nowhere else, so
+  parallel appends merge cleanly. Add only what no unit test or e2e spec in the change covers; if
+  a spec comes later, say so in the entry.
+
+## How to run an entry
+
+- Launch Electron only through `node scripts/run-headless.mjs` and
+  `test/support/launch-electron.mjs`. Nothing may open a window, a tab, a notification or a sound
+  on the owner's screen.
+- Run every heavy command through the wrapper `CLAUDE.md` names in section Local quirks.
+- The e2e launcher turns the light client and secure DNS off. An entry that needs real `.eth` or
+  IPNS loads says so in Setup and sets `ORIVON_ETH_LIGHT_CLIENT=on` and `ORIVON_SECURE_DNS=on`.
+- Docker devnets (anvil, bitcoind regtest with Esplora, Boltz regtest, the THORChain mock,
+  Speculos) run through the same wrapper.
+- Windows and macOS are checked from the public checkout with `node scripts/ci/cross-os.mjs` once
+  the work is released.
+
+## Entries
+
+### P0-02 Mark ADR-0050 and ADR-0052 accepted, with a decision-log row
+
+### P1-01 Contracts: orivon.site / OrivonSite alias of orivon.app
+
+### P1-02 orivon.site in every page: preload surface, fail-closed fallback, catalogue row and
+
+### P1-03 Wording 1: consent questions, first visit, setup sheets, trust and evidence words
+
+### P1-04 Wording 2: renderer pages, site info popover, tunnels and private-window words
+
+### P1-05 Wording 3: shell prompts, broker and loader person-facing strings, networks
+
+### P1-06a Web3sites list data in main: kept offline, icon, shown address, pinned-only sites
+
+### P1-06b Settings 'Web3sites' renderer: grouped expandable rows, and every spec off the old cards
+
+### P1-06c Web3sites: dedicated e2e spec and visual spec
+
+### P1-07a Site storage reach: a hidden document of the site's own origin reads and writes its
+
+### P1-07b Site storage codec and IndexedDB agent: self-contained, serialisable, unit-tested with
+
+### P1-07c Site storage export/import: format, runner, round-trip e2e, ADR and the format document
+
+### P1-08 Web3site data actions 1: Open folder and Delete
+
+### P1-09 Web3site data actions 2: Export as one versioned archive
+
+### P1-10a Web3site data actions 3: Import a plain files folder
+
+### P1-10b Web3site data actions 4: Import an Orivon export
+
+### P2-01 Keep a source fault through the protocol registry
+
+### P2-02 Make room in the verifier server and the verifier subsystem
+
+### P2-03 Widen the record model
+
+### P2-04 The load order and the walk plan, with the one place the table is named
+
+### P2-05 ENS text records at the proven block, shared record-value parsers, and multi-record
+
+### P2-06 The registry walks the records in the person's order
+
+### P2-07 One setting for the load order, with the IPFS source migrated
+
+### P2-08 A data source for https and http records
+
+### P2-09 Say which source loaded a page and what that proves; the Unprotected mark
+
+### P2-10 Lift the drag engine for vertical lists out of the bookmarks page
+
+### P2-11a Load names and addresses through the walk, same behaviour
+
+### P2-11b Ask for any row, per-row words, the url link, and the records-order e2e
+
+### P2-12 Settings > Web3: the 'Load sites from' drag table
+
+### P2-13 Serve https and http records under the name
+
+### P2-14 Remember a source per site, stamped like the route header, and honoured by the verifier
+
+### P2-15 Keep offline and update consent under several records
+
+### P2-16 Site info: the 'Loaded from' row and a 'Load from' page
+
+### P2-17 Cross-check two sources by SHA-256
+
+### P2-18a Broad grants, the question and confirmed grants
+
+### P2-18b Hold an unchecked load of a site holding broad grants, and ask
+
+### P2-19 Features, roadmap, glossary, decision log and the journey
+
+### P2-20 DNSLink with several values, and the DDOC= record: each a record of an ipns:// DNS
+
+### P3-01 Attila: publish `names`, let one name appear in several evaluations, union in `moved`
+
+### P3-02 Client, pure layer: parse `names` and the name-binding rule in src/trust
+
+### P3-03 Explore: the snapshot binds a judgement to the names its evaluation lists; rebuild; the
+
+### P3-04 Contracts + spec for scores bound to names: WebsiteScore doc comment, provider format
+
+### P3-05 Attila: judge the republished Explore build; the conductor runs gate G3
+
+### P3-06a Client wiring 1: scores count only at listed names; move homeLine out of
+
+### P3-06b Client wiring 2: update consent requires the new CID's evaluation to list the name
+
+### S1-00 Branch bootstrap: practice-test list, one heading per package, hot-file measurements
+
+### S1-01 Split-first: broker transport validation, broker contracts, broker index, main
+
+### S1-02 Split-first: main-world-socket.ts through a one-shot stream-builders slot, decided by
+
+### S1-03 Contracts: orivon.use and standard codes
+
+### S1-04a Standard code grammar, governance, boundary module format and validation, risk floors
+
+### S1-04b Principals, call shape, call context, standard registry, conformance runner
+
+### S1-05 Official boundary modules as JSON, record types, built-in decoders by id, live registry
+
+### S1-06 Code-grant store keyed by principal, with 'Only this time'
+
+### S1-07a Broker use capability, internal-caller principal, broker wiring
+
+### S1-07b use.* control methods: validation, dispatch, cancel, browser-set deadlines; boundary
+
+### S1-08a IPFS node component rebuilt with add and local pin, built in
+
+### S1-08b Rebuilt IPFS node wired here; ADR-0079 amendment
+
+### S1-09a One risk table, four-level scale, softening by Web3 Score
+
+### S1-09b Question panel: risk chips, live double press, score badge, fact lines, single-choice
+
+### S1-10a Preload: orivon.use with guarded, frozen, null-prototype handles; boundary e2e and
+
+### S1-10b orivon.use from Workers: callable top-level member and code handles over the Worker port
+
+### S1-11a Verifier eth-rpc: method allowlist, route, CCIP-Read per ETH_NET_0_1.call, test RPC seam
+
+### S1-11b Verifier IPFS and Swarm requests: verified get, add, pin, pins, feature probe
+
+### S1-12a Standard router, call tracker, ctx.standards, internal calls, keyed routing; no
+
+### S1-12b Built-in providers, installStandards, websiteScore through the router, curated built-in
+
+### S1-13 ENS reads through ETH_NET_0_1_READONLY; provenance names the node; status-chip entries
+
+### S1-14a Code-grant prompt, fingerprint-safe asks, ctx.askCodeGrant; new test/integrations area
+
+### S1-14b Missing-provider sheet
+
+### S1-15 Site info 'Uses from your browser' page and summary row
+
+### S1-16 Toolbar status chip for outstanding integration calls, including ENS loads
+
+### S1-17a Standard code coverage guard and catalogue section; dev code-grant hook
+
+### S1-17b Code e2e specs: Web3 Score, IPFS, Swarm, ETH_NET read-only, call shape; their catalogue
+
+### S1-18 Code grants carried by the P1 site archive
+
+### S1-19 NAMES_0_1 and CRYPTO_ACCESS_0_1 answered by the browser
+
+### S1-20 Step 1 close-out: gate, adversarial review of the broker and preload diff
+
+### S2-01 Contracts: integrations declaration, pre-declared standards
+
+### S2-02 Loader: validate integrations, standards and widgets; declaration hashes; update facts
+
+### S2-03a Integration registry model: group kinds, defaults, private-window switch, triage
+
+### S2-03b Registry stores, service, ctx.integrations; private windows: built-ins plus the copies
+
+### S2-04 Built-ins registered; router reads the registry; health incl. unmet uses
+
+### S2-05a Install plan and its checks: reach class, governance, runnable gate, cycles, private
+
+### S2-05b Install prompt and runner: grant record, integration-principal code grants, conformance
+
+### S2-05c Install entry points: site info 'Brings its own', Add from a site, Delete of a site
+
+### S2-06 orivon://integrations page: types sidebar, per-type lists with drag order, back to
+
+### S2-07a Integration detail page with provider overrides, verified badge, connection level
+
+### S2-07b Health view, Loading view moved, Settings 'Integrations' entry
+
+### S2-08a Several Web3 Score providers: registry list, per-provider clients, pure mixer
+
+### S2-08b Connection levels from the score provider's connection subject; 'not rated' otherwise
+
+### S2-09 Score disagreement UI: site info header, Web3 Score page, mark tooltip, Scores view
+
+### S2-10 Catalogue integrations: content-addressed feeds matched locally; built-in Featured
+
+### S2-11 Search provider integration type
+
+### S2-12a Link-scheme handlers fold into the integration registry behind the SchemeChoices
+
+### S2-12b Durable bitcoin: and nostr: parsers, wired as strict grammars
+
+### S2-13 First-visit panel shows pre-declared codes
+
+### S2-14 Kill switch: revocation list of hashes, origins and codes; reserved namespaces
+
+### S2-15a Web3 Score Warnings and Security: format note, parser, mixer, UI
+
+### S2-15b Filter verdicts: provider block lists, union with a per-provider off switch, enforced
+
+### S2-16 Third-party WASM decoders run in a utility process, never in main
+
+### S2-17 Step 2 close-out: gate, adversarial review of the loader, broker and install diff
+
+### S3-01a The registry owns the load order: migrate P2's strict row model and every other writer
+
+### S3-01b Endpoint sources: data-kind data-gathering integrations served through the verifier host
+
+### S3-01c 'No source yet [Find one]' rows for record types nobody gathers
+
+### S3-02 Source reports checked, level capped by the source, re-ask extended to code grants
+
+### S3-03 Widened score identifiers in Orivon
+
+### S3-04 Attila accepts the widened identifiers
+
+### S3-05 Step 3 close-out: gate, adversarial review of the verifier and loader diff
+
+### S4-01 Contracts: page-hosted integration API, incl. provideTunnel
+
+### S4-02a Sealed host session and view serving the integration's own bundle, proven by the full
+
+### S4-02b Host pool, HostProcess adapter, cap, preload entry check, never attributed, busy check
+
+### S4-03 Inbound channel over a port; nested calls with on-behalf-of, remaining deadline, depth
+
+### S4-04 Socketless WASI component runner in the host's Worker
+
+### S4-05a Integration principal on the broker net path: egress reach rule and own route identity
+
+### S4-05b Egress integrations: sockets over the channel, routed fetch in the host, fixture
+
+### S4-06 Lifetime manager, Background execution, health strikes, fallback, health surfaces
+
+### S4-07 On-the-fly integrations scoped to their origin, ended with the site's last page, also
+
+### S4-08a Network nodes from third parties: install gate lifted, conformance at install
+
+### S4-08b ENS reads through the person's first Ethereum node; CCIP-Read in the node path
+
+### S4-09a Third-party data sources: DATA_GATHERING_0_1 module, gather protocol, install gate
+
+### S4-09b Page-visible data gathering: DATA_GATHERING_0_1 fetch answered by the browser through
+
+### S4-10 Integration updates and publisher change: re-ask and stop; the integration bundle moves
+
+### S4-11 Step 4 close-out: seal re-run, cross-type journey, gate, adversarial review
+
+### S4-12a Third-party Tunnel bridge: provideTunnel streams, loopback SOCKS5 server, fixture
+
+### S4-12b Tunnel kind 'integration' in the route layer: routes, partitions, sessions, setting
+
+### S4-12c Third-party tunnel in Settings > Tunnels and site info
+
+### S4-13a Third-party Name resolution: reserved namespaces, install gate lifted
+
+### S4-13b Verifier resolves installed namespaces through NAMES_0_1 via S4-13a's fixture resolver
+
+### S4-14 Component-hosted egress: wasi:sockets bound to broker sockets under the integration
+
+### S4-15 Node-runner panel and the resource-sharing group convention
+
+### S5-01 Wallet triage core: Account, Crypto, Address-list interfaces, address groups, per-site
+
+### S5-02 Key layer: pinned noble/scure deps, @scure/btc-signer, independent key vectors in
+
+### S5-03 Built-in Account keystore sealed by the OS keyring, created at first launch per profile
+
+### S5-04 Signer utility process with no network, mnemonic Account provider, signing log
+
+### S5-05 ETH_0_1 built-in Crypto: JSON module + builtin decoder id, facts decoder, EIP-1559/155
+
+### S5-06 BTC_0_1 built-in Crypto: JSON module + decoder id, BIP84 default + BIP86 lists, PSBT
+
+### S5-07 NOSTR_0_1 built-in Crypto: JSON module + decoder id, NIP-06, BIP-340 events, NIP-44 v2
+
+### S5-08a ETH_NET_0_1 broadcast: single-send to one RPC, failover refusal, built-in Helios
+
+### S5-08b Sepolia and Hoodi behind a developer setting: one lazy Helios per network, checkpoints
+
+### S5-09a BTC_NET_0_1 over Esplora: durable client, built-in 'mempool.space' node, routed
+
+### S5-09b ETH_PRICE_0_1 / BTC_PRICE_0_1 from Chainlink read through the person's Ethereum node
+
+### S5-10 Three-part confirmation sheet: shell frame, decoder facts strip, guarded
+
+### S5-11 Integration panel inside the confirmation sheet: S4-15's panel view placed in the sheet
+
+### S5-12 Wallet service: built-ins registered, ETH_0_1/BTC_0_1/NOSTR_0_1 providers on the
+
+### S5-13 Site connections: Level-4 silent connect, per-site address group and address list in
+
+### S5-14a window.ethereum shim part 1: EIP-1193 mapping, connect and sign over codes, EIP-6963
+
+### S5-14b window.ethereum shim part 2: event long poll, accountsChanged/chainChanged, read
+
+### S5-15 window.nostr re-pointed to NOSTR_0_1 and orivon.id.requestIdentity as its alias
+
+### S5-16 Toolbar wallet button and popover: account, addresses, balances, recent activity
+
+### S5-17a orivon://wallet page part 1: accounts, create, import, reveal phrase, remove
+
+### S5-17b Accounts, Crypto and Address-list views in orivon://integrations; the three types
+
+### S5-18 orivon://wallet page part 2: address lists, address groups, connections, signing log
+
+### S5-19 PASSWORD_0_1 over a built-in vault Account wrapping PasswordVault
+
+### S5-20 WEBAUTHN_0_1 passkey spike and practice test
+
+### S5-21 bitcoin: links open the built-in payment sheet
+
+### S5-22 Step 5 close-out: merge gate, live docs, practice-test re-read, ledger, merge to main
+
+### S5-23 sats-connect compatibility shim over BTC_0_1 / BTC_NET_0_1
+
+### S5-24 Operation scores for confirmations: CAIP-10 operation-bucket lookup across score
+
+### S6-01 USB/HID as an integration grant usable in the integration's host and panel
+
+### S6-02 Third-party Account path: AccountProvider proxy over the integration channel, Account
+
+### S6-03 Ledger Account integration fixture Web3site, ETH only
+
+### S6-04 Speculos + virtual-HID harness and Ledger Account e2e
+
+### S6-05 Third-party Crypto and Address-list integrations: channel proxies, conformance at
+
+### S6-06 On-the-fly integrations using the person's Account: 'Account', risk 8, 'can derive
+
+### S6-07 Step 6 close-out: merge gate, docs, practice-test re-read, ledger, merge to main
+
+### S7-01 Extension principal chrome-extension://<id> and the orivon key as a request for codes
+
+### S7-02 Extension install as an integration: four risk colours, double press for all sites
+
+### S7-03 Site-carried extension source: CRX in a Web3site, hash-pinned, updated with the site
+
+### S7-04 Extension site-access list enforced
+
+### S7-05a uBlock Origin: S2-04's built-in entry converted in place; extension summary data
+
+### S7-05b Extensions' views move into orivon://integrations; orivon://extensions redirects there
+
+### S7-06 Step 7 close-out: merge gate, docs, practice-test re-read, ledger, merge to main
+
+### S8-01 orivon.pay contract
+
+### S8-02 Durable route planner: legs, composition, weakest-leg score, rules, ranking
+
+### S8-03 Built-in direct transfer facilitator, token list, src/main/payments scaffolding
+
+### S8-04 Uniswap on-chain facilitator: QuoterV2 via Helios, Universal Router, facts decoder
+
+### S8-05a THORNode client, THORNODE_NET_0_1 JSON module and the built-in THORNode node beside the
+
+### S8-05b THORChain facilitator: BTC <-> ETH/USDC legs, deposit executors, router decoder, mock
+
+### S8-06 Boltz quoting: BOLT11 decoder, BOLTZ_NET_0_1 JSON module and node, swap-tree
+
+### S8-07 Boltz execution: lockup, status watch, script-path refund after timeout, preimage in
+
+### S8-08 Operation scores per payment leg
+
+### S8-09a orivon.pay request path for pages: broker, preload, main validation, PAY_0_1 JSON
+
+### S8-09b orivon.pay from Workers: top-level callable path and awaited handle properties in the
+
+### S8-10 Payment sheet: routes ranked, legs expandable, rule line, pay without the rule this
+
+### S8-11 Payments in progress: background task store, leg state machine, anchored signing when
+
+### S8-12 Payments view in orivon://integrations: facilitator order and rules per payment type
+
+### S8-13 Devnet end-to-end routes and step 8 close-out: gate, docs, ledger, merge to main
+
+### S8-14 Third-party payment facilitators over the integration channel, with a fixture
+
+### S8-15 window.webln with sendPayment only, routed as a payment; other methods 'not supported'
+
+### S9-01 Library modules: content-addressed store, install, page load path, timing-uniform fetch
+
+### S9-02 Library linking in the socketless component runner
+
+### S9-03 sqlite3.wasm as the first shared library
+
+### S9-04 Step 9 close-out: merge gate, docs, practice-test re-read, ledger, merge to main
+
+### S10-01 Dashboard type: built-in new tab registered; an integration dashboard can replace it
+
+### S10-02 Widgets: S2-01's Manifest.widgets as additive Dashboard entries, WIDGETS_0_1, widget
+
+### S10-03 Built-in new tab widget area, fixture widget Web3site, e2e
+
+### S10-04 Step 10 close-out: merge gate, docs, practice-test re-read, ledger, merge to main
