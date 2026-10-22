@@ -39,7 +39,7 @@ block is finalized, the time is within the clock's tolerance and the age limit);
 applies the same rule when a release's checkpoint is chosen. A script cannot import the TypeScript, so
 `scripts/tests/refresh-eth-checkpoint.test.ts` feeds both the same answers and compares the verdicts and the server
 lists. A change to either rule is a change to both. The renewal starts as the host's configuration is built
-(`verifier-subsystem.ts`'s `hostConfig`), and requests held for the host count their time to start from its end
+([`host-config.ts`](host-config.ts)'s `buildHostConfig`, which `verifier-subsystem.ts` calls with the state it owns), and requests held for the host count their time to start from its end
 (`listening-gate.ts`'s `hold`), so the servers' time limits are not taken out of the host's.
 
 **A `.eth` name is shown by the scheme of the protocol the host chose to load it, and as its plain origin
@@ -147,7 +147,7 @@ tunnel cannot carry it
 [`ADR-0087`](../../../docs/decisions/ADR-0087-the-nodes-follow-the-tunnel-only-when-the-person-asks-and-no-gateway-is-read-without-the-persons-yes.md)).
 With the setting off a node runs direct beside the whole-browser tunnel, and the proxy question goes to the session that follows the system
 alone (`systemProxyFor`), because the default session answers with the tunnel's own front. [`node-route.ts`](node-route.ts) holds the
-three answers the rest asks (`nodesRunThroughTunnel`, `nodesMayServeTunnelSites`, `nodesFollowTunnel`); `hostConfig` hands the host
+three answers the rest asks (`nodesRunThroughTunnel`, `nodesMayServeTunnelSites`, `nodesFollowTunnel`); `buildHostConfig` hands the host
 `tunnelSitesReadNodes` and `ethereumOutside` from them. The Ethereum light client follows the same setting: outside the tunnel when it
 is off, unless the system sets a proxy of its own. It does not start either when its files are
 missing or are not the ones the build pins ([`local-node-artifact.ts`](local-node-artifact.ts), checked once for

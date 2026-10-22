@@ -10,7 +10,7 @@ import { app, session, utilityProcess } from 'electron'
 import type { Session, WebFrameMain, WebRequestFilter } from 'electron'
 import type { Subsystem } from '../registry.js'
 import { devEthNames, isDevEthName } from '../dev/eth-resolver.js'
-import type { HostConfig, LightClientState, NodeNotice, SiteProvenance, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
+import type { LightClientState, NodeNotice, SiteProvenance, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import type { ContentAddress, PinRecord } from '../../broker/policy/pin.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
@@ -31,15 +31,16 @@ import { composeResolverRules } from './resolver-rules.js'
 import { ListeningGate } from './listening-gate.js'
 import { installFirstContact, noteAcceptedConnection, resetFirstContacts } from './first-contact-sessions.js'
 import { announceNameSchemeChange } from './name-scheme-events.js'
-import { ethTestSeam, exposeVerifierStart, noteVerifierListening, verifierStartDelayMs, type EthTestSeam } from './test-seam.js'
+import { ethTestSeam, exposeVerifierStart, noteVerifierListening, verifierStartDelayMs } from './test-seam.js'
 import { VerifierStore } from './verifier-store.js'
 import { chooseNameEvidence } from './name-evidence.js'
 import { lastProvenance } from './kept-provenance.js'
 import type { NameEvidence } from './name-evidence.js'
-import { checkpointProblem, lightClientLog, lightClientView } from './status-view.js'
+import { lightClientLog, lightClientView } from './status-view.js'
 import type { LightClientView } from './status-view.js'
-import { ccipDirectFor, tunnelFront, tunnelProfileFronts, unproxiedGatewaysFor } from './host-proxy.js'
 import { HostLifecycle } from './host-lifecycle.js'
+import { buildHostConfig, ipfsFromNode, swarmEndpoints } from './host-config.js'
+import type { HostConfigInputs } from './host-config.js'
 import { mountCeilingMs } from '../../protocols/verifier-host/pace.js'
 import { anyTabOnVerifiedOrigin } from './tab-on-verified-origin.js'
 import type { TabsOfWindow } from './tab-on-verified-origin.js'
@@ -50,7 +51,7 @@ import type { LocalNodeSubsystem } from './local-node-subsystem.js'
 import { IPFS_NODE_IDENTITY } from '../../protocols/ipfs-node/protocol.js'
 import { SWARM_NODE_IDENTITY } from '../../protocols/swarm-node/protocol.js'
 import type { RouteService } from '../route/route-service.js'
-import { configureNodeRoute, ethereumOutsideTunnel, nodesMayServeTunnelSites, nodesRunThroughTunnel } from './node-route.js'
+import { configureNodeRoute } from './node-route.js'
 
 /** A mount may wait for the light client to sync, resolve a name and follow its pointers: the host's own bound (verifier-host/pace.ts) and this much beyond it, so the host's answer is the one that comes. */
 const MOUNT_GRACE_MS = 5_000
@@ -202,60 +203,21 @@ function verifierStore (): VerifierStore {
 
 const renewal = new CheckpointRenewal({ store: verifierStore, switchedOff: () => lightClientSwitchedOff(), changed: () => { changed() } })
 
-/** The Bee-API origins Swarm reads from: the node Orivon runs, unless a test build names its own. */
-function swarmEndpoints (seam: EthTestSeam | undefined): readonly string[] {
-  return seam === undefined ? [swarmNodeEndpoint()] : seam.swarmEndpoints ?? []
+const hostConfigInputs: HostConfigInputs = {
+  ipfsSourceChoice: () => ipfsSourceChoice(),
+  ipfsLookupServiceChoice: () => ipfsLookupServiceChoice(),
+  routesOf: () => routesOf(),
+  renewal,
+  store: verifierStore,
+  listeningGate,
+  lightClientSwitchedOff,
+  throughTunnel: (through) => { hostThroughTunnel = through }
 }
 
 /** The nodes' own endpoints, by the name the popover gives them: only an ordinary build runs them (a test build's endpoints are fixtures and keep their own address). */
 function nodeEndpointNames (): Readonly<Record<string, string>> {
   if (ethTestSeam() !== undefined) return {}
   return { [ipfsNodeEndpoint()]: "Orivon's IPFS node", [swarmNodeEndpoint()]: "Orivon's Swarm node" }
-}
-
-/** Whether IPFS is read from the node Orivon runs: the person's choice; a test build serves IPFS from its own endpoints, or from a fixture standing in for the node when it names one. */
-function ipfsFromNode (seam: EthTestSeam | undefined): boolean {
-  return seam === undefined ? ipfsSourceChoice() === 'node' : seam.ipfsNode !== undefined
-}
-
-async function hostConfig (): Promise<HostConfig> {
-  // Started before anything is awaited, so the requests waiting for the host count their time to start from its end.
-  const renewing = renewal.start()
-  if (renewing !== undefined) listeningGate.hold(renewing)
-  const seam = ethTestSeam()
-  const front = await tunnelFront(routesOf())
-  hostThroughTunnel = front !== undefined
-  const stored = verifierStore()
-  let lightClient: Pick<HostConfig, 'lightClient' | 'lightClientOff'>
-  if (lightClientSwitchedOff()) {
-    lightClient = { lightClient: undefined, lightClientOff: 'the Ethereum light client is switched off, so no .eth name can be verified' }
-  } else {
-    await renewing
-    const choice = renewal.choose()
-    lightClient = choice.ok
-      ? { lightClient: { executionRpcs: DEFAULT_ENDPOINTS.executionRpcs, consensusRpc: DEFAULT_ENDPOINTS.consensusRpc, checkpoint: choice.checkpoint.root } }
-      : { lightClient: undefined, lightClientOff: `the Ethereum light client cannot start: ${checkpointProblem(choice, renewal.problem())}` }
-  }
-  const gateways = seam?.gateways ?? DEFAULT_ENDPOINTS.gateways
-  return {
-    port: loopbackPort(),
-    ...lightClient,
-    gateways,
-    // Through the tunnel nothing is reached around it, whatever the proxy check answers.
-    unproxiedGateways: front === undefined ? await unproxiedGatewaysFor(gateways, seam !== undefined) : [],
-    ccipDirect: front === undefined && await ccipDirectFor(seam !== undefined),
-    ...(front === undefined ? {} : { front }),
-    profileFronts: await tunnelProfileFronts(routesOf()),
-    ipnsNameServices: seam === undefined ? DEFAULT_ENDPOINTS.ipnsNameServices : [],
-    dnsOverHttps: seam?.dnsOverHttps ?? DEFAULT_ENDPOINTS.dnsOverHttps,
-    ipnsSequences: stored.ipnsSequences(),
-    swarmEndpoints: swarmEndpoints(seam),
-    ...(seam === undefined && { swarmNode: true }),
-    tunnelSitesReadNodes: { nym: nodesMayServeTunnelSites('nym'), socks5: nodesMayServeTunnelSites('socks5') }, ...(nodesRunThroughTunnel() && { nodesRouted: true }), ...(await ethereumOutsideTunnel(front !== undefined) && { ethereumOutside: true }),
-    ...(ipfsFromNode(seam) && { ipfsNode: { endpoint: ipfsNodeEndpoint(), partitionSalt: stored.partitionSalt(), lookupService: ipfsLookupServiceChoice(), ...(seam?.ipfsNode?.retryWaitMs !== undefined && { retryWaitMs: seam.ipfsNode.retryWaitMs }) } }),
-    swarmFeedIndexes: stored.swarmFeedIndexes(),
-    ...(seam === undefined ? {} : { fixtures: seam.fixtures })
-  }
 }
 
 /** The tunnel of the profile the website at `origin` lives in, if any: its name is then proved, and its files read, only through that tunnel. */
@@ -339,8 +301,8 @@ export function verifierView (): LightClientView {
     hostAsleep: hostAsleep && hostDown === undefined,
     switchedOff: lightClientSwitchedOff(),
     ...(ethTestSeam() === undefined && { swarmNode: swarmNodeState() }),
-    ...(ipfsFromNode(ethTestSeam()) && { ipfsNode: { state: ipfsNodeState(), lookupService: ipfsLookupServiceChoice() } }),
-    endpoints: { ...DEFAULT_ENDPOINTS, checkpointBeaconApis: renewal.servers(), swarmEndpoints: swarmEndpoints(ethTestSeam()), ...(ipfsFromNode(ethTestSeam()) && { ipfsNodeEndpoints: [ipfsNodeEndpoint()] }) }
+    ...(ipfsFromNode(ethTestSeam(), ipfsSourceChoice) && { ipfsNode: { state: ipfsNodeState(), lookupService: ipfsLookupServiceChoice() } }),
+    endpoints: { ...DEFAULT_ENDPOINTS, checkpointBeaconApis: renewal.servers(), swarmEndpoints: swarmEndpoints(ethTestSeam()), ...(ipfsFromNode(ethTestSeam(), ipfsSourceChoice) && { ipfsNodeEndpoints: [ipfsNodeEndpoint()] }) }
   }, Date.now())
 }
 
@@ -373,7 +335,7 @@ export const verifierSubsystem: Subsystem = {
     forEachWebsiteSession((target, tunnel) => { installPartitionStamp(target, tunnel); installFileFailureWatch(target); installListeningGate(target) })
     const host = new HostSupervisor({
       fork: () => utilityProcess.fork(join(__dirname, 'verifier-host.js'), [], { serviceName: 'Orivon verifier' }),
-      config: hostConfig,
+      config: async () => await buildHostConfig(hostConfigInputs),
       events: {
         starting: () => {
           resetFirstContacts()
