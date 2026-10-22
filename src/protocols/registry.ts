@@ -18,22 +18,24 @@ interface Attempt {
   readonly provider: string
   readonly failure: ResolutionFailure
   readonly message: string
+  readonly sourceFault: boolean
   /** The provider could not serve, and public gateways could, if the person says so. */
   readonly offersGateways?: boolean
 }
 
 function attemptOf (provider: string, error: unknown): Attempt {
-  if (error instanceof ResolutionError) return { provider, failure: error.failure, message: error.message, ...(error instanceof GatewaysOffered && { offersGateways: true }) }
+  if (error instanceof ResolutionError) return { provider, failure: error.failure, message: error.message, sourceFault: error.sourceFault, ...(error instanceof GatewaysOffered && { offersGateways: true }) }
   // A bug is not an answer: it must never look like one, nor like a proven absence.
-  return { provider, failure: 'unavailable', message: error instanceof Error ? error.message : String(error) }
+  return { provider, failure: 'unavailable', message: error instanceof Error ? error.message : String(error), sourceFault: false }
 }
 
 function exhausted (what: string, attempts: readonly Attempt[]): ResolutionError {
   const reasons = attempts.map((a) => `${a.provider}: ${a.message}`).join('; ')
   const failure = mostSpecificFailure(attempts.map((a) => a.failure))
-  // The offer survives only while nothing worse than "could not get it" was found: a lie or a missing name is not cured by asking a gateway.
+  // The offer survives only while nothing worse than "could not get it" was found: a lie or a missing name is not cured by asking a gateway. A source fault is kept only when every unverifiable attempt was one.
   if (failure === 'unavailable' && attempts.some((a) => a.offersGateways === true)) return new GatewaysOffered(`${what} (${reasons})`)
-  return new ResolutionError(failure, `${what} (${reasons})`)
+  const sourceFault = failure === 'unverifiable' && attempts.filter((a) => a.failure === 'unverifiable').every((a) => a.sourceFault)
+  return new ResolutionError(failure, `${what} (${reasons})`, sourceFault)
 }
 
 export class ProtocolRegistry {
@@ -85,7 +87,7 @@ export class ProtocolRegistry {
       try {
         const records = await resolver.resolve(served.name, signal)
         if (records.length > 0) return { name: served.name, resolver: resolver.id, records }
-        attempts.push({ provider: resolver.id, failure: 'not-found', message: 'no usable record' })
+        attempts.push({ provider: resolver.id, failure: 'not-found', message: 'no usable record', sourceFault: false })
       } catch (error) {
         attempts.push(attemptOf(resolver.id, error))
       }
