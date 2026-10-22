@@ -70,6 +70,32 @@ PT-<package>-<n>  <title>
 
 ### P1-07a Site storage reach: a hidden document of the site's own origin reads and writes its
 
+````
+PT-P1-07a-1  Content scripts of an ad blocker stay out of the hidden storage document
+  Added:     2026-10-22, P1-07a, branch wip/int-P1-07a
+  Check:     With uBlock Origin installed in the default profile, peek and poke on a site that uses permissions still work, and uBO's content scripts do not run in the hidden document, or change nothing it reads
+  Why here:  The e2e launches a profile with no extension; a real extension's content scripts reaching a hidden document of the shared default session cannot be faked
+  Setup:     A test build (npm run test:e2e builds one). uBlock Origin installed from the store into the default profile. The loopback fixture site of test/shell-pages/e2e-site-storage-reach.test.ts, granted through __orivonDevGrant, opened once so it stores its data
+  Steps:     1. Open the fixture site in a tab and let it store its data, then close the tab. 2. Through app.evaluate call globalThis.__orivonDevSiteStorage.peek(origin, { db: 'sitedb', store: 'items', key: 'r1' }). 3. Call poke(origin, { key: 'k2', value: 'v2' }). 4. Open uBO's logger and read its entries while step 2 and 3 run
+  Expected:  peek returns selfOrigin equal to the origin, the local storage key k, the database sitedb and the cookie name sc; poke is read back by the reopened site; the logger shows no request or cosmetic filtering attributed to the hidden document
+  Failure:   peek or poke throws or returns an empty result: an extension reaches the hidden document and the shared-session approach needs the fallback in src/main/site-storage/README.md. A logger entry for the hidden document: its isolated world is not isolated enough from content scripts
+  Evidence:  The peek output and a screenshot of uBO's logger
+  Status:    open
+````
+
+````
+PT-P1-07a-2  The storage reach spec passes on Windows and macOS
+  Added:     2026-10-22, P1-07a, branch wip/int-P1-07a
+  Check:     test/shell-pages/e2e-site-storage-reach.test.ts passes on the Windows and macOS runners
+  Why here:  Offscreen rendering, partitions and data-URL base origins are measured on Linux only; the other systems run from the released branch
+  Setup:     The work released into the public checkout, then node scripts/ci/cross-os.mjs from there
+  Steps:     1. Run node scripts/ci/cross-os.mjs for the branch. 2. Read the JSON results for the spec on each system
+  Expected:  Both phases (shared default session, own partition) pass on both systems
+  Failure:   A phase fails on one system: the hidden document does not reach the site's storage there, and the fallback in src/main/site-storage/README.md applies on that system
+  Evidence:  The JSON results the script brings back
+  Status:    open
+````
+
 ### P1-07b Site storage codec and IndexedDB agent: self-contained, serialisable, unit-tested with
 
 ### P1-07c Site storage export/import: format, runner, round-trip e2e, ADR and the format document
