@@ -102,6 +102,7 @@
     { "prefix": "src/main/shortcuts", "run": ["window"] },
     { "prefix": "src/main/side-panel", "run": ["library"] },
     { "prefix": "src/main/site-settings", "run": ["sites"] },
+    { "prefix": "src/main/site-storage", "run": ["shell-pages", "sites"] },
     { "prefix": "src/main/spellcheck", "run": ["page"] },
     { "prefix": "src/main/startup", "run": ["window"] },
     { "prefix": "src/main/storage", "run": ["sites"] },
