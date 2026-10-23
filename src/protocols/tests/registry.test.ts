@@ -161,6 +161,37 @@ describe('ProtocolRegistry.mount', () => {
   })
 })
 
+describe('a source fault through the registry', () => {
+  const lying = (): Promise<never> => Promise.reject(new ResolutionError('unverifiable', 'the source sent a bad proof', true))
+  const tampered = (): Promise<never> => Promise.reject(new ResolutionError('unverifiable', 'the bytes fail their hash'))
+
+  it('is kept when the only gatherer that failed reported one', async () => {
+    const only = gatherer('ipfs', true, lying)
+    await expect(registryOf([], [only]).mount('vitalik.eth', [record()])).rejects.toMatchObject({ failure: 'unverifiable', sourceFault: true })
+  })
+
+  it('is dropped when another unverifiable attempt did not report one', async () => {
+    const error = await registryOf([], [gatherer('a', true, lying), gatherer('b', true, tampered)]).mount('vitalik.eth', [record()]).catch((e: unknown) => e)
+    expect(error).toMatchObject({ failure: 'unverifiable', sourceFault: false })
+  })
+
+  it('is kept by a resolver that threw one, the shape of a failed light-client proof', async () => {
+    const proof = resolver('ens', ['.eth'], lying)
+    await expect(registryOf([proof], []).resolve('vitalik.eth')).rejects.toMatchObject({ failure: 'unverifiable', sourceFault: true })
+  })
+
+  it('is kept over a failure to reach a source, which is the less specific one', async () => {
+    const down = gatherer('down', true, async () => { throw new ResolutionError('unavailable', 'unreachable') })
+    const error = await registryOf([], [down, gatherer('lying', true, lying)]).mount('vitalik.eth', [record()]).catch((e: unknown) => e)
+    expect(error).toMatchObject({ failure: 'unverifiable', sourceFault: true })
+  })
+
+  it('is never set on a failure other than unverifiable', async () => {
+    const error = await registryOf([], [gatherer('down', true, async () => { throw new ResolutionError('unavailable', 'unreachable') })]).mount('vitalik.eth', [record()]).catch((e: unknown) => e)
+    expect(error).toMatchObject({ failure: 'unavailable', sourceFault: false })
+  })
+})
+
 describe('ProtocolRegistry, for an address scheme', () => {
   it('routes <label>.<scheme>.orivon to that scheme\'s resolvers, with the name decoded from the label', async () => {
     const ipns = resolver('ipns', ['ipns:'], async () => [record()])
