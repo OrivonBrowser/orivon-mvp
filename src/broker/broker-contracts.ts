@@ -4,6 +4,7 @@
 // ./index.ts's header for what createBroker actually does, why its
 // dependency shape is fixed, and what `Broker` is for. No state lives here.
 
+import type { BrokerUseMethods } from './use-contracts.js'
 import type { GrantsChangeScope } from './grants/grant-events.js'
 import type { PersistedApp } from './grants/ledger-storage.js'
 import type { DestroyResource, FailableTcpServer, FailableTcpSocket, FailableUdpSocket } from './handles/handle-contracts.js'
@@ -331,6 +332,8 @@ export interface Broker {
   readonly secrets: BrokerSecretsMethods
   /** ADR-0058, `orivon.trust`'s broker half: only the grant check. The lookup runs in `src/main/`, which the broker never imports. */
   readonly trust: { requireScoreGrant(origin: string): void }
+  /** `orivon.use`: the plan, the grants and the call checks of standard codes (./use-contracts.ts). */
+  readonly use: BrokerUseMethods
   /**
    * Registers -- or replaces -- an origin's manifest. Called once per app
    * session, before any capability call for that origin. Existing grants are

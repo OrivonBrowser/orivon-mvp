@@ -41,6 +41,7 @@ import { createWebCapability } from './capabilities/web.js'
 import { createEmbedCapability } from './capabilities/embed.js'
 import { createSecretsCapability } from './capabilities/secrets.js'
 import { createTrustCapability } from './capabilities/trust.js'
+import { createUseCapability } from './capabilities/use.js'
 import { createFsCapability } from './capabilities/fs.js'
 import { createPickGuardCheck, createUserSelectedCapability } from './capabilities/user-selected.js'
 import { createDeclinedConsentEntryPoints } from './capabilities/declined-consent.js'
@@ -132,6 +133,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   // under a distinct derivation path (./policy/secret-seal.ts).
   const secrets = createSecretsCapability({ deps, ledger, canonical })
   const trust = createTrustCapability({ ledger, canonical })
+  const use = createUseCapability({ ledger: codeGrants, standards: deps.standards, now: deps.now, canonical })
 
   // orivon.fs's eight entry points -- readFile, writeFile, confineSync
   // (ADR-0016) plus queue item 2.1's mkdir/readdir/stat/rm/rename. Lifted to
@@ -378,6 +380,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
     embed,
     secrets,
     trust,
+    use,
     fs,
     registerApp,
     forgetOrigin,
