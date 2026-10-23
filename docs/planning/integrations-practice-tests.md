@@ -88,6 +88,19 @@ PT-P1-04-1  With Nym really running, the Tunnels pages say "site" everywhere and
 
 ### P1-05 Wording 3: shell prompts, broker and loader person-facing strings, networks
 
+````
+PT-P1-05-1  The shell prompts of a real Web3site read in the new words and fit their panels in both themes
+  Added:     2026-10-23, P1-05, branch wip/int-P1-05
+  Check:     The default-for-links question, the leaving-the-tunnel question, the USB device question, the developer tools question and the file picker text of a real kept-offline Web3site say "site" or "Web3site", never "app" for the site, and fit their panels
+  Why here:  The e2e specs drive these questions from a short fixture; a real port's origin, name and device names are long, and only they show a clipped line or a stale "app"
+  Setup:     A test build. A fresh profile, once per theme. A published Web3site that declares a protocol, a USB device, and a file picker, for example webtorrent.orivonstack.eth, allowed once so it is kept offline. A routed tunnel (Nym or a SOCKS5 proxy) set for that site
+  Steps:     1. Open the site and trigger its "make default for magnet links" request, then read the question. 2. Click a link from the site to an ordinary website and read the leaving-the-tunnel question. 3. Connect a USB device the site asks for, or use the virtual HID container, and read the question. 4. Open developer tools on the site and read the question. 5. Open the site's file picker and read the dialog text. 6. Open the Available networks popup with Nym on and read the Nym card. 7. Repeat 1 to 4 in the dark theme with a fresh profile
+  Expected:  "Open magnet links in this site from now on?" with "You can change this in Settings, under Web3sites."; "Your tunnel is on for this site. Open the page through your tunnel, or directly?"; "The site may use USB devices of this kind..." ending "under Web3sites."; "Anything typed into their console runs as this site..."; "This Web3site will be able to read, change and delete everything in this folder...". The Nym card says "every site set to use the tunnel". Every line and button sits inside its panel in both themes
+  Failure:   The word "app" for the site in any of them: a copy was missed. A clipped line: the new wording needs more room than the panel gives
+  Evidence:  One screenshot per question per theme and one of the Nym card
+  Status:    open
+````
+
 ### P1-06a Web3sites list data in main: kept offline, icon, shown address, pinned-only sites
 
 ### P1-06b Settings 'Web3sites' renderer: grouped expandable rows, and every spec off the old cards

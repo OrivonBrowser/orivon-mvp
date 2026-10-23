@@ -29,7 +29,7 @@ describe('the four cards', () => {
     for (const id of ['light-client', 'ipfs', 'swarm']) {
       expect(card(view, id)).toMatchObject({ status: 'Asleep', tone: 'idle', note: 'Asleep: it starts when a page needs it.', metrics: [] })
     }
-    expect(card(view, 'nym')).toMatchObject({ status: 'Asleep', note: expect.stringContaining('starts when an app or website') as string })
+    expect(card(view, 'nym')).toMatchObject({ status: 'Asleep', note: expect.stringContaining('starts when a site') as string })
     expect(view.dot).toBe('none')
   })
 })

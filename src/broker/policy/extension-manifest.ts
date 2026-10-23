@@ -304,8 +304,8 @@ const MAX_LISTED_HOSTS = 5
  * there: shared by the install prompt's Web3 line and the extensions page's
  * "where it runs" line so the two never drift apart.
  */
-export const GRANTED_APPS_CLAUSE = 'apps you have given permissions to, except an app running from its pinned copy'
-export const GRANTS_STAY_WITH_APPS = 'Orivon keeps its code from using the permissions you have given those apps.'
+export const GRANTED_APPS_CLAUSE = 'Web3sites you have given permissions to, except those kept offline'
+export const GRANTS_STAY_WITH_APPS = 'Orivon keeps its code from using the permissions you have given those sites.'
 
 /**
  * The host-access line(s) Chrome's own install prompt would show for
@@ -336,7 +336,7 @@ const API_PERMISSION_LINES: ReadonlyArray<{ names: readonly string[], line: stri
   { names: ['clipboardWrite'], line: 'Modify data you copy and paste' },
   { names: ['downloads'], line: 'Manage your downloads' },
   { names: ['notifications'], line: 'Display notifications' },
-  { names: ['management'], line: 'Manage your apps, extensions, and themes' },
+  { names: ['management'], line: 'Manage your Web3sites, extensions, and themes' },
   { names: ['privacy'], line: 'Change your privacy-related settings' },
   { names: ['proxy'], line: 'Change your proxy settings' },
   { names: ['debugger'], line: 'Access the page debugger backend' }
@@ -374,9 +374,10 @@ const TITLE_BY_SOURCE: Record<ExtensionInstallSource, (name: string) => string> 
  * The install prompt's words for `facts`, from `source`. Host access is
  * described in Chrome's own wording; the Web3 line always follows it,
  * because an extension with any host access also runs on Web3 sites, which
- * share the default session with it -- but not on an app the person has
- * given permissions to, since that app runs in its own session partition,
- * where no extension loads.
+ * share the default session with it, and on Web3sites the person has given
+ * permissions to while they are delivered from the network -- but not on a
+ * Web3site kept offline, which runs in its own session partition, where no
+ * extension loads.
  */
 export function describeExtensionInstall (facts: ExtensionManifestFacts, source: ExtensionInstallSource): ExtensionInstallDescription {
   const lines: string[] = []

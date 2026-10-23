@@ -21,7 +21,7 @@ describe('describePickerDialog -- the folder shape (d-0032, owner-approved verba
     expect(result.title).toBe(`Choose a folder for "Torrent App" (${ORIGIN}) -- it can read, change and delete everything in this folder, including files you add to it later`)
     expect(result.buttonLabel).toBe('Allow access to this folder')
     expect(result.message).toBe(
-      `This app will be able to read, change and delete everything in this folder, including files you add to it later. Requested by "Torrent App" (${ORIGIN}).`
+      `This Web3site will be able to read, change and delete everything in this folder, including files you add to it later. Requested by "Torrent App" (${ORIGIN}).`
     )
   })
 
@@ -46,14 +46,14 @@ describe('describePickerDialog -- the file shapes (derived from d-0032\'s voice,
     const result = describePickerDialog({ directory: false, multiple: false, appName: 'Torrent App', origin: ORIGIN })
     expect(result.title).toBe(`Choose a file for "Torrent App" (${ORIGIN}) -- it can read and change this file, including emptying it`)
     expect(result.buttonLabel).toBe('Allow access to this file')
-    expect(result.message).toBe(`This app will be able to read and change this file, including emptying it. Requested by "Torrent App" (${ORIGIN}).`)
+    expect(result.message).toBe(`This Web3site will be able to read and change this file, including emptying it. Requested by "Torrent App" (${ORIGIN}).`)
   })
 
   it('multiple files: same voice, plural', () => {
     const result = describePickerDialog({ directory: false, multiple: true, appName: 'Torrent App', origin: ORIGIN })
     expect(result.title).toBe(`Choose files for "Torrent App" (${ORIGIN}) -- it can read and change these files, including emptying them`)
     expect(result.buttonLabel).toBe('Allow access to these files')
-    expect(result.message).toBe(`This app will be able to read and change these files, including emptying them. Requested by "Torrent App" (${ORIGIN}).`)
+    expect(result.message).toBe(`This Web3site will be able to read and change these files, including emptying them. Requested by "Torrent App" (${ORIGIN}).`)
   })
 
   it('a nameless origin still gets a complete dialog, naming the origin in place of a quoted app name', () => {

@@ -282,7 +282,7 @@ export class RouteStore {
     const previous = this.stateOf(origin)
     if (this.#unreadable) {
       if (entry !== undefined && entry !== 'off') return false
-      throw new RouteStoreError('The list of tunnel settings could not be read, so every site and app stays on the tunnel until it is mended.')
+      throw new RouteStoreError('The list of tunnel settings could not be read, so every site stays on the tunnel until it is mended.')
     }
     if (previous === entry || (entry !== undefined && originFromUrl(origin) !== origin)) return false
     const entries = new Map(routes.entries)

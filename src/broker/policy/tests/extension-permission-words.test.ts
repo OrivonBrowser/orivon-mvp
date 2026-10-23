@@ -74,7 +74,7 @@ describe('describeExtensionInstall reads PERMISSION_WORDS', () => {
     expect(detail).toContain('Read a list of your most visited websites')
     expect(detail).toContain('Open downloaded files')
     expect(detail.filter((line) => line === 'Manage your downloads')).toHaveLength(1)
-    expect(detail).toContain('Manage your apps, extensions, and themes')
+    expect(detail).toContain('Manage your Web3sites, extensions, and themes')
     expect(detail).toContain('Change your privacy-related settings')
     expect(detail.some((line) => /side panel|active tab/i.test(line))).toBe(false)
   })
