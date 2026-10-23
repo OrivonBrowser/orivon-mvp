@@ -136,6 +136,11 @@ export class GatewaysOffered extends SourceOffered {
   }
 }
 
+/** The offer for `row`: a `GatewaysOffered` for the gateways row, so a consumer that tests for that class sees it. */
+export function sourceOffered (row: string, message: string): SourceOffered {
+  return row === 'ipfs-gateways' ? new GatewaysOffered(message) : new SourceOffered(row, message)
+}
+
 /**
  * When every provider failed, the failure worth showing. A detected lie
  * outranks everything, because hiding it behind "unavailable" would hide an

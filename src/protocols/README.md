@@ -46,6 +46,14 @@ over its message protocol.
    check and the resolver rules.
 4. **Its providers in [`verifier-host/protocols.ts`](verifier-host/protocols.ts)**, through
    `defineProtocol`, with the one way each may reach the network (`verifier-host/egress.ts`).
+5. **Its rows**, when a person should be able to place it in their load order: `defineProtocol`'s
+   `sources` pairs a row id with the gatherer that loads the records of that row's type. A row is a
+   (record type, source) pair, so a protocol that loads a type some other already loads adds a row
+   beside it, and the person drags it where they want it. `ProtocolRegistry.walk` tries the rows in
+   that order, one record at a time, each with a share of the load's time, and stops at a row set to
+   ask. A row id belongs to one protocol, and it must be one of the built-in ids of
+   [`resolution/load-order.ts`](resolution/load-order.ts): `defineProtocol` refuses any other, because
+   the walk tries only those rows.
 
 ## Design notes
 
