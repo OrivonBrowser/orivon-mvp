@@ -38,7 +38,7 @@ describe('installStreamBuilders', () => {
 
   it('throws when a non-configurable property already sits in the slot, so installOrivon never takes a planted value', () => {
     const target: Record<PropertyKey, unknown> = {}
-    Object.defineProperty(target, SLOT, { value: () => ({}), configurable: false })
+    Reflect.defineProperty(target, SLOT, { value: () => ({}), configurable: false })
     expect(() => installStreamBuilders(target)).toThrow('the stream-builders slot is taken')
   })
 
