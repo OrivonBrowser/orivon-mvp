@@ -1,0 +1,11 @@
+{
+  "format": "orivon-record-type/1",
+  "recordType": "ipfs",
+  "identifierForms": [
+    {
+      "prefix": "cid",
+      "pattern": "^b[a-z2-7]{58,200}$",
+      "fixedByRecord": true
+    }
+  ]
+}

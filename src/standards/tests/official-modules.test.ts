@@ -1,0 +1,223 @@
+import { createHash } from 'node:crypto'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { canonicalJson } from '../canonical-json.js'
+import { runConformance } from '../conformance.js'
+import { effectiveRisk } from '../floors.js'
+import { parseStandardCode } from '../../broker/policy/standard-code.js'
+import { createOfficialRegistry, OFFICIAL_MODULE_SHA256, OFFICIAL_MODULES } from '../official/index.js'
+import { validateModule } from '../validate-module.js'
+
+const DIRECTORY = join(import.meta.dirname, '../official')
+const files = readdirSync(DIRECTORY).filter((name) => name.endsWith('.json')).sort()
+const registry = createOfficialRegistry()
+const byCode = (code: string) => OFFICIAL_MODULES.find((module) => module.code === code)
+
+describe('the official modules', () => {
+  it('are one JSON file each, named after their code, and all of them are in the index', () => {
+    const named = files.map((name) => name.replace(/\.json$/, '').toUpperCase().replaceAll('-', '_'))
+    expect([...named].sort()).toEqual(OFFICIAL_MODULES.map((module) => module.code).sort())
+    expect(OFFICIAL_MODULES.map((module) => parseStandardCode(module.code)?.definer)).toEqual(OFFICIAL_MODULES.map(() => undefined))
+  })
+
+  it('every one validates, with no problem named', () => {
+    for (const module of OFFICIAL_MODULES) {
+      const result = validateModule(module)
+      expect(result.ok ? [] : result.errors, module.code).toEqual([])
+    }
+  })
+
+  it('every file is pinned by the hash of its canonical JSON', () => {
+    const actual = Object.fromEntries(files.map((name) => {
+      const parsed = JSON.parse(readFileSync(join(DIRECTORY, name), 'utf8')) as { code: string }
+      return [parsed.code, createHash('sha256').update(canonicalJson(parsed)).digest('hex')]
+    }))
+    // An edited module fails here with its new hash: re-pin the line in official/index.ts.
+    expect(OFFICIAL_MODULE_SHA256).toEqual(actual)
+  })
+
+  it('canonical JSON does not depend on key order or spacing', () => {
+    expect(canonicalJson({ b: [1, { d: 2, c: 'x' }], a: null })).toBe('{"a":null,"b":[1,{"c":"x","d":2}]}')
+  })
+
+  it('the profiles of the network codes resolve to the read group only', () => {
+    for (const code of ['ETH_NET_0_1_READONLY', 'BTC_NET_0_1_READONLY']) {
+      expect(registry.groupsFor(code), code).toEqual(['read'])
+      expect(registry.functionsFor(code), code).not.toContain(code.startsWith('ETH') ? 'sendRawTransaction' : 'broadcastTransaction')
+    }
+    expect(registry.groupsFor('ETH_NET_0_1').sort()).toEqual(['broadcast', 'read'])
+  })
+
+  it('no group is shown below its section floor, and the write groups are not below the read ones', () => {
+    for (const module of OFFICIAL_MODULES) {
+      for (const [id, group] of Object.entries(module.groups)) {
+        expect(registry.riskOf(module.code, id), `${module.code} ${id}`).toBe(effectiveRisk(group.risk, group.section))
+      }
+    }
+    expect(registry.riskOf('IPFS_0_1', 'store')).toBe(4)
+    expect(registry.riskOf('ETH_NET_0_1', 'broadcast')).toBe(4)
+    expect(registry.riskOf('WEB3_SCORE_0_1', 'read')).toBe(2)
+    expect(registry.riskOf('CRYPTO_ACCESS_0_1', 'read')).toBe(1)
+  })
+
+  it('crypto access is answered by the core, and names are routed by the name asked', () => {
+    expect(registry.isCoreAnswered('CRYPTO_ACCESS_0_1')).toBe(true)
+    expect(registry.isCoreAnswered('NAMES_0_1')).toBe(false)
+    expect(registry.keyOf('NAMES_0_1', 'resolve', ['bisq.eth'])).toEqual({ kind: 'namespace', value: 'bisq.eth' })
+    expect(registry.keyOf('IPFS_0_1', 'get', ['bafy'])).toBeNull()
+  })
+
+  it('names the wait of each code in the words the status line completes', () => {
+    expect(OFFICIAL_MODULES.map((module) => module.waitWords)).toEqual(expect.arrayContaining(['your Ethereum node', 'your name resolver', 'your Web3 Score provider']))
+    for (const module of OFFICIAL_MODULES) expect(module.waitWords.startsWith('your '), module.code).toBe(true)
+  })
+
+  it('only the IPFS code names a decoder, and it is the built-in one', () => {
+    expect(OFFICIAL_MODULES.filter((module) => module.decoder !== undefined).map((module) => [module.code, module.decoder])).toEqual([
+      ['IPFS_0_1', { kind: 'builtin', id: 'ipfs-store' }]
+    ])
+  })
+
+  it('every vector is consistent: a vector that expects invalid or limit never needs the network', () => {
+    for (const module of OFFICIAL_MODULES) {
+      for (const vector of module.behaviour.vectors) {
+        if (vector.expect.kind === 'error') expect(vector.live, `${module.code} ${vector.fn}`).toBeUndefined()
+      }
+    }
+  })
+
+  it('an implementation that refuses everything as invalid passes the vectors that expect invalid', async () => {
+    for (const module of OFFICIAL_MODULES) {
+      const report = await runConformance(module, async () => { throw Object.assign(new Error('refused'), { code: 'invalid' }) })
+      const expectingInvalid = module.behaviour.vectors.filter((vector) => vector.expect.kind === 'error' && vector.expect.code === 'invalid' && vector.live !== true)
+      const others = module.behaviour.vectors.filter((vector) => !expectingInvalid.includes(vector) && vector.live !== true)
+      if (module.coreAnswered === true) continue
+      expect(report.passed, module.code).toBe(expectingInvalid.length)
+      expect(report.failed.length, module.code).toBe(others.length)
+    }
+  })
+})
+
+describe('ETH_NET_0_1 call', () => {
+  const check = (args: unknown[]) => registry.checkCall('ETH_NET_0_1', 'call', args)
+  const transaction = { to: '0xeeeeeeee14d718c2b47d9923deab1335e144eeee', data: new Uint8Array([1, 2, 3]) }
+
+  it('takes the block and the options as trailing arguments that may be left out', () => {
+    expect(check([transaction]).ok).toBe(true)
+    expect(check([transaction, 'latest']).ok).toBe(true)
+    expect(check([transaction, undefined, { ccipRead: false }]).ok).toBe(true)
+    expect(check([transaction, 'latest', {}]).ok).toBe(true)
+  })
+
+  it('refuses an option it does not define or of the wrong type', () => {
+    expect(check([transaction, 'latest', { ccipRead: 'no' }]).ok).toBe(false)
+    expect(check([transaction, 'latest', { ccipRead: false, follow: 4 }]).ok).toBe(false)
+  })
+
+  it('answers the final result, an ordinary revert or the offchain lookup as one result shape', () => {
+    const answer = (value: unknown) => registry.checkResult('ETH_NET_0_1', 'call', value).ok
+    expect(answer({ data: new Uint8Array([1]), revert: null, offchainLookup: null })).toBe(true)
+    expect(answer({ data: null, revert: new Uint8Array(), offchainLookup: null })).toBe(true)
+    expect(answer({ data: null, revert: null, offchainLookup: new Uint8Array(68) })).toBe(true)
+    expect(answer({ data: null, revert: null })).toBe(false)
+    expect(answer('offchain-lookup')).toBe(false)
+  })
+
+  it('has a live vector that follows an offchain lookup', () => {
+    const vectors = byCode('ETH_NET_0_1')?.behaviour.vectors.filter((vector) => vector.fn === 'call') ?? []
+    expect(vectors.map((vector) => vector.live)).toEqual([true])
+  })
+})
+
+describe('ETH_NET_0_1 getLogs', () => {
+  const filter = (extra: object) => registry.checkCall('ETH_NET_0_1', 'getLogs', [{ fromBlock: '0x1', toBlock: '0x2', ...extra }]).ok
+
+  it('takes at most 32 addresses and 4 topics', () => {
+    expect(filter({ address: Array.from({ length: 32 }, () => '0x' + '1'.repeat(40)), topics: [null, '0x' + '2'.repeat(64), null, null] })).toBe(true)
+    expect(filter({ address: Array.from({ length: 33 }, () => '0x' + '1'.repeat(40)) })).toBe(false)
+    expect(filter({ topics: [null, null, null, null, null] })).toBe(false)
+  })
+
+  it('refuses a range over 1024 blocks as a limit, in a vector no network is needed for', () => {
+    const vector = byCode('ETH_NET_0_1')?.behaviour.vectors.find((entry) => entry.fn === 'getLogs')
+    expect(vector).toMatchObject({ expect: { kind: 'error', code: 'limit' } })
+    expect(vector?.live).toBeUndefined()
+  })
+})
+
+describe('IPFS_0_1', () => {
+  it('takes a file of 1 MiB to add, with the name left out, and no more', () => {
+    expect(registry.checkCall('IPFS_0_1', 'add', [new Uint8Array(1_048_576)]).ok).toBe(true)
+    expect(registry.checkCall('IPFS_0_1', 'add', [new Uint8Array(1_048_577)]).ok).toBe(false)
+    expect(registry.checkCall('IPFS_0_1', 'add', [new Uint8Array(10), 'photo.png']).ok).toBe(true)
+  })
+
+  it('answers a file of 4 MiB', () => {
+    expect(registry.checkResult('IPFS_0_1', 'get', new Uint8Array(4_194_304)).ok).toBe(true)
+    expect(registry.checkResult('IPFS_0_1', 'get', new Uint8Array(4_194_305)).ok).toBe(false)
+  })
+
+  it('keeps add and pin behind the store group, away from a read-only grant', () => {
+    expect(registry.functionsFor('IPFS_0_1', ['read']).sort()).toEqual(['get', 'stat'])
+    expect(registry.functionsFor('IPFS_0_1', ['store']).sort()).toEqual(['add', 'pin', 'pins', 'unpin'])
+    expect(registry.needsConfirmation('IPFS_0_1', 'add')).toBe(false)
+  })
+})
+
+describe('NAMES_0_1', () => {
+  const name = 'bisq.eth'
+  const result = (records: number, extra: object = {}) => registry.checkResult('NAMES_0_1', 'resolve', {
+    ownerDefault: { type: 'ipfs', value: 'ipfs://bafy' },
+    records: Array.from({ length: records }, () => ({ type: 'ddoc', value: 'sha256:' + 'a'.repeat(64) })),
+    provenance: { by: 'Helios', proven: true, block: 1 },
+    ...extra
+  }).ok
+
+  it('takes a hostname of 253 characters and answers up to 16 records and an owner default or none', () => {
+    expect(registry.checkCall('NAMES_0_1', 'resolve', [name]).ok).toBe(true)
+    expect(registry.checkCall('NAMES_0_1', 'resolve', ['a'.repeat(254)]).ok).toBe(false)
+    expect(result(16)).toBe(true)
+    expect(result(17)).toBe(false)
+    expect(result(0, { ownerDefault: null })).toBe(true)
+  })
+
+  it('knows the record types a site can be loaded from, and the ddoc one, and no other', () => {
+    expect(result(1, { records: [{ type: 'gopher', value: 'x' }] })).toBe(false)
+    for (const type of ['contentHash', 'ipfs', 'bzz', 'arw', 'magnet', 'https', 'http', 'ddoc']) {
+      expect(result(0, { records: [{ type, value: 'x' }] }), type).toBe(true)
+    }
+  })
+
+  it('leaves the block out of an answer that was not proven', () => {
+    expect(result(0, { provenance: { by: 'dRPC', proven: false } })).toBe(true)
+  })
+})
+
+describe('the small codes', () => {
+  it('answers a price as a decimal string with its time and its sources, for a listed currency only', () => {
+    for (const code of ['BTC_PRICE_0_1', 'ETH_PRICE_0_1']) {
+      expect(registry.checkCall(code, 'price', ['EUR']).ok, code).toBe(true)
+      expect(registry.checkCall(code, 'price', ['XXX']).ok, code).toBe(false)
+      expect(registry.checkResult(code, 'price', { price: '64000.12', at: 1_790_000_000_000, sources: 3 }).ok, code).toBe(true)
+    }
+  })
+
+  it('answers a Web3 Score level from 1 to 4 or none, and the provider or none', () => {
+    const answer = (value: unknown) => registry.checkResult('WEB3_SCORE_0_1', 'websiteScore', value).ok
+    expect(answer({ provider: null, level: null })).toBe(true)
+    expect(answer({ provider: 'Attila', level: 4 })).toBe(true)
+    expect(answer({ provider: 'Attila', level: 5 })).toBe(false)
+  })
+
+  it('answers at most 64 supported codes', () => {
+    const answer = (count: number) => registry.checkResult('CRYPTO_ACCESS_0_1', 'supported', Array.from({ length: count }, () => 'BTC_0_1')).ok
+    expect(answer(64)).toBe(true)
+    expect(answer(65)).toBe(false)
+  })
+
+  it('answers a Swarm file of up to 4 MiB', () => {
+    expect(registry.checkCall('SWARM_0_1', 'get', ['a'.repeat(64)]).ok).toBe(true)
+    expect(registry.checkResult('SWARM_0_1', 'get', new Uint8Array(4_194_304)).ok).toBe(true)
+  })
+})

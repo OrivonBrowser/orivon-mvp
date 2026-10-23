@@ -1,0 +1,217 @@
+{
+  "format": "orivon-standard/1",
+  "code": "IPFS_0_1",
+  "kind": "network-node",
+  "title": "IPFS",
+  "waitWords": "your IPFS node",
+  "description": "Read files from IPFS, and keep files on this computer through the IPFS node.",
+  "groups": {
+    "read": {
+      "words": "Read files from IPFS",
+      "risk": 2,
+      "section": "read",
+      "learns": "the content ids and paths the site asks for; peers can see which content is fetched",
+      "privacy": "which content you can reach, and how fast"
+    },
+    "store": {
+      "words": "Keep files on this computer through IPFS",
+      "risk": 4,
+      "section": "write",
+      "learns": "the files the site adds and the content ids it keeps, held in that site's own space on this computer and never announced to peers",
+      "privacy": "that you keep these files, and how much space they take"
+    }
+  },
+  "functions": {
+    "get": {
+      "group": "read",
+      "args": [
+        {
+          "name": "cid",
+          "type": {
+            "kind": "string",
+            "maxLength": 200
+          }
+        },
+        {
+          "name": "path",
+          "type": {
+            "kind": "string",
+            "maxLength": 1024
+          },
+          "optional": true
+        }
+      ],
+      "result": {
+        "kind": "bytes",
+        "maxBytes": 4194304
+      },
+      "deadlineMs": 30000,
+      "effect": "network"
+    },
+    "stat": {
+      "group": "read",
+      "args": [
+        {
+          "name": "cid",
+          "type": {
+            "kind": "string",
+            "maxLength": 200
+          }
+        },
+        {
+          "name": "path",
+          "type": {
+            "kind": "string",
+            "maxLength": 1024
+          },
+          "optional": true
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "size": {
+            "kind": "integer",
+            "min": 0,
+            "max": 9007199254740991
+          },
+          "kind": {
+            "kind": "enum",
+            "values": [
+              "file",
+              "directory"
+            ]
+          }
+        }
+      },
+      "deadlineMs": 15000,
+      "effect": "network"
+    },
+    "add": {
+      "group": "store",
+      "args": [
+        {
+          "name": "bytes",
+          "type": {
+            "kind": "bytes",
+            "maxBytes": 1048576
+          }
+        },
+        {
+          "name": "name",
+          "type": {
+            "kind": "string",
+            "maxLength": 255
+          },
+          "optional": true
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "cid": {
+            "kind": "string",
+            "maxLength": 200
+          }
+        }
+      },
+      "deadlineMs": 30000,
+      "effect": "local"
+    },
+    "pin": {
+      "group": "store",
+      "args": [
+        {
+          "name": "cid",
+          "type": {
+            "kind": "string",
+            "maxLength": 200
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "cid": {
+            "kind": "string",
+            "maxLength": 200
+          },
+          "bytes": {
+            "kind": "integer",
+            "min": 0,
+            "max": 9007199254740991
+          }
+        }
+      },
+      "deadlineMs": 60000,
+      "effect": "network"
+    },
+    "unpin": {
+      "group": "store",
+      "args": [
+        {
+          "name": "cid",
+          "type": {
+            "kind": "string",
+            "maxLength": 200
+          }
+        }
+      ],
+      "result": {
+        "kind": "boolean"
+      },
+      "deadlineMs": 10000,
+      "effect": "local"
+    },
+    "pins": {
+      "group": "store",
+      "args": [],
+      "result": {
+        "kind": "array",
+        "items": {
+          "kind": "string",
+          "maxLength": 200
+        },
+        "maxItems": 4096
+      },
+      "deadlineMs": 10000,
+      "effect": "local"
+    }
+  },
+  "decoder": {
+    "kind": "builtin",
+    "id": "ipfs-store"
+  },
+  "behaviour": {
+    "text": "get answers the bytes of the file the content id and the optional path name, at most 4 MiB, checked against the content id; a larger file is refused with limit. stat answers its size in bytes and whether it is a file or a directory. add stores the bytes (at most 1 MiB together with the name, since a call carries 1 MiB in all) in the calling site's own space and answers their content id; the node never announces what it holds. pin fetches every block of the content id into the same space and keeps them from being evicted, and answers the bytes held; unpin releases them and answers whether the content id was pinned; pins lists the pinned content ids. Each site sees only the files in its own space.",
+    "vectors": [
+      {
+        "fn": "get",
+        "args": [
+          "not a content id"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "stat",
+        "args": [
+          "bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354"
+        ],
+        "expect": {
+          "kind": "shape"
+        },
+        "live": true
+      },
+      {
+        "fn": "pins",
+        "args": [],
+        "expect": {
+          "kind": "shape"
+        }
+      }
+    ]
+  }
+}

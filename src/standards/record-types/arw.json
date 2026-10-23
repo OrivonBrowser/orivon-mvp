@@ -1,0 +1,11 @@
+{
+  "format": "orivon-record-type/1",
+  "recordType": "arw",
+  "identifierForms": [
+    {
+      "prefix": "arw",
+      "pattern": "^[A-Za-z0-9_-]{43}$",
+      "fixedByRecord": true
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "format": "orivon-standard/1",
+  "code": "CRYPTO_ACCESS_0_1",
+  "kind": "core",
+  "title": "Cryptocurrency support",
+  "waitWords": "your browser",
+  "description": "Which cryptocurrencies this browser supports.",
+  "coreAnswered": true,
+  "groups": {
+    "read": {
+      "words": "See which cryptocurrencies your browser supports",
+      "risk": 1,
+      "section": "crypto-access",
+      "learns": "nothing: the browser answers",
+      "privacy": "which cryptocurrencies your browser supports, which can tell you apart from other people"
+    }
+  },
+  "functions": {
+    "supported": {
+      "group": "read",
+      "args": [],
+      "result": {
+        "kind": "array",
+        "items": {
+          "kind": "string",
+          "maxLength": 96
+        },
+        "maxItems": 64
+      },
+      "deadlineMs": 1000,
+      "effect": "none"
+    }
+  },
+  "behaviour": {
+    "text": "supported answers the standard codes of the cryptocurrencies this browser has an integration for, at most 64. The browser answers it itself; no integration provides this code.",
+    "vectors": [
+      {
+        "fn": "supported",
+        "args": [],
+        "expect": {
+          "kind": "shape"
+        }
+      }
+    ]
+  }
+}

@@ -42,7 +42,7 @@ only when a second, independent integration implements it.
   "code": "BTC_NET_0_1",            // no profile
   "kind": "network-node",           // crypto | network-node | web3-score | name-resolution | data-gathering | core
   "title": "Bitcoin network",
-  "waitWords": "Asking your Bitcoin node",   // the status line while a call is out
+  "waitWords": "your Bitcoin node",   // completes the status line while a call is out: "Asking your Bitcoin node..."
   "description": "...",
   "browserOnly": true,              // optional flag
   "coreAnswered": true,             // optional flag
@@ -134,7 +134,8 @@ It is either:
   `facts` it must produce).
 
 A decoder has no network, no storage and a time limit, and a third party's never runs in the main
-process. The WebAssembly ABI:
+process. Until the host that bounds a WebAssembly decoder exists, the main process answers
+`unavailable` for one (`decodeFacts` in `src/main/standards/builtin-decoders.ts`). The WebAssembly ABI:
 
 - it imports nothing;
 - it exports `memory` (at most 256 pages), `alloc(length)` returning a pointer, and the function named
@@ -231,3 +232,101 @@ call, and a vector that breaks it never reaches the implementation: it passes if
 and fails otherwise. So an integration does not have to re-check what the core refuses. Each call is
 held to the function's `deadlineMs`: a call that has not settled by then counts as rejected with
 `timeout`.
+
+## Official modules
+
+Orivon's own modules are JSON files in `src/standards/official/`, one per code, named after it
+(`eth-net-0-1.json` defines `ETH_NET_0_1`). That directory is the only home of an official module: a
+change edits the file and a new module is a new file, never a definition in TypeScript. Each file is pinned
+in `official/index.ts` by the SHA-256 of its canonical JSON (keys in code-point order, no whitespace,
+`canonicalJson`), so reformatting a file keeps its hash and an edit does not. A test recomputes the hashes
+and fails with the new ones; the live registry refuses to start on a module that differs from its pin.
+
+| Code | Kind | Groups | Notes |
+|---|---|---|---|
+| `WEB3_SCORE_0_1` | web3-score | `read` (score, risk 2): `websiteScore` | wait words "your Web3 Score provider" |
+| `IPFS_0_1` | network-node | `read` (risk 2): `get`, `stat`; `store` (write, risk 4): `add`, `pin`, `unpin`, `pins` | decoder `ipfs-store` |
+| `SWARM_0_1` | network-node | `read` (risk 2): `get` | |
+| `ETH_NET_0_1` | network-node | `read` (risk 2): `chainId` to `getProof`; `broadcast` (write, risk 4): `sendRawTransaction` | profile `READONLY` keeps `read` |
+| `BTC_NET_0_1` | network-node | `read` (risk 2): `getUTXOs`, `getTransaction`, `getAddressHistory`, `estimateFees`, `getBlockHeight`, `addressActivity`; `broadcast` (write, risk 4): `broadcastTransaction` | profile `READONLY` keeps `read` |
+| `BTC_PRICE_0_1`, `ETH_PRICE_0_1` | network-node | `read` (risk 2): `price` | |
+| `NAMES_0_1` | name-resolution | `resolve` (name-resolution, risk 2): `resolve` | `keyedBy` the `name` argument, kind `namespace` |
+| `CRYPTO_ACCESS_0_1` | core | `read` (crypto-access, risk 1): `supported` | `coreAnswered` |
+
+**Wait words.** `waitWords` completes the status line: a module with `"your Ethereum node"` shows "Asking
+your Ethereum node...".
+
+**Names and namespaces.** `NAMES_0_1` is routed by its `name` argument: the registry's routing key is the
+name itself, and the router reads the namespace (`ens`, `dns`, and others) from the name's last label. A
+result holds the owner's default record (null when there is none), up to 16 other records of type
+`contentHash`, `ipfs`, `bzz`, `arw`, `magnet`, `https`, `http` or `ddoc`, and the provenance: who answered,
+whether the answer was proven and, when it was, at which block. The `ddoc` type carries the `content.ddoc`
+key of an ENS name and the `DDOC=` TXT value of a DNS name.
+
+## CCIP-Read in `ETH_NET_0_1.call`
+
+`call(transaction, block?, options?)` is CCIP-Read-aware (EIP-3668), so the gateway fetch happens in the
+integration whose job is the network and a resolver never holds a gateway client. When the call reverts with
+`OffchainLookup`, the node itself follows it and answers the final result in `data`, within these limits:
+https only, a public unicast address, port 443, no credentials, at most 1 MiB and 10 seconds per gateway, at
+most 4 lookups in one call, and only when the sender the revert names is the contract that was called.
+
+`options` is `{ ccipRead? }`, and `ccipRead` is `true` unless the caller says `false`. With `false` the node
+follows nothing. The error codes are fixed, so what a call does not return as data comes back as a variant of
+its result, never as a new error code: `call` answers an object with `data`, `revert` and `offchainLookup`,
+each bytes or null, exactly one set. `revert` holds the data of an ordinary revert, `offchainLookup` the
+revert data of an `OffchainLookup` the node did not follow. One live vector follows a real offchain lookup.
+
+## Record types
+
+A record type says which identifiers a source of that record type may report for the content it loaded. It is
+one JSON file of the format `orivon-record-type/1` in `src/standards/record-types/`:
+
+```jsonc
+{
+  "format": "orivon-record-type/1",
+  "recordType": "magnet",
+  "identifierForms": [
+    { "prefix": "btmh", "pattern": "^1220[0-9a-f]{64}$", "fixedByRecord": true },
+    { "prefix": "btih", "pattern": "^[0-9a-f]{40}$", "fixedByRecord": true, "label": "older hash" }
+  ]
+}
+```
+
+An identifier is `<prefix>:<value>`; `pattern` describes the value. A pattern is anchored and made of
+characters and character classes with counted repeats only (no group, alternation or open-ended repeat), so
+no pattern can take long to match. `fixedByRecord` says the record's own value is this identity, so the core
+refuses a report naming anything else; it is false where the source chooses the identity or another record
+anchors it. A `label` is the few words shown beside an identity that proves less.
+
+| Record type | Identifier forms |
+|---|---|
+| `ipfs` | `cid:` a base32 CIDv1 |
+| `bzz` | `cid:` the CIDv1 of a Swarm manifest |
+| `arw` | `arw:` 43 base64url characters |
+| `magnet` | `btmh:` a SHA-256 multihash in hexadecimal; `btih:` 40 hexadecimal characters, labelled "older hash" |
+| `https`, `http` | `sha256:` the root of a DDOC tree, only when a DDOC record anchors the site; otherwise no identity |
+
+The ENS text key a record is read from is not repeated in these files: it is one constant beside the
+resolver, and a test pins that every record type has a key there.
+
+## Decoder ids
+
+A builtin decoder is a function registered under its id by the code that owns it
+(`registerBuiltinDecoder` in `src/main/standards/builtin-decoders.ts`); `src/standards` never imports that
+code, and a test checks that every builtin id an official module names is registered. A decoder takes the
+payload bytes and answers the facts as one line of at most 500 characters with no control or format
+character, or null for a payload it does not understand, which is shown as unreadable.
+
+`ipfs-store` reads the payload of the store group: one byte for the action (1 add, 2 pin, 3 unpin), then for
+an add the number of bytes kept as four bytes big-endian followed by the optional file name as UTF-8, and for a
+pin or an unpin the content id as ASCII. It says "Keep 1.2 MB on this computer (IPFS)", and for a pin "Keep the
+files of bafybeig...fbzdi on this computer (IPFS)".
+
+## The live registry
+
+`src/main/standards/live-registry.ts` holds the one registry of the process. It starts with the official
+modules, checked against their pins, and gives the broker the read side only. An installer adds the module an
+integration brings through `install(module, installer)`, which checks that the installer may define the code
+(above) before the registry validates the module, and removes it with `uninstall(code)`. An official code is
+never replaced or removed while the browser runs.
