@@ -1,0 +1,17 @@
+{
+  "format": "orivon-record-type/1",
+  "recordType": "magnet",
+  "identifierForms": [
+    {
+      "prefix": "btmh",
+      "pattern": "^1220[0-9a-f]{64}$",
+      "fixedByRecord": true
+    },
+    {
+      "prefix": "btih",
+      "pattern": "^[0-9a-f]{40}$",
+      "fixedByRecord": true,
+      "label": "older hash"
+    }
+  ]
+}
