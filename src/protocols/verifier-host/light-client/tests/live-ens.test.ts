@@ -73,7 +73,7 @@ describe.skipIf(!LIVE)('ENS through the light client, live', () => {
       const [record] = records
       kinds[name] = record?.pointer.kind
       expect(record?.provenance.via).toBe('chain')
-      expect(new Set(records.map((r) => r.provenance.block)).size).toBe(1)
+      expect(new Set(records.map((r) => r.provenance.via === 'chain' ? r.provenance.block : undefined)).size).toBe(1)
       if (name === 'vitalik.eth') expect(records).toContainEqual(expect.objectContaining({ type: 'link', key: 'url' }))
     }
     expect(fallbacks).toEqual([])
