@@ -1,4 +1,8 @@
-// The types of the order a person sets for loading a name.
+// The order a person sets for loading a name: the rows, their text form and the edits a setting makes.
+// Plain strings and data, so any surface (Settings, site info, main, the verifier host) can read it.
+// Rationale for the strict codec, and for the one place that names the table: README.md's Design notes.
+
+import type { RecordType } from './records.js'
 
 /** How a row treats a record of its type: loads it, stops the walk to ask the person, or is skipped. */
 export type LoadMode = 'on' | 'ask' | 'off'
@@ -11,3 +15,131 @@ export interface LoadRow {
 
 /** The rows every build has, in the order a new profile starts with. */
 export const BUILTIN_ROW_IDS = ['owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'https', 'http'] as const
+
+/** What a built-in row is: the type of record it loads, and the modes a person may give it. */
+export interface BuiltinRow {
+  readonly id: typeof BUILTIN_ROW_IDS[number]
+  readonly type: RecordType
+  readonly modes: readonly LoadMode[]
+}
+
+export const BUILTIN_ROWS: readonly BuiltinRow[] = [
+  { id: 'owner', type: 'contenthash', modes: ['on', 'off'] },
+  { id: 'ipfs-node', type: 'ipfs', modes: ['on', 'ask', 'off'] },
+  { id: 'swarm-node', type: 'bzz', modes: ['on', 'ask', 'off'] },
+  { id: 'ipfs-gateways', type: 'ipfs', modes: ['on', 'ask', 'off'] },
+  { id: 'https', type: 'https', modes: ['on', 'ask', 'off'] },
+  { id: 'http', type: 'http', modes: ['on', 'ask', 'off'] }
+]
+
+export const DEFAULT_LOAD_ORDER: readonly LoadRow[] = [
+  { id: 'owner', mode: 'on' },
+  { id: 'ipfs-node', mode: 'on' },
+  { id: 'swarm-node', mode: 'on' },
+  { id: 'ipfs-gateways', mode: 'ask' },
+  { id: 'https', mode: 'on' },
+  { id: 'http', mode: 'off' }
+]
+
+const MAX_LOAD_ORDER_TEXT = 512
+const ROW_TEXT = /^([a-z][a-z0-9-]*):(on|ask|off)$/
+
+export function encodeLoadOrder (rows: readonly LoadRow[]): string {
+  return rows.map((row) => `${row.id}:${row.mode}`).join(' ')
+}
+
+/** The rows `text` spells, or undefined unless it names every built-in row exactly once with a mode that row allows. */
+export function parseLoadOrder (text: string): LoadRow[] | undefined {
+  if (text.length === 0 || text.length > MAX_LOAD_ORDER_TEXT) return undefined
+  const rows: LoadRow[] = []
+  for (const part of text.split(' ')) {
+    const match = ROW_TEXT.exec(part)
+    if (match === null) return undefined
+    const id = match[1] as string
+    const mode = match[2] as LoadMode
+    const builtin = BUILTIN_ROWS.find((row) => row.id === id)
+    if (builtin === undefined || !builtin.modes.includes(mode) || rows.some((row) => row.id === id)) return undefined
+    rows.push({ id, mode })
+  }
+  return rows.length === BUILTIN_ROWS.length ? rows : undefined
+}
+
+export function isLoadOrderText (text: unknown): text is string {
+  return typeof text === 'string' && parseLoadOrder(text) !== undefined
+}
+
+/** `rows` with the IPFS rows set as the one-choice IPFS source setting means them: `node` asks the gateways before using them, `gateways` skips the node. */
+export function withIpfsSource (rows: readonly LoadRow[], source: 'node' | 'gateways'): LoadRow[] {
+  const modes = source === 'node' ? { 'ipfs-node': 'on', 'ipfs-gateways': 'ask' } as const : { 'ipfs-node': 'off', 'ipfs-gateways': 'on' } as const
+  return rows.map((row) => row.id === 'ipfs-node' || row.id === 'ipfs-gateways' ? { id: row.id, mode: modes[row.id] } : row)
+}
+
+/** The IPFS source `rows` amount to: the node while its row is On, the gateways when only their row is On, else none loads IPFS. */
+export function ipfsSourceOf (rows: readonly LoadRow[]): 'node' | 'gateways' | undefined {
+  const mode = (id: string): LoadMode | undefined => rows.find((row) => row.id === id)?.mode
+  if (mode('ipfs-node') === 'on') return 'node'
+  return mode('ipfs-gateways') === 'on' ? 'gateways' : undefined
+}
+
+/** `rows` with row `id` placed at `index` (clamped); the same array when it is already there or `id` is not a row. */
+export function moveRow (rows: readonly LoadRow[], id: string, index: number): readonly LoadRow[] {
+  const from = rows.findIndex((row) => row.id === id)
+  if (from < 0) return rows
+  const to = Math.max(0, Math.min(rows.length - 1, Math.trunc(index)))
+  if (to === from) return rows
+  const moved = [...rows]
+  const [row] = moved.splice(from, 1)
+  moved.splice(to, 0, row as LoadRow)
+  return moved
+}
+
+/** One place up (`-1`) or down (`1`); the same array at either end. */
+export function nudgeRow (rows: readonly LoadRow[], id: string, direction: -1 | 1): readonly LoadRow[] {
+  const from = rows.findIndex((row) => row.id === id)
+  return from < 0 ? rows : moveRow(rows, id, from + direction)
+}
+
+/** `rows` with row `id` set to `mode`; the same array when the row is absent or does not allow that mode. */
+export function setMode (rows: readonly LoadRow[], id: string, mode: LoadMode): readonly LoadRow[] {
+  const builtin = BUILTIN_ROWS.find((row) => row.id === id)
+  if (builtin !== undefined && !builtin.modes.includes(mode)) return rows
+  if (!rows.some((row) => row.id === id && row.mode !== mode)) return rows
+  return rows.map((row) => row.id === id ? { id, mode } : row)
+}
+
+/**
+ * The one name of the table, for every hint and link that points a person at it. `words` goes in sentences
+ * ("set its row to On in <words>"), `short` in short labels ("Your order in <short>"), and `settingsPath` is
+ * the path the site info command opens, anchored on the table's row list.
+ */
+export const LOAD_ORDER_PLACE = {
+  words: 'Settings under Web3 (Load sites from)',
+  short: 'Settings',
+  settingsPath: '/web3#web3-load-order'
+} as const
+
+/** The words every surface uses for a row, so Settings, site info and the error pages never word one differently. */
+export interface RowWords {
+  /** The record type, on a badge. */
+  readonly badge: string
+  /** The source, in a list and in "Loaded from". */
+  readonly label: string
+  /** What loading through the row proves or costs. */
+  readonly note: string
+  /** The button that loads the site through the row once. */
+  readonly offer: string
+  /** A clause for a page that cannot load through the row now. */
+  readonly hint: string
+}
+
+const rowWords = (badge: string, label: string, note: string, offer: string): RowWords =>
+  ({ badge, label, note, offer, hint: `set the "${label}" row to On in ${LOAD_ORDER_PLACE.words}` })
+
+export const ROW_WORDS: Readonly<Record<typeof BUILTIN_ROW_IDS[number], RowWords>> = {
+  owner: rowWords('Site Owner Default', "The owner's record", 'tried through the rows of its type', "Load the owner's record"),
+  'ipfs-node': rowWords('IPFS', "Orivon's IPFS node", 'verified', "Load through Orivon's IPFS node"),
+  'swarm-node': rowWords('Swarm', "Orivon's Swarm node", 'verified', "Load through Orivon's Swarm node"),
+  'ipfs-gateways': rowWords('IPFS', 'Public IPFS gateways', 'verified; gateways see what you read', 'Load through public gateways'),
+  https: rowWords('HTTPS', 'Its web server (https)', 'server-trusted, or checked with a DDOC record', 'Load from its web server'),
+  http: rowWords('HTTP', 'Its web server (http)', 'unprotected', 'Load from its web server, unprotected')
+}

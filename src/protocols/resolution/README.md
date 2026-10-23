@@ -7,7 +7,9 @@ declares, and a `DataGatherer` loads a site from those records and reports DDOC.
 [`pointer-chain.ts`](pointer-chain.ts), the one rule both an open page and an installed app use to
 judge a chain of pointers, and four helpers the providers, the verifier host and its supervisor
 share ([`dns-name.ts`](dns-name.ts), [`path-segments.ts`](path-segments.ts), [`slots.ts`](slots.ts), and
-[`timing.ts`](timing.ts)'s timeouts and waits, which leave no timer or listener behind). Ordinary ICANN names never pass through
+[`timing.ts`](timing.ts)'s timeouts and waits, which leave no timer or listener behind). The person's order for loading a name is typed and
+edited in [`load-order.ts`](load-order.ts), and [`walk.ts`](walk.ts) turns it and a name's records into the steps a load takes.
+Ordinary ICANN names never pass through
 here; Chromium resolves them. Opening these interfaces to third-party Apps would be a
 `src/contracts/` change, and is not part of this build.
 
@@ -33,4 +35,19 @@ and refuses what does not parse; never treat one as a valid CID before that.
 from. A [`MountedSite`](providers.ts)'s `root` is a CID, a DDOC bundle's hash (`rootId` gives the
 string either way), or undefined: a source that vouches for no identity of the content reports
 none, and nothing makes one up. A caller that needs a CID checks the kind. The order in which
-sources are tried for these records is typed in [`load-order.ts`](load-order.ts).
+sources are tried for these records is typed in [`load-order.ts`](load-order.ts), and planned in [`walk.ts`](walk.ts).
+
+**The walk is a plan, made before anything is fetched.** [`planWalk`](walk.ts) gives the steps a load takes and the
+(row, record) pairs it could take, from the name's records, the order and the rows that have a source. A row gathers the records
+of its type, and a contenthash has the type of what it points at. The `owner` row tries the owner record at its own
+position, through the On rows of that record's type in table order; an Ask row of that type keeps its own position, and
+reaches the owner record there. A record an address named (`ipfs://`, a DNSLink value) belongs to no owner row, so it walks
+whatever the owner row says. An Ask row ends the plan: a walk that skipped it and came back would load from a source the
+person asked to be consulted about before they answered. A `ddoc` record is a check, not a source, and no row tries it. A
+row the person said yes to for one load goes first, as On, and so does a site's preferred row, even when the table has it Off.
+
+**The table is named in one place.** [`LOAD_ORDER_PLACE`](load-order.ts) is how every hint and link says where the order is
+set, and [`ROW_WORDS`](load-order.ts) is how every surface words a row. Both are plain strings because this directory imports
+nothing, so Settings, the site info panel, the main process and the verifier host can all read them from here, and moving the
+table is one edit. The text codec is strict (every built-in row once, a mode the row allows) because a setting that parses to a
+half-order would silently drop a source.

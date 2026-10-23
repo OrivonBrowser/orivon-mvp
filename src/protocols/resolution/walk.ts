@@ -1,0 +1,134 @@
+// The plan for loading a name's records in the person's order: which source tries which record, where the walk
+// stops to ask, and how a load's time is shared. Pure, so the registry, the verifier host and the surfaces
+// that explain a load all read one rule. Rationale: README.md's Design notes.
+
+import { BUILTIN_ROWS } from './load-order.js'
+import type { LoadMode, LoadRow } from './load-order.js'
+import type { ContentPointer, NameRecord, RecordType } from './records.js'
+
+/** The row-level type of a record: what decides the rows that may load it. A contenthash takes the type of what it points at; undefined when no row could, because this build does not know the codec. */
+export function recordTypeOf (record: NameRecord): RecordType | undefined {
+  if (record.type !== 'contenthash') return record.type
+  const pointer = record.pointer
+  switch (pointer.kind) {
+    case 'ipfs': case 'ipns-key': case 'dnslink': return 'ipfs'
+    case 'swarm': return 'bzz'
+    case 'arweave': return 'arw'
+    case 'url': return pointer.scheme
+    case 'magnet': return 'magnet'
+    case 'ddoc-root': return 'ddoc'
+    case 'link': return 'link'
+    case 'unsupported': return undefined
+  }
+}
+
+/** A string that is equal for two pointers exactly when they name the same thing, so a source is never asked for one twice. */
+export function pointerKey (pointer: ContentPointer): string {
+  switch (pointer.kind) {
+    case 'ipfs': case 'swarm': return `${pointer.kind}:${pointer.cid}`
+    case 'ipns-key': return `ipns-key:${pointer.key}`
+    case 'dnslink': return 'target' in pointer && typeof pointer.target === 'string' ? `dnslink:${pointer.domain}\n${pointer.target}` : `dnslink:${pointer.domain}`
+    case 'url': return `url:${pointer.url}`
+    case 'arweave': return `arweave:${pointer.id}`
+    case 'magnet': return `magnet:${String(pointer.version)}:${pointer.infohash}`
+    case 'ddoc-root': return `ddoc-root:${pointer.bundleHash}`
+    case 'link': return `link:${pointer.url}`
+    case 'unsupported': return `unsupported:${pointer.protocol}`
+  }
+}
+
+export type WalkStep =
+  /** `checked`: the source can check what it serves against a DDOC record of the name. Only an `https` or `http` row can lack one. */
+  | { readonly kind: 'try', readonly row: string, readonly record: NameRecord, readonly checked: boolean }
+  /** The row is set to Ask: the walk stops here, and the person is offered the row. */
+  | { readonly kind: 'ask', readonly row: string, readonly records: readonly NameRecord[] }
+
+export interface WalkPlan {
+  readonly steps: readonly WalkStep[]
+  /** Every (row, record) pair the order could load, including those past an Ask row where the plan ends. */
+  readonly candidates: readonly { readonly row: string, readonly record: NameRecord }[]
+}
+
+export interface WalkOptions {
+  /** The rows some installed source loads for. A row outside it is skipped. */
+  readonly gathered: ReadonlySet<string>
+  /** Rows the person said yes to for this load: tried first, as On. */
+  readonly consented?: ReadonlySet<string>
+  /** The row a site's own choice puts first, as On even when the table has it Off. */
+  readonly prefer?: string
+  /** Keeps the first record of this type only, so an update check compares like with like. */
+  readonly only?: RecordType
+}
+
+const isOwnerRecord = (record: NameRecord): boolean => record.type === 'contenthash' && record.provenance.via !== 'address'
+
+/** The steps that load `records` through `order`. The rules are the Design notes of this directory's README. */
+export function planWalk (records: readonly NameRecord[], order: readonly LoadRow[], options: WalkOptions): WalkPlan {
+  const ownerOn = order.some((row) => row.id === 'owner' && row.mode === 'on')
+  const hasDdoc = records.some((record) => record.type === 'ddoc')
+  let usable = records.filter((record) => {
+    const type = recordTypeOf(record)
+    return type !== undefined && type !== 'ddoc' && type !== 'link' && (ownerOn || !isOwnerRecord(record))
+  })
+  if (options.only !== undefined) {
+    const first = usable.find((record) => recordTypeOf(record) === options.only)
+    usable = first === undefined ? [] : [first]
+  }
+
+  const rows = order.flatMap((row) => {
+    const type = BUILTIN_ROWS.find((builtin) => builtin.id === row.id)?.type
+    return row.id !== 'owner' && type !== undefined && options.gathered.has(row.id) ? [{ id: row.id, type, mode: row.mode }] : []
+  })
+  const promoted = [
+    ...rows.filter((row) => options.consented?.has(row.id) === true),
+    ...rows.filter((row) => row.id === options.prefer && options.consented?.has(row.id) !== true)
+  ].map((row) => row.id)
+  const modeOf = (id: string, listed: LoadMode): LoadMode => promoted.includes(id) ? 'on' : listed
+  const recordsOf = (type: RecordType, withOwner: boolean): NameRecord[] =>
+    usable.filter((record) => recordTypeOf(record) === type && (withOwner || !isOwnerRecord(record)))
+
+  const steps: WalkStep[] = []
+  const candidates: { row: string, record: NameRecord }[] = []
+  const tried = new Set<string>()
+  let ended = false
+  const tryRecord = (row: { id: string, type: RecordType }, record: NameRecord): void => {
+    const key = `${row.id}\n${pointerKey(record.pointer)}`
+    if (tried.has(key)) return
+    tried.add(key)
+    candidates.push({ row: row.id, record })
+    if (!ended) steps.push({ kind: 'try', row: row.id, record, checked: (row.type !== 'https' && row.type !== 'http') || hasDdoc })
+  }
+  const ask = (row: { id: string, type: RecordType }): void => {
+    const offered = new Map<string, NameRecord>()
+    for (const record of recordsOf(row.type, true)) if (!offered.has(pointerKey(record.pointer))) offered.set(pointerKey(record.pointer), record)
+    if (ended || offered.size === 0) return
+    steps.push({ kind: 'ask', row: row.id, records: [...offered.values()] })
+    ended = true
+  }
+
+  for (const id of promoted) {
+    const row = rows.find((candidate) => candidate.id === id)
+    if (row !== undefined) for (const record of recordsOf(row.type, true)) tryRecord(row, record)
+  }
+  for (const listed of order) {
+    if (listed.id === 'owner') {
+      if (!ownerOn) continue
+      for (const record of usable.filter(isOwnerRecord)) {
+        for (const row of rows) if (modeOf(row.id, row.mode) === 'on' && row.type === recordTypeOf(record)) tryRecord(row, record)
+      }
+      continue
+    }
+    const row = rows.find((candidate) => candidate.id === listed.id)
+    if (row === undefined) continue
+    const mode = modeOf(row.id, row.mode)
+    if (mode === 'on') for (const record of recordsOf(row.type, false)) tryRecord(row, record)
+    else if (mode === 'ask') ask(row)
+  }
+  return { steps, candidates }
+}
+
+/** The share of `remainingMs` the next of `attemptsLeft` attempts may use: the last gets what is left, so a source that stalls cannot spend the time of those after it. */
+export function subDeadlineMs (remainingMs: number, attemptsLeft: number): number {
+  const remaining = Math.max(0, remainingMs)
+  return attemptsLeft <= 1 ? remaining : remaining / attemptsLeft
+}
