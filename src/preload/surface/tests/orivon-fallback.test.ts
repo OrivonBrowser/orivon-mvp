@@ -70,6 +70,7 @@ describe('exposeOrivon -- the fail-closed fallback covers BOTH "absent" and "thr
     expect(net.udpBind).toBeUndefined()
     expect(typeof (surface.app as Record<string, unknown>).manifest).toBe('function')
     expect(typeof (surface.app as Record<string, unknown>).requestGrant).toBe('function')
+    expect(typeof (surface.site as Record<string, unknown>).manifest).toBe('function')
     expect(typeof (surface.id as Record<string, unknown>).publicKey).toBe('function')
     expect(typeof (surface.id as Record<string, unknown>).sign).toBe('function')
     // orivon.web.openContext (ADR-0019) needs no main-world stream wrapping
@@ -145,6 +146,7 @@ describe('exposeOrivon -- the fail-closed fallback covers BOTH "absent" and "thr
     type AnyCall = (...args: unknown[]) => Promise<unknown>
     interface FallbackSurface {
       app: { manifest: AnyCall, grants: AnyCall, requestGrant: AnyCall }
+      site: { manifest: AnyCall, grants: AnyCall, requestGrant: AnyCall, isSchemeHandler: AnyCall }
       fs: { readFile: AnyCall, writeFile: AnyCall, mkdir: AnyCall, readdir: AnyCall, stat: AnyCall, rm: AnyCall, rename: AnyCall, open: AnyCall, userSelected: AnyCall }
       id: { publicKey: AnyCall, sign: AnyCall }
       secrets: { available: AnyCall, encrypt: AnyCall, decrypt: AnyCall }
@@ -152,10 +154,11 @@ describe('exposeOrivon -- the fail-closed fallback covers BOTH "absent" and "thr
       net: { lookup: AnyCall }
       web: { openContext: AnyCall, setEmbedScript: AnyCall }
     }
-    const { app, fs, id, secrets, trust, net, web } = surface as unknown as FallbackSurface
+    const { app, site, fs, id, secrets, trust, net, web } = surface as unknown as FallbackSurface
 
     const calls: Array<Promise<unknown>> = [
       app.manifest(), app.grants(), app.requestGrant({ capability: 'net' }),
+      site.manifest(), site.grants(), site.requestGrant({ capability: 'net' }), site.isSchemeHandler('web+x'),
       fs.readFile('/a'), fs.writeFile('/a', new Uint8Array()), fs.mkdir('/a'), fs.readdir('/a'),
       fs.stat('/a'), fs.rm('/a'), fs.rename('/a', '/b'), fs.open('/a', 'r'), fs.userSelected(),
       id.publicKey({ curve: 'p256' }), id.sign({ curve: 'p256', payload: new Uint8Array() }),

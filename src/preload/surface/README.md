@@ -39,6 +39,11 @@ path-based `fs` twin (`Symbol.for('orivon.synchronous')`, no `open`), go over
 off under the parent README's rule, because the broker does not implement them: `fs.open`'s
 `readable()`/`writable()`, and `id.requestIdentity`, which needs the connect-prompt UI.
 
+**`orivon.site` is `orivon.app`.** `installOrivon` builds the frozen `app` object once and puts it on `api` under both
+names, so identity holds in a page and in a child host's install. `exposeFallback` builds the denied object once and
+exposes it under both names, but `contextBridge` copies each, so identity is not promised there and every member still
+refuses. A Worker forwards `site` paths like any other namespace.
+
 **`main-world-socket.ts`'s `toOrivonError` builds a real `Error`, unlike `../orivon-error.ts`'s
 isolated-world twin.** That file's plain-object choice is load-bearing there because a thrown
 plain object still has to cross `contextBridge` (which strips a thrown `Error` down to its

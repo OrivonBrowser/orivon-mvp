@@ -21,6 +21,8 @@ describe('installOrivon', () => {
     const orivon = asPage(target.orivon) as Record<string, unknown>
     expect(orivon.version).toBe(0)
     expect(typeof (orivon.app as Record<string, unknown>).manifest).toBe('function')
+    // The REAL target.orivon, never asPage's copy (test-helpers.ts's own asPage doc).
+    expect((target.orivon as { site: unknown }).site).toBe((target.orivon as { app: unknown }).app)
     expect(typeof (orivon.fs as Record<string, unknown>).readFile).toBe('function')
     expect(typeof (orivon.id as Record<string, unknown>).publicKey).toBe('function')
     expect(typeof (orivon.id as Record<string, unknown>).sign).toBe('function')
@@ -469,6 +471,7 @@ describe('installOrivon', () => {
     // Nested groups are frozen too, not just the top-level object.
     expect(Object.isFrozen(orivon.net)).toBe(true)
     expect(Object.isFrozen((target.orivon as { app: unknown }).app)).toBe(true)
+    expect(Object.isFrozen((target.orivon as { site: unknown }).site)).toBe(true)
     expect(Object.isFrozen((target.orivon as { fs: unknown }).fs)).toBe(true)
   })
 
