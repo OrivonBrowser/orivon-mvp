@@ -65,13 +65,18 @@ describe.skipIf(!LIVE)('ENS through the light client, live', () => {
     const fetch = allowlisted([...DEFAULT_ENDPOINTS.executionRpcs, DEFAULT_ENDPOINTS.consensusRpc], async (url, init) => await nodeFetch(url, init), 'the light client')
     const client = startHeliosLightClient({ executionRpcs: DEFAULT_ENDPOINTS.executionRpcs, consensusRpc: DEFAULT_ENDPOINTS.consensusRpc, checkpoint: root }, fetch, () => {})
     await until(client, 120_000)
-    const resolver = createEnsResolver({ provider: client.provider, ccipRequest: async (p) => await guardedCcipRequest(p, { directFetch: ccipFetch, fetch: async (url, init) => await nodeFetch(url, init), resolveHost, direct: true }) })
+    const fallbacks: string[] = []
+    const resolver = createEnsResolver({ provider: client.provider, log: (m) => { fallbacks.push(m) }, ccipRequest: async (p) => await guardedCcipRequest(p, { directFetch: ccipFetch, fetch: async (url, init) => await nodeFetch(url, init), resolveHost, direct: true }) })
     const kinds: Record<string, string | undefined> = {}
     for (const name of ['vitalik.eth', 'ens.eth', 'tornadocash.eth', 'app.ens.eth', 'uniswap.eth']) {
-      const [record] = await resolver.resolve(name)
+      const records = await resolver.resolve(name)
+      const [record] = records
       kinds[name] = record?.pointer.kind
       expect(record?.provenance.via).toBe('chain')
+      expect(new Set(records.map((r) => r.provenance.via === 'chain' ? r.provenance.block : undefined)).size).toBe(1)
+      if (name === 'vitalik.eth') expect(records).toContainEqual(expect.objectContaining({ type: 'link', key: 'url' }))
     }
+    expect(fallbacks).toEqual([])
     expect(kinds).toEqual({ 'vitalik.eth': 'ipfs', 'ens.eth': 'ipfs', 'tornadocash.eth': 'ipfs', 'app.ens.eth': 'ipns-key', 'uniswap.eth': 'dnslink' })
   }, 240_000)
 

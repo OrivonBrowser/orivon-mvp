@@ -78,6 +78,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     tunnelSitesReadNodes: { nym: nodesMayServeTunnelSites('nym'), socks5: nodesMayServeTunnelSites('socks5') }, ...(nodesRunThroughTunnel() && { nodesRouted: true }), ...(await ethereumOutsideTunnel(front !== undefined) && { ethereumOutside: true }),
     ...(ipfsFromNode(seam, inputs.ipfsSourceChoice) && { ipfsNode: { endpoint: ipfsNodeEndpoint(), partitionSalt: stored.partitionSalt(), lookupService: inputs.ipfsLookupServiceChoice(), ...(seam?.ipfsNode?.retryWaitMs !== undefined && { retryWaitMs: seam.ipfsNode.retryWaitMs }) } }),
     swarmFeedIndexes: stored.swarmFeedIndexes(),
-    ...(seam === undefined ? {} : { fixtures: seam.fixtures })
+    ...(seam === undefined ? {} : { fixtures: seam.fixtures }),
+    ...(seam?.recordUrlsOnLoopback === true && { recordUrlsOnLoopback: true as const })
   }
 }

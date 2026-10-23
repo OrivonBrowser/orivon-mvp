@@ -9,16 +9,21 @@ const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __OR
 
 // `var`, not `let`/`const`: TypeScript requires it for a `declare global` augmentation.
 declare global {
-  var __orivonDevEthFixtures: { readonly fixtures: Readonly<Record<string, string>>, listening: boolean, start?: () => void, idle?: () => void } | undefined
+  var __orivonDevEthFixtures: { readonly fixtures: EthFixtures, listening: boolean, start?: () => void, idle?: () => void } | undefined
 }
 
+/** A fixture name's content: its contenthash, or an object of its records keyed `contenthash` and the ENS text keys. */
+export type EthFixtures = Readonly<Record<string, string | Readonly<Record<string, string>>>>
+
 export interface EthTestSeam {
-  readonly fixtures: Readonly<Record<string, string>>
+  readonly fixtures: EthFixtures
   readonly gateways: readonly string[] | undefined
   readonly swarmEndpoints: readonly string[] | undefined
   readonly dnsOverHttps: readonly string[] | undefined
   /** A fixture standing in for the IPFS node Orivon runs: IPFS is read from it, as from the real one, and `retryWaitMs` replaces the wait before a block it could not give is asked for again. */
   readonly ipfsNode?: { readonly endpoint: string, readonly retryWaitMs?: number }
+  /** Records that name a web server may name one on this computer, so a suite can serve it from a fixture. */
+  readonly recordUrlsOnLoopback?: true
 }
 
 function list (value: string | undefined): string[] | undefined {
@@ -26,18 +31,22 @@ function list (value: string | undefined): string[] | undefined {
   return items === undefined || items.length === 0 ? undefined : items
 }
 
+function isFixtureEntry (entry: unknown): boolean {
+  return typeof entry === 'string' || (typeof entry === 'object' && entry !== null && !Array.isArray(entry) && Object.values(entry).every((v) => typeof v === 'string'))
+}
+
 /** Throws on a malformed fixture map: a test naming content it cannot load must fail loudly. */
 export function parseEthTestSeam (env: Readonly<Record<string, string | undefined>>): EthTestSeam | undefined {
   const raw = env['ORIVON_TEST_ETH_FIXTURES']
   if (raw === undefined) return undefined
   const parsed: unknown = JSON.parse(raw)
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed) || !Object.values(parsed).every((v) => typeof v === 'string')) {
-    throw new Error('ORIVON_TEST_ETH_FIXTURES must be a JSON object of "name.eth": "ipfs://..." or "bzz://..."')
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed) || !Object.values(parsed).every(isFixtureEntry)) {
+    throw new Error('ORIVON_TEST_ETH_FIXTURES must be a JSON object of "name.eth": "ipfs://..." or "bzz://...", or "name.eth": { "contenthash": "ipfs://...", "content.https": "https://..." }')
   }
   const nodeEndpoint = env['ORIVON_TEST_IPFS_NODE']?.trim()
   const retryWait = Number(env['ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS'])
   const ipfsNode = nodeEndpoint === undefined || nodeEndpoint === '' ? undefined : { endpoint: nodeEndpoint, ...(Number.isFinite(retryWait) && retryWait > 0 && { retryWaitMs: retryWait }) }
-  return { fixtures: parsed as Record<string, string>, gateways: list(env['ORIVON_TEST_IPFS_GATEWAYS']), swarmEndpoints: list(env['ORIVON_TEST_SWARM_ENDPOINTS']), dnsOverHttps: list(env['ORIVON_TEST_DOH']), ...(ipfsNode !== undefined && { ipfsNode }) }
+  return { fixtures: parsed as EthFixtures, ...(env['ORIVON_TEST_RECORD_URLS_ON_LOOPBACK'] === '1' && { recordUrlsOnLoopback: true as const }), gateways: list(env['ORIVON_TEST_IPFS_GATEWAYS']), swarmEndpoints: list(env['ORIVON_TEST_SWARM_ENDPOINTS']), dnsOverHttps: list(env['ORIVON_TEST_DOH']), ...(ipfsNode !== undefined && { ipfsNode }) }
 }
 
 export function ethTestSeam (): EthTestSeam | undefined {
