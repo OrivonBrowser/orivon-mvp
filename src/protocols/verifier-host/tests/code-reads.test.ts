@@ -93,12 +93,20 @@ describe('an IPFS read for a principal\'s code', () => {
     expect(failure(await get(host, {}))).toMatchObject({ failure: 'refused', reason: expect.stringContaining('folder') })
   })
 
-  it('reads in the principal\'s own partition, so no website\'s page finds the name warm', async () => {
+  it('reads in the principal\'s own partition and a table of its own, so no website\'s page finds the name warm and no read takes a website\'s mount slot', async () => {
     const { host } = await started()
-    await get(host, { path: 'docs/b.txt' })
+    expect((await get(host, { path: 'docs/b.txt' })).ok).toBe(true)
     const name = `${folder.root.toString()}.ipfs.orivon`
     expect(await host.answer({ kind: 'provenance', host: name, partition: `https://${name}` })).toBeNull()
-    expect(await host.answer({ kind: 'provenance', host: name, partition: PARTITION })).not.toBeNull()
+    expect(await host.answer({ kind: 'provenance', host: name, partition: PARTITION })).toBeNull()
+  })
+
+  it('takes a path spelled from the root, and refuses one with an empty segment', async () => {
+    const { host } = await started()
+    expect(await get(host, { path: '/docs/b.txt' })).toEqual(await get(host, { path: 'docs/b.txt' }))
+    expect((await get(host, { path: '/docs/b.txt' })).ok).toBe(true)
+    expect(failure(await get(host, { path: 'docs//b.txt' }))).toMatchObject({ failure: 'refused', reason: expect.stringContaining('empty segment') })
+    expect(failure(await get(host, { path: '//docs/b.txt' }))).toMatchObject({ failure: 'refused' })
   })
 
   it.each([

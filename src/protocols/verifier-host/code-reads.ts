@@ -7,7 +7,7 @@ import { CID } from 'multiformats/cid'
 import { GatewaysOffered, ResolutionError } from '../resolution/records.js'
 import { parseReference, referenceCid } from '../swarm/reference.js'
 import type { SiteSource } from './serve/sites.js'
-import { MAX_CODE_READ_BYTES } from './protocol.js'
+import { MAX_CODE_READ_BYTES, clipMessage } from './protocol.js'
 import type { CodeReply, FetchRoute, HostRequest } from './protocol.js'
 
 type IpfsGet = Extract<HostRequest, { kind: 'ipfs-get' }>
@@ -19,14 +19,18 @@ export const MAX_CODE_PATH = 1024
 /** A principal's partition: its own, and printable. The host never reads for a partition a website could be in. */
 export const CODE_PARTITION = /^code:[\x21-\x7e]{1,200}$/
 
-const refuse = (reason: string): CodeReply<never> => ({ ok: false, failure: 'refused', reason })
+const refuse = (reason: string): CodeReply<never> => ({ ok: false, failure: 'refused', reason: clipMessage(reason) })
 
-/** Whether `path` can only name a file inside the content: no dot segment, no control character, no query or fragment. */
+const withoutLeadingSlash = (path: string): string => path.startsWith('/') ? path.slice(1) : path
+
+/** Whether `path` can only name a file inside the content: no dot segment, no empty segment, no control character, no query or fragment. One leading slash is the way a caller spells a path from the root and is allowed. */
 export function pathRefusal (path: string | undefined): string | undefined {
   if (path === undefined) return undefined
   if (path.length > MAX_CODE_PATH) return `the path is longer than ${String(MAX_CODE_PATH)} characters`
   if (/[\x00-\x1f\x7f\\?#]/.test(path)) return 'the path holds a character it may not'
-  if (path.split('/').some((segment) => segment === '.' || segment === '..')) return 'the path holds a dot segment'
+  const segments = withoutLeadingSlash(path).split('/')
+  if (segments.some((segment) => segment === '.' || segment === '..')) return 'the path holds a dot segment'
+  if (segments.slice(0, -1).some((segment) => segment === '')) return 'the path holds an empty segment'
   return undefined
 }
 
@@ -41,8 +45,9 @@ const FAILURES: Readonly<Record<string, 'not-found' | 'unverifiable' | 'refused'
 
 /** What an error in a read means for the caller: a lie is `unverifiable`, a missing path `not-found`, a source that could not serve `unavailable`. */
 export function codeFailure (error: unknown): CodeReply<never> {
-  const reason = error instanceof Error ? error.message : String(error)
-  if (error instanceof GatewaysOffered) return { ok: false, failure: 'unavailable', reason: `${error.message}; a read for code never goes to public gateways` }
+  // A not-found error echoes the path the page chose, which percent-encoding can make nine times as long.
+  const reason = clipMessage(error instanceof Error ? error.message : String(error))
+  if (error instanceof GatewaysOffered) return { ok: false, failure: 'unavailable', reason: clipMessage(`${error.message}; a read for code never goes to public gateways`) }
   if (error instanceof ResolutionError) return { ok: false, failure: FAILURES[error.failure] ?? 'unavailable', reason }
   return { ok: false, failure: 'unavailable', reason }
 }
@@ -56,7 +61,8 @@ async function release (body: AsyncIterable<Uint8Array>): Promise<void> {
 export async function readCodeFile (sites: SiteSource, host: string, partition: string, route: FetchRoute | undefined, path: string | undefined, maxBytes: number, signal = AbortSignal.timeout(CODE_READ_DEADLINE_MS)): Promise<CodeReply<{ bytes: Uint8Array }>> {
   try {
     const { site } = await sites.get(host, partition, route)
-    const target = path === undefined || path === '' ? '/' : `/${path.split('/').map(encodeURIComponent).join('/')}`
+    const relative = withoutLeadingSlash(path ?? '')
+    const target = relative === '' ? '/' : `/${relative.split('/').map(encodeURIComponent).join('/')}`
     const file = await site.open(target, undefined, signal)
     if (file.listing === true) {
       await release(file.body)

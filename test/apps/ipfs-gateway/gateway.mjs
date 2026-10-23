@@ -15,7 +15,7 @@ const HOST = '127.0.0.1'
 
 /**
  * @param {Record<string, Record<string, string | Uint8Array> | string>} sites site name -> path -> content (text, or bytes for a binary file); a string is a site whose root is that one file
- * @param {{ dnslinks?: Record<string, string>, ipnsKeys?: string[], blockDelayMs?: number, hang?: boolean, features?: string }} [options] `features`: what `GET /health` advertises in `x-orivon-node-features` (`add,pin` as the rebuilt node does; unset, as the released node answers, none), and with `add` or `pin` the `/orivon/*` requests of the rebuilt node are answered; `dnslinks`: DNS name -> the site whose root its DNSLink names; `ipnsKeys`: sites to publish under a fresh signed IPNS key each (`keys` names them); `blockDelayMs`: how long each block answer waits, as a slow gateway's do; `hang`: answer nothing at all, as a dead gateway behind a proxy does
+ * @param {{ dnslinks?: Record<string, string>, ipnsKeys?: string[], blockDelayMs?: number, hang?: boolean, features?: string }} [options] `features`: what `GET /health` advertises in `x-orivon-node-features` (`add,pin` for a node that can add and keep content; unset, for a node without those features, none), and with `add` or `pin` the node's `/orivon/*` requests are answered; `dnslinks`: DNS name -> the site whose root its DNSLink names; `ipnsKeys`: sites to publish under a fresh signed IPNS key each (`keys` names them); `blockDelayMs`: how long each block answer waits, as a slow gateway's do; `hang`: answer nothing at all, as a dead gateway behind a proxy does
  */
 export async function startFixtureGateway (sites, options = {}) {
   /** @type {Map<string, Uint8Array>} */
@@ -69,7 +69,7 @@ export async function startFixtureGateway (sites, options = {}) {
     return bytes === undefined ? 0 : bytes.length
   }
 
-  /** The rebuilt node's own requests, kept per partition (the `x-orivon-partition` key every one carries). */
+  /** The requests of a node that adds and keeps content, kept per partition (the `x-orivon-partition` key every one carries). */
   const keep = async (req, res, url) => {
     const partition = req.headers['x-orivon-partition']
     if (typeof partition !== 'string' || partition === '') { res.writeHead(400).end('no partition'); return }

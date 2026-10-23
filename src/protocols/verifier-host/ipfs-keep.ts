@@ -1,7 +1,7 @@
 // What a page's code asks Orivon's own IPFS node to keep (`IPFS_0_1.add`, `pin`, `unpin`, `pins`): bytes added to the node, a CID
 // fetched and held, in the partition of the asking principal and nowhere else. The node announces nothing. The host trusts it for
 // storing and for nothing else: an added CID is read back through the verifying gatherer and its bytes compared with what was sent
-// before the CID is handed to anyone, and a node that does not say it can add or keep content (an older build) answers `unavailable`.
+// before the CID is handed to anyone, and a node that does not advertise `add` or `pin` in `x-orivon-node-features` answers `unavailable`.
 
 import { createHash } from 'node:crypto'
 import { readCapped } from '../gateways/gateways.js'
@@ -9,7 +9,7 @@ import { PARTITION_HEADER } from '../ipfs-node/protocol.js'
 import { CODE_PARTITION, canonicalCid, codeFailure, readCodeFile } from './code-reads.js'
 import type { NodeLink } from './node-link.js'
 import { partitionStoreKey } from './partition-key.js'
-import { MAX_ADD_BYTES, MAX_PINS } from './protocol.js'
+import { MAX_ADD_BYTES, MAX_PINS, clipMessage } from './protocol.js'
 import type { CodeFailure, CodeReply, HostConfig, HostRequest, IpfsPin, TunnelRoute } from './protocol.js'
 import type { SiteSource } from './serve/sites.js'
 import { allowlisted } from './egress.js'
@@ -48,7 +48,7 @@ export function keepDepsOf (config: HostConfig, fetch: WebFetch, link: NodeLink,
   }
 }
 
-const fail = (failure: CodeFailure, reason: string): CodeReply<never> => ({ ok: false, failure, reason })
+const fail = (failure: CodeFailure, reason: string): CodeReply<never> => ({ ok: false, failure, reason: clipMessage(reason) })
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
 
 interface Prepared {
@@ -72,7 +72,7 @@ async function prepare (deps: KeepDeps, partition: string, route: TunnelRoute | 
     const health = await deps.link.reading(async (url, init) => await deps.send(url, init))(`${node.endpoint}/health`, { headers: {}, signal })
     await health.body?.cancel()
     const features = (health.headers.get(FEATURES_HEADER) ?? '').split(',').map((name) => name.trim())
-    if (!health.ok || !features.includes(feature)) return fail('unavailable', `this IPFS node cannot ${feature === 'add' ? 'add' : 'keep'} content yet; it needs the newer build`)
+    if (!health.ok || !features.includes(feature)) return fail('unavailable', `this IPFS node cannot ${feature === 'add' ? 'add' : 'keep'} content: it does not advertise that in ${FEATURES_HEADER}`)
   } catch (error) {
     return codeFailure(error)
   }

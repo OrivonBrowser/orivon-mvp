@@ -71,6 +71,17 @@ describe('adding bytes to the node', () => {
     expect(node.requests.some((request) => request.startsWith(`/ipfs/${cid}`))).toBe(true)
   })
 
+  it('adds content of several blocks, a dag-pb root over raw leaves, and reads it back whole', async () => {
+    const { host } = await started({ features: 'add,pin' })
+    const data = Uint8Array.from({ length: 600 * 1024 }, (_, index) => (index * 31) & 0xff)
+    const added = await add(host, data)
+    expect(added.ok).toBe(true)
+    const cid = added.ok ? added.cid : ''
+    expect(cid).toMatch(/^bafybei/)
+    const read = await host.answer({ kind: 'ipfs-get', cid, partition: PARTITION, maxBytes: MAX_ADD_BYTES }) as CodeReply<{ readonly bytes: Uint8Array }>
+    expect(read.ok && Buffer.from(read.bytes).equals(Buffer.from(data))).toBe(true)
+  })
+
   it('refuses the CID of a node that names other content than it was given', async () => {
     const { host, node } = await started({ features: 'add,pin' })
     node.lieOnNextAdd(node.roots['other'])
@@ -87,7 +98,7 @@ describe('adding bytes to the node', () => {
 
   it('says a node without the features cannot, and never sends it the request', async () => {
     const { host, node } = await started()
-    expect(failure(await add(host, bytes('x')))).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('newer build') })
+    expect(failure(await add(host, bytes('x')))).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('x-orivon-node-features') })
     expect(node.requests.filter((request) => request.startsWith('/orivon/'))).toEqual([])
   })
 
