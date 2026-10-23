@@ -73,6 +73,19 @@ PT-P1-03-1  The first-visit question of a real published Web3site fits its panel
 
 ### P1-04 Wording 2: renderer pages, site info popover, tunnels and private-window words
 
+````
+PT-P1-04-1  With Nym really running, the Tunnels pages say "site" everywhere and still tell a site kept offline from a website
+  Added:     2026-10-23, P1-04, branch wip/int-P1-04
+  Check:     Settings, Tunnels and the tunnel page of a routed site kept offline read "site" in every sentence, and the one note that differs for a site kept offline says so
+  Why here:  The e2e specs route through a stand-in for Nym; only the real tunnel shows the state words it composes (connecting, ready, an exit address) next to the new nouns
+  Setup:     A test build with the real Nym tunnel (not the stand-in) and network access. A fresh profile. A published Web3site kept offline, for example webtorrent.orivonstack.eth, allowed once so it is kept offline, and one ordinary website
+  Steps:     1. In Settings, Tunnels, switch Nym on and screenshot the page. 2. Open the key popover of the site kept offline, go to its tunnel page, switch Nym on and wait for "Nym tunnel ready". Screenshot. 3. Do the same on the ordinary website. 4. Back in Settings, Tunnels, screenshot the list of sites with their own tunnel setting
+  Expected:  No sentence says "app" for a site. The page of the site kept offline reads "This site's traffic goes through Nym. Nym tunnel ready" and adds "This site is kept offline, so its updates are not checked while it goes through a tunnel."; the ordinary website has the first line and not the second. In the Tunnels settings list, the site kept offline sits under the heading "Kept offline" and reads "This site..." in its row
+  Failure:   The word "app" for a site: a copy was missed. The updates note on the ordinary website, or missing on the site kept offline: the noun collapse hid a real difference
+  Evidence:  Two screenshots of the tunnel pages and one of the Tunnels settings list
+  Status:    open
+````
+
 ### P1-05 Wording 3: shell prompts, broker and loader person-facing strings, networks
 
 ### P1-06a Web3sites list data in main: kept offline, icon, shown address, pinned-only sites

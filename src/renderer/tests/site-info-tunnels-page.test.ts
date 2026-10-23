@@ -107,13 +107,13 @@ describe('the address of the proxy', () => {
     expect(rows.find((row) => row.kind.id === 'socks5')?.address).toMatchObject({ editing: false, saved: '127.0.0.1:9150' })
   })
 
-  it('asks first, naming how many, when sites or apps go through the proxy, and saves only on Confirm', async () => {
+  it('asks first, naming how many, when sites go through the proxy, and saves only on Confirm', async () => {
     const { bridge, flush } = setup(infoWith({ proxy: { address: '127.0.0.1:9050', users: { sites: 2, apps: 1, everything: false } } }))
     callbacks.onChangeAddress()
     callbacks.onSaveAddress('127.0.0.1:9150')
     await flush()
     expect(bridge.setProxyAddress).not.toHaveBeenCalled()
-    expect(rows.find((row) => row.kind.id === 'socks5')?.address?.confirm).toContain('2 sites and 1 app')
+    expect(rows.find((row) => row.kind.id === 'socks5')?.address?.confirm).toContain('3 sites go through')
     callbacks.onCancelAddress()
     await flush()
     expect(bridge.setProxyAddress).not.toHaveBeenCalled()

@@ -5,7 +5,7 @@ import type { ProxyTestResult } from '../pages/shared/proxy-words.js'
 import { routeLineWords } from './route-line.js'
 import { extensionsHint, tunnelHint } from './tunnel-view.js'
 
-// What the tunnel list of the site-info popup shows, as data: one row for each tunnel a website or an installed app can go
+// What the tunnel list of the site-info popup shows, as data: one row for each tunnel a website or a Web3site kept offline can go
 // through, and the words under them. Pure, so the rows are tested without a DOM. A tunnel added later is one entry in TUNNEL_KINDS.
 
 export type TunnelKindId = SiteTunnelKind
@@ -39,7 +39,7 @@ export interface AddressModel {
   readonly text: string
   /** Why the last Save did not take. */
   readonly error: string | null
-  /** The question asked before an address that sites or apps use is changed; null while none is open. */
+  /** The question asked before an address that sites use is changed; null while none is open. */
   readonly confirm: string | null
 }
 
@@ -75,7 +75,7 @@ export interface TunnelRowModel {
 
 export interface TunnelListModel {
   readonly rows: readonly TunnelRowModel[]
-  /** What else the person is told, in order: why the choice is fixed, what a profile does to extensions, what an app gives up. */
+  /** What else the person is told, in order: why the choice is fixed, what a profile does to extensions, what a site kept offline gives up. */
   readonly notes: readonly TunnelLine[]
   /** Said instead of rows when the page has no tunnel choice of its own. */
   readonly empty: string | null
@@ -89,14 +89,14 @@ export const PROXY_UNSET_LINE = 'No proxy address is set.'
 export const ENFORCE_LINK = 'Enforce a tunnel browser-wide'
 export const HELD_LINE = 'This private window always goes through Nym, so this choice cannot be changed.'
 export const NO_SWITCH_NOTE = 'A page from this computer is never sent through a tunnel.'
-export const APP_UPDATES_NOTE = 'Its updates are not checked while it goes through a tunnel.'
+export const APP_UPDATES_NOTE = 'This site is kept offline, so its updates are not checked while it goes through a tunnel.'
 
 export function everywhereHint (defaultKind: TunnelKindId): string {
-  return `Every site and app that has no choice here goes through ${kindOf(defaultKind).who}. Change this in Tunnels settings.`
+  return `Every site that has no choice here goes through ${kindOf(defaultKind).who}. Change this in Tunnels settings.`
 }
 
 export function openedLine (via: TunnelKindId): string {
-  return `This page goes through ${kindOf(via).who} because the app that opened it does.`
+  return `This page goes through ${kindOf(via).who} because the site that opened it does.`
 }
 
 function kindOf (id: TunnelKindId): TunnelKind {
@@ -106,23 +106,23 @@ function kindOf (id: TunnelKindId): TunnelKind {
 export const ADDRESS_PROBLEM = 'Enter an address as host:port, like 127.0.0.1:9050'
 export const ADDRESS_NOT_SAVED = 'The address could not be saved.'
 
-/** The sentence asked before the address of the proxy is changed while sites or apps go through it. Empty when nobody does. */
+/** The sentence asked before the address of the proxy is changed while sites go through it. Empty when nobody does. */
 export function addressChangeWords (users: SiteTunnel['proxy']['users']): string {
+  const sites = users.sites + users.apps
   const parts = [
     ...(users.everything ? ['Everything you browse'] : []),
-    ...(users.sites > 0 ? [`${String(users.sites)} ${users.sites === 1 ? 'site' : 'sites'}`] : []),
-    ...(users.apps > 0 ? [`${String(users.apps)} ${users.apps === 1 ? 'app' : 'apps'}`] : [])
+    ...(sites > 0 ? [`${String(sites)} ${sites === 1 ? 'site' : 'sites'}`] : [])
   ]
   if (parts.length === 0) return ''
-  const plural = parts.length > 1 || users.sites + users.apps > 1 || users.everything
+  const plural = parts.length > 1 || sites > 1 || users.everything
   const who = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1) ?? ''}` : parts[0] ?? ''
   return `${who} ${plural ? 'go' : 'goes'} through your proxy now. ${plural ? 'They' : 'It'} will use the new address, and what ${plural ? 'they have' : 'it has'} open is closed.`
 }
 
 /** What the tunnel in use is doing for the page, as one line. */
-function inUseLine (info: SiteInfo, subject: 'app' | 'site'): TunnelLine {
+function inUseLine (info: SiteInfo): TunnelLine {
   const route = info.route ?? 'idle'
-  return { text: routeLineWords(route, subject, info.nym), down: route === 'down' || route === 'no-proxy' || route === 'moving' || info.nym?.state === 'failed' || info.nym?.state === 'unavailable' }
+  return { text: routeLineWords(route, info.nym), down: route === 'down' || route === 'no-proxy' || route === 'moving' || info.nym?.state === 'failed' || info.nym?.state === 'unavailable' }
 }
 
 /**
@@ -175,7 +175,7 @@ export function tunnelListModel (info: SiteInfo, view: TunnelView): TunnelListMo
       address,
       canTest,
       testLine,
-      state: using ? inUseLine(info, tunnel.subject) : blocked !== undefined && !on && !pressOpensEditor ? blocked.line : { text: '', down: false },
+      state: using ? inUseLine(info) : blocked !== undefined && !on && !pressOpensEditor ? blocked.line : { text: '', down: false },
       settingsLink: blocked?.link !== undefined && blocked.link !== null && !on && !fixed ? blocked.link : null
     }
   })
