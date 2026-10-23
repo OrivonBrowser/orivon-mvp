@@ -16,7 +16,8 @@ export type StandardCode = string
 export interface UseOptions {
   /**
    * Narrow the request to these groups of the code's functions. Omitted, the
-   * call asks for every group the code defines.
+   * call asks for every group the code defines. The list applies to every code
+   * in the call; a name a code does not define is ignored for that code.
    */
   readonly groups?: readonly string[]
 }
@@ -27,9 +28,12 @@ export interface UseOptions {
  * group that was not granted is absent.
  *
  * Every call rejects `'invalid'` for arguments or a result that break the
- * shape the standard defines, `'denied'` once the grant is revoked,
- * `'unavailable'` when the integration that answered cannot answer now, and
- * `'timeout'` past the deadline the browser set for that function.
+ * shape the standard defines, or that pass `USE_LIMITS.callPayloadBytes` /
+ * `USE_LIMITS.resultBytes`; `'denied'` once the grant is revoked;
+ * `'unavailable'` when the integration that answered cannot answer now;
+ * `'timeout'` past the deadline the browser set for that function; and
+ * `'limit'` while `USE_LIMITS.inFlightPerCode` calls on that code are already
+ * in flight.
  */
 export type CodeHandle = { readonly code: StandardCode } &
 Readonly<Record<string, (...args: unknown[]) => Promise<unknown>>>
@@ -44,7 +48,8 @@ export type UseResult<Codes extends readonly StandardCode[]> = {
  * code in a call, and results come back in the order asked.
  *
  * An entry is `null` when the person granted no group of that code or nothing
- * provides it, and the page learns that only after the answer, so a browser's
+ * provides it (a well-formed code no module defines is answered like one nobody
+ * provides: the same prompt, then `null`), and the page learns that only after the answer, so a browser's
  * support for a code is never visible before a grant.
  *
  * Rejects `'denied'` when the person answers Not now and when the caller is
