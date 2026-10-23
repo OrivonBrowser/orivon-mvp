@@ -35,6 +35,18 @@ pick: `toConfinedPath` throws `ENOSYS` for a picked path, so every `*Sync` expor
 `existsSync` answers `true` for a live pick's own path (the table is in memory) and `false` for anything deeper or stale. A write to a pick is not announced to `fs.watch` (`notices.ts`). An id no pick answers (the page reloaded,
 or it is a Worker whose shim holds a table of its own) is `ENOENT` and says to pick again, not another pick's file.
 
+**The directories above the app's files are answered locally** ([`ancestors.ts`](ancestors.ts)). Provisional, AI recommendation: `/` and
+`/orivon` (every parent of the virtual root) exist as read-only directories, because a program that makes a folder walks them
+(`stat` each ancestor from `/`, `mkdir` the ones that are not directories) and a real process has them. `stat`, `lstat`, `access`,
+`realpath` and `existsSync` say they are directories; `mkdir` is a no-op with `recursive` and `EEXIST` naming the path without it;
+`readdir` lists exactly one entry, the next segment toward the root (`['orivon']`, then `['app']`), which keeps a real file, the
+picked-path namespace and the temp folder out of the listing. Each of these is answered before `toConfinedPath` and never
+reaches `orivon.fs`, so nothing outside the app's folder becomes readable or writable. Every other call on an ancestor, and every
+absolute path beside the root (`/orivon/other`, `/etc`), still meets `toConfinedPath`'s `EACCES`; that includes `open` and
+`readFile`, where Node would say `EISDIR` for a directory. The root's own answers stay in [`root.ts`](root.ts). `access` checks
+existence for every mode, so `W_OK` on an ancestor succeeds where Node fails `EACCES`, as it does for the root. **Open:** whether
+`readFile` of an ancestor should be `EISDIR`; nothing has asked.
+
 **An asynchronous call the limiter refuses is asked again** (`../limit-retry.ts`, used by `paths.ts`'s `guarded`: pauses from 10 ms to 800 ms, thirteen retries, about five seconds)
 the same way, for the same reason.
 
@@ -132,3 +144,12 @@ process; `persistent: false` does not. `fs.promises.watch` is an async iterator 
 events, and `signal` closes either form. `watchFile` and `unwatchFile` refuse by name: they poll,
 which would see writes from outside the shim too, and no consumer has asked. Provisional: whether
 `orivon.fs` should carry a real change feed, which would settle the outside-the-shim gap.
+
+**Copying and temp folders: `copy.ts` makes the stat, read, write and mkdir calls the app could make itself, so a copy reaches nothing those calls could not.**
+Neither `orivon.fs` nor a pick has a copy or a temp-folder primitive, and a new one would be a `src/contracts/` change for a
+convenience. `copyFile` reads a file whole and writes it (not atomic, and bounded by memory); `cp` walks a tree one entry at a
+time, after the conflict checks Node makes (folder over file, file over folder, onto itself, into its own subfolder), and
+asks `filter` for every entry. Each call goes through `core.ts`, so a stand-in path is answered by its pick and any other path is
+confined to the app's files, and a copy may cross between the two. `mkdtemp` is a `mkdir` without `recursive`, the one
+exclusive-create the broker has: a name already taken fails `EEXIST` and a fresh one is drawn. Its suffix is 12 characters,
+the same as `mkdtempSync`'s (`core-sync.ts`).
