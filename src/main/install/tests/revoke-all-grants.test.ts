@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createBroker } from '../../../broker/index.js'
 import { baseDeps, manifestWith } from '../../../broker/tests/index.test-helpers.js'
 import { revokeAllGrants } from '../revoke-all-grants.js'
@@ -18,6 +18,14 @@ describe('revokeAllGrants', () => {
 
     expect(await broker.app.grants(ORIGIN)).toEqual([])
     expect(broker.app.hasGrantsSync(ORIGIN)).toBe(false)
+  })
+
+  it('also takes away the code grants of the origin, and reports it when that fails', async () => {
+    const broker = createBroker(baseDeps())
+    const forgetCodeGrants = vi.fn(async () => {})
+    await revokeAllGrants({ ...broker, forgetCodeGrants }, ORIGIN)
+    expect(forgetCodeGrants).toHaveBeenCalledWith(ORIGIN)
+    await expect(revokeAllGrants({ ...broker, forgetCodeGrants: async () => { throw new Error('disk') } }, ORIGIN)).rejects.toThrow(/code grants/)
   })
 
   it('touches no other origin', async () => {

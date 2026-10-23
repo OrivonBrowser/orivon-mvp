@@ -69,17 +69,23 @@ and `app.requestGrant` stays a separate door.
 
 **`CodeGrantLedger` is a second authority store beside `GrantLedger`, keyed by principal.** A row is
 `(principal, code, group)`: a site, an integration it offers and an internal caller are different keys, so
-a grant never crosses from one to another. Every path that forgets a site (`forgetOrigin`, Clear data,
-deleting a Web3site) reaches both stores; `dropOrigin` reaches the code store only for what lasted one
-visit.
+a grant never crosses from one to another. Every path that forgets a site reaches both stores:
+`forgetOrigin` (taking an app away) does, and so does `forgetCodeGrants` for a path that is not an app (a
+local file whose data is deleted, or a path nobody recorded). Clear data and deleting a Web3site do not
+reach the code store yet: each must call `forgetOrigin` or `forgetCodeGrants` when it lands.
 
 - **Durations.** `remembered` is written to `grants/<principalHash>/codes.json` (version 1, whole-file
   atomic writes, beside a site's `grants.json`). `this-time` and a Not now answer live in memory and end at
-  `dropOrigin`, when the site's last document closes. Answering Only this time on a group already
+  `endVisit`, when the site's last document closes; `dropOrigin` only closes handles, and a route change of
+  an app calls it while the page stays open. Answering Only this time on a group already
   remembered keeps it remembered.
-- **Principals.** `dropOrigin` and `forgetOrigin` act on the site principal only; an integration's rows go
-  with `forgetPrincipal`, when the integration is removed. An internal principal is never stored: `grant`
+- **Principals.** `endVisit` and `forgetOrigin` act on the site principal only; an integration's rows go
+  with `forgetPrincipal`, when the integration is removed. Its visit-only rows and Not now answers end with
+  `dropPrincipal`, which nothing calls yet: until a caller does they last until the integration is removed or
+  the browser restarts. An internal principal is never stored: `grant`
   does nothing for one.
+- **Private window.** `optionalCodeGrantStorage` (`node-code-grant-storage.ts`) is the one place that decides
+  a private window is given no storage, and the broker's wiring uses it.
 - **No disk.** Loopback and plain-`http` principals (an integration offered from one included) are never
   written (T13c). Built without `CodeGrantStorage`, as in a private window, the ledger is memory only.
 - **Reading back is untrusted.** `parsePersistedCodeGrants` keeps a row only when its code parses, its group

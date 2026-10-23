@@ -199,11 +199,11 @@ PT-S1-02-1  With real extensions, the stream-builders slot is never visible and 
 PT-S1-06-1  A remembered code grant for a real .eth site survives a restart; Only this time ends with the site
   Added:     2026-10-23, S1-06, branch wip/int-S1-06
   Check:     A remembered WEB3_SCORE_0_1 grant for a real .eth site is still held after a restart, and an Only-this-time grant survives closing one of two tabs of the site and is gone after both close
-  Why here:  The unit tests drive the ledger and its storage directly; whether the last document of a real site closing reaches dropOrigin, and whether a real restart reads the file back, needs the shell, the tab model and a real name
+  Why here:  The unit tests drive the ledger and its storage directly; whether the last document of a real site closing reaches endVisit, and whether a real restart reads the file back, needs the shell, the tab model and a real name
   Setup:     A test build launched sandboxed with ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_SECURE_DNS=on; a real .eth Web3site. The code-grant prompt (S1-14a) is not built yet: grant through the broker with a throwaway script run by the test harness, once as remembered and once as this-time
   Steps:     1. Open the site in two tabs. 2. Give WEB3_SCORE_0_1 remembered and BTC_0_1 this-time to the site's principal. 3. Close one tab and read the site's grants. 4. Close the second tab and read them again. 5. Quit and relaunch the same profile, open the site and read them again
   Expected:  Step 3 lists both grants. Step 4 lists WEB3_SCORE_0_1 only. Step 5 lists WEB3_SCORE_0_1 only, and the profile's grants folder holds a codes.json for the site
-  Failure:   BTC_0_1 listed at step 4: dropOrigin is not called when the last tab closes. Nothing listed at step 5: the file was not written or was read as corrupt
+  Failure:   BTC_0_1 listed at step 4: endVisit is not called when the last tab closes. Nothing listed at step 5: the file was not written or was read as corrupt
   Evidence:  The three listings and the contents of the site's codes.json
   Status:    open
 ````

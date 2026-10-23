@@ -127,8 +127,18 @@ export class CodeGrantLedger {
    * stay, and so does everything of an integration the site offers, which has its own principal.
    */
   dropOrigin (origin: string): void {
-    const state = this.#principals.get(origin)
-    if (state === undefined || parsePrincipal(origin)?.kind !== 'site') return
+    if (parsePrincipal(origin)?.kind === 'site') this.dropPrincipal(origin)
+  }
+
+  /**
+   * The same ending for one integration: its Only this time rows and Not now answers go, its remembered rows stay.
+   * Nothing calls this for an integration on its own, so until a caller does they last until the integration is
+   * removed or the browser restarts.
+   */
+  dropPrincipal (principal: Principal): void {
+    const kind = parsePrincipal(principal)?.kind
+    const state = this.#principals.get(principal)
+    if (state === undefined || (kind !== 'site' && kind !== 'integration')) return
     state.declined.clear()
     let removed = false
     for (const [key, row] of state.rows) {
@@ -137,7 +147,7 @@ export class CodeGrantLedger {
       removed = true
     }
     // Only rows that were never stored went, so there is nothing to write.
-    if (removed) this.#tell(origin)
+    if (removed) this.#tell(principal)
   }
 
   /** Every row and answer of the site itself, stored or not. Its integrations are not the site's: see `forgetPrincipal`. */

@@ -38,6 +38,14 @@ function parseFile (text: string, principal: Principal): readonly PersistedCodeG
   return parsePersistedCodeGrants(file.grants)
 }
 
+/**
+ * The broker option that stores code grants: absent for a private window, which keeps them in memory only, the
+ * files under `userDataPath` otherwise.
+ */
+export function optionalCodeGrantStorage (userDataPath: string, privateSession: boolean): { readonly codeGrantStorage?: CodeGrantStorage } {
+  return privateSession ? {} : { codeGrantStorage: nodeCodeGrantStorage(userDataPath) }
+}
+
 export function nodeCodeGrantStorage (userDataPath: string): CodeGrantStorage {
   const dirOf = (principal: Principal): string => join(userDataPath, 'grants', originHash(principal))
   const pathOf = (principal: Principal): string => join(dirOf(principal), 'codes.json')

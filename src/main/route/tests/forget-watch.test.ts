@@ -4,14 +4,14 @@ import { forgetRoutesOfGoneApps } from '../forget-watch.js'
 const APP = 'https://one.example'
 
 function setup (state: { routed: boolean, registered: boolean, persisted: boolean, apart?: boolean, unreadable?: boolean }) {
-  let listener: ((origin: string) => void) | undefined
+  let listener: ((origin: string, scope?: 'capability' | 'code') => void) | undefined
   const forget = vi.fn()
   const off = vi.fn()
   const stop = forgetRoutesOfGoneApps({
     onGrantsChanged: (next) => { listener = next; return off },
     app: { isRegisteredSync: () => state.registered, persistedAppsSync: () => state.persisted ? [{ origin: APP }] as never : [] }
   }, { forget, hub: { unreadable: () => state.unreadable === true } as never, store: { stateOf: () => state.routed ? 'nym' : undefined, isApartAnywhere: () => state.apart === true } as never })
-  return { change: (origin: string) => { listener?.(origin) }, forget, stop, off }
+  return { change: (origin: string, scope?: 'capability' | 'code') => { listener?.(origin, scope) }, forget, stop, off }
 }
 
 describe('forgetting the route of an app that is gone', () => {
@@ -19,6 +19,12 @@ describe('forgetting the route of an app that is gone', () => {
     const { change, forget } = setup({ routed: true, registered: false, persisted: false })
     change(APP)
     expect(forget).toHaveBeenCalledWith(APP)
+  })
+
+  it('ignores a change to a standard-code grant', () => {
+    const { change, forget } = setup({ routed: true, registered: false, persisted: false })
+    change(APP, 'code')
+    expect(forget).not.toHaveBeenCalled()
   })
 
   it('keeps the route of an app that is still registered, or still has its grants on disk', () => {
