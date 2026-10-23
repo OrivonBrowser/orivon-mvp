@@ -158,6 +158,11 @@ Shipped with each release, replaced by the newest one verified here, refused pas
 **Verifier host**: the utility process that runs the light client, fetches and hashes IPFS blocks,
 and serves `.eth` names on loopback (`src/protocols/verifier-host/`).
 
+**Standard code**: the name a site uses to ask the browser for one standard at one version, such as `BTC_0_1` or
+`ETH_NET_0_1_READONLY`. The site calls `orivon.use(code)` and the person's chosen integration answers; the site never
+names it. Grammar: `NAME_MAJOR_MINOR`, an optional `_PROFILE`, an optional `@definer` (`capability-api.md` section
+`orivon.use`).
+
 ## Compatibility tiers
 **Tier 1** already a web app · **Tier 2** Electron/Node · **Tier 3** native/JVM/Qt ·
 **Tier 4** does not exist yet. See `architecture/app-compatibility.md`.

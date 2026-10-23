@@ -29,6 +29,7 @@ import type {
 import type { OrivonApp, OrivonSite } from './app.js'
 import type { ConnectOptions, SecureConnectOptions } from './net-options.js'
 import type { OrivonTrust } from './trust.js'
+import type { OrivonUse } from './standards.js'
 export type { ConnectOptions, SecureConnectOptions }
 export interface Orivon {
   readonly version: 0
@@ -40,6 +41,7 @@ export interface Orivon {
   readonly web: OrivonWeb
   readonly secrets: OrivonSecrets
   readonly trust: OrivonTrust
+  readonly use: OrivonUse
 }
 export type BindScope = 'local' | 'network'
 export interface OrivonNet {
@@ -284,6 +286,14 @@ export type {
 } from './capability-api.js'
 export type { OrivonApp, OrivonSite, CapabilityRequest } from './app.js'
 export type { OrivonTrust, WebsiteScore } from './trust.js'
+export type {
+  StandardCode,
+  UseOptions,
+  CodeHandle,
+  UseResult,
+  OrivonUse
+} from './standards.js'
+export { USE_LIMITS } from './standards.js'
 export type { DevicesCapability, HidDeviceFilter } from './devices.js'
 export type { Limits } from './limits.js'
 export { LIMITS } from './limits.js'
@@ -579,6 +589,30 @@ export interface SecureConnectOptions {
   readonly servername?: string
   readonly alpnProtocols?: readonly string[]
 }
+== standards.ts
+export type StandardCode = string
+export interface UseOptions {
+  readonly groups?: readonly string[]
+}
+export type CodeHandle = { readonly code: StandardCode } &
+Readonly<Record<string, (...args: unknown[]) => Promise<unknown>>>
+export type UseResult<Codes extends readonly StandardCode[]> = {
+  -readonly [Index in keyof Codes]: CodeHandle | null
+}
+export interface OrivonUse {
+  (code: StandardCode, options?: UseOptions): Promise<CodeHandle | null>
+  <const Codes extends readonly StandardCode[]>(
+    codes: Codes,
+    options?: UseOptions
+  ): Promise<UseResult<Codes>>
+}
+export const USE_LIMITS = {
+  codesPerCall: 8,
+  callPayloadBytes: 1_048_576,
+  resultBytes: 4_194_304,
+  maxCallMs: 60_000,
+  inFlightPerCode: 16
+} as const
 == trust.ts
 export interface OrivonTrust {
   websiteScore(address: string): Promise<WebsiteScore>

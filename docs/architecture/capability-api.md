@@ -301,6 +301,10 @@ orivon.app.requestSchemeHandler(s)   // => Promise<boolean>  (asks to be the def
 orivon.app.isSchemeHandler(s)        // => Promise<boolean>
 orivon.site.*                        // => the same object as orivon.app
 
+// --- standard codes: what the browser provides, without naming who provides it ---
+orivon.use(code | codes[], opts?)    // => Promise<CodeHandle | null>, or an array of them in the order
+                                      //   asked; one prompt for every code in the call
+
 // --- net ---
 orivon.net.connect({ host, port, signal? }) // => Promise<TcpSocket>
                                           //   aborting `signal` before it settles abandons the
@@ -436,6 +440,74 @@ What Orivon runs is called a Web3site, so `orivon.site` names the object `orivon
 break every site written so far, and keeping only `app` would leave the word the product uses out of
 reach of the code. Inside a Worker identity does not hold: every read of `orivon.site` or `orivon.app` is a fresh
 forwarding proxy, and both reach the same page-side object.
+
+### `orivon.use`
+
+A site does not talk to an integration. It asks for a **standard code** and gets a handle whose functions
+the browser answers from whichever integration the person chose. The code names one standard at one
+version; the site never learns which integration answers.
+
+```ts
+const [btc, net] = await orivon.use(['BTC_0_1', 'BTC_NET_0_1'])  // one prompt for both codes
+if (net) {
+  const utxos = await net.getUTXOs(script)
+}
+```
+
+**The code.** `NAME_MAJOR_MINOR`, then an optional `_PROFILE`, then an optional `@definer`:
+`BTC_0_1`, `BTC_NET_0_1_READONLY`, `TRADE_0_1@bisq.eth`.
+
+- NAME is upper case letters, digits and underscores, starting with a letter and ending before the first
+  all-digit segment. MAJOR and MINOR are whole numbers from 0 to 999. PROFILE is upper case letters and
+  digits.
+- A new MINOR only adds functions, so a provider of `BTC_0_3` serves a site that asked for `BTC_0_1`. A new
+  MAJOR may break. MAJOR 0 is provisional: any change may break, so a provider serves a MAJOR 0 code only at
+  exactly the MINOR asked.
+- A profile is a code with fewer functions. A provider of the full code serves a site that asked for one of
+  its profiles.
+- A bare code (no `@definer`) is defined only by Orivon's own registry. A code with a definer is defined only
+  by an integration whose own address is that definer, so `TRADE_0_1@bisq.eth` comes only from `bisq.eth`.
+- A code is at most 96 characters.
+
+**The call.**
+
+- `orivon.use(code)` resolves one handle, `orivon.use([a, b])` an array in the order asked. At most 8 codes
+  in one call.
+- `UseOptions.groups` narrows the request to named groups of a code's functions (for example only the read
+  group). Omitted, the call asks for every group the code defines. The list applies to every code in the
+  call; a name a code does not define is ignored for that code.
+- The browser asks the person once for every code in the call, then resolves every entry. An entry is `null`
+  when the person granted no group of that code, or when nothing provides it. **The page learns that only
+  after the answer**, and a code nobody provides shows the same prompt as one somebody does: which codes a
+  browser supports would otherwise identify its owner. A well-formed code no module defines is answered like
+  one nobody provides: the same prompt, then `null`.
+- A handle is frozen, has no prototype and carries `code` plus one function per name in the groups the
+  person granted, and nothing else. A function of a group the person did not grant is absent, not refused.
+- Rejects `'denied'` when the person answers Not now, and when the caller is not the page's own script (a
+  frame or script of another origin never reaches the prompt). Rejects `'invalid'` for a malformed code
+  or more than 8 codes.
+- A call on a handle rejects `'invalid'` when its arguments or the integration's result break the shape the
+  standard defines, `'denied'` after the person revoked the grant (the handle stays, its functions fail),
+  `'unavailable'` when the integration that answered has gone or cannot answer now, and `'timeout'` when the
+  deadline the browser set for that function passed. A page cannot lengthen a deadline.
+- `orivon.use` works in a Worker exactly as in the page.
+
+**Limits** (`USE_LIMITS`, `./standards.js`):
+
+| | |
+|---|---|
+| Codes in one `use` call | 8 |
+| Arguments of one call | 1 MiB |
+| Result of one call | 4 MiB |
+| Time one call may take | 60 s |
+| Calls in flight per code | 16 |
+
+More codes than the first row rejects `'invalid'`; arguments or a result past their byte limit reject
+`'invalid'`; a call past its time rejects `'timeout'`; a call while 16 are in flight on that code rejects
+`'limit'`.
+
+**Scores.** `orivon.trust.websiteScore` keeps working as it is. The browser routes it as the Web3 Score code
+`WEB3_SCORE_0_1`, so the person's chosen provider answers whichever name the page uses.
 
 ### `connectSecure`'s TLS options
 

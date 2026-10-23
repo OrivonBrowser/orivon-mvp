@@ -3,8 +3,8 @@
 // change without touching any stream.
 //
 // This directory references only its own siblings -- no electron, no node:*,
-// no package -- and emits almost no runtime code; ./limits.js and
-// ./ipc.js hold the only two runtime values. See
+// no package -- and emits almost no runtime code; ./limits.js,
+// ./standards.js and ./ipc.js hold the only runtime values. See
 // scripts/check-contracts-pure.mjs and
 // docs/planning/repo-and-parallel-work-design.md Part B.
 //
@@ -14,9 +14,9 @@
 // surface is disposable; this interface is not.
 //
 // Reading order for someone new: errors -> handles -> manifest ->
-// capability-api -> app -> trust -> devices. Those seven are the product surface;
-// ./limits.ts and ./ipc.ts hold its two runtime values, and this file
-// re-exports all nine.
+// capability-api -> app -> trust -> standards -> devices. Those eight are the product
+// surface; ./limits.ts, ./standards.ts and ./ipc.ts hold its runtime values, and
+// this file re-exports all of them.
 
 export type { OrivonErrorCode, OrivonError } from './errors.js'
 
@@ -80,6 +80,15 @@ export type {
 export type { OrivonApp, OrivonSite, CapabilityRequest } from './app.js'
 
 export type { OrivonTrust, WebsiteScore } from './trust.js'
+
+export type {
+  StandardCode,
+  UseOptions,
+  CodeHandle,
+  UseResult,
+  OrivonUse
+} from './standards.js'
+export { USE_LIMITS } from './standards.js'
 
 export type { DevicesCapability, HidDeviceFilter } from './devices.js'
 
