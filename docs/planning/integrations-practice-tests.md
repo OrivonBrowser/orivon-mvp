@@ -77,6 +77,19 @@ PT-P1-03-1  The first-visit question of a real published Web3site fits its panel
 
 ### P1-06a Web3sites list data in main: kept offline, icon, shown address, pinned-only sites
 
+````
+PT-P1-06a-1  A site kept offline with no grants has a card, with its shown address and remembered icon
+  Added:     2026-10-23, P1-06a, branch wip/int-P1-06a
+  Check:     In Settings, an app kept offline that holds no grant and remembers no refusal is still listed, and the list carries its kept version, its address as the address bar shows it and the icon history remembers
+  Why here:  No spec pins an app and then removes every grant and refusal; a real pinned app, a real history database and the real Settings page have to agree
+  Setup:     A profile with history on. An IPFS app kept offline (installed through its first visit), its tab visited once so history keeps its icon, then every permission switched off and its refusals cleared
+  Steps:     1. Open Settings and the Apps section. 2. Read the card of the app. 3. In the Settings page, call the apps domain list and read the row of the app
+  Expected:  The card exists and says the app has not asked for anything; the row has keptOffline with the pinned version, display equal to the address in the address bar, and icon equal to the tab's icon
+  Failure:   No card: the pinned origin was not read from disk. icon null although the tab showed one: the icon was looked up under another host than history keeps it under
+  Evidence:  A screenshot of the card and the row as JSON
+  Status:    open
+````
+
 ### P1-06b Settings 'Web3sites' renderer: grouped expandable rows, and every spec off the old cards
 
 ### P1-06c Web3sites: dedicated e2e spec and visual spec

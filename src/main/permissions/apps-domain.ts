@@ -5,6 +5,8 @@
 // through `./app-switches.ts` and the permissions controller.
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { isCapabilityKind } from '../../broker/policy/request-grant.js'
+import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
+import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import type { DeviceRows } from '../devices/hid-rows.js'
 import type { RouteState } from '../route/route-hub.js'
 import type { SchemeChoices } from '../scheme-routing/scheme-choices.js'
@@ -54,6 +56,14 @@ export interface AppsDeps {
   readonly identity: () => Promise<'keychain' | 'session-only' | 'not-started'>
   /** The per-app network route (ADR-0080). */
   readonly routes: AppRoutes
+  /** The bundle kept on this device for an app, or null when none is kept. Read from disk: it never opens the app's partition. */
+  readonly keptOffline: (origin: string) => Promise<{ readonly version: string, readonly pinnedAt: number } | null>
+  /** The icon history remembers for the site at an address, as a data URL, or null (also when history is not remembering). */
+  readonly iconFor: (address: string) => string | null
+  /** The name a kept bundle's manifest gives the site (read from disk, no partition), or null when it has none to show. */
+  readonly keptName: (origin: string) => Promise<string | null>
+  /** Every origin with a kept bundle, read once per list. */
+  readonly pinnedOrigins: () => Promise<readonly string[]>
   /** Called after a picked path was taken away, which the key counts: the chrome then asks main for the key again. */
   readonly changed?: () => void
 }
@@ -81,6 +91,11 @@ function blockedKinds (routes: AppRoutes, origin: string): Partial<Record<AppTun
   return blocked
 }
 
+/** What a row says of the site beyond its name: the bundle kept offline, the address as the address bar shows it, and its remembered icon. */
+async function shownFor (deps: AppsDeps, origin: string): Promise<{ keptOffline: Awaited<ReturnType<AppsDeps['keptOffline']>>, display: string, icon: string | null }> {
+  return { keptOffline: await deps.keptOffline(origin), display: formatOriginForDisplay(origin), icon: deps.iconFor(BUILTIN_ADDRESSES.displayOrigin(origin)) }
+}
+
 export function appsDomain (deps: AppsDeps): InternalDomain {
   return {
     pages: ['settings'],
@@ -91,8 +106,12 @@ export function appsDomain (deps: AppsDeps): InternalDomain {
           const listed = await deps.permissions.list()
           // An app that holds nothing and remembers a refusal is on the card list too, though the grant list leaves it out.
           const idle = await deps.switches.idleApps(new Set(listed.map((app) => app.origin)))
-          const apps = [...listed, ...idle.map(({ origin, appName }) => ({ origin, appName, rows: [], pickedPathRows: [] }))]
-          const withStorage = await Promise.all(apps.map(async ({ rows: _held, ...app }) => ({ ...app, capabilityRows: await deps.switches.rowsFor(app.origin), deviceRows: deps.devices.rows(app.origin), linkSchemes: deps.links.schemesOf(app.origin), route: { state: deps.routes.stateOf(app.origin), via: deps.routes.kindOf(app.origin), blocked: blockedKinds(deps.routes, app.origin), unreadable: deps.routes.unreadable() }, storage: await orivonStorageFor(deps.userDataPath, app.origin, undefined, undefined) })))
+          const known = new Set([...listed.map((app) => app.origin), ...idle.map((app) => app.origin)])
+          // A kept bundle with no grant and no remembered refusal is still a site the person has: it must not vanish from the list.
+          const pinnedOnly = (await deps.pinnedOrigins()).filter((origin) => !known.has(origin))
+          const kept = await Promise.all(pinnedOnly.map(async (origin) => ({ origin, appName: (await deps.keptName(origin)) ?? origin })))
+          const apps = [...listed, ...[...idle, ...kept].map(({ origin, appName }) => ({ origin, appName, rows: [], pickedPathRows: [] }))]
+          const withStorage = await Promise.all(apps.map(async ({ rows: _held, ...app }) => ({ ...app, ...await shownFor(deps, app.origin), capabilityRows: await deps.switches.rowsFor(app.origin), deviceRows: deps.devices.rows(app.origin), linkSchemes: deps.links.schemesOf(app.origin), route: { state: deps.routes.stateOf(app.origin), via: deps.routes.kindOf(app.origin), blocked: blockedKinds(deps.routes, app.origin), unreadable: deps.routes.unreadable() }, storage: await orivonStorageFor(deps.userDataPath, app.origin, undefined, undefined) })))
           return { apps: withStorage, identity: await deps.identity() }
         }
         case 'setCapability': {
