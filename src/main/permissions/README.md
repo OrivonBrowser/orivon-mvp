@@ -9,7 +9,7 @@
 - **The apps card in Settings**: `apps-domain.ts` (the `apps` domain, checking every field of a request) and `app-switches.ts`
   (`AppSwitches`: one row per capability an app declares or holds, built by `app-capability-rows.ts` for an app not opened this session,
   and the switch that moves one through `site-switches.ts`, the door the key popup uses). A permission is switched, never revoked
-  with a button; an app switched fully off is still listed, because its record remembers the refusal. So is an app kept offline with no grant and no refusal (read from the pins on disk, which opens no partition). Each row also carries `keptOffline` (version and when), `display` (the address as the address bar shows it) and `icon` (history's, or null).
+  with a button; an app switched fully off is still listed, because its record remembers the refusal. So is an app kept offline with no grant and no refusal (read from the pins on disk, which opens no partition). Each row also carries `keptOffline` (version and when), `display` (the address as the address bar shows it) and `icon` (history's, or null). A kept site with no grant is named by its kept manifest (`keptName`), else by its address.
 - **One site**, off the address pill's shield and key (`d-0037`; a local file is named by its path, shows no Web3 Score, and has Turn off and Delete data): `site-info.ts` (pure, one row
   per declared capability), `site-switches.ts` (turn one capability off or on, re-validated
   against the manifest), `site-info-controller.ts` (the surface's one door to the broker and

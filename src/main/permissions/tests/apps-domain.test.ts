@@ -20,11 +20,11 @@ const DEVICE = { key: 'k1', label: 'Nano X (USB 2c97:4011)' }
 
 const NO_ROUTES: Parameters<typeof appsDomain>[0]['routes'] = { stateOf: () => 'off' as const, kindOf: () => null, unreadable: () => false, blockedFor: () => undefined, set: () => {} }
 
-const NO_SHOWN = { keptOffline: async () => null, iconFor: () => null, pinnedOrigins: async () => [] as readonly string[] }
+const NO_SHOWN = { keptOffline: async () => null, iconFor: () => null, keptName: async () => null, pinnedOrigins: async () => [] as readonly string[] }
 
 const FS_ROW = { capability: 'fs' as const, on: true, canTurnOn: true, warning: false, message: 'Store files in a private folder for this app on this device', patterns: [] }
 
-function setup (devices: Parameters<typeof appsDomain>[0]['devices'] = NO_DEVICES, links = new SchemeChoices(null), routes: Parameters<typeof appsDomain>[0]['routes'] = NO_ROUTES, shown: Pick<Parameters<typeof appsDomain>[0], 'keptOffline' | 'iconFor' | 'pinnedOrigins'> = NO_SHOWN): { call: (command: unknown) => Promise<unknown>, permissions: Record<'list' | 'revokePickedPath', ReturnType<typeof vi.fn>>, switches: Record<'rowsFor' | 'set' | 'idleApps', ReturnType<typeof vi.fn>> } {
+function setup (devices: Parameters<typeof appsDomain>[0]['devices'] = NO_DEVICES, links = new SchemeChoices(null), routes: Parameters<typeof appsDomain>[0]['routes'] = NO_ROUTES, shown: Pick<Parameters<typeof appsDomain>[0], 'keptOffline' | 'iconFor' | 'keptName' | 'pinnedOrigins'> = NO_SHOWN): { call: (command: unknown) => Promise<unknown>, permissions: Record<'list' | 'revokePickedPath', ReturnType<typeof vi.fn>>, switches: Record<'rowsFor' | 'set' | 'idleApps', ReturnType<typeof vi.fn>> } {
   const permissions = { list: vi.fn(async () => [APP]), revokePickedPath: vi.fn(async () => {}) }
   const switches = { rowsFor: vi.fn(async () => [FS_ROW]), idleApps: vi.fn(async () => []), set: vi.fn(async (): Promise<'ok' | 'stale'> => 'ok') }
   const domain = appsDomain({ permissions, switches, devices, links, userDataPath: dir, identity: async () => 'session-only', routes, ...shown })
@@ -188,63 +188,66 @@ describe('the per-app route', () => {
     expect(await call({ type: 'setRoute', origin: 'https://app.example', kind: null })).toEqual({ ok: true })
     expect(set.mock.calls).toEqual([['https://app.example', null]])
   })
+})
 
-  describe('what a row says of the site', () => {
-    type Row = { origin: string, appName: string, keptOffline: unknown, display: string, icon: string | null, capabilityRows: unknown[], pickedPathRows: unknown[] }
-    const rowsOf = (reply: unknown): Row[] => (reply as { apps: Row[] }).apps
+describe('what a row says of the site', () => {
+  type Row = { origin: string, appName: string, keptOffline: unknown, display: string, icon: string | null, capabilityRows: unknown[], pickedPathRows: unknown[] }
+  const rowsOf = (reply: unknown): Row[] => (reply as { apps: Row[] }).apps
 
-    it('says which bundle is kept offline for an app that has one, and null for the rest', async () => {
-      const kept = { version: '1.2.0', pinnedAt: 1_700_000_000_000 }
-      const { call } = setup(NO_DEVICES, new SchemeChoices(null), NO_ROUTES, { ...NO_SHOWN, keptOffline: async (origin) => origin === 'https://app.example' ? kept : null })
-      expect(rowsOf(await call({ type: 'list' }))[0]?.keptOffline).toEqual(kept)
-      const none = setup()
-      expect(rowsOf(await none.call({ type: 'list' }))[0]?.keptOffline).toBeNull()
-    })
+  it('says which bundle is kept offline for an app that has one, and null for the rest', async () => {
+    const kept = { version: '1.2.0', pinnedAt: 1_700_000_000_000 }
+    const { call } = setup(NO_DEVICES, new SchemeChoices(null), NO_ROUTES, { ...NO_SHOWN, keptOffline: async (origin) => origin === 'https://app.example' ? kept : null })
+    expect(rowsOf(await call({ type: 'list' }))[0]?.keptOffline).toEqual(kept)
+    const none = setup()
+    expect(rowsOf(await none.call({ type: 'list' }))[0]?.keptOffline).toBeNull()
+  })
 
-    it('gives the address as the address bar shows it, and looks the icon up under that address', async () => {
-      const iconFor = vi.fn(() => 'data:image/png;base64,AAAA')
-      const { call, permissions } = setup(NO_DEVICES, new SchemeChoices(null), NO_ROUTES, { ...NO_SHOWN, iconFor })
-      permissions.list.mockResolvedValueOnce([{ ...APP, origin: 'https://a.b.c.d.example' }, { ...APP, origin: 'https://app.example' }])
-      const rows = rowsOf(await call({ type: 'list' }))
-      expect(rows.map((row) => row.display)).toEqual(['https://...c.d.example', 'https://app.example'])
-      expect(rows.map((row) => row.icon)).toEqual(['data:image/png;base64,AAAA', 'data:image/png;base64,AAAA'])
-      expect(iconFor).toHaveBeenCalledWith('https://app.example')
-    })
+  it('gives the address as the address bar shows it, and looks the icon up under that address', async () => {
+    const iconFor = vi.fn(() => 'data:image/png;base64,AAAA')
+    const { call, permissions } = setup(NO_DEVICES, new SchemeChoices(null), NO_ROUTES, { ...NO_SHOWN, iconFor })
+    permissions.list.mockResolvedValueOnce([{ ...APP, origin: 'https://a.b.c.d.example' }, { ...APP, origin: 'https://app.example' }])
+    const rows = rowsOf(await call({ type: 'list' }))
+    expect(rows.map((row) => row.display)).toEqual(['https://...c.d.example', 'https://app.example'])
+    expect(rows.map((row) => row.icon)).toEqual(['data:image/png;base64,AAAA', 'data:image/png;base64,AAAA'])
+    expect(iconFor.mock.calls).toEqual([['https://a.b.c.d.example'], ['https://app.example']])
+  })
 
-    it('has no icon when history does not remember the site', async () => {
-      const { call } = setup()
-      expect(rowsOf(await call({ type: 'list' }))[0]?.icon).toBeNull()
-    })
+  it('has no icon when history does not remember the site', async () => {
+    const { call } = setup()
+    expect(rowsOf(await call({ type: 'list' }))[0]?.icon).toBeNull()
+  })
 
-    it('lists a site that is kept offline with no grant and no refusal, once, as an idle row', async () => {
-      const pinnedOrigins = vi.fn(async () => ['https://pinned.example', 'https://app.example'])
-      const keptOffline = vi.fn(async () => ({ version: '1.0.0', pinnedAt: 5 }))
-      const { call, switches } = setup(NO_DEVICES, new SchemeChoices(null), NO_ROUTES, { ...NO_SHOWN, pinnedOrigins, keptOffline })
-      switches.idleApps.mockResolvedValueOnce([{ origin: 'https://idle.example', appName: 'Idle' }])
-      switches.idleApps.mockResolvedValueOnce([{ origin: 'https://idle.example', appName: 'Idle' }])
-      const rows = rowsOf(await call({ type: 'list' }))
-      expect(rows.map((row) => row.origin)).toEqual(['https://app.example', 'https://idle.example', 'https://pinned.example'])
-      expect(rows[2]).toMatchObject({ pickedPathRows: [], keptOffline: { version: '1.0.0', pinnedAt: 5 }, display: 'https://pinned.example' })
-      expect(pinnedOrigins).toHaveBeenCalledTimes(1)
-      await call({ type: 'list' })
-      expect(pinnedOrigins).toHaveBeenCalledTimes(2)
-    })
+  it('lists a site that is kept offline with no grant and no refusal, once, as an idle row', async () => {
+    const pinnedOrigins = vi.fn(async () => ['https://pinned.example', 'https://app.example'])
+    const keptOffline = vi.fn(async () => ({ version: '1.0.0', pinnedAt: 5 }))
+    const { call, switches } = setup(NO_DEVICES, new SchemeChoices(null), NO_ROUTES, { ...NO_SHOWN, pinnedOrigins, keptOffline })
+    switches.idleApps.mockResolvedValueOnce([{ origin: 'https://idle.example', appName: 'Idle' }])
+    switches.idleApps.mockResolvedValueOnce([{ origin: 'https://idle.example', appName: 'Idle' }])
+    const rows = rowsOf(await call({ type: 'list' }))
+    expect(rows.map((row) => row.origin)).toEqual(['https://app.example', 'https://idle.example', 'https://pinned.example'])
+    expect(rows[2]).toMatchObject({ pickedPathRows: [], keptOffline: { version: '1.0.0', pinnedAt: 5 }, display: 'https://pinned.example' })
+    expect(pinnedOrigins).toHaveBeenCalledTimes(1)
+    await call({ type: 'list' })
+    expect(pinnedOrigins).toHaveBeenCalledTimes(2)
+  })
 
-    it('lists a pinned origin that also holds a refusal once', async () => {
-      const { call, switches } = setup(NO_DEVICES, new SchemeChoices(null), NO_ROUTES, { ...NO_SHOWN, pinnedOrigins: async () => ['https://idle.example'] })
-      switches.idleApps.mockResolvedValueOnce([{ origin: 'https://idle.example', appName: 'Idle' }])
-      expect(rowsOf(await call({ type: 'list' })).filter((row) => row.origin === 'https://idle.example')).toHaveLength(1)
-    })
+  it('lists a pinned origin that also holds a refusal once', async () => {
+    const { call, switches } = setup(NO_DEVICES, new SchemeChoices(null), NO_ROUTES, { ...NO_SHOWN, pinnedOrigins: async () => ['https://idle.example'] })
+    switches.idleApps.mockResolvedValueOnce([{ origin: 'https://idle.example', appName: 'Idle' }])
+    expect(rowsOf(await call({ type: 'list' })).filter((row) => row.origin === 'https://idle.example')).toHaveLength(1)
+  })
 
-    it('never names a partition, so listing a site that is only kept offline opens nothing of it', async () => {
-      const { call } = setup(NO_DEVICES, new SchemeChoices(null), NO_ROUTES, { ...NO_SHOWN, pinnedOrigins: async () => ['https://pinned.example'] })
-      expect(JSON.stringify(await call({ type: 'list' }))).not.toContain('partition')
-    })
+  it('names a site that is only kept offline by its manifest, and by its address when the manifest has no name', async () => {
+    const keptName = vi.fn(async (origin: string) => origin === 'https://named.example' ? 'Named App' : null)
+    const { call } = setup(NO_DEVICES, new SchemeChoices(null), NO_ROUTES, { ...NO_SHOWN, keptName, pinnedOrigins: async () => ['https://named.example', 'https://bare.example'] })
+    const rows = rowsOf(await call({ type: 'list' }))
+    expect(rows.map((row) => [row.origin, row.appName])).toEqual([['https://app.example', 'App'], ['https://named.example', 'Named App'], ['https://bare.example', 'https://bare.example']])
+    expect(keptName.mock.calls).toEqual([['https://named.example'], ['https://bare.example']])
+  })
 
-    it('answers a request that is not a list with nothing, and takes no list from a bad type', async () => {
-      const { call, permissions } = setup()
-      for (const command of [null, 5, 'list', { type: 5 }, { type: 'lists' }]) expect(await call(command)).toBeUndefined()
-      expect(permissions.list).not.toHaveBeenCalled()
-    })
+  it('answers a request that is not a list with nothing, and takes no list from a bad type', async () => {
+    const { call, permissions } = setup()
+    for (const command of [null, 5, 'list', { type: 5 }, { type: 'lists' }]) expect(await call(command)).toBeUndefined()
+    expect(permissions.list).not.toHaveBeenCalled()
   })
 })
