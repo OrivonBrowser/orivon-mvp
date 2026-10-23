@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import type { Hex } from 'viem'
 import { ResolutionError } from '../../resolution/records.js'
 import { MAX_CALL_LOOKUPS, answerEthRpc, offEthSource } from '../eth-rpc.js'
 import type { EthSource } from '../eth-rpc.js'
@@ -24,7 +25,7 @@ function source (overrides: Partial<EthSource> = {}): EthSource & { calls: strin
       }
     },
     status: () => SYNCED,
-    ccipRequest: vi.fn(async () => GATEWAY_ANSWER),
+    ccipRequest: vi.fn(async (): Promise<Hex> => GATEWAY_ANSWER),
     by: 'helios',
     ...overrides
   }
@@ -118,7 +119,9 @@ describe('answerEthRpc', () => {
       const light = source()
       expect(await answerEthRpc(call(LOOKUP_CALL), light)).toMatchObject({ ok: true, result: GATEWAY_ANSWER })
       expect(light.ccipRequest).toHaveBeenCalledTimes(1)
-      expect(light.ccipRequest).toHaveBeenCalledWith(expect.objectContaining({ sender: CONTRACT, urls: ['https://gateway.example/{sender}/{data}.json'], data: '0x1234' }), expect.any(AbortSignal))
+      expect(light.ccipRequest).toHaveBeenCalledWith(expect.objectContaining({ urls: ['https://gateway.example/{sender}/{data}.json'], data: '0x1234' }), expect.any(AbortSignal))
+      // viem hands the sender over checksummed.
+      expect((light.ccipRequest as ReturnType<typeof vi.fn>).mock.calls[0]?.[0]).toMatchObject({ sender: expect.stringMatching(new RegExp(`^${CONTRACT}$`, 'i')) })
     })
 
     it('runs every call of one lookup at the block the first named', async () => {

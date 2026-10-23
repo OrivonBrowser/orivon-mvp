@@ -3,7 +3,7 @@
 // (`egress.ts`), and the page never reaches a gateway itself.
 
 import { createPublicClient, custom } from 'viem'
-import type { Hex } from 'viem'
+import type { CallParameters, Hex } from 'viem'
 import { ResolutionError } from '../resolution/records.js'
 import { causes, pinnedTo } from '../ens/resolver.js'
 import type { CcipRequest, Eip1193Provider } from '../ens/resolver.js'
@@ -156,10 +156,11 @@ async function followedCall (params: readonly unknown[], source: EthSource): Pro
   })
   const tx = params[0] as Record<string, string>
   const calldata = tx['data'] ?? tx['input']
-  const { data } = await client.call({
-    ...(tx['from'] !== undefined && { account: tx['from'] as Hex }),
-    ...(tx['to'] !== undefined && { to: tx['to'] as Hex }),
-    ...(calldata !== undefined && { data: calldata as Hex }),
+  // The transaction is already shape-checked (`eth-rpc-params.ts`); viem's own type would have it choose a fee scheme here.
+  const parameters: Record<string, unknown> = {
+    ...(tx['from'] !== undefined && { account: tx['from'] }),
+    ...(tx['to'] !== undefined && { to: tx['to'] }),
+    ...(calldata !== undefined && { data: calldata }),
     ...(tx['value'] !== undefined && { value: BigInt(tx['value']) }),
     ...(tx['gas'] !== undefined && { gas: BigInt(tx['gas']) }),
     ...(tx['gasPrice'] !== undefined && { gasPrice: BigInt(tx['gasPrice']) }),
@@ -167,7 +168,8 @@ async function followedCall (params: readonly unknown[], source: EthSource): Pro
     ...(tx['maxPriorityFeePerGas'] !== undefined && { maxPriorityFeePerGas: BigInt(tx['maxPriorityFeePerGas']) }),
     ...(tx['nonce'] !== undefined && { nonce: Number(BigInt(tx['nonce'])) }),
     blockNumber: block
-  })
+  }
+  const { data } = await client.call(parameters as unknown as CallParameters)
   return data ?? '0x'
 }
 

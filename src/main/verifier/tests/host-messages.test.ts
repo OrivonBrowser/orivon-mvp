@@ -153,9 +153,19 @@ describe('isHostReplyValue, for an Ethereum read', () => {
   })
 
   it.each([
-    { ok: 'yes' }, { answeredBy: { provider: 'infura', proven: true } }, { answeredBy: { provider: 'helios', proven: 'yes' } }, { answeredBy: { provider: 'helios', proven: true, block: -1 } },
-    { answeredBy: undefined }, { offchainLookup: 'not hex' }, { offchainLookup: 7 }, { result: undefined }, { result: () => 1 }, { result: 10n }, { result: Number.NaN }, { result: new Map() }
-  ])('refuses %j', (fields) => {
+    ['a flag that is not one', { ok: 'yes' }],
+    ['an unknown provider', { answeredBy: { provider: 'infura', proven: true } }],
+    ['a proven flag that is not one', { answeredBy: { provider: 'helios', proven: 'yes' } }],
+    ['a negative block', { answeredBy: { provider: 'helios', proven: true, block: -1 } }],
+    ['no answeredBy', { answeredBy: undefined }],
+    ['a lookup that is not hex', { offchainLookup: 'not hex' }],
+    ['a lookup that is not text', { offchainLookup: 7 }],
+    ['no result', { result: undefined }],
+    ['a function as the result', { result: () => 1 }],
+    ['a bigint as the result', { result: 10n }],
+    ['NaN as the result', { result: Number.NaN }],
+    ['a Map as the result', { result: new Map() }]
+  ])('refuses %s', (_what, fields) => {
     expect(reply(fields)).toBe(false)
   })
 
