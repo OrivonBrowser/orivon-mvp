@@ -41,7 +41,7 @@ it('tells the person about a moved DNSLink while the app tab stays where it is',
       const panel = await waitQuestion(app, SITE_TTL_MS + 10 * WATCH_MS + 30_000)
       const notice = await readQuestion(panel)
       const waited = Date.now() - flippedAt
-      check(`the notice came without a navigation, ${String(Math.round(waited / 1000))} s after the record moved`, notice.message.includes('has updated the app to a new version') && waited <= SITE_TTL_MS + 10 * WATCH_MS + 30_000)
+      check(`the notice came without a navigation, ${String(Math.round(waited / 1000))} s after the record moved`, notice.message.includes('has updated the Web3site to a new version') && waited <= SITE_TTL_MS + 10 * WATCH_MS + 30_000)
       check('a DNSLink is never verified, so it is a notice with no Yes', notice.buttons.join(',') === 'OK')
       await answerQuestion(app, 'OK')
       check('the tab stays on build A', (await buildsAt(app, `${ORIGIN}/`)).join() === 'A')

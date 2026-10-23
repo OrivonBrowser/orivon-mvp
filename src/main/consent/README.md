@@ -2,7 +2,7 @@
 
 **What lives here.** Every grant decision this browser makes, in three layers per feature:
 `install-consent.ts` (whose `requestInstallConsent` says what the question came to: granted, declined, not asked or left), `request-grant.ts` and `update-outcomes.ts` decide;
-`grant-prompt-render.ts` (with `grant-prompt-connect.ts`, `grant-prompt-origin.ts`,
+`grant-prompt-render.ts` (with `grant-prompt-capability.ts`, the one row per capability kind, `grant-prompt-connect.ts`, `grant-prompt-origin.ts`,
 `install-consent-panel.ts`, `capability-row.ts` and `grant-prompt-extensions.ts`) turns a decision into words; the three
 `*-prompt.ts` files put those words to the person as a question in the panel of the tab that asked
 (`ask-caller.ts` is what they share). `grant-level.ts` is the one place a Level 4 site's summary loses its

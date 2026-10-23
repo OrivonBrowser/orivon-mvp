@@ -58,6 +58,19 @@ PT-<package>-<n>  <title>
 
 ### P1-03 Wording 1: consent questions, first visit, setup sheets, trust and evidence words
 
+````
+PT-P1-03-1  The first-visit question of a real published Web3site fits its panel in both themes
+  Added:     2026-10-23, P1-03, branch wip/int-P1-03
+  Check:     The first question for a published port reads "This Web3site wants to:" and carries the keep-offline line and the first-prompt line, and fits the 440px panel without clipping in light and dark
+  Why here:  The e2e and visual specs use a loopback fixture with a short manifest; a real port declares many capabilities with long rows, and only the real lines show whether the two added lines clip
+  Setup:     A test build. ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_SECURE_DNS=on. A fresh profile, once per theme. The address webtorrent.orivonstack.eth
+  Steps:     1. Launch headless with a fresh profile in the light theme. 2. Type webtorrent.orivonstack.eth in the address bar and wait for the question to arm. 3. Read the message, the detail and the rows, and screenshot the panel. 4. Repeat in the dark theme with another fresh profile
+  Expected:  The message is "This Web3site wants to:". The detail holds the claimed name, "If you allow anything, Orivon keeps it offline: its checked files stay on this computer." and, as the last line of the detail, "This Web3site needs more than a web page may have, so it asks you once.". Every line and both buttons sit inside the panel, nothing is cut or scrolled, in both themes
+  Failure:   A line is cut or the panel scrolls: the added lines need room the panel does not give, and its height budget needs a look. The word "app" in the message or detail: a wording copy was missed
+  Evidence:  One screenshot of the panel per theme
+  Status:    open
+````
+
 ### P1-04 Wording 2: renderer pages, site info popover, tunnels and private-window words
 
 ### P1-05 Wording 3: shell prompts, broker and loader person-facing strings, networks

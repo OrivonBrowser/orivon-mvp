@@ -10,7 +10,7 @@ import { askCaller, holdCaller } from './ask-caller.js'
 
 export const LOCAL_FILE_CONSENT_TITLE = 'Let a file on this computer use Orivon permissions?'
 
-const MESSAGE = 'Orivon cannot check files on your computer: no Web3 Score, no pinned copy. Whoever can change this file can change what it does and use what you allow here. ' +
+const MESSAGE = 'Orivon cannot check files on your computer: no Web3 Score, and it cannot be kept offline. Whoever can change this file can change what it does and use what you allow here. ' +
   'Permissions and saved data belong to this location: a different file saved here later gets them. What the page stored before starts afresh.'
 
 /** The longest path the header shows before its middle is cut. */

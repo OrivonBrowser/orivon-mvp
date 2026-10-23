@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 
-export const FIRST_PROMPT_LINE = 'This is a desktop app. It needs more than a web page may have, so it asks you once.'
+export const FIRST_PROMPT_LINE = 'This Web3site needs more than a web page may have, so it asks you once.'
 
 const FILE_VERSION = 1
 

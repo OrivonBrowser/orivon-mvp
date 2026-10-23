@@ -459,7 +459,7 @@ describe('describeInstallConsent', () => {
 
     expect(content.warning).toBe(false)
     expect(content.title).toBe(ORIGIN)
-    expect(content.message).toBe('This app wants to:')
+    expect(content.message).toBe('This Web3site wants to:')
     expect(content.detail).toBe(
       'Claims to be "Test app".\n- Connect to weather.example\nhttps://app.example'
     )
@@ -484,12 +484,12 @@ describe('describeInstallConsent', () => {
     // which one, checked below.
     expect(content.warning).toBe(true)
     expect(content.title).toBe(ORIGIN)
-    expect(content.message).toBe('This app wants to:')
+    expect(content.message).toBe('This Web3site wants to:')
     expect(content.detail).toBe(
       'Claims to be "Test app".\n' +
       '- ⚠ Unlimited network access: load anything from any website, without the browser\'s usual limits\n' +
-      '  This app can connect to any website, not just specific ones.\n' +
-      '- Store files in a private folder for this app on this device\n' +
+      '  This Web3site can connect to any website, not just specific ones.\n' +
+      '- Store files in a private folder for this site on this device\n' +
       'https://app.example'
     )
   })
@@ -534,9 +534,9 @@ describe('describeInstallConsent', () => {
     expect(content.detail).toBe(
       'Claims to be "Test app".\n' +
       '- ⚠ Unlimited network access: load anything from any website, without the browser\'s usual limits\n' +
-      '  This app can connect to any website, not just specific ones.\n' +
+      '  This Web3site can connect to any website, not just specific ones.\n' +
       '- ⚠ Accept incoming connections on port 6881-6889\n' +
-      '  This opens a door into your device: any other computer that can reach this port -- on your network, or the internet if it is forwarded -- can connect to this app, not only computers it reached out to first.\n' +
+      '  This opens a door into your device: any other computer that can reach this port -- on your network, or the internet if it is forwarded -- can connect to this site, not only computers it reached out to first.\n' +
       'https://app.example'
     )
   })
@@ -552,9 +552,9 @@ describe('describeInstallConsent', () => {
     expect(content.detail).toBe(
       'Claims to be "Test app".\n' +
       '- ⚠ Unlimited network access: open direct connections to any computer on the internet\n' +
-      '  This app can connect to any computer on the internet, not just specific ones.\n' +
+      '  This Web3site can connect to any computer on the internet, not just specific ones.\n' +
       '- ⚠ Unlimited network access: send data directly to any computer (used for peer-to-peer transfers and calls)\n' +
-      '  This app can send data to any computer on the internet, not just specific ones.\n' +
+      '  This Web3site can send data to any computer on the internet, not just specific ones.\n' +
       'https://app.example'
     )
   })
@@ -576,7 +576,7 @@ describe('describeInstallConsent', () => {
     expect(content.detail).toBe(
       'Claims to be "Test app".\n' +
       '- ⚠ Accepts connections and data from other computers on port 6881-6889\n' +
-      '  This opens a door into your device: any other computer that can reach these ports -- on your network, or the internet if they are forwarded -- can connect to or send data to this app, not only computers this app contacted first.\n' +
+      '  This opens a door into your device: any other computer that can reach these ports -- on your network, or the internet if they are forwarded -- can connect to or send data to this site, not only computers it contacted first.\n' +
       'https://app.example'
     )
   })
@@ -613,12 +613,12 @@ describe('describeInstallConsent', () => {
     expect(content.detail).toBe(
       'Claims to be "Test app".\n' +
       '- ⚠ Unlimited network access: open direct connections to any computer on the internet\n' +
-      '  This app can connect to any computer on the internet, not just specific ones.\n' +
+      '  This Web3site can connect to any computer on the internet, not just specific ones.\n' +
       '- ⚠ Accepts connections and data from other computers on port 6881-6889\n' +
-      '  This opens a door into your device: any other computer that can reach these ports -- on your network, or the internet if they are forwarded -- can connect to or send data to this app, not only computers this app contacted first.\n' +
+      '  This opens a door into your device: any other computer that can reach these ports -- on your network, or the internet if they are forwarded -- can connect to or send data to this site, not only computers it contacted first.\n' +
       '- ⚠ Unlimited network access: send data directly to any computer (used for peer-to-peer transfers and calls)\n' +
-      '  This app can send data to any computer on the internet, not just specific ones.\n' +
-      '- Store files in a private folder for this app on this device\n' +
+      '  This Web3site can send data to any computer on the internet, not just specific ones.\n' +
+      '- Store files in a private folder for this site on this device\n' +
       'https://app.example'
     )
     // Five declared capabilities collapse to four rows: listen and bind are
@@ -643,7 +643,7 @@ describe('describeInstallConsent', () => {
     expect(content.detail).toBe(
       'Claims to be "Test app".\n' +
       '- Connect to weather.example\n' +
-      '- [Already allowed] Store files in a private folder for this app on this device\n' +
+      '- [Already allowed] Store files in a private folder for this site on this device\n' +
       'https://app.example'
     )
   })
@@ -654,7 +654,7 @@ describe('describeInstallConsent', () => {
     const content = describeInstallConsent(ORIGIN, manifest, ['https.connect', 'fs'], ['https.connect'])
 
     expect(content.detail).toContain('- [Already allowed] Connect to weather.example')
-    expect(content.detail).toContain('- Store files in a private folder for this app on this device')
+    expect(content.detail).toContain('- Store files in a private folder for this site on this device')
     expect(content.detail).not.toContain('[Already allowed] Store files')
   })
 
@@ -691,10 +691,10 @@ describe('describeCapabilityPrompt -- shares describeInstallConsent\'s row rende
     const content = describeCapabilityPrompt(ORIGIN, manifest, { fs: [] })
 
     expect(content.title).toBe(ORIGIN)
-    expect(content.message).toBe('This app wants to do more than you already allowed:')
+    expect(content.message).toBe('This Web3site wants to do more than you already allowed:')
     expect(content.detail).toBe(
       'Claims to be "Test app".\n' +
-      '- Store files in a private folder for this app on this device\n' +
+      '- Store files in a private folder for this site on this device\n' +
       'https://app.example'
     )
   })
@@ -707,7 +707,7 @@ describe('describeReconsent -- the claim and notice come first, the address last
     const content = describeReconsent(ORIGIN, manifest)
 
     expect(content.title).toBe(ORIGIN)
-    expect(content.message).toBe('This app has been updated.')
+    expect(content.message).toBe('This Web3site has been updated.')
     expect(content.detail).toBe(
       'Claims to be "Test app".\n' +
       'Its code has changed. What it is allowed to do has not.\n' +
@@ -723,10 +723,10 @@ describe('describeRollbackChoice -- the claim and both notices come first, the a
     const content = describeRollbackChoice(ORIGIN, manifest, '2.0.0')
 
     expect(content.title).toBe(ORIGIN)
-    expect(content.message).toBe('This app is offering an older version.')
+    expect(content.message).toBe('This Web3site is offering an older version.')
     expect(content.detail).toBe(
       'Claims to be "Test app".\n' +
-      "You've used version 2.0.0 or newer from this app before. It is now offering version 1.0.0 -- an older one.\n" +
+      "You've used version 2.0.0 or newer from this Web3site before. It is now offering version 1.0.0 -- an older one.\n" +
       'This can be a genuine rollback by the developer, or a sign that something is serving old, less secure code.\n' +
       'https://app.example'
     )
@@ -742,7 +742,7 @@ describe('ADR-0037 -- Level 4 carries no warning, on every dialog level threads 
     expect(content.warning).toBe(false)
     expect(content.message).toBe("Unlimited network access: load anything from any website, without the browser's usual limits")
     expect(content.detail).not.toContain('⚠')
-    expect(content.detail).not.toContain('This app can connect to any website')
+    expect(content.detail).not.toContain('This Web3site can connect to any website')
   })
 
   it('describeGrantRequest: unchanged at level 3, or with no level given', () => {
@@ -764,7 +764,7 @@ describe('ADR-0037 -- Level 4 carries no warning, on every dialog level threads 
     expect(content.detail).toBe(
       'Claims to be "Test app".\n' +
       "- Unlimited network access: load anything from any website, without the browser's usual limits\n" +
-      '- Store files in a private folder for this app on this device\n' +
+      '- Store files in a private folder for this site on this device\n' +
       'https://app.example'
     )
   })

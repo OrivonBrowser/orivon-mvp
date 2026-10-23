@@ -56,7 +56,7 @@ describe('createReconsentPrompt', () => {
 
     expect(specOf()).toMatchObject({
       title: ORIGIN,
-      message: 'This app has been updated.',
+      message: 'This Web3site has been updated.',
       detail: expect.stringContaining('Its code has changed. What it is allowed to do has not.')
     })
   })
@@ -147,7 +147,7 @@ describe('createCapabilityPrompt', () => {
 
     expect(specOf()).toMatchObject({
       title: ORIGIN,
-      message: 'This app wants to do more than you already allowed:',
+      message: 'This Web3site wants to do more than you already allowed:',
       detail: expect.stringContaining('Store files in a private folder')
     })
   })
@@ -219,7 +219,7 @@ describe('createRollbackChoicePrompt', () => {
 
     expect(specOf()).toMatchObject({
       title: ORIGIN,
-      message: 'This app is offering an older version.',
+      message: 'This Web3site is offering an older version.',
       detail: expect.stringContaining('2.0.0')
     })
   })

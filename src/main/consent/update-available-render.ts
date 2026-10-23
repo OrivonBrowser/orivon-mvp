@@ -27,15 +27,15 @@ export function describeVerifiedUpdate (offer: UpdateOffer): UpdateContent {
   const level = offer.level === undefined ? [] : [`The Web3 Score provider rates this exact version Level ${String(offer.level)}.`]
   return {
     title: origin,
-    message: `${origin} has updated the app to a new version. Do you want to switch to the new version?`,
-    detail: [claimLine(offer), versionLine(offer), ...level, 'Your grants and data stay with the app.'].join('\n'),
+    message: `${origin} has updated the Web3site to a new version. Do you want to switch to the new version?`,
+    detail: [claimLine(offer), versionLine(offer), ...level, 'Your grants and data stay with the Web3site.'].join('\n'),
     warning: false
   }
 }
 
 export function describeUnverifiedUpdate (offer: UpdateOffer): UpdateContent {
   const origin = formatOriginForDisplay(offer.origin)
-  const what = offer.reasons.includes('not-newer') ? 'now points at another version of the app' : 'has updated the app to a new version'
+  const what = offer.reasons.includes('not-newer') ? 'now points at another version of the Web3site' : 'has updated the Web3site to a new version'
   return {
     title: origin,
     message: `${origin} ${what}. Its Web3 Score has not been verified yet. To switch, open the key icon and choose Trust & Force update.`,

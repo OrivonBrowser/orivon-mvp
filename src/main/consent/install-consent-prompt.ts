@@ -24,13 +24,13 @@ const CLOSE = 1
  * the rows switched on, which is none when the person switched nothing. Escape, a closed tab and a navigation answer
  * `null`, like a tab that moved on: the first visit reads that as "ask again next time" and records nothing.
  */
-export function createInstallConsentPrompt (levelOverrideFor: LevelOverrideFor = NO_OVERRIDE, extensionsOnSite: ExtensionsOnSite = NO_EXTENSIONS, firstOfProfile: () => boolean = takeFirstPromptNote): InstallConsentPrompt {
+export function createInstallConsentPrompt (levelOverrideFor: LevelOverrideFor = NO_OVERRIDE, extensionsOnSite: ExtensionsOnSite = NO_EXTENSIONS, firstOfProfile: () => boolean = takeFirstPromptNote, keepsOffline: (origin: string) => boolean = () => true): InstallConsentPrompt {
   return async (origin, manifest, capabilities, caller) => {
     const names = await extensionsOnSite(origin)
     // The tab that reported this hint may already have navigated away, or closed, by the time this runs: never show a question for a page the person is no longer looking at (request-grant.ts's `DialogCaller`).
     if (caller !== undefined && !caller.stillOn(origin)) return null
 
-    const content = describeInstallPanel(origin, manifest, capabilities, levelOverrideFor(origin), names)
+    const content = describeInstallPanel(origin, manifest, capabilities, levelOverrideFor(origin), names, keepsOffline(origin))
     const detail = firstOfProfile() ? withFirstPromptLine(content.detail, formatOriginForDisplay(origin)) : content.detail
     const release = holdCaller(caller)
     try {

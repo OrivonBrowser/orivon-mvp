@@ -18,11 +18,9 @@
 
 import type { CapabilityKind, Manifest, Pattern } from '../../contracts/index.js'
 import type { CapabilityGrantSummary } from './grant-prompt-connect.js'
-import { cappedRows, describeConnectCapability, portsPhrase, WARNING_MARK } from './grant-prompt-connect.js'
+import { portsPhrase, WARNING_MARK } from './grant-prompt-connect.js'
 import { patternSetFromCapabilities } from '../../broker/policy/manifest-patterns.js'
-import { describeEmbedGrant } from './grant-prompt-embed.js'
-import { describeDevicesGrant } from './grant-prompt-devices.js'
-import { describeMediaGrant } from './grant-prompt-media.js'
+import { describeCapabilityGrant } from './grant-prompt-capability.js'
 import { extensionsOnSiteLine } from './grant-prompt-extensions.js'
 import type { PatternSet } from '../../broker/policy/update.js'
 import { formatOriginForDisplay } from './grant-prompt-origin.js'
@@ -31,7 +29,7 @@ import { summaryAtLevel } from './grant-level.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
 // Re-exported so every existing caller and test keeps its import path (this
 // split moved code, never an interface).
-export { formatOriginForDisplay }
+export { formatOriginForDisplay, describeCapabilityGrant }
 
 export type { CapabilityGrantSummary } from './grant-prompt-connect.js'
 
@@ -61,150 +59,6 @@ export interface GrantPromptContent {
    * placed where a hurried reader's eye lands right before the buttons
    * rather than right under the name that can be faked. */
   readonly detail: string
-}
-
-/**
- * ADR-0019's `web.context`. AT THE WARNING LEVEL A LISTEN/BIND GRANT CARRIES
- * (unconditional, never folded into a count): every granted origin gets its
- * OWN LINE, literally -- never "site.example and N others". Unlike an
- * ordinary `https.connect` host a person can skim past, "this app can act
- * AS this site" is exactly the fact A197's own sensitive-address handling
- * (grant-prompt-connect.ts) already argues cannot be folded away, applied
- * here to every origin this capability ever names. Wording is the ADR's own
- * (its Reasoning section: "The prompt can say it honestly and plainly").
- */
-function describeWebContextGrant (patterns: readonly Pattern[]): CapabilityGrantSummary {
-  const hosts = patterns.map((origin) => {
-    try {
-      return new URL(origin).host
-    } catch {
-      // Never reached for a genuinely granted pattern -- manifest-
-      // capabilities.ts's readWeb already rejects anything that is not a
-      // real URL before a grant naming it can exist. The raw string is the
-      // safe fallback for a hand-edited or corrupted persisted grant
-      // (permissions.ts's own buildPersistedAppPermissions reads these off
-      // disk without re-validating them).
-      return origin
-    }
-  })
-  // Decision 10: still one line per origin (never folded into a bare count
-  // -- "this app can act as this site" is exactly the fact this row's own
-  // header argues cannot be skimmed past), but capped at MAX_LISTED_ROWS:
-  // a manifest can declare up to MAX_PATTERNS (256) web.context origins,
-  // and a native dialog has no scrollbar for the rest.
-  const { shown, more } = cappedRows(hosts)
-  const lines = shown.map((host) => `${WARNING_MARK}Run code as ${host}, in a private, empty session.`)
-  if (more > 0) lines.push(`${WARNING_MARK}...and run code as ${String(more)} more site${more === 1 ? '' : 's'} this way.`)
-  return {
-    warning: true,
-    message: lines.join('\n'),
-    explanation: 'It cannot see your account or anything you keep there.'
-  }
-}
-
-export function describeCapabilityGrant (capability: CapabilityKind, patterns: readonly Pattern[]): CapabilityGrantSummary {
-  switch (capability) {
-    case 'tcp.connect':
-      return describeConnectCapability(
-        'Connect to', 'computer', 'computers',
-        'open direct connections to any computer on the internet',
-        'This app can connect to any computer on the internet, not just specific ones.',
-        patterns
-      )
-    case 'https.connect':
-      return describeConnectCapability(
-        'Connect to', 'site', 'sites',
-        'load anything from any website, without the browser\'s usual limits',
-        'This app can connect to any website, not just specific ones.',
-        patterns
-      )
-    case 'udp.send':
-      return describeConnectCapability(
-        'Send data to', 'computer', 'computers',
-        'send data directly to any computer (used for peer-to-peer transfers and calls)',
-        'This app can send data to any computer on the internet, not just specific ones.',
-        patterns
-      )
-    // ADR-0034: two scopes per direction, each its own capability kind and
-    // its own wording -- "another program on this computer" is a materially
-    // narrower, less alarming claim than "any computer that can reach this
-    // port", and collapsing them into one sentence would either overstate
-    // the first or understate the second, the same reasoning `tcp.connect`
-    // and `https.connect` already keep separate for outbound reach. Every
-    // case here stays a warning unconditionally: an inbound grant has no
-    // "narrow enough to skip the warning" reading, whatever its scope.
-    case 'tcp.listen.local':
-      return {
-        warning: true,
-        message: `${WARNING_MARK}Accept connections from other programs on this device on ${portsPhrase(patterns)}`,
-        explanation: 'Any other program on this computer -- including another Orivon app -- can connect to this app on this port. Not reachable from your network or the internet.'
-      }
-    case 'udp.bind.local':
-      return {
-        warning: true,
-        message: `${WARNING_MARK}Receive data from other programs on this device on ${portsPhrase(patterns)}`,
-        explanation: 'Any other program on this computer -- including another Orivon app -- can send this app data on this port. Not reachable from your network or the internet.'
-      }
-    case 'tcp.listen.network':
-      return {
-        warning: true,
-        message: `${WARNING_MARK}Accept incoming connections on ${portsPhrase(patterns)}`,
-        explanation: 'This opens a door into your device: any other computer that can reach this port -- on your network, or the internet if it is forwarded -- can connect to this app, not only computers it reached out to first.'
-      }
-    case 'udp.bind.network':
-      return {
-        warning: true,
-        message: `${WARNING_MARK}Receive data on ${portsPhrase(patterns)}`,
-        explanation: 'This opens a door into your device: any other computer that can reach this port -- on your network, or the internet if it is forwarded -- can send this app data, not only computers it contacted first.'
-      }
-    // Not merged with udp.bind.network here -- that merge only makes sense
-    // when a single request names BOTH (a real P2P app's normal shape: one
-    // port range, two protocols), and this function renders exactly one
-    // capability at a time, including for the settings permissions list
-    // (../permissions.ts), where each live grant is its own revocable row
-    // and must stay that way. describeCapabilitySet's own mergeInboundRows
-    // is where the combined case lives, for the `.network` pair only.
-    case 'fs':
-      // AR-04: `fs.userSelected` and a folder picker are unbuilt (queue item
-      // 4.3). What a grant actually gives today is an app-private directory
-      // the broker roots and confines -- say that, not a mechanism ("a
-      // folder you choose") that does not exist and creates a specific
-      // false expectation.
-      return { warning: false, message: 'Store files in a private folder for this app on this device' }
-    case 'id':
-      return { warning: false, message: 'Create a digital identity for you to use with this app' }
-    case 'web.context':
-      return describeWebContextGrant(patterns)
-    case 'web.embed':
-      return describeEmbedGrant(patterns)
-    case 'secrets':
-      // ADR-0033: the app never sees the identity seed, only ciphertext its
-      // own key produced -- say what the grant actually gives, not "your
-      // identity" or "the keyring" itself, either of which would overstate
-      // what crosses the boundary.
-      return { warning: false, message: 'Encrypt its own data with a key your system keyring protects' }
-    case 'trust.score':
-      return {
-        warning: false,
-        message: 'See what your Web3 Score provider says about other sites',
-        explanation: 'The provider you chose is asked about sites this app names. It sees which group of sites each one falls in, as when Orivon checks a site for you. With no provider chosen, nothing is asked.'
-      }
-    case 'devices.hid':
-      return describeDevicesGrant(capability, patterns)
-    case 'media.camera':
-    case 'media.microphone':
-    case 'media.screen':
-      return describeMediaGrant(capability)
-    case 'clipboard.read':
-      // ADR-0032: no app door yet, so no live grant reaches this switch; thrown until one gives it copy.
-      throw new Error(`grant-prompt-render: ${capability} is not renderable yet (ADR-0032)`)
-    default: {
-      // Exhaustiveness guard, matching app-install.ts's own pattern: a new
-      // CapabilityKind added without a case here fails to compile.
-      const exhaustive: never = capability
-      throw new Error(`grant-prompt-render: unhandled capability kind ${JSON.stringify(exhaustive)}`)
-    }
-  }
 }
 
 /**
@@ -280,7 +134,7 @@ function describeInboundAccess (listenPatterns: readonly Pattern[], bindPatterns
   return {
     warning: true,
     message: `${WARNING_MARK}Accepts connections and data from other computers ${portsText}`,
-    explanation: 'This opens a door into your device: any other computer that can reach these ports -- on your network, or the internet if they are forwarded -- can connect to or send data to this app, not only computers this app contacted first.'
+    explanation: 'This opens a door into your device: any other computer that can reach these ports -- on your network, or the internet if they are forwarded -- can connect to or send data to this site, not only computers it contacted first.'
   }
 }
 
@@ -423,7 +277,7 @@ export function describeInstallConsent (
   level?: ScoreLevel,
   extensionsOnSite: readonly string[] = []
 ): GrantPromptContent {
-  return describeCapabilitySet(origin, manifest, patternSetFromCapabilities(manifest.capabilities), capabilities, 'This app wants to:', held, level, extensionsOnSite)
+  return describeCapabilitySet(origin, manifest, patternSetFromCapabilities(manifest.capabilities), capabilities, 'This Web3site wants to:', held, level, extensionsOnSite)
 }
 
 /**
@@ -435,7 +289,7 @@ export function describeInstallConsent (
  * app as it now is") -- so this renders every currently-declared
  * capability, the same complete-picture framing `describeInstallConsent`
  * uses at first install, under a headline that says plainly this is more
- * than what was already approved rather than reusing "This app wants to:"
+ * than what was already approved rather than reusing "This Web3site wants to:"
  * unchanged, which would read as a first ask.
  */
 export function describeCapabilityPrompt (
@@ -448,7 +302,7 @@ export function describeCapabilityPrompt (
   // A170 is scoped to describeInstallConsent's own dialog -- this screen's
   // `capabilities` is already exactly what is being asked about here, so
   // there is no held-vs-outstanding distinction of the SAME kind to mark.
-  return describeCapabilitySet(origin, manifest, requestedPatterns, capabilities, 'This app wants to do more than you already allowed:', [], level)
+  return describeCapabilitySet(origin, manifest, requestedPatterns, capabilities, 'This Web3site wants to do more than you already allowed:', [], level)
 }
 
 /**
@@ -465,7 +319,7 @@ export function describeReconsent (origin: string, manifest: Manifest): GrantPro
   return {
     warning: false,
     title: displayOrigin,
-    message: 'This app has been updated.',
+    message: 'This Web3site has been updated.',
     detail: [claim, 'Its code has changed. What it is allowed to do has not.', displayOrigin].join('\n')
   }
 }
@@ -481,14 +335,14 @@ export function describeReconsent (origin: string, manifest: Manifest): GrantPro
 export function describeRollbackChoice (origin: string, manifest: Manifest, versionFloor: string): GrantPromptContent {
   const displayOrigin = formatOriginForDisplay(origin)
   const claim = `Claims to be "${manifest.name}".`
-  const notice = `You've used version ${versionFloor} or newer from this app before. It is now offering version ${manifest.version} -- an older one.`
+  const notice = `You've used version ${versionFloor} or newer from this Web3site before. It is now offering version ${manifest.version} -- an older one.`
   const risk = 'This can be a genuine rollback by the developer, or a sign that something is serving old, less secure code.'
   // Claim, then both notices, then the address last -- same order as every
   // other dialog in this file.
   return {
     warning: true,
     title: displayOrigin,
-    message: 'This app is offering an older version.',
+    message: 'This Web3site is offering an older version.',
     detail: [claim, notice, risk, displayOrigin].join('\n')
   }
 }

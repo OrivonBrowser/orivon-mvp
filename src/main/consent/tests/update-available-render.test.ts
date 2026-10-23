@@ -11,7 +11,7 @@ function offer (overrides: Partial<UpdateOffer> = {}): UpdateOffer {
 describe('describeVerifiedUpdate', () => {
   it('asks whether to switch, and gives both versions and the level', () => {
     const content = describeVerifiedUpdate(offer())
-    expect(content.message).toBe('https://thelounge.orivonstack.eth has updated the app to a new version. Do you want to switch to the new version?')
+    expect(content.message).toBe('https://thelounge.orivonstack.eth has updated the Web3site to a new version. Do you want to switch to the new version?')
     expect(content.detail).toContain('Version 0.25.3 to 0.25.3.1.')
     expect(content.detail).toContain('Level 2')
     expect(content.detail).toContain('Claims to be "The Lounge".')
@@ -29,12 +29,12 @@ describe('describeUnverifiedUpdate', () => {
     expect(content.message).toMatch(/Its Web3 Score has not been verified yet\. To switch, open the key icon and choose Trust & Force update\./)
     expect(content.detail).toContain('no evaluation of this exact version')
     expect(content.detail).toContain('names other.eth as its home')
-    expect(content.message).toContain('has updated the app to a new version')
+    expect(content.message).toContain('has updated the Web3site to a new version')
   })
 
   it('does not call an older or equal version a new one', () => {
     const content = describeUnverifiedUpdate(offer({ verified: false, reasons: ['not-newer'] }))
-    expect(content.message).toContain('now points at another version of the app')
+    expect(content.message).toContain('now points at another version of the Web3site')
     expect(content.message).not.toContain('a new version')
   })
 })

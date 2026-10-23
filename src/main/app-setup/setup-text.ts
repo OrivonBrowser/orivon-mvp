@@ -1,4 +1,4 @@
-// What the setup cover and the two sheets of a first visit say. The app's name is the app's own text,
+// What the setup cover and the two sheets of a first visit say. The site's name is the site's own text,
 // so it is cut and cleaned here; every other word is fixed.
 import { ADDRESS_LIMIT } from '../sad-tab/sad-tab-text.js'
 import type { SetupSheet } from '../install/first-visit.js'
@@ -7,11 +7,11 @@ const NAME_LIMIT = 80
 const NOTE_LIMIT = 160
 export const MAX_LISTED_FILES = 8
 
-/** The app's name as it may be shown: no control characters, at most NAME_LIMIT characters. */
+/** The site's name as it may be shown: no control characters, at most NAME_LIMIT characters. */
 export function displayName (name: string): string {
   // eslint-disable-next-line no-control-regex
   const clean = name.replace(/[\u0000-\u001f\u007f]/g, '').trim()
-  if (clean === '') return 'this app'
+  if (clean === '') return 'this site'
   return clean.length <= NAME_LIMIT ? clean : `${clean.slice(0, NAME_LIMIT - 3)}...`
 }
 
@@ -45,7 +45,7 @@ export function coverFor (state: CoverState): CoverText {
       const to = displayVersion(state.toVersion)
       const from = state.fromVersion === undefined ? '' : displayVersion(state.fromVersion)
       const versions = from === '' ? `Version ${to}.` : `Version ${from} to ${to}.`
-      return { title: `Updating ${name}`, detail: `${versions} The app reloads when the new version is ready.`, busy: true }
+      return { title: `Updating ${name}`, detail: `${versions} The site reloads when the new version is ready.`, busy: true }
     }
   }
 }
@@ -79,7 +79,7 @@ export function sheetView (sheet: SetupSheet, address: string, token: string): S
     return {
       token,
       kind: 'blocked',
-      title: 'Security warning: this app\'s files could not be verified',
+      title: 'Security warning: this site\'s files could not be verified',
       body: `${name} was stopped. Orivon could not verify its files against the address they came from, so someone may be tampering with them. Every permission it held has been removed.`,
       files: [],
       more: '',
@@ -94,7 +94,7 @@ export function sheetView (sheet: SetupSheet, address: string, token: string): S
     return {
       token,
       kind: 'blocked',
-      title: 'Security warning: this app\'s files do not match',
+      title: 'Security warning: this site\'s files do not match',
       body: sheet.rootMatches || sheet.differingCount > 0
         ? `${name} was stopped. Its files are not the ones its publisher declared. Every permission it held has been removed.`
         : `${name} was stopped. The hash tree its publisher declared contradicts its own files. Every permission it held has been removed.`,
@@ -109,7 +109,7 @@ export function sheetView (sheet: SetupSheet, address: string, token: string): S
     token,
     kind: 'download-failed',
     title: `Couldn't check ${name}`,
-    body: 'Orivon could not read what the app\'s publisher declares about its files, so it was not opened. Nothing is granted until it is; your answer is kept while you try again.',
+    body: 'Orivon could not read what the site\'s publisher declares about its files, so it was not opened. Nothing is granted until it is; your answer is kept while you try again.',
     files: [],
     more: '',
     address: shown,

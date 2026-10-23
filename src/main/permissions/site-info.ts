@@ -125,8 +125,8 @@ export interface SiteInfo {
   /**
    * `manifest.consentGranularity`, with the contract's own "omitted means
    * `'all-or-nothing'`" applied here rather than left for a renderer to
-   * remember -- the popup's staged-footer warning ("this app asked for
-   * these together") only makes sense for an all-or-nothing app.
+   * remember -- the popup's staged-footer warning ("this Web3site asked for
+   * these together") only makes sense for an all-or-nothing Web3site.
    */
   readonly consentGranularity: ConsentGranularity
   /**

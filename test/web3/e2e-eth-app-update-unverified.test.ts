@@ -86,7 +86,7 @@ it('tells the person about an unverified version and keeps the old one, takes it
       await answerQuestion(app, 'Switch anyway')
       check('the tab says it is updating the moment Switch anyway is answered, with both versions', await eventually(async () => {
         const words = await coverWords(app)
-        return words?.title === 'Updating Update fixture' && words.detail === 'Version 1.0.1 to 2.0.0. The app reloads when the new version is ready.'
+        return words?.title === 'Updating Update fixture' && words.detail === 'Version 1.0.1 to 2.0.0. The site reloads when the new version is ready.'
       }, 10_000))
       check('the pin now holds build C', await eventually(() => pinOf(app, ORIGIN)?.content?.cid === root('c'), 30_000))
       check('the tab shows build C', await eventually(async () => (await buildsAt(app, `${ORIGIN}/`)).join() === 'C', 30_000))

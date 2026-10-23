@@ -224,7 +224,7 @@ describe('createTabSetup', () => {
       const screens = setup(asContents(contents), ADDRESS)!
       screens.cover(words)
       const cover = asks.find((ask) => ask.slot === 'cover')!
-      expect(cover.payload).toMatchObject({ url: ADDRESS, text: { title: 'Updating Notes', detail: 'Version 1.0.0 to 1.1.0. The app reloads when the new version is ready.', busy: true } })
+      expect(cover.payload).toMatchObject({ url: ADDRESS, text: { title: 'Updating Notes', detail: 'Version 1.0.0 to 1.1.0. The site reloads when the new version is ready.', busy: true } })
       expect(isCoverClaimed(contents)).toBe(true)
       screens.end()
       expect(isCoverClaimed(contents)).toBe(false)
