@@ -8,7 +8,7 @@ describe('rootId', () => {
   })
 
   it("is the bundle hash of a DDOC root", () => {
-    expect(rootId({ kind: 'ddoc', bundleHash: 'abc123' })).toBe('abc123')
+    expect(rootId({ kind: 'ddoc', bundleHash: `sha256:${'c'.repeat(64)}` })).toBe(`sha256:${'c'.repeat(64)}`)
   })
 })
 

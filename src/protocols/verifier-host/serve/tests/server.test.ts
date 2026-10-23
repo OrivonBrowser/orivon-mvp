@@ -186,11 +186,17 @@ describe('the .eth loopback server', () => {
     expect(reply.headers['content-security-policy']).toBe("treat-as-public-address; frame-ancestors 'self'")
   })
 
-  it('serves a site with no root without a validator, never cached, and ignores a pinned root and a validator', async () => {
-    const reply = await get('/app.js', { host: 'rootless.eth', headers: { 'x-orivon-content-root': 'bafkqaaa', 'if-none-match': `"${ROOT}"` } })
+  it('serves a site with no root without a validator, never cached, and ignores a validator', async () => {
+    const reply = await get('/app.js', { host: 'rootless.eth', headers: { 'if-none-match': `"${ROOT}"` } })
     expect(reply.status).toBe(200)
     expect(reply.headers.etag).toBeUndefined()
     expect(reply.headers['cache-control']).toBe('no-store')
+  })
+
+  it('refuses a request pinned to a root once the name loads from a source with no root', async () => {
+    const reply = await get('/app.js', { host: 'rootless.eth', headers: { 'x-orivon-content-root': ROOT } })
+    expect(reply.status).toBe(409)
+    expect(reply.body.toString()).toContain('names no content root')
   })
 
   it('serves a request pinned to the current root, and refuses one pinned to another', async () => {

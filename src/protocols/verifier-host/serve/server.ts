@@ -183,8 +183,8 @@ async function handle (registry: ProtocolRegistry, sites: SiteSource, routes: Se
     const etag = root === undefined ? undefined : `"${root}"`
     // One install reads one root: a request naming another means the name moved on mid-load.
     const expected = req.headers[CONTENT_ROOT_HEADER]
-    if (root !== undefined && typeof expected === 'string' && expected !== root) {
-      res.writeHead(409, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(`${host} now points to ${root}, not ${expected}`)
+    if (typeof expected === 'string' && expected !== root) {
+      res.writeHead(409, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(root === undefined ? `${host} now loads from a source that names no content root, not ${expected}` : `${host} now points to ${root}, not ${expected}`)
       return
     }
     // Before any file is opened: an unchanged root answers with no gateway asked.

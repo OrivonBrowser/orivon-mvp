@@ -6,7 +6,8 @@
 // or a 'reply's `value` as the `SiteProvenance`/`LightClientState` its
 // request's kind promises -- merely because `protocol.ts` says it is one.
 
-import { BLOCK_ROOT_PATTERN } from '../../protocols/verifier-host/protocol.js'
+import { BLOCK_ROOT_PATTERN, MAX_LOAD_ROWS, MAX_POINTER_URL, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE } from '../../protocols/verifier-host/protocol.js'
+import { BUNDLE_HASH_PATTERN } from '../../broker/policy/pin.js'
 import type { FromHost, HostReplies, HostRequest, LightClientState, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 import { MAX_RECORD_KEY } from '../../protocols/resolution/records.js'
 import type { ContentPointer, ContentRoot, NameRecord, PointerStep, Provenance, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from '../../protocols/resolution/records.js'
@@ -33,14 +34,6 @@ function isReadonlyArray<T> (value: unknown, item: (v: unknown) => v is T): valu
   return Array.isArray(value) && value.every(item)
 }
 
-/** The longest URL a pointer may carry, as a browser's own address limit is. */
-const MAX_POINTER_URL = 2048
-/** The longest identifier (a transaction id, an info-hash, a bundle hash, a row id, a type name) a message may carry. */
-const MAX_ID = 128
-const MAX_MESSAGE = 1024
-const MAX_FAILURES = 64
-const MAX_ROWS = 64
-
 const RECORD_TYPES: ReadonlySet<unknown> = new Set<RecordType>(['contenthash', 'ipfs', 'bzz', 'arw', 'magnet', 'https', 'http', 'ddoc', 'link'])
 const SOURCE_CHECKS: ReadonlySet<unknown> = new Set<SourceChecks>(['verified', 'ddoc', 'unchecked', 'unprotected'])
 const FAILURES: ReadonlySet<unknown> = new Set<ResolutionFailure>(['invalid-name', 'not-found', 'unsupported', 'not-synced', 'unverifiable', 'unavailable'])
@@ -53,14 +46,19 @@ function isRecordType (value: unknown): value is RecordType {
   return RECORD_TYPES.has(value)
 }
 
+/** A URL a person may be shown or sent to: it parses, and its scheme is http or https. */
+function isWebUrl (value: unknown): value is string {
+  return isShortString(value, MAX_POINTER_URL) && URL.canParse(value) && ['https:', 'http:'].includes(new URL(value).protocol)
+}
+
 function isContentPointer (value: unknown): value is ContentPointer {
   if (!isRecord(value)) return false
   switch (value.kind) {
-    case 'url': return (value['scheme'] === 'https' || value['scheme'] === 'http') && isShortString(value['url'], MAX_POINTER_URL)
-    case 'arweave': return isShortString(value['id'], MAX_ID)
-    case 'magnet': return isShortString(value['infohash'], MAX_ID) && (value['version'] === 1 || value['version'] === 2)
-    case 'ddoc-root': return isShortString(value['bundleHash'], MAX_ID)
-    case 'link': return isShortString(value['url'], MAX_POINTER_URL)
+    case 'url': return (value['scheme'] === 'https' || value['scheme'] === 'http') && isWebUrl(value['url']) && new URL(value['url']).protocol === `${value['scheme']}:`
+    case 'arweave': return typeof value['id'] === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value['id'])
+    case 'magnet': return typeof value['infohash'] === 'string' && ((value['version'] === 1 && /^[0-9a-f]{40}$/.test(value['infohash'])) || (value['version'] === 2 && /^[0-9a-f]{64}$/.test(value['infohash'])))
+    case 'ddoc-root': return typeof value['bundleHash'] === 'string' && BUNDLE_HASH_PATTERN.test(value['bundleHash'])
+    case 'link': return isWebUrl(value['url'])
     case 'ipfs': return typeof value['cid'] === 'string'
     case 'swarm': return typeof value['cid'] === 'string'
     case 'ipns-key': return typeof value['key'] === 'string'
@@ -83,7 +81,7 @@ function isProvenance (value: unknown): value is Provenance {
 
 function isContentRoot (value: unknown): value is ContentRoot {
   if (!isRecord(value)) return false
-  if (value.kind === 'ddoc') return isShortString(value['bundleHash'], MAX_ID)
+  if (value.kind === 'ddoc') return typeof value['bundleHash'] === 'string' && BUNDLE_HASH_PATTERN.test(value['bundleHash'])
   return (value.kind === 'ipfs' || value.kind === 'swarm') && typeof value['cid'] === 'string'
 }
 
@@ -120,26 +118,26 @@ function isDdocReport (value: unknown): value is DdocReport {
 
 function isSourceFailure (value: unknown): value is SourceFailure {
   return isRecord(value) &&
-    isShortString(value['source'], MAX_ID) &&
+    isShortString(value['source'], MAX_SOURCE_ID) &&
     isRecordType(value['record']) &&
     FAILURES.has(value['failure']) &&
     typeof value['sourceFault'] === 'boolean' &&
-    typeof value['message'] === 'string' && value['message'].length <= MAX_MESSAGE
+    typeof value['message'] === 'string' && value['message'].length <= MAX_SOURCE_MESSAGE
 }
 
 function isServedFrom (value: unknown): value is ServedFrom {
   if (!isRecord(value)) return false
   if (value['kind'] !== undefined && value['kind'] !== 'node' && value['kind'] !== 'gateways') return false
   if (value['reason'] !== undefined && typeof value['reason'] !== 'string') return false
-  if (value['source'] !== undefined && !isShortString(value['source'], MAX_ID)) return false
+  if (value['source'] !== undefined && !isShortString(value['source'], MAX_SOURCE_ID)) return false
   if (value['record'] !== undefined && !isRecordType(value['record'])) return false
   if (value['checks'] !== undefined && !SOURCE_CHECKS.has(value['checks'])) return false
   const failed = value['failed']
-  return failed === undefined || (Array.isArray(failed) && failed.length <= MAX_FAILURES && failed.every(isSourceFailure))
+  return failed === undefined || (Array.isArray(failed) && failed.length <= MAX_SOURCE_FAILURES && failed.every(isSourceFailure))
 }
 
 function isSiteRow (value: unknown): boolean {
-  return isRecord(value) && isShortString(value['row'], MAX_ID) && isRecordType(value['record'])
+  return isRecord(value) && isShortString(value['row'], MAX_SOURCE_ID) && isRecordType(value['record'])
 }
 
 function isSiteProvenance (value: unknown): value is SiteProvenance {
@@ -151,7 +149,7 @@ function isSiteProvenance (value: unknown): value is SiteProvenance {
     isDdocReport(value['ddoc']) &&
     typeof value['mountedAt'] === 'number' &&
     (value['servedFrom'] === undefined || isServedFrom(value['servedFrom'])) &&
-    (value['rows'] === undefined || (Array.isArray(value['rows']) && value['rows'].length <= MAX_ROWS && value['rows'].every(isSiteRow)))
+    (value['rows'] === undefined || (Array.isArray(value['rows']) && value['rows'].length <= MAX_LOAD_ROWS && value['rows'].every(isSiteRow)))
 }
 
 function isLightClientState (value: unknown): value is LightClientState {

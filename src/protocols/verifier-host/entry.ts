@@ -80,7 +80,7 @@ function main (): void {
       host?.then((running) => { running.ipfsLookup(message.allowed) }, () => {})
       return
     }
-    if (message.type === 'load-order') return // Sources are still tried in the gatherers' fixed order: the order is accepted and not acted on.
+    if (message.type === 'load-order') return // The gatherers try their sources in a fixed order; this order is not read.
     const { id, request } = message
     if (host === undefined) {
       post({ type: 'reply', id, ok: false, message: 'the verifier host has not been started' })

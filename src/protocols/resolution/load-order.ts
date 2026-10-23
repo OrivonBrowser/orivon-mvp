@@ -1,5 +1,4 @@
-// The types of the order a person sets for loading a name. The functions
-// that read and change it live beside the settings that store it.
+// The types of the order a person sets for loading a name.
 
 /** How a row treats a record of its type: loads it, stops the walk to ask the person, or is skipped. */
 export type LoadMode = 'on' | 'ask' | 'off'

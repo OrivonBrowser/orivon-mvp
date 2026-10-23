@@ -67,7 +67,7 @@ export interface Refusal {
 
 /** Where a mount's bytes came from, for the surfaces that tell the person: `reason` says why a source other than the one chosen served them (for IPFS: the person's node could not, and they said yes to public gateways for this one load). */
 export interface ServedFrom {
-  /** Optional until the sources are named by `source` alone. */
+  /** Absent for a source named by `source` alone. */
   readonly kind?: 'node' | 'gateways'
   readonly reason?: string
   /** The load-order row that served the bytes. */

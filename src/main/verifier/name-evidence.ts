@@ -54,7 +54,7 @@ function addressLine (pointer: ContentPointer, viaFeed: boolean): string {
     case 'ipns-key': return 'The address is a key; the content is whatever its signed record names'
     case 'dnslink': return 'The address is a DNS name, followed through DNSLink'
     case 'swarm': return viaFeed ? 'The address names a Swarm feed; the content is whatever its newest signed update names' : "The address is the content's own hash"
-    case 'url': return `The address names a web server (${pointer.url}), which nothing proves`
+    case 'url': return `The address names a web server (${new URL(pointer.url).host}), which nothing proves`
     case 'arweave': return 'The address names Arweave content'
     case 'magnet': return 'The address names a torrent, by its info-hash'
     case 'ddoc-root': return 'The address names a DDOC bundle, by its hash'
@@ -85,7 +85,7 @@ function sourceName (source: string, endpointNames: EndpointNames): string {
   return endpointNames[source] ?? source
 }
 
-/** Only a root that is a CID is content evidence; a DDOC bundle's hash or no root at all is not (the evidence for those is refined where they are served). */
+/** Only a root that is a CID is content evidence; a DDOC bundle's hash or no root at all is not. */
 function contentOf (provenance: SiteProvenance, pointersVerified: boolean): ContentEvidence | undefined {
   const root = provenance.root
   if (root === undefined || root.kind === 'ddoc') return undefined

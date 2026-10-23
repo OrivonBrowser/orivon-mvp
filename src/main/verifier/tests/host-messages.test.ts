@@ -44,10 +44,10 @@ describe('isHostReplyValue, for the widened record model', () => {
   it.each([
     { kind: 'url', scheme: 'https', url: 'https://example.com/site' },
     { kind: 'url', scheme: 'http', url: 'http://example.com/' },
-    { kind: 'arweave', id: 'abc_def-123' },
+    { kind: 'arweave', id: `${'abc_def-1'.repeat(4)}abc_def` },
     { kind: 'magnet', infohash: 'a'.repeat(40), version: 1 },
     { kind: 'magnet', infohash: 'b'.repeat(64), version: 2 },
-    { kind: 'ddoc-root', bundleHash: 'c'.repeat(64) },
+    { kind: 'ddoc-root', bundleHash: `sha256:${'c'.repeat(64)}` },
     { kind: 'link', url: 'https://example.com/about' }
   ])('accepts the pointer %j', (pointer) => {
     expect(mount({ pointers: [stepWith(pointer)] })).toBe(true)
@@ -60,10 +60,17 @@ describe('isHostReplyValue, for the widened record model', () => {
     { kind: 'url', scheme: 'https' },
     { kind: 'arweave', id: 5 },
     { kind: 'arweave', id: 'a'.repeat(129) },
+    { kind: 'arweave', id: 'a'.repeat(42) },
+    { kind: 'url', scheme: 'https', url: 'http://example.com/' },
+    { kind: 'url', scheme: 'https', url: 'not a url' },
+    { kind: 'link', url: 'javascript:alert(1)' },
+    { kind: 'magnet', infohash: 'a'.repeat(64), version: 1 },
+    { kind: 'magnet', infohash: 'A'.repeat(40), version: 1 },
     { kind: 'magnet', infohash: 'a'.repeat(40), version: 3 },
     { kind: 'magnet', infohash: 'a'.repeat(40) },
     { kind: 'ddoc-root', bundleHash: '' },
-    { kind: 'ddoc-root', bundleHash: 'c'.repeat(129) },
+    { kind: 'ddoc-root', bundleHash: 'c'.repeat(64) },
+    { kind: 'ddoc-root', bundleHash: `sha256:${'c'.repeat(129)}` },
     { kind: 'link', url: 7 },
     { kind: 'link' }
   ])('refuses the malformed or oversize pointer %j', (pointer) => {
@@ -76,7 +83,8 @@ describe('isHostReplyValue, for the widened record model', () => {
   })
 
   it('accepts a DDOC bundle root and no root, and refuses a malformed root', () => {
-    expect(mount({ root: { kind: 'ddoc', bundleHash: 'd'.repeat(64) } })).toBe(true)
+    expect(mount({ root: { kind: 'ddoc', bundleHash: `sha256:${'d'.repeat(64)}` } })).toBe(true)
+    expect(mount({ root: { kind: 'ddoc', bundleHash: 'd'.repeat(64) } })).toBe(false)
     expect(mount({ root: { kind: 'ddoc' } })).toBe(false)
     expect(mount({ root: { kind: 'ftp', cid: 'x' } })).toBe(false)
     const { root: _root, ...withoutRoot } = base

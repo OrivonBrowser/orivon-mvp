@@ -11,6 +11,17 @@ import type { LocalNodeState } from '../local-node/protocol.js'
 /** A beacon block root, as a checkpoint must be: Helios, handed anything else, silently uses one compiled into it, about a year old. */
 export const BLOCK_ROOT_PATTERN = /^0x[0-9a-f]{64}$/
 
+/** The longest URL a pointer may carry, as a browser's own address limit is. */
+export const MAX_POINTER_URL = 2048
+/** The longest source or row identifier a message may carry. */
+export const MAX_SOURCE_ID = 128
+/** The longest message a source failure may carry: a producer clamps to it, or main refuses the whole reply. */
+export const MAX_SOURCE_MESSAGE = 1024
+/** The most failed sources a served-from may list. */
+export const MAX_SOURCE_FAILURES = 64
+/** The most rows a mount's provenance may list. */
+export const MAX_LOAD_ROWS = 64
+
 /** The tunnels a website can have: Nym, or the person's own SOCKS5 proxy. */
 export type TunnelRoute = 'nym' | 'socks5'
 

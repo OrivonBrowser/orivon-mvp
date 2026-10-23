@@ -252,4 +252,12 @@ describe('followPointer', () => {
   it('refuses an unsupported contenthash', async () => {
     await expect(followPointer({ kind: 'unsupported', protocol: 'arweave' }, resolvers(fakeGateways(new Map())), signal, () => {})).rejects.toMatchObject({ failure: 'unsupported' })
   })
+
+  it('refuses a malformed contenthash in the old words', async () => {
+    await expect(followPointer({ kind: 'ipfs', cid: 'not-a-cid' }, resolvers(fakeGateways(new Map())), signal, () => {})).rejects.toMatchObject({ failure: 'unsupported', message: 'malformed contenthash' })
+  })
+
+  it('refuses a record that is not IPFS content, saying its kind', async () => {
+    await expect(followPointer({ kind: 'arweave', id: 'a'.repeat(43) }, resolvers(fakeGateways(new Map())), signal, () => {})).rejects.toMatchObject({ failure: 'unsupported', message: 'a record of kind arweave is not IPFS content' })
+  })
 })
