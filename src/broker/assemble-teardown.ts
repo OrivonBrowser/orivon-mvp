@@ -2,8 +2,7 @@
 // and forgetOrigin of the broker. Split out of ./index.ts, which wires them over the state it holds.
 // Each ledger write comes first and synchronously; the handle teardown that follows runs even when the write failed.
 
-import type { GrantId } from '../contracts/index.js'
-import type { CapabilityKind, Grant } from '../contracts/index.js'
+import type { CapabilityKind, Grant, GrantId } from '../contracts/index.js'
 import { errnoOf, fail } from './errors.js'
 import { createForgetOrigin } from './forget-origin.js'
 import type { GrantLedger } from './grants/grant-ledger.js'
