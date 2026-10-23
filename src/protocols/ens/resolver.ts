@@ -275,7 +275,7 @@ export function createEnsResolver (options: EnsResolverOptions): NameResolver {
           const pointer = parseTextRecord(item, outcome.value)
           if (pointer !== undefined) records.push({ type: item, key: RECORD_KEYS[item], pointer, provenance })
         })
-        if (records.length === 0 && outcomes.includes('failed')) throw new ResolutionError('unavailable', `the resolver could not answer for ${name}`)
+        if (records.every((r) => r.type === 'link') && outcomes.includes('failed')) throw new ResolutionError('unavailable', `the resolver could not answer for ${name}`)
         return records
       } catch (error) {
         throw failureOf(error)

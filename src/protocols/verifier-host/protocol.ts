@@ -119,7 +119,7 @@ export interface HostConfig {
   readonly ethereumOutside?: boolean
   /** Test builds only: `.eth` names mapped to content with no light client: a contenthash, or an object of the name's records. */
   readonly fixtures?: Readonly<Record<string, string | Readonly<Record<string, string>>>>
-  /** Test builds only: a record that names a web server may name one on this computer. Read where such records are loaded. */
+  /** Test builds only, honoured only when `HostDeps.fixturesAllowed` is set: a record that names a web server may name one on this computer. */
   readonly recordUrlsOnLoopback?: true
 }
 

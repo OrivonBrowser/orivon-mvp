@@ -266,6 +266,12 @@ describe('the ENS resolver', () => {
       expect(records.map((r) => r.type)).toEqual(['contenthash', 'arw', 'link'])
     })
 
+    it('is unavailable, not a link alone, when every record failed but the url answered', async () => {
+      const failing = Object.fromEntries(TEXT_KEYS.filter((key) => key !== 'url').map((key) => [key, { error: 'ResolverError' } as const]))
+      await expect(createEnsResolver({ provider: provider(resolving({ contenthash: { error: 'HttpError' }, texts: { ...failing, url: 'https://example.com' } })), ccipRequest: noCcip }).resolve('vitalik.eth'))
+        .rejects.toMatchObject({ failure: 'unavailable' })
+    })
+
     it('is unavailable, never absent, when nothing could be read because items failed', async () => {
       const failing = Object.fromEntries(TEXT_KEYS.map((key) => [key, { error: 'ResolverError' } as const]))
       await expect(createEnsResolver({ provider: provider(resolving({ contenthash: { error: 'HttpError' }, texts: failing })), ccipRequest: noCcip }).resolve('vitalik.eth'))
@@ -280,7 +286,7 @@ describe('the ENS resolver', () => {
       expect(records.map((r) => r.type)).toEqual(['ddoc'])
     })
 
-    it('reports a name whose resolver is missing as not found, as it did for the contenthash alone', async () => {
+    it('reports a name whose resolver is missing as not found, in one call', async () => {
       const p = provider(() => { throw revert(encodeErrorResult({ abi: universalResolverAbi, errorName: 'ResolverNotFound', args: ['0x00'] })) })
       await expect(createEnsResolver({ provider: p, ccipRequest: noCcip }).resolve('nobody.eth')).rejects.toMatchObject({ failure: 'not-found' })
       expect(p.calls).toHaveLength(1)

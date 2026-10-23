@@ -7,6 +7,7 @@ import { sha256 } from 'multiformats/hashes/sha2'
 import { RECORD_KEYS } from '../record-keys.js'
 import { MAX_TEXT_RECORD_LENGTH, parseTextRecord } from '../text-records.js'
 import { referenceCid } from '../../swarm/reference.js'
+import { BUNDLE_HASH_PATTERN } from '../../../broker/policy/pin.js'
 
 const DAG_PB = 0x70
 const LIBP2P_KEY = 0x72
@@ -136,6 +137,14 @@ describe('parseTextRecord -- content.ddoc', () => {
   it('refuses uppercase, a wrong length, no prefix and another algorithm', () => {
     for (const value of [HASH.toUpperCase(), HASH.slice(0, -1), 'cd'.repeat(32), `sha512:${'cd'.repeat(32)}`, `${HASH} `]) {
       expect(parseTextRecord('ddoc', value)).toBeUndefined()
+    }
+  })
+})
+
+describe('the bundle hash shape', () => {
+  it('accepts what the broker pattern accepts, and refuses what it refuses', () => {
+    for (const value of [HASH, HASH.toUpperCase(), HASH.slice(0, -1), `sha512:${'cd'.repeat(32)}`]) {
+      expect(parseTextRecord('ddoc', value) !== undefined).toBe(BUNDLE_HASH_PATTERN.test(value))
     }
   })
 })
