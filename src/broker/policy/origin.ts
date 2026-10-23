@@ -322,7 +322,7 @@ const LOCAL_FILE_FRAME_ORIGIN = 'file://'
  */
 export function callerKeyFromSenderFrame (frame: SenderFrameLike | null | undefined): string | null {
   const key = frameKey(frame)
-  return key !== null && RESERVED_PRINCIPAL_PREFIXES.some((prefix) => key.startsWith(prefix)) ? null : key
+  return key !== null && isReservedPrincipalKey(key) ? null : key
 }
 
 /**
@@ -330,6 +330,11 @@ export function callerKeyFromSenderFrame (frame: SenderFrameLike | null | undefi
  * only main, from what it has verified, builds such a principal.
  */
 export const RESERVED_PRINCIPAL_PREFIXES: readonly string[] = ['internal:', 'integration:']
+
+/** Whether `key` is spelled as an internal or integration principal, whatever produced it. */
+export function isReservedPrincipalKey (key: string): boolean {
+  return RESERVED_PRINCIPAL_PREFIXES.some((prefix) => key.startsWith(prefix))
+}
 
 function frameKey (frame: SenderFrameLike | null | undefined): string | null {
   const web = originFromSenderFrame(frame)

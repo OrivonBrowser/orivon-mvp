@@ -134,6 +134,29 @@ describe('use.grant', () => {
     expect(use.handleFor(SITE, 'XMR_0_1', { provided: true })).toBeNull()
   })
 
+  it('does not ask again about an unknown or browser-only code after Allow, until the visit ends', () => {
+    const only = moduleJson()
+    only.groups = { read: { ...only.groups.read, browserOnly: true } }
+    only.functions = { getBlockHeight: only.functions.getBlockHeight }
+    only.profiles = {}
+    only.behaviour.vectors = []
+    const ledger = new CodeGrantLedger({ now: () => 1 })
+    const use = createUseCapability({ ledger, standards: createStandardRegistry([only as StandardModule]), now: () => 1, canonical: (o) => o })
+    for (const code of [NET, 'XMR_0_1']) {
+      use.grant(SITE, use.plan(SITE, [code]), allow('remembered', [code, ['read']]))
+      expect(use.plan(SITE, [code]).unasked).toBe(false)
+      expect(ledger.granted(SITE)).toEqual([])
+    }
+    ledger.dropOrigin(SITE)
+    expect(use.plan(SITE, [NET, 'XMR_0_1']).unasked).toBe(true)
+  })
+
+  it('does not decline a known code the answer left nothing on', () => {
+    const { use, ledger } = build()
+    use.grant(SITE, use.plan(SITE, [NET]), allow('remembered', [NET, []]))
+    expect(ledger.isDeclined(SITE, NET)).toBe(false)
+  })
+
   it('ignores a group the plan did not offer, a code it did not ask about and a browser-only group', () => {
     const { use, ledger } = build()
     const plan = use.plan(SITE, [READONLY])

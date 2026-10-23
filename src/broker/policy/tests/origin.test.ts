@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { callerKeyFromSenderFrame, isLocalFileKey, isLocalhostName, isLoopbackHost, isolationKeyFromUrl, isPersistableOrigin, localFileKey, originFromSenderFrame, originFromUrl, type SenderFrameLike } from '../origin.js'
+import { callerKeyFromSenderFrame, isLocalFileKey, isLocalhostName, isLoopbackHost, isolationKeyFromUrl, isPersistableOrigin, isReservedPrincipalKey, localFileKey, originFromSenderFrame, originFromUrl, type SenderFrameLike } from '../origin.js'
 
 // Origin derivation is the first of the six security-critical areas in
 // docs/development/testing.md, and it has the property that qualifies an area
@@ -611,6 +611,11 @@ describe('a local file is an origin of its own', () => {
     it('denies a file URL whose frame claims a web origin, and the reverse', () => {
       expect(callerKeyFromSenderFrame({ url: 'file:///d/a.html', origin: 'https://x.example' })).toBeNull()
       expect(callerKeyFromSenderFrame({ url: 'https://x.example/', origin: 'file://' })).toBeNull()
+    })
+
+    it('spells a reserved principal key as one, and no site or local file key', () => {
+      for (const key of ['internal:browser', 'internal:verifier', 'integration:https://bisq.eth#node', 'internal:']) expect(isReservedPrincipalKey(key)).toBe(true)
+      for (const key of ['https://bisq.eth', 'http://127.0.0.1:8080', 'file:///home/u/a.html', 'Internal:browser', ' internal:browser']) expect(isReservedPrincipalKey(key)).toBe(false)
     })
 
     it('never speaks for an internal or integration principal, whatever the frame claims', () => {

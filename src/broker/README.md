@@ -10,7 +10,9 @@ can be reached from a web page
 change here that breaks one fails a test that names it. A new or changed capability needs its rows and specs
 ([README](../../test/app-behaviours/README.md)); CI fails a capability kind that has no line in the catalogue's coverage table.
 
-**What it depends on.** [`src/contracts/`](../contracts/) and `electron`.
+**What it depends on.** [`src/contracts/`](../contracts/) and `electron`. [`src/standards/`](../standards/) by type
+(the registry's read view, `Section`, `CallContext`) and, by value, `topLevel` of `call-context.ts`, which imports
+the broker by type only, so there is no cycle at run time.
 
 **What it must never import.** [`src/shim/`](../shim/), [`src/loader/`](../loader/), or any
 renderer code. The broker is the authority; importing one of its consumers inverts the trust
@@ -96,7 +98,8 @@ whether a provider exists (`provided`), so the null a page gets for "no provider
 cannot differ. `authorize` is where a call is stopped: a refusal for an ungranted group, an unknown
 function, an unknown code and a browser-only group is one `denied`, then argument shape (`invalid`), then
 the per-caller, per-code in-flight cap (`limit`, at `USE_LIMITS.inFlightPerCode`). The deadline comes from
-the module's own function, never the page. `broker/` imports the registry's read view by type only.
+the module's own function, never the page. `broker/` imports the registry's read view by type only. A call a page made is depth 1 (`CallContext`), and
+its deadline is built by `topLevel`, the one place the deadline rule is written.
 
 **Internal callers are a list, not a payload.** `INTERNAL_PRINCIPALS` (`policy/principal.ts`) names the
 main-process callers that skip code grants. A frame's key is refused when it starts `internal:` or

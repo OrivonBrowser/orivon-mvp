@@ -3,6 +3,7 @@
 // the answer to a page never depends on what happens to be installed beyond what the grant itself shows.
 
 import { USE_LIMITS } from '../../contracts/index.js'
+import { topLevel } from '../../standards/call-context.js'
 import { fail } from '../errors.js'
 import type { CodeGrantLedger } from '../grants/code-grant-ledger.js'
 import { parseStandardCode } from '../policy/standard-code.js'
@@ -68,6 +69,8 @@ export function createUseCapability ({ ledger, standards, now, canonical }: UseC
           ...(context.givenUnder === undefined ? {} : { givenUnder: context.givenUnder })
         })
       }
+      // An unknown or browser-only code is stored as nothing, so it is declined instead: an Allow on it is asked once per visit, not once per request.
+      for (const row of plan.codes) if (!row.known) ledger.declineFor(principal, row.code)
     },
 
     revoke (origin, code, group) {
@@ -100,13 +103,12 @@ export function createUseCapability ({ ledger, standards, now, canonical }: UseC
       const open = inFlight.get(key) ?? 0
       if (open >= USE_LIMITS.inFlightPerCode) throw fail('limit', 'too many calls in flight on this code')
       inFlight.set(key, open + 1)
-      const deadlineMs = Math.min(spec?.[fn]?.deadlineMs ?? USE_LIMITS.maxCallMs, USE_LIMITS.maxCallMs)
       let released = false
       const authorization: UseAuthorization = {
         caller: principal,
         code,
         fn,
-        deadlineAt: now() + deadlineMs,
+        deadlineAt: topLevel(principal, now(), spec?.[fn]?.deadlineMs ?? USE_LIMITS.maxCallMs).deadlineAt,
         stillGranted: () => ledger.has(principal, code, group),
         release () {
           if (released) return

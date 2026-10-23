@@ -2,6 +2,7 @@
 // transport (which carries a page's request and call) and main (which asks the person and routes a call).
 // Nothing here performs I/O.
 
+import type { CallContext } from '../standards/call-context.js'
 import type { Section } from '../standards/floors.js'
 import type { CodeGrant } from './grants/code-grant-storage.js'
 import type { Principal } from './policy/principal.js'
@@ -60,16 +61,10 @@ export interface GrantContext {
 }
 
 /** One call to a code's function, with everything the browser (never the page) decided about it. */
-export interface UseCall {
-  readonly caller: Principal
+export interface UseCall extends CallContext {
   readonly code: string
   readonly fn: string
   readonly args: readonly unknown[]
-  /** Milliseconds since the epoch at which the call must have answered. */
-  readonly deadlineAt: number
-  readonly onBehalfOf?: string
-  /** 1 for a call a page made. */
-  readonly depth: number
 }
 
 /** Main's router. A call rejects with an `OrivonError`: `unavailable`, `timeout`, `denied` or `limit`. */

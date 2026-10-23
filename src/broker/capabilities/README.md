@@ -21,7 +21,7 @@ change here that breaks one fails a test that names it. A new or changed capabil
 
 **What it depends on.** [`../broker-contracts.ts`](../broker-contracts.ts),
 [`../errors.ts`](../errors.ts), [`../io-errors.ts`](../io-errors.ts), [`../grants/`](../grants/),
-[`../handles/`](../handles/), [`../policy/`](../policy/), `use.ts` the registry's read view by type from [`../../standards/`](../../standards/), and [`../route/`](../route/): a routed app's
+[`../handles/`](../handles/), [`../policy/`](../policy/), `use.ts` the registry's read view by type, and `topLevel` by value, from [`../../standards/`](../../standards/), and [`../route/`](../route/): a routed app's
 `net` calls (`CreateBrokerOptions.routeFor`) go through its route instead of the injected dial,
 resolve and T20 check.
 
