@@ -15,7 +15,7 @@ const HOST = '127.0.0.1'
 
 /**
  * @param {Record<string, Record<string, string | Uint8Array> | string>} sites site name -> path -> content (text, or bytes for a binary file); a string is a site whose root is that one file
- * @param {{ dnslinks?: Record<string, string>, ipnsKeys?: string[], blockDelayMs?: number, hang?: boolean }} [options] `dnslinks`: DNS name -> the site whose root its DNSLink names; `ipnsKeys`: sites to publish under a fresh signed IPNS key each (`keys` names them); `blockDelayMs`: how long each block answer waits, as a slow gateway's do; `hang`: answer nothing at all, as a dead gateway behind a proxy does
+ * @param {{ dnslinks?: Record<string, string>, ipnsKeys?: string[], blockDelayMs?: number, hang?: boolean, features?: string }} [options] `features`: what `GET /health` advertises in `x-orivon-node-features` (`add,pin` as the rebuilt node does; unset, as the released node answers, none), and with `add` or `pin` the `/orivon/*` requests of the rebuilt node are answered; `dnslinks`: DNS name -> the site whose root its DNSLink names; `ipnsKeys`: sites to publish under a fresh signed IPNS key each (`keys` names them); `blockDelayMs`: how long each block answer waits, as a slow gateway's do; `hang`: answer nothing at all, as a dead gateway behind a proxy does
  */
 export async function startFixtureGateway (sites, options = {}) {
   /** @type {Map<string, Uint8Array>} */
@@ -54,15 +54,70 @@ export async function startFixtureGateway (sites, options = {}) {
 
   const requests = []
   const tampered = new Set()
+  /** @type {Map<string, Set<string>>} partition key -> the CIDs it has pinned */
+  const pinned = new Map()
+  /** The CID the next add answers instead of the one its bytes have, as a node that names content wrongly would. */
+  let nextAddLie
+  const features = options.features ?? ''
   /** @type {Map<string, { status: number, times: number }>} block -> the next answers it fails with */
   const failures = new Map()
   /** @type {Map<string, { ms: number, times: number }>} block -> the next answers it holds back, and for how long */
   const delays = new Map()
 
+  const sizeOf = (cid) => {
+    const bytes = blocks.get(cid)
+    return bytes === undefined ? 0 : bytes.length
+  }
+
+  /** The rebuilt node's own requests, kept per partition (the `x-orivon-partition` key every one carries). */
+  const keep = async (req, res, url) => {
+    const partition = req.headers['x-orivon-partition']
+    if (typeof partition !== 'string' || partition === '') { res.writeHead(400).end('no partition'); return }
+    const chunks = []
+    for await (const chunk of req) chunks.push(chunk)
+    const body = Buffer.concat(chunks)
+    const json = (status, value) => { res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(value)) }
+    const kept = pinned.get(partition) ?? new Set()
+    pinned.set(partition, kept)
+    if (url.pathname === '/orivon/add' && req.method === 'POST' && features.includes('add')) {
+      if (body.length > 1024 * 1024) { res.writeHead(413).end('too large'); return }
+      let cid
+      for await (const entry of importer([{ content: body }], store, { cidVersion: 1, rawLeaves: true })) cid = entry.cid.toString()
+      const answered = nextAddLie ?? cid
+      nextAddLie = undefined
+      json(200, { cid: answered })
+      return
+    }
+    const pin = /^\/orivon\/pin\/([^/]+)$/.exec(url.pathname)
+    if (pin !== null && features.includes('pin')) {
+      const cid = CID.parse(pin[1]).toString()
+      if (req.method === 'DELETE') { kept.delete(cid); res.writeHead(204).end(); return }
+      if (req.method === 'POST') {
+        if (!blocks.has(cid)) { res.writeHead(404).end('not found'); return }
+        kept.add(cid)
+        json(200, { cid, blocks: 1, bytes: sizeOf(cid) })
+        return
+      }
+    }
+    if (url.pathname === '/orivon/pins' && req.method === 'GET' && features.includes('pin')) {
+      json(200, { pins: [...kept].map((cid) => ({ cid, blocks: 1, bytes: sizeOf(cid) })) })
+      return
+    }
+    res.writeHead(404).end('no such request')
+  }
+
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', `http://${HOST}`)
     requests.push(`${url.pathname}${url.search}`)
     if (options.hang === true) return
+    if (url.pathname === '/health') {
+      res.writeHead(200, features === '' ? {} : { 'x-orivon-node-features': features }).end('ok')
+      return
+    }
+    if (url.pathname.startsWith('/orivon/')) {
+      keep(req, res, url).catch(() => { res.writeHead(500).end('broken') })
+      return
+    }
     const ipns = /^\/ipns\/([^/]+)$/.exec(url.pathname)
     if (ipns !== null && url.searchParams.get('format') === 'ipns-record') {
       const record = ipnsRecords.get(ipns[1])
@@ -116,6 +171,10 @@ export async function startFixtureGateway (sites, options = {}) {
       state.sequence += 1n
       ipnsRecords.set(state.name, marshalIPNSRecord(await createIPNSRecord(state.key, `/ipfs/${roots[target]}`, state.sequence, 60 * 60 * 1000)))
     },
+    /** The next `/orivon/add` answers `cid` whatever bytes it was given. */
+    lieOnNextAdd: (cid) => { nextAddLie = cid },
+    /** The CIDs a partition key has pinned. */
+    pinsOf: (partition) => [...(pinned.get(partition) ?? [])],
     /** The CID of the block holding this site's file, which is what a refusal of it names. */
     blockOf: (site, path) => {
       const cid = files.get(`${site}/${path}`)

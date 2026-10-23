@@ -179,3 +179,42 @@ describe('isHostReplyValue, for an Ethereum read', () => {
     expect(isHostReplyValue('status', answered)).toBe(false)
   })
 })
+
+describe('isHostReplyValue, for a read or a keep for a principal\'s code', () => {
+  const cid = `b${'a'.repeat(58)}`
+  const failed = { ok: false, failure: 'unverifiable', reason: 'a block failed its hash' }
+
+  it('accepts the bytes of a file within the limit, and a failure of each kind', () => {
+    for (const kind of ['ipfs-get', 'swarm-get'] as const) {
+      expect(isHostReplyValue(kind, { ok: true, bytes: new Uint8Array(4) })).toBe(true)
+      expect(isHostReplyValue(kind, failed)).toBe(true)
+    }
+    for (const failure of ['refused', 'unavailable', 'unverifiable', 'not-found', 'limit']) expect(isHostReplyValue('ipfs-get', { ok: false, failure, reason: 'why' })).toBe(true)
+  })
+
+  it('refuses bytes past the limit, bytes that are not bytes, and a failure with an unknown kind or a reason past the limit', () => {
+    expect(isHostReplyValue('ipfs-get', { ok: true, bytes: new Uint8Array(4 * 1024 * 1024 + 1) })).toBe(false)
+    expect(isHostReplyValue('ipfs-get', { ok: true, bytes: 'abc' })).toBe(false)
+    expect(isHostReplyValue('ipfs-get', { ok: true })).toBe(false)
+    expect(isHostReplyValue('ipfs-get', { ok: false, failure: 'weird', reason: 'why' })).toBe(false)
+    expect(isHostReplyValue('ipfs-get', { ok: false, failure: 'limit', reason: 'x'.repeat(1025) })).toBe(false)
+    expect(isHostReplyValue('ipfs-get', null)).toBe(false)
+  })
+
+  it('accepts a CID the host hands out and refuses any other text', () => {
+    expect(isHostReplyValue('ipfs-add', { ok: true, cid })).toBe(true)
+    expect(isHostReplyValue('ipfs-add', { ok: true, cid: 'QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG' })).toBe(false)
+    expect(isHostReplyValue('ipfs-add', { ok: true, cid: `${cid}/../x` })).toBe(false)
+    expect(isHostReplyValue('ipfs-add', failed)).toBe(true)
+  })
+
+  it('accepts a pin with its counts and a list of pins, and refuses a malformed one', () => {
+    expect(isHostReplyValue('ipfs-pin', { ok: true, pin: { cid, blocks: 3, bytes: 900 } })).toBe(true)
+    expect(isHostReplyValue('ipfs-pin', { ok: true, pin: { cid } })).toBe(true)
+    expect(isHostReplyValue('ipfs-pin', { ok: true, pin: { cid, blocks: -1 } })).toBe(false)
+    expect(isHostReplyValue('ipfs-pin', { ok: true, pin: { cid: 'x' } })).toBe(false)
+    expect(isHostReplyValue('ipfs-pins', { ok: true, pins: [{ cid }, { cid, bytes: 5 }] })).toBe(true)
+    expect(isHostReplyValue('ipfs-pins', { ok: true, pins: Array.from({ length: 1001 }, () => ({ cid })) })).toBe(false)
+    expect(isHostReplyValue('ipfs-pins', { ok: true, pins: 'all' })).toBe(false)
+  })
+})

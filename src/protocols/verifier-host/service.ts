@@ -21,6 +21,9 @@ import type { RoutePace } from '../route-pace.js'
 import { RoutedSites, Sites } from './serve/sites.js'
 import type { MountedSite } from '../resolution/providers.js'
 import type { SiteRecord } from './serve/sites.js'
+import { ipfsGet, swarmGet } from './code-reads.js'
+import { ipfsAdd, ipfsPin, ipfsPins, keepDepsOf } from './ipfs-keep.js'
+import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS } from '../ipfs-node/protocol.js'
 import { answerEthRpc, fixtureEthSource } from './eth-rpc.js'
 import type { EthSource } from './eth-rpc.js'
 
@@ -116,10 +119,17 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     return tunnel === undefined ? eth : tunnelSet(tunnel).eth
   }
 
+  const keep = keepDepsOf(config, deps.fetch, nodes.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS), sites)
+
   const answer = async (request: HostRequest): Promise<HostReplies[HostRequest['kind']]> => {
     switch (request.kind) {
       case 'status': return lightClient?.status() ?? { state: 'off' }
       case 'eth-rpc': return await answerEthRpc(request, ethSourceOf(request.route))
+      case 'ipfs-get': return await ipfsGet(request, sites)
+      case 'swarm-get': return await swarmGet(request, sites)
+      case 'ipfs-add': return await ipfsAdd(request, keep)
+      case 'ipfs-pin': return await ipfsPin(request, keep)
+      case 'ipfs-pins': return await ipfsPins(request, keep)
       case 'mount': return provenanceOf(request.host, await sites.get(request.host, request.partition, request.route))
       case 'provenance': {
         const current = await sites.current(request.host, request.partition, request.route)

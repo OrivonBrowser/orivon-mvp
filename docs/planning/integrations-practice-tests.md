@@ -276,6 +276,28 @@ PT-S1-11a-2  A tunnel-profile site's read leaves through its tunnel
 
 ### S1-11b Verifier IPFS and Swarm requests: verified get, add, pin, pins, feature probe
 
+PT-S1-11b-1  A real IPFS_0_1.get through the live node, and the limit
+  Added:     2026-10-23, S1-11b, branch wip/int-S1-11b
+  Check:     the verifier host reads a 3 MB public file through the live IPFS node with every block verified, and refuses a 5 MB one with limit
+  Why here:  the unit tests read a fixture DAG; only the real node and the IPFS network show the latency and that a real UnixFS file (a balanced DAG of 256 KiB blocks) is read whole
+  Setup:     the released IPFS node running (Settings > Web3, read IPFS from the node); the CID of a public 3 MB file and of a 5 MB one, with a trustless-gateway fetch of each to compare sha256 against
+  Steps:     1. From a dev build's main-process console, call verifierIpfsGet('probe.example', <3 MB cid>, undefined, 4 * 1024 * 1024, 120000). 2. Compare the sha256 of the bytes with the gateway's. 3. Call it again with the 5 MB CID.
+  Expected:  step 1 answers { ok: true, bytes } and the sha256 matches; step 3 answers { ok: false, failure: 'limit' } without having read the whole file
+  Failure:   unverifiable means a block failed its hash (a source lied, or the reader mis-handled a real DAG); unavailable after the wait means the node found no provider; a 5 MB file read whole means the size is not checked before the body
+  Evidence:  the two replies and both sha256 values
+  Status:    open
+
+PT-S1-11b-2  The rebuilt node's add, pin and pins (open until the rebuilt node is wired)
+  Added:     2026-10-23, S1-11b, branch wip/int-S1-11b
+  Check:     against the rebuilt node, add answers a CID whose bytes read back equal, pin and pins agree, and the released node answers unavailable
+  Why here:  the fixture node answers the shapes this host expects (a pin as { cid, blocks, bytes }, the list as { pins: [...] }); only the rebuilt node shows whether it answers those, since it is built after this change
+  Setup:     the released node, then the rebuilt node from the build that adds /orivon/add, /orivon/pin and /orivon/pins and advertises add,pin in x-orivon-node-features
+  Steps:     1. With the released node: verifierIpfsAdd('probe.example', <2 MB bytes>, 60000). 2. With the rebuilt node: the same, then verifierIpfsPin on the CID, verifierIpfsPins, and verifierIpfsPin with unpin. 3. Read the node's log.
+  Expected:  step 1 answers { ok: false, failure: 'unavailable' } and the node logs no /orivon request; step 2 answers the CID, then a pin with blocks and bytes, a list holding it, and an empty list after the unpin
+  Failure:   a reply of unavailable with 'something unexpected' means the node's answer shape differs from the one this host reads (fix code in ipfs-keep.ts or the node); unverifiable on the add means the node named other bytes
+  Evidence:  the replies and the node's log
+  Status:    open
+
 ### S1-12a Standard router, call tracker, ctx.standards, internal calls, keyed routing; no
 
 ### S1-12b Built-in providers, installStandards, websiteScore through the router, curated built-in

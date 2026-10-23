@@ -27,6 +27,11 @@ export const MAX_ETH_PARAMS = 8
 /** The most JSON nodes an Ethereum read's answer may hold, and its deepest nesting: main refuses the whole reply beyond either. */
 export const MAX_ETH_RESULT_NODES = 100_000
 export const MAX_ETH_RESULT_DEPTH = 16
+/** The most bytes a read for a principal's code hands back, and the most one add takes in. */
+export const MAX_CODE_READ_BYTES = 4 * 1024 * 1024
+export const MAX_ADD_BYTES = 1024 * 1024
+/** The most pins one listing holds. */
+export const MAX_PINS = 1000
 
 /** The tunnels a website can have: Nym, or the person's own SOCKS5 proxy. */
 export type TunnelRoute = 'nym' | 'socks5'
@@ -167,6 +172,18 @@ export type EthRpcReply =
   /** `data`: the revert data of a `reverted` call. */
   | { readonly ok: false, readonly failure: EthRpcFailure, readonly reason: string, readonly data?: string }
 
+/** Why a read or a keep for a principal's code got no answer: `refused` for what the host never does, `unavailable` for no source that could serve, `unverifiable` for a source that lied, `not-found` for a path or content that is not there, `limit` for past a size. */
+export type CodeFailure = 'refused' | 'unavailable' | 'unverifiable' | 'not-found' | 'limit'
+
+export type CodeReply<T extends object = Record<never, never>> = (T & { readonly ok: true }) | { readonly ok: false, readonly failure: CodeFailure, readonly reason: string }
+
+/** A pin the IPFS node holds in a partition. */
+export interface IpfsPin {
+  readonly cid: string
+  readonly blocks?: number
+  readonly bytes?: number
+}
+
 export type HostRequest =
   /** What is mounted for a host in a partition now, or null; never resolves anything. */
   | { readonly kind: 'provenance', readonly host: string, readonly partition: string, readonly route?: TunnelRoute }
@@ -181,6 +198,11 @@ export interface HostReplies {
   mount: SiteProvenance
   status: LightClientState
   'eth-rpc': EthRpcReply
+  'ipfs-get': CodeReply<{ readonly bytes: Uint8Array }>
+  'ipfs-add': CodeReply<{ readonly cid: string }>
+  'ipfs-pin': CodeReply<{ readonly pin: IpfsPin }>
+  'ipfs-pins': CodeReply<{ readonly pins: readonly IpfsPin[] }>
+  'swarm-get': CodeReply<{ readonly bytes: Uint8Array }>
 }
 
 export type ToHost =

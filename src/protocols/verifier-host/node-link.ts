@@ -6,6 +6,7 @@
 
 import { ResolutionError } from '../resolution/records.js'
 import type { Fetch } from '../gateways/gateways.js'
+import type { WebFetch } from './egress.js'
 import type { NodeIdentity } from '../local-node/kind.js'
 import type { FromHost, NodeNotice } from './protocol.js'
 import { createNodeTraffic } from './node-traffic.js'
@@ -34,6 +35,8 @@ export interface NodeLink {
   snapshot: () => { readonly active: number, readonly bytes: number }
   /** `fetch` for the node's endpoint: each read keeps the node awake, and a read that finds it gone asks for it again once, as a mount does. */
   reading: (fetch: Fetch) => Fetch
+  /** `fetch` for a request that changes what the node holds: it keeps the node awake as a read does, and is never repeated, since one that failed part way may have been applied. */
+  writing: (fetch: WebFetch) => WebFetch
 }
 
 /** A node that will not serve this mount. `why` is the reason alone, for a reader that has another source to use instead. */
@@ -132,6 +135,10 @@ export function createNodeLink (post: (message: FromHost) => void, identity: Nod
         await refreshing
         return await fetch(url, init)
       }
+    },
+    writing: (plain) => async (url, init) => {
+      link.touch()
+      return await plain(url, init)
     }
   }
   return link

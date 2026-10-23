@@ -1,0 +1,109 @@
+// What a page's code asks of IPFS and Swarm through a standard code (`IPFS_0_1.get`, `SWARM_0_1.get`): the bytes of one file of
+// content it names, read through the same verifying gatherers a website is mounted with, in a partition of the asking
+// principal's own, so nothing it reads warms a name for a website or for another principal (the partition rule of `serve/sites.ts`).
+// Every block is checked against its CID or chunk address before a byte of it is used, and a file past the limit is refused.
+
+import { CID } from 'multiformats/cid'
+import { GatewaysOffered, ResolutionError } from '../resolution/records.js'
+import { parseReference, referenceCid } from '../swarm/reference.js'
+import type { SiteSource } from './serve/sites.js'
+import { MAX_CODE_READ_BYTES } from './protocol.js'
+import type { CodeReply, FetchRoute, HostRequest } from './protocol.js'
+
+type IpfsGet = Extract<HostRequest, { kind: 'ipfs-get' }>
+type SwarmGet = Extract<HostRequest, { kind: 'swarm-get' }>
+
+/** How long a read, its mount included, may take in all. */
+export const CODE_READ_DEADLINE_MS = 60_000
+export const MAX_CODE_PATH = 1024
+/** A principal's partition: its own, and printable. The host never reads for a partition a website could be in. */
+export const CODE_PARTITION = /^code:[\x21-\x7e]{1,200}$/
+
+const refuse = (reason: string): CodeReply<never> => ({ ok: false, failure: 'refused', reason })
+
+/** Whether `path` can only name a file inside the content: no dot segment, no control character, no query or fragment. */
+export function pathRefusal (path: string | undefined): string | undefined {
+  if (path === undefined) return undefined
+  if (path.length > MAX_CODE_PATH) return `the path is longer than ${String(MAX_CODE_PATH)} characters`
+  if (/[\x00-\x1f\x7f\\?#]/.test(path)) return 'the path holds a character it may not'
+  if (path.split('/').some((segment) => segment === '.' || segment === '..')) return 'the path holds a dot segment'
+  return undefined
+}
+
+/** `partition` is one a principal's code reads in, and `maxBytes` a limit this build can hold. */
+export function codeReadRefusal (partition: string, maxBytes: number): string | undefined {
+  if (!CODE_PARTITION.test(partition)) return 'a read is made only in the partition of the code that asks'
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > MAX_CODE_READ_BYTES) return `the limit must be between 1 and ${String(MAX_CODE_READ_BYTES)} bytes`
+  return undefined
+}
+
+const FAILURES: Readonly<Record<string, 'not-found' | 'unverifiable' | 'refused'>> = { 'not-found': 'not-found', unverifiable: 'unverifiable', 'invalid-name': 'refused', unsupported: 'refused' }
+
+/** What an error in a read means for the caller: a lie is `unverifiable`, a missing path `not-found`, a source that could not serve `unavailable`. */
+export function codeFailure (error: unknown): CodeReply<never> {
+  const reason = error instanceof Error ? error.message : String(error)
+  if (error instanceof GatewaysOffered) return { ok: false, failure: 'unavailable', reason: `${error.message}; a read for code never goes to public gateways` }
+  if (error instanceof ResolutionError) return { ok: false, failure: FAILURES[error.failure] ?? 'unavailable', reason }
+  return { ok: false, failure: 'unavailable', reason }
+}
+
+/** Stops a body nobody will read, so what feeds it stops too. */
+async function release (body: AsyncIterable<Uint8Array>): Promise<void> {
+  await body[Symbol.asyncIterator]().return?.()
+}
+
+/** The file at `path` (the content's root when there is none) of the site `host` names, read in `partition` and held to `maxBytes`. */
+export async function readCodeFile (sites: SiteSource, host: string, partition: string, route: FetchRoute | undefined, path: string | undefined, maxBytes: number, signal = AbortSignal.timeout(CODE_READ_DEADLINE_MS)): Promise<CodeReply<{ bytes: Uint8Array }>> {
+  try {
+    const { site } = await sites.get(host, partition, route)
+    const target = path === undefined || path === '' ? '/' : `/${path.split('/').map(encodeURIComponent).join('/')}`
+    const file = await site.open(target, undefined, signal)
+    if (file.listing === true) {
+      await release(file.body)
+      return refuse('that names a folder, not a file')
+    }
+    if (file.size > maxBytes) {
+      await release(file.body)
+      return { ok: false, failure: 'limit', reason: `the file is ${String(file.size)} bytes, over the limit of ${String(maxBytes)}` }
+    }
+    const chunks: Uint8Array[] = []
+    let total = 0
+    for await (const chunk of file.body) {
+      total += chunk.length
+      if (total > maxBytes) return { ok: false, failure: 'limit', reason: `the file is longer than the limit of ${String(maxBytes)} bytes` }
+      chunks.push(chunk)
+    }
+    const bytes = new Uint8Array(total)
+    let at = 0
+    for (const chunk of chunks) { bytes.set(chunk, at); at += chunk.length }
+    return { ok: true, bytes }
+  } catch (error) {
+    return codeFailure(error)
+  }
+}
+
+/** The CID in the one spelling a host label can carry: base32 CIDv1, lowercase. */
+export function canonicalCid (text: string): string | undefined {
+  try {
+    const cid = CID.parse(text)
+    return cid.version === 1 && cid.toString() === text ? text : undefined
+  } catch {
+    return undefined
+  }
+}
+
+export async function ipfsGet (request: IpfsGet, sites: SiteSource): Promise<CodeReply<{ bytes: Uint8Array }>> {
+  const refusal = codeReadRefusal(request.partition, request.maxBytes) ?? pathRefusal(request.path)
+  if (refusal !== undefined) return refuse(refusal)
+  const cid = canonicalCid(request.cid)
+  if (cid === undefined) return refuse('the CID is not a base32 CIDv1')
+  return await readCodeFile(sites, `${cid}.ipfs.orivon`, request.partition, request.route, request.path, request.maxBytes)
+}
+
+export async function swarmGet (request: SwarmGet, sites: SiteSource): Promise<CodeReply<{ bytes: Uint8Array }>> {
+  const refusal = codeReadRefusal(request.partition, request.maxBytes) ?? pathRefusal(request.path)
+  if (refusal !== undefined) return refuse(refusal)
+  const reference = parseReference(request.reference)
+  if (reference === undefined) return refuse('the reference is not a Swarm reference')
+  return await readCodeFile(sites, `${referenceCid(reference)}.bzz.orivon`, request.partition, request.route, request.path, request.maxBytes)
+}

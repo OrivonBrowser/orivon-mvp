@@ -24,6 +24,11 @@ export interface VerifierRequests {
   requestHost: <K extends HostRequest['kind']>(request: Extract<HostRequest, { kind: K }>, timeoutMs: number) => Promise<HostReplies[K]>
   verifierContentAddress: (origin: string, partition?: string) => Promise<ContentAddress | undefined>
   verifierEthContentCid: (host: string, partition: string) => Promise<string | undefined>
+  verifierIpfsGet: (principal: string, cid: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string) => Promise<HostReplies['ipfs-get']>
+  verifierIpfsAdd: (principal: string, bytes: Uint8Array, deadlineMs: number, origin?: string) => Promise<HostReplies['ipfs-add']>
+  verifierIpfsPin: (principal: string, cid: string, unpin: boolean, deadlineMs: number, origin?: string) => Promise<HostReplies['ipfs-pin']>
+  verifierIpfsPins: (principal: string, deadlineMs: number, origin?: string) => Promise<HostReplies['ipfs-pins']>
+  verifierSwarmGet: (principal: string, reference: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string) => Promise<HostReplies['swarm-get']>
   verifierEthRpc: (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean) => Promise<EthRpcReply>
 }
 
@@ -80,5 +85,37 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return await supervisor.request({ kind: 'eth-rpc', method, params, ...inputs.routeOf(origin), ...(ccipRead === false && { ccipRead }) }, deadlineMs)
   }
 
-  return { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc }
+  /** What a request for a principal's code names besides the request itself: its partition, which is its own and no website's, and the route of the origin it runs for, when it runs for one. */
+  async function forCode (principal: string, origin: string | undefined): Promise<{ readonly supervisor: HostSupervisor, readonly partition: string, readonly route: { readonly route?: TunnelRoute } }> {
+    const supervisor = await readySupervisor()
+    return { supervisor, partition: `code:${principal}`, route: origin === undefined ? {} : inputs.routeOf(origin) }
+  }
+
+  /** One file of IPFS content, every block checked, for the code of `principal` (running for `origin`, whose tunnel the read follows). A failure of the read is the reply; a host that is down or silent rejects. */
+  async function verifierIpfsGet (principal: string, cid: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string): Promise<HostReplies['ipfs-get']> {
+    const { supervisor, partition, route } = await forCode(principal, origin)
+    return await supervisor.request({ kind: 'ipfs-get', cid, ...(path !== undefined && { path }), partition, maxBytes, ...route }, deadlineMs)
+  }
+
+  async function verifierSwarmGet (principal: string, reference: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string): Promise<HostReplies['swarm-get']> {
+    const { supervisor, partition, route } = await forCode(principal, origin)
+    return await supervisor.request({ kind: 'swarm-get', reference, ...(path !== undefined && { path }), partition, maxBytes, ...route }, deadlineMs)
+  }
+
+  async function verifierIpfsAdd (principal: string, bytes: Uint8Array, deadlineMs: number, origin?: string): Promise<HostReplies['ipfs-add']> {
+    const { supervisor, partition, route } = await forCode(principal, origin)
+    return await supervisor.request({ kind: 'ipfs-add', partition, bytes, ...route }, deadlineMs)
+  }
+
+  async function verifierIpfsPin (principal: string, cid: string, unpin: boolean, deadlineMs: number, origin?: string): Promise<HostReplies['ipfs-pin']> {
+    const { supervisor, partition, route } = await forCode(principal, origin)
+    return await supervisor.request({ kind: 'ipfs-pin', cid, partition, ...(unpin && { unpin }), ...route }, deadlineMs)
+  }
+
+  async function verifierIpfsPins (principal: string, deadlineMs: number, origin?: string): Promise<HostReplies['ipfs-pins']> {
+    const { supervisor, partition, route } = await forCode(principal, origin)
+    return await supervisor.request({ kind: 'ipfs-pins', partition, ...route }, deadlineMs)
+  }
+
+  return { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierSwarmGet }
 }
