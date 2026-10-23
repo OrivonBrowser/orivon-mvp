@@ -59,8 +59,14 @@ export function checkDecoder (decoder: unknown, coreAnswered: boolean, errors: s
   })
 }
 
+/** The fewest and most arguments a call to a function may carry. */
+export interface ArgCount {
+  readonly min: number
+  readonly max: number
+}
+
 /** Validates `behaviour` against the argument count of each function it can name. */
-export function checkBehaviour (behaviour: unknown, argCounts: ReadonlyMap<string, number>, errors: string[]): void {
+export function checkBehaviour (behaviour: unknown, argCounts: ReadonlyMap<string, ArgCount>, errors: string[]): void {
   const spec = strictObject(behaviour, 'behaviour', ['text', 'vectors'], [], errors)
   if (spec === null) return
   if (Object.hasOwn(spec, 'text')) checkText(spec.text, 'behaviour.text', 2000, errors)
@@ -77,8 +83,9 @@ export function checkBehaviour (behaviour: unknown, argCounts: ReadonlyMap<strin
     const count = typeof vector.fn === 'string' ? argCounts.get(vector.fn) : undefined
     if (count === undefined) {
       errors.push(`${path}.fn: ${JSON.stringify(vector.fn)} is not a function of this module`)
-    } else if (!Array.isArray(vector.args) || vector.args.length !== count) {
-      errors.push(`${path}.args: ${vector.fn as string} takes ${count} arguments`)
+    } else if (!Array.isArray(vector.args) || vector.args.length < count.min || vector.args.length > count.max) {
+      const takes = count.min === count.max ? `${count.max}` : `${count.min} to ${count.max}`
+      errors.push(`${path}.args: ${vector.fn as string} takes ${takes} arguments`)
     }
   })
 }

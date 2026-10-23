@@ -20,6 +20,7 @@ describe('RISK_FLOORS', () => {
 
   it('cannot be changed at run time', () => {
     expect(Object.isFrozen(RISK_FLOORS)).toBe(true)
+    for (const section of SECTIONS) expect(Object.isFrozen(RISK_FLOORS[section])).toBe(true)
   })
 })
 

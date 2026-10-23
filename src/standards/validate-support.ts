@@ -2,7 +2,9 @@
 // to `errors` and never throws, so a module is refused with every problem
 // named at once.
 
-const CONTROL_CHARACTER = /\p{Cc}/u
+// Control (Cc) and format (Cf) characters: Cf covers the bidi overrides and isolates, the
+// zero-width characters and the BOM, which could reorder or hide words of a consent prompt.
+const UNSAFE_TEXT = /[\p{Cc}\p{Cf}\u2028\u2029]/u
 
 export type Json = Record<string, unknown>
 
@@ -28,10 +30,10 @@ export function strictObject (
   return object
 }
 
-/** A non-empty line of text of at most `max` characters with no control character. */
+/** A non-empty line of text of at most `max` characters with no control, format or bidi character. */
 export function checkText (value: unknown, path: string, max: number, errors: string[]): void {
-  if (typeof value !== 'string' || value.length === 0 || value.length > max || CONTROL_CHARACTER.test(value)) {
-    errors.push(`${path}: must be text of 1 to ${max} characters with no control character`)
+  if (typeof value !== 'string' || value.length === 0 || value.length > max || UNSAFE_TEXT.test(value)) {
+    errors.push(`${path}: must be text of 1 to ${max} characters with no control, format or bidi character`)
   }
 }
 
