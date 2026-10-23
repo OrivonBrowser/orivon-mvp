@@ -289,7 +289,7 @@ export function describeInstallConsent (
  * app as it now is") -- so this renders every currently-declared
  * capability, the same complete-picture framing `describeInstallConsent`
  * uses at first install, under a headline that says plainly this is more
- * than what was already approved rather than reusing "This app wants to:"
+ * than what was already approved rather than reusing "This Web3site wants to:"
  * unchanged, which would read as a first ask.
  */
 export function describeCapabilityPrompt (

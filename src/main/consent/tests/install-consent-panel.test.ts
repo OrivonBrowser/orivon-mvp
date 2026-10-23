@@ -53,6 +53,10 @@ describe('describeInstallPanel', () => {
     expect(panel.detail.split('\n').slice(-2)).toEqual([KEEP_OFFLINE_LINE, ORIGIN])
   })
 
+  it('leaves the keep-offline line out when nothing will be kept offline', () => {
+    expect(describeInstallPanel(ORIGIN, MANIFEST, ['fs'], undefined, [], false).detail).not.toContain(KEEP_OFFLINE_LINE)
+  })
+
   it('carries the together line for an all-or-nothing app and none for a per-capability one', () => {
     expect(describeInstallPanel(ORIGIN, MANIFEST, ['fs']).note).toBe(TOGETHER_NOTE)
     expect(describeInstallPanel(ORIGIN, { ...MANIFEST, consentGranularity: 'per-capability' }, ['fs']).note).toBeUndefined()

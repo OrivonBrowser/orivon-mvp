@@ -12,6 +12,7 @@ vi.mock('../../shell/navigation-hold.js', () => ({ holdNavigation }))
 const specOf = (call = 0): Record<string, unknown> | undefined => askQuestion.mock.calls[call]?.[1] as Record<string, unknown> | undefined
 
 const { createInstallConsentPrompt } = await import('../install-consent-prompt.js')
+const { KEEP_OFFLINE_LINE } = await import('../install-consent-panel.js')
 const { normaliseSpec, viewOf } = await import('../../shell/question/question-spec.js')
 
 const ORIGIN = 'https://app.example'
@@ -60,6 +61,15 @@ describe('createInstallConsentPrompt', () => {
     askQuestion.mockResolvedValueOnce(closeWith([]))
     await createInstallConsentPrompt()(ORIGIN, { ...TWO, consentGranularity: 'per-capability' }, ['fs', 'https.connect'])
     expect(specOf()).not.toHaveProperty('choicesNote')
+  })
+
+  it('leaves the keep-offline line out of the detail for an origin that keeps nothing offline', async () => {
+    askQuestion.mockResolvedValueOnce(closeWith([]))
+    await createInstallConsentPrompt(undefined, undefined, () => false, () => false)(ORIGIN, TWO, ['fs'])
+    expect(String(specOf()?.['detail'])).not.toContain(KEEP_OFFLINE_LINE)
+    askQuestion.mockResolvedValueOnce(closeWith([]))
+    await createInstallConsentPrompt(undefined, undefined, () => false)(ORIGIN, TWO, ['fs'])
+    expect(String(specOf(1)?.['detail'])).toContain(KEEP_OFFLINE_LINE)
   })
 
   it('hands the panel a spec whose view names the origin once, while the spec still names it for a native box', async () => {

@@ -55,8 +55,8 @@ interfaces to *read and write* Web1 (`OrivonBook/Web3 Potential.md`).
 the WASI host inside Electron. WebAssembly support grows inside it; a switch to a WebAssembly
 runtime is a possible option, not a plan (`ADR-0002`).
 
-**Web3site**: a site that asks Orivon for abilities through its manifest, as a sentence names it
-("This Web3site wants to:"). Buttons and short labels say *site*. The word *app* is kept for an
+**Web3site**: any site Orivon opens, served online or kept offline; a sentence a person reads names it
+so ("This Web3site wants to:"). Buttons and short labels say *site*. The word *app* is kept for an
 operating-system program, the original desktop app, Orivon itself, an extension, and the
 developer-facing names (`orivon.app`, manifest fields).
 

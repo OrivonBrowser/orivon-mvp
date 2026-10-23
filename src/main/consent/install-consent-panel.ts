@@ -11,7 +11,7 @@ import { formatOriginForDisplay } from './grant-prompt-origin.js'
 /** What the key popup says under its switches for a Web3site that asked for its capabilities together. */
 export const TOGETHER_NOTE = 'This Web3site asked for these together; turning one off may break it.'
 
-/** The line every first-visit question carries before its address: what allowing anything also does. */
+/** The line a first-visit question carries before its address when the site will be kept offline: what allowing anything also does. A grant that fetches nothing (a loopback origin) leaves it out. */
 export const KEEP_OFFLINE_LINE = 'If you allow anything, Orivon keeps it offline: its checked files stay on this computer.'
 
 export interface InstallPanelRow {
@@ -43,7 +43,8 @@ export function describeInstallPanel (
   manifest: Manifest,
   capabilities: readonly CapabilityKind[],
   level?: ScoreLevel,
-  extensionsOnSite: readonly string[] = []
+  extensionsOnSite: readonly string[] = [],
+  keptOffline = true
 ): InstallPanelContent {
   const rows: InstallPanelRow[] = []
   for (const capability of capabilities) {
@@ -57,7 +58,7 @@ export function describeInstallPanel (
     warning: rows.some((row) => row.warning),
     title: displayOrigin,
     message: 'This Web3site wants to:',
-    detail: [`Claims to be "${manifest.name}".`, ...(home === undefined ? [] : [home]), ...(extensions === undefined ? [] : [extensions]), KEEP_OFFLINE_LINE, displayOrigin].join('\n'),
+    detail: [`Claims to be "${manifest.name}".`, ...(home === undefined ? [] : [home]), ...(extensions === undefined ? [] : [extensions]), ...(keptOffline ? [KEEP_OFFLINE_LINE] : []), displayOrigin].join('\n'),
     rows,
     note: manifest.consentGranularity === 'per-capability' ? undefined : TOGETHER_NOTE
   }
