@@ -1,0 +1,161 @@
+import { describe, expect, it } from 'vitest'
+import { USE_LIMITS } from '../../contracts/index.js'
+import { checkArgs, checkResult } from '../call-shape.js'
+import type { FunctionSpec } from '../module-format.js'
+import type { TypeSpec } from '../type-spec.js'
+
+const fn = (args: Array<[string, TypeSpec]>, result: TypeSpec): FunctionSpec => ({
+  group: 'g',
+  args: args.map(([name, type]) => ({ name, type })),
+  result,
+  deadlineMs: 1000,
+  effect: 'none'
+})
+
+const UTXO: TypeSpec = {
+  kind: 'object',
+  fields: { txid: { kind: 'string', maxLength: 8 }, index: { kind: 'integer', min: 0, max: 10 }, note: { kind: 'string', maxLength: 4 } },
+  optional: ['note']
+}
+
+describe('checkArgs: shape', () => {
+  const spec = fn([['script', { kind: 'bytes', maxBytes: 4 }], ['n', { kind: 'integer', min: 1, max: 3 }]], { kind: 'boolean' })
+
+  it('accepts arguments of the declared types and counts their bytes', () => {
+    const result = checkArgs(spec, [new Uint8Array(4), 2])
+    expect(result).toEqual({ ok: true, bytes: 12 })
+  })
+
+  it('refuses the wrong number of arguments, or a value that is not a list', () => {
+    expect(checkArgs(spec, [new Uint8Array(1)]).ok).toBe(false)
+    expect(checkArgs(spec, [new Uint8Array(1), 1, 1]).ok).toBe(false)
+    expect(checkArgs(spec, undefined as unknown as unknown[]).ok).toBe(false)
+  })
+
+  it.each([
+    ['bytes given as an array', [[1, 2], 1]],
+    ['bytes over the bound', [new Uint8Array(5), 1]],
+    ['an integer below the range', [new Uint8Array(1), 0]],
+    ['an integer above the range', [new Uint8Array(1), 4]],
+    ['a fraction as an integer', [new Uint8Array(1), 1.5]],
+    ['a string as an integer', [new Uint8Array(1), '1']],
+    ['NaN as an integer', [new Uint8Array(1), Number.NaN]]
+  ])('refuses %s', (_label, args) => {
+    expect(checkArgs(spec, args as unknown[]).ok).toBe(false)
+  })
+
+  it('checks each scalar kind', () => {
+    const scalars = fn([['b', { kind: 'boolean' }], ['x', { kind: 'number' }], ['s', { kind: 'string', maxLength: 3 }], ['e', { kind: 'enum', values: ['a', 'b'] }]], { kind: 'boolean' })
+    expect(checkArgs(scalars, [true, 1.5, 'abc', 'a']).ok).toBe(true)
+    expect(checkArgs(scalars, [1, 1.5, 'abc', 'a']).ok).toBe(false)
+    expect(checkArgs(scalars, [true, Infinity, 'abc', 'a']).ok).toBe(false)
+    expect(checkArgs(scalars, [true, 1, 'abcd', 'a']).ok).toBe(false)
+    expect(checkArgs(scalars, [true, 1, 'abc', 'c']).ok).toBe(false)
+    expect(checkArgs(scalars, [true, 1, 'abc', 'toString']).ok).toBe(false)
+  })
+
+  it('accepts null only where the type is nullable', () => {
+    const nullable = fn([['v', { kind: 'nullable', of: { kind: 'string', maxLength: 2 } }]], { kind: 'boolean' })
+    expect(checkArgs(nullable, [null]).ok).toBe(true)
+    expect(checkArgs(nullable, ['ab']).ok).toBe(true)
+    expect(checkArgs(nullable, [undefined]).ok).toBe(false)
+    expect(checkArgs(fn([['v', { kind: 'string', maxLength: 2 }]], { kind: 'boolean' }), [null]).ok).toBe(false)
+  })
+})
+
+describe('checkResult: arrays and objects', () => {
+  const spec = fn([], { kind: 'array', maxItems: 2, items: UTXO })
+
+  it('accepts a list of objects, optional fields present or absent', () => {
+    expect(checkResult(spec, [{ txid: 'aa', index: 1 }, { txid: 'bb', index: 2, note: 'x' }]).ok).toBe(true)
+    expect(checkResult(spec, []).ok).toBe(true)
+  })
+
+  it('refuses too many items, a missing field, an extra field and a wrong field type', () => {
+    expect(checkResult(spec, [{ txid: 'a', index: 1 }, { txid: 'b', index: 1 }, { txid: 'c', index: 1 }]).ok).toBe(false)
+    expect(checkResult(spec, [{ txid: 'a' }]).ok).toBe(false)
+    expect(checkResult(spec, [{ txid: 'a', index: 1, extra: 1 }]).ok).toBe(false)
+    expect(checkResult(spec, [{ txid: 'a', index: '1' }]).ok).toBe(false)
+  })
+
+  it('names the path of the first problem', () => {
+    const result = checkResult(spec, [{ txid: 'a', index: 99 }])
+    expect(result).toEqual({ ok: false, reason: expect.stringContaining('result[0].index') })
+  })
+
+  it('refuses an array given for an object, an object for an array, and a list with a hole', () => {
+    expect(checkResult(fn([], UTXO), [])).toMatchObject({ ok: false })
+    expect(checkResult(spec, { 0: { txid: 'a', index: 1 }, length: 1 })).toMatchObject({ ok: false })
+    expect(checkResult(spec, [, { txid: 'a', index: 1 }])).toMatchObject({ ok: false })
+  })
+
+  it('refuses an object that is not plain data', () => {
+    const withGetter = {}
+    Object.defineProperty(withGetter, 'txid', { get: () => 'aa', enumerable: true })
+    Object.defineProperty(withGetter, 'index', { value: 1, enumerable: true })
+    expect(checkResult(fn([], UTXO), withGetter).ok).toBe(false)
+    class Evil { txid = 'aa'; index = 1 }
+    expect(checkResult(fn([], UTXO), new Evil()).ok).toBe(false)
+    const withSymbol = { txid: 'aa', index: 1, [Symbol('x')]: 1 }
+    expect(checkResult(fn([], UTXO), withSymbol).ok).toBe(false)
+    const hidden = { txid: 'aa', index: 1 }
+    Object.defineProperty(hidden, 'note', { value: 'x', enumerable: false })
+    expect(checkResult(fn([], UTXO), hidden).ok).toBe(false)
+  })
+
+  it('accepts an object with a null prototype', () => {
+    const bare = Object.assign(Object.create(null), { txid: 'aa', index: 1 })
+    expect(checkResult(fn([], UTXO), bare).ok).toBe(true)
+  })
+
+  it('does not read a field through the prototype chain', () => {
+    const inherits = Object.create({ txid: 'aa', index: 1 })
+    expect(checkResult(fn([], UTXO), inherits).ok).toBe(false)
+  })
+
+  it('refuses a key that is not a field, __proto__ and constructor included', () => {
+    for (const key of ['__proto__', 'constructor', 'toString']) {
+      const value = JSON.parse(`{"txid":"aa","index":1,"${key}":1}`) as unknown
+      expect(checkResult(fn([], UTXO), value).ok).toBe(false)
+    }
+  })
+})
+
+describe('byte limits', () => {
+  it('counts strings in UTF-8 bytes, not characters', () => {
+    const spec = fn([['s', { kind: 'string', maxLength: 10 }]], { kind: 'boolean' })
+    expect(checkArgs(spec, ['€€'])).toEqual({ ok: true, bytes: 6 })
+  })
+
+  it('accepts a payload of exactly the limit and refuses one byte more', () => {
+    const wide = fn(
+      [['a', { kind: 'bytes', maxBytes: USE_LIMITS.callPayloadBytes }], ['b', { kind: 'bytes', maxBytes: 8 }]],
+      { kind: 'boolean' }
+    )
+    expect(checkArgs(wide, [new Uint8Array(USE_LIMITS.callPayloadBytes), new Uint8Array(0)]).ok).toBe(true)
+    const over = checkArgs(wide, [new Uint8Array(USE_LIMITS.callPayloadBytes), new Uint8Array(1)])
+    expect(over).toMatchObject({ ok: false, reason: expect.stringContaining('bytes') })
+  })
+
+  it('adds up several arguments against the one limit', () => {
+    const half = USE_LIMITS.callPayloadBytes / 2
+    const two = fn([['a', { kind: 'bytes', maxBytes: half + 1 }], ['b', { kind: 'bytes', maxBytes: half + 1 }]], { kind: 'boolean' })
+    expect(checkArgs(two, [new Uint8Array(half), new Uint8Array(half)]).ok).toBe(true)
+    expect(checkArgs(two, [new Uint8Array(half + 1), new Uint8Array(half)]).ok).toBe(false)
+  })
+
+  it('holds a result to its own, larger limit', () => {
+    const big = fn([], { kind: 'bytes', maxBytes: USE_LIMITS.resultBytes })
+    expect(checkResult(big, new Uint8Array(USE_LIMITS.resultBytes)).ok).toBe(true)
+    expect(checkResult(fn([], { kind: 'array', maxItems: 65_536, items: { kind: 'bytes', maxBytes: USE_LIMITS.resultBytes } }),
+      [new Uint8Array(USE_LIMITS.resultBytes), new Uint8Array(1)]).ok).toBe(false)
+    const args = fn([['x', { kind: 'bytes', maxBytes: USE_LIMITS.resultBytes }]], { kind: 'boolean' })
+    expect(checkArgs(args, [new Uint8Array(USE_LIMITS.callPayloadBytes + 1)]).ok).toBe(false)
+  })
+
+  it('stops counting once the limit is passed', () => {
+    const many = fn([], { kind: 'array', maxItems: 65_536, items: { kind: 'bytes', maxBytes: 1_000_000 } })
+    const items = Array.from({ length: 10 }, () => new Uint8Array(1_000_000))
+    expect(checkResult(many, items).ok).toBe(false)
+  })
+})

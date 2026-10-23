@@ -64,7 +64,7 @@ export function moduleJson (): Record<string, any> {
       text: 'getBlockHeight answers the height of the best chain.',
       vectors: [
         { fn: 'getBlockHeight', args: [], expect: { kind: 'shape' }, live: true },
-        { fn: 'getUTXOs', args: ['76a914'], expect: { kind: 'error', code: 'invalid' } }
+        { fn: 'getUTXOs', args: ['not hex'], expect: { kind: 'error', code: 'invalid' } }
       ]
     }
   }))

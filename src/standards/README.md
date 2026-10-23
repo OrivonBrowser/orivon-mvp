@@ -3,7 +3,9 @@
 **What lives here.** The one format of a Standard boundary module (`module-format.ts`), the bounded
 type language its functions are described in (`type-spec.ts`), the risk floors no module may lower
 (`floors.ts`), and the validator that reads a module that arrived as JSON and refuses what the core
-must not use (`validate-module.ts`, with `validate-decoder.ts` and `validate-support.ts`). The format
+must not use (`validate-module.ts`, with `validate-decoder.ts` and `validate-support.ts`), the shape check of a call and
+its result (`call-shape.ts`), the context a nested call carries (`call-context.ts`), the registry of
+validated modules (`registry.ts`) and the conformance run (`conformance.ts`). The format
 and every rule are written in
 [`standard-boundary-module.md`](../../docs/architecture/standard-boundary-module.md). The grammar of a
 standard code and the rule for who may define one are in
@@ -34,3 +36,14 @@ this".
 **The validator names every problem, and trusts nothing.** It receives parsed JSON, never a typed
 module, refuses any field it does not know, and returns the input unchanged on success. Names that
 reach a handle are matched by a pattern and a reserved list because the handle is built from them.
+
+**A call is checked as data, not as a typed value.** `call-shape.ts` reads a value as it arrives over a
+message port and refuses accessors, symbol keys, foreign prototypes and holes before it looks at a type,
+because the value is chosen by the page or the integration and a getter would run their code in main.
+
+**The registry validates on install.** A module handed to `install` is validated again even though the caller
+validated it: the registry is what the router and the prompt trust, and a second pass costs less than a
+module that slipped past a caller.
+
+**Principals live in `broker/policy/principal.ts`,** beside origin derivation, because they are keys the grant
+store and the call checks are built on; this directory only imports the type.

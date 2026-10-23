@@ -1,0 +1,190 @@
+// The modules the core knows, and the questions the rest of the broker asks
+// of them: which module answers a requested code, which groups and functions
+// it covers, how risky a group is, whether a call has the declared shape, and
+// where the router should look for a provider. A module is validated before
+// it is held, so nothing here re-checks what the validator guarantees.
+
+import { satisfiesCode, parseStandardCode } from '../broker/policy/standard-code.js'
+import { effectiveRisk, requiresCallConfirmation, type Section } from './floors.js'
+import type { FunctionSpec, GroupSpec, KeyKind, StandardModule } from './module-format.js'
+import { checkArgs, checkResult, type ShapeCheck } from './call-shape.js'
+import { validateModule, type ModuleValidation } from './validate-module.js'
+
+/** What the grant prompt and the integration pages show for one group. */
+export interface GroupView {
+  readonly id: string
+  readonly words: string
+  /** The module's risk raised to its section's floor. */
+  readonly risk: number
+  readonly section: Section
+  readonly learns: string
+  readonly privacy: string
+  readonly browserOnly: boolean
+  readonly coreAnswered: boolean
+}
+
+export interface CodeView {
+  /** The code as requested. */
+  readonly code: string
+  /** The code of the module that defines it. */
+  readonly definedBy: string
+  readonly title: string
+  readonly waitWords: string
+  readonly description: string
+  readonly groups: readonly GroupView[]
+}
+
+export interface RoutingKey {
+  readonly kind: KeyKind
+  readonly value: string
+}
+
+/** The read side of the registry, which is all most of the broker holds. */
+export interface StandardRegistryView {
+  lookup (code: string): StandardModule | null
+  groupsFor (code: string): readonly string[]
+  functionsFor (code: string, groups?: readonly string[]): readonly string[]
+  checkCall (code: string, fn: string, args: readonly unknown[]): ShapeCheck
+  checkResult (code: string, fn: string, value: unknown): ShapeCheck
+  riskOf (code: string, group: string): number | null
+  needsConfirmation (code: string, fn: string): boolean
+  describe (code: string): CodeView | null
+  isBrowserOnly (code: string, group?: string): boolean
+  isCoreAnswered (code: string, group?: string): boolean
+  keyOf (code: string, fn: string, args: readonly unknown[]): RoutingKey | null
+  list (): readonly StandardModule[]
+}
+
+export interface StandardRegistry extends StandardRegistryView {
+  /** Holds `module` in place of any module of the same code; refuses one that does not validate. */
+  install (module: StandardModule): ModuleValidation
+  /** Forgets the module defining exactly `code`; whether there was one. */
+  uninstall (code: string): boolean
+  /** The read side only, for callers that must not install. */
+  asView (): StandardRegistryView
+}
+
+/** A registry holding `modules`, which are already validated; throws on one that is not. */
+export function createStandardRegistry (modules: readonly StandardModule[] = []): StandardRegistry {
+  const installed = new Map<string, StandardModule>()
+
+  /** The module answering `code` and the groups that code covers, or null. */
+  function resolve (code: string): { module: StandardModule, groups: readonly string[] } | null {
+    const requested = parseStandardCode(code)
+    if (requested === null) return null
+    let best: StandardModule | null = null
+    let bestMinor = -1
+    for (const module of installed.values()) {
+      if (!satisfiesCode(module.code, code)) continue
+      const minor = parseStandardCode(module.code)?.minor ?? -1
+      if (minor > bestMinor) { best = module; bestMinor = minor }
+    }
+    if (best === null) return null
+    if (requested.profile === undefined) return { module: best, groups: Object.keys(best.groups) }
+    const profile = best.profiles?.[requested.profile]
+    return profile === undefined ? null : { module: best, groups: profile }
+  }
+
+  function functionIn (code: string, name: string): { module: StandardModule, fn: FunctionSpec } | null {
+    const found = resolve(code)
+    if (found === null || !Object.hasOwn(found.module.functions, name)) return null
+    const fn = found.module.functions[name] as FunctionSpec
+    return found.groups.includes(fn.group) ? { module: found.module, fn } : null
+  }
+
+  function groupFlag (module: StandardModule, group: string | undefined, flag: 'browserOnly' | 'coreAnswered'): boolean {
+    if (module[flag] === true) return true
+    if (group === undefined || !Object.hasOwn(module.groups, group)) return false
+    return (module.groups[group] as GroupSpec)[flag] === true
+  }
+
+  const view: StandardRegistryView = {
+    lookup: (code) => resolve(code)?.module ?? null,
+    groupsFor: (code) => resolve(code)?.groups ?? [],
+    functionsFor (code, groups) {
+      const found = resolve(code)
+      if (found === null) return []
+      const wanted = groups === undefined ? found.groups : found.groups.filter((id) => groups.includes(id))
+      return Object.entries(found.module.functions).filter(([, fn]) => wanted.includes(fn.group)).map(([name]) => name)
+    },
+    checkCall (code, fn, args) {
+      const found = functionIn(code, fn)
+      return found === null ? { ok: false, reason: `${fn} is not a function of ${code}` } : checkArgs(found.fn, args)
+    },
+    checkResult (code, fn, value) {
+      const found = functionIn(code, fn)
+      return found === null ? { ok: false, reason: `${fn} is not a function of ${code}` } : checkResult(found.fn, value)
+    },
+    riskOf (code, group) {
+      const found = resolve(code)
+      if (found === null || !found.groups.includes(group) || !Object.hasOwn(found.module.groups, group)) return null
+      const spec = found.module.groups[group] as GroupSpec
+      return effectiveRisk(spec.risk, spec.section)
+    },
+    needsConfirmation (code, fn) {
+      const found = functionIn(code, fn)
+      if (found === null) return false
+      const section = (found.module.groups[found.fn.group] as GroupSpec).section
+      return requiresCallConfirmation(section, found.fn.effect)
+    },
+    describe (code) {
+      const found = resolve(code)
+      if (found === null) return null
+      const { module } = found
+      return {
+        code,
+        definedBy: module.code,
+        title: module.title,
+        waitWords: module.waitWords,
+        description: module.description,
+        groups: found.groups.map((id) => {
+          const group = module.groups[id] as GroupSpec
+          return {
+            id,
+            words: group.words,
+            risk: effectiveRisk(group.risk, group.section),
+            section: group.section,
+            learns: group.learns,
+            privacy: group.privacy,
+            browserOnly: groupFlag(module, id, 'browserOnly'),
+            coreAnswered: groupFlag(module, id, 'coreAnswered')
+          }
+        })
+      }
+    },
+    isBrowserOnly (code, group) {
+      const found = resolve(code)
+      return found !== null && groupFlag(found.module, group, 'browserOnly')
+    },
+    isCoreAnswered (code, group) {
+      const found = resolve(code)
+      return found !== null && groupFlag(found.module, group, 'coreAnswered')
+    },
+    keyOf (code, name, args) {
+      const found = functionIn(code, name)
+      const keyedBy = found?.module.keyedBy
+      if (found === null || keyedBy === undefined) return null
+      const index = found.fn.args.findIndex((arg) => arg.name === keyedBy.arg)
+      const value = index === -1 ? undefined : args[index]
+      return typeof value === 'string' ? { kind: keyedBy.kind, value } : null
+    },
+    list: () => [...installed.values()]
+  }
+
+  const registry: StandardRegistry = {
+    ...view,
+    install (module) {
+      const result = validateModule(module)
+      if (result.ok) installed.set(module.code, module)
+      return result
+    },
+    uninstall: (code) => installed.delete(code),
+    asView: () => view
+  }
+
+  for (const module of modules) {
+    const result = registry.install(module)
+    if (!result.ok) throw new Error(`module ${String(module.code)} is not valid: ${result.errors.join('; ')}`)
+  }
+  return registry
+}
