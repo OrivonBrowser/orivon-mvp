@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Session } from 'electron'
 
-// storage-document.ts builds a WebContentsView from 'electron' at module scope, so the view is mocked the way
+// storage-document.ts imports WebContentsView from 'electron' at module scope, so the view is mocked the way
 // ../../sessions/tests/web-context-host.test.ts mocks it: enough of a web contents to be driven and torn down.
 
 interface FakeContents {
@@ -152,6 +152,34 @@ describe('openStorageDocument', () => {
     expect(isStorageDocument(wc as never)).toBe(false)
     expect(storageDocumentOpen(ORIGIN)).toBe(false)
     expect(wc.close).toHaveBeenCalledTimes(1)
+  })
+
+  it('a second close of a finished document leaves the next document of the origin held', async () => {
+    next()
+    const first = await openStorageDocument(SESSION, ORIGIN)
+    next()
+    const waiting = openStorageDocument(SESSION, ORIGIN)
+    first.close()
+    const second = await waiting
+    first.close()
+    expect(storageDocumentOpen(ORIGIN)).toBe(true)
+    second.close()
+    expect(storageDocumentOpen(ORIGIN)).toBe(false)
+  })
+
+  it('gives up a load that never settles, and lets the next document of the origin proceed', async () => {
+    vi.useFakeTimers()
+    const stuck = next()
+    stuck.loadURL.mockImplementationOnce(async () => await new Promise(() => {}))
+    const outcome = expect(openStorageDocument(SESSION, ORIGIN)).rejects.toThrow(/did not answer within 30000 ms/)
+    await vi.advanceTimersByTimeAsync(RUN_TIMEOUT_MS)
+    await outcome
+    expect(stuck.close).toHaveBeenCalled()
+    expect(storageDocumentOpen(ORIGIN)).toBe(false)
+    next()
+    const document = await openStorageDocument(SESSION, ORIGIN)
+    expect(storageDocumentOpen(ORIGIN)).toBe(true)
+    document.close()
   })
 
   it('serialises documents of one origin and lets another origin proceed', async () => {

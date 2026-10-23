@@ -6,8 +6,8 @@ import { lockNavigation } from '../shell/lock-navigation.js'
 
 const EMPTY_DOCUMENT = 'data:text/html,<!DOCTYPE html><html><head><title></title></head><body></body></html>'
 
-/** The isolated world every call runs in. The site-data runner uses 1000. */
-export const STORAGE_WORLD_ID = 1001
+/** The isolated world every call runs in. Others in use: storage estimate 1000, leaving fullscreen 1001, page tools 1002, find 1003. */
+export const STORAGE_WORLD_ID = 1004
 
 /** How long one `run` may take before it is given up. */
 export const RUN_TIMEOUT_MS = 30_000
@@ -57,7 +57,13 @@ async function takeTurn (origin: string): Promise<() => void> {
 export async function openStorageDocument (session: Session, origin: string): Promise<StorageDocument> {
   const release = await takeTurn(origin)
   let contents: WebContents | undefined
+  // Held so the wrapper is not collected while its web contents is in use.
+  let view: WebContentsView | undefined
+  let closed = false
   const close = (): void => {
+    if (closed) return
+    closed = true
+    view = undefined
     if (contents !== undefined) {
       openContents.delete(contents)
       try {
@@ -67,7 +73,7 @@ export async function openStorageDocument (session: Session, origin: string): Pr
     release()
   }
   try {
-    const view = new WebContentsView({
+    view = new WebContentsView({
       webPreferences: {
         session,
         sandbox: true,
@@ -91,18 +97,21 @@ export async function openStorageDocument (session: Session, origin: string): Pr
     // Never awaited on its own: only a run races it, and an unhandled rejection must not escape before one does.
     gone.catch(() => {})
 
-    await Promise.race([opened.loadURL(EMPTY_DOCUMENT, { baseURLForDataURL: `${origin}/` }), gone])
-    const run = async (code: string): Promise<unknown> => {
+    // One limit for the load and for every run.
+    const withLimit = async <T>(work: Promise<T>): Promise<T> => {
       let timer: NodeJS.Timeout | undefined
       const timedOut = new Promise<never>((_resolve, reject) => {
         timer = setTimeout(() => { reject(new Error(`the storage document did not answer within ${String(RUN_TIMEOUT_MS)} ms`)) }, RUN_TIMEOUT_MS)
       })
       try {
-        return await Promise.race([opened.executeJavaScriptInIsolatedWorld(STORAGE_WORLD_ID, [{ code }]), gone, timedOut])
+        return await Promise.race([work, gone, timedOut])
       } finally {
         clearTimeout(timer)
       }
     }
+
+    await withLimit(opened.loadURL(EMPTY_DOCUMENT, { baseURLForDataURL: `${origin}/` }))
+    const run = async (code: string): Promise<unknown> => await withLimit(opened.executeJavaScriptInIsolatedWorld(STORAGE_WORLD_ID, [{ code }]))
     const settled = await run('self.origin')
     if (settled !== origin) throw new Error(`the storage document settled at ${String(settled)}, not the requested ${origin}`)
     return { run, close }

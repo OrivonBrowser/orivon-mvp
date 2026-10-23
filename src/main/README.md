@@ -35,7 +35,7 @@ rather than editing here.
 | [`import/`](import/) | Bookmarks and history read once from another browser's profile files, through a read-only copy, into Orivon's own stores | no | `import-host.ts` only |
 | [`privacy/`](privacy/) | Clearing history, site data, the cache and app storage; the network controls (request headers, cookie policy, HTTPS-only, secure DNS) | no | the installer and the runners only |
 | [`site-settings/`](site-settings/) | What a site may do: per-site permissions, content settings and the prompt that asks | yes: `site-settings.json` (memory only in a private session) | the installers only |
-| [`site-storage/`](site-storage/) | A hidden document of a site's own origin that reads and writes that origin's browser storage, in the session the site itself runs in | no | `storage-document.ts`, `storage-session.ts`, the test seam |
+| [`site-storage/`](site-storage/) | A hidden document of a site's own origin that reads and writes that origin's browser storage, in the session the site itself runs in | no | `storage-document.ts` and `storage-session.ts` |
 | [`media-grants/`](media-grants/) | A registered app's camera, microphone and screen: the grants the display gate reads, and the asker that answers the permission gate from them | in memory only: a refusal until the page loads again | the installer only |
 | [`passwords/`](passwords/) | The saved-login store, its Settings domain and the form watcher that feeds it | yes: `passwords.json` | the installer and the runner only |
 | [`auth/`](auth/) | The sign-in sheets an HTTP server asks for and the certificates a connection shows | in memory only: pending challenges, the certificates connections presented | the installer, the clipboard write and the tab navigation count |

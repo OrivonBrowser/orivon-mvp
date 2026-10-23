@@ -11,18 +11,22 @@ const { partitionFor } = await import('../../../broker/grants/origin-hash.js')
 const ORIGIN = 'https://abc.ipfs.orivon'
 const DEFAULT = { id: 'default' } as unknown as Session
 
-function source (options: { pinned?: readonly string[], profile?: string }): {
+function source (options: { pinned?: readonly string[], profile?: string, live?: string }): {
   fromPartition: ReturnType<typeof vi.fn>
+  ensure: ReturnType<typeof vi.fn>
   value: Parameters<typeof storageSessionFor>[1]
 } {
   const fromPartition = vi.fn((partition: string) => ({ partition }) as unknown as Session)
+  const ensure = vi.fn()
   return {
     fromPartition,
+    ensure,
     value: {
       pinnedOrigins: async () => options.pinned ?? [],
       fromPartition,
       defaultSession: () => DEFAULT,
-      websitePartition: () => options.profile
+      livePartition: () => options.live ?? options.profile,
+      ensure
     }
   }
 }
@@ -35,16 +39,25 @@ describe('storageSessionFor', () => {
     expect(found).toEqual({ partition: partitionFor(ORIGIN) })
   })
 
-  it('uses the tunnel profile of a website that has one', async () => {
-    const { fromPartition, value } = source({ profile: 'persist:site-profile' })
+  it('uses the tunnel profile of a website that has one, prepared before it is used', async () => {
+    const { fromPartition, ensure, value } = source({ profile: 'persist:site-profile' })
     expect(await storageSessionFor('https://example.com', value)).toEqual({ partition: 'persist:site-profile' })
     expect(fromPartition).toHaveBeenCalledExactlyOnceWith('persist:site-profile')
+    expect(ensure).toHaveBeenCalledExactlyOnceWith('persist:site-profile')
+    expect(ensure.mock.invocationCallOrder[0]).toBeLessThan(fromPartition.mock.invocationCallOrder[0]!)
+  })
+
+  it('an origin served from the verifier with no pin on disk uses its app partition', async () => {
+    const { fromPartition, value } = source({ pinned: [], live: partitionFor(ORIGIN) })
+    expect(await storageSessionFor(ORIGIN, value)).toEqual({ partition: partitionFor(ORIGIN) })
+    expect(fromPartition).toHaveBeenCalledExactlyOnceWith(partitionFor(ORIGIN))
   })
 
   it('falls back to the shared default session, and mints no partition for it', async () => {
-    const { fromPartition, value } = source({ pinned: ['https://other.ipfs.orivon'] })
+    const { fromPartition, ensure, value } = source({ pinned: ['https://other.ipfs.orivon'] })
     expect(await storageSessionFor('https://example.com', value)).toBe(DEFAULT)
     expect(fromPartition).not.toHaveBeenCalled()
+    expect(ensure).not.toHaveBeenCalled()
   })
 
   it('prefers the pin over a profile', async () => {

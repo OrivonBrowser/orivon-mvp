@@ -46,7 +46,8 @@ const PEEK = (probe: RecordProbe | undefined): string => `(async () => {
   const open = (name) => new Promise((resolve, reject) => { const r = indexedDB.open(name); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error) })
   const databases = (await indexedDB.databases()).map((d) => ({ name: d.name, version: d.version }))
   let record = null
-  if (probe !== null) {
+  // Opening a database that is not there would create it, so a probe of an absent one reads null and writes nothing.
+  if (probe !== null && databases.some((d) => d.name === probe.db)) {
     const db = await open(probe.db)
     try {
       const found = await new Promise((resolve, reject) => { const r = db.transaction(probe.store, 'readonly').objectStore(probe.store).get(probe.key); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error) })
@@ -66,6 +67,8 @@ const POKE = (write: StoragePoke): string => `(async () => {
   const write = ${JSON.stringify(write)}
   localStorage.setItem(write.key, write.value)
   if (write.record === undefined) return
+  // Opening a database that is not there would create an empty one the site never upgrades.
+  if (!(await indexedDB.databases()).some((d) => d.name === write.record.db)) throw new Error('no such database: ' + write.record.db)
   const db = await new Promise((resolve, reject) => { const r = indexedDB.open(write.record.db); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error) })
   try {
     const store = db.transaction(write.record.store, 'readwrite')

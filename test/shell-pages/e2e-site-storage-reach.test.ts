@@ -14,6 +14,7 @@ import { runCommand } from '../support/auth-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { answerQuestion, waitQuestion } from '../support/question-support.js'
 import { pageValue, pinPath, withDeclaredTree } from '../web3/first-visit-support.js'
+import { partitionFor } from '../../src/broker/grants/origin-hash.js'
 import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
 import type { Grant, Manifest } from '../../src/contracts/index.js'
 import type { SiteStorageSeam, StoragePeek } from '../../src/main/site-storage/site-storage-test-seam.js'
@@ -238,7 +239,16 @@ it('reads and writes the storage of a site kept offline, in its own partition', 
       await waitQuestion(running, 60_000)
       await answerQuestion(running, 'Grant all')
       check('the app is pinned', await waitFor(() => existsSync(pinPath(userData, origin)), 60_000))
-      await proveReach(running, check, origin, `ipfs://${root}/`, async () => await readStoredTitle(running, `${origin}/`))
+      await proveReach(running, check, origin, `ipfs://${root}/`, async () => {
+        const title = await readStoredTitle(running, `${origin}/`)
+        // The partition exists already (the app is pinned), so asking for it here mints nothing.
+        const inOwnPartition = await running.evaluate(({ webContents, session }, { prefix, partition }) => {
+          const tab = webContents.getAllWebContents().find((contents) => contents.getURL().startsWith(prefix))
+          return tab !== undefined && tab.session !== session.defaultSession && tab.session === session.fromPartition(partition)
+        }, { prefix: origin, partition: partitionFor(origin) })
+        check('the site\'s tab is in its own partition, not the shared default session', inOwnPartition)
+        return title
+      })
     } finally {
       if (app !== undefined) await closeElectronApp(app)
       await gateway.close()
