@@ -14,14 +14,16 @@ describe('canonicalScoreName', () => {
 
   it('refuses a single label, an IPv4 literal, a trailing dot, a scheme other than ipns, a path and spaces', () => {
     for (const text of ['localhost', '10.0.0.1', '1.2.3.4', 'example.com.', 'https://example.com', 'ipfs://example.com',
-      'example.com/path', ' example.com', 'example.com:80', 'a b.eth', '-a.eth', 'a-.eth', 'a..eth', '', 'ipns://', 'ipns://localhost']) {
+      'example.com/path', ' example.com', 'example.com:80', 'a b.eth', '-a.eth', 'a-.eth', 'a..eth', '', 'ipns://', 'ipns://localhost',
+      'x.localhost', 'ipns://x.localhost', 'x.ipfs.orivon', 'ipns://x.ipfs.orivon']) {
       expect(canonicalScoreName(text), text).toBeUndefined()
     }
   })
 
   it('refuses a name that is not ASCII, even when lowercasing it would give ASCII letters', () => {
-    expect(canonicalScoreName('bücher.example')).toBeUndefined()
-    expect(canonicalScoreName(`ipns://K${KEY.slice(1)}`)).toBeUndefined()
+    expect(canonicalScoreName('b\u00fccher.example')).toBeUndefined()
+    expect(canonicalScoreName(`ipns://\u212a${KEY.slice(1)}`)).toBeUndefined()
+    expect(canonicalScoreName('\u212aey.eth')).toBeUndefined()
   })
 
   it('caps a DNS host at 253 characters, and the same for the host of an ipns name', () => {

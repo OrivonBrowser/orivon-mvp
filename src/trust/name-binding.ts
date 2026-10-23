@@ -8,9 +8,13 @@ const IPNS_KEY = /^k51[0-9a-z]{50,70}$/
 const IPNS_SCHEME = 'ipns://'
 const MAX_HOST_LENGTH = 253
 
-/** A host whose last label is not all digits, which keeps IPv4 literals out. */
+/**
+ * A host whose last label is not all digits, which keeps IPv4 literals out, and is neither
+ * `localhost` nor `orivon`, which are the loopback and internal origins no provider judges.
+ */
 function isHost (host: string): boolean {
-  return host.length <= MAX_HOST_LENGTH && HOST_NAME.test(host) && !/(^|\.)[0-9]+$/.test(host)
+  return host.length <= MAX_HOST_LENGTH && HOST_NAME.test(host) &&
+    !/(^|\.)[0-9]+$/.test(host) && !/(^|\.)(orivon|localhost)$/.test(host)
 }
 
 /**

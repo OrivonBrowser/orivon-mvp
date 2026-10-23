@@ -79,9 +79,11 @@ structurally identical on purpose: this directory never reaches into another str
 internals, and `src/loader/README.md` does not list this directory as something it may import
 either. `scripts/tests/pin-coverage-parity.test.ts` keeps the two copies in step (A179).
 
-**`canonicalScoreName` accepts exactly what a provider's validator lists, and `parseNames` drops the
-rest instead of rejecting the evaluation.** A name is a lowercase ASCII host name (at least two labels,
-a last label that is not all digits so an IPv4 literal never counts, 253 characters at most),
+**`canonicalScoreName` accepts exactly the forms
+[`web3-score-provider.md`](../../docs/architecture/web3-score-provider.md) section Names lists, and
+`parseNames` drops the rest instead of rejecting the evaluation.** A name is a lowercase ASCII host name (at least two labels,
+a last label that is not all digits so an IPv4 literal never counts and is neither `localhost` nor
+`orivon`, 253 characters at most),
 `ipns://<k51 key>` or `ipns://<DNSLink host>`. A client more lenient than the provider would count a
 level at a name nobody judged it for; a client that rejected an unknown form would hide the whole
 evaluation from an older Orivon the day a provider adds one. Only ASCII capitals are lowercased, because
