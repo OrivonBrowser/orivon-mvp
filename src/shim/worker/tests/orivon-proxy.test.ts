@@ -38,6 +38,14 @@ describe('calls', () => {
     expect(new TextDecoder().decode(await client.fs.readFile('a.txt') as Uint8Array)).toBe('contents of a.txt')
   })
 
+  it('forwards orivon.site and orivon.app paths to the page\'s one object, as two proxies in a Worker', async () => {
+    const app = { manifest: async () => ({ id: 'the-site' }) }
+    const client = connect({ app, site: app }) as unknown as { app: { manifest: Method }, site: { manifest: Method } }
+    expect(await client.site.manifest()).toEqual({ id: 'the-site' })
+    expect(await client.app.manifest()).toEqual({ id: 'the-site' })
+    expect(client.site).not.toBe(client.app)
+  })
+
   it('rethrows the page\'s error with its code and platformCode, so the shim maps it as it would on the page', async () => {
     const client = connect({ fs: { stat: async () => { throw Object.assign(new Error('nope'), { name: 'OrivonError', code: 'internal', platformCode: 'EISDIR' }) } } })
     await expect(client.fs.stat('x')).rejects.toMatchObject({ name: 'OrivonError', code: 'internal', platformCode: 'EISDIR', message: 'nope' })

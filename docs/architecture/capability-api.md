@@ -299,6 +299,7 @@ orivon.app.requestGrant(cap)         // => Promise<boolean>  (may prompt the use
 orivon.app.onOpenUrl(fn)             // => () => void  (a link the person sent to this app; manifest `protocols`)
 orivon.app.requestSchemeHandler(s)   // => Promise<boolean>  (asks to be the default for a scheme; needs a click)
 orivon.app.isSchemeHandler(s)        // => Promise<boolean>
+orivon.site.*                        // => the same object as orivon.app
 
 // --- net ---
 orivon.net.connect({ host, port, signal? }) // => Promise<TcpSocket>
@@ -427,6 +428,14 @@ orivon.web.setEmbedScript(source)    // => Promise<void>  the script that runs f
 > Decrypt (`nip04`/`nip44`), if offered at all, is a **separate grant** from signing.
 > Derive a distinct secret per `(label, curve)` with length-prefixed HKDF: one scalar reused
 > across two schemes voids the security argument for both.
+
+### `orivon.site` and `orivon.app`
+
+What Orivon runs is called a Web3site, so `orivon.site` names the object `orivon.app` is. In a page
+`orivon.site === orivon.app`; either name may be used and neither is deprecated. Renaming `app` would
+break every site written so far, and keeping only `app` would leave the word the product uses out of
+reach of the code. Inside a Worker identity does not hold: every read of `orivon.site` or `orivon.app` is a fresh
+forwarding proxy, and both reach the same page-side object.
 
 ### `connectSecure`'s TLS options
 

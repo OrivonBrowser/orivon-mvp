@@ -429,14 +429,14 @@ export function installOrivon (
   const synchronousFs: Record<string, unknown> = {}
   for (const op of ['stat', 'readFile', 'writeFile', 'mkdir', 'readdir', 'rm', 'rename']) synchronousFs[op] = guarded((...args: unknown[]) => syncCall(op, args), true)
 
+  const app = Object.freeze({
+    manifest: guarded(async () => await callRevived(bridge.appManifest())),
+    grants: guarded(async () => await callRevived(bridge.appGrants())),
+    requestGrant: guarded(async (request: CapabilityRequest) => await callRevived(bridge.appRequestGrant(request))),
+    onOpenUrl: guarded((listener: (url: string) => void) => bridge.appOnOpenUrl(listener)), requestSchemeHandler: guarded(async (scheme: string) => await callRevived(bridge.appRequestSchemeHandler(scheme))), isSchemeHandler: guarded(async (scheme: string) => await callRevived(bridge.appIsSchemeHandler(scheme)))
+  })
   const api = {
-    version: 0,
-    app: Object.freeze({
-      manifest: guarded(async () => await callRevived(bridge.appManifest())),
-      grants: guarded(async () => await callRevived(bridge.appGrants())),
-      requestGrant: guarded(async (request: CapabilityRequest) => await callRevived(bridge.appRequestGrant(request))),
-      onOpenUrl: guarded((listener: (url: string) => void) => bridge.appOnOpenUrl(listener)), requestSchemeHandler: guarded(async (scheme: string) => await callRevived(bridge.appRequestSchemeHandler(scheme))), isSchemeHandler: guarded(async (scheme: string) => await callRevived(bridge.appIsSchemeHandler(scheme)))
-    }),
+    version: 0, app, site: app,
     fs: Object.freeze({
       readFile: guarded(async (path: string) => await callRevived(bridge.fsReadFile(path))),
       writeFile: guarded(async (path: string, data: Uint8Array) => { await callRevived(bridge.fsWriteFile(path, data)) }),

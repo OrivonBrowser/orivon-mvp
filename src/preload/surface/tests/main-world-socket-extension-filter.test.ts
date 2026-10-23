@@ -201,6 +201,14 @@ describe('installOrivon: real caller attribution', () => {
     await expect(asExtensionFrame(async () => await orivon.app.manifest())).rejects.toMatchObject({ name: 'OrivonError', code: 'denied' })
   })
 
+  it('an extension-frame caller is refused through orivon.site too, which is the very object orivon.app is', async () => {
+    const target: Record<string, unknown> = {}
+    installOrivon(fakeBridge(fakeSocketBridgeResult()), LIMITS, target)
+    const orivon = target.orivon as { site: { grants: () => Promise<unknown>, manifest: () => Promise<unknown> } }
+    await expect(asExtensionFrame(async () => await orivon.site.grants())).rejects.toMatchObject({ name: 'OrivonError', code: 'denied' })
+    await expect(asPageFrame(async () => await orivon.site.manifest())).resolves.toEqual({ orivonApiVersion: 0 })
+  })
+
   it('a caller with no attributable frame at all is refused (a plain Vitest test-file frame)', async () => {
     const target: Record<string, unknown> = {}
     installOrivon(fakeBridge(fakeSocketBridgeResult()), LIMITS, target)
