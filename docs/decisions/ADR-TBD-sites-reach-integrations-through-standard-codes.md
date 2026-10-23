@@ -47,11 +47,10 @@ the-answer rule costs a site one extra branch and removes a fingerprint.
 
 ## Consequences
 
-- A public surface change: `orivon.use` and `src/contracts/standards.ts`. No page has `use` until the runtime provides
-  it; the type promises it first.
+- A public surface change: `orivon.use` and `src/contracts/standards.ts`.
 - The grant store, the call checks and the module format are separate pieces built after this one.
 
 ## Reversibility
 
-- **Cost to reverse:** high once sites call `orivon.use`; the contract is the durable part.
+- **Cost to reverse:** expensive once sites call `orivon.use`; the contract is the durable part.
 - **What would make us revisit:** a standard whose functions cannot be expressed as named methods on a handle.
