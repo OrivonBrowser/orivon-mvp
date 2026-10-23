@@ -132,12 +132,12 @@ describe('planWalk', () => {
 
   it('walks two address records of one type in record order on each row', () => {
     const first = contenthash(ipfs(), { via: 'address' })
-    const second = record('ipfs', ipfs(OTHER_CID))
+    const second: NameRecord = { type: 'ipfs', key: 'dnslink', pointer: ipfs(OTHER_CID), provenance: { via: 'address' } }
     const order = setMode(DEFAULT_LOAD_ORDER, 'ipfs-gateways', 'on')
-    const plan = planWalk([first, second], order, ALL_ROWS)
-    expect(plan.steps.map((step) => step.kind === 'try' ? `${step.row} ${pointerKey(step.record.pointer)}` : 'ask')).toEqual([
-      `ipfs-node ipfs:${CID}`, `ipfs-node ipfs:${OTHER_CID}`, `ipfs-gateways ipfs:${CID}`, `ipfs-gateways ipfs:${OTHER_CID}`
-    ])
+    const triesOf = (rows: readonly LoadRow[]): string[] => planWalk([first, second], rows, ALL_ROWS).steps.map((step) => step.kind === 'try' ? `${step.row} ${pointerKey(step.record.pointer)}` : 'ask')
+    const expected = [`ipfs-node ipfs:${CID}`, `ipfs-node ipfs:${OTHER_CID}`, `ipfs-gateways ipfs:${CID}`, `ipfs-gateways ipfs:${OTHER_CID}`]
+    expect(triesOf(order)).toEqual(expected)
+    expect(triesOf(setMode(order, 'owner', 'off'))).toEqual(expected)
   })
 
   it('marks an https or http try unchecked unless the name has a ddoc record', () => {

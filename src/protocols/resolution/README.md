@@ -48,6 +48,6 @@ row the person said yes to for one load goes first, as On, and so does a site's 
 
 **The table is named in one place.** [`LOAD_ORDER_PLACE`](load-order.ts) is how every hint and link says where the order is
 set, and [`ROW_WORDS`](load-order.ts) is how every surface words a row. Both are plain strings because this directory imports
-nothing: Settings, the site info panel, the main process and the verifier host read them from here, so moving the table is one
-edit. The text codec is strict (every built-in row once, a mode the row allows) because a setting that parses to a
+nothing, so Settings, the site info panel, the main process and the verifier host can all read them from here, and moving the
+table is one edit. The text codec is strict (every built-in row once, a mode the row allows) because a setting that parses to a
 half-order would silently drop a source.

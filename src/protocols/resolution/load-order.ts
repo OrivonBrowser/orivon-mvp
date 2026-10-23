@@ -1,5 +1,5 @@
 // The order a person sets for loading a name: the rows, their text form and the edits a setting makes.
-// The Settings page, the site info panel, main and the verifier host share it as plain strings and data.
+// Plain strings and data, so any surface (Settings, site info, main, the verifier host) can read it.
 // Rationale for the strict codec, and for the one place that names the table: README.md's Design notes.
 
 import type { RecordType } from './records.js'

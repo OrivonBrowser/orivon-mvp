@@ -28,7 +28,7 @@ describe('the load order text', () => {
     ['two spaces', DEFAULT_TEXT.replace('owner:on ', 'owner:on  ')],
     ['a trailing space', `${DEFAULT_TEXT} `],
     ['capitals', DEFAULT_TEXT.toUpperCase()],
-    ['too long', `${DEFAULT_TEXT} ${'x'.repeat(512)}`]
+    ['text far past any order', `${DEFAULT_TEXT} ${'x'.repeat(512)}`]
   ])('refuses %s', (_what, text) => {
     expect(parseLoadOrder(text)).toBeUndefined()
     expect(isLoadOrderText(text)).toBe(false)
