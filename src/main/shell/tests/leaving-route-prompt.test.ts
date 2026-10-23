@@ -30,7 +30,7 @@ describe('the question a routed app raises by opening an address', () => {
 
 describe('the question for a website with its tunnel on', () => {
   it('says the tunnel is on for this site', () => {
-    const question = leavingQuestion({ kind: 'website', origin: 'https://other.example', app: 'https://news.example', site: true })
+    const question = leavingQuestion({ kind: 'website', origin: 'https://other.example', app: 'https://news.example' })
     expect(question.detail).toBe('Your tunnel is on for this site. Open the page through your tunnel, or directly?')
     expect(question.buttons).toEqual(['Through my tunnel', 'Directly', 'Cancel'])
   })
