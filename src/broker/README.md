@@ -48,7 +48,8 @@ Top-level files belong to no single directory: [`index.ts`](index.ts) (`createBr
 [`errors.ts`](errors.ts) (constructs an `OrivonError`), [`io-errors.ts`](io-errors.ts)
 (translates a raw errno; kept apart from `errors.ts` while A39 is open), and
 [`broker-contracts.ts`](broker-contracts.ts) (the `Broker` interface and its dependency shape),
-which re-exports the five other `*-contracts.ts` files, so import from it.
+which re-exports the five other `*-contracts.ts` files and [`broker-options.ts`](broker-options.ts)
+(`CreateBrokerOptions`), so import from it.
 [`embed-contracts.ts`](embed-contracts.ts) is what the shell's embed host asks before a
 `<webview>` attaches or loads a document (`ADR-0039`).
 
@@ -81,6 +82,9 @@ origin-normalising `canonical()`, and the `app` and grant-ledger entry points, w
 ledger changes through `handleTable`. Each capability's entry points are in
 [`capabilities/`](capabilities/), taking `HandleTable` and `GrantLedger` as constructed
 dependencies, so `createBroker`'s shape and its stub tests do not change when one moves.
+[`assemble-teardown.ts`](assemble-teardown.ts) holds what takes a grant, a pick or a whole origin away
+(`revoke`, `revokePersisted`, `revokeUserSelectedPath`, `dropOrigin`, `forgetOrigin`); `index.ts` passes it
+the ledger, the handle table and the change emitter.
 
 ### `policy/manifest-patterns.ts` must map every declarable capability
 
