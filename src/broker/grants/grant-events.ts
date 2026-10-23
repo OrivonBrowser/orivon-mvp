@@ -15,7 +15,7 @@ import { parsePrincipal } from '../policy/principal.js'
 /** What changed: a capability grant or pick, or a standard-code grant. */
 export type GrantsChangeScope = 'capability' | 'code'
 
-export type GrantsChangeListener = (origin: string, scope: GrantsChangeScope) => void
+export type GrantsChangeListener = (origin: string, scope?: GrantsChangeScope) => void
 
 export interface GrantsChangeEmitter {
   /** Returns the unsubscribe. */
