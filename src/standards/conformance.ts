@@ -3,16 +3,26 @@
 // installed under the code. The implementation is whatever `invoke` reaches;
 // this file does no I/O of its own.
 
-import { checkResult } from './call-shape.js'
+import { checkArgs, checkResult } from './call-shape.js'
 import type { BehaviourVector, FunctionSpec, StandardModule } from './module-format.js'
 import type { TypeSpec } from './type-spec.js'
 
 /** Calls one function of the implementation under test; rejects with an error carrying a `code`. */
 export type ConformanceInvoke = (fn: string, args: readonly unknown[]) => Promise<unknown>
 
+/** Starts a timer and returns the function that cancels it. */
+export type ConformanceTimer = (fire: () => void, ms: number) => () => void
+
 export interface ConformanceOptions {
   /** Also run vectors marked `live`, which need the real network. */
   readonly includeLive?: boolean
+  /** The clock the per-function deadline runs on; tests pass one they drive by hand. */
+  readonly timer?: ConformanceTimer
+}
+
+const realTimer: ConformanceTimer = (fire, ms) => {
+  const handle = setTimeout(fire, ms)
+  return () => clearTimeout(handle)
 }
 
 export interface ConformanceFailure {
@@ -36,6 +46,12 @@ const HEX_BYTES = /^(?:[0-9a-f]{2})*$/
  * Runs the vectors of `module` through `invoke`. A vector of a core-answered
  * group (or of a core-answered module) is skipped: the core answers it, so an
  * integration's run does not include it.
+ *
+ * A vector whose arguments break the declared shape is never handed to
+ * `invoke`: the core refuses such a call 'invalid' first, so the vector passes
+ * only when it expects that refusal. Each call is held to the function's
+ * `deadlineMs`; one that has not settled by then counts as rejected with
+ * 'timeout'.
  */
 export async function runConformance (
   module: StandardModule,
@@ -59,7 +75,7 @@ export async function runConformance (
       continue
     }
     ran += 1
-    const reason = await runVector(vector, fn, invoke)
+    const reason = await runVector(vector, fn, invoke, options.timer ?? realTimer)
     if (reason === null) passed += 1
     else failed.push({ fn: vector.fn, reason })
   }
@@ -71,14 +87,19 @@ function isCoreAnswered (module: StandardModule, fn: FunctionSpec): boolean {
 }
 
 /** Null when the vector passes, otherwise why not. */
-async function runVector (vector: BehaviourVector, fn: FunctionSpec, invoke: ConformanceInvoke): Promise<string | null> {
+async function runVector (vector: BehaviourVector, fn: FunctionSpec, invoke: ConformanceInvoke, timer: ConformanceTimer): Promise<string | null> {
   const args = vector.args.map((value, index) => {
     const arg = fn.args[index]
-    return arg === undefined ? value : fromVector(arg.type, value)
+    return arg === undefined || value === undefined ? value : fromVector(arg.type, value)
   })
+  const argShape = checkArgs(fn, args)
+  if (!argShape.ok) {
+    if (vector.expect.kind === 'error' && vector.expect.code === 'invalid') return null
+    return `the vector's arguments break the declared shape: ${argShape.reason}`
+  }
   let result: unknown
   try {
-    result = await invoke(vector.fn, args)
+    result = await withDeadline(invoke(vector.fn, args), fn.deadlineMs, timer)
   } catch (error) {
     const code = (error as { code?: unknown } | null)?.code
     if (vector.expect.kind !== 'error') return `rejected with ${typeof code === 'string' ? code : 'an error'}, expected an answer`
@@ -91,6 +112,17 @@ async function runVector (vector: BehaviourVector, fn: FunctionSpec, invoke: Con
   const got = JSON.stringify(toVector(result))
   const want = JSON.stringify(toVector(vector.expect.value))
   return got === want ? null : `answered ${got}, expected ${want}`
+}
+
+/** `call`, or a rejection with code 'timeout' when it has not settled within `ms`. */
+function withDeadline (call: Promise<unknown>, ms: number, timer: ConformanceTimer): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const cancel = timer(() => reject(Object.assign(new Error('timeout'), { code: 'timeout' })), ms)
+    call.then(
+      (value) => { cancel(); resolve(value) },
+      (error: unknown) => { cancel(); reject(error) }
+    )
+  })
 }
 
 /** A vector writes bytes as lowercase hexadecimal; the implementation is handed bytes. Anything else is left as written. */

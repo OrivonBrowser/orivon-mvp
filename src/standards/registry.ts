@@ -174,9 +174,17 @@ export function createStandardRegistry (modules: readonly StandardModule[] = [])
   const registry: StandardRegistry = {
     ...view,
     install (module) {
-      const result = validateModule(module)
-      if (result.ok) installed.set(module.code, deepFreeze(structuredClone(module)))
-      return result
+      // Validate the copy that is kept: a getter or a value that is not data cannot differ between the check and the store.
+      let copy: StandardModule
+      try {
+        copy = structuredClone(module)
+      } catch {
+        return { ok: false, errors: ['module: not plain data'] }
+      }
+      const result = validateModule(copy)
+      if (!result.ok) return result
+      installed.set(copy.code, deepFreeze(copy))
+      return { ok: true, module: copy }
     },
     uninstall: (code) => installed.delete(code),
     asView: () => view

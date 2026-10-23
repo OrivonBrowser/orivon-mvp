@@ -28,12 +28,18 @@ const encoder = new TextEncoder()
 
 /** The arguments of a call to `fn`, against its declared argument types and `USE_LIMITS.callPayloadBytes`. */
 export function checkArgs (fn: FunctionSpec, args: readonly unknown[]): ShapeCheck {
-  if (!Array.isArray(args) || args.length !== fn.args.length) {
-    return { ok: false, reason: `takes ${fn.args.length} arguments` }
+  const required = fn.args.filter((arg) => arg.optional !== true).length
+  if (!Array.isArray(args) || args.length < required || args.length > fn.args.length) {
+    const takes = required === fn.args.length ? `${required}` : `${required} to ${fn.args.length}`
+    return { ok: false, reason: `takes ${takes} arguments` }
   }
   const meter = new Meter(USE_LIMITS.callPayloadBytes)
   try {
-    fn.args.forEach((arg, index) => check(arg.type, args[index], arg.name, meter))
+    fn.args.forEach((arg, index) => {
+      // A missing or undefined optional argument is absent and costs no bytes.
+      if (arg.optional === true && (index >= args.length || args[index] === undefined)) return
+      check(arg.type, args[index], arg.name, meter)
+    })
     return { ok: true, bytes: meter.used }
   } catch (error) {
     return refused(error)
@@ -74,7 +80,7 @@ function check (spec: TypeSpec, value: unknown, path: string, meter: Meter): voi
       return
     case 'string':
       if (typeof value !== 'string' || value.length > spec.maxLength) throw new Refusal(`${path}: not a string of at most ${spec.maxLength} characters`)
-      meter.add(encoder.encode(value).byteLength, path)
+      meter.add(encoder.encode(value).byteLength + 1, path)
       return
     case 'bytes':
       if (!(value instanceof Uint8Array) || value.byteLength > spec.maxBytes) throw new Refusal(`${path}: not bytes of at most ${spec.maxBytes}`)
@@ -98,8 +104,11 @@ function check (spec: TypeSpec, value: unknown, path: string, meter: Meter): voi
 
 function checkArray (spec: Extract<TypeSpec, { kind: 'array' }>, value: unknown, path: string, meter: Meter): void {
   if (!Array.isArray(value) || value.length > spec.maxItems) throw new Refusal(`${path}: not a list of at most ${spec.maxItems} items`)
+  if (Object.getPrototypeOf(value) !== Array.prototype) throw new Refusal(`${path}: not a plain list`)
+  if (Reflect.ownKeys(value).length !== value.length + 1) throw new Refusal(`${path}: carries a property that is not an item`)
   meter.add(8, path)
   for (let index = 0; index < value.length; index += 1) {
+    meter.add(1, path)
     const descriptor = Object.getOwnPropertyDescriptor(value, index)
     if (descriptor === undefined || !('value' in descriptor)) throw new Refusal(`${path}[${index}]: not plain data`)
     check(spec.items, descriptor.value, `${path}[${index}]`, meter)
@@ -110,11 +119,10 @@ function checkObject (spec: Extract<TypeSpec, { kind: 'object' }>, value: unknow
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Refusal(`${path}: not an object`)
   const prototype = Object.getPrototypeOf(value)
   if (prototype !== Object.prototype && prototype !== null) throw new Refusal(`${path}: not a plain object`)
-  if (Object.getOwnPropertySymbols(value).length > 0) throw new Refusal(`${path}: carries a symbol key`)
   meter.add(8, path)
   const optional = spec.optional ?? []
-  for (const key of Object.keys(value)) {
-    if (!Object.hasOwn(spec.fields, key)) throw new Refusal(`${path}.${key}: not a field of this object`)
+  for (const key of Reflect.ownKeys(value)) {
+    if (typeof key === 'symbol' || !Object.hasOwn(spec.fields, key)) throw new Refusal(`${path}.${String(key)}: not a field of this object`)
   }
   for (const [name, fieldSpec] of Object.entries(spec.fields)) {
     const descriptor = Object.getOwnPropertyDescriptor(value, name)
@@ -123,6 +131,7 @@ function checkObject (spec: Extract<TypeSpec, { kind: 'object' }>, value: unknow
       continue
     }
     if (!('value' in descriptor) || !descriptor.enumerable) throw new Refusal(`${path}.${name}: not plain data`)
+    meter.add(name.length, path)
     check(fieldSpec, descriptor.value, `${path}.${name}`, meter)
   }
 }

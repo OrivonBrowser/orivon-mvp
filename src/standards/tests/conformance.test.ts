@@ -40,12 +40,60 @@ describe('runConformance', () => {
     expect(seen).toEqual(Uint8Array.from([0x76, 0xa9, 0x14]))
   })
 
-  it('leaves an argument that is not hexadecimal as written, so a bad-argument vector can reach the implementation', async () => {
-    let seen: unknown
+  it('never hands the implementation arguments the core would refuse: a bad-argument vector passes on the core\'s own refusal', async () => {
+    let called = false
     const module = moduleWith([{ fn: 'getUTXOs', args: ['not hex'], expect: { kind: 'error', code: 'invalid' } }])
-    const report = await runConformance(module, async (_fn, args) => { seen = args[0]; throw new Coded('invalid') })
-    expect(seen).toBe('not hex')
-    expect(report.failed).toEqual([])
+    const report = await runConformance(module, async () => { called = true; return [] })
+    expect(called).toBe(false)
+    expect(report).toEqual({ passed: 1, ran: 1, skipped: 0, failed: [] })
+  })
+
+  it('fails a vector whose arguments break the shape unless it expects invalid', async () => {
+    let called = false
+    const invoke: ConformanceInvoke = async () => { called = true; return [] }
+    const equals = moduleWith([{ fn: 'getUTXOs', args: ['not hex'], expect: { kind: 'equals', value: [] } }])
+    expect((await runConformance(equals, invoke)).failed[0]?.reason).toContain("the vector's arguments break the declared shape")
+    const denied = moduleWith([{ fn: 'getUTXOs', args: ['not hex'], expect: { kind: 'error', code: 'denied' } }])
+    expect((await runConformance(denied, invoke)).failed).toHaveLength(1)
+    expect(called).toBe(false)
+  })
+
+  it('runs a vector that leaves out an optional trailing argument', async () => {
+    const module = moduleJson()
+    module.functions.getUTXOs.args.push({ name: 'limit', type: { kind: 'integer', min: 0, max: 100 }, optional: true })
+    module.behaviour.vectors = [
+      { fn: 'getUTXOs', args: ['00'], expect: { kind: 'shape' } },
+      { fn: 'getUTXOs', args: ['00', 5], expect: { kind: 'shape' } }
+    ]
+    const seen: number[] = []
+    const report = await runConformance(module as StandardModule, async (_fn, args) => { seen.push(args.length); return [] })
+    expect(seen).toEqual([1, 2])
+    expect(report).toMatchObject({ passed: 2, failed: [] })
+  })
+
+  it('counts a call that does not settle by the function\'s deadline as rejected with timeout', async () => {
+    const waits: number[] = []
+    let fire: () => void = () => {}
+    const timer = (callback: () => void, ms: number): (() => void) => { waits.push(ms); fire = callback; return () => {} }
+    const hang: ConformanceInvoke = () => new Promise(() => {})
+    const expectsAnswer = moduleWith([{ fn: 'getBlockHeight', args: [], expect: { kind: 'shape' } }])
+    const pending = runConformance(expectsAnswer, hang, { timer })
+    await Promise.resolve()
+    fire()
+    expect((await pending).failed).toEqual([{ fn: 'getBlockHeight', reason: 'rejected with timeout, expected an answer' }])
+    expect(waits).toEqual([10000])
+    const expectsTimeout = moduleWith([{ fn: 'getBlockHeight', args: [], expect: { kind: 'error', code: 'timeout' } }])
+    const second = runConformance(expectsTimeout, hang, { timer })
+    await Promise.resolve()
+    fire()
+    expect((await second).failed).toEqual([])
+  })
+
+  it('cancels the timer when the call settles', async () => {
+    let cancelled = 0
+    const timer = (): (() => void) => () => { cancelled += 1 }
+    await runConformance(moduleWith([{ fn: 'getBlockHeight', args: [], expect: { kind: 'shape' } }]), good, { timer })
+    expect(cancelled).toBe(1)
   })
 
   it('passes an equals vector on the same value whatever the key order, with bytes read as hexadecimal', async () => {

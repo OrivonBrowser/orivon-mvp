@@ -209,6 +209,23 @@ describe('install, uninstall and asView', () => {
     expect(() => { (registry.lookup('BTC_NET_0_1') as { title: string }).title = 'x' }).toThrow()
   })
 
+  it('hands back the frozen copy it kept, not the caller\'s object', () => {
+    const registry = createStandardRegistry()
+    const given = moduleJson()
+    const result = registry.install(given as StandardModule)
+    expect(result.ok && result.module !== (given as unknown)).toBe(true)
+    expect(result.ok && Object.isFrozen(result.module)).toBe(true)
+  })
+
+  it('refuses a module holding a value that is not data, without throwing', () => {
+    const registry = createStandardRegistry([net()])
+    const broken = moduleJson()
+    broken.behaviour.vectors[0].expect = { kind: 'equals', value: () => 1 }
+    const result = registry.install(broken as StandardModule)
+    expect(result).toEqual({ ok: false, errors: ['module: not plain data'] })
+    expect(registry.list()).toHaveLength(1)
+  })
+
   it('refuses a module that does not validate and keeps what it held', () => {
     const registry = createStandardRegistry([net()])
     const broken = moduleJson()

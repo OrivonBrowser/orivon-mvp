@@ -63,6 +63,35 @@ describe('checkArgs: shape', () => {
   })
 })
 
+describe('checkArgs: optional trailing arguments', () => {
+  const spec: FunctionSpec = {
+    ...fn([['cid', { kind: 'string', maxLength: 8 }]], { kind: 'boolean' }),
+    args: [
+      { name: 'cid', type: { kind: 'string', maxLength: 8 } },
+      { name: 'path', type: { kind: 'string', maxLength: 8 }, optional: true },
+      { name: 'depth', type: { kind: 'integer', min: 0, max: 3 }, optional: true }
+    ]
+  }
+
+  it('accepts the call with and without its optional arguments', () => {
+    expect(checkArgs(spec, ['a']).ok).toBe(true)
+    expect(checkArgs(spec, ['a', 'b']).ok).toBe(true)
+    expect(checkArgs(spec, ['a', 'b', 2]).ok).toBe(true)
+  })
+
+  it('treats an undefined optional argument as absent and counts nothing for it', () => {
+    expect(checkArgs(spec, ['a', undefined, undefined])).toEqual(checkArgs(spec, ['a']))
+    expect(checkArgs(spec, ['a', undefined, 2]).ok).toBe(true)
+  })
+
+  it('still refuses too few, too many and an optional argument of the wrong type', () => {
+    expect(checkArgs(spec, [])).toMatchObject({ ok: false, reason: 'takes 1 to 3 arguments' })
+    expect(checkArgs(spec, ['a', 'b', 1, 1]).ok).toBe(false)
+    expect(checkArgs(spec, ['a', 5]).ok).toBe(false)
+    expect(checkArgs(spec, [undefined]).ok).toBe(false)
+  })
+})
+
 describe('checkResult: arrays and objects', () => {
   const spec = fn([], { kind: 'array', maxItems: 2, items: UTXO })
 
@@ -101,6 +130,25 @@ describe('checkResult: arrays and objects', () => {
     const hidden = { txid: 'aa', index: 1 }
     Object.defineProperty(hidden, 'note', { value: 'x', enumerable: false })
     expect(checkResult(fn([], UTXO), hidden).ok).toBe(false)
+    const undeclared = { txid: 'aa', index: 1 }
+    Object.defineProperty(undeclared, 'secret', { value: 'x', enumerable: false })
+    expect(checkResult(fn([], UTXO), undeclared).ok).toBe(false)
+  })
+
+  it('refuses a list that is not a plain Array', () => {
+    const list: TypeSpec = { kind: 'array', maxItems: 4, items: { kind: 'integer', min: 0, max: 9 } }
+    const extra: unknown[] = [1, 2]
+    Object.assign(extra, { foo: 1 })
+    expect(checkResult(fn([], list), extra).ok).toBe(false)
+    const hiddenExtra: unknown[] = [1]
+    Object.defineProperty(hiddenExtra, 'foo', { value: 1, enumerable: false })
+    expect(checkResult(fn([], list), hiddenExtra).ok).toBe(false)
+    class Sub extends Array {}
+    expect(checkResult(fn([], list), Sub.from([1, 2])).ok).toBe(false)
+    const rebased = [1, 2]
+    Object.setPrototypeOf(rebased, null)
+    expect(checkResult(fn([], list), rebased).ok).toBe(false)
+    expect(checkResult(fn([], list), [1, 2]).ok).toBe(true)
   })
 
   it('accepts an object with a null prototype', () => {
@@ -124,7 +172,7 @@ describe('checkResult: arrays and objects', () => {
 describe('byte limits', () => {
   it('counts strings in UTF-8 bytes, not characters', () => {
     const spec = fn([['s', { kind: 'string', maxLength: 10 }]], { kind: 'boolean' })
-    expect(checkArgs(spec, ['€€'])).toEqual({ ok: true, bytes: 6 })
+    expect(checkArgs(spec, ['€€'])).toEqual({ ok: true, bytes: 7 })
   })
 
   it('accepts a payload of exactly the limit and refuses one byte more', () => {
@@ -151,6 +199,15 @@ describe('byte limits', () => {
       [new Uint8Array(USE_LIMITS.resultBytes), new Uint8Array(1)]).ok).toBe(false)
     const args = fn([['x', { kind: 'bytes', maxBytes: USE_LIMITS.resultBytes }]], { kind: 'boolean' })
     expect(checkArgs(args, [new Uint8Array(USE_LIMITS.callPayloadBytes + 1)]).ok).toBe(false)
+  })
+
+  it('counts what carries no content: empty strings, field names and list items', () => {
+    expect(checkResult(fn([], { kind: 'string', maxLength: 4 }), '')).toEqual({ ok: true, bytes: 1 })
+    const empties: TypeSpec = { kind: 'array', maxItems: 5_000_000, items: { kind: 'string', maxLength: 0 } }
+    const over = checkResult(fn([], empties), new Array<string>(USE_LIMITS.resultBytes / 2 + 1).fill(''))
+    expect(over.ok).toBe(false)
+    const tiny: TypeSpec = { kind: 'object', fields: { aVeryLongFieldName: { kind: 'boolean' } } }
+    expect(checkResult(fn([], tiny), { aVeryLongFieldName: true })).toEqual({ ok: true, bytes: 8 + 18 + 1 })
   })
 
   it('stops counting once the limit is passed', () => {

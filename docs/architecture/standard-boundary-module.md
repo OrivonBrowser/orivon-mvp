@@ -182,9 +182,12 @@ an extension (`chrome-extension://<id>`) is reserved and parses as nothing until
 
 Before a call reaches an integration, its arguments are checked against the function's declared types, and
 before an answer reaches the page, so is the result. A value passes only if it is plain data the type
-language describes: no field the type does not name, no accessor, no symbol key, no prototype other than
-`Object.prototype` or none, no hole in a list, a string within its length, bytes within their size. Bytes
-are counted as they are read: all the arguments of a call together may not pass `USE_LIMITS.callPayloadBytes`,
+language describes: no field the type does not name (hidden or not), no accessor, no symbol key, no prototype other than
+`Object.prototype` or none for an object and `Array.prototype` for a list, no property on a list but its
+items, no hole in a list, a string within its length, bytes within their size. A call may leave out
+trailing arguments the function marks `optional`; an `undefined` there counts as left out. Bytes are
+counted as they are read, including what carries no content (a string costs its bytes plus one, a field
+its name, a list item one): all the arguments of a call together may not pass `USE_LIMITS.callPayloadBytes`,
 a result `USE_LIMITS.resultBytes`. A call that fails the check is refused `'invalid'` and goes nowhere.
 
 ## Calls inside calls
@@ -222,3 +225,9 @@ exact value, the declared shape, or the named error) and the answer also has the
 marked `live` are skipped unless the run asks for them, and so are the vectors of a core-answered module or
 group, which an integration does not implement. The report says how many vectors ran, how many passed and
 which failed with why.
+
+A vector's arguments are checked against the declared shape first, exactly as the core checks a page's
+call, and a vector that breaks it never reaches the implementation: it passes if it expects `invalid`
+and fails otherwise. So an integration does not have to re-check what the core refuses. Each call is
+held to the function's `deadlineMs`: a call that has not settled by then counts as rejected with
+`timeout`.
