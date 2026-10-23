@@ -5,7 +5,8 @@ subsystem registry every other stream plugs into, one directory per job
 ([`ADR-0023`](../../docs/decisions/ADR-0023-src-main-is-organised-by-job.md)). `start.ts`
 (the process entry: it takes the single-instance lock before `index.ts`, the rest of the browser, is loaded),
 `index.ts`, `registry.ts`, `subsystems.ts` and `channels.ts` stay at the top level: `registry.ts` and
-`channels.ts` are the seam other packages import as values; `published-slot.ts` is the one-time slot behind each field `registry.ts` lists.
+`channels.ts` are the seam other packages import as values; `published-slot.ts` is the one-time slot behind each field `registry.ts` lists;
+`subsystem-run.ts` runs the subsystems' lifecycle hooks and reports their failures (`registry.ts` re-exports it).
 
 **Tied to Electron, entirely.** Only the pure `<name>.ts` files run under plain vitest.
 
