@@ -100,6 +100,9 @@ const site: MountedSite = {
   },
   ddoc: () => ({ status: 'met', refusals: [] })
 }
+/** A source that vouches for no identity of its content: a web server's answer. */
+const { root: _unvouched, ...rootlessBase } = site
+const rootless: MountedSite = { ...rootlessBase, root: undefined, ddoc: () => ({ status: 'unchecked', refusals: [] }) }
 const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: ROOT }, provenance: { via: 'fixture' } }
 const flakyResolves = new Map<string, number>()
 const resolver: NameResolver = {
@@ -112,11 +115,11 @@ const resolver: NameResolver = {
       if (seen === 1) throw new ResolutionError('unavailable', 'no gateway answered')
     }
     if (name === 'syncing.eth') throw new ResolutionError('not-synced', 'light client syncing')
-    if (name === 'site.eth' || name.endsWith('flaky.eth') || name === 'part.eth' || name === 'own.eth') return [record]
+    if (name === 'site.eth' || name.endsWith('flaky.eth') || name === 'part.eth' || name === 'own.eth' || name === 'rootless.eth') return [record]
     throw new ResolutionError('not-found', 'no such name')
   }
 }
-const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async (_name, _records, _signal, partition) => { partitions.push(partition ?? ''); return site } }
+const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async (_name, _records, _signal, partition) => { partitions.push(partition ?? ''); return _name === 'rootless.eth' ? rootless : site } }
 
 const registry = new ProtocolRegistry([
   defineProtocol(ENS, { resolvers: [resolver], gatherers: [gatherer] }),
@@ -181,6 +184,19 @@ describe('the .eth loopback server', () => {
     expect(opened).toEqual([])
     // A copy cached from before this CSP existed must not keep revalidating under its old headers.
     expect(reply.headers['content-security-policy']).toBe("treat-as-public-address; frame-ancestors 'self'")
+  })
+
+  it('serves a site with no root without a validator, never cached, and ignores a validator', async () => {
+    const reply = await get('/app.js', { host: 'rootless.eth', headers: { 'if-none-match': `"${ROOT}"` } })
+    expect(reply.status).toBe(200)
+    expect(reply.headers.etag).toBeUndefined()
+    expect(reply.headers['cache-control']).toBe('no-store')
+  })
+
+  it('refuses a request pinned to a root once the name loads from a source with no root', async () => {
+    const reply = await get('/app.js', { host: 'rootless.eth', headers: { 'x-orivon-content-root': ROOT } })
+    expect(reply.status).toBe(409)
+    expect(reply.body.toString()).toContain('names no content root')
   })
 
   it('serves a request pinned to the current root, and refuses one pinned to another', async () => {

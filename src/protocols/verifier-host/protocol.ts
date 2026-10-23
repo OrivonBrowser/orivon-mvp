@@ -3,12 +3,24 @@
 // reply that never comes is the failure to expect, so every request has a
 // deadline on the shell's side.
 
-import type { ContentRoot, PointerStep } from '../resolution/records.js'
+import type { ContentRoot, PointerStep, RecordType } from '../resolution/records.js'
 import type { DdocReport, ServedFrom } from '../resolution/providers.js'
+import type { LoadRow } from '../resolution/load-order.js'
 import type { LocalNodeState } from '../local-node/protocol.js'
 
 /** A beacon block root, as a checkpoint must be: Helios, handed anything else, silently uses one compiled into it, about a year old. */
 export const BLOCK_ROOT_PATTERN = /^0x[0-9a-f]{64}$/
+
+/** The longest URL a pointer may carry, as a browser's own address limit is. */
+export const MAX_POINTER_URL = 2048
+/** The longest source or row identifier a message may carry. */
+export const MAX_SOURCE_ID = 128
+/** The longest message a source failure may carry: a producer clamps to it, or main refuses the whole reply. */
+export const MAX_SOURCE_MESSAGE = 1024
+/** The most failed sources a served-from may list. */
+export const MAX_SOURCE_FAILURES = 64
+/** The most rows a mount's provenance may list. */
+export const MAX_LOAD_ROWS = 64
 
 /** The tunnels a website can have: Nym, or the person's own SOCKS5 proxy. */
 export type TunnelRoute = 'nym' | 'socks5'
@@ -40,6 +52,8 @@ export interface HostConfig {
   /** Why it does not run, in words for the error page. */
   readonly lightClientOff?: string
   readonly gateways: readonly string[]
+  /** The person's order of sources and what each does. Absent: the order a new profile starts with. */
+  readonly loadOrder?: readonly LoadRow[]
   /** Which of `gateways` main found to have no proxy configured, as of this
    * host's start (`main/verifier/proxy-check.ts`) -- the DNS-tamper
    * fallback (`dns-fallback.ts`) reaches one of these directly only after
@@ -118,10 +132,13 @@ export type LightClientState =
 export interface SiteProvenance {
   readonly host: string
   readonly resolver: string
-  readonly root: ContentRoot
+  /** Left out when the source vouches for no identity of the content. */
+  readonly root?: ContentRoot
   readonly pointers: readonly PointerStep[]
   readonly ddoc: DdocReport
   readonly mountedAt: number
+  /** The rows tried for this mount, with the record each one loaded or failed on. */
+  readonly rows?: readonly { readonly row: string, readonly record: RecordType }[]
   /** Where the bytes came from, for a protocol that reads from sources the person can choose between. */
   readonly servedFrom?: ServedFrom
 }
@@ -145,6 +162,8 @@ export type ToHost =
   | NodeNotice
   /** The person changed whether IPFS may ask a lookup service: from the next IPNS lookup, a name service is asked or not. */
   | { readonly type: 'ipfs-lookup', readonly allowed: boolean }
+  /** The person changed the load order: from the next mount, sources are tried in this order. */
+  | { readonly type: 'load-order', readonly order: readonly LoadRow[] }
 
 export type FromHost =
   | { readonly type: 'listening', readonly fingerprint: string }

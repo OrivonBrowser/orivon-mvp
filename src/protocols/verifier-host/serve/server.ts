@@ -8,7 +8,7 @@ import type { Server } from 'node:https'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { TLSSocket } from 'node:tls'
 import { isDnsLabel } from '../../resolution/dns-name.js'
-import { ResolutionError } from '../../resolution/records.js'
+import { ResolutionError, rootId } from '../../resolution/records.js'
 import type { GatheredFile } from '../../resolution/providers.js'
 import { MAX_ADDRESS_NAME } from '../../address.js'
 import type { ProtocolAddresses } from '../../address.js'
@@ -178,17 +178,17 @@ async function handle (registry: ProtocolRegistry, sites: SiteSource, routes: Se
   const partition = partitionOf(req, host)
   try {
     const { site } = await sites.get(host, partition, routeOf(req), isNavigation(req), isDocumentLoad(req))
-    root = site.root.cid
+    root = site.root === undefined ? undefined : rootId(site.root)
     servedByNode = site.servedFrom?.kind === 'node'
-    const etag = `"${root}"`
+    const etag = root === undefined ? undefined : `"${root}"`
     // One install reads one root: a request naming another means the name moved on mid-load.
     const expected = req.headers[CONTENT_ROOT_HEADER]
     if (typeof expected === 'string' && expected !== root) {
-      res.writeHead(409, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(`${host} now points to ${root}, not ${expected}`)
+      res.writeHead(409, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(root === undefined ? `${host} now loads from a source that names no content root, not ${expected}` : `${host} now points to ${root}, not ${expected}`)
       return
     }
     // Before any file is opened: an unchanged root answers with no gateway asked.
-    if (req.headers['if-none-match'] === etag) {
+    if (etag !== undefined && req.headers['if-none-match'] === etag) {
       res.writeHead(304, { etag, 'cache-control': 'no-cache', 'content-security-policy': SERVED_CONTENT_CSP }).end()
       return
     }
@@ -206,9 +206,9 @@ async function handle (registry: ProtocolRegistry, sites: SiteSource, routes: Se
       // A listing is made whole each time it is asked for, so two reads of it need not agree and no range of it is honoured.
       ...(file.listing === true ? {} : { 'accept-ranges': 'bytes' }),
       // Revalidated every time: a name can point elsewhere tomorrow, and the root CID says whether it has.
-      'cache-control': 'no-cache',
+      'cache-control': etag === undefined ? 'no-store' : 'no-cache',
       'content-security-policy': file.listing === true ? `${ERROR_PAGE_CSP}; ${SERVED_CONTENT_CSP}` : SERVED_CONTENT_CSP,
-      etag
+      ...(etag === undefined ? {} : { etag })
     }
     const range = file.listing === true ? { kind: 'none' as const } : parseRange(req.headers.range ?? null, file.size)
     if (range.kind === 'unsatisfiable') {

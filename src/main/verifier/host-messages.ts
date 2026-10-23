@@ -6,10 +6,12 @@
 // or a 'reply's `value` as the `SiteProvenance`/`LightClientState` its
 // request's kind promises -- merely because `protocol.ts` says it is one.
 
-import { BLOCK_ROOT_PATTERN } from '../../protocols/verifier-host/protocol.js'
+import { BLOCK_ROOT_PATTERN, MAX_LOAD_ROWS, MAX_POINTER_URL, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE } from '../../protocols/verifier-host/protocol.js'
+import { BUNDLE_HASH_PATTERN } from '../../broker/policy/pin.js'
 import type { FromHost, HostReplies, HostRequest, LightClientState, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
-import type { ContentPointer, ContentRoot, PointerStep, Provenance } from '../../protocols/resolution/records.js'
-import type { DdocReport, Refusal } from '../../protocols/resolution/providers.js'
+import { MAX_RECORD_KEY } from '../../protocols/resolution/records.js'
+import type { ContentPointer, ContentRoot, NameRecord, PointerStep, Provenance, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from '../../protocols/resolution/records.js'
+import type { DdocReport, Refusal, ServedFrom } from '../../protocols/resolution/providers.js'
 import { MAX_FAILURE_MESSAGE } from '../../protocols/local-node/protocol.js'
 import type { FromNode } from '../../protocols/local-node/protocol.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
@@ -32,9 +34,31 @@ function isReadonlyArray<T> (value: unknown, item: (v: unknown) => v is T): valu
   return Array.isArray(value) && value.every(item)
 }
 
+const RECORD_TYPES: ReadonlySet<unknown> = new Set<RecordType>(['contenthash', 'ipfs', 'bzz', 'arw', 'magnet', 'https', 'http', 'ddoc', 'link'])
+const SOURCE_CHECKS: ReadonlySet<unknown> = new Set<SourceChecks>(['verified', 'ddoc', 'unchecked', 'unprotected'])
+const FAILURES: ReadonlySet<unknown> = new Set<ResolutionFailure>(['invalid-name', 'not-found', 'unsupported', 'not-synced', 'unverifiable', 'unavailable'])
+
+function isShortString (value: unknown, max: number): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= max
+}
+
+function isRecordType (value: unknown): value is RecordType {
+  return RECORD_TYPES.has(value)
+}
+
+/** A URL a person may be shown or sent to: it parses, and its scheme is http or https. */
+function isWebUrl (value: unknown): value is string {
+  return isShortString(value, MAX_POINTER_URL) && URL.canParse(value) && ['https:', 'http:'].includes(new URL(value).protocol)
+}
+
 function isContentPointer (value: unknown): value is ContentPointer {
   if (!isRecord(value)) return false
   switch (value.kind) {
+    case 'url': return (value['scheme'] === 'https' || value['scheme'] === 'http') && isWebUrl(value['url']) && new URL(value['url']).protocol === `${value['scheme']}:`
+    case 'arweave': return typeof value['id'] === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value['id'])
+    case 'magnet': return typeof value['infohash'] === 'string' && ((value['version'] === 1 && /^[0-9a-f]{40}$/.test(value['infohash'])) || (value['version'] === 2 && /^[0-9a-f]{64}$/.test(value['infohash'])))
+    case 'ddoc-root': return typeof value['bundleHash'] === 'string' && BUNDLE_HASH_PATTERN.test(value['bundleHash'])
+    case 'link': return isWebUrl(value['url'])
     case 'ipfs': return typeof value['cid'] === 'string'
     case 'swarm': return typeof value['cid'] === 'string'
     case 'ipns-key': return typeof value['key'] === 'string'
@@ -56,18 +80,29 @@ function isProvenance (value: unknown): value is Provenance {
 }
 
 function isContentRoot (value: unknown): value is ContentRoot {
-  return isRecord(value) && (value.kind === 'ipfs' || value.kind === 'swarm') && typeof value['cid'] === 'string'
+  if (!isRecord(value)) return false
+  if (value.kind === 'ddoc') return typeof value['bundleHash'] === 'string' && BUNDLE_HASH_PATTERN.test(value['bundleHash'])
+  return (value.kind === 'ipfs' || value.kind === 'swarm') && typeof value['cid'] === 'string'
 }
 
 function isPointerStep (value: unknown): value is PointerStep {
   if (!isRecord(value)) return false
   switch (value.step) {
-    case 'contenthash': return typeof value['name'] === 'string' && isContentPointer(value['pointer']) && isProvenance(value['provenance'])
+    case 'contenthash': return typeof value['name'] === 'string' && isContentPointer(value['pointer']) && isProvenance(value['provenance']) && (value['record'] === undefined || isRecordType(value['record']))
     case 'ipns-record': return typeof value['key'] === 'string' && typeof value['sequence'] === 'bigint' && typeof value['target'] === 'string'
     case 'dnslink': return typeof value['domain'] === 'string' && typeof value['target'] === 'string'
     case 'swarm-feed': return typeof value['owner'] === 'string' && typeof value['topic'] === 'string' && typeof value['index'] === 'bigint' && typeof value['target'] === 'string'
     default: return false
   }
+}
+
+/** A record as a resolver hands it over: its text key, when it has one, is a short string. */
+export function isNameRecord (value: unknown): value is NameRecord {
+  return isRecord(value) &&
+    isRecordType(value['type']) &&
+    (value['key'] === undefined || isShortString(value['key'], MAX_RECORD_KEY)) &&
+    isContentPointer(value['pointer']) &&
+    isProvenance(value['provenance'])
 }
 
 function isRefusal (value: unknown): value is Refusal {
@@ -76,24 +111,45 @@ function isRefusal (value: unknown): value is Refusal {
 
 function isDdocReport (value: unknown): value is DdocReport {
   if (!isRecord(value) || !isReadonlyArray(value['refusals'], isRefusal)) return false
-  if (value.status === 'met') return true
+  if (value.status === 'met' || value.status === 'unchecked') return true
   if (value.status === 'failed') return typeof value['resource'] === 'string'
   return false
 }
 
-function isServedFrom (value: unknown): boolean {
-  return isRecord(value) && (value.kind === 'node' || value.kind === 'gateways') && (value['reason'] === undefined || typeof value['reason'] === 'string')
+function isSourceFailure (value: unknown): value is SourceFailure {
+  return isRecord(value) &&
+    isShortString(value['source'], MAX_SOURCE_ID) &&
+    isRecordType(value['record']) &&
+    FAILURES.has(value['failure']) &&
+    typeof value['sourceFault'] === 'boolean' &&
+    typeof value['message'] === 'string' && value['message'].length <= MAX_SOURCE_MESSAGE
+}
+
+function isServedFrom (value: unknown): value is ServedFrom {
+  if (!isRecord(value)) return false
+  if (value['kind'] !== undefined && value['kind'] !== 'node' && value['kind'] !== 'gateways') return false
+  if (value['reason'] !== undefined && typeof value['reason'] !== 'string') return false
+  if (value['source'] !== undefined && !isShortString(value['source'], MAX_SOURCE_ID)) return false
+  if (value['record'] !== undefined && !isRecordType(value['record'])) return false
+  if (value['checks'] !== undefined && !SOURCE_CHECKS.has(value['checks'])) return false
+  const failed = value['failed']
+  return failed === undefined || (Array.isArray(failed) && failed.length <= MAX_SOURCE_FAILURES && failed.every(isSourceFailure))
+}
+
+function isSiteRow (value: unknown): boolean {
+  return isRecord(value) && isShortString(value['row'], MAX_SOURCE_ID) && isRecordType(value['record'])
 }
 
 function isSiteProvenance (value: unknown): value is SiteProvenance {
   return isRecord(value) &&
     typeof value['host'] === 'string' &&
     typeof value['resolver'] === 'string' &&
-    isContentRoot(value['root']) &&
+    (value['root'] === undefined || isContentRoot(value['root'])) &&
     isReadonlyArray(value['pointers'], isPointerStep) &&
     isDdocReport(value['ddoc']) &&
     typeof value['mountedAt'] === 'number' &&
-    (value['servedFrom'] === undefined || isServedFrom(value['servedFrom']))
+    (value['servedFrom'] === undefined || isServedFrom(value['servedFrom'])) &&
+    (value['rows'] === undefined || (Array.isArray(value['rows']) && value['rows'].length <= MAX_LOAD_ROWS && value['rows'].every(isSiteRow)))
 }
 
 function isLightClientState (value: unknown): value is LightClientState {

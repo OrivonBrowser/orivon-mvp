@@ -2,7 +2,7 @@
 // pages, as internal interfaces. Built in, not yet open to Apps; a protocol
 // (../protocol.ts) groups them under the namespaces it serves.
 
-import type { ContentRoot, NameRecord, PointerStep } from './records.js'
+import type { ContentRoot, NameRecord, PointerStep, RecordType, SourceChecks, SourceFailure } from './records.js'
 
 /**
  * Where a name lives: a top-level domain, `.eth`, whose names are hosts; or
@@ -40,7 +40,7 @@ export interface GatheredFile {
   readonly contentType?: string
   /** The body is a listing the protocol made of a directory's entries, not bytes of a file: served whole, in full or not at all, under a policy that forbids script and loads. With `servedPath` ending in `/`, a request for the form without the slash is only redirected, and `body` may be empty. */
   readonly listing?: true
-  /** Only bytes that were checked against their hash before being yielded. */
+  /** Only bytes that were checked against their hash before being yielded, unless the site's `ddoc()` reports `unchecked`: then the bytes are the source's word. */
   readonly body: AsyncIterable<Uint8Array>
 }
 
@@ -56,6 +56,8 @@ export interface GatheredFile {
 export type DdocReport =
   | { readonly status: 'met', readonly refusals: readonly Refusal[] }
   | { readonly status: 'failed', readonly resource: string, readonly refusals: readonly Refusal[] }
+  /** The source vouches for none of its bytes (a web server's answer): nothing was checked, so nothing can be met or failed. */
+  | { readonly status: 'unchecked', readonly refusals: readonly Refusal[] }
 
 /** A source that sent bytes which failed verification. Nothing it sent was used. */
 export interface Refusal {
@@ -65,8 +67,16 @@ export interface Refusal {
 
 /** Where a mount's bytes came from, for the surfaces that tell the person: `reason` says why a source other than the one chosen served them (for IPFS: the person's node could not, and they said yes to public gateways for this one load). */
 export interface ServedFrom {
-  readonly kind: 'node' | 'gateways'
+  /** Absent for a source named by `source` alone. */
+  readonly kind?: 'node' | 'gateways'
   readonly reason?: string
+  /** The load-order row that served the bytes. */
+  readonly source?: string
+  /** The type of the record that row loaded. */
+  readonly record?: RecordType
+  readonly checks?: SourceChecks
+  /** Sources tried before this one that could not serve. */
+  readonly failed?: readonly SourceFailure[]
 }
 
 /** A name's content, with every pointer to its root already followed and checked. */
@@ -74,7 +84,8 @@ export interface MountedSite {
   readonly gatherer: string
   /** Set by a gatherer that reads from sources the person can choose between. */
   readonly servedFrom?: ServedFrom
-  readonly root: ContentRoot
+  /** Undefined when the source vouches for no identity of the content: never a made-up CID. */
+  readonly root: ContentRoot | undefined
   readonly pointers: readonly PointerStep[]
   /** `/` and a directory serve its `index.html` (a protocol may list a directory that has none). Throws a ResolutionError; `not-found` for a missing path. */
   open: (path: string, range?: GatherRange, signal?: AbortSignal) => Promise<GatheredFile>

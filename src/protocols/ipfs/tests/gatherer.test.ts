@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CID } from 'multiformats/cid'
 import { sha512 } from 'multiformats/hashes/sha2'
+import { rootId } from '../../resolution/records.js'
 import type { NameRecord } from '../../resolution/records.js'
 import type { MountedSite } from '../../resolution/providers.js'
 import { generateKeyPair } from '@libp2p/crypto/keys'
@@ -131,7 +132,7 @@ describe('the IPFS gatherer over a node on this computer', () => {
       return await gw.fetch(url, init)
     }
     const site = await nodeGatherer({ ...gw, fetch } as ReturnType<typeof fakeGateways>).mount('k.eth', [onChain({ kind: 'ipns-key', key: name })])
-    expect(site.root.cid).toBe(dag.root.toString())
+    expect(rootId(site.root!)).toBe(dag.root.toString())
     expect(asked).toBe(2)
   })
 

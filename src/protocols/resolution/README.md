@@ -26,3 +26,11 @@ the shell import it, so an edge out of it would reach all of them.
 **A CID or key in [`records.ts`](records.ts) is an unchecked string.** Records cross a
 `MessagePort`, and this directory stays free of any IPFS library, so the gatherer parses each one
 and refuses what does not parse; never treat one as a valid CID before that.
+
+**A name may carry several records, and a root may be absent.** A [`NameRecord`](records.ts) has a
+`RecordType`: `contenthash`, the Site Owner Default, or one of the others a name can carry
+(`ipfs`, `bzz`, `arw`, `magnet`, `https`, `http`, `ddoc`, `link`), with the text `key` it was read
+from. A [`MountedSite`](providers.ts)'s `root` is a CID, a DDOC bundle's hash (`rootId` gives the
+string either way), or undefined: a source that vouches for no identity of the content reports
+none, and nothing makes one up. A caller that needs a CID checks the kind. The order in which
+sources are tried for these records is typed in [`load-order.ts`](load-order.ts).

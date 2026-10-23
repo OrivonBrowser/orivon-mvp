@@ -30,6 +30,24 @@ describe('liveNameEvidence, where the bytes came from', () => {
     expect(loadedFrom({ servedFrom: { kind: 'gateways', reason: 'a proxy is configured' } })).toBe('Public IPFS gateways, because a proxy is configured')
   })
 
+  it('gives no content evidence and no Content row for a source that vouches for no root', () => {
+    const { root: _root, ...rootless } = provenance({})
+    const evidence = liveNameEvidence(rootless, NOW)
+    expect(evidence.content).toBeUndefined()
+    expect(evidence.rows.map((row) => row.term)).not.toContain('Content')
+  })
+
+  it('gives no content evidence for a DDOC bundle root, and shows its hash', () => {
+    const evidence = liveNameEvidence(provenance({ root: { kind: 'ddoc', bundleHash: `sha256:${'ab'.repeat(32)}` } }), NOW)
+    expect(evidence.content).toBeUndefined()
+    const hash = `sha256:${'ab'.repeat(32)}`
+    expect(evidence.rows.find((row) => row.term === 'Content')?.value).toBe(`${hash.slice(0, 12)}…${hash.slice(-8)}`)
+  })
+
+  it('hides the Loaded from row for a served-from that names only a source', () => {
+    expect(loadedFrom({ servedFrom: { source: 'https', record: 'https', checks: 'unchecked' } })).toBeUndefined()
+  })
+
   it('says nothing for a protocol that has one kind of source', () => {
     expect(loadedFrom({})).toBeUndefined()
   })

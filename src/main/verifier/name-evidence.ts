@@ -5,6 +5,7 @@
 
 import type { ContentAddress } from '../../broker/policy/pin.js'
 import { pointerChainVerdict } from '../../protocols/resolution/pointer-chain.js'
+import { rootId } from '../../protocols/resolution/records.js'
 import type { ContentPointer, PointerStep, Provenance } from '../../protocols/resolution/records.js'
 import type { ContentEvidence } from '../../trust/website-level.js'
 import type { SiteProvenance } from '../../protocols/verifier-host/protocol.js'
@@ -53,6 +54,11 @@ function addressLine (pointer: ContentPointer, viaFeed: boolean): string {
     case 'ipns-key': return 'The address is a key; the content is whatever its signed record names'
     case 'dnslink': return 'The address is a DNS name, followed through DNSLink'
     case 'swarm': return viaFeed ? 'The address names a Swarm feed; the content is whatever its newest signed update names' : "The address is the content's own hash"
+    case 'url': return `The address names a web server (${new URL(pointer.url).host}), which nothing proves`
+    case 'arweave': return 'The address names Arweave content'
+    case 'magnet': return 'The address names a torrent, by its info-hash'
+    case 'ddoc-root': return 'The address names a DDOC bundle, by its hash'
+    case 'link': return 'The address is a link, which is shown and never loaded'
     case 'unsupported': return `The address names ${pointer.protocol} content, which this build cannot load`
   }
 }
@@ -69,6 +75,7 @@ function stepRow (step: PointerStep, viaFeed: boolean): EvidenceRow {
 /** Where the bytes came from, in words; undefined for a protocol that reads from one kind of source only. */
 export function servedFromLine (served: ServedFrom | undefined): string | undefined {
   if (served === undefined) return undefined
+  if (served.kind === undefined) return undefined
   if (served.kind === 'node') return "Orivon's IPFS node, on this computer"
   return served.reason === undefined ? 'Public IPFS gateways' : `Public IPFS gateways, because ${served.reason}`
 }
@@ -78,8 +85,11 @@ function sourceName (source: string, endpointNames: EndpointNames): string {
   return endpointNames[source] ?? source
 }
 
-function contentOf (provenance: SiteProvenance, pointersVerified: boolean): ContentEvidence {
-  const evidence = { source: 'live' as const, cid: provenance.root.cid, pointersVerified }
+/** Only a root that is a CID is content evidence; a DDOC bundle's hash or no root at all is not. */
+function contentOf (provenance: SiteProvenance, pointersVerified: boolean): ContentEvidence | undefined {
+  const root = provenance.root
+  if (root === undefined || root.kind === 'ddoc') return undefined
+  const evidence = { source: 'live' as const, cid: root.cid, pointersVerified }
   return provenance.ddoc.status === 'failed' ? { ...evidence, failedResource: provenance.ddoc.resource } : evidence
 }
 
@@ -102,7 +112,7 @@ export function liveNameEvidence (provenance: SiteProvenance, now: number, endpo
   const loadedFrom = servedFromLine(provenance.servedFrom)
   const rows = [
     ...provenance.pointers.map((step) => stepRow(step, provenance.pointers.some((p) => p.step === 'swarm-feed'))),
-    { term: 'Content', value: shortId(provenance.root.cid) },
+    ...(provenance.root === undefined ? [] : [{ term: 'Content', value: shortId(rootId(provenance.root)) }]),
     ...(loadedFrom === undefined ? [] : [{ term: 'Loaded from', value: loadedFrom }]),
     { term: 'Checked', value: ago(now - provenance.mountedAt) },
     ...(kept ? [{ term: 'Now', value: 'It could not be checked again just now, so this is the last check.' }] : [])

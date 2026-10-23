@@ -22,6 +22,11 @@ function targetOf (pointer: ContentPointer): PathTarget | undefined {
     case 'ipfs': return parseContentPath(`/ipfs/${pointer.cid}`)
     case 'ipns-key': return parseContentPath(`/ipns/${pointer.key}`)
     case 'dnslink': return parseContentPath(`/ipns/${pointer.domain}`)
+    case 'url':
+    case 'arweave':
+    case 'magnet':
+    case 'ddoc-root':
+    case 'link':
     case 'unsupported': return undefined
   }
 }
@@ -35,7 +40,7 @@ function next (value: string, from: string): PathTarget {
 /** Throws a ResolutionError. `steps` holds only the hops after the contenthash itself. */
 export async function followPointer (pointer: ContentPointer, resolvers: PointerResolvers, signal: AbortSignal, onRefusal: (refusal: Refusal) => void): Promise<{ root: CID, steps: PointerStep[] }> {
   let target = targetOf(pointer)
-  if (target === undefined) throw new ResolutionError('unsupported', pointer.kind === 'unsupported' ? `${pointer.protocol} content is not supported` : 'malformed contenthash')
+  if (target === undefined) throw new ResolutionError('unsupported', pointer.kind === 'unsupported' ? `${pointer.protocol} content is not supported` : pointer.kind === 'ipfs' || pointer.kind === 'ipns-key' || pointer.kind === 'dnslink' ? 'malformed contenthash' : `a record of kind ${pointer.kind} is not IPFS content`)
   const steps: PointerStep[] = []
   for (let hops = 0; ; hops++) {
     if (target.kind === 'ipfs') return { root: target.cid, steps }
