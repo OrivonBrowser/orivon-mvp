@@ -15,12 +15,12 @@ export interface LeaveWorld {
   readonly servedOrigin: (url: string) => string | undefined
 }
 
-/** `app` is the routed origin whose page asks (an installed app, or a website with its tunnel on, which `site` marks); `origin` is what it wants to open. */
+/** `app` is the routed origin whose page asks (an installed app, or a website with its tunnel on); `origin` is what it wants to open. */
 export type Leave =
-  | { readonly kind: 'website', readonly origin: string, readonly app: string, readonly site?: true }
-  | { readonly kind: 'app', readonly origin: string, readonly app: string, readonly site?: true }
+  | { readonly kind: 'website', readonly origin: string, readonly app: string }
+  | { readonly kind: 'app', readonly origin: string, readonly app: string }
   /** A page Orivon loads itself: the person can only open it directly, because the proxy cannot carry what the nodes fetch. */
-  | { readonly kind: 'served', readonly origin: string, readonly app: string, readonly site?: true }
+  | { readonly kind: 'served', readonly origin: string, readonly app: string }
 
 /**
  * The routed app the page at `url` in `partition` is: by its address (a `blob:` URL by the origin that made it), and
@@ -43,11 +43,10 @@ export function leavesRoute (fromUrl: string, toUrl: string, world: LeaveWorld, 
   if (from === undefined) return undefined
   const to = originFromUrl(toUrl)
   if (to === from) return undefined
-  const site = world.isInstalledApp(from) ? {} : { site: true } as const
   if (to !== null && world.isRouted(to)) return undefined
-  if (to !== null && world.isInstalledApp(to)) return { kind: 'app', origin: to, app: from, ...site }
+  if (to !== null && world.isInstalledApp(to)) return { kind: 'app', origin: to, app: from }
   const served = world.servedOrigin(toUrl)
-  if (served !== undefined) return { kind: 'served', origin: served, app: from, ...site }
+  if (served !== undefined) return { kind: 'served', origin: served, app: from }
   if (to === null) return undefined
-  return { kind: 'website', origin: to, app: from, ...site }
+  return { kind: 'website', origin: to, app: from }
 }

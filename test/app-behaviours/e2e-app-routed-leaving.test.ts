@@ -196,7 +196,7 @@ it('[app:routed-app-asks-before-opening-a-website] asks, in the window, whether 
   const panel = await waitQuestion(app)
   const said = await readQuestion(panel)
   expect(said.message).toBe(`${ORIGIN} wants to open http://${SITE_NAME}:${String(sitePort)}.`)
-  expect(said.detail).toBe('Your tunnel is on for this app. Open the page through your tunnel, or directly?')
+  expect(said.detail).toBe('Your tunnel is on for this site. Open the page through your tunnel, or directly?')
   expect([...said.buttons].sort()).toEqual(['Cancel', 'Directly', 'Through my tunnel'])
   expect((await tabIds(chrome)).length, 'nothing opened while the question is open').toBe(before)
   expect(proxied() + decoyHits).toBe(0)

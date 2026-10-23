@@ -10,10 +10,9 @@ import type { ExtensionManifestFacts } from '../../broker/policy/extension-manif
 import { describeUpdater } from './registry.js'
 import type { ExtensionSource, InstalledExtension } from './registry.js'
 
-/** What every website and Web3 site an installed extension can reach, and
- * cannot -- the same clause `describeExtensionInstall`'s Web3 line closes
+/** Where an installed extension runs, and where it does not -- the same clause `describeExtensionInstall`'s Web3 line closes
  * with, so the install prompt and this page never disagree. */
-export const WHERE_EXTENSIONS_RUN = `Every website and Web3 site, and ${GRANTED_APPS_CLAUSE}. ${GRANTS_STAY_WITH_APPS}`
+export const WHERE_EXTENSIONS_RUN = `Every website, every site opened from a Web3 name or network, and ${GRANTED_APPS_CLAUSE}. ${GRANTS_STAY_WITH_APPS}`
 
 export interface ExtensionRow {
   readonly id: string

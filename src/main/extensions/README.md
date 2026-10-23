@@ -273,10 +273,9 @@ The extension's hidden offscreen document is never navigated.
 
 **[`site-reach.ts`](site-reach.ts) returns none for an origin served from its pinned cache,
 without ever looking at the installed extensions.** ADR-0045 has extensions run on every page,
-including a granted app -- but `GRANTED_APPS_CLAUSE`
-(`../../broker/policy/extension-manifest.ts`) already carries the one exception: "except an app
-running from its pinned copy". Naming extensions on such an origin's site-info popup or grant
-prompt would say something false, so this file matches that exception exactly rather than
+including a Web3site given permissions -- but `GRANTED_APPS_CLAUSE`
+(`../../broker/policy/extension-manifest.ts`) already carries the one exception: "except those kept
+offline". Naming extensions on such an origin's site-info popup or grant prompt would say something false, so this file matches that exception exactly rather than
 letting its own answer drift from what the install prompt and the extensions page already say.
 The check is an injected predicate (`isOriginServedFromCacheSync`, real implementation in
 `../../loader/electron/serve.ts`), so this file stays pure and testable against a fake, the same

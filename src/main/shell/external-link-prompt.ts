@@ -61,7 +61,7 @@ export async function chooseLinkApp (where: QuestionTarget, question: ExternalLi
     focus: 'dialog',
     message: `Open this ${question.scheme} link?`,
     detail: `${formatOriginForDisplay(question.origin)} wants to open:\n${displayableUrl(question.url)}\n\n${named.join('\n')}\nYour system's app is asked about every time.`,
-    checkboxLabel: `Always use the app I pick for ${question.scheme} links`
+    checkboxLabel: `Always use the site I pick for ${question.scheme} links`
   }, { endOnNavigation: true })
   if (response === system) return { kind: 'system' }
   const app = offered[response]
@@ -75,7 +75,7 @@ export interface SchemeDefaultQuestion {
   readonly replaces?: string | undefined
 }
 
-/** "Make this app your default for magnet links?", asked in the app's own tab when its page asks for it. True only when the person agreed. */
+/** "Open magnet links in this site from now on?", asked in the site's own tab when its page asks for it. True only when the person agreed. */
 export async function confirmSchemeDefault (where: QuestionTarget, question: SchemeDefaultQuestion): Promise<boolean> {
   const replaces = question.replaces === undefined ? '' : `\nIt replaces ${formatOriginForDisplay(question.replaces)}.`
   const { response } = await askQuestion(where, {
@@ -85,8 +85,8 @@ export async function confirmSchemeDefault (where: QuestionTarget, question: Sch
     guarded: [0],
     focus: 'dialog',
     origin: question.origin,
-    message: `Open ${question.scheme} links in this app from now on?`,
-    detail: `${question.scheme} links open here without asking each time.${replaces}\nYou can change this in Settings, under Apps.`
+    message: `Open ${question.scheme} links in this site from now on?`,
+    detail: `${question.scheme} links open here without asking each time.${replaces}\nYou can change this in Settings, under Web3sites.`
   }, { endOnNavigation: true })
   return response === 0
 }
