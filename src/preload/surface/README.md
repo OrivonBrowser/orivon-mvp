@@ -4,7 +4,8 @@
 (`exposeOrivon()`, shared by `../app.ts` and `../newtab.ts`'s fallback, so there is one
 definition), `control-call.ts` (the `CONTROL_CHANNEL` call and timeout machinery), `net.ts` and
 `web.ts` (bridge closures), and `main-world-socket.ts`, the one function serialised into the
-main world, with its types in `main-world-bridges.ts`.
+main world, with its types in `main-world-bridges.ts`. `main-world-streams.ts` is the second function
+serialised into the main world: it builds the socket, server and datagram streams `main-world-socket.ts` hands the page.
 
 **What it depends on.** `electron` (via `require`), [`../../contracts/`](../../contracts/) for
 types, [`../../main/channels.ts`](../../main/channels.ts) (the parent README's one exception),
@@ -30,6 +31,19 @@ page and builds real streams over proxied closures
 ([ADR-0014](../../../docs/decisions/ADR-0014-main-world-streams-via-experimental-api.md)). It
 locks `window.orivon`, the one page global that stays locked
 ([ADR-0021](../../../docs/decisions/ADR-0021-page-globals-carry-the-platform-descriptor.md)).
+
+**The stream builders reach `installOrivon` through a one-shot slot.** `installOrivon` is serialised whole and cannot
+import, and it holds no line budget for the three stream builders (`buildSocket`, `buildServer`, `buildUdpSocket`).
+`exposeOrivon()` therefore makes two `contextBridge.executeInMainWorld` calls in one synchronous preload turn:
+`installStreamBuilders` first, which leaves `makeStreamBuilders` at `target[Symbol.for('orivon.stream-builders')]`
+(non-enumerable, configurable), and `installOrivon` immediately after, which reads that property's own value without a
+getter, deletes it, and calls it with its `toOrivonError`, `callRevived` and `pageClosed` and the window limits. No page
+or extension script gets a turn between the two calls, which `test/capabilities/e2e-stream-builders-slot.test.ts`
+measures with a MAIN-world `document_start` extension script on a sandboxed launch. A slot that is missing, is not a
+function or throws leaves the install standing and makes `net.connect`, `connectSecure`, `udpBind` and `listen` reject
+`denied` before they reach the bridge. `../child-host.ts` calls `installStreamBuilders` on its own isolated target first.
+The alternative, keeping the three builders inline and moving `buildFile`, `buildWebContext` and `buildDirectory` out
+instead, frees about 40 lines; it is the plan only if that spec ever finds the slot readable.
 
 **What is wired, and what is left off.** The broker side is
 `../../broker/transport/ipc.ts`'s `handleControlRequest`; `fs.readFileSync`, and the page's synchronous

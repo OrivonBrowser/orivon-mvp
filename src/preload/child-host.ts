@@ -15,6 +15,7 @@ import type { Orivon } from '../contracts/capability-api.js'
 import { LIMITS } from '../contracts/index.js'
 import { CHILD_HOST_PAGE_CHANNEL, CHILD_HOST_READY_CHANNEL } from '../main/channels.js'
 import { installOrivon } from './surface/main-world-socket.js'
+import { installStreamBuilders } from './surface/main-world-streams.js'
 import { buildOrivonBridge } from './surface/orivon.js'
 import { createChildHost } from '../shim/worker/host.js'
 
@@ -37,6 +38,7 @@ if (typeof (process as unknown as { nextTick?: unknown }).nextTick !== 'function
 
 if (isChildHostDocument()) {
   const target: { orivon?: unknown } = {}
+  installStreamBuilders(target)
   installOrivon(buildOrivonBridge(), {
     readWindowBytes: LIMITS.readWindowBytes,
     writeWindowBytes: LIMITS.writeWindowBytes,

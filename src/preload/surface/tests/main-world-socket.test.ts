@@ -3,8 +3,9 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { installOrivon } from '../main-world-socket.js'
+import type { installStreamBuilders } from '../main-world-streams.js'
 import type { FileStat } from '../../../contracts/handles.js'
-import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult, tick } from './main-world-socket.test-helpers.js'
+import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult, tick, installWithStreams } from './main-world-socket.test-helpers.js'
 
 /** P-F6 below can run a whole `npm run build` inline -- always on a fresh CI
  * runner, where `npm test` runs before `npm run build` -- and vitest's 5 s
@@ -16,7 +17,7 @@ describe('installOrivon', () => {
     const target: Record<string, unknown> = {}
     const bridge = fakeBridge(fakeSocketBridgeResult())
 
-    installOrivon(bridge, LIMITS, target)
+    installWithStreams(bridge, LIMITS, target)
 
     const orivon = asPage(target.orivon) as Record<string, unknown>
     expect(orivon.version).toBe(0)
@@ -36,7 +37,7 @@ describe('installOrivon', () => {
     const signCalls: Array<{ curve: string, payload: Uint8Array }> = []
     bridge.idPublicKey = async (curve) => { publicKeyCalls.push(curve); return new Uint8Array([1]) }
     bridge.idSign = async (curve, payload) => { signCalls.push({ curve, payload }); return new Uint8Array([2]) }
-    installOrivon(bridge, LIMITS, target)
+    installWithStreams(bridge, LIMITS, target)
 
     const orivon = asPage(target.orivon) as {
       id: {
@@ -59,7 +60,7 @@ describe('installOrivon', () => {
     const bridge = fakeBridge(fakeSocketBridgeResult())
     const calls: unknown[] = []
     bridge.appRequestGrant = async (request) => { calls.push(request); return false }
-    installOrivon(bridge, LIMITS, target)
+    installWithStreams(bridge, LIMITS, target)
 
     const orivon = asPage(target.orivon) as { app: { requestGrant: (request: { capability: string, patterns?: readonly string[] }) => Promise<boolean> } }
     const granted = await orivon.app.requestGrant({ capability: 'fs' })
@@ -77,7 +78,7 @@ describe('installOrivon', () => {
     const asked: string[] = []
     bridge.appRequestSchemeHandler = async (scheme) => { asked.push(`request ${scheme}`); return true }
     bridge.appIsSchemeHandler = async (scheme) => { asked.push(`is ${scheme}`); return false }
-    installOrivon(bridge, LIMITS, target)
+    installWithStreams(bridge, LIMITS, target)
 
     const { app } = asPage(target.orivon) as { app: { onOpenUrl: (listener: (url: string) => void) => () => void, requestSchemeHandler: (scheme: string) => Promise<boolean>, isSchemeHandler: (scheme: string) => Promise<boolean> } }
     const heard: string[] = []
@@ -101,7 +102,7 @@ describe('installOrivon', () => {
     bridge.fsStat = async (path) => { calls.push(['stat', path]); return { size: 1, isFile: true, isDirectory: false, mtimeMs: 1 } }
     bridge.fsRm = async (path, opts) => { calls.push(['rm', path, opts]) }
     bridge.fsRename = async (from, to) => { calls.push(['rename', from, to]) }
-    installOrivon(bridge, LIMITS, target)
+    installWithStreams(bridge, LIMITS, target)
 
     const orivon = asPage(target.orivon) as {
       fs: {
@@ -130,7 +131,7 @@ describe('installOrivon', () => {
 
   it('orivon.id is frozen, same as app/fs', () => {
     const target: Record<string, unknown> = {}
-    installOrivon(fakeBridge(fakeSocketBridgeResult()), LIMITS, target)
+    installWithStreams(fakeBridge(fakeSocketBridgeResult()), LIMITS, target)
     // The REAL target.orivon, not asPage's copy: this asserts freezing itself (test-helpers.ts's own asPage doc).
     expect(Object.isFrozen((target.orivon as { id: unknown }).id)).toBe(true)
   })
@@ -144,7 +145,7 @@ describe('installOrivon', () => {
         calls.push([op, ...args])
         return { id: '', ok: true, result: bytes }
       })
-      installOrivon(bridge, LIMITS, target)
+      installWithStreams(bridge, LIMITS, target)
 
       const orivon = asPage(target.orivon) as { fs: { readFileSync: (path: string) => Uint8Array } }
       const result = orivon.fs.readFileSync('/a/b.txt')
@@ -169,7 +170,7 @@ describe('installOrivon', () => {
       const bridge = fakeBridge(fakeSocketBridgeResult(), undefined, () => (
         { id: '', ok: false, code: 'denied', message: 'fs is not granted to this origin' }
       ))
-      installOrivon(bridge, LIMITS, target)
+      installWithStreams(bridge, LIMITS, target)
 
       const orivon = asPage(target.orivon) as { fs: { readFileSync: (path: string) => Uint8Array } }
       let caught: unknown
@@ -188,7 +189,7 @@ describe('installOrivon', () => {
       const bridge = fakeBridge(fakeSocketBridgeResult(), undefined, () => (
         { id: '', ok: false, code: 'notFound', message: 'the filesystem operation failed', platformCode: 'ENOENT' }
       ))
-      installOrivon(bridge, LIMITS, target)
+      installWithStreams(bridge, LIMITS, target)
 
       const orivon = asPage(target.orivon) as { fs: { readFileSync: (path: string) => Uint8Array } }
       let caught: unknown
@@ -216,7 +217,7 @@ describe('installOrivon', () => {
 
     it('has the seven path-based members and no open, so a handle-based call is refused by the shim', () => {
       const target: Record<string, unknown> = {}
-      installOrivon(fakeBridge(fakeSocketBridgeResult()), LIMITS, target)
+      installWithStreams(fakeBridge(fakeSocketBridgeResult()), LIMITS, target)
       expect(Object.keys(twinOf(target)).sort()).toEqual(['mkdir', 'readFile', 'readdir', 'rename', 'rm', 'stat', 'writeFile'])
       // The real target.orivon, not asPage's copy (test-helpers.ts's own asPage doc).
       expect(Object.isFrozen((target.orivon as Record<symbol, { fs: unknown }>)[SYNC]?.fs)).toBe(true)
@@ -229,7 +230,7 @@ describe('installOrivon', () => {
         calls.push([op, ...args])
         return { id: '', ok: true, result: op === 'readdir' ? ['a'] : undefined }
       })
-      installOrivon(bridge, LIMITS, target)
+      installWithStreams(bridge, LIMITS, target)
       const fs = twinOf(target)
       const data = new Uint8Array([1])
 
@@ -251,7 +252,7 @@ describe('installOrivon', () => {
       const bridge = fakeBridge(fakeSocketBridgeResult(), undefined, () => (
         { id: '', ok: false, code: 'exists', message: 'the filesystem operation failed', platformCode: 'EEXIST' }
       ))
-      installOrivon(bridge, LIMITS, target)
+      installWithStreams(bridge, LIMITS, target)
       let caught: unknown
       try {
         twinOf(target).mkdir('/d')
@@ -264,7 +265,7 @@ describe('installOrivon', () => {
 
     it('is not installed where no page frame exists to attribute a call to (the child host)', () => {
       const target: Record<string, unknown> = {}
-      installOrivon(fakeBridge(fakeSocketBridgeResult()), LIMITS, target, false)
+      installWithStreams(fakeBridge(fakeSocketBridgeResult()), LIMITS, target, false)
       expect((target.orivon as Record<symbol, unknown>)[SYNC]).toBeUndefined()
     })
   })
@@ -282,7 +283,7 @@ describe('installOrivon', () => {
     bridge.netConnect = async () => {
       throw { name: 'OrivonError', message: 'tcp.connect is not granted to this origin', code: 'denied' }
     }
-    installOrivon(bridge, LIMITS, target)
+    installWithStreams(bridge, LIMITS, target)
 
     const orivon = asPage(target.orivon) as { net: { connect: (opts: unknown) => Promise<unknown> } }
     let caught: unknown
@@ -302,7 +303,7 @@ describe('installOrivon', () => {
     const bridge = fakeBridge(fakeSocketBridgeResult())
     const boom = new Error('a real, ordinary failure')
     bridge.netConnect = async () => { throw boom }
-    installOrivon(bridge, LIMITS, target)
+    installWithStreams(bridge, LIMITS, target)
 
     const orivon = asPage(target.orivon) as { net: { connect: (opts: unknown) => Promise<unknown> } }
     await expect(orivon.net.connect({ host: 'x.example', port: 443 })).rejects.toBe(boom)
@@ -311,7 +312,7 @@ describe('installOrivon', () => {
   it('net.connect resolves to a TcpSocket-shaped object with real WHATWG streams', async () => {
     const target: Record<string, unknown> = {}
     const bridge = fakeBridge(fakeSocketBridgeResult())
-    installOrivon(bridge, LIMITS, target)
+    installWithStreams(bridge, LIMITS, target)
 
     const orivon = asPage(target.orivon) as { net: { connect: (opts: unknown) => Promise<Record<string, unknown>> } }
     const socket = await orivon.net.connect({ host: 'x.example', port: 443 })
@@ -334,7 +335,7 @@ describe('installOrivon', () => {
     // to bridge.netConnect instead of bridge.netConnectSecure would return
     // this ('h1') rather than the fixture below and fail the id assertion.
     const bridge = fakeBridge(fakeSocketBridgeResult(), undefined, undefined, secureResult)
-    installOrivon(bridge, LIMITS, target)
+    installWithStreams(bridge, LIMITS, target)
 
     const orivon = asPage(target.orivon) as { net: { connectSecure: (opts: unknown) => Promise<Record<string, unknown>> } }
     const socket = await orivon.net.connectSecure({ host: 'x.example', port: 443 })
@@ -359,7 +360,7 @@ describe('installOrivon', () => {
         }
       }
     })
-    installOrivon(fakeBridge(fakeSocketBridgeResult(), undefined, undefined, secureResult), LIMITS, target)
+    installWithStreams(fakeBridge(fakeSocketBridgeResult(), undefined, undefined, secureResult), LIMITS, target)
     const orivon = asPage(target.orivon) as { net: Record<string, (opts: unknown) => Promise<Record<string, unknown>>> }
 
     const secure = await orivon.net.connectSecure!({ host: 'node.lan', port: 50002, rejectUnauthorized: false })
@@ -376,7 +377,7 @@ describe('installOrivon', () => {
   it('runs the exact fixture-app sequence: write, writer.close(), then read to completion', async () => {
     const result = fakeSocketBridgeResult()
     const target: Record<string, unknown> = {}
-    installOrivon(fakeBridge(result), LIMITS, target)
+    installWithStreams(fakeBridge(result), LIMITS, target)
     const orivon = asPage(target.orivon) as { net: { connect: (opts: unknown) => Promise<{ readable: ReadableStream<Uint8Array>, writable: WritableStream<Uint8Array>, close: () => Promise<void> }> } }
     const socket = await orivon.net.connect({ host: 'x.example', port: 443 })
 
@@ -407,7 +408,7 @@ describe('installOrivon', () => {
   it('writable.abort() reaches bridge.abortWrite', async () => {
     const result = fakeSocketBridgeResult()
     const target: Record<string, unknown> = {}
-    installOrivon(fakeBridge(result), LIMITS, target)
+    installWithStreams(fakeBridge(result), LIMITS, target)
     const orivon = asPage(target.orivon) as { net: { connect: (opts: unknown) => Promise<{ writable: WritableStream<Uint8Array> }> } }
     const socket = await orivon.net.connect({ host: 'x.example', port: 443 })
 
@@ -420,7 +421,7 @@ describe('installOrivon', () => {
   it('a read-end with no code closes the readable cleanly (EOF)', async () => {
     const result = fakeSocketBridgeResult()
     const target: Record<string, unknown> = {}
-    installOrivon(fakeBridge(result), LIMITS, target)
+    installWithStreams(fakeBridge(result), LIMITS, target)
     const orivon = asPage(target.orivon) as { net: { connect: (opts: unknown) => Promise<{ readable: ReadableStream<Uint8Array> }> } }
     const socket = await orivon.net.connect({ host: 'x.example', port: 443 })
 
@@ -434,7 +435,7 @@ describe('installOrivon', () => {
   it('a read-end WITH a code errors the readable', async () => {
     const result = fakeSocketBridgeResult()
     const target: Record<string, unknown> = {}
-    installOrivon(fakeBridge(result), LIMITS, target)
+    installWithStreams(fakeBridge(result), LIMITS, target)
     const orivon = asPage(target.orivon) as { net: { connect: (opts: unknown) => Promise<{ readable: ReadableStream<Uint8Array> }> } }
     const socket = await orivon.net.connect({ host: 'x.example', port: 443 })
 
@@ -457,7 +458,7 @@ describe('installOrivon', () => {
 
   it('P-F7: freezes window.orivon so a page script cannot replace net.connect', async () => {
     const target: Record<string, unknown> = {}
-    installOrivon(fakeBridge(fakeSocketBridgeResult()), LIMITS, target)
+    installWithStreams(fakeBridge(fakeSocketBridgeResult()), LIMITS, target)
 
     const desc = Object.getOwnPropertyDescriptor(target, 'orivon')
     expect(desc?.writable).toBe(false)
@@ -477,7 +478,7 @@ describe('installOrivon', () => {
 
   it('P-F7: each socket object is frozen too, but its streams stay functional', async () => {
     const target: Record<string, unknown> = {}
-    installOrivon(fakeBridge(fakeSocketBridgeResult()), LIMITS, target)
+    installWithStreams(fakeBridge(fakeSocketBridgeResult()), LIMITS, target)
     const orivon = asPage(target.orivon) as { net: { connect: (opts: unknown) => Promise<Record<string, unknown>> } }
 
     const socket = await orivon.net.connect({ host: 'x.example', port: 443 })
@@ -493,7 +494,7 @@ describe('installOrivon', () => {
   it('P-F3: onFatal errors BOTH readable and writable', async () => {
     const result = fakeSocketBridgeResult()
     const target: Record<string, unknown> = {}
-    installOrivon(fakeBridge(result), LIMITS, target)
+    installWithStreams(fakeBridge(result), LIMITS, target)
     const orivon = asPage(target.orivon) as { net: { connect: (opts: unknown) => Promise<{ readable: ReadableStream<Uint8Array>, writable: WritableStream<Uint8Array> }> } }
     const socket = await orivon.net.connect({ host: 'x.example', port: 443 })
     const reader = socket.readable.getReader()
@@ -512,7 +513,7 @@ describe('installOrivon', () => {
   it('A152: a stream error built from a fatal code is a real Error instance', async () => {
     const result = fakeSocketBridgeResult()
     const target: Record<string, unknown> = {}
-    installOrivon(fakeBridge(result), LIMITS, target)
+    installWithStreams(fakeBridge(result), LIMITS, target)
     const orivon = asPage(target.orivon) as { net: { connect: (opts: unknown) => Promise<{ readable: ReadableStream<Uint8Array> }> } }
     const socket = await orivon.net.connect({ host: 'x.example', port: 443 })
     const reader = socket.readable.getReader()
@@ -532,7 +533,7 @@ describe('installOrivon', () => {
   it('P-F3: an ERRORED (not clean) read-end also errors the writable side, not just the readable', async () => {
     const result = fakeSocketBridgeResult()
     const target: Record<string, unknown> = {}
-    installOrivon(fakeBridge(result), LIMITS, target)
+    installWithStreams(fakeBridge(result), LIMITS, target)
     const orivon = asPage(target.orivon) as { net: { connect: (opts: unknown) => Promise<{ writable: WritableStream<Uint8Array> }> } }
     const socket = await orivon.net.connect({ host: 'x.example', port: 443 })
     const writer = socket.writable.getWriter()
@@ -545,7 +546,7 @@ describe('installOrivon', () => {
   it('P-F2: close() reflects on both streams even with nothing in flight', async () => {
     const result = fakeSocketBridgeResult()
     const target: Record<string, unknown> = {}
-    installOrivon(fakeBridge(result), LIMITS, target)
+    installWithStreams(fakeBridge(result), LIMITS, target)
     const orivon = asPage(target.orivon) as { net: { connect: (opts: unknown) => Promise<{ readable: ReadableStream<Uint8Array>, writable: WritableStream<Uint8Array>, close: () => Promise<void> }> } }
     const socket = await orivon.net.connect({ host: 'x.example', port: 443 })
     const reader = socket.readable.getReader()
@@ -572,7 +573,7 @@ describe('installOrivon', () => {
     try {
       const result = fakeSocketBridgeResult()
       const target: Record<string, unknown> = {}
-      installOrivon(fakeBridge(result), LIMITS, target)
+      installWithStreams(fakeBridge(result), LIMITS, target)
       const orivon = asPage(target.orivon) as { net: { connect: (opts: unknown) => Promise<unknown> } }
       await orivon.net.connect({ host: 'x.example', port: 443 })
 
@@ -591,6 +592,7 @@ describe('installOrivon', () => {
     const bundled = readFileSync(builtPath, 'utf8')
 
     const source = extractFunctionSource(bundled, 'installOrivon')
+    const streamsSource = extractFunctionSource(bundled, 'installStreamBuilders')
 
     // `new Function` here runs code extracted from THIS REPO'S OWN build
     // output (out/preload/app.js, produced by `npm run build` above from
@@ -606,13 +608,13 @@ describe('installOrivon', () => {
     // surfaces as a real ReferenceError, the same way it would in the page.
     const factory = new Function(
       'ReadableStream', 'WritableStream', 'ByteLengthQueuingStrategy',
-      `"use strict";\n${source}\nreturn installOrivon;`
+      `"use strict";\n${source}\n${streamsSource}\nreturn { installOrivon, installStreamBuilders };`
     )
-    const reconstructed = factory(ReadableStream, WritableStream, ByteLengthQueuingStrategy) as typeof installOrivon
+    const reconstructed = factory(ReadableStream, WritableStream, ByteLengthQueuingStrategy) as { installOrivon: typeof installOrivon, installStreamBuilders: typeof installStreamBuilders }
 
     const result = fakeSocketBridgeResult()
     const target: Record<string, unknown> = {}
-    expect(() => { reconstructed(fakeBridge(result), LIMITS, target) }).not.toThrow()
+    expect(() => { reconstructed.installStreamBuilders(target); reconstructed.installOrivon(fakeBridge(result), LIMITS, target) }).not.toThrow()
 
     const orivon = asPage(target.orivon) as { net: { connect: (opts: unknown) => Promise<{ readable: unknown, writable: unknown }> } }
     return orivon.net.connect({ host: 'x.example', port: 443 }).then((socket) => {

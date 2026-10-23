@@ -5,6 +5,8 @@
 // dependency). Not *.test.ts, so vitest does not collect it as its own suite.
 
 import vm from 'node:vm'
+import { installOrivon } from '../main-world-socket.js'
+import { installStreamBuilders } from '../main-world-streams.js'
 import type {
   MainWorldDatagram, MainWorldDirectoryBridge, MainWorldFileBridge, MainWorldServerBridge,
   MainWorldSocketBridge, MainWorldUdpBridge, MainWorldWebContextBridge
@@ -13,6 +15,12 @@ import type { OrivonErrorCode } from '../../../contracts/errors.js'
 import type { BindScope } from '../../../contracts/capability-api.js'
 import type { FileStat, SendRefusal } from '../../../contracts/handles.js'
 import type { ResponseEnvelope } from '../../../contracts/ipc.js'
+
+/** What `exposeOrivon` does in one preload turn: the stream builders onto `target`, then `installOrivon` over them. */
+export function installWithStreams (bridge: Parameters<typeof installOrivon>[0], limits: Parameters<typeof installOrivon>[1], target: { orivon?: unknown }, attributeCallers = true): void {
+  installStreamBuilders(target)
+  installOrivon(bridge, limits, target, attributeCallers)
+}
 
 export const LIMITS = {
   readWindowBytes: 1_000, writeWindowBytes: 1_000,
