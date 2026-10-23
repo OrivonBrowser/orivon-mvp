@@ -1,0 +1,285 @@
+import { describe, expect, it } from 'vitest'
+import { CodeGrantLedger } from '../code-grant-ledger.js'
+import type { CodeGrantStorage, PersistedCodeGrant } from '../code-grant-storage.js'
+import { integrationPrincipal } from '../../policy/principal.js'
+
+const SITE = 'https://bisq.eth'
+const OTHER = 'https://other.eth'
+const SCORE = 'WEB3_SCORE_0_1'
+const BTC = 'BTC_0_1'
+const INTEGRATION = integrationPrincipal(SITE, 'bisq-wallet') ?? ''
+
+function memoryStorage (): CodeGrantStorage & { readonly files: Map<string, readonly PersistedCodeGrant[]> } {
+  const files = new Map<string, readonly PersistedCodeGrant[]>()
+  return {
+    files,
+    read: (principal) => files.get(principal),
+    write: (principal, grants) => { files.set(principal, grants) },
+    delete: (principal) => { files.delete(principal) },
+    listPrincipals: () => [...files.keys()]
+  }
+}
+
+function ledgerWith (storage?: CodeGrantStorage, now = 1000): CodeGrantLedger {
+  return new CodeGrantLedger({ ...(storage === undefined ? {} : { storage }), now: () => now })
+}
+
+describe('CodeGrantLedger grants', () => {
+  it('holds one row per code and group, keyed by principal', () => {
+    const ledger = ledgerWith()
+    ledger.grant(SITE, SCORE, ['read', 'verdict'], { duration: 'remembered' })
+    expect(ledger.granted(SITE).map((row) => [row.code, row.group])).toEqual([[SCORE, 'read'], [SCORE, 'verdict']])
+    expect(ledger.has(SITE, SCORE, 'read')).toBe(true)
+    expect(ledger.has(SITE, SCORE, 'sign')).toBe(false)
+  })
+
+  it('keeps a group of one code apart from the same group of another, and one principal from another', () => {
+    const ledger = ledgerWith()
+    ledger.grant(SITE, SCORE, ['read'], { duration: 'remembered' })
+    expect(ledger.has(SITE, BTC, 'read')).toBe(false)
+    expect(ledger.has(OTHER, SCORE, 'read')).toBe(false)
+    expect(ledger.granted(OTHER)).toEqual([])
+  })
+
+  it('never lets a site hold what its integration was given, nor the other way', () => {
+    const ledger = ledgerWith()
+    ledger.grant(INTEGRATION, SCORE, ['read'], { duration: 'remembered' })
+    expect(ledger.has(SITE, SCORE, 'read')).toBe(false)
+    ledger.grant(SITE, BTC, ['read'], { duration: 'remembered' })
+    expect(ledger.has(INTEGRATION, BTC, 'read')).toBe(false)
+  })
+
+  it('records when, how long, whether it was asked at install, and what the source was', () => {
+    const ledger = ledgerWith(undefined, 4242)
+    ledger.grant(SITE, SCORE, ['read'], { duration: 'this-time', askedAtInstall: true, givenUnder: 'checked' })
+    expect(ledger.granted(SITE)).toEqual([{
+      principal: SITE, code: SCORE, group: 'read', grantedAt: 4242, duration: 'this-time', askedAtInstall: true, givenUnder: 'checked'
+    }])
+  })
+
+  it('does not downgrade a remembered row when the same group is answered Only this time', () => {
+    const ledger = ledgerWith()
+    ledger.grant(SITE, SCORE, ['read'], { duration: 'remembered' })
+    ledger.grant(SITE, SCORE, ['read'], { duration: 'this-time' })
+    expect(ledger.granted(SITE)[0]?.duration).toBe('remembered')
+  })
+
+  it('refuses a code or group that is not well formed, and says invalid', () => {
+    const ledger = ledgerWith()
+    expect(() => ledger.grant(SITE, 'btc', ['read'], { duration: 'remembered' })).toThrow(expect.objectContaining({ code: 'invalid' }))
+    expect(() => ledger.grant(SITE, SCORE, ['__proto__'], { duration: 'remembered' })).toThrow(expect.objectContaining({ code: 'invalid' }))
+    expect(ledger.granted(SITE)).toEqual([])
+  })
+
+  it('refuses a string that is not a principal, and stores nothing for an internal one', () => {
+    const ledger = ledgerWith()
+    expect(() => ledger.grant('not a principal', SCORE, ['read'], { duration: 'remembered' })).toThrow(expect.objectContaining({ code: 'invalid' }))
+    ledger.grant('internal:wallet', SCORE, ['read'], { duration: 'remembered' })
+    expect(ledger.granted('internal:wallet')).toEqual([])
+    expect(ledger.has('internal:wallet', SCORE, 'read')).toBe(false)
+  })
+
+  it('caps the rows one principal can hold, with limit', () => {
+    const ledger = ledgerWith()
+    const groups = Array.from({ length: 64 }, (_, index) => `g${String(index)}`)
+    for (let code = 0; code < 8; code += 1) ledger.grant(SITE, `CODE${String(code)}_0_1`, groups, { duration: 'remembered' })
+    expect(() => ledger.grant(SITE, 'CODE9_0_1', ['one'], { duration: 'remembered' })).toThrow(expect.objectContaining({ code: 'limit' }))
+  })
+
+  it('returns rows nobody can mutate in place', () => {
+    const ledger = ledgerWith()
+    ledger.grant(SITE, SCORE, ['read'], { duration: 'remembered' })
+    const row = ledger.granted(SITE)[0] as { duration: string }
+    expect(() => { row.duration = 'this-time' }).toThrow()
+    expect(ledger.granted(SITE)[0]?.duration).toBe('remembered')
+  })
+})
+
+describe('CodeGrantLedger taking back', () => {
+  it('revoke removes one group and says whether anything went', () => {
+    const ledger = ledgerWith()
+    ledger.grant(SITE, SCORE, ['read', 'verdict'], { duration: 'remembered' })
+    expect(ledger.revoke(SITE, SCORE, 'read')).toBe(true)
+    expect(ledger.revoke(SITE, SCORE, 'read')).toBe(false)
+    expect(ledger.has(SITE, SCORE, 'verdict')).toBe(true)
+  })
+
+  it('revokeCode removes every group of that code and nothing of another', () => {
+    const ledger = ledgerWith()
+    ledger.grant(SITE, SCORE, ['read', 'verdict'], { duration: 'remembered' })
+    ledger.grant(SITE, BTC, ['read'], { duration: 'remembered' })
+    expect(ledger.revokeCode(SITE, SCORE)).toBe(2)
+    expect(ledger.granted(SITE).map((row) => row.code)).toEqual([BTC])
+  })
+
+  it('tells onChange which principal changed, once per change that did something', () => {
+    const ledger = ledgerWith()
+    const seen: string[] = []
+    const off = ledger.onChange((principal) => { seen.push(principal) })
+    ledger.grant(SITE, SCORE, ['read'], { duration: 'remembered' })
+    ledger.revoke(SITE, SCORE, 'nothing')
+    ledger.revoke(SITE, SCORE, 'read')
+    off()
+    ledger.grant(SITE, SCORE, ['read'], { duration: 'remembered' })
+    expect(seen).toEqual([SITE, SITE])
+  })
+})
+
+describe('CodeGrantLedger Not now and Only this time', () => {
+  it('remembers a Not now for the code until the site closes, and a grant ends it', () => {
+    const ledger = ledgerWith()
+    ledger.declineFor(SITE, SCORE)
+    expect(ledger.isDeclined(SITE, SCORE)).toBe(true)
+    expect(ledger.isDeclined(SITE, BTC)).toBe(false)
+    expect(ledger.isDeclined(OTHER, SCORE)).toBe(false)
+    ledger.grant(SITE, SCORE, ['read'], { duration: 'remembered' })
+    expect(ledger.isDeclined(SITE, SCORE)).toBe(false)
+  })
+
+  it('dropOrigin ends an Only this time row and a Not now, and keeps a remembered row', () => {
+    const ledger = ledgerWith()
+    ledger.grant(SITE, SCORE, ['read'], { duration: 'remembered' })
+    ledger.grant(SITE, BTC, ['read'], { duration: 'this-time' })
+    ledger.declineFor(SITE, 'NAMES_0_1')
+    ledger.dropOrigin(SITE)
+    expect(ledger.granted(SITE).map((row) => row.code)).toEqual([SCORE])
+    expect(ledger.isDeclined(SITE, 'NAMES_0_1')).toBe(false)
+  })
+
+  it('dropOrigin of a site leaves its integration and every other site alone', () => {
+    const ledger = ledgerWith()
+    ledger.grant(INTEGRATION, BTC, ['read'], { duration: 'this-time' })
+    ledger.declineFor(INTEGRATION, SCORE)
+    ledger.grant(OTHER, BTC, ['read'], { duration: 'this-time' })
+    ledger.dropOrigin(SITE)
+    expect(ledger.has(INTEGRATION, BTC, 'read')).toBe(true)
+    expect(ledger.isDeclined(INTEGRATION, SCORE)).toBe(true)
+    expect(ledger.has(OTHER, BTC, 'read')).toBe(true)
+  })
+
+  it('dropOrigin announces a change only when a row actually went', () => {
+    const ledger = ledgerWith()
+    const seen: string[] = []
+    ledger.onChange((principal) => { seen.push(principal) })
+    ledger.grant(SITE, SCORE, ['read'], { duration: 'remembered' })
+    ledger.dropOrigin(SITE)
+    expect(seen).toEqual([SITE])
+    ledger.grant(SITE, BTC, ['read'], { duration: 'this-time' })
+    ledger.dropOrigin(SITE)
+    expect(seen).toEqual([SITE, SITE, SITE])
+  })
+
+  it('keeps an Only this time row out of storage', () => {
+    const storage = memoryStorage()
+    const ledger = ledgerWith(storage)
+    ledger.grant(SITE, BTC, ['read'], { duration: 'this-time' })
+    expect(storage.files.size).toBe(0)
+    ledger.grant(SITE, SCORE, ['read'], { duration: 'remembered' })
+    expect(storage.files.get(SITE)?.map((row) => row.code)).toEqual([SCORE])
+  })
+})
+
+describe('CodeGrantLedger forgetting', () => {
+  it('forgetOrigin removes every row of the site, in memory and on disk, and not its integration', () => {
+    const storage = memoryStorage()
+    const ledger = ledgerWith(storage)
+    ledger.grant(SITE, SCORE, ['read'], { duration: 'remembered' })
+    ledger.grant(SITE, BTC, ['read'], { duration: 'this-time' })
+    ledger.declineFor(SITE, 'NAMES_0_1')
+    ledger.grant(INTEGRATION, SCORE, ['read'], { duration: 'remembered' })
+    ledger.forgetOrigin(SITE)
+    expect(ledger.granted(SITE)).toEqual([])
+    expect(ledger.isDeclined(SITE, 'NAMES_0_1')).toBe(false)
+    expect(storage.files.has(SITE)).toBe(false)
+    expect(ledger.has(INTEGRATION, SCORE, 'read')).toBe(true)
+    expect(storage.files.has(INTEGRATION)).toBe(true)
+  })
+
+  it('forgetOrigin is a no-op for an origin that is not a site principal', () => {
+    const storage = memoryStorage()
+    const ledger = ledgerWith(storage)
+    ledger.grant(INTEGRATION, SCORE, ['read'], { duration: 'remembered' })
+    ledger.forgetOrigin(INTEGRATION)
+    ledger.forgetOrigin('internal:browser')
+    expect(ledger.has(INTEGRATION, SCORE, 'read')).toBe(true)
+  })
+
+  it('forgetPrincipal removes an integration and leaves its site', () => {
+    const storage = memoryStorage()
+    const ledger = ledgerWith(storage)
+    ledger.grant(INTEGRATION, SCORE, ['read'], { duration: 'remembered' })
+    ledger.grant(SITE, SCORE, ['read'], { duration: 'remembered' })
+    ledger.forgetPrincipal(INTEGRATION)
+    expect(ledger.granted(INTEGRATION)).toEqual([])
+    expect(storage.files.has(INTEGRATION)).toBe(false)
+    expect(ledger.has(SITE, SCORE, 'read')).toBe(true)
+  })
+
+  it('leaves everything in memory when the disk refuses the delete, and says internal', () => {
+    const storage = { ...memoryStorage(), delete: () => { throw new Error('EACCES') } }
+    const ledger = ledgerWith(storage)
+    ledger.grant(SITE, SCORE, ['read'], { duration: 'remembered' })
+    expect(() => { ledger.forgetOrigin(SITE) }).toThrow(expect.objectContaining({ code: 'internal' }))
+    expect(ledger.has(SITE, SCORE, 'read')).toBe(true)
+  })
+})
+
+describe('CodeGrantLedger persistence', () => {
+  it('restores remembered rows into a fresh ledger over the same storage', () => {
+    const storage = memoryStorage()
+    ledgerWith(storage, 7).grant(SITE, SCORE, ['read'], { duration: 'remembered', askedAtInstall: true, givenUnder: 'unchecked' })
+    const restored = ledgerWith(storage, 99)
+    expect(restored.granted(SITE)).toEqual([{
+      principal: SITE, code: SCORE, group: 'read', grantedAt: 7, duration: 'remembered', askedAtInstall: true, givenUnder: 'unchecked'
+    }])
+  })
+
+  it('removes the file when the last remembered row goes', () => {
+    const storage = memoryStorage()
+    const ledger = ledgerWith(storage)
+    ledger.grant(SITE, SCORE, ['read'], { duration: 'remembered' })
+    ledger.revoke(SITE, SCORE, 'read')
+    expect(storage.files.has(SITE)).toBe(false)
+  })
+
+  it('never persists a loopback or plain-http principal, and still honours it this session', () => {
+    const storage = memoryStorage()
+    const ledger = ledgerWith(storage)
+    for (const origin of ['http://localhost:3000', 'https://localhost', 'https://127.0.0.1', 'http://plain.example']) {
+      ledger.grant(origin, SCORE, ['read'], { duration: 'remembered' })
+      expect(ledger.has(origin, SCORE, 'read')).toBe(true)
+    }
+    expect(storage.files.size).toBe(0)
+  })
+
+  it('never persists an integration principal whose site is loopback', () => {
+    const storage = memoryStorage()
+    const ledger = ledgerWith(storage)
+    const local = integrationPrincipal('http://localhost:3000', 'dev') ?? ''
+    ledger.grant(local, SCORE, ['read'], { duration: 'remembered' })
+    expect(storage.files.size).toBe(0)
+  })
+
+  it('holds everything in memory when given no storage (a private window)', () => {
+    const ledger = ledgerWith()
+    ledger.grant(SITE, SCORE, ['read'], { duration: 'remembered' })
+    expect(ledger.has(SITE, SCORE, 'read')).toBe(true)
+    expect(ledgerWith().has(SITE, SCORE, 'read')).toBe(false)
+  })
+
+  it('applies the change in memory and then says internal when the disk refuses the write', () => {
+    const storage = { ...memoryStorage(), write: () => { throw new Error('ENOSPC') } }
+    const ledger = ledgerWith(storage)
+    expect(() => ledger.grant(SITE, SCORE, ['read'], { duration: 'remembered' })).toThrow(expect.objectContaining({ code: 'internal' }))
+    expect(ledger.has(SITE, SCORE, 'read')).toBe(true)
+  })
+
+  it('reads a principal from storage once, and a failing read gives an empty set', () => {
+    let reads = 0
+    const storage = { ...memoryStorage(), read: () => { reads += 1; throw new Error('EIO') } }
+    const ledger = ledgerWith(storage)
+    expect(ledger.granted(SITE)).toEqual([])
+    expect(ledger.granted(SITE)).toEqual([])
+    expect(reads).toBe(1)
+  })
+})

@@ -1,0 +1,90 @@
+// The node:fs-backed CodeGrantStorage: `grants/<principalHash>/codes.json`, version 1, written
+// whole and atomically. A site's file sits beside its `grants.json`; an integration has a
+// directory of its own.
+
+import { mkdirSync, readdirSync, readFileSync, unlinkSync } from 'node:fs'
+import { join } from 'node:path'
+import { writeFileAtomic } from '../adapters/atomic-write.js'
+import { parsePrincipal } from '../policy/principal.js'
+import type { Principal } from '../policy/principal.js'
+import { originHash } from './origin-hash.js'
+import { parsePersistedCodeGrants } from './code-grant-storage.js'
+import type { CodeGrantStorage, PersistedCodeGrant } from './code-grant-storage.js'
+
+const FILE_VERSION = 1
+
+interface CodesFile {
+  readonly version: typeof FILE_VERSION
+  readonly principal: Principal
+  readonly grants: readonly PersistedCodeGrant[]
+}
+
+/** Stored kinds only: an internal principal holds no grants, and a string that is no principal names nothing. */
+function isStorable (principal: Principal): boolean {
+  const kind = parsePrincipal(principal)?.kind
+  return kind === 'site' || kind === 'integration'
+}
+
+function parseFile (text: string, principal: Principal): readonly PersistedCodeGrant[] | undefined {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    return undefined
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return undefined
+  const file = parsed as Record<string, unknown>
+  if (file.version !== FILE_VERSION || file.principal !== principal) return undefined
+  return parsePersistedCodeGrants(file.grants)
+}
+
+export function nodeCodeGrantStorage (userDataPath: string): CodeGrantStorage {
+  const dirOf = (principal: Principal): string => join(userDataPath, 'grants', originHash(principal))
+  const pathOf = (principal: Principal): string => join(dirOf(principal), 'codes.json')
+  return {
+    read: (principal) => {
+      if (!isStorable(principal)) return undefined
+      try {
+        return parseFile(readFileSync(pathOf(principal), 'utf8'), principal)
+      } catch {
+        return undefined
+      }
+    },
+    write: (principal, grants) => {
+      if (!isStorable(principal)) throw new Error('only a site or an integration principal is stored')
+      mkdirSync(dirOf(principal), { recursive: true })
+      const file: CodesFile = { version: FILE_VERSION, principal, grants }
+      writeFileAtomic(pathOf(principal), JSON.stringify(file))
+    },
+    delete: (principal) => {
+      if (!isStorable(principal)) return
+      try {
+        unlinkSync(pathOf(principal))
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+      }
+    },
+    listPrincipals: () => {
+      let entries: string[]
+      try {
+        entries = readdirSync(join(userDataPath, 'grants'))
+      } catch {
+        return []
+      }
+      const principals: Principal[] = []
+      for (const entry of entries) {
+        let parsed: unknown
+        try {
+          parsed = JSON.parse(readFileSync(join(userDataPath, 'grants', entry, 'codes.json'), 'utf8'))
+        } catch {
+          continue
+        }
+        const principal = (parsed as { principal?: unknown } | null)?.principal
+        // The name in the file is believed only if it hashes to the directory it was found in.
+        if (typeof principal !== 'string' || !isStorable(principal) || originHash(principal) !== entry) continue
+        principals.push(principal)
+      }
+      return principals
+    }
+  }
+}

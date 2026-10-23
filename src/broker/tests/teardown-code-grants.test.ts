@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest'
+import { createTeardown } from '../assemble-teardown.js'
+import { CodeGrantLedger } from '../grants/code-grant-ledger.js'
+import { createGrantsChangeEmitter } from '../grants/grant-events.js'
+import { GrantLedger } from '../grants/grant-ledger.js'
+import { PickedPathLedger } from '../grants/picked-path-ledger.js'
+import { HandleTable } from '../handles/handles.js'
+import { integrationPrincipal } from '../policy/principal.js'
+
+const SITE = 'https://bisq.eth'
+const INTEGRATION = integrationPrincipal(SITE, 'bisq-wallet') ?? ''
+
+function build () {
+  const codeGrants = new CodeGrantLedger({ now: () => 1 })
+  const grantsChanged = createGrantsChangeEmitter()
+  const teardown = createTeardown({
+    canonical: (origin) => origin,
+    ledger: new GrantLedger(),
+    handleTable: new HandleTable(),
+    pickedPaths: new PickedPathLedger(),
+    embed: { forgetScript: () => {} },
+    grantsChanged,
+    grants: async () => [],
+    pickedPathsFor: async () => [],
+    codeGrants
+  })
+  return { codeGrants, teardown }
+}
+
+describe('Teardown and code grants', () => {
+  it('forgetOrigin clears the site code grants and leaves its integration', async () => {
+    const { codeGrants, teardown } = build()
+    codeGrants.grant(SITE, 'WEB3_SCORE_0_1', ['read'], { duration: 'remembered' })
+    codeGrants.grant(INTEGRATION, 'BTC_0_1', ['read'], { duration: 'remembered' })
+    await teardown.forgetOrigin(SITE)
+    expect(codeGrants.granted(SITE)).toEqual([])
+    expect(codeGrants.has(INTEGRATION, 'BTC_0_1', 'read')).toBe(true)
+  })
+
+  it('dropOrigin ends Only this time and Not now, and keeps a remembered grant and the integration', async () => {
+    const { codeGrants, teardown } = build()
+    codeGrants.grant(SITE, 'WEB3_SCORE_0_1', ['read'], { duration: 'remembered' })
+    codeGrants.grant(SITE, 'BTC_0_1', ['read'], { duration: 'this-time' })
+    codeGrants.declineFor(SITE, 'NAMES_0_1')
+    codeGrants.grant(INTEGRATION, 'BTC_0_1', ['read'], { duration: 'this-time' })
+    await teardown.dropOrigin(SITE)
+    expect(codeGrants.granted(SITE).map((row) => row.code)).toEqual(['WEB3_SCORE_0_1'])
+    expect(codeGrants.isDeclined(SITE, 'NAMES_0_1')).toBe(false)
+    expect(codeGrants.has(INTEGRATION, 'BTC_0_1', 'read')).toBe(true)
+  })
+})

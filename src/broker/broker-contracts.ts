@@ -4,6 +4,7 @@
 // ./index.ts's header for what createBroker actually does, why its
 // dependency shape is fixed, and what `Broker` is for. No state lives here.
 
+import type { GrantsChangeScope } from './grants/grant-events.js'
 import type { PersistedApp } from './grants/ledger-storage.js'
 import type { DestroyResource, FailableTcpServer, FailableTcpSocket, FailableUdpSocket } from './handles/handle-contracts.js'
 import type { PortRange } from './policy/bind.js'
@@ -452,9 +453,10 @@ export interface Broker {
    * Fires after `grant`/`revoke`/`revokePersisted`/`revokeUserSelectedPath`
    * change what `origin` holds -- the one place a live view of grants (the
    * Settings Apps list) listens, rather than each caller of those four
-   * pushing its own event. Returns the unsubscribe.
+   * pushing its own event. A change to a standard-code grant says `'code'`, by the origin
+   * that holds the grant or offers the integration that does. Returns the unsubscribe.
    */
-  onGrantsChanged(listener: (origin: string) => void): () => void
+  onGrantsChanged(listener: (origin: string, scope: GrantsChangeScope) => void): () => void
   /**
    * Session teardown, not revocation (handle-contracts.md): closes every
    * live handle of `origin` gracefully, `fs.userSelected` ones included.

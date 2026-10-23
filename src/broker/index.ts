@@ -28,7 +28,8 @@ import type { PersistedApp } from './grants/ledger-storage.js'
 import { HandleTable } from './handles/handles.js'
 import { errnoOf, fail } from './errors.js'
 import { GrantLedger } from './grants/grant-ledger.js'
-import { createGrantsChangeEmitter } from './grants/grant-events.js'
+import { CodeGrantLedger } from './grants/code-grant-ledger.js'
+import { createGrantsChangeEmitter, forwardCodeGrantChanges } from './grants/grant-events.js'
 import { socketAllowance } from './grants/resource-limits.js'
 import { isolationKeyFromUrl } from './policy/origin.js'
 import { createReachProxyCheck } from './capabilities/reach-proxy.js'
@@ -69,6 +70,8 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   // The Settings Apps list's live-update source (grant-events.ts's own
   // header): every one of this file's four mutators below emits on it.
   const grantsChanged = createGrantsChangeEmitter()
+  const codeGrants = new CodeGrantLedger({ storage: deps.codeGrantStorage, now: deps.now })
+  forwardCodeGrantChanges(codeGrants, grantsChanged)
   // A restored app's pinned, hash-verified manifest (`hydrateFromPinnedManifest`),
   // standing in until `registerApp` supplies a fresh one. Not written into
   // `ledger`: `GrantLedger.registerApp` would raise the version floor and
@@ -366,7 +369,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
     return record
   }
 
-  const { revoke, revokePersisted, revokeUserSelectedPath, dropOrigin, forgetOrigin } = createTeardown({ canonical, ledger, handleTable, pickedPaths, embed, grantsChanged, grants, pickedPathsFor })
+  const { revoke, revokePersisted, revokeUserSelectedPath, dropOrigin, forgetOrigin } = createTeardown({ canonical, ledger, codeGrants, handleTable, pickedPaths, embed, grantsChanged, grants, pickedPathsFor })
   return {
     app: { manifest, grants, isRegisteredSync, hasGrantsSync, heldSync, grantedPatternsSync, registeredOriginsSync, persistedAppsSync, hydrateFromPinnedManifest, pickedPaths: pickedPathsFor, socketAllowanceSync, reachBypassesProxy: createReachProxyCheck(deps) },
     net,

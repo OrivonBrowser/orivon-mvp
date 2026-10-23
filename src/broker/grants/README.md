@@ -11,8 +11,8 @@ restarts, and the origin hash that names an origin's storage on disk.
 [`../transport/`](../transport/). This directory is *consulted by* those; an edge the other way
 would let a transport detail decide what a grant means.
 
-**Tied to Electron?** No. `node-ledger-storage.ts` is the only file that touches disk, through
-Node.
+**Tied to Electron?** No. `node-ledger-storage.ts` and `node-code-grant-storage.ts` are the only files that
+touch disk, through Node.
 
 **Owner stream.** `broker`.
 
@@ -64,3 +64,28 @@ app that needs more must declare a number a person sees at grant time (A80).
 **`declined-consent.ts` is advisory only** (A145). A remembered "no" can suppress
 `src/main/consent/install-consent.ts`'s dialog and nothing else: nothing that grants reads it,
 and `app.requestGrant` stays a separate door.
+
+### `code-grant-ledger.ts`: standard-code grants, per principal
+
+**`CodeGrantLedger` is a second authority store beside `GrantLedger`, keyed by principal.** A row is
+`(principal, code, group)`: a site, an integration it offers and an internal caller are different keys, so
+a grant never crosses from one to another. Every path that forgets a site (`forgetOrigin`, Clear data,
+deleting a Web3site) reaches both stores; `dropOrigin` reaches the code store only for what lasted one
+visit.
+
+- **Durations.** `remembered` is written to `grants/<principalHash>/codes.json` (version 1, whole-file
+  atomic writes, beside a site's `grants.json`). `this-time` and a Not now answer live in memory and end at
+  `dropOrigin`, when the site's last document closes. Answering Only this time on a group already
+  remembered keeps it remembered.
+- **Principals.** `dropOrigin` and `forgetOrigin` act on the site principal only; an integration's rows go
+  with `forgetPrincipal`, when the integration is removed. An internal principal is never stored: `grant`
+  does nothing for one.
+- **No disk.** Loopback and plain-`http` principals (an integration offered from one included) are never
+  written (T13c). Built without `CodeGrantStorage`, as in a private window, the ledger is memory only.
+- **Reading back is untrusted.** `parsePersistedCodeGrants` keeps a row only when its code parses, its group
+  is a group name and each field has its type; it ignores a stored `duration`, so a file cannot mint an
+  Only this time row that survives. A file that is not version 1 or that names another principal reads as empty.
+- **A refused write** throws `internal` after the change is applied in memory and announced; a refused
+  delete during a forget throws before anything is forgotten, so the person can try again.
+- **Change events.** `forwardCodeGrantChanges` tells `onGrantsChanged` listeners `'code'` for the origin that
+  holds the grant or offers the integration, so a listener keyed on origins never receives a principal string.

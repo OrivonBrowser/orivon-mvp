@@ -25,6 +25,7 @@ import type { Broker, CreateBrokerOptions } from '../broker-contracts.js'
 import { dialTcp, listenTcp, nodeFs } from '../adapters/node-adapters.js'
 import { dialTls } from '../adapters/tls-adapter.js'
 import { bindUdp } from '../adapters/udp-adapter.js'
+import { nodeCodeGrantStorage } from '../grants/node-code-grant-storage.js'
 import { nodeLedgerStorage } from '../grants/node-ledger-storage.js'
 import { cachingProxyProbe } from './proxy-probe.js'
 import { systemProxyFor } from '../../main/route/system-proxy.js'
@@ -427,6 +428,8 @@ export const brokerIpcSubsystem: Subsystem = {
       now: realNow,
       fs: nodeFs(ctx.app.getPath('userData')),
       ledgerStorage: nodeLedgerStorage(ctx.app.getPath('userData')),
+      // A private window keeps what it was given in memory only.
+      ...(ctx.privateSession ? {} : { codeGrantStorage: nodeCodeGrantStorage(ctx.app.getPath('userData')) }),
       // orivon.fs.userSelected's real OS picker (L5-userselected), worded and
       // parented as `./picker-dialog.ts`'s own doc explains.
       pickPath: createPickPath(),

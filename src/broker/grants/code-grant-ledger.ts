@@ -1,0 +1,216 @@
+// The standard-code grants of every principal: which groups of which codes a site, or an integration
+// offered by a site, may use. Kept apart from GrantLedger, which holds a site's capability grants.
+// A grant is never read from a manifest; it is what a person agreed to.
+
+import { fail, errnoOf } from '../errors.js'
+import { isPersistableOrigin } from '../policy/origin.js'
+import { parsePrincipal } from '../policy/principal.js'
+import type { Principal } from '../policy/principal.js'
+import { isGroupId, parseStandardCode } from '../policy/standard-code.js'
+import { MAX_CODE_GRANTS_PER_PRINCIPAL } from './code-grant-storage.js'
+import type { CodeGrant, CodeGrantDuration, CodeGrantStorage, GivenUnder, PersistedCodeGrant } from './code-grant-storage.js'
+
+export interface GrantOptions {
+  readonly duration: CodeGrantDuration
+  readonly askedAtInstall?: boolean
+  readonly givenUnder?: GivenUnder
+}
+
+export interface CodeGrantLedgerOptions {
+  /** Absent, nothing is written: the ledger of a private window. */
+  readonly storage?: CodeGrantStorage | undefined
+  readonly now: () => number
+}
+
+export type CodeGrantListener = (principal: Principal) => void
+
+interface PrincipalState {
+  readonly rows: Map<string, CodeGrant>
+  readonly declined: Set<string>
+}
+
+const rowKey = (code: string, group: string): string => `${code}\n${group}`
+
+export class CodeGrantLedger {
+  readonly #storage: CodeGrantStorage | undefined
+  readonly #now: () => number
+  readonly #principals = new Map<Principal, PrincipalState>()
+  readonly #listeners = new Set<CodeGrantListener>()
+
+  constructor (options: CodeGrantLedgerOptions) {
+    this.#storage = options.storage
+    this.#now = options.now
+  }
+
+  /** Returns the unsubscribe. The listener is told which principal changed, after the change is applied. */
+  onChange (listener: CodeGrantListener): () => void {
+    this.#listeners.add(listener)
+    return () => { this.#listeners.delete(listener) }
+  }
+
+  /**
+   * Gives `groups` of `code` to `principal`. A group already held keeps the longer of the two durations,
+   * so answering Only this time never weakens a remembered grant. An internal principal holds nothing,
+   * so this does nothing for one. Throws `invalid` for a principal, code or group that is not well formed,
+   * and `limit` past the rows one principal may hold; `internal` after applying the change when the disk
+   * refuses it.
+   */
+  grant (principal: Principal, code: string, groups: readonly string[], options: GrantOptions): void {
+    const kind = parsePrincipal(principal)?.kind
+    if (kind === undefined) throw fail('invalid', 'not a principal')
+    if (kind === 'internal') return
+    if (parseStandardCode(code) === null) throw fail('invalid', 'not a standard code')
+    if (!groups.every(isGroupId)) throw fail('invalid', 'not a group name')
+    const state = this.#state(principal)
+    const added = new Set(groups.filter((group) => !state.rows.has(rowKey(code, group))))
+    if (state.rows.size + added.size > MAX_CODE_GRANTS_PER_PRINCIPAL) throw fail('limit', 'too many code grants for one principal')
+    const grantedAt = this.#now()
+    for (const group of new Set(groups)) {
+      const held = state.rows.get(rowKey(code, group))
+      if (held?.duration === 'remembered' && options.duration === 'this-time') continue
+      state.rows.set(rowKey(code, group), Object.freeze({
+        principal,
+        code,
+        group,
+        grantedAt,
+        duration: options.duration,
+        askedAtInstall: options.askedAtInstall === true,
+        ...(options.givenUnder === undefined ? {} : { givenUnder: options.givenUnder })
+      }))
+    }
+    state.declined.delete(code)
+    this.#changed(principal, state)
+  }
+
+  revoke (principal: Principal, code: string, group: string): boolean {
+    const state = this.#existing(principal)
+    if (state?.rows.delete(rowKey(code, group)) !== true) return false
+    this.#changed(principal, state)
+    return true
+  }
+
+  /** Every group of `code`; the number removed. */
+  revokeCode (principal: Principal, code: string): number {
+    const state = this.#existing(principal)
+    if (state === undefined) return 0
+    let removed = 0
+    for (const [key, row] of state.rows) {
+      if (row.code !== code) continue
+      state.rows.delete(key)
+      removed += 1
+    }
+    if (removed > 0) this.#changed(principal, state)
+    return removed
+  }
+
+  granted (principal: Principal): readonly CodeGrant[] {
+    return [...(this.#existing(principal)?.rows.values() ?? [])]
+  }
+
+  has (principal: Principal, code: string, group: string): boolean {
+    return this.#existing(principal)?.rows.has(rowKey(code, group)) === true
+  }
+
+  /** Not now: the code is not asked again for this principal until the site's last document closes (`dropOrigin`). */
+  declineFor (principal: Principal, code: string): void {
+    const kind = parsePrincipal(principal)?.kind
+    if (kind === undefined || kind === 'internal') return
+    this.#state(principal).declined.add(code)
+  }
+
+  isDeclined (principal: Principal, code: string): boolean {
+    return this.#existing(principal)?.declined.has(code) === true
+  }
+
+  /**
+   * The site's last document closed: its Only this time rows and its Not now answers end. Remembered rows
+   * stay, and so does everything of an integration the site offers, which has its own principal.
+   */
+  dropOrigin (origin: string): void {
+    const state = this.#principals.get(origin)
+    if (state === undefined || parsePrincipal(origin)?.kind !== 'site') return
+    state.declined.clear()
+    let removed = false
+    for (const [key, row] of state.rows) {
+      if (row.duration !== 'this-time') continue
+      state.rows.delete(key)
+      removed = true
+    }
+    if (removed) this.#changed(origin, state)
+  }
+
+  /** Every row and answer of the site itself, stored or not. Its integrations are not the site's: see `forgetPrincipal`. */
+  forgetOrigin (origin: string): void {
+    if (parsePrincipal(origin)?.kind === 'site') this.forgetPrincipal(origin)
+  }
+
+  /**
+   * Everything held for one site or integration principal. The stored file goes first: when the disk
+   * refuses, this throws `internal` with memory untouched, so nothing is half forgotten.
+   */
+  forgetPrincipal (principal: Principal): void {
+    const kind = parsePrincipal(principal)?.kind
+    if (kind !== 'site' && kind !== 'integration') return
+    const had = (this.#existing(principal)?.rows.size ?? 0) > 0
+    try {
+      this.#storage?.delete(principal)
+    } catch (error) {
+      throw fail('internal', 'the stored code grants could not be removed', undefined, errnoOf(error))
+    }
+    this.#principals.delete(principal)
+    if (had) this.#tell(principal)
+  }
+
+  /** The state of a principal that exists, read from storage on first touch; undefined for a string that names nobody. */
+  #existing (principal: Principal): PrincipalState | undefined {
+    const kind = parsePrincipal(principal)?.kind
+    return kind === 'site' || kind === 'integration' ? this.#state(principal) : undefined
+  }
+
+  #state (principal: Principal): PrincipalState {
+    const held = this.#principals.get(principal)
+    if (held !== undefined) return held
+    const state: PrincipalState = { rows: new Map(), declined: new Set() }
+    this.#principals.set(principal, state)
+    for (const stored of this.#readStored(principal)) {
+      state.rows.set(rowKey(stored.code, stored.group), Object.freeze({ ...stored, principal, duration: 'remembered' as const }))
+    }
+    return state
+  }
+
+  #readStored (principal: Principal): readonly PersistedCodeGrant[] {
+    try {
+      return this.#storage?.read(principal) ?? []
+    } catch {
+      return []
+    }
+  }
+
+  /** Writes the remembered rows and tells the listeners; a refused write throws only after both. */
+  #changed (principal: Principal, state: PrincipalState): void {
+    let failure: unknown
+    try {
+      this.#persist(principal, state)
+    } catch (error) {
+      failure = error
+    }
+    this.#tell(principal)
+    if (failure !== undefined) throw fail('internal', 'the code grants could not be persisted', undefined, errnoOf(failure))
+  }
+
+  #persist (principal: Principal, state: PrincipalState): void {
+    const parsed = parsePrincipal(principal)
+    if (this.#storage === undefined || parsed === null || parsed.kind === 'internal' || !isPersistableOrigin(parsed.origin)) return
+    const remembered = [...state.rows.values()].filter((row) => row.duration === 'remembered').map(
+      ({ code, group, grantedAt, askedAtInstall, givenUnder }): PersistedCodeGrant => ({
+        code, group, grantedAt, askedAtInstall, ...(givenUnder === undefined ? {} : { givenUnder })
+      })
+    )
+    if (remembered.length === 0) this.#storage.delete(principal)
+    else this.#storage.write(principal, remembered)
+  }
+
+  #tell (principal: Principal): void {
+    for (const listener of this.#listeners) listener(principal)
+  }
+}

@@ -5,6 +5,7 @@
 import type { CapabilityKind, Grant, GrantId } from '../contracts/index.js'
 import { errnoOf, fail } from './errors.js'
 import { createForgetOrigin } from './forget-origin.js'
+import type { CodeGrantLedger } from './grants/code-grant-ledger.js'
 import type { GrantLedger } from './grants/grant-ledger.js'
 import type { GrantsChangeEmitter } from './grants/grant-events.js'
 import type { PickedPath, PickedPathLedger } from './grants/picked-path-ledger.js'
@@ -13,6 +14,7 @@ import type { HandleTable } from './handles/handles.js'
 export interface TeardownDeps {
   readonly canonical: (origin: string) => string
   readonly ledger: GrantLedger
+  readonly codeGrants: CodeGrantLedger
   readonly handleTable: HandleTable
   readonly pickedPaths: PickedPathLedger
   readonly embed: { readonly forgetScript: (key: string) => void }
@@ -29,7 +31,7 @@ export interface Teardown {
   readonly forgetOrigin: (origin: string) => Promise<void>
 }
 
-export function createTeardown ({ canonical, ledger, handleTable, pickedPaths, embed, grantsChanged, grants, pickedPathsFor }: TeardownDeps): Teardown {
+export function createTeardown ({ canonical, ledger, codeGrants, handleTable, pickedPaths, embed, grantsChanged, grants, pickedPathsFor }: TeardownDeps): Teardown {
   /** Revokes by (origin, capability) so the settings list can revoke an app
    * that is not loaded. Mirrors `revoke`'s own canonicalisation, and returns
    * whether anything was removed rather than resolving silently either way. */
@@ -129,11 +131,14 @@ export function createTeardown ({ canonical, ledger, handleTable, pickedPaths, e
 
   /** See `Broker.dropOrigin`'s own doc. Nothing here touches the ledger:
    * unlike `revoke`, a session ending withdraws no grant, so what is
-   * persisted on disk is untouched -- only the in-memory handles go. */
+   * persisted on disk is untouched -- only the in-memory handles go.
+   * The code grants end what was given for this visit only. */
   async function dropOrigin (origin: string): Promise<void> {
-    await handleTable.dropOrigin(canonical(origin))
+    const key = canonical(origin)
+    await handleTable.dropOrigin(key)
+    codeGrants.dropOrigin(key)
   }
 
-  const forgetOrigin = createForgetOrigin({ canonical, grants, revokePersisted, pickedPaths: pickedPathsFor, revokeUserSelectedPath, handleTable, ledger, grantsChanged })
+  const forgetOrigin = createForgetOrigin({ canonical, grants, revokePersisted, pickedPaths: pickedPathsFor, revokeUserSelectedPath, handleTable, ledger, codeGrants, grantsChanged })
   return { revoke, revokePersisted, revokeUserSelectedPath, dropOrigin, forgetOrigin }
 }

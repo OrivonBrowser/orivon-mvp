@@ -1,8 +1,9 @@
 // Taking an app away as if the broker had never been asked about it (`Broker.forgetOrigin`): the grants first, through
-// the revoke that closes what each authorised, then what the person picked for it, then the registration and the version floor. Split out of index.ts,
+// the revoke that closes what each authorised, then what the person picked for it, then the registration, the version floor and the site's own code grants (an integration it offers keeps its own). Split out of index.ts,
 // which wires it.
 
 import type { CapabilityKind, Grant } from '../contracts/index.js'
+import type { CodeGrantLedger } from './grants/code-grant-ledger.js'
 import type { GrantLedger } from './grants/grant-ledger.js'
 import type { HandleTable } from './handles/handles.js'
 
@@ -14,6 +15,7 @@ export interface ForgetOriginDeps {
   readonly revokeUserSelectedPath: (origin: string, pickId: string) => Promise<boolean>
   readonly handleTable: Pick<HandleTable, 'dropOrigin'>
   readonly ledger: Pick<GrantLedger, 'forgetOrigin'>
+  readonly codeGrants: Pick<CodeGrantLedger, 'forgetOrigin'>
   readonly grantsChanged: { readonly emit: (origin: string) => void }
 }
 
@@ -25,6 +27,7 @@ export function createForgetOrigin (deps: ForgetOriginDeps): (origin: string) =>
     for (const { id } of await deps.pickedPaths(key)) await deps.revokeUserSelectedPath(key, id)
     await deps.handleTable.dropOrigin(key)
     deps.ledger.forgetOrigin(key)
+    deps.codeGrants.forgetOrigin(key)
     deps.grantsChanged.emit(key)
   }
 }
