@@ -49,6 +49,8 @@ export interface GroupSpec {
 export interface ArgSpec {
   readonly name: string
   readonly type: TypeSpec
+  /** A caller may leave this argument out; no required argument follows an optional one. */
+  readonly optional?: true
 }
 
 export interface FunctionSpec {

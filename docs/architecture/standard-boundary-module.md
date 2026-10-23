@@ -58,9 +58,19 @@ only when a second, independent integration implements it.
 **Groups.** A group is what the person grants together, with a plain-words line (`words`), a risk from
 0 to 10, a `section` (the kind of grant it is), what the integration answering learns (`learns`) and
 what the site learns about the person (`privacy`). Every group has at least one function and every
-function belongs to a group.
+function belongs to a group. A group id is lower case letters, digits and hyphens (at most 32
+characters) and is never one of the reserved names below, because pages name groups in
+`UseOptions.groups`. A module has at most 16 groups and 16 profiles; a profile name is upper case
+letters and digits, at most 32 characters.
 
-**Functions.** Each has its group, named positional arguments (at most 8), a result, a deadline in
+**Text.** Every line a person reads (`title`, `waitWords`, `description`, a group's `words`, `learns`
+and `privacy`, a decoder fact) is refused when it holds a control character, a format character (the
+bidi overrides and isolates, the zero-width characters, the byte order mark) or a line or paragraph
+separator, so a module cannot reorder or hide words of a consent prompt.
+
+**Functions.** Each has its group, named positional arguments (at most 8; trailing ones may carry
+`"optional": true`, and a required argument never follows an optional one; a `keyedBy` argument is
+required), a result, a deadline in
 milliseconds and an effect: `none`, `local`, `network` or `account`. The deadline is the browser's and
 never exceeds the longest a call may take (`USE_LIMITS.maxCallMs`).
 
@@ -141,7 +151,8 @@ or malformed name; a group no function uses; a function in a group that does not
 0 to 10; a deadline above the longest a call may take; a string, byte string or array with no bound;
 nesting beyond 6; a `keyedBy` argument missing from a page-visible function; a wasm decoder without a
 SHA-256 or without vectors, or on a core-answered module or group; a decoder file outside the bundle; a
-vector naming a function the module does not have or the wrong number of arguments.
+vector naming a function the module does not have or a number of arguments outside what the function
+takes; a required argument after an optional one; a group id that is a reserved name.
 
 Validation does not decide who may define the code (above) or whether an integration implements it
 correctly; installation checks the first and conformance the second.

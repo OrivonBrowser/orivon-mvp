@@ -10,8 +10,8 @@ import { SECTIONS } from './floors.js'
 import {
   FUNCTION_EFFECTS, KEY_KINDS, MODULE_FORMAT, MODULE_KINDS, type StandardModule
 } from './module-format.js'
-import { checkTypeSpec, isUsableName } from './type-spec.js'
-import { checkBehaviour, checkDecoder } from './validate-decoder.js'
+import { checkTypeSpec, isUsableName, RESERVED_NAMES } from './type-spec.js'
+import { checkBehaviour, checkDecoder, type ArgCount } from './validate-decoder.js'
 import {
   checkFlag, checkList, checkText, checkWhole, strictObject, type Json
 } from './validate-support.js'
@@ -21,7 +21,7 @@ export type ModuleValidation =
   | { readonly ok: false, readonly errors: readonly string[] }
 
 const GROUP_ID = /^[a-z][a-z0-9-]{0,31}$/
-const PROFILE_NAME = /^[A-Z][A-Z0-9]*$/
+const PROFILE_NAME = /^[A-Z][A-Z0-9]{0,31}$/
 const MAX_GROUPS = 16
 const MAX_FUNCTIONS = 64
 const MAX_ARGS = 8
@@ -46,7 +46,7 @@ export function validateModule (input: unknown): ModuleValidation {
   checkFlag(module.coreAnswered, 'coreAnswered', errors)
 
   const groups = checkGroups(module.groups, errors)
-  const argCounts = new Map<string, number>()
+  const argCounts = new Map<string, ArgCount>()
   checkFunctions(module, groups, argCounts, errors)
   if (module.profiles !== undefined) checkProfiles(module.profiles, groups, errors)
   if (module.decoder !== undefined) {
@@ -68,7 +68,7 @@ function checkGroups (value: unknown, errors: string[]): Map<string, Json> {
   if (ids.length === 0 || ids.length > MAX_GROUPS) errors.push(`groups: must hold 1 to ${MAX_GROUPS} groups`)
   for (const id of ids) {
     const path = `groups.${id}`
-    if (!GROUP_ID.test(id)) errors.push(`${path}: not a usable group id`)
+    if (!GROUP_ID.test(id) || RESERVED_NAMES.has(id)) errors.push(`${path}: not a usable group id`)
     const group = strictObject((value as Json)[id], path, ['words', 'risk', 'section', 'learns', 'privacy'], ['browserOnly', 'coreAnswered'], errors)
     if (group === null) continue
     checkText(group.words, `${path}.words`, 120, errors)
@@ -83,7 +83,7 @@ function checkGroups (value: unknown, errors: string[]): Map<string, Json> {
   return groups
 }
 
-function checkFunctions (module: Json, groups: ReadonlyMap<string, Json>, argCounts: Map<string, number>, errors: string[]): void {
+function checkFunctions (module: Json, groups: ReadonlyMap<string, Json>, argCounts: Map<string, ArgCount>, errors: string[]): void {
   const keyedBy = checkKeyedBy(module.keyedBy, errors)
   const value = module.functions
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
@@ -105,7 +105,7 @@ function checkFunctions (module: Json, groups: ReadonlyMap<string, Json>, argCou
     checkWhole(fn.deadlineMs, `${path}.deadlineMs`, 1, USE_LIMITS.maxCallMs, errors)
     checkTypeSpec(fn.result, `${path}.result`, errors)
     const args = checkArgs(fn.args, path, errors)
-    argCounts.set(name, args.length)
+    argCounts.set(name, { min: args.filter((arg) => arg.optional !== true).length, max: args.length })
     const browserOnly = module.browserOnly === true || group?.browserOnly === true
     if (keyedBy !== null && !browserOnly) checkKeyArgument(args, keyedBy, path, errors)
   }
@@ -123,8 +123,12 @@ function checkArgs (value: unknown, path: string, errors: string[]): readonly Js
   const args: Json[] = []
   value.forEach((entry, index) => {
     const argPath = `${path}.args[${index}]`
-    const arg = strictObject(entry, argPath, ['name', 'type'], [], errors)
+    const arg = strictObject(entry, argPath, ['name', 'type'], ['optional'], errors)
     if (arg === null) return
+    checkFlag(arg.optional, `${argPath}.optional`, errors)
+    if (arg.optional !== true && args.some((earlier) => earlier.optional === true)) {
+      errors.push(`${argPath}: a required argument cannot follow an optional one`)
+    }
     if (!isUsableName(arg.name)) errors.push(`${argPath}.name: not a usable argument name`)
     else if (seen.has(arg.name)) errors.push(`${argPath}.name: ${arg.name} is already an argument`)
     else seen.add(arg.name)
@@ -149,8 +153,8 @@ function checkKeyedBy (value: unknown, errors: string[]): string | null {
 function checkKeyArgument (args: readonly Json[], key: string, path: string, errors: string[]): void {
   const arg = args.find((candidate) => candidate.name === key)
   const kind = (arg?.type as Json | undefined)?.kind
-  if (kind !== 'string' && kind !== 'enum') {
-    errors.push(`${path}.args: keyedBy names ${key}, which a page-visible function must take as a string or an enum`)
+  if ((kind !== 'string' && kind !== 'enum') || arg?.optional === true) {
+    errors.push(`${path}.args: keyedBy names ${key}, which a page-visible function must take as a required string or enum`)
   }
 }
 
@@ -159,7 +163,9 @@ function checkProfiles (value: unknown, groups: ReadonlyMap<string, Json>, error
     errors.push('profiles: must be an object')
     return
   }
-  for (const name of Object.keys(value)) {
+  const names = Object.keys(value)
+  if (names.length > MAX_GROUPS) errors.push(`profiles: must hold at most ${MAX_GROUPS} profiles`)
+  for (const name of names) {
     const path = `profiles.${name}`
     if (!PROFILE_NAME.test(name)) errors.push(`${path}: not a usable profile name`)
     const members = checkList((value as Json)[name], `${path} (a profile keeps at least one group)`, MAX_GROUPS, errors)

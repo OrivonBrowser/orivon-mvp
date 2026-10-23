@@ -27,7 +27,7 @@ export interface RiskFloor {
   readonly confirmEachCall: boolean
 }
 
-export const RISK_FLOORS: Readonly<Record<Section, RiskFloor>> = Object.freeze({
+const FLOORS: Record<Section, RiskFloor> = {
   read: { floor: 2, confirmEachCall: false },
   write: { floor: 3, confirmEachCall: false },
   addresses: { floor: 3, confirmEachCall: false },
@@ -39,7 +39,10 @@ export const RISK_FLOORS: Readonly<Record<Section, RiskFloor>> = Object.freeze({
   score: { floor: 2, confirmEachCall: false },
   'integration-list': { floor: 10, confirmEachCall: false },
   'resource-sharing': { floor: 4, confirmEachCall: false }
-})
+}
+for (const section of SECTIONS) Object.freeze(FLOORS[section])
+
+export const RISK_FLOORS: Readonly<Record<Section, RiskFloor>> = Object.freeze(FLOORS)
 
 /** The risk a group is shown and asked at: what the module says, raised to its section's floor. */
 export function effectiveRisk (moduleRisk: number, section: Section): number {

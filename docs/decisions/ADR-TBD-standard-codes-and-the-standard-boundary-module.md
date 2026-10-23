@@ -52,5 +52,5 @@ are the defence, and Orivon's own modules define none.
 
 ## Reversibility
 
-- **Cost to reverse:** high once modules are published and hashed; the format version is the way out.
+- **Cost to reverse:** expensive once modules are published and hashed; the format version is the way out.
 - **What would make us revisit:** a standard that cannot be described by named functions with bounded types.

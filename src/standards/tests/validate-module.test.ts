@@ -86,6 +86,21 @@ describe('validateModule: the head', () => {
     expectRefusedWith((m) => { m.description = 5 }, 'description')
   })
 
+  it.each([
+    ['a bidi override', '\u202e'],
+    ['a bidi isolate', '\u2066'],
+    ['a zero-width space', '\u200b'],
+    ['a byte order mark', '\ufeff'],
+    ['a line separator', '\u2028']
+  ])('refuses text holding %s in every field a prompt shows', (_name, character) => {
+    expectRefusedWith((m) => { m.groups.read.words = `Read${character} balances` }, 'words')
+    expectRefusedWith((m) => { m.groups.read.learns = `the${character} addresses` }, 'learns')
+    expectRefusedWith((m) => { m.groups.read.privacy = `the${character} addresses` }, 'privacy')
+    expectRefusedWith((m) => { m.title = `Bit${character}coin` }, 'title')
+    expectRefusedWith((m) => { m.waitWords = `Asking${character} a node` }, 'waitWords')
+    expectRefusedWith((m) => { m.description = `Read${character} the chain` }, 'description')
+  })
+
   it('refuses a flag that is not the literal true', () => {
     expectRefusedWith((m) => { m.browserOnly = false }, 'browserOnly')
     expectRefusedWith((m) => { m.coreAnswered = 'yes' }, 'coreAnswered')
@@ -108,6 +123,21 @@ describe('validateModule: function names', () => {
   it('refuses a reserved argument name and a reserved field name', () => {
     expectRefusedWith((m) => { m.functions.getUTXOs.args[0].name = 'constructor' }, 'argument name')
     expectRefusedWith((m) => { m.functions.getUTXOs.result.items.fields.then = { kind: 'boolean' } }, 'field name')
+  })
+
+  it('accepts an optional trailing argument and refuses a required one after it', () => {
+    const accepted = moduleJson()
+    accepted.functions.getUTXOs.args.push({ name: 'limit', type: { kind: 'integer', min: 0, max: 100 }, optional: true })
+    expect(validateModule(accepted).ok).toBe(true)
+    expectRefusedWith((m) => {
+      m.functions.getUTXOs.args[0].optional = true
+      m.functions.getUTXOs.args.push({ name: 'limit', type: { kind: 'integer', min: 0, max: 100 } })
+    }, 'cannot follow an optional')
+    expectRefusedWith((m) => { m.functions.getUTXOs.args[0].optional = false }, 'optional')
+  })
+
+  it('refuses a keyedBy argument that is optional', () => {
+    expectRefusedWith((m) => { m.functions.resolve.args[0].optional = true }, 'namespace', keyedModuleJson)
   })
 
   it('refuses a duplicate argument name and more than 8 arguments', () => {
@@ -183,6 +213,16 @@ describe('validateModule: groups, functions and deadlines', () => {
     }, 'spare')
   })
 
+  it.each(['constructor', 'prototype', 'then', 'catch', 'finally', 'code', 'toString'])('refuses the reserved group id %s', (id) => {
+    expectRefusedWith((m) => {
+      m.groups[id] = m.groups.read
+      delete m.groups.read
+      m.functions.getBlockHeight.group = id
+      m.functions.getUTXOs.group = id
+      m.profiles = { READONLY: [id] }
+    }, 'group id')
+  })
+
   it('refuses a function in a group that does not exist', () => {
     expectRefusedWith((m) => { m.functions.getBlockHeight.group = 'missing' }, 'missing')
   })
@@ -221,6 +261,10 @@ describe('validateModule: groups, functions and deadlines', () => {
     expectRefusedWith((m) => { m.profiles.READONLY = ['nope'] }, 'nope')
     expectRefusedWith((m) => { m.profiles = { readonly: ['read'] } }, 'profile')
     expectRefusedWith((m) => { m.profiles = { READONLY: [] } }, 'profile')
+    expectRefusedWith((m) => { m.profiles = { ['A'.repeat(33)]: ['read'] } }, 'profile name')
+    expectRefusedWith((m) => {
+      m.profiles = Object.fromEntries(Array.from({ length: 17 }, (_, i) => [`P${i}`, ['read']]))
+    }, 'at most 16 profiles')
   })
 })
 
@@ -301,6 +345,19 @@ describe('validateModule: behaviour', () => {
 
   it('refuses a vector with the wrong number of arguments', () => {
     expectRefusedWith((m) => { m.behaviour.vectors[1].args = [] }, 'arguments')
+  })
+
+  it('accepts a vector with or without an optional trailing argument, and no other count', () => {
+    const module = moduleJson()
+    module.functions.getUTXOs.args.push({ name: 'limit', type: { kind: 'integer', min: 0, max: 100 }, optional: true })
+    const vector = (args: unknown[]): Json => ({ fn: 'getUTXOs', args, expect: { kind: 'shape' } })
+    module.behaviour.vectors.push(vector(['00']), vector(['00', 5]))
+    expect(validateModule(module).ok).toBe(true)
+    module.behaviour.vectors.push(vector([]))
+    expect(validateModule(module).ok).toBe(false)
+    module.behaviour.vectors.pop()
+    module.behaviour.vectors.push(vector(['00', 5, 6]))
+    expect(validateModule(module).ok).toBe(false)
   })
 
   it('refuses an unknown expectation and an unknown error code', () => {

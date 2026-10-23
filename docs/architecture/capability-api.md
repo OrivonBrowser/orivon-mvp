@@ -474,11 +474,13 @@ if (net) {
 - `orivon.use(code)` resolves one handle, `orivon.use([a, b])` an array in the order asked. At most 8 codes
   in one call.
 - `UseOptions.groups` narrows the request to named groups of a code's functions (for example only the read
-  group). Omitted, the call asks for every group the code defines.
+  group). Omitted, the call asks for every group the code defines. The list applies to every code in the
+  call; a name a code does not define is ignored for that code.
 - The browser asks the person once for every code in the call, then resolves every entry. An entry is `null`
   when the person granted no group of that code, or when nothing provides it. **The page learns that only
   after the answer**, and a code nobody provides shows the same prompt as one somebody does: which codes a
-  browser supports would otherwise identify its owner.
+  browser supports would otherwise identify its owner. A well-formed code no module defines is answered like
+  one nobody provides: the same prompt, then `null`.
 - A handle is frozen, has no prototype and carries `code` plus one function per name in the groups the
   person granted, and nothing else. A function of a group the person did not grant is absent, not refused.
 - Rejects `'denied'` when the person answers Not now, and when the caller is not the page's own script (a
@@ -500,7 +502,9 @@ if (net) {
 | Time one call may take | 60 s |
 | Calls in flight per code | 16 |
 
-Past the last one a call rejects `'limit'`.
+More codes than the first row rejects `'invalid'`; arguments or a result past their byte limit reject
+`'invalid'`; a call past its time rejects `'timeout'`; a call while 16 are in flight on that code rejects
+`'limit'`.
 
 **Scores.** `orivon.trust.websiteScore` keeps working as it is. The browser routes it as the Web3 Score code
 `WEB3_SCORE_0_1`, so the person's chosen provider answers whichever name the page uses.
