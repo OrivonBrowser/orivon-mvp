@@ -15,7 +15,17 @@ export type ContentPointer =
   | { readonly kind: 'ipns-key', readonly key: string }
   /** An IPNS name that is a DNS name: its last hop is a DNSLink TXT record, which DNS can forge. */
   | { readonly kind: 'dnslink', readonly domain: string }
-  /** Arweave, an unknown codec: shown as unsupported, never guessed at. */
+  /** A web server named by a record: `https` is checked against the site's own certificate and nothing else, `http` is not checked at all. */
+  | { readonly kind: 'url', readonly scheme: 'https' | 'http', readonly url: string }
+  /** An Arweave transaction id, in base64url. */
+  | { readonly kind: 'arweave', readonly id: string }
+  /** A torrent, by its info-hash in hex: 40 characters for version 1, 64 for version 2. */
+  | { readonly kind: 'magnet', readonly infohash: string, readonly version: 1 | 2 }
+  /** A DDOC bundle, by the hash of its tree (ADR-0029). It names what a check is made against; no bytes can be fetched from it. */
+  | { readonly kind: 'ddoc-root', readonly bundleHash: string }
+  /** A link a name offers a person to follow. It never loads. */
+  | { readonly kind: 'link', readonly url: string }
+  /** A codec this build does not know: shown as unsupported, never guessed at. */
   | { readonly kind: 'unsupported', readonly protocol: string }
 
 /** How a record reached this machine. */
@@ -29,15 +39,27 @@ export type Provenance =
   /** A test build's fixed name, never compiled into an ordinary build. */
   | { readonly via: 'fixture' }
 
+/**
+ * What a record is, which decides the rows that may load it. `contenthash` is the Site Owner Default: the one record a name's owner
+ * set to say where the site is.
+ */
+export type RecordType = 'contenthash' | 'ipfs' | 'bzz' | 'arw' | 'magnet' | 'https' | 'http' | 'ddoc' | 'link'
+
+/** The longest `NameRecord.key` a message from the verifier host may carry. */
+export const MAX_RECORD_KEY = 64
+
 export interface NameRecord {
-  readonly type: 'contenthash'
+  readonly type: RecordType
+  /** The text key the record was read from: `content.ipfs` for an ENS text record, `dnslink` for a DNSLink value, `ddoc-txt` for a `DDOC=` TXT record. At most `MAX_RECORD_KEY` characters. */
+  readonly key?: string
   readonly pointer: ContentPointer
   readonly provenance: Provenance
 }
 
 /** One hop from a name to the content's root, as evidence. */
 export type PointerStep =
-  | { readonly step: 'contenthash', readonly name: string, readonly pointer: ContentPointer, readonly provenance: Provenance }
+  /** `record`: the type of the record the pointer came from; absent means the contenthash. */
+  | { readonly step: 'contenthash', readonly name: string, readonly pointer: ContentPointer, readonly provenance: Provenance, readonly record?: RecordType }
   /** A signed IPNS record, its signature and validity checked, and never older than the highest sequence seen for its key. */
   | { readonly step: 'ipns-record', readonly key: string, readonly sequence: bigint, readonly target: string }
   | { readonly step: 'dnslink', readonly domain: string, readonly target: string }
@@ -45,10 +67,35 @@ export type PointerStep =
   | { readonly step: 'swarm-feed', readonly owner: string, readonly topic: string, readonly index: bigint, readonly target: string }
 
 /** The identifier a Web3 Score provider would assess for this content. */
-export interface ContentRoot {
-  readonly kind: 'ipfs' | 'swarm'
-  /** A CIDv1 in base32 whichever the network: for Swarm, the root chunk's address in the CID form of its reference. */
-  readonly cid: string
+export type ContentRoot =
+  | {
+    readonly kind: 'ipfs' | 'swarm'
+    /** A CIDv1 in base32 whichever the network: for Swarm, the root chunk's address in the CID form of its reference. */
+    readonly cid: string
+  }
+  /** A DDOC bundle's hash (ADR-0029). */
+  | { readonly kind: 'ddoc', readonly bundleHash: string }
+
+/** The one string that stands for a root: its CID, or its bundle hash. */
+export function rootId (root: ContentRoot): string {
+  return root.kind === 'ddoc' ? root.bundleHash : root.cid
+}
+
+/**
+ * What stands behind the bytes a source served: `verified`, every byte checked against hashes the name's proven records gave;
+ * `ddoc`, checked against a DDOC bundle the name anchors; `unchecked`, nothing vouches for them (a web server's answer);
+ * `unprotected`, sent over a channel anyone on the path can alter.
+ */
+export type SourceChecks = 'verified' | 'ddoc' | 'unchecked' | 'unprotected'
+
+/** One source's failure to serve one record, for the surfaces that tell the person which row failed and why. */
+export interface SourceFailure {
+  readonly source: string
+  readonly record: RecordType
+  readonly failure: ResolutionFailure
+  /** The source sent what failed its check, as `ResolutionError.sourceFault` says. */
+  readonly sourceFault: boolean
+  readonly message: string
 }
 
 /**
@@ -72,13 +119,20 @@ export class ResolutionError extends Error {
 }
 
 /**
- * A source the person chose (their own node) could not serve, and public gateways could: the error page offers to load the site through
- * them once, and nothing is sent to a gateway until the person says so. Always an `unavailable` failure.
+ * Sources the person chose could not serve, and the source of the row `row` could: the error page offers to load the site through it
+ * once, and nothing is sent to it until the person says so. Always an `unavailable` failure.
  */
-export class GatewaysOffered extends ResolutionError {
+export class SourceOffered extends ResolutionError {
+  constructor (readonly row: string, message: string) {
+    super('unavailable', message)
+  }
+}
+
+/** `SourceOffered` for the public IPFS gateways, the row `ipfs-gateways`. */
+export class GatewaysOffered extends SourceOffered {
   readonly offersGateways = true
   constructor (message: string) {
-    super('unavailable', message)
+    super('ipfs-gateways', message)
   }
 }
 

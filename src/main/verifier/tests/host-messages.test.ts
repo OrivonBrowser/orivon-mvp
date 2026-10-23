@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isFromHost, isHostReplyValue } from '../host-messages.js'
+import { isFromHost, isHostReplyValue, isNameRecord } from '../host-messages.js'
 
 describe('isFromHost name-scheme', () => {
   it.each([
@@ -32,5 +32,98 @@ describe('isHostReplyValue, for where a site was served from', () => {
 
   it.each([{ kind: 'elsewhere' }, { kind: 'node', reason: 5 }, 'node', null])('refuses %j', (servedFrom) => {
     expect(isHostReplyValue('mount', { ...provenance, servedFrom })).toBe(false)
+  })
+})
+
+describe('isHostReplyValue, for the widened record model', () => {
+  const base = { host: 'a.eth', resolver: 'ens', root: { kind: 'ipfs', cid: 'bafy' }, pointers: [], ddoc: { status: 'met', refusals: [] }, mountedAt: 1 }
+  const onChain = { via: 'chain', block: 5, offchain: false }
+  const mount = (fields: Record<string, unknown>): boolean => isHostReplyValue('mount', { ...base, ...fields })
+  const stepWith = (pointer: unknown, extra: Record<string, unknown> = {}): unknown => ({ step: 'contenthash', name: 'a.eth', pointer, provenance: onChain, ...extra })
+
+  it.each([
+    { kind: 'url', scheme: 'https', url: 'https://example.com/site' },
+    { kind: 'url', scheme: 'http', url: 'http://example.com/' },
+    { kind: 'arweave', id: 'abc_def-123' },
+    { kind: 'magnet', infohash: 'a'.repeat(40), version: 1 },
+    { kind: 'magnet', infohash: 'b'.repeat(64), version: 2 },
+    { kind: 'ddoc-root', bundleHash: 'c'.repeat(64) },
+    { kind: 'link', url: 'https://example.com/about' }
+  ])('accepts the pointer %j', (pointer) => {
+    expect(mount({ pointers: [stepWith(pointer)] })).toBe(true)
+  })
+
+  it.each([
+    { kind: 'url', scheme: 'ftp', url: 'ftp://example.com/' },
+    { kind: 'url', scheme: 'https', url: '' },
+    { kind: 'url', scheme: 'https', url: `https://example.com/${'a'.repeat(2100)}` },
+    { kind: 'url', scheme: 'https' },
+    { kind: 'arweave', id: 5 },
+    { kind: 'arweave', id: 'a'.repeat(129) },
+    { kind: 'magnet', infohash: 'a'.repeat(40), version: 3 },
+    { kind: 'magnet', infohash: 'a'.repeat(40) },
+    { kind: 'ddoc-root', bundleHash: '' },
+    { kind: 'ddoc-root', bundleHash: 'c'.repeat(129) },
+    { kind: 'link', url: 7 },
+    { kind: 'link' }
+  ])('refuses the malformed or oversize pointer %j', (pointer) => {
+    expect(mount({ pointers: [stepWith(pointer)] })).toBe(false)
+  })
+
+  it('accepts a step that names its record type, and refuses an unknown one', () => {
+    expect(mount({ pointers: [stepWith({ kind: 'ipfs', cid: 'bafy' }, { record: 'ipfs' })] })).toBe(true)
+    expect(mount({ pointers: [stepWith({ kind: 'ipfs', cid: 'bafy' }, { record: 'torrent' })] })).toBe(false)
+  })
+
+  it('accepts a DDOC bundle root and no root, and refuses a malformed root', () => {
+    expect(mount({ root: { kind: 'ddoc', bundleHash: 'd'.repeat(64) } })).toBe(true)
+    expect(mount({ root: { kind: 'ddoc' } })).toBe(false)
+    expect(mount({ root: { kind: 'ftp', cid: 'x' } })).toBe(false)
+    const { root: _root, ...withoutRoot } = base
+    expect(isHostReplyValue('mount', withoutRoot)).toBe(true)
+  })
+
+  it('accepts an unchecked report, and refuses one without its refusals', () => {
+    expect(mount({ ddoc: { status: 'unchecked', refusals: [] } })).toBe(true)
+    expect(mount({ ddoc: { status: 'unchecked' } })).toBe(false)
+  })
+
+  it('accepts a served-from that names a row, and refuses a malformed one', () => {
+    const failed = { source: 'ipfs-node', record: 'contenthash', failure: 'unavailable', sourceFault: false, message: 'no peers' }
+    expect(mount({ servedFrom: { source: 'https', record: 'https', checks: 'unchecked', failed: [failed] } })).toBe(true)
+    expect(mount({ servedFrom: { source: 'owner', record: 'contenthash', checks: 'verified' } })).toBe(true)
+    expect(mount({ servedFrom: { source: 'https', checks: 'trusted' } })).toBe(false)
+    expect(mount({ servedFrom: { source: 'https', record: 'carrier-pigeon' } })).toBe(false)
+    expect(mount({ servedFrom: { source: 5 } })).toBe(false)
+    expect(mount({ servedFrom: { failed: [{ ...failed, failure: 'exploded' }] } })).toBe(false)
+    expect(mount({ servedFrom: { failed: [{ ...failed, sourceFault: 'yes' }] } })).toBe(false)
+    expect(mount({ servedFrom: { failed: [{ ...failed, message: 'x'.repeat(2000) }] } })).toBe(false)
+    expect(mount({ servedFrom: { failed: 'none' } })).toBe(false)
+  })
+
+  it('accepts rows, and refuses a malformed one', () => {
+    expect(mount({ rows: [{ row: 'owner', record: 'contenthash' }, { row: 'ipfs-gateways', record: 'ipfs' }] })).toBe(true)
+    expect(mount({ rows: [{ row: 'owner' }] })).toBe(false)
+    expect(mount({ rows: [{ row: 'owner', record: 'nope' }] })).toBe(false)
+    expect(mount({ rows: 'owner' })).toBe(false)
+  })
+})
+
+describe('isNameRecord', () => {
+  const record = { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: 'bafy' }, provenance: { via: 'chain', block: 5, offchain: false } }
+
+  it('accepts a record with and without a key', () => {
+    expect(isNameRecord(record)).toBe(true)
+    const { key: _key, ...withoutKey } = record
+    expect(isNameRecord({ ...withoutKey, type: 'contenthash' })).toBe(true)
+  })
+
+  it('accepts a key of 64 characters and refuses one of 65', () => {
+    expect(isNameRecord({ ...record, key: 'k'.repeat(64) })).toBe(true)
+    expect(isNameRecord({ ...record, key: 'k'.repeat(65) })).toBe(false)
+  })
+
+  it.each([{ type: 'torrent' }, { key: 5 }, { pointer: { kind: 'nothing' } }, { provenance: { via: 'rumour' } }])('refuses %j', (fields) => {
+    expect(isNameRecord({ ...record, ...fields })).toBe(false)
   })
 })

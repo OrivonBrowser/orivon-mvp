@@ -29,6 +29,21 @@ describe('contentAddressOf', () => {
     expect(contentAddressOf(swarm)).toEqual({ cid: CID, via: 'swarm', block: 7, pointersVerified: true })
   })
 
+  it.each([
+    ['an https record', { kind: 'url' as const, scheme: 'https' as const, url: 'https://example.com/' }],
+    ['an Arweave record', { kind: 'arweave' as const, id: 'abc' }],
+    ['a torrent', { kind: 'magnet' as const, infohash: 'a'.repeat(40), version: 1 as const }]
+  ])('refuses a site mounted from %s', (_what, pointer) => {
+    expect(() => contentAddressOf(provenance([{ step: 'contenthash', name: 'site.eth', pointer, provenance: { via: 'chain', block: 7, offchain: false } }]))).toThrow(/IPFS or Swarm/)
+  })
+
+  it('refuses a site with no root, and a site whose root is a DDOC bundle', () => {
+    const hop = [{ step: 'contenthash' as const, name: 'site.eth', pointer: { kind: 'ipfs' as const, cid: CID }, provenance: { via: 'fixture' as const } }]
+    const { root: _root, ...rootless } = provenance(hop)
+    expect(() => contentAddressOf(rootless)).toThrow(/IPFS or Swarm/)
+    expect(() => contentAddressOf({ ...provenance(hop), root: { kind: 'ddoc', bundleHash: 'ab' } })).toThrow(/IPFS or Swarm/)
+  })
+
   it('refuses a site with no contenthash hop', () => {
     expect(() => contentAddressOf(provenance([]))).toThrow(/contenthash/)
   })
