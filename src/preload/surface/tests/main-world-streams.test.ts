@@ -36,6 +36,12 @@ describe('installStreamBuilders', () => {
     expect(Reflect.ownKeys(target)).toEqual([SLOT])
   })
 
+  it('throws when a non-configurable property already sits in the slot, so installOrivon never takes a planted value', () => {
+    const target: Record<PropertyKey, unknown> = {}
+    Object.defineProperty(target, SLOT, { value: () => ({}), configurable: false })
+    expect(() => installStreamBuilders(target)).toThrow('the stream-builders slot is taken')
+  })
+
   it('declares no require or import (serialisation safety)', () => {
     const source = installStreamBuilders.toString()
     expect(source).not.toMatch(/\brequire\s*\(/)

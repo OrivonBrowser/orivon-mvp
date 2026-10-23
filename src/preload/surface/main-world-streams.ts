@@ -250,5 +250,7 @@ export function installStreamBuilders (
     }
     return { buildSocket, buildServer, buildUdpSocket }
   }
-  Reflect.defineProperty(target, Symbol.for('orivon.stream-builders'), { value: makeStreamBuilders, writable: false, configurable: true, enumerable: false })
+  if (!Reflect.defineProperty(target, Symbol.for('orivon.stream-builders'), { value: makeStreamBuilders, writable: false, configurable: true, enumerable: false })) {
+    throw new Error('orivon: the stream-builders slot is taken')
+  }
 }

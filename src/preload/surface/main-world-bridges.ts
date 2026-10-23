@@ -29,7 +29,7 @@ import type { WebsiteScore } from '../../contracts/trust.js'
  * `readable`/`writable`, and no live-pushed `closed`. Every method here is a
  * plain request/reply CONTROL_CHANNEL round trip -- unlike net.connect,
  * fs.open needs no per-socket port or byte pump, so it needs none of the
- * main-world stream machinery ./main-world-socket.ts's `buildSocket` exists
+ * main-world stream machinery ./main-world-streams.ts's `buildSocket` exists
  * for. See this lane's own PR body for what that means a page cannot do yet.
  *
  * Moved here from ./main-world-socket.ts (A195) so `MainWorldDirectoryBridge`
@@ -147,7 +147,7 @@ export interface MainWorldServerBridge {
   readonly localPort: number
   readonly onConnection: (cb: (socket: MainWorldSocketBridge) => void) => void
   readonly onReadEnd: (cb: (code: OrivonErrorCode | undefined, platformCode?: string) => void) => void
-  /** One unit of accept demand -- called ONLY from ./main-world-socket.ts's own buildServer `pull()`; see that file's header and open-questions.md A185. */
+  /** One unit of accept demand -- called ONLY from ./main-world-streams.ts's own buildServer `pull()`; see that file's header and open-questions.md A185. */
   readonly reportAccepted: () => void
   readonly closed: Promise<void>
   readonly close: () => Promise<void>
@@ -243,7 +243,7 @@ export interface MainWorldBridge {
   webSetEmbedScript: (source: string) => Promise<void>
   /** `onAbandon` registers the page's cancel for the pending call (ADR-0071): the page's `AbortSignal` itself cannot cross this bridge. */
   netConnect: (opts: { host: string, port: number }, onAbandon?: (listener: () => void) => void) => Promise<MainWorldSocketBridge>
-  /** net.connectSecure's own closure -- resolves to netConnect's bridge shape plus `tls`; `./main-world-socket.ts`'s own `buildSocket` is shared by both (Rule 3). The options pass through untouched: the broker validates them. */
+  /** net.connectSecure's own closure -- resolves to netConnect's bridge shape plus `tls`; `./main-world-streams.ts`'s own `buildSocket` is shared by both (Rule 3). The options pass through untouched: the broker validates them. */
   netConnectSecure: (opts: Omit<SecureConnectOptions, 'signal'>, onAbandon?: (listener: () => void) => void) => Promise<MainWorldSocketBridge>
   netUdpBind: (opts: { port: number, scope?: BindScope }) => Promise<MainWorldUdpBridge>
   netListen: (opts: { port: number, scope?: BindScope }) => Promise<MainWorldServerBridge>

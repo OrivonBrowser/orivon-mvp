@@ -41,7 +41,8 @@ getter, deletes it, and calls it with its `toOrivonError`, `callRevived` and `pa
 or extension script gets a turn between the two calls, which `test/capabilities/e2e-stream-builders-slot.test.ts`
 measures with a MAIN-world `document_start` extension script on a sandboxed launch. A slot that is missing, is not a
 function or throws leaves the install standing and makes `net.connect`, `connectSecure`, `udpBind` and `listen` reject
-`denied` before they reach the bridge. `../child-host.ts` calls `installStreamBuilders` on its own isolated target first.
+`denied` before they reach the bridge. When a non-configurable property already sits at the slot's key,
+`installStreamBuilders` throws and `exposeOrivon` falls back to its fail-closed surface. `../child-host.ts` calls `installStreamBuilders` on its own isolated target first.
 The alternative, keeping the three builders inline and moving `buildFile`, `buildWebContext` and `buildDirectory` out
 instead, frees about 40 lines; it is the plan only if that spec ever finds the slot readable.
 

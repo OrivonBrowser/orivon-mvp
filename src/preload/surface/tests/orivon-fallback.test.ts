@@ -25,6 +25,8 @@ vi.mock('electron', () => ({
 }))
 
 const { exposeOrivon } = await import('../orivon.js')
+const { installStreamBuilders } = await import('../main-world-streams.js')
+const { installOrivon } = await import('../main-world-socket.js')
 
 /** `orivon.test.ts`'s own `installViaFakeMainWorld` -- only this file's "does NOT fall back" test needs it. */
 function installViaFakeMainWorld (): Record<string, unknown> {
@@ -121,6 +123,17 @@ describe('exposeOrivon -- the fail-closed fallback covers BOTH "absent" and "thr
     const net = surface.net as Record<string, unknown>
     expect(typeof net.lookup).toBe('function')
     expect(net.connect).toBeUndefined()
+  })
+
+  // installOrivon takes the stream builders off the window in the turn that installed them: with anything between the
+  // two calls, or the order reversed, it finds no slot and every net method that builds a stream rejects 'denied'.
+  it('serialises installStreamBuilders and then installOrivon, back to back', () => {
+    executeInMainWorld = vi.fn()
+
+    exposeOrivon()
+
+    const funcs = (executeInMainWorld as ReturnType<typeof vi.fn>).mock.calls.map((call) => (call[0] as { func: unknown }).func)
+    expect(funcs).toEqual([installStreamBuilders, installOrivon])
   })
 
   it('does NOT fall back when executeInMainWorld exists and succeeds', () => {
