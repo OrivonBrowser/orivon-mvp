@@ -91,7 +91,7 @@ describe('installOrivon and the stream-builders slot', () => {
   it('fails closed, without throwing, when the slot holds something that is not the builders function', async () => {
     const bridge = spiedBridge()
     const target: Record<PropertyKey, unknown> = {}
-    Object.defineProperty(target, SLOT, { value: 'not a function', configurable: true })
+    Reflect.defineProperty(target, SLOT, { value: 'not a function', configurable: true })
     expect(() => { installOrivon(bridge, LIMITS, target) }).not.toThrow()
     const orivon = asPage(target.orivon) as Orivon
 
@@ -101,7 +101,7 @@ describe('installOrivon and the stream-builders slot', () => {
 
   it('fails closed, without throwing, when the builders function throws', async () => {
     const target: Record<PropertyKey, unknown> = {}
-    Object.defineProperty(target, SLOT, { value: () => { throw new Error('boom') }, configurable: true })
+    Reflect.defineProperty(target, SLOT, { value: () => { throw new Error('boom') }, configurable: true })
     expect(() => { installOrivon(fakeBridge(fakeSocketBridgeResult()), LIMITS, target) }).not.toThrow()
     const orivon = asPage(target.orivon) as Orivon
 
@@ -111,7 +111,7 @@ describe('installOrivon and the stream-builders slot', () => {
   it('does not read the slot through a getter', () => {
     const target: Record<PropertyKey, unknown> = {}
     const getter = vi.fn(() => () => ({}))
-    Object.defineProperty(target, SLOT, { get: getter, configurable: true })
+    Reflect.defineProperty(target, SLOT, { get: getter, configurable: true })
 
     installOrivon(fakeBridge(fakeSocketBridgeResult()), LIMITS, target)
 
