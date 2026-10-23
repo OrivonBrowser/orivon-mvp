@@ -164,7 +164,7 @@ it('[app:app-tunnel-from-the-menu] the menu shows the proxy on for the app, says
   const popover = await openPopover()
   expect(await popover.locator('#tunnel-switch-socks5').getAttribute('aria-checked')).toBe('true')
   expect(await popover.locator('#tunnel-switch-nym').getAttribute('aria-checked')).toBe('false')
-  expect(await popover.locator('.tunnel-section').textContent()).toContain('Its updates are not checked while it goes through a tunnel.')
+  expect(await popover.locator('.tunnel-section').textContent()).toContain('This site is kept offline, so its updates are not checked while it goes through a tunnel.')
   await popover.click('#tunnel-switch-socks5')
   expect(await waitFor(async () => await chrome.getAttribute('#tunnel-btn', 'data-tunnel') === null), 'the button is grey again').toBe(true)
   const seen = socks.requests.length
