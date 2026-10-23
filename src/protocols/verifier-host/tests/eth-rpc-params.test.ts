@@ -38,6 +38,13 @@ describe('the Ethereum reads a page may ask', () => {
     expect(ethRpcRefusal('eth_getBalance', [ADDRESS, 'latest', 'x'])).toMatch(/takes 1 to 2 parameters/)
   })
 
+  it('refuses a method name or a parameter list longer than the host reads, and a transaction field named like an object member', () => {
+    expect(ethRpcRefusal('eth_getBalance'.padEnd(2000, 'x'), [])).toMatch(/at most 64 characters/)
+    expect(ethRpcRefusal('eth_chainId', new Array<unknown>(9).fill(0))).toMatch(/at most 8 parameters/)
+    expect(ethRpcRefusal('eth_call', [JSON.parse(`{ "__proto__": 1, "to": "${ADDRESS}" }`), 'latest'])).toMatch(/the transaction is not valid/)
+    expect(ethRpcRefusal('eth_call', [{ constructor: '0x1' }, 'latest'])).toMatch(/the transaction is not valid/)
+  })
+
   it('refuses a parameter of the wrong shape, and names which', () => {
     expect(ethRpcRefusal('eth_getBalance', ['0x12'])).toMatch(/the address is not valid/)
     expect(ethRpcRefusal('eth_getBalance', [ADDRESS, 'pending'])).toMatch(/the block is not valid/)

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { EthRpcReply, FromHost, HostConfig, LightClientConfig, TunnelRoute } from '../protocol.js'
 import { startHost } from '../service.js'
 import type { HostDeps, LightClient, RunningHost } from '../service.js'
-import { ACCOUNT, BALANCE, ethRpcHandler } from '../../../../test/support/eth-rpc-fixture.js'
+import { ACCOUNT, BALANCE, CONTRACT, GATEWAY_ANSWER, LOOKUP_CALL, ethRpcHandler, startEthRpcFixture } from '../../../../test/support/eth-rpc-fixture.js'
 
 const LIGHT: LightClientConfig = { executionRpcs: ['https://rpc.example'], consensusRpc: 'https://beacon.example', checkpoint: `0x${'11'.repeat(32)}` }
 const running: RunningHost[] = []
@@ -112,6 +112,34 @@ describe('the test endpoint', () => {
     expect(await host.answer({ kind: 'eth-rpc', method: 'eth_getBalance', params: [ACCOUNT], route: 'nym' })).toMatchObject({ ok: true, answeredBy: { provider: 'fixture' } })
     expect(log).toEqual(['direct http://127.0.0.1:9', 'nym http://127.0.0.1:9'])
     expect(clients.asked).toEqual({})
+  })
+
+  it('follows an offchain lookup to the loopback gateway of its own endpoint', async () => {
+    const fixture = await startEthRpcFixture()
+    try {
+      const { deps } = world({ fetch: globalThis.fetch })
+      const host = await startHost(config({ fixtureEthRpc: fixture.url }), deps)
+      running.push(host)
+      expect(await host.answer({ kind: 'eth-rpc', method: 'eth_call', params: [{ to: CONTRACT, data: LOOKUP_CALL }, 'latest'] })).toMatchObject({ ok: true, result: GATEWAY_ANSWER, answeredBy: { provider: 'fixture' } })
+      expect(fixture.gatewayRequests).toHaveLength(1)
+    } finally {
+      await fixture.close()
+    }
+  })
+
+  it('refuses an offchain lookup that names an address that is not loopback', async () => {
+    const elsewhere = vi.fn(async () => new Response('{}'))
+    const { deps } = world({
+      fetch: async (url, init) => {
+        if (url !== 'http://127.0.0.1:9') return await elsewhere()
+        const body = JSON.parse(String(init?.body)) as { id: number, method: string, params: unknown[] }
+        return new Response(JSON.stringify({ jsonrpc: '2.0', id: body.id, ...ethRpcHandler(body, 'https://gateway.example') }))
+      }
+    })
+    const host = await startHost(config({ fixtureEthRpc: 'http://127.0.0.1:9' }), deps)
+    running.push(host)
+    expect(await host.answer({ kind: 'eth-rpc', method: 'eth_call', params: [{ to: CONTRACT, data: LOOKUP_CALL }, 'latest'] })).toMatchObject({ ok: false, failure: 'refused', reason: expect.stringContaining('loopback gateway') })
+    expect(elsewhere).not.toHaveBeenCalled()
   })
 
   it('is ignored in a build that does not allow fixtures', async () => {

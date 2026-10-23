@@ -10,7 +10,7 @@ import type { CcipRequest, Eip1193Provider } from '../ens/resolver.js'
 import { EgressRefused, allowlisted } from './egress.js'
 import type { WebFetch } from './egress.js'
 import { HEX_QUANTITY, MAX_LOG_BLOCKS, ethRpcRefusal, isProvenMethod } from './eth-rpc-params.js'
-import { MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES } from './protocol.js'
+import { MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, clipMessage } from './protocol.js'
 import type { EthAnsweredBy, EthRpcReply, HostRequest, LightClientState } from './protocol.js'
 
 type EthRpcRequest = Extract<HostRequest, { kind: 'eth-rpc' }>
@@ -35,6 +35,9 @@ const BLOCK_PARAMETER: Readonly<Record<string, number>> = {
   eth_getBlockByNumber: 0, eth_getBalance: 1, eth_getTransactionCount: 1, eth_getCode: 1, eth_getStorageAt: 2, eth_call: 1, eth_estimateGas: 1, eth_getProof: 2
 }
 
+/** The methods a page may ask for that the light client has no case for (checked in Helios's `lib.ts`): refused before it is asked, because it would answer 'unavailable', which a router reads as worth retrying. */
+const UNSUPPORTED_BY_LIGHT_CLIENT: ReadonlySet<string> = new Set(['eth_feeHistory'])
+
 /** A source that answers nothing, for a light client that is off. */
 export function offEthSource (reason: string): EthSource {
   return {
@@ -42,6 +45,15 @@ export function offEthSource (reason: string): EthSource {
     status: () => ({ state: 'off' }),
     ccipRequest: async () => { throw new ResolutionError('unavailable', reason) },
     by: 'helios'
+  }
+}
+
+function isLoopback (url: string): boolean {
+  try {
+    const { hostname } = new URL(url)
+    return hostname === '127.0.0.1' || hostname === 'localhost' || hostname === '[::1]'
+  } catch {
+    return false
   }
 }
 
@@ -62,6 +74,7 @@ export function fixtureEthSource (endpoint: string, fetch: WebFetch): EthSource 
     ccipRequest: async ({ data, sender, urls }, signal) => {
       for (const template of urls) {
         const url = template.replace('{sender}', sender.toLowerCase()).replace('{data}', data)
+        if (!isLoopback(url)) throw new EgressRefused(`the Ethereum test node follows an offchain lookup only to a loopback gateway, not ${url}`)
         const init: RequestInit = template.includes('{data}') ? { method: 'GET', signal } : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ data, sender }), signal }
         const response = await fetch(url, init)
         if (response.ok) return (await response.json() as { data: Hex }).data
@@ -100,16 +113,23 @@ function revertData (error: unknown): Hex | undefined {
 
 function failed (error: unknown): EthRpcReply {
   const own = causes(error).find((e): e is ResolutionError => e instanceof ResolutionError)
-  if (own !== undefined) return { ok: false, failure: own.failure === 'unverifiable' ? 'unverifiable' : 'unavailable', reason: own.message }
+  if (own !== undefined) return { ok: false, failure: own.failure === 'unverifiable' ? 'unverifiable' : 'unavailable', reason: clipMessage(own.message) }
   const data = revertData(error)
   if (data !== undefined) return { ok: false, failure: 'reverted', reason: 'the call reverted', data }
   // viem wraps a plain failure in a message that names no cause; the deepest cause says what failed.
   const deepest = error instanceof Error && 'walk' in error && typeof error.walk === 'function' ? (error.walk as () => unknown)() : error
   const reason = deepest instanceof Error ? deepest.message : String(deepest)
-  return { ok: false, failure: error instanceof EgressRefused ? 'refused' : 'unavailable', reason }
+  // viem wraps a refused lookup in an OffchainLookupError, so the refusal is looked for along the whole chain.
+  return { ok: false, failure: causes(error).some((e) => e instanceof EgressRefused) ? 'refused' : 'unavailable', reason: clipMessage(reason) }
 }
 
-const refused = (reason: string): EthRpcReply => ({ ok: false, failure: 'refused', reason })
+const refused = (reason: string): EthRpcReply => ({ ok: false, failure: 'refused', reason: clipMessage(reason) })
+
+/** The parameters with the block a page left out filled in as `latest`, so what the client is asked is what `answeredBy` reports. */
+function withBlock (method: string, params: readonly unknown[]): readonly unknown[] {
+  const index = BLOCK_PARAMETER[method]
+  return index !== undefined && params.length === index ? [...params, 'latest'] : params
+}
 
 /** The number a block parameter stands for, asking the client for the newest block of a name. */
 async function blockNumber (tag: unknown, provider: Eip1193Provider): Promise<bigint> {
@@ -149,7 +169,7 @@ async function followedCall (params: readonly unknown[], source: EthSource): Pro
     ccipRead: {
       request: async (parameters) => {
         signal.throwIfAborted()
-        if (++lookups > MAX_CALL_LOOKUPS) throw new Error(`more than ${String(MAX_CALL_LOOKUPS)} offchain lookups for one call`)
+        if (++lookups > MAX_CALL_LOOKUPS) throw new EgressRefused(`more than ${String(MAX_CALL_LOOKUPS)} offchain lookups for one call`)
         return await source.ccipRequest(parameters, signal)
       }
     }
@@ -175,12 +195,15 @@ async function followedCall (params: readonly unknown[], source: EthSource): Pro
 
 /** Answers a page's read of Ethereum from `source`; never throws, a refusal and a failure being replies. */
 export async function answerEthRpc (request: EthRpcRequest, source: EthSource): Promise<EthRpcReply> {
-  const refusal = ethRpcRefusal(request.method, request.params)
-  if (refusal !== undefined) return refused(refusal)
-  const { method, params } = request
-  const by = answeredBy(request, source)
   let result: unknown
+  let by: EthAnsweredBy
   try {
+    const refusal = ethRpcRefusal(request.method, request.params)
+    if (refusal !== undefined) return refused(refusal)
+    const { method } = request
+    if (source.by === 'helios' && UNSUPPORTED_BY_LIGHT_CLIENT.has(method)) return refused(`the light client cannot answer ${method}`)
+    const params = withBlock(method, request.params)
+    by = answeredBy(request, source)
     if (method === 'eth_getLogs') {
       const tooWide = await logSpanRefusal(params[0] as Record<string, unknown>, source.provider)
       if (tooWide !== undefined) return refused(tooWide)
@@ -204,6 +227,6 @@ export async function answerEthRpc (request: EthRpcRequest, source: EthSource): 
   try {
     return { ok: true, result: toJson(result, { nodes: 0 }), answeredBy: by }
   } catch (error) {
-    return { ok: false, failure: 'failed', reason: error instanceof Error ? error.message : String(error) }
+    return { ok: false, failure: 'failed', reason: clipMessage(error instanceof Error ? error.message : String(error)) }
   }
 }

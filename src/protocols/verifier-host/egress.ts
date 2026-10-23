@@ -135,13 +135,17 @@ async function requestOne (template: string, parameters: CcipRequestParameters, 
  */
 export async function guardedCcipRequest (parameters: CcipRequestParameters, deps: CcipDeps, limits: CcipLimits = DEFAULT_CCIP_LIMITS, signal?: AbortSignal): Promise<Hex> {
   const errors: string[] = []
+  let refusals = 0
   for (const template of parameters.urls.slice(0, MAX_URLS)) {
     signal?.throwIfAborted()
     try {
       return await requestOne(template, parameters, deps, limits, signal)
     } catch (error) {
+      if (error instanceof EgressRefused) refusals++
       errors.push(error instanceof Error ? error.message : String(error))
     }
   }
-  throw new Error(`no offchain gateway answered: ${errors.join('; ') || 'no URL given'}`)
+  // Every lookup refused by the fence is a refusal of the call, not a gateway being down: nothing a retry changes.
+  const message = `no offchain gateway answered: ${errors.join('; ') || 'no URL given'}`
+  throw errors.length > 0 && refusals === errors.length ? new EgressRefused(message) : new Error(message)
 }
