@@ -1,0 +1,72 @@
+// What the control channel reads, live, from the subsystem context. Split out of ./ipc-validation.ts, which
+// keeps the payload shapes and validators and re-exports these names.
+
+import type { CapabilityRequest, WebsiteScore } from '../../contracts/index.js'
+
+/**
+ * What `app.requestGrant`'s own dialog needs to know about the calling tab
+ * -- the same shape as `../../main/consent/request-grant.js`'s
+ * `DialogCaller`, declared again here rather than imported so this module
+ * stays free of any dependency on `../../main/`: the two are kept in sync by
+ * `ipc.test.ts` and `request-grant.test.ts` both exercising the same
+ * `ConsentPrompt` contract, the same way `SenderFrameLike` and
+ * `ManifestHintEvent` (`../../main/install/manifest-hint.js`) stay in sync
+ * without either importing the other.
+ */
+export interface RequestGrantCaller {
+  readonly window: () => unknown
+  readonly stillOn: (origin: string) => boolean
+  /** An opaque per-tab identity -- `../../main/consent/request-grant.js`'s `DialogCaller.id`, same doc, same reason. */
+  readonly id?: unknown
+  /** The calling tab's `WebContents`, opaque here: `../../main/consent/request-grant.js`'s `DialogCaller.contents`. */
+  readonly contents?: () => unknown
+}
+
+/**
+ * The one field of `SubsystemContext` (../../main/registry.js)
+ * `transport/dispatch/app.ts`'s 'app.requestGrant' case needs, read via THIS object's
+ * own live getter on every call rather than captured once: `registerBrokerIpc`
+ * runs before request-grant-subsystem publishes it (subsystems.ts's own
+ * ordering comment), so grabbing the value at wiring time would freeze it at
+ * `undefined` forever. A real `SubsystemContext` satisfies this shape
+ * structurally; ipc.test.ts needs only a plain object with this one field.
+ * Lives here, alongside the payload shape it pairs with, rather than in
+ * transport/dispatch/app.ts: both ipc.ts's `handleControlRequest` and transport/dispatch/app.ts's
+ * `dispatchApp` need this same type, so it lives in the shared validation
+ * module rather than in either one.
+ */
+export interface RequestGrantCtx {
+  readonly requestGrant: ((origin: string, request: CapabilityRequest, caller: RequestGrantCaller, abandoned?: AbortSignal) => Promise<boolean>) | undefined
+}
+
+/**
+ * `trust.websiteScore`'s lookup (ADR-0058), read lazily from the same context object for `RequestGrantCtx`'s
+ * reason: the score client is built with the shell's services, long after the broker is wired. Optional, so a
+ * context that carries only `requestGrant` still satisfies `ControlCtx`.
+ */
+export interface TrustCtx {
+  readonly websiteScore?: ((origin: string, address: string) => Promise<WebsiteScore>) | undefined
+}
+
+/**
+ * What an app's `orivon.app.onOpenUrl`, `requestSchemeHandler` and `isSchemeHandler` reach (d-0596): the shell's
+ * routing of a link scheme to an app. Read live like `TrustCtx`, because the shell is built after the broker is wired.
+ */
+export interface SchemeHost {
+  /**
+   * The next link routed to `origin`'s app, or null after a wait with none (the page asks again). Ends, answering
+   * null, when `abandoned` fires or the page that asked (`contents`, the sending tab) leaves: a link must never be
+   * handed to a document that is gone.
+   */
+  readonly nextUrl: (origin: string, abandoned: AbortSignal, contents: unknown) => Promise<string | null>
+  /** Asks the person whether `origin`'s app becomes the default for `scheme`; false when it may not or they decline. */
+  readonly requestHandler: (origin: string, scheme: string, caller: RequestGrantCaller) => Promise<boolean>
+  readonly isHandler: (origin: string, scheme: string) => Promise<boolean>
+}
+
+export interface SchemeCtx {
+  readonly schemeHost?: SchemeHost | undefined
+}
+
+/** What the control channel reads, live, from the subsystem context. */
+export type ControlCtx = RequestGrantCtx & TrustCtx & SchemeCtx

@@ -1,0 +1,52 @@
+// The control channel's method names: the closed set of operations a page may request over CONTROL_CHANNEL.
+// Split out of ./ipc-validation.ts, which keeps the payload shapes and validators.
+
+/**
+ * The wired control operations. Anything else is 'invalid'.
+ *
+ * The `fs.dir*` eight (A195) are `DirectoryHandle`'s own method set
+ * (`contracts/handles.ts`) reaching CONTROL_CHANNEL -- one case per member,
+ * each carrying the picked folder's handle `id` the same way `fs.read`/
+ * `fs.write`/... already carry a file's. `fs.dirOpen` is the one that does
+ * NOT get a matching `fs.dir*` sibling of its own for what it returns: it
+ * resolves a `FileHandle`, so every subsequent call against it is `fs.read`/
+ * `fs.write`/`fs.fstat`/`fs.truncate`/`fs.sync`/`fs.close` -- fs.open's own
+ * six, reused for free (A194's own transport/dispatch/fs.ts comment on why that is
+ * the correct reuse, not a second mechanism).
+ */
+export type ControlMethod =
+  | 'app.manifest' | 'app.grants' | 'app.requestGrant' | 'app.nextOpenUrl' | 'app.requestSchemeHandler' | 'app.isSchemeHandler' | 'fs.readFile' | 'fs.writeFile'
+  | 'fs.mkdir' | 'fs.readdir' | 'fs.stat' | 'fs.rm' | 'fs.rename'
+  | 'fs.open' | 'fs.read' | 'fs.write' | 'fs.fstat' | 'fs.truncate' | 'fs.sync' | 'fs.close'
+  | 'fs.userSelected'
+  | 'fs.dirReaddir' | 'fs.dirStat' | 'fs.dirMkdir' | 'fs.dirRm' | 'fs.dirRename'
+  | 'fs.dirReadFile' | 'fs.dirWriteFile' | 'fs.dirOpen'
+  | 'id.publicKey' | 'id.sign'
+  | 'net.connect' | 'net.connectSecure' | 'net.udpBind' | 'net.listen' | 'net.close'
+  | 'net.setNoDelay' | 'net.setKeepAlive' | 'net.lookup' | 'net.cancel'
+  | 'web.openContext' | 'web.evaluate' | 'web.close' | 'web.awaitClose' | 'web.setEmbedScript'
+  | 'secrets.available' | 'secrets.encrypt' | 'secrets.decrypt'
+  | 'trust.websiteScore'
+
+export function isControlMethod (method: string): method is ControlMethod {
+  return method === 'app.manifest' || method === 'app.grants' || method === 'app.requestGrant' ||
+    method === 'app.nextOpenUrl' || method === 'app.requestSchemeHandler' || method === 'app.isSchemeHandler' ||
+    method === 'fs.readFile' || method === 'fs.writeFile' ||
+    method === 'fs.mkdir' || method === 'fs.readdir' || method === 'fs.stat' ||
+    method === 'fs.rm' || method === 'fs.rename' ||
+    method === 'fs.open' || method === 'fs.read' || method === 'fs.write' ||
+    method === 'fs.fstat' || method === 'fs.truncate' || method === 'fs.sync' || method === 'fs.close' ||
+    method === 'fs.userSelected' ||
+    method === 'fs.dirReaddir' || method === 'fs.dirStat' || method === 'fs.dirMkdir' ||
+    method === 'fs.dirRm' || method === 'fs.dirRename' || method === 'fs.dirReadFile' ||
+    method === 'fs.dirWriteFile' || method === 'fs.dirOpen' ||
+    method === 'id.publicKey' || method === 'id.sign' ||
+    method === 'net.connect' || method === 'net.connectSecure' ||
+    method === 'net.udpBind' || method === 'net.listen' || method === 'net.close' ||
+    method === 'net.setNoDelay' || method === 'net.setKeepAlive' ||
+    method === 'net.lookup' || method === 'net.cancel' ||
+    method === 'web.openContext' || method === 'web.evaluate' || method === 'web.close' || method === 'web.awaitClose' ||
+    method === 'web.setEmbedScript' ||
+    method === 'secrets.available' || method === 'secrets.encrypt' || method === 'secrets.decrypt' ||
+    method === 'trust.websiteScore'
+}

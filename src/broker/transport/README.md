@@ -57,6 +57,12 @@ re-exports it.
 sending frame and the origin derived for it; a frame cancels only what it began. The dial's `AbortSignal` goes to the
 broker, which answers the request `'closed'`. A `signal` in the payload of either call is never read.
 
+### [`control-methods.ts`](control-methods.ts) and [`control-ctx.ts`](control-ctx.ts)
+
+`control-methods.ts` is the closed set of method names `CONTROL_CHANNEL` accepts (`ControlMethod`,
+`isControlMethod`). `control-ctx.ts` is what the channel reads, live, from the subsystem context
+(`ControlCtx`). Both are re-exported by `ipc-validation.ts`, which keeps the payload shapes and their validators.
+
 ### [`picker-dialog.ts`](picker-dialog.ts): the OS picker's wording
 
 **Folder wording is owner-approved verbatim** (`d-0032`, 2026-09-16): three drafts were proposed,
