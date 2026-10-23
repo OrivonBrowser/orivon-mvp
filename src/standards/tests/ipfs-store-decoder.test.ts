@@ -20,6 +20,8 @@ describe('the ipfs-store decoder', () => {
     expect(decodeIpfsStore(add(812))).toBe('Keep 812 bytes on this computer (IPFS)')
     expect(decodeIpfsStore(add(45_000))).toBe('Keep 45.0 kB on this computer (IPFS)')
     expect(decodeIpfsStore(add(1_048_576))).toBe('Keep 1.0 MB on this computer (IPFS)')
+    expect(decodeIpfsStore(add(999_950))).toBe('Keep 1.0 MB on this computer (IPFS)')
+    expect(decodeIpfsStore(add(999_949))).toBe('Keep 999.9 kB on this computer (IPFS)')
   })
 
   it('names the file when the add has a name, shortened when it is long', () => {
@@ -37,6 +39,7 @@ describe('the ipfs-store decoder', () => {
     expect(decodeIpfsStore(Uint8Array.from([9]))).toBeNull()
     expect(decodeIpfsStore(Uint8Array.from([1, 0, 0]))).toBeNull()
     expect(decodeIpfsStore(withCid(2, 'not a content id'))).toBeNull()
+    expect(decodeIpfsStore(Uint8Array.from([2, ...new Uint8Array(262_000).fill(98)]))).toBeNull()
     expect(decodeIpfsStore(withCid(3, `${CID}/../x`))).toBeNull()
   })
 

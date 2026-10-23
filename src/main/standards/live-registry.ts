@@ -16,8 +16,8 @@ export interface LiveRegistry {
   readonly view: StandardRegistryView
   /** Adds the module an installer brings, after checking it may define the code; an official code is never replaced. */
   install (module: StandardModule, installer: CodeInstaller): ModuleValidation
-  /** Removes the module defining exactly `code`; false for an official code or one that is not held. */
-  uninstall (code: string): boolean
+  /** Removes the module defining exactly `code`; false for an official code, one the installer may not define, or one that is not held. */
+  uninstall (code: string, installer: CodeInstaller): boolean
 }
 
 /** The codes of `modules` whose canonical JSON does not hash to its pinned value (or has none). */
@@ -39,13 +39,22 @@ export function createLiveRegistry (
   return {
     view: registry.asView(),
     install (module, installer) {
-      const code = typeof module === 'object' && module !== null ? (module as { code?: unknown }).code : undefined
-      if (typeof code !== 'string') return registry.install(module)
+      // Checks and store read the same copy: a getter on the caller's object could answer differently each time.
+      let copy: StandardModule
+      try {
+        copy = structuredClone(module)
+      } catch {
+        return { ok: false, errors: ['module: not plain data'] }
+      }
+      const code = typeof copy === 'object' && copy !== null ? (copy as { code?: unknown }).code : undefined
+      if (typeof code !== 'string') return registry.install(copy)
       if (officialCodes.has(code)) return { ok: false, errors: [`code: ${code} is an official code and cannot be replaced`] }
       if (!mayDefine(code, installer)) return { ok: false, errors: [`code: ${code} may not be defined by this installer`] }
-      return registry.install(module)
+      return registry.install(copy)
     },
-    uninstall: (code) => !officialCodes.has(code) && registry.uninstall(code)
+    uninstall (code, installer) {
+      return !officialCodes.has(code) && mayDefine(code, installer) && registry.uninstall(code)
+    }
   }
 }
 

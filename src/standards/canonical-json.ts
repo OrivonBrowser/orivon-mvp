@@ -1,4 +1,4 @@
-// The one text a module is hashed as: keys in code-point order at every level,
+// The one text a module is hashed as: keys in UTF-16 code-unit order at every level,
 // no whitespace, so a reformatted file keeps its hash and an edited one does not.
 
 /** `value` as canonical JSON; only plain JSON data (objects, arrays, strings, numbers, booleans, null). */

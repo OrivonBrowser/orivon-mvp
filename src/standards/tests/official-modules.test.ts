@@ -37,6 +37,12 @@ describe('the official modules', () => {
     expect(OFFICIAL_MODULE_SHA256).toEqual(actual)
   })
 
+  it('no official module is defined in TypeScript: src/standards/official/ is the only home', () => {
+    const source = join(import.meta.dirname, '../..')
+    const strays = (readdirSync(source, { recursive: true }) as string[]).filter((entry) => /\.module\.ts$/.test(entry))
+    expect(strays).toEqual([])
+  })
+
   it('canonical JSON does not depend on key order or spacing', () => {
     expect(canonicalJson({ b: [1, { d: 2, c: 'x' }], a: null })).toBe('{"a":null,"b":[1,{"c":"x","d":2}]}')
   })
@@ -121,6 +127,9 @@ describe('ETH_NET_0_1 call', () => {
     expect(answer({ data: null, revert: new Uint8Array(), offchainLookup: null })).toBe(true)
     expect(answer({ data: null, revert: null, offchainLookup: new Uint8Array(68) })).toBe(true)
     expect(answer({ data: null, revert: null })).toBe(false)
+    // The type language cannot say "exactly one set": the shape check accepts none or two, and the router that answers a use call refuses them.
+    expect(answer({ data: null, revert: null, offchainLookup: null })).toBe(true)
+    expect(answer({ data: new Uint8Array([1]), revert: new Uint8Array(), offchainLookup: null })).toBe(true)
     expect(answer('offchain-lookup')).toBe(false)
   })
 

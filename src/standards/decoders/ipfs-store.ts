@@ -1,5 +1,5 @@
 // The facts shown when a site asks to keep files through IPFS_0_1's store group
-// (docs/architecture/standard-boundary-module.md, section Decoders).
+// (docs/architecture/standard-boundary-module.md, section Decoder ids).
 //
 // Payload: one byte for the action (1 add, 2 pin, 3 unpin), then for an add the
 // number of bytes being kept as four bytes big-endian followed by the optional
@@ -13,6 +13,8 @@ const UNPIN = 3
 const CID = /^b[a-z2-7]{58,200}$/
 const UNSAFE_NAME = /[\p{Cc}\p{Cf}\u2028\u2029]/u
 const MAX_NAME_SHOWN = 40
+// The action byte and the longest content id the CID pattern admits (201 characters).
+const MAX_CID_PAYLOAD = 202
 
 /** A size as the person reads it: "812 bytes", "1.2 MB". */
 function size (bytes: number): string {
@@ -20,7 +22,7 @@ function size (bytes: number): string {
   const units = ['kB', 'MB', 'GB', 'TB']
   let value = bytes / 1000
   let unit = 0
-  while (value >= 1000 && unit < units.length - 1) { value /= 1000; unit += 1 }
+  while ((value >= 1000 || value.toFixed(1) === '1000.0') && unit < units.length - 1) { value /= 1000; unit += 1 }
   return `${value.toFixed(1)} ${units[unit] as string}`
 }
 
@@ -46,6 +48,7 @@ function addFacts (payload: Uint8Array): string | null {
 }
 
 function cidFacts (payload: Uint8Array, action: (cid: string) => string): string | null {
+  if (payload.byteLength > MAX_CID_PAYLOAD) return null
   const cid = String.fromCharCode(...payload.subarray(1))
   return CID.test(cid) ? action(shortCid(cid)) : null
 }

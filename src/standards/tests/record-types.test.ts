@@ -21,13 +21,16 @@ describe('the record types Orivon defines', () => {
     expect(RECORD_TYPES.map((definition) => definition.recordType).sort()).toEqual([...SITE_RECORDS].sort())
   })
 
-  it('repeat no ENS key: the one constant beside the resolver names them', async () => {
+  it('repeat no ENS key: the one constant beside the resolver names them', () => {
     for (const name of readdirSync(DIRECTORY).filter((entry) => entry.endsWith('.json'))) {
       expect(readFileSync(join(DIRECTORY, name), 'utf8')).not.toMatch(/content\.|"url"|ensKey/)
     }
-    const keys = join(import.meta.dirname, '../../protocols/ens/record-keys.ts')
-    // The constant arrives with the ENS text records; from then on every record type here needs its key.
-    if (!existsSync(keys)) return
+  })
+
+  // The constant arrives with the ENS text records (src/protocols/ens/record-keys.ts, exporting RECORD_KEYS);
+  // from then on this test runs, and until then the report shows it skipped.
+  const keys = join(import.meta.dirname, '../../protocols/ens/record-keys.ts')
+  it.skipIf(!existsSync(keys))('every record type has its key in the one ENS constant', async () => {
     const { RECORD_KEYS } = await import(/* @vite-ignore */ keys) as { RECORD_KEYS: Record<string, string> }
     for (const recordType of SITE_RECORDS) expect(RECORD_KEYS[recordType], recordType).toBe(`content.${recordType}`)
   })
@@ -49,7 +52,7 @@ describe('identifiers a source may report', () => {
     expect(SWARM_CID.startsWith('bah5acgza')).toBe(true)
     expect(forms('bzz', `cid:${SWARM_CID}`)).not.toBeNull()
     expect(forms('bzz', `cid:${IPFS_CID}`)).toBeNull()
-    expect(forms('ipfs', `cid:${SWARM_CID}`)).not.toBeNull()
+    expect(forms('ipfs', `cid:${SWARM_CID}`)).toBeNull()
   })
 
   it('arw reports 43 base64url characters under its own prefix', () => {
@@ -93,11 +96,15 @@ describe('validateRecordType', () => {
   })
 
   it('refuses a pattern that is not anchored or can take long to match', () => {
-    for (const pattern of ['[a-z]{4}', '^[a-z]{4}', '^(a+)+$', '^a|b$', '^[a-z]+$', '^.{4}$', '^[a-z]{4}\\d$', '^[z-a]{4}$']) {
+    for (const pattern of ['[a-z]{4}', '^[a-z]{4}', '^(a+)+$', '^a|b$', '^[a-z]+$', '^.{4}$', '^[a-z]{4}\\d$', '^[z-a]{4}$', '^' + '[a-z]{0,99}'.repeat(10) + '0$', '^[a-z]{0,9999}0$', '^[a-z]{257}$']) {
       const definition = valid()
       definition.identifierForms[0].pattern = pattern
       expect(errors(definition), pattern).toEqual([expect.stringContaining('pattern')])
     }
+  })
+
+  it('refuses an identifier too long to match, whatever the pattern', () => {
+    expect(forms('ipfs', `cid:${IPFS_CID}${'a'.repeat(600)}`)).toBeNull()
   })
 
   it('refuses a repeated prefix, a form that does not say whether the record fixes it and a label with a control character', () => {

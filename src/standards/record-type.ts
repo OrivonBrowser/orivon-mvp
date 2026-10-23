@@ -33,8 +33,14 @@ export type RecordTypeValidation =
 const NAME = /^[a-z][a-z0-9]{0,15}$/
 const MAX_FORMS = 8
 // Anchors, literal letters and digits, and character classes, each with at most a counted repeat:
-// no group, alternation or open-ended repeat, so no pattern can take long to match.
+// no group, alternation or open-ended repeat. Adjacent ranged repeats over overlapping classes still
+// backtrack badly, so a pattern has at most one ranged repeat, no count above MAX_COUNT, and an
+// identifier longer than MAX_IDENTIFIER is refused before it is matched.
 const SIMPLE_PATTERN = /^\^(?:(?:\[[^\]\\[]{1,40}\]|[A-Za-z0-9])(?:\{\d{1,4}(?:,\d{1,4})?\})?){1,16}\$$/
+const RANGED_REPEAT = /\{\d{1,4},\d{1,4}\}/g
+const ANY_COUNT = /\{(\d+)(?:,(\d+))?\}/g
+const MAX_COUNT = 256
+const MAX_IDENTIFIER = 512
 const UNSAFE_LABEL = /[\p{Cc}\p{Cf}\u2028\u2029]/u
 
 /** Checks `input` (parsed JSON) as a record type; every problem found is named. */
@@ -65,12 +71,21 @@ function checkForm (entry: unknown, path: string, seen: Set<string>, errors: str
   }
   if (Object.hasOwn(form, 'pattern')) {
     if (typeof pattern !== 'string' || !SIMPLE_PATTERN.test(pattern)) errors.push(`${path}.pattern: must be an anchored run of characters and character classes with counted repeats`)
+    else if (!boundedRepeats(pattern)) errors.push(`${path}.pattern: at most one ranged repeat, and no count above ${MAX_COUNT}`)
     else if (!compiles(pattern)) errors.push(`${path}.pattern: not a pattern`)
   }
   if (Object.hasOwn(form, 'fixedByRecord') && typeof form.fixedByRecord !== 'boolean') errors.push(`${path}.fixedByRecord: must be true or false`)
   if (label !== undefined && (typeof label !== 'string' || label.length === 0 || label.length > 40 || UNSAFE_LABEL.test(label))) {
     errors.push(`${path}.label: must be 1 to 40 characters of plain text`)
   }
+}
+
+function boundedRepeats (pattern: string): boolean {
+  if ((pattern.match(RANGED_REPEAT) ?? []).length > 1) return false
+  for (const match of pattern.matchAll(ANY_COUNT)) {
+    if (Number(match[1]) > MAX_COUNT || Number(match[2] ?? 0) > MAX_COUNT) return false
+  }
+  return true
 }
 
 function compiles (pattern: string): boolean {
@@ -83,6 +98,7 @@ function compiles (pattern: string): boolean {
 
 /** The form of `definition` that `identifier` (`<prefix>:<value>`) has, or null when it has none of them. */
 export function matchIdentifier (definition: RecordTypeDefinition, identifier: string): IdentifierForm | null {
+  if (identifier.length > MAX_IDENTIFIER) return null
   const colon = identifier.indexOf(':')
   if (colon < 1) return null
   const prefix = identifier.slice(0, colon)

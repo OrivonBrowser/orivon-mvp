@@ -1,6 +1,6 @@
 // The record types Orivon defines, one JSON file each. The ENS text key a
 // record is read from is not repeated here: it lives in one constant beside
-// the resolver, and a test pins that every record type here has one.
+// the resolver, and a test pins that every record type here has one once that file exists.
 
 import { validateRecordType, type RecordTypeDefinition } from '../record-type.js'
 import arw from './arw.json'

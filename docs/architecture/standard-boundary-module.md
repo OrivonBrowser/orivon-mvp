@@ -238,9 +238,9 @@ held to the function's `deadlineMs`: a call that has not settled by then counts 
 Orivon's own modules are JSON files in `src/standards/official/`, one per code, named after it
 (`eth-net-0-1.json` defines `ETH_NET_0_1`). That directory is the only home of an official module: a
 change edits the file and a new module is a new file, never a definition in TypeScript. Each file is pinned
-in `official/index.ts` by the SHA-256 of its canonical JSON (keys in code-point order, no whitespace,
+in `official/index.ts` by the SHA-256 of its canonical JSON (keys in UTF-16 code-unit order, no whitespace,
 `canonicalJson`), so reformatting a file keeps its hash and an edit does not. A test recomputes the hashes
-and fails with the new ones; the live registry refuses to start on a module that differs from its pin.
+and fails with the new ones; `createLiveRegistry` throws on a module that differs from its pin.
 
 | Code | Kind | Groups | Notes |
 |---|---|---|---|
@@ -275,7 +275,9 @@ most 4 lookups in one call, and only when the sender the revert names is the con
 follows nothing. The error codes are fixed, so what a call does not return as data comes back as a variant of
 its result, never as a new error code: `call` answers an object with `data`, `revert` and `offchainLookup`,
 each bytes or null, exactly one set. `revert` holds the data of an ordinary revert, `offchainLookup` the
-revert data of an `OffchainLookup` the node did not follow. One live vector follows a real offchain lookup.
+revert data of an `OffchainLookup` the node did not follow. The type language cannot say "exactly one", so the
+shape check also accepts none or two; the router that answers a use call refuses such an answer as `invalid`.
+One live vector follows a real offchain lookup.
 
 ## Record types
 
@@ -295,20 +297,23 @@ one JSON file of the format `orivon-record-type/1` in `src/standards/record-type
 
 An identifier is `<prefix>:<value>`; `pattern` describes the value. A pattern is anchored and made of
 characters and character classes with counted repeats only (no group, alternation or open-ended repeat), so
-no pattern can take long to match. `fixedByRecord` says the record's own value is this identity, so the core
-refuses a report naming anything else; it is false where the source chooses the identity or another record
-anchors it. A `label` is the few words shown beside an identity that proves less.
+the validator allows at most one ranged repeat (`{58,200}`), no count above 256, and an identifier of more than
+512 characters matches nothing, so no pattern takes long to match. `fixedByRecord` says the record's own value
+is this identity, so the core refuses a report naming anything else. It applies only where the record's value
+names content by hash (a CID, a transaction id, an infohash); under a pointer record (an IPNS key, a DNSLink, a
+Swarm feed, an ArNS name) the source chooses the identity, which the form's pattern checks and the name binds.
+It is false where another record anchors the identity. A `label` is the few words shown beside an identity that proves less.
 
 | Record type | Identifier forms |
 |---|---|
-| `ipfs` | `cid:` a base32 CIDv1 |
+| `ipfs` | `cid:` a base32 CIDv1 of an IPFS codec (a Swarm CID is refused) |
 | `bzz` | `cid:` the CIDv1 of a Swarm manifest |
 | `arw` | `arw:` 43 base64url characters |
 | `magnet` | `btmh:` a SHA-256 multihash in hexadecimal; `btih:` 40 hexadecimal characters, labelled "older hash" |
 | `https`, `http` | `sha256:` the root of a DDOC tree, only when a DDOC record anchors the site; otherwise no identity |
 
 The ENS text key a record is read from is not repeated in these files: it is one constant beside the
-resolver, and a test pins that every record type has a key there.
+resolver (`RECORD_KEYS` in `src/protocols/ens/record-keys.ts`); a test pins that every record type has a key there, and runs once that file exists.
 
 ## Decoder ids
 
@@ -326,7 +331,7 @@ files of bafybeig...5fbzdi on this computer (IPFS)".
 ## The live registry
 
 `src/main/standards/live-registry.ts` holds the one registry of the process. It starts with the official
-modules, checked against their pins, and gives the broker the read side only. An installer adds the module an
+modules, checked against their pins, and offers the read side for the broker to be given (the main process is not wired to it yet). An installer adds the module an
 integration brings through `install(module, installer)`, which checks that the installer may define the code
-(above) before the registry validates the module, and removes it with `uninstall(code)`. An official code is
+(above) before the registry validates the module, and removes it with `uninstall(code, installer)`, under the same rule. An official code is
 never replaced or removed while the browser runs.

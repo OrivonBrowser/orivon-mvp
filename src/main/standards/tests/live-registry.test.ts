@@ -34,9 +34,11 @@ describe('the live registry', () => {
     const installer = { official: false, host: 'https://bisq.eth' }
     expect(live.install(bisq('TRADE_0_1@bisq.eth'), installer).ok).toBe(true)
     expect(live.view.lookup('TRADE_0_1@bisq.eth')?.code).toBe('TRADE_0_1@bisq.eth')
-    expect(live.uninstall('TRADE_0_1@bisq.eth')).toBe(true)
+    expect(live.uninstall('TRADE_0_1@bisq.eth', { official: false, host: 'https://evil.eth' })).toBe(false)
+    expect(live.view.lookup('TRADE_0_1@bisq.eth')).not.toBeNull()
+    expect(live.uninstall('TRADE_0_1@bisq.eth', installer)).toBe(true)
     expect(live.view.lookup('TRADE_0_1@bisq.eth')).toBeNull()
-    expect(live.uninstall('TRADE_0_1@bisq.eth')).toBe(false)
+    expect(live.uninstall('TRADE_0_1@bisq.eth', installer)).toBe(false)
   })
 
   it('refuses a code the installer may not define: another origin, another scheme, a bare code from a third party', () => {
@@ -59,9 +61,18 @@ describe('the live registry', () => {
     const result = live.install(impostor, BROWSER)
     expect(result).toMatchObject({ ok: false, errors: [expect.stringContaining('official code')] })
     expect(live.install(impostor, { official: false, host: 'https://bisq.eth' }).ok).toBe(false)
-    expect(live.uninstall('BTC_NET_0_1')).toBe(false)
+    expect(live.uninstall('BTC_NET_0_1', BROWSER)).toBe(false)
     expect(live.view.lookup('BTC_NET_0_1')?.title).toBe('Bitcoin network')
     expect(live.view.lookup('BTC_NET_0_1')?.functions).toHaveProperty('getUTXOs')
+  })
+
+  it('checks the module it stores: a code that reads differently each time cannot replace an official one', () => {
+    const live = createLiveRegistry()
+    let reads = 0
+    const tricky = { ...bisq('TRADE_0_1@bisq.eth'), get code () { reads += 1; return reads === 1 ? 'TRADE_0_1@bisq.eth' : 'BTC_NET_0_1' } } as unknown as StandardModule
+    live.install(tricky, { official: false, host: 'https://bisq.eth' })
+    expect(live.view.lookup('BTC_NET_0_1')?.title).toBe('Bitcoin network')
+    expect(live.install((() => 1) as never, BROWSER).ok).toBe(false)
   })
 
   it('refuses a module that is not valid or not a module at all, leaving the registry as it was', () => {
