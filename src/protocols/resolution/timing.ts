@@ -39,3 +39,29 @@ export async function unlessAborted<T> (promise: Promise<T>, signal: AbortSignal
     if (onAbort !== undefined) signal.removeEventListener('abort', onAbort)
   }
 }
+
+/**
+ * A signal that aborts with `parent` or once `ms` pass, whichever is first, for work that must leave time for what comes after it.
+ * `timeout` aborts only when the time passes: racing the work against it leaves a parent's abort to the work itself, which may
+ * answer it with more than a bare abort. `dispose` clears the timer and the listener, and a caller always calls it.
+ */
+export function deadlineSignal (parent: AbortSignal, ms: number): { readonly signal: AbortSignal, readonly timeout: AbortSignal, readonly dispose: () => void } {
+  const limit = new AbortController()
+  const either = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const onParent = (): void => { clearTimeout(timer); either.abort(parent.reason) }
+  if (parent.aborted) {
+    either.abort(parent.reason)
+  } else {
+    parent.addEventListener('abort', onParent, { once: true })
+    timer = setTimeout(() => {
+      limit.abort(new Error(`no answer within ${String(ms / 1000)} s`))
+      either.abort(limit.signal.reason)
+    }, ms)
+  }
+  return {
+    signal: either.signal,
+    timeout: limit.signal,
+    dispose: () => { clearTimeout(timer); parent.removeEventListener('abort', onParent) }
+  }
+}

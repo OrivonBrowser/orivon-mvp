@@ -79,3 +79,23 @@ describe('defineProtocol', () => {
     expect(() => defineProtocol({ id: 'ens', schemes: [], topLevelDomains: ['eth'] }, { resolvers: [stray] })).toThrow(/answers \.sol/)
   })
 })
+
+describe('defineProtocol sources', () => {
+  const descriptor = { id: 'p', schemes: [], topLevelDomains: ['eth'] }
+  const gatherer = { id: 'g', supports: () => true, mount: async () => { throw new Error('not used') } }
+
+  it('accepts the rows a protocol offers, and freezes them', () => {
+    const protocol = defineProtocol(descriptor, { gatherers: [gatherer], sources: [{ row: 'ipfs-node', gatherer }, { row: 'https', gatherer }] })
+    expect(protocol.sources?.map((source) => source.row)).toEqual(['ipfs-node', 'https'])
+    expect(Object.isFrozen(protocol.sources) && Object.isFrozen(protocol.sources?.[0])).toBe(true)
+  })
+
+  it('offers no rows by default', () => {
+    expect(defineProtocol(descriptor, {}).sources).toEqual([])
+  })
+
+  it('refuses a row that is not an id, and a row declared twice', () => {
+    expect(() => defineProtocol(descriptor, { sources: [{ row: 'Bad Row', gatherer }] })).toThrow(/source row/)
+    expect(() => defineProtocol(descriptor, { sources: [{ row: 'https', gatherer }, { row: 'https', gatherer }] })).toThrow(/twice/)
+  })
+})

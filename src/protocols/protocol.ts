@@ -30,10 +30,17 @@ export interface ProtocolDescriptor {
   readonly loadingScreen?: LoadingScreen
 }
 
+/** A gatherer offered as one row of the person's load order (`resolution/load-order.ts`): the row's id, and the gatherer that loads the records of the row's type. */
+export interface LoadSource {
+  readonly row: string
+  readonly gatherer: DataGatherer
+}
+
 export interface Protocol {
   readonly descriptor: ProtocolDescriptor
   readonly resolvers: readonly NameResolver[]
   readonly gatherers: readonly DataGatherer[]
+  readonly sources?: readonly LoadSource[]
 }
 
 const ID = /^[a-z][a-z0-9-]{0,62}$/
@@ -101,7 +108,7 @@ export function describeProtocol (descriptor: ProtocolDescriptor): ProtocolDescr
  * that serve it. Throws when a resolver answers a namespace the descriptor
  * does not declare, because the shell routes and shows by the descriptor alone.
  */
-export function defineProtocol (descriptor: ProtocolDescriptor, providers: { readonly resolvers?: readonly NameResolver[], readonly gatherers?: readonly DataGatherer[] }): Protocol {
+export function defineProtocol (descriptor: ProtocolDescriptor, providers: { readonly resolvers?: readonly NameResolver[], readonly gatherers?: readonly DataGatherer[], readonly sources?: readonly LoadSource[] }): Protocol {
   const checked = describeProtocol(descriptor)
   const declared = new Set(namespacesOf(checked))
   const resolvers = providers.resolvers ?? []
@@ -109,5 +116,15 @@ export function defineProtocol (descriptor: ProtocolDescriptor, providers: { rea
     const stray = resolver.namespaces.find((namespace) => !declared.has(namespace))
     if (stray !== undefined) throw new Error(`protocol ${checked.id}: resolver ${resolver.id} answers ${stray}, which the protocol does not declare`)
   }
-  return Object.freeze({ descriptor: checked, resolvers: [...resolvers], gatherers: [...providers.gatherers ?? []] })
+  const sources = providers.sources ?? []
+  for (const [index, source] of sources.entries()) {
+    if (!ID.test(source.row)) throw new Error(`protocol ${checked.id}: source row ${JSON.stringify(source.row)} is not lowercase letters, digits and hyphens`)
+    if (sources.findIndex((other) => other.row === source.row) !== index) throw new Error(`protocol ${checked.id} declares the row ${source.row} twice`)
+  }
+  return Object.freeze({
+    descriptor: checked,
+    resolvers: [...resolvers],
+    gatherers: [...providers.gatherers ?? []],
+    sources: Object.freeze(sources.map((source) => Object.freeze({ row: source.row, gatherer: source.gatherer })))
+  })
 }

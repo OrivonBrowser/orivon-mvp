@@ -1,0 +1,272 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_LOAD_ORDER, setMode } from '../resolution/load-order.js'
+import type { LoadRow } from '../resolution/load-order.js'
+import { GatewaysOffered, ResolutionError, SourceOffered } from '../resolution/records.js'
+import type { ContentPointer, NameRecord, RecordType, ResolutionFailure } from '../resolution/records.js'
+import type { DataGatherer, MountedSite } from '../resolution/providers.js'
+import { defineProtocol } from '../protocol.js'
+import { ProtocolRegistry } from '../registry.js'
+import type { WalkRequest } from '../registry.js'
+
+const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+const OTHER_CID = 'bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354'
+const TOTAL_MS = 10_000
+
+beforeEach(() => { vi.useFakeTimers() })
+afterEach(() => { vi.useRealTimers() })
+
+const chain = { via: 'chain', block: 1, offchain: false } as const
+const contenthash = (cid = CID): NameRecord => ({ type: 'contenthash', key: 'contenthash', pointer: { kind: 'ipfs', cid }, provenance: chain })
+const typed = (type: RecordType, pointer: ContentPointer): NameRecord => ({ type, key: `content.${type}`, pointer, provenance: chain })
+const ipfsRecord = (cid = CID): NameRecord => typed('ipfs', { kind: 'ipfs', cid })
+const server = (type: 'https' | 'http'): NameRecord => typed(type, { kind: 'url', scheme: type, url: `${type}://example.com/` })
+
+/** `root: null` is a source that vouches for no identity. */
+function mounted (row: string, root: MountedSite['root'] | null = { kind: 'ipfs', cid: CID }): MountedSite {
+  return { gatherer: row, root: root ?? undefined, pointers: [], open: async () => { throw new Error('not used') }, ddoc: () => ({ status: 'met', refusals: [] }) }
+}
+
+type Behaviour = (records: readonly NameRecord[], signal: AbortSignal | undefined) => Promise<MountedSite>
+
+interface Source extends DataGatherer { readonly calls: { readonly records: readonly NameRecord[], readonly signal: AbortSignal | undefined }[] }
+
+const events: string[] = []
+
+function source (row: string, behaviour: Behaviour = async () => mounted(row)): Source {
+  const calls: Source['calls'] = []
+  return {
+    id: row,
+    calls,
+    supports: () => true,
+    async mount (_name, records, signal) {
+      calls.push({ records, signal })
+      events.push(`mount ${row}`)
+      return await behaviour(records, signal)
+    }
+  }
+}
+
+const fails = (failure: ResolutionFailure, sourceFault = false): Behaviour => async () => { throw new ResolutionError(failure, `${failure} here`, sourceFault) }
+const hangs: Behaviour = async () => await new Promise<never>(() => {})
+const waitsForAbort: Behaviour = async (_records, signal) => await new Promise<never>((_resolve, reject) => { signal?.addEventListener('abort', () => { reject(new Error('aborted')) }) })
+
+function registryOf (sources: Record<string, Source>): ProtocolRegistry {
+  return new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, { sources: Object.entries(sources).map(([row, gatherer]) => ({ row, gatherer })) })])
+}
+
+const GATEWAYS_ON = setMode(DEFAULT_LOAD_ORDER, 'ipfs-gateways', 'on')
+
+function request (overrides: Partial<WalkRequest> = {}): WalkRequest {
+  return { order: DEFAULT_LOAD_ORDER, signal: new AbortController().signal, deadlineAt: Date.now() + TOTAL_MS, loading: (row) => { events.push(`loading ${row}`) }, ...overrides }
+}
+
+beforeEach(() => { events.length = 0 })
+
+describe('ProtocolRegistry.walk', () => {
+  it('tries the rows in the order given, and names the row that served', async () => {
+    const node = source('ipfs-node', fails('unavailable'))
+    const gateways = source('ipfs-gateways')
+    const walked = await registryOf({ 'ipfs-node': node, 'ipfs-gateways': gateways }).walk('a.eth', [contenthash()], request({ order: GATEWAYS_ON }))
+    expect(events).toEqual(['loading ipfs-node', 'mount ipfs-node', 'loading ipfs-gateways', 'mount ipfs-gateways'])
+    expect(walked.site.servedFrom).toMatchObject({ source: 'ipfs-gateways', record: 'ipfs', checks: 'verified' })
+    expect(walked.site.servedFrom?.failed).toEqual([{ source: 'ipfs-node', record: 'ipfs', failure: 'unavailable', sourceFault: false, message: 'unavailable here' }])
+    expect(node.calls[0]?.records).toEqual([contenthash()])
+  })
+
+  it('follows a changed order', async () => {
+    const node = source('ipfs-node')
+    const gateways = source('ipfs-gateways')
+    const order = [{ id: 'ipfs-gateways', mode: 'on' }, ...DEFAULT_LOAD_ORDER.filter((row) => row.id !== 'ipfs-gateways')] satisfies LoadRow[]
+    const walked = await registryOf({ 'ipfs-node': node, 'ipfs-gateways': gateways }).walk('a.eth', [contenthash()], request({ order }))
+    expect(walked.site.servedFrom?.source).toBe('ipfs-gateways')
+    expect(node.calls).toEqual([])
+  })
+
+  it('stops at an Ask row with an offer, and sends that source nothing', async () => {
+    const node = source('ipfs-node', fails('unavailable'))
+    const gateways = source('ipfs-gateways')
+    const offered = await registryOf({ 'ipfs-node': node, 'ipfs-gateways': gateways }).walk('a.eth', [contenthash()], request()).catch((error: unknown) => error)
+    expect(offered).toBeInstanceOf(SourceOffered)
+    expect((offered as SourceOffered).row).toBe('ipfs-gateways')
+    expect(gateways.calls).toEqual([])
+  })
+
+  it('offers a row with nothing tried before it when it is the first step', async () => {
+    const order = setMode(setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', 'off'), 'ipfs-gateways', 'ask')
+    const offered = await registryOf({ 'ipfs-gateways': source('ipfs-gateways') }).walk('a.eth', [contenthash()], request({ order })).catch((error: unknown) => error)
+    expect(offered).toBeInstanceOf(SourceOffered)
+  })
+
+  it('offers the row after a source fault, and not after anything worse', async () => {
+    const asked = async (behaviour: Behaviour): Promise<unknown> =>
+      await registryOf({ 'ipfs-node': source('ipfs-node', behaviour), 'ipfs-gateways': source('ipfs-gateways') }).walk('a.eth', [contenthash()], request()).catch((error: unknown) => error)
+    expect(await asked(fails('unverifiable', true))).toBeInstanceOf(SourceOffered)
+    const notFound = await asked(fails('not-found'))
+    expect(notFound).not.toBeInstanceOf(SourceOffered)
+    expect((notFound as ResolutionError).failure).toBe('not-found')
+  })
+
+  it('tries a consented row first, as On, and says the person chose it', async () => {
+    const node = source('ipfs-node')
+    const gateways = source('ipfs-gateways')
+    const consent = vi.fn((row: string) => row === 'ipfs-gateways')
+    const walked = await registryOf({ 'ipfs-node': node, 'ipfs-gateways': gateways }).walk('a.eth', [contenthash()], request({ consent }))
+    expect(walked.site.servedFrom).toMatchObject({ source: 'ipfs-gateways' })
+    expect(walked.site.servedFrom?.reason).toContain('you said yes')
+    expect(node.calls).toEqual([])
+    expect(consent).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not ask for consent when the walk never reaches an Ask row', async () => {
+    const consent = vi.fn(() => true)
+    const walked = await registryOf({ 'ipfs-node': source('ipfs-node') }).walk('a.eth', [contenthash()], request({ order: setMode(DEFAULT_LOAD_ORDER, 'ipfs-gateways', 'off'), consent }))
+    expect(walked.site.servedFrom?.reason).toBeUndefined()
+    expect(consent).not.toHaveBeenCalled()
+  })
+
+  it('cuts a stalled first row at its share of the time, and loads the second before the overall deadline', async () => {
+    const node = source('ipfs-node', hangs)
+    const gateways = source('ipfs-gateways')
+    const registry = registryOf({ 'ipfs-node': node, 'ipfs-gateways': gateways })
+    const walking = registry.walk('a.eth', [contenthash()], request({ order: GATEWAYS_ON }))
+    await vi.advanceTimersByTimeAsync(TOTAL_MS / 2 - 1)
+    expect(gateways.calls).toEqual([])
+    await vi.advanceTimersByTimeAsync(1)
+    const walked = await walking
+    expect(walked.site.servedFrom?.source).toBe('ipfs-gateways')
+    expect(walked.site.servedFrom?.failed?.[0]).toMatchObject({ source: 'ipfs-node', failure: 'unavailable', message: 'did not answer within 5 s' })
+    expect(node.calls[0]?.signal?.aborted).toBe(true)
+    expect(gateways.calls[0]?.signal?.aborted).toBe(false)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('gives a single candidate the whole budget', async () => {
+    const node = source('ipfs-node', hangs)
+    const walking = registryOf({ 'ipfs-node': node, 'ipfs-gateways': source('ipfs-gateways') }).walk('a.eth', [contenthash()], request()).catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(TOTAL_MS - 1)
+    expect(node.calls[0]?.signal?.aborted).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(node.calls[0]?.signal?.aborted).toBe(true)
+    expect(await walking).toBeInstanceOf(SourceOffered)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('moves on from a source fault and names it', async () => {
+    const node = source('ipfs-node', fails('unverifiable', true))
+    const walked = await registryOf({ 'ipfs-node': node, 'ipfs-gateways': source('ipfs-gateways') }).walk('a.eth', [contenthash()], request({ order: GATEWAYS_ON }))
+    expect(walked.site.servedFrom?.failed).toEqual([{ source: 'ipfs-node', record: 'ipfs', failure: 'unverifiable', sourceFault: true, message: 'unverifiable here' }])
+  })
+
+  it('moves on from a source that has a bug, as from one that did not answer', async () => {
+    const node = source('ipfs-node', async () => { throw new TypeError('boom') })
+    const walked = await registryOf({ 'ipfs-node': node, 'ipfs-gateways': source('ipfs-gateways') }).walk('a.eth', [contenthash()], request({ order: GATEWAYS_ON }))
+    expect(walked.site.servedFrom?.failed?.[0]).toMatchObject({ failure: 'unavailable', sourceFault: false, message: 'boom' })
+  })
+
+  it('skips the same record on other rows after a not-found, and tries another record', async () => {
+    const node = source('ipfs-node', async (records) => {
+      if (records[0]?.pointer.kind === 'ipfs' && records[0].pointer.cid === CID) throw new ResolutionError('not-found', 'no such thing')
+      throw new ResolutionError('unavailable', 'silent')
+    })
+    const gateways = source('ipfs-gateways')
+    const walked = await registryOf({ 'ipfs-node': node, 'ipfs-gateways': gateways }).walk('a.eth', [contenthash(), ipfsRecord(OTHER_CID)], request({ order: GATEWAYS_ON }))
+    expect(gateways.calls.map((call) => call.records[0]?.pointer)).toEqual([{ kind: 'ipfs', cid: OTHER_CID }])
+    expect(walked.site.servedFrom?.failed?.map((failure) => failure.failure)).toEqual(['not-found', 'unavailable'])
+  })
+
+  it.each([
+    ['unverifiable', fails('unverifiable')],
+    ['invalid-name', fails('invalid-name')],
+    ['not-synced', fails('not-synced')]
+  ])('stops on %s and tries nothing after it', async (failure, behaviour) => {
+    const gateways = source('ipfs-gateways')
+    const error = await registryOf({ 'ipfs-node': source('ipfs-node', behaviour), 'ipfs-gateways': gateways }).walk('a.eth', [contenthash()], request({ order: GATEWAYS_ON })).catch((e: unknown) => e)
+    expect((error as ResolutionError).failure).toBe(failure)
+    expect(error).not.toBeInstanceOf(SourceOffered)
+    expect(gateways.calls).toEqual([])
+  })
+
+  it('stops when the load is aborted, and leaves no timer', async () => {
+    const controller = new AbortController()
+    const gateways = source('ipfs-gateways')
+    const walking = registryOf({ 'ipfs-node': source('ipfs-node', waitsForAbort), 'ipfs-gateways': gateways }).walk('a.eth', [contenthash()], request({ order: GATEWAYS_ON, signal: controller.signal })).catch((e: unknown) => e)
+    await vi.advanceTimersByTimeAsync(100)
+    controller.abort()
+    expect(await walking).toBeInstanceOf(ResolutionError)
+    expect(gateways.calls).toEqual([])
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('stops at once for a load that was already aborted', async () => {
+    const controller = new AbortController()
+    controller.abort()
+    const node = source('ipfs-node')
+    const error = await registryOf({ 'ipfs-node': node }).walk('a.eth', [contenthash()], request({ signal: controller.signal })).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(ResolutionError)
+    expect(node.calls).toEqual([])
+  })
+
+  it('keeps the offer of gateways a source made when the load runs out of time', async () => {
+    const controller = new AbortController()
+    const node = source('ipfs-node', async (_records, signal) => await new Promise<never>((_resolve, reject) => { signal?.addEventListener('abort', () => { reject(new GatewaysOffered('node too slow')) }) }))
+    const walking = registryOf({ 'ipfs-node': node }).walk('a.eth', [contenthash()], request({ order: setMode(DEFAULT_LOAD_ORDER, 'ipfs-gateways', 'off'), signal: controller.signal })).catch((e: unknown) => e)
+    await vi.advanceTimersByTimeAsync(10)
+    controller.abort()
+    expect(await walking).toBeInstanceOf(GatewaysOffered)
+  })
+
+  it('tells loading() of each row just before it is tried', async () => {
+    await registryOf({ 'ipfs-node': source('ipfs-node', fails('unavailable')), 'ipfs-gateways': source('ipfs-gateways') }).walk('a.eth', [contenthash()], request({ order: GATEWAYS_ON }))
+    expect(events).toEqual(['loading ipfs-node', 'mount ipfs-node', 'loading ipfs-gateways', 'mount ipfs-gateways'])
+  })
+
+  it('puts a preferred row first even when it is Off', async () => {
+    const node = source('ipfs-node')
+    const https = source('https', async () => mounted('https', null))
+    const order = setMode(DEFAULT_LOAD_ORDER, 'https', 'off')
+    const walked = await registryOf({ 'ipfs-node': node, https }).walk('a.eth', [contenthash(), server('https')], request({ order, prefer: 'https' }))
+    expect(walked.site.servedFrom).toMatchObject({ source: 'https', record: 'https', checks: 'unchecked' })
+    expect(node.calls).toEqual([])
+  })
+
+  it('walks only the first record of the type asked for', async () => {
+    const node = source('ipfs-node', fails('unavailable'))
+    await registryOf({ 'ipfs-node': node }).walk('a.eth', [ipfsRecord(OTHER_CID), ipfsRecord(CID)], request({ order: setMode(DEFAULT_LOAD_ORDER, 'ipfs-gateways', 'off'), only: 'ipfs' })).catch(() => {})
+    expect(node.calls.map((call) => call.records[0]?.pointer)).toEqual([{ kind: 'ipfs', cid: OTHER_CID }])
+  })
+
+  it('says what stands behind the bytes by the kind of root', async () => {
+    const checksOf = async (row: string, record: NameRecord, root: MountedSite['root'] | null): Promise<unknown> => {
+      const order = setMode(DEFAULT_LOAD_ORDER, row, 'on')
+      return (await registryOf({ [row]: source(row, async () => mounted(row, root)) }).walk('a.eth', [record], request({ order }))).site.servedFrom?.checks
+    }
+    expect(await checksOf('ipfs-node', ipfsRecord(), { kind: 'ipfs', cid: CID })).toBe('verified')
+    expect(await checksOf('swarm-node', typed('bzz', { kind: 'swarm', cid: CID }), { kind: 'swarm', cid: CID })).toBe('verified')
+    expect(await checksOf('https', server('https'), { kind: 'ddoc', bundleHash: `sha256:${'a'.repeat(64)}` })).toBe('ddoc')
+    expect(await checksOf('https', server('https'), null)).toBe('unchecked')
+    expect(await checksOf('http', server('http'), null)).toBe('unprotected')
+  })
+
+  it('returns the candidates the order could load, past the Ask row', async () => {
+    const walked = await registryOf({ 'ipfs-node': source('ipfs-node'), https: source('https', async () => mounted('https', null)) }).walk('a.eth', [contenthash(), server('https')], request())
+    expect(walked.candidates.map((candidate) => candidate.row)).toEqual(['ipfs-node', 'https'])
+  })
+
+  it('throws what the last failures add up to when every row fails', async () => {
+    const node = source('ipfs-node', fails('unverifiable', true))
+    const gateways = source('ipfs-gateways', fails('unverifiable', true))
+    const error = await registryOf({ 'ipfs-node': node, 'ipfs-gateways': gateways }).walk('a.eth', [contenthash()], request({ order: GATEWAYS_ON })).catch((e: unknown) => e) as ResolutionError
+    expect(error).toMatchObject({ failure: 'unverifiable', sourceFault: true })
+    expect(error.message).toContain('ipfs-node: unverifiable here; ipfs-gateways: unverifiable here')
+  })
+
+  it('says unsupported when no row can load any record', async () => {
+    const error = await registryOf({ 'ipfs-node': source('ipfs-node') }).walk('a.eth', [typed('arw', { kind: 'arweave', id: 'a' })], request()).catch((e: unknown) => e)
+    expect((error as ResolutionError).failure).toBe('unsupported')
+  })
+
+  it('refuses two protocols declaring one row', () => {
+    const declare = (id: string): ReturnType<typeof defineProtocol> => defineProtocol({ id, schemes: [], topLevelDomains: [id] }, { sources: [{ row: 'https', gatherer: source('https') }] })
+    expect(() => new ProtocolRegistry([declare('one'), declare('two')])).toThrow(/two protocols declare the row https/)
+  })
+})
