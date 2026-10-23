@@ -7,18 +7,14 @@
 
 import { join } from 'node:path'
 import { app, session, utilityProcess } from 'electron'
-import type { Session, WebFrameMain, WebRequestFilter } from 'electron'
 import type { Subsystem } from '../registry.js'
 import { devEthNames, isDevEthName } from '../dev/eth-resolver.js'
-import type { LightClientState, NodeNotice, SiteProvenance, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
-import type { ContentAddress, PinRecord } from '../../broker/policy/pin.js'
+import type { LightClientState, NodeNotice } from '../../protocols/verifier-host/protocol.js'
+import type { ContentAddress } from '../../broker/policy/pin.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { PARTITION_HEADER, ROUTE_HEADER } from '../../loader/fetch/content-root.js'
-import { noteCertificate } from '../auth/note-certificate.js'
-import { ACCEPT, CHROMIUM_VERDICT, REJECT, refusalNote, verifierCertificateVerdict } from './certificate-check.js'
-import { installFileFailureWatch, installPartitionStamp, targetsVerifiedHost, verifiedHostFilter } from './partition-stamp.js'
-import { RUN_LAST, webRequestOwnerFor } from '../sessions/web-request-owner.js'
+import { installFileFailureWatch, installPartitionStamp } from './partition-stamp.js'
 import { forEachWebsiteSession } from '../sessions/website-sessions.js'
 import { contentAddressOf } from './content-address.js'
 import { CheckpointRenewal } from './checkpoint-renewal.js'
@@ -29,23 +25,23 @@ import type { ProcessInfo } from './process-supervisor.js'
 import { loopbackPort } from './loopback-port.js'
 import { composeResolverRules } from './resolver-rules.js'
 import { ListeningGate } from './listening-gate.js'
-import { installFirstContact, noteAcceptedConnection, resetFirstContacts } from './first-contact-sessions.js'
+import { resetFirstContacts } from './first-contact-sessions.js'
 import { announceNameSchemeChange } from './name-scheme-events.js'
 import { ethTestSeam, exposeVerifierStart, noteVerifierListening, verifierStartDelayMs } from './test-seam.js'
 import { VerifierStore } from './verifier-store.js'
-import { chooseNameEvidence } from './name-evidence.js'
-import { lastProvenance } from './kept-provenance.js'
-import type { NameEvidence } from './name-evidence.js'
 import { lightClientLog, lightClientView } from './status-view.js'
 import type { LightClientView } from './status-view.js'
 import { HostLifecycle } from './host-lifecycle.js'
+import { installCertificateCheck, installListeningGate } from './session-hooks.js'
+import type { SessionHookInputs } from './session-hooks.js'
+import { createSiteEvidence } from './site-evidence.js'
 import { buildHostConfig, ipfsFromNode, swarmEndpoints } from './host-config.js'
 import type { HostConfigInputs } from './host-config.js'
 import { mountCeilingMs } from '../../protocols/verifier-host/pace.js'
 import { anyTabOnVerifiedOrigin } from './tab-on-verified-origin.js'
 import type { TabsOfWindow } from './tab-on-verified-origin.js'
 import { provideVerifierAccess } from './verifier-access.js'
-import { configureSwarmNode, swarmNode, swarmNodeEndpoint, swarmNodeState } from './swarm-node-subsystem.js'
+import { configureSwarmNode, swarmNode, swarmNodeState } from './swarm-node-subsystem.js'
 import { configureIpfsNode, ipfsNode, ipfsNodeEndpoint, ipfsNodeState } from './ipfs-node-subsystem.js'
 import type { LocalNodeSubsystem } from './local-node-subsystem.js'
 import { IPFS_NODE_IDENTITY } from '../../protocols/ipfs-node/protocol.js'
@@ -168,40 +164,14 @@ function changed (): void {
   for (const listener of listeners) listener()
 }
 
-function installCertificateCheck (target: Session): void {
-  target.setCertificateVerifyProc((request, callback) => {
-    const verdict = verifierCertificateVerdict(request.hostname, request.certificate.fingerprint, fingerprint, (host) => BUILTIN_ADDRESSES.routesToVerifier(host))
-    if (verdict === REJECT) console.error(refusalNote(request.hostname, request.certificate.fingerprint, fingerprint, hostDown !== undefined ? `down: ${hostDown}` : hostAsleep ? 'asleep' : 'running'))
-    // Only a connection that was accepted can describe the page that loaded: Chromium's own checks passed, or the verifier's certificate matched.
-    noteCertificate(request.hostname, verdict === ACCEPT || (verdict === CHROMIUM_VERDICT && request.errorCode === 0), request.validatedCertificate, request.certificate)
-    callback(verdict)
-    if (verdict === ACCEPT) noteAcceptedConnection(target, request.hostname)
-  })
-}
-
-/**
- * Holds a request to a verifier-served host until the host listens, so a
- * page opened in the first moments after launch loads instead of landing on
- * the connection-refused page, and then lets the first request to each host
- * connect before the others (first-contact.ts). Default session only, like the
- * stamp above: the other sessions that reach the verifier register their own handlers.
- */
-function installListeningGate (target: Session): void {
-  const firstContact = installFirstContact(target)
-  webRequestOwnerFor(target).onBeforeRequest(0, verifiedHostFilter(), targetsVerifiedHost, async (details, current) => {
-    startHost()
-    await listeningGate.whenSettled()
-    await firstContact(details.url, details.id)
-    return current
-  })
-}
-
 function verifierStore (): VerifierStore {
   store ??= new VerifierStore(join(app.getPath('userData'), 'verifier'))
   return store
 }
 
 const renewal = new CheckpointRenewal({ store: verifierStore, switchedOff: () => lightClientSwitchedOff(), changed: () => { changed() } })
+
+const sessionHooks: SessionHookInputs = { fingerprint: () => fingerprint, hostDown: () => hostDown, hostAsleep: () => hostAsleep, startHost: () => { startHost() }, listeningGate }
 
 const hostConfigInputs: HostConfigInputs = {
   ipfsSourceChoice: () => ipfsSourceChoice(),
@@ -214,42 +184,8 @@ const hostConfigInputs: HostConfigInputs = {
   throughTunnel: (through) => { hostThroughTunnel = through }
 }
 
-/** The nodes' own endpoints, by the name the popover gives them: only an ordinary build runs them (a test build's endpoints are fixtures and keep their own address). */
-function nodeEndpointNames (): Readonly<Record<string, string>> {
-  if (ethTestSeam() !== undefined) return {}
-  return { [ipfsNodeEndpoint()]: "Orivon's IPFS node", [swarmNodeEndpoint()]: "Orivon's Swarm node" }
-}
-
-/** The tunnel of the profile the website at `origin` lives in, if any: its name is then proved, and its files read, only through that tunnel. */
-function routeOf (origin: string): { readonly route?: TunnelRoute } {
-  const profile = routesOf()?.hub.profileFor(origin) ?? 'direct'
-  return profile === 'direct' ? {} : { route: profile }
-}
-
-/**
- * Where a protocol origin's content came from and whether DDOC holds, as a tab
- * showing that origin sees it; null when it is not mounted there or the host
- * is down.
- */
-export async function siteProvenance (origin: string, route = routeOf(origin)): Promise<SiteProvenance | null> {
-  if (supervisor === undefined) return null
-  try {
-    return await supervisor.request({ kind: 'provenance', host: new URL(origin).hostname, partition: origin, ...route })
-  } catch {
-    return null
-  }
-}
-
-/** How a `.eth` name or an address led to the content this tab shows, for the site-info popover; undefined for any other origin. */
-export async function verifierNameEvidence (origin: string, pin: PinRecord | null, servedFromCache: boolean): Promise<NameEvidence | undefined> {
-  if (!servedByVerifier(origin)) return undefined
-  const route = routeOf(origin)
-  const { provenance: live, kept } = lastProvenance.resolve(`${origin} ${route.route ?? ''}`, await siteProvenance(origin, route))
-  const address = BUILTIN_ADDRESSES.servedName(new URL(origin).hostname)?.namespace.endsWith(':') === true
-  // An address needs no light client, so its state would explain nothing.
-  const unanswered = address ? 'The verifier has not loaded it in this tab yet.' : verifierView().summary
-  return chooseNameEvidence(pin?.content, servedFromCache, live, unanswered, Date.now(), address, nodeEndpointNames(), kept)
-}
+const { routeOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), summary: () => verifierView().summary })
+export { siteProvenance, verifierNameEvidence }
 
 /**
  * Where an origin's bundle is served from, for the loader: undefined for
@@ -325,14 +261,14 @@ export const verifierSubsystem: Subsystem = {
     const existing = app.commandLine.getSwitchValue('host-resolver-rules')
     app.commandLine.appendSwitch('host-resolver-rules', composeResolverRules({ devClauses: dev.rules, port: loopbackPort(), suffixes: BUILTIN_ADDRESSES.routedSuffixes(), existing }))
     if (dev.secureOrigins !== '') app.commandLine.appendSwitch('unsafely-treat-insecure-origin-as-secure', dev.secureOrigins)
-    app.on('session-created', installCertificateCheck)
+    app.on('session-created', (target) => { installCertificateCheck(target, sessionHooks) })
   },
   afterReady: (ctx) => {
     routesOf = () => ctx.routes
     BUILTIN_ADDRESSES.learnSchemes((name) => verifierStore().nameScheme(name))
-    installCertificateCheck(session.defaultSession)
+    installCertificateCheck(session.defaultSession, sessionHooks)
     // The shared session and each session of its own a website gets: any of them can load a `.eth` page.
-    forEachWebsiteSession((target, tunnel) => { installPartitionStamp(target, tunnel); installFileFailureWatch(target); installListeningGate(target) })
+    forEachWebsiteSession((target, tunnel) => { installPartitionStamp(target, tunnel); installFileFailureWatch(target); installListeningGate(target, sessionHooks) })
     const host = new HostSupervisor({
       fork: () => utilityProcess.fork(join(__dirname, 'verifier-host.js'), [], { serviceName: 'Orivon verifier' }),
       config: async () => await buildHostConfig(hostConfigInputs),

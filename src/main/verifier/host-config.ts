@@ -18,7 +18,7 @@ import { ethTestSeam } from './test-seam.js'
 import type { EthTestSeam } from './test-seam.js'
 import type { VerifierStore } from './verifier-store.js'
 
-/** What `buildHostConfig` reads from the subsystem, each as a getter so a later change reaches the next host start. */
+/** What `buildHostConfig` reads from the subsystem: its settings, routes and store as getters, so a later change reaches the next host start, and the renewal and listening gate it shares. */
 export interface HostConfigInputs {
   readonly ipfsSourceChoice: () => 'node' | 'gateways'
   readonly ipfsLookupServiceChoice: () => boolean

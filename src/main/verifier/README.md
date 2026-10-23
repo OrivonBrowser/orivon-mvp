@@ -75,7 +75,7 @@ document over Chromium's ordinary networking, so it reaches the verifier exactly
 and `src/main/embed/embed-host.ts`'s `configureEmbedSession` installs the identical stamp there,
 reusing `partition.ts` rather than copying it.
 
-**The same handler marks the requests of a website in a tunnel's profile.** `installPartitionStamp` is told by `website-sessions.ts` which tunnel a session is the profile of, if any, and sets `x-orivon-route: nym` or `socks5` on every request that session makes to the verifier, or strips the header on every other session (the embed's included), so a page cannot choose a route. The host serves a marked request from protocols that fetch only through that tunnel's profile front (`protocols/verifier-host/README.md`). Main asks the host about a website in a profile with the same mark in its mount and provenance requests (`routeOf`), and hands it the front of each tunnel's profile when it starts (`host-proxy.ts`).
+**The same handler marks the requests of a website in a tunnel's profile.** `installPartitionStamp` is told by `website-sessions.ts` which tunnel a session is the profile of, if any, and sets `x-orivon-route: nym` or `socks5` on every request that session makes to the verifier, or strips the header on every other session (the embed's included), so a page cannot choose a route. The host serves a marked request from protocols that fetch only through that tunnel's profile front (`protocols/verifier-host/README.md`). Main asks the host about a website in a profile with the same mark in its mount and provenance requests (`routeOf`, in [`site-evidence.ts`](site-evidence.ts), which also builds the site-info popover's provenance and name evidence), and hands it the front of each tunnel's profile when it starts (`host-proxy.ts`).
 
 **The host runs only while `.eth` or an address is in use.** [`host-lifecycle.ts`](host-lifecycle.ts) starts it on the
 first request to a host the verifier serves, or when the address bar's text names one
@@ -92,7 +92,7 @@ session that holds an extension's network permission ([`../extensions/README.md`
 
 **A request to a host the verifier serves waits until the host listens.** The host forks, reads its config and binds, so a
 request that finds it asleep would reach a closed port and leave the tab on the connection-refused page, for good.
-[`listening-gate.ts`](listening-gate.ts) is the wait: an `onBeforeRequest` handler on the default
+[`listening-gate.ts`](listening-gate.ts) is the wait, installed on each session by [`session-hooks.ts`](session-hooks.ts) (which also installs the certificate check): an `onBeforeRequest` handler on the default
 session starts the host at once if it is not running, then holds the request until the host
 listens, reports it cannot serve, or `LISTEN_WAIT_MS` passes. The bound is about three times the
 slowest start measured, so a host that never answers still ends in the ordinary error. A restart
