@@ -51,7 +51,7 @@ describe('createInstallConsentPrompt', () => {
     await createInstallConsentPrompt()(ORIGIN, TWO, ['fs', 'https.connect'])
     expect(specOf()).toMatchObject({
       choices: [{ id: 'fs', icon: 'fs' }, { id: 'https.connect', icon: 'https.connect' }],
-      choicesNote: 'This app asked for these together; turning one off may break it.'
+      choicesNote: 'This Web3site asked for these together; turning one off may break it.'
     })
     expect((specOf()?.['choices'] as Array<{ on?: boolean }>).some((choice) => choice.on === true)).toBe(false)
   })

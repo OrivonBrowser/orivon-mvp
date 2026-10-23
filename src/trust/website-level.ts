@@ -54,7 +54,7 @@ function contentLevel (content: ContentEvidence): { level: ObservedLevel, becaus
   if (content.failedResource !== undefined) {
     return { level: 1, because: `A file of this site failed its check from every source and was not shown (${content.failedResource}). Someone may be tampering with it.` }
   }
-  const checked = content.source === 'live' ? 'Every file shown was checked' : 'Every file was checked, when it was installed,'
+  const checked = content.source === 'live' ? 'Every file shown was checked' : 'Every file was checked, when it was kept offline,'
   return content.pointersVerified
     ? { level: 2, because: `${checked} against the content this name points to on Ethereum.` }
     : { level: 2, because: `${checked} against the content a DNSLink record names. That record is ordinary DNS, which the Delivery level below shows unproven.` }
@@ -63,11 +63,11 @@ function contentLevel (content: ContentEvidence): { level: ObservedLevel, becaus
 function hostedLevel (ddoc: DdocVerdict, servedFromPin: boolean): { level: ObservedLevel, because: string } {
   switch (ddoc.status) {
     case 'verified': return servedFromPin
-      ? { level: 2, because: 'Its installed files match the hash tree this site publishes, which is DDOC. The tree sits on the site\'s own host.' }
-      : { level: 1, because: 'Its installed files match the hash tree this site publishes, but this page was not served from them.' }
-    case 'failed': return { level: 1, because: 'Its installed files differ from the hash tree this site publishes. Someone may have altered them.' }
+      ? { level: 2, because: 'The files kept offline match the hash tree this site publishes, which is DDOC. The tree sits on the site\'s own host.' }
+      : { level: 1, because: 'The files kept offline match the hash tree this site publishes, but this page was not served from them.' }
+    case 'failed': return { level: 1, because: 'The files kept offline differ from the hash tree this site publishes. Someone may have altered them.' }
     case 'not-published': return { level: 1, because: 'This site publishes no hash tree, so nothing ties its files to what its owner published.' }
-    case 'not-checked': return { level: 1, because: 'This site is not installed, so its files have not been checked against any hash tree.' }
+    case 'not-checked': return { level: 1, because: 'This site is not kept offline, so its files have not been checked against any hash tree.' }
     case 'local-dev': return { level: 2, because: 'This local origin serves a DDOC hash tree. It counts only because Orivon is running in developer mode.' }
   }
 }

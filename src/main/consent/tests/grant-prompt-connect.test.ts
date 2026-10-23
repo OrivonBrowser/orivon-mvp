@@ -98,7 +98,7 @@ describe('describeCapabilityGrant -- A133: "and N other sites" gets a breadth wa
     expect(summary.warning).toBe(true)
     expect(summary.message).toBe('⚠ Connect to a large number of sites')
     expect(summary.explanation).toBe(
-      'This app can connect to 128 specific sites, starting with host0.example -- more than can be weighed individually.'
+      'This Web3site can connect to 128 specific sites, starting with host0.example -- more than can be weighed individually.'
     )
   })
 
@@ -275,7 +275,7 @@ describe('describeCapabilityGrant -- A198: blank-line padding does not survive i
 // only when its own pattern names that port exactly, so the prompt must say
 // so, and say what the port is for: "Limited to port 6697" alone reads as a
 // narrowing, and for a reserved port it is an exception a person should see.
-const ANY_COMPUTER = 'This app can connect to any computer on the internet, not just specific ones.'
+const ANY_COMPUTER = 'This Web3site can connect to any computer on the internet, not just specific ones.'
 
 describe('describeCapabilityGrant -- a wildcard pattern that names a reserved port', () => {
   it('says so, by purpose, for a mixed grant naming two reserved ports, at the unlimited level', () => {

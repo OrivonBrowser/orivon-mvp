@@ -55,6 +55,15 @@ interfaces to *read and write* Web1 (`OrivonBook/Web3 Potential.md`).
 the WASI host inside Electron. WebAssembly support grows inside it; a switch to a WebAssembly
 runtime is a possible option, not a plan (`ADR-0002`).
 
+**Web3site**: a site that asks Orivon for abilities through its manifest, as a sentence names it
+("This Web3site wants to:"). Buttons and short labels say *site*. The word *app* is kept for an
+operating-system program, the original desktop app, Orivon itself, an extension, and the
+developer-facing names (`orivon.app`, manifest fields).
+
+**Keep offline**: what Orivon does with a Web3site's checked files when the person allows
+anything: they stay on this computer, so the site opens without its host. It replaces *install*
+and *pinned copy* in what a person reads.
+
 **Web3 Accounts**: the no-setup identity system. Silent per-origin app keys, plus named
 identities (wallet accounts, the Nostr identity, `orivon.id`) that are cross-origin. They connect
 automatically only on a Web3 Score Level 4 site; elsewhere the person grants them with one click
@@ -165,7 +174,11 @@ and serves `.eth` names on loopback (`src/protocols/verifier-host/`).
 ---
 
 ## Deprecated usages
-- **"Special extensions"** (`orivon.mdx`) → say **apps**.
+- **"Special extensions"** (`orivon.mdx`) → say **Web3sites**.
+- **"App"** for a site, in a sentence a person reads → **Web3site**; in a button or short label →
+  **site**.
+- **"Install"** for keeping a site → **keep offline**.
+- **"Pinned copy"** → **kept offline**.
 - **"Wallet"** for the no-setup identity → say **Web3 Account**; reserve *wallet* for
   funds-bearing, setup-requiring accounts.
 - **"Advanced WASM"** → say **execution layer**; today it is the broker, not a WASM runtime.

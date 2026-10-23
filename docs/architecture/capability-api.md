@@ -186,7 +186,7 @@ but not its filesystem access) may break it is **the app's own declaration to ma
 to be decided, all off, and the buttons Grant all and Close. Close keeps the rows switched on, so the app may hold part
 of what it declared whichever value it has, and finds out what it actually got from `orivon.app.grants()`. The value
 decides one line: an **`'all-or-nothing'`** app, which says its code cannot cope with a missing capability, has the
-panel add "This app asked for these together; turning one off may break it." while a switch is off, and the key popup
+panel add "This Web3site asked for these together; turning one off may break it." while a switch is off, and the key popup
 says the same when a switch there is turned off; a **`'per-capability'`** app, which says it can, has no such line.
 
 **The app declares this, not Orivon**, for a concrete reason, not a preference: only the app's

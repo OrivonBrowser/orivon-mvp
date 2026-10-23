@@ -127,13 +127,13 @@ export function pinnedNameEvidence (content: ContentAddress, address: boolean): 
   const name = !content.pointersVerified
     ? 'Through a DNSLink, which anyone on the network path could forge'
     : address
-      ? content.via === 'ipns-key' ? 'A key whose signed record named the content when installed' : "The address is the content's own hash"
-      : content.block === undefined ? 'A test fixture when installed, not proven' : `Proven at block ${blockNumber(content.block)} when installed`
+      ? content.via === 'ipns-key' ? 'A key whose signed record named the content when it was kept offline' : "The address is the content's own hash"
+      : content.block === undefined ? 'A test fixture when it was kept offline, not proven' : `Proven at block ${blockNumber(content.block)} when it was kept offline`
   return {
     content: { source: 'pinned', cid: content.cid, pointersVerified: content.pointersVerified },
     nameProven: content.pointersVerified,
-    line: `Installed from the content its ${term.toLowerCase()} pointed to. ${name}`,
-    rows: [{ term: 'Installed from', value: shortId(content.cid) }, { term, value: name }]
+    line: `Kept offline from the content its ${term.toLowerCase()} pointed to. ${name}`,
+    rows: [{ term: 'Kept offline from', value: shortId(content.cid) }, { term, value: name }]
   }
 }
 

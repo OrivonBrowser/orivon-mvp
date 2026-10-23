@@ -43,12 +43,12 @@ export function describeEmbedGrant (patterns: readonly Pattern[]): CapabilityGra
   if (hosts.length > 0) phrases.push(`pages from ${anySite ? hosts.join(', ') : joinCapped(hosts)}`)
   if (localPorts.length > 0) phrases.push(`pages it serves itself from this computer (${portsPhrase(localPorts)})`)
   const onlyExact = phrases.length === 1 && hosts.length > 0
-  const explanation = 'Those pages open in a session kept apart from your ordinary browsing. The app can see and change everything you do on them.'
+  const explanation = 'Those pages open in a session kept apart from your ordinary browsing. The Web3site can see and change everything you do on them.'
   return {
     warning: true,
     message: `${WARNING_MARK}Show ${joinPhrases(phrases)} inside itself, and read and change what ${onlyExact ? 'they' : 'those pages'} show`,
     explanation: localPorts.length > 0
-      ? `${explanation} The pages from this computer come from a server the app itself runs on this computer.`
+      ? `${explanation} The pages from this computer come from a server the site itself runs on this computer.`
       : explanation
   }
 }

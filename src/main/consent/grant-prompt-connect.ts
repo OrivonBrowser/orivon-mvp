@@ -307,7 +307,7 @@ function namedHostsSummary (verb: string, singular: string, plural: string, info
     return {
       warning: true,
       message: `${WARNING_MARK}${verb} a large number of ${plural}`,
-      explanation: `This app can ${lowerVerb} ${hosts.length} specific ${plural}, starting with ${first} -- more than can be weighed individually.`
+      explanation: `This Web3site can ${lowerVerb} ${hosts.length} specific ${plural}, starting with ${first} -- more than can be weighed individually.`
     }
   }
 

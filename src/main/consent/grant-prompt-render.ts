@@ -134,7 +134,7 @@ function describeInboundAccess (listenPatterns: readonly Pattern[], bindPatterns
   return {
     warning: true,
     message: `${WARNING_MARK}Accepts connections and data from other computers ${portsText}`,
-    explanation: 'This opens a door into your device: any other computer that can reach these ports -- on your network, or the internet if they are forwarded -- can connect to or send data to this app, not only computers this app contacted first.'
+    explanation: 'This opens a door into your device: any other computer that can reach these ports -- on your network, or the internet if they are forwarded -- can connect to or send data to this site, not only computers it contacted first.'
   }
 }
 
@@ -277,7 +277,7 @@ export function describeInstallConsent (
   level?: ScoreLevel,
   extensionsOnSite: readonly string[] = []
 ): GrantPromptContent {
-  return describeCapabilitySet(origin, manifest, patternSetFromCapabilities(manifest.capabilities), capabilities, 'This app wants to:', held, level, extensionsOnSite)
+  return describeCapabilitySet(origin, manifest, patternSetFromCapabilities(manifest.capabilities), capabilities, 'This Web3site wants to:', held, level, extensionsOnSite)
 }
 
 /**
@@ -302,7 +302,7 @@ export function describeCapabilityPrompt (
   // A170 is scoped to describeInstallConsent's own dialog -- this screen's
   // `capabilities` is already exactly what is being asked about here, so
   // there is no held-vs-outstanding distinction of the SAME kind to mark.
-  return describeCapabilitySet(origin, manifest, requestedPatterns, capabilities, 'This app wants to do more than you already allowed:', [], level)
+  return describeCapabilitySet(origin, manifest, requestedPatterns, capabilities, 'This Web3site wants to do more than you already allowed:', [], level)
 }
 
 /**
@@ -319,7 +319,7 @@ export function describeReconsent (origin: string, manifest: Manifest): GrantPro
   return {
     warning: false,
     title: displayOrigin,
-    message: 'This app has been updated.',
+    message: 'This Web3site has been updated.',
     detail: [claim, 'Its code has changed. What it is allowed to do has not.', displayOrigin].join('\n')
   }
 }
@@ -335,14 +335,14 @@ export function describeReconsent (origin: string, manifest: Manifest): GrantPro
 export function describeRollbackChoice (origin: string, manifest: Manifest, versionFloor: string): GrantPromptContent {
   const displayOrigin = formatOriginForDisplay(origin)
   const claim = `Claims to be "${manifest.name}".`
-  const notice = `You've used version ${versionFloor} or newer from this app before. It is now offering version ${manifest.version} -- an older one.`
+  const notice = `You've used version ${versionFloor} or newer from this Web3site before. It is now offering version ${manifest.version} -- an older one.`
   const risk = 'This can be a genuine rollback by the developer, or a sign that something is serving old, less secure code.'
   // Claim, then both notices, then the address last -- same order as every
   // other dialog in this file.
   return {
     warning: true,
     title: displayOrigin,
-    message: 'This app is offering an older version.',
+    message: 'This Web3site is offering an older version.',
     detail: [claim, notice, risk, displayOrigin].join('\n')
   }
 }

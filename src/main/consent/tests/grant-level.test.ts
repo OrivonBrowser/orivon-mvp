@@ -33,7 +33,7 @@ describe('summaryAtLevel', () => {
   })
 
   it('a row with no warning at all is unchanged at level 4 too', () => {
-    const summary: CapabilityGrantSummary = { warning: false, message: 'Store files in a private folder for this app on this device' }
+    const summary: CapabilityGrantSummary = { warning: false, message: 'Store files in a private folder for this site on this device' }
     expect(summaryAtLevel(summary, 4)).toEqual(summary)
   })
 

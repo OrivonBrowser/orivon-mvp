@@ -32,7 +32,7 @@ describe('websiteLevel', () => {
     expect(websiteLevel(undefined, { status: 'verified' }, HASH, true)).toMatchObject({ level: 2, assessable: { kind: 'bundle-hash', value: HASH } })
   })
 
-  it('is Level 1 when the tab showing that site was not served from its installed files', () => {
+  it('is Level 1 when the tab showing that site was not served from its files kept offline', () => {
     const live = websiteLevel(undefined, { status: 'verified' }, HASH, false)
     expect(live.level).toBe(1)
     expect(live.because).toMatch(/not served from them/)

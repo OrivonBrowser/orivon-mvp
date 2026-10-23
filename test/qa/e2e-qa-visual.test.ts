@@ -446,7 +446,7 @@ for (const scheme of SCHEMES) {
         const grantFit = await panelFits(grant)
         check('the consent card sits inside its view, uncut and unscrolled', grantFit.fits, grantFit.detail)
         await state(check, app, `question-consent-${scheme}`, {
-          expected: 'A question panel floats over the page, directly under the address pill with its top edge crossing into the toolbar: a header naming the 127.0.0.1 origin that is asking, a message about what the app wants, a switch row for each permission the app asks for, all off, the claimed name of the app and, because this is the first question of the profile, the line "This is a desktop app. It needs more than a web page may have, so it asks you once." just above two readable buttons, Close as plain text and Grant all, the filled one. Text and buttons are fully inside the panel in this colour scheme, nothing is cut, and the page and toolbar stay visible around it.',
+          expected: 'A question panel floats over the page, directly under the address pill with its top edge crossing into the toolbar: a header naming the 127.0.0.1 origin that is asking, the message "This Web3site wants to:", a switch row for each permission the Web3site asks for, all off, the claimed name of the Web3site, the line "If you allow anything, Orivon keeps it offline: its checked files stay on this computer." and, because this is the first question of the profile, the line "This Web3site needs more than a web page may have, so it asks you once." just above two readable buttons, Close as plain text and Grant all, the filled one. Text and buttons are fully inside the panel in this colour scheme, nothing is cut, and the page and toolbar stay visible around it.',
           action: 'Typed the address of a loopback app that advertises a manifest and waited for its grant question to arm.',
           ignore: [FIXTURE_ADDRESS, CONSENT_ORIGIN_LINE]
         })
@@ -516,7 +516,7 @@ for (const scheme of SCHEMES) {
         const grantFit = await panelFits(grant)
         check('the card sits inside its view, uncut and unscrolled', grantFit.fits, grantFit.detail)
         await state(check, app, `local-file-question-${scheme}`, {
-          expected: 'A question panel in the warning style floats under the address pill: a header with the path of a file on this computer, the title "Let a file on this computer use Orivon permissions?", a message saying Orivon cannot check files on the computer and that whoever can change the file can change what it does, a list with one row for storing files, and two buttons, Don\'t allow and Allow (press twice), the second the filled one. Text is fully inside the panel in this colour scheme and nothing is cut.',
+          expected: 'A question panel in the warning style floats under the address pill: a header with the path of a file on this computer, the title "Let a file on this computer use Orivon permissions?", a message saying Orivon cannot check files on the computer, that the file cannot be kept offline, and that whoever can change the file can change what it does, a list with one row for storing files, and two buttons, Don\'t allow and Allow (press twice), the second the filled one. Text is fully inside the panel in this colour scheme and nothing is cut.',
           action: 'Typed the path of an HTML file that links a manifest and waited for its question to arm.',
           ignore: [{ x: 240, y: 44, width: 400, height: 24 }, { x: 188, y: 78, width: 320, height: 20 }]
         })

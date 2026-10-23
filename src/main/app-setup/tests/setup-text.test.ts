@@ -6,7 +6,7 @@ describe('displayName', () => {
     expect(displayName('Wallet\u0007\n App')).toBe('Wallet App')
     expect(displayName('x'.repeat(200))).toHaveLength(80)
     expect(displayName('x'.repeat(200)).endsWith('...')).toBe(true)
-    expect(displayName('   ')).toBe('this app')
+    expect(displayName('   ')).toBe('this site')
   })
 })
 
@@ -19,11 +19,11 @@ describe('coverFor', () => {
 
 describe('coverFor an update', () => {
   it('names the app and both versions, and keeps moving', () => {
-    expect(coverFor({ kind: 'updating', name: 'Notes', fromVersion: '1.0.0', toVersion: '1.1.0' })).toEqual({ title: 'Updating Notes', detail: 'Version 1.0.0 to 1.1.0. The app reloads when the new version is ready.', busy: true })
+    expect(coverFor({ kind: 'updating', name: 'Notes', fromVersion: '1.0.0', toVersion: '1.1.0' })).toEqual({ title: 'Updating Notes', detail: 'Version 1.0.0 to 1.1.0. The site reloads when the new version is ready.', busy: true })
   })
 
   it('names only the new version when the one in use is not readable', () => {
-    expect(coverFor({ kind: 'updating', name: 'Notes', fromVersion: undefined, toVersion: '1.1.0' }).detail).toBe('Version 1.1.0. The app reloads when the new version is ready.')
+    expect(coverFor({ kind: 'updating', name: 'Notes', fromVersion: undefined, toVersion: '1.1.0' }).detail).toBe('Version 1.1.0. The site reloads when the new version is ready.')
   })
 
   it('cuts a name and versions the manifest made too long, and drops control characters', () => {

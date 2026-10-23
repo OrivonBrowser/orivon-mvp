@@ -160,8 +160,8 @@ describe('pinnedNameEvidence', () => {
     expect(pinnedNameEvidence({ cid: CID, via: 'ipfs', block: 7, pointersVerified: true }, false)).toEqual({
       content: { source: 'pinned', cid: CID, pointersVerified: true },
       nameProven: true,
-      line: 'Installed from the content its name pointed to. Proven at block 7 when installed',
-      rows: [{ term: 'Installed from', value: 'bafybeiczdb3…olejbcgi' }, { term: 'Name', value: 'Proven at block 7 when installed' }]
+      line: 'Kept offline from the content its name pointed to. Proven at block 7 when it was kept offline',
+      rows: [{ term: 'Kept offline from', value: 'bafybeiczdb3…olejbcgi' }, { term: 'Name', value: 'Proven at block 7 when it was kept offline' }]
     })
     expect(pinnedNameEvidence({ cid: CID, via: 'dnslink', pointersVerified: false }, false).rows[1]?.value).toMatch(/DNSLink/)
     expect(pinnedNameEvidence({ cid: CID, via: 'ipfs', pointersVerified: true }, false).rows[1]?.value).toMatch(/test fixture/)
@@ -169,9 +169,9 @@ describe('pinnedNameEvidence', () => {
 
   it('says an app installed from an address needed no proof of a name, and is no test fixture', () => {
     const evidence = pinnedNameEvidence({ cid: CID, via: 'ipfs', pointersVerified: true }, true)
-    expect(evidence.line).toBe("Installed from the content its address pointed to. The address is the content's own hash")
+    expect(evidence.line).toBe("Kept offline from the content its address pointed to. The address is the content's own hash")
     expect(evidence.rows[1]).toEqual({ term: 'Address', value: "The address is the content's own hash" })
-    expect(pinnedNameEvidence({ cid: CID, via: 'ipns-key', pointersVerified: true }, true).rows[1]?.value).toBe('A key whose signed record named the content when installed')
+    expect(pinnedNameEvidence({ cid: CID, via: 'ipns-key', pointersVerified: true }, true).rows[1]?.value).toBe('A key whose signed record named the content when it was kept offline')
     expect(pinnedNameEvidence({ cid: CID, via: 'dnslink', pointersVerified: false }, true).rows[1]?.value).toMatch(/DNSLink/)
   })
 })

@@ -263,7 +263,7 @@ describe('createSiteInfoController -- turnOn / turnOff', () => {
     await controller.turnOff(APP, 'fs')
 
     const info = await controller.siteInfoFor(APP)
-    expect(info.capabilityRows).toEqual([{ capability: 'fs', on: false, canTurnOn: true, warning: false, message: 'Store files in a private folder for this app on this device', patterns: [] }])
+    expect(info.capabilityRows).toEqual([{ capability: 'fs', on: false, canTurnOn: true, warning: false, message: 'Store files in a private folder for this site on this device', patterns: [] }])
   })
 
   it('turnOn grants, and the next siteInfoFor shows the capability as held', async () => {

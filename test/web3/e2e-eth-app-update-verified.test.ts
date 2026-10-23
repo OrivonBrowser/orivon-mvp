@@ -48,7 +48,7 @@ it('[app:installed-app-moves-only-when-accepted] asks before a moved name change
       await clickAddressBarRetrying(chrome, `${ORIGIN}/`)
       const panel = await waitQuestion(app, 40_000)
       const asked = await readQuestion(panel)
-      check(`the panel asks whether to switch (${asked.message})`, asked.message.endsWith('has updated the app to a new version. Do you want to switch to the new version?'))
+      check(`the panel asks whether to switch (${asked.message})`, asked.message.endsWith('has updated the Web3site to a new version. Do you want to switch to the new version?'))
       check(`it offers Yes and Not now (${asked.buttons.join(', ')})`, [...asked.buttons].sort().join(',') === 'Not now,Yes')
       check('it gives both versions and the level', asked.detail.includes('Version 1.0.0 to 1.0.1') && asked.detail.includes('Level 3'))
       check('the pin still holds build A while the question is open', pinOf(app, ORIGIN)?.content?.cid === rootA)
@@ -64,7 +64,7 @@ it('[app:installed-app-moves-only-when-accepted] asks before a moved name change
       await answerQuestion(app, 'Yes')
       check('the tab says it is updating the moment Yes is given, with both versions', await eventually(async () => {
         const words = await coverWords(app)
-        return words?.title === 'Updating Update fixture' && words.detail === 'Version 1.0.0 to 1.0.1. The app reloads when the new version is ready.'
+        return words?.title === 'Updating Update fixture' && words.detail === 'Version 1.0.0 to 1.0.1. The site reloads when the new version is ready.'
       }, 10_000))
       check('Yes pinned build B', await eventually(() => pinOf(app, ORIGIN)?.content?.cid === rootB, 30_000))
       check('both tabs show build B', await eventually(async () => {

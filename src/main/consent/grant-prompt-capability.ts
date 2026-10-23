@@ -54,21 +54,21 @@ export function describeCapabilityGrant (capability: CapabilityKind, patterns: r
       return describeConnectCapability(
         'Connect to', 'computer', 'computers',
         'open direct connections to any computer on the internet',
-        'This app can connect to any computer on the internet, not just specific ones.',
+        'This Web3site can connect to any computer on the internet, not just specific ones.',
         patterns
       )
     case 'https.connect':
       return describeConnectCapability(
         'Connect to', 'site', 'sites',
         'load anything from any website, without the browser\'s usual limits',
-        'This app can connect to any website, not just specific ones.',
+        'This Web3site can connect to any website, not just specific ones.',
         patterns
       )
     case 'udp.send':
       return describeConnectCapability(
         'Send data to', 'computer', 'computers',
         'send data directly to any computer (used for peer-to-peer transfers and calls)',
-        'This app can send data to any computer on the internet, not just specific ones.',
+        'This Web3site can send data to any computer on the internet, not just specific ones.',
         patterns
       )
     // ADR-0034: two scopes per direction, each its own capability kind and
@@ -83,25 +83,25 @@ export function describeCapabilityGrant (capability: CapabilityKind, patterns: r
       return {
         warning: true,
         message: `${WARNING_MARK}Accept connections from other programs on this device on ${portsPhrase(patterns)}`,
-        explanation: 'Any other program on this computer -- including another Orivon app -- can connect to this app on this port. Not reachable from your network or the internet.'
+        explanation: 'Any other program on this computer -- including another Orivon site -- can connect to this site on this port. Not reachable from your network or the internet.'
       }
     case 'udp.bind.local':
       return {
         warning: true,
         message: `${WARNING_MARK}Receive data from other programs on this device on ${portsPhrase(patterns)}`,
-        explanation: 'Any other program on this computer -- including another Orivon app -- can send this app data on this port. Not reachable from your network or the internet.'
+        explanation: 'Any other program on this computer -- including another Orivon site -- can send this site data on this port. Not reachable from your network or the internet.'
       }
     case 'tcp.listen.network':
       return {
         warning: true,
         message: `${WARNING_MARK}Accept incoming connections on ${portsPhrase(patterns)}`,
-        explanation: 'This opens a door into your device: any other computer that can reach this port -- on your network, or the internet if it is forwarded -- can connect to this app, not only computers it reached out to first.'
+        explanation: 'This opens a door into your device: any other computer that can reach this port -- on your network, or the internet if it is forwarded -- can connect to this site, not only computers it reached out to first.'
       }
     case 'udp.bind.network':
       return {
         warning: true,
         message: `${WARNING_MARK}Receive data on ${portsPhrase(patterns)}`,
-        explanation: 'This opens a door into your device: any other computer that can reach this port -- on your network, or the internet if it is forwarded -- can send this app data, not only computers it contacted first.'
+        explanation: 'This opens a door into your device: any other computer that can reach this port -- on your network, or the internet if it is forwarded -- can send this site data, not only computers it contacted first.'
       }
     // Not merged with udp.bind.network here -- that merge only makes sense
     // when a single request names BOTH (a real P2P app's normal shape: one
@@ -116,9 +116,9 @@ export function describeCapabilityGrant (capability: CapabilityKind, patterns: r
       // the broker roots and confines -- say that, not a mechanism ("a
       // folder you choose") that does not exist and creates a specific
       // false expectation.
-      return { warning: false, message: 'Store files in a private folder for this app on this device' }
+      return { warning: false, message: 'Store files in a private folder for this site on this device' }
     case 'id':
-      return { warning: false, message: 'Create a digital identity for you to use with this app' }
+      return { warning: false, message: 'Create a digital identity for you to use with this site' }
     case 'web.context':
       return describeWebContextGrant(patterns)
     case 'web.embed':
@@ -133,7 +133,7 @@ export function describeCapabilityGrant (capability: CapabilityKind, patterns: r
       return {
         warning: false,
         message: 'See what your Web3 Score provider says about other sites',
-        explanation: 'The provider you chose is asked about sites this app names. It sees which group of sites each one falls in, as when Orivon checks a site for you. With no provider chosen, nothing is asked.'
+        explanation: 'The provider you chose is asked about sites this Web3site names. It sees which group of sites each one falls in, as when Orivon checks a site for you. With no provider chosen, nothing is asked.'
       }
     case 'devices.hid':
       return describeDevicesGrant(capability, patterns)

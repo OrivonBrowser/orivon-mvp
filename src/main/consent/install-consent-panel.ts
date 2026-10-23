@@ -8,8 +8,11 @@ import { offerCapability } from './capability-row.js'
 import { extensionsOnSiteLine } from './grant-prompt-extensions.js'
 import { formatOriginForDisplay } from './grant-prompt-origin.js'
 
-/** What the key popup says under its switches for an app that asked for its capabilities together. */
-export const TOGETHER_NOTE = 'This app asked for these together; turning one off may break it.'
+/** What the key popup says under its switches for a Web3site that asked for its capabilities together. */
+export const TOGETHER_NOTE = 'This Web3site asked for these together; turning one off may break it.'
+
+/** The line every first-visit question carries before its address: what allowing anything also does. */
+export const KEEP_OFFLINE_LINE = 'If you allow anything, Orivon keeps it offline: its checked files stay on this computer.'
 
 export interface InstallPanelRow {
   readonly capability: CapabilityKind
@@ -26,7 +29,7 @@ export interface InstallPanelContent {
   /** The claimed name first and the address last (AR-03); the panel shows the address in its own header and drops the repeat. */
   readonly detail: string
   readonly rows: readonly InstallPanelRow[]
-  /** Shown while a switch is off; absent for an app that asked for its capabilities one by one. */
+  /** Shown while a switch is off; absent for a Web3site that asked for its capabilities one by one. */
   readonly note: string | undefined
 }
 
@@ -53,8 +56,8 @@ export function describeInstallPanel (
   return {
     warning: rows.some((row) => row.warning),
     title: displayOrigin,
-    message: 'This app wants to:',
-    detail: [`Claims to be "${manifest.name}".`, ...(home === undefined ? [] : [home]), ...(extensions === undefined ? [] : [extensions]), displayOrigin].join('\n'),
+    message: 'This Web3site wants to:',
+    detail: [`Claims to be "${manifest.name}".`, ...(home === undefined ? [] : [home]), ...(extensions === undefined ? [] : [extensions]), KEEP_OFFLINE_LINE, displayOrigin].join('\n'),
     rows,
     note: manifest.consentGranularity === 'per-capability' ? undefined : TOGETHER_NOTE
   }

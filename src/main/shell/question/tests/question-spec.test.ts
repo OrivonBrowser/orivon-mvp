@@ -68,7 +68,7 @@ describe('viewOf', () => {
 
   it('names the origin once for a consent question that repeated it as title and last detail line', () => {
     const origin = 'http://127.0.0.1:45429'
-    const view = viewOf('abc', normaliseSpec(spec({ origin, title: origin, message: 'This app wants to:', detail: `Claims to be "X".\n- Store files\n${origin}` })))
+    const view = viewOf('abc', normaliseSpec(spec({ origin, title: origin, message: 'This Web3site wants to:', detail: `Claims to be "X".\n- Store files\n${origin}` })))
     expect(occurrences(shown(view), origin)).toBe(1)
     expect(view.origin).toBe(origin)
     expect(view.title).toBeUndefined()

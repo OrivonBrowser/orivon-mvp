@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { manifestWith } from '../../../broker/tests/index.test-helpers.js'
 import { buildSiteInfo } from '../../permissions/site-info.js'
-import { describeInstallPanel, TOGETHER_NOTE } from '../install-consent-panel.js'
+import { describeInstallPanel, KEEP_OFFLINE_LINE, TOGETHER_NOTE } from '../install-consent-panel.js'
 
 const ORIGIN = 'https://app.example'
 const MANIFEST = manifestWith({ net: { https: { connect: ['a.example:443'] }, tcp: { connect: ['*:*'] } }, fs: {} })
@@ -44,6 +44,13 @@ describe('describeInstallPanel', () => {
     expect(lines[0]).toMatch(/^Claims to be "/)
     expect(lines.at(-1)).toBe(ORIGIN)
     expect(lines.some((line) => line.startsWith('Extensions that can also act on this site: Ad Blocker'))).toBe(true)
+  })
+
+  it('says in the detail that allowing anything keeps the site offline, just before the address', () => {
+    const panel = describeInstallPanel(ORIGIN, MANIFEST, ['fs'])
+    expect(panel.message).toBe('This Web3site wants to:')
+    expect(KEEP_OFFLINE_LINE).toBe('If you allow anything, Orivon keeps it offline: its checked files stay on this computer.')
+    expect(panel.detail.split('\n').slice(-2)).toEqual([KEEP_OFFLINE_LINE, ORIGIN])
   })
 
   it('carries the together line for an all-or-nothing app and none for a per-capability one', () => {
