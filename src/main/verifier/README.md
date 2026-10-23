@@ -39,7 +39,7 @@ block is finalized, the time is within the clock's tolerance and the age limit);
 applies the same rule when a release's checkpoint is chosen. A script cannot import the TypeScript, so
 `scripts/tests/refresh-eth-checkpoint.test.ts` feeds both the same answers and compares the verdicts and the server
 lists. A change to either rule is a change to both. The renewal starts as the host's configuration is built
-(`verifier-subsystem.ts`'s `hostConfig`), and requests held for the host count their time to start from its end
+([`host-config.ts`](host-config.ts)'s `buildHostConfig`, which `verifier-subsystem.ts` calls with the state it owns), and requests held for the host count their time to start from its end
 (`listening-gate.ts`'s `hold`), so the servers' time limits are not taken out of the host's.
 
 **A `.eth` name is shown by the scheme of the protocol the host chose to load it, and as its plain origin
@@ -75,7 +75,7 @@ document over Chromium's ordinary networking, so it reaches the verifier exactly
 and `src/main/embed/embed-host.ts`'s `configureEmbedSession` installs the identical stamp there,
 reusing `partition.ts` rather than copying it.
 
-**The same handler marks the requests of a website in a tunnel's profile.** `installPartitionStamp` is told by `website-sessions.ts` which tunnel a session is the profile of, if any, and sets `x-orivon-route: nym` or `socks5` on every request that session makes to the verifier, or strips the header on every other session (the embed's included), so a page cannot choose a route. The host serves a marked request from protocols that fetch only through that tunnel's profile front (`protocols/verifier-host/README.md`). Main asks the host about a website in a profile with the same mark in its mount and provenance requests (`routeOf`), and hands it the front of each tunnel's profile when it starts (`host-proxy.ts`).
+**The same handler marks the requests of a website in a tunnel's profile.** `installPartitionStamp` is told by `website-sessions.ts` which tunnel a session is the profile of, if any, and sets `x-orivon-route: nym` or `socks5` on every request that session makes to the verifier, or strips the header on every other session (the embed's included), so a page cannot choose a route. The host serves a marked request from protocols that fetch only through that tunnel's profile front (`protocols/verifier-host/README.md`). Main asks the host about a website in a profile with the same mark in its mount and provenance requests (`routeOf`, in [`site-evidence.ts`](site-evidence.ts), which also builds the site-info popover's provenance and name evidence), and hands it the front of each tunnel's profile when it starts (`host-proxy.ts`).
 
 **The host runs only while `.eth` or an address is in use.** [`host-lifecycle.ts`](host-lifecycle.ts) starts it on the
 first request to a host the verifier serves, or when the address bar's text names one
@@ -92,7 +92,7 @@ session that holds an extension's network permission ([`../extensions/README.md`
 
 **A request to a host the verifier serves waits until the host listens.** The host forks, reads its config and binds, so a
 request that finds it asleep would reach a closed port and leave the tab on the connection-refused page, for good.
-[`listening-gate.ts`](listening-gate.ts) is the wait: an `onBeforeRequest` handler on the default
+[`listening-gate.ts`](listening-gate.ts) is the wait, installed on each session by [`session-hooks.ts`](session-hooks.ts) (which also installs the certificate check): an `onBeforeRequest` handler on the default
 session starts the host at once if it is not running, then holds the request until the host
 listens, reports it cannot serve, or `LISTEN_WAIT_MS` passes. The bound is about three times the
 slowest start measured, so a host that never answers still ends in the ordinary error. A restart
@@ -147,7 +147,7 @@ tunnel cannot carry it
 [`ADR-0087`](../../../docs/decisions/ADR-0087-the-nodes-follow-the-tunnel-only-when-the-person-asks-and-no-gateway-is-read-without-the-persons-yes.md)).
 With the setting off a node runs direct beside the whole-browser tunnel, and the proxy question goes to the session that follows the system
 alone (`systemProxyFor`), because the default session answers with the tunnel's own front. [`node-route.ts`](node-route.ts) holds the
-three answers the rest asks (`nodesRunThroughTunnel`, `nodesMayServeTunnelSites`, `nodesFollowTunnel`); `hostConfig` hands the host
+three answers the rest asks (`nodesRunThroughTunnel`, `nodesMayServeTunnelSites`, `nodesFollowTunnel`); `buildHostConfig` hands the host
 `tunnelSitesReadNodes` and `ethereumOutside` from them. The Ethereum light client follows the same setting: outside the tunnel when it
 is off, unless the system sets a proxy of its own. It does not start either when its files are
 missing or are not the ones the build pins ([`local-node-artifact.ts`](local-node-artifact.ts), checked once for

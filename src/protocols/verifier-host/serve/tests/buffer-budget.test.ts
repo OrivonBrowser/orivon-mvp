@@ -1,4 +1,4 @@
-// A file up to MAX_BUFFERED_BYTES is read whole before it is sent (server.ts),
+// A file up to MAX_BUFFERED_BYTES is read whole before it is sent (send-body.ts's sendBody),
 // but its chunks are views into blocks a shared cache already verified. This
 // suite checks that buffering many requests for one such file costs the
 // budget below, not one fresh copy per request, and that a request past the
