@@ -1,0 +1,122 @@
+// The Ethereum reads the host answers for a page, and the shape each one's parameters must have. The host refuses
+// anything else before it asks a light client: a method that writes, one that names a block the client cannot prove,
+// or a parameter large enough to be a request in its own right.
+
+const ADDRESS = /^0x[0-9a-f]{40}$/i
+const HASH = /^0x[0-9a-f]{64}$/i
+const HEX_DATA = /^0x(?:[0-9a-f]{2})*$/i
+/** A quantity of at most 64 bits, without leading zeros. */
+export const HEX_QUANTITY = /^0x(?:0|[1-9a-f][0-9a-f]{0,15})$/i
+const NAMED_BLOCKS: ReadonlySet<unknown> = new Set(['latest', 'finalized', 'safe', 'earliest'])
+
+/** The most bytes of call data or input a call may carry. */
+export const MAX_CALL_DATA_BYTES = 128 * 1024
+/** The widest span of blocks a log query may cover, and the most addresses, topic positions and alternatives per position it may name. */
+export const MAX_LOG_BLOCKS = 1024
+export const MAX_LOG_ADDRESSES = 32
+export const MAX_LOG_TOPICS = 4
+export const MAX_TOPIC_ALTERNATIVES = 32
+const MAX_FEE_HISTORY_BLOCKS = 1024
+const MAX_PROOF_KEYS = 32
+const MAX_PERCENTILES = 16
+
+type Check = (value: unknown) => boolean
+
+function isRecord (value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+const isAddress: Check = (value) => typeof value === 'string' && ADDRESS.test(value)
+const isHash: Check = (value) => typeof value === 'string' && HASH.test(value)
+const isQuantity: Check = (value) => typeof value === 'string' && HEX_QUANTITY.test(value)
+/** A block by number or by name; `pending` is a block no light client has proved. */
+export const isBlockTag: Check = (value) => NAMED_BLOCKS.has(value) || isQuantity(value)
+const isCallData: Check = (value) => typeof value === 'string' && value.length <= 2 + 2 * MAX_CALL_DATA_BYTES && HEX_DATA.test(value)
+const isFlag: Check = (value) => typeof value === 'boolean'
+
+const TX_FIELDS: Readonly<Record<string, Check>> = {
+  from: isAddress, to: isAddress, gas: isQuantity, gasPrice: isQuantity, maxFeePerGas: isQuantity, maxPriorityFeePerGas: isQuantity, value: isQuantity, nonce: isQuantity, data: isCallData, input: isCallData
+}
+
+/** A transaction to simulate: only the fields below, each well formed. */
+const isTransaction: Check = (value) => isRecord(value) && Object.entries(value).every(([key, field]) => TX_FIELDS[key]?.(field) === true)
+
+const isFeeHistoryCount: Check = (value) => isQuantity(value) && BigInt(value as string) >= 1n && BigInt(value as string) <= BigInt(MAX_FEE_HISTORY_BLOCKS)
+const isPercentiles: Check = (value) => Array.isArray(value) && value.length <= MAX_PERCENTILES && value.every((p, i) => typeof p === 'number' && p >= 0 && p <= 100 && (i === 0 || p >= (value[i - 1] as number)))
+const isProofKeys: Check = (value) => Array.isArray(value) && value.length <= MAX_PROOF_KEYS && value.every(isHash)
+
+function isTopicPosition (value: unknown): boolean {
+  return value === null || isHash(value) || (Array.isArray(value) && value.length <= MAX_TOPIC_ALTERNATIVES && value.every(isHash))
+}
+
+const LOG_FIELDS: ReadonlySet<string> = new Set(['fromBlock', 'toBlock', 'blockHash', 'address', 'topics'])
+
+/** A log query's shape. How wide its block range is cannot be told from the shape when an end is a name, so `eth-rpc.ts` checks that. */
+const isLogFilter: Check = (value) => {
+  if (!isRecord(value) || !Object.keys(value).every((key) => LOG_FIELDS.has(key))) return false
+  const { fromBlock, toBlock, blockHash, address, topics } = value
+  if (blockHash !== undefined && (!isHash(blockHash) || fromBlock !== undefined || toBlock !== undefined)) return false
+  if (fromBlock !== undefined && !isBlockTag(fromBlock)) return false
+  if (toBlock !== undefined && !isBlockTag(toBlock)) return false
+  if (address !== undefined && !isAddress(address) && !(Array.isArray(address) && address.length <= MAX_LOG_ADDRESSES && address.every(isAddress))) return false
+  return topics === undefined || (Array.isArray(topics) && topics.length <= MAX_LOG_TOPICS && topics.every(isTopicPosition))
+}
+
+interface ParamSpec {
+  readonly required: readonly (readonly [string, Check])[]
+  readonly optional?: readonly (readonly [string, Check])[]
+}
+
+const NONE: ParamSpec = { required: [] }
+const ADDRESS_AT_BLOCK: ParamSpec = { required: [['address', isAddress]], optional: [['block', isBlockTag]] }
+
+const SPECS: Readonly<Record<string, ParamSpec>> = {
+  eth_chainId: NONE,
+  eth_blockNumber: NONE,
+  eth_gasPrice: NONE,
+  eth_maxPriorityFeePerGas: NONE,
+  eth_getBlockByNumber: { required: [['block', isBlockTag], ['full transactions', isFlag]] },
+  eth_getBlockByHash: { required: [['hash', isHash], ['full transactions', isFlag]] },
+  eth_getBalance: ADDRESS_AT_BLOCK,
+  eth_getTransactionCount: ADDRESS_AT_BLOCK,
+  eth_getCode: ADDRESS_AT_BLOCK,
+  eth_getStorageAt: { required: [['address', isAddress], ['slot', (v) => isHash(v) || isQuantity(v)]], optional: [['block', isBlockTag]] },
+  eth_call: { required: [['transaction', isTransaction]], optional: [['block', isBlockTag]] },
+  eth_estimateGas: { required: [['transaction', isTransaction]], optional: [['block', isBlockTag]] },
+  eth_feeHistory: { required: [['block count', isFeeHistoryCount], ['newest block', isBlockTag]], optional: [['percentiles', isPercentiles]] },
+  eth_getTransactionByHash: { required: [['hash', isHash]] },
+  eth_getTransactionReceipt: { required: [['hash', isHash]] },
+  eth_getLogs: { required: [['filter', isLogFilter]] },
+  eth_getProof: { required: [['address', isAddress], ['storage keys', isProofKeys]], optional: [['block', isBlockTag]] }
+}
+
+/** The methods a page may read through. Nothing here changes any state, and a broadcast is not among them. */
+export const ETH_READ_METHODS: readonly string[] = Object.keys(SPECS)
+
+/**
+ * The methods whose answer the light client checks against the consensus it follows. Any other is reported unproven, whether or
+ * not the client checks it: the safe direction when a page decides what to trust by this flag. A fee estimate and a log query
+ * are derived from, or served by, the execution server asked.
+ */
+const PROVEN_METHODS: ReadonlySet<string> = new Set([
+  'eth_chainId', 'eth_blockNumber', 'eth_getBlockByNumber', 'eth_getBlockByHash', 'eth_getBalance', 'eth_getTransactionCount', 'eth_getCode',
+  'eth_getStorageAt', 'eth_call', 'eth_estimateGas', 'eth_getTransactionByHash', 'eth_getTransactionReceipt'
+])
+
+export function isProvenMethod (method: string): boolean {
+  return PROVEN_METHODS.has(method)
+}
+
+/** Why the host will not answer `method` with `params`, or undefined when it will. */
+export function ethRpcRefusal (method: string, params: readonly unknown[]): string | undefined {
+  const spec = Object.hasOwn(SPECS, method) ? SPECS[method] : undefined
+  if (spec === undefined) return `${method} is not an Ethereum read this browser answers`
+  const optional = spec.optional ?? []
+  if (params.length < spec.required.length || params.length > spec.required.length + optional.length) return `${method} takes ${String(spec.required.length)} to ${String(spec.required.length + optional.length)} parameters, not ${String(params.length)}`
+  const named = [...spec.required, ...optional]
+  for (const [index, value] of params.entries()) {
+    const [name, check] = named[index] as readonly [string, Check]
+    if (!check(value)) return `${method}: the ${name} is not valid`
+  }
+  return undefined
+}

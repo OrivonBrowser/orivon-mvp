@@ -135,3 +135,47 @@ describe('isNameRecord', () => {
     expect(isNameRecord({ ...record, ...fields })).toBe(false)
   })
 })
+
+describe('isHostReplyValue, for an Ethereum read', () => {
+  const answered = { ok: true, result: '0xde0b6b3a7640000', answeredBy: { provider: 'helios', proven: true, block: 256 } }
+  const reply = (fields: Record<string, unknown>): boolean => isHostReplyValue('eth-rpc', { ...answered, ...fields })
+
+  it('accepts an answer, with or without the block, and a lookup that was not followed', () => {
+    expect(isHostReplyValue('eth-rpc', answered)).toBe(true)
+    expect(reply({ answeredBy: { provider: 'fixture', proven: false } })).toBe(true)
+    expect(reply({ result: null, offchainLookup: '0x556f1830' })).toBe(true)
+    expect(reply({ result: { number: '0x1', transactions: [{ hash: '0x2' }], gasUsedRatio: [0.5] } })).toBe(true)
+  })
+
+  it('accepts a failure of each kind, with the data of a revert', () => {
+    for (const failure of ['refused', 'unavailable', 'unverifiable', 'reverted', 'failed']) expect(isHostReplyValue('eth-rpc', { ok: false, failure, reason: 'why' })).toBe(true)
+    expect(isHostReplyValue('eth-rpc', { ok: false, failure: 'reverted', reason: 'why', data: '0x08c379a0' })).toBe(true)
+  })
+
+  it.each([
+    { ok: 'yes' }, { answeredBy: { provider: 'infura', proven: true } }, { answeredBy: { provider: 'helios', proven: 'yes' } }, { answeredBy: { provider: 'helios', proven: true, block: -1 } },
+    { answeredBy: undefined }, { offchainLookup: 'not hex' }, { offchainLookup: 7 }, { result: undefined }, { result: () => 1 }, { result: 10n }, { result: Number.NaN }, { result: new Map() }
+  ])('refuses %j', (fields) => {
+    expect(reply(fields)).toBe(false)
+  })
+
+  it('refuses a failure with an unknown kind, a reason past the limit, or data that is not hex', () => {
+    expect(isHostReplyValue('eth-rpc', { ok: false, failure: 'weird', reason: 'why' })).toBe(false)
+    expect(isHostReplyValue('eth-rpc', { ok: false, failure: 'failed', reason: 'x'.repeat(1025) })).toBe(false)
+    expect(isHostReplyValue('eth-rpc', { ok: false, failure: 'reverted', reason: 'why', data: 'nope' })).toBe(false)
+    expect(isHostReplyValue('eth-rpc', null)).toBe(false)
+  })
+
+  it('refuses an answer nested deeper than a reply may be, or holding more nodes', () => {
+    let deep: unknown = 'x'
+    for (let i = 0; i < 20; i++) deep = [deep]
+    expect(reply({ result: deep })).toBe(false)
+    expect(reply({ result: Array.from({ length: 100_001 }, () => 1) })).toBe(false)
+    expect(reply({ result: Array.from({ length: 1000 }, () => 1) })).toBe(true)
+  })
+
+  it('does not take an Ethereum answer for any other kind of reply', () => {
+    expect(isHostReplyValue('mount', answered)).toBe(false)
+    expect(isHostReplyValue('status', answered)).toBe(false)
+  })
+})

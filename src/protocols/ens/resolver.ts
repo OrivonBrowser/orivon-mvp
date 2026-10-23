@@ -74,7 +74,7 @@ export interface EnsResolverOptions {
   readonly universalResolver?: Address
 }
 
-function causes (error: unknown): unknown[] {
+export function causes (error: unknown): unknown[] {
   const chain: unknown[] = []
   for (let e: unknown = error; e !== undefined && e !== null && chain.length < 16; e = (e as { cause?: unknown }).cause) chain.push(e)
   return chain
@@ -116,7 +116,7 @@ async function provenBlock (provider: Eip1193Provider): Promise<bigint> {
  * a gateway's answer would be checked against different state from the
  * block the record claims.
  */
-function pinnedTo (provider: Eip1193Provider, block: bigint, signal: AbortSignal): Eip1193Provider {
+export function pinnedTo (provider: Eip1193Provider, block: bigint, signal: AbortSignal): Eip1193Provider {
   const tag = toHex(block)
   return {
     request: async ({ method, params }) => {

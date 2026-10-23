@@ -21,6 +21,8 @@ import type { RoutePace } from '../route-pace.js'
 import { RoutedSites, Sites } from './serve/sites.js'
 import type { MountedSite } from '../resolution/providers.js'
 import type { SiteRecord } from './serve/sites.js'
+import { answerEthRpc, fixtureEthSource } from './eth-rpc.js'
+import type { EthSource } from './eth-rpc.js'
 
 export interface LightClient {
   /** Throws a ResolutionError `not-synced` while the client cannot yet prove anything. */
@@ -75,21 +77,21 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const nodes = new NodeLinks(deps.post)
   const consent = new GatewayConsent()
   const controls = { lookupService: config.ipfsNode?.lookupService !== false, consent }
-  const { protocols, lightClient, stores, route, ens } = startProtocols(config, deps, nodes, controls)
+  const { protocols, lightClient, stores, route, ens, eth } = startProtocols(config, deps, nodes, controls)
   const registry = new ProtocolRegistry(protocols)
   // The protocols of a tunnel are started at the first request of a website in its profile: a person who uses one tunnel never pays for the other's.
-  const tunnelSets = new Map<TunnelRoute, { readonly sites: Sites, readonly route: RoutePace }>()
+  const tunnelSets = new Map<TunnelRoute, { readonly sites: Sites, readonly route: RoutePace, readonly eth: EthSource }>()
   // A top-level-domain name is shown by where its content lives, which is known once a gatherer is chosen for its records.
   const sitesOf = (of: ProtocolRegistry, via: RoutePace): Sites => new Sites(of, Date.now, () => paceOn(via).mountTimeoutMs, (host, gatherer) => {
     const served = of.addresses.servedName(host)
     const scheme = of.schemeOfGatherer(gatherer)
     if (served?.namespace.startsWith('.') === true && scheme !== undefined) deps.post({ type: 'name-scheme', host: served.name, scheme })
   }, (site, partition) => usedGatewaysByYes(site) || (site.servedFrom?.kind === 'node' && consent.pending(partition)))
-  const tunnelSet = (tunnel: TunnelRoute): { readonly sites: Sites, readonly route: RoutePace } => {
+  const tunnelSet = (tunnel: TunnelRoute): { readonly sites: Sites, readonly route: RoutePace, readonly eth: EthSource } => {
     let set = tunnelSets.get(tunnel)
     if (set === undefined) {
-      const protocolsOf = startTunnelProtocols(config, deps, stores, nodes, controls, ens, tunnel)
-      set = { sites: sitesOf(new ProtocolRegistry(protocolsOf.protocols), protocolsOf.route), route: protocolsOf.route }
+      const protocolsOf = startTunnelProtocols(config, deps, stores, nodes, controls, { protocol: ens, eth }, tunnel)
+      set = { sites: sitesOf(new ProtocolRegistry(protocolsOf.protocols), protocolsOf.route), route: protocolsOf.route, eth: protocolsOf.eth }
       tunnelSets.set(tunnel, set)
     }
     return set
@@ -108,9 +110,16 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const provenanceOf = (host: string, { site, resolver, mountedAt }: SiteRecord): SiteProvenance =>
     ({ host, resolver, ...(site.root !== undefined && { root: site.root }), pointers: site.pointers, ddoc: site.ddoc(), mountedAt, ...(site.servedFrom !== undefined && { servedFrom: site.servedFrom }) })
 
+  /** What answers a page's read of Ethereum on a route: a test build's endpoint when it names one, else the light client of that route. */
+  const ethSourceOf = (tunnel: TunnelRoute | undefined): EthSource => {
+    if (config.fixtureEthRpc !== undefined && deps.fixturesAllowed) return fixtureEthSource(config.fixtureEthRpc, tunnel === undefined ? deps.fetch : deps.routedFetch(tunnel))
+    return tunnel === undefined ? eth : tunnelSet(tunnel).eth
+  }
+
   const answer = async (request: HostRequest): Promise<HostReplies[HostRequest['kind']]> => {
     switch (request.kind) {
       case 'status': return lightClient?.status() ?? { state: 'off' }
+      case 'eth-rpc': return await answerEthRpc(request, ethSourceOf(request.route))
       case 'mount': return provenanceOf(request.host, await sites.get(request.host, request.partition, request.route))
       case 'provenance': {
         const current = await sites.current(request.host, request.partition, request.route)

@@ -8,6 +8,7 @@ import { ResolutionError } from '../resolution/records.js'
 import type { NameResolver } from '../resolution/providers.js'
 import { ENS } from '../ens/descriptor.js'
 import { createEnsResolver } from '../ens/resolver.js'
+import type { CcipRequest } from '../ens/resolver.js'
 import type { SequenceStore } from '../ipfs/ipns.js'
 import { createIpfsGatherer, LOCAL_NODE_BLOCK_RETRY } from '../ipfs/gatherer.js'
 import type { IpfsGathererOptions } from '../ipfs/gatherer.js'
@@ -32,6 +33,8 @@ import { lightClientPace, paceOn, routeFor } from './pace.js'
 import { DIRECT_ROUTE } from '../route-pace.js'
 import type { RoutePace } from '../route-pace.js'
 import { GatewayConsent } from './gateway-consent.js'
+import { offEthSource } from './eth-rpc.js'
+import type { EthSource } from './eth-rpc.js'
 
 export interface RunningProtocols {
   /** In the order their providers are tried. */
@@ -39,6 +42,8 @@ export interface RunningProtocols {
   /** The `.eth` protocol among them, which a tunnel-profile website shares when the light client runs outside the tunnel. */
   readonly ens: Protocol
   readonly lightClient: LightClient | undefined
+  /** What answers a page's read of Ethereum on the direct route: the same light client and the same CCIP-Read fence as a `.eth` name's. */
+  readonly eth: EthSource
   readonly stores: SharedStores
   /** The route the host's own requests travel: slower than a direct connection when the whole browser is on a tunnel. */
   readonly route: RoutePace
@@ -204,20 +209,18 @@ function ethereumRoute (config: HostConfig, deps: HostDeps, tunnel: RoutePace): 
   return { web: deps.fetch, ccip: { directFetch: deps.ccipFetch, fetch: deps.fetch, resolveHost: deps.resolveHost, direct: config.ccipDirect, farEnd: config.front !== undefined }, pace: tunnel }
 }
 
-function startEns (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { protocol: Protocol, lightClient: LightClient | undefined } {
+function startEns (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { protocol: Protocol, lightClient: LightClient | undefined, eth: EthSource } {
   const resolvers: NameResolver[] = []
   if (config.fixtures !== undefined && deps.fixturesAllowed) resolvers.push(createFixtureResolver(config.fixtures))
   if (config.lightClient === undefined) {
     resolvers.push(offResolver(config.lightClientOff ?? 'the Ethereum light client is not running, so no .eth name can be verified'))
-    return { protocol: defineProtocol(ENS, { resolvers }), lightClient: undefined }
+    return { protocol: defineProtocol(ENS, { resolvers }), lightClient: undefined, eth: offEthSource(config.lightClientOff ?? 'the Ethereum light client is not running') }
   }
   const route = ethereumRoute(config, deps, tunnel)
   const lightClient = deps.startLightClient(config.lightClient, allowlisted([...config.lightClient.executionRpcs, config.lightClient.consensusRpc], route.web, 'the light client'), deps.post, undefined, lightClientPace(paceOn(route.pace)))
-  resolvers.push(createEnsResolver({
-    provider: lightClient.provider,
-    ccipRequest: async (parameters, signal) => await guardedCcipRequest(parameters, route.ccip, DEFAULT_CCIP_LIMITS, signal)
-  }))
-  return { protocol: defineProtocol(ENS, { resolvers }), lightClient }
+  const ccipRequest: CcipRequest = async (parameters, signal) => await guardedCcipRequest(parameters, route.ccip, DEFAULT_CCIP_LIMITS, signal)
+  resolvers.push(createEnsResolver({ provider: lightClient.provider, ccipRequest }))
+  return { protocol: defineProtocol(ENS, { resolvers }), lightClient, eth: { provider: lightClient.provider, status: lightClient.status, ccipRequest, by: 'helios' } }
 }
 
 export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: NodeLinks, controls: HostControls = { lookupService: config.ipfsNode?.lookupService !== false, consent: new GatewayConsent() }): RunningProtocols {
@@ -230,6 +233,7 @@ export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: Node
     protocols: [ens.protocol, startIpfs(config, deps, ipfsNode, controls, stores, route), startSwarm(config, deps, swarmNode, stores, route)],
     ens: ens.protocol,
     lightClient: ens.lightClient,
+    eth: ens.eth,
     stores,
     route
   }

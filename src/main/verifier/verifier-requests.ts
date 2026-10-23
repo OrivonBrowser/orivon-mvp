@@ -3,7 +3,7 @@
 
 import type { ContentAddress } from '../../broker/policy/pin.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
-import type { HostReplies, HostRequest, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
+import type { EthRpcReply, HostReplies, HostRequest, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import { mountCeilingMs } from '../../protocols/verifier-host/pace.js'
 import { contentAddressOf } from './content-address.js'
 import type { HostSupervisor } from './host-supervisor.js'
@@ -24,6 +24,7 @@ export interface VerifierRequests {
   requestHost: <K extends HostRequest['kind']>(request: Extract<HostRequest, { kind: K }>, timeoutMs: number) => Promise<HostReplies[K]>
   verifierContentAddress: (origin: string, partition?: string) => Promise<ContentAddress | undefined>
   verifierEthContentCid: (host: string, partition: string) => Promise<string | undefined>
+  verifierEthRpc: (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean) => Promise<EthRpcReply>
 }
 
 export function createVerifierRequests (inputs: VerifierRequestInputs): VerifierRequests {
@@ -68,5 +69,16 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     }
   }
 
-  return { requestHost, verifierContentAddress, verifierEthContentCid }
+  /**
+   * A read of Ethereum for the page at `origin`, answered by the light client of the route that origin's requests travel: a
+   * tunnel-profile website's read leaves through its tunnel, any other through the direct route. The route is read once the host is
+   * up. `deadlineMs` bounds the whole wait, a first sync included. Rejects when the host is down or does not answer in time;
+   * a refusal or a failure of the read itself is the reply.
+   */
+  async function verifierEthRpc (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean): Promise<EthRpcReply> {
+    const supervisor = await readySupervisor()
+    return await supervisor.request({ kind: 'eth-rpc', method, params, ...inputs.routeOf(origin), ...(ccipRead === false && { ccipRead }) }, deadlineMs)
+  }
+
+  return { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc }
 }
