@@ -172,6 +172,19 @@ PT-P1-07a-2  The storage reach spec passes on Windows and macOS
 
 ### S1-02 Split-first: main-world-socket.ts through a one-shot stream-builders slot, decided by
 
+````
+PT-S1-02-1  With real extensions, the stream-builders slot is never visible and net.connect still works
+  Added:     2026-10-23, S1-02, branch wip/int-S1-02
+  Check:     With real uBlock Origin and a second real extension that has a MAIN-world document_start script installed, no script reads the stream-builders slot, and net.connect still works for a granted page
+  Why here:  The e2e spec loads a small fixture extension; real extensions run many scripts at document_start in orders and worlds the fixture does not reproduce
+  Setup:     A test build (npm run test:e2e builds one), launched sandboxed. uBlock Origin from the default profile, plus a second real extension whose manifest has a content script with "world": "MAIN" and "run_at": "document_start" (the fixture test/apps/extensions/orivon-caller/ is not enough: use one from the store). A page granted net.tcp.connect through __orivonDevGrant that dials a local echo server
+  Steps:     1. Open the granted page. 2. In the second extension's devtools console on that tab, or in a user script it runs at document_start, read globalThis[Symbol.for('orivon.stream-builders')] and note the result. 3. In the page, call orivon.net.connect to the echo server, write a few bytes and read them back. 4. Open an ordinary page and repeat step 2
+  Expected:  Step 2 and step 4 print undefined on every read; step 3 echoes the bytes
+  Failure:   A function at step 2 or 4: an extension script ran between the two executeInMainWorld calls, so the slot design must be replaced by the fallback in src/preload/surface/README.md. A refusal with code denied at step 3: the stream builders did not install on this page
+  Evidence:  The console output of the reads and of the echo
+  Status:    open
+````
+
 ### S1-03 Contracts: orivon.use and standard codes
 
 ### S1-04a Standard code grammar, governance, boundary module format and validation, risk floors

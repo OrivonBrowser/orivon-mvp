@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { SYNC_CONTROL_CHANNEL } from '../../main/channels.js'
 import { installOrivon } from './main-world-socket.js'
+import { installStreamBuilders } from './main-world-streams.js'
 import type { MainWorldDirectoryBridge, MainWorldFileBridge } from './main-world-socket.js'
 import { call, TIMEOUT_MS } from './control-call.js'
 import { netConnectBridge, netConnectSecureBridge, netListenBridge, netLookupBridge, netUdpBindBridge } from './net.js'
@@ -377,6 +378,9 @@ export function exposeOrivon (): void {
 
   const bridge = buildOrivonBridge()
   try {
+    // Immediately before installOrivon, in the same synchronous turn: it leaves the stream builders on the window, and
+    // installOrivon takes them off it (README.md's Design notes).
+    contextBridge.executeInMainWorld({ func: installStreamBuilders, args: [] })
     contextBridge.executeInMainWorld({
       func: installOrivon,
       args: [bridge, {

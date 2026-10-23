@@ -2,14 +2,13 @@
 // so installOrivon strips it and hands the bridge a function that registers the cancel.
 
 import { describe, expect, it, vi } from 'vitest'
-import { installOrivon } from '../main-world-socket.js'
-import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult } from './main-world-socket.test-helpers.js'
+import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult, installWithStreams } from './main-world-socket.test-helpers.js'
 
 type Dial = (opts: unknown) => Promise<unknown>
 
 function pageWith (bridge: ReturnType<typeof fakeBridge>): { connect: Dial, connectSecure: Dial } {
   const target: Record<string, unknown> = {}
-  installOrivon(bridge, LIMITS, target)
+  installWithStreams(bridge, LIMITS, target)
   return (asPage(target.orivon) as { net: { connect: Dial, connectSecure: Dial } }).net
 }
 

@@ -108,5 +108,18 @@
     return
   }
 
+  if (location.pathname === '/orivon-fixture/stream-slot') {
+    // Reads the slot the page's stream builders pass through (src/preload/surface/README.md's Design notes) at
+    // document_start and again once the document is parsed and loaded. Both must find nothing: the slot lives only
+    // inside the preload's one synchronous turn. 'orivon' says whether window.orivon was installed by then, so an
+    // answer of 'undefined' for the slot cannot mean that nothing ran.
+    const slot = Symbol.for('orivon.stream-builders')
+    report('stream-slot', typeof globalThis[slot])
+    report('stream-slot-orivon', typeof window.orivon)
+    document.addEventListener('DOMContentLoaded', () => { report('stream-slot-parsed', typeof globalThis[slot]) })
+    window.addEventListener('load', () => { report('stream-slot-loaded', typeof globalThis[slot]) })
+    return
+  }
+
   void call('main-world')
 })()

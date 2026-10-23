@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { installChildrenBridge } from '../expose-child-host-connect.js'
 import type { ChildrenPageBridge } from '../expose-child-host-connect.js'
 import { installOrivon } from '../surface/main-world-socket.js'
+import { installStreamBuilders } from '../surface/main-world-streams.js'
 import { releaseRoutedSlot } from '../routed/core.js'
 import { LIMITS, fakeBridge, fakeSocketBridgeResult } from '../surface/tests/main-world-socket.test-helpers.js'
 
@@ -35,6 +36,7 @@ function installedOn (target: Record<PropertyKey, unknown>, bridge: ChildrenPage
 
 function targetWithRealSlot (): Record<PropertyKey, unknown> {
   const target: Record<PropertyKey, unknown> = {}
+  installStreamBuilders(target)
   installOrivon(fakeBridge(fakeSocketBridgeResult()), LIMITS, target as { orivon?: unknown })
   return target
 }
