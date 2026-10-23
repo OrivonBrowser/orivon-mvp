@@ -41,6 +41,9 @@ export function releaseOriginDocument (wc: WebContents, broker: Broker | undefin
   broker?.dropOrigin(origin).catch((error: unknown) => {
     console.error('[orivon] session teardown failed for', origin, error)
   })
+  broker?.endVisit(origin).catch((error: unknown) => {
+    console.error('[orivon] ending the visit failed for', origin, error)
+  })
 }
 
 /**

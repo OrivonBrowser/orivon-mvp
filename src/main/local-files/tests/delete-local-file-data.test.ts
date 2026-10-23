@@ -23,7 +23,7 @@ afterEach(async () => { installLocalFileApps(undefined); await rm(userData, { re
 
 function brokerWith (): Broker {
   return {
-    revokePersisted: vi.fn(async () => true), revokeUserSelectedPath: vi.fn(async () => true), clearDeclinedConsent: vi.fn(async () => {}),
+    revokePersisted: vi.fn(async () => true), revokeUserSelectedPath: vi.fn(async () => true), clearDeclinedConsent: vi.fn(async () => {}), forgetCodeGrants: vi.fn(async () => {}),
     app: { persistedAppsSync: () => [{ origin: KEY, appName: 'N', grants: { fs: {} }, pickedPaths: {} }] }
   } as unknown as Broker
 }
@@ -39,6 +39,7 @@ describe('deleteLocalFileData', () => {
     expect(await deleteLocalFileData({ broker, userDataPath: userData, clearPartition }, KEY)).toBe(true)
 
     expect(broker.revokePersisted).toHaveBeenCalledWith(KEY, 'fs')
+    expect(broker.forgetCodeGrants).toHaveBeenCalledWith(KEY)
     expect(clearPartition).toHaveBeenCalledExactlyOnceWith(`persist:local-${originHash(KEY)}`)
     expect(await readdir(join(userData, 'app-data'))).toEqual([originHash(OTHER)])
     const record = new LocalFileApps(join(userData, 'local-file-apps.json'))

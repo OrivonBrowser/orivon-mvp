@@ -63,7 +63,7 @@ const { closeOthers, closeToRight, duplicateTab, newTabToRight, othersToClose, r
 beforeEach(() => { createdViews.length = 0 })
 afterEach(() => { provideVerifierAccess({ start: () => {}, ready: async () => {} }) })
 
-const APP_CTX = { broker: { app: { isRegisteredSync: (origin: string) => origin === 'https://app.example' }, dropOrigin: async () => {} } } as unknown as SubsystemContext
+const APP_CTX = { broker: { app: { isRegisteredSync: (origin: string) => origin === 'https://app.example' }, dropOrigin: async () => {}, endVisit: async () => {} } } as unknown as SubsystemContext
 
 function newManager (ctx: SubsystemContext = {} as SubsystemContext): InstanceType<typeof TabManager> {
   return new TabManager({ children: [], addChildView: vi.fn(), removeChildView: vi.fn() } as never, () => ({ x: 0, y: 0, width: 800, height: 600 }), vi.fn(), 'http://localhost:5999/newtab/', ctx)

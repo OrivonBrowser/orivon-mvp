@@ -2,7 +2,8 @@ import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFile
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { nodeCodeGrantStorage } from '../node-code-grant-storage.js'
+import { CodeGrantLedger } from '../code-grant-ledger.js'
+import { nodeCodeGrantStorage, optionalCodeGrantStorage } from '../node-code-grant-storage.js'
 import { nodeLedgerStorage } from '../node-ledger-storage.js'
 import { originHash } from '../origin-hash.js'
 import { parsePersistedCodeGrants } from '../code-grant-storage.js'
@@ -111,6 +112,45 @@ describe('nodeCodeGrantStorage', () => {
     storage.write(SITE, [ROW])
     chmodSync(codesPath(root, SITE), 0o000)
     expect(storage.read(SITE)).toBeUndefined()
+  })
+})
+
+describe('optionalCodeGrantStorage', () => {
+  it('gives no storage to a private window and the files to any other', () => {
+    expect(optionalCodeGrantStorage(userData(), true)).toEqual({})
+    expect(optionalCodeGrantStorage(userData(), false).codeGrantStorage).toBeDefined()
+  })
+
+  it('a private window writes nothing, whatever it is given', () => {
+    const root = userData()
+    const ledger = new CodeGrantLedger({ storage: optionalCodeGrantStorage(root, true).codeGrantStorage, now: () => 1 })
+    ledger.grant(SITE, 'WEB3_SCORE_0_1', ['read'], { duration: 'remembered' })
+    expect(() => readdirSync(join(root, 'grants'))).toThrow()
+  })
+})
+
+describe('a ledger over the files', () => {
+  it('keeps a remembered grant across a restart and loses an Only this time one', () => {
+    const root = userData()
+    const first = new CodeGrantLedger({ storage: nodeCodeGrantStorage(root), now: () => 1 })
+    first.grant(SITE, 'WEB3_SCORE_0_1', ['read'], { duration: 'remembered' })
+    first.grant(SITE, 'BTC_0_1', ['read'], { duration: 'this-time' })
+    const second = new CodeGrantLedger({ storage: nodeCodeGrantStorage(root), now: () => 2 })
+    expect(second.granted(SITE).map((row) => [row.code, row.duration])).toEqual([['WEB3_SCORE_0_1', 'remembered']])
+  })
+
+  it('forgetting the site removes its file, so a restart finds nothing', () => {
+    const root = userData()
+    const first = new CodeGrantLedger({ storage: nodeCodeGrantStorage(root), now: () => 1 })
+    first.grant(SITE, 'WEB3_SCORE_0_1', ['read'], { duration: 'remembered' })
+    first.forgetOrigin(SITE)
+    expect(new CodeGrantLedger({ storage: nodeCodeGrantStorage(root), now: () => 2 }).granted(SITE)).toEqual([])
+  })
+
+  it('never writes a loopback origin', () => {
+    const root = userData()
+    new CodeGrantLedger({ storage: nodeCodeGrantStorage(root), now: () => 1 }).grant('http://127.0.0.1:8080', 'WEB3_SCORE_0_1', ['read'], { duration: 'remembered' })
+    expect(() => readdirSync(join(root, 'grants'))).toThrow()
   })
 })
 

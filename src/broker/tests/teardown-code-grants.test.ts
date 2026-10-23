@@ -37,13 +37,32 @@ describe('Teardown and code grants', () => {
     expect(codeGrants.has(INTEGRATION, 'BTC_0_1', 'read')).toBe(true)
   })
 
-  it('dropOrigin ends Only this time and Not now, and keeps a remembered grant and the integration', async () => {
+  it('dropOrigin closes handles and leaves every code grant, so a route change does not end a visit', async () => {
+    const { codeGrants, teardown } = build()
+    codeGrants.grant(SITE, 'BTC_0_1', ['read'], { duration: 'this-time' })
+    codeGrants.declineFor(SITE, 'NAMES_0_1')
+    await teardown.dropOrigin(SITE)
+    expect(codeGrants.has(SITE, 'BTC_0_1', 'read')).toBe(true)
+    expect(codeGrants.isDeclined(SITE, 'NAMES_0_1')).toBe(true)
+  })
+
+  it('forgetCodeGrants removes every code grant of the site, remembered ones too, and leaves its integration', async () => {
+    const { codeGrants, teardown } = build()
+    codeGrants.grant(SITE, 'WEB3_SCORE_0_1', ['read'], { duration: 'remembered' })
+    codeGrants.grant(SITE, 'BTC_0_1', ['read'], { duration: 'this-time' })
+    codeGrants.grant(INTEGRATION, 'BTC_0_1', ['read'], { duration: 'remembered' })
+    await teardown.forgetCodeGrants(SITE)
+    expect(codeGrants.granted(SITE)).toEqual([])
+    expect(codeGrants.has(INTEGRATION, 'BTC_0_1', 'read')).toBe(true)
+  })
+
+  it('endVisit ends Only this time and Not now, and keeps a remembered grant and the integration', async () => {
     const { codeGrants, teardown } = build()
     codeGrants.grant(SITE, 'WEB3_SCORE_0_1', ['read'], { duration: 'remembered' })
     codeGrants.grant(SITE, 'BTC_0_1', ['read'], { duration: 'this-time' })
     codeGrants.declineFor(SITE, 'NAMES_0_1')
     codeGrants.grant(INTEGRATION, 'BTC_0_1', ['read'], { duration: 'this-time' })
-    await teardown.dropOrigin(SITE)
+    await teardown.endVisit(SITE)
     expect(codeGrants.granted(SITE).map((row) => row.code)).toEqual(['WEB3_SCORE_0_1'])
     expect(codeGrants.isDeclined(SITE, 'NAMES_0_1')).toBe(false)
     expect(codeGrants.has(INTEGRATION, 'BTC_0_1', 'read')).toBe(true)

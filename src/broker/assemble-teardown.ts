@@ -28,6 +28,8 @@ export interface Teardown {
   readonly revokePersisted: (origin: string, capability: CapabilityKind) => Promise<boolean>
   readonly revokeUserSelectedPath: (origin: string, pickId: string) => Promise<boolean>
   readonly dropOrigin: (origin: string) => Promise<void>
+  readonly endVisit: (origin: string) => Promise<void>
+  readonly forgetCodeGrants: (origin: string) => Promise<void>
   readonly forgetOrigin: (origin: string) => Promise<void>
 }
 
@@ -131,14 +133,21 @@ export function createTeardown ({ canonical, ledger, codeGrants, handleTable, pi
 
   /** See `Broker.dropOrigin`'s own doc. Nothing here touches the ledger:
    * unlike `revoke`, a session ending withdraws no grant, so what is
-   * persisted on disk is untouched -- only the in-memory handles go.
-   * The code grants end what was given for this visit only. */
+   * persisted on disk is untouched -- only the in-memory handles go. */
   async function dropOrigin (origin: string): Promise<void> {
-    const key = canonical(origin)
-    await handleTable.dropOrigin(key)
-    codeGrants.dropOrigin(key)
+    await handleTable.dropOrigin(canonical(origin))
+  }
+
+  /** See `Broker.endVisit`'s own doc. Kept apart from `dropOrigin`: a route change closes handles while the page stays open. */
+  async function endVisit (origin: string): Promise<void> {
+    codeGrants.dropOrigin(canonical(origin))
+  }
+
+  /** See `Broker.forgetCodeGrants`'s own doc. */
+  async function forgetCodeGrants (origin: string): Promise<void> {
+    codeGrants.forgetOrigin(canonical(origin))
   }
 
   const forgetOrigin = createForgetOrigin({ canonical, grants, revokePersisted, pickedPaths: pickedPathsFor, revokeUserSelectedPath, handleTable, ledger, codeGrants, grantsChanged })
-  return { revoke, revokePersisted, revokeUserSelectedPath, dropOrigin, forgetOrigin }
+  return { revoke, revokePersisted, revokeUserSelectedPath, dropOrigin, endVisit, forgetCodeGrants, forgetOrigin }
 }

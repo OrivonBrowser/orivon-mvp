@@ -369,7 +369,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
     return record
   }
 
-  const { revoke, revokePersisted, revokeUserSelectedPath, dropOrigin, forgetOrigin } = createTeardown({ canonical, ledger, codeGrants, handleTable, pickedPaths, embed, grantsChanged, grants, pickedPathsFor })
+  const { revoke, revokePersisted, revokeUserSelectedPath, dropOrigin, endVisit, forgetCodeGrants, forgetOrigin } = createTeardown({ canonical, ledger, codeGrants, handleTable, pickedPaths, embed, grantsChanged, grants, pickedPathsFor })
   return {
     app: { manifest, grants, isRegisteredSync, hasGrantsSync, heldSync, grantedPatternsSync, registeredOriginsSync, persistedAppsSync, hydrateFromPinnedManifest, pickedPaths: pickedPathsFor, socketAllowanceSync, reachBypassesProxy: createReachProxyCheck(deps) },
     net,
@@ -392,6 +392,8 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
     revokePersisted,
     revokeUserSelectedPath,
     onGrantsChanged: grantsChanged.onChange,
-    dropOrigin
+    dropOrigin,
+    endVisit,
+    forgetCodeGrants
   }
 }

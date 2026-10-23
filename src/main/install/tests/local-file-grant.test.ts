@@ -23,13 +23,14 @@ beforeEach(async () => {
 })
 afterEach(async () => { await rm(dir, { recursive: true, force: true }) })
 
-interface Rig { deps: LocalFileGrantDeps, broker: Broker, consent: ReturnType<typeof vi.fn>, records: Set<string>, grants: Array<{ id: string, capability: string, patterns: readonly string[] }>, revokePersisted: ReturnType<typeof vi.fn>, registerApp: ReturnType<typeof vi.fn> }
+interface Rig { deps: LocalFileGrantDeps, broker: Broker, consent: ReturnType<typeof vi.fn>, records: Set<string>, grants: Array<{ id: string, capability: string, patterns: readonly string[] }>, revokePersisted: ReturnType<typeof vi.fn>, registerApp: ReturnType<typeof vi.fn>, forgetCodeGrants: ReturnType<typeof vi.fn> }
 
 function rig (over: { recorded?: boolean, answer?: boolean, held?: Array<{ capability: string, patterns: readonly string[] }>, persisted?: Record<string, unknown>, registered?: boolean, addFails?: boolean, inOwnSession?: boolean } = {}): Rig {
   const records = new Set<string>(over.recorded === true ? [key] : [])
   const grants = (over.held ?? []).map((entry, index) => ({ id: `g${String(index)}`, ...entry }))
   const revokePersisted = vi.fn(async (_origin: string, capability: string) => { const at = grants.findIndex((grant) => grant.capability === capability); if (at >= 0) grants.splice(at, 1); return true })
   const registerApp = vi.fn(async () => {})
+  const forgetCodeGrants = vi.fn(async () => {})
   const broker = {
     registerApp,
     grant: vi.fn(async (_origin: string, capability: string, patterns: readonly string[]) => {
@@ -40,6 +41,7 @@ function rig (over: { recorded?: boolean, answer?: boolean, held?: Array<{ capab
     }),
     declinedCapabilitiesFor: async () => undefined,
     clearDeclinedConsent: vi.fn(async () => {}),
+    forgetCodeGrants,
     revokePersisted,
     revokeUserSelectedPath: vi.fn(async () => true),
     app: {
@@ -56,7 +58,7 @@ function rig (over: { recorded?: boolean, answer?: boolean, held?: Array<{ capab
     inOwnSession: () => over.inOwnSession === true,
     refused: new Set<string>()
   }
-  return { deps, broker, consent, records, grants, revokePersisted, registerApp }
+  return { deps, broker, consent, records, grants, revokePersisted, registerApp, forgetCodeGrants }
 }
 
 describe('readFolderManifest', () => {
@@ -107,6 +109,16 @@ describe('grantLocalFile', () => {
     expect(r.records.has(key)).toBe(true)
     expect(r.grants.map((grant) => grant.capability)).toEqual(['fs'])
     expect(r.registerApp).toHaveBeenCalledOnce()
+  })
+
+  it('takes away the code grants a path nobody recorded holds, and leaves a recorded file\'s', async () => {
+    await writeManifest()
+    const unrecorded = rig()
+    await grantLocalFile(unrecorded.deps, key, hint)
+    expect(unrecorded.forgetCodeGrants).toHaveBeenCalledWith(key)
+    const recorded = rig({ recorded: true })
+    await grantLocalFile(recorded.deps, key, hint)
+    expect(recorded.forgetCodeGrants).not.toHaveBeenCalled()
   })
 
   it('records nothing and grants nothing on No, and does not ask again about the same manifest in this run', async () => {

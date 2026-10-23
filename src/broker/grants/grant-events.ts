@@ -1,13 +1,12 @@
 // A plain, Electron-free "something about this origin's grants changed"
 // signal -- src/broker/ must never import Electron (README.md), so the push
 // to a live Settings page has to start as a listener set here, not an event
-// emitter borrowed from Node or Electron. `../../index.ts` is the only
-// caller that emits: the four functions that actually mutate the ledger or
-// the picked-path ledger (grant/revoke/revokePersisted/
-// revokeUserSelectedPath) are the one door every surface already grants and
-// revokes through (this file's own header on why that door exists), so
-// hooking those four is the whole mechanism -- no other file needs to know
-// this exists.
+// emitter borrowed from Node or Electron. Two sources emit on it: the
+// functions of `../index.ts` that mutate the ledger or the picked-path
+// ledger (grant/revoke/revokePersisted/revokeUserSelectedPath), the one door
+// every surface already grants and revokes through (this file's own header on
+// why that door exists), and the code-grant ledger, through
+// `forwardCodeGrantChanges` below.
 
 import type { CodeGrantLedger } from './code-grant-ledger.js'
 import { parsePrincipal } from '../policy/principal.js'

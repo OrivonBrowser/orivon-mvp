@@ -24,6 +24,30 @@ function ledgerWith (storage?: CodeGrantStorage, now = 1000): CodeGrantLedger {
   return new CodeGrantLedger({ ...(storage === undefined ? {} : { storage }), now: () => now })
 }
 
+describe('CodeGrantLedger dropPrincipal', () => {
+  it('ends the visit-only rows and Not now answers of an integration and keeps its remembered rows', () => {
+    const ledger = ledgerWith()
+    ledger.grant(INTEGRATION, BTC, ['read'], { duration: 'this-time' })
+    ledger.grant(INTEGRATION, SCORE, ['read'], { duration: 'remembered' })
+    ledger.declineFor(INTEGRATION, 'NAMES_0_1')
+    ledger.dropPrincipal(INTEGRATION)
+    expect(ledger.granted(INTEGRATION).map((row) => row.code)).toEqual([SCORE])
+    expect(ledger.isDeclined(INTEGRATION, 'NAMES_0_1')).toBe(false)
+  })
+
+  it('does nothing for an internal principal or a string that names nobody', () => {
+    const ledger = ledgerWith()
+    expect(() => { ledger.dropPrincipal('internal:browser'); ledger.dropPrincipal('nobody') }).not.toThrow()
+  })
+
+  it('leaves an integration alone when only its site is dropped', () => {
+    const ledger = ledgerWith()
+    ledger.grant(INTEGRATION, BTC, ['read'], { duration: 'this-time' })
+    ledger.dropOrigin(SITE)
+    expect(ledger.has(INTEGRATION, BTC, 'read')).toBe(true)
+  })
+})
+
 describe('CodeGrantLedger grants', () => {
   it('holds one row per code and group, keyed by principal', () => {
     const ledger = ledgerWith()
