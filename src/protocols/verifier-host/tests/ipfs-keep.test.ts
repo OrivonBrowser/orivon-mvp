@@ -38,7 +38,7 @@ async function started (options: { features?: string, config?: Partial<HostConfi
     ccipFetch: async () => { throw new Error('no CCIP fetch in this test') },
     routedFetch: () => async () => { throw new Error('no routed fetch in this test') }
   }
-  const base: HostConfig = { port: 0, lightClient: undefined, gateways: [], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {}, ...(options.noNode === true ? {} : { ipfsNode: { endpoint: node.url, partitionSalt: SALT, lookupService: false } }), ...options.config }
+  const base: HostConfig = { port: 0, lightClient: undefined, gateways: ['https://a.gateway'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {}, ...(options.noNode === true ? {} : { ipfsNode: { endpoint: node.url, partitionSalt: SALT, lookupService: false } }), ...options.config }
   const host = await startHost(base, deps)
   running.push(host)
   host.node({ type: 'node', node: 'ipfs-node', state: 'ready' })

@@ -190,6 +190,15 @@ export type HostRequest =
   /** Resolves and mounts the host in the partition if it is not mounted there, then answers as `provenance` does. */
   | { readonly kind: 'mount', readonly host: string, readonly partition: string, readonly route?: TunnelRoute }
   | { readonly kind: 'status' }
+  /** One file of IPFS content, every block checked, read in `partition` (a principal's own, `code:<principal>`): `maxBytes` at most `MAX_CODE_READ_BYTES`. */
+  | { readonly kind: 'ipfs-get', readonly cid: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute, readonly maxBytes: number }
+  /** Adds `bytes` (at most `MAX_ADD_BYTES`) to the IPFS node in `partition`; the CID is answered only after the bytes were read back and compared. */
+  | { readonly kind: 'ipfs-add', readonly partition: string, readonly bytes: Uint8Array, readonly route?: TunnelRoute }
+  /** Has the IPFS node fetch, check and keep `cid` in `partition`, or let go of it with `unpin`. */
+  | { readonly kind: 'ipfs-pin', readonly cid: string, readonly partition: string, readonly unpin?: boolean, readonly route?: TunnelRoute }
+  | { readonly kind: 'ipfs-pins', readonly partition: string, readonly route?: TunnelRoute }
+  /** One file of Swarm content, every chunk checked; `reference` is 64 hex characters or a Swarm CID. */
+  | { readonly kind: 'swarm-get', readonly reference: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute, readonly maxBytes: number }
   /** A read of Ethereum a page asked for, answered by the light client of the route (never a broadcast). `ccipRead` false: an `eth_call` that needs an offchain lookup answers its revert data instead of following it. */
   | { readonly kind: 'eth-rpc', readonly method: string, readonly params: readonly unknown[], readonly route?: TunnelRoute, readonly ccipRead?: boolean }
 
