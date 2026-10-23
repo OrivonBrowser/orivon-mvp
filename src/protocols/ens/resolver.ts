@@ -1,10 +1,10 @@
-// The ENS resolver for `.eth`: a name's contenthash through the Universal
-// Resolver, over an EIP-1193 provider this file never trusts or builds. The
-// verifier host injects one backed by the light client, so every answer is
+// The ENS resolver for `.eth`: a name's contenthash and text records through the
+// Universal Resolver, over an EIP-1193 provider this file never trusts or builds.
+// The verifier host injects one backed by the light client, so every answer is
 // proven, and a CCIP-Read request function that decides where offchain
 // lookups may go.
 
-import { BaseError, ContractFunctionRevertedError, createPublicClient, custom, decodeFunctionResult, encodeFunctionData, hexToBytes, parseAbi, toHex } from 'viem'
+import { BaseError, ContractFunctionRevertedError, createPublicClient, custom, decodeErrorResult, decodeFunctionResult, encodeFunctionData, hexToBytes, parseAbi, toHex } from 'viem'
 import type { Address, Hex } from 'viem'
 import { namehash, packetToBytes } from 'viem/ens'
 import { ResolutionError } from '../resolution/records.js'
@@ -12,6 +12,9 @@ import type { NameRecord, ResolutionFailure } from '../resolution/records.js'
 import type { NameResolver } from '../resolution/providers.js'
 import { decodeContenthash } from './contenthash.js'
 import { ensNameFromHost } from './name.js'
+import { RECORD_KEYS, TEXT_RECORD_TYPES } from './record-keys.js'
+import type { TextRecordType } from './record-keys.js'
+import { parseTextRecord } from './text-records.js'
 
 /** ENS's Universal Resolver on mainnet, the address viem's chain definition ships. */
 export const UNIVERSAL_RESOLVER: Address = '0xeeeeeeee14d718c2b47d9923deab1335e144eeee'
@@ -34,6 +37,11 @@ const universalResolverAbi = parseAbi([
 ])
 
 const contenthashAbi = parseAbi(['function contenthash(bytes32 node) view returns (bytes)'])
+const textAbi = parseAbi(['function text(bytes32 node, string key) view returns (string)'])
+const multicallAbi = parseAbi(['function multicall(bytes[] data) view returns (bytes[] results)'])
+
+/** Reverts that say something about the whole name, not about one record of it. */
+const WHOLE_NAME_REVERTS: ReadonlySet<string | undefined> = new Set(['ResolverNotFound', 'ResolverNotContract', 'DNSEncodingFailed'])
 
 /** What the Universal Resolver's reverts mean for a contenthash lookup. */
 const REVERT_FAILURES: Readonly<Record<string, ResolutionFailure>> = {
@@ -62,17 +70,26 @@ export interface CcipRequestParameters {
 export type CcipRequest = (parameters: CcipRequestParameters, signal: AbortSignal) => Promise<Hex>
 
 /**
- * Offchain queries one resolution may make. A batch gateway answer can name
- * any number, and each would otherwise be a request to a host the resolver
+ * Offchain queries one resolution may make, for every record it reads together: two for the contenthash and for each text
+ * key. A batch gateway answer can name any number, and each would otherwise be a request to a host the resolver
  * contract chose, sent from every browser that loads the name.
  */
-export const MAX_CCIP_QUERIES = 8
+export const MAX_CCIP_QUERIES = 2 * (1 + TEXT_RECORD_TYPES.length)
 
 export interface EnsResolverOptions {
   readonly provider: Eip1193Provider
   readonly ccipRequest: CcipRequest
   readonly universalResolver?: Address
+  /** Told when the records are read one call each because the resolver did not answer them as one. */
+  readonly log?: (message: string) => void
 }
+
+type Item = 'contenthash' | TextRecordType
+
+const ITEMS: readonly Item[] = ['contenthash', ...TEXT_RECORD_TYPES]
+
+/** What one item came to: its value; nothing there; or a failure that says nothing about whether it is there. */
+type Outcome = { readonly value: Hex | string } | 'absent' | 'failed'
 
 function causes (error: unknown): unknown[] {
   const chain: unknown[] = []
@@ -127,6 +144,89 @@ function pinnedTo (provider: Eip1193Provider, block: bigint, signal: AbortSignal
   }
 }
 
+/** The name of the contract error behind `error`; undefined for anything that was not one (a provider fault, a cancelled call, a failed offchain query). */
+function revertOf (error: unknown): { readonly name: string | undefined } | undefined {
+  if (causes(error).some((e) => e instanceof ResolutionError) || !(error instanceof BaseError)) return undefined
+  const revert = error.walk((e) => e instanceof ContractFunctionRevertedError)
+  return revert instanceof ContractFunctionRevertedError ? { name: revert.data?.errorName } : undefined
+}
+
+function callFor (item: Item, node: Hex): Hex {
+  return item === 'contenthash'
+    ? encodeFunctionData({ abi: contenthashAbi, functionName: 'contenthash', args: [node] })
+    : encodeFunctionData({ abi: textAbi, functionName: 'text', args: [node, RECORD_KEYS[item]] })
+}
+
+/** What a multicall item or a single call answered: an ABI-encoded value, or the encoded error the resolver reverted with. */
+function outcomeOf (item: Item, data: Hex): Outcome {
+  if (data === '0x') return 'absent'
+  // An encoded bytes or string starts with the offset 0x20 as a 32-byte word; an error starts with its 4-byte selector.
+  if (!data.startsWith('0x0000000000000000')) {
+    try {
+      return decodeErrorResult({ abi: universalResolverAbi, data }).errorName === 'UnsupportedResolverProfile' ? 'absent' : 'failed'
+    } catch {
+      return 'failed'
+    }
+  }
+  try {
+    if (item === 'contenthash') {
+      const bytes = decodeFunctionResult({ abi: contenthashAbi, functionName: 'contenthash', data })
+      return bytes === '0x' ? 'absent' : { value: bytes }
+    }
+    const text = decodeFunctionResult({ abi: textAbi, functionName: 'text', data })
+    return text === '' ? 'absent' : { value: text }
+  } catch {
+    return 'failed'
+  }
+}
+
+/** The multicall's answer was not one entry per item. */
+class MulticallUnreadable extends Error {}
+
+/** Every item in one `multicall`. A revert is thrown as it came, for the caller to read each item on its own unless it is about the whole name. */
+async function readTogether (resolveAll: (data: Hex) => Promise<Hex>, node: Hex): Promise<Outcome[]> {
+  const result = await resolveAll(encodeFunctionData({ abi: multicallAbi, functionName: 'multicall', args: [ITEMS.map((item) => callFor(item, node))] }))
+  let answers: readonly Hex[]
+  try {
+    answers = decodeFunctionResult({ abi: multicallAbi, functionName: 'multicall', data: result })
+  } catch {
+    throw new MulticallUnreadable('its answer is not a list of records')
+  }
+  if (answers.length !== ITEMS.length) throw new MulticallUnreadable(`it answered ${String(answers.length)} of ${String(ITEMS.length)} records`)
+  return ITEMS.map((item, i) => outcomeOf(item, answers[i]!))
+}
+
+async function readEach (resolveAll: (data: Hex) => Promise<Hex>, node: Hex): Promise<Outcome[]> {
+  return await Promise.all(ITEMS.map(async (item): Promise<Outcome> => {
+    try {
+      return outcomeOf(item, await resolveAll(callFor(item, node)))
+    } catch (error) {
+      const revert = revertOf(error)
+      if (revert === undefined || WHOLE_NAME_REVERTS.has(revert.name)) throw error
+      return revert.name === 'UnsupportedResolverProfile' ? 'absent' : 'failed'
+    }
+  }))
+}
+
+/**
+ * The records of a name, all read at the block `resolveAll`'s client is pinned to.
+ * One multicall when the resolver answers it; otherwise one call per record. A record that is
+ * missing, or that the resolver could not answer, leaves the others; a name none of whose
+ * records could be read, because some failed to answer, is unavailable, never absent.
+ */
+async function readOutcomes (resolveAll: (data: Hex) => Promise<Hex>, name: string, log: (message: string) => void): Promise<Outcome[]> {
+  const node = namehash(name)
+  try {
+    return await readTogether(resolveAll, node)
+  } catch (error) {
+    const revert = revertOf(error)
+    if (!(error instanceof MulticallUnreadable) && (revert === undefined || WHOLE_NAME_REVERTS.has(revert.name))) throw error
+    const why = error instanceof MulticallUnreadable ? error.message : `it reverted with ${revert?.name ?? 'an unknown error'}`
+    log(`the Universal Resolver did not answer ${name} as one multicall (${why}); reading each record on its own`)
+    return await readEach(resolveAll, node)
+  }
+}
+
 export function createEnsResolver (options: EnsResolverOptions): NameResolver {
   const universalResolver = options.universalResolver ?? UNIVERSAL_RESOLVER
   return {
@@ -152,21 +252,31 @@ export function createEnsResolver (options: EnsResolverOptions): NameResolver {
             }
           }
         })
-        const [result] = await client.readContract({
-          address: universalResolver,
-          abi: universalResolverAbi,
-          functionName: 'resolveWithGateways',
-          args: [
-            toHex(packetToBytes(name)),
-            encodeFunctionData({ abi: contenthashAbi, functionName: 'contenthash', args: [namehash(name)] }),
-            [LOCAL_BATCH_GATEWAY]
-          ]
+        const resolveAll = async (data: Hex): Promise<Hex> => {
+          const [result] = await client.readContract({
+            address: universalResolver,
+            abi: universalResolverAbi,
+            functionName: 'resolveWithGateways',
+            args: [toHex(packetToBytes(name)), data, [LOCAL_BATCH_GATEWAY]]
+          })
+          return result
+        }
+        const outcomes = await readOutcomes(resolveAll, name, options.log ?? (() => {}))
+        const provenance = { via: 'chain', block: Number(block), offchain } as const
+        const records: NameRecord[] = []
+        ITEMS.forEach((item, i) => {
+          const outcome = outcomes[i]!
+          if (typeof outcome === 'string') return
+          if (item === 'contenthash') {
+            const pointer = decodeContenthash(hexToBytes(outcome.value as Hex))
+            if (pointer !== undefined) records.push({ type: 'contenthash', pointer, provenance })
+            return
+          }
+          const pointer = parseTextRecord(item, outcome.value)
+          if (pointer !== undefined) records.push({ type: item, key: RECORD_KEYS[item], pointer, provenance })
         })
-        const bytes = result === '0x' ? new Uint8Array() : hexToBytes(decodeFunctionResult({ abi: contenthashAbi, functionName: 'contenthash', data: result }))
-        const pointer = decodeContenthash(bytes)
-        if (pointer === undefined) return []
-        const record: NameRecord = { type: 'contenthash', pointer, provenance: { via: 'chain', block: Number(block), offchain } }
-        return [record]
+        if (records.length === 0 && outcomes.includes('failed')) throw new ResolutionError('unavailable', `the resolver could not answer for ${name}`)
+        return records
       } catch (error) {
         throw failureOf(error)
       }

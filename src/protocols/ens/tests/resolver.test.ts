@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decodeAbiParameters, decodeFunctionData, encodeErrorResult, encodeFunctionData, encodeFunctionResult, parseAbi, toHex } from 'viem'
+import { decodeAbiParameters, decodeFunctionData, decodeFunctionResult, encodeErrorResult, encodeFunctionData, encodeFunctionResult, parseAbi, toHex } from 'viem'
 import type { Hex } from 'viem'
 import { namehash } from 'viem/ens'
 import { CID } from 'multiformats/cid'
@@ -14,11 +14,17 @@ const universalResolverAbi = parseAbi([
   'function resolveWithGateways(bytes name, bytes data, string[] gateways) view returns (bytes result, address resolver)',
   'function resolveCallback(bytes response, bytes extraData) view returns (bytes result, address resolver)',
   'error ResolverNotFound(bytes name)',
+  'error UnsupportedResolverProfile(bytes4 selector)',
   'error HttpError(uint16 status, string message)',
   'error ResolverError(bytes errorData)',
   'error OffchainLookup(address sender, string[] urls, bytes callData, bytes4 callbackFunction, bytes extraData)'
 ])
-const contenthashAbi = parseAbi(['function contenthash(bytes32 node) view returns (bytes)'])
+const profileAbi = parseAbi([
+  'function contenthash(bytes32 node) view returns (bytes)',
+  'function text(bytes32 node, string key) view returns (string)',
+  'function multicall(bytes[] data) view returns (bytes[] results)'
+])
+const contenthashAbi = profileAbi
 const batchGatewayAbi = parseAbi(['function query((address sender, string[] urls, bytes data)[]) returns (bool[] failures, bytes[] responses)'])
 
 const RESOLVER_ADDRESS = '0x231b0ee14048e9dccd1d247744d114a4eb5e8e63'
@@ -56,9 +62,63 @@ function provider (answer: (call: Call) => Hex): Eip1193Provider & { calls: Call
   }
 }
 
-function answering (contenthash: Hex): (call: Call) => Hex {
-  const result = encodeFunctionResult({ abi: contenthashAbi, functionName: 'contenthash', result: contenthash })
-  return () => encodeFunctionResult({ abi: universalResolverAbi, functionName: 'resolveWithGateways', result: [result, RESOLVER_ADDRESS] })
+/** A record the resolver answers with an error instead of a value, as a multicall item or a single call does. */
+interface ItemError { readonly error: 'UnsupportedResolverProfile' | 'ResolverError' | 'HttpError' }
+
+interface Records {
+  readonly contenthash?: Hex | ItemError
+  readonly texts?: Readonly<Record<string, string | ItemError>>
+}
+
+type MulticallMode = 'answers' | 'reverts-resolver-error' | 'reverts-unsupported' | 'answers-garbage'
+
+function itemAnswer (inner: Hex, records: Records): Hex {
+  const decoded = decodeFunctionData({ abi: profileAbi, data: inner })
+  const held = decoded.functionName === 'contenthash' ? records.contenthash : decoded.functionName === 'text' ? records.texts?.[decoded.args[1]] : undefined
+  if (typeof held === 'object') {
+    const args = held.error === 'UnsupportedResolverProfile' ? ['0x59d1d43c'] as const : held.error === 'HttpError' ? [500, 'down'] as const : ['0x'] as const
+    return encodeErrorResult({ abi: universalResolverAbi, errorName: held.error, args } as Parameters<typeof encodeErrorResult>[0])
+  }
+  if (decoded.functionName === 'contenthash') return encodeFunctionResult({ abi: profileAbi, functionName: 'contenthash', result: (held ?? '0x') as Hex })
+  if (decoded.functionName === 'text') return encodeFunctionResult({ abi: profileAbi, functionName: 'text', result: held ?? '' })
+  throw new Error('a profile the resolver does not hold')
+}
+
+const RESOLVE_SELECTOR = encodeFunctionData({ abi: universalResolverAbi, functionName: 'resolveWithGateways', args: ['0x', '0x', []] }).slice(0, 10)
+const TEXT_KEYS = ['content.ipfs', 'content.bzz', 'content.arw', 'content.magnet', 'content.https', 'content.http', 'content.ddoc', 'url']
+
+/** The nine calls of the multicall a name's records are read with. */
+function itemCalls (name: string): Hex[] {
+  const node = namehash(name)
+  return [
+    encodeFunctionData({ abi: profileAbi, functionName: 'contenthash', args: [node] }),
+    ...TEXT_KEYS.map((key) => encodeFunctionData({ abi: profileAbi, functionName: 'text', args: [node, key] }))
+  ]
+}
+
+/** `callbackFor`: the name whose multicall a CCIP-Read callback answers, since a callback carries nothing of the call it continues. */
+function resolving (records: Records, mode: MulticallMode = 'answers', callbackFor = 'name.eth'): (call: Call) => Hex {
+  const wrap = (result: Hex): Hex => encodeFunctionResult({ abi: universalResolverAbi, functionName: 'resolveWithGateways', result: [result, RESOLVER_ADDRESS] })
+  const multicall = (inners: readonly Hex[]): Hex => wrap(encodeFunctionResult({ abi: profileAbi, functionName: 'multicall', result: inners.map((inner) => itemAnswer(inner, records)) }))
+  return (call) => {
+    // A CCIP-Read callback is not a call of the Universal Resolver's own: it answers the multicall that began the lookup.
+    if (!call.data.startsWith(RESOLVE_SELECTOR)) {
+      return multicall(itemCalls(callbackFor))
+    }
+    const { args } = decodeFunctionData({ abi: universalResolverAbi, data: call.data })
+    const inner = (args as readonly [Hex, Hex, readonly string[]])[1]
+    const decoded = decodeFunctionData({ abi: profileAbi, data: inner })
+    if (decoded.functionName !== 'multicall') return wrap(itemAnswer(inner, records))
+    const inners = decoded.args[0] as readonly Hex[]
+    if (mode === 'reverts-resolver-error') throw revert(encodeErrorResult({ abi: universalResolverAbi, errorName: 'ResolverError', args: ['0x'] }))
+    if (mode === 'reverts-unsupported') throw revert(encodeErrorResult({ abi: universalResolverAbi, errorName: 'UnsupportedResolverProfile', args: ['0xac9650d8'] }))
+    if (mode === 'answers-garbage') return wrap(encodeFunctionResult({ abi: profileAbi, functionName: 'contenthash', result: '0x1234' }))
+    return multicall(inners)
+  }
+}
+
+function answering (contenthash: Hex, callbackFor?: string): (call: Call) => Hex {
+  return resolving({ contenthash }, 'answers', callbackFor)
 }
 
 const noCcip = async (): Promise<Hex> => { throw new Error('no offchain lookup expected') }
@@ -72,8 +132,7 @@ describe('the ENS resolver', () => {
     expect(p.calls[0]?.to.toLowerCase()).toBe(UNIVERSAL_RESOLVER)
     expect(p.calls[0]?.block).toBe(toHex(PROVEN))
     const { args } = decodeFunctionData({ abi: universalResolverAbi, data: p.calls[0]!.data })
-    const inner = decodeFunctionData({ abi: contenthashAbi, data: args[1] as Hex })
-    expect(inner.args[0]).toBe(namehash('vitalik.eth'))
+    expect(args[1]).toBe(encodeFunctionData({ abi: profileAbi, functionName: 'multicall', args: [itemCalls('vitalik.eth')] }))
   })
 
   it('returns no record for an empty contenthash', async () => {
@@ -115,7 +174,7 @@ describe('the ENS resolver', () => {
       errorName: 'OffchainLookup',
       args: [UNIVERSAL_RESOLVER, ['x-batch-gateway:true'], callData, '0x12345678', '0x99']
     }))
-    const final = answering(IPFS_CONTENTHASH)
+    const final = answering(IPFS_CONTENTHASH, 'name.offchain.eth')
     const p = provider((call) => {
       if (call.data.startsWith('0x12345678')) return final(call)
       throw offchain
@@ -140,7 +199,7 @@ describe('the ENS resolver', () => {
     const queries = Array.from({ length: 40 }, (_, i) => ({ sender: RESOLVER_ADDRESS, urls: [`https://g${String(i)}.example/{data}`], data: '0xab' } as const))
     const callData = encodeFunctionData({ abi: batchGatewayAbi, functionName: 'query', args: [queries] })
     const offchain = revert(encodeErrorResult({ abi: universalResolverAbi, errorName: 'OffchainLookup', args: [UNIVERSAL_RESOLVER, ['x-batch-gateway:true'], callData, '0x12345678', '0x99'] }))
-    const final = answering(IPFS_CONTENTHASH)
+    const final = answering(IPFS_CONTENTHASH, 'many.offchain.eth')
     const p = provider((call) => {
       if (call.data.startsWith('0x12345678')) return final(call)
       throw offchain
@@ -161,9 +220,141 @@ describe('the ENS resolver', () => {
   it('keeps whatever kind the contenthash names', async () => {
     const arweave = toHex(new Uint8Array([0x90, 0xb2, 0xca, 0x05, 0x01]))
     const records = await createEnsResolver({ provider: provider(answering(arweave)), ccipRequest: noCcip }).resolve('permaweb.eth')
-    expect(records[0]?.pointer).toEqual({ kind: 'unsupported', protocol: 'arweave' })
+    expect(records[0]?.pointer).toEqual({ kind: 'unsupported', protocol: 'arweave (malformed)' })
 
     const swarm = await createEnsResolver({ provider: provider(answering(SWARM_ETH.contenthash as `0x${string}`)), ccipRequest: noCcip }).resolve('swarm.eth')
     expect(swarm[0]?.pointer).toEqual({ kind: 'swarm', cid: referenceCid(SWARM_ETH.feedManifestRoot) })
+  })
+
+  describe('text records', () => {
+    const ARWEAVE = 'ZnV0dXJlLW9mLXRoZS13ZWItMDEyMzQ1Njc4OWFiY2Q'
+    const TEXTS = { 'content.ipfs': `ipfs://${cid.toString()}`, 'content.https': 'https://example.com/app', url: 'https://example.com/about?x=1', 'content.arw': `ar://${ARWEAVE}` }
+
+    it('reads the contenthash and every text key in one call at the proven block, and gives each record its type and key', async () => {
+      const p = provider(resolving({ contenthash: IPFS_CONTENTHASH, texts: TEXTS }))
+      const records = await createEnsResolver({ provider: p, ccipRequest: noCcip }).resolve('vitalik.eth')
+      const provenance = { via: 'chain', block: 20_000_000, offchain: false }
+      expect(records).toEqual([
+        { type: 'contenthash', pointer: { kind: 'ipfs', cid: cid.toString() }, provenance },
+        { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: cid.toString() }, provenance },
+        { type: 'arw', key: 'content.arw', pointer: { kind: 'arweave', id: ARWEAVE }, provenance },
+        { type: 'https', key: 'content.https', pointer: { kind: 'url', scheme: 'https', url: 'https://example.com/app' }, provenance },
+        { type: 'link', key: 'url', pointer: { kind: 'link', url: 'https://example.com/about?x=1' }, provenance }
+      ])
+      expect(p.calls).toHaveLength(1)
+      expect(p.calls[0]?.block).toBe(toHex(PROVEN))
+    })
+
+    it('reads a name with text records and no contenthash', async () => {
+      const records = await createEnsResolver({ provider: provider(resolving({ texts: TEXTS })), ccipRequest: noCcip }).resolve('vitalik.eth')
+      expect(records.map((r) => r.type)).toEqual(['ipfs', 'arw', 'https', 'link'])
+    })
+
+    it('leaves the others when one key is absent, unsupported or empty', async () => {
+      const records = await createEnsResolver({
+        provider: provider(resolving({ contenthash: { error: 'UnsupportedResolverProfile' }, texts: { ...TEXTS, 'content.ipfs': { error: 'UnsupportedResolverProfile' }, 'content.arw': '' } })),
+        ccipRequest: noCcip
+      }).resolve('vitalik.eth')
+      expect(records.map((r) => r.type)).toEqual(['https', 'link'])
+    })
+
+    it('leaves the others when the resolver or its gateway failed for one item', async () => {
+      const records = await createEnsResolver({
+        provider: provider(resolving({ contenthash: IPFS_CONTENTHASH, texts: { ...TEXTS, 'content.https': { error: 'HttpError' }, 'content.ipfs': { error: 'ResolverError' } } })),
+        ccipRequest: noCcip
+      }).resolve('vitalik.eth')
+      expect(records.map((r) => r.type)).toEqual(['contenthash', 'arw', 'link'])
+    })
+
+    it('is unavailable, never absent, when nothing could be read because items failed', async () => {
+      const failing = Object.fromEntries(TEXT_KEYS.map((key) => [key, { error: 'ResolverError' } as const]))
+      await expect(createEnsResolver({ provider: provider(resolving({ contenthash: { error: 'HttpError' }, texts: failing })), ccipRequest: noCcip }).resolve('vitalik.eth'))
+        .rejects.toMatchObject({ failure: 'unavailable' })
+    })
+
+    it('drops a value that is not a well-formed record of its key, and the url of another scheme', async () => {
+      const records = await createEnsResolver({
+        provider: provider(resolving({ texts: { 'content.https': 'https://example.com/?q=1', 'content.ipfs': 'not a cid', 'content.ddoc': 'sha256:' + 'ab'.repeat(32), url: 'javascript:alert(1)' } })),
+        ccipRequest: noCcip
+      }).resolve('vitalik.eth')
+      expect(records.map((r) => r.type)).toEqual(['ddoc'])
+    })
+
+    it('reports a name whose resolver is missing as not found, as it did for the contenthash alone', async () => {
+      const p = provider(() => { throw revert(encodeErrorResult({ abi: universalResolverAbi, errorName: 'ResolverNotFound', args: ['0x00'] })) })
+      await expect(createEnsResolver({ provider: p, ccipRequest: noCcip }).resolve('nobody.eth')).rejects.toMatchObject({ failure: 'not-found' })
+      expect(p.calls).toHaveLength(1)
+    })
+
+    it.each(['reverts-resolver-error', 'reverts-unsupported', 'answers-garbage'] as const)('reads each record on its own, at the proven block, when the multicall %s', async (mode) => {
+      const p = provider(resolving({ contenthash: IPFS_CONTENTHASH, texts: TEXTS }, mode))
+      const log: string[] = []
+      const records = await createEnsResolver({ provider: p, ccipRequest: noCcip, log: (m) => log.push(m) }).resolve('vitalik.eth')
+      expect(records.map((r) => r.type)).toEqual(['contenthash', 'ipfs', 'arw', 'https', 'link'])
+      expect(p.calls).toHaveLength(1 + 9)
+      expect(new Set(p.calls.map((c) => c.block))).toEqual(new Set([toHex(PROVEN)]))
+      expect(log).toHaveLength(1)
+      expect(log[0]).toContain('vitalik.eth')
+    })
+
+    it('does not fall back for a multicall that answers, and logs nothing', async () => {
+      const log: string[] = []
+      await createEnsResolver({ provider: provider(resolving({ texts: TEXTS })), ccipRequest: noCcip, log: (m) => log.push(m) }).resolve('vitalik.eth')
+      expect(log).toEqual([])
+    })
+
+    it('treats an item the resolver reverts for, in the fallback, as absent, and keeps a whole-name revert whole', async () => {
+      const answer = resolving({ contenthash: IPFS_CONTENTHASH, texts: { ...TEXTS, 'content.https': { error: 'UnsupportedResolverProfile' } } }, 'reverts-resolver-error')
+      const p = provider((call) => {
+        const decoded = decodeFunctionData({ abi: universalResolverAbi, data: call.data })
+        const inner = decodeFunctionData({ abi: profileAbi, data: (decoded.args as readonly [Hex, Hex])[1] })
+        if (inner.functionName === 'text' && inner.args[1] === 'content.http') throw revert(encodeErrorResult({ abi: universalResolverAbi, errorName: 'HttpError', args: [500, 'x'] }))
+        return answer(call)
+      })
+      const records = await createEnsResolver({ provider: p, ccipRequest: noCcip }).resolve('vitalik.eth')
+      expect(records.map((r) => r.type)).toEqual(['contenthash', 'ipfs', 'arw', 'link'])
+
+      const whole = provider((call) => {
+        const decoded = decodeFunctionData({ abi: universalResolverAbi, data: call.data })
+        const inner = decodeFunctionData({ abi: profileAbi, data: (decoded.args as readonly [Hex, Hex])[1] })
+        if (inner.functionName === 'multicall') throw revert(encodeErrorResult({ abi: universalResolverAbi, errorName: 'ResolverError', args: ['0x'] }))
+        throw revert(encodeErrorResult({ abi: universalResolverAbi, errorName: 'ResolverNotFound', args: ['0x00'] }))
+      })
+      await expect(createEnsResolver({ provider: whole, ccipRequest: noCcip }).resolve('vitalik.eth')).rejects.toMatchObject({ failure: 'not-found' })
+    })
+
+    /** A resolver whose every call, but the multicall's, sends the reader to a batch gateway; the callback fails on a query that failed, as the Universal Resolver's does. */
+    function offchainEach (queryCount: number, multicallOffchain: boolean): Eip1193Provider & { calls: Call[], methods: string[] } {
+      const queries = Array.from({ length: queryCount }, (_, i) => ({ sender: RESOLVER_ADDRESS, urls: [`https://g${String(i)}.example/{data}`], data: '0xab' } as const))
+      const callData = encodeFunctionData({ abi: batchGatewayAbi, functionName: 'query', args: [queries] })
+      const offchain = revert(encodeErrorResult({ abi: universalResolverAbi, errorName: 'OffchainLookup', args: [UNIVERSAL_RESOLVER, ['x-batch-gateway:true'], callData, '0x12345678', '0x99'] }))
+      const answer = resolving({ contenthash: IPFS_CONTENTHASH }, 'reverts-resolver-error', 'many.eth')
+      return provider((call) => {
+        if (call.data.startsWith('0x12345678')) {
+          const [response] = decodeAbiParameters([{ type: 'bytes' }, { type: 'bytes' }], `0x${call.data.slice(10)}`)
+          const [failures] = decodeFunctionResult({ abi: batchGatewayAbi, functionName: 'query', data: response })
+          if (failures.some(Boolean)) throw revert(encodeErrorResult({ abi: universalResolverAbi, errorName: 'HttpError', args: [500, 'a query failed'] }))
+          return resolving({ contenthash: IPFS_CONTENTHASH }, 'answers', 'many.eth')(call)
+        }
+        const decoded = decodeFunctionData({ abi: universalResolverAbi, data: call.data })
+        const inner = decodeFunctionData({ abi: profileAbi, data: (decoded.args as readonly [Hex, Hex])[1] })
+        if (inner.functionName === 'multicall' && !multicallOffchain) return answer(call)
+        throw offchain
+      })
+    }
+
+    it('shares one offchain budget across every item read on its own', async () => {
+      expect(MAX_CCIP_QUERIES).toBe(18)
+      let asked = 0
+      // Nine items of three queries each is 27; the budget is for the whole name.
+      await createEnsResolver({ provider: offchainEach(3, false), ccipRequest: async () => { asked++; return '0xfeed' } }).resolve('many.eth').catch(() => [])
+      expect(asked).toBe(MAX_CCIP_QUERIES)
+    })
+
+    it('gives unavailable, not an absence, when the budget runs out before the records could be read', async () => {
+      let asked = 0
+      await expect(createEnsResolver({ provider: offchainEach(40, true), ccipRequest: async () => { asked++; return '0xfeed' } }).resolve('many.eth')).rejects.toMatchObject({ failure: 'unavailable' })
+      expect(asked).toBe(MAX_CCIP_QUERIES)
+    })
   })
 })

@@ -73,4 +73,18 @@ describe('buildHostConfig', () => {
     vi.mocked(ethTestSeam).mockReturnValue(seam())
     expect((await buildHostConfig(inputs('node'))).ipfsNode).toBeUndefined()
   })
+
+  it('hands the host a test seam\'s object fixtures and loopback record urls, and nothing in an ordinary build', async () => {
+    const fixtures = { 'many.eth': { contenthash: 'ipfs://x', 'content.https': 'https://127.0.0.1:9/' } }
+    vi.mocked(ethTestSeam).mockReturnValue(seam({ fixtures, recordUrlsOnLoopback: true }))
+    const config = await buildHostConfig(inputs('node'))
+    expect(config.fixtures).toEqual(fixtures)
+    expect(config.recordUrlsOnLoopback).toBe(true)
+    vi.mocked(ethTestSeam).mockReturnValue(seam())
+    expect((await buildHostConfig(inputs('node'))).recordUrlsOnLoopback).toBeUndefined()
+    vi.mocked(ethTestSeam).mockReturnValue(undefined)
+    const ordinary = await buildHostConfig(inputs('node'))
+    expect(ordinary.fixtures).toBeUndefined()
+    expect(ordinary.recordUrlsOnLoopback).toBeUndefined()
+  })
 })

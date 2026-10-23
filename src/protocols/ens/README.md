@@ -4,7 +4,9 @@
 domain), and the `NameResolver` ([`../resolution/`](../resolution/)) for it: a host checked
 against ENSIP-15 normalisation, the name's contenthash read through ENS's Universal Resolver with
 CCIP-Read on, and the contenthash decoded (ENSIP-7) into an IPFS CID, a Swarm reference, an IPNS key, a DNSLink
-domain, or a kind this build does not load.
+domain, an Arweave id, or a kind this build does not load. The name's text records are read with it: the
+`content.*` keys and ENSIP-5's `url`, spelled in one place ([`record-keys.ts`](record-keys.ts)) and parsed by
+[`text-records.ts`](text-records.ts).
 
 **Not tied to Electron.** Durable. It runs in the verifier host, but nothing here knows that.
 
@@ -33,3 +35,24 @@ could only matter for a name whose record changed in them.
 **Do not swap in viem's own ENS actions.** They read every Universal Resolver revert as "no
 record"; [`resolver.ts`](resolver.ts) tells a proven absence (`not-found`) from a failed offchain
 gateway or resolver (`unavailable`).
+
+**The contenthash and the text records are one call, at one block.** [`resolver.ts`](resolver.ts) asks the Universal
+Resolver for a `multicall` of the contenthash and every key of `RECORD_KEYS`, on the client pinned to the proven block, so
+the records of a name are consistent with each other and the site info can name the one block. A key the resolver does not
+hold, or holds empty, is absent; an item that failed (the resolver reverted, or its gateway did) is absent for that item and
+leaves the others; and a name from which nothing could be read because items failed is `unavailable`, never absent. A
+revert about the whole name keeps its meaning (`not-found`, `invalid-name`). Any other revert of the multicall itself, or an
+answer that is not one entry per item, makes the resolver read each record in a call of its own on the same pinned client and
+tells `options.log` why. All of a resolution's offchain queries share one budget (`MAX_CCIP_QUERIES`, two for each record
+read), so reading more records does not widen what a name's resolver can make this browser request.
+
+**`url` is a link, and never loads under the name.** ENSIP-5's `url` is a page about the name, usually a homepage. It is
+returned as a `link` record, which the person can follow and which no row of the load order fetches. Only
+`content.https` and `content.http` name a server the name loads from, and only `https` or `http` URLs without
+credentials, query or fragment are read.
+
+**A text value is parsed strictly or dropped.** [`text-records.ts`](text-records.ts) trims nothing and repairs nothing: a
+CID with a path, a bare host where a URL belongs, or a value over 2048 characters is no record, and the others of the name
+still load. `content.ipfs` also takes `ipns://` and `/ipns/` forms, because the key names where the content is, not which
+network resolves it. This directory may not import `src/broker`, so the bundle hash pattern of `content.ddoc` is repeated
+there, beside a note naming the original.

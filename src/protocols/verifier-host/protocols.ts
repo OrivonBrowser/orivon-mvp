@@ -215,7 +215,8 @@ function startEns (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { pro
   const lightClient = deps.startLightClient(config.lightClient, allowlisted([...config.lightClient.executionRpcs, config.lightClient.consensusRpc], route.web, 'the light client'), deps.post, undefined, lightClientPace(paceOn(route.pace)))
   resolvers.push(createEnsResolver({
     provider: lightClient.provider,
-    ccipRequest: async (parameters, signal) => await guardedCcipRequest(parameters, route.ccip, DEFAULT_CCIP_LIMITS, signal)
+    ccipRequest: async (parameters, signal) => await guardedCcipRequest(parameters, route.ccip, DEFAULT_CCIP_LIMITS, signal),
+    log: (line) => { console.error(`[verifier] ${line}`) }
   }))
   return { protocol: defineProtocol(ENS, { resolvers }), lightClient }
 }

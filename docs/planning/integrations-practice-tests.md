@@ -157,6 +157,45 @@ PT-P1-07b-1  The agent and the codec run from their source inside the real hidde
 
 ### P2-05 ENS text records at the proven block, shared record-value parsers, and multi-record
 
+````
+PT-P2-05-1  Real ENS text records are read in one proven call at one block
+  Added:     2026-10-23, P2-05, branch wip/int-P2-05
+  Check:     A test .eth name that carries content.ipfs, content.https and url on mainnet has all three read in one proven call at one block, and the site info names that block
+  Why here:  The unit tests answer from a fake provider; only the real light client, the real Universal Resolver and a real name show the call is proven and that one block covers every record
+  Setup:     A test build, with the light client on (pass ORIVON_ETH_LIGHT_CLIENT on to the launcher) and the network reachable. A .eth name the tester controls, with an IPFS contenthash and the text records content.ipfs, content.https and url set. No ORIVON_TEST_ETH_FIXTURES
+  Steps:     1. Launch through node scripts/run-headless.mjs and wait for the light client to report synced. 2. Open the name. 3. Read the verifier host log for the name's resolution. 4. Open the site info for the page
+  Expected:  The log shows one multicall for the name and no per-record fallback line; the three records come back with the same block number; the site info names that block
+  Failure:   Two block numbers, or a fallback line: the records were not read together (see PT-P2-05-3 for the fallback's reason). A missing record: the value failed its parser, so compare it with the forms in src/protocols/ens/README.md
+  Evidence:  The host log lines of the resolution and a screenshot of the site info
+  Status:    open
+````
+
+````
+PT-P2-05-2  An offchain (CCIP-Read) name with several content.* records loads within the 18-query budget and the mount deadline
+  Added:     2026-10-23, P2-05, branch wip/int-P2-05
+  Check:     A name whose resolver is offchain and which carries several content.* records resolves with at most 18 offchain queries, within the time a mount waits
+  Why here:  The budget and the deadline are checked against fakes in unit tests; a real gateway's batch size and latency are not
+  Setup:     A test build with the light client on and the network reachable. An offchain-resolved .eth name (a subname served by a CCIP-Read gateway) with content.ipfs, content.https and at least two more content.* records
+  Steps:     1. Launch through node scripts/run-headless.mjs, wait for synced. 2. Open the name and time it. 3. Count the requests the host log shows going to the gateway for this name
+  Expected:  The page loads in the time a mount waits; the gateway saw at most 18 queries; every content.* record is listed
+  Failure:   An unavailable page with a message naming more than 18 offchain queries: the gateway batches more than the budget allows and the budget in resolver.ts is too small for this resolver. A timeout: the multicall is slower offchain than the records are worth, so read the log for the step that waited
+  Evidence:  The host log lines with the query count, and the time to load
+  Status:    open
+````
+
+````
+PT-P2-05-3  The deployed Universal Resolver answers a multicall item by item
+  Added:     2026-10-23, P2-05, branch wip/int-P2-05
+  Check:     The Universal Resolver at 0xeeee...eeee answers resolveWithGateways with a multicall of the contenthash and the text keys, one entry per item, and a name never falls back to one call per key
+  Why here:  The multicall form of the deployed contract was not checked when it was written; a fake resolver proves our reading of the answer, not the contract's
+  Setup:     A test build with the light client on and the network reachable. Two names: one that carries a few records, one that carries none of the content.* keys
+  Steps:     1. Launch through node scripts/run-headless.mjs, wait for synced. 2. Open each name. 3. Search the host log for "did not answer" lines
+  Expected:  No such line for either name; the first name lists its records; the second lists only its contenthash, or nothing
+  Failure:   A line "the Universal Resolver did not answer <name> as one multicall (<why>)": the contract answers differently from what resolver.ts reads. The reason in the line says whether it reverted or answered a list of the wrong length, and the fallback still loaded the name, but at nine times the proof work
+  Evidence:  The host log lines
+  Status:    open
+````
+
 ### P2-06 The registry walks the records in the person's order
 
 ### P2-07 One setting for the load order, with the IPFS source migrated

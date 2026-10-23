@@ -117,8 +117,10 @@ export interface HostConfig {
    * (`front`) the shared client's requests leave through `HostDeps.outside`. Absent: they follow the tunnel as before.
    */
   readonly ethereumOutside?: boolean
-  /** Test builds only: `.eth` names mapped to content with no light client. */
-  readonly fixtures?: Readonly<Record<string, string>>
+  /** Test builds only: `.eth` names mapped to content with no light client: a contenthash, or an object of the name's records. */
+  readonly fixtures?: Readonly<Record<string, string | Readonly<Record<string, string>>>>
+  /** Test builds only: a record that names a web server may name one on this computer. Read where such records are loaded. */
+  readonly recordUrlsOnLoopback?: true
 }
 
 export type LightClientState =
