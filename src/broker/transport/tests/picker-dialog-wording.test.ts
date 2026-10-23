@@ -15,7 +15,7 @@ import { describePickerDialog } from '../picker-dialog.js'
 
 const ORIGIN = 'https://torrent.example'
 
-describe('describePickerDialog -- the folder shape (d-0032, owner-approved verbatim)', () => {
+describe('describePickerDialog -- the folder shape (d-0032, owner-approved)', () => {
   it('names the app AND the origin in the title, and carries the full message including the load-bearing phrase', () => {
     const result = describePickerDialog({ directory: true, multiple: false, appName: 'Torrent App', origin: ORIGIN })
     expect(result.title).toBe(`Choose a folder for "Torrent App" (${ORIGIN}) -- it can read, change and delete everything in this folder, including files you add to it later`)

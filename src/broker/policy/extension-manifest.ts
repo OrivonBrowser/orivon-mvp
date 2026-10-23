@@ -336,7 +336,7 @@ const API_PERMISSION_LINES: ReadonlyArray<{ names: readonly string[], line: stri
   { names: ['clipboardWrite'], line: 'Modify data you copy and paste' },
   { names: ['downloads'], line: 'Manage your downloads' },
   { names: ['notifications'], line: 'Display notifications' },
-  { names: ['management'], line: 'Manage your Web3sites, extensions, and themes' },
+  { names: ['management'], line: 'Manage your apps, extensions, and themes' },
   { names: ['privacy'], line: 'Change your privacy-related settings' },
   { names: ['proxy'], line: 'Change your proxy settings' },
   { names: ['debugger'], line: 'Access the page debugger backend' }
@@ -373,7 +373,7 @@ const TITLE_BY_SOURCE: Record<ExtensionInstallSource, (name: string) => string> 
 /**
  * The install prompt's words for `facts`, from `source`. Host access is
  * described in Chrome's own wording; the Web3 line always follows it,
- * because an extension with any host access also runs on Web3 sites, which
+ * because an extension with any host access also runs on sites opened from a Web3 name or network, which
  * share the default session with it, and on Web3sites the person has given
  * permissions to while they are delivered from the network -- but not on a
  * Web3site kept offline, which runs in its own session partition, where no
@@ -387,7 +387,7 @@ export function describeExtensionInstall (facts: ExtensionManifestFacts, source:
   const hostAccess = describeHostAccess(facts)
   if (hostAccess !== undefined) lines.push(hostAccess)
   if (hasHostAccess) {
-    lines.push(`It also runs on Web3 sites and on ${GRANTED_APPS_CLAUSE}. ${GRANTS_STAY_WITH_APPS}`)
+    lines.push(`It also runs on sites opened from a Web3 name or network, and on ${GRANTED_APPS_CLAUSE}. ${GRANTS_STAY_WITH_APPS}`)
   }
 
   for (const { names, line } of API_PERMISSION_LINES) {
