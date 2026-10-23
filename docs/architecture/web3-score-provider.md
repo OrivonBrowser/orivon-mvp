@@ -10,7 +10,7 @@ lists it): the levels a browser cannot observe by
 itself, such as "this site's code is open source and runs nothing external without consent".
 Each judgement is attached to a content identity: a site without DDOC has
 no stable identity, so nothing can be said about it. An evaluation may also list the names the
-content was judged at, and a client then counts the judgement at those names only.
+content was judged at, and a client then counts the judgement only at those names and at the content's own address.
 
 The standard is `orivon-web3-score/1`.
 
@@ -140,7 +140,7 @@ A website evaluation may list the names its content was judged at. A name is one
 
 | Form | Example | Rule |
 |---|---|---|
-| A host name | `vitalik.eth`, `docs.ipfs.tech` | Lowercase ASCII (IDNA A-labels), at least two labels of `a-z`, `0-9` and `-`, none starting or ending with `-`, a last label that is not all digits (so no IPv4 literal), 253 characters at most. An ENS name or a DNS host |
+| A host name | `vitalik.eth`, `docs.ipfs.tech` | Lowercase ASCII (IDNA A-labels), at least two labels of `a-z`, `0-9` and `-`, none starting or ending with `-`, a last label that is not all digits (so no IPv4 literal) and is neither `localhost` nor `orivon`, 253 characters at most. An ENS name or a DNS host |
 | An IPNS key | `ipns://k51qzi5uqu5d...` | `ipns://` and a base36 CIDv1 libp2p key, which starts `k51` |
 | An IPNS DNSLink host | `ipns://docs.ipfs.tech` | `ipns://` and a host name by the first rule, 253 characters at most |
 
@@ -151,9 +151,9 @@ or lists more than 16, as absent, and skips an entry in a form it does not know.
 form therefore never hides the evaluation: a form added later is skipped by an older client, which then
 counts the level at the names it does know.
 
-What a client does with the list is [How Orivon uses an answer](#how-orivon-uses-an-answer). Only
-the provider says where a judgement applies: the client never infers a name from a manifest or from the
-content.
+What a client does with the list is [How Orivon uses an answer](#how-orivon-uses-an-answer). When an
+evaluation lists names, only the provider says where the judgement applies: the client adds no name from a
+manifest or from the content.
 
 ### Scales
 
@@ -227,14 +227,14 @@ What follows bounds this build of Orivon, not the standard.
   judged files without being listed, and a name the content is moved to later, count nothing. **A local
   origin in developer mode** is exempt, so a person building a site sees its judged level before any name
   lists it; the page says it is developer mode.
-- **An evaluation that lists no names keeps the manifest's domain.** Until a provider
-  publishes names for an evaluation (an absent field, an empty list, or a list with no name in a form
-  this client knows), the older rule applies: the judgement of the content covers the
+- **An evaluation that lists no names keeps the manifest's domain.** For an evaluation that
+  lists no names (an absent field, an empty list, or a list with no name in a form this client knows),
+  the judgement of the content covers the
   `domain` its manifest names (`capability-api.md`, `domain`) and counts only at that host. The same
   files under another name, or a manifest with no `domain` or one that could not be read, show the observed
   level and the Web3 Score page says why. Content with no manifest, a website, is judged wherever it is
-  shown. Nothing in the file format changes. *Provisional*: this fallback goes once every evaluation of the
-  provider Orivon uses by default lists its names.
+  shown. Nothing in the file format changes. A local origin in developer mode is exempt under either rule. *Provisional*: this fallback goes once every
+  evaluation of the provider Orivon uses by default lists its names.
 - **An update at a name is verified by an evaluation.** For an installed app whose name moved, the
   provider is asked for the new CID without waiting: an evaluation at any level, no lower than the
   pinned CID's, with a newer version, the name bound (listed by the evaluation, or the manifest's

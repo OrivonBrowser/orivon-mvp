@@ -44,9 +44,9 @@ export interface WebsiteScore {
    * the shield counts it. When the provider's evaluation lists names, that
    * is at those names and at the content's own `ipfs://` or `bzz://`
    * address; at any other address that serves the same content the level
-   * is `null`. An evaluation that lists no names keeps the older rule: the
-   * host the content's own manifest names, or any address for content with
-   * no manifest. `null` also: no evaluation, no answer, or an address that
+   * is `null`. An evaluation that lists no names counts, provisionally, at the
+   * host the content's own manifest names, or at any address for content
+   * with no manifest. `null` also: no evaluation, no answer, or an address that
    * does not name content.
    */
   readonly level: 1 | 2 | 3 | 4 | null
