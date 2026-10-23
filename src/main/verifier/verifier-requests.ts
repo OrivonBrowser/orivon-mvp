@@ -27,13 +27,18 @@ export interface VerifierRequests {
 }
 
 export function createVerifierRequests (inputs: VerifierRequestInputs): VerifierRequests {
-  /** Asks the host, starting it if it is not running and waiting until it listens; throws when it never started. */
-  async function requestHost<K extends HostRequest['kind']> (request: Extract<HostRequest, { kind: K }>, timeoutMs: number): Promise<HostReplies[K]> {
+  /** The host's supervisor, starting the host if it is not running and waiting until it listens; throws when it never started. */
+  async function readySupervisor (): Promise<HostSupervisor> {
     inputs.startHost()
     await inputs.listeningGate.whenSettled()
     const supervisor = inputs.supervisor()
     if (supervisor === undefined) throw new Error('the verifier has not started')
-    return await supervisor.request(request, timeoutMs)
+    return supervisor
+  }
+
+  /** Asks the host, starting it if it is not running and waiting until it listens; throws when it never started. */
+  async function requestHost<K extends HostRequest['kind']> (request: Extract<HostRequest, { kind: K }>, timeoutMs: number): Promise<HostReplies[K]> {
+    return await (await readySupervisor()).request(request, timeoutMs)
   }
 
   /**
@@ -47,8 +52,11 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
    */
   async function verifierContentAddress (origin: string, partition?: string): Promise<ContentAddress | undefined> {
     if (!servedByVerifier(origin)) return undefined
-    const { route } = inputs.routeOf(origin)
-    return contentAddressOf(await requestHost({ kind: 'mount', host: new URL(origin).hostname, partition: partition ?? new URL(origin).origin, ...inputs.routeOf(origin) }, mountCeilingMs(inputs.throughTunnel() || route !== undefined) + MOUNT_GRACE_MS))
+    // The route and the tunnel flag are read once the host is up: the host sets the flag when it starts, and the ceiling must match the one the host itself waits for.
+    const supervisor = await readySupervisor()
+    const routed = inputs.routeOf(origin)
+    const ceilingMs = mountCeilingMs(inputs.throughTunnel() || routed.route !== undefined) + MOUNT_GRACE_MS
+    return contentAddressOf(await supervisor.request({ kind: 'mount', host: new URL(origin).hostname, partition: partition ?? new URL(origin).origin, ...routed }, ceilingMs))
   }
 
   /** The content CID a `.eth` host names, proven now in `partition`; undefined when it does not resolve. Never throws. */
