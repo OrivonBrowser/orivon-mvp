@@ -108,7 +108,7 @@ export async function ipfsAdd (request: Extract<HostRequest, { kind: 'ipfs-add' 
   const ready = await prepare(deps, partition, route, 'add')
   if (isFailure(ready)) return ready
   try {
-    const response = await ready.write(`${ready.endpoint}/orivon/add`, { method: 'POST', headers: { ...ready.headers, 'content-type': 'application/octet-stream' }, body: bytes, signal: ready.signal })
+    const response = await ready.write(`${ready.endpoint}/orivon/add`, { method: 'POST', headers: { ...ready.headers, 'content-type': 'application/octet-stream' }, body: new Uint8Array(bytes), signal: ready.signal })
     if (!response.ok) { await response.body?.cancel(); return statusFailure(response.status, 'the content') }
     const cid = canonicalCid(String((await jsonOf(response) as { cid?: unknown } | null)?.cid))
     if (cid === undefined) return fail('unverifiable', 'the node answered an add with something that is not a CID')

@@ -24,7 +24,7 @@ afterEach(async () => {
 
 type Gateway = Awaited<ReturnType<typeof startFixtureGateway>>
 
-async function started (options: { features?: string, config?: Partial<HostConfig>, noNode?: boolean } = {}): Promise<{ host: RunningHost, node: Gateway, posted: FromHost[] }> {
+async function started (options: { features?: string, config?: Partial<HostConfig>, noNode?: boolean, notReady?: boolean } = {}): Promise<{ host: RunningHost, node: Gateway, posted: FromHost[] }> {
   const node = await startFixtureGateway({ other: 'some other content' }, options.features === undefined ? {} : { features: options.features })
   nodes.push(node)
   const posted: FromHost[] = []
@@ -41,7 +41,7 @@ async function started (options: { features?: string, config?: Partial<HostConfi
   const base: HostConfig = { port: 0, lightClient: undefined, gateways: ['https://a.gateway'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {}, ...(options.noNode === true ? {} : { ipfsNode: { endpoint: node.url, partitionSalt: SALT, lookupService: false } }), ...options.config }
   const host = await startHost(base, deps)
   running.push(host)
-  host.node({ type: 'node', node: 'ipfs-node', state: 'ready' })
+  if (options.notReady !== true) host.node({ type: 'node', node: 'ipfs-node', state: 'ready' })
   return { host, node, posted }
 }
 
@@ -104,7 +104,7 @@ describe('adding bytes to the node', () => {
   })
 
   it('says why when the node is off', async () => {
-    const { host, node, posted } = await started({ features: 'add,pin' })
+    const { host, node, posted } = await started({ features: 'add,pin', notReady: true })
     const asked = add(host, bytes('x'))
     await vi.waitFor(() => { expect(posted).toContainEqual({ type: 'node-wanted', node: 'ipfs-node' }) })
     host.node({ type: 'node', node: 'ipfs-node', state: 'off', reason: 'a proxy is configured' })
