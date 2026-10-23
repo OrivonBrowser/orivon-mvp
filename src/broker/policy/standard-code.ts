@@ -25,6 +25,7 @@ const PROFILE = /^[A-Z][A-Z0-9]*$/
 const NUMBER_SEGMENT = /^(?:0|[1-9][0-9]{0,2})$/
 const ALL_DIGITS = /^[0-9]+$/
 const DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/
+const GROUP_ID = /^[a-z][a-z0-9-]{0,31}$/
 
 /** Splits `NAME_MAJOR_MINOR[_PROFILE][@definer]`; null for anything else. */
 export function parseStandardCode (text: string): ParsedStandardCode | null {
@@ -58,6 +59,11 @@ export function formatStandardCode (code: ParsedStandardCode): string {
   const profile = code.profile === undefined ? '' : `_${code.profile}`
   const definer = code.definer === undefined ? '' : `@${code.definer}`
   return `${code.name}_${code.major}_${code.minor}${profile}${definer}`
+}
+
+/** True for the shape of a group name; a module may still not use a reserved one (`validate-module.ts`). */
+export function isGroupId (text: string): boolean {
+  return typeof text === 'string' && GROUP_ID.test(text)
 }
 
 /** True for a well-formed code with no definer: the codes only Orivon's registry defines. */

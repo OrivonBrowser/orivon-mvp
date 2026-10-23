@@ -1,6 +1,7 @@
 // The options `createBroker` takes: the adapters and policies it is built from. Split out of
 // ./broker-contracts.ts, which keeps the broker's own surface and re-exports this name.
 
+import type { CodeGrantStorage } from './grants/code-grant-storage.js'
 import type { LedgerStorage } from './grants/ledger-storage.js'
 import type { Resolver } from './policy/connect.js'
 import type { RouteBrokerOptions } from './route/provider.js'
@@ -36,6 +37,8 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
    * exactly today's in-memory-only behaviour, not a degraded mode.
    */
   readonly ledgerStorage?: LedgerStorage
+  /** Where remembered standard-code grants survive a restart. Omitted, they live in memory only, as in a private window. */
+  readonly codeGrantStorage?: CodeGrantStorage
   readonly webContextHost?: WebContextHost
   /** The picker guard's real inputs beyond `fs.dataRoot()`: every other profile directory, and where private sessions live and how to recognise one by name. Both called fresh per pick, not once at broker creation, so one created after startup is covered like an existing one (./transport/picker-guard-wiring.ts). */
   readonly additionalProtectedRoots?: () => readonly string[]

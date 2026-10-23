@@ -5,6 +5,7 @@
 import type { CapabilityKind, Grant, GrantId } from '../contracts/index.js'
 import { errnoOf, fail } from './errors.js'
 import { createForgetOrigin } from './forget-origin.js'
+import type { CodeGrantLedger } from './grants/code-grant-ledger.js'
 import type { GrantLedger } from './grants/grant-ledger.js'
 import type { GrantsChangeEmitter } from './grants/grant-events.js'
 import type { PickedPath, PickedPathLedger } from './grants/picked-path-ledger.js'
@@ -13,6 +14,7 @@ import type { HandleTable } from './handles/handles.js'
 export interface TeardownDeps {
   readonly canonical: (origin: string) => string
   readonly ledger: GrantLedger
+  readonly codeGrants: CodeGrantLedger
   readonly handleTable: HandleTable
   readonly pickedPaths: PickedPathLedger
   readonly embed: { readonly forgetScript: (key: string) => void }
@@ -26,10 +28,12 @@ export interface Teardown {
   readonly revokePersisted: (origin: string, capability: CapabilityKind) => Promise<boolean>
   readonly revokeUserSelectedPath: (origin: string, pickId: string) => Promise<boolean>
   readonly dropOrigin: (origin: string) => Promise<void>
+  readonly endVisit: (origin: string) => Promise<void>
+  readonly forgetCodeGrants: (origin: string) => Promise<void>
   readonly forgetOrigin: (origin: string) => Promise<void>
 }
 
-export function createTeardown ({ canonical, ledger, handleTable, pickedPaths, embed, grantsChanged, grants, pickedPathsFor }: TeardownDeps): Teardown {
+export function createTeardown ({ canonical, ledger, codeGrants, handleTable, pickedPaths, embed, grantsChanged, grants, pickedPathsFor }: TeardownDeps): Teardown {
   /** Revokes by (origin, capability) so the settings list can revoke an app
    * that is not loaded. Mirrors `revoke`'s own canonicalisation, and returns
    * whether anything was removed rather than resolving silently either way. */
@@ -134,6 +138,16 @@ export function createTeardown ({ canonical, ledger, handleTable, pickedPaths, e
     await handleTable.dropOrigin(canonical(origin))
   }
 
-  const forgetOrigin = createForgetOrigin({ canonical, grants, revokePersisted, pickedPaths: pickedPathsFor, revokeUserSelectedPath, handleTable, ledger, grantsChanged })
-  return { revoke, revokePersisted, revokeUserSelectedPath, dropOrigin, forgetOrigin }
+  /** See `Broker.endVisit`'s own doc. Kept apart from `dropOrigin`: a route change closes handles while the page stays open. */
+  async function endVisit (origin: string): Promise<void> {
+    codeGrants.dropOrigin(canonical(origin))
+  }
+
+  /** See `Broker.forgetCodeGrants`'s own doc. */
+  async function forgetCodeGrants (origin: string): Promise<void> {
+    codeGrants.forgetOrigin(canonical(origin))
+  }
+
+  const forgetOrigin = createForgetOrigin({ canonical, grants, revokePersisted, pickedPaths: pickedPathsFor, revokeUserSelectedPath, handleTable, ledger, codeGrants, grantsChanged })
+  return { revoke, revokePersisted, revokeUserSelectedPath, dropOrigin, endVisit, forgetCodeGrants, forgetOrigin }
 }

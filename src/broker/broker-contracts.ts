@@ -4,6 +4,7 @@
 // ./index.ts's header for what createBroker actually does, why its
 // dependency shape is fixed, and what `Broker` is for. No state lives here.
 
+import type { GrantsChangeScope } from './grants/grant-events.js'
 import type { PersistedApp } from './grants/ledger-storage.js'
 import type { DestroyResource, FailableTcpServer, FailableTcpSocket, FailableUdpSocket } from './handles/handle-contracts.js'
 import type { PortRange } from './policy/bind.js'
@@ -452,13 +453,28 @@ export interface Broker {
    * Fires after `grant`/`revoke`/`revokePersisted`/`revokeUserSelectedPath`
    * change what `origin` holds -- the one place a live view of grants (the
    * Settings Apps list) listens, rather than each caller of those four
-   * pushing its own event. Returns the unsubscribe.
+   * pushing its own event. A change to a standard-code grant says `'code'`, by the origin
+   * that holds the grant or offers the integration that does. Returns the unsubscribe.
    */
-  onGrantsChanged(listener: (origin: string) => void): () => void
+  onGrantsChanged(listener: (origin: string, scope?: GrantsChangeScope) => void): () => void
   /**
    * Session teardown, not revocation (handle-contracts.md): closes every
    * live handle of `origin` gracefully, `fs.userSelected` ones included.
-   * Idempotent; an origin with no handles is the common case.
+   * Idempotent; an origin with no handles is the common case. It touches no
+   * grant: a route change of an app calls it too, and the page stays open.
    */
   dropOrigin(origin: string): Promise<void>
+  /**
+   * The origin's last document closed: what its site was given for this visit only (a code grant answered
+   * Only this time, a Not now) ends. A remembered grant stays, and so does everything of an integration the
+   * site offers.
+   */
+  endVisit(origin: string): Promise<void>
+  /**
+   * Takes away every standard-code grant the site itself holds, remembered ones and the stored file included,
+   * and never an integration's. Rejects `internal`, with nothing forgotten, when the stored file cannot be
+   * removed. `forgetOrigin` does this as part of taking an app away; call it alone for an origin that is not
+   * an app, such as a local file.
+   */
+  forgetCodeGrants(origin: string): Promise<void>
 }
