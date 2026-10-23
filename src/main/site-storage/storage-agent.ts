@@ -34,7 +34,7 @@ export interface StorePage {
   readonly pairs: ReadonlyArray<readonly [Encoded, Encoded]>
   /** The key to pass as `afterKey` for the next page, or null when this page reached the end. */
   readonly next: Encoded | null
-  /** How many values in this page held something that cannot be carried. */
+  /** How many records in this page held something that cannot be carried (`skippedPaths` names the places). */
   readonly skipped: number
   /** Where, for the first few of them. */
   readonly skippedPaths: readonly string[]
@@ -43,6 +43,7 @@ export interface StorePage {
 export interface StorageAgent {
   inventory: () => Promise<Inventory>
   readLocalStorage: () => Promise<{ readonly entries: ReadonlyArray<readonly [string, string]> }>
+  /** A page ends once its encoded records reach `maxBytes`, counted as the length of their JSON in characters. */
   readStore: (db: string, store: string, afterKey: Encoded | null, maxBytes: number) => Promise<StorePage>
   /** Deletes every database and every local storage item of the origin. A database another tab keeps open is reported in `blocked`. */
   clear: () => Promise<{ readonly deleted: number, readonly blocked: readonly string[] }>
@@ -183,7 +184,7 @@ export function installStorageAgent (makeCodec: () => StructuredCodec, target: o
             const key = await codec.encode(record.key)
             const value = await codec.encode(record.value)
             const lost = [...key.skipped, ...value.skipped]
-            skipped += lost.length
+            if (lost.length > 0) skipped++
             for (const where of lost) if (skippedPaths.length < SKIPPED_PATHS_KEPT) skippedPaths.push(where)
             pairs.push([key.root, value.root])
             bytes += JSON.stringify([key.root, value.root]).length

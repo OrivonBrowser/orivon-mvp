@@ -238,11 +238,11 @@ describe.each(IMPLEMENTATIONS)('the storage agent, %s', (_name, make) => {
   })
 
   it('counts a value holding something it cannot carry, names where, and still returns the rest', async () => {
-    await seedDatabase('odd', 1, (db) => { db.createObjectStore('rows') }, async (db) => { await put(db, 'rows', [{ keep: 1, lost: new Error('x') }, 'a'], [{ keep: 2 }, 'b']) })
+    await seedDatabase('odd', 1, (db) => { db.createObjectStore('rows') }, async (db) => { await put(db, 'rows', [{ keep: 1, lost: new Error('x'), alsoLost: new Error('y') }, 'a'], [{ keep: 2 }, 'b']) })
     const page = await make().readStore('odd', 'rows', null, 1_000_000)
     expect(page.pairs).toHaveLength(2)
     expect(page.skipped).toBe(1)
-    expect(page.skippedPaths).toEqual(['$.lost: Error'])
+    expect(page.skippedPaths).toEqual(['$.lost: Error', '$.alsoLost: Error'])
   })
 
   it('refuses an absent database, and creates nothing by asking for it', async () => {

@@ -43,7 +43,7 @@ export function structuredCodec (): StructuredCodec {
   const regexpSource = getter(RegExp.prototype, 'source')
   const regexpFlags = getter(RegExp.prototype, 'flags')
   const TYPED: Record<string, { new (buffer: ArrayBuffer, offset: number, length: number): ArrayBufferView, readonly BYTES_PER_ELEMENT: number }> = Object.create(null)
-  for (const name of ['Int8Array', 'Uint8Array', 'Uint8ClampedArray', 'Int16Array', 'Uint16Array', 'Int32Array', 'Uint32Array', 'Float32Array', 'Float64Array', 'BigInt64Array', 'BigUint64Array']) {
+  for (const name of ['Int8Array', 'Uint8Array', 'Uint8ClampedArray', 'Int16Array', 'Uint16Array', 'Int32Array', 'Uint32Array', 'Float16Array', 'Float32Array', 'Float64Array', 'BigInt64Array', 'BigUint64Array']) {
     const constructor = (globalThis as unknown as Record<string, unknown>)[name]
     if (typeof constructor === 'function') TYPED[name] = constructor as (typeof TYPED)[string]
   }
@@ -103,6 +103,7 @@ export function structuredCodec (): StructuredCodec {
       }
     }
     function visit (value: unknown, depth: number): Encoded {
+      if (depth >= MAX_DEPTH) return skip(`nested deeper than ${String(MAX_DEPTH)}`)
       switch (typeof value) {
         case 'string': case 'boolean': return value
         case 'undefined': return { $t: 'undef' }
@@ -116,7 +117,6 @@ export function structuredCodec (): StructuredCodec {
       if (value === null) return null
       const seen = ids.get(value)
       if (seen !== undefined) return { $t: 'ref', id: seen }
-      if (depth > MAX_DEPTH) return skip(`nested deeper than ${String(MAX_DEPTH)}`)
       if (Array.isArray(value)) return visitArray(value, depth)
       const tag = tagOf(value)
       if (tag === 'Object') return visitObject(value, depth)
@@ -141,8 +141,7 @@ export function structuredCodec (): StructuredCodec {
     }
     function visitArray (value: unknown[], depth: number): Encoded {
       const keys = Object.keys(value)
-      let present = 0
-      for (let at = 0; at < value.length; at++) if (at in value) present++
+      const present = keys.filter((key) => /^(0|[1-9]\d*)$/.test(key) && Number(key) < MAX_ARRAY_LENGTH).length
       claim(value)
       if (present === value.length && keys.length === value.length) {
         const items: Encoded[] = []
@@ -188,6 +187,7 @@ export function structuredCodec (): StructuredCodec {
       const buffer = kind !== undefined ? typedBuffer.call(value) : branded(() => viewBuffer.call(value)) ? viewBuffer.call(value) : undefined
       if (!isBuffer(buffer)) return skip(tagOf(value))
       if (typeof kind === 'string' && !(kind in TYPED)) return skip(kind)
+      if (depth + 1 >= MAX_DEPTH) return skip(`nested deeper than ${String(MAX_DEPTH)}`)
       claim(value)
       return kind === undefined
         ? { $t: 'dv', buf: child(buffer, '.buffer', depth), o: viewOffset.call(value) as number, n: viewLength.call(value) as number }
@@ -200,7 +200,11 @@ export function structuredCodec (): StructuredCodec {
         node.name = (value as File).name
         node.modified = (value as File).lastModified
       }
-      reading.push(value.arrayBuffer().then((bytes) => { node.b = toBase64(new Uint8Array(bytes)) }))
+      const where = `$${trail.join('')}`
+      reading.push(value.arrayBuffer().then(
+        (bytes) => { node.b = toBase64(new Uint8Array(bytes)) },
+        () => { skipped.push(`${where}: a blob that could not be read`) }
+      ))
       return node
     }
 

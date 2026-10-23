@@ -52,7 +52,9 @@ describe.each(IMPLEMENTATIONS)('the structured codec, %s', (_name, make) => {
   })
 
   it('carries an ArrayBuffer, every typed array and a DataView, byte for byte', async () => {
+    const float16 = (globalThis as unknown as { Float16Array?: typeof Float32Array }).Float16Array
     const kinds = [Int8Array, Uint8Array, Uint8ClampedArray, Int16Array, Uint16Array, Int32Array, Uint32Array, Float32Array, Float64Array, BigInt64Array, BigUint64Array]
+    if (typeof float16 === 'function') kinds.push(float16 as unknown as typeof Int8Array)
     for (const Kind of kinds) {
       const source = new Kind(new ArrayBuffer(16 * Kind.BYTES_PER_ELEMENT))
       new Uint8Array(source.buffer).forEach((_byte, at, bytes) => { bytes[at] = (at * 37 + 11) & 0xff })
@@ -90,6 +92,25 @@ describe.each(IMPLEMENTATIONS)('the structured codec, %s', (_name, make) => {
     expect(Array.from(new Uint8Array(await out.file.arrayBuffer()))).toEqual([0, 255, 128])
     expect(Object.prototype.toString.call(out.blob)).toBe('[object Blob]')
     expect(Object.prototype.toString.call(out.file)).toBe('[object File]')
+  })
+
+  it('reports a blob that cannot be read instead of failing the whole encode', async () => {
+    const gone = new Blob(['x'])
+    gone.arrayBuffer = () => Promise.reject(new Error('NotReadableError'))
+    const { out, skipped } = await roundTrip({ gone, fine: 1 })
+    expect(skipped).toEqual(['$.gone: a blob that could not be read'])
+    expect((out as { gone: Blob, fine: number }).fine).toBe(1)
+    expect((out as { gone: Blob }).gone).toBeInstanceOf(Blob)
+  })
+
+  it('carries a sparse array without visiting every index', async () => {
+    const sparse: unknown[] = []
+    sparse[4_000_000_000] = 1
+    const start = Date.now()
+    const out = (await roundTrip(sparse)).out as unknown[]
+    expect(Date.now() - start).toBeLessThan(2000)
+    expect(out.length).toBe(4_000_000_001)
+    expect(out[4_000_000_000]).toBe(1)
   })
 
   it('carries a Map and a Set, with objects as keys', async () => {
@@ -175,10 +196,29 @@ describe.each(IMPLEMENTATIONS)('the structured codec, %s', (_name, make) => {
     let bomb: Encoded = 'x'
     for (let level = 0; level < codec.maxDepth + 20; level++) bomb = [bomb]
     expect(() => codec.decode(bomb)).toThrow(/nested deeper/)
-    expect(root).toBeTruthy()
+    expect(codec.decode(JSON.parse(JSON.stringify(root)) as Encoded)).toBeTruthy()
     let tagBomb: Encoded = 1
     for (let level = 0; level < codec.maxDepth + 20; level++) tagBomb = { $t: 'set', e: [tagBomb] }
     expect(() => codec.decode(tagBomb)).toThrow(/nested deeper/)
+  })
+
+  it('decodes everything it encodes at the depth limit: nothing it writes lies deeper than it reads', async () => {
+    let flat: unknown = 'bottom'
+    for (let level = 0; level < codec.maxDepth; level++) flat = [flat]
+    expect((await roundTrip(flat)).skipped).toHaveLength(1)
+    let list: { next?: unknown } = {}
+    const head = list
+    for (let node = 0; node < 600; node++) { const next = {}; list.next = next; list = next }
+    const { out, skipped } = await roundTrip(head)
+    expect(skipped).toHaveLength(1)
+    let cut: { next?: unknown } | undefined = out as { next?: unknown }
+    let length = 0
+    while (cut !== undefined && typeof cut === 'object') { cut = cut.next as { next?: unknown } | undefined; length++ }
+    expect(length).toBe(codec.maxDepth)
+    let wrapped: unknown = new Uint8Array(4)
+    for (let level = 0; level < codec.maxDepth - 1; level++) wrapped = [wrapped]
+    const typed = await roundTrip(wrapped)
+    expect(typed.skipped).toHaveLength(1)
   })
 
   it('refuses data it did not produce, and evaluates nothing', () => {

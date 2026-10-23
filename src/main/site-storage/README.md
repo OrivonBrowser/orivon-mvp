@@ -9,7 +9,7 @@ ordinary build contains none of it (`npm run check:dev-grant-absent`).
 `structured-codec.ts` and `storage-agent.ts` are the two functions that run inside that document: the first is the
 lossless encoding of structured-clone data, the second reads and writes the origin's IndexedDB and local storage with it.
 
-**Tied to Electron, entirely** (the two functions above are plain JavaScript and run in any web context). An offscreen `WebContentsView` and Electron sessions. Owner stream: `shell`.
+**Tied to Electron**, except `structured-codec.ts` and `storage-agent.ts`, which are durable: plain JavaScript for any web context. An offscreen `WebContentsView` and Electron sessions. Owner stream: `shell`.
 
 **What it depends on.** `electron`, [`../shell/lock-navigation.ts`](../shell/lock-navigation.ts),
 [`../shell/tab-partition.ts`](../shell/tab-partition.ts), [`../route/site-routes.ts`](../route/site-routes.ts), [`../../broker/grants/origin-hash.ts`](../../broker/grants/origin-hash.ts),
@@ -57,8 +57,9 @@ name. It changes no handler of any session: the session it is given may be the s
   that both sides repeat), and a second visit is `{ $t: 'ref', id }`, so shared values stay shared and cycles close.
   A typed array or a DataView carries its offset and length over a buffer that is written once, so views of one buffer
   still share it. A value structured clone cannot carry (a `CryptoKey`, a file handle, a function, an error, anything
-  deeper than `maxDepth`) is written as `skip`, decoded as `undefined` and listed with its path; encoding never throws for it.
-  Decoding never evaluates anything, allocates only from checked sizes and refuses data nested deeper than `maxDepth`.
+  deeper than `maxDepth`, a blob that cannot be read) is written as `skip`, decoded as `undefined` and listed with its path; encoding never throws for it.
+  Decoding never evaluates anything, allocates only from checked sizes and refuses data nested deeper than `maxDepth`; the
+  encoder writes nothing at that depth but a `skip`, so what it produces always decodes. Provisional: the site-storage export ADR (ADR-TBD) settles the format.
 - **A page is limited by the bytes it encodes, not by its records.** A value can hold a Blob, which is read
   asynchronously and written as base64, so its size is known only after encoding. `readStore` reads a few records in one
   transaction (nothing else is awaited inside it, or the transaction would close), encodes them, and stops once the page
