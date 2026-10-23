@@ -8,8 +8,9 @@ is a tool that builds a provider as a static site.
 A Web3 Score provider publishes judged levels from the scale below (the README
 lists it): the levels a browser cannot observe by
 itself, such as "this site's code is open source and runs nothing external without consent".
-Each judgement is attached to a content identity, never to a domain name: a site without DDOC has
-no stable identity, so nothing can be said about it.
+Each judgement is attached to a content identity: a site without DDOC has
+no stable identity, so nothing can be said about it. An evaluation may also list the names the
+content was judged at, and a client then counts the judgement at those names only.
 
 The standard is `orivon-web3-score/1`.
 
@@ -112,7 +113,8 @@ A provider may publish operation and connection subjects now; this build of Oriv
   "connections": [
     { "name": "Blockchain data APIs", "trustlessity": { "level": 1, "privacy": false }, "note": "Answers are not checked against the chain." }
   ],
-  "evidence": ["https://github.com/asgardex/asgardex-desktop"]
+  "evidence": ["https://github.com/asgardex/asgardex-desktop"],
+  "names": ["asgardex.eth", "ipns://docs.asgardex.example"]
 }
 ```
 
@@ -127,9 +129,31 @@ A provider may publish operation and connection subjects now; this build of Oriv
 | `operations` | no | Website only: at most 32 parts on the operation scale |
 | `connections` | no | Website only: at most 32 parts on the connection scale |
 | `evidence` | no | At most 10 addresses a person can check the judgement against |
+| `names` | no | Website only: the names the content was judged at, [below](#names). Absent means the evaluation lists none |
 
 A part is `{ "name", "trustlessity", "note"?, "id"? }`: `name` 1 to 80 characters, `note` at most
 300, and `id` an identifier of the part's own subject when it has one.
+
+### Names
+
+A website evaluation may list the names its content was judged at. A name is one of three forms:
+
+| Form | Example | Rule |
+|---|---|---|
+| A host name | `vitalik.eth`, `docs.ipfs.tech` | Lowercase ASCII (IDNA A-labels), at least two labels of `a-z`, `0-9` and `-`, none starting or ending with `-`, a last label that is not all digits (so no IPv4 literal), 253 characters at most. An ENS name or a DNS host |
+| An IPNS key | `ipns://k51qzi5uqu5d...` | `ipns://` and a base36 CIDv1 libp2p key, which starts `k51` |
+| An IPNS DNSLink host | `ipns://docs.ipfs.tech` | `ipns://` and a host name by the first rule, 253 characters at most |
+
+A provider lists a name once within an evaluation and lists at most 16 names. A name may appear in
+several evaluations, for builds of one site judged in turn. A client lowercases ASCII capitals before it
+compares and treats text in none of these forms as no name. It reads a `names` field that is not a list,
+or lists more than 16, as absent, and skips an entry in a form it does not know. An unknown
+form therefore never hides the evaluation: a form added later is skipped by an older client, which then
+counts the level at the names it does know.
+
+What a client does with the list is [How Orivon uses an answer](#how-orivon-uses-an-answer). Only
+the provider says where a judgement applies: the client never infers a name from a manifest or from the
+content.
 
 ### Scales
 
@@ -145,13 +169,16 @@ holding no evaluation for that identifier.
 
 The canonical page also names a Security score, with no levels defined yet. This standard has no
 field for it: once the levels exist, a new optional field carries them, and a version 1 reader
-ignores it.
+ignores it. The field name `security` is reserved for that, and a reader ignores it until the levels
+are defined.
 
 ## Compatibility
 
 A reader ignores fields it does not know. A writer never changes the meaning of an existing
 field; a change a version 1 reader would misread is a new `standard` value, and a client that
-does not know that value treats the provider as not answering.
+does not know that value treats the provider as not answering. `names` is such an optional field: a
+reader that does not know it, an older Orivon, ignores it and keeps counting a judged level by the
+manifest's `domain` (below).
 
 ## What the provider learns
 
@@ -191,15 +218,27 @@ What follows bounds this build of Orivon, not the standard.
   it) carries a gray Web? mark in place of Web2.5; the shield keeps Level 2's colour.
 - **A score stays while the provider cannot be asked.** The last score a provider gave for a site is shown
   while a later ask is under way or fails, and is replaced by the next answer, lower, higher or "no score".
-- **Only at the domain the manifest names.** A manifest is a leaf of the content address, so a
-  judgement of the content covers the `domain` its manifest names (`capability-api.md`, `domain`),
-  and the level counts only at that host (`ADR-0056`). The same files under another name, a
-  manifest with no `domain` or one that could not be read show the observed level, and the Web3
-  Score page says why. Content with no manifest at all, a website, is judged wherever it is shown.
-  Nothing in the file format changes.
+- **Only at the names the evaluation lists.** A judgement is of the content, and a name is not
+  part of the content: a name's owner chooses what it points at. So an evaluation that lists
+  `names` counts only where the page is shown at one of them, or at the content's own address,
+  `ipfs://<cid>` or `bzz://<reference>`. Wherever else the same files are served, the level shown is
+  the one this browser observed, and the Web3 Score page says which names the provider judged them for
+  (`ADR-0056`, amended). The same holds for `orivon.trust.websiteScore`. A name that points at the
+  judged files without being listed, and a name the content is moved to later, count nothing. **A local
+  origin in developer mode** is exempt, so a person building a site sees its judged level before any name
+  lists it; the page says it is developer mode.
+- **An evaluation that lists no names keeps the manifest's domain.** Until a provider
+  publishes names for an evaluation (an absent field, an empty list, or a list with no name in a form
+  this client knows), the older rule applies: the judgement of the content covers the
+  `domain` its manifest names (`capability-api.md`, `domain`) and counts only at that host. The same
+  files under another name, or a manifest with no `domain` or one that could not be read, show the observed
+  level and the Web3 Score page says why. Content with no manifest, a website, is judged wherever it is
+  shown. Nothing in the file format changes. *Provisional*: this fallback goes once every evaluation of the
+  provider Orivon uses by default lists its names.
 - **An update at a name is verified by an evaluation.** For an installed app whose name moved, the
   provider is asked for the new CID without waiting: an evaluation at any level, no lower than the
-  pinned CID's, with a newer version, the domain bound and the pointers verified, turns the notice
+  pinned CID's, with a newer version, the name bound (listed by the evaluation, or the manifest's
+  `domain` when the evaluation lists no names) and the pointers verified, turns the notice
   into the question "switch to the new version?". No evaluation, no provider or an unreachable one
   leaves the notice and the key icon's Trust & Force update (`ADR-0056`).
 - **Never silences a grant warning.** A judged Level 4 leaves every capability warning in place
@@ -209,15 +248,16 @@ What follows bounds this build of Orivon, not the standard.
   the shield and the page show the lookup as under way and ask again every 2 seconds until it
   answers.
 - **A page can ask, with a grant.** `orivon.trust.websiteScore(address)` answers the provider's name and
-  the level it judged for the content an `ipfs://` address or a `.eth` name (bare or over `https`) names,
+  the level it judged for the content an `ipfs://` or `bzz://` address or a `.eth` name (bare or over `https`) names,
   for a page that declared and was granted `trust.score` (`ADR-0058`). Without the grant it rejects
   `denied`. The level is the provider's raw judgement for that content, 1 to 4, with none of the shield's
   display rules applied: the page applies those itself, except the one that decides whether a judged
   level belongs to the address at all. A Level 3 or 4 is answered only where the shield would count it
-  (`ADR-0056`): the content's manifest names the host asked about, or the content has no manifest (a
-  website). A name that points at an app's judged content without being the app's home, a manifest that
-  names no home or cannot be read, and an `ipfs://` address of an app (no manifest names a `.orivon`
-  host) answer `level: null`. Any address that names no content (a web address,
+  (`ADR-0056`, amended): the evaluation lists the name asked about, or the address is the content's own
+  `ipfs://` or `bzz://` address; for an evaluation that lists no names, the content's manifest names the host
+  asked about, or the content has no manifest (a website). A name that points at judged content without
+  being listed, and, for an evaluation that lists no names, a manifest that names no home or cannot be
+  read, answer `level: null`. Any address that names no content (a web address,
   a name that does not resolve, content the provider has not evaluated), a provider that does not answer,
   and a provider description that cannot be read all answer `level: null`, naming the provider by its
   address in the last case; with no provider chosen it answers `provider: null` and asks nothing.

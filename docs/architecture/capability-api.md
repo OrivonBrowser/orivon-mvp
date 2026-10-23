@@ -222,12 +222,15 @@ two labels or more, 253 characters at most, with no scheme, port, path, user, tr
 address, never `localhost` and never under `.orivon`. A malformed value rejects the manifest;
 absence is allowed. It is **self-asserted**, like `name`.
 
-What it does: the manifest is a leaf of the content address, so a Web3 Score provider's judgement
-of a CID covers the `domain` the manifest inside it names, and Orivon counts a judged level only
-at the host that name gives (ADR-0056). The same files under another name, or a manifest with no
-`domain`, show as unverified and still run; a name that moves to such content cannot be switched
-to without the person's Trust & Force confirmation. Ports set it to the name they are published
-under.
+What it does: it says where the app lives, and the update work reads it (ADR-0056). It does not
+bind a Web3 Score where the provider has said which names it judged: an evaluation that lists
+`names` counts at those names and at the content's own address, whatever the manifest names
+(`web3-score-provider.md`, `ADR-TBD`). Only for an evaluation that lists no names does the older
+rule hold: the manifest is a leaf of the content address, so the judgement covers the `domain`
+the manifest inside it names, and the same files under another name, or a manifest with no
+`domain`, show as unverified and still run. A name that moves to content unverified this way
+cannot be switched to without the person's Trust & Force confirmation. Ports set it to the name
+they are published under.
 
 ### `support`: where a problem is reported
 
@@ -375,10 +378,12 @@ orivon.web.setEmbedScript(source)    // => Promise<void>  the script that runs f
 > sites.** It is granted like any other capability, on visit, under the app's
 > `consentGranularity`, and the call checks what was granted, not what the manifest declares;
 > ungranted, `websiteScore` rejects `denied`. `address` is what a page would open: an
-> `ipfs://<cid>` address, `https://<name>.eth`, or a bare `<name>.eth`, each with an optional
-> path. The answer is the provider's own judged level for that content, `1` to `4`, with the
-> provider's name; the page applies the shield's display rule itself, and nothing here changes
-> what Orivon shows or what a capability warning says. `level` is `null` when the person has
+> `ipfs://<cid>` or `bzz://<reference>` address, `https://<name>.eth`, or a bare `<name>.eth`, each
+> with an optional path. The answer is the provider's own judged level for that content, `1` to `4`,
+> with the provider's name; the page applies the shield's display rule itself, and nothing here
+> changes what Orivon shows or what a capability warning says, except that a judged level 3 or 4 is
+> answered only where the shield would count it: at a name the evaluation lists or at the content's
+> own address, otherwise `null` (`web3-score-provider.md`). `level` is `null` when the person has
 > chosen no provider (nothing is fetched then, and `provider` is `null` too), when the provider
 > holds no evaluation of that content or does not answer, and for an address that does not name
 > content. A lookup that fails resolves `null`, never an error: a provider that did not answer

@@ -1,6 +1,6 @@
 # ADR-0056: An installed app at a name moves to new content only when the person accepts; a judged level counts only at the domain its manifest names
 
-- **Status:** accepted
+- **Status:** accepted. Amended by [`ADR-TBD`](ADR-TBD-a-web3-score-counts-only-at-the-names-its-evaluation-lists.md): a judged level counts only at the names its evaluation lists.
 - **Date:** 2026-10-05
 - **Type:** security
 - **Decided by:** AI recommendation accepted by default (the open questions on the plan stand on
