@@ -2,6 +2,8 @@
 // anything else before it asks a light client: a method that writes, one that names a block the client cannot prove,
 // or a parameter large enough to be a request in its own right.
 
+import { MAX_ETH_METHOD, MAX_ETH_PARAMS } from './protocol.js'
+
 const ADDRESS = /^0x[0-9a-f]{40}$/i
 const HASH = /^0x[0-9a-f]{64}$/i
 const HEX_DATA = /^0x(?:[0-9a-f]{2})*$/i
@@ -39,7 +41,7 @@ const TX_FIELDS: Readonly<Record<string, Check>> = {
 }
 
 /** A transaction to simulate: only the fields below, each well formed. */
-const isTransaction: Check = (value) => isRecord(value) && Object.entries(value).every(([key, field]) => TX_FIELDS[key]?.(field) === true)
+const isTransaction: Check = (value) => isRecord(value) && Object.entries(value).every(([key, field]) => Object.hasOwn(TX_FIELDS, key) && TX_FIELDS[key]?.(field) === true)
 
 const isFeeHistoryCount: Check = (value) => isQuantity(value) && BigInt(value as string) >= 1n && BigInt(value as string) <= BigInt(MAX_FEE_HISTORY_BLOCKS)
 const isPercentiles: Check = (value) => Array.isArray(value) && value.length <= MAX_PERCENTILES && value.every((p, i) => typeof p === 'number' && p >= 0 && p <= 100 && (i === 0 || p >= (value[i - 1] as number)))
@@ -109,6 +111,8 @@ export function isProvenMethod (method: string): boolean {
 
 /** Why the host will not answer `method` with `params`, or undefined when it will. */
 export function ethRpcRefusal (method: string, params: readonly unknown[]): string | undefined {
+  if (method.length > MAX_ETH_METHOD) return `a method name is at most ${String(MAX_ETH_METHOD)} characters`
+  if (params.length > MAX_ETH_PARAMS) return `${method} takes at most ${String(MAX_ETH_PARAMS)} parameters, not ${String(params.length)}`
   const spec = Object.hasOwn(SPECS, method) ? SPECS[method] : undefined
   if (spec === undefined) return `${method} is not an Ethereum read this browser answers`
   const optional = spec.optional ?? []

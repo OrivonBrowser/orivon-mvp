@@ -17,6 +17,11 @@ export const MAX_POINTER_URL = 2048
 export const MAX_SOURCE_ID = 128
 /** The longest message a source failure may carry: a producer clamps to it, or main refuses the whole reply. */
 export const MAX_SOURCE_MESSAGE = 1024
+
+/** `text` clipped to `MAX_SOURCE_MESSAGE`, which a reply carrying a longer reason is refused for by main. */
+export function clipMessage (text: string): string {
+  return text.length > MAX_SOURCE_MESSAGE ? `${text.slice(0, MAX_SOURCE_MESSAGE - 1)}…` : text
+}
 /** The most failed sources a served-from may list. */
 export const MAX_SOURCE_FAILURES = 64
 /** The most rows a mount's provenance may list. */

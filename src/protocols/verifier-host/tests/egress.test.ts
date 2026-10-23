@@ -135,6 +135,14 @@ describe('guardedCcipRequest', () => {
     const fetch = recordingDirect(() => new Response('down', { status: 503 }))
     await expect(guardedCcipRequest({ data: DATA, sender: SENDER, urls: ['https://gateway.example/a', 'http://gateway.example/b'] }, deps(fetch))).rejects.toThrow(/503.*only https/)
   })
+
+  it('throws a refusal when the fence refused every URL, and a plain error when a gateway merely failed', async () => {
+    const fetch = recordingDirect(() => new Response('down', { status: 503 }))
+    await expect(guardedCcipRequest({ data: DATA, sender: SENDER, urls: ['http://gateway.example/a', 'https://127.0.0.1/b'] }, deps(fetch))).rejects.toBeInstanceOf(EgressRefused)
+    const mixed = guardedCcipRequest({ data: DATA, sender: SENDER, urls: ['https://gateway.example/a', 'http://gateway.example/b'] }, deps(fetch))
+    await expect(mixed).rejects.toThrow(/no offchain gateway answered/)
+    await expect(mixed).rejects.not.toBeInstanceOf(EgressRefused)
+  })
 })
 
 // T20: a configured proxy must keep doing the resolving, never be gone

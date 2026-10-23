@@ -18,7 +18,10 @@ already runs. Nothing in a page reaches an RPC, a gateway or the light client it
   `eth_getTransactionReceipt`, `eth_getLogs`, `eth_getProof`) and checks the shape of each one's parameters before the
   client is asked: a block is a number or `latest`, `safe`, `finalized` or `earliest`, never `pending`; a call carries
   no state override and at most 128 KiB of data; a log query covers at most 1024 blocks, 32 addresses and 4 topics. A
-  broadcast is not in the list and is not built in steps 1 to 4.
+  broadcast is not in the list and is not built in this build. `eth_feeHistory` is in the list, yet the light client
+  has no case for it, so the host refuses it before the client is asked, with the reason that the light client
+  cannot answer it, instead of answering a failure a router would read as worth retrying; only a test endpoint
+  answers it. The rest of the list is read from the light client's own method table.
 - **The route decides the client.** A read for a website in a tunnel's profile is answered by that tunnel's light
   client (the one that proves its names), started at its first use, and leaves through that tunnel. Any other read is
   answered by the shared client. When the person runs the light client outside the tunnel, the shared client answers

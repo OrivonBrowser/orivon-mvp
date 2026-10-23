@@ -61,6 +61,26 @@ describe('answerEthRpc', () => {
     expect(light.calls).toEqual([])
   })
 
+  it('refuses eth_feeHistory for the light client, which has no case for it, without asking it', async () => {
+    const light = source({ provider: { request: async () => { throw new Error('method not supported: eth_feeHistory') } } })
+    const calls: string[] = []
+    const watched = source({ provider: { request: async ({ method }) => { calls.push(method); throw new Error(`method not supported: ${method}`) } } })
+    expect(failure(await answerEthRpc(read('eth_feeHistory', ['0x4', 'latest']), watched))).toEqual({ ok: false, failure: 'refused', reason: 'the light client cannot answer eth_feeHistory' })
+    expect(calls).toEqual([])
+    expect(failure(await answerEthRpc(read('eth_feeHistory', ['0x4', 'latest']), light))).toMatchObject({ failure: 'refused' })
+    expect(await answerEthRpc(read('eth_feeHistory', ['0x4', 'latest']), source({ by: 'fixture' }))).toMatchObject({ ok: true })
+  })
+
+  it('asks for the head when a page leaves out the block, which is the block it reports', async () => {
+    const asked: unknown[][] = []
+    const light = source({ provider: { request: async ({ method, params }) => { asked.push([method, ...(params as unknown[])]); return '0x1' } } })
+    expect(await answerEthRpc(read('eth_getBalance', [ACCOUNT]), light)).toMatchObject({ ok: true, answeredBy: { block: 256 } })
+    await answerEthRpc(read('eth_getStorageAt', [ACCOUNT, '0x0']), light)
+    await answerEthRpc(read('eth_getBalance', [ACCOUNT, '0x20']), light)
+    await answerEthRpc(read('eth_chainId'), light)
+    expect(asked).toEqual([['eth_getBalance', ACCOUNT, 'latest'], ['eth_getStorageAt', ACCOUNT, '0x0', 'latest'], ['eth_getBalance', ACCOUNT, '0x20'], ['eth_chainId']])
+  })
+
   describe('a log query', () => {
     const logs = (fromBlock: string, toBlock: string): Read => read('eth_getLogs', [{ fromBlock, toBlock }])
 
@@ -139,7 +159,7 @@ describe('answerEthRpc', () => {
 
     it('stops a call that keeps asking for lookups at the cap', async () => {
       const light = source()
-      expect(failure(await answerEthRpc(call(ENDLESS_CALL), light))).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining(`more than ${String(MAX_CALL_LOOKUPS)} offchain lookups`) })
+      expect(failure(await answerEthRpc(call(ENDLESS_CALL), light))).toMatchObject({ failure: 'refused', reason: expect.stringContaining(`more than ${String(MAX_CALL_LOOKUPS)} offchain lookups`) })
       expect(light.ccipRequest).toHaveBeenCalledTimes(MAX_CALL_LOOKUPS)
     })
 

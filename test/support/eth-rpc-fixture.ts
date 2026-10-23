@@ -4,7 +4,7 @@
 
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { encodeAbiParameters, encodeErrorResult, decodeAbiParameters, parseAbi } from 'viem'
+import { encodeErrorResult, decodeAbiParameters, parseAbi } from 'viem'
 import type { Hex } from 'viem'
 
 export const CHAIN_ID = '0x1'
@@ -123,9 +123,4 @@ export async function startEthRpcFixture (): Promise<RunningEthRpcFixture> {
     gatewayRequests,
     close: async () => await new Promise<void>((resolve) => { server.close(() => { resolve() }); server.closeAllConnections() })
   }
-}
-
-/** The data a callback call carries for a gateway's `response`: what the fixture's contract would receive. */
-export function callbackData (response: Hex): Hex {
-  return `${CALLBACK}${encodeAbiParameters([{ type: 'bytes' }, { type: 'bytes' }], [response, '0xbeef']).slice(2)}` as Hex
 }
