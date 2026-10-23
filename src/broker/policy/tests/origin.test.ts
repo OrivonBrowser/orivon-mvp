@@ -613,6 +613,14 @@ describe('a local file is an origin of its own', () => {
       expect(callerKeyFromSenderFrame({ url: 'https://x.example/', origin: 'file://' })).toBeNull()
     })
 
+    it('never speaks for an internal or integration principal, whatever the frame claims', () => {
+      for (const key of ['internal:browser', 'internal:verifier', 'integration:https://bisq.eth#node']) {
+        expect(callerKeyFromSenderFrame({ url: key, origin: key })).toBeNull()
+        expect(callerKeyFromSenderFrame({ url: `https://x.example/${key}`, origin: key })).toBeNull()
+        expect(callerKeyFromSenderFrame({ url: key, origin: 'file://' })).toBeNull()
+      }
+    })
+
     it('denies a host, an over-long path, a missing field and a disposed frame', () => {
       expect(callerKeyFromSenderFrame({ url: 'file://server/a.html', origin: 'file://' })).toBeNull()
       expect(callerKeyFromSenderFrame({ url: `file:///${'a'.repeat(2100)}`, origin: 'file://' })).toBeNull()

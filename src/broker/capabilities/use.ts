@@ -1,0 +1,125 @@
+// orivon.use's broker half: what to ask the person, what a granted code gives a page, and whether one call may
+// go to a provider. It reads the standards registry and the code-grant ledger and consults no provider, so
+// the answer to a page never depends on what happens to be installed beyond what the grant itself shows.
+
+import { USE_LIMITS } from '../../contracts/index.js'
+import { fail } from '../errors.js'
+import type { CodeGrantLedger } from '../grants/code-grant-ledger.js'
+import { parseStandardCode } from '../policy/standard-code.js'
+import type { Principal } from '../policy/principal.js'
+import type { BrokerUseMethods, CodeGrantPlan, PlanCode, PlanGroup, StandardRegistryView, UseAuthorization } from '../use-contracts.js'
+
+export interface UseCapabilityOptions {
+  readonly ledger: CodeGrantLedger
+  /** Absent, every code is unknown and every call is `unavailable`. */
+  readonly standards: StandardRegistryView | undefined
+  readonly now: () => number
+  /** The broker's origin normalisation: ../index.ts's own `canonical`. */
+  readonly canonical: (origin: string) => string
+}
+
+/** One uniform refusal: a denial that varied by reason would make the boundary a probe. */
+const denied = (): Error => fail('denied', 'this code is not granted to this caller')
+
+export function createUseCapability ({ ledger, standards, now, canonical }: UseCapabilityOptions): BrokerUseMethods {
+  const inFlight = new Map<string, number>()
+
+  /** The groups of `code` a page may use: not browser-only, and (when the page narrowed) among `wanted`. */
+  function pageGroups (code: string, wanted?: readonly string[]): readonly string[] {
+    if (standards === undefined || parseStandardCode(code) === null) return []
+    return standards.groupsFor(code).filter((group) => !standards.isBrowserOnly(code, group) && (wanted === undefined || wanted.includes(group)))
+  }
+
+  function planCode (principal: Principal, code: string, wanted: readonly string[] | undefined): PlanCode {
+    const declined = ledger.isDeclined(principal, code)
+    const ids = standards === undefined ? [] : pageGroups(code, wanted)
+    const view = ids.length === 0 ? null : standards?.describe(code)
+    if (view === null || view === undefined) return { code, known: false, groups: [], declined }
+    const groups = ids.flatMap((id): PlanGroup[] => {
+      const group = view.groups.find((candidate) => candidate.id === id)
+      if (group === undefined) return []
+      return [{ id, words: group.words, risk: group.risk, section: group.section, alreadyGranted: ledger.has(principal, code, id) }]
+    })
+    return { code, known: groups.length > 0, groups, declined }
+  }
+
+  const methods: BrokerUseMethods = {
+    plan (origin, codes, groups) {
+      const principal = canonical(origin)
+      const rows = [...new Set(codes)].map((code) => planCode(principal, code, groups))
+      const unasked = rows.some((row) => !row.declined && (!row.known || row.groups.some((group) => !group.alreadyGranted)))
+      return { origin: principal, codes: rows, unasked } satisfies CodeGrantPlan
+    },
+
+    grant (origin, plan, answer, context = {}) {
+      const principal = canonical(origin)
+      if (answer.decision === 'not-now') {
+        for (const { code } of plan.codes) ledger.declineFor(principal, code)
+        return
+      }
+      for (const { code, groups: left } of answer.groups) {
+        const offered = plan.codes.find((row) => row.code === code)
+        if (offered === undefined) continue
+        const allowed = pageGroups(code).filter((group) => left.includes(group) && offered.groups.some((candidate) => candidate.id === group))
+        if (allowed.length === 0) continue
+        ledger.grant(principal, code, allowed, {
+          duration: answer.decision === 'remembered' ? 'remembered' : 'this-time',
+          ...(context.askedAtInstall === undefined ? {} : { askedAtInstall: context.askedAtInstall }),
+          ...(context.givenUnder === undefined ? {} : { givenUnder: context.givenUnder })
+        })
+      }
+    },
+
+    revoke (origin, code, group) {
+      const principal = canonical(origin)
+      return group === undefined ? ledger.revokeCode(principal, code) > 0 : ledger.revoke(principal, code, group)
+    },
+
+    granted: (origin) => ledger.granted(canonical(origin)),
+
+    declineFor: (origin, code) => { ledger.declineFor(canonical(origin), code) },
+
+    handleFor (origin, code, { provided, groups }) {
+      if (!provided || standards === undefined) return null
+      const principal = canonical(origin)
+      const granted = pageGroups(code, groups).filter((group) => ledger.has(principal, code, group))
+      if (granted.length === 0) return null
+      const functions = standards.functionsFor(code, granted)
+      return functions.length === 0 ? null : { code, functions }
+    },
+
+    authorize (origin, code, fn, args) {
+      const principal = canonical(origin)
+      if (standards === undefined) throw fail('unavailable', 'this browser holds no standards')
+      const spec = standards.lookup(code)?.functions
+      const group = spec !== undefined && Object.hasOwn(spec, fn) ? spec[fn]?.group : undefined
+      if (group === undefined || !pageGroups(code).includes(group) || !standards.functionsFor(code, [group]).includes(fn) || !ledger.has(principal, code, group)) throw denied()
+      const shape = standards.checkCall(code, fn, args)
+      if (!shape.ok) throw fail('invalid', `${fn}: ${shape.reason}`)
+      const key = `${principal}\n${code}`
+      const open = inFlight.get(key) ?? 0
+      if (open >= USE_LIMITS.inFlightPerCode) throw fail('limit', 'too many calls in flight on this code')
+      inFlight.set(key, open + 1)
+      const deadlineMs = Math.min(spec?.[fn]?.deadlineMs ?? USE_LIMITS.maxCallMs, USE_LIMITS.maxCallMs)
+      let released = false
+      const authorization: UseAuthorization = {
+        caller: principal,
+        code,
+        fn,
+        deadlineAt: now() + deadlineMs,
+        stillGranted: () => ledger.has(principal, code, group),
+        release () {
+          if (released) return
+          released = true
+          const left = (inFlight.get(key) ?? 1) - 1
+          if (left <= 0) inFlight.delete(key)
+          else inFlight.set(key, left)
+        }
+      }
+      return authorization
+    },
+
+    checkResult: (code, fn, value) => standards?.checkResult(code, fn, value).ok === true
+  }
+  return methods
+}

@@ -1,0 +1,322 @@
+import { describe, expect, it } from 'vitest'
+import { USE_LIMITS } from '../../../contracts/index.js'
+import { createStandardRegistry } from '../../../standards/registry.js'
+import { keyedModuleJson, moduleJson } from '../../../standards/tests/module-fixture.js'
+import type { StandardModule } from '../../../standards/module-format.js'
+import { CodeGrantLedger } from '../../grants/code-grant-ledger.js'
+import { integrationPrincipal } from '../../policy/principal.js'
+import type { CodeGrantAnswer } from '../../use-contracts.js'
+import { createUseCapability } from '../use.js'
+
+const SITE = 'https://bisq.eth'
+const NET = 'BTC_NET_0_1'
+const READONLY = 'BTC_NET_0_1_READONLY'
+const NAMES = 'NAMES_0_1'
+
+function build (options: { withStandards?: boolean, now?: number } = {}) {
+  const ledger = new CodeGrantLedger({ now: () => options.now ?? 1000 })
+  const registry = createStandardRegistry([moduleJson() as StandardModule, keyedModuleJson() as StandardModule])
+  const use = createUseCapability({
+    ledger,
+    standards: options.withStandards === false ? undefined : registry,
+    now: () => options.now ?? 1000,
+    canonical: (origin) => origin
+  })
+  return { ledger, use, registry }
+}
+
+function allow (decision: CodeGrantAnswer['decision'], ...groups: Array<[string, string[]]>): CodeGrantAnswer {
+  return { decision, groups: groups.map(([code, ids]) => ({ code, groups: ids })) }
+}
+
+describe('use.plan', () => {
+  it('describes a known code with its page-visible groups, risk raised to the floor, nothing granted', () => {
+    const { use } = build()
+    const plan = use.plan(SITE, [NET])
+    expect(plan.origin).toBe(SITE)
+    expect(plan.unasked).toBe(true)
+    expect(plan.codes).toHaveLength(1)
+    const [code] = plan.codes
+    expect(code).toMatchObject({ code: NET, known: true, declined: false })
+    expect(code?.groups.map((group) => group.id)).toEqual(['read', 'broadcast'])
+    expect(code?.groups.every((group) => !group.alreadyGranted)).toBe(true)
+    expect(code?.groups[0]).toMatchObject({ words: 'Read your Bitcoin balances and history', section: 'read' })
+  })
+
+  it('answers a profile with only its groups', () => {
+    const { use } = build()
+    expect(use.plan(SITE, [READONLY]).codes[0]?.groups.map((group) => group.id)).toEqual(['read'])
+  })
+
+  it('leaves a browser-only group out and reads a code with no page-visible group as unknown', () => {
+    const { use } = build()
+    expect(use.plan(SITE, [NAMES]).codes[0]?.groups.map((group) => group.id)).toEqual(['resolve'])
+    const only = moduleJson()
+    only.groups = { read: { ...only.groups.read, browserOnly: true } }
+    only.functions = { getBlockHeight: only.functions.getBlockHeight }
+    only.profiles = {}
+    only.behaviour.vectors = []
+    const registry = createStandardRegistry([only as StandardModule])
+    const ledger = new CodeGrantLedger({ now: () => 1 })
+    const plan = createUseCapability({ ledger, standards: registry, now: () => 1, canonical: (o) => o }).plan(SITE, [NET])
+    expect(plan.codes[0]).toEqual({ code: NET, known: false, groups: [], declined: false })
+  })
+
+  it('shows an unknown code and a malformed one as the same generic row', () => {
+    const { use } = build()
+    const plan = use.plan(SITE, ['XMR_0_1', 'not a code'])
+    expect(plan.codes).toEqual([
+      { code: 'XMR_0_1', known: false, groups: [], declined: false },
+      { code: 'not a code', known: false, groups: [], declined: false }
+    ])
+    expect(plan.unasked).toBe(true)
+  })
+
+  it('treats every code as unknown when the broker holds no standards', () => {
+    const { use } = build({ withStandards: false })
+    expect(use.plan(SITE, [NET]).codes[0]).toEqual({ code: NET, known: false, groups: [], declined: false })
+  })
+
+  it('narrows to the groups asked, ignoring a name the code does not define, and reads an empty narrowing as unknown', () => {
+    const { use } = build()
+    expect(use.plan(SITE, [NET], ['read', 'nonsense']).codes[0]?.groups.map((group) => group.id)).toEqual(['read'])
+    expect(use.plan(SITE, [NET], ['nonsense']).codes[0]).toMatchObject({ known: false, groups: [] })
+  })
+
+  it('lists a repeated code once, in the order first asked', () => {
+    const { use } = build()
+    expect(use.plan(SITE, [NET, NAMES, NET]).codes.map((code) => code.code)).toEqual([NET, NAMES])
+  })
+
+  it('marks groups already granted, and asks about nothing once every group of every code is granted', () => {
+    const { use } = build()
+    const first = use.plan(SITE, [READONLY])
+    use.grant(SITE, first, allow('remembered', [READONLY, ['read']]))
+    const second = use.plan(SITE, [READONLY])
+    expect(second.codes[0]?.groups[0]?.alreadyGranted).toBe(true)
+    expect(second.unasked).toBe(false)
+    expect(use.plan(SITE, [NET]).unasked).toBe(true)
+  })
+
+  it('marks a declined code and does not count it as unasked', () => {
+    const { use } = build()
+    use.declineFor(SITE, NET)
+    const plan = use.plan(SITE, [NET])
+    expect(plan.codes[0]?.declined).toBe(true)
+    expect(plan.unasked).toBe(false)
+  })
+
+  it('keeps one site apart from another and from its integration', () => {
+    const { use } = build()
+    use.grant(SITE, use.plan(SITE, [NET]), allow('remembered', [NET, ['read']]))
+    expect(use.plan('https://other.eth', [NET]).codes[0]?.groups[0]?.alreadyGranted).toBe(false)
+  })
+})
+
+describe('use.grant', () => {
+  it('records the groups the person left on, for the length they chose', () => {
+    const { use, ledger } = build()
+    const plan = use.plan(SITE, [NET])
+    use.grant(SITE, plan, allow('this-time', [NET, ['read']]))
+    expect(ledger.granted(SITE).map((row) => [row.code, row.group, row.duration])).toEqual([[NET, 'read', 'this-time']])
+  })
+
+  it('records what the context says about where it came from', () => {
+    const { use, ledger } = build()
+    use.grant(SITE, use.plan(SITE, [NET]), allow('remembered', [NET, ['read']]), { askedAtInstall: true, givenUnder: 'checked' })
+    expect(ledger.granted(SITE)[0]).toMatchObject({ askedAtInstall: true, givenUnder: 'checked' })
+  })
+
+  it('stores nothing for Allow on a code nothing defines, and the page still gets null', () => {
+    const { use, ledger } = build()
+    use.grant(SITE, use.plan(SITE, ['XMR_0_1']), allow('remembered', ['XMR_0_1', ['send']]))
+    expect(ledger.granted(SITE)).toEqual([])
+    expect(use.handleFor(SITE, 'XMR_0_1', { provided: true })).toBeNull()
+  })
+
+  it('ignores a group the plan did not offer, a code it did not ask about and a browser-only group', () => {
+    const { use, ledger } = build()
+    const plan = use.plan(SITE, [READONLY])
+    use.grant(SITE, plan, allow('remembered', [READONLY, ['read', 'broadcast']], [NAMES, ['resolve']]))
+    expect(ledger.granted(SITE).map((row) => `${row.code}:${row.group}`)).toEqual([`${READONLY}:read`])
+    use.grant(SITE, use.plan(SITE, [NAMES]), allow('remembered', [NAMES, ['internal', 'resolve']]))
+    expect(ledger.has(SITE, NAMES, 'internal')).toBe(false)
+    expect(ledger.has(SITE, NAMES, 'resolve')).toBe(true)
+  })
+
+  it('drops a group the module no longer has when the answer arrives', () => {
+    const { use, ledger, registry } = build()
+    const plan = use.plan(SITE, [NET])
+    registry.uninstall(NET)
+    use.grant(SITE, plan, allow('remembered', [NET, ['read']]))
+    expect(ledger.granted(SITE)).toEqual([])
+  })
+
+  it('remembers Not now for every code asked and grants nothing', () => {
+    const { use, ledger } = build()
+    const plan = use.plan(SITE, [NET, 'XMR_0_1'])
+    use.grant(SITE, plan, allow('not-now', [NET, ['read']]))
+    expect(ledger.granted(SITE)).toEqual([])
+    expect(ledger.isDeclined(SITE, NET)).toBe(true)
+    expect(ledger.isDeclined(SITE, 'XMR_0_1')).toBe(true)
+  })
+})
+
+describe('use.handleFor', () => {
+  it('builds the handle from the functions of the granted groups only', () => {
+    const { use } = build()
+    use.grant(SITE, use.plan(SITE, [NET]), allow('remembered', [NET, ['read']]))
+    expect(use.handleFor(SITE, NET, { provided: true })).toEqual({ code: NET, functions: ['getBlockHeight', 'getUTXOs'] })
+  })
+
+  it('narrows to the groups the page asked for', () => {
+    const { use } = build()
+    use.grant(SITE, use.plan(SITE, [NET]), allow('remembered', [NET, ['read', 'broadcast']]))
+    expect(use.handleFor(SITE, NET, { provided: true, groups: ['broadcast'] })?.functions).toEqual(['broadcastTransaction'])
+  })
+
+  it('is null when no group is granted, when nothing provides the code, and when the broker holds no standards', () => {
+    const { use } = build()
+    expect(use.handleFor(SITE, NET, { provided: true })).toBeNull()
+    use.grant(SITE, use.plan(SITE, [NET]), allow('remembered', [NET, ['read']]))
+    expect(use.handleFor(SITE, NET, { provided: false })).toBeNull()
+    expect(build({ withStandards: false }).use.handleFor(SITE, NET, { provided: true })).toBeNull()
+  })
+
+  it('is null for a group the page narrowed away entirely', () => {
+    const { use } = build()
+    use.grant(SITE, use.plan(SITE, [NET]), allow('remembered', [NET, ['read']]))
+    expect(use.handleFor(SITE, NET, { provided: true, groups: ['broadcast'] })).toBeNull()
+  })
+
+  it('does not hold a revoked group', () => {
+    const { use } = build()
+    use.grant(SITE, use.plan(SITE, [NET]), allow('remembered', [NET, ['read']]))
+    expect(use.revoke(SITE, NET, 'read')).toBe(true)
+    expect(use.handleFor(SITE, NET, { provided: true })).toBeNull()
+  })
+})
+
+describe('use.revoke and use.granted', () => {
+  it('lists what a site holds, and revokes one group or the whole code', () => {
+    const { use } = build()
+    use.grant(SITE, use.plan(SITE, [NET]), allow('remembered', [NET, ['read', 'broadcast']]))
+    expect(use.granted(SITE).map((row) => row.group)).toEqual(['read', 'broadcast'])
+    expect(use.revoke(SITE, NET, 'read')).toBe(true)
+    expect(use.revoke(SITE, NET)).toBe(true)
+    expect(use.revoke(SITE, NET)).toBe(false)
+    expect(use.granted(SITE)).toEqual([])
+  })
+})
+
+describe('use.authorize', () => {
+  function granted () {
+    const built = build({ now: 5000 })
+    built.use.grant(SITE, built.use.plan(SITE, [NET]), allow('remembered', [NET, ['read']]))
+    return built
+  }
+
+  it('lets a granted call through with a deadline the module set, from the broker clock', () => {
+    const { use } = granted()
+    const auth = use.authorize(SITE, NET, 'getUTXOs', [new Uint8Array(2)])
+    expect(auth).toMatchObject({ caller: SITE, code: NET, fn: 'getUTXOs', deadlineAt: 5000 + 20000 })
+    auth.release()
+  })
+
+  it('caps the deadline at the longest a call may take', () => {
+    const built = build({ now: 0 })
+    const long = moduleJson()
+    long.functions.getBlockHeight.deadlineMs = USE_LIMITS.maxCallMs
+    built.registry.install(long as StandardModule)
+    built.use.grant(SITE, built.use.plan(SITE, [NET]), allow('remembered', [NET, ['read']]))
+    expect(built.use.authorize(SITE, NET, 'getBlockHeight', []).deadlineAt).toBeLessThanOrEqual(USE_LIMITS.maxCallMs)
+  })
+
+  it('says denied for an ungranted group, an unknown function, an unknown code and a browser-only group, all alike', () => {
+    const { use, ledger } = granted()
+    ledger.grant(SITE, NAMES, ['internal'], { duration: 'remembered' })
+    const messages = new Set<string>()
+    for (const [code, fn] of [[NET, 'broadcastTransaction'], [NET, 'nope'], ['XMR_0_1', 'send'], [NAMES, 'reorder']] as const) {
+      try {
+        use.authorize(SITE, code, fn, [])
+        expect.unreachable()
+      } catch (error) {
+        expect(error).toMatchObject({ code: 'denied' })
+        messages.add((error as Error).message)
+      }
+    }
+    expect(messages.size).toBe(1)
+  })
+
+  it('says denied to a site that holds nothing and to another site that was not asked', () => {
+    const { use } = granted()
+    expect(() => use.authorize('https://other.eth', NET, 'getUTXOs', [new Uint8Array(1)])).toThrow(expect.objectContaining({ code: 'denied' }))
+  })
+
+  it('never lets a grant of the offering site be used by its integration, nor the other way', () => {
+    const { use, ledger } = granted()
+    const integration = integrationPrincipal(SITE, 'node') ?? ''
+    ledger.grant(integration, NET, ['broadcast'], { duration: 'remembered' })
+    expect(() => use.authorize(integration, NET, 'getUTXOs', [new Uint8Array(1)])).toThrow(expect.objectContaining({ code: 'denied' }))
+    expect(() => use.authorize(SITE, NET, 'broadcastTransaction', [new Uint8Array(1)])).toThrow(expect.objectContaining({ code: 'denied' }))
+  })
+
+  it('says invalid when the arguments break the declared shape', () => {
+    const { use } = granted()
+    expect(() => use.authorize(SITE, NET, 'getUTXOs', ['not hex'])).toThrow(expect.objectContaining({ code: 'invalid' }))
+    expect(() => use.authorize(SITE, NET, 'getUTXOs', [])).toThrow(expect.objectContaining({ code: 'invalid' }))
+  })
+
+  it('says unavailable when the browser holds no standards', () => {
+    const { use, ledger } = build({ withStandards: false })
+    ledger.grant(SITE, NET, ['read'], { duration: 'remembered' })
+    expect(() => use.authorize(SITE, NET, 'getUTXOs', [new Uint8Array(1)])).toThrow(expect.objectContaining({ code: 'unavailable' }))
+  })
+
+  it('stops a revoked grant for a later call, and tells an earlier one through stillGranted', () => {
+    const { use } = granted()
+    const auth = use.authorize(SITE, NET, 'getUTXOs', [new Uint8Array(1)])
+    expect(auth.stillGranted()).toBe(true)
+    use.revoke(SITE, NET, 'read')
+    expect(auth.stillGranted()).toBe(false)
+    expect(() => use.authorize(SITE, NET, 'getUTXOs', [new Uint8Array(1)])).toThrow(expect.objectContaining({ code: 'denied' }))
+  })
+
+  it('allows 16 calls in flight on one code, then limit, and frees a slot on release', () => {
+    const { use } = granted()
+    const held = Array.from({ length: USE_LIMITS.inFlightPerCode }, () => use.authorize(SITE, NET, 'getBlockHeight', []))
+    expect(() => use.authorize(SITE, NET, 'getBlockHeight', [])).toThrow(expect.objectContaining({ code: 'limit' }))
+    held[0]?.release()
+    held[0]?.release()
+    const again = use.authorize(SITE, NET, 'getBlockHeight', [])
+    expect(() => use.authorize(SITE, NET, 'getBlockHeight', [])).toThrow(expect.objectContaining({ code: 'limit' }))
+    again.release()
+  })
+
+  it('counts in flight per code and per principal, not across them', () => {
+    const { use } = granted()
+    use.grant(SITE, use.plan(SITE, [NAMES]), allow('remembered', [NAMES, ['resolve']]))
+    use.grant('https://other.eth', use.plan('https://other.eth', [NET]), allow('remembered', [NET, ['read']]))
+    for (let index = 0; index < USE_LIMITS.inFlightPerCode; index += 1) use.authorize(SITE, NET, 'getBlockHeight', [])
+    expect(() => use.authorize(SITE, NAMES, 'resolve', ['ens', 'a.eth'])).not.toThrow()
+    expect(() => use.authorize('https://other.eth', NET, 'getBlockHeight', [])).not.toThrow()
+  })
+
+  it('does not take a slot for a call it refuses', () => {
+    const { use } = granted()
+    for (let index = 0; index < USE_LIMITS.inFlightPerCode + 4; index += 1) {
+      expect(() => use.authorize(SITE, NET, 'getUTXOs', ['not hex'])).toThrow(expect.objectContaining({ code: 'invalid' }))
+    }
+    expect(() => use.authorize(SITE, NET, 'getBlockHeight', [])).not.toThrow()
+  })
+})
+
+describe('use.checkResult', () => {
+  it('accepts a result of the declared shape and refuses any other', () => {
+    const { use } = build()
+    expect(use.checkResult(NET, 'getBlockHeight', 800000)).toBe(true)
+    expect(use.checkResult(NET, 'getBlockHeight', 'x')).toBe(false)
+    expect(use.checkResult(NET, 'nope', 1)).toBe(false)
+    expect(build({ withStandards: false }).use.checkResult(NET, 'getBlockHeight', 1)).toBe(false)
+  })
+})

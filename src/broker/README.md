@@ -86,6 +86,23 @@ dependencies, so `createBroker`'s shape and its stub tests do not change when on
 (`revoke`, `revokePersisted`, `revokeUserSelectedPath`, `dropOrigin`, `forgetOrigin`); `index.ts` passes it
 the ledger, the handle table and the change emitter.
 
+### `use-contracts.ts` and `capabilities/use.ts`: `orivon.use` decides here and routes elsewhere
+
+**The broker plans, grants and authorizes a code call; it never holds a router or asks the person.** `plan`
+reads the standards registry and the code-grant ledger and consults no provider, so the prompt a page
+causes is the same whether or not anything provides the code: an unknown code, a browser-only code, and a
+code none of whose groups survive the page's `groups` are one generic row. `handleFor` is told by main
+whether a provider exists (`provided`), so the null a page gets for "no provider" and for "not granted"
+cannot differ. `authorize` is where a call is stopped: a refusal for an ungranted group, an unknown
+function, an unknown code and a browser-only group is one `denied`, then argument shape (`invalid`), then
+the per-caller, per-code in-flight cap (`limit`, at `USE_LIMITS.inFlightPerCode`). The deadline comes from
+the module's own function, never the page. `broker/` imports the registry's read view by type only.
+
+**Internal callers are a list, not a payload.** `INTERNAL_PRINCIPALS` (`policy/principal.ts`) names the
+main-process callers that skip code grants. A frame's key is refused when it starts `internal:` or
+`integration:` (`callerKeyFromSenderFrame`), and `broker.use` takes an origin the transport derived from the
+sender frame; there is no path that reads a principal from a message.
+
 ### `policy/manifest-patterns.ts` must map every declarable capability
 
 A capability missing from `patternSetFromCapabilities` is invisible to both consumers: a

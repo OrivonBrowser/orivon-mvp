@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { integrationPrincipal, parsePrincipal, principalKind, siteOriginOf } from '../principal.js'
+import { INTERNAL_PRINCIPALS, integrationPrincipal, isInternalPrincipal, parsePrincipal, principalKind, siteOriginOf } from '../principal.js'
 
 describe('parsePrincipal', () => {
   const ACCEPTED: ReadonlyArray<readonly [string, object]> = [
@@ -81,5 +81,21 @@ describe('principalKind and siteOriginOf', () => {
     expect(siteOriginOf('integration:https://bisq.eth#node')).toBeNull()
     expect(siteOriginOf('internal:wallet')).toBeNull()
     expect(siteOriginOf('nonsense')).toBeNull()
+  })
+})
+
+describe('INTERNAL_PRINCIPALS', () => {
+  it('names the main-process callers that skip code grants, each a well-formed internal principal', () => {
+    expect([...INTERNAL_PRINCIPALS]).toEqual(['internal:browser', 'internal:verifier'])
+    for (const principal of INTERNAL_PRINCIPALS) expect(principalKind(principal)).toBe('internal')
+  })
+
+  it('recognises exactly the listed ones', () => {
+    expect(isInternalPrincipal('internal:browser')).toBe(true)
+    expect(isInternalPrincipal('internal:verifier')).toBe(true)
+    expect(isInternalPrincipal('internal:wallet')).toBe(false)
+    expect(isInternalPrincipal('https://bisq.eth')).toBe(false)
+    expect(isInternalPrincipal('integration:https://bisq.eth#verifier')).toBe(false)
+    expect(isInternalPrincipal('internal:browser ')).toBe(false)
   })
 })

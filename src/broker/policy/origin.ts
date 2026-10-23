@@ -321,6 +321,17 @@ const LOCAL_FILE_FRAME_ORIGIN = 'file://'
  * disagreement and is refused.
  */
 export function callerKeyFromSenderFrame (frame: SenderFrameLike | null | undefined): string | null {
+  const key = frameKey(frame)
+  return key !== null && RESERVED_PRINCIPAL_PREFIXES.some((prefix) => key.startsWith(prefix)) ? null : key
+}
+
+/**
+ * The first characters of a principal that is not a site (`principal.ts`). A frame never speaks for one:
+ * only main, from what it has verified, builds such a principal.
+ */
+export const RESERVED_PRINCIPAL_PREFIXES: readonly string[] = ['internal:', 'integration:']
+
+function frameKey (frame: SenderFrameLike | null | undefined): string | null {
   const web = originFromSenderFrame(frame)
   if (web !== null || frame == null) return web
 

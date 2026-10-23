@@ -1,0 +1,126 @@
+// The shapes `orivon.use` is built from, shared by the broker (which decides what a page may call), the
+// transport (which carries a page's request and call) and main (which asks the person and routes a call).
+// Nothing here performs I/O.
+
+import type { Section } from '../standards/floors.js'
+import type { CodeGrant } from './grants/code-grant-storage.js'
+import type { Principal } from './policy/principal.js'
+
+export type { StandardRegistryView } from '../standards/registry.js'
+
+/** One group of one code as the person is asked about it. */
+export interface PlanGroup {
+  readonly id: string
+  /** The plain-words line the prompt shows. */
+  readonly words: string
+  /** The module's risk raised to its section's floor. */
+  readonly risk: number
+  readonly section: Section
+  readonly alreadyGranted: boolean
+}
+
+export interface PlanCode {
+  /** The code as the page asked for it. */
+  readonly code: string
+  /**
+   * True when a module defines the code and has a group a page may use. An unknown code, a browser-only
+   * code and a code none of whose groups survive the page's narrowing are all `false` with no groups, so
+   * the prompt for them is the same generic row.
+   */
+  readonly known: boolean
+  readonly groups: readonly PlanGroup[]
+  /** The person answered Not now for this code and the site's last document has not closed since. */
+  readonly declined: boolean
+}
+
+/** What to ask the person for one `orivon.use` call. Built without consulting any provider. */
+export interface CodeGrantPlan {
+  readonly origin: string
+  /** One entry per distinct code, in the order first asked. */
+  readonly codes: readonly PlanCode[]
+  /** True when some code that was not declined has nothing granted yet, so the person must be asked. */
+  readonly unasked: boolean
+}
+
+export type CodeGrantDecision = 'not-now' | 'this-time' | 'remembered'
+
+/** What the person answered: how long, and which groups of which asked code they left on. */
+export interface CodeGrantAnswer {
+  readonly decision: CodeGrantDecision
+  readonly groups: ReadonlyArray<{ readonly code: string, readonly groups: readonly string[] }>
+}
+
+/** Main's prompt. Resolves the answer; rejects when the person never answers (`abandoned` aborts when the page left). */
+export type CodeGrantAsker = (origin: string, plan: CodeGrantPlan, abandoned: AbortSignal) => Promise<CodeGrantAnswer>
+
+/** Where grants came from, recorded with each row. */
+export interface GrantContext {
+  readonly askedAtInstall?: boolean
+  readonly givenUnder?: 'checked' | 'unchecked'
+}
+
+/** One call to a code's function, with everything the browser (never the page) decided about it. */
+export interface UseCall {
+  readonly caller: Principal
+  readonly code: string
+  readonly fn: string
+  readonly args: readonly unknown[]
+  /** Milliseconds since the epoch at which the call must have answered. */
+  readonly deadlineAt: number
+  readonly onBehalfOf?: string
+  /** 1 for a call a page made. */
+  readonly depth: number
+}
+
+/** Main's router. A call rejects with an `OrivonError`: `unavailable`, `timeout`, `denied` or `limit`. */
+export interface UseRouter {
+  hasProvider (code: string, caller: Principal): boolean
+  call (call: UseCall, abandoned: AbortSignal): Promise<unknown>
+}
+
+/** What `use.request` and `use.call` need from main. */
+export interface UseCtx {
+  readonly askCodeGrant?: CodeGrantAsker | undefined
+  readonly standards?: UseRouter | undefined
+}
+
+/** What the transport builds a page's handle from: the code and the names of the functions its granted groups hold. */
+export interface CodeHandleSpec {
+  readonly code: string
+  readonly functions: readonly string[]
+}
+
+/** A call the broker let through. `release` frees its in-flight slot and is safe to call twice. */
+export interface UseAuthorization {
+  readonly caller: Principal
+  readonly code: string
+  readonly fn: string
+  /** Milliseconds since the epoch: now plus the function's own deadline, never more than `USE_LIMITS.maxCallMs`. */
+  readonly deadlineAt: number
+  /** False once the group was revoked, so a result that arrives late can still be refused. */
+  stillGranted (): boolean
+  release (): void
+}
+
+export interface BrokerUseMethods {
+  plan (origin: string, codes: readonly string[], groups?: readonly string[]): CodeGrantPlan
+  /** Records the answer for the groups that were in `plan` and are still groups a page may use. Not now declines every code. */
+  grant (origin: string, plan: CodeGrantPlan, answer: CodeGrantAnswer, context?: GrantContext): void
+  /** One group, or every group of the code when `group` is absent; whether anything was removed. */
+  revoke (origin: string, code: string, group?: string): boolean
+  granted (origin: string): readonly CodeGrant[]
+  declineFor (origin: string, code: string): void
+  /**
+   * The handle to build for a code, or null when no group of it is granted or nothing provides it. `provided`
+   * is the router's answer, passed in so the broker never holds a router. `groups` narrows to what the page asked.
+   */
+  handleFor (origin: string, code: string, options: { readonly provided: boolean, readonly groups?: readonly string[] }): CodeHandleSpec | null
+  /**
+   * Lets a call through or throws: `denied` when its group is not granted, for any reason, `unavailable` when
+   * the browser holds no standards, `invalid` when the arguments break the declared shape, `limit` at
+   * `USE_LIMITS.inFlightPerCode` calls in flight on that code for that caller.
+   */
+  authorize (origin: string, code: string, fn: string, args: readonly unknown[]): UseAuthorization
+  /** Whether a result has the shape the module declared. */
+  checkResult (code: string, fn: string, value: unknown): boolean
+}
