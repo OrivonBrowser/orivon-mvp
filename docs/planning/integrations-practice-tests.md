@@ -124,6 +124,19 @@ PT-P1-07a-2  The storage reach spec passes on Windows and macOS
 
 ### P1-07b Site storage codec and IndexedDB agent: self-contained, serialisable, unit-tested with
 
+````
+PT-P1-07b-1  The agent and the codec run from their source inside the real hidden document, on a real site's data
+  Added:     2026-10-23, P1-07b, branch wip/int-P1-07b
+  Check:     storageAgentSource() evaluated in the hidden document of a site that holds a Blob, a Date, a Map, a typed array and a cycle in IndexedDB reads that data back through inventory and readStore, and a store written back reads equal
+  Why here:  The unit tests run the source in a Node context with fake-indexeddb; Chromium's isolated world, its real structured clone and its real IndexedDB (including a Blob stored as a file) are what the document uses, and the bundler may rewrite the function's source
+  Setup:     A test build. The loopback fixture site of test/shell-pages/e2e-site-storage-reach.test.ts, granted through __orivonDevGrant, with a page script that stores one record of each type listed above in a database named sitedb
+  Steps:     1. Open the storage document for the fixture origin (openStorageDocument). 2. run(storageAgentSource()). 3. run the agent's inventory(), then readStore('sitedb', 'items', null, 100000), then clear(), createDatabases(<the inventory>), writeStore(<the pairs>), and readStore again
+  Expected:  inventory lists sitedb with its store and count; the two readStore results are equal as JSON; no pair is skipped; after the rewrite the fixture site, reopened, reads the Blob text, the Date and the Map as it stored them
+  Failure:   A ReferenceError from run(): the built source has a free variable (the bundler hoisted a helper). A Blob that reads empty: the page was cut before the asynchronous read finished. Unequal reads: a type the codec does not carry is in use
+  Evidence:  The JSON of both readStore results and the page's own read-back
+  Status:    open
+````
+
 ### P1-07c Site storage export/import: format, runner, round-trip e2e, ADR and the format document
 
 ### P1-08 Web3site data actions 1: Open folder and Delete

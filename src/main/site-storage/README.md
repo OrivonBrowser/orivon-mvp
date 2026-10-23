@@ -6,7 +6,10 @@ that site's own tab runs in (`storageSessionFor(origin)`). `site-storage-test-se
 `install-site-storage-seam.ts` are the test build's `globalThis.__orivonDevSiteStorage` (`peek`, `poke`): an
 ordinary build contains none of it (`npm run check:dev-grant-absent`).
 
-**Tied to Electron, entirely.** An offscreen `WebContentsView` and Electron sessions. Owner stream: `shell`.
+`structured-codec.ts` and `storage-agent.ts` are the two functions that run inside that document: the first is the
+lossless encoding of structured-clone data, the second reads and writes the origin's IndexedDB and local storage with it.
+
+**Tied to Electron**, except `structured-codec.ts` and `storage-agent.ts`, which are durable: plain JavaScript for any web context. An offscreen `WebContentsView` and Electron sessions. Owner stream: `shell`.
 
 **What it depends on.** `electron`, [`../shell/lock-navigation.ts`](../shell/lock-navigation.ts),
 [`../shell/tab-partition.ts`](../shell/tab-partition.ts), [`../route/site-routes.ts`](../route/site-routes.ts), [`../../broker/grants/origin-hash.ts`](../../broker/grants/origin-hash.ts),
@@ -40,3 +43,27 @@ name. It changes no handler of any session: the session it is given may be the s
   (`partitionForTarget`: the app partition of an app being served before its pin lands, or the tunnel profile of a
   website that has one, prepared as a tab prepares it); else the shared default session. A partition is fetched only
   for an origin that has one, so asking about an unknown origin creates nothing.
+
+- **`structuredCodec` and `installStorageAgent` are self-contained, on purpose.** Both run inside the hidden document, which
+  has no module system, so each is sent as its own source (`Function.prototype.toString`; `storageAgentSource()` joins
+  them) and declares every helper inside its body: no import, no module-level value. A free variable would fail only at
+  run time inside the document, so each test file also runs the function from its source in a fresh context that holds
+  only web globals. The agent takes the codec as an argument for the same reason.
+- **The encoding, `orivon-structured/1`.** JSON, because the document answers through `executeJavaScriptInIsolatedWorld`
+  and the copy is written to a file. A plain object is a JSON object whose keys beginning with `$` get one more `$`, so the
+  one key `$t` marks a tagged value (`date`, `re`, `ab`, `typed`, `dv`, `blob`, `file`, `map`, `set`, `arr`, `num`, `bigint`,
+  `undef`, `ref`, `skip`) and nothing a page stored can pass for one. A dense array of ordinary values is a JSON array;
+  an array with holes or properties is tagged `arr`. Every object is numbered in the order it is met (a depth-first walk
+  that both sides repeat), and a second visit is `{ $t: 'ref', id }`, so shared values stay shared and cycles close.
+  A typed array or a DataView carries its offset and length over a buffer that is written once, so views of one buffer
+  still share it. A value structured clone cannot carry (a `CryptoKey`, a file handle, a function, an error, anything
+  deeper than `maxDepth`, a blob that cannot be read) is written as `skip`, decoded as `undefined` and listed with its path; encoding never throws for it.
+  Decoding never evaluates anything, allocates only from checked sizes and refuses data nested deeper than `maxDepth`; the
+  encoder writes nothing at that depth but a `skip`, so what it produces always decodes. Provisional: the site-storage export ADR (ADR-TBD) settles the format.
+- **A page is limited by the bytes it encodes, not by its records.** A value can hold a Blob, which is read
+  asynchronously and written as base64, so its size is known only after encoding. `readStore` reads a few records in one
+  transaction (nothing else is awaited inside it, or the transaction would close), encodes them, and stops once the page
+  holds `maxBytes`; one record always goes in, so a record larger than the limit still moves the page on. The next
+  page starts after the last key, a key that is itself encoded, so a Date, binary or compound key pages the same way.
+- **`clear` does not wait for a tab that keeps a database open.** A deletion another connection holds up is reported in
+  `blocked` after two seconds and stays queued, so an import can tell the person to close the site instead of hanging.
