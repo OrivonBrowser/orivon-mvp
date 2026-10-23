@@ -1,0 +1,67 @@
+// Who a call is made by, as one string the grant store and the call checks key on.
+// Only main builds a principal other than a site's, from what it has verified;
+// every parser here refuses anything that merely looks like one, because a
+// principal is authority.
+
+import { isolationKeyFromUrl } from './origin.js'
+
+/** `https://site.example`, `integration:<origin>#<declarationId>` or `internal:<name>`. */
+export type Principal = string
+
+export type ParsedPrincipal =
+  | { readonly kind: 'site', readonly origin: string }
+  | { readonly kind: 'integration', readonly origin: string, readonly declarationId: string }
+  | { readonly kind: 'internal', readonly name: string }
+
+const INTEGRATION_PREFIX = 'integration:'
+const INTERNAL_PREFIX = 'internal:'
+const DECLARATION_ID = /^[a-z0-9][a-z0-9._-]{0,63}$/
+const INTERNAL_NAME = /^[a-z][a-z0-9-]{0,31}$/
+
+/** The principal of an integration offered by `origin` under `declarationId`; null when either is not valid. */
+export function integrationPrincipal (origin: string, declarationId: string): Principal | null {
+  if (typeof origin !== 'string' || typeof declarationId !== 'string') return null
+  if (!DECLARATION_ID.test(declarationId)) return null
+  if (origin.includes('#') || isolationKeyFromUrl(origin) !== origin) return null
+  return `${INTEGRATION_PREFIX}${origin}#${declarationId}`
+}
+
+/**
+ * Takes a principal apart, or null for anything that is not exactly one.
+ * A site principal is a canonical origin or local-file key; a string that
+ * contains `#` or starts `internal:` or `integration:` is never read as an
+ * origin. `chrome-extension://<id>` is reserved for extensions and parses as
+ * nothing until they hold grants.
+ */
+export function parsePrincipal (text: string): ParsedPrincipal | null {
+  if (typeof text !== 'string') return null
+  if (text.startsWith(INTERNAL_PREFIX)) {
+    const name = text.slice(INTERNAL_PREFIX.length)
+    return INTERNAL_NAME.test(name) ? { kind: 'internal', name } : null
+  }
+  if (text.startsWith(INTEGRATION_PREFIX)) return parseIntegration(text.slice(INTEGRATION_PREFIX.length))
+  if (text.includes('#') || isolationKeyFromUrl(text) !== text) return null
+  return { kind: 'site', origin: text }
+}
+
+export function principalKind (text: string): ParsedPrincipal['kind'] | null {
+  return parsePrincipal(text)?.kind ?? null
+}
+
+/**
+ * The origin of a site principal; null for every other kind. An integration is
+ * never its offering site: grants given to the site do not reach it.
+ */
+export function siteOriginOf (text: string): string | null {
+  const parsed = parsePrincipal(text)
+  return parsed?.kind === 'site' ? parsed.origin : null
+}
+
+function parseIntegration (rest: string): ParsedPrincipal | null {
+  const hash = rest.indexOf('#')
+  if (hash === -1) return null
+  const origin = rest.slice(0, hash)
+  const declarationId = rest.slice(hash + 1)
+  if (!DECLARATION_ID.test(declarationId) || isolationKeyFromUrl(origin) !== origin) return null
+  return { kind: 'integration', origin, declarationId }
+}

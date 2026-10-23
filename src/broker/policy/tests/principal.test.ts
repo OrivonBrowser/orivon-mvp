@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest'
+import { integrationPrincipal, parsePrincipal, principalKind, siteOriginOf } from '../principal.js'
+
+describe('parsePrincipal', () => {
+  const ACCEPTED: ReadonlyArray<readonly [string, object]> = [
+    ['https://bisq.eth', { kind: 'site', origin: 'https://bisq.eth' }],
+    ['https://app.example:8443', { kind: 'site', origin: 'https://app.example:8443' }],
+    ['http://localhost:3000', { kind: 'site', origin: 'http://localhost:3000' }],
+    ['file:///home/me/page.html', { kind: 'site', origin: 'file:///home/me/page.html' }],
+    ['integration:https://bisq.eth#bitcoin-node', { kind: 'integration', origin: 'https://bisq.eth', declarationId: 'bitcoin-node' }],
+    ['integration:https://x.example:8443#a.b_c-1', { kind: 'integration', origin: 'https://x.example:8443', declarationId: 'a.b_c-1' }],
+    ['internal:wallet', { kind: 'internal', name: 'wallet' }],
+    ['internal:passwords', { kind: 'internal', name: 'passwords' }]
+  ]
+  for (const [text, parsed] of ACCEPTED) {
+    it(`reads ${text}`, () => {
+      expect(parsePrincipal(text)).toEqual(parsed)
+    })
+  }
+
+  const REFUSED: readonly string[] = [
+    '', 'bisq.eth', 'https://bisq.eth/', 'https://bisq.eth/path', 'https://BISQ.eth', 'https://bisq.eth:443',
+    'https://bisq.eth#frag', 'https://bisq.eth#internal:wallet', 'ipfs://bafy', 'data:text/html,x', 'javascript:alert(1)',
+    'internal:', 'internal:Wallet', 'internal:wallet#x', 'internal:wal let', 'internal:https://bisq.eth', 'internal:' + 'a'.repeat(40),
+    'integration:', 'integration:https://bisq.eth', 'integration:https://bisq.eth#', 'integration:https://bisq.eth#Bad Id',
+    'integration:https://bisq.eth#A', 'integration:https://bisq.eth/#a', 'integration:https://bisq.eth/x#a',
+    'integration:bisq.eth#a', 'integration:internal:wallet#a', 'integration:integration:https://a.eth#b#c',
+    'integration:https://bisq.eth#a#b', 'integration:https://bisq.eth#' + 'a'.repeat(65),
+    'Integration:https://bisq.eth#a', ' internal:wallet', 'internal:wallet ',
+    'chrome-extension://abcdefghijklmnopabcdefghijklmnop', 'chrome-extension://abc'
+  ]
+  for (const text of REFUSED) {
+    it(`refuses ${JSON.stringify(text.length > 50 ? `${text.slice(0, 30)}...` : text)}`, () => {
+      expect(parsePrincipal(text)).toBeNull()
+    })
+  }
+
+  it('refuses a value that is not a string', () => {
+    for (const value of [undefined, null, 4, {}, ['internal:wallet']]) {
+      expect(parsePrincipal(value as unknown as string)).toBeNull()
+    }
+  })
+
+  it('never reads an origin containing # as a site', () => {
+    expect(parsePrincipal('https://a.example#b')).toBeNull()
+  })
+})
+
+describe('integrationPrincipal', () => {
+  it('builds what parsePrincipal reads back', () => {
+    const built = integrationPrincipal('https://bisq.eth', 'bitcoin-node')
+    expect(built).toBe('integration:https://bisq.eth#bitcoin-node')
+    expect(parsePrincipal(built!)).toEqual({ kind: 'integration', origin: 'https://bisq.eth', declarationId: 'bitcoin-node' })
+  })
+
+  it('refuses an origin that is not canonical, holds a # or names another principal', () => {
+    for (const origin of ['https://bisq.eth/', 'bisq.eth', 'https://bisq.eth#a', 'internal:wallet', 'integration:https://a.eth#b', '']) {
+      expect(integrationPrincipal(origin, 'node')).toBeNull()
+    }
+  })
+
+  it('refuses a declaration id that is not a plain identifier', () => {
+    for (const id of ['', 'A', 'a b', 'a#b', '-a', 'a'.repeat(65), 'a/b']) {
+      expect(integrationPrincipal('https://bisq.eth', id)).toBeNull()
+    }
+  })
+
+  it('refuses values that are not strings', () => {
+    expect(integrationPrincipal(5 as unknown as string, 'a')).toBeNull()
+    expect(integrationPrincipal('https://bisq.eth', undefined as unknown as string)).toBeNull()
+  })
+})
+
+describe('principalKind and siteOriginOf', () => {
+  it('name the kind, and a site\'s origin only for a site', () => {
+    expect(principalKind('https://bisq.eth')).toBe('site')
+    expect(principalKind('integration:https://bisq.eth#node')).toBe('integration')
+    expect(principalKind('internal:wallet')).toBe('internal')
+    expect(principalKind('nonsense')).toBeNull()
+    expect(siteOriginOf('https://bisq.eth')).toBe('https://bisq.eth')
+    expect(siteOriginOf('integration:https://bisq.eth#node')).toBeNull()
+    expect(siteOriginOf('internal:wallet')).toBeNull()
+    expect(siteOriginOf('nonsense')).toBeNull()
+  })
+})
