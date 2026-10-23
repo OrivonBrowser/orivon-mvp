@@ -418,7 +418,7 @@ export interface RestoredOrigin {
  *
  * One origin's failure (a corrupted pin, an unreadable asset) is logged and
  * does not stop the rest -- the same "one bad entry does not take down
- * everything else" stance `runAfterReady` (main/registry.ts) already takes
+ * everything else" stance `runAfterReady` (main/subsystem-run.ts) already takes
  * for subsystems, applied here per app instead of per subsystem.
  *
  * A158 (docs/open-questions.md): RESOLVED for every directive, including

@@ -1,4 +1,4 @@
-// Wires `CreateBrokerOptions['proxyConfigured']` (../broker-contracts.ts) to
+// Wires `CreateBrokerOptions['proxyConfigured']` (../broker-options.ts) to
 // a real proxy lookup for T20's fail-closed check -- ./ipc.ts's own
 // `afterReady` is the one place that injects `session.defaultSession.
 // resolveProxy` itself; this file adds the caching and the timeout around

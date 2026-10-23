@@ -98,7 +98,6 @@ export interface AppSchemeParams { readonly scheme: string }
 /** The wire shape of `CapabilityRequest` (capability-api.ts) -- untrusted, including `capability`, which `main/request-grant.ts` narrows against the manifest; this file only checks shape. */
 export interface AppRequestGrantParams { readonly capability: string, readonly patterns?: readonly Pattern[] }
 
-
 /** A URI scheme name, lower case as the manifest holds it (RFC 3986), short enough that no honest caller is refused. */
 export function isAppSchemeParams (payload: unknown): payload is AppSchemeParams {
   if (typeof payload !== 'object' || payload === null) return false

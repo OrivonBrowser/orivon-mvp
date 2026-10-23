@@ -115,7 +115,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   // `id` above, over the SAME `handleTable`/`ledger`/`canonical` every other
   // capability shares, so a web.context grant's revocation reaches
   // `handleTable.revoke` the identical, already-wired way this file's own
-  // `grant`/`revoke`/`revokePersisted` below already cascade to every other
+  // `grant` below and ./assemble-teardown.ts's `revoke`/`revokePersisted` already cascade to every other
   // capability's live handles -- see ./capabilities/web.ts's own header.
   const web = createWebCapability({ deps, handleTable, ledger, canonical })
 
@@ -240,7 +240,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
    * already set, costs nothing and is what lets this method see the
    * `SupersededGrant`s a hydration pass replaced (A168) independent of
    * whether the floor write below throws. UNCONDITIONAL cascade, same
-   * ordering `revokePersisted`/`grant`/`revoke` below already use: a
+   * ordering ./assemble-teardown.ts's `revokePersisted`/`revoke` and `grant` below already use: a
    * version-floor write failure must never be the reason a
    * hydration-superseded grant's handles are left running.
    */
@@ -359,7 +359,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
       await handleTable.replaceGrant(key, replaced.id, record.id, record.patterns, coversAll)
     }
     // Same "in-memory is what a live page reads" reasoning as
-    // revokePersisted above: emitted before the throw below, since the grant
+    // ./assemble-teardown.ts's `revokePersisted`: emitted before the throw below, since the grant
     // already took effect in `ledger` regardless of whether it persisted.
     grantsChanged.emit(key)
     if (persistError !== undefined) throw fail('internal', 'the grant could not be persisted', undefined, errnoOf(persistError))

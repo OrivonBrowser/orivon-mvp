@@ -165,7 +165,7 @@ async function dispatch (
     case 'trust.websiteScore':
       return await dispatchTrust(broker, origin, method, payload, requestGrantCtx)
     default: {
-      // Exhaustiveness check: if ControlMethod (ipc-validation.ts) ever
+      // Exhaustiveness check: if ControlMethod (control-methods.ts) ever
       // gains a member no case above names, `method` is not assignable to
       // `never` here and THIS LINE FAILS TO COMPILE -- the guard A185's
       // brief asked for, because nothing else in this switch does (no
@@ -379,7 +379,7 @@ function realPortPair (): PortPair {
  * Builds the production `Broker` and registers it on `ipcMain`. The one
  * place this module's `electron` value imports are used.
  *
- * `critical: true` (registry.ts's own doc on `Subsystem.critical`): if this
+ * `critical: true` (subsystem-run.ts's own doc on `Subsystem.critical`): if this
  * fails, no control channel is ever registered and every `orivon.*` call
  * from every app is unroutable for the rest of the run. `main/index.ts`
  * treats a critical failure here as fatal to startup rather than opening a
@@ -468,10 +468,10 @@ export const brokerIpcSubsystem: Subsystem = {
     // subsystem above this one precisely so this is never undefined here --
     // thrown rather than silently skipping the check below, since a broker
     // channel enforcing origin without session would be a capability
-    // enforcing less than it claims to (registry.ts's own doc on
+    // enforcing less than it claims to (subsystem-run.ts's own doc on
     // `Subsystem.critical`, which this subsystem already carries).
     if (ctx.senderAttributed === undefined) throw fail('internal', 'ctx.senderAttributed is not published -- session-attribution subsystem is missing or misordered')
-    // `ctx` itself, not a captured `ctx.requestGrant` -- see RequestGrantCtx's own doc (ipc-validation.ts) for why.
+    // `ctx` itself, not a captured `ctx.requestGrant` -- see RequestGrantCtx's own doc (control-ctx.ts) for why.
     // A lazy read of `ctx.windowForSender`, same reason `webContextHost` above is a thunk:
     // it publishes only once the shell exists, well after this runs.
     registerBrokerIpc(ipcMain, broker, transport, limiter, ctx, fsTransport, ctx.senderAttributed, (sender) => ctx.windowForSender?.(sender as WebContents))

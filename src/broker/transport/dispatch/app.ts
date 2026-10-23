@@ -10,7 +10,7 @@ import type { CapabilityRequest } from '../../../contracts/index.js'
 import { isAppRequestGrantParams, isAppSchemeParams } from '../ipc-validation.js'
 import type { ControlMethod, RequestGrantCaller, RequestGrantCtx, SchemeCtx } from '../ipc-validation.js'
 
-/** The `app.*` slice of `ControlMethod` -- derived, not retyped, so a new app method added to ipc-validation.ts's union reaches this switch's exhaustiveness check automatically. */
+/** The `app.*` slice of `ControlMethod` -- derived, not retyped, so a new app method added to control-methods.ts's union reaches this switch's exhaustiveness check automatically. */
 export type AppControlMethod = Extract<ControlMethod, `app.${string}`>
 
 /**

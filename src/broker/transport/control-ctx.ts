@@ -32,7 +32,7 @@ export interface RequestGrantCaller {
  * structurally; ipc.test.ts needs only a plain object with this one field.
  * Lives here, alongside the payload shape it pairs with, rather than in
  * transport/dispatch/app.ts: both ipc.ts's `handleControlRequest` and transport/dispatch/app.ts's
- * `dispatchApp` need this same type, so it lives in the shared validation
+ * `dispatchApp` need this same type, so it lives in the this shared
  * module rather than in either one.
  */
 export interface RequestGrantCtx {

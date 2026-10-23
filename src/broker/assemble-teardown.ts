@@ -43,8 +43,7 @@ export function createTeardown ({ canonical, ledger, handleTable, pickedPaths, e
     // holds lives in `handleTable`, whose ongoing reads and writes are scoped to
     // the HANDLE and never re-checked against the ledger. So a user could revoke
     // network access, see the row disappear, and leave the page reading from its
-    // open socket indefinitely. `revoke` above has always done this; this method
-    // shipped without it and an adversarial review of the PR caught it.
+    // open socket indefinitely. `revoke` below does the same.
     const live = ledger.currentGrant(key, capability)
     let persistError: unknown
     let removed = false

@@ -198,7 +198,7 @@ export async function runUpdateCheck (app: App, now: number = Date.now()): Promi
 export const updateCheckSubsystem: Subsystem = {
   name: 'update-check',
   afterReady: (ctx) => {
-    // Deliberately NOT awaited. runAfterReady (registry.ts) awaits every
+    // Deliberately NOT awaited. runAfterReady (subsystem-run.ts) awaits every
     // subsystem in order before the shell window is created; this
     // subsystem has no init-order dependency for anything else in the app,
     // and awaiting a GitHub round trip (or a full network timeout while
