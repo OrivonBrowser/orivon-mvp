@@ -1,0 +1,36 @@
+# `src/standards/`: the Standard boundary module
+
+**What lives here.** The one format of a Standard boundary module (`module-format.ts`), the bounded
+type language its functions are described in (`type-spec.ts`), the risk floors no module may lower
+(`floors.ts`), and the validator that reads a module that arrived as JSON and refuses what the core
+must not use (`validate-module.ts`, with `validate-decoder.ts` and `validate-support.ts`). The format
+and every rule are written in
+[`standard-boundary-module.md`](../../docs/architecture/standard-boundary-module.md). The grammar of a
+standard code and the rule for who may define one are in
+[`../broker/policy/standard-code.ts`](../broker/policy/standard-code.ts).
+
+**What it depends on.** [`src/contracts/`](../contracts/) and [`src/broker/policy/`](../broker/policy/),
+and nothing else.
+
+**What it must never import.** `electron`, `node:*`, `src/main/`, or anything that performs I/O.
+Whatever a module needs from the outside world (its bytes, a hash, a run of its decoder) is handed in
+by the caller.
+
+**Tied to Electron?** No: pure data and decisions.
+
+**Owner stream.** `broker`.
+
+**What this component exists to prevent.** A module that weakens safety by what it declares: a risk
+below its section's floor, a name that reaches a prototype, a value with no size, a decoder that
+cannot be checked.
+
+## Design notes
+
+**One format, with the flags defined once.** `browserOnly` and `coreAnswered` are fields of the module
+and of a group, and every consumer (the registry, the router, the prompt) reads them from the same
+validated object. A flag defined in a second place would be a second answer to "may a site ask for
+this".
+
+**The validator names every problem, and trusts nothing.** It receives parsed JSON, never a typed
+module, refuses any field it does not know, and returns the input unchanged on success. Names that
+reach a handle are matched by a pattern and a reserved list because the handle is built from them.
