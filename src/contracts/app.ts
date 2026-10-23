@@ -48,7 +48,8 @@ export interface CapabilityRequest {
 }
 
 /**
- * The object `orivon.site` names: the very object `orivon.app` is, under the
- * name of the Web3site it describes. A page may use either name.
+ * The object `orivon.site` names: in a page, the very object `orivon.app` is,
+ * under the name of the Web3site it describes; inside a Worker each name
+ * forwards to that same object. A page may use either name.
  */
 export type OrivonSite = OrivonApp
