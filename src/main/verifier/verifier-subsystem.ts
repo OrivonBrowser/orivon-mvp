@@ -10,13 +10,11 @@ import { app, session, utilityProcess } from 'electron'
 import type { Subsystem } from '../registry.js'
 import { devEthNames, isDevEthName } from '../dev/eth-resolver.js'
 import type { LightClientState, NodeNotice } from '../../protocols/verifier-host/protocol.js'
-import type { ContentAddress } from '../../broker/policy/pin.js'
-import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { PARTITION_HEADER, ROUTE_HEADER } from '../../loader/fetch/content-root.js'
 import { installFileFailureWatch, installPartitionStamp } from './partition-stamp.js'
 import { forEachWebsiteSession } from '../sessions/website-sessions.js'
-import { contentAddressOf } from './content-address.js'
+import { createVerifierRequests } from './verifier-requests.js'
 import { CheckpointRenewal } from './checkpoint-renewal.js'
 import { DEFAULT_ENDPOINTS } from './endpoints.js'
 import { HostSupervisor } from './host-supervisor.js'
@@ -37,7 +35,6 @@ import type { SessionHookInputs } from './session-hooks.js'
 import { createSiteEvidence } from './site-evidence.js'
 import { buildHostConfig, ipfsFromNode, swarmEndpoints } from './host-config.js'
 import type { HostConfigInputs } from './host-config.js'
-import { mountCeilingMs } from '../../protocols/verifier-host/pace.js'
 import { anyTabOnVerifiedOrigin } from './tab-on-verified-origin.js'
 import type { TabsOfWindow } from './tab-on-verified-origin.js'
 import { provideVerifierAccess } from './verifier-access.js'
@@ -49,8 +46,6 @@ import { SWARM_NODE_IDENTITY } from '../../protocols/swarm-node/protocol.js'
 import type { RouteService } from '../route/route-service.js'
 import { configureNodeRoute } from './node-route.js'
 
-/** A mount may wait for the light client to sync, resolve a name and follow its pointers: the host's own bound (verifier-host/pace.ts) and this much beyond it, so the host's answer is the one that comes. */
-const MOUNT_GRACE_MS = 5_000
 let hostThroughTunnel = false
 /** How long a request to a verifier-served host waits for the host to listen: about three times the slowest start measured (3 s), so a host that never answers still ends in the ordinary error. */
 const LISTEN_WAIT_MS = 10_000
@@ -187,31 +182,14 @@ const hostConfigInputs: HostConfigInputs = {
 const { routeOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), summary: () => verifierView().summary })
 export { siteProvenance, verifierNameEvidence }
 
-/**
- * Where an origin's bundle is served from, for the loader: undefined for
- * any origin no protocol serves, and a throw when its name cannot be
- * verified now.
- *
- * Mounted in `partition` when given, the origin's own otherwise (the one a tab
- * opening it uses). A caller that is not that origin passes a partition of its
- * own, so what it asks never warms a name for anyone else (A256).
- */
-export async function verifierContentAddress (origin: string, partition?: string): Promise<ContentAddress | undefined> {
-  if (!servedByVerifier(origin)) return undefined
-  startHost()
-  await listeningGate.whenSettled()
-  if (supervisor === undefined) throw new Error('the verifier has not started')
-  return contentAddressOf(await supervisor.request({ kind: 'mount', host: new URL(origin).hostname, partition: partition ?? new URL(origin).origin, ...routeOf(origin) }, mountCeilingMs(hostThroughTunnel || routeOf(origin).route !== undefined) + MOUNT_GRACE_MS))
-}
-
-/** The content CID a `.eth` host names, proven now in `partition`; undefined when it does not resolve. Never throws. */
-export async function verifierEthContentCid (host: string, partition: string): Promise<string | undefined> {
-  try {
-    return (await verifierContentAddress(`https://${host}`, partition))?.cid
-  } catch {
-    return undefined
-  }
-}
+const { requestHost, verifierContentAddress, verifierEthContentCid } = createVerifierRequests({
+  startHost: () => { startHost() },
+  listeningGate,
+  supervisor: () => supervisor,
+  routeOf: (origin) => routeOf(origin),
+  throughTunnel: () => hostThroughTunnel
+})
+export { requestHost, verifierContentAddress, verifierEthContentCid }
 
 /** What the verifier host has read from each local node this session (`traffic-ledger.ts`): reads in flight now, and bytes in all, those of earlier hosts included. */
 const ledger = new TrafficLedger(new Set(NODES.keys()))

@@ -53,6 +53,10 @@ screen can listen without importing Electron). Every window pushes its state aga
 words itself again, so an address follows a name learned mid-load or moved to another network. The Settings and
 permissions pages run their own copy of the address module, which learns nothing, so they show a `.eth` name as its plain origin. The list is a record of the names visited, so "Clear browsing data" empties it (`forgetNameSchemes`) with the cache and with all history.
 
+[`verifier-requests.ts`](verifier-requests.ts) is how the loader and the shell ask the host: `requestHost` starts it,
+waits on the listening gate and sends the request; `verifierContentAddress` and `verifierEthContentCid` are built on it,
+and `verifier-subsystem.ts` re-exports all three.
+
 Each file's own header covers its rule (one owner of `--host-resolver-rules`, the synchronous
 port probe, `.localhost` names to IPv4 loopback so a local-pattern page cannot reach a server on `[::1]`, fingerprint-only certificates, request deadlines and backoff, the checkpoint's age).
 What is here has no other home.
