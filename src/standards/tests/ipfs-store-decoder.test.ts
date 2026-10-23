@@ -28,8 +28,8 @@ describe('the ipfs-store decoder', () => {
   })
 
   it('says what a pin keeps and an unpin stops keeping, with the content id shortened', () => {
-    expect(decodeIpfsStore(withCid(2, CID))).toBe('Keep the files of bafybeig...fbzdi on this computer (IPFS)')
-    expect(decodeIpfsStore(withCid(3, CID))).toBe('Stop keeping the files of bafybeig...fbzdi on this computer (IPFS)')
+    expect(decodeIpfsStore(withCid(2, CID))).toBe('Keep the files of bafybeig...5fbzdi on this computer (IPFS)')
+    expect(decodeIpfsStore(withCid(3, CID))).toBe('Stop keeping the files of bafybeig...5fbzdi on this computer (IPFS)')
   })
 
   it('understands nothing it was not built for', () => {

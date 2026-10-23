@@ -58,12 +58,16 @@ function checkForm (entry: unknown, path: string, seen: Set<string>, errors: str
   const form = strictObject(entry, path, ['prefix', 'pattern', 'fixedByRecord'], ['label'], errors)
   if (form === null) return
   const { prefix, pattern, label } = form as Json
-  if (typeof prefix !== 'string' || !NAME.test(prefix)) errors.push(`${path}.prefix: must be a lower case word`)
-  else if (seen.has(prefix)) errors.push(`${path}.prefix: ${prefix} is already a form of this record type`)
-  else seen.add(prefix)
-  if (typeof pattern !== 'string' || !SIMPLE_PATTERN.test(pattern)) errors.push(`${path}.pattern: must be an anchored run of characters and character classes with counted repeats`)
-  else if (!compiles(pattern)) errors.push(`${path}.pattern: not a pattern`)
-  if (typeof form.fixedByRecord !== 'boolean') errors.push(`${path}.fixedByRecord: must be true or false`)
+  if (Object.hasOwn(form, 'prefix')) {
+    if (typeof prefix !== 'string' || !NAME.test(prefix)) errors.push(`${path}.prefix: must be a lower case word`)
+    else if (seen.has(prefix)) errors.push(`${path}.prefix: ${prefix} is already a form of this record type`)
+    else seen.add(prefix)
+  }
+  if (Object.hasOwn(form, 'pattern')) {
+    if (typeof pattern !== 'string' || !SIMPLE_PATTERN.test(pattern)) errors.push(`${path}.pattern: must be an anchored run of characters and character classes with counted repeats`)
+    else if (!compiles(pattern)) errors.push(`${path}.pattern: not a pattern`)
+  }
+  if (Object.hasOwn(form, 'fixedByRecord') && typeof form.fixedByRecord !== 'boolean') errors.push(`${path}.fixedByRecord: must be true or false`)
   if (label !== undefined && (typeof label !== 'string' || label.length === 0 || label.length > 40 || UNSAFE_LABEL.test(label))) {
     errors.push(`${path}.label: must be 1 to 40 characters of plain text`)
   }

@@ -46,7 +46,7 @@ describe('the official modules', () => {
       expect(registry.groupsFor(code), code).toEqual(['read'])
       expect(registry.functionsFor(code), code).not.toContain(code.startsWith('ETH') ? 'sendRawTransaction' : 'broadcastTransaction')
     }
-    expect(registry.groupsFor('ETH_NET_0_1').sort()).toEqual(['broadcast', 'read'])
+    expect([...registry.groupsFor('ETH_NET_0_1')].sort()).toEqual(['broadcast', 'read'])
   })
 
   it('no group is shown below its section floor, and the write groups are not below the read ones', () => {
@@ -159,8 +159,8 @@ describe('IPFS_0_1', () => {
   })
 
   it('keeps add and pin behind the store group, away from a read-only grant', () => {
-    expect(registry.functionsFor('IPFS_0_1', ['read']).sort()).toEqual(['get', 'stat'])
-    expect(registry.functionsFor('IPFS_0_1', ['store']).sort()).toEqual(['add', 'pin', 'pins', 'unpin'])
+    expect([...registry.functionsFor('IPFS_0_1', ['read'])].sort()).toEqual(['get', 'stat'])
+    expect([...registry.functionsFor('IPFS_0_1', ['store'])].sort()).toEqual(['add', 'pin', 'pins', 'unpin'])
     expect(registry.needsConfirmation('IPFS_0_1', 'add')).toBe(false)
   })
 })

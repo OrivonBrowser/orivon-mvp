@@ -206,6 +206,32 @@ PT-S1-02-1  With real extensions, the stream-builders slot is never visible and 
 
 ### S1-05 Official boundary modules as JSON, record types, built-in decoders by id, live registry
 
+````
+PT-S1-05-1  The live vectors of the official modules pass against the real services
+  Added:     2026-10-23, S1-05, branch wip/int-S1-05
+  Check:     Every vector marked live in the official modules passes when a conformance run includes live vectors against real nodes, in particular the ETH_NET_0_1 call that follows an offchain lookup
+  Why here:  The unit tests run the vectors that need no network and check the shape of every answer; the live ones need a real Ethereum node, an IPFS node and a name resolver, and the ENS example name and the Universal Resolver call data cannot be checked without the network
+  Setup:     A network connection. A script that loads each file of src/standards/official/ and calls runConformance with includeLive true, with an invoke that reaches a real light client (ETH_NET_0_1 with ORIVON_ETH_LIGHT_CLIENT=on), the built-in IPFS node and a name resolver
+  Steps:     1. Run the script for ETH_NET_0_1, IPFS_0_1, NAMES_0_1 and the two price codes. 2. Read each report: ran, passed and the failures with their reasons. 3. For the ETH_NET_0_1 call vector, also run it with options.ccipRead false and read which of data, revert and offchainLookup is set
+  Expected:  No failure. The call vector answers data (not null) with the default option, and offchainLookup (not null, starting with the OffchainLookup selector 0x556f1830) with ccipRead false
+  Failure:   The call vector fails: the example name test.offchainexample.eth or the Universal Resolver address in the vector no longer answers through a gateway, and the vector's arguments need replacing with a name that does. Any other vector fails: the node under test does not follow the standard, or the vector is wrong
+  Evidence:  The conformance reports, as text
+  Status:    open
+````
+
+````
+PT-S1-05-2  A built browser carries the official modules and starts on their pins
+  Added:     2026-10-23, S1-05, branch wip/int-S1-05
+  Check:     The main process of a real build holds all nine official modules and the live registry starts from them
+  Why here:  The unit test bundles the registry with the bundler's default settings; only a real npm run build with the registry wired into the main process (a later step wires it) shows the shipped file holds the JSON, and that start-up accepts every pin
+  Setup:     A checkout where the broker is given the live registry. A real build (npm run build)
+  Steps:     1. Run the build. 2. Search out/main for ETH_NET_0_1 and for the description of IPFS_0_1. 3. Launch headless with node scripts/run-headless.mjs and read the main process log
+  Expected:  Both strings are found in out/main and no file under out/ is named like an official module. The browser starts with no line saying official modules differ from their pinned hashes
+  Failure:   A string is missing: the bundler leaves the JSON out of the main build, and the modules must be loaded another way. The pinned-hash line appears: a module was edited without re-pinning
+  Evidence:  The search output and the first lines of the main log
+  Status:    open
+````
+
 ### S1-06 Code-grant store keyed by principal, with 'Only this time'
 
 ### S1-07a Broker use capability, internal-caller principal, broker wiring

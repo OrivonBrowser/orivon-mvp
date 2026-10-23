@@ -321,7 +321,7 @@ character, or null for a payload it does not understand, which is shown as unrea
 `ipfs-store` reads the payload of the store group: one byte for the action (1 add, 2 pin, 3 unpin), then for
 an add the number of bytes kept as four bytes big-endian followed by the optional file name as UTF-8, and for a
 pin or an unpin the content id as ASCII. It says "Keep 1.2 MB on this computer (IPFS)", and for a pin "Keep the
-files of bafybeig...fbzdi on this computer (IPFS)".
+files of bafybeig...5fbzdi on this computer (IPFS)".
 
 ## The live registry
 
