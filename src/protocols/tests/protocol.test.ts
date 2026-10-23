@@ -98,4 +98,8 @@ describe('defineProtocol sources', () => {
     expect(() => defineProtocol(descriptor, { sources: [{ row: 'Bad Row', gatherer }] })).toThrow(/source row/)
     expect(() => defineProtocol(descriptor, { sources: [{ row: 'https', gatherer }, { row: 'https', gatherer }] })).toThrow(/twice/)
   })
+
+  it('refuses a row the load order does not have, since the walk would never try it', () => {
+    expect(() => defineProtocol(descriptor, { sources: [{ row: 'other-ipfs', gatherer }] })).toThrow(/other-ipfs is not a row of the load order/)
+  })
 })

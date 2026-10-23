@@ -40,6 +40,8 @@ export async function unlessAborted<T> (promise: Promise<T>, signal: AbortSignal
   }
 }
 
+const MAX_TIMER_MS = 2_147_483_647
+
 /**
  * A signal that aborts with `parent` or once `ms` pass, whichever is first, for work that must leave time for what comes after it.
  * `timeout` aborts only when the time passes: racing the work against it leaves a parent's abort to the work itself, which may
@@ -54,10 +56,13 @@ export function deadlineSignal (parent: AbortSignal, ms: number): { readonly sig
     either.abort(parent.reason)
   } else {
     parent.addEventListener('abort', onParent, { once: true })
-    timer = setTimeout(() => {
-      limit.abort(new Error(`no answer within ${String(ms / 1000)} s`))
-      either.abort(limit.signal.reason)
-    }, ms)
+    // setTimeout fires at once for a value that is not finite or past 2^31-1 ms: such a limit is no limit, so only the parent can abort.
+    if (Number.isFinite(ms) && ms <= MAX_TIMER_MS) {
+      timer = setTimeout(() => {
+        limit.abort(new Error(`no answer within ${String(ms / 1000)} s`))
+        either.abort(limit.signal.reason)
+      }, ms)
+    }
   }
   return {
     signal: either.signal,

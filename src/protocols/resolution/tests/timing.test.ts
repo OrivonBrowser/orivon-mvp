@@ -72,6 +72,18 @@ describe('deadlineSignal', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
+  it.each([Infinity, 2 ** 31, Number.NaN])('sets no timer for a limit of %s, so only the parent aborts it', async (ms) => {
+    const parent = new AbortController()
+    const limit = deadlineSignal(parent.signal, ms)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(limit.signal.aborted).toBe(false)
+    expect(vi.getTimerCount()).toBe(0)
+    parent.abort()
+    expect(limit.signal.aborted).toBe(true)
+    expect(limit.timeout.aborted).toBe(false)
+    limit.dispose()
+  })
+
   it('aborts with its parent and is not expired then', () => {
     const parent = new AbortController()
     const limit = deadlineSignal(parent.signal, 1_000)

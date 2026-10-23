@@ -86,9 +86,26 @@ describe('ProtocolRegistry.walk', () => {
     const node = source('ipfs-node', fails('unavailable'))
     const gateways = source('ipfs-gateways')
     const offered = await registryOf({ 'ipfs-node': node, 'ipfs-gateways': gateways }).walk('a.eth', [contenthash()], request()).catch((error: unknown) => error)
-    expect(offered).toBeInstanceOf(SourceOffered)
+    expect(offered).toBeInstanceOf(GatewaysOffered)
     expect((offered as SourceOffered).row).toBe('ipfs-gateways')
     expect(gateways.calls).toEqual([])
+  })
+
+  it('offers the gateways for a record the node never proved absent, though it proved another absent', async () => {
+    const node = source('ipfs-node', async (records) => {
+      if (records[0]?.pointer.kind === 'ipfs' && records[0].pointer.cid === CID) throw new ResolutionError('not-found', 'no such thing')
+      throw new ResolutionError('unavailable', 'silent')
+    })
+    const gateways = source('ipfs-gateways')
+    const offered = await registryOf({ 'ipfs-node': node, 'ipfs-gateways': gateways }).walk('a.eth', [contenthash(), ipfsRecord(OTHER_CID)], request()).catch((error: unknown) => error)
+    expect(offered).toBeInstanceOf(GatewaysOffered)
+    expect(gateways.calls).toEqual([])
+  })
+
+  it('throws the absence when every record the Ask row would load was proved absent', async () => {
+    const error = await registryOf({ 'ipfs-node': source('ipfs-node', fails('not-found')), 'ipfs-gateways': source('ipfs-gateways') }).walk('a.eth', [contenthash(), ipfsRecord(OTHER_CID)], request()).catch((e: unknown) => e)
+    expect(error).not.toBeInstanceOf(SourceOffered)
+    expect((error as ResolutionError).failure).toBe('not-found')
   })
 
   it('offers a row with nothing tried before it when it is the first step', async () => {
@@ -115,6 +132,17 @@ describe('ProtocolRegistry.walk', () => {
     expect(walked.site.servedFrom?.reason).toContain('you said yes')
     expect(node.calls).toEqual([])
     expect(consent).toHaveBeenCalledTimes(1)
+  })
+
+  it('gives a consented row the whole remaining time, not a share for the row after it', async () => {
+    const gateways = source('ipfs-gateways', async () => { await new Promise((resolve) => setTimeout(resolve, TOTAL_MS * 0.75)); return mounted('ipfs-gateways') })
+    const node = source('ipfs-node')
+    const walking = registryOf({ 'ipfs-node': node, 'ipfs-gateways': gateways }).walk('a.eth', [contenthash()], request({ consent: (row) => row === 'ipfs-gateways' }))
+    await vi.advanceTimersByTimeAsync(TOTAL_MS * 0.75)
+    expect((await walking).site.servedFrom).toMatchObject({ source: 'ipfs-gateways' })
+    expect(gateways.calls[0]?.signal?.aborted).toBe(false)
+    expect(node.calls).toEqual([])
+    expect(vi.getTimerCount()).toBe(0)
   })
 
   it('does not ask for consent when the walk never reaches an Ask row', async () => {
@@ -204,6 +232,22 @@ describe('ProtocolRegistry.walk', () => {
     const error = await registryOf({ 'ipfs-node': node }).walk('a.eth', [contenthash()], request({ signal: controller.signal })).catch((e: unknown) => e)
     expect(error).toBeInstanceOf(ResolutionError)
     expect(node.calls).toEqual([])
+  })
+
+  it('keeps the offer when the whole load runs out while the node is still looking, whatever comes first', async () => {
+    const controller = new AbortController()
+    const node = source('ipfs-node', async (_records, signal) => await new Promise<never>((_resolve, reject) => {
+      signal?.addEventListener('abort', () => { reject(new ResolutionError('unavailable', 'did not find this site in time')) })
+    }))
+    const gateways = source('ipfs-gateways')
+    const walking = registryOf({ 'ipfs-node': node, 'ipfs-gateways': gateways }).walk('a.eth', [contenthash()], request({ signal: controller.signal })).catch((e: unknown) => e)
+    await vi.advanceTimersByTimeAsync(TOTAL_MS - 1)
+    controller.abort()
+    const offered = await walking
+    expect(offered).toBeInstanceOf(GatewaysOffered)
+    expect((offered as SourceOffered).row).toBe('ipfs-gateways')
+    expect(gateways.calls).toEqual([])
+    expect(vi.getTimerCount()).toBe(0)
   })
 
   it('keeps the offer of gateways a source made when the load runs out of time', async () => {

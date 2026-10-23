@@ -7,12 +7,12 @@
 import { ProtocolAddresses } from './address.js'
 import type { Protocol } from './protocol.js'
 import type { LoadRow } from './resolution/load-order.js'
-import { GatewaysOffered, ResolutionError, SourceOffered, mostSpecificFailure } from './resolution/records.js'
+import { GatewaysOffered, ResolutionError, mostSpecificFailure, sourceOffered } from './resolution/records.js'
 import type { ContentRoot, NameRecord, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from './resolution/records.js'
 import type { DataGatherer, MountedSite, NameResolver, Namespace, ServedFrom } from './resolution/providers.js'
 import { deadlineSignal, unlessAborted } from './resolution/timing.js'
 import { planWalk, pointerKey, recordTypeOf, subDeadlineMs } from './resolution/walk.js'
-import type { WalkPlan } from './resolution/walk.js'
+import type { WalkPlan, WalkStep } from './resolution/walk.js'
 
 export interface ResolvedName {
   readonly name: string
@@ -25,6 +25,8 @@ interface Attempt {
   readonly failure: ResolutionFailure
   readonly message: string
   readonly sourceFault: boolean
+  /** The walk's pointer key of the record the attempt was for; absent for a resolver or a gatherer of `mount`. */
+  readonly key?: string
   /** The provider could not serve, and public gateways could, if the person says so. */
   readonly offersGateways?: boolean
 }
@@ -170,24 +172,33 @@ export class ProtocolRegistry {
     const attempts: Attempt[] = []
     const failed: SourceFailure[] = []
     const dropped = new Set<string>()
-    const record = (row: string, type: RecordType, attempt: Attempt): void => {
+    const record = (row: string, type: RecordType, key: string, found: Attempt): void => {
+      const attempt = { ...found, key }
       attempts.push(attempt)
       failed.push({ source: row, record: type, failure: attempt.failure, sourceFault: attempt.sourceFault, message: attempt.message })
     }
+    /** What the walk throws at an ask row: the offer, unless something worse than "could not get it" happened to a record the row would load. */
+    const offerAt = (step: Extract<WalkStep, { kind: 'ask' }>): ResolutionError => {
+      const open = new Set(step.records.map((r) => pointerKey(r.pointer)).filter((key) => !dropped.has(key)))
+      if (open.size === 0 && attempts.length > 0) return exhausted(what, attempts)
+      const relevant = attempts.filter((attempt) => attempt.key !== undefined && open.has(attempt.key))
+      if (relevant.length === 0) return sourceOffered(step.row, `${what}: the row ${step.row} is set to ask`)
+      const error = exhausted(what, relevant)
+      return error.failure === 'unavailable' || (error.failure === 'unverifiable' && error.sourceFault) ? sourceOffered(step.row, error.message) : error
+    }
+    const last = plan.steps.at(-1)
+    const ranOut = (): ResolutionError => last?.kind === 'ask' ? offerAt(last) : exhausted(what, attempts)
     for (const [index, step] of plan.steps.entries()) {
-      if (step.kind === 'ask') {
-        if (attempts.length === 0) throw new SourceOffered(step.row, `${what}: the row ${step.row} is set to ask`)
-        const error = exhausted(what, attempts)
-        throw error.failure === 'unavailable' || (error.failure === 'unverifiable' && error.sourceFault) ? new SourceOffered(step.row, error.message) : error
-      }
+      if (step.kind === 'ask') throw offerAt(step)
       const key = pointerKey(step.record.pointer)
       const type = recordTypeOf(step.record) ?? step.record.type
       if (dropped.has(key)) continue
       if (signal.aborted) {
-        record(step.row, type, { provider: step.row, failure: 'unavailable', message: 'the time for this load ran out', sourceFault: false })
-        throw exhausted(what, attempts)
+        record(step.row, type, key, { provider: step.row, failure: 'unavailable', message: 'the time for this load ran out', sourceFault: false })
+        throw ranOut()
       }
-      const attemptsLeft = plan.steps.slice(index).filter((later) => later.kind === 'try' && !dropped.has(pointerKey(later.record.pointer))).length
+      // A row the person said yes to gets the whole remainder: the rows after it run only if it fails in time.
+      const attemptsLeft = consented.has(step.row) ? 1 : plan.steps.slice(index).filter((later) => later.kind === 'try' && !dropped.has(pointerKey(later.record.pointer))).length
       const budget = subDeadlineMs(deadlineAt - Date.now(), attemptsLeft)
       const gatherer = this.sourceByRow.get(step.row) as DataGatherer
       request.loading?.(step.row)
@@ -199,11 +210,11 @@ export class ProtocolRegistry {
         return { site: { ...mounted, servedFrom }, candidates: plan.candidates }
       } catch (error) {
         const attempt = attemptOf(step.row, error)
-        record(step.row, type, timed.timeout.aborted && !signal.aborted && !attempt.sourceFault
+        record(step.row, type, key, timed.timeout.aborted && !signal.aborted && !attempt.sourceFault
           ? { provider: step.row, failure: 'unavailable', message: `did not answer within ${String(Math.round(budget / 100) / 10)} s`, sourceFault: false }
           : attempt)
         const worst = attempts[attempts.length - 1] as Attempt
-        if (signal.aborted) throw exhausted(what, attempts)
+        if (signal.aborted) throw ranOut()
         if (worst.failure === 'not-found' || worst.failure === 'unsupported') dropped.add(key)
         else if (worst.failure === 'invalid-name' || worst.failure === 'not-synced' || (worst.failure === 'unverifiable' && !worst.sourceFault)) throw exhausted(what, attempts)
       } finally {

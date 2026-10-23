@@ -2,6 +2,7 @@
 // route and show, and the providers the verifier host runs for them.
 // Rationale, and how to add one: README.md.
 
+import { BUILTIN_ROW_IDS } from './resolution/load-order.js'
 import type { DataGatherer, NameResolver, Namespace } from './resolution/providers.js'
 
 /**
@@ -119,6 +120,7 @@ export function defineProtocol (descriptor: ProtocolDescriptor, providers: { rea
   const sources = providers.sources ?? []
   for (const [index, source] of sources.entries()) {
     if (!ID.test(source.row)) throw new Error(`protocol ${checked.id}: source row ${JSON.stringify(source.row)} is not lowercase letters, digits and hyphens`)
+    if (!(BUILTIN_ROW_IDS as readonly string[]).includes(source.row)) throw new Error(`protocol ${checked.id}: ${source.row} is not a row of the load order`)
     if (sources.findIndex((other) => other.row === source.row) !== index) throw new Error(`protocol ${checked.id} declares the row ${source.row} twice`)
   }
   return Object.freeze({
