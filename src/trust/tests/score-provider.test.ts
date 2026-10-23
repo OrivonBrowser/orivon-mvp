@@ -73,7 +73,8 @@ describe('findEvaluation', () => {
         summary: 'Open source.',
         operations: [{ name: 'Swap', trustlessity: { level: 5, privacy: true }, note: 'Immutable.' }],
         connections: [{ name: 'RPC', trustlessity: { level: 1, privacy: false }, note: undefined }],
-        evidence: ['https://github.com/example/example']
+        evidence: ['https://github.com/example/example'],
+        names: []
       }
     })
   })
@@ -115,7 +116,7 @@ describe('findEvaluation', () => {
 
 describe('verdictToShow', () => {
   const provider = { name: 'P', address: 'ipfs://x/score' }
-  const judged = (level: number): ProviderVerdict => ({ status: 'judged', provider, evaluation: { id: HASH, name: 'E', version: undefined, evaluated: '2026-10-03', trustlessity: { level, privacy: false }, summary: undefined, operations: [], connections: [], evidence: [] } })
+  const judged = (level: number): ProviderVerdict => ({ status: 'judged', provider, evaluation: { id: HASH, name: 'E', version: undefined, evaluated: '2026-10-03', trustlessity: { level, privacy: false }, summary: undefined, operations: [], connections: [], evidence: [], names: [] } })
   const noScore: ProviderVerdict = { status: 'no-score', provider }
   const pending: ProviderVerdict = { status: 'pending', address: provider.address }
   const unreachable: ProviderVerdict = { status: 'unreachable', address: provider.address, reason: 'down' }
@@ -137,5 +138,44 @@ describe('verdictToShow', () => {
     expect(verdictToShow(unreachable, undefined)).toEqual(unreachable)
     expect(verdictToShow({ status: 'off' }, judged(4))).toEqual({ status: 'off' })
     expect(verdictToShow({ status: 'not-assessable', address: provider.address }, judged(4))).toEqual({ status: 'not-assessable', address: provider.address })
+  })
+})
+
+describe('names', () => {
+  const NAME_KEY = 'k51qzi5uqu5d' + 'a'.repeat(40) + '1b2c3d4e5f'
+  const namesOf = (value: unknown, subject: 'website' | 'operation' = 'website'): readonly string[] | undefined => {
+    const file = bucketFile([entry({ names: value })], { subject })
+    const result = findEvaluation(file, subject, '4c', HASH)
+    return result.kind === 'found' ? result.evaluation.names : undefined
+  }
+
+  it('is empty when the field is absent', () => {
+    expect(namesOf(undefined)).toEqual([])
+  })
+
+  it('keeps the names it knows and drops the forms it does not, so an unknown form never hides the evaluation', () => {
+    expect(namesOf(['vitalik.eth', 'Docs.IPFS.tech', `ipns://${NAME_KEY}`, 'ipns://docs.ipfs.tech'])).toEqual(['vitalik.eth', 'docs.ipfs.tech', `ipns://${NAME_KEY}`, 'ipns://docs.ipfs.tech'])
+    expect(namesOf(['vitalik.eth', 'bzz://abc', 10, null, '10.0.0.1', 'localhost', 'ens:vitalik.eth'])).toEqual(['vitalik.eth'])
+  })
+
+  it('lists a name once', () => {
+    expect(namesOf(['a.eth', 'A.ETH', 'a.eth'])).toEqual(['a.eth'])
+  })
+
+  it('ignores the field when it is not a list or lists more than 16 names, and still reads the evaluation', () => {
+    expect(namesOf('vitalik.eth')).toEqual([])
+    expect(namesOf({ 0: 'vitalik.eth' })).toEqual([])
+    expect(namesOf(Array.from({ length: 17 }, (_, i) => `n${i}.eth`))).toEqual([])
+    expect(namesOf(Array.from({ length: 16 }, (_, i) => `n${i}.eth`))).toHaveLength(16)
+  })
+
+  it('reads an evaluation whose names are all unknown forms', () => {
+    expect(namesOf(['bzz://abc'])).toEqual([])
+  })
+
+  it('belongs to a website evaluation only, and a reserved security field is ignored', () => {
+    expect(namesOf(['vitalik.eth'], 'operation')).toEqual([])
+    const file = bucketFile([entry({ names: ['a.eth'], security: { level: 9 } })])
+    expect(findEvaluation(file, 'website', '4c', HASH)).toMatchObject({ kind: 'found', evaluation: { names: ['a.eth'] } })
   })
 })
