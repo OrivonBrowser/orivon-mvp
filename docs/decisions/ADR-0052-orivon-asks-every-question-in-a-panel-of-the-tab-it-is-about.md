@@ -1,9 +1,9 @@
 # ADR-0052: Orivon asks every question in a panel of the tab it is about, across the toolbar line
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-10-02
 - **Type:** security
-- **Decided by:** AI recommendation accepted by default
+- **Decided by:** owner (accepted 2026-10-22; drafted as an AI recommendation)
 
 ## Decision
 

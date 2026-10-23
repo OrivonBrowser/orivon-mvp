@@ -1,9 +1,9 @@
 # ADR-0050: Saved passwords stay in a local file, each encrypted by the OS keyring, and only the person's own choice fills a form
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-10-01
 - **Type:** security
-- **Decided by:** AI recommendation accepted by default
+- **Decided by:** owner (accepted 2026-10-22; drafted as an AI recommendation)
 
 ## Decision
 
