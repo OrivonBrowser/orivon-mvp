@@ -163,6 +163,23 @@ and serves `.eth` names on loopback (`src/protocols/verifier-host/`).
 names it. Grammar: `NAME_MAJOR_MINOR`, an optional `_PROFILE`, an optional `@definer` (`capability-api.md` section
 `orivon.use`).
 
+**Boundary module** (Standard boundary module): the small JSON document that says what one standard code means: its
+functions and their types, the groups a person grants together with a plain-words line and a risk, a decoder that
+explains a payload, and the test vectors a correct implementation passes. The core reads and enforces it; an
+integration implements it (`standard-boundary-module.md`).
+
+**Code profile**: a standard code with fewer functions, written as a last segment: `BTC_NET_0_1_READONLY` is
+`BTC_NET_0_1` without sending. A provider of the full code serves a site that asked for a profile.
+
+**Code kind**: the integration type that implements a code: crypto, network node, Web3 Score, name resolution, data
+gathering, or the core itself. Each code has exactly one.
+
+**Browser-only code**: a code only internal parts of the browser (the wallet, the passwords store, payments) use. A site
+that asks for it gets the answer it would get for a code that does not exist.
+
+**Core-answered code**: a code, or a group of one, the core itself answers. No integration may provide it, and its
+decoder is never third-party.
+
 ## Compatibility tiers
 **Tier 1** already a web app · **Tier 2** Electron/Node · **Tier 3** native/JVM/Qt ·
 **Tier 4** does not exist yet. See `architecture/app-compatibility.md`.

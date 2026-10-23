@@ -1,0 +1,120 @@
+// The one format of a Standard boundary module (docs/architecture/standard-boundary-module.md).
+// A module is JSON: official ones ship in the browser, third-party ones come
+// inside an integration, and both are read by the same validator. It states
+// what a code means; the core enforces it, and nothing in a module is code
+// the core runs except a decoder, which is a pure WebAssembly function.
+
+import type { Section } from './floors.js'
+import type { TypeSpec } from './type-spec.js'
+
+export const MODULE_FORMAT = 'orivon-standard/1'
+
+/** The integration type that implements a code. */
+export const MODULE_KINDS = [
+  'crypto', 'network-node', 'web3-score', 'name-resolution', 'data-gathering', 'core'
+] as const
+export type ModuleKind = typeof MODULE_KINDS[number]
+
+/** What a function may do beyond computing: nothing, touch local state, reach a network, or reach an Account. */
+export const FUNCTION_EFFECTS = ['none', 'local', 'network', 'account'] as const
+export type FunctionEffect = typeof FUNCTION_EFFECTS[number]
+
+/** How the router picks a provider from a call's argument. */
+export const KEY_KINDS = ['namespace', 'record-type'] as const
+export type KeyKind = typeof KEY_KINDS[number]
+
+/** The failures a behaviour vector may expect. */
+export const VECTOR_ERROR_CODES = ['denied', 'invalid', 'unavailable', 'timeout', 'limit'] as const
+export type VectorErrorCode = typeof VECTOR_ERROR_CODES[number]
+
+/** The WebAssembly decoder ABI: the memory it may grow to, in 64 KiB pages. */
+export const DECODER_MAX_MEMORY_PAGES = 256
+
+export interface GroupSpec {
+  /** The plain-words line the grant prompt shows for this group. */
+  readonly words: string
+  /** Risk from 0 to 10; raised to its section's floor, never lowered. */
+  readonly risk: number
+  readonly section: Section
+  /** What the integration answering learns from a call. */
+  readonly learns: string
+  /** What the site learns about the person. */
+  readonly privacy: string
+  /** Only internal principals use this group; a site's ask for it is treated as an unknown code. */
+  readonly browserOnly?: true
+  /** The core answers this group; an integration providing the code implements only its other groups. */
+  readonly coreAnswered?: true
+}
+
+export interface ArgSpec {
+  readonly name: string
+  readonly type: TypeSpec
+}
+
+export interface FunctionSpec {
+  readonly group: string
+  readonly args: readonly ArgSpec[]
+  readonly result: TypeSpec
+  /** The deadline the browser sets for a call, in milliseconds; never above `USE_LIMITS.maxCallMs`. */
+  readonly deadlineMs: number
+  readonly effect: FunctionEffect
+}
+
+export interface DecoderVector {
+  /** The payload handed to the decoder, as lowercase hexadecimal. */
+  readonly payload: string
+  /** The facts the decoder must produce for it. */
+  readonly facts: string
+}
+
+export type DecoderSpec =
+  | { readonly kind: 'builtin', readonly id: string }
+  | {
+    readonly kind: 'wasm'
+    /** The decoder's path inside the module's bundle. */
+    readonly file: string
+    /** SHA-256 of that file, lowercase hexadecimal. */
+    readonly sha256: string
+    /** The name of the decode export; `memory` and `alloc` are fixed names. */
+    readonly export: string
+    readonly vectors: readonly DecoderVector[]
+  }
+
+export type VectorExpectation =
+  | { readonly kind: 'equals', readonly value: unknown }
+  | { readonly kind: 'shape' }
+  | { readonly kind: 'error', readonly code: VectorErrorCode }
+
+export interface BehaviourVector {
+  readonly fn: string
+  readonly args: readonly unknown[]
+  readonly expect: VectorExpectation
+  /** Needs the real network; run only when a conformance run asks for live vectors. */
+  readonly live?: true
+}
+
+export interface StandardModule {
+  readonly format: typeof MODULE_FORMAT
+  /** The code the module defines, with no profile. */
+  readonly code: string
+  readonly kind: ModuleKind
+  readonly title: string
+  /** The status line while a call is out ("Asking your Bitcoin node"). */
+  readonly waitWords: string
+  readonly description: string
+  /** Only internal principals use this code; a site's ask for it is treated exactly like an unknown code. */
+  readonly browserOnly?: true
+  /** The core answers this code; no integration may provide it. */
+  readonly coreAnswered?: true
+  /** The router picks providers by this argument of every page-visible function. */
+  readonly keyedBy?: { readonly arg: string, readonly kind: KeyKind }
+  /** Profiles of the code, each the groups it keeps. */
+  readonly profiles?: Readonly<Record<string, readonly string[]>>
+  readonly groups: Readonly<Record<string, GroupSpec>>
+  readonly functions: Readonly<Record<string, FunctionSpec>>
+  readonly decoder?: DecoderSpec
+  readonly behaviour: {
+    readonly text: string
+    readonly vectors: readonly BehaviourVector[]
+  }
+}

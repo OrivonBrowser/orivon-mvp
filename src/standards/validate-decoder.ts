@@ -1,0 +1,110 @@
+// The decoder and behaviour parts of a module's validation: where a
+// decoder's file lives and what proves it, and which test vectors may name
+// which functions.
+
+import { VECTOR_ERROR_CODES } from './module-format.js'
+import { checkFlag, checkList, checkText, strictObject, type Json } from './validate-support.js'
+
+const SHA256 = /^[0-9a-f]{64}$/
+const HEX_PAYLOAD = /^(?:[0-9a-f]{2}){1,8192}$/
+const BUILTIN_ID = /^[a-z][a-z0-9-]{0,63}$/
+const FILE_PATH = /^[A-Za-z0-9_][A-Za-z0-9._/-]{0,127}$/
+const MAX_DECODER_VECTORS = 64
+const MAX_BEHAVIOUR_VECTORS = 200
+
+/** Whether `value` is a bundle-relative path that stays inside the bundle. */
+function isBundlePath (value: unknown): boolean {
+  if (typeof value !== 'string' || !FILE_PATH.test(value)) return false
+  return value.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..')
+}
+
+/** Validates `decoder`; `coreAnswered` says the module or one of its groups is answered by the core. */
+export function checkDecoder (decoder: unknown, coreAnswered: boolean, errors: string[]): void {
+  if (typeof decoder !== 'object' || decoder === null || Array.isArray(decoder)) {
+    errors.push('decoder: must be an object')
+    return
+  }
+  const kind = (decoder as Json).kind
+  if (kind === 'builtin') {
+    const spec = strictObject(decoder, 'decoder', ['kind', 'id'], [], errors)
+    if (spec !== null && !(typeof spec.id === 'string' && BUILTIN_ID.test(spec.id))) {
+      errors.push('decoder.id: must be a lowercase identifier of at most 64 characters')
+    }
+    return
+  }
+  if (kind !== 'wasm') {
+    errors.push('decoder.kind: must be "builtin" or "wasm"')
+    return
+  }
+  if (coreAnswered) errors.push('decoder: a coreAnswered module or group is answered by the core and cannot carry a wasm decoder')
+  const spec = strictObject(decoder, 'decoder', ['kind', 'file', 'sha256', 'export', 'vectors'], [], errors)
+  if (spec === null) return
+  if (Object.hasOwn(spec, 'file') && !isBundlePath(spec.file)) errors.push('decoder.file: must be a path inside the bundle')
+  if (Object.hasOwn(spec, 'sha256') && !(typeof spec.sha256 === 'string' && SHA256.test(spec.sha256))) {
+    errors.push('decoder.sha256: must be 64 lowercase hexadecimal characters')
+  }
+  if (Object.hasOwn(spec, 'export') && !(typeof spec.export === 'string' && /^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(spec.export))) {
+    errors.push('decoder.export: must be the name of an export')
+  }
+  if (!Object.hasOwn(spec, 'vectors')) return
+  const vectors = checkList(spec.vectors, 'decoder.vectors', MAX_DECODER_VECTORS, errors)
+  vectors?.forEach((entry, index) => {
+    const path = `decoder.vectors[${index}]`
+    const vector = strictObject(entry, path, ['payload', 'facts'], [], errors)
+    if (vector === null) return
+    if (Object.hasOwn(vector, 'payload') && !(typeof vector.payload === 'string' && HEX_PAYLOAD.test(vector.payload))) {
+      errors.push(`${path}.payload: must be lowercase hexadecimal bytes`)
+    }
+    if (Object.hasOwn(vector, 'facts')) checkText(vector.facts, `${path}.facts`, 500, errors)
+  })
+}
+
+/** Validates `behaviour` against the argument count of each function it can name. */
+export function checkBehaviour (behaviour: unknown, argCounts: ReadonlyMap<string, number>, errors: string[]): void {
+  const spec = strictObject(behaviour, 'behaviour', ['text', 'vectors'], [], errors)
+  if (spec === null) return
+  if (Object.hasOwn(spec, 'text')) checkText(spec.text, 'behaviour.text', 2000, errors)
+  if (!Array.isArray(spec.vectors) || spec.vectors.length > MAX_BEHAVIOUR_VECTORS) {
+    errors.push(`behaviour.vectors: must be a list of at most ${MAX_BEHAVIOUR_VECTORS} entries`)
+    return
+  }
+  spec.vectors.forEach((entry, index) => {
+    const path = `behaviour.vectors[${index}]`
+    const vector = strictObject(entry, path, ['fn', 'args', 'expect'], ['live'], errors)
+    if (vector === null) return
+    checkFlag(vector.live, `${path}.live`, errors)
+    checkExpectation(vector.expect, `${path}.expect`, errors)
+    const count = typeof vector.fn === 'string' ? argCounts.get(vector.fn) : undefined
+    if (count === undefined) {
+      errors.push(`${path}.fn: ${JSON.stringify(vector.fn)} is not a function of this module`)
+    } else if (!Array.isArray(vector.args) || vector.args.length !== count) {
+      errors.push(`${path}.args: ${vector.fn as string} takes ${count} arguments`)
+    }
+  })
+}
+
+function checkExpectation (value: unknown, path: string, errors: string[]): void {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    errors.push(`${path}: must be an object`)
+    return
+  }
+  switch ((value as Json).kind) {
+    case 'equals':
+      strictObject(value, path, ['kind', 'value'], [], errors)
+      return
+    case 'shape':
+      strictObject(value, path, ['kind'], [], errors)
+      return
+    case 'error': {
+      const expectation = strictObject(value, path, ['kind', 'code'], [], errors)
+      const code = expectation?.code
+      if (expectation !== null && !(typeof code === 'string' && (VECTOR_ERROR_CODES as readonly string[]).includes(code))) {
+        errors.push(`${path}.code: must be one of ${VECTOR_ERROR_CODES.join(', ')}`)
+      }
+      return
+    }
+    default:
+      errors.push(`${path}.kind: must be "equals", "shape" or "error"`)
+  }
+}
+
