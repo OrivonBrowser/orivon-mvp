@@ -9,7 +9,7 @@
 
 The capability API gains `orivon.site`, typed `OrivonSite`, an alias of `OrivonApp`. In a page it is the very object
 `orivon.app` is (`orivon.site === orivon.app`). Both names are supported with the same members, and neither is
-deprecated. In a Worker each name is its own forwarding proxy over the same page-side object.
+deprecated. In a Worker every read of either name is a fresh forwarding proxy over the same page-side object.
 
 ## Context
 
@@ -24,8 +24,8 @@ and an existing page must keep working.
 
 ## Reasoning
 
-A type alias costs one line in `src/contracts/` and nothing at run time that a second property on the same object does
-not already cost. It removes the pressure to rename later, which is the expensive change.
+A type alias costs one line in `src/contracts/`, and at run time one more property pointing at an object that already
+exists. It removes the pressure to rename later, which is the expensive change.
 
 ## Consequences
 

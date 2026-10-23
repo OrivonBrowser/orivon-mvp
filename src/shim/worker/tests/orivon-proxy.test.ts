@@ -43,6 +43,7 @@ describe('calls', () => {
     const client = connect({ app, site: app }) as unknown as { app: { manifest: Method }, site: { manifest: Method } }
     expect(await client.site.manifest()).toEqual({ id: 'the-site' })
     expect(await client.app.manifest()).toEqual({ id: 'the-site' })
+    expect(client.site).not.toBe(client.app)
   })
 
   it('rethrows the page\'s error with its code and platformCode, so the shim maps it as it would on the page', async () => {

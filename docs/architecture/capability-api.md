@@ -434,8 +434,8 @@ orivon.web.setEmbedScript(source)    // => Promise<void>  the script that runs f
 What Orivon runs is called a Web3site, so `orivon.site` names the object `orivon.app` is. In a page
 `orivon.site === orivon.app`; either name may be used and neither is deprecated. Renaming `app` would
 break every site written so far, and keeping only `app` would leave the word the product uses out of
-reach of the code. Inside a Worker identity does not hold: each name is its own forwarding proxy, and
-both reach the same page-side object.
+reach of the code. Inside a Worker identity does not hold: every read of `orivon.site` or `orivon.app` is a fresh
+forwarding proxy, and both reach the same page-side object.
 
 ### `connectSecure`'s TLS options
 
