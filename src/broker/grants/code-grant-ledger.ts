@@ -136,7 +136,8 @@ export class CodeGrantLedger {
       state.rows.delete(key)
       removed = true
     }
-    if (removed) this.#changed(origin, state)
+    // Only rows that were never stored went, so there is nothing to write.
+    if (removed) this.#tell(origin)
   }
 
   /** Every row and answer of the site itself, stored or not. Its integrations are not the site's: see `forgetPrincipal`. */

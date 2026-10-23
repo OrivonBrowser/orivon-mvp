@@ -459,7 +459,7 @@ export interface Broker {
    * pushing its own event. A change to a standard-code grant says `'code'`, by the origin
    * that holds the grant or offers the integration that does. Returns the unsubscribe.
    */
-  onGrantsChanged(listener: (origin: string, scope: GrantsChangeScope) => void): () => void
+  onGrantsChanged(listener: (origin: string, scope?: GrantsChangeScope) => void): () => void
   /**
    * Session teardown, not revocation (handle-contracts.md): closes every
    * live handle of `origin` gracefully, `fs.userSelected` ones included.
