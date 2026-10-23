@@ -30,7 +30,7 @@ interface AskingPage {
   removeListener?: (event: 'did-start-navigation' | 'destroyed', listener: (...args: never[]) => void) => unknown
 }
 
-/** What the control channel reaches (`src/broker/transport/ipc-validation.ts`'s `SchemeCtx`, structurally). */
+/** What the control channel reaches (`src/broker/transport/control-ctx.ts`'s `SchemeCtx`, structurally). */
 export interface SchemeHost {
   nextUrl: (origin: string, abandoned: AbortSignal, contents: unknown) => Promise<string | null>
   requestHandler: (origin: string, scheme: string, caller: { readonly contents?: (() => unknown) | undefined }) => Promise<boolean>

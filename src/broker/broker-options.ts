@@ -1,0 +1,45 @@
+// The options `createBroker` takes: the adapters and policies it is built from. Split out of
+// ./broker-contracts.ts, which keeps the broker's own surface and re-exports this name.
+
+import type { LedgerStorage } from './grants/ledger-storage.js'
+import type { Resolver } from './policy/connect.js'
+import type { RouteBrokerOptions } from './route/provider.js'
+import type { BrokerFs, PickPath } from './fs-contracts.js'
+import type { WebContextHost } from './web-context-contracts.js'
+import type { Keychain } from './secrets-contracts.js'
+import type { DialSecure } from './secure-dial-contracts.js'
+import type { Bind, Dial, Listen, ProxyProbe } from './broker-contracts.js'
+import type { LookupAddress } from '../contracts/index.js'
+
+export interface CreateBrokerOptions extends RouteBrokerOptions {
+  readonly dial: Dial
+  readonly dialSecure: DialSecure
+  readonly bind: Bind
+  readonly listen: Listen
+  readonly resolve: Resolver
+  readonly proxyConfigured: ProxyProbe
+  /** True for a loopback port Orivon listens on (verifier, local node, route front): `connect` refuses this machine there whatever the grant says. Read per call. */
+  readonly ownLoopbackPort?: (port: number) => boolean
+  /** `orivon.net.lookup`'s real DNS call (d-0030) -- ../adapters/node-adapters.ts's `resolveLookup`. */
+  readonly resolveLookup: (hostname: string) => Promise<readonly LookupAddress[]>
+  /** Clock, read once per grant -- `Grant.grantedAt`. Injected so a test can freeze it. */
+  readonly now: () => number
+  readonly fs: BrokerFs
+  readonly keychain: Keychain
+  /** `orivon.fs.userSelected`'s real OS picker (see `PickPath`'s own doc). */
+  readonly pickPath: PickPath
+  /**
+   * Where `GrantLedger`'s version floor survives a restart (A57,
+   * `docs/open-questions.md`). Optional so every existing caller of this
+   * function -- every test in this codebase constructs `createBroker`
+   * with no persistence in mind -- keeps working unchanged: omitting it is
+   * exactly today's in-memory-only behaviour, not a degraded mode.
+   */
+  readonly ledgerStorage?: LedgerStorage
+  readonly webContextHost?: WebContextHost
+  /** The picker guard's real inputs beyond `fs.dataRoot()`: every other profile directory, and where private sessions live and how to recognise one by name. Both called fresh per pick, not once at broker creation, so one created after startup is covered like an existing one (./transport/picker-guard-wiring.ts). */
+  readonly additionalProtectedRoots?: () => readonly string[]
+  readonly privateSessionGuard?: () => { readonly tempDir: string, readonly isPrivateDirName: (name: string) => boolean }
+  /** Tells the person why their pick was refused, injected like `webContextHost` so the picker guard never imports `electron` itself. Omitted, the refusal stays silent to the person; the app-facing outcome (a plain cancellation, never a distinguishable error) is identical either way. */
+  readonly notifyPickRefused?: (info: { readonly origin: string, readonly appName: string | undefined, readonly reason: string }) => void
+}

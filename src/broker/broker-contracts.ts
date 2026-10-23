@@ -6,14 +6,11 @@
 
 import type { PersistedApp } from './grants/ledger-storage.js'
 import type { DestroyResource, FailableTcpServer, FailableTcpSocket, FailableUdpSocket } from './handles/handle-contracts.js'
-import type { LedgerStorage } from './grants/ledger-storage.js'
 import type { PortRange } from './policy/bind.js'
-import type { Resolver } from './policy/connect.js'
-import type { RouteBrokerOptions } from './route/provider.js'
-import type { BrokerFs, BrokerFsMethods, PickPath } from './fs-contracts.js'
-import type { BrokerWebMethods, WebContextHost } from './web-context-contracts.js'
+import type { BrokerFsMethods } from './fs-contracts.js'
+import type { BrokerWebMethods } from './web-context-contracts.js'
 import type { BrokerEmbedMethods } from './embed-contracts.js'
-import type { BrokerSecretsMethods, Keychain } from './secrets-contracts.js'
+import type { BrokerSecretsMethods } from './secrets-contracts.js'
 import type { PickedPath } from './grants/picked-path-ledger.js'
 import type { DialSecure, FailableSecureTcpSocket } from './secure-dial-contracts.js'
 import type {
@@ -38,6 +35,7 @@ import type {
 export type { BrokerFs, BrokerFsMethods, BrokerFsSync, BrokerFsSyncMethods, OpenedFile, PickPath, PickPathResult, RawFileStat } from './fs-contracts.js'
 export type { BrokerWebMethods, WebContextHost } from './web-context-contracts.js'
 export type { BrokerEmbedMethods } from './embed-contracts.js'
+export type { CreateBrokerOptions } from './broker-options.js'
 export type { BrokerSecretsMethods, Keychain } from './secrets-contracts.js'
 export type { PickedPath } from './grants/picked-path-ledger.js'
 
@@ -178,39 +176,6 @@ export type Listen = (ranges: readonly PortRange[], signal: AbortSignal, scope: 
  * implementation that cannot tell answers true (./transport/proxy-probe.ts).
  */
 export type ProxyProbe = (url: string) => Promise<boolean>
-
-export interface CreateBrokerOptions extends RouteBrokerOptions {
-  readonly dial: Dial
-  readonly dialSecure: DialSecure
-  readonly bind: Bind
-  readonly listen: Listen
-  readonly resolve: Resolver
-  readonly proxyConfigured: ProxyProbe
-  /** True for a loopback port Orivon listens on (verifier, local node, route front): `connect` refuses this machine there whatever the grant says. Read per call. */
-  readonly ownLoopbackPort?: (port: number) => boolean
-  /** `orivon.net.lookup`'s real DNS call (d-0030) -- ../adapters/node-adapters.ts's `resolveLookup`. */
-  readonly resolveLookup: (hostname: string) => Promise<readonly LookupAddress[]>
-  /** Clock, read once per grant -- `Grant.grantedAt`. Injected so a test can freeze it. */
-  readonly now: () => number
-  readonly fs: BrokerFs
-  readonly keychain: Keychain
-  /** `orivon.fs.userSelected`'s real OS picker (see `PickPath`'s own doc). */
-  readonly pickPath: PickPath
-  /**
-   * Where `GrantLedger`'s version floor survives a restart (A57,
-   * `docs/open-questions.md`). Optional so every existing caller of this
-   * function -- every test in this codebase constructs `createBroker`
-   * with no persistence in mind -- keeps working unchanged: omitting it is
-   * exactly today's in-memory-only behaviour, not a degraded mode.
-   */
-  readonly ledgerStorage?: LedgerStorage
-  readonly webContextHost?: WebContextHost
-  /** The picker guard's real inputs beyond `fs.dataRoot()`: every other profile directory, and where private sessions live and how to recognise one by name. Both called fresh per pick, not once at broker creation, so one created after startup is covered like an existing one (./transport/picker-guard-wiring.ts). */
-  readonly additionalProtectedRoots?: () => readonly string[]
-  readonly privateSessionGuard?: () => { readonly tempDir: string, readonly isPrivateDirName: (name: string) => boolean }
-  /** Tells the person why their pick was refused, injected like `webContextHost` so the picker guard never imports `electron` itself. Omitted, the refusal stays silent to the person; the app-facing outcome (a plain cancellation, never a distinguishable error) is identical either way. */
-  readonly notifyPickRefused?: (info: { readonly origin: string, readonly appName: string | undefined, readonly reason: string }) => void
-}
 
 /**
  * The broker's own surface, distinct from `Orivon` (src/contracts/

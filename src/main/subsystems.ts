@@ -5,7 +5,7 @@
 // entry goes in the array, if your subsystem reads ctx.broker.
 //
 // ctx.broker AND ctx.loader ARE ORDER-DEPENDENT, the same way. runAfterReady
-// (registry.ts) runs this array in order; brokerIpcSubsystem is the only
+// (subsystem-run.ts) runs this array in order; brokerIpcSubsystem is the only
 // entry that writes ctx.broker, loaderSubsystem the only one that writes
 // ctx.loader. List your entry AFTER whichever one you need to read -- before
 // it, you get `undefined`, silently, with no merge conflict and no compile
