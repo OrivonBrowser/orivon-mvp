@@ -7,7 +7,7 @@ declares, and a `DataGatherer` loads a site from those records and reports DDOC.
 [`pointer-chain.ts`](pointer-chain.ts), the one rule both an open page and an installed app use to
 judge a chain of pointers, and four helpers the providers, the verifier host and its supervisor
 share ([`dns-name.ts`](dns-name.ts), [`path-segments.ts`](path-segments.ts), [`slots.ts`](slots.ts), and
-[`timing.ts`](timing.ts)'s timeouts and waits, which leave no timer or listener behind). The person's order for loading a name is typed and
+[`timing.ts`](timing.ts)'s timeouts and waits, which leave no timer or listener behind). [`pointer-text.ts`](pointer-text.ts) holds the shapes of record values that two namespaces write the same way (an ENS text record and a DNSLink value): an Arweave id, a magnet link and a web URL. The person's order for loading a name is typed and
 edited in [`load-order.ts`](load-order.ts), and [`walk.ts`](walk.ts) turns it and a name's records into the steps a load takes.
 Ordinary ICANN names never pass through
 here; Chromium resolves them. Opening these interfaces to third-party Apps would be a
