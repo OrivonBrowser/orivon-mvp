@@ -43,10 +43,10 @@ describe('a private window held to Nym', () => {
     expect(row(model, 'socks5')).toMatchObject({ on: false })
   })
 
-  it('says the same for an installed app, and offers no browser-wide switch to turn on', () => {
+  it('says the same for a site kept offline, and offers no browser-wide switch to turn on', () => {
     const model = tunnelListModel(held({ tunnel: { ...tunnel, subject: 'app', via: 'nym' } }), noView)
     expect(model.notes.map((note) => note.text)).toContain(HELD_LINE)
-    expect(model.notes.map((note) => note.text), 'a held window gives up nothing for an app').not.toContain(APP_UPDATES_NOTE)
+    expect(model.notes.map((note) => note.text), 'a held window gives up nothing for a site kept offline').not.toContain(APP_UPDATES_NOTE)
     expect(model.hint).toEqual({ text: '', link: 'Open Tunnels settings', everywhere: false })
   })
 
@@ -116,14 +116,14 @@ describe('the rows of a website', () => {
   })
 })
 
-describe('an installed app', () => {
+describe('a site kept offline', () => {
   const app = (patch: Partial<SiteTunnel> = {}, rest: Partial<SiteInfo> = {}): SiteInfo => withTunnel({ subject: 'app', ...patch }, rest)
 
-  it('has the same rows as a website, with words about the app', () => {
+  it('has the same rows as a website, with the words of any site', () => {
     const model = tunnelListModel(app({ via: 'nym', following: false }, { route: 'ok', nym: { state: 'ready' } }), noView)
     expect(model.rows.map((one) => one.kind.id)).toEqual(['nym', 'socks5'])
     expect(row(model, 'nym')).toMatchObject({ on: true, disabled: false })
-    expect(row(model, 'nym')?.state.text).toContain('This app\'s traffic goes through Nym')
+    expect(row(model, 'nym')?.state.text).toContain('This site\'s traffic goes through Nym')
   })
 
   it('says its updates are not checked while it goes through a tunnel, and nothing while it goes through none', () => {
@@ -148,7 +148,7 @@ describe('a page that does not choose its tunnel here', () => {
     const model = tunnelListModel(withTunnel({ via: 'nym', following: false, fixed: 'opened' }, { route: 'idle', nym: { state: 'ready' } }), noView)
     expect(row(model, 'nym')).toMatchObject({ on: true, disabled: true })
     expect(model.notes.map((note) => note.text)).toContain(openedLine('nym'))
-    expect(openedLine('nym')).toBe('This page goes through Nym because the app that opened it does.')
+    expect(openedLine('nym')).toBe('This page goes through Nym because the site that opened it does.')
   })
 
   it('has no row for a page from this computer, and says so in one sentence', () => {
@@ -165,7 +165,7 @@ describe('the hint under the list', () => {
 
   it('names the tunnel everything without a choice follows while the browser-wide switch is on, and links to Tunnels settings', () => {
     expect(tunnelListModel(info({ everywhere: true }), noView).hint).toEqual({ text: everywhereHint('nym'), link: 'Open Tunnels settings', everywhere: false })
-    expect(everywhereHint('socks5')).toBe('Every site and app that has no choice here goes through your proxy. Change this in Tunnels settings.')
+    expect(everywhereHint('socks5')).toBe('Every site that has no choice here goes through your proxy. Change this in Tunnels settings.')
     expect(tunnelListModel(withTunnel({ defaultKind: 'socks5' }, { everywhere: true }), noView).hint.text).toBe(everywhereHint('socks5'))
   })
 
@@ -187,14 +187,14 @@ describe('the address of the proxy', () => {
     expect(row(model, 'nym')?.address, 'only the proxy has an address').toBeNull()
   })
 
-  it('asks before an address that sites and apps use is changed, naming how many', () => {
+  it('asks before an address that sites use is changed, naming how many', () => {
     const model = tunnelListModel(withTunnel({ proxy: { ...saved, users: USERS } }), { pending: undefined, editor: { text: '127.0.0.1:9150', error: null, confirm: true } })
-    expect(row(model, 'socks5')?.address?.confirm).toBe('2 sites and 1 app go through your proxy now. They will use the new address, and what they have open is closed.')
+    expect(row(model, 'socks5')?.address?.confirm).toBe('3 sites go through your proxy now. They will use the new address, and what they have open is closed.')
   })
 
-  it('words the question for one, for apps only, and for the whole browser', () => {
+  it('words the question for one, for kept-offline sites only, and for the whole browser', () => {
     expect(addressChangeWords({ sites: 1, apps: 0, everything: false })).toBe('1 site goes through your proxy now. It will use the new address, and what it has open is closed.')
-    expect(addressChangeWords({ sites: 0, apps: 3, everything: false })).toBe('3 apps go through your proxy now. They will use the new address, and what they have open is closed.')
+    expect(addressChangeWords({ sites: 0, apps: 3, everything: false })).toBe('3 sites go through your proxy now. They will use the new address, and what they have open is closed.')
     expect(addressChangeWords({ sites: 1, apps: 0, everything: true })).toBe('Everything you browse and 1 site go through your proxy now. They will use the new address, and what they have open is closed.')
     expect(addressChangeWords({ sites: 0, apps: 0, everything: false })).toBe('')
   })

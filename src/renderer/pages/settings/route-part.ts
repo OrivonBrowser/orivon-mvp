@@ -23,7 +23,7 @@ export function nymStateOf (value: unknown): NymState {
   return { state: 'off' }
 }
 
-/** One site or app with a tunnel setting or storage of its own, as main lists it. */
+/** One site, a website or a Web3site kept offline, with a tunnel setting or storage of its own, as main lists it. */
 export interface TunnelRowView {
   readonly origin: string
   readonly kind: 'app' | 'site'
@@ -43,7 +43,7 @@ const TUNNEL_NAMES = { nym: 'Nym', socks5: 'your proxy' } as const
 
 /** What a row says about the origin's tunnel, in words that name the tunnel. */
 export function tunnelRowWords (row: TunnelRowView): string {
-  const subject = row.kind === 'app' ? 'app' : 'site'
+  const subject = 'site'
   if (row.entry === undefined) {
     const kept = row.apartIn.length === 0 ? '' : ` What it stored in your ${row.apartIn.map((profile) => PROFILE_NAMES[profile]).join(' and ')} profile is kept.`
     return `This ${subject} follows your browser's tunnel setting.${kept}`
@@ -61,7 +61,7 @@ export function tunnelRowWords (row: TunnelRowView): string {
 }
 
 export class RoutePart implements SettingsPart {
-  /** The sites and apps with a setting or storage of their own; null until main has answered. */
+  /** The sites with a setting or storage of their own; null until main has answered. */
   rows: readonly TunnelRowView[] | null = null
   /** Origins whose storage is being cleared now. */
   readonly clearing = new Set<string>()
@@ -106,7 +106,7 @@ export class RoutePart implements SettingsPart {
     this.notify()
   }
 
-  /** The test is answered to the press that asked; the list changes when a site or app is switched, and what Nym is doing as it changes, which main pushes. */
+  /** The test is answered to the press that asked; the list changes when a site is switched, and what Nym is doing as it changes, which main pushes. */
   handle (topic: string, payload: unknown): boolean {
     if (topic === 'nym.changed') {
       this.nym = nymStateOf((payload as { nym?: unknown } | null)?.nym)

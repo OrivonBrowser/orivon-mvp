@@ -133,7 +133,7 @@ it('[app:app-tunnel-from-the-menu] an installed app has the same two rows as a w
   expect(await popover.locator('.tunnel-row').count()).toBe(2)
   expect(await popover.locator('#tunnel-switch-nym').getAttribute('aria-checked')).toBe('false')
   expect(await popover.locator('#tunnel-switch-socks5').getAttribute('aria-checked')).toBe('false')
-  expect(await popover.locator('#tunnel-switch-socks5').getAttribute('aria-label')).toBe('Use your proxy for this app')
+  expect(await popover.locator('#tunnel-switch-socks5').getAttribute('aria-label')).toBe('Use your proxy for this site')
   const attempt = await tcp()
   expect(attempt.ok, 'with no tunnel this computer cannot resolve the name').toBe(false)
   expect(dialed()).toBe(false)

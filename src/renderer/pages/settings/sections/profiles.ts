@@ -3,7 +3,7 @@ import type { Section } from '../model.js'
 export const profiles: Section = {
   id: 'profiles',
   title: 'Profiles',
-  intro: 'A profile is a separate browser: its own bookmarks, history, permissions, apps and settings. Nothing is shared between them.',
+  intro: 'A profile is a separate browser: its own bookmarks, history, permissions, Web3sites and settings. Nothing is shared between them.',
   rows: [
     {
       id: 'profile-current',

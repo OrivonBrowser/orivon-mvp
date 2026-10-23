@@ -74,13 +74,13 @@ function row (kind: Parameters<typeof grantIcon>[0], message: string, warning: b
   return li
 }
 
-/** An app that asked for permissions and was never let in: what that means for the page, and the way back to the question. */
+/** A Web3site that asked for permissions and was never let in: what that means for the page, and the way back to the question. */
 function renderReviewCard (onReview: () => void): HTMLElement {
   const card = document.createElement('div')
   card.className = 'review-card'
   const text = document.createElement('p')
   text.className = 'review-text'
-  text.textContent = 'This site is an app that asked for permissions. They are not granted, so parts of it may not work.'
+  text.textContent = 'This Web3site asked for permissions. They are not granted, so parts of it may not work.'
   const button = document.createElement('button')
   button.type = 'button'
   button.id = 'review-permissions'
@@ -109,7 +109,7 @@ function localFileNote (): HTMLElement {
   label.textContent = 'Local file'
   const glance = document.createElement('span')
   glance.className = 'connection-glance'
-  glance.textContent = 'Orivon cannot check files on your computer: no Web3 Score, no pinned copy.'
+  glance.textContent = 'Orivon cannot check files on your computer: no Web3 Score, and it cannot be kept offline.'
   note.append(label, glance)
   return note
 }
@@ -218,7 +218,7 @@ export function renderMainPage (
       if (pendingStaleCapabilities.has(capRow.capability)) {
         const note = document.createElement('span')
         note.className = 'row-note'
-        note.textContent = "This app's request changed -- try again"
+        note.textContent = "This Web3site's request changed -- try again"
         li.append(note)
       }
       list.append(li)
@@ -245,7 +245,7 @@ export function renderMainPage (
     if (anyOff && info.consentGranularity !== 'per-capability') {
       const warn = document.createElement('p')
       warn.className = 'staged-warning'
-      warn.textContent = 'This app asked for these together; turning one off may break it.'
+      warn.textContent = 'This Web3site asked for these together; turning one off may break it.'
       footer.append(warn)
     }
     const buttons = document.createElement('div')
@@ -336,7 +336,7 @@ export function renderMainPage (
   allSitesRow.addEventListener('click', callbacks.onOpenSiteSettings)
   container.append(allSitesRow)
 
-  // The publisher's own word for where problems go: shown for any site whose manifest names it, installed or not.
+  // The publisher's own word for where problems go: shown for any site whose manifest names it, kept offline or not.
   if (info.supportIssues !== undefined) {
     const support = document.createElement('button')
     support.type = 'button'

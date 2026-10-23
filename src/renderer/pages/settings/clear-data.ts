@@ -1,5 +1,5 @@
 // The "Clear browsing data" block: what to forget, how far back for history,
-// and one button that asks twice. An app's own storage is a separate box with
+// and one button that asks twice. The storage of Web3sites kept offline is a separate box with
 // its consequence written beside it, and is never on unless chosen.
 //
 // The checkboxes and the range read from, and write to, `selection` below --
@@ -30,7 +30,7 @@ const FAILED_WORDS: Readonly<Record<string, string>> = {
   nameSchemes: 'which network each .eth name was found on',
   zoomLevels: 'saved zoom levels',
   siteSettings: 'site settings',
-  appData: 'app data'
+  appData: 'data of Web3sites kept offline'
 }
 
 interface Selection {
@@ -72,7 +72,7 @@ export function renderClearData (state: SettingsState): HTMLElement {
   const cache = option('Cached files', 'Pages and images kept to load sites faster, and which network each .eth name was last found on. Always for all time.', selection.cache, (checked) => { selection.cache = checked })
   const zoom = option('Saved zoom levels', null, selection.zoomLevels, (checked) => { selection.zoomLevels = checked })
   const siteSettings = option('Site settings and permissions', 'Forgets what you allowed or blocked for each site.', selection.siteSettings, (checked) => { selection.siteSettings = checked })
-  const appData = option('App data', 'What apps that hold permissions keep in the browser, such as a signed-in session or a local database. It cannot be undone. Files an app saved in its own folder are not removed.', selection.appData, (checked) => { selection.appData = checked })
+  const appData = option('Data of Web3sites kept offline', 'What Web3sites kept offline keep in the browser, such as a signed-in session or a local database. It cannot be undone. Files a Web3site saved in its own folder are not removed.', selection.appData, (checked) => { selection.appData = checked })
   appData.classList.add('danger-option')
   const result = h('p', { className: 'muted', role: 'status', textContent: clearWords(state.privacy.lastClear) })
   const button = h('button', { className: 'btn danger', type: 'button', textContent: 'Clear data' })

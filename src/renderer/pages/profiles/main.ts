@@ -1,7 +1,7 @@
 // The Profiles page: every profile with its name and colour, and what can be done
 // to it: open it (in a browser of its own), rename it, recolour it, delete it. A
 // profile is a separate browser with its own bookmarks, history, permissions and
-// apps, so this is also where a new one is made. A private window is started here too.
+// Web3sites, so this is also where a new one is made. A private window is started here too.
 import { internalBridge } from '../shared/bridge.js'
 import { h, replaceChildren } from '../shared/dom.js'
 import { profilesIcon } from '../shared/icons.js'
@@ -114,7 +114,7 @@ function renderCreate (): void {
   })
   replaceChildren(create,
     h('h2', { textContent: 'New profile' }),
-    h('p', { className: 'help', textContent: 'A profile is a separate browser: its own bookmarks, history, permissions and apps. Nothing is shared between profiles.' }),
+    h('p', { className: 'help', textContent: 'A profile is a separate browser: its own bookmarks, history, permissions and Web3sites. Nothing is shared between profiles.' }),
     h('div', { className: 'row' }, name, button),
     swatches(newColor, (color) => { newColor = color; redrawKeepingFocus(create, renderCreate) }, 'create'))
 }
