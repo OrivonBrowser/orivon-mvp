@@ -25,7 +25,7 @@ function source (read: ManifestAtRoot, pinned?: Manifest): HomeSource & { rootRe
 }
 
 function judged (level: number): ProviderVerdict {
-  return { status: 'judged', provider: { name: 'P', address: 'x' }, evaluation: { id: `cid:${CID}`, name: 'App', version: undefined, evaluated: '2026-10-05', trustlessity: { level, privacy: level === 4 }, summary: undefined, operations: [], connections: [], evidence: [] } }
+  return { status: 'judged', provider: { name: 'P', address: 'x' }, evaluation: { id: `cid:${CID}`, name: 'App', version: undefined, evaluated: '2026-10-05', trustlessity: { level, privacy: level === 4 }, summary: undefined, operations: [], connections: [], evidence: [], names: [] } }
 }
 
 function liveTrust (origin: string) {

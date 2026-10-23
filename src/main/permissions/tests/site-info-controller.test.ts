@@ -377,7 +377,7 @@ describe('createSiteInfoController -- siteTrustFor', () => {
         expect(waitMs).toBeGreaterThan(0)
         return id === undefined
           ? { status: 'not-assessable', address: 'http://127.0.0.1:7860/score' }
-          : { status: 'judged', provider: { name: 'Test provider', address: 'http://127.0.0.1:7860/score' }, evaluation: { id, name: 'App', version: undefined, evaluated: '2026-10-03', trustlessity: { level: 3, privacy: false }, summary: undefined, operations: [], connections: [], evidence: [] } }
+          : { status: 'judged', provider: { name: 'Test provider', address: 'http://127.0.0.1:7860/score' }, evaluation: { id, name: 'App', version: undefined, evaluated: '2026-10-03', trustlessity: { level: 3, privacy: false }, summary: undefined, operations: [], connections: [], evidence: [], names: [] } }
       }
     })
 
@@ -396,7 +396,7 @@ describe('createSiteInfoController -- siteTrustFor', () => {
     const sourcesFor = (): SiteTrustSources => ({
       ...NO_TRUST,
       nameEvidenceFor: async () => ({ content: { source: 'live', cid: CID, pointersVerified: true }, nameProven: true, line: 'n', rows: [] }),
-      providerVerdictFor: async (id) => ({ status: 'judged', provider: { name: 'P', address: 'x' }, evaluation: { id: id ?? '', name: 'App', version: undefined, evaluated: '2026-10-05', trustlessity: { level: 4, privacy: true }, summary: undefined, operations: [], connections: [], evidence: [] } })
+      providerVerdictFor: async (id) => ({ status: 'judged', provider: { name: 'P', address: 'x' }, evaluation: { id: id ?? '', name: 'App', version: undefined, evaluated: '2026-10-05', trustlessity: { level: 4, privacy: true }, summary: undefined, operations: [], connections: [], evidence: [], names: [] } })
     })
     const loader = fakeLoader({ manifestAt: async () => ({ kind: 'app', manifest: { ...manifestWith({}), domain: 'app.eth' }, bytes: new Uint8Array() }) })
     const controller = createSiteInfoController(ctxWith(createBroker(baseDeps()), loader), sourcesFor())

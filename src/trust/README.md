@@ -5,7 +5,8 @@ scale in the root `README.md`; `website-level.ts`), the Delivery level on the Co
 (`delivery-ladder.ts`), the connection ladder built from the broker's per-app connection log (a
 different axis, still unwired: nothing observes per-app connections yet), operation scoring, and
 the same-host hash tree check (`ddoc.ts`), whether a judged level counts at the address it is shown at
-(`domain-binding.ts`, `ADR-0056`), whether an update offered to an installed app at a name is verified
+(`domain-binding.ts`, `ADR-0056`), whether it counts at the name a page is shown at, given the names
+an evaluation lists (`name-binding.ts`), whether an update offered to an installed app at a name is verified
 (`app-update-trust.ts`), and what a Web3 Score provider answers, read as
 [`web3-score-provider.md`](../../docs/architecture/web3-score-provider.md) defines it
 (`score-provider.ts`; fetched by `../main/browsing/score-provider-client.ts`). Click-through shows the level and, beneath it, **the
@@ -77,3 +78,12 @@ and why a missing one is a floor rather than a zero:
 structurally identical on purpose: this directory never reaches into another stream's
 internals, and `src/loader/README.md` does not list this directory as something it may import
 either. `scripts/tests/pin-coverage-parity.test.ts` keeps the two copies in step (A179).
+
+**`canonicalScoreName` accepts exactly what a provider's validator lists, and `parseNames` drops the
+rest instead of rejecting the evaluation.** A name is a lowercase ASCII host name (at least two labels,
+a last label that is not all digits so an IPv4 literal never counts, 253 characters at most),
+`ipns://<k51 key>` or `ipns://<DNSLink host>`. A client more lenient than the provider would count a
+level at a name nobody judged it for; a client that rejected an unknown form would hide the whole
+evaluation from an older Orivon the day a provider adds one. Only ASCII capitals are lowercased, because
+a full Unicode lowercase maps the Kelvin sign to a "k". [`name-binding.ts`](name-binding.ts) imports
+nothing, and knows nothing of how a name is resolved or read from an address.

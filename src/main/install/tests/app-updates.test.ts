@@ -19,7 +19,7 @@ const HOST = 'app.example'
 const PIN: PinRecord = { schema: 1, origin: APP, bundleHash: 'sha256:' + 'a'.repeat(64), assets: [], version: '1.0.0', pinnedAt: 0, content: { cid: FROM, via: 'ipfs', pointersVerified: true } }
 
 function judged (level: number): ProviderVerdict {
-  return { status: 'judged', provider: { name: 'P', address: 'x' }, evaluation: { id: 'cid:x', name: 'App', version: undefined, evaluated: '2026-10-05', trustlessity: { level, privacy: false }, summary: undefined, operations: [], connections: [], evidence: [] } }
+  return { status: 'judged', provider: { name: 'P', address: 'x' }, evaluation: { id: 'cid:x', name: 'App', version: undefined, evaluated: '2026-10-05', trustlessity: { level, privacy: false }, summary: undefined, operations: [], connections: [], evidence: [], names: [] } }
 }
 
 function available (overrides: Partial<LoadUpdateAvailable> = {}): LoadUpdateAvailable {

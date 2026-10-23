@@ -188,7 +188,7 @@ describe('a Web3 Score provider\'s verdict', () => {
   const judged = (level: number): ProviderVerdict => ({
     status: 'judged',
     provider: { name: 'Test provider', address: 'http://127.0.0.1:7860/score' },
-    evaluation: { id: tree.bundleHash, name: 'App', version: undefined, evaluated: '2026-10-03', trustlessity: { level, privacy: false }, summary: undefined, operations: [], connections: [], evidence: [] }
+    evaluation: { id: tree.bundleHash, name: 'App', version: undefined, evaluated: '2026-10-03', trustlessity: { level, privacy: false }, summary: undefined, operations: [], connections: [], evidence: [], names: [] }
   })
 
   it('asks about the bundle hash of an installed site whose DDOC holds, and about nothing at Level 1', () => {
