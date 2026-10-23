@@ -175,7 +175,7 @@ export function createStandardRegistry (modules: readonly StandardModule[] = [])
     ...view,
     install (module) {
       const result = validateModule(module)
-      if (result.ok) installed.set(module.code, module)
+      if (result.ok) installed.set(module.code, deepFreeze(structuredClone(module)))
       return result
     },
     uninstall: (code) => installed.delete(code),
@@ -187,4 +187,13 @@ export function createStandardRegistry (modules: readonly StandardModule[] = [])
     if (!result.ok) throw new Error(`module ${String(module.code)} is not valid: ${result.errors.join('; ')}`)
   }
   return registry
+}
+
+/** Freezes `value` and everything inside it, so what the registry hands out cannot be edited. */
+function deepFreeze<T> (value: T): T {
+  if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
+    Object.freeze(value)
+    for (const inner of Object.values(value)) deepFreeze(inner)
+  }
+  return value
 }

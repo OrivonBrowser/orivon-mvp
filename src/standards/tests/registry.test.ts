@@ -198,6 +198,17 @@ describe('install, uninstall and asView', () => {
     expect(registry.lookup('BTC_NET_0_1')?.title).toBe('Bitcoin chain')
   })
 
+  it('holds its own frozen copy, so neither the caller nor a reader can change what it answers from', () => {
+    const original = moduleJson()
+    const registry = createStandardRegistry([original as StandardModule])
+    original.groups.read.risk = 10
+    original.functions.then = original.functions.getBlockHeight
+    expect(registry.riskOf('BTC_NET_0_1', 'read')).toBe(2)
+    expect(Object.isFrozen(registry.lookup('BTC_NET_0_1'))).toBe(true)
+    expect(Object.isFrozen(registry.lookup('BTC_NET_0_1')?.groups.read)).toBe(true)
+    expect(() => { (registry.lookup('BTC_NET_0_1') as { title: string }).title = 'x' }).toThrow()
+  })
+
   it('refuses a module that does not validate and keeps what it held', () => {
     const registry = createStandardRegistry([net()])
     const broken = moduleJson()
