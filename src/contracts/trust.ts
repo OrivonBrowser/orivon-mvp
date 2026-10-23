@@ -15,9 +15,9 @@ export interface OrivonTrust {
    * The provider's judged Website level for the content `address` names.
    *
    * `address` is what a page would open: `ipfs://<cid>[/...]`,
-   * `https://<name>.eth[/...]`, or a bare `<name>.eth`. A `.eth` name is
-   * resolved to its content first, which a cold light client can take
-   * seconds to tens of seconds to do.
+   * `bzz://<reference>[/...]`, `https://<name>.eth[/...]`, or a bare
+   * `<name>.eth`. A `.eth` name is resolved to its content first, which a
+   * cold light client can take seconds to tens of seconds to do.
    *
    * Never rejects because the provider could not help: no provider chosen,
    * an address that names no content, no evaluation, a provider that is
@@ -40,11 +40,14 @@ export interface WebsiteScore {
   /**
    * The provider's raw judged level for that content, 1 to 4. The shield's
    * display rule (what Orivon shows for a given level) is the page's to
-   * apply; it is not applied here. A level judged 3 or 4 is returned only
-   * for the host the content's own manifest names, or for content with no
-   * manifest; for any other address that serves the same content it is
-   * `null`, as it is on the shield. `null` also: no evaluation, no answer,
-   * or an address that does not name content.
+   * apply; it is not applied here. A level judged 3 or 4 counts only where
+   * the shield counts it. When the provider's evaluation lists names, that
+   * is at those names and at the content's own `ipfs://` or `bzz://`
+   * address; at any other address that serves the same content the level
+   * is `null`. An evaluation that lists no names keeps the older rule: the
+   * host the content's own manifest names, or any address for content with
+   * no manifest. `null` also: no evaluation, no answer, or an address that
+   * does not name content.
    */
   readonly level: 1 | 2 | 3 | 4 | null
 }
