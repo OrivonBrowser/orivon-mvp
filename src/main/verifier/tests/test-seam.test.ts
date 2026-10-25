@@ -57,3 +57,23 @@ describe('parseEthTestSeam -- a fixture Ethereum endpoint', () => {
     expect(() => parseEthTestSeam({ ...fixtures, ORIVON_TEST_ETH_RPC: endpoint })).toThrow(/loopback/)
   })
 })
+
+describe('parseEthTestSeam -- fixture records', () => {
+  it('reads a name given as a string, or as an object of its records', () => {
+    const fixtures = { 'a.eth': 'ipfs://x', 'b.eth': { contenthash: 'ipfs://y', 'content.https': 'https://example.com/' } }
+    expect(parseEthTestSeam({ ORIVON_TEST_ETH_FIXTURES: JSON.stringify(fixtures) })?.fixtures).toEqual(fixtures)
+  })
+
+  it('throws on an entry that is neither a string nor an object of strings', () => {
+    for (const bad of [{ 'a.eth': 5 }, { 'a.eth': { 'content.ipfs': 5 } }, { 'a.eth': ['ipfs://x'] }, { 'a.eth': null }, []]) {
+      expect(() => parseEthTestSeam({ ORIVON_TEST_ETH_FIXTURES: JSON.stringify(bad) })).toThrow('ORIVON_TEST_ETH_FIXTURES')
+    }
+  })
+
+  it('lets records name a server on this computer only when asked', () => {
+    const base = { ORIVON_TEST_ETH_FIXTURES: '{}' }
+    expect(parseEthTestSeam(base)?.recordUrlsOnLoopback).toBeUndefined()
+    expect(parseEthTestSeam({ ...base, ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '1' })?.recordUrlsOnLoopback).toBe(true)
+    expect(parseEthTestSeam({ ...base, ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '0' })?.recordUrlsOnLoopback).toBeUndefined()
+  })
+})

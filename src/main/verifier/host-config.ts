@@ -55,7 +55,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     lightClient = { lightClient: undefined, lightClientOff: 'the Ethereum light client is switched off, so no .eth name can be verified' }
   } else {
     await renewing
-    const choice = renewal.choose()
+    const choice = renewal.chooseForStart()
     lightClient = choice.ok
       ? { lightClient: { executionRpcs: DEFAULT_ENDPOINTS.executionRpcs, consensusRpc: DEFAULT_ENDPOINTS.consensusRpc, checkpoint: choice.checkpoint.root } }
       : { lightClient: undefined, lightClientOff: `the Ethereum light client cannot start: ${checkpointProblem(choice, renewal.problem())}` }
@@ -79,6 +79,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     ...(ipfsFromNode(seam, inputs.ipfsSourceChoice) && { ipfsNode: { endpoint: ipfsNodeEndpoint(), partitionSalt: stored.partitionSalt(), lookupService: inputs.ipfsLookupServiceChoice(), ...(seam?.ipfsNode?.retryWaitMs !== undefined && { retryWaitMs: seam.ipfsNode.retryWaitMs }) } }),
     swarmFeedIndexes: stored.swarmFeedIndexes(),
     ...(seam === undefined ? {} : { fixtures: seam.fixtures }),
+    ...(seam?.recordUrlsOnLoopback === true && { recordUrlsOnLoopback: true as const }),
     ...(seam?.ethRpc !== undefined && { fixtureEthRpc: seam.ethRpc })
   }
 }

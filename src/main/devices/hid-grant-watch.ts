@@ -13,7 +13,8 @@ type WatchedBroker = Pick<Broker, 'onGrantsChanged'> & { readonly app: Pick<Brok
  * are not read, because a stored device does not carry its collections.
  */
 export function forgetDevicesWhenGrantEnds (broker: WatchedBroker, approvals: Pick<HidApprovals, 'list' | 'forget' | 'forgetOrigin'>): () => void {
-  return broker.onGrantsChanged((origin) => {
+  return broker.onGrantsChanged((origin, scope) => {
+    if (scope === 'code') return
     const approved = approvals.list(origin)
     if (approved.length === 0) return
     const persisted = broker.app.persistedAppsSync().find((app) => app.origin === origin)

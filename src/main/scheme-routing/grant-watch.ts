@@ -9,7 +9,8 @@ type WatchedBroker = Pick<Broker, 'onGrantsChanged'> & { readonly app: Pick<Brok
 
 /** Returns the unsubscribe. */
 export function forgetChoicesWhenGrantEnds (broker: WatchedBroker, choices: Pick<SchemeChoices, 'schemesOf' | 'forget'>): () => void {
-  return broker.onGrantsChanged((origin) => {
+  return broker.onGrantsChanged((origin, scope) => {
+    if (scope === 'code') return
     const schemes = choices.schemesOf(origin)
     if (schemes.length === 0) return
     const persisted = broker.app.persistedAppsSync().find((app) => app.origin === origin)

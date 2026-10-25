@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { MainWorldWebContextBridge } from '../main-world-socket.js'
+import type { MainWorldWebContextBridge } from '../main-world-bridges.js'
 import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult, fakeWebContextBridgeResult, installWithStreams } from './main-world-socket.test-helpers.js'
 
 // web.openContext's own installOrivon wiring (ADR-0019), split into its own

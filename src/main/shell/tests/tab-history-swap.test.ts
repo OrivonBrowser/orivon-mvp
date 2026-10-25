@@ -102,7 +102,7 @@ const fakeBounds = { x: 0, y: 0, width: 800, height: 600 }
 
 function managerWith (registered: Set<string>): InstanceType<typeof TabManager> {
   const known = (origin: string): boolean => registered.has(origin)
-  const ctx = { broker: { dropOrigin: async () => {}, app: { isRegisteredSync: known, hasGrantsSync: (origin: string) => served.has(origin) && known(origin) } } } as unknown as SubsystemContext
+  const ctx = { broker: { dropOrigin: async () => {}, endVisit: async () => {}, app: { isRegisteredSync: known, hasGrantsSync: (origin: string) => served.has(origin) && known(origin) } } } as unknown as SubsystemContext
   return new TabManager(fakeContentView as never, () => fakeBounds, vi.fn(), 'http://localhost:5999/newtab/', ctx)
 }
 

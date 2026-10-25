@@ -14,16 +14,16 @@ export interface PrivateWords {
 
 const KEEPS = [
   'Cookies, site data and the cache of the sites you visit.',
-  'The permissions you give sites and apps. Each is asked for again, and none carries over from your profile.',
-  'The files you pick for an app to use, and what an app stores here.',
+  'The permissions you give sites. Each is asked for again, and none carries over from your profile.',
+  'The files you pick for a site to use, and what a site stores here.',
   'Your bookmarks and zoom levels, if you make any: they are deleted with the window.',
-  'Apps work here as anywhere, but start with no permissions and no files of their own.'
+  'Web3sites work here as anywhere, but start with no permissions and no files of their own.'
 ] as const
 
 const KEEPS_NOT = [
   'A history of the pages you visit.',
   'Usage statistics: none are collected or sent.',
-  'Your identity key. Apps that ask for it get a new one for this window, and cannot save secrets with it.'
+  'Your identity key. Web3sites that ask for it get a new one for this window, and cannot save secrets with it.'
 ] as const
 
 const HIDES_NOT = [

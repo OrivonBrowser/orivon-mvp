@@ -5,7 +5,10 @@ type language its functions are described in (`type-spec.ts`), the risk floors n
 (`floors.ts`), and the validator that reads a module that arrived as JSON and refuses what the core
 must not use (`validate-module.ts`, with `validate-decoder.ts` and `validate-support.ts`), the shape check of a call and
 its result (`call-shape.ts`), the context a nested call carries (`call-context.ts`), the registry of
-validated modules (`registry.ts`) and the conformance run (`conformance.ts`). The format
+validated modules (`registry.ts`) and the conformance run (`conformance.ts`). It also holds
+Orivon's own modules as JSON files (`official/`, pinned by the hash of their canonical JSON, `canonical-json.ts`),
+the record types that sources report identities by (`record-types/`, with the format and its validator in
+`record-type.ts`) and the built-in decoders that need no outside code (`decoders/`). The format
 and every rule are written in
 [`standard-boundary-module.md`](../../docs/architecture/standard-boundary-module.md). The grammar of a
 standard code and the rule for who may define one are in
@@ -21,6 +24,10 @@ by the caller.
 **Tied to Electron?** No: pure data and decisions.
 
 **Owner stream.** `broker`.
+
+**Official modules are JSON and nothing else.** `official/` is the only home of an official module: a change
+edits a `*.json` file and re-pins its hash in `official/index.ts`, and a new module is a new file there. A
+`*.module.ts` that defines one in code would be a second format.
 
 **What this component exists to prevent.** A module that weakens safety by what it declares: a risk
 below its section's floor, a name that reaches a prototype, a value with no size, a decoder that

@@ -8,7 +8,7 @@ import type { OrivonErrorCode } from '../../contracts/errors.js'
 import type { BindScope, CapabilityRequest, SecureConnectOptions } from '../../contracts/index.js'
 import type { MakeStreamBuilders, StreamBuilders } from './main-world-streams.js'
 import type {
-  CallSiteMethods, MainWorldBridge, MainWorldDirectoryBridge, MainWorldFileBridge, MainWorldWebContextBridge, OrivonLimits
+  CallSiteMethods, MainWorldBridge, MainWorldDirectoryBridge, MainWorldFile, MainWorldWebContextBridge, OrivonLimits
 } from './main-world-bridges.js'
 
 // The bridge shapes, MainWorldBridge included, live in ./main-world-bridges.ts (an `interface` produces no JS, so the
@@ -70,12 +70,36 @@ export function installOrivon (
     return streams
   }
 
-  /** `fsOpen`'s counterpart to `buildSocket`/`buildUdpSocket` -- a plain request/reply round trip, no port or stream; each nested closure needs its own `callRevived` since any one can reject independently. */
-  function buildFile (f: Awaited<ReturnType<typeof bridge.fsOpen>>): MainWorldFileBridge {
+  /** `fsOpen`'s counterpart to `buildSocket`/`buildUdpSocket` -- request/reply round trips, no port; each nested closure needs its own `callRevived` since any one can reject independently. */
+  function buildFile (f: Awaited<ReturnType<typeof bridge.fsOpen>>): MainWorldFile {
+    const read = async (opts: { position: number, length: number }): Promise<Uint8Array> => await callRevived(f.read(opts))
+    const write = async (opts: { position: number, data: Uint8Array }): Promise<number> => await callRevived(f.write(opts))
+    // The streams are positional reads (1 MiB each) and writes (a chunk each) in a row, so they cost and are refused as those are. Neither closes the file.
+    const readable = ({ start = 0, end = Infinity }: { start?: number, end?: number } = {}): ReadableStream<Uint8Array> => {
+      let position = start
+      return new ReadableStream<Uint8Array>({
+        pull: async (controller) => {
+          const length = Math.min(1024 * 1024, end - position)
+          const bytes = length > 0 ? await read({ position, length }) : new Uint8Array(0)
+          if (bytes.length === 0) controller.close()
+          else { position += bytes.length; controller.enqueue(bytes) }
+        }
+      }, { highWaterMark: 0 })
+    }
+    const writable = ({ start = 0 }: { start?: number } = {}): WritableStream<Uint8Array> => {
+      let position = start
+      return new WritableStream<Uint8Array>({
+        write: async (chunk) => {
+          if (!(chunk instanceof Uint8Array)) throw toOrivonError('invalid', { message: 'orivon: a file stream writes Uint8Array chunks' })
+          for (let done = 0, count = 0; done < chunk.length; done += count, position += count) {
+            count = await write({ position, data: done === 0 ? chunk : chunk.subarray(done) })
+            if (!(count > 0)) throw toOrivonError('internal', { message: 'orivon: a file write wrote nothing' })
+          }
+        }
+      })
+    }
     return Object.freeze({
-      id: f.id, name: f.name,
-      read: async (opts: { position: number, length: number }) => await callRevived(f.read(opts)),
-      write: async (opts: { position: number, data: Uint8Array }) => await callRevived(f.write(opts)),
+      id: f.id, name: f.name, read, write, readable, writable,
       stat: async () => await callRevived(f.stat()),
       truncate: async (length: number) => { await callRevived(f.truncate(length)) },
       sync: async () => { await callRevived(f.sync()) },

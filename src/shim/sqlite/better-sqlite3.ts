@@ -3,8 +3,11 @@
 // build points that name here (README.md); the `sqlite/ready.ts` rule of
 // `node:sqlite` applies: the engine must have loaded before `new Database()`.
 
+import { Buffer } from 'buffer'
 import { refuseShim } from '../errors.js'
-import { DatabaseSync } from './database.js'
+import { DatabaseSync, exportDatabase, importDatabase, registerScalarFunction } from './database.js'
+import type { FunctionValue, ScalarFunction } from './functions.js'
+import { backupDatabase, type BackupInfo } from './better-sqlite3-backup.js'
 import { orivonSqliteFiles } from './files.js'
 import { Statement, type StatementHost } from './better-sqlite3-statement.js'
 import { guarded, notOpen, SqliteError } from './better-sqlite3-errors.js'
@@ -43,6 +46,40 @@ function option (options: DatabaseOptions, name: 'readonly' | 'fileMustExist'): 
   return value
 }
 
+function booleanOption (options: Record<string, unknown>, name: string): boolean {
+  const value = name in options ? options[name] : false
+  if (typeof value !== 'boolean') throw new TypeError(`Expected the "${name}" option to be a boolean`)
+  return value
+}
+
+type ScalarBody = (...args: FunctionValue[]) => unknown
+
+/**
+ * The function `db.function(name, options, fn)` registers, checked as `better-sqlite3` checks it. Built outside the
+ * class and given the defaults object alone: the engine keeps the callbacks for as long as the connection is open, and
+ * a closure made beside one that uses `this` would share its context and keep the database from being collected.
+ */
+function scalarFunction (name: string, options: Record<string, unknown>, fn: ScalarBody, defaults: { safeIntegers: boolean }): ScalarFunction {
+  if (name === '') throw new TypeError('User-defined function name cannot be an empty string')
+  const ownIntegers = 'safeIntegers' in options ? booleanOption(options, 'safeIntegers') : undefined
+  const deterministic = booleanOption(options, 'deterministic')
+  const directOnly = booleanOption(options, 'directOnly')
+  let argc = -1
+  if (!booleanOption(options, 'varargs')) {
+    argc = fn.length
+    if (argc > 100) throw new RangeError('User-defined functions cannot have more than 100 arguments')
+  }
+  return {
+    name,
+    argc,
+    deterministic,
+    directOnly,
+    integers: () => (ownIntegers ?? defaults.safeIntegers) ? 'bigint' : 'lossy',
+    rules: 'better-sqlite3',
+    fn: (...args) => Reflect.apply(fn, undefined, args) as unknown
+  }
+}
+
 function toggleOf (toggle: unknown): boolean {
   if (toggle === undefined) return true
   if (typeof toggle !== 'boolean') throw new TypeError('Expected first argument to be a boolean')
@@ -58,13 +95,13 @@ class DatabaseImpl {
   readonly #inner: DatabaseSync
   readonly #verbose: ((message?: unknown, ...additionalArgs: unknown[]) => void) | null
   readonly #host: StatementHost
-  #safeIntegers = false
+  readonly #defaults = { safeIntegers: false }
 
-  constructor (filenameGiven?: string, options?: DatabaseOptions) {
-    if (filenameGiven !== undefined && filenameGiven !== null && typeof filenameGiven !== 'string') {
-      if (ArrayBuffer.isView(filenameGiven)) unbuilt('constructor', 'opening a database from a Buffer needs serialize and deserialize, which are not built')
-      throw new TypeError('Expected first argument to be a string')
-    }
+  constructor (given?: string | Uint8Array, options?: DatabaseOptions) {
+    // A Buffer is the image of a database: it opens as a private database in memory, named ':memory:'.
+    const image = given instanceof Uint8Array ? given : undefined
+    const filenameGiven = image === undefined ? given : ':memory:'
+    if (filenameGiven !== undefined && filenameGiven !== null && typeof filenameGiven !== 'string') throw new TypeError('Expected first argument to be a string')
     const settings: DatabaseOptions = options ?? {}
     if (typeof settings !== 'object') throw new TypeError('Expected second argument to be an options object')
     if ('readOnly' in settings) throw new TypeError('Misspelled option "readOnly" should be "readonly"')
@@ -75,7 +112,7 @@ class DatabaseImpl {
     const fileMustExist = option(settings, 'fileMustExist')
     const timeout = settings.timeout ?? 5000
     const verbose = settings.verbose ?? null
-    if (readonly && anonymous) throw new TypeError('In-memory/temporary databases cannot be readonly')
+    if (readonly && anonymous && image === undefined) throw new TypeError('In-memory/temporary databases cannot be readonly')
     if (!Number.isInteger(timeout) || timeout < 0) throw new TypeError('Expected the "timeout" option to be a positive integer')
     if (timeout > MAX_TIMEOUT) throw new RangeError('Option "timeout" cannot be greater than 2147483647')
     if (verbose !== null && typeof verbose !== 'function') throw new TypeError('Expected the "verbose" option to be a function')
@@ -87,7 +124,17 @@ class DatabaseImpl {
     this.memory = anonymous
     this.readonly = readonly
     this.#verbose = verbose
-    this.#inner = guarded(() => new DatabaseSync(filename, { readOnly: readonly, timeout }))
+    // A database loaded from bytes is read-only by the engine's own flag, not by opening its memory read-only.
+    const inner = guarded(() => new DatabaseSync(filename, { readOnly: readonly && image === undefined, timeout }))
+    if (image !== undefined) {
+      try {
+        guarded(() => { importDatabase(inner, image, readonly) })
+      } catch (error) {
+        inner.close()
+        throw error
+      }
+    }
+    this.#inner = inner
     this.#host = {
       database: this,
       isOpen: () => this.#inner.isOpen,
@@ -113,7 +160,7 @@ class DatabaseImpl {
       if ((error as { code?: unknown }).code === 'ERR_INVALID_ARG_VALUE') throw new RangeError('The supplied SQL string contains no statements')
       throw error
     }
-    return new Statement(this.#host, inner, source, this.#safeIntegers, pragma)
+    return new Statement(this.#host, inner, source, this.#defaults.safeIntegers, pragma)
   }
 
   prepare (source: string): Statement {
@@ -176,12 +223,12 @@ class DatabaseImpl {
   }
 
   close (): this {
-    if (this.#inner.isOpen) this.#inner.close()
+    if (this.#inner.isOpen) guarded(() => { this.#inner.close() })
     return this
   }
 
   defaultSafeIntegers (toggle?: boolean): this {
-    this.#safeIntegers = toggleOf(toggle)
+    this.#defaults.safeIntegers = toggleOf(toggle)
     return this
   }
 
@@ -190,24 +237,47 @@ class DatabaseImpl {
     return this
   }
 
-  function (): never { return unbuilt('function', 'user-defined SQL functions are not built') }
+  function (name: unknown, optionsOrFunction?: unknown, maybeFunction?: unknown): this {
+    const given = typeof optionsOrFunction === 'function' ? {} : optionsOrFunction ?? {}
+    const fn = typeof optionsOrFunction === 'function' ? optionsOrFunction : maybeFunction
+    if (typeof name !== 'string') throw new TypeError('Expected first argument to be a string')
+    if (typeof fn !== 'function') throw new TypeError('Expected last argument to be a function')
+    if (typeof given !== 'object') throw new TypeError('Expected second argument to be an options object')
+    const definition = scalarFunction(name, given as Record<string, unknown>, fn as ScalarBody, this.#defaults)
+    if (!this.#inner.isOpen) throw notOpen()
+    guarded(() => { registerScalarFunction(this.#inner, definition) })
+    return this
+  }
+
   aggregate (): never { return unbuilt('aggregate', 'user-defined aggregate functions are not built') }
   table (): never { return unbuilt('table', 'virtual tables defined in JavaScript are not built') }
-  backup (): never { return unbuilt('backup', 'the engine is built without the online backup API') }
-  serialize (): never { return unbuilt('serialize', 'serializing a database is not built') }
+  backup (destination: string, options?: { attached?: string, progress?: (info: BackupInfo) => unknown }): Promise<BackupInfo> {
+    return backupDatabase(this.#inner, destination, options)
+  }
+  serialize (options?: { attached?: string }): Buffer {
+    if (options !== undefined && options !== null && typeof options !== 'object') throw new TypeError('Expected first argument to be an options object')
+    const attached = options !== undefined && options !== null && 'attached' in options ? options.attached : 'main'
+    if (typeof attached !== 'string') throw new TypeError('Expected the "attached" option to be a string')
+    if (attached === '') throw new TypeError('The "attached" option cannot be an empty string')
+    if (!this.#inner.isOpen) throw notOpen()
+    const known = guarded(() => this.#inner.prepare('PRAGMA database_list').all()) as Array<{ name: string }>
+    if (!known.some(({ name }) => name === attached)) throw new SqliteError(`unknown database ${attached}`, 'SQLITE_ERROR')
+    const bytes = guarded(() => exportDatabase(this.#inner, attached))
+    return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  }
   loadExtension (): never { return unbuilt('loadExtension', 'a native extension cannot be loaded into WebAssembly') }
 }
 
 export interface DatabaseConstructor {
-  new (filename?: string, options?: DatabaseOptions): DatabaseImpl
-  (filename?: string, options?: DatabaseOptions): DatabaseImpl
+  new (filename?: string | Uint8Array, options?: DatabaseOptions): DatabaseImpl
+  (filename?: string | Uint8Array, options?: DatabaseOptions): DatabaseImpl
   readonly prototype: DatabaseImpl
   readonly SqliteError: typeof SqliteError
 }
 
 /** `better-sqlite3` exports a function that is also a constructor: a proxy answers a plain call with `new`, and keeps `instanceof` and `extends` working. */
 export const Database = new Proxy(DatabaseImpl, {
-  apply: (target, _this, args: [string?, DatabaseOptions?]) => Reflect.construct(target, args) as DatabaseImpl
+  apply: (target, _this, args: [(string | Uint8Array)?, DatabaseOptions?]) => Reflect.construct(target, args) as DatabaseImpl
 }) as unknown as DatabaseConstructor
 export type Database = DatabaseImpl
 

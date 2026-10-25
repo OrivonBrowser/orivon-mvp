@@ -1,0 +1,67 @@
+// What a persisted code grant is, and how a stored list is read back. The store is untrusted disk
+// content: a row survives only if its code parses, its group is a group name and every field has
+// the type it should.
+
+import { isGroupId, parseStandardCode } from '../policy/standard-code.js'
+import type { Principal } from '../policy/principal.js'
+
+export type CodeGrantDuration = 'remembered' | 'this-time'
+
+/** Whether the source the site loaded from was one the person had checked when the grant was given. */
+export type GivenUnder = 'checked' | 'unchecked'
+
+/** One group of one standard code, given to one principal. */
+export interface CodeGrant {
+  readonly principal: Principal
+  readonly code: string
+  readonly group: string
+  readonly grantedAt: number
+  readonly duration: CodeGrantDuration
+  /** True when the person was asked at install rather than at the first use. */
+  readonly askedAtInstall: boolean
+  readonly givenUnder?: GivenUnder
+}
+
+/** A remembered grant as stored: the principal is the file's, and the duration is always `remembered`. */
+export type PersistedCodeGrant = Omit<CodeGrant, 'principal' | 'duration'>
+
+/** Rows one principal may hold, in memory and on disk. */
+export const MAX_CODE_GRANTS_PER_PRINCIPAL = 512
+
+/** Synchronous for the reason `LedgerStorage` is: a caller must not see a change before it is on disk. */
+export interface CodeGrantStorage {
+  /** The stored rows of a principal; undefined for none, or for a file that could not be read as rows. */
+  readonly read: (principal: Principal) => readonly PersistedCodeGrant[] | undefined
+  readonly write: (principal: Principal, grants: readonly PersistedCodeGrant[]) => void
+  /** A no-op for a principal with nothing stored. */
+  readonly delete: (principal: Principal) => void
+  readonly listPrincipals: () => readonly Principal[]
+}
+
+function rowOf (value: unknown): PersistedCodeGrant | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
+  const { code, group, grantedAt, askedAtInstall, givenUnder } = value as Record<string, unknown>
+  if (typeof code !== 'string' || parseStandardCode(code) === null) return null
+  if (typeof group !== 'string' || !isGroupId(group)) return null
+  if (typeof grantedAt !== 'number' || !Number.isFinite(grantedAt)) return null
+  if (askedAtInstall !== undefined && typeof askedAtInstall !== 'boolean') return null
+  if (givenUnder !== undefined && givenUnder !== 'checked' && givenUnder !== 'unchecked') return null
+  return { code, group, grantedAt, askedAtInstall: askedAtInstall === true, ...(givenUnder === undefined ? {} : { givenUnder }) }
+}
+
+/** The usable rows of a parsed list, first of each (code, group) and at most the per-principal cap; undefined when it is not a list. */
+export function parsePersistedCodeGrants (value: unknown): readonly PersistedCodeGrant[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const rows: PersistedCodeGrant[] = []
+  const seen = new Set<string>()
+  for (const candidate of value as unknown[]) {
+    const row = rowOf(candidate)
+    if (row === null) continue
+    const key = `${row.code}\n${row.group}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    rows.push(row)
+    if (rows.length === MAX_CODE_GRANTS_PER_PRINCIPAL) break
+  }
+  return rows
+}

@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest'
+import {
+  BUILTIN_ROW_IDS, BUILTIN_ROWS, DEFAULT_LOAD_ORDER, LOAD_ORDER_PLACE, ROW_WORDS, encodeLoadOrder, ipfsSourceOf, isLoadOrderText,
+  moveRow, nudgeRow, parseLoadOrder, setMode, withIpfsSource
+} from '../load-order.js'
+
+const DEFAULT_TEXT = 'owner:on ipfs-node:on swarm-node:on ipfs-gateways:ask https:on http:off'
+
+describe('the load order text', () => {
+  it('spells the default order, and parses it back', () => {
+    expect(encodeLoadOrder(DEFAULT_LOAD_ORDER)).toBe(DEFAULT_TEXT)
+    expect(parseLoadOrder(DEFAULT_TEXT)).toEqual(DEFAULT_LOAD_ORDER)
+  })
+
+  it('round trips a reordered order with other modes', () => {
+    const rows = setMode(moveRow(DEFAULT_LOAD_ORDER, 'http', 1), 'swarm-node', 'ask')
+    expect(parseLoadOrder(encodeLoadOrder(rows))).toEqual(rows)
+    expect(isLoadOrderText(encodeLoadOrder(rows))).toBe(true)
+  })
+
+  it.each([
+    ['empty', ''],
+    ['a row missing', 'owner:on ipfs-node:on swarm-node:on ipfs-gateways:ask https:on'],
+    ['a row twice', `${DEFAULT_TEXT} http:on`],
+    ['an unknown row', 'owner:on ipfs-node:on swarm-node:on ipfs-gateways:ask https:on http:off extra:on'],
+    ['an unknown mode', 'owner:on ipfs-node:maybe swarm-node:on ipfs-gateways:ask https:on http:off'],
+    ['owner set to ask', 'owner:ask ipfs-node:on swarm-node:on ipfs-gateways:ask https:on http:off'],
+    ['two spaces', DEFAULT_TEXT.replace('owner:on ', 'owner:on  ')],
+    ['a trailing space', `${DEFAULT_TEXT} `],
+    ['capitals', DEFAULT_TEXT.toUpperCase()],
+    ['text far past any order', `${DEFAULT_TEXT} ${'x'.repeat(512)}`]
+  ])('refuses %s', (_what, text) => {
+    expect(parseLoadOrder(text)).toBeUndefined()
+    expect(isLoadOrderText(text)).toBe(false)
+  })
+
+  it('says a value that is not text is not an order', () => {
+    expect(isLoadOrderText(undefined)).toBe(false)
+    expect(isLoadOrderText(['owner:on'])).toBe(false)
+  })
+
+  it('names every built-in row once, in the default order', () => {
+    expect(BUILTIN_ROWS.map((row) => row.id)).toEqual([...BUILTIN_ROW_IDS])
+    expect(DEFAULT_LOAD_ORDER.map((row) => row.id)).toEqual([...BUILTIN_ROW_IDS])
+    expect(BUILTIN_ROWS.find((row) => row.id === 'owner')?.modes).toEqual(['on', 'off'])
+  })
+})
+
+describe('the IPFS source', () => {
+  it('sets the node as On with the gateways asked, and reads it back', () => {
+    const rows = withIpfsSource(DEFAULT_LOAD_ORDER, 'node')
+    expect(rows).toEqual(DEFAULT_LOAD_ORDER)
+    expect(ipfsSourceOf(rows)).toBe('node')
+  })
+
+  it('sets the gateways as On with the node Off, keeps every other row, and reads it back', () => {
+    const rows = withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways')
+    expect(rows.find((row) => row.id === 'ipfs-node')?.mode).toBe('off')
+    expect(rows.find((row) => row.id === 'ipfs-gateways')?.mode).toBe('on')
+    expect(rows.filter((row) => row.id !== 'ipfs-node' && row.id !== 'ipfs-gateways')).toEqual(DEFAULT_LOAD_ORDER.filter((row) => row.id !== 'ipfs-node' && row.id !== 'ipfs-gateways'))
+    expect(ipfsSourceOf(rows)).toBe('gateways')
+  })
+
+  it('keeps the person\'s position of the rows', () => {
+    const moved = moveRow(DEFAULT_LOAD_ORDER, 'ipfs-gateways', 0)
+    expect(withIpfsSource(moved, 'gateways').map((row) => row.id)).toEqual(moved.map((row) => row.id))
+  })
+
+  it('reads no source when neither IPFS row is On', () => {
+    expect(ipfsSourceOf(setMode(setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', 'off'), 'ipfs-gateways', 'ask'))).toBeUndefined()
+  })
+
+  it('reads the node when both are On', () => {
+    expect(ipfsSourceOf(setMode(DEFAULT_LOAD_ORDER, 'ipfs-gateways', 'on'))).toBe('node')
+  })
+})
+
+describe('editing the order', () => {
+  const ids = (rows: readonly { id: string }[]): string[] => rows.map((row) => row.id)
+
+  it('moves a row to an index, clamped, and leaves the original alone', () => {
+    expect(ids(moveRow(DEFAULT_LOAD_ORDER, 'http', 0))).toEqual(['http', 'owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'https'])
+    expect(ids(moveRow(DEFAULT_LOAD_ORDER, 'owner', 99))).toEqual(['ipfs-node', 'swarm-node', 'ipfs-gateways', 'https', 'http', 'owner'])
+    expect(ids(DEFAULT_LOAD_ORDER)).toEqual([...BUILTIN_ROW_IDS])
+  })
+
+  it('returns the same rows when nothing moves', () => {
+    expect(moveRow(DEFAULT_LOAD_ORDER, 'owner', 0)).toBe(DEFAULT_LOAD_ORDER)
+    expect(moveRow(DEFAULT_LOAD_ORDER, 'nothing', 2)).toBe(DEFAULT_LOAD_ORDER)
+  })
+
+  it('nudges a row one place, and not past either end', () => {
+    expect(ids(nudgeRow(DEFAULT_LOAD_ORDER, 'swarm-node', -1))).toEqual(['owner', 'swarm-node', 'ipfs-node', 'ipfs-gateways', 'https', 'http'])
+    expect(ids(nudgeRow(DEFAULT_LOAD_ORDER, 'swarm-node', 1))).toEqual(['owner', 'ipfs-node', 'ipfs-gateways', 'swarm-node', 'https', 'http'])
+    expect(nudgeRow(DEFAULT_LOAD_ORDER, 'owner', -1)).toBe(DEFAULT_LOAD_ORDER)
+    expect(nudgeRow(DEFAULT_LOAD_ORDER, 'http', 1)).toBe(DEFAULT_LOAD_ORDER)
+  })
+
+  it('sets a mode, and refuses one the row does not allow', () => {
+    expect(setMode(DEFAULT_LOAD_ORDER, 'http', 'ask').find((row) => row.id === 'http')?.mode).toBe('ask')
+    expect(setMode(DEFAULT_LOAD_ORDER, 'owner', 'ask')).toBe(DEFAULT_LOAD_ORDER)
+    expect(setMode(DEFAULT_LOAD_ORDER, 'http', 'off')).toBe(DEFAULT_LOAD_ORDER)
+  })
+})
+
+describe('the one name of the table', () => {
+  it('opens the row list of the Web3 page', () => {
+    expect(LOAD_ORDER_PLACE.settingsPath).toBe('/web3#web3-load-order')
+  })
+
+  it.each(BUILTIN_ROW_IDS)('words the row %s, with a hint that names the table', (id) => {
+    const words = ROW_WORDS[id]
+    expect(words.hint).toContain(LOAD_ORDER_PLACE.words)
+    for (const text of Object.values(words)) expect(text.length).toBeGreaterThan(0)
+  })
+})

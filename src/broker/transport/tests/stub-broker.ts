@@ -274,6 +274,7 @@ export function stubBroker (
         else overrides.trustRequireScoreGrant(origin)
       }
     },
+    use: { plan: notStubbedSync, grant: notStubbedSync, revoke: notStubbedSync, granted: notStubbedSync, declineFor: notStubbedSync, handleFor: notStubbedSync, authorize: notStubbedSync, checkResult: notStubbedSync },
     registerApp: async (origin, manifest) => {
       calls.push({ method: 'registerApp', origin, args: manifest })
       await (overrides.registerApp?.(origin, manifest) ?? notStubbed())
@@ -325,6 +326,8 @@ export function stubBroker (
     dropOrigin: async (origin) => {
       calls.push({ method: 'dropOrigin', origin, args: undefined })
       await (overrides.dropOrigin?.(origin) ?? Promise.resolve())
-    }
+    },
+    endVisit: async () => {},
+    forgetCodeGrants: async () => {}
   }
 }

@@ -70,8 +70,21 @@ describe('decodeContenthash', () => {
   })
 
   it('names the other protocols as unsupported', () => {
-    expect(decodeContenthash(contenthash(0xb29910, new Uint8Array([1, 2])))).toEqual({ kind: 'unsupported', protocol: 'arweave' })
     expect(decodeContenthash(contenthash(0x1234, new Uint8Array([1])))).toEqual({ kind: 'unsupported', protocol: '0x1234' })
+  })
+
+  describe('Arweave', () => {
+    it('decodes the 32 bytes of a transaction id to its 43-character base64url form', () => {
+      const bytes = Uint8Array.from({ length: 32 }, (_, i) => i * 8 + 1)
+      const expected = Buffer.from(bytes).toString('base64url')
+      expect(expected).toHaveLength(43)
+      expect(decodeContenthash(contenthash(0xb29910, bytes))).toEqual({ kind: 'arweave', id: expected })
+    })
+
+    it('refuses a value that is not 32 bytes', () => {
+      expect(decodeContenthash(contenthash(0xb29910, new Uint8Array([1, 2])))).toEqual({ kind: 'unsupported', protocol: 'arweave (malformed)' })
+      expect(decodeContenthash(contenthash(0xb29910, new Uint8Array(33)))).toEqual({ kind: 'unsupported', protocol: 'arweave (malformed)' })
+    })
   })
 
   describe('Swarm', () => {

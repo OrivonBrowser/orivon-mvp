@@ -1,5 +1,5 @@
 // What the person is told about the Nym tunnel, in one place for the Settings page and the site-info popover. Composed
-// here from the state main reports, never from anything an app wrote.
+// here from the state main reports, never from anything a site wrote.
 
 import type { NymState, NymTestResult } from '../../../main/route/nym-status.js'
 
@@ -7,7 +7,7 @@ import type { NymState, NymTestResult } from '../../../main/route/nym-status.js'
 export function nymStatusWords (state: NymState): string {
   switch (state.state) {
     case 'off':
-    case 'idle': return 'Starts when an app that uses it connects.'
+    case 'idle': return 'Starts when a site that uses it connects.'
     case 'connecting': return 'Connecting to Nym…'
     case 'ready': return 'Nym tunnel ready'
     case 'failed': return 'Nym is not answering'
@@ -38,12 +38,12 @@ export function nymTestingWords (): string {
   return 'Testing: bringing a tunnel up through the mixnet can take up to a minute.'
 }
 
-/** The popover's line about an app routed through Nym. */
-export function nymRouteLine (route: 'idle' | 'ok' | 'down' | 'no-proxy' | 'temporary', state: NymState, noun: 'app' | 'site' = 'app'): string {
+/** The popover's line about a site routed through Nym. */
+export function nymRouteLine (route: 'idle' | 'ok' | 'down' | 'no-proxy' | 'temporary', state: NymState): string {
   if (route === 'temporary') return 'This page goes through Nym, and nothing it stores is kept once its last tab is closed.'
-  if (state.state === 'failed' || state.state === 'unavailable') return `${nymStatusWords(state)}, so this ${noun}'s traffic is stopped.`
-  if (route === 'down') return `Nym is not answering, so this ${noun}'s traffic is stopped.`
-  const base = `This ${noun}'s traffic goes through Nym.`
+  if (state.state === 'failed' || state.state === 'unavailable') return `${nymStatusWords(state)}, so this site's traffic is stopped.`
+  if (route === 'down') return `Nym is not answering, so this site's traffic is stopped.`
+  const base = 'This site\'s traffic goes through Nym.'
   if (state.state === 'ready') return `${base} ${nymStatusWords(state)}${state.reason === undefined ? '' : `. ${state.reason}`}`
   return state.state === 'connecting' ? `${base} ${nymStatusWords(state)}` : base
 }

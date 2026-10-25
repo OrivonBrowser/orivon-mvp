@@ -210,11 +210,11 @@ export function renderDataPage (
   const orivonStats = document.createElement('ul')
   orivonStats.className = 'stat-list'
   if (data.orivonCodeVersion !== undefined) {
-    orivonStats.append(statRow('App code (pinned copy)', `${formatBytes(data.orivonCodeBytes)}, version ${data.orivonCodeVersion}`))
+    orivonStats.append(statRow('Kept offline', `${formatBytes(data.orivonCodeBytes)}, version ${data.orivonCodeVersion}`))
   }
   if (data.orivonFilesQuotaBytes !== undefined) {
     orivonStats.append(statRow('Private files', formatBytes(data.orivonFilesBytes)))
-    orivonStats.append(statRow('Limit the app declared', formatBytes(data.orivonFilesQuotaBytes)))
+    orivonStats.append(statRow('Limit the site declared', formatBytes(data.orivonFilesQuotaBytes)))
   }
   container.append(orivonStats)
 
