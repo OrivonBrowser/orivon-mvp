@@ -361,3 +361,10 @@ export function languagesIcon (): SVGSVGElement {
     el.append(path('M5 8l6 6', '2'), path('M4 14l6-6 2-3', '2'), path('M2 5h12', '2'), path('M7 2h1', '2'), path('M22 22l-5-10-5 10', '2'), path('M14 18h6', '2'))
   })
 }
+
+/** Two columns of three dots, the grip a list row is dragged by (lucide grip-vertical, ISC). */
+export function gripIcon (): SVGSVGElement {
+  return icon((el) => {
+    el.append(circle(9, 12, 1), circle(9, 5, 1), circle(9, 19, 1), circle(15, 12, 1), circle(15, 5, 1), circle(15, 19, 1))
+  })
+}

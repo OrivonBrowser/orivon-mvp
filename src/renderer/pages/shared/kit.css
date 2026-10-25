@@ -296,7 +296,42 @@
 .tree-item[aria-expanded="true"] > .tree-toggle::before { transform: rotate(90deg); }
 /* A leaf keeps the toggle's width so its label lines up with its siblings'. */
 .tree-item:not([aria-expanded]) > .tree-toggle { visibility: hidden; }
-.drop-line { height: 2px; margin: 1px 8px; border-radius: 999px; background: var(--waccent); pointer-events: none; }
+.drop-line { height: 2px; margin: 1px 8px; border-radius: 999px; background: var(--waccent); pointer-events: none; z-index: 5; }
+.drop-line[hidden] { display: none; }
+.drag-badge {
+  position: fixed;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--waccent);
+  color: var(--waccent-ink);
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: none;
+}
+body.dragging { user-select: none; cursor: grabbing; }
+/* A row being dragged, left in place and dimmed. */
+.drag-lifted { opacity: 0.5; }
+/* The grip a list row is dragged by; touch-action off so a touchpad or touch drag is not taken for a scroll. */
+.drag-grip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  padding: 2px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--wink-dim);
+  cursor: grab;
+  touch-action: none;
+}
+.drag-grip:hover { color: var(--wink); }
+.drag-grip:focus-visible { outline: 2px solid var(--waccent); outline-offset: 1px; }
 
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--wborder); }
 .tab-btn {
