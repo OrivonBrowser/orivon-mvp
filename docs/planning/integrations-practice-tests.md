@@ -73,7 +73,33 @@ PT-P1-03-1  The first-visit question of a real published Web3site fits its panel
 
 ### P1-04 Wording 2: renderer pages, site info popover, tunnels and private-window words
 
+````
+PT-P1-04-1  With Nym really running, the Tunnels pages say "site" everywhere and still tell a site kept offline from a website
+  Added:     2026-10-23, P1-04, branch wip/int-P1-04
+  Check:     Settings, Tunnels and the tunnel page of a routed site kept offline read "site" in every sentence, and the one note that differs for a site kept offline says so
+  Why here:  The e2e specs route through a stand-in for Nym; only the real tunnel shows the state words it composes (connecting, ready, an exit address) next to the new nouns
+  Setup:     A test build with the real Nym tunnel (not the stand-in) and network access. A fresh profile. A published Web3site kept offline, for example webtorrent.orivonstack.eth, allowed once so it is kept offline, and one ordinary website
+  Steps:     1. In Settings, Tunnels, switch Nym on and screenshot the page. 2. Open the key popover of the site kept offline, go to its tunnel page, switch Nym on and wait for "Nym tunnel ready". Screenshot. 3. Do the same on the ordinary website. 4. Back in Settings, Tunnels, screenshot the list of sites with their own tunnel setting
+  Expected:  No sentence says "app" for a site. The page of the site kept offline reads "This site's traffic goes through Nym. Nym tunnel ready" and adds "This site is kept offline, so its updates are not checked while it goes through a tunnel."; the ordinary website has the first line and not the second. In the Tunnels settings list, the site kept offline sits under the heading "Kept offline" and reads "This site..." in its row
+  Failure:   The word "app" for a site: a copy was missed. The updates note on the ordinary website, or missing on the site kept offline: the noun collapse hid a real difference
+  Evidence:  Two screenshots of the tunnel pages and one of the Tunnels settings list
+  Status:    open
+````
+
 ### P1-05 Wording 3: shell prompts, broker and loader person-facing strings, networks
+
+````
+PT-P1-05-1  The shell prompts of a real Web3site read in the new words and fit their panels in both themes
+  Added:     2026-10-23, P1-05, branch wip/int-P1-05
+  Check:     The default-for-links question, the leaving-the-tunnel question, the USB device question, the developer tools question and the file picker text of a real kept-offline Web3site say "site" or "Web3site", never "app" for the site, and fit their panels
+  Why here:  The e2e specs drive these questions from a short fixture; a real port's origin, name and device names are long, and only they show a clipped line or a stale "app"
+  Setup:     A test build. A fresh profile, once per theme. A published Web3site that declares a protocol, a USB device, and a file picker, for example webtorrent.orivonstack.eth, allowed once so it is kept offline. A routed tunnel (Nym or a SOCKS5 proxy) set for that site
+  Steps:     1. Open the site and trigger its "make default for magnet links" request, then read the question. 2. Click a link from the site to an ordinary website and read the leaving-the-tunnel question. 3. Connect a USB device the site asks for, or use the virtual HID container, and read the question. 4. Open developer tools on the site and read the question. 5. Open the site's file picker and read the dialog text. 6. Open the Available networks popup with Nym on and read the Nym card. 7. Repeat 1 to 4 in the dark theme with a fresh profile
+  Expected:  "Open magnet links in this site from now on?" with "You can change this in Settings, under Web3sites."; "Your tunnel is on for this site. Open the page through your tunnel, or directly?"; "The site may use USB devices of this kind..." ending "under Web3sites."; "Anything typed into their console runs as this site..."; "This Web3site will be able to read, change and delete everything in this folder...". The Nym card says "every site set to use the tunnel". Every line and button sits inside its panel in both themes
+  Failure:   The word "app" for the site in any of them: a copy was missed. A clipped line: the new wording needs more room than the panel gives
+  Evidence:  One screenshot per question per theme and one of the Nym card
+  Status:    open
+````
 
 ### P1-06a Web3sites list data in main: kept offline, icon, shown address, pinned-only sites
 
@@ -157,6 +183,45 @@ PT-P1-07b-1  The agent and the codec run from their source inside the real hidde
 
 ### P2-05 ENS text records at the proven block, shared record-value parsers, and multi-record
 
+````
+PT-P2-05-1  Real ENS text records are read in one proven call at one block
+  Added:     2026-10-23, P2-05, branch wip/int-P2-05
+  Check:     A test .eth name that carries content.ipfs, content.https and url on mainnet has all three read in one proven call at one block, and the site info names that block
+  Why here:  The unit tests answer from a fake provider; only the real light client, the real Universal Resolver and a real name show the call is proven and that one block covers every record
+  Setup:     A test build, with the light client on (pass ORIVON_ETH_LIGHT_CLIENT on to the launcher) and the network reachable. A .eth name the tester controls, with an IPFS contenthash and the text records content.ipfs, content.https and url set. No ORIVON_TEST_ETH_FIXTURES
+  Steps:     1. Launch through node scripts/run-headless.mjs and wait for the light client to report synced. 2. Open the name. 3. Read the verifier host log for the name's resolution. 4. Open the site info for the page
+  Expected:  The log shows one multicall for the name and no per-record fallback line; the three records come back with the same block number; the site info names that block
+  Failure:   Two block numbers, or a fallback line: the records were not read together (see PT-P2-05-3 for the fallback's reason). A missing record: the value failed its parser, so compare it with the forms in src/protocols/ens/README.md
+  Evidence:  The host log lines of the resolution and a screenshot of the site info
+  Status:    open
+````
+
+````
+PT-P2-05-2  An offchain (CCIP-Read) name with several content.* records loads within the 18-query budget and the mount deadline
+  Added:     2026-10-23, P2-05, branch wip/int-P2-05
+  Check:     A name whose resolver is offchain and which carries several content.* records resolves with at most 18 offchain queries, within the time a mount waits
+  Why here:  The budget and the deadline are checked against fakes in unit tests; a real gateway's batch size and latency are not
+  Setup:     A test build with the light client on and the network reachable. An offchain-resolved .eth name (a subname served by a CCIP-Read gateway) with content.ipfs, content.https and at least two more content.* records
+  Steps:     1. Launch through node scripts/run-headless.mjs, wait for synced. 2. Open the name and time it. 3. Count the requests the host log shows going to the gateway for this name
+  Expected:  The page loads in the time a mount waits; the gateway saw at most 18 queries; every content.* record is listed
+  Failure:   An unavailable page with a message naming more than 18 offchain queries: the gateway batches more than the budget allows and the budget in resolver.ts is too small for this resolver. A timeout: the multicall is slower offchain than the records are worth, so read the log for the step that waited
+  Evidence:  The host log lines with the query count, and the time to load
+  Status:    open
+````
+
+````
+PT-P2-05-3  The deployed Universal Resolver answers a multicall item by item
+  Added:     2026-10-23, P2-05, branch wip/int-P2-05
+  Check:     The Universal Resolver at 0xeeee...eeee answers resolveWithGateways with a multicall of the contenthash and the text keys, one entry per item, and a name never falls back to one call per key
+  Why here:  The multicall form of the deployed contract was not checked when it was written; a fake resolver proves our reading of the answer, not the contract's
+  Setup:     A test build with the light client on and the network reachable. Two names: one that carries a few records, one that carries none of the content.* keys
+  Steps:     1. Launch through node scripts/run-headless.mjs, wait for synced. 2. Open each name. 3. Search the host log for "did not answer" lines
+  Expected:  No such line for either name; the first name lists its records; the second lists only its contenthash, or nothing
+  Failure:   A line "the Universal Resolver did not answer <name> as one multicall (<why>)": the contract answers differently from what resolver.ts reads. The reason in the line says whether it reverted or answered a list of the wrong length, and the fallback still loaded the name, but at nine times the proof work
+  Evidence:  The host log lines
+  Status:    open
+````
+
 ### P2-06 The registry walks the records in the person's order
 
 ### P2-07 One setting for the load order, with the IPFS source migrated
@@ -232,7 +297,46 @@ PT-S1-02-1  With real extensions, the stream-builders slot is never visible and 
 
 ### S1-05 Official boundary modules as JSON, record types, built-in decoders by id, live registry
 
+````
+PT-S1-05-1  The live vectors of the official modules pass against the real services
+  Added:     2026-10-23, S1-05, branch wip/int-S1-05
+  Check:     Every vector marked live in the official modules passes when a conformance run includes live vectors against real nodes, in particular the ETH_NET_0_1 call that follows an offchain lookup
+  Why here:  The unit tests run the vectors that need no network and check the shape of every answer; the live ones need a real Ethereum node, an IPFS node and a name resolver, and the ENS example name and the Universal Resolver call data cannot be checked without the network
+  Setup:     A network connection. A script that loads each file of src/standards/official/ and calls runConformance with includeLive true, with an invoke that reaches a real light client (ETH_NET_0_1 with ORIVON_ETH_LIGHT_CLIENT=on), the built-in IPFS node and a name resolver
+  Steps:     1. Run the script for ETH_NET_0_1, IPFS_0_1, NAMES_0_1 and the two price codes. 2. Read each report: ran, passed and the failures with their reasons. 3. For the ETH_NET_0_1 call vector, also run it with options.ccipRead false and read which of data, revert and offchainLookup is set
+  Expected:  No failure. The call vector answers data (not null) with the default option, and offchainLookup (not null, starting with the OffchainLookup selector 0x556f1830) with ccipRead false
+  Failure:   The call vector fails: the example name test.offchainexample.eth or the Universal Resolver address in the vector no longer answers through a gateway, and the vector's arguments need replacing with a name that does. Any other vector fails: the node under test does not follow the standard, or the vector is wrong
+  Evidence:  The conformance reports, as text
+  Status:    open
+````
+
+````
+PT-S1-05-2  A built browser carries the official modules and starts on their pins
+  Added:     2026-10-23, S1-05, branch wip/int-S1-05
+  Check:     The main process of a real build holds all nine official modules and the live registry starts from them
+  Why here:  The unit test bundles the registry with the bundler's default settings; only a real npm run build with the registry wired into the main process (a later step wires it) shows the shipped file holds the JSON, and that start-up accepts every pin
+  Setup:     A checkout where the broker is given the live registry. A real build (npm run build)
+  Steps:     1. Run the build. 2. Search out/main for ETH_NET_0_1 and for the description of IPFS_0_1. 3. Launch headless with node scripts/run-headless.mjs and read the main process log
+  Expected:  Both strings are found in out/main and no file under out/ is named like an official module. The browser starts with no line saying official modules differ from their pinned hashes
+  Failure:   A string is missing: the bundler leaves the JSON out of the main build, and the modules must be loaded another way. The pinned-hash line appears: a module was edited without re-pinning
+  Evidence:  The search output and the first lines of the main log
+  Status:    open
+````
+
 ### S1-06 Code-grant store keyed by principal, with 'Only this time'
+
+````
+PT-S1-06-1  A remembered code grant for a real .eth site survives a restart; Only this time ends with the site
+  Added:     2026-10-23, S1-06, branch wip/int-S1-06
+  Check:     A remembered WEB3_SCORE_0_1 grant for a real .eth site is still held after a restart, and an Only-this-time grant survives closing one of two tabs of the site and is gone after both close
+  Why here:  The unit tests drive the ledger and its storage directly; whether the last document of a real site closing reaches endVisit, and whether a real restart reads the file back, needs the shell, the tab model and a real name
+  Setup:     A test build launched sandboxed with ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_SECURE_DNS=on; a real .eth Web3site. The code-grant prompt (S1-14a) is not built yet: grant through the broker with a throwaway script run by the test harness, once as remembered and once as this-time
+  Steps:     1. Open the site in two tabs. 2. Give WEB3_SCORE_0_1 remembered and BTC_0_1 this-time to the site's principal. 3. Close one tab and read the site's grants. 4. Close the second tab and read them again. 5. Quit and relaunch the same profile, open the site and read them again
+  Expected:  Step 3 lists both grants. Step 4 lists WEB3_SCORE_0_1 only. Step 5 lists WEB3_SCORE_0_1 only, and the profile's grants folder holds a codes.json for the site
+  Failure:   BTC_0_1 listed at step 4: endVisit is not called when the last tab closes. Nothing listed at step 5: the file was not written or was read as corrupt
+  Evidence:  The three listings and the contents of the site's codes.json
+  Status:    open
+````
 
 ### S1-07a Broker use capability, internal-caller principal, broker wiring
 

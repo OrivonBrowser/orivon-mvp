@@ -3,6 +3,8 @@
 **What lives here.** The entry points `createBroker` ([`../index.ts`](../index.ts)) returns, one
 file per capability (`net`, `fs`, `user-selected`, `id`, `secrets`, `web`, `embed` for
 `web.embed`'s broker half, `ADR-0039`, and `trust`, which is only `trust.score`'s grant check, `ADR-0058`), plus the helpers they share.
+[`use.ts`](use.ts) is `orivon.use`'s broker half: the plan, the grants and the call checks of standard codes, over
+`CodeGrantLedger` and the standards registry's read view ([`../use-contracts.ts`](../use-contracts.ts)).
 [`listener-registry.ts`](listener-registry.ts) is one of them: which ports each origin holds a
 listener on, written by `net-listen.ts`'s `listen` and read by `embed.ts`, because `web.embed`'s local
 pattern (`ADR-0047`) loads only while the embedding app holds its port. `createBroker` builds it
@@ -19,7 +21,7 @@ change here that breaks one fails a test that names it. A new or changed capabil
 
 **What it depends on.** [`../broker-contracts.ts`](../broker-contracts.ts),
 [`../errors.ts`](../errors.ts), [`../io-errors.ts`](../io-errors.ts), [`../grants/`](../grants/),
-[`../handles/`](../handles/), [`../policy/`](../policy/) and [`../route/`](../route/): a routed app's
+[`../handles/`](../handles/), [`../policy/`](../policy/), `use.ts` the registry's read view by type, and `topLevel` by value, from [`../../standards/`](../../standards/), and [`../route/`](../route/): a routed app's
 `net` calls (`CreateBrokerOptions.routeFor`) go through its route instead of the injected dial,
 resolve and T20 check.
 
@@ -78,9 +80,9 @@ Confinement runs once, at open; `read`, `write` and the streams address the open
 re-check only handle ownership (T11c), as `net.connect` does. A chunk that exceeds the quota
 **errors** the `writable()` stream instead of being dropped as a denied `udp.send` datagram is,
 because a dropped file byte is corruption; positional `write()` and `writable()` share one
-counter. Why `FailableFileHandle` has no `abort`, why its `destroy` has no drain deadline, and
-why `readable()`/`writable()` are not yet on `window.orivon`:
-[`A184`](../../../docs/open-questions.md). The premature-close escapes `writable()` guards
+counter. A page's `readable()`/`writable()` are not these streams: no port carries a file's bytes,
+so the page builds both from positional `read` and `write`
+(`../../preload/surface/main-world-socket.ts`). The premature-close escapes `writable()` guards
 against: `../adapters/node-fs-adapter.ts`.
 
 ### `fs.ts`: the quota counts what the files occupy

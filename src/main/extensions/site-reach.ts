@@ -32,7 +32,7 @@ export interface ExtensionSiteCandidate {
  *
  * An origin served from its pinned cache runs no extensions at all
  * (`../../broker/policy/extension-manifest.js`'s `GRANTED_APPS_CLAUSE`:
- * "except an app running from its pinned copy"), so this returns none for
+ * "except those kept offline"), so this returns none for
  * it without ever looking at `extensions`. `isOriginServedFromCacheSync` is
  * injected rather than imported -- the real implementation lives in
  * `../../loader/electron/serve.js`, which this directory does not depend

@@ -182,14 +182,14 @@ function nodeCard (kind: 'ipfs' | 'swarm', facts: NodeFacts & { readonly enabled
 }
 
 function nymCard (facts: NetworkFacts['nym'], now: number): NetworkCard {
-  const does = 'Carries the traffic of every app and website you set to use the tunnel through the Nym mixnet.'
+  const does = 'Carries the traffic of every site you set to use the tunnel through the Nym mixnet.'
   const base = { id: 'nym', name: 'Nym tunnel', on: facts.enabled, does: facts.held === true ? `${does} This private window always goes through Nym, so this switch cannot be changed.` : does } as const
   if (!facts.inUse) {
     return { ...base, disabled: true, status: 'Off', tone: 'idle', note: 'Nym is not in use: your tunnel is your own SOCKS5 address. Choose Nym under Tunnels in Settings to use it.', metrics: [] }
   }
   const movable = { ...base, disabled: facts.held === true } as const
   if (!facts.enabled) {
-    return { ...movable, status: 'Off', tone: 'idle', note: 'Switched off: every app and website set to use the tunnel is stopped, not sent directly.', metrics: [] }
+    return { ...movable, status: 'Off', tone: 'idle', note: 'Switched off: every site set to use the tunnel is stopped, not sent directly.', metrics: [] }
   }
   const { state, tunnels } = facts
   const metrics = (): Metric[] => [
@@ -198,7 +198,7 @@ function nymCard (facts: NetworkFacts['nym'], now: number): NetworkCard {
     ...processMetrics(facts.process, now)
   ]
   switch (state.state) {
-    case 'off': return { ...movable, status: 'Asleep', tone: 'idle', note: 'Asleep: it starts when an app or website set to use the tunnel connects.', metrics: [] }
+    case 'off': return { ...movable, status: 'Asleep', tone: 'idle', note: 'Asleep: it starts when a site set to use the tunnel connects.', metrics: [] }
     case 'idle': return { ...movable, status: 'Running', tone: 'ok', note: 'No tunnel is open now.', metrics: metrics() }
     case 'connecting': return { ...movable, status: 'Starting', tone: 'busy', metrics: metrics() }
     case 'ready': return { ...movable, status: 'Running', tone: 'ok', ...(state.reason === undefined ? {} : { note: state.reason }), metrics: metrics() }

@@ -9,7 +9,7 @@ describe('what the tunnel list says about a row', () => {
   it('says a site that goes through a tunnel does, naming the tunnel and the profile it lives in', () => {
     expect(tunnelRowWords(site({}))).toBe('Through Nym: this site\'s traffic goes through it. It lives in your Nym profile.')
     expect(tunnelRowWords(site({ entry: 'socks5', profile: 'socks5', apartIn: ['socks5'] }))).toBe('Through your proxy: this site\'s traffic goes through it. It lives in your proxy profile.')
-    expect(tunnelRowWords(site({ kind: 'app', profile: undefined, apart: false, apartIn: [] }))).toBe('Through Nym: this app\'s traffic goes through it.')
+    expect(tunnelRowWords(site({ kind: 'app', profile: undefined, apart: false, apartIn: [] }))).toBe('Through Nym: this site\'s traffic goes through it.')
   })
 
   it('says its traffic is stopped, not sent directly, when the tunnel has no address or does not answer', () => {
@@ -29,7 +29,7 @@ describe('what the tunnel list says about a row', () => {
 })
 
 describe('the heading a row is listed under', () => {
-  it('is the profile a website lives in or keeps storage in, and Apps for every installed app', () => {
+  it('is the profile a website lives in or keeps storage in, and Kept offline for every Web3site kept offline', () => {
     expect(groupOf(site({}))).toBe('nym')
     expect(groupOf(site({ entry: 'socks5', profile: 'socks5' }))).toBe('socks5')
     expect(groupOf(site({ entry: 'off', profile: 'direct' }))).toBe('direct')

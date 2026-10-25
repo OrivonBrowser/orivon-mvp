@@ -197,10 +197,16 @@ for (const scheme of SCHEMES) {
         await chrome.click('#web3-score-btn')
         expect(await waitFor(async () => !(await popoverShown(app, 'overlay=web3-score')))).toBe(true)
 
-        await openInternal(app, chrome, 'settings')
+        const settingsPage = await openInternal(app, chrome, 'settings')
         await state(check, app, `settings-page-${scheme}`, {
           expected: 'orivon://settings is open in a new tab: a titled page with a navigation of sections and the selected section shown in full.',
           action: 'Opened orivon://settings from the shell.'
+        })
+        await settingsPage.waitForSelector('#row-new-tab-background select')
+        await settingsPage.locator('#row-new-tab-background').scrollIntoViewIfNeeded()
+        await state(check, app, `settings-appearance-${scheme}`, {
+          expected: 'The Appearance section of orivon://settings, the first one, scrolled to show, under a "New tab" heading, a row "New tab background" with a drop-down that reads "The Orivon picture", and no "Your picture" row, since no picture of the person\'s own is in use. Nothing is cut or overlapping.',
+          action: 'Scrolled the Appearance section to the New tab background row.'
         })
         await openInternal(app, chrome, 'history')
         await state(check, app, `history-page-empty-${scheme}`, {
@@ -317,7 +323,7 @@ for (const scheme of SCHEMES) {
         await scrollToTunnelRow(settings)
         check('the default tunnel is Nym (built in); the Nym rows, the address row and a Test for each tunnel are all shown', (await settings.locator('#row-route-kind select').inputValue()) === 'nym' && await settings.locator('#row-route-nym-status').isVisible() && await settings.locator('#row-route-nym-privacy select').inputValue() === 'balanced' && await settings.locator('#row-route-proxy').isVisible() && await settings.locator('#row-route-nym-test button').isVisible() && await settings.locator('#row-route-proxy-test button').isVisible())
         await state(check, app, `settings-tunnel-nym-${scheme}`, {
-          expected: 'orivon://settings/tunnels is open under the heading "Tunnels" with the "Default tunnel" row showing the choice "Nym (built in)" and the "Send all of Orivon\'s traffic through the default tunnel" row, then a "Nym" group with a "Let Nym run" switch, a "Nym" row saying "Starts when an app that uses it connects.", a "Nym privacy" row with a choice showing "Balanced" and one sentence for each of Balanced and Strongest, and a "Test Nym" row with a Test button; then a "Your proxy" group with a "SOCKS5 address" row holding an empty text field whose placeholder is 127.0.0.1:9050 and a "Test your proxy" row whose Test button is greyed out.',
+          expected: 'orivon://settings/tunnels is open under the heading "Tunnels" with the "Default tunnel" row showing the choice "Nym (built in)" and the "Send all of Orivon\'s traffic through the default tunnel" row, then a "Nym" group with a "Let Nym run" switch, a "Nym" row saying "Starts when a site that uses it connects.", a "Nym privacy" row with a choice showing "Balanced" and one sentence for each of Balanced and Strongest, and a "Test Nym" row with a Test button; then a "Your proxy" group with a "SOCKS5 address" row holding an empty text field whose placeholder is 127.0.0.1:9050 and a "Test your proxy" row whose Test button is greyed out.',
           action: 'Opened orivon://settings/tunnels on a fresh profile and scrolled to the tunnel rows.'
         })
         await settings.locator('#row-route-kind select').selectOption('socks5')

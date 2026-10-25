@@ -65,7 +65,7 @@ broker, which answers the request `'closed'`. A `signal` in the payload of eithe
 
 ### [`picker-dialog.ts`](picker-dialog.ts): the OS picker's wording
 
-**Folder wording is owner-approved verbatim** (`d-0032`, 2026-09-16): three drafts were proposed,
+**The folder wording is the owner-approved one** (`d-0032`, 2026-09-16; "This Web3site" stands where it said "This app", under the site wording rule): three drafts were proposed,
 and the owner chose the strongest, on the reasoning that "read and write" understated what a
 folder grant really lets an app do. `message`'s "including files you add to it later" is the
 load-bearing phrase -- the thing people misread about a folder pick -- and is not trimmed for

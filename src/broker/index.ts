@@ -28,7 +28,8 @@ import type { PersistedApp } from './grants/ledger-storage.js'
 import { HandleTable } from './handles/handles.js'
 import { errnoOf, fail } from './errors.js'
 import { GrantLedger } from './grants/grant-ledger.js'
-import { createGrantsChangeEmitter } from './grants/grant-events.js'
+import { CodeGrantLedger } from './grants/code-grant-ledger.js'
+import { createGrantsChangeEmitter, forwardCodeGrantChanges } from './grants/grant-events.js'
 import { socketAllowance } from './grants/resource-limits.js'
 import { isolationKeyFromUrl } from './policy/origin.js'
 import { createReachProxyCheck } from './capabilities/reach-proxy.js'
@@ -40,6 +41,7 @@ import { createWebCapability } from './capabilities/web.js'
 import { createEmbedCapability } from './capabilities/embed.js'
 import { createSecretsCapability } from './capabilities/secrets.js'
 import { createTrustCapability } from './capabilities/trust.js'
+import { createUseCapability } from './capabilities/use.js'
 import { createFsCapability } from './capabilities/fs.js'
 import { createPickGuardCheck, createUserSelectedCapability } from './capabilities/user-selected.js'
 import { createDeclinedConsentEntryPoints } from './capabilities/declined-consent.js'
@@ -69,6 +71,8 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   // The Settings Apps list's live-update source (grant-events.ts's own
   // header): every one of this file's four mutators below emits on it.
   const grantsChanged = createGrantsChangeEmitter()
+  const codeGrants = new CodeGrantLedger({ storage: deps.codeGrantStorage, now: deps.now })
+  forwardCodeGrantChanges(codeGrants, grantsChanged)
   // A restored app's pinned, hash-verified manifest (`hydrateFromPinnedManifest`),
   // standing in until `registerApp` supplies a fresh one. Not written into
   // `ledger`: `GrantLedger.registerApp` would raise the version floor and
@@ -129,6 +133,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   // under a distinct derivation path (./policy/secret-seal.ts).
   const secrets = createSecretsCapability({ deps, ledger, canonical })
   const trust = createTrustCapability({ ledger, canonical })
+  const use = createUseCapability({ ledger: codeGrants, standards: deps.standards, now: deps.now, canonical })
 
   // orivon.fs's eight entry points -- readFile, writeFile, confineSync
   // (ADR-0016) plus queue item 2.1's mkdir/readdir/stat/rm/rename. Lifted to
@@ -366,7 +371,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
     return record
   }
 
-  const { revoke, revokePersisted, revokeUserSelectedPath, dropOrigin, forgetOrigin } = createTeardown({ canonical, ledger, handleTable, pickedPaths, embed, grantsChanged, grants, pickedPathsFor })
+  const { revoke, revokePersisted, revokeUserSelectedPath, dropOrigin, endVisit, forgetCodeGrants, forgetOrigin } = createTeardown({ canonical, ledger, codeGrants, handleTable, pickedPaths, embed, grantsChanged, grants, pickedPathsFor })
   return {
     app: { manifest, grants, isRegisteredSync, hasGrantsSync, heldSync, grantedPatternsSync, registeredOriginsSync, persistedAppsSync, hydrateFromPinnedManifest, pickedPaths: pickedPathsFor, socketAllowanceSync, reachBypassesProxy: createReachProxyCheck(deps) },
     net,
@@ -375,6 +380,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
     embed,
     secrets,
     trust,
+    use,
     fs,
     registerApp,
     forgetOrigin,
@@ -389,6 +395,8 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
     revokePersisted,
     revokeUserSelectedPath,
     onGrantsChanged: grantsChanged.onChange,
-    dropOrigin
+    dropOrigin,
+    endVisit,
+    forgetCodeGrants
   }
 }

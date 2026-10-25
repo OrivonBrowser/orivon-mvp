@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { sleepOrAbort, unlessAborted, withTimeout } from '../timing.js'
+import { deadlineSignal, sleepOrAbort, unlessAborted, withTimeout } from '../timing.js'
 
 beforeEach(() => { vi.useFakeTimers() })
 afterEach(() => { vi.useRealTimers() })
@@ -56,5 +56,58 @@ describe('unlessAborted', () => {
     controller.abort(new Error('gone'))
     await expect(unlessAborted(Promise.resolve(1), controller.signal)).rejects.toThrow('gone')
     await expect(unlessAborted(Promise.resolve(2), undefined)).resolves.toBe(2)
+  })
+})
+
+describe('deadlineSignal', () => {
+  it('aborts when the time passes, says so, and leaves no timer once disposed', async () => {
+    const parent = new AbortController()
+    const limit = deadlineSignal(parent.signal, 1_000)
+    await vi.advanceTimersByTimeAsync(999)
+    expect(limit.signal.aborted).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(limit.signal.aborted).toBe(true)
+    expect(limit.timeout.aborted).toBe(true)
+    limit.dispose()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it.each([Infinity, 2 ** 31, Number.NaN])('sets no timer for a limit of %s, so only the parent aborts it', async (ms) => {
+    const parent = new AbortController()
+    const limit = deadlineSignal(parent.signal, ms)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(limit.signal.aborted).toBe(false)
+    expect(vi.getTimerCount()).toBe(0)
+    parent.abort()
+    expect(limit.signal.aborted).toBe(true)
+    expect(limit.timeout.aborted).toBe(false)
+    limit.dispose()
+  })
+
+  it('aborts with its parent and is not expired then', () => {
+    const parent = new AbortController()
+    const limit = deadlineSignal(parent.signal, 1_000)
+    parent.abort(new Error('left'))
+    expect(limit.signal.aborted).toBe(true)
+    expect(limit.signal.reason).toEqual(new Error('left'))
+    expect(limit.timeout.aborted).toBe(false)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('starts aborted for a parent that already was, with no timer', () => {
+    const parent = new AbortController()
+    parent.abort()
+    const limit = deadlineSignal(parent.signal, 1_000)
+    expect(limit.signal.aborted).toBe(true)
+    expect(vi.getTimerCount()).toBe(0)
+    limit.dispose()
+  })
+
+  it('stops listening to the parent once disposed', () => {
+    const parent = new AbortController()
+    const removed = vi.spyOn(parent.signal, 'removeEventListener')
+    deadlineSignal(parent.signal, 1_000).dispose()
+    expect(removed).toHaveBeenCalledWith('abort', expect.any(Function))
+    expect(vi.getTimerCount()).toBe(0)
   })
 })

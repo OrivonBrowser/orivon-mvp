@@ -218,7 +218,7 @@ function deliverySection (trust: SiteTrust, onHelp: OnHelp): HTMLElement[] {
 // instead.
 function ddocLabel (ddoc: DdocVerdict): string {
   switch (ddoc.status) {
-    case 'not-checked': return 'Not checked: this site is not installed'
+    case 'not-checked': return 'Not checked: this site is not kept offline'
     case 'local-dev': return 'Served by this local origin, counted in developer mode only'
     case 'not-published': return 'Not published by this site'
     case 'verified': return 'Files match the hash tree this site publishes (same host)'

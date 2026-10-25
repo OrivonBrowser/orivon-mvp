@@ -5,7 +5,7 @@
 // whether an integration implements it (conformance).
 
 import { USE_LIMITS } from '../contracts/index.js'
-import { parseStandardCode } from '../broker/policy/standard-code.js'
+import { isGroupId, parseStandardCode } from '../broker/policy/standard-code.js'
 import { SECTIONS } from './floors.js'
 import {
   FUNCTION_EFFECTS, KEY_KINDS, MODULE_FORMAT, MODULE_KINDS, type StandardModule
@@ -20,7 +20,6 @@ export type ModuleValidation =
   | { readonly ok: true, readonly module: StandardModule }
   | { readonly ok: false, readonly errors: readonly string[] }
 
-const GROUP_ID = /^[a-z][a-z0-9-]{0,31}$/
 const PROFILE_NAME = /^[A-Z][A-Z0-9]{0,31}$/
 const MAX_GROUPS = 16
 const MAX_FUNCTIONS = 64
@@ -68,7 +67,7 @@ function checkGroups (value: unknown, errors: string[]): Map<string, Json> {
   if (ids.length === 0 || ids.length > MAX_GROUPS) errors.push(`groups: must hold 1 to ${MAX_GROUPS} groups`)
   for (const id of ids) {
     const path = `groups.${id}`
-    if (!GROUP_ID.test(id) || RESERVED_NAMES.has(id)) errors.push(`${path}: not a usable group id`)
+    if (!isGroupId(id) || RESERVED_NAMES.has(id)) errors.push(`${path}: not a usable group id`)
     const group = strictObject((value as Json)[id], path, ['words', 'risk', 'section', 'learns', 'privacy'], ['browserOnly', 'coreAnswered'], errors)
     if (group === null) continue
     checkText(group.words, `${path}.words`, 120, errors)

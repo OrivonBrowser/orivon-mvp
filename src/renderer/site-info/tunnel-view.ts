@@ -4,7 +4,7 @@ import { tunnelIcon } from './icons.js'
 import { ADDRESS_PROBLEM } from './tunnels-model.js'
 import type { AddressModel, TunnelListModel, TunnelRowModel } from './tunnels-model.js'
 
-// The tunnels page of the site-info popup: a row for each tunnel with the switch that sends this website or app through it
+// The tunnels page of the site-info popup: a row for each tunnel with the switch that sends this site through it
 // (turning one on turns the other off, turning the lit one off sends the page through none), the line that says what that does
 // and, the first time a website would move into storage of its own, the notice that comes before it. The rows are
 // `tunnels-model.ts`'s. The words are composed here, never from anything a site wrote.
@@ -161,7 +161,7 @@ function renderAddress (address: AddressModel, callbacks: TunnelCallbacks): HTML
   return box
 }
 
-function renderRow (row: TunnelRowModel, noun: 'site' | 'app', callbacks: TunnelCallbacks): HTMLElement {
+function renderRow (row: TunnelRowModel, callbacks: TunnelCallbacks): HTMLElement {
   const el = document.createElement('div')
   el.className = 'tunnel-row'
   el.dataset['tunnel'] = row.kind.id
@@ -176,7 +176,7 @@ function renderRow (row: TunnelRowModel, noun: 'site' | 'app', callbacks: Tunnel
   text.append(name, state)
   const control = createSwitch(row.on, row.disabled, (next) => { callbacks.onToggle(row.kind.id, next) })
   control.id = `tunnel-switch-${row.kind.id}`
-  control.setAttribute('aria-label', `Use ${row.kind.who} for this ${noun}`)
+  control.setAttribute('aria-label', `Use ${row.kind.who} for this site`)
   el.append(renderLogo(row), text, control)
   return el
 }
@@ -197,9 +197,8 @@ export function renderTunnelsPage (container: HTMLElement, info: SiteInfo, model
 
   const section = document.createElement('div')
   section.className = 'tunnel-section'
-  const noun = info.tunnel?.subject === 'app' ? 'app' : 'site'
   for (const row of model.rows) {
-    section.append(renderRow(row, noun, callbacks))
+    section.append(renderRow(row, callbacks))
     if (row.address !== null) section.append(renderAddress(row.address, callbacks))
     if (row.canTest) section.append(button(`tunnel-test-${row.kind.id}`, 'link-button', row.testLine?.busy === true ? 'Testing…' : 'Test', () => { callbacks.onTest(row.kind.id) }))
     if (row.testLine !== null) {

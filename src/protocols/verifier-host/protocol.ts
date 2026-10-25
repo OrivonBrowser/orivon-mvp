@@ -133,8 +133,10 @@ export interface HostConfig {
    * (`front`) the shared client's requests leave through `HostDeps.outside`. Absent: they follow the tunnel as before.
    */
   readonly ethereumOutside?: boolean
-  /** Test builds only: `.eth` names mapped to content with no light client. */
-  readonly fixtures?: Readonly<Record<string, string>>
+  /** Test builds only: `.eth` names mapped to content with no light client: a contenthash, or an object of the name's records. */
+  readonly fixtures?: Readonly<Record<string, string | Readonly<Record<string, string>>>>
+  /** Test builds only, honoured only when `HostDeps.fixturesAllowed` is set: a record that names a web server may name one on this computer. */
+  readonly recordUrlsOnLoopback?: true
   /** Test builds only: the loopback JSON-RPC endpoint that answers an Ethereum read in place of the light client, proving nothing. */
   readonly fixtureEthRpc?: string
 }
@@ -143,9 +145,10 @@ export type LightClientState =
   | { readonly state: 'off' }
   | { readonly state: 'starting' }
   | { readonly state: 'syncing', readonly since: number }
-  /** `at`: when the newest verified block was produced, in ms, so a head that stopped advancing shows its age. */
-  | { readonly state: 'synced', readonly block: number, readonly at: number }
-  | { readonly state: 'failed', readonly reason: string, readonly retryAt: number | undefined }
+  /** `at`: when the newest verified block was produced, in ms, so a head that stopped advancing shows its age. `clockLeadMs`: how far this computer's clock is behind the chain's, when the light client allows for it. */
+  | { readonly state: 'synced', readonly block: number, readonly at: number, readonly clockLeadMs?: number }
+  /** `bootstrapMissing`: Helios could not start because the consensus server answered 404 to the bootstrap of the checkpoint it was given. */
+  | { readonly state: 'failed', readonly reason: string, readonly retryAt: number | undefined, readonly bootstrapMissing?: true }
 
 export interface SiteProvenance {
   readonly host: string

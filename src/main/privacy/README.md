@@ -56,10 +56,10 @@ so site data and the cache are all or nothing, and the page says so.
 
 **An app's storage is a separate choice, only for a cache-served app.** Such an app keeps working data (a
 signed-in session, a local database) in its own session, so clearing "cookies and site data" never reaches it;
-choosing App data clears every cache-served app's own session instead, leaving the files an app saved in its
-own folder, its permissions and its installed code untouched. A granted-without-install app has no session of
+choosing Data of Web3sites kept offline clears every cache-served app's own session instead, leaving the files an
+app saved in its own folder, its permissions and its installed code untouched. A granted-without-install app has no session of
 its own: its storage sits in the same session ordinary websites use, so "cookies and site data" reaches it and
-App data does not.
+Data of Web3sites kept offline does not.
 
 **One part failing does not stop the others.** The result names what could not be cleared.
 

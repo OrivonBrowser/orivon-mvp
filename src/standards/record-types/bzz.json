@@ -1,0 +1,11 @@
+{
+  "format": "orivon-record-type/1",
+  "recordType": "bzz",
+  "identifierForms": [
+    {
+      "prefix": "cid",
+      "pattern": "^bah5acgza[a-z2-7]{52}$",
+      "fixedByRecord": true
+    }
+  ]
+}

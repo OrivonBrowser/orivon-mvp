@@ -61,7 +61,7 @@ export const NEW_TAB_NAME = 'New tab'
 export function labelFor (kind: TaskKind, name: string): string {
   switch (kind) {
     case 'tab': return `Tab: ${name === '' ? NEW_TAB_NAME : name}`
-    case 'app': return `App: ${name}`
+    case 'app': return `Web3site: ${name}`
     case 'extension': return `Extension: ${name}`
     case 'internal': return `Internal page: ${name}`
     case 'utility': return `Utility: ${name}`
