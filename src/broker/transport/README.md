@@ -1,6 +1,6 @@
 # `src/broker/transport/`: how a page reaches the broker, and how bytes move
 
-**What lives here.** The Electron IPC front door ([`ipc.ts`](ipc.ts)), its message validation,
+**What lives here.** The Electron IPC front door ([`ipc.ts`](ipc.ts), wired for production by [`ipc-subsystem.ts`](ipc-subsystem.ts)), its message validation,
 the per-origin rate limiter, and the page's synchronous `fs` channel (`readFileSync` and the path-based twin;
 `SYNC_CONTROL_CHANNEL`,
 [`ADR-0016`](../../../docs/decisions/ADR-0016-synchronous-file-reads-are-permitted.md)).
@@ -96,9 +96,8 @@ the sender's own -- a real cross-window fix belongs with `ControlEvent` gaining 
 code. With no sink it only logs.
 
 **`ipc.ts`'s dispatch functions take structural types, not `electron`'s**, so `ipc.test.ts` runs
-the whole control channel under plain Node. Importing `electron` at module scope is still safe
-there: outside a real Electron process it resolves to a string, so a destructured value is
-`undefined` and breaks only if called, and only `brokerIpcSubsystem` calls one.
+the whole control channel under plain Node. `ipc.ts` imports no `electron` value: [`ipc-subsystem.ts`](ipc-subsystem.ts)
+holds the production wiring (`brokerIpcSubsystem`, the real `MessageChannelMain`) and is the only file here that does.
 
 **Two call-rate budgets, both provisional (A38)** ([`control-limiter.ts`](control-limiter.ts)).
 The control bucket covers every call that names a path, a host, a grant or a new resource, and
