@@ -5,7 +5,7 @@
 // fixtures live in ./main-world-socket.test-helpers.ts.
 
 import { describe, expect, it } from 'vitest'
-import type { MainWorldDatagram } from '../main-world-socket.js'
+import type { MainWorldDatagram } from '../main-world-bridges.js'
 import type { SendRefusal } from '../../../contracts/handles.js'
 import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult, fakeUdpBridgeResult, tick, installWithStreams } from './main-world-socket.test-helpers.js'
 

@@ -164,7 +164,7 @@ function verifierStore (): VerifierStore {
   return store
 }
 
-const renewal = new CheckpointRenewal({ store: verifierStore, switchedOff: () => lightClientSwitchedOff(), changed: () => { changed() } })
+const renewal = new CheckpointRenewal({ store: verifierStore, switchedOff: () => lightClientSwitchedOff(), changed: () => { changed() }, hostRunning: () => !hostAsleep, restartHost: () => { idleHost(); startHost() } })
 
 const sessionHooks: SessionHookInputs = { fingerprint: () => fingerprint, hostDown: () => hostDown, hostAsleep: () => hostAsleep, startHost: () => { startHost() }, listeningGate }
 
@@ -294,6 +294,7 @@ export const verifierSubsystem: Subsystem = {
           lightClient = value
           const line = logLightClient(value)
           if (line !== undefined) console[line.level](`[verifier] ${line.text}`)
+          if (value.state === 'failed' && value.bootstrapMissing === true) renewal.recoverUnserved()
           changed()
         },
         checkpoint: (root, timestamp) => {
