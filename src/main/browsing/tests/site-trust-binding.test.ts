@@ -29,7 +29,7 @@ function judged (level: number): ProviderVerdict {
 }
 
 function liveTrust (origin: string) {
-  const name: NameEvidence = { line: 'n', rows: [], content: { source: 'live', cid: CID, pointersVerified: true }, nameProven: true }
+  const name: NameEvidence = { line: 'n', rows: [], loadedFrom: undefined, content: { source: 'live', cid: CID, pointersVerified: true }, nameProven: true }
   return buildSiteTrust(origin, null, false, undefined, undefined, 2_000, name)
 }
 

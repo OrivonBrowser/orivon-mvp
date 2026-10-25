@@ -9,7 +9,7 @@ import type { Web3Score } from '../../main/browsing/site-trust.js'
 // renderer module in this tree already follows.
 
 function score (overrides: Partial<Web3Score> = {}): Web3Score {
-  return { level: 1, overridden: false, judgedBy: undefined, pending: false, delivery: 1, deliveryOverridden: false, localDev: false, unscored: false, noProvider: false, unreachable: false, ...overrides }
+  return { level: 1, overridden: false, judgedBy: undefined, pending: false, delivery: 1, deliveryOverridden: false, localDev: false, unscored: false, unprotected: false, server: undefined, noProvider: false, unreachable: false, ...overrides }
 }
 
 describe('web3Mark', () => {
@@ -23,6 +23,14 @@ describe('web3Mark', () => {
   })
 })
 
+describe('web3Mark, for a page over plain HTTP', () => {
+  it('is Unprotected at Level 1 and nowhere else', () => {
+    expect(web3Mark(1, false, true)).toBe('Unprotected')
+    expect(([2, 3, 4] as const).map((level) => web3Mark(level, false, true))).toEqual(['Web2.5', 'Web2.5', 'Web3'])
+    expect(web3Mark(1)).toBe('Web2')
+  })
+})
+
 describe('shieldLabel', () => {
   it('is the bare "Web3 Score" when there is nothing to show', () => {
     expect(shieldLabel(null)).toBe('Web3 Score')
@@ -33,6 +41,10 @@ describe('shieldLabel', () => {
     expect(shieldLabel(score({ level: 2 }))).toBe('Website level 2 (Web2.5)')
     expect(shieldLabel(score({ level: 3 }))).toBe('Website level 3 (Web2.5)')
     expect(shieldLabel(score({ level: 4 }))).toBe('Website level 4 (Web3)')
+  })
+
+  it('says an unprotected page came over plain HTTP, and from which server', () => {
+    expect(shieldLabel(score({ level: 1, unprotected: true, server: 'bisq.org' }))).toBe('Website level 1 (Unprotected): loaded over plain HTTP from bisq.org, so anyone on the network could have changed it')
   })
 
   it('says a Level 2 site has no Web3 Score yet, marked Web?', () => {

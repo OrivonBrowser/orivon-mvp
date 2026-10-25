@@ -8,15 +8,15 @@ import { openWeb3ScoreHelp } from './web3-score-help.js'
 /** Also the press button the shield stamps on a new tab (../shell/press-stamps.ts). */
 export const WEB3_SCORE_OVERLAY = 'web3-score'
 
-/** The level of the site a mark was clicked on: `unscored` is a Level 2 no provider has judged, the gray Web?. */
-export interface ThisSite { level: 1 | 2 | 3 | 4, unscored: boolean }
+/** The level of the site a mark was clicked on: `unscored` is a Level 2 no provider has judged, the gray Web?; `unprotected` is a Level 1 page that came over plain HTTP, the red Unprotected. */
+export interface ThisSite { level: 1 | 2 | 3 | 4, unscored: boolean, unprotected: boolean }
 
-/** The chrome's payload is unvalidated: only a level from 1 to 4 counts, and `unscored` only on Level 2. */
+/** The chrome's payload is unvalidated: only a level from 1 to 4 counts, `unscored` only on Level 2 and `unprotected` only on Level 1. */
 export function thisSiteOf (payload: unknown): ThisSite | undefined {
   if (typeof payload !== 'object' || payload === null) return undefined
-  const { level, unscored } = payload as { level?: unknown, unscored?: unknown }
+  const { level, unscored, unprotected } = payload as { level?: unknown, unscored?: unknown, unprotected?: unknown }
   if (level !== 1 && level !== 2 && level !== 3 && level !== 4) return undefined
-  return { level, unscored: level === 2 && unscored === true }
+  return { level, unscored: level === 2 && unscored === true, unprotected: level === 1 && unprotected === true }
 }
 
 const WIDTH = 360

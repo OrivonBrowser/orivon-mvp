@@ -229,11 +229,16 @@ button.web3-mark:focus-visible { outline: 2px solid var(--tone); outline-offset:
 .web3-mark[data-mark='Web2.5'] { --tone: #eab308; --ink: #a16207; }
 .web3-mark[data-mark='Web3'] { --tone: #22c55e; --ink: #15803d; }
 .web3-mark[data-mark='Web?'] { --tone: #9ca3af; --ink: #4b5563; }
+/* Unprotected is a solid red plate with white ink: the one mark that warns instead of grading. #dc2626 is --wdanger. */
+.web3-mark[data-mark='Unprotected'] { --tone: #dc2626; --ink: #fff; background: #dc2626; box-shadow: none; }
+.web3-mark[data-mark='Unprotected']::before { background: #fff; box-shadow: none; }
+button.web3-mark[data-mark='Unprotected']:hover { background: #b91c1c; }
 @media (prefers-color-scheme: dark) {
   .web3-mark[data-mark='Web2'] { --ink: #fdba74; }
   .web3-mark[data-mark='Web2.5'] { --ink: #fde047; }
   .web3-mark[data-mark='Web3'] { --ink: #86efac; }
   .web3-mark[data-mark='Web?'] { --ink: #d1d5db; }
+  .web3-mark[data-mark='Unprotected'] { --ink: #fff; }
 }
 
 .toolbar-cluster {

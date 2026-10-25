@@ -21,8 +21,10 @@ describe('the Web3 Score card', () => {
 
   it('marks the level a mark sends, and only a real one', () => {
     const { handler } = attach()
-    expect(handler.show?.({ level: 3, unscored: false })).toEqual({ site: { level: 3, unscored: false } })
-    expect(handler.show?.({ level: 2, unscored: true })).toEqual({ site: { level: 2, unscored: true } })
+    expect(handler.show?.({ level: 3, unscored: false })).toEqual({ site: { level: 3, unscored: false, unprotected: false } })
+    expect(handler.show?.({ level: 2, unscored: true })).toEqual({ site: { level: 2, unscored: true, unprotected: false } })
+    expect(handler.show?.({ level: 1, unscored: false, unprotected: true })).toEqual({ site: { level: 1, unscored: false, unprotected: true } })
+    expect(handler.show?.({ level: 2, unscored: false, unprotected: true })).toEqual({ site: { level: 2, unscored: false, unprotected: false } })
     for (const bad of [{ level: 9 }, { level: '2' }, 'x', null, []]) expect(thisSiteOf(bad), JSON.stringify(bad)).toBeUndefined()
   })
 
