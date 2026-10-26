@@ -6,7 +6,7 @@ import { h } from '../shared/dom.js'
 import { installListDrag } from '../shared/drag-list.js'
 import { gripIcon } from '../shared/icons.js'
 import {
-  BUILTIN_ROWS, DEFAULT_LOAD_ORDER, encodeLoadOrder, moveRow, nudgeRow, parseLoadOrder, setMode
+  BUILTIN_ROWS, BUILTIN_ROW_IDS, DEFAULT_LOAD_ORDER, ROW_WORDS, encodeLoadOrder, moveRow, nudgeRow, parseLoadOrder, setMode
 } from '../../../protocols/resolution/load-order.js'
 import type { LoadMode, LoadRow } from '../../../protocols/resolution/load-order.js'
 import type { SettingsState } from './state.js'
@@ -17,20 +17,14 @@ const MODE_LABELS: Readonly<Record<LoadMode, string>> = { on: 'On', ask: 'Ask', 
 const HINT = 'Drag ⠿ or press Alt+Up / Alt+Down'
 const HTTP_WARNING = 'HTTP sites load under their name in a secure tab, yet anyone on the network can change them. Such a page is marked Unprotected.'
 
-interface RowText {
-  /** The record type on a badge; none for the owner's default. */
-  readonly badge: string | null
-  readonly source: string
-  readonly note: string
-}
-
-const TEXT: Readonly<Record<string, RowText>> = {
-  owner: { badge: null, source: 'Site Owner Default', note: "The record the name's owner set as its content, loaded through the rows of its type below" },
-  'ipfs-node': { badge: 'IPFS', source: "Orivon's IPFS node", note: 'Verified. Runs on this computer, so nobody else learns which sites you open' },
-  'swarm-node': { badge: 'Swarm', source: "Orivon's Swarm node", note: 'Verified. Runs on this computer' },
-  'ipfs-gateways': { badge: 'IPFS', source: 'Public gateways', note: 'Verified. The gateways see which sites you open' },
-  https: { badge: 'HTTPS', source: "The site's server", note: 'Checked file by file when the name has a DDOC record; otherwise the server is trusted and the page is marked Web2' },
-  http: { badge: 'HTTP', source: "The site's server", note: 'Anyone on the network can change what it sends' }
+/** What each row says about itself beside its source; the badge and the source come from ROW_WORDS. */
+const NOTES: Readonly<Record<typeof BUILTIN_ROW_IDS[number], string>> = {
+  owner: "The record the name's owner set as its content, loaded through the rows of its type below",
+  'ipfs-node': 'Verified. Runs on this computer, so nobody else learns which sites you open',
+  'swarm-node': 'Verified. Runs on this computer',
+  'ipfs-gateways': 'Verified. The gateways see which sites you open',
+  https: 'Checked file by file when the name has a DDOC record; otherwise the server is trusted and the page is marked Web2',
+  http: 'Anyone on the network can change what it sends'
 }
 const SWARM_OFF_NOTE = 'The Swarm node is switched off below, so this row loads nothing'
 
@@ -87,19 +81,23 @@ function createView (): LoadOrderView {
   }
 
   function move (rows: readonly LoadRow[], next: readonly LoadRow[], id: string): void {
+    if (armed !== null) disarm()
     if (next !== rows) save(next, placed(next, id))
   }
 
+  /** Ends a waiting second press, and lets a redraw the wait held back run. */
   function disarm (): void {
     clearTimeout(armTimer)
+    const was = armed
     armed = null
     paint(rowsNow())
+    if (was !== null) armEnded()
   }
 
   function arm (id: string, mode: LoadMode): void {
     clearTimeout(armTimer)
     armed = { id, mode }
-    armTimer = setTimeout(() => { disarm(); armEnded() }, ARM_MS)
+    armTimer = setTimeout(disarm, ARM_MS)
     paint(rowsNow())
     announce('Press again to load HTTP sites. Anyone on the network can change them.')
   }
@@ -117,25 +115,27 @@ function createView (): LoadOrderView {
   }
 
   for (const builtin of BUILTIN_ROWS) {
-    const text = TEXT[builtin.id] as RowText
-    const name = [text.badge, text.source].filter((part) => part !== null).join(' ')
+    const words = ROW_WORDS[builtin.id]
+    const badge = builtin.id === 'owner' ? null : words.badge
+    const note = NOTES[builtin.id]
+    const name = words.name
     const grip = h('button', { className: 'drag-grip', type: 'button', ariaLabel: `Move ${name}`, title: 'Drag, or press Alt+Up / Alt+Down' }, gripIcon())
-    const noteText = h('span', { className: 'lo-note-text', textContent: text.note })
-    const note = h('span', { className: 'lo-note', title: text.note }, builtin.id === 'http' ? h('span', { className: 'badge danger', textContent: 'Unprotected' }) : null, noteText)
+    const noteText = h('span', { className: 'lo-note-text', textContent: note })
+    const noteBox = h('span', { className: 'lo-note', title: note }, builtin.id === 'http' ? h('span', { className: 'badge danger', textContent: 'Unprotected' }) : null, noteText)
     const buttons = new Map<LoadMode, HTMLButtonElement>()
-    const segmented = h('div', { className: 'segmented lo-seg', role: 'group', ariaLabel: `${text.source} loading` })
+    const segmented = h('div', { className: 'segmented lo-seg', role: 'group', ariaLabel: `${name} loading` })
     for (const mode of builtin.modes) {
       const button = h('button', { type: 'button', textContent: MODE_LABELS[mode], onclick: () => { press(builtin.id, mode) } })
       buttons.set(mode, button)
       segmented.append(button)
     }
-    const item = h('li', { className: text.badge === null ? 'lo-row no-badge' : 'lo-row' },
+    const item = h('li', { className: badge === null ? 'lo-row no-badge' : 'lo-row' },
       grip,
-      text.badge === null ? null : h('span', { className: 'badge lo-badge', textContent: text.badge }),
-      h('span', { className: 'lo-source', textContent: text.source }),
-      note, segmented)
+      badge === null ? null : h('span', { className: 'badge lo-badge', textContent: badge }),
+      h('span', { className: 'lo-source', textContent: words.source }),
+      noteBox, segmented)
     item.dataset['id'] = builtin.id
-    entries.set(builtin.id, { item, grip, note, noteText, buttons, name })
+    entries.set(builtin.id, { item, grip, note: noteBox, noteText, buttons, name })
   }
 
   function paint (rows: readonly LoadRow[]): void {
@@ -159,18 +159,20 @@ function createView (): LoadOrderView {
         button.textContent = waiting ? 'Press again' : MODE_LABELS[mode]
       }
       if (row.id === 'swarm-node') {
-        entry.noteText.textContent = swarmOff ? SWARM_OFF_NOTE : (TEXT['swarm-node'] as RowText).note
+        entry.noteText.textContent = swarmOff ? SWARM_OFF_NOTE : NOTES['swarm-node']
         entry.note.title = entry.noteText.textContent
       }
     }
     warning.hidden = !rows.some((row) => row.id === 'http' && row.mode !== 'off')
-    restore.hidden = encodeLoadOrder(rows) === encodeLoadOrder(DEFAULT_LOAD_ORDER)
+    restore.hidden = rows.map((row) => row.id).join(' ') === BUILTIN_ROW_IDS.join(' ')
   }
 
   restore.addEventListener('click', () => {
     if (state === null) return
     disarm()
-    void state.set(SETTING, encodeLoadOrder(DEFAULT_LOAD_ORDER)).then((refusal) => {
+    // Only the sequence comes back; each row keeps the mode the person gave it.
+    const sequence = DEFAULT_LOAD_ORDER.map((each) => rowsNow().find((row) => row.id === each.id) ?? each)
+    void state.set(SETTING, encodeLoadOrder(sequence)).then((refusal) => {
       if (refusal !== null) return
       announce('The recommended order is back')
       // The link that had the keyboard is gone with the change; the first grip takes it.

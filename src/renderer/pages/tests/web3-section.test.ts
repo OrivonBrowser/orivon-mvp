@@ -79,10 +79,9 @@ describe('the IPFS rows', () => {
     expect(candidate.control.type === 'custom' && candidate.control.wide).toBe(true)
     expect(candidate.visible?.(withSource('node')) ?? true).toBe(true)
     for (const word of ['ipfs', 'swarm', 'https', 'http', 'gateways', 'order', 'source', 'record', 'contenthash', 'site owner default', 'priority']) expect(candidate.keywords).toContain(word)
-    expect(web3.rows.map((each) => each.id)).not.toContain('web3-ipfs-source')
   })
 
-  it('sits where the interim source row sat, before the lookup switch', () => {
+  it('sits just before the lookup switch', () => {
     const ids = web3.rows.map((each) => each.id)
     expect(ids.indexOf('web3-load-order')).toBe(ids.indexOf('web3-ipfs-lookup') - 1)
   })

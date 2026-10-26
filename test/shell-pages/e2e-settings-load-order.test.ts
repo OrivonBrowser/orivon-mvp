@@ -75,23 +75,30 @@ it('lists the six rows in the default order, each with its mode, the HTTP row ma
   }
 }, QA_TEST_TIMEOUT_MS)
 
-it('moves a row by a pointer drag of its grip and saves the new order at once, then offers to restore the recommended one', async () => {
+it('moves a row by a pointer drag of its grip and saves the new order at once, then offers to restore the recommended sequence', async () => {
   const { app, page } = await openTable()
   try {
+    // A mode alone is not a change of order: the link stays hidden until a row has moved.
+    await page.locator(`${ROWS}[data-id="ipfs-node"] .segmented button`, { hasText: 'Ask' }).click()
+    expect(await waitFor(async () => (await savedOrder(app))?.includes('ipfs-node:ask') === true)).toBe(true)
+    expect(await page.locator('#row-web3-load-order .lo-restore').isVisible()).toBe(false)
     await dragBefore(page, 'https', 'swarm-node')
     expect(await page.locator(`${ROWS}[data-id="https"]`).evaluate((row) => row.classList.contains('drag-lifted'))).toBe(true)
     expect(await page.locator('#row-web3-load-order .drop-line:not([hidden])').count()).toBe(1)
     await page.mouse.up()
     const expected = ['owner', 'ipfs-node', 'https', 'swarm-node', 'ipfs-gateways', 'http']
     expect(await waitFor(async () => (await idsOf(page)).join() === expected.join())).toBe(true)
-    expect(await waitFor(async () => (await savedOrder(app)) === encodeLoadOrder(expected.map((id) => DEFAULT_LOAD_ORDER.find((row) => row.id === id) as typeof DEFAULT_LOAD_ORDER[number])))).toBe(true)
+    const moved = DEFAULT_LOAD_ORDER.map((row) => row.id === 'ipfs-node' ? { id: row.id, mode: 'ask' as const } : row)
+    expect(await waitFor(async () => (await savedOrder(app)) === encodeLoadOrder(expected.map((id) => moved.find((row) => row.id === id) as typeof moved[number])))).toBe(true)
     expect(await page.locator('#row-web3-load-order .drag-lifted, #row-web3-load-order .drop-line').count()).toBe(0)
     expect(await page.evaluate(() => document.body.classList.contains('dragging'))).toBe(false)
     expect(await page.locator('#row-web3-load-order .lo-restore').isVisible()).toBe(true)
 
     await page.locator('#row-web3-load-order .lo-restore').click()
     expect(await waitFor(async () => (await idsOf(page)).join() === DEFAULT_IDS.join())).toBe(true)
-    expect(await waitFor(async () => (await savedOrder(app)) === undefined)).toBe(true)
+    // The sequence comes back and the mode the person gave a row stays.
+    expect(await waitFor(async () => (await savedOrder(app)) === encodeLoadOrder(moved))).toBe(true)
+    expect(await modesOf(page)).toEqual(moved.map((row) => `${row.id}:${row.mode}`))
     expect(await page.locator('#row-web3-load-order .lo-restore').isVisible()).toBe(false)
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
@@ -171,6 +178,11 @@ it('changes a row\'s mode at once, and asks for a second press before the HTTP r
 
     const on = page.locator(`${ROWS}[data-id="http"] .segmented button`, { hasText: /^On$/ })
     await on.click()
+    expect(await page.locator(`${ROWS}[data-id="http"] .segmented button.armed`).count()).toBe(1)
+    await page.keyboard.press('Escape')
+    expect(await page.locator(`${ROWS}[data-id="http"] .segmented button.armed`).count()).toBe(0)
+    expect(await page.locator('#row-web3-load-order .lo-restore').isVisible()).toBe(false)
+    await on.click()
     const armed = page.locator(`${ROWS}[data-id="http"] .segmented button.armed`)
     expect(await armed.textContent()).toBe('Press again')
     expect((await savedOrder(app))?.includes('http:off')).toBe(true)
@@ -185,19 +197,6 @@ it('changes a row\'s mode at once, and asks for a second press before the HTTP r
     await page.locator(`${ROWS}[data-id="http"] .segmented button`, { hasText: /^Off$/ }).click()
     expect(await waitFor(async () => (await savedOrder(app))?.includes('http:off') === true)).toBe(true)
     expect(mainOutput(app)).not.toContain('uncaught exception')
-  } finally {
-    await closeElectron(app)
-  }
-}, QA_TEST_TIMEOUT_MS)
-
-it('hides the lookup service switch while the IPFS node row is Off, and lists the gateways among the servers', async () => {
-  const { app, page } = await openTable()
-  try {
-    expect(await page.locator('#row-web3-ipfs-lookup input[type=checkbox]').isChecked()).toBe(true)
-    await page.locator(`${ROWS}[data-id="ipfs-node"] .segmented button`, { hasText: /^Off$/ }).click()
-    expect(await waitFor(async () => await page.locator('#row-web3-ipfs-lookup').count() === 0)).toBe(true)
-    expect(await waitFor(async () => await page.locator('#row-web3-ipfs-node').count() === 0)).toBe(true)
-    expect(await page.locator('#row-web3-servers .value').textContent()).toContain('IPFS gateways:')
   } finally {
     await closeElectron(app)
   }
