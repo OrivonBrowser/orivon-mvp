@@ -3,7 +3,8 @@
 // site opened is then cold for every other site, so no page can time a
 // `.eth` request to learn where the person has been (A256).
 
-import type { TunnelRoute } from '../../protocols/verifier-host/protocol.js'
+import { CROSS_CHECK_HEADER, LOAD_FROM_HEADER } from '../../loader/fetch/content-root.js'
+import type { LoadChoice, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 
 /** A request as the shell sees it: its URL, its kind, and the URL of the top-level page it came from, if any. */
 export interface PageRequest {
@@ -12,7 +13,8 @@ export interface PageRequest {
   readonly topUrl: string | undefined
 }
 
-function originOf (url: string): string | undefined {
+/** The origin of `url`, or undefined for a URL that has none. */
+export function originOf (url: string): string | undefined {
   try {
     const origin = new URL(url).origin
     return origin === 'null' ? undefined : origin
@@ -32,21 +34,29 @@ export function requestPartition (request: PageRequest): string | undefined {
 }
 
 /**
- * `headers` with the partition header set to `partition`, or removed when
- * there is none: whatever a page put there itself never reaches the verifier.
+ * `headers` with `header` set to `value`, or removed when there is none: whatever a page put there itself never reaches the
+ * verifier.
  */
-export function withPartition (headers: Readonly<Record<string, string>>, header: string, partition: string | undefined): Record<string, string> {
+export function withHeader (headers: Readonly<Record<string, string>>, header: string, value: string | undefined): Record<string, string> {
   const out = Object.fromEntries(Object.entries(headers).filter(([name]) => name.toLowerCase() !== header))
-  if (partition !== undefined) out[header] = partition
+  if (value !== undefined) out[header] = value
   return out
 }
 
-/**
- * `headers` with the route header set to the tunnel when the request is a website's in that tunnel's profile, and removed
- * otherwise: whatever a page put there itself never reaches the verifier.
- */
+/** `headers` with the partition header set to `partition`, or removed when there is none. */
+export function withPartition (headers: Readonly<Record<string, string>>, header: string, partition: string | undefined): Record<string, string> {
+  return withHeader(headers, header, partition)
+}
+
+/** `headers` with the route header set to the tunnel when the request is a website's in that tunnel's profile, and removed otherwise. */
 export function withRoute (headers: Readonly<Record<string, string>>, header: string, tunnel: TunnelRoute | undefined): Record<string, string> {
-  const out = Object.fromEntries(Object.entries(headers).filter(([name]) => name.toLowerCase() !== header))
-  if (tunnel !== undefined) out[header] = tunnel
-  return out
+  return withHeader(headers, header, tunnel)
+}
+
+/**
+ * `headers` with the person's choice for the site the request names: the row it loads from, and whether two sources are
+ * compared. A site with no choice has neither header, whatever the page put there.
+ */
+export function withLoadChoice (headers: Readonly<Record<string, string>>, choice: LoadChoice): Record<string, string> {
+  return withHeader(withHeader(headers, LOAD_FROM_HEADER, choice.from), CROSS_CHECK_HEADER, choice.crossCheck ? '1' : undefined)
 }

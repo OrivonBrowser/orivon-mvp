@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { app, session, utilityProcess } from 'electron'
 import type { Subsystem } from '../registry.js'
 import { devEthNames, isDevEthName } from '../dev/eth-resolver.js'
-import type { LightClientState, NodeNotice } from '../../protocols/verifier-host/protocol.js'
+import type { HostLoadChoice, LightClientState, NodeNotice } from '../../protocols/verifier-host/protocol.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { DEFAULT_LOAD_ORDER } from '../../protocols/resolution/load-order.js'
 import type { LoadRow } from '../../protocols/resolution/load-order.js'
@@ -17,6 +17,7 @@ import { PARTITION_HEADER, ROUTE_HEADER } from '../../loader/fetch/content-root.
 import { installFileFailureWatch, installPartitionStamp } from './partition-stamp.js'
 import { forEachWebsiteSession } from '../sessions/website-sessions.js'
 import { createVerifierRequests } from './verifier-requests.js'
+import { hostFieldsOf, LoadChoicesStore } from './load-choices.js'
 import { CheckpointRenewal } from './checkpoint-renewal.js'
 import { DEFAULT_ENDPOINTS } from './endpoints.js'
 import { HostSupervisor } from './host-supervisor.js'
@@ -57,6 +58,7 @@ const LISTEN_WAIT_MS = 10_000
 let fingerprint: string | undefined
 let supervisor: HostSupervisor | undefined
 let store: VerifierStore | undefined
+let choices: LoadChoicesStore | undefined
 let lightClient: LightClientState = { state: 'off' }
 const logLightClient = lightClientLog()
 let hostDown: string | undefined
@@ -113,6 +115,9 @@ export function configureVerifier (options: { lightClientEnabled: () => boolean,
 
 /** The order the host loads by: the person's, with a test seam's conversion applied, so the config, a later message and the view read the same rows. */
 const hostLoadOrder = (): readonly LoadRow[] => effectiveLoadOrder(loadOrderChoice(), ethTestSeam())
+
+/** The order the host loads by now, for the site-info page that offers the rows. */
+export const loadOrderInUse = hostLoadOrder
 
 const rowMode = (id: string): LoadRow['mode'] | undefined => loadOrderChoice().find((row) => row.id === id)?.mode
 
@@ -192,6 +197,15 @@ function changed (): void {
   for (const listener of listeners) listener()
 }
 
+/** What the person chose for each site about where it loads from. Exists from the moment the shell is ready; kept in memory only in a private session. */
+export function loadChoices (): LoadChoicesStore {
+  if (choices === undefined) throw new Error('the verifier has not started')
+  return choices
+}
+
+/** The choice of the site at `origin`, as a request to the host carries it; none before the store exists. */
+const choiceFieldsOf = (origin: string): HostLoadChoice => choices === undefined ? {} : hostFieldsOf(choices.get(origin))
+
 function verifierStore (): VerifierStore {
   store ??= new VerifierStore(join(app.getPath('userData'), 'verifier'))
   return store
@@ -212,7 +226,7 @@ const hostConfigInputs: HostConfigInputs = {
   throughTunnel: (through) => { hostThroughTunnel = through }
 }
 
-const { routeOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), summary: () => verifierView().summary })
+const { routeOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), choiceOf: choiceFieldsOf, summary: () => verifierView().summary })
 export { siteProvenance, verifierNameEvidence }
 
 const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierSwarmGet } = createVerifierRequests({
@@ -220,6 +234,7 @@ const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthR
   listeningGate,
   supervisor: () => supervisor,
   routeOf: (origin) => routeOf(origin),
+  choiceOf: choiceFieldsOf,
   throughTunnel: () => hostThroughTunnel
 })
 export { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierSwarmGet }
@@ -277,11 +292,12 @@ export const verifierSubsystem: Subsystem = {
   },
   afterReady: (ctx) => {
     routesOf = () => ctx.routes
+    choices = new LoadChoicesStore(ctx.privateSession ? null : join(app.getPath('userData'), 'verifier', 'load-choices.json'))
     standardsOf = () => ctx.standards
     BUILTIN_ADDRESSES.learnSchemes((name) => verifierStore().nameScheme(name))
     installCertificateCheck(session.defaultSession, sessionHooks)
     // The shared session and each session of its own a website gets: any of them can load a `.eth` page.
-    forEachWebsiteSession((target, tunnel) => { installPartitionStamp(target, tunnel); installFileFailureWatch(target); installListeningGate(target, sessionHooks) })
+    forEachWebsiteSession((target, tunnel) => { installPartitionStamp(target, tunnel, (origin) => loadChoices().get(origin)); installFileFailureWatch(target); installListeningGate(target, sessionHooks) })
     const host = new HostSupervisor({
       fork: () => utilityProcess.fork(join(__dirname, 'verifier-host.js'), [], { serviceName: 'Orivon verifier' }),
       config: async () => await buildHostConfig(hostConfigInputs),

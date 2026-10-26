@@ -40,6 +40,8 @@ export interface NameEvidence {
   readonly content: ContentEvidence | undefined
   /** Undefined for a protocol that reads from one kind of source only, or a provenance that names none. */
   readonly loadedFrom: LoadedFrom | undefined
+  /** The rows that could load this name, each with the record it would load, in the order the walk tries them: what a person may choose between. Empty when the evidence is not a live mount's. */
+  readonly candidates?: readonly { readonly row: string, readonly record: RecordType }[]
   /** Whether every hop from the name to the content was verified: the Delivery level's D2, when the content is also content-addressed. */
   readonly nameProven: boolean
   /** The popover's one line about the name. */
@@ -235,6 +237,7 @@ export function liveNameEvidence (provenance: SiteProvenance, now: number, endpo
   return {
     content: contentOf(provenance, nameProven),
     loadedFrom: loaded,
+    candidates: provenance.rows ?? [],
     nameProven,
     line: liveLine(provenance, now),
     rows

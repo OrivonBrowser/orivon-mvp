@@ -35,6 +35,15 @@ export const PARTITION_HEADER = 'x-orivon-partition'
  */
 export const ROUTE_HEADER = 'x-orivon-route'
 
+/**
+ * Set to the row the person chose for the site a request names (the origin of its own URL, whichever page it came from), and
+ * stripped from every request that has none: a page cannot choose its own source, only the shell's stamp does.
+ */
+export const LOAD_FROM_HEADER = 'x-orivon-load-from'
+
+/** Set to `1` on a request of a site the person asked to cross-check, and stripped from every other. */
+export const CROSS_CHECK_HEADER = 'x-orivon-cross-check'
+
 export function pinnedToRoot (fetch: Fetch, cid: string | undefined): Fetch {
   if (cid === undefined) return fetch
   return async (url, pinnedAddresses, signal, headers) => await fetch(url, pinnedAddresses, signal, { ...headers, [CONTENT_ROOT_HEADER]: cid })

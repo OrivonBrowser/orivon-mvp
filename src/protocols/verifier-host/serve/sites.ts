@@ -10,7 +10,8 @@ import { DEFAULT_LOAD_ORDER } from '../../resolution/load-order.js'
 import type { LoadRow } from '../../resolution/load-order.js'
 import type { ProtocolRegistry, WalkedSite } from '../../registry.js'
 import { Slots } from '../../resolution/slots.js'
-import type { FetchRoute, TunnelRoute } from '../protocol.js'
+import type { FetchRoute, LoadChoice, TunnelRoute } from '../protocol.js'
+import { choiceKey, NO_CHOICE } from './load-choice-of.js'
 
 /** How long a proven name stays fresh -- served with no re-check at all. */
 export const SITE_TTL_MS = 2 * 60_000
@@ -117,11 +118,12 @@ export class Sites {
    * `retry` is a person's own request for the page (a reload, a click on Try again): it does not replay a
    * remembered failure, and starts the mount again. A mount still running is joined, never restarted.
    * `fresh` is a page load the person started (a tab's document navigation, not a frame's or a file's): it does not reuse a site
-   * that `remount` names.
+   * that `remount` names. `choice` is the person's own for this site: its row is tried first, and the mount is kept apart from the
+   * same site mounted under another choice.
    */
-  async get (host: string, partition: string | undefined, retry = false, fresh = false): Promise<SiteRecord> {
-    if (partition === undefined) return await this.mount(host, undefined)
-    const key = this.keyOf(partition, host)
+  async get (host: string, partition: string | undefined, retry = false, fresh = false, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord> {
+    if (partition === undefined) return await this.mount(host, undefined, choice)
+    const key = this.keyOf(partition, host, choice)
     let current = this.entries.get(key)
     if (fresh && current?.good !== undefined && this.remount(current.good.site, partition)) {
       this.entries.delete(key)
@@ -140,11 +142,11 @@ export class Sites {
     // never awaited by THIS call.
     if (current?.good !== undefined && now - current.good.mountedAt <= STALE_SERVE_MS) {
       this.use(key, current)
-      this.revalidate(key, current, host, partition)
+      this.revalidate(key, current, host, partition, choice)
       return current.good
     }
 
-    const entry: Entry = { settled: this.mount(host, partition), expires: now + SITE_TTL_MS, failed: false, good: current?.good, revalidating: undefined, retryAt: undefined }
+    const entry: Entry = { settled: this.mount(host, partition, choice), expires: now + SITE_TTL_MS, failed: false, good: current?.good, revalidating: undefined, retryAt: undefined }
     this.use(key, entry)
     entry.settled.then(
       (record) => { entry.good = record },
@@ -156,8 +158,8 @@ export class Sites {
     return await entry.settled
   }
 
-  private keyOf (partition: string, host: string): string {
-    return `${partition} ${host} g${String(this.generation)}`
+  private keyOf (partition: string, host: string, choice: LoadChoice): string {
+    return `${partition} ${host} ${choiceKey(choice)} g${String(this.generation)}`
   }
 
   /** Starts a background re-prove for `key`, unless one is already running
@@ -165,10 +167,10 @@ export class Sites {
    * `good` and `settled` both move to the fresh record and the TTL resets;
    * on failure, `good` is untouched and a short retry delay is set so a
    * burst of stale requests paces to one re-prove, not one each. */
-  private revalidate (key: string, entry: Entry, host: string, partition: string): void {
+  private revalidate (key: string, entry: Entry, host: string, partition: string, choice: LoadChoice): void {
     if (entry.revalidating !== undefined) return
     if (entry.retryAt !== undefined && entry.retryAt > this.now()) return
-    const attempt = this.mount(host, partition)
+    const attempt = this.mount(host, partition, choice)
     entry.revalidating = attempt.then(
       (record) => {
         entry.good = record
@@ -185,8 +187,8 @@ export class Sites {
   /** The site currently mounted for `host` in `partition`, without
    * resolving anything. Serves a stale `good` the same way `get` does, and
    * nothing `get` would refuse to serve. */
-  async current (host: string, partition: string): Promise<SiteRecord | undefined> {
-    const entry = this.entries.get(this.keyOf(partition, host))
+  async current (host: string, partition: string, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord | undefined> {
+    const entry = this.entries.get(this.keyOf(partition, host, choice))
     if (entry === undefined) return undefined
     const servable = (record: SiteRecord | undefined): SiteRecord | undefined =>
       record !== undefined && this.now() - record.mountedAt <= STALE_SERVE_MS ? record : undefined
@@ -217,7 +219,7 @@ export class Sites {
     this.entries.clear()
   }
 
-  private async mount (host: string, partition: string | undefined): Promise<SiteRecord> {
+  private async mount (host: string, partition: string | undefined, choice: LoadChoice): Promise<SiteRecord> {
     const controller = new AbortController()
     const timeoutMs = typeof this.timeoutMs === 'function' ? this.timeoutMs() : this.timeoutMs
     // The walk's own deadline falls after the abort below, so the row that runs out of time is ended by the abort and keeps its own words.
@@ -231,6 +233,7 @@ export class Sites {
         order,
         signal: controller.signal,
         deadlineAt,
+        ...(choice.from !== undefined && { prefer: choice.from }),
         ...(partition !== undefined && { partition, consent: (row: string) => this.takeConsent(partition, row) }),
         loading: (row) => {
           if (controller.signal.aborted) return
@@ -261,7 +264,7 @@ export class Sites {
 
 /** What the server asks to mount a site: by the route its fetches take. */
 export interface SiteSource {
-  get: (host: string, partition: string | undefined, route?: FetchRoute, retry?: boolean, fresh?: boolean) => Promise<SiteRecord>
+  get: (host: string, partition: string | undefined, route?: FetchRoute, retry?: boolean, fresh?: boolean, choice?: LoadChoice) => Promise<SiteRecord>
 }
 
 /**
@@ -284,11 +287,11 @@ export class RoutedSites implements SiteSource {
     return sites
   }
 
-  async get (host: string, partition: string | undefined, route?: FetchRoute, retry = false, fresh = false): Promise<SiteRecord> {
-    return await this.for(route).get(host, partition, retry, fresh)
+  async get (host: string, partition: string | undefined, route?: FetchRoute, retry = false, fresh = false, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord> {
+    return await this.for(route).get(host, partition, retry, fresh, choice)
   }
 
-  async current (host: string, partition: string, route?: FetchRoute): Promise<SiteRecord | undefined> {
-    return await this.for(route).current(host, partition)
+  async current (host: string, partition: string, route?: FetchRoute, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord | undefined> {
+    return await this.for(route).current(host, partition, choice)
   }
 }

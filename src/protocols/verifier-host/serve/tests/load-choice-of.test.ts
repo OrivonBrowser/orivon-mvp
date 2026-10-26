@@ -1,0 +1,38 @@
+import type { IncomingMessage } from 'node:http'
+import { describe, expect, it } from 'vitest'
+import { choiceKey, choiceOfRequest, loadChoiceOf } from '../load-choice-of.js'
+
+const request = (headers: Record<string, string>): IncomingMessage => ({ headers } as unknown as IncomingMessage)
+
+describe("the person's choice a request carries", () => {
+  it('is the row and the cross-check the shell stamped', () => {
+    expect(loadChoiceOf(request({ 'x-orivon-load-from': 'swarm-node', 'x-orivon-cross-check': '1' }))).toEqual({ from: 'swarm-node', crossCheck: true })
+    expect(loadChoiceOf(request({ 'x-orivon-load-from': 'https' }))).toEqual({ from: 'https', crossCheck: false })
+    expect(loadChoiceOf(request({ 'x-orivon-cross-check': '1' }))).toEqual({ crossCheck: true })
+  })
+
+  it('is no choice for a request that carries none', () => {
+    expect(loadChoiceOf(request({}))).toEqual({ crossCheck: false })
+  })
+
+  it('is no choice for a value that is not exactly what the shell stamps', () => {
+    for (const forged of ['IPFS-NODE', 'my-server', 'ipfs-node,https', '', ' ipfs-node']) expect(loadChoiceOf(request({ 'x-orivon-load-from': forged })), forged).toEqual({ crossCheck: false })
+    for (const forged of ['true', '0', 'yes', '', '1 ']) expect(loadChoiceOf(request({ 'x-orivon-cross-check': forged })), forged).toEqual({ crossCheck: false })
+  })
+})
+
+describe("the person's choice a request of the shell carries", () => {
+  it('is the row and the cross-check named, and no choice for anything else', () => {
+    expect(choiceOfRequest({ loadFrom: 'ipfs-gateways', crossCheck: true })).toEqual({ from: 'ipfs-gateways', crossCheck: true })
+    expect(choiceOfRequest({})).toEqual({ crossCheck: false })
+    expect(choiceOfRequest({ loadFrom: 'elsewhere' })).toEqual({ crossCheck: false })
+  })
+})
+
+describe('the key a choice names a mount by', () => {
+  it('differs for every choice, and is the same for the same one', () => {
+    const keys = [{ crossCheck: false }, { from: 'https', crossCheck: false }, { from: 'ipfs-node', crossCheck: false }, { crossCheck: true }, { from: 'https', crossCheck: true }].map(choiceKey)
+    expect(new Set(keys).size).toBe(keys.length)
+    expect(choiceKey({ from: 'https', crossCheck: true })).toBe(choiceKey({ from: 'https', crossCheck: true }))
+  })
+})

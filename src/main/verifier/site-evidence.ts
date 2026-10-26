@@ -5,7 +5,7 @@
 import type { PinRecord } from '../../broker/policy/pin.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
-import type { SiteProvenance, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
+import type { HostLoadChoice, SiteProvenance, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import type { RouteService } from '../route/route-service.js'
 import type { HostSupervisor } from './host-supervisor.js'
 import { ipfsNodeEndpoint } from './ipfs-node-subsystem.js'
@@ -19,6 +19,8 @@ import { ethTestSeam } from './test-seam.js'
 export interface SiteEvidenceInputs {
   readonly supervisor: () => HostSupervisor | undefined
   readonly routesOf: () => RouteService | undefined
+  /** What the person chose for the site at `origin` about where it loads from: the mount that is asked about is the one made under it. */
+  readonly choiceOf: (origin: string) => HostLoadChoice
   /** The light client's state in words. */
   readonly summary: () => string
 }
@@ -47,7 +49,7 @@ export function createSiteEvidence (inputs: SiteEvidenceInputs): SiteEvidence {
     const supervisor = inputs.supervisor()
     if (supervisor === undefined) return null
     try {
-      return await supervisor.request({ kind: 'provenance', host: new URL(origin).hostname, partition: origin, ...route })
+      return await supervisor.request({ kind: 'provenance', host: new URL(origin).hostname, partition: origin, ...route, ...inputs.choiceOf(origin) })
     } catch {
       return null
     }

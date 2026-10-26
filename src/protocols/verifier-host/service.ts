@@ -19,6 +19,7 @@ import type { LightClientPace } from './light-client/light-client.js'
 import { paceOn } from './pace.js'
 import { clampRows, clampServedFrom } from './provenance-limits.js'
 import type { RoutePace } from '../route-pace.js'
+import { choiceOfRequest } from './serve/load-choice-of.js'
 import { mustRemount, RoutedSites, Sites } from './serve/sites.js'
 import { BUILTIN_ROWS, DEFAULT_LOAD_ORDER, withIpfsSource } from '../resolution/load-order.js'
 import type { LoadRow } from '../resolution/load-order.js'
@@ -149,9 +150,9 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       case 'ipfs-add': return await ipfsAdd(request, keep)
       case 'ipfs-pin': return await ipfsPin(request, keep)
       case 'ipfs-pins': return await ipfsPins(request, keep)
-      case 'mount': return provenanceOf(request.host, await sites.get(request.host, request.partition, request.route))
+      case 'mount': return provenanceOf(request.host, await sites.get(request.host, request.partition, request.route, false, false, choiceOfRequest(request)))
       case 'provenance': {
-        const current = await sites.current(request.host, request.partition, request.route)
+        const current = await sites.current(request.host, request.partition, request.route, choiceOfRequest(request))
         return current === undefined ? null : provenanceOf(request.host, current)
       }
     }

@@ -23,6 +23,7 @@ import { CONSENT_PATH, SourceConsent } from '../gateway-consent.js'
 import { answerConsent, gatewayOffer, isDocumentLoad } from './gateway-offer.js'
 import { expectedLeafOf } from './leaf-check.js'
 import type { SiteSource } from './sites.js'
+import { loadChoiceOf } from './load-choice-of.js'
 import { paceOf, routeOf } from './route-of.js'
 import type { ServeRoutes } from './route-of.js'
 import { FILE_RETRIES, readWithRetries } from './retry.js'
@@ -177,7 +178,7 @@ async function handle (registry: ProtocolRegistry, sites: SiteSource, routes: Se
   let servedByNode = false
   const partition = partitionOf(req, host)
   try {
-    const { site } = await sites.get(host, partition, routeOf(req), isNavigation(req), isDocumentLoad(req))
+    const { site } = await sites.get(host, partition, routeOf(req), isNavigation(req), isDocumentLoad(req), loadChoiceOf(req))
     root = site.root === undefined ? undefined : rootId(site.root)
     servedByNode = site.servedFrom?.source === 'ipfs-node'
     const etag = root === undefined ? undefined : `"${root}"`
