@@ -22,15 +22,6 @@ function provenance (overrides: Partial<SiteProvenance>): SiteProvenance {
 describe('liveNameEvidence, where the bytes came from', () => {
   const loadedFrom = (overrides: Partial<SiteProvenance>): string | undefined => liveNameEvidence(provenance(overrides), NOW).rows.find((row) => row.term === 'Loaded from')?.value
 
-  it('names the node when the node served the content', () => {
-    expect(loadedFrom({ servedFrom: { kind: 'node' } })).toBe("Orivon's IPFS node, on this computer")
-  })
-
-  it('names the gateways, and why the node was not used when it was chosen', () => {
-    expect(loadedFrom({ servedFrom: { kind: 'gateways' } })).toBe('Public IPFS gateways')
-    expect(loadedFrom({ servedFrom: { kind: 'gateways', reason: 'a proxy is configured' } })).toBe('Public IPFS gateways, because a proxy is configured')
-  })
-
   it('gives no content evidence and no Content row for a source that vouches for no root', () => {
     const { root: _root, ...rootless } = provenance({})
     const evidence = liveNameEvidence(rootless, NOW)
@@ -247,13 +238,13 @@ describe('liveNameEvidence, which source loaded the page and what that proves', 
   }
 
   it("names Orivon's IPFS node and what it proves", () => {
-    const { loadedFrom } = liveNameEvidence(ipfs({ servedFrom: { kind: 'node', source: 'ipfs-node', record: 'ipfs', checks: 'verified', failed: [] } }), NOW)
+    const { loadedFrom } = liveNameEvidence(ipfs({ servedFrom: { source: 'ipfs-node', record: 'ipfs', checks: 'verified', failed: [] } }), NOW)
     expect(loadedFrom).toEqual({ text: "Orivon's IPFS node · verified", tone: 'ok', record: 'Site Owner Default record', failed: [] })
   })
 
   it('says the person chose the gateways, why, and what failed first', () => {
     const { loadedFrom, rows } = liveNameEvidence(ipfs({
-      servedFrom: { kind: 'gateways', reason: "you loaded it through them after Orivon's IPFS node could not", source: 'ipfs-gateways', record: 'ipfs', checks: 'verified', failed: [fail('ipfs-node', { message: 'no peer had it' })] }
+      servedFrom: { reason: "you loaded it through them after Orivon's IPFS node could not", source: 'ipfs-gateways', record: 'ipfs', checks: 'verified', failed: [fail('ipfs-node', { message: 'no peer had it' })] }
     }), NOW)
     expect(loadedFrom).toMatchObject({
       text: "Public IPFS gateways · verified, because you loaded it through them after Orivon's IPFS node could not",
@@ -304,14 +295,14 @@ describe('liveNameEvidence, which source loaded the page and what that proves', 
     expect(liveNameEvidence({ ...owned, pointers: [plain] }, NOW).loadedFrom?.record).toBe('Site Owner Default record')
   })
 
-  it('has no loadedFrom without a source and checks, and gives a kind alone the single-line Loaded from row', () => {
-    const evidence = liveNameEvidence(ipfs({ servedFrom: { kind: 'node' } }), NOW)
+  it('has no loadedFrom, and no Loaded from row, without a source and checks', () => {
+    const evidence = liveNameEvidence(ipfs({ servedFrom: { source: 'ipfs-node' } }), NOW)
     expect(evidence.loadedFrom).toBeUndefined()
-    expect(evidence.rows.find((row) => row.term === 'Loaded from')?.value).toBe("Orivon's IPFS node, on this computer")
+    expect(evidence.rows.map((row) => row.term)).not.toContain('Loaded from')
   })
 
-  it('shows one Loaded from row, the new one, when a mount names its source', () => {
-    const { rows } = liveNameEvidence(ipfs({ servedFrom: { kind: 'node', source: 'ipfs-node', record: 'ipfs', checks: 'verified', failed: [] } }), NOW)
+  it('shows one Loaded from row when a mount names its source', () => {
+    const { rows } = liveNameEvidence(ipfs({ servedFrom: { source: 'ipfs-node', record: 'ipfs', checks: 'verified', failed: [] } }), NOW)
     expect(rows.filter((row) => row.term === 'Loaded from')).toEqual([{ term: 'Loaded from', value: "Orivon's IPFS node · verified" }])
   })
 

@@ -5,6 +5,7 @@ import type { FromHost, HostConfig } from '../protocol.js'
 import { startHost } from '../service.js'
 import { startProtocols } from '../protocols.js'
 import { partitionStoreKey } from '../partition-key.js'
+import { DEFAULT_LOAD_ORDER, setMode, withIpfsSource } from '../../resolution/load-order.js'
 import { BUILTIN_PROTOCOLS } from '../../builtin.js'
 import type { HostDeps, RunningHost } from '../service.js'
 import { referenceCid } from '../../swarm/reference.js'
@@ -198,7 +199,7 @@ describe('startHost with the IPFS node', () => {
     expect(await page).toEqual({ status: 200, body: '<h1>fixture</h1>' })
     expect(gw.requests.length).toBeGreaterThan(0)
     expect(gw.requests.every((url) => url.startsWith(`${NODE}/`))).toBe(true)
-    expect(await provenanceOf(host)).toMatchObject({ servedFrom: { kind: 'node' } })
+    expect(await provenanceOf(host)).toMatchObject({ servedFrom: { source: 'ipfs-node', record: 'ipfs', checks: 'verified' }, rows: [{ row: 'ipfs-node', record: 'ipfs' }] })
   })
 
   it('reads no gateway, and offers one, when the node cannot run; the person\'s yes loads this site through them and says why', async () => {
@@ -227,7 +228,7 @@ describe('startHost with the IPFS node', () => {
     const again = get(host.port, 'fixture.eth', '/', undefined, DOCUMENT)
     expect(await again).toEqual({ status: 200, body: '<h1>fixture</h1>' })
     expect(gw.requests.every((url) => url.startsWith(`${GATEWAY}/`))).toBe(true)
-    expect(await provenanceOf(host)).toMatchObject({ servedFrom: { kind: 'gateways', reason: expect.stringContaining('you loaded this page through them') } })
+    expect(await provenanceOf(host)).toMatchObject({ servedFrom: { source: 'ipfs-gateways', reason: expect.stringContaining('you said yes') } })
     // The page's own files are read from the site that was loaded, without asking again.
     expect((await get(host.port, 'fixture.eth', '/index.html')).status).toBe(200)
     // The yes was for that load: the next page load of the site asks again.
@@ -280,6 +281,41 @@ describe('startHost with the IPFS node', () => {
     expect(gw.requests).toEqual([])
   })
 
+  it('follows a new load order from the next load: the page is read from the source the order now puts first, with no restart', async () => {
+    const { gw, made, posted } = world()
+    const host = await startHost(config({ ipfsNode: NODE_CONFIG }), made)
+    running.push(host)
+    host.node({ type: 'node', node: 'ipfs-node', state: 'ready' })
+    expect((await get(host.port, 'fixture.eth')).status).toBe(200)
+    expect(gw.requests.every((url) => url.startsWith(`${NODE}/`))).toBe(true)
+    gw.requests.length = 0
+    host.loadOrder(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))
+    expect((await get(host.port, 'fixture.eth')).status).toBe(200)
+    expect(gw.requests.length).toBeGreaterThan(0)
+    expect(gw.requests.every((url) => url.startsWith(`${GATEWAY}/`))).toBe(true)
+    expect(await provenanceOf(host)).toMatchObject({ servedFrom: { source: 'ipfs-gateways' } })
+    expect(posted.filter((message) => message.type === 'node-wanted')).toHaveLength(1)
+  })
+
+  it('reads the order the config gives at start', async () => {
+    const { gw, made } = world()
+    const host = await startHost(config({ ipfsNode: NODE_CONFIG, loadOrder: withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways') }), made)
+    running.push(host)
+    expect((await get(host.port, 'fixture.eth')).status).toBe(200)
+    expect(gw.requests.every((url) => url.startsWith(`${GATEWAY}/`))).toBe(true)
+  })
+
+  it('asks for a yes before the gateways when the order has them set to Ask, and for no other row', async () => {
+    const { gw, made, posted } = world()
+    const host = await startHost(config({ ipfsNode: NODE_CONFIG, loadOrder: setMode(setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', 'off'), 'ipfs-gateways', 'ask') }), made)
+    running.push(host)
+    const refused = await get(host.port, 'fixture.eth', '/', undefined, DOCUMENT)
+    expect(refused.status).toBe(502)
+    expect(refused.body).toContain('Load through public gateways')
+    expect(gw.requests).toEqual([])
+    expect(posted).not.toContainEqual({ type: 'node-wanted', node: 'ipfs-node' })
+  })
+
   it('reads from the gateways, as before, when no node is chosen, and never asks for one', async () => {
     const { gw, made, posted } = world()
     const host = await startHost(config(), made)
@@ -287,7 +323,7 @@ describe('startHost with the IPFS node', () => {
     expect((await get(host.port, 'fixture.eth')).status).toBe(200)
     expect(posted).not.toContainEqual({ type: 'node-wanted', node: 'ipfs-node' })
     expect(gw.requests.every((url) => url.startsWith(`${GATEWAY}/`))).toBe(true)
-    expect(await provenanceOf(host)).toMatchObject({ servedFrom: { kind: 'gateways' } })
+    expect(await provenanceOf(host)).toMatchObject({ servedFrom: { source: 'ipfs-gateways' } })
     expect(await provenanceOf(host)).not.toHaveProperty('servedFrom.reason')
   })
 })

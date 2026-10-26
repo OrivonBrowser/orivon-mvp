@@ -12,10 +12,11 @@ import type { CcipRequest } from '../ens/resolver.js'
 import type { SequenceStore } from '../ipfs/ipns.js'
 import { createIpfsGatherer, LOCAL_NODE_BLOCK_RETRY } from '../ipfs/gatherer.js'
 import type { IpfsGathererOptions } from '../ipfs/gatherer.js'
-import { createNodeFirstGatherer } from '../ipfs/node-first.js'
+import { nodeSource } from './ipfs-sources.js'
 import { ipfsProtocol, ipfsProtocolOf } from '../ipfs/protocol.js'
 import type { FeedIndexStore } from '../swarm/feed.js'
 import { swarmProtocol } from '../swarm/protocol.js'
+import type { DataGatherer } from '../resolution/providers.js'
 import { dohAddressResolver, dohTxtResolver } from './doh.js'
 import { allowlisted, DEFAULT_CCIP_LIMITS, guardedCcipRequest } from './egress.js'
 import type { CcipDeps } from './egress.js'
@@ -32,7 +33,6 @@ import type { HostDeps, LightClient } from './service.js'
 import { lightClientPace, paceOn, routeFor } from './pace.js'
 import { DIRECT_ROUTE } from '../route-pace.js'
 import type { RoutePace } from '../route-pace.js'
-import { GatewayConsent } from './gateway-consent.js'
 import { offEthSource } from './eth-rpc.js'
 import type { EthSource } from './eth-rpc.js'
 
@@ -100,8 +100,6 @@ export function offResolver (reason: string): NameResolver {
 export interface HostControls {
   /** Whether a name service may be asked for an IPNS record after the IPFS node. */
   lookupService: boolean
-  /** The person's yes to a load through public gateways while their node could not serve it, one load each. */
-  readonly consent: GatewayConsent
 }
 
 function startIpfs (config: HostConfig, deps: HostDeps, node: NodeLink | undefined, controls: HostControls, stores: SharedStores, route: RoutePace): Protocol {
@@ -128,7 +126,10 @@ function startIpfs (config: HostConfig, deps: HostDeps, node: NodeLink | undefin
   }
   if (config.ipfsNode === undefined || node === undefined) return ipfsProtocol(viaGateways)
   const nameServiceFetch = allowlisted(config.ipnsNameServices, reach, 'the IPFS gatherer')
-  return ipfsFromNode({ config, ipfsNode: config.ipfsNode, node, nodeFetch: allowlisted([config.ipfsNode.endpoint], deps.fetch, 'the IPFS node'), nameServiceFetch, viaGateways, common, controls, nodeRoute: nodeRouteOf(config, route) })
+  return ipfsProtocolOf({
+    node: ipfsNodeSource({ config, ipfsNode: config.ipfsNode, node, nodeFetch: allowlisted([config.ipfsNode.endpoint], deps.fetch, 'the IPFS node'), nameServiceFetch, common, controls, nodeRoute: nodeRouteOf(config, route) }),
+    gateways: createIpfsGatherer(viaGateways)
+  })
 }
 
 /** The route a local node's reads wait for: the host's route when the node runs through the tunnel, a direct connection's otherwise. */
@@ -145,8 +146,6 @@ export interface IpfsFromNode {
   readonly nodeFetch: Fetch
   /** Asked for an IPNS record after the node, when the lookup service is allowed. */
   readonly nameServiceFetch: Fetch
-  /** The gateways, reached only after the person's yes for the site (`controls.consent`). */
-  readonly viaGateways: IpfsGathererOptions
   readonly common: Pick<IpfsGathererOptions, 'resolveTxt' | 'ipnsSequences' | 'route'>
   /** The route the node's reads wait for: the node's own network, which is direct unless the node runs through the tunnel. */
   readonly nodeRoute: RoutePace
@@ -155,8 +154,8 @@ export interface IpfsFromNode {
   readonly refusal?: () => string | undefined
 }
 
-/** The node's own endpoint answers blocks and records; a name service is still asked for a record after it. */
-export function ipfsFromNode (parts: IpfsFromNode): Protocol {
+/** The row `ipfs-node`: the node's own endpoint answers blocks and records; a name service is still asked for a record after it. */
+export function ipfsNodeSource (parts: IpfsFromNode): DataGatherer {
   const { config, ipfsNode, node, controls } = parts
   const nodeOrigin = new URL(ipfsNode.endpoint).origin
   const nodeRead = node.reading(parts.nodeFetch)
@@ -171,10 +170,8 @@ export function ipfsFromNode (parts: IpfsFromNode): Protocol {
     ...parts.common,
     route: parts.nodeRoute
   }
-  return ipfsProtocolOf(createNodeFirstGatherer({
-    node: createIpfsGatherer(viaNode),
-    gateways: createIpfsGatherer(parts.viaGateways),
-    takeConsent: (partition) => controls.consent.take(partition),
+  return nodeSource({
+    gatherer: createIpfsGatherer(viaNode),
     ready: async (signal) => {
       const refused = parts.refusal?.()
       if (refused !== undefined) throw new Error(refused)
@@ -184,7 +181,7 @@ export function ipfsFromNode (parts: IpfsFromNode): Protocol {
         throw error instanceof NodeUnavailable ? new Error(error.why) : error
       }
     }
-  }))
+  })
 }
 
 function startSwarm (config: HostConfig, deps: HostDeps, node: NodeLink | undefined, stores: SharedStores, route: RoutePace): Protocol {
@@ -223,7 +220,7 @@ function startEns (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { pro
   return { protocol: defineProtocol(ENS, { resolvers }), lightClient, eth: { provider: lightClient.provider, status: lightClient.status, ccipRequest, by: 'helios' } }
 }
 
-export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: NodeLinks, controls: HostControls = { lookupService: config.ipfsNode?.lookupService !== false, consent: new GatewayConsent() }): RunningProtocols {
+export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: NodeLinks, controls: HostControls = { lookupService: config.ipfsNode?.lookupService !== false }): RunningProtocols {
   const route = routeFor(config.front !== undefined)
   const ens = startEns(config, deps, route)
   const ipfsNode = nodes?.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS)

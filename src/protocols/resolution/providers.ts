@@ -67,8 +67,6 @@ export interface Refusal {
 
 /** Where a mount's bytes came from, for the surfaces that tell the person: `reason` says why a source other than the one chosen served them (for IPFS: the person's node could not, and they said yes to public gateways for this one load). */
 export interface ServedFrom {
-  /** Absent for a source named by `source` alone. */
-  readonly kind?: 'node' | 'gateways'
   readonly reason?: string
   /** The load-order row that served the bytes. */
   readonly source?: string
@@ -82,7 +80,7 @@ export interface ServedFrom {
 /** A name's content, with every pointer to its root already followed and checked. */
 export interface MountedSite {
   readonly gatherer: string
-  /** Set by a gatherer that reads from sources the person can choose between. */
+  /** Set by the registry's walk, never by a gatherer: the walk knows the row that loaded it. */
   readonly servedFrom?: ServedFrom
   /** Undefined when the source vouches for no identity of the content: never a made-up CID. */
   readonly root: ContentRoot | undefined

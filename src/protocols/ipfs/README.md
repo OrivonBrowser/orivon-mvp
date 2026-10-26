@@ -51,11 +51,13 @@ code points. The page carries no script and no external resource, and the verifi
 and without ranges, since two reads of a listing need not agree. A file in a folder downloads under the last segment of its
 link, which is how the browser names it: the verifier sends no `Content-Disposition`.
 
-**The node is one endpoint, read as a gateway is.** [`node-first.ts`](node-first.ts) mounts from the node when
-the host says it is ready. When the node cannot serve (not ready, or ready but unable to find the content: an `unavailable` failure only) it mounts from
-the gateways only if the person said yes for this load (`takeConsent`, which uses the yes up), labelling the mounted site (`servedFrom`) so the
-person can be told, and otherwise throws `GatewaysOffered` (`../resolution/records.ts`), which the registry keeps through its aggregate
-failure and the host's error page turns into the offer. The node's gatherer is the same one, built with `localNode`, with limits from what the real
+**The node is one endpoint, read as a gateway is, and it is a row of its own.** `ipfsProtocolOf` offers two rows of the person's load order,
+`ipfs-node` and `ipfs-gateways`, each a gatherer over the same code; a host with no node has the gateways row alone. The node's row is
+[`../verifier-host/ipfs-sources.ts`](../verifier-host/ipfs-sources.ts)'s `nodeSource`: it mounts from the node when the host says it is
+ready, and says `unavailable` in words that name the node when it is not ready or ready but unable to find the content. Only that failure
+is cured by another source, so the walk (`../registry.ts`) moves on, and with the gateways row at Ask it stops there with
+`GatewaysOffered` (`../resolution/records.ts`), which the host's error page turns into the offer. Nothing is sent to a gateway before
+the person says yes. The walk, not a gatherer, says which row served (`servedFrom`). The node's gatherer is the same one, built with `localNode`, with limits from what the real
 node measured (`gatherer.ts` has the figures: blocks with a provider in 0.3 to 2.3 s, a lookup that finds
 nothing in 25 to 93 s): 12 concurrent block reads, a 45 s block timeout, a 15 s IPNS record timeout so a name
 service is asked inside a mount, a 5xx taken as the node's answer that it found nothing (so no retry passes and no

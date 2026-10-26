@@ -291,6 +291,21 @@ describe('ProtocolRegistry.walk', () => {
     expect(await checksOf('http', server('http'), null)).toBe('unprotected')
   })
 
+  it('walks the owner record first: a Swarm contenthash with a content.ipfs record loads from Swarm, and the IPFS record only if Swarm fails', async () => {
+    const swarmContenthash: NameRecord = { type: 'contenthash', key: 'contenthash', pointer: { kind: 'swarm', cid: CID }, provenance: chain }
+    const records = [ipfsRecord(OTHER_CID), swarmContenthash]
+    const swarm = source('swarm-node')
+    const node = source('ipfs-node')
+    const walked = await registryOf({ 'swarm-node': swarm, 'ipfs-node': node }).walk('a.eth', records, request())
+    expect(walked.site.servedFrom).toMatchObject({ source: 'swarm-node', record: 'bzz' })
+    expect(node.calls).toEqual([])
+    events.length = 0
+    const down = source('swarm-node', fails('unavailable'))
+    const fallback = await registryOf({ 'swarm-node': down, 'ipfs-node': source('ipfs-node') }).walk('a.eth', records, request())
+    expect(events).toEqual(['loading swarm-node', 'mount swarm-node', 'loading ipfs-node', 'mount ipfs-node'])
+    expect(fallback.site.servedFrom).toMatchObject({ source: 'ipfs-node', record: 'ipfs' })
+  })
+
   it('returns the candidates the order could load, past the Ask row', async () => {
     const walked = await registryOf({ 'ipfs-node': source('ipfs-node'), https: source('https', async () => mounted('https', null)) }).walk('a.eth', [contenthash(), server('https')], request())
     expect(walked.candidates.map((candidate) => candidate.row)).toEqual(['ipfs-node', 'https'])

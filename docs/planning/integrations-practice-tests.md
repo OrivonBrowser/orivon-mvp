@@ -345,6 +345,21 @@ PT-P2-10-1  The bookmarks page drag feels the same after the lift
 
 ### P2-11a Load names and addresses through the walk, same behaviour
 
+````
+PT-P2-11a-1  A stalled node on a tunnel route still reaches the gateways offer before the tab's deadline
+  Added:     2026-10-26, P2-11a, branch wip/int-P2-11a
+  Check:     A site whose IPFS content the node cannot find, opened through a tunnel, ends in the "Load through public gateways" page within the mount deadline, and nothing reaches a gateway before the button.
+  Why here:  The unit tests fake the node and the clock; only a real node that finds no peers, behind a real tunnel's wait, shows whether the walk gives the node a share that leaves time for the offer.
+  Setup:     A build with the Ethereum light client on, Nym on for the site, the IPFS node running with its peers blocked, and the load order left at its default (the node On, public gateways Ask).
+  Steps:     1. Open a .eth name whose contenthash is IPFS content the node does not hold, in a tab that uses Nym.
+             2. Watch the tab until a page replaces the loading screen, and note how long it took.
+             3. Read the page, then open the network log of the tunnel front or the gateways' access log.
+  Expected:  Within the tunnel's mount deadline the page offers "Load through public gateways" (the button with id load-through-gateways), and its detail line names Orivon's IPFS node (ipfs-node). No request has reached a gateway. Pressing the button then loads the site through the tunnel.
+  Failure:   A loading screen that never ends, a generic "could not be verified within N s" page without the button, or any gateway request before the press means the node was given the whole time and the offer had none left, or the walk asked a gateway on its own.
+  Evidence:  A screenshot of the offer page with the time it took, and the gateway log showing no request before the press.
+  Status:    open
+````
+
 ### P2-11b Ask for any row, per-row words, the url link, and the records-order e2e
 
 ### P2-12 Settings > Web3: the 'Load sites from' drag table

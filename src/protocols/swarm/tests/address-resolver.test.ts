@@ -79,10 +79,10 @@ describe('the Swarm protocol', () => {
     expect(SWARM.loadingScreen?.title).toBe('Loading from Swarm')
   })
 
-  it('is registered as one resolver and one gatherer', () => {
+  it('is registered as one resolver and the swarm-node row', () => {
     const protocol = swarmProtocol({ fetch: fakeSwarm(new Map()).fetch, endpoints: ['https://a.endpoint'], feedIndexes: { highest: () => undefined, record: () => {} } })
     expect(protocol.resolvers.map((r) => r.id)).toEqual(['bzz-address'])
-    expect(protocol.gatherers.map((g) => g.id)).toEqual(['swarm'])
+    expect(protocol.sources.map((source) => [source.row, source.gatherer.id])).toEqual([['swarm-node', 'swarm']])
   })
 
   it('is routed by the shell: an address and its served origin', () => {

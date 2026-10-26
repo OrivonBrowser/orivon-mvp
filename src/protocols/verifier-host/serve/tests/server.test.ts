@@ -122,7 +122,7 @@ const resolver: NameResolver = {
 const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async (_name, _records, _signal, partition) => { partitions.push(partition ?? ''); return _name === 'rootless.eth' ? rootless : site } }
 
 const registry = new ProtocolRegistry([
-  defineProtocol(ENS, { resolvers: [resolver], gatherers: [gatherer] }),
+  defineProtocol(ENS, { resolvers: [resolver], sources: [{ row: 'ipfs-node', gatherer }] }),
   defineProtocol(IPFS, { resolvers: createIpfsAddressResolvers() })
 ])
 const certificate = createRunCertificate()

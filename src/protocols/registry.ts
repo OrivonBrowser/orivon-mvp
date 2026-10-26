@@ -1,8 +1,8 @@
 // The canonical fallback rule across every registered protocol: a host's
-// namespace picks its resolvers, and every gatherer may load the records,
-// each tried in order, the next taking over when one fails. `walk` is the
-// same rule over the person's load order: one source per row, a share of
-// the time for each, and a stop where a row asks.
+// namespace picks its resolvers, each tried in order, the next taking over
+// when one fails. `walk` loads the records the same way over the person's
+// load order: one source per row, a share of the time for each, and a stop
+// where a row asks.
 
 import { ProtocolAddresses } from './address.js'
 import type { Protocol } from './protocol.js'
@@ -25,7 +25,7 @@ interface Attempt {
   readonly failure: ResolutionFailure
   readonly message: string
   readonly sourceFault: boolean
-  /** The walk's pointer key of the record the attempt was for; absent for a resolver or a gatherer of `mount`. */
+  /** The walk's pointer key of the record the attempt was for; absent for a resolver's. */
   readonly key?: string
   /** The provider could not serve, and public gateways could, if the person says so. */
   readonly offersGateways?: boolean
@@ -75,30 +75,18 @@ function checksOf (root: ContentRoot | undefined, record: RecordType): SourceChe
 export class ProtocolRegistry {
   readonly addresses: ProtocolAddresses
   private readonly resolvers: readonly NameResolver[]
-  private readonly gatherers: readonly DataGatherer[]
-  private readonly schemeByGatherer: ReadonlyMap<string, string>
   private readonly sourceByRow: ReadonlyMap<string, DataGatherer>
 
-  /** Resolvers and gatherers are tried in the order their protocols are given. */
+  /** Resolvers are tried in the order their protocols are given. */
   constructor (protocols: readonly Protocol[]) {
     this.addresses = new ProtocolAddresses(protocols.map((p) => p.descriptor))
     this.resolvers = protocols.flatMap((p) => p.resolvers)
-    this.gatherers = protocols.flatMap((p) => p.gatherers)
     const sources = new Map<string, DataGatherer>()
     for (const source of protocols.flatMap((p) => p.sources ?? [])) {
       if (sources.has(source.row)) throw new Error(`two protocols declare the row ${source.row}`)
       sources.set(source.row, source.gatherer)
     }
     this.sourceByRow = sources
-    this.schemeByGatherer = new Map(protocols.flatMap((p) => {
-      const scheme = p.descriptor.schemes[0]
-      return scheme === undefined ? [] : p.gatherers.map((g): [string, string] => [g.id, scheme])
-    }))
-  }
-
-  /** The address scheme of the protocol that owns the gatherer: where a site it mounted lives (`bzz` for Swarm's). Undefined for a protocol with no scheme. */
-  schemeOfGatherer (gatherer: string): string | undefined {
-    return this.schemeByGatherer.get(gatherer)
   }
 
   private resolversFor (namespace: Namespace): NameResolver[] {
@@ -136,25 +124,9 @@ export class ProtocolRegistry {
     throw exhausted(`${served.name} could not be resolved`, attempts)
   }
 
-  /** `loading` is told each gatherer's id just before it is tried, so a caller learns where the content lives before any of it is fetched. */
-  async mount (name: string, records: readonly NameRecord[], signal?: AbortSignal, partition?: string, loading?: (gatherer: string) => void): Promise<MountedSite> {
-    const candidates = this.gatherers.filter((g) => g.supports(records))
-    if (candidates.length === 0) throw new ResolutionError('unsupported', `no gatherer can load ${name}'s records`)
-    const attempts: Attempt[] = []
-    for (const gatherer of candidates) {
-      try {
-        loading?.(gatherer.id)
-        return await gatherer.mount(name, records, signal, partition)
-      } catch (error) {
-        attempts.push(attemptOf(gatherer.id, error))
-      }
-    }
-    throw exhausted(`${name} could not be loaded`, attempts)
-  }
-
   /**
    * Loads `name` through the rows of `request.order`, each trying the records of its type with a share of the time left, and returns the
-   * first site that loads. Throws what `mount` throws, and a `SourceOffered` for the row the walk stops at when nothing worse than
+   * first site that loads. Throws a `ResolutionError`: a `SourceOffered` for the row the walk stops at when nothing worse than
    * "could not get it" happened before it.
    */
   async walk (name: string, records: readonly NameRecord[], request: WalkRequest): Promise<WalkedSite> {

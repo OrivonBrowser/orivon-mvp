@@ -3,7 +3,7 @@
 **What lives here.** [`server.ts`](server.ts), the loopback TLS server that answers every host a
 protocol serves (a `.eth` name, `<name>.<scheme>.orivon`, and each scheme's endpoint
 `<scheme>.orivon`); its per-run self-signed certificate ([`certificate.ts`](certificate.ts)); the
-per-host mount cache ([`sites.ts`](sites.ts)); [`send-body.ts`](send-body.ts), which sends a verified file (read whole against a per-partition byte budget, or streamed, or checked leaf by leaf); [`retry.ts`](retry.ts), which reads a file again before the page is told it is missing; [`route-of.ts`](route-of.ts), which says which route a request travels (the tunnel the shell marked it with, or direct) and how patient it is; [`error-pages.ts`](error-pages.ts); and [`gateway-offer.ts`](gateway-offer.ts), which decides when an error page offers "Load through public gateways" and what following that link does (`../gateway-consent.ts` holds the yes, for one load).
+per-host mount cache ([`sites.ts`](sites.ts)); [`send-body.ts`](send-body.ts), which sends a verified file (read whole against a per-partition byte budget, or streamed, or checked leaf by leaf); [`retry.ts`](retry.ts), which reads a file again before the page is told it is missing; [`route-of.ts`](route-of.ts), which says which route a request travels (the tunnel the shell marked it with, or direct) and how patient it is; [`error-pages.ts`](error-pages.ts); and [`gateway-offer.ts`](gateway-offer.ts), which decides when an error page offers "Load through public gateways" and what following that link does (`../gateway-consent.ts` holds the yes, for one load and for one row, `ipfs-gateways`).
 
 **What it depends on.** [`../../registry.ts`](../../registry.ts) and
 [`../../address.ts`](../../address.ts), [`../protocol.ts`](../protocol.ts),
@@ -35,7 +35,7 @@ and nothing is kept in the host, so a restart or a sleep loses nothing. A mismat
 
 **A failure page for a failure that may pass offers Try again, and a person's own request for the page really tries again.** The
 unavailable and not-synced pages ([`error-pages.ts`](error-pages.ts)) carry a link to their own address, styled as a button, because the pages run
-no script. `sites.ts` remembers a failed mount for `FAILURE_TTL_MS` so that a failed page's own requests do not each start the mount; a navigation
+no script. `sites.ts` mounts through `ProtocolRegistry.walk` in the person's load order, keys its mounts by partition, host and the order's generation (`setOrder` starts a new one), and remembers a failed mount for `FAILURE_TTL_MS` so that a failed page's own requests do not each start the mount; a navigation
 (`sec-fetch-mode: navigate` with `sec-fetch-dest` document, iframe or frame: the click, a reload, a typed address, a frame's own load) skips that memory and starts
 the mount again, joining one still running, so a page of frames starts one. A subresource keeps the memory.
 

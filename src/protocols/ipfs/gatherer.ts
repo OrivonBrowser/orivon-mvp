@@ -18,6 +18,7 @@ import { retryWhileWanted } from '../gateways/fetch-passes.js'
 import type { PatientRetry } from '../gateways/fetch-passes.js'
 import type { RoutePace } from '../route-pace.js'
 import { followPointer } from './pointers.js'
+import { firstStep } from '../resolution/pointer-chain.js'
 import type { PointerResolvers } from './pointers.js'
 import { openPath } from './unixfs.js'
 import { checkCidAccepted } from './verify-block.js'
@@ -31,7 +32,7 @@ export interface IpfsGathererOptions {
   readonly ipnsSequences: SequenceStore
   readonly limits?: Partial<IpfsLimits>
   /**
-   * `gateways` is the one node Orivon runs on this computer, not public gateways: its mounts say so, a bad answer
+   * `gateways` is the one node Orivon runs on this computer, not public gateways: a bad answer
    * costs it a pause rather than the session, a 5xx is its answer that it found nothing, its one endpoint takes the
    * concurrency three gateways would, and its waits are sized for the lookups it makes itself.
    */
@@ -123,7 +124,7 @@ export function createIpfsGatherer (options: IpfsGathererOptions): DataGatherer 
       } catch (error) {
         throw new ResolutionError('unsupported', (error as Error).message)
       }
-      const pointers: PointerStep[] = [{ step: 'contenthash', name, pointer: record.pointer, provenance: record.provenance }, ...steps]
+      const pointers: PointerStep[] = [firstStep(name, record), ...steps]
       let failedResource: string | undefined
 
       /** Only a lie or a broken limit fails DDOC; nobody answering, or a missing path, does not. */
@@ -134,7 +135,6 @@ export function createIpfsGatherer (options: IpfsGathererOptions): DataGatherer 
 
       return {
         gatherer: 'ipfs',
-        servedFrom: { kind: local ? 'node' : 'gateways' },
         root: { kind: 'ipfs', cid: root.toString() },
         pointers,
         async open (path, range, openSignal = signal) {

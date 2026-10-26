@@ -6,12 +6,24 @@ import { createIpfsGatherer } from './gatherer.js'
 import type { IpfsGathererOptions } from './gatherer.js'
 import type { DataGatherer } from '../resolution/providers.js'
 
-/** IPFS as a protocol: `ipfs://` and `ipns://` addresses, and the gatherer that loads any record naming IPFS content, `.eth` names' included. */
-export function ipfsProtocol (options: IpfsGathererOptions): Protocol {
-  return ipfsProtocolOf(createIpfsGatherer(options))
+/** The gatherers of IPFS, by the load-order row each one is: Orivon's own node when the host has one, and the public gateways. */
+export interface IpfsSources {
+  readonly node?: DataGatherer
+  readonly gateways: DataGatherer
 }
 
-/** The same protocol over a gatherer chosen by the caller, such as one that reads from a node first (node-first.ts). */
-export function ipfsProtocolOf (gatherer: DataGatherer): Protocol {
-  return defineProtocol(IPFS, { resolvers: createIpfsAddressResolvers(), gatherers: [gatherer] })
+/** IPFS as a protocol over the public gateways alone: `ipfs://` and `ipns://` addresses, and the row `ipfs-gateways` that loads any record naming IPFS content, `.eth` names' included. */
+export function ipfsProtocol (options: IpfsGathererOptions): Protocol {
+  return ipfsProtocolOf({ gateways: createIpfsGatherer(options) })
+}
+
+/** The same protocol over gatherers chosen by the caller: a row for the node when it gives one. */
+export function ipfsProtocolOf (sources: IpfsSources): Protocol {
+  return defineProtocol(IPFS, {
+    resolvers: createIpfsAddressResolvers(),
+    sources: [
+      ...(sources.node === undefined ? [] : [{ row: 'ipfs-node', gatherer: sources.node }]),
+      { row: 'ipfs-gateways', gatherer: sources.gateways }
+    ]
+  })
 }

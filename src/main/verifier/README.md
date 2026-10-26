@@ -177,7 +177,7 @@ kept by [`process-supervisor.ts`](process-supervisor.ts): forking, the config ha
 **Where IPFS is read from applies at once.** `ipfsSettingsChanged` stops the IPFS node when the node's row of `web3.loadOrder` flips to or from Off, or
 `web3.ipfsLookupService` changes, and its next start reads the routing mode again (the controller's `options`).
 `loadOrderSettingChanged` is the order's one entry: a flip of that row is the source change, and any other change reaches a
-running host as a `load-order` message (the host does not read it in this build). Only a change of the source also puts the verifier host to sleep, whose next wake builds `HostConfig` from it (the
+running host as a `load-order` message (the host keeps mounts per generation of the order, so the next load follows it). Only a change of the source also puts the verifier host to sleep, whose next wake builds `HostConfig` from it (the
 lookup service touches only the node's arguments, so the light client, the mounted sites and the Swarm node are
 left alone): `ipfsNode` (the node's endpoint) is present only while the node's row is not Off, and never in a test
 build with no node fixture (`effectiveLoadOrder` gives such a build the gateways order). The node's reason for being off
@@ -218,4 +218,4 @@ cache or all history forgets them (`forgetKeptProvenance`).
 stands behind its bytes (`checks`) become the line and its tone, the record becomes "Site Owner Default record" or
 "its content.bzz record", and each source tried before it becomes a failure line, named a data fault when it sent
 bytes that failed their check. The content evidence follows the root: a CID, a DDOC tree, or (with no root) the
-web server the record named. A mount that names a `kind` and no row gets the single-line "Loaded from" row (`servedFromLine`).
+web server the record named.

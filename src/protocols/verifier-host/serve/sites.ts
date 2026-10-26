@@ -4,9 +4,11 @@
 // site's pages opened is cold for every other site, so timing a request
 // tells a page nothing about where the person has been (A256).
 
-import { GatewaysOffered, ResolutionError } from '../../resolution/records.js'
+import { ResolutionError, SourceOffered } from '../../resolution/records.js'
 import type { MountedSite } from '../../resolution/providers.js'
-import type { ProtocolRegistry } from '../../registry.js'
+import { DEFAULT_LOAD_ORDER } from '../../resolution/load-order.js'
+import type { LoadRow } from '../../resolution/load-order.js'
+import type { ProtocolRegistry, WalkedSite } from '../../registry.js'
 import { Slots } from '../../resolution/slots.js'
 import type { FetchRoute, TunnelRoute } from '../protocol.js'
 
@@ -31,10 +33,19 @@ const ABORT_GRACE_MS = 200
 /** Names being proven at once. The rest wait, inside their own deadline. */
 export const MAX_CONCURRENT_MOUNTS = 4
 
+/**
+ * Whether a mounted site must be mounted again for a page load the person starts: one a yes loaded (`ServedFrom.reason`: no other
+ * mount gives one, and the next load asks again), and one served while the person has just said yes to another row for this site.
+ */
+export const mustRemount = (site: MountedSite, consented: string | undefined): boolean =>
+  site.servedFrom?.reason !== undefined || (consented !== undefined && consented !== site.servedFrom?.source)
+
 export interface SiteRecord {
   readonly site: MountedSite
   readonly resolver: string
   readonly mountedAt: number
+  /** Every (row, record) pair the order could load for this mount. */
+  readonly candidates: WalkedSite['candidates']
 }
 
 interface Entry {
@@ -74,20 +85,32 @@ export class Sites {
   /** In order of last use, oldest first. */
   private readonly entries = new Map<string, Entry>()
   private readonly mounting = new Slots(MAX_CONCURRENT_MOUNTS)
+  /** Part of every key, so a mount made under an order the person has since changed is never found. */
+  private generation = 0
 
   constructor (
     private readonly registry: ProtocolRegistry,
     private readonly now: () => number = Date.now,
     /** The wait for one mount, read when the mount starts: a route's patience follows what it has measured. */
     private readonly timeoutMs: number | (() => number) = MOUNT_TIMEOUT_MS,
-    /** Told which gatherer is about to load a host's records, before any of its content is fetched, whatever partition the mount is for. Not told of a mount the deadline has already failed. */
-    private readonly onGatherer: (host: string, gatherer: string) => void = () => {},
+    /** Told which row is about to load a host's records, before any of its content is fetched, whatever partition the mount is for. Not told of a mount the deadline has already failed. */
+    private readonly onRow: (host: string, row: string) => void = () => {},
     /**
      * Whether a mounted site must be mounted again for a page load the person starts: one that a yes loaded for one load (the next load
-     * asks again), and one the node served while the person has just said yes to gateways for this site (the load they asked for).
+     * asks again), and one that another row than the person's fresh yes served (the load they asked for).
      */
-    private readonly remount: (site: MountedSite, partition: string) => boolean = () => false
+    private readonly remount: (site: MountedSite, partition: string) => boolean = () => false,
+    /** Uses up the person's yes for `row` of the site `partition`, for the walk that stops at that row. */
+    private readonly takeConsent: (partition: string, row: string) => boolean = () => false,
+    private order: readonly LoadRow[] = DEFAULT_LOAD_ORDER
   ) {}
+
+  /** The person changed the order: no mount made under the old one is served again. */
+  setOrder (order: readonly LoadRow[]): void {
+    this.order = order
+    this.generation++
+    this.entries.clear()
+  }
 
   /**
    * Throws a ResolutionError. With no partition the mount is served once and never kept, nor are its blocks.
@@ -98,7 +121,7 @@ export class Sites {
    */
   async get (host: string, partition: string | undefined, retry = false, fresh = false): Promise<SiteRecord> {
     if (partition === undefined) return await this.mount(host, undefined)
-    const key = `${partition} ${host}`
+    const key = this.keyOf(partition, host)
     let current = this.entries.get(key)
     if (fresh && current?.good !== undefined && this.remount(current.good.site, partition)) {
       this.entries.delete(key)
@@ -133,6 +156,10 @@ export class Sites {
     return await entry.settled
   }
 
+  private keyOf (partition: string, host: string): string {
+    return `${partition} ${host} g${String(this.generation)}`
+  }
+
   /** Starts a background re-prove for `key`, unless one is already running
    * or a previous failure's retry delay has not yet passed. On success,
    * `good` and `settled` both move to the fresh record and the TTL resets;
@@ -159,7 +186,7 @@ export class Sites {
    * resolving anything. Serves a stale `good` the same way `get` does, and
    * nothing `get` would refuse to serve. */
   async current (host: string, partition: string): Promise<SiteRecord | undefined> {
-    const entry = this.entries.get(`${partition} ${host}`)
+    const entry = this.entries.get(this.keyOf(partition, host))
     if (entry === undefined) return undefined
     const servable = (record: SiteRecord | undefined): SiteRecord | undefined =>
       record !== undefined && this.now() - record.mountedAt <= STALE_SERVE_MS ? record : undefined
@@ -193,25 +220,34 @@ export class Sites {
   private async mount (host: string, partition: string | undefined): Promise<SiteRecord> {
     const controller = new AbortController()
     const timeoutMs = typeof this.timeoutMs === 'function' ? this.timeoutMs() : this.timeoutMs
+    // The walk's own deadline falls after the abort below, so the row that runs out of time is ended by the abort and keeps its own words.
+    const deadlineAt = Date.now() + timeoutMs + ABORT_GRACE_MS
+    const order = this.order
     let timer: ReturnType<typeof setTimeout> | undefined
     const work = this.mounting.run(async () => {
       controller.signal.throwIfAborted()
       const resolved = await this.registry.resolve(host, controller.signal)
-      const site = await this.registry.mount(resolved.name, resolved.records, controller.signal, partition, (gatherer) => {
-        if (controller.signal.aborted) return
-        try {
-          this.onGatherer(host, gatherer)
-        } catch (error) {
-          console.error('[verifier] reporting a gatherer failed:', error)
+      const { site, candidates } = await this.registry.walk(resolved.name, resolved.records, {
+        order,
+        signal: controller.signal,
+        deadlineAt,
+        ...(partition !== undefined && { partition, consent: (row: string) => this.takeConsent(partition, row) }),
+        loading: (row) => {
+          if (controller.signal.aborted) return
+          try {
+            this.onRow(host, row)
+          } catch (error) {
+            console.error('[verifier] reporting a row failed:', error)
+          }
         }
       })
-      return { site, resolver: resolved.resolver, mountedAt: this.now() }
+      return { site, resolver: resolved.resolver, mountedAt: this.now(), candidates }
     })
     const deadline = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => {
         controller.abort()
-        // A gatherer that gives the person a way on when its time runs out (an offer of gateways) says so in the instant the abort reaches it.
-        work.then(() => {}, (error: unknown) => { if (error instanceof GatewaysOffered) reject(error) })
+        // A walk that gives the person a way on when its time runs out (an offer of a source) says so in the instant the abort reaches it.
+        work.then(() => {}, (error: unknown) => { if (error instanceof SourceOffered) reject(error) })
         setTimeout(() => { reject(new ResolutionError('unavailable', `${host} could not be verified within ${String(timeoutMs / 1000)} s`)) }, ABORT_GRACE_MS).unref()
       }, timeoutMs)
     })

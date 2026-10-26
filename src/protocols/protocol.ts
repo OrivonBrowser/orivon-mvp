@@ -40,8 +40,8 @@ export interface LoadSource {
 export interface Protocol {
   readonly descriptor: ProtocolDescriptor
   readonly resolvers: readonly NameResolver[]
-  readonly gatherers: readonly DataGatherer[]
-  readonly sources?: readonly LoadSource[]
+  /** The rows of the person's load order this protocol can load, each with the gatherer that loads them. */
+  readonly sources: readonly LoadSource[]
 }
 
 const ID = /^[a-z][a-z0-9-]{0,62}$/
@@ -109,7 +109,7 @@ export function describeProtocol (descriptor: ProtocolDescriptor): ProtocolDescr
  * that serve it. Throws when a resolver answers a namespace the descriptor
  * does not declare, because the shell routes and shows by the descriptor alone.
  */
-export function defineProtocol (descriptor: ProtocolDescriptor, providers: { readonly resolvers?: readonly NameResolver[], readonly gatherers?: readonly DataGatherer[], readonly sources?: readonly LoadSource[] }): Protocol {
+export function defineProtocol (descriptor: ProtocolDescriptor, providers: { readonly resolvers?: readonly NameResolver[], readonly sources?: readonly LoadSource[] }): Protocol {
   const checked = describeProtocol(descriptor)
   const declared = new Set(namespacesOf(checked))
   const resolvers = providers.resolvers ?? []
@@ -126,7 +126,6 @@ export function defineProtocol (descriptor: ProtocolDescriptor, providers: { rea
   return Object.freeze({
     descriptor: checked,
     resolvers: [...resolvers],
-    gatherers: [...providers.gatherers ?? []],
     sources: Object.freeze(sources.map((source) => Object.freeze({ row: source.row, gatherer: source.gatherer })))
   })
 }

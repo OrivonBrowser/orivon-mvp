@@ -106,12 +106,20 @@ describe('the IPFS gatherer', () => {
 describe('the IPFS gatherer over a node on this computer', () => {
   const NODE = 'http://127.0.0.1:20123'
 
-  it('says its mounts came from the node, and says gateways for the usual pool', async () => {
+  it('names no source of its own: the walk says which row served', async () => {
     const gw = fakeGateways(dag.blocks)
     const records = [onChain({ kind: 'ipfs', cid: dag.root.toString() })]
     const viaNode = createIpfsGatherer({ fetch: gw.fetch, gateways: [NODE], resolveTxt: async () => [], ipnsSequences: memorySequenceStore(), localNode: true })
-    expect((await viaNode.mount('a.eth', records)).servedFrom).toEqual({ kind: 'node' })
-    expect((await gatherer(gw).mount('a.eth', records)).servedFrom).toEqual({ kind: 'gateways' })
+    expect((await viaNode.mount('a.eth', records)).servedFrom).toBeUndefined()
+    expect((await gatherer(gw).mount('a.eth', records)).servedFrom).toBeUndefined()
+  })
+
+  it('names the record a pointer came from, unless it is the contenthash', async () => {
+    const gw = fakeGateways(dag.blocks)
+    const typed: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: dag.root.toString() }, provenance: { via: 'chain', block: 1, offchain: false } }
+    expect((await gatherer(gw).mount('a.eth', [typed])).pointers[0]).toMatchObject({ step: 'contenthash', record: 'ipfs' })
+    const owner = onChain({ kind: 'ipfs', cid: dag.root.toString() })
+    expect((await gatherer(gw).mount('a.eth', [owner])).pointers[0]).not.toHaveProperty('record')
   })
 
   const PATIENT = { waitMs: 30, maxRetries: 2, startByMs: 10_000 }

@@ -127,7 +127,6 @@ function isSourceFailure (value: unknown): value is SourceFailure {
 
 function isServedFrom (value: unknown): value is ServedFrom {
   if (!isRecord(value)) return false
-  if (value['kind'] !== undefined && value['kind'] !== 'node' && value['kind'] !== 'gateways') return false
   if (value['reason'] !== undefined && typeof value['reason'] !== 'string') return false
   if (value['source'] !== undefined && !isShortString(value['source'], MAX_SOURCE_ID)) return false
   if (value['record'] !== undefined && !isRecordType(value['record'])) return false

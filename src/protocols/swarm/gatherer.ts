@@ -6,6 +6,7 @@ import { ResolutionError } from '../resolution/records.js'
 import type { NameRecord, PointerStep } from '../resolution/records.js'
 import type { DataGatherer, DdocReport, GatherRange, GatheredFile, MountedSite, Refusal } from '../resolution/providers.js'
 import { pathSegments } from '../resolution/path-segments.js'
+import { firstStep } from '../resolution/pointer-chain.js'
 import { BlockCache, NO_BLOCK_MEMORY } from '../gateways/cache.js'
 import { GatewayPool } from '../gateways/gateways.js'
 import type { Fetch } from '../gateways/gateways.js'
@@ -88,7 +89,7 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
       }
 
       let root = rootOf(record)
-      const pointers: PointerStep[] = [{ step: 'contenthash', name, pointer: record.pointer, provenance: record.provenance }]
+      const pointers: PointerStep[] = [firstStep(name, record)]
       let indexDocument = DEFAULT_INDEX_DOCUMENT
       for (let hops = 0; ; hops++) {
         const entry = await lookup(root, '/', loaderFor(signal), limits.maxNodesPerLookup, false)
