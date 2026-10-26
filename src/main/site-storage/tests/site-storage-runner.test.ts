@@ -115,7 +115,7 @@ describe('exportSiteStorage', () => {
   it('writes the files of a copy, the index last, and counts what it holds', async () => {
     await seed()
     const world = fakes()
-    world.jar.push(liveCookie(), liveCookie({ name: 'session-only', session: true, expirationDate: undefined } as Partial<Cookie>), liveCookie({ name: 'wide', domain: '.ipfs.orivon', hostOnly: false }), liveCookie({ name: 'domain', domain: `.${HOST}`, hostOnly: false }))
+    world.jar.push(liveCookie(), liveCookie({ name: 'session-only', session: true, expirationDate: undefined } as unknown as Partial<Cookie>), liveCookie({ name: 'wide', domain: '.ipfs.orivon', hostOnly: false }), liveCookie({ name: 'domain', domain: `.${HOST}`, hostOnly: false }))
     const { files, sink } = memory()
     const order: string[] = []
     const result = await exportSiteStorage(ORIGIN, { write: async (path, data) => { order.push(path); await sink.write(path, data) } }, {}, world.deps)
