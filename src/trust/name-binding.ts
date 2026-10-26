@@ -54,10 +54,22 @@ export function judgedLevelCountsAt (binding: NameBinding): boolean {
   return binding !== 'unlisted'
 }
 
-/** Why a provider's judgement is not counted at this address, in words for the Web3 Score page. */
-export function judgedElsewhereNote (provider: string, names: readonly string[], ownAddress: string): string {
+/** A list of names with at least one entry. */
+export type ListedNames = readonly [string, ...string[]]
+
+export function hasListedNames (names: readonly string[]): names is ListedNames {
+  return names.length > 0
+}
+
+/**
+ * Why a provider's judgement is not counted at this address, in words for the Web3 Score page:
+ * by the names it lists, or, when it lists none, by the content's own address.
+ */
+export function judgedElsewhereNote (provider: string, names: ListedNames): string
+export function judgedElsewhereNote (provider: string, names: readonly [], ownAddress: string): string
+export function judgedElsewhereNote (provider: string, names: readonly string[], ownAddress?: string): string {
   const where = names.length === 0
-    ? `only at their own address, ${ownAddress},`
+    ? `only at their own address, ${ownAddress ?? ''},`
     : `for ${names.join(', ')}, not for this address,`
   return `${provider} judged these files ${where} so the judged level is not counted here and the level shown is what this browser observed.`
 }

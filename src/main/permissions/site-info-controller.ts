@@ -14,7 +14,8 @@ import type { SiteInfo, SiteTunnel, SiteTunnelKind, SiteTunnelProfile, SiteUpdat
 import { turnOffCapability, turnOnCapability } from './site-switches.js'
 import type { TurnOnResult } from './site-switches.js'
 import { buildSiteTrust, providerIdFor, withProviderVerdict } from '../browsing/site-trust.js'
-import { readHome } from '../browsing/site-home.js'
+import { placementOf } from '../browsing/site-home.js'
+import { shownAt } from '../browsing/shown-name.js'
 import { reasonText } from '../../trust/app-update-trust.js'
 import type { ApplyOutcome } from '../install/app-updates.js'
 import type { DialogCaller } from '../consent/request-grant.js'
@@ -296,9 +297,11 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
         origin, pin, servedFromCache, trustSources.pinCoverageFor(origin), published, Date.now(), name,
         trustSources.levelOverrideFor(origin), trustSources.deliveryOverrideFor(origin), localDevHash
       )
-      const verdict = await trustSources.providerVerdictFor(providerIdFor(trust), PROVIDER_WAIT_MS, origin)
-      const home = await readHome(loader, origin, pin, trust.level.assessable?.kind === 'cid' && name?.content !== undefined && 'cid' in name.content ? name.content.cid : undefined, verdict, PROVIDER_WAIT_MS)
-      return withProviderVerdict(trust, verdict, home)
+      const judgedId = providerIdFor(trust)
+      const verdict = await trustSources.providerVerdictFor(judgedId, PROVIDER_WAIT_MS, origin)
+      const liveCid = trust.level.assessable?.kind === 'cid' && name?.content !== undefined && 'cid' in name.content ? name.content.cid : undefined
+      const at = shownAt(origin, judgedId, localDevHash !== undefined)
+      return withProviderVerdict(trust, verdict, await placementOf(loader, origin, pin, liveCid, verdict, at, PROVIDER_WAIT_MS))
     },
 
     async storageDeclarationFor (url) {

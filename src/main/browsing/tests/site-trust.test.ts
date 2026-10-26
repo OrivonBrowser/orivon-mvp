@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildSiteTrust, providerIdFor, web3Score, withProviderVerdict } from '../site-trust.js'
-import type { Home } from '../site-trust.js'
+import type { Placement } from '../site-trust.js'
 import type { ProviderVerdict } from '../../../trust/score-provider.js'
 import type { PinRecord } from '../../../broker/policy/pin.js'
 import type { NameEvidence } from '../../verifier/name-evidence.js'
@@ -13,7 +13,7 @@ import type { NameEvidence } from '../../verifier/name-evidence.js'
 // reach into another stream's internals).
 
 const ORIGIN = 'https://app.example'
-const HOME: Home = { binding: 'bound', domain: 'app.example' }
+const HOME: Placement = { rule: 'home', home: { binding: 'bound', domain: 'app.example' } }
 const LOCAL_HASH = 'sha256:' + 'c'.repeat(64)
 
 function pin (overrides: Partial<PinRecord> = {}): PinRecord {
@@ -281,7 +281,7 @@ describe('a Web3 Score provider\'s verdict', () => {
   it('does not mark a page unscored once a provider judged it, nor at Level 1, nor under an override', () => {
     expect(web3Score(withProviderVerdict(installed(), judged(2), HOME))?.unscored).toBe(false)
     expect(web3Score(withProviderVerdict(installed(), judged(3), HOME))?.unscored).toBe(false)
-    expect(web3Score(withProviderVerdict(installed(), judged(4), { binding: 'other-home', domain: 'else.example' }))?.unscored).toBe(false)
+    expect(web3Score(withProviderVerdict(installed(), judged(4), { rule: 'home', home: { binding: 'other-home', domain: 'else.example' } }))?.unscored).toBe(false)
     expect(web3Score(withProviderVerdict(buildSiteTrust(ORIGIN, null, false, undefined, undefined, 2_000), { status: 'pending', address: 'x' }, HOME))?.unscored).toBe(false)
     expect(web3Score(withProviderVerdict(buildSiteTrust(ORIGIN, pin(tree), true, undefined, { bundleHash: tree.bundleHash, leaves: tree.assets }, 2_000, undefined, 2), { status: 'off' }, HOME))?.unscored).toBe(false)
   })

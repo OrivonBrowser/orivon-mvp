@@ -1,14 +1,17 @@
-// Where the content shown at an address says it lives (ADR-0056). An installed app's pin holds
-// its manifest; other content has one only at its root CID, read only when a provider judged
-// the content Level 3 or 4, because only then does the answer decide anything.
+// Where the content shown at an address says it lives (ADR-0056), for an evaluation that lists
+// no names: the manifest binds its judged level to a host. An installed app's pin holds its
+// manifest; other content has one only at its root CID, read only when a provider judged the
+// content Level 3 or 4, because only then does the answer decide anything. An evaluation that
+// lists names reads no manifest at all.
 
 import type { PinRecord } from '../../broker/policy/pin.js'
 import type { Loader } from '../../loader/index.js'
 import type { ProviderVerdict } from '../../trust/score-provider.js'
 import type { HomeFacts } from '../../trust/domain-binding.js'
 import type { ManifestAtRoot } from '../../loader/fetch/manifest-at-root.js'
-import { homeAt } from './site-trust.js'
-import type { Home } from './site-trust.js'
+import type { ShownAt } from '../../trust/name-binding.js'
+import { homeAt, listsNames } from './site-trust.js'
+import type { Home, Placement } from './site-trust.js'
 
 export type HomeSource = Pick<Loader, 'manifestFor' | 'manifestAt'>
 
@@ -29,6 +32,15 @@ export async function readHome (source: HomeSource, origin: string, pin: PinReco
   }
   if (liveCid === undefined) return homeAt(origin, { kind: 'website' })
   return await readHomeAtRoot(source.manifestAt, origin, liveCid, verdict, waitMs)
+}
+
+/**
+ * What decides whether the judged level counts at `origin`: where it is shown, for an evaluation
+ * that lists names and for a local origin in developer mode; the manifest otherwise.
+ */
+export async function placementOf (source: HomeSource, origin: string, pin: PinRecord | null, liveCid: string | undefined, verdict: ProviderVerdict, at: ShownAt, waitMs: number): Promise<Placement> {
+  if (listsNames(verdict) || at.kind === 'developer-mode') return { rule: 'names', at }
+  return { rule: 'home', home: await readHome(source, origin, pin, liveCid, verdict, waitMs) }
 }
 
 /**

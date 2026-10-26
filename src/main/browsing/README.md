@@ -10,7 +10,7 @@ operation), `bookmark-file.ts` (reading and writing the file, pure),
 `search-current.ts` (which engine a typed search goes to: the Web3 engine or the Web2 one by `search.mode`, with keywords working in both; pure), `search-engine-store.ts` (the engines a person keeps in
 `search-engines.json`; its rules are in `search-engine-rules.ts` and the starting site engines in `site-engines.ts`),
 `favicon-cache.ts` (the icons already fetched), `bookmark-types.ts` (the node, bar item and import shapes, types only), `site-trust.ts` (the Web3 Score page and the
-toolbar shield's data), `site-home.ts` (where the content shown says it lives, which decides whether a judged level counts, `ADR-0056`), `score-provider-client.ts` (asks the chosen Web3 Score provider, `ADR-0054`), `page-score-lookup.ts` (what
+toolbar shield's data), `shown-name.ts` (the name a page is shown at, in the form a provider lists names in), `site-home.ts` (what decides whether a judged level counts at a page: where it is shown for an evaluation that lists names, and for one that lists none where the content's manifest says it lives, `ADR-0056`), `score-provider-client.ts` (asks the chosen Web3 Score provider, `ADR-0054`), `page-score-lookup.ts` (what
 `orivon.trust.websiteScore` answers, `ADR-0058`), and `eth-gateway.ts` (which web addresses are an ENS gateway's copy of a `.eth` name, `eth.limo` and `eth.link`, and the `.eth` address each stands for (`ethGatewayTarget`, `isEthGatewayAddress`), in a tab's own address and in what a page loads; pure, with no `electron`; [`../shell/eth-gateway-redirect.ts`](../shell/eth-gateway-redirect.ts) acts on it). `site-trust.ts` is pure: its caller,
 [`../permissions/site-info-controller.ts`](../permissions/site-info-controller.ts), hands it the
 pin, pin coverage, a `.eth` name's evidence and the developer overrides, so it never reaches for
@@ -73,11 +73,15 @@ resolved in the caller's own verifier partition for the same reason (A256). Each
 `limit`. Every other failure, a provider that is down, a name that does not resolve, an address that names no
 content, answers `level: null`, because none of them is the page's fault.
 
-**A page's score answers the question the shield answers, through the same code.** A judged Level 3 or 4 describes a
-CID, and any name can point at that CID, so `page-score-lookup.ts` reads the manifest at the resolved root with
-`site-home.ts`'s `readHomeAtRoot` and `domain-binding.ts`'s rules (`ADR-0056`) before it answers a level: a name the
-manifest does not name, a manifest with no home or one that cannot be read, and an app's `ipfs://` address all answer
-`level: null`, and a verified absence of a manifest (a website) keeps the level. Only the manifest read is not the
+**A page's score answers the question the shield answers, through the same rules.** A judged Level 3 or 4 describes
+a CID, and any name can point at that CID, so a level counts only where `name-binding.ts` allows it (`ADR-TBD-a-web3-score-counts-only-at-the-names-its-evaluation-lists`): at a
+name the evaluation lists and at the content's own address, `ipfs://` or `bzz://`, which `page-score-lookup.ts` answers
+for the address asked about and `shown-name.ts` works out for a tab's origin. Any other name that points at the files
+answers `level: null` and shows the observed level. An evaluation that lists no names keeps the content's manifest:
+`page-score-lookup.ts` reads it with `site-home.ts`'s `readHomeAtRoot` and applies `domain-binding.ts`, so a name the
+manifest does not name, a manifest with no home or one that cannot be read, and an app's `ipfs://` address answer
+`level: null`, and a verified absence of a manifest (a website) keeps the level. The listed-names rule reads no manifest,
+so it needs no gateway read and a routed app's lookup answers an `ipfs://` address too. The manifest read is not the
 caller's own: it goes through `Loader.manifestAt` in the name's own partition, and only for a name the provider judged
 3 or 4 (A395).
 

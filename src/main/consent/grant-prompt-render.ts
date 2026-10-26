@@ -24,7 +24,7 @@ import { describeCapabilityGrant } from './grant-prompt-capability.js'
 import { extensionsOnSiteLine } from './grant-prompt-extensions.js'
 import type { PatternSet } from '../../broker/policy/update.js'
 import { formatOriginForDisplay } from './grant-prompt-origin.js'
-import { homeLine, originHost } from '../../trust/domain-binding.js'
+import { homeLine, originHost } from '../../trust/home-line.js'
 import { summaryAtLevel } from './grant-level.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
 // Re-exported so every existing caller and test keeps its import path (this

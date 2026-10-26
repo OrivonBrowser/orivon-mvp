@@ -6,6 +6,7 @@ import { noteSite, telemetryOff } from '../../telemetry/runner.js'
 import { testOverrides } from '../../telemetry/mode.js'
 import { CHECKPOINT_INTERVAL_MS } from '../../telemetry/schedule.js'
 import { SiteTracker } from '../../telemetry/site-tracker.js'
+import { siteFactsOf } from './site-facts.js'
 import type { ShellInstaller } from './shell-installers.js'
 
 export const installTelemetrySites: ShellInstaller = {
@@ -15,7 +16,7 @@ export const installTelemetrySites: ShellInstaller = {
     const tracker = new SiteTracker({
       classify: async (url) => {
         const trust = await services.windows.focused()?.siteTrustFor?.(url)
-        return trust === undefined || trust === null ? null : { level: trust.displayedLevel, judged: trust.judged.status === 'judged' }
+        return siteFactsOf(trust)
       },
       emit: noteSite,
       now: () => Date.now()

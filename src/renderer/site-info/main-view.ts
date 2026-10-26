@@ -7,7 +7,7 @@ import { paintShield, web3Shield } from '../web3-shield.js'
 import { grantIcon } from '../grant-icons.js'
 import { renderSitePermissions } from './permissions-view.js'
 import type { PermissionsCallbacks, PermissionsModel } from './permissions-view.js'
-import { homeLine, originHost } from '../../trust/domain-binding.js'
+import { homeLine, originHost } from '../../trust/home-line.js'
 import { renderUpdateCard } from './update-card.js'
 
 // The site-info popup's main page -- Chrome's own layout (a connection

@@ -2,7 +2,7 @@
 // line about capabilities asked for together. Pure and I/O-free, like ./grant-prompt-render.ts, so it is tested against
 // real manifests; ./install-consent-prompt.ts puts it to the person.
 import type { CapabilityKind, Manifest } from '../../contracts/index.js'
-import { homeLine, originHost } from '../../trust/domain-binding.js'
+import { homeLine, originHost } from '../../trust/home-line.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
 import { offerCapability } from './capability-row.js'
 import { extensionsOnSiteLine } from './grant-prompt-extensions.js'

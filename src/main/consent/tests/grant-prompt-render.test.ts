@@ -469,7 +469,7 @@ describe('describeInstallConsent', () => {
     const manifest = { ...manifestWith({ net: { https: { connect: ['weather.example:443'] } } }), domain: 'weather.eth' }
 
     expect(describeInstallConsent(ORIGIN, manifest, ['https.connect']).detail).toBe(
-      'Claims to be "Test app".\nThis app names weather.eth as its home.\n- Connect to weather.example\nhttps://app.example'
+      'Claims to be "Test app".\nThis Web3site names weather.eth as its home.\n- Connect to weather.example\nhttps://app.example'
     )
     expect(describeInstallConsent('https://weather.eth', manifest, ['https.connect']).detail).not.toMatch(/as its home/)
   })
