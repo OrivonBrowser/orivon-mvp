@@ -502,6 +502,32 @@ PT-S1-11b-2  The rebuilt node's add, pin and pins (open until the rebuilt node i
 
 ### S1-12a Standard router, call tracker, ctx.standards, internal calls, keyed routing; no
 
+````
+PT-S1-12a-1  A build whose official module differs from its pin does not launch
+  Added:     2026-10-26, S1-12a, branch wip/int-S1-12a
+  Check:     The standards subsystem is critical: an official module edited without re-pinning stops the launch with a message naming the code, and an untouched build launches with ctx.standards published
+  Why here:  The unit test runs the subsystem against a fake context; only a real build shows that the bundled main process runs the subsystem before the broker and that a critical failure stops the window from opening
+  Setup:     A real build (npm run build) of a checkout where the broker is given the live registry. A second copy of the build with one character of the title of src/standards/official/ipfs-0-1.json changed before building
+  Steps:     1. Launch the untouched build headless with node scripts/run-headless.mjs and read the main log. 2. Launch the edited build the same way and read the main log and whether a window opened
+  Expected:  The untouched build opens its window and the log has no standards line. The edited build opens no window and its log says a critical subsystem named standards failed because official modules differ from their pinned hashes, naming IPFS_0_1
+  Failure:   The edited build opens a window: the failure is only logged, so the subsystem is not critical in the build or the check runs lazily. The untouched build refuses to start: a pin in official/index.ts is stale
+  Evidence:  Both main logs, as text
+  Status:    open
+````
+
+````
+PT-S1-12a-2  A provider that never answers ends at the function's deadline and leaves no wait behind
+  Added:     2026-10-26, S1-12a, branch wip/int-S1-12a
+  Check:     With a real clock, a call to a provider that never settles is refused timeout at the function's own deadline, the provider's signal fires, and the call tracker lists nothing afterwards
+  Why here:  The unit tests run on a fake clock; a real timer and a real abort signal are what the toolbar's status line will rely on
+  Setup:     A script that creates a standards service with createStandardsService, adds a provider for ETH_NET_0_1 whose call returns a promise that never settles, and calls blockNumber through callInternal as internal:verifier
+  Steps:     1. Record the time and run the call. 2. Print the error code, the elapsed time, whether the signal the provider was handed is aborted, and the tracker's list
+  Expected:  Error code timeout after about the deadlineMs of blockNumber (within 200 ms), signal aborted true, tracker list empty
+  Failure:   The call hangs: the deadline timer is not armed against a provider that returns a pending promise. The tracker keeps the entry: the router did not end the ticket on timeout
+  Evidence:  The script's printed lines
+  Status:    open
+````
+
 ### S1-12b Built-in providers, installStandards, websiteScore through the router, curated built-in
 
 ### S1-13 ENS reads through ETH_NET_0_1_READONLY; provenance names the node; status-chip entries
