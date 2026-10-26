@@ -63,7 +63,19 @@ export interface InternalCallOptions {
   readonly signal?: AbortSignal
 }
 
+/** Whom a call serves, as the browser's own providers need it: the principal whose space the work happens in, and the party of the chain. */
+export interface ServedParties {
+  readonly caller: Principal
+  readonly onBehalfOf?: string
+}
+
 export interface StandardRouter extends UseRouter {
+  /**
+   * Whom a context this router handed out serves; undefined for any other. Only the browser's own providers are built with
+   * it, because a provider that learns the caller learns what the person browses: a provider the browser does not ship
+   * receives the context alone.
+   */
+  partiesOf (context: ProviderContext): ServedParties | undefined
   /** A call by main-process code on the internal list; never reachable through `forBroker`. */
   callInternal (principal: Principal, code: string, fn: string, args: readonly unknown[], options: InternalCallOptions): Promise<unknown>
   /** The page-facing door, which holds nothing but `hasProvider` and `call`. */
@@ -266,6 +278,10 @@ export function createStandardRouter ({ registry, providers, now, tracker }: Sta
   return {
     ...forBroker,
     forBroker,
+    partiesOf (context) {
+      const served = parents.get(context)
+      return served === undefined ? undefined : { caller: served.caller, ...(served.onBehalfOf === undefined ? {} : { onBehalfOf: served.onBehalfOf }) }
+    },
     hasProvider: (code, caller) => hasProviderFor(code, isInternalPrincipal(caller)),
     async callInternal (principal, code, fn, args, options) {
       if (!isInternalPrincipal(principal)) throw fail('denied', wordsFor('denied'))

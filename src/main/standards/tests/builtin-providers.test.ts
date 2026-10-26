@@ -1,0 +1,274 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { EthRpcReply, HostReplies } from '../../../protocols/verifier-host/protocol.js'
+import { createStandardRegistry } from '../../../standards/registry.js'
+import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
+import type { PageScoreLookup } from '../../browsing/page-score-lookup.js'
+import { BUILTIN_CONNECTION, connectionLine, rateBuiltins } from '../builtin-providers/builtin-connection.js'
+import { createEthNetProvider, ETH_NET_PROVIDER_ID } from '../builtin-providers/eth-net.js'
+import type { BuiltinEnvironment, BuiltinVerifier } from '../builtin-providers/environment.js'
+import { createIpfsProvider, IPFS_PROVIDER_ID } from '../builtin-providers/ipfs.js'
+import { createSwarmProvider, SWARM_PROVIDER_ID } from '../builtin-providers/swarm.js'
+import { createWeb3ScoreProvider } from '../builtin-providers/web3-score.js'
+import { createConnectionLevels } from '../connection-levels.js'
+import type { ProviderContext } from '../standard-router.js'
+
+const SITE = 'https://bisq.eth'
+const NOW = 1_000_000
+const ctx: ProviderContext = { depth: 1, deadlineAt: NOW + 20_000, signal: new AbortController().signal }
+const env: BuiltinEnvironment = { now: () => NOW, partiesOf: (context) => context === ctx ? { caller: SITE } : undefined }
+const registry = createStandardRegistry(OFFICIAL_MODULES)
+
+const ADDRESS = '0x00000000000000000000000000000000000000aa'
+const HASH = `0x${'ab'.repeat(32)}`
+
+const ok = (result: unknown): EthRpcReply => ({ ok: true, result, answeredBy: { provider: 'helios', proven: true } })
+const refused = (reason: string): EthRpcReply => ({ ok: false, failure: 'refused', reason })
+
+function verifierOf (overrides: Partial<BuiltinVerifier> = {}): { [K in keyof BuiltinVerifier]: ReturnType<typeof vi.fn> & BuiltinVerifier[K] } {
+  const unused = (): never => { throw new Error('unexpected request') }
+  return {
+    verifierEthRpc: vi.fn(unused), verifierIpfsGet: vi.fn(unused), verifierIpfsAdd: vi.fn(unused), verifierIpfsPin: vi.fn(unused),
+    verifierIpfsPins: vi.fn(unused), verifierSwarmGet: vi.fn(unused), ...overrides
+  } as never
+}
+
+async function failure (promise: Promise<unknown>): Promise<string> {
+  try {
+    await promise
+    return 'resolved'
+  } catch (error) {
+    return (error as { code?: string }).code ?? String(error)
+  }
+}
+
+/** What a function of the module answers has the shape the module declares, whatever the provider mapped. */
+function declaredShape (fn: string, value: unknown): boolean {
+  return registry.checkResult('ETH_NET_0_1', fn, value).ok
+}
+
+describe('ETH_NET_0_1 over the light client', () => {
+  /** Each read, the call it makes of the host, and what a plausible reply becomes. */
+  const table: Array<{ fn: string, args: unknown[], method: string, params: unknown[], reply: unknown, answer: unknown }> = [
+    { fn: 'chainId', args: [], method: 'eth_chainId', params: [], reply: '0x1', answer: 1 },
+    { fn: 'blockNumber', args: [], method: 'eth_blockNumber', params: [], reply: '0x10', answer: 16 },
+    { fn: 'getBalance', args: [ADDRESS], method: 'eth_getBalance', params: [ADDRESS, 'latest'], reply: '0xde0b6b3a7640000', answer: '0xde0b6b3a7640000' },
+    { fn: 'getBalance', args: [ADDRESS, 'finalized'], method: 'eth_getBalance', params: [ADDRESS, 'finalized'], reply: '0x0', answer: '0x0' },
+    { fn: 'getTransactionCount', args: [ADDRESS, '0x5'], method: 'eth_getTransactionCount', params: [ADDRESS, '0x5'], reply: '0x7', answer: 7 },
+    { fn: 'getCode', args: [ADDRESS], method: 'eth_getCode', params: [ADDRESS, 'latest'], reply: '0x6001', answer: new Uint8Array([0x60, 0x01]) },
+    { fn: 'getStorageAt', args: [ADDRESS, '0x0'], method: 'eth_getStorageAt', params: [ADDRESS, '0x0', 'latest'], reply: `0x${'00'.repeat(31)}01`, answer: new Uint8Array([...Array<number>(31).fill(0), 1]) },
+    { fn: 'estimateGas', args: [{ to: ADDRESS, gas: 21000, nonce: 3, data: new Uint8Array([1, 2]) }], method: 'eth_estimateGas', params: [{ to: ADDRESS, gas: '0x5208', nonce: '0x3', data: '0x0102' }, 'latest'], reply: '0x5208', answer: 21000 },
+    { fn: 'gasPrice', args: [], method: 'eth_gasPrice', params: [], reply: '0x3b9aca00', answer: '0x3b9aca00' },
+    { fn: 'maxPriorityFeePerGas', args: [], method: 'eth_maxPriorityFeePerGas', params: [], reply: '0x1', answer: '0x1' },
+    {
+      fn: 'feeHistory', args: [4, 'latest', [25, 75]], method: 'eth_feeHistory', params: ['0x4', 'latest', [25, 75]],
+      reply: { oldestBlock: '0x10', baseFeePerGas: ['0x1', '0x2'], gasUsedRatio: [0.5], reward: [['0x1', '0x2']] },
+      answer: { oldestBlock: 16, baseFeePerGas: ['0x1', '0x2'], gasUsedRatio: [0.5], reward: [['0x1', '0x2']] }
+    },
+    {
+      fn: 'getBlock', args: ['latest'], method: 'eth_getBlockByNumber', params: ['latest', false],
+      reply: { number: '0x10', hash: HASH, parentHash: HASH, timestamp: '0x65', gasLimit: '0x1c9c380', gasUsed: '0x5208', miner: ADDRESS, transactions: [HASH] },
+      answer: { number: 16, hash: HASH, parentHash: HASH, timestamp: 101, gasLimit: 30000000, gasUsed: 21000, baseFeePerGas: null, miner: ADDRESS, transactions: [HASH] }
+    },
+    { fn: 'getBlock', args: [HASH], method: 'eth_getBlockByHash', params: [HASH, false], reply: null, answer: null },
+    {
+      fn: 'getTransaction', args: [HASH], method: 'eth_getTransactionByHash', params: [HASH],
+      reply: { hash: HASH, blockHash: null, blockNumber: null, from: ADDRESS, to: null, nonce: '0x1', value: '0x0', gas: '0x5208', gasPrice: '0x1', input: '0x', type: '0x2' },
+      answer: { hash: HASH, blockHash: null, blockNumber: null, from: ADDRESS, to: null, nonce: 1, value: '0x0', gas: 21000, gasPrice: '0x1', maxFeePerGas: null, maxPriorityFeePerGas: null, input: new Uint8Array(), type: 2 }
+    },
+    {
+      fn: 'getTransactionReceipt', args: [HASH], method: 'eth_getTransactionReceipt', params: [HASH],
+      reply: { transactionHash: HASH, blockHash: HASH, blockNumber: '0x10', status: '0x1', gasUsed: '0x5208', effectiveGasPrice: '0x1', contractAddress: null, logs: [{ address: ADDRESS, topics: [HASH], data: '0xff', blockNumber: '0x10', transactionHash: HASH, logIndex: '0x0', removed: false }] },
+      answer: { transactionHash: HASH, blockHash: HASH, blockNumber: 16, status: 1, gasUsed: 21000, effectiveGasPrice: '0x1', contractAddress: null, logs: [{ address: ADDRESS, topics: [HASH], data: new Uint8Array([255]), blockNumber: 16, transactionHash: HASH, logIndex: 0, removed: false }] }
+    },
+    {
+      fn: 'getLogs', args: [{ fromBlock: '0x1', toBlock: '0x2', address: [ADDRESS], topics: [HASH, null] }], method: 'eth_getLogs', params: [{ fromBlock: '0x1', toBlock: '0x2', address: [ADDRESS], topics: [HASH, null] }],
+      reply: [{ address: ADDRESS, topics: [], data: '0x', blockNumber: '0x1', transactionHash: HASH, logIndex: '0x2', removed: false }],
+      answer: [{ address: ADDRESS, topics: [], data: new Uint8Array(), blockNumber: 1, transactionHash: HASH, logIndex: 2, removed: false }]
+    },
+    {
+      fn: 'getProof', args: [ADDRESS, [HASH]], method: 'eth_getProof', params: [ADDRESS, [HASH], 'latest'],
+      reply: { address: ADDRESS, balance: '0x1', nonce: '0x2', codeHash: HASH, storageHash: HASH, accountProof: ['0xc0'], storageProof: [{ key: HASH, value: '0x0', proof: ['0x80'] }] },
+      answer: { address: ADDRESS, balance: '0x1', nonce: 2, codeHash: HASH, storageHash: HASH, accountProof: [new Uint8Array([0xc0])], storageProof: [{ key: HASH, value: '0x0', proof: [new Uint8Array([0x80])] }] }
+    }
+  ]
+
+  it.each(table)('$fn asks $method and answers the module\'s shape', async ({ fn, args, method, params, reply, answer }) => {
+    const verifier = verifierOf({ verifierEthRpc: vi.fn(async () => ok(reply)) })
+    const provider = createEthNetProvider(verifier, env)
+    const value = await provider.call('ETH_NET_0_1', fn, args, ctx)
+    expect(value).toEqual(answer)
+    expect(declaredShape(fn, value)).toBe(true)
+    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, method, params, 20_000, undefined)
+  })
+
+  it('answers every read function of the module, and no broadcast', () => {
+    const module = registry.lookup('ETH_NET_0_1')
+    const reads = Object.entries(module?.functions ?? {}).filter(([, spec]) => spec.group === 'read').map(([name]) => name)
+    expect(new Set([...table.map((row) => row.fn), 'call'])).toEqual(new Set(reads))
+  })
+
+  it('answers a broadcast unavailable: this provider is read only', async () => {
+    const verifier = verifierOf()
+    const provider = createEthNetProvider(verifier, env)
+    expect(await failure(provider.call('ETH_NET_0_1', 'sendRawTransaction', [new Uint8Array([1])], ctx))).toBe('unavailable')
+    expect(verifier.verifierEthRpc).not.toHaveBeenCalled()
+  })
+
+  it('answers call with the data, the revert or the unfollowed lookup, exactly one of them', async () => {
+    const verifier = verifierOf()
+    const provider = createEthNetProvider(verifier, env)
+    verifier.verifierEthRpc.mockResolvedValueOnce(ok('0x0102'))
+    expect(await provider.call('ETH_NET_0_1', 'call', [{ to: ADDRESS }], ctx)).toEqual({ data: new Uint8Array([1, 2]), revert: null, offchainLookup: null })
+    verifier.verifierEthRpc.mockResolvedValueOnce({ ok: false, failure: 'reverted', reason: 'the call reverted', data: '0x08c379a0' })
+    expect(await provider.call('ETH_NET_0_1', 'call', [{ to: ADDRESS }], ctx)).toEqual({ data: null, revert: new Uint8Array([8, 0xc3, 0x79, 0xa0]), offchainLookup: null })
+    verifier.verifierEthRpc.mockResolvedValueOnce({ ok: true, result: null, offchainLookup: '0x556f1830', answeredBy: { provider: 'helios', proven: true } })
+    const followed = await provider.call('ETH_NET_0_1', 'call', [{ to: ADDRESS }, 'latest', { ccipRead: false }], ctx)
+    expect(followed).toEqual({ data: null, revert: null, offchainLookup: new Uint8Array([0x55, 0x6f, 0x18, 0x30]) })
+    expect(declaredShape('call', followed)).toBe(true)
+    expect(verifier.verifierEthRpc).toHaveBeenLastCalledWith(SITE, 'eth_call', [{ to: ADDRESS }, 'latest'], 20_000, false)
+  })
+
+  it('gives the call the time left of the context, never more', async () => {
+    const verifier = verifierOf({ verifierEthRpc: vi.fn(async () => ok('0x1')) })
+    const provider = createEthNetProvider(verifier, { ...env, now: () => NOW + 15_000 })
+    await provider.call('ETH_NET_0_1', 'chainId', [], ctx)
+    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_chainId', [], 5_000, undefined)
+  })
+
+  it('maps the host\'s refusals and failures to the codes a page can be told', async () => {
+    const provider = createEthNetProvider(verifierOf(), env)
+    const answer = async (fn: string, args: unknown[], reply: EthRpcReply): Promise<string> => {
+      const verifier = verifierOf({ verifierEthRpc: vi.fn(async () => reply) })
+      return await failure(createEthNetProvider(verifier, env).call('ETH_NET_0_1', fn, args, ctx))
+    }
+    expect(provider.codes).toEqual(['ETH_NET_0_1'])
+    expect(await answer('getBalance', ['not an address'], refused('eth_getBalance: address is not an address'))).toBe('invalid')
+    expect(await answer('getLogs', [{ fromBlock: '0x0', toBlock: '0x1000' }], refused('eth_getLogs: the range is wider than 1024 blocks'))).toBe('limit')
+    expect(await answer('feeHistory', [1, 'latest'], refused('the light client cannot answer eth_feeHistory'))).toBe('unavailable')
+    expect(await answer('chainId', [], { ok: false, failure: 'unavailable', reason: 'the light client is off' })).toBe('unavailable')
+    expect(await answer('chainId', [], { ok: false, failure: 'unverifiable', reason: 'the proof failed' })).toBe('unavailable')
+    expect(await answer('chainId', [], { ok: false, failure: 'reverted', reason: 'x', data: '0x' })).toBe('unavailable')
+  })
+
+  it('refuses an answer that is not what the module says, as invalid', async () => {
+    const answer = async (reply: unknown): Promise<string> => await failure(createEthNetProvider(verifierOf({ verifierEthRpc: vi.fn(async () => ok(reply)) }), env).call('ETH_NET_0_1', 'chainId', [], ctx))
+    expect(await answer('not hex')).toBe('invalid')
+    expect(await answer('0xffffffffffffffff')).toBe('invalid')
+    expect(await answer(null)).toBe('invalid')
+  })
+
+  it('answers unavailable for a call whose context it did not get from the router', async () => {
+    const provider = createEthNetProvider(verifierOf(), env)
+    expect(await failure(provider.call('ETH_NET_0_1', 'chainId', [], { ...ctx }))).toBe('unavailable')
+  })
+})
+
+describe('IPFS_0_1 over the built-in node', () => {
+  const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+
+  it('reads a file in the partition of the caller, up to the limit the module declares', async () => {
+    const verifier = verifierOf({ verifierIpfsGet: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([1, 2, 3]) })) })
+    const provider = createIpfsProvider(verifier, env)
+    expect(await provider.call('IPFS_0_1', 'get', [CID, '/a.txt'], ctx)).toEqual(new Uint8Array([1, 2, 3]))
+    expect(verifier.verifierIpfsGet).toHaveBeenCalledWith(SITE, CID, '/a.txt', 4 * 1024 * 1024, 20_000, SITE)
+    expect(await provider.call('IPFS_0_1', 'stat', [CID], ctx)).toEqual({ size: 3, kind: 'file' })
+  })
+
+  it('adds, pins, unpins and lists in the caller\'s own space', async () => {
+    const verifier = verifierOf({
+      verifierIpfsAdd: vi.fn(async () => ({ ok: true as const, cid: CID })),
+      verifierIpfsPin: vi.fn(async () => ({ ok: true as const, pin: { cid: CID, bytes: 12 } })),
+      verifierIpfsPins: vi.fn(async () => ({ ok: true as const, pins: [{ cid: CID }, { cid: 'bafy2' }] }))
+    })
+    const provider = createIpfsProvider(verifier, env)
+    expect(await provider.call('IPFS_0_1', 'add', [new Uint8Array([9]), 'a.txt'], ctx)).toEqual({ cid: CID })
+    expect(verifier.verifierIpfsAdd).toHaveBeenCalledWith(SITE, new Uint8Array([9]), 20_000, SITE)
+    expect(await provider.call('IPFS_0_1', 'pin', [CID], ctx)).toEqual({ cid: CID, bytes: 12 })
+    expect(verifier.verifierIpfsPin).toHaveBeenLastCalledWith(SITE, CID, false, 20_000, SITE)
+    expect(await provider.call('IPFS_0_1', 'unpin', [CID], ctx)).toBe(true)
+    expect(verifier.verifierIpfsPin).toHaveBeenLastCalledWith(SITE, CID, true, 20_000, SITE)
+    expect(await provider.call('IPFS_0_1', 'pins', [], ctx)).toEqual([CID, 'bafy2'])
+  })
+
+  it('answers unavailable for add, pin and pins where the node does not keep, and for a read that found nothing', async () => {
+    const lacking: HostReplies['ipfs-add'] = { ok: false, failure: 'unavailable', reason: 'this node does not keep files' }
+    const verifier = verifierOf({
+      verifierIpfsAdd: vi.fn(async () => lacking), verifierIpfsPin: vi.fn(async () => lacking), verifierIpfsPins: vi.fn(async () => lacking),
+      verifierIpfsGet: vi.fn(async () => ({ ok: false as const, failure: 'not-found' as const, reason: 'no such path' }))
+    })
+    const provider = createIpfsProvider(verifier, env)
+    for (const [fn, args] of [['add', [new Uint8Array([1])]], ['pin', [CID]], ['unpin', [CID]], ['pins', []], ['get', [CID]], ['stat', [CID]]] as const) {
+      expect(await failure(provider.call('IPFS_0_1', fn, [...args], ctx)), fn).toBe('unavailable')
+    }
+  })
+
+  it('maps a read past the limit to limit and a refused request to invalid', async () => {
+    const reply = (failureOf: 'limit' | 'refused' | 'unverifiable'): BuiltinVerifier['verifierIpfsGet'] => async () => ({ ok: false, failure: failureOf, reason: 'x' })
+    expect(await failure(createIpfsProvider(verifierOf({ verifierIpfsGet: reply('limit') }), env).call('IPFS_0_1', 'get', [CID], ctx))).toBe('limit')
+    expect(await failure(createIpfsProvider(verifierOf({ verifierIpfsGet: reply('refused') }), env).call('IPFS_0_1', 'get', [CID], ctx))).toBe('invalid')
+    expect(await failure(createIpfsProvider(verifierOf({ verifierIpfsGet: reply('unverifiable') }), env).call('IPFS_0_1', 'get', [CID], ctx))).toBe('unavailable')
+  })
+
+  it('answers every function of the module', () => {
+    const functions = Object.keys(registry.lookup('IPFS_0_1')?.functions ?? {}).sort()
+    expect(functions).toEqual(['add', 'get', 'pin', 'pins', 'stat', 'unpin'])
+  })
+})
+
+describe('SWARM_0_1 over the built-in node', () => {
+  it('reads a file in the partition of the caller', async () => {
+    const reference = 'ab'.repeat(32)
+    const verifier = verifierOf({ verifierSwarmGet: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([7]) })) })
+    const provider = createSwarmProvider(verifier, env)
+    expect(await provider.call('SWARM_0_1', 'get', [reference, 'index.html'], ctx)).toEqual(new Uint8Array([7]))
+    expect(verifier.verifierSwarmGet).toHaveBeenCalledWith(SITE, reference, 'index.html', 4 * 1024 * 1024, 20_000, SITE)
+  })
+
+  it('answers unavailable for a function it does not have', async () => {
+    expect(await failure(createSwarmProvider(verifierOf(), env).call('SWARM_0_1', 'put', [], ctx))).toBe('unavailable')
+  })
+})
+
+describe('WEB3_SCORE_0_1 over the chosen score provider', () => {
+  const lookup = (answer: Awaited<ReturnType<PageScoreLookup['websiteScore']>>): PageScoreLookup & { calls: Array<[string, string]> } => {
+    const calls: Array<[string, string]> = []
+    return { calls, websiteScore: async (caller, address) => { calls.push([caller, address]); return answer } }
+  }
+
+  it('asks the lookup as the caller the router served, so each site keeps its own caches and limits', async () => {
+    const asked = lookup({ provider: 'Web3 Score', level: 3 })
+    const value = await createWeb3ScoreProvider(asked, env).call('WEB3_SCORE_0_1', 'websiteScore', ['ipfs://bafy'], ctx)
+    expect(value).toEqual({ provider: 'Web3 Score', level: 3 })
+    expect(asked.calls).toEqual([[SITE, 'ipfs://bafy']])
+    expect(registry.checkResult('WEB3_SCORE_0_1', 'websiteScore', value).ok).toBe(true)
+  })
+
+  it('keeps the provider name within what the module allows', async () => {
+    const value = await createWeb3ScoreProvider(lookup({ provider: 'p'.repeat(500), level: null }), env).call('WEB3_SCORE_0_1', 'websiteScore', ['x'], ctx) as { provider: string }
+    expect(value.provider).toHaveLength(200)
+  })
+
+  it('lets the lookup\'s own refusal through and refuses a context the router did not hand out', async () => {
+    const limited: PageScoreLookup = { websiteScore: async () => { throw Object.assign(new Error('slow down'), { code: 'limit' }) } }
+    expect(await failure(createWeb3ScoreProvider(limited, env).call('WEB3_SCORE_0_1', 'websiteScore', ['x'], ctx))).toBe('limit')
+    expect(await failure(createWeb3ScoreProvider(lookup({ provider: null, level: null }), env).call('WEB3_SCORE_0_1', 'websiteScore', ['x'], { ...ctx }))).toBe('unavailable')
+  })
+})
+
+describe('the connection levels Orivon gives what it ships', () => {
+  it('rates Helios 2, the IPFS node 3 and the Swarm node 3, by Orivon', () => {
+    const levels = createConnectionLevels()
+    rateBuiltins(levels)
+    expect(levels.levelOf(ETH_NET_PROVIDER_ID)).toEqual({ level: 2, by: 'Orivon' })
+    expect(levels.levelOf(IPFS_PROVIDER_ID)).toEqual({ level: 3, by: 'Orivon' })
+    expect(levels.levelOf(SWARM_PROVIDER_ID)).toEqual({ level: 3, by: 'Orivon' })
+    expect(Object.keys(BUILTIN_CONNECTION).sort()).toEqual([ETH_NET_PROVIDER_ID, IPFS_PROVIDER_ID, SWARM_PROVIDER_ID].sort())
+  })
+
+  it('says it as the person reads it, and says "not rated" for a provider nobody rated', () => {
+    const levels = createConnectionLevels()
+    rateBuiltins(levels)
+    expect(connectionLine(levels.levelOf(ETH_NET_PROVIDER_ID))).toBe('Connection L2 · Orivon')
+    expect(connectionLine(levels.levelOf('someone-else'))).toBe('Connection not rated')
+  })
+})

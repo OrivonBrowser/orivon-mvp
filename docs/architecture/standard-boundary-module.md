@@ -301,6 +301,28 @@ result holds the owner's default record (null when there is none), up to 16 othe
 whether the answer was proven and, when it was, at which block. The `ddoc` type carries the `content.ddoc`
 key of an ENS name and the `DDOC=` TXT value of a DNS name.
 
+## Built-in providers
+
+The browser ships four providers, all ordinary (the person orders them like any other): the chosen Web3 Score
+provider for `WEB3_SCORE_0_1`, the Ethereum light client for `ETH_NET_0_1`, the IPFS node for `IPFS_0_1` and the
+Swarm node for `SWARM_0_1`. Each asks the verifier host, in the space of the caller that asked: an IPFS file a site
+adds is held in that site's own space, and a read of Ethereum from a website in a tunnel's profile leaves through
+that tunnel.
+
+- **`WEB3_SCORE_0_1.websiteScore`** is the same lookup `orivon.trust.websiteScore` runs. The grant of
+  `trust.score` stays the broker's check; once it holds, `trust.websiteScore` calls the router, so a score has one
+  answer however it is asked.
+- **`ETH_NET_0_1`** answers the read group (`chainId` to `getProof`), each function by one JSON-RPC method, with
+  amounts as hexadecimal strings and counts as integers. It has no `sendRawTransaction`: a broadcast is
+  `unavailable` from it, left to a provider with a node to send it to. `call` follows an offchain lookup unless told
+  not to. `feeHistory` is `unavailable` because the light client has no case for it.
+- **`IPFS_0_1`** and **`SWARM_0_1`** read a file up to 4 MiB with every block checked. `stat` measures a file by
+  reading it, so a folder, and a file past the read limit, are not answered. `add`, `pin`, `unpin` and `pins` are
+  `unavailable` wherever the node does not keep files.
+
+The browser rates the connection of the three nodes itself and shows it beside the provider as "Connection L2 -
+Orivon": the light client 2, the IPFS node 3, the Swarm node 3. The Web3 Score provider has no built-in rating.
+
 ## CCIP-Read in `ETH_NET_0_1.call`
 
 `call(transaction, block?, options?)` is CCIP-Read-aware (EIP-3668), so the gateway fetch happens in the

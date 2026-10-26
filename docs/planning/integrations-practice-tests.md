@@ -543,6 +543,20 @@ PT-S1-12a-2  A provider that never answers ends at the function's deadline and l
 
 ### S1-12b Built-in providers, installStandards, websiteScore through the router, curated built-in
 
+````
+PT-S1-12b-1  With the real score provider, trust and use give the same level for five Explore sites
+  Added:     2026-10-26, S1-12b, branch wip/int-S1-12b
+  Check:     orivon.trust.websiteScore and orivon.use('WEB3_SCORE_0_1').websiteScore answer the same level for five sites listed in Explore, against the real Web3 Score provider
+  Why here:  the unit tests use a lookup that answers a fixed figure; only the real provider, with its caches and its per-caller rate, shows that a score asked by code and by trust is one answer and that Explore's sixty asks on a load stay inside the call bucket
+  Setup:     the real Web3 Score provider chosen in Settings, and Explore open in a profile that holds both the trust.score grant and a WEB3_SCORE_0_1 read grant
+  Steps:     1. From a page in that profile, ask orivon.trust.websiteScore for five Explore sites' addresses. 2. Ask orivon.use('WEB3_SCORE_0_1') websiteScore for the same five. 3. Load Explore once and read how many of its asks were refused limit.
+  Expected:  the five pairs are equal (same provider name, same level, or both null); no ask of Explore's load is refused limit
+  Failure:   a pair that differs means the two doors keep separate caches or one is not routed through the lookup; limit on the Explore load means the router's bucket of 64 is tighter than the lookup's and one of the two needs to give
+  Evidence:  the ten replies as text
+  Status:    open
+````
+
+
 ### S1-13 ENS reads through ETH_NET_0_1_READONLY; provenance names the node; status-chip entries
 
 ### S1-14a Code-grant prompt, fingerprint-safe asks, ctx.askCodeGrant; new test/integrations area

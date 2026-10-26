@@ -12,16 +12,22 @@ the subsystem that starts them:
 | `connection-levels.ts` | how well connected a provider is, rated by the browser (never by the provider), or "not rated" |
 | `standards-service.ts` | the registry, router, tracker, provider book and connection levels together: `ctx.standards` |
 | `standards-subsystem.ts` | creates the service at start-up and publishes it; critical |
+| `builtin-providers/` | the providers the browser ships: the Web3 Score provider (the page-score lookup), the Ethereum light client (reads only), the IPFS node and the Swarm node, each over the verifier host's requests, and the curated connection level of the three nodes |
+| `install-standards.ts` | adds those providers to the service, rates them, and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`, so trust and use share one path |
 | `builtin-decoders.ts` | the decoders compiled into the browser, registered by id; `decodeFacts` answers the facts of a payload under a module's decoder, and `unavailable` for a WebAssembly one |
 
 The format, the rules and the official modules are in
 [`docs/architecture/standard-boundary-module.md`](../../../docs/architecture/standard-boundary-module.md); the
 code that validates and answers questions about a module is in [`../../standards/`](../../standards/).
 
-**Tied to Electron?** Only `standards-subsystem.ts`, which publishes into the subsystem context. The rest imports
-`node:crypto` at most and runs under plain vitest.
+**Tied to Electron?** Only `standards-subsystem.ts` and `install-standards.ts`, which publish into the subsystem
+context. The rest imports `node:crypto` at most and runs under plain vitest. `builtin-providers/` takes the verifier
+host's requests and the score lookup as arguments (it imports their types and nothing that opens a connection), so a
+test hands it fakes.
 
-**What it depends on.** [`../../standards/`](../../standards/) (the registry, the official modules, the built-in
+**What it depends on.** [`../verifier/verifier-requests.ts`](../verifier/verifier-requests.ts) and
+[`../browsing/page-score-lookup.ts`](../browsing/page-score-lookup.ts) for the types `builtin-providers/` is given,
+[`../../standards/`](../../standards/) (the registry, the official modules, the built-in
 decoders, the call context), [`../../broker/policy/`](../../broker/policy/) (codes and principals),
 [`../../broker/errors.ts`](../../broker/errors.ts), [`../../broker/use-contracts.ts`](../../broker/use-contracts.ts)
 and `node:crypto`.
@@ -56,6 +62,18 @@ principal on the internal list, and only `ctx.standards.router` has it. What a b
 **A provider is told little.** The context a provider receives holds its depth, its deadline and a signal. The
 site, whom the chain serves and the code as the page asked for it stay in the router and the tracker; a provider
 that makes a call of its own passes that context as `parent`, and the router finds the rest.
+
+**The browser's own providers are told whom they serve.** `StandardRouter.partiesOf` answers, for a context the
+router handed out, the caller and the party of the chain. The nodes need it because what they keep and read is in
+the space of the caller, and the score lookup because its caches and its rate are per caller. It is on the router
+and not on `forBroker`, and only `install-standards.ts` builds providers with it: a provider the browser does not
+ship receives the context alone.
+
+**A refusal of the host is the request's fault or the source's.** `builtin-providers/environment.ts` maps a
+refusal to `invalid` (except a log query over its range, which is `limit`, and `feeHistory`, which a light client
+cannot answer and a provider with a node can), and a source that could not serve, lied or has no node for the
+function to `unavailable`, so the next provider in the person's order is asked. The IPFS provider answers `add`,
+`pin`, `unpin` and `pins` the way the node does where it does not keep files: `unavailable`.
 
 **The router never says which provider answered.** A refusal has one wording per code, not the provider's, and
 an answer carries no provider. The connection level shown beside a provider is read from `connection-levels.ts`,
