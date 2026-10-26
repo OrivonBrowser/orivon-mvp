@@ -821,6 +821,19 @@ PT-S2-02-1  A real site's manifest with a skipped entry loads, and the log names
 
 ### S2-12b Durable bitcoin: and nostr: parsers, wired as strict grammars
 
+```
+PT-S2-12b-1  A real page's bitcoin: and nostr: links reach the question only when well-formed
+  Added:     2026-10-26, S2-12b, branch wip/int-S2-12b
+  Check:     a page link of each scheme is offered to the person only when it parses strictly
+  Why here:  the unit tests prove the parsers; whether a real page's click arrives at the dialog with the link shown intact is only seen in a window
+  Setup:     a local page with four links: a valid bitcoin: address with an amount, the same with one address character changed, an npub link, and the same npub with one character changed
+  Steps:     1. Open the page. 2. Click each link in turn.
+  Expected:  the valid bitcoin: and the valid nostr: links each raise the "open in another app" question naming the page and the full link; the two altered links raise nothing
+  Failure:   an altered link is offered (a grammar is lenient), or a valid one raises nothing (a grammar refuses what it should read)
+  Evidence:  a screenshot of each question
+  Status:    open
+```
+
 ### S2-13 First-visit panel shows pre-declared codes
 
 ### S2-14 Kill switch: revocation list of hashes, origins and codes; reserved namespaces

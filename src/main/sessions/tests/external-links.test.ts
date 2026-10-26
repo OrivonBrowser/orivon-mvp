@@ -53,6 +53,24 @@ describe('askableScheme', () => {
     for (const url of ['', 'not a url', '://x', '1abc:x']) expect(askableScheme(url), url).toBeNull()
   })
 
+  it('offers a bitcoin: or nostr: link only when it parses strictly', () => {
+    const NPUB = 'npub10elfcs4fr0l0r8af98jlmgdh9c8tcxjvz9qkw038js35mp4dma8qzvjptg'
+    for (const url of [
+      'bitcoin:1BoatSLRHtKNngkdXEeobR76b53LETtpyT',
+      'BITCOIN:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4?amount=0.01&label=Shop',
+      `nostr:${NPUB}`
+    ]) expect(askableScheme(url), url).toBe(url.split(':')[0]!.toLowerCase())
+    for (const url of [
+      'bitcoin:bc1qexample?amount=1',
+      'bitcoin:1BoatSLRHtKNngkdXEeobR76b53LETtpyT?req-pay=1',
+      'bitcoin:1BoatSLRHtKNngkdXEeobR76b53LETtpyT?amount=1e3',
+      'bitcoin:?amount=1',
+      `nostr:${NPUB.slice(0, -1)}q`,
+      `nostr:${NPUB}/extra`,
+      'nostr:nsec1vl029mgpspedva04g90vltkh6fvh240zqtv9k0t9af8935ke9laqsnlfe5'
+    ]) expect(askableScheme(url), url).toBeNull()
+  })
+
   it('offers a magnet link only when its grammar is a BitTorrent one', () => {
     const HEX = '0123456789abcdef0123456789abcdef01234567'
     const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'

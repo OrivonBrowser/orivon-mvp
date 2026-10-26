@@ -4,11 +4,14 @@
 // Electron pass the URL to the OS's default app for that scheme, so this
 // never launches anything itself. The person is asked every time. A
 // `magnet:` link is additionally checked against its own strict grammar
-// before it is even offered -- see `isWellFormedMagnetLink` below. An app
+// before it is even offered -- see `isWellFormedMagnetLink` below -- and so
+// are `bitcoin:` and `nostr:` links (`src/protocols/links/`). An app
 // that declares the scheme can be chosen instead (`LinkRouting`): the link
 // then goes to that app's page and the OS is never asked.
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { isWellFormedBitcoinUri } from '../../protocols/links/bip321.js'
+import { isWellFormedNostrUri } from '../../protocols/links/nip21.js'
 import { tabPromptState, type PromptingTab } from './tab-prompts.js'
 
 /** What the confirm dialog names. */
@@ -102,6 +105,8 @@ export function askableScheme (url: string): string | null {
   const scheme = parsed.protocol.slice(0, -1)
   if (!isHandableScheme(scheme)) return null
   if (scheme === 'magnet' && !isWellFormedMagnetLink(parsed)) return null
+  if (scheme === 'bitcoin' && !isWellFormedBitcoinUri(url)) return null
+  if (scheme === 'nostr' && !isWellFormedNostrUri(url)) return null
   return scheme
 }
 
