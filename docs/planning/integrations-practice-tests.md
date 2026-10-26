@@ -260,6 +260,19 @@ PT-P1-08-2  Delete of a real port that registers a service worker leaves no work
 
 ### P1-09 Web3site data actions 2: Export as one versioned archive
 
+````
+PT-P1-09-1  An export of a real ported app opens in each system's archive tool and lists its three parts
+  Added:     2026-10-26, P1-09, branch wip/int-P1-09
+  Check:     The zip that Export writes for a real ported app with history and subscriptions opens in the operating system's own archive tool on Linux, Windows and macOS, and lists orivon-export.json, files/ and storage/
+  Why here:  The specs read the zip with adm-zip, which accepts what a system tool may refuse (non-ASCII names, entry flags, a name Windows cannot hold); only the three systems' own tools show whether a person can open the file they were given
+  Setup:     A test build on each system. A real ported app (FreeTube) kept offline, used so that it holds history and subscriptions in IndexedDB and local storage and a few files in its folder, then every tab of it closed
+  Steps:     1. Open Settings, Web3sites, open the row of the app and press Export. 2. Save to the Downloads folder under the proposed name. 3. Open the zip with the system's archive tool (the file manager on Linux, Explorer on Windows, Archive Utility on macOS). 4. Read the listing and open orivon-export.json
+  Expected:  The zip opens without a warning and lists orivon-export.json, a files folder and a storage folder holding cookies.json, local-storage.json and indexeddb; the manifest names the app's address, a storage inventory with the history and subscriptions counted, its permissions and the offline copy's version
+  Failure:   A tool that refuses the file or shows garbled names: an entry flag or name the writer should not produce. No storage folder: the site was still counted as open or running in the background when the tabs were closed
+  Evidence:  The listing from each system (a screenshot of the tool) and the manifest text
+  Status:    open
+````
+
 ### P1-10a Web3site data actions 3: Import a plain files folder
 
 ### P1-10b Web3site data actions 4: Import an Orivon export

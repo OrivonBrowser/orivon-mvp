@@ -1,10 +1,11 @@
-// What the Settings page may ask about a Web3site's own data: whether it is in use, its files folder, and deleting it
+// What the Settings page may ask about a Web3site's own data: whether it is in use, its files folder, saving it as one archive, and deleting it
 // all. The site is named by its canonical origin and checked as the apps domain checks it.
-import type { InternalDomain } from '../pages/internal-ipc.js'
+import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
 import { originOf } from '../permissions/apps-domain.js'
 import type { DeleteReport } from './delete-site-data.js'
 import type { FilesFolderState } from './site-files.js'
 import type { SiteBusy } from './site-busy.js'
+import type { ExportReply } from './export-site.js'
 
 export interface SiteDataStatus {
   readonly busy: SiteBusy
@@ -18,12 +19,14 @@ export interface Web3siteDataDeps {
   readonly status: (origin: string) => Promise<SiteDataStatus>
   readonly openFolder: (origin: string) => Promise<OpenFolderReply>
   readonly deleteData: (origin: string) => Promise<DeleteReport>
+  /** Asks where to save, in the window of the page that asked. */
+  readonly exportData: (origin: string, caller: InternalCaller) => Promise<ExportReply>
 }
 
 export function web3siteDataDomain (deps: Web3siteDataDeps): InternalDomain {
   return {
     pages: ['settings'],
-    handle: async (command) => {
+    handle: async (command, caller) => {
       const request = (typeof command === 'object' && command !== null ? command : {}) as { type?: unknown, origin?: unknown }
       const origin = originOf(request.origin)
       switch (request.type) {
@@ -33,6 +36,8 @@ export function web3siteDataDomain (deps: Web3siteDataDeps): InternalDomain {
           return origin === null ? { ok: false, reason: 'Orivon does not know this site' } : await deps.openFolder(origin)
         case 'delete':
           return origin === null ? { ok: false, failed: [], refused: 'Orivon does not know this site' } : await deps.deleteData(origin)
+        case 'export':
+          return origin === null ? { ok: false, reason: 'failed' } : await deps.exportData(origin, caller)
         default:
           return undefined
       }

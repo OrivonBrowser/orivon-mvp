@@ -56,6 +56,11 @@ export interface SiteDataStatus {
   readonly private: boolean
 }
 
+/** What main answers to an export. */
+export type ExportReply =
+  | { readonly ok: true, readonly fileName: string, readonly leftOut?: string }
+  | { readonly ok: false, readonly reason: string }
+
 const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
 
 /** The site as a person reads it: `https://` is the expected case and is left off, any other scheme stays. */
@@ -213,4 +218,30 @@ export function noFolderWords (site: Pick<SiteRow, 'capabilityRows'>, status: Si
   if (status.private) return 'A private window deletes its files when it closes'
   const mayKeepFiles = site.capabilityRows.some((row) => row.capability === 'fs' && row.on)
   return status.filesFolder === 'none' && !mayKeepFiles ? 'This site keeps no files' : undefined
+}
+
+const STORAGE_LEFT_OUT: Readonly<Record<string, string>> = {
+  open: 'Browser storage was left out because the site is open; close its tabs and export again to include it.',
+  background: 'Browser storage was left out because the site is still running in the background; export again in a minute to include it.',
+  'shared-storage': 'Browser storage was left out: this site shares the browser\'s storage.',
+  'too-large': 'Browser storage was left out because it is too large to include.'
+}
+
+/** The line after an export: where it went, what is in it, and why browser storage is not when it is not. */
+export function exportedWords (reply: Extract<ExportReply, { ok: true }>): string {
+  if (reply.leftOut === undefined) return `Exported to ${reply.fileName}: its files, browser storage and permissions.`
+  return `Exported to ${reply.fileName}: its files and permissions. ${STORAGE_LEFT_OUT[reply.leftOut] ?? 'Browser storage was left out.'}`
+}
+
+/** What an export that did not finish says, or undefined when the person cancelled and nothing is to be said. */
+export function exportFailureWords (reason: string | undefined): string | undefined {
+  if (reason === 'cancelled') return undefined
+  if (reason === 'too-large') return 'Not exported: this site keeps more than 1 GB. Use Open folder to copy its files.'
+  if (reason === 'private') return 'Not available in a private window'
+  return 'Orivon could not export this site. Try again.'
+}
+
+/** Why Export cannot be pressed now, or undefined when it can. */
+export function noExportWords (status: SiteDataStatus | undefined): string | undefined {
+  return status?.private === true ? 'Not available in a private window' : undefined
 }

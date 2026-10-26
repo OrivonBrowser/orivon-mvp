@@ -1,14 +1,16 @@
 # `src/main/web3site-data/`: acting on what a Web3site keeps on this computer
 
-**What lives here.** The two actions of the panel of a row in Settings, Web3sites, that touch a site's data.
+**What lives here.** The three actions of the panel of a row in Settings, Web3sites, that touch a site's data.
 `site-files.ts` names the folder `orivon.fs` confines the site to (`filesFolderFor`), says whether it exists
 (`filesFolderState`) and makes it through the broker's own file system (`ensureFilesFolder`), so a folder in the older
 layout is moved first. `site-busy.ts` says what keeps a site in use (`busy`: `open` for a page of it, shown or in a sleeping tab, `copying` for a
 copy of its storage, `background` for a worker alone, or none). `delete-site-data.ts` runs an ordered list of named
-steps behind a list of refusals. `web3site-data-domain.ts` is the `web3siteData` channel of the Settings page
-(`status`, `openFolder`, `delete`), and `web3site-data-runner.ts` builds the lists on the real machine.
+steps behind a list of refusals. `site-archive.ts` is the pure half of an export (the format name, the manifest and its reader, the rules for entry names),
+`site-archive-runner.ts` reads a site's files folder and writes the zip, and `export-site.ts` runs one export from injected
+dependencies. `web3site-data-domain.ts` is the `web3siteData` channel of the Settings page
+(`status`, `openFolder`, `export`, `delete`), and `web3site-data-runner.ts` builds the lists on the real machine.
 
-**Tied to Electron**, except `site-files.ts`, `site-busy.ts`, `delete-site-data.ts` and `web3site-data-domain.ts`, which
+**Tied to Electron**, except `site-files.ts`, `site-busy.ts`, `delete-site-data.ts`, `web3site-data-domain.ts`, `site-archive.ts`, `site-archive-runner.ts` and `export-site.ts`, which
 take every dependency as a parameter and run under plain vitest. The runner is the only file that imports `electron`.
 Owner stream: `shell`.
 
@@ -16,7 +18,7 @@ Owner stream: `shell`.
 storage is in, and whether a hidden copy of it is open), [`../permissions/apps-domain.ts`](../permissions/apps-domain.ts)
 (`originOf`, the check every domain makes of an origin), [`../route/`](../route/), [`../site-settings/`](../site-settings/),
 [`../../broker/`](../../broker/) (the origin hash, the file system adapter) and [`../../loader/`](../../loader/) (the pin, and
-`forgetServingFor`).
+`forgetServingFor`), [`../site-storage/`](../site-storage/) (the copy of a site's storage an export carries) and `adm-zip`.
 
 **What it must never import.** [`src/renderer/`](../../renderer/) code.
 
@@ -58,3 +60,14 @@ the cleanup of partitions without an app runs once per profile start.
 opening a path that does not exist shows an error in the system's file manager. A site with no folder and no `fs`
 grant gets a reason instead. `shell.openPath` is read when called, so a spec can replace it and nothing opens on the
 screen. A private window refuses: its files are deleted when it closes.
+
+**An export is a list of reads, then one write.** `createExporter` asks where to save, reads the files folder (every byte
+counted against `MAX_EXPORT_BYTES` before it is read, because the zip is built in memory), copies the storage, collects the
+permissions and the offline reference, and only then writes `<name>.partial` beside the target and renames it. A save
+that fails leaves no file. The site's browser storage is copied only when `busy` says nothing keeps the site open or running,
+and the answer is asked again after the copy: a tab opened meanwhile drops the copy, because what it read could be older
+than what the tab wrote. Why storage waits for the tabs to close is in the storage format's ADR; the archive's own rules
+are in [`docs/architecture/site-export-format.md`](../../../docs/architecture/site-export-format.md).
+
+**A store that keeps something per site adds it to an export in one place**: a field of `permissions` in `site-archive.ts`
+(a list the reader ignores when it does not know it), and its collection in the dependencies of `createExporter`.

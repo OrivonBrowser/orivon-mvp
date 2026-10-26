@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ARM_MS, STATUS_POLL_MS, Web3sitesPart } from '../settings/web3sites/web3sites-part.js'
-import { dataBusyWords, deleteFailureWords, deletedWords, noFolderWords, openFolderFailureWords, refusedWords } from '../settings/web3sites/web3sites-model.js'
+import { dataBusyWords, deleteFailureWords, deletedWords, exportFailureWords, exportedWords, noExportWords, noFolderWords, openFolderFailureWords, refusedWords } from '../settings/web3sites/web3sites-model.js'
 import type { SiteDataStatus, SiteRow } from '../settings/web3sites/web3sites-model.js'
 import type { OrivonInternal } from '../shared/bridge.js'
 
@@ -169,5 +169,84 @@ describe('the words of the data actions', () => {
     expect(deleteFailureWords(['permissions'])).toBe('Orivon could not delete everything: permissions. Try again.')
     expect(refusedWords('a tab is open')).toBe('Orivon did not delete anything: a tab is open.')
     expect(openFolderFailureWords('no such file')).toBe('Orivon could not open the folder: no such file.')
+  })
+})
+
+describe('Web3sitesPart Export', () => {
+  const status = { busy: null, filesFolder: 'exists', private: false }
+
+  it('asks main to export and says what is in the file', async () => {
+    const { apps, request } = part((command) => command.type === 'export' ? { ok: true, fileName: 'a.orivon-site.zip' } : status)
+    await apps.exportData(ORIGIN)
+    expect(request).toHaveBeenCalledWith('web3siteData', { type: 'export', origin: ORIGIN })
+    expect(apps.exported.get(ORIGIN)).toBe('Exported to a.orivon-site.zip: its files, browser storage and permissions.')
+    expect(apps.exporting.has(ORIGIN)).toBe(false)
+  })
+
+  it('says why browser storage was left out', async () => {
+    const { apps } = part((command) => command.type === 'export' ? { ok: true, fileName: 'a.zip', leftOut: 'open' } : status)
+    await apps.exportData(ORIGIN)
+    expect(apps.exported.get(ORIGIN)).toBe('Exported to a.zip: its files and permissions. Browser storage was left out because the site is open; close its tabs and export again to include it.')
+  })
+
+  it('says nothing when the person cancels, and clears the line of the last export', async () => {
+    let reply: unknown = { ok: true, fileName: 'a.zip' }
+    const { apps } = part((command) => command.type === 'export' ? reply : status)
+    await apps.exportData(ORIGIN)
+    reply = { ok: false, reason: 'cancelled' }
+    await apps.exportData(ORIGIN)
+    expect(apps.exported.has(ORIGIN)).toBe(false)
+    expect(apps.dataProblem.has(ORIGIN)).toBe(false)
+  })
+
+  it('words a site that is too large as a problem and any other failure as a retry', async () => {
+    let reply: unknown = { ok: false, reason: 'too-large' }
+    const { apps } = part((command) => command.type === 'export' ? reply : status)
+    await apps.exportData(ORIGIN)
+    expect(apps.dataProblem.get(ORIGIN)).toBe('Not exported: this site keeps more than 1 GB. Use Open folder to copy its files.')
+    reply = { ok: false, reason: 'failed' }
+    await apps.exportData(ORIGIN)
+    expect(apps.dataProblem.get(ORIGIN)).toBe('Orivon could not export this site. Try again.')
+  })
+
+  it('treats a failed request as a failed export', async () => {
+    const { apps } = part(() => { throw new Error('closed') })
+    await apps.exportData(ORIGIN)
+    expect(apps.dataProblem.get(ORIGIN)).toBe('Orivon could not export this site. Try again.')
+  })
+
+  it('does not start a second export of a site while one waits for its dialog', async () => {
+    let release: (reply: unknown) => void = () => {}
+    const { apps, request } = part((command) => command.type === 'export' ? new Promise((resolve) => { release = resolve }) : status)
+    const first = apps.exportData(ORIGIN)
+    await apps.exportData(ORIGIN)
+    expect(request.mock.calls.filter(([, command]) => (command as { type: string }).type === 'export')).toHaveLength(1)
+    release({ ok: true, fileName: 'a.zip' })
+    await first
+  })
+
+  it('is cleared by the next action on the site', async () => {
+    const { apps } = part((command) => command.type === 'export' ? { ok: true, fileName: 'a.zip' } : { ok: true, failed: [], ...status })
+    await apps.exportData(ORIGIN)
+    await apps.openFolder(ORIGIN)
+    expect(apps.exported.has(ORIGIN)).toBe(false)
+    await apps.exportData(ORIGIN)
+    await apps.pressDelete(ORIGIN)
+    expect(apps.exported.has(ORIGIN)).toBe(false)
+  })
+
+  it('is unavailable in a private window, with the reason as its title', () => {
+    expect(noExportWords({ busy: null, filesFolder: 'exists', private: true })).toBe('Not available in a private window')
+    expect(noExportWords({ busy: null, filesFolder: 'exists', private: false })).toBeUndefined()
+    expect(noExportWords(undefined)).toBeUndefined()
+  })
+
+  it('words each place browser storage can be left out of', () => {
+    const words = (leftOut: string): string => exportedWords({ ok: true, fileName: 'a.zip', leftOut })
+    expect(words('background')).toContain('still running in the background; export again in a minute')
+    expect(words('shared-storage')).toContain('this site shares the browser\'s storage')
+    expect(words('too-large')).toContain('too large')
+    expect(words('something-new')).toBe('Exported to a.zip: its files and permissions. Browser storage was left out.')
+    expect(exportFailureWords('private')).toBe('Not available in a private window')
   })
 })
