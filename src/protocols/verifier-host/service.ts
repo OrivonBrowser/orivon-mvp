@@ -19,8 +19,7 @@ import type { LightClientPace } from './light-client/light-client.js'
 import { paceOn } from './pace.js'
 import { clampRows, clampServedFrom } from './provenance-limits.js'
 import type { RoutePace } from '../route-pace.js'
-import { RoutedSites, Sites } from './serve/sites.js'
-import type { MountedSite } from '../resolution/providers.js'
+import { mustRemount, RoutedSites, Sites } from './serve/sites.js'
 import { BUILTIN_ROWS, DEFAULT_LOAD_ORDER, withIpfsSource } from '../resolution/load-order.js'
 import type { LoadRow } from '../resolution/load-order.js'
 import { recordTypeOf } from '../resolution/walk.js'
@@ -87,13 +86,6 @@ function schemeOfRow (row: string): string | undefined {
   const type = BUILTIN_ROWS.find((builtin) => builtin.id === row)?.type
   return type === 'ipfs' ? 'ipfs' : type === 'bzz' ? 'bzz' : undefined
 }
-
-/**
- * Whether a mounted site must be mounted again for a page load the person starts: one a yes loaded (`ServedFrom.reason`: no other
- * mount gives one, and the next load asks again), and one served while the person has just said yes to another row for this site.
- */
-const mustRemount = (site: MountedSite, consented: string | undefined): boolean =>
-  site.servedFrom?.reason !== undefined || (consented !== undefined && consented !== site.servedFrom?.source)
 
 export async function startHost (config: HostConfig, deps: HostDeps): Promise<RunningHost> {
   const nodes = new NodeLinks(deps.post)

@@ -6,7 +6,8 @@ import { DEFAULT_LOAD_ORDER, setMode } from '../../../resolution/load-order.js'
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../ens/descriptor.js'
-import { FAILURE_TTL_MS, MAX_CONCURRENT_MOUNTS, MAX_SITES, Sites, SITE_TTL_MS, STALE_SERVE_MS } from '../sites.js'
+import { nodeSource } from '../../ipfs-sources.js'
+import { FAILURE_TTL_MS, MAX_CONCURRENT_MOUNTS, MAX_SITES, mustRemount, Sites, SITE_TTL_MS, STALE_SERVE_MS } from '../sites.js'
 
 const P = 'https://top.example'
 const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: 'bafkqaaa' }, provenance: { via: 'fixture' } }
@@ -409,6 +410,66 @@ describe('Sites -- stale-while-revalidate', () => {
       await sites.get('a.eth', P, true, true)
       await sites.get('a.eth', P, true, true)
       expect(calls.n).toBe(1)
+    })
+  })
+
+  describe('consent pending for another row than the one that served', () => {
+    function world () {
+      const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [record] }
+      const mounts = { n: 0 }
+      const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async () => { mounts.n++; return site } }
+      const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer)] })])
+      const pending: { current: string | undefined } = { current: undefined }
+      return { sites: new Sites(r, Date.now, 50, () => {}, (mounted) => mustRemount(mounted, pending.current)), mounts, pending }
+    }
+
+    it('mounts again for a page load the person starts, so a node-served root is not reused after a yes to the gateways', async () => {
+      const { sites, mounts, pending } = world()
+      await sites.get('a.eth', P, true, true)
+      expect(mounts.n).toBe(1)
+      pending.current = 'ipfs-gateways'
+      await sites.get('a.eth', P, true, true)
+      expect(mounts.n).toBe(2)
+    })
+
+    it('does not mount again when the pending row is the one that served, or when none is pending', async () => {
+      const { sites, mounts, pending } = world()
+      await sites.get('a.eth', P, true, true)
+      pending.current = 'ipfs-node'
+      await sites.get('a.eth', P, true, true)
+      pending.current = undefined
+      await sites.get('a.eth', P, true, true)
+      expect(mounts.n).toBe(1)
+    })
+
+    it('never mounts again for a file of the page, however the consent stands', async () => {
+      const { sites, mounts, pending } = world()
+      await sites.get('a.eth', P, true, true)
+      pending.current = 'ipfs-gateways'
+      await sites.get('a.eth', P)
+      await sites.get('a.eth', P, true)
+      expect(mounts.n).toBe(1)
+    })
+  })
+
+  describe('a node that runs out of time under the default order', () => {
+    it('keeps its own words in the offer, whichever timer is first', async () => {
+      const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [record] }
+      const stalled: DataGatherer = {
+        id: 'stalled',
+        supports: () => true,
+        mount: async (_name, _records, signal) => await new Promise<MountedSite>((_resolve, reject) => {
+          signal?.addEventListener('abort', () => { reject(new ResolutionError('unavailable', 'aborted')) }, { once: true })
+        })
+      }
+      const never: DataGatherer = { id: 'gateways', supports: () => true, mount: async () => { throw new Error('asked before the person said yes') } }
+      const node = nodeSource({ gatherer: stalled, ready: async () => {} })
+      const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(node), rowOf(never, 'ipfs-gateways')] })])
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const error = await new Sites(r, Date.now, 50).get('a.eth', P).catch((e: unknown) => e)
+        expect(error).toBeInstanceOf(GatewaysOffered)
+        expect((error as GatewaysOffered).message).toContain("Orivon's IPFS node did not find this site in time")
+      }
     })
   })
 })

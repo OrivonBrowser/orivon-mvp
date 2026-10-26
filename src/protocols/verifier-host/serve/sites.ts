@@ -33,6 +33,13 @@ const ABORT_GRACE_MS = 200
 /** Names being proven at once. The rest wait, inside their own deadline. */
 export const MAX_CONCURRENT_MOUNTS = 4
 
+/**
+ * Whether a mounted site must be mounted again for a page load the person starts: one a yes loaded (`ServedFrom.reason`: no other
+ * mount gives one, and the next load asks again), and one served while the person has just said yes to another row for this site.
+ */
+export const mustRemount = (site: MountedSite, consented: string | undefined): boolean =>
+  site.servedFrom?.reason !== undefined || (consented !== undefined && consented !== site.servedFrom?.source)
+
 export interface SiteRecord {
   readonly site: MountedSite
   readonly resolver: string
@@ -213,7 +220,8 @@ export class Sites {
   private async mount (host: string, partition: string | undefined): Promise<SiteRecord> {
     const controller = new AbortController()
     const timeoutMs = typeof this.timeoutMs === 'function' ? this.timeoutMs() : this.timeoutMs
-    const deadlineAt = Date.now() + timeoutMs
+    // The walk's own deadline falls after the abort below, so the row that runs out of time is ended by the abort and keeps its own words.
+    const deadlineAt = Date.now() + timeoutMs + ABORT_GRACE_MS
     const order = this.order
     let timer: ReturnType<typeof setTimeout> | undefined
     const work = this.mounting.run(async () => {

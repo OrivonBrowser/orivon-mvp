@@ -341,7 +341,7 @@ PT-P2-11a-1  A stalled node on a tunnel route still reaches the gateways offer b
   Steps:     1. Open a .eth name whose contenthash is IPFS content the node does not hold, in a tab that uses Nym.
              2. Watch the tab until a page replaces the loading screen, and note how long it took.
              3. Read the page, then open the network log of the tunnel front or the gateways' access log.
-  Expected:  Within the tunnel's mount deadline the page offers "Load through public gateways once" and says Orivon's IPFS node could not load the site. No request has reached a gateway. Pressing the button then loads the site through the tunnel.
+  Expected:  Within the tunnel's mount deadline the page offers "Load through public gateways" (the button with id load-through-gateways), and its detail line names Orivon's IPFS node (ipfs-node). No request has reached a gateway. Pressing the button then loads the site through the tunnel.
   Failure:   A loading screen that never ends, a generic "could not be verified within N s" page without the button, or any gateway request before the press means the node was given the whole time and the offer had none left, or the walk asked a gateway on its own.
   Evidence:  A screenshot of the offer page with the time it took, and the gateway log showing no request before the press.
   Status:    open

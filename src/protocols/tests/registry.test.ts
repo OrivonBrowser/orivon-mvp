@@ -113,6 +113,25 @@ describe('a source fault through the registry', () => {
     const proof = resolver('ens', ['.eth'], () => Promise.reject(new ResolutionError('unverifiable', 'the source sent a bad proof', true)))
     await expect(registryOf([proof]).resolve('vitalik.eth')).rejects.toMatchObject({ failure: 'unverifiable', sourceFault: true })
   })
+
+  const failing = (id: string, error: ResolutionError): NameResolver => resolver(id, ['.eth'], () => Promise.reject(error))
+
+  it('is dropped when another unverifiable attempt did not report one', async () => {
+    const error = await registryOf([failing('a', new ResolutionError('unverifiable', 'lie', true)), failing('b', new ResolutionError('unverifiable', 'tampered', false))]).resolve('vitalik.eth').catch((e: unknown) => e)
+    expect(error).toMatchObject({ failure: 'unverifiable', sourceFault: false })
+  })
+
+  it('is kept over a failure to reach a source, which is the less specific one', async () => {
+    const error = await registryOf([failing('down', new ResolutionError('unavailable', 'unreachable')), failing('lying', new ResolutionError('unverifiable', 'lie', true))]).resolve('vitalik.eth').catch((e: unknown) => e)
+    expect(error).toMatchObject({ failure: 'unverifiable', sourceFault: true })
+  })
+
+  it('is never set on a failure other than unverifiable', async () => {
+    const down = await registryOf([failing('down', new ResolutionError('unavailable', 'unreachable', true))]).resolve('vitalik.eth').catch((e: unknown) => e)
+    expect(down).toMatchObject({ failure: 'unavailable', sourceFault: false })
+    const mixed = await registryOf([failing('down', new ResolutionError('unavailable', 'unreachable', true)), failing('gone', new ResolutionError('not-found', 'nothing'))]).resolve('vitalik.eth').catch((e: unknown) => e)
+    expect(mixed).toMatchObject({ sourceFault: false })
+  })
 })
 
 describe('ProtocolRegistry, for an address scheme', () => {
