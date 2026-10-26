@@ -5,8 +5,8 @@
 import type { OrivonInternal } from '../../shared/bridge.js'
 import { coalesce } from '../../shared/coalesce.js'
 import type { SettingsPart } from '../settings-parts.js'
-import { dataBusyWords, deletedWords, deleteFailureWords, exportedWords, exportFailureWords, importedWords, importFailureWords, listOf, openFolderFailureWords, refusedWords } from './web3sites-model.js'
-import type { CapabilityRow, ExportReply, IdentityStorage, ImportReply, SiteDataStatus, SiteList, SiteRow, SiteTunnel } from './web3sites-model.js'
+import { dataBusyWords, deletedWords, deleteFailureWords, exportedWords, exportFailureWords, domainOf, importedWords, importFailureWords, listOf, openFolderFailureWords, refusedWords } from './web3sites-model.js'
+import type { CapabilityRow, ExportReply, IdentityStorage, ImportOutcome, ImportReply, SiteDataStatus, SiteList, SiteRow, SiteTunnel } from './web3sites-model.js'
 
 /** A second press after this long starts over. */
 export const ARM_MS = 4000
@@ -43,7 +43,7 @@ export class Web3sitesPart implements SettingsPart {
   /** Sites whose import is under way. */
   readonly importing = new Set<string>()
   /** What a site's last import did, in words, until the next action. */
-  readonly imported = new Map<string, string>()
+  readonly imported = new Map<string, ImportOutcome>()
   /** What the last delete in each list removed, in words, shown at the top of that list. */
   readonly deleted = new Map<SiteList, string>()
   private armTimer: ReturnType<typeof setTimeout> | undefined
@@ -168,19 +168,20 @@ export class Web3sitesPart implements SettingsPart {
     await this.loadStatus(origin)
   }
 
-  /** Replaces the site's files by a folder the person chooses; main asks, and the status line says what came in. */
-  async importFolder (origin: string): Promise<void> {
+  /** Imports an export or a folder the person chooses; main asks which, and the status says what came in. */
+  async importData (origin: string): Promise<void> {
     if (this.importing.has(origin)) return
     this.dataProblem.delete(origin)
     this.exported.delete(origin)
     this.imported.delete(origin)
     this.importing.add(origin)
     this.notify()
+    const site = this.sites?.find((row) => row.origin === origin)
     try {
-      const reply = await this.bridge.request('web3siteData', { type: 'importFolder', origin }) as ImportReply | undefined
+      const reply = await this.bridge.request('web3siteData', { type: 'import', origin }) as ImportReply | undefined
       if (reply?.ok === true) this.imported.set(origin, importedWords(reply))
       else {
-        const words = importFailureWords(reply)
+        const words = importFailureWords(reply, site === undefined ? '' : domainOf(site))
         if (words !== undefined) this.dataProblem.set(origin, words)
       }
     } catch {
@@ -188,7 +189,18 @@ export class Web3sitesPart implements SettingsPart {
     } finally {
       this.importing.delete(origin)
     }
+    // The numbers under the row moved, and the site may have been opened or closed while a dialog was up.
+    await this.fetch()
     await this.loadStatus(origin)
+  }
+
+  /** Opens the site in a new tab, so a site kept offline where it was exported can be kept offline here. */
+  async openSite (origin: string): Promise<void> {
+    try {
+      await this.bridge.request('web3siteData', { type: 'openSite', origin })
+    } catch {
+      // A tab that did not open is seen at once: there is nothing to say.
+    }
   }
 
   /** The first press arms Delete, the second deletes the site's files, browser storage, permissions and offline copy. */
