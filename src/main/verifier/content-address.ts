@@ -12,12 +12,12 @@ export function contentAddressOf (provenance: SiteProvenance): ContentAddress {
   if (via !== 'ipfs' && via !== 'ipns-key' && via !== 'dnslink' && via !== 'swarm') throw new Error(`${provenance.host} was not mounted from a contenthash naming IPFS or Swarm content`)
   const chain = first.provenance.via === 'chain' ? first.provenance : undefined
   // A pin with no node recorded says Helios proved it, so only another answer is written down.
-  const answeredBy = chain === undefined || (chain.answeredBy.provider === HELIOS.provider && chain.answeredBy.proven) ? undefined : chain.answeredBy
+  const answeredBy = chain === undefined || (chain.answeredBy.id === HELIOS.id && chain.answeredBy.proven) ? undefined : chain.answeredBy
   return {
     cid: root.cid,
     via,
     ...(chain === undefined ? {} : { block: chain.block }),
-    ...(answeredBy === undefined ? {} : { answeredBy: { provider: answeredBy.provider, proven: answeredBy.proven } }),
+    ...(answeredBy === undefined ? {} : { answeredBy: { id: answeredBy.id, provider: answeredBy.provider, proven: answeredBy.proven } }),
     pointersVerified: pointerChainVerdict(provenance.pointers).verified
   }
 }

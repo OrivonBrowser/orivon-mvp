@@ -66,12 +66,15 @@ export interface ContentAddress {
   readonly block?: number
   /** Whether every pointer from the name to the CID was verified: false through a DNSLink, or when the node that answered cannot prove its answers. */
   readonly pointersVerified: boolean
-  /** The Ethereum node that said what the name points to, by the name the person sees. Absent: Helios, which proves every answer, as every pin written before nodes could be chosen says. */
-  readonly answeredBy?: { readonly provider: string, readonly proven: boolean }
+  /** The Ethereum node that said what the name points to: its id, and the name the person sees. Absent: Helios, which proves every answer. */
+  readonly answeredBy?: { readonly id: string, readonly provider: string, readonly proven: boolean }
 }
 
-/** The longest node name a pin records. */
+/** The longest node id or name a pin records. */
 const MAX_NODE_NAME = 64
+
+/** Control and format characters (bidi overrides, zero-width joiners): a node name is shown to the person, so it carries none. */
+const UNSHOWABLE = /[\p{Cc}\p{Cf}]/u
 
 export function parseContentAddress (raw: unknown): ContentAddress | null {
   if (typeof raw !== 'object' || raw === null) return null
@@ -82,7 +85,7 @@ export function parseContentAddress (raw: unknown): ContentAddress | null {
   const block = ownProperty(raw, 'block', isFiniteNumber)
   if (Object.hasOwn(raw, 'block') && (block === undefined || !Number.isSafeInteger(block) || block < 0)) return null
   const answeredBy = parseAnsweredBy(raw)
-  if (answeredBy === null) return null
+  if (answeredBy === null || (answeredBy !== undefined && !answeredBy.proven && pointersVerified)) return null
   return { cid, via: via as ContentAddress['via'], pointersVerified, ...(block === undefined ? {} : { block }), ...(answeredBy === undefined ? {} : { answeredBy }) }
 }
 
@@ -91,10 +94,12 @@ function parseAnsweredBy (raw: object): ContentAddress['answeredBy'] | null | un
   if (!Object.hasOwn(raw, 'answeredBy')) return undefined
   const held = (raw as { answeredBy?: unknown }).answeredBy
   if (typeof held !== 'object' || held === null) return null
+  const id = ownProperty(held, 'id', isString)
   const provider = ownProperty(held, 'provider', isString)
   const proven = ownProperty(held, 'proven', (v): v is boolean => typeof v === 'boolean')
-  if (provider === undefined || provider.length === 0 || provider.length > MAX_NODE_NAME || /\p{Cc}/u.test(provider) || proven === undefined) return null
-  return { provider, proven }
+  if (id === undefined || id.length === 0 || id.length > MAX_NODE_NAME || UNSHOWABLE.test(id)) return null
+  if (provider === undefined || provider.length === 0 || provider.length > MAX_NODE_NAME || UNSHOWABLE.test(provider) || proven === undefined) return null
+  return { id, provider, proven }
 }
 
 /**

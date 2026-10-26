@@ -33,13 +33,15 @@ export type ContentPointer =
  * which the page that shows a name's evidence says in words.
  */
 export interface AnsweredBy {
+  /** The node's identity, which a pin keeps: display names are not unique, ids are. */
+  readonly id: string
   readonly provider: string
   /** Whether the node checked its answer against the consensus it follows: only then does a record count as proven. */
   readonly proven: boolean
 }
 
 /** The light client Orivon runs, which proves every answer: what a record or a pin with no `answeredBy` was read from. */
-export const HELIOS: AnsweredBy = { provider: 'Helios', proven: true }
+export const HELIOS: AnsweredBy = { id: 'helios', provider: 'Helios', proven: true }
 
 /** The longest `AnsweredBy.provider` a message from the verifier host may carry. */
 export const MAX_NODE_NAME = 64

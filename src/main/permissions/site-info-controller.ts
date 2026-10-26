@@ -158,7 +158,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
   function updateFor (origin: string): SiteUpdate | undefined {
     const offer = ctx.appUpdates?.pending(origin)
     if (offer === undefined) return undefined
-    return { toCid: offer.toCid, toVersion: offer.toVersion, fromVersion: offer.fromVersion, verified: offer.verified, level: offer.level, reasons: offer.reasons.map((reason) => reasonText(reason, offer.newDomain)) }
+    return { toCid: offer.toCid, toVersion: offer.toVersion, fromVersion: offer.fromVersion, verified: offer.verified, level: offer.level, reasons: offer.reasons.map((reason) => reasonText(reason, offer.newDomain, offer.unprovenBy)) }
   }
 
   async function siteInfoFor (url: string): Promise<SiteInfo> {

@@ -1,9 +1,9 @@
 # ADR-TBD: Integrations use each other through codes
 
 - **Status:** accepted
-- **Date:** 2026-10-27
+- **Date:** 2026-10-26
 - **Type:** architecture / security
-- **Decided by:** owner (decision 24: an integration uses another through a standard code, answered by the browser's
+- **Decided by:** owner (an integration uses another through a standard code, answered by the browser's
   provider, never one it brings along); AI recommendation for the bounds below
 - **Builds on:** [ADR-TBD](ADR-TBD-sites-reach-integrations-through-standard-codes.md) (sites reach integrations
   through standard codes), [ADR-TBD](ADR-TBD-pages-read-ethereum-through-the-verifier.md) (the verifier answers
@@ -18,8 +18,9 @@ no address, no socket and no say in which provider answers.
 - **Whoever the person set answers.** The resolver walks the Ethereum nodes in the person's order, as a site's call
   does, and uses the first that answers. Moving another node above Helios changes the answer of the next name at
   once; a pin made earlier keeps the node it was made with.
-- **The record says which node answered.** A record read from Ethereum names the node (as the person sees it) and
-  whether that node proves its answers. `Provenance.answeredBy` carries both. Only a proven answer counts toward
+- **The record says which node answered.** A record read from Ethereum names the node (its id and the name the person
+  sees) and whether that node proves its answers. `Provenance.answeredBy` carries all three, and a pin keeps the id, so
+  two nodes that show the same name stay apart. Only a proven answer counts toward
   the name's proof, so a name read from a node that cannot prove it is shown as "As dRPC said, not proven", the
   Delivery level is 1, and the Website level is unchanged, because it describes the files and not the name. A
   pin or a record that names no node was read by Helios, which proves every answer.
@@ -49,7 +50,7 @@ no address, no socket and no say in which provider answers.
 
 A resolver with its own RPC could bypass the person's choice of a verified node, and nothing would show it. The split
 of jobs is enforced by what each type can reach, never by inspecting traffic (`docs/architecture/integrations.md`).
-Step 1 holds the built-in pair in one process for speed, so the seam between them had to be a selection the person
+This build holds the built-in pair in one process for speed, so the seam between them had to be a selection the person
 controls and a record that tells the truth about who answered.
 
 ## Alternatives considered

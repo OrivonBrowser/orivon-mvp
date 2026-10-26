@@ -360,13 +360,17 @@ describe('the content address of a bundle fetched from IPFS', () => {
   })
 
   it('reads a pin that records no node as it always did, and keeps the node a pin records', () => {
-    const unproven = { ...content, pointersVerified: false, answeredBy: { provider: 'dRPC', proven: false } }
+    const unproven = { ...content, pointersVerified: false, answeredBy: { id: 'drpc', provider: 'dRPC', proven: false } }
     expect(parsePinRecord({ ...validRaw(), content })?.content).not.toHaveProperty('answeredBy')
     expect(parsePinRecord({ ...validRaw(), content: unproven })?.content).toEqual(unproven)
   })
 
+  it('makes the whole record unreadable when a node that cannot prove its answers sits under a verified name', () => {
+    expect(parsePinRecord({ ...validRaw(), content: { ...content, pointersVerified: true, answeredBy: { id: 'drpc', provider: 'dRPC', proven: false } } })).toBeNull()
+  })
+
   it('makes the whole record unreadable when a recorded node is malformed', () => {
-    for (const answeredBy of [null, 'dRPC', {}, { provider: 'dRPC' }, { provider: '', proven: false }, { provider: 'n'.repeat(65), proven: false }, { provider: 'dRPC', proven: 'no' }, { provider: 'a\u0000b', proven: true }]) {
+    for (const answeredBy of [null, 'dRPC', {}, { provider: 'dRPC', proven: true }, { id: '', provider: 'dRPC', proven: true }, { id: 'drpc', provider: 'dRPC' }, { id: 'drpc', provider: '', proven: true }, { id: 'drpc', provider: 'n'.repeat(65), proven: true }, { id: 'drpc', provider: 'dRPC', proven: 'no' }, { id: 'drpc', provider: 'a\u0000b', proven: true }, { id: 'drpc', provider: 'a\u202eb', proven: true }, { id: 'dr\u200bpc', provider: 'dRPC', proven: true }]) {
       expect(parsePinRecord({ ...validRaw(), content: { ...content, answeredBy } })).toBeNull()
     }
   })

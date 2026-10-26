@@ -13,7 +13,7 @@ import { A, B, TEST_KEY, TOPIC, bytes, fakeSwarm, text } from './swarm.test-help
 const OWNER = ownerOf(TEST_KEY)
 
 function recordFor (reference: string): NameRecord {
-  return { type: 'contenthash', pointer: { kind: 'swarm', cid: referenceCid(reference) }, provenance: { via: 'chain', block: 100, offchain: false, answeredBy: { provider: 'Helios', proven: true } } }
+  return { type: 'contenthash', pointer: { kind: 'swarm', cid: referenceCid(reference) }, provenance: { via: 'chain', block: 100, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
 }
 
 function memoryFeeds (): FeedIndexStore & { saved: Map<string, bigint> } {

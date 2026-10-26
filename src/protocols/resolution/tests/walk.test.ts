@@ -8,7 +8,7 @@ import type { WalkOptions } from '../walk.js'
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const OTHER_CID = 'bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354'
 const ALL_ROWS: WalkOptions = { gathered: new Set(['ipfs-node', 'swarm-node', 'ipfs-gateways', 'https', 'http']) }
-const CHAIN: Provenance = { via: 'chain', block: 1, offchain: false, answeredBy: { provider: 'Helios', proven: true } }
+const CHAIN: Provenance = { via: 'chain', block: 1, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } }
 
 const ipfs = (cid = CID): ContentPointer => ({ kind: 'ipfs', cid })
 const contenthash = (pointer: ContentPointer = ipfs(), provenance: Provenance = CHAIN): NameRecord => ({ type: 'contenthash', key: 'contenthash', pointer, provenance })

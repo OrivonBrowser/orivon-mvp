@@ -105,7 +105,7 @@ export function createNameUpdates (
       }
       await options.storage.clearStaging(origin).catch(() => {})
     }
-    return { outcome: 'update-available', canonicalOrigin: origin, fromCid: fromCid ?? '', toCid: content.cid, manifest: read.manifest, pointersVerified: content.pointersVerified }
+    return { outcome: 'update-available', canonicalOrigin: origin, fromCid: fromCid ?? '', toCid: content.cid, manifest: read.manifest, pointersVerified: content.pointersVerified, ...(content.answeredBy === undefined ? {} : { answeredBy: content.answeredBy }) }
   }
 
   async function apply (hintedUrl: string, origin: string, toCid: string, context: LoadContext): Promise<LoadResult> {

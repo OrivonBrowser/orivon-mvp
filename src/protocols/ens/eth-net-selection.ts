@@ -20,7 +20,7 @@ export interface EthNetEntry {
 /** The nodes in the person's order, read at each resolution so a change of order applies to the next name. */
 export type EthNetSelection = () => readonly EthNetEntry[]
 
-export const HELIOS_ID = 'helios'
+export const HELIOS_ID = HELIOS.id
 
 /** The selection of a browser whose only Ethereum node is the light client it runs. */
 export function heliosOnly (provider: Eip1193Provider): EthNetSelection {
@@ -29,5 +29,5 @@ export function heliosOnly (provider: Eip1193Provider): EthNetSelection {
 }
 
 export function answeredBy (entry: EthNetEntry): AnsweredBy {
-  return { provider: entry.name, proven: entry.proven }
+  return { id: entry.id, provider: entry.name, proven: entry.proven }
 }

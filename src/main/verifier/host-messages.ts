@@ -68,9 +68,13 @@ function isContentPointer (value: unknown): value is ContentPointer {
   }
 }
 
-/** The node that answered a read: the name the person sees, and whether it proves its answers. */
+/** Control and format characters (bidi overrides, zero-width joiners): text the person is shown carries none. */
+const UNSHOWABLE = /[\p{Cc}\p{Cf}]/u
+
+/** The node that answered a read: its id, the name the person sees, and whether it proves its answers. */
 export function isAnsweredBy (value: unknown): value is AnsweredBy {
-  return isRecord(value) && isShortString(value['provider'], MAX_NODE_NAME) && !/\p{Cc}/u.test(value['provider']) && typeof value['proven'] === 'boolean'
+  return isRecord(value) && isShortString(value['id'], MAX_NODE_NAME) && !UNSHOWABLE.test(value['id']) &&
+    isShortString(value['provider'], MAX_NODE_NAME) && !UNSHOWABLE.test(value['provider']) && typeof value['proven'] === 'boolean'
 }
 
 function isProvenance (value: unknown): value is Provenance {
@@ -213,9 +217,9 @@ function isPin (value: unknown): boolean {
 
 const isFileBytes = (reply: Record<string, unknown>): boolean => reply['bytes'] instanceof Uint8Array && reply['bytes'].length <= MAX_CODE_READ_BYTES
 
-/** "load of <name>": the only party a wait of the host serves, and a name has no whitespace or control character. */
+/** "load of <name>": the only party a wait of the host serves, and the name is a host in its punycode spelling. */
 function isOnBehalfOfLoad (value: unknown): value is string {
-  return typeof value === 'string' && value.length <= MAX_ON_BEHALF_OF && /^load of [^\s\p{Cc}]{1,253}$/u.test(value)
+  return typeof value === 'string' && value.length <= MAX_ON_BEHALF_OF && /^load of [a-z0-9.-]{1,253}$/.test(value)
 }
 
 /** A top-level-domain name in the spelling `servedName` reads it as, and a scheme some built-in protocol serves. */

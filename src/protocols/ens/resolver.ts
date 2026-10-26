@@ -1,8 +1,8 @@
 // The ENS resolver for `.eth`: a name's contenthash and text records through the
-// Universal Resolver, over an EIP-1193 provider this file never trusts or builds.
-// The verifier host injects one backed by the light client, so every answer is
-// proven, and a CCIP-Read request function that decides where offchain
-// lookups may go.
+// Universal Resolver, over the Ethereum nodes the person chose (eth-net-selection.ts),
+// asked in order; a record says which node answered and whether it proves its answers.
+// The verifier host hands it the selection and a CCIP-Read request function that
+// decides where offchain lookups may go.
 
 import { BaseError, ContractFunctionRevertedError, createPublicClient, custom, decodeErrorResult, decodeFunctionResult, encodeFunctionData, hexToBytes, parseAbi, toHex } from 'viem'
 import type { Address, Hex } from 'viem'
@@ -228,8 +228,8 @@ async function readOutcomes (resolveAll: (data: Hex) => Promise<Hex>, name: stri
   }
 }
 
-/** What it means that a node did not answer: the next node of the person's order may. An answer about the name itself (`not-found`, `invalid-name`, `unsupported`) ends the walk. */
-const PASSES_TO_NEXT: ReadonlySet<ResolutionFailure> = new Set<ResolutionFailure>(['unavailable', 'not-synced', 'unverifiable'])
+/** A node that did not answer (`unavailable`, `not-synced`) passes the name to the next of the person's order. Every other failure is final: an answer about the name itself (`not-found`, `invalid-name`, `unsupported`), and a failed proof (`unverifiable`), which is a detected lie that answering from the next node would hide. */
+const PASSES_TO_NEXT: ReadonlySet<ResolutionFailure> = new Set<ResolutionFailure>(['unavailable', 'not-synced'])
 
 export function createEnsResolver (options: EnsResolverOptions): NameResolver {
   const universalResolver = options.universalResolver ?? UNIVERSAL_RESOLVER

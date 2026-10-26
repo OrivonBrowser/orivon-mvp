@@ -38,6 +38,8 @@ export interface UpdateOffer {
   readonly reasons: readonly UnverifiedReason[]
   /** The `domain` the new manifest names. */
   readonly newDomain: string | undefined
+  /** The Ethereum node that said where the name points, when it cannot prove its answers. */
+  readonly unprovenBy?: string
 }
 
 /** `null` is a question nobody answered: the tab left, so the offer is raised again on the next visit. */
@@ -132,7 +134,8 @@ export function createAppUpdates (deps: AppUpdatesDeps): AppUpdates {
       level: verdict.status === 'judged' ? verdict.evaluation.trustlessity.level : undefined,
       verified: trust.verified,
       reasons: trust.verified ? [] : trust.reasons,
-      newDomain: result.manifest.domain
+      newDomain: result.manifest.domain,
+      ...(result.answeredBy === undefined || result.answeredBy.proven ? {} : { unprovenBy: result.answeredBy.provider })
     }
   }
 

@@ -52,8 +52,8 @@ export function updateTrust (facts: UpdateTrustFacts): UpdateTrust {
   return { verified: true, level: facts.verdict.evaluation.trustlessity.level }
 }
 
-/** One reason, in words for the notice and the key's panel. */
-export function reasonText (reason: UnverifiedReason, newDomain: string | undefined): string {
+/** One reason, in words for the notice and the key's panel. `unprovenBy`: the Ethereum node, by the name the person sees, that said where the name points when it cannot prove its answers. */
+export function reasonText (reason: UnverifiedReason, newDomain: string | undefined, unprovenBy?: string): string {
   switch (reason) {
     case 'no-provider': return 'No Web3 Score provider is chosen (Settings, Web3), so nothing says who looked at this version.'
     case 'no-score': return 'The Web3 Score provider has no evaluation of this exact version.'
@@ -62,6 +62,6 @@ export function reasonText (reason: UnverifiedReason, newDomain: string | undefi
     case 'not-newer': return 'This version is not newer than the newest one you have installed.'
     case 'other-home': return newDomain === undefined ? 'This version\'s manifest names no home.' : `This version's manifest names ${newDomain} as its home, not this address.`
     case 'scheme-address': return 'This app is reached at an ipns:// address, which no manifest can name as its home, so an update here is never verified.'
-    case 'unproven-name': return 'The name reached this version through a DNS record, which is not proven.'
+    case 'unproven-name': return unprovenBy === undefined ? 'The name reached this version through a DNS record, which is not proven.' : `The name reached this version as ${unprovenBy} said, which is not proven.`
   }
 }

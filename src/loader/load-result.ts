@@ -136,8 +136,10 @@ export interface LoadUpdateAvailable {
   readonly fromCid: string
   readonly toCid: string
   readonly manifest: Manifest
-  /** Whether every pointer from the name to `toCid` was verified: false through a DNSLink. */
+  /** Whether every pointer from the name to `toCid` was verified: false through a DNSLink, or when the node that answered cannot prove its answers. */
   readonly pointersVerified: boolean
+  /** The Ethereum node that said where the name points, when it is not the light client; absent for Helios and for names that are not read from Ethereum. */
+  readonly answeredBy?: { readonly id: string, readonly provider: string, readonly proven: boolean }
 }
 
 export type LoadResult = LoadInstalled | LoadNeedsReconsent | LoadNeedsCapabilityPrompt | LoadNeedsRollbackChoice | LoadRejected | LoadUpToDate | LoadUpdateAvailable

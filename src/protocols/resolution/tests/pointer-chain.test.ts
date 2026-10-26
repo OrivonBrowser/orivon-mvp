@@ -5,10 +5,10 @@ import type { PointerStep } from '../records.js'
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const KEY = 'k51qzi5uqu5dj8'
 
-const onChainIpfs: PointerStep = { step: 'contenthash', name: 'vitalik.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'chain', block: 20_000_000, offchain: false, answeredBy: { provider: 'Helios', proven: true } } }
-const onChainIpns: PointerStep = { step: 'contenthash', name: 'app.ens.eth', pointer: { kind: 'ipns-key', key: KEY }, provenance: { via: 'chain', block: 20_000_000, offchain: true, answeredBy: { provider: 'Helios', proven: true } } }
+const onChainIpfs: PointerStep = { step: 'contenthash', name: 'vitalik.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'chain', block: 20_000_000, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
+const onChainIpns: PointerStep = { step: 'contenthash', name: 'app.ens.eth', pointer: { kind: 'ipns-key', key: KEY }, provenance: { via: 'chain', block: 20_000_000, offchain: true, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
 const ipnsRecord: PointerStep = { step: 'ipns-record', key: KEY, sequence: 7n, target: `/ipfs/${CID}` }
-const onChainDnslink: PointerStep = { step: 'contenthash', name: 'uniswap.eth', pointer: { kind: 'dnslink', domain: 'app.uniswap.org' }, provenance: { via: 'chain', block: 20_000_000, offchain: false, answeredBy: { provider: 'Helios', proven: true } } }
+const onChainDnslink: PointerStep = { step: 'contenthash', name: 'uniswap.eth', pointer: { kind: 'dnslink', domain: 'app.uniswap.org' }, provenance: { via: 'chain', block: 20_000_000, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
 const dnslink: PointerStep = { step: 'dnslink', domain: 'app.uniswap.org', target: `/ipfs/${CID}` }
 
 describe('pointerChainVerdict', () => {
@@ -25,7 +25,7 @@ describe('pointerChainVerdict', () => {
   })
 
   it('verified through a signed Swarm feed update', () => {
-    const swarm: PointerStep = { step: 'contenthash', name: 'swarm.eth', pointer: { kind: 'swarm', cid: CID }, provenance: { via: 'chain', block: 20_000_000, offchain: false, answeredBy: { provider: 'Helios', proven: true } } }
+    const swarm: PointerStep = { step: 'contenthash', name: 'swarm.eth', pointer: { kind: 'swarm', cid: CID }, provenance: { via: 'chain', block: 20_000_000, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
     const feed: PointerStep = { step: 'swarm-feed', owner: 'ab'.repeat(20), topic: 'cd'.repeat(32), index: 91n, target: CID }
     expect(pointerChainVerdict([swarm, feed])).toEqual({ verified: true })
   })
@@ -40,7 +40,7 @@ describe('pointerChainVerdict', () => {
   })
 
   it('not verified when a node that cannot prove its answers said where the name points', () => {
-    const unproven: PointerStep = { ...onChainIpfs, provenance: { via: 'chain', block: 20_000_000, offchain: false, answeredBy: { provider: 'dRPC', proven: false } } }
+    const unproven: PointerStep = { ...onChainIpfs, provenance: { via: 'chain', block: 20_000_000, offchain: false, answeredBy: { id: 'drpc', provider: 'dRPC', proven: false } } }
     expect(pointerChainVerdict([unproven])).toEqual({ verified: false, unverified: unproven })
   })
 

@@ -588,7 +588,7 @@ PT-S1-12a-2  A provider that never answers ends at the function's deadline and l
 
 ````
 PT-S1-13-1  The site info of vitalik.eth reads 'Proven by Helios at block N' with the light client on
-  Added:     2026-10-27, S1-13, branch wip/int-S1-13
+  Added:     2026-10-26, S1-13, branch wip/int-S1-13
   Check:     With the light client on and synced, the site info popover of a real .eth name names Helios as the node that proved the name and a block number, and the Delivery level reads D2
   Why here:  The unit and e2e tests use fixture names and a fake provider; only the real light client against mainnet shows that the node named is the one that answered and that the block is the one it proved
   Setup:     A real build (npm run build) on a machine with internet, the light client switched on in Settings and synced, and an ordinary profile

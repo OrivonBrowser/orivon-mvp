@@ -61,9 +61,15 @@ function nodeWords (node: AnsweredBy, block: number | undefined, tail = ''): str
   return node.proven ? `Proven by ${node.provider}${at}${tail}` : `As ${node.provider} said${at}, not proven${tail}`
 }
 
+/** The contract's offchain-lookup check ran inside the node's own call, so it is a check only when that node proves its answers. */
+function offchainTail (offchain: boolean, node: AnsweredBy): string {
+  if (!offchain) return ''
+  return node.proven ? ', through an offchain resolver the contract checked' : ', through an offchain resolver'
+}
+
 function provenLine (provenance: Provenance): string {
   switch (provenance.via) {
-    case 'chain': return nodeWords(provenance.answeredBy, provenance.block, provenance.offchain ? ', through an offchain resolver the contract checked' : '')
+    case 'chain': return nodeWords(provenance.answeredBy, provenance.block, offchainTail(provenance.offchain, provenance.answeredBy))
     case 'fixture': return 'A test fixture, not proven'
     case 'dns': return `Read from DNS (${provenance.domain}), unverified`
     case 'address': return 'Read from the address itself'

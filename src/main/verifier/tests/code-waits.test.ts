@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { createOfficialRegistry } from '../../../standards/official/index.js'
 import { createCallTracker } from '../../standards/call-tracker.js'
 import { createCodeWaits, MAX_OPEN_WAITS } from '../code-waits.js'
 
@@ -26,6 +27,14 @@ describe('the waits the verifier host reports', () => {
     waits.note(start(1))
     waits.note({ ...start(2), state: 'end' })
     expect(tracker.list()).toHaveLength(1)
+  })
+
+  it('words the wait with what the official module of the code says, as the verifier subsystem reads it', () => {
+    const registry = createOfficialRegistry()
+    const tracker = createCallTracker({ now: () => 0 })
+    const waits = createCodeWaits({ tracker: () => tracker, waitWords: (code) => registry.lookup(code)?.waitWords })
+    waits.note(start(1))
+    expect(tracker.list()).toMatchObject([{ code: 'ETH_NET_0_1_READONLY', waitWords: 'your Ethereum node' }])
   })
 
   it('records nothing for a code no module defines', () => {

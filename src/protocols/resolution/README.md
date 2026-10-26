@@ -29,10 +29,10 @@ the shell import it, so an edge out of it would reach all of them.
 `MessagePort`, and this directory stays free of any IPFS library, so the gatherer parses each one
 and refuses what does not parse; never treat one as a valid CID before that.
 
-**A record read from Ethereum names the node that answered.** `Provenance.answeredBy` is the node's name as the
-person sees it and whether it proves its answers. [`pointer-chain.ts`](pointer-chain.ts)'s `provenVia` counts a chain
+**A record read from Ethereum names the node that answered.** `Provenance.answeredBy` is the node's id, its name as the
+person sees it, and whether it proves its answers. [`pointer-chain.ts`](pointer-chain.ts)'s `provenVia` counts a chain
 read as proven only when it does, so a name read from a node that cannot prove it is not proven and the Delivery level
-stays 1. The record is plain data and crosses the `MessagePort`; the receiving side validates both fields.
+stays 1. The record is plain data and crosses the `MessagePort`; the receiving side validates every field.
 
 **A name may carry several records, and a root may be absent.** A [`NameRecord`](records.ts) has a
 `RecordType`: `contenthash`, the Site Owner Default, or one of the others a name can carry
