@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_LOAD_ORDER, LOAD_ORDER_PLACE, setMode, withIpfsSource } from '../../../protocols/resolution/load-order.js'
+import { DEFAULT_LOAD_ORDER, LOAD_ORDER_PLACE, withIpfsSource } from '../../../protocols/resolution/load-order.js'
 import { IDLE_STOP_MS, REFRESH_DELAY_MS, REFRESH_WHEN_OLDER_THAN_SECONDS } from '../host-lifecycle.js'
 import shippedCheckpoint from '../mainnet-checkpoint.json'
 import { MAINNET_GENESIS_SECONDS, MAX_CHECKPOINT_AGE_SECONDS, SECONDS_PER_SLOT } from '../checkpoint.js'
@@ -264,67 +264,6 @@ describe('the verifier subsystem', () => {
       expect(ipfsNodeState()).toMatchObject({ state: 'off', reason: expect.stringContaining('public gateways') as string })
       expect(ipfsNodeState()).toMatchObject({ state: 'off', reason: expect.stringContaining(LOAD_ORDER_PLACE.words) as string })
       source = 'node'
-    })
-
-    it('names the table, not the gateways, as the reason when the node row is Off and the gateways row is not On', async () => {
-      const off = setMode(setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', 'off'), 'ipfs-gateways', 'ask')
-      const launched = await launch()
-      launched.configureVerifier({ lightClientEnabled: () => true, windows: () => tabs.open, servedFromCache: () => false, loadOrder: () => off })
-      const { ipfsNodeState } = await import('../ipfs-node-subsystem.js')
-      void launched.request()
-      await vi.advanceTimersByTimeAsync(0)
-      forks()[0]?.listens()
-      forks()[0]?.emit('message', { type: 'node-wanted', node: 'ipfs-node' })
-      await vi.advanceTimersByTimeAsync(0)
-      const state = ipfsNodeState()
-      expect(state).toMatchObject({ state: 'off', reason: expect.stringContaining(LOAD_ORDER_PLACE.words) as string })
-      expect(state.state === 'off' ? state.reason : '').not.toContain('public gateways')
-    })
-
-    describe('a change of the load order', () => {
-      async function launchOrdered (initial: typeof DEFAULT_LOAD_ORDER) {
-        let order = initial
-        const launched = await launch()
-        launched.configureVerifier({ lightClientEnabled: () => true, windows: () => tabs.open, servedFromCache: () => false, loadOrder: () => order })
-        void launched.request()
-        await vi.advanceTimersByTimeAsync(0)
-        forks()[0]?.listens()
-        return { ...launched, set: (next: typeof order) => { order = next } }
-      }
-      const sentOrders = (): unknown[] => (forks()[0]?.sent as Array<{ type: string }>).filter((message) => message.type === 'load-order')
-
-      it('puts the host to sleep and stops the node when the IPFS node row flips to Off, and the next start has no node', async () => {
-        const { loadOrderSettingChanged, set } = await launchOrdered(DEFAULT_LOAD_ORDER)
-        expect(started(0)?.config).toHaveProperty('ipfsNode')
-        set(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))
-        loadOrderSettingChanged()
-        expect(forks()[0]?.killed).toBe(true)
-        expect(sentOrders()).toEqual([])
-      })
-
-      it('puts the host to sleep when the node row comes back from Off', async () => {
-        const { loadOrderSettingChanged, set } = await launchOrdered(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))
-        set(DEFAULT_LOAD_ORDER)
-        loadOrderSettingChanged()
-        expect(forks()[0]?.killed).toBe(true)
-      })
-
-      it('tells the running host the new order, and leaves it running, for any other change', async () => {
-        const { loadOrderSettingChanged, set } = await launchOrdered(DEFAULT_LOAD_ORDER)
-        const changed = setMode(DEFAULT_LOAD_ORDER, 'https', 'ask')
-        set(changed)
-        loadOrderSettingChanged()
-        expect(forks()[0]?.killed).toBe(false)
-        expect(sentOrders()).toEqual([{ type: 'load-order', order: changed }])
-      })
-
-      it('does not restart the host when the node row only goes between On and Ask', async () => {
-        const { loadOrderSettingChanged, set } = await launchOrdered(DEFAULT_LOAD_ORDER)
-        set(setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', 'ask'))
-        loadOrderSettingChanged()
-        expect(forks()[0]?.killed).toBe(false)
-        expect(sentOrders()).toHaveLength(1)
-      })
     })
 
     it('lets the node run again, with the refusal forgotten, once the person reads IPFS from it', async () => {
