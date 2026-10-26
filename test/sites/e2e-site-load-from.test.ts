@@ -132,7 +132,7 @@ it('[app:site-load-from] loads a site from the source the person chose for it, w
       check('and the tab reloads from Swarm', (await waitForTab(second.chrome, { address: 'bzz://pick.eth/', title: 'pick swarm' })).ok)
       check('the choice is on disk again', await waitFor(() => (choiceIn(userData) as { from?: string } | undefined)?.from === 'swarm-node'))
       const secondTab = await activeTabId(second.chrome)
-      await closeSiteTab(app, second.chrome, secondTab, ORIGIN)
+      await second.chrome.evaluate((id) => { (window as unknown as { orivonShell: { closeTab: (id: string) => void } }).orivonShell.closeTab(id) }, secondTab)
       await closeSiteTab(app, second.chrome, firstTab, ORIGIN)
       const reply = await settings.evaluate(async (origin) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('web3siteData', { type: 'delete', origin }), ORIGIN)
       check(`Delete in Settings > Web3sites goes through (${JSON.stringify(reply)})`, (reply as { ok?: boolean }).ok === true)
