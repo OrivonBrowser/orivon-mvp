@@ -8,9 +8,10 @@ import type { HomeSource } from '../site-home.js'
 import { buildSiteTrust, withProviderVerdict } from '../site-trust.js'
 import type { NameEvidence } from '../../verifier/name-evidence.js'
 
-// A judged level counts only at the domain the content's manifest names
-// (ADR-0056): the content judged at app.eth shows its level at app.eth and
-// shows the level this browser observed everywhere else.
+// An evaluation that lists no names counts only at the domain the content's manifest
+// names (ADR-0056): the content judged at app.eth shows its level at app.eth and
+// shows the level this browser observed everywhere else. (site-trust-names.test.ts
+// covers an evaluation that lists names.)
 
 const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
 const WAIT = 20
@@ -38,7 +39,7 @@ const PIN = (origin: string): PinRecord => ({ schema: 1, origin, bundleHash: 'sh
 async function levelAt (origin: string, read: ManifestAtRoot, verdict: ProviderVerdict = judged(4)): Promise<{ displayed: number, home: Awaited<ReturnType<typeof readHome>> }> {
   const trust = liveTrust(origin)
   const home = await readHome(source(read), origin, null, CID, verdict, WAIT)
-  return { displayed: withProviderVerdict(trust, verdict, home).displayedLevel, home }
+  return { displayed: withProviderVerdict(trust, verdict, { rule: 'home', home }).displayedLevel, home }
 }
 
 describe('a judged level at the domain the manifest names', () => {
@@ -52,7 +53,7 @@ describe('a judged level at the domain the manifest names', () => {
     const { displayed, home } = await levelAt('https://evil.eth', { kind: 'app', bytes: new Uint8Array(), manifest: manifest('app.eth') })
     expect(displayed).toBe(2)
     expect(home).toMatchObject({ binding: 'other-home', domain: 'app.eth' })
-    const trust = withProviderVerdict(liveTrust('https://evil.eth'), judged(4), home)
+    const trust = withProviderVerdict(liveTrust('https://evil.eth'), judged(4), { rule: 'home', home })
     expect(trust).toMatchObject({ judgedShown: false, judgedElsewhere: true, homeDomain: 'app.eth' })
   })
 
@@ -65,7 +66,7 @@ describe('a judged level at the domain the manifest names', () => {
     const slow: HomeSource = { manifestFor: async () => undefined, manifestAt: async () => await new Promise<ManifestAtRoot>(() => {}) }
     const home = await readHome(slow, 'https://app.eth', null, CID, judged(4), WAIT)
     expect(home).toMatchObject({ binding: 'no-home', pending: true })
-    expect(withProviderVerdict(liveTrust('https://app.eth'), judged(4), home)).toMatchObject({ displayedLevel: 2, homePending: true })
+    expect(withProviderVerdict(liveTrust('https://app.eth'), judged(4), { rule: 'home', home })).toMatchObject({ displayedLevel: 2, homePending: true })
   })
 
   it('shows it after a verified 404: content with no manifest is a website, not an app', async () => {
@@ -80,7 +81,7 @@ describe('a judged level at the domain the manifest names', () => {
     const home = await readHome(src, 'https://app.eth', PIN('https://app.eth'), undefined, judged(3), WAIT)
     expect(home.binding).toBe('no-home')
     expect(src.rootReads).toBe(0)
-    expect(withProviderVerdict(trust, judged(3), home).judgedShown).toBe(false)
+    expect(withProviderVerdict(trust, judged(3), { rule: 'home', home }).judgedShown).toBe(false)
     expect((await readHome(source({ kind: 'website' }, manifest('app.eth')), 'https://app.eth', PIN('https://app.eth'), undefined, judged(3), WAIT)).binding).toBe('bound')
   })
 

@@ -407,6 +407,45 @@ PT-P2-11a-1  A stalled node on a tunnel route still reaches the gateways offer b
 
 ### P3-06a Client wiring 1: scores count only at listed names; move homeLine out of
 
+````
+PT-P3-06a-1  Two .eth names on one CID: the shield shows the judged level at the listed one only
+  Added:     2026-10-26, P3-06a, branch wip/int-P3-06a
+  Check:     With the light client and secure DNS on, the official provider's judged level shows at webtorrent.orivonstack.eth, and a second .eth name pointed at the same CID shows the observed level with a note naming the listed name
+  Why here:  The e2e specs resolve names through a fixture gateway and a local provider; only the real chain, the real provider and its published evaluation prove that the names it lists are the ones this client compares
+  Setup:     A build that reaches the network, ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_SECURE_DNS=on, the default Web3 Score provider, and a second ENS name the tester owns whose contenthash holds WebTorrent's CID. The provider's evaluation of that CID must list webtorrent.orivonstack.eth (the provider's names publication)
+  Steps:     1. Launch through node scripts/run-headless.mjs. 2. Open webtorrent.orivonstack.eth, click the shield, screenshot the Web3 Score page. 3. Open the second name, click the shield, screenshot the page
+  Expected:  Step 2 shows the provider's judged level on the shield and its page leads with it. Step 3 shows the observed Level 2 marked "Web?" and a line reading "<Provider> judged these files for webtorrent.orivonstack.eth, not for this address, so the judged level is not counted here and the level shown is what this browser observed."
+  Failure:   The judged level at the second name: the name was compared loosely or the manifest rule is still applied to an evaluation that lists names. No judged level at the first: the provider's evaluation lists no name this client recognises, or the shown name was built in another form than the one listed
+  Evidence:  Two screenshots of the Web3 Score page, one per name
+  Status:    open
+````
+
+````
+PT-P3-06a-2  A gateway fetch of the provider's bucket for WebTorrent's CID lists its name  (checks P3-01, whose repository keeps no list)
+  Added:     2026-10-26, P3-06a, branch wip/int-P3-06a
+  Check:     After the provider publishes names, its bucket file for WebTorrent's CID holds an evaluation whose names are ['webtorrent.orivonstack.eth']
+  Why here:  The provider's repository holds no practice-test list and no spec of ours can read what it has actually published
+  Setup:     The provider's published tree, after its names publication; any IPFS gateway
+  Steps:     1. Compute the bucket: the first two hex characters of the SHA-256 of cid:<WebTorrent's CID>. 2. Fetch ipfs://attila.orivonstack.eth/score/website/<bucket>.json through a gateway. 3. Find the entry whose id is cid:<WebTorrent's CID>
+  Expected:  The entry carries "names": ["webtorrent.orivonstack.eth"]
+  Failure:   No names field: the publication did not include them, and every level of that provider falls back to the manifest rule. A different name: the provider judged another address than the one people open
+  Evidence:  The fetched entry
+  Status:    open
+````
+
+````
+PT-P3-06a-3  Explore marks the same sites as the address bar, including one whose .eth name is not listed  (checks P3-03, whose repository keeps no list)
+  Added:     2026-10-26, P3-06a, branch wip/int-P3-06a
+  Check:     Explore at explore.orivonstack.eth, with the light client on, shows the same mark for five sites as the shield shows when each is opened, one of them a site whose .eth name its evaluation does not list
+  Why here:  Explore's marks come from its own build and snapshot; only the real app next to the real shield shows whether the two agree
+  Setup:     A build that reaches the network, ORIVON_ETH_LIGHT_CLIENT=on, the default provider, and Explore published with names (the provider's judgement of the republished build)
+  Steps:     1. Open explore.orivonstack.eth and screenshot five sites' marks, one of them listed under a name its evaluation does not list. 2. Open each of the five sites in a tab and read the shield
+  Expected:  Each mark equals its shield; the unlisted name shows the observed level on both
+  Failure:   A mark higher than the shield: Explore counts a level at a name the client does not. A shield higher than the mark: the snapshot was built before the names were published
+  Evidence:  The screenshot of Explore and one shield screenshot per site
+  Status:    open
+````
+
 ### P3-06b Client wiring 2: update consent requires the new CID's evaluation to list the name
 
 ### S1-00 Branch bootstrap: practice-test list, one heading per package, hot-file measurements

@@ -15,7 +15,7 @@ export const installTelemetrySites: ShellInstaller = {
     const tracker = new SiteTracker({
       classify: async (url) => {
         const trust = await services.windows.focused()?.siteTrustFor?.(url)
-        return trust === undefined || trust === null ? null : { level: trust.displayedLevel, judged: trust.judged.status === 'judged' }
+        return trust === undefined || trust === null ? null : { level: trust.displayedLevel, judged: trust.judgedShown }
       },
       emit: noteSite,
       now: () => Date.now()

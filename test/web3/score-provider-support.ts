@@ -26,8 +26,9 @@ export async function startSite (title: string, bundleHash: string): Promise<{ s
   })
 }
 
-export const bucketFile = (id: string, level: number): string => JSON.stringify({
-  standard: 'orivon-web3-score/1', subject: 'website', bucket: bucketOf(id), entries: [{ id, name: 'App', evaluated: '2026-10-03', trustlessity: { level } }]
+/** A bucket file holding one evaluation of `id`; `names` are the names the provider judged it at, absent when it lists none. */
+export const bucketFile = (id: string, level: number, names?: readonly string[]): string => JSON.stringify({
+  standard: 'orivon-web3-score/1', subject: 'website', bucket: bucketOf(id), entries: [{ id, name: 'App', evaluated: '2026-10-03', trustlessity: { level }, ...(names === undefined ? {} : { names }) }]
 })
 
 function findPopup (app: ElectronApplication): Page | undefined {

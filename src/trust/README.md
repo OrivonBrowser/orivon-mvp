@@ -4,9 +4,9 @@
 scale in the root `README.md`; `website-level.ts`), the Delivery level on the Connection-to-network scale
 (`delivery-ladder.ts`), the connection ladder built from the broker's per-app connection log (a
 different axis, still unwired: nothing observes per-app connections yet), operation scoring, and
-the same-host hash tree check (`ddoc.ts`), whether a judged level counts at the address it is shown at
-(`domain-binding.ts`, `ADR-0056`), whether it counts at the name a page is shown at, given the names
-an evaluation lists (`name-binding.ts`), whether an update offered to an installed app at a name is verified
+the same-host hash tree check (`ddoc.ts`), whether a judged level counts at the name a page is shown at, given the names
+an evaluation lists (`name-binding.ts`), and for an evaluation that lists none, at the address its manifest names
+(`domain-binding.ts`, `ADR-0056`), the words about the home a Web3site names (`home-line.ts`), whether an update offered to an installed app at a name is verified
 (`app-update-trust.ts`), and what a Web3 Score provider answers, read as
 [`web3-score-provider.md`](../../docs/architecture/web3-score-provider.md) defines it
 (`score-provider.ts`; fetched by `../main/browsing/score-provider-client.ts`). Click-through shows the level and, beneath it, **the

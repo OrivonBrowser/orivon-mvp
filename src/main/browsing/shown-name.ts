@@ -1,0 +1,50 @@
+// Where a page is shown, in the terms a Web3 Score provider lists names in: the input
+// `nameBinding` (../../trust/name-binding.ts) decides a judged level's reach from. Pure.
+// Anything this cannot name is `unnamed`, which no evaluation lists, so a form it does not
+// understand never borrows a level.
+
+import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESS_SUFFIX } from '../../protocols/protocol.js'
+import { canonicalCid, canonicalKey } from '../../protocols/ipfs/names.js'
+import { parseReference, referenceCid } from '../../protocols/swarm/reference.js'
+import type { ShownAt } from '../../trust/name-binding.js'
+
+const UNNAMED: ShownAt = { kind: 'unnamed' }
+
+function ipnsName (name: string): ShownAt {
+  // A name with a dot is a DNSLink host; any other is a key, in whichever encoding the address carried.
+  if (name.includes('.')) return { kind: 'name', name: `ipns://${name}` }
+  const key = canonicalKey(name)
+  return key === undefined ? UNNAMED : { kind: 'name', name: `ipns://${key}` }
+}
+
+function isJudgedContent (judgedId: string | undefined, cid: string | undefined): boolean {
+  return judgedId !== undefined && cid !== undefined && judgedId === `cid:${cid}`
+}
+
+/**
+ * `judgedId` is the identifier the page was looked up under (`providerIdFor`): an address
+ * counts as the content's own only when the CID it spells is that identifier. `localDev` is
+ * whether the origin serves a hash tree in developer mode.
+ */
+export function shownAt (origin: string, judgedId: string | undefined, localDev: boolean): ShownAt {
+  if (localDev) return { kind: 'developer-mode' }
+  let url: URL
+  try {
+    url = new URL(origin)
+  } catch {
+    return UNNAMED
+  }
+  if (url.protocol !== 'https:' || url.port !== '') return UNNAMED
+  const served = BUILTIN_ADDRESSES.servedName(url.hostname)
+  if (served === undefined) return url.hostname.endsWith(`.${ADDRESS_SUFFIX}`) ? UNNAMED : { kind: 'name', name: url.hostname }
+  switch (served.namespace) {
+    case 'ipns:': return ipnsName(served.name)
+    case 'ipfs:': return isJudgedContent(judgedId, canonicalCid(served.name)) ? { kind: 'own-address' } : UNNAMED
+    case 'bzz:': {
+      const reference = parseReference(served.name)
+      return isJudgedContent(judgedId, reference === undefined ? undefined : referenceCid(reference)) ? { kind: 'own-address' } : UNNAMED
+    }
+    default: return served.namespace.startsWith('.') ? { kind: 'name', name: served.name } : UNNAMED
+  }
+}

@@ -29,6 +29,9 @@ const TEST_TIMEOUT_MS = 240_000
 
 const APP_MANIFEST = { orivonApiVersion: 0, id: 'trust.orivon.fixture', name: 'Trust fixture', version: '1.0.0', entry: 'index.html', capabilities: {}, domain: 'bound.eth' }
 
+// `listed.eth` and `copy.eth` point at one CID; its evaluation lists only `listed.eth`.
+const LISTED_NAME = 'listed.eth'
+
 const page = (title: string): Record<string, string> => ({ 'index.html': `<!doctype html><meta charset="utf-8"><title>${title}</title><body>${title}</body>` })
 
 afterAll(async () => {
@@ -75,11 +78,11 @@ async function requestAndAnswer (app: ElectronApplication, server: AppServer, vi
   return { granted: await asking, asked: JSON.stringify(question) }
 }
 
-it('[app:score-lookup-needs-the-trust-grant] [app:score-lookup-answers-the-chosen-provider] a page granted trust.score gets the level the chosen provider judges for ipfs:// and .eth addresses, and a page without the grant is refused', async () => {
-  const gateway = await startFixtureGateway({ ipfsScored: page('ipfs scored'), ethScored: page('eth scored'), ethPlain: page('eth plain'), ipfsPlain: page('ipfs plain'), ethApp: { ...page('eth app'), '.well-known/orivon.json': JSON.stringify(APP_MANIFEST) } })
+it('[app:score-lookup-needs-the-trust-grant] [app:score-lookup-answers-the-chosen-provider] [app:score-counts-only-at-listed-names] a page granted trust.score gets the level the chosen provider judges for ipfs:// and .eth addresses, only at the names an evaluation lists, and a page without the grant is refused', async () => {
+  const gateway = await startFixtureGateway({ ipfsScored: page('ipfs scored'), ethScored: page('eth scored'), ethPlain: page('eth plain'), ipfsPlain: page('ipfs plain'), ethApp: { ...page('eth app'), '.well-known/orivon.json': JSON.stringify(APP_MANIFEST) }, ethNamed: page('eth named') })
   const roots = gateway.roots
   const asked: string[] = []
-  const entries = [{ id: `cid:${roots['ipfsScored']!}`, level: SCORED_IPFS_LEVEL }, { id: `cid:${roots['ethScored']!}`, level: SCORED_ETH_LEVEL }, { id: `cid:${roots['ethApp']!}`, level: SCORED_ETH_LEVEL }]
+  const entries = [{ id: `cid:${roots['ipfsScored']!}`, level: SCORED_IPFS_LEVEL }, { id: `cid:${roots['ethScored']!}`, level: SCORED_ETH_LEVEL }, { id: `cid:${roots['ethApp']!}`, level: SCORED_ETH_LEVEL }, { id: `cid:${roots['ethNamed']!}`, level: SCORED_ETH_LEVEL, names: [LISTED_NAME] }]
   const files = new Map<string, string>([['/score/provider.json', JSON.stringify({ standard: 'orivon-web3-score/1', name: PROVIDER_NAME, bucketHexChars: 2 })]])
   for (const { id } of entries) {
     const bucket = bucketOf(id)
@@ -87,7 +90,7 @@ it('[app:score-lookup-needs-the-trust-grant] [app:score-lookup-answers-the-chose
       standard: 'orivon-web3-score/1',
       subject: 'website',
       bucket,
-      entries: entries.filter((entry) => bucketOf(entry.id) === bucket).map((entry) => ({ id: entry.id, name: 'Fixture site', evaluated: '2026-10-05', trustlessity: { level: entry.level, privacy: false } }))
+      entries: entries.filter((entry) => bucketOf(entry.id) === bucket).map((entry) => ({ id: entry.id, name: 'Fixture site', evaluated: '2026-10-05', trustlessity: { level: entry.level, privacy: false }, ...(entry.names === undefined ? {} : { names: entry.names }) }))
     }))
   }
   const provider: { server: Server, port: number } = await listen((req, res) => {
@@ -103,7 +106,7 @@ it('[app:score-lookup-needs-the-trust-grant] [app:score-lookup-answers-the-chose
   const manifest = appManifest('trust-score', { secrets: {}, trust: { score: true } })
   const env = {
     ORIVON_DEV_ORIGINS: '1',
-    ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'scored.eth': `ipfs://${roots['ethScored']!}`, 'plain.eth': `ipfs://${roots['ethPlain']!}`, 'bound.eth': `ipfs://${roots['ethApp']!}`, 'borrowed.eth': `ipfs://${roots['ethApp']!}` }),
+    ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'scored.eth': `ipfs://${roots['ethScored']!}`, 'plain.eth': `ipfs://${roots['ethPlain']!}`, 'bound.eth': `ipfs://${roots['ethApp']!}`, 'borrowed.eth': `ipfs://${roots['ethApp']!}`, [LISTED_NAME]: `ipfs://${roots['ethNamed']!}`, 'copy.eth': `ipfs://${roots['ethNamed']!}` }),
     ORIVON_TEST_IPFS_GATEWAYS: gateway.url
   }
   const verifierListening = async (app: ElectronApplication): Promise<boolean> => await waitFor(async () => await app.evaluate(() => {
@@ -153,7 +156,10 @@ it('[app:score-lookup-needs-the-trust-grant] [app:score-lookup-answers-the-chose
           'not an address',
           42,
           'bound.eth',
-          'https://borrowed.eth/'
+          'https://borrowed.eth/',
+          LISTED_NAME,
+          'copy.eth',
+          `ipfs://${roots['ethNamed']!}`
         ])
         const level = (index: number): number | null | undefined => answers[index]?.value?.level
         check(`[app:score-lookup-answers-the-chosen-provider] an ipfs:// address answers the judged level and the provider's name (${JSON.stringify(answers[0])})`, answers[0]?.value?.provider === PROVIDER_NAME && level(0) === SCORED_IPFS_LEVEL)
@@ -166,6 +172,10 @@ it('[app:score-lookup-needs-the-trust-grant] [app:score-lookup-answers-the-chose
 
         check(`a name the judged content's manifest names as its home answers the judged level (${JSON.stringify(answers[8])})`, answers[8]?.value?.provider === PROVIDER_NAME && level(8) === SCORED_ETH_LEVEL)
         check(`a name that points at the same content but is not that home answers level null: the level is not borrowed (${JSON.stringify(answers[9])})`, answers[9]?.value?.provider === PROVIDER_NAME && level(9) === null)
+
+        check(`[app:score-counts-only-at-listed-names] the name an evaluation lists answers the judged level (${JSON.stringify(answers[10])})`, answers[10]?.value?.provider === PROVIDER_NAME && level(10) === SCORED_ETH_LEVEL)
+        check(`[app:score-counts-only-at-listed-names] another name pointing at the same files answers level null (${JSON.stringify(answers[11])})`, answers[11]?.value?.provider === PROVIDER_NAME && level(11) === null)
+        check(`[app:score-counts-only-at-listed-names] and the files' own ipfs:// address answers the judged level, listed or not (${JSON.stringify(answers[12])})`, answers[12]?.value?.provider === PROVIDER_NAME && level(12) === SCORED_ETH_LEVEL)
 
         const bucketRequests = /^\/score\/(provider\.json|website\/[0-9a-f]{2}\.json)$/
         const named = Object.values(roots).flatMap((root) => [root, root.slice(-12)])
