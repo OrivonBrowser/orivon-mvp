@@ -191,6 +191,12 @@ describe('an update that is not verified', () => {
     expect(r.prompts.verified).not.toHaveBeenCalled()
   })
 
+  it('names the node that said where the name points when it cannot prove its answers', async () => {
+    const r = rig({})
+    await r.updates.offered(available({ pointersVerified: false, answeredBy: { id: 'drpc', provider: 'dRPC', proven: false } }))
+    expect(r.prompts.notice).toHaveBeenCalledWith(expect.objectContaining({ reasons: ['unproven-name'], unprovenBy: 'dRPC' }), undefined)
+  })
+
   it('a tick on the notice never silences the question the same CID becomes once it is verified', async () => {
     const quiet = rig({ verdict: { status: 'off' }, notice: { quiet: true } })
     await quiet.updates.offered(available())

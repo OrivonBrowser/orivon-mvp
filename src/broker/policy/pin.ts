@@ -64,9 +64,17 @@ export interface ContentAddress {
   readonly via: 'ipfs' | 'ipns-key' | 'dnslink' | 'swarm'
   /** The block the name was proven at, the newest the light client had verified; absent for a test build's fixture name. */
   readonly block?: number
-  /** Whether every pointer from the name to the CID was verified: false through a DNSLink. */
+  /** Whether every pointer from the name to the CID was verified: false through a DNSLink, or when the node that answered cannot prove its answers. */
   readonly pointersVerified: boolean
+  /** The Ethereum node that said what the name points to: its id, and the name the person sees. Absent: Helios, which proves every answer. */
+  readonly answeredBy?: { readonly id: string, readonly provider: string, readonly proven: boolean }
 }
+
+/** The longest node id or name a pin records. */
+const MAX_NODE_NAME = 64
+
+/** Control and format characters (bidi overrides, zero-width joiners): a node name is shown to the person, so it carries none. */
+const UNSHOWABLE = /[\p{Cc}\p{Cf}]/u
 
 export function parseContentAddress (raw: unknown): ContentAddress | null {
   if (typeof raw !== 'object' || raw === null) return null
@@ -76,7 +84,22 @@ export function parseContentAddress (raw: unknown): ContentAddress | null {
   if (cid === undefined || !CID_PATTERN.test(cid) || via === undefined || !CONTENT_VIA.has(via) || pointersVerified === undefined) return null
   const block = ownProperty(raw, 'block', isFiniteNumber)
   if (Object.hasOwn(raw, 'block') && (block === undefined || !Number.isSafeInteger(block) || block < 0)) return null
-  return { cid, via: via as ContentAddress['via'], pointersVerified, ...(block === undefined ? {} : { block }) }
+  const answeredBy = parseAnsweredBy(raw)
+  if (answeredBy === null || (answeredBy !== undefined && !answeredBy.proven && pointersVerified)) return null
+  return { cid, via: via as ContentAddress['via'], pointersVerified, ...(block === undefined ? {} : { block }), ...(answeredBy === undefined ? {} : { answeredBy }) }
+}
+
+/** The node a pin records as having answered: undefined when it records none, null when what it records is not a node. */
+function parseAnsweredBy (raw: object): ContentAddress['answeredBy'] | null | undefined {
+  if (!Object.hasOwn(raw, 'answeredBy')) return undefined
+  const held = (raw as { answeredBy?: unknown }).answeredBy
+  if (typeof held !== 'object' || held === null) return null
+  const id = ownProperty(held, 'id', isString)
+  const provider = ownProperty(held, 'provider', isString)
+  const proven = ownProperty(held, 'proven', (v): v is boolean => typeof v === 'boolean')
+  if (id === undefined || id.length === 0 || id.length > MAX_NODE_NAME || UNSHOWABLE.test(id)) return null
+  if (provider === undefined || provider.length === 0 || provider.length > MAX_NODE_NAME || UNSHOWABLE.test(provider) || proven === undefined) return null
+  return { id, provider, proven }
 }
 
 /**

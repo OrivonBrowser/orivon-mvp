@@ -22,6 +22,14 @@ describe('websiteLevel', () => {
     expect(websiteLevel({ source: 'pinned', cid: CID, pointersVerified: false }, NOT_CHECKED, HASH, true).level).toBe(2)
   })
 
+  it('stays Level 2 when a node that cannot prove its answers said where the name points, and names that node as unproven', () => {
+    const live = websiteLevel({ source: 'live', cid: CID, pointersVerified: false, unprovenBy: 'dRPC' }, NOT_CHECKED, undefined, true)
+    expect(live.level).toBe(2)
+    expect(live.because).toMatch(/as dRPC said it.*cannot prove its answers.*unproven/)
+    expect(live.because).not.toMatch(/DNS/)
+    expect(websiteLevel({ source: 'live', tree: HASH, pointersVerified: false, unprovenBy: 'dRPC' }, NOT_CHECKED, undefined, false).because).toMatch(/hash tree.*as dRPC said it/)
+  })
+
   it('is Level 1, and says something may be tampering, when a file failed its check everywhere', () => {
     const failed = websiteLevel({ source: 'live', cid: CID, pointersVerified: true, failedResource: '/app.js' }, NOT_CHECKED, undefined, true)
     expect(failed.level).toBe(1)

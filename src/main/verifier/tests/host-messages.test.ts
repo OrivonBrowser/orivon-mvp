@@ -25,6 +25,29 @@ describe('isFromHost name-scheme', () => {
   })
 })
 
+describe('isFromHost code-wait', () => {
+  const wait = { type: 'code-wait', id: 3, code: 'ETH_NET_0_1_READONLY', onBehalfOf: 'load of bisq.eth', state: 'start' }
+
+  it.each(['start', 'end'])('accepts a %s', (state) => {
+    expect(isFromHost({ ...wait, state })).toBe(true)
+  })
+
+  it.each([
+    ['a code the host does not wait on', { code: 'IPFS_0_1' }],
+    ['a party that is not a load', { onBehalfOf: 'the page at https://evil.example' }],
+    ['a load of a name with a space', { onBehalfOf: 'load of a b.eth' }],
+    ['a load of nothing', { onBehalfOf: 'load of ' }],
+    ['a load of a name with a bidi override', { onBehalfOf: 'load of a\u202eb.eth' }],
+    ['a load of a name outside the punycode spelling', { onBehalfOf: 'load of Bisq.eth' }],
+    ['a name past the longest a host name may be', { onBehalfOf: `load of ${'a'.repeat(254)}` }],
+    ['a state that is neither', { state: 'middle' }],
+    ['an id that is not a count', { id: -1 }],
+    ['an id that is not a number', { id: '3' }]
+  ])('refuses %s', (_what, fields) => {
+    expect(isFromHost({ ...wait, ...fields })).toBe(false)
+  })
+})
+
 describe('isHostReplyValue, for where a site was served from', () => {
   const provenance = { host: 'a.eth', resolver: 'ens', root: { kind: 'ipfs', cid: 'bafy' }, pointers: [], ddoc: { status: 'met', refusals: [] }, mountedAt: 1 }
 
@@ -49,7 +72,7 @@ describe('isHostReplyValue, for a served-from the host clamped', () => {
 
 describe('isHostReplyValue, for the widened record model', () => {
   const base = { host: 'a.eth', resolver: 'ens', root: { kind: 'ipfs', cid: 'bafy' }, pointers: [], ddoc: { status: 'met', refusals: [] }, mountedAt: 1 }
-  const onChain = { via: 'chain', block: 5, offchain: false }
+  const onChain = { via: 'chain', block: 5, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } }
   const mount = (fields: Record<string, unknown>): boolean => isHostReplyValue('mount', { ...base, ...fields })
   const stepWith = (pointer: unknown, extra: Record<string, unknown> = {}): unknown => ({ step: 'contenthash', name: 'a.eth', pointer, provenance: onChain, ...extra })
 
@@ -130,7 +153,7 @@ describe('isHostReplyValue, for the widened record model', () => {
 })
 
 describe('isNameRecord', () => {
-  const record = { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: 'bafy' }, provenance: { via: 'chain', block: 5, offchain: false } }
+  const record = { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: 'bafy' }, provenance: { via: 'chain', block: 5, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
 
   it('accepts a record with and without a key', () => {
     expect(isNameRecord(record)).toBe(true)
@@ -141,6 +164,23 @@ describe('isNameRecord', () => {
   it('accepts a key of 64 characters and refuses one of 65', () => {
     expect(isNameRecord({ ...record, key: 'k'.repeat(64) })).toBe(true)
     expect(isNameRecord({ ...record, key: 'k'.repeat(65) })).toBe(false)
+  })
+
+  it('accepts a node that cannot prove its answers, named as the person sees it', () => {
+    expect(isNameRecord({ ...record, provenance: { via: 'chain', block: 5, offchain: false, answeredBy: { id: 'drpc', provider: 'dRPC', proven: false } } })).toBe(true)
+  })
+
+  it.each([
+    ['no node', { via: 'chain', block: 5, offchain: false }],
+    ['a node with no name', { via: 'chain', block: 5, offchain: false, answeredBy: { id: 'drpc', provider: '', proven: true } }],
+    ['a node name past 64 characters', { via: 'chain', block: 5, offchain: false, answeredBy: { id: 'drpc', provider: 'n'.repeat(65), proven: true } }],
+    ['a node name with a zero-width character', { via: 'chain', block: 5, offchain: false, answeredBy: { id: 'drpc', provider: 'dR\u200bPC', proven: true } }],
+    ['a node name with a bidi override', { via: 'chain', block: 5, offchain: false, answeredBy: { id: 'drpc', provider: 'dRPC\u202e', proven: true } }],
+    ['a node with no id', { via: 'chain', block: 5, offchain: false, answeredBy: { provider: 'dRPC', proven: true } }],
+    ['a node name with a control character', { via: 'chain', block: 5, offchain: false, answeredBy: { id: 'drpc', provider: 'dRPC\n', proven: true } }],
+    ['a node whose level is not a boolean', { via: 'chain', block: 5, offchain: false, answeredBy: { id: 'drpc', provider: 'dRPC', proven: 'yes' } }]
+  ])('refuses a chain record with %s', (_what, provenance) => {
+    expect(isNameRecord({ ...record, provenance })).toBe(false)
   })
 
   it.each([{ type: 'torrent' }, { key: 5 }, { pointer: { kind: 'nothing' } }, { provenance: { via: 'rumour' } }])('refuses %j', (fields) => {

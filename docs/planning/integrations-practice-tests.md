@@ -599,6 +599,19 @@ PT-S1-12a-2  A provider that never answers ends at the function's deadline and l
 
 ### S1-13 ENS reads through ETH_NET_0_1_READONLY; provenance names the node; status-chip entries
 
+````
+PT-S1-13-1  The site info of vitalik.eth reads 'Proven by Helios at block N' with the light client on
+  Added:     2026-10-26, S1-13, branch wip/int-S1-13
+  Check:     With the light client on and synced, the site info popover of a real .eth name names Helios as the node that proved the name and a block number, and the Delivery level reads D2
+  Why here:  The unit and e2e tests use fixture names and a fake provider; only the real light client against mainnet shows that the node named is the one that answered and that the block is the one it proved
+  Setup:     A real build (npm run build) on a machine with internet, the light client switched on in Settings and synced, and an ordinary profile
+  Steps:     1. Open vitalik.eth. 2. Open the site info popover and read the Name row and the Delivery level. 3. Read the main log for a line saying a node could not answer
+  Expected:  The Name row reads 'Proven by Helios at block N' with N close to the current mainnet block; the popover's line reads 'Name verified by Helios at block N, <age>'; the Delivery level is D2 when the content is an IPFS CID; the log has no line about asking the next Ethereum node
+  Failure:   'the light client' in the words means the old wording is still reached from another path; 'As ... said' or D1 means the record lost its proven flag between the host and main; a log line about the next node means Helios was refused for a reason a single-node selection should not have
+  Evidence:  A screenshot of the popover and the main log lines mentioning Ethereum
+  Status:    open
+````
+
 ### S1-14a Code-grant prompt, fingerprint-safe asks, ctx.askCodeGrant; new test/integrations area
 
 ### S1-14b Missing-provider sheet

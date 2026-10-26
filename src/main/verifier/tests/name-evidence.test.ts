@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
 import type { SourceFailure } from '../../../protocols/resolution/records.js'
+import { buildSiteTrust } from '../../browsing/site-trust.js'
 import { chooseNameEvidence, liveNameEvidence, pinnedNameEvidence } from '../name-evidence.js'
 
 const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
@@ -12,7 +13,7 @@ function provenance (overrides: Partial<SiteProvenance>): SiteProvenance {
     host: 'site.eth',
     resolver: 'ens',
     root: { kind: 'ipfs', cid: CID },
-    pointers: [{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'chain', block: 26_047_527, offchain: false } }],
+    pointers: [{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'chain', block: 26_047_527, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }],
     ddoc: { status: 'met', refusals: [] },
     mountedAt: NOW - 3 * 60_000,
     ...overrides
@@ -72,9 +73,9 @@ describe('liveNameEvidence', () => {
     const evidence = liveNameEvidence(provenance({}), NOW)
     expect(evidence.content).toEqual({ source: 'live', cid: CID, pointersVerified: true })
     expect(evidence.nameProven).toBe(true)
-    expect(evidence.line).toBe('Name verified by the light client at block 26,047,527, 3 minutes ago')
+    expect(evidence.line).toBe('Name verified by Helios at block 26,047,527, 3 minutes ago')
     expect(evidence.rows).toEqual([
-      { term: 'Name', value: 'Proven by the light client at block 26,047,527' },
+      { term: 'Name', value: 'Proven by Helios at block 26,047,527' },
       { term: 'Content', value: 'bafybeiczdb3…olejbcgi' },
       { term: 'Checked', value: '3 minutes ago' }
     ])
@@ -83,13 +84,13 @@ describe('liveNameEvidence', () => {
   it('names an offchain resolver, a signed IPNS record, and refused responses', () => {
     const evidence = liveNameEvidence(provenance({
       pointers: [
-        { step: 'contenthash', name: 'app.ens.eth', pointer: { kind: 'ipns-key', key: KEY }, provenance: { via: 'chain', block: 1, offchain: true } },
+        { step: 'contenthash', name: 'app.ens.eth', pointer: { kind: 'ipns-key', key: KEY }, provenance: { via: 'chain', block: 1, offchain: true, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } },
         { step: 'ipns-record', key: KEY, sequence: 100_001n, target: `/ipfs/${CID}` }
       ],
       ddoc: { status: 'met', refusals: [{ source: 'https://a.gateway', resource: CID }, { source: 'https://a.gateway', resource: KEY }] }
     }), NOW)
     expect(evidence.rows.map((r) => r.value)).toEqual(expect.arrayContaining([
-      'Proven by the light client at block 1, through an offchain resolver the contract checked',
+      'Proven by Helios at block 1, through an offchain resolver the contract checked',
       'Signed by its key k51qzi5uqu5d…bjipy834, sequence 100001',
       '2 response(s) from https://a.gateway failed their check and were not used'
     ]))
@@ -99,7 +100,7 @@ describe('liveNameEvidence', () => {
     const feed = liveNameEvidence(provenance({
       root: { kind: 'swarm', cid: CID },
       pointers: [
-        { step: 'contenthash', name: 'swarm.eth', pointer: { kind: 'swarm', cid: CID }, provenance: { via: 'chain', block: 5, offchain: false } },
+        { step: 'contenthash', name: 'swarm.eth', pointer: { kind: 'swarm', cid: CID }, provenance: { via: 'chain', block: 5, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } },
         { step: 'swarm-feed', owner: 'f77a13dc2f786b4523f5e0bf6db6757f4cf60ebb', topic: 'ab'.repeat(32), index: 91n, target: CID }
       ]
     }), NOW)
@@ -169,13 +170,60 @@ describe('liveNameEvidence', () => {
   })
 })
 
+describe('the node that answered', () => {
+  const answered = (answeredBy: { id: string, provider: string, proven: boolean }): SiteProvenance => provenance({
+    pointers: [{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'chain', block: 26_047_527, offchain: false, answeredBy } }]
+  })
+
+  it('says a node that proves its answers proved the name', () => {
+    const evidence = liveNameEvidence(answered({ id: 'helios', provider: 'Helios', proven: true }), NOW)
+    expect(evidence.rows[0]).toEqual({ term: 'Name', value: 'Proven by Helios at block 26,047,527' })
+    expect(evidence.content).toEqual({ source: 'live', cid: CID, pointersVerified: true })
+  })
+
+  it('says a node that cannot prove its answers only said so, and the name is not proven', () => {
+    const evidence = liveNameEvidence(answered({ id: 'drpc', provider: 'dRPC', proven: false }), NOW)
+    expect(evidence.nameProven).toBe(false)
+    expect(evidence.rows[0]).toEqual({ term: 'Name', value: 'As dRPC said at block 26,047,527, not proven' })
+    expect(evidence.line).toBe('Name not verified: dRPC said so at block 26,047,527, and cannot prove its answers, 3 minutes ago')
+    expect(evidence.content).toEqual({ source: 'live', cid: CID, pointersVerified: false, unprovenBy: 'dRPC' })
+  })
+
+  it('says an offchain resolver was checked only when the node that answered proves its answers', () => {
+    const offchain = (answeredBy: { id: string, provider: string, proven: boolean }): SiteProvenance => provenance({
+      pointers: [{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'chain', block: 7, offchain: true, answeredBy } }]
+    })
+    expect(liveNameEvidence(offchain({ id: 'helios', provider: 'Helios', proven: true }), NOW).rows[0]?.value).toBe('Proven by Helios at block 7, through an offchain resolver the contract checked')
+    expect(liveNameEvidence(offchain({ id: 'drpc', provider: 'dRPC', proven: false }), NOW).rows[0]?.value).toBe('As dRPC said at block 7, not proven, through an offchain resolver')
+  })
+
+  it('lowers the Delivery level, and leaves the Website level, when the node cannot prove its answers', () => {
+    const trust = (provenance: SiteProvenance) => buildSiteTrust('https://site.eth', null, false, undefined, undefined, NOW, liveNameEvidence(provenance, NOW))
+    const helios = trust(answered({ id: 'helios', provider: 'Helios', proven: true }))
+    const drpc = trust(answered({ id: 'drpc', provider: 'dRPC', proven: false }))
+    expect(helios.delivery.level).toBe(2)
+    expect(drpc.delivery.level).toBe(1)
+    expect(drpc.level.level).toBe(helios.level.level)
+  })
+
+  it('words a pin that records its node, and reads a pin that records none as proven by Helios', () => {
+    const unproven = pinnedNameEvidence({ cid: CID, via: 'ipfs', block: 7, pointersVerified: false, answeredBy: { id: 'drpc', provider: 'dRPC', proven: false } }, false)
+    expect(unproven.rows[1]).toEqual({ term: 'Name', value: 'As dRPC said at block 7, not proven when it was kept offline' })
+    expect(unproven.nameProven).toBe(false)
+    expect(unproven.content).toMatchObject({ source: 'pinned', unprovenBy: 'dRPC' })
+    const old = pinnedNameEvidence({ cid: CID, via: 'ipfs', block: 7, pointersVerified: true }, false)
+    expect(old.rows[1]?.value).toBe('Proven by Helios at block 7 when it was kept offline')
+    expect(old.content).toEqual({ source: 'pinned', cid: CID, pointersVerified: true })
+  })
+})
+
 describe('pinnedNameEvidence', () => {
   it('says what an installed app came from and how its name was proven', () => {
     expect(pinnedNameEvidence({ cid: CID, via: 'ipfs', block: 7, pointersVerified: true }, false)).toEqual({
       content: { source: 'pinned', cid: CID, pointersVerified: true },
       nameProven: true,
-      line: 'Kept offline from the content its name pointed to. Proven at block 7 when it was kept offline',
-      rows: [{ term: 'Kept offline from', value: 'bafybeiczdb3…olejbcgi' }, { term: 'Name', value: 'Proven at block 7 when it was kept offline' }]
+      line: 'Kept offline from the content its name pointed to. Proven by Helios at block 7 when it was kept offline',
+      rows: [{ term: 'Kept offline from', value: 'bafybeiczdb3…olejbcgi' }, { term: 'Name', value: 'Proven by Helios at block 7 when it was kept offline' }]
     })
     expect(pinnedNameEvidence({ cid: CID, via: 'dnslink', pointersVerified: false }, false).rows[1]?.value).toMatch(/DNSLink/)
     expect(pinnedNameEvidence({ cid: CID, via: 'ipfs', pointersVerified: true }, false).rows[1]?.value).toMatch(/test fixture/)
@@ -224,7 +272,7 @@ describe('chooseNameEvidence', () => {
 describe('liveNameEvidence, which source loaded the page and what that proves', () => {
   const SERVER = 'https://bisq.org/'
   const TREE = `sha256:${'ab'.repeat(32)}`
-  const onChain = { via: 'chain', block: 26_047_527, offchain: false } as const
+  const onChain = { via: 'chain', block: 26_047_527, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } as const
   const fail = (source: string, overrides: Partial<SourceFailure> = {}): SourceFailure =>
     ({ source, record: 'ipfs', failure: 'unavailable', sourceFault: false, message: 'did not answer', ...overrides })
   const ipfs = (overrides: Partial<SiteProvenance> = {}): SiteProvenance => provenance({ ...overrides })

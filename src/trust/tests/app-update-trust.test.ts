@@ -68,4 +68,9 @@ describe('reasonText', () => {
     expect(reasonText('other-home', undefined)).toMatch(/names no home/)
     expect(reasonText('not-newer', undefined)).toMatch(/not newer/)
   })
+
+  it('words an unproven name by the node that said it, and keeps the DNS sentence for a DNSLink', () => {
+    expect(reasonText('unproven-name', undefined, 'dRPC')).toBe('The name reached this version as dRPC said, which is not proven.')
+    expect(reasonText('unproven-name', undefined)).toMatch(/through a DNS record/)
+  })
 })

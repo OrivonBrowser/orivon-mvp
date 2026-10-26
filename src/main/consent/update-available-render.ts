@@ -39,7 +39,7 @@ export function describeUnverifiedUpdate (offer: UpdateOffer): UpdateContent {
   return {
     title: origin,
     message: `${origin} ${what}. Its Web3 Score has not been verified yet. To switch, open the key icon and choose Trust & Force update.`,
-    detail: [claimLine(offer), versionLine(offer), ...offer.reasons.map((reason) => reasonText(reason, offer.newDomain)), 'The version you have keeps running until you switch.'].join('\n'),
+    detail: [claimLine(offer), versionLine(offer), ...offer.reasons.map((reason) => reasonText(reason, offer.newDomain, offer.unprovenBy)), 'The version you have keeps running until you switch.'].join('\n'),
     warning: false
   }
 }
@@ -52,7 +52,7 @@ export function describeForceUpdate (offer: UpdateOffer, held: readonly string[]
   return {
     title: origin,
     message: `Switch ${origin} to a version nobody has verified?`,
-    detail: [claimLine(offer), versionLine(offer), ...offer.reasons.map((reason) => reasonText(reason, offer.newDomain)), ...carried].join('\n'),
+    detail: [claimLine(offer), versionLine(offer), ...offer.reasons.map((reason) => reasonText(reason, offer.newDomain, offer.unprovenBy)), ...carried].join('\n'),
     warning: true
   }
 }
