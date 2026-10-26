@@ -109,6 +109,10 @@ export interface HidDeviceFilter {
 export interface DevicesCapability {
   readonly hid?: readonly HidDeviceFilter[]
 }
+== embed.ts
+export interface EmbedCapability {
+  readonly origins: readonly string[]
+}
 == errors.ts
 export type OrivonErrorCode =
   | 'denied'
@@ -258,7 +262,6 @@ export type {
   FsCapability,
   IdCapability,
   WebCapability,
-  EmbedCapability,
   MediaCapability,
   ClipboardCapability,
   SecretsCapability,
@@ -269,6 +272,7 @@ export type {
   ConsentGranularity,
   Pattern
 } from './manifest.js'
+export type { EmbedCapability } from './embed.js'
 export type {
   Orivon,
   OrivonNet,
@@ -470,6 +474,7 @@ export const LIMITS = {
 export type Limits = typeof LIMITS
 == manifest.ts
 import type { DevicesCapability } from './devices.js'
+import type { EmbedCapability } from './embed.js'
 export type GrantId = string
 export type Pattern = string
 export type ConsentGranularity =
@@ -530,9 +535,6 @@ export interface IdCapability {
 export interface WebCapability {
   readonly contexts?: readonly string[]
   readonly embed?: EmbedCapability
-}
-export interface EmbedCapability {
-  readonly origins: readonly string[]
 }
 export interface MediaCapability {
   readonly camera?: true

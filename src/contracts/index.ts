@@ -49,7 +49,6 @@ export type {
   FsCapability,
   IdCapability,
   WebCapability,
-  EmbedCapability,
   MediaCapability,
   ClipboardCapability,
   SecretsCapability,
@@ -60,6 +59,8 @@ export type {
   ConsentGranularity,
   Pattern
 } from './manifest.js'
+
+export type { EmbedCapability } from './embed.js'
 
 export type {
   Orivon,
