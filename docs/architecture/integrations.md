@@ -7,7 +7,7 @@ and a person can add them with one click.
 
 The types are defined in [`src/contracts/integrations.ts`](../../src/contracts/integrations.ts); the
 manifest fields that carry them are in [`src/contracts/manifest.ts`](../../src/contracts/manifest.ts).
-Both are transcribed here. This page and those files disagree only when the page is wrong.
+Those files transcribe this page; where they disagree, this page wins ([`src/contracts/README.md`](../../src/contracts/README.md), section Source of truth).
 
 ## What a manifest may declare
 
@@ -20,6 +20,11 @@ Manifest). Declaring anything here grants nothing and installs nothing.
 | `integrations` | The integrations the site carries: at most 16 entries, each told apart by `type` |
 | `standards` | Standard codes the site expects to ask for through `orivon.use`, so the browser can show them before the first call. At most 16, each with the grammar `orivon.use` checks (`NAME_MAJOR_MINOR[_PROFILE][@definer]`). Each is still asked for when `orivon.use` runs |
 | `widgets` | Small views the site offers a dashboard to place: at most 8, each `{ id, name, entry, minWidth?, minHeight? }`. A widget is part of the Dashboard type, so any site may offer one |
+
+A bound holds as follows. An entry past a per-entry bound (an `id` or a `name` too long, in an
+integration or a widget) is skipped and logged, as an entry of an unknown type is, and the rest
+load. More entries than a field allows makes the browser ignore that whole field and log it. The
+widget `name` has the same 60-character bound as an integration's.
 
 ```jsonc
 {
@@ -50,7 +55,7 @@ Manifest). Declaring anything here grants nothing and installs nothing.
 | Field | Meaning |
 |---|---|
 | `type` | One of the sixteen below. A browser that does not know a type skips that entry and loads the rest |
-| `id` | Lower-case letters, digits and hyphens, starting with a letter, 40 characters at most, unique in the manifest. It names the entry in the grants it holds and in the person's order of preference |
+| `id` | Lower-case letters, digits and hyphens, starting with a letter, 40 characters at most, unique in the manifest. It names the entry in the grants it holds and in the person's order of preference. A library's shared id is its own `library` member |
 | `name` | What the person reads, 60 characters at most. Self-asserted, like `Manifest.name` |
 | `hosting` | `page`, `component` or `data` (section Hosting shapes). Omitted, the type's default |
 | `entry` | The hidden page of a page-hosted integration, or the page of a dashboard, as a path in the site's bundle |
@@ -77,7 +82,7 @@ lower-case hexadecimal digits.
 | `data-gathering` | The bytes of a record type such as `arw` | `records`, `endpoint?` | `page`; `data` when only `endpoint` is given |
 | `web3-score` | Judgements about sites | `address`, `outputs?` | `data` |
 | `extension` | A Chrome extension that acts on websites | `crx`, `hash` | none: it runs as an extension |
-| `library` | A shared WebAssembly module with no state and no grants | `module`, `hash` (both required); its `id` names it | `component` |
+| `library` | A shared WebAssembly module with no state and no grants | `library` (`lib.<name>@<semver>`), `module`, `hash` (all required); `library` and `hash` name the shared copy | `component` |
 | `standard` | The definition of one standard code | `code`, `module`, `hash` | `data` |
 | `catalogue` | Browser-wide suggestions from a signed feed | `feed` | `data` |
 | `dashboard` | The new-tab page | none | `page` |
@@ -90,7 +95,8 @@ integration of each type installed from a real site.
 An `account` entry's `descriptors` say what its keys can do: `algorithm` (`mode`, `scheme`,
 `capabilities`), `key` (`keyList`, `held` as `here`, `device` or `elsewhere`, and `transport` when
 the key is held elsewhere) and `context` (`chain?`, `network?`, `maxPayloadSize`). Its `hid` lists
-the USB devices it may be offered, each `{ vendorId, productId? }`, which is a grant of its own;
+the USB devices it may be offered, each a filter written as for `Capabilities.devices.hid`
+(`vendorId`, and `productId`, `usagePage` and `usage` to narrow it), which is a grant of its own;
 each device is still asked.
 
 A standard's kind in [`standard-boundary-module.md`](standard-boundary-module.md) is the type that
@@ -100,11 +106,12 @@ implements its code: every kind except `core` is one of the types above.
 
 - **Page-hosted.** A hidden page at the integration's own origin, answering the browser through a
   channel it is handed. Suits accounts, resolvers, the dashboard and anything light or with a screen.
-- **Component-hosted.** A hash-pinned WebAssembly component, run by the browser in a process of its
-  own, with a disk folder and a network allowlist.
+- **Component-hosted.** A hash-pinned WebAssembly component the browser runs, sealed, inside the
+  integration's hidden host; it has no sockets of its own unless its type carries traffic and it
+  holds that grant.
 - **Data.** No running code: a declaration or a feed the browser reads.
 
-All three run on a platform with no Electron beneath it. An integration is never Electron-shaped.
+None of the three needs anything Electron supplies, so an engine beneath Orivon without Electron can host them. An integration is never Electron-shaped.
 
 ## The panel
 
@@ -122,13 +129,15 @@ written. Nothing in this page changes what a site without these fields does.
 ## What developers are told
 
 Orivon runs sites shaped for Electron (the Node shim, native modules, `spawn`) so that existing
-desktop programs can be ported. That bridge does not exist on every platform Orivon will run on.
+desktop programs can be ported. The Node bridge belongs to this build's Electron shell. An integration
+on the web platform, `window.orivon` and WebAssembly depends on nothing Electron supplies, so an engine
+beneath Orivon without Electron can host it ([ADR-0002](../decisions/ADR-0002-capability-api-is-the-durable-asset.md)).
 
 **Build new Web3sites and every integration on the web platform, `window.orivon` and WebAssembly.**
 
 For an integration this is a rule, not advice: it is page-hosted or component-hosted, and a
-declaration that needs more than that has no hosting to name. Everything written that way runs
-unchanged where Orivon runs next.
+declaration that needs more than that has no hosting to name. Nothing written that way depends
+on the Electron shell.
 
 ## Where it lives
 

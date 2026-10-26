@@ -18,16 +18,21 @@ const SAMPLES = {
   'data-gathering': { type: 'data-gathering', id: 'arweave', name: 'Arweave', records: ['arw'], endpoint: 'https://arweave.example' },
   'web3-score': { type: 'web3-score', id: 'scores', name: 'Scores', address: 'ipfs://bafy', outputs: ['security'] },
   extension: { type: 'extension', id: 'blocker', name: 'Blocker', crx: 'blocker.crx', hash: SHA },
-  library: { type: 'library', id: 'sqlite', name: 'SQLite', module: 'sqlite3.wasm', hash: SHA },
+  library: { type: 'library', id: 'sqlite', name: 'SQLite', library: 'lib.sqlite@3.46.0', module: 'sqlite3.wasm', hash: SHA },
   standard: { type: 'standard', id: 'trade', name: 'Trade', code: 'TRADE_0_1@bisq.eth', module: 'trade.json', hash: SHA },
   catalogue: { type: 'catalogue', id: 'feed', name: 'Feed', feed: 'https://feed.example/list.json' },
   dashboard: { type: 'dashboard', id: 'home', name: 'Home', entry: 'home.html' },
   search: { type: 'search', id: 'engine', name: 'Engine', url: 'https://search.example/?q=%s', suggest: 'https://search.example/s?q=%s' },
   'link-scheme': { type: 'link-scheme', id: 'magnet', name: 'Magnet', schemes: ['magnet'] }
-} as const satisfies Record<IntegrationType, Integration>
+} as const satisfies { [K in IntegrationType]: Extract<Integration, { type: K }> }
+
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
+// Fails to compile when a union member's `type` is missing from INTEGRATION_TYPES, or the reverse.
+const sameTypes: Same<Integration['type'], IntegrationType> = true
 
 describe('the integration types', () => {
   it('are the types of the samples, each declared once', () => {
+    expect(sameTypes).toBe(true)
     expect([...INTEGRATION_TYPES].sort()).toEqual(Object.keys(SAMPLES).sort())
     expect(new Set(INTEGRATION_TYPES).size).toBe(16)
   })
