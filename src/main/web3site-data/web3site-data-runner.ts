@@ -13,13 +13,14 @@ import { forgetServingFor, holdsFsGrant, isOriginServedFromCacheSync } from '../
 import { firstVisitNow } from '../app-setup/tab-setup-ref.js'
 import type { InternalDomain } from '../pages/internal-ipc.js'
 import type { SubsystemContext } from '../registry.js'
+import { loadChoices } from '../verifier/verifier-subsystem.js'
 import { madeSiteSessions } from '../route/site-routes.js'
 import { PROFILES, profilePartitionsToClear } from '../route/site-partition.js'
 import type { ShellServices } from '../shell/shell-services.js'
 import { siteSettingsControllerFor } from '../site-settings/site-settings-runner.js'
 import { isStorageDocument, storageDocumentOpen } from '../site-storage/storage-document.js'
 import { storageSessionFor } from '../site-storage/storage-session.js'
-import { deleteSiteData } from './delete-site-data.js'
+import { deleteSiteData, loadChoicesStep } from './delete-site-data.js'
 import type { DeletePlan, DeleteRefusal, DeleteStep } from './delete-site-data.js'
 import { createBusy } from './site-busy.js'
 import type { IgnoredView } from './site-busy.js'
@@ -72,6 +73,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
         siteSettings.resetSite(origin)
       }
     },
+    loadChoicesStep((origin) => { loadChoices().forget(origin) }),
     {
       name: 'browser storage',
       run: async (origin) => {
