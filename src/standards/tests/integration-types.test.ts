@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { INTEGRATION_TYPES } from '../../contracts/index.js'
-import type { Integration, IntegrationType } from '../../contracts/index.js'
+import { INTEGRATION_LIMITS, INTEGRATION_TYPES } from '../../contracts/index.js'
+import type { Integration, IntegrationType, Manifest } from '../../contracts/index.js'
 import { parseStandardCode } from '../../broker/policy/standard-code.js'
 import { MODULE_KINDS } from '../module-format.js'
 
@@ -49,5 +49,21 @@ describe('the integration types', () => {
     }
     expect(codes.length).toBeGreaterThan(5)
     for (const code of codes) expect(parseStandardCode(code), code).not.toBeNull()
+  })
+
+  it('are carried by a manifest beside the codes it pre-declares and the widgets it offers', () => {
+    const manifest = {
+      orivonApiVersion: 0,
+      id: 'org.example.site',
+      name: 'Site',
+      version: '1.0.0',
+      entry: 'index.html',
+      capabilities: {},
+      integrations: Object.values(SAMPLES),
+      standards: ['BTC_NET_0_1_READONLY', 'TRADE_0_1@bisq.eth'],
+      widgets: [{ id: 'price', name: 'Price', entry: 'price.html', minWidth: 200, minHeight: 100 }]
+    } satisfies Manifest
+    expect(manifest.integrations.length).toBeLessThanOrEqual(INTEGRATION_LIMITS.declarations)
+    for (const code of manifest.standards) expect(parseStandardCode(code), code).not.toBeNull()
   })
 })

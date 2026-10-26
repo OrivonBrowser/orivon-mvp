@@ -118,6 +118,7 @@ export const PARITY_MAP = [
  * removed them. Each entry below is a capability in that same state.
  */
 export const DELIBERATELY_DEFERRED = [
+  ...['integrations', 'standards', 'widgets'].map((field) => ({ interfaceName: 'Manifest', field, reason: LOADER_PENDING })),
   {
     interfaceName: 'Capabilities',
     field: 'clipboard',

@@ -667,6 +667,8 @@ export type Limits = typeof LIMITS
 == manifest.ts
 import type { DevicesCapability } from './devices.js'
 import type { EmbedCapability } from './embed.js'
+import type { Integration, IntegrationWidget } from './integrations.js'
+import type { StandardCode } from './standards.js'
 export type GrantId = string
 export type Pattern = string
 export type ConsentGranularity =
@@ -684,6 +686,9 @@ export interface Manifest {
   readonly crossOriginIsolated?: true
   readonly domain?: string
   readonly support?: { readonly issues: string }
+  readonly integrations?: readonly Integration[]
+  readonly standards?: readonly StandardCode[]
+  readonly widgets?: readonly IntegrationWidget[]
 }
 export interface Capabilities {
   readonly net?: NetCapability

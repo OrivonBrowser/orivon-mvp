@@ -33,7 +33,9 @@ import type {
 
 type Full<T> = Required<T>
 
-type FullManifest = Omit<Full<Manifest>, 'capabilities'> & {
+type FullManifest = Omit<Full<Manifest>, 'capabilities' | 'integrations' | 'standards' | 'widgets'> & {
+  // The loader does not read the integration declaration yet, so a kitchen-sink manifest naming
+  // 'integrations', 'standards' or 'widgets' would come back with those fields ignored.
   // 'clipboard' (ADR-0032) has no app door and 'secrets' (ADR-0033) has no
   // fields, so a kitchen-sink manifest naming them would fail the round-trip
   // or prove nothing.

@@ -1,0 +1,140 @@
+# Integrations: the declaration
+
+A Web3site is any site; a person never installs one. An **integration** is a piece a Web3site ships
+that the browser uses for everything it does, for one **type**, and it is the only thing a person
+installs. A site names the integrations it carries in its manifest, so the browser can offer them
+and a person can add them with one click.
+
+The types are defined in [`src/contracts/integrations.ts`](../../src/contracts/integrations.ts); the
+manifest fields that carry them are in [`src/contracts/manifest.ts`](../../src/contracts/manifest.ts).
+Both are transcribed here. This page and those files disagree only when the page is wrong.
+
+## What a manifest may declare
+
+Three optional top-level fields. A browser that predates them ignores them and logs a warning naming
+each, as it does for any unknown top-level field ([`capability-api.md`](capability-api.md), section
+Manifest). Declaring anything here grants nothing and installs nothing.
+
+| Field | What it holds |
+|---|---|
+| `integrations` | The integrations the site carries: at most 16 entries, each told apart by `type` |
+| `standards` | Standard codes the site expects to ask for through `orivon.use`, so the browser can show them before the first call. At most 16, each with the grammar `orivon.use` checks (`NAME_MAJOR_MINOR[_PROFILE][@definer]`). Each is still asked for when `orivon.use` runs |
+| `widgets` | Small views the site offers a dashboard to place: at most 8, each `{ id, name, entry, minWidth?, minHeight? }`. A widget is part of the Dashboard type, so any site may offer one |
+
+```jsonc
+{
+  "integrations": [
+    {
+      "type": "network-node",
+      "id": "bitcoin-node",
+      "name": "Bitcoin node",
+      "hosting": "component",
+      "module": "node.wasm",
+      "hash": "9f2c...e1",            // SHA-256 of node.wasm, 64 lower-case hex digits
+      "codes": ["BTC_NET_0_1", "BTC_PRICE_0_1"],
+      "local": true,
+      "runner": "runner.html",        // a page that lets the person run and tune the node
+      "uses": [
+        { "code": "BTC_0_1", "optional": true, "why": "Sign a transaction you ask for." }
+      ],
+      "onTheFly": true
+    }
+  ],
+  "standards": ["BTC_NET_0_1"],
+  "widgets": [{ "id": "price", "name": "Bitcoin price", "entry": "widgets/price.html", "minWidth": 200 }]
+}
+```
+
+### Every integration
+
+| Field | Meaning |
+|---|---|
+| `type` | One of the sixteen below. A browser that does not know a type skips that entry and loads the rest |
+| `id` | Lower-case letters, digits and hyphens, starting with a letter, 40 characters at most, unique in the manifest. It names the entry in the grants it holds and in the person's order of preference |
+| `name` | What the person reads, 60 characters at most. Self-asserted, like `Manifest.name` |
+| `hosting` | `page`, `component` or `data` (section Hosting shapes). Omitted, the type's default |
+| `entry` | The hidden page of a page-hosted integration, or the page of a dashboard, as a path in the site's bundle |
+| `module`, `hash`, `export` | A component's WebAssembly file, its SHA-256, and the interface it exports for the browser to call |
+| `onTheFly` | `true` lets the integration run for its own site alone, with no install, while the browser has none for what the site needs |
+| `background` | `true` asks to keep running with no tab of the site open. Its own grant, asked at install |
+| `uses` | Standard codes the integration calls: `{ code, optional?, why }`. Each is a grant the person sees at install |
+| `panel` | A page of the integration that the browser draws inside the confirmation of an operation it takes part in (section The panel) |
+
+Every path is inside the site's own bundle; a path that leaves it is refused. A `hash` is 64
+lower-case hexadecimal digits.
+
+### The sixteen types
+
+| Type | Supplies | Members beyond the common ones | Default hosting |
+|---|---|---|---|
+| `account` | Key holding and signing | `descriptors` (required), `hid?` | `page` |
+| `crypto` | One crypto code each; the browser keeps exactly one per code | `codes` | `page` |
+| `address-list` | Addresses for a crypto code | `codes` | `page` |
+| `payment` | Payment legs such as `atomic-swap:BTC>XMR` | `legs` | `page` |
+| `network-node` | Network codes, with fallback among the nodes the person has | `codes`, `local?`, `runner?` | `page` |
+| `tunnel` | A stream to host:port for the browser's own traffic | `kinds` (`tcp`, `udp`) | `page` |
+| `name-resolution` | The records of a namespace such as `.sol` | `namespaces` | `page` |
+| `data-gathering` | The bytes of a record type such as `arw` | `records`, `endpoint?` | `page`; `data` when only `endpoint` is given |
+| `web3-score` | Judgements about sites | `address`, `outputs?` | `data` |
+| `extension` | A Chrome extension that acts on websites | `crx`, `hash` | none: it runs as an extension |
+| `library` | A shared WebAssembly module with no state and no grants | `module`, `hash` (both required); its `id` names it | `component` |
+| `standard` | The definition of one standard code | `code`, `module`, `hash` | `data` |
+| `catalogue` | Browser-wide suggestions from a signed feed | `feed` | `data` |
+| `dashboard` | The new-tab page | none | `page` |
+| `search` | An address-bar engine | `url` (with `%s` for the query), `suggest?` | `data` |
+| `link-scheme` | Opens links of schemes such as `magnet` | `schemes` | `page` |
+
+The defaults are provisional until the install step reads them; what would settle them is the first
+integration of each type installed from a real site.
+
+An `account` entry's `descriptors` say what its keys can do: `algorithm` (`mode`, `scheme`,
+`capabilities`), `key` (`keyList`, `held` as `here`, `device` or `elsewhere`, and `transport` when
+the key is held elsewhere) and `context` (`chain?`, `network?`, `maxPayloadSize`). Its `hid` lists
+the USB devices it may be offered, each `{ vendorId, productId? }`, which is a grant of its own;
+each device is still asked.
+
+A standard's kind in [`standard-boundary-module.md`](standard-boundary-module.md) is the type that
+implements its code: every kind except `core` is one of the types above.
+
+## Hosting shapes
+
+- **Page-hosted.** A hidden page at the integration's own origin, answering the browser through a
+  channel it is handed. Suits accounts, resolvers, the dashboard and anything light or with a screen.
+- **Component-hosted.** A hash-pinned WebAssembly component, run by the browser in a process of its
+  own, with a disk folder and a network allowlist.
+- **Data.** No running code: a declaration or a feed the browser reads.
+
+All three run on a platform with no Electron beneath it. An integration is never Electron-shaped.
+
+## The panel
+
+An account or a payment integration often has something to show while a person confirms an
+operation: the steps on a hardware device, its options, a QR code. `panel` names that page. The
+browser draws the frame (who asks, the Web3 Score), the facts it decoded from the payload itself,
+and the Reject and Confirm buttons; the panel fills the space between. It is sandboxed at the
+integration's own origin, it can reject, and it cannot confirm.
+
+## What older and newer browsers do
+
+A browser that does not know a field or a type ignores it; the manifest's other fields apply as
+written. Nothing in this page changes what a site without these fields does.
+
+## What developers are told
+
+Orivon runs sites shaped for Electron (the Node shim, native modules, `spawn`) so that existing
+desktop programs can be ported. That bridge does not exist on every platform Orivon will run on.
+
+**Build new Web3sites and every integration on the web platform, `window.orivon` and WebAssembly.**
+
+For an integration this is a rule, not advice: it is page-hosted or component-hosted, and a
+declaration that needs more than that has no hosting to name. Everything written that way runs
+unchanged where Orivon runs next.
+
+## Where it lives
+
+| Part | Where |
+|---|---|
+| The types and their bounds | `src/contracts/integrations.ts` |
+| The manifest fields | `src/contracts/manifest.ts` (`integrations`, `standards`, `widgets`) |
+| The grammar of a standard code | `src/broker/policy/standard-code.ts`; a code in `standards`, in `uses`, in `codes` and in `standard` is checked with it |
+| The loader | Until a build validates these fields, it logs each as an unknown top-level field and loads the site without it |

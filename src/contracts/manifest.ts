@@ -16,6 +16,8 @@
 
 import type { DevicesCapability } from './devices.js'
 import type { EmbedCapability } from './embed.js'
+import type { Integration, IntegrationWidget } from './integrations.js'
+import type { StandardCode } from './standards.js'
 
 /** Opaque identifier for one persisted grant. See ./capability-api.js. */
 export type GrantId = string
@@ -137,6 +139,26 @@ export interface Manifest {
   readonly domain?: string
   /** Where a person reports a problem with this app, on the publisher's own tracker: one absolute `https:` URL (ADR-0096). */
   readonly support?: { readonly issues: string }
+  /**
+   * The integrations this Web3site carries, for the browser to offer and a
+   * person to add: `integrations.ts`. Declaring one grants nothing and
+   * installs nothing, and an Orivon that predates the field ignores it. At
+   * most `INTEGRATION_LIMITS.declarations`.
+   */
+  readonly integrations?: readonly Integration[]
+  /**
+   * Standard codes this site expects to ask for with `orivon.use`, so the
+   * browser can show them before the first call. Every code is still asked
+   * for when `orivon.use` runs, and each is checked with the grammar that
+   * call checks. At most `INTEGRATION_LIMITS.standards`.
+   */
+  readonly standards?: readonly StandardCode[]
+  /**
+   * Views this site offers a dashboard to place. A widget is part of the
+   * Dashboard type, not a type of its own, so any site may offer one. At most
+   * `INTEGRATION_LIMITS.widgets`.
+   */
+  readonly widgets?: readonly IntegrationWidget[]
 }
 
 export interface Capabilities {
