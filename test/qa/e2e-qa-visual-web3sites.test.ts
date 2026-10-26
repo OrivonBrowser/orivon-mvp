@@ -32,6 +32,16 @@ if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
+/** The port of a loopback site changes with every run and would change the pixels: every page that shows one is shown with the same port. */
+async function fixPort (...pages: Page[]): Promise<void> {
+  for (const page of pages) {
+    await page.evaluate(() => {
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+      for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) node.textContent = (node.textContent ?? '').replace(/127\.0\.0\.1:\d{4,5}/g, '127.0.0.1:47000')
+    })
+  }
+}
+
 /** A row under the pointer is drawn lighter, so the pointer is left in the empty margin of the page and no row wears that look. */
 async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec, settings?: Page): Promise<void> {
   await prepareWindow(app)
@@ -125,10 +135,11 @@ for (const scheme of SCHEMES) {
         await panel.waitForSelector('.q:not(.arming)')
         const said = await readQuestion(panel)
         check('the question warns, offers Cancel and Replace and says what stays', said.warning && said.buttons.join('|') === 'Cancel|Replace' && said.detail.startsWith('Its browser storage and permissions stay as they are.'), JSON.stringify(said))
+        await fixPort(settings, panel)
         await state(check, app, `web3sites-import-folder-replace-${scheme}`, {
           expected: 'The Settings page of Web3sites with one row open behind a question panel that floats under the address pill in the warning style: the title "Replace the files of ..." naming the site, the message "Its files are replaced by the 2 files (34 bytes) in lounge-home.", a smaller detail "Its browser storage and permissions stay as they are. Browser storage from another app, such as a desktop app\'s own database, is not imported.", and two buttons, Cancel and Replace (Cancel on the left, Replace the filled one). Title, message, detail and both buttons are whole inside the panel and nothing overlaps.',
           action: 'Granted a loopback site a files permission, closed its tab, opened its row in Settings, pressed Import folder... and chose a folder.'
-        })
+        }, settings)
         await answerQuestion(app, 'Cancel')
         check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
       })
