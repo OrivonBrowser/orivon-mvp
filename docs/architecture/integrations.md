@@ -146,4 +146,4 @@ on the Electron shell.
 | The types and their bounds | `src/contracts/integrations.ts` |
 | The manifest fields | `src/contracts/manifest.ts` (`integrations`, `standards`, `widgets`) |
 | The grammar of a standard code | `src/broker/policy/standard-code.ts`; a code in `standards`, in `uses`, in `codes` and in `standard` is checked with it |
-| The loader | Until a build validates these fields, it logs each as an unknown top-level field and loads the site without it |
+| The loader | `src/loader/manifest/integrations.ts`, `standards.ts` and `widgets.ts` validate the three fields; `declarationHashOf` is the hash of one declaration's canonical JSON; `src/loader/update-route.ts` tells an update what changed in them |

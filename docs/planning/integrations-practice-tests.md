@@ -687,6 +687,19 @@ PT-S1-13-1  The site info of vitalik.eth reads 'Proven by Helios at block N' wit
 
 ### S2-02 Loader: validate integrations, standards and widgets; declaration hashes; update facts
 
+```
+PT-S2-02-1  A real site's manifest with a skipped entry loads, and the log names what was skipped
+  Added:     2026-10-26, S2-02, branch wip/int-S2-02
+  Check:     A site whose manifest declares one integration of a type this build does not know, one whose id is 41 characters, and one valid dashboard installs and opens, and the shell's log names the two skipped entries.
+  Why here:  The unit tests call the parser and the loader with stub fetches; only a real fetch through the served origin shows that the warning reaches the shell's log and that the page still opens.
+  Setup:     The e2e build; a fixture app served over loopback whose /.well-known/orivon.json has, besides the common fields, "integrations": [{"type":"teleporter","id":"a","name":"A"}, {"type":"dashboard","id":"<41 letters a>","name":"B"}, {"type":"dashboard","id":"home","name":"Home","entry":"index.html"}], "standards": ["BTC_NET_0_1"] and "widgets": [{"id":"w","name":"W","entry":"index.html"}].
+  Steps:     1. Launch through node scripts/run-headless.mjs and open the fixture's address. 2. Read the main process log.
+  Expected:  The page opens with no error. The log carries two lines starting "[loader] <origin>'s manifest:", one naming integrations[0] and "teleporter", one naming integrations[1] and "id is 41 characters". No line names "standards" or "widgets".
+  Failure:   The site is rejected (a skipped entry is treated as an error), or a line is missing (the note never reaches bundle.ts), or "standards" is reported as an unknown top-level field (MANIFEST_KEYS lost it).
+  Evidence:  The two log lines and a screenshot of the opened page.
+  Status:    open
+```
+
 ### S2-03a Integration registry model: group kinds, defaults, private-window switch, triage
 
 ### S2-03b Registry stores, service, ctx.integrations; private windows: built-ins plus the copies

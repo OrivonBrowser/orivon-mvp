@@ -51,6 +51,14 @@ describe('createLoader: an installed app at a name that moves', () => {
     expect((await loaderOver(storage, next.fetch, () => CONTENT).pinFor(ORIGIN))?.content?.cid).toBe(CID)
   })
 
+  it('carries what the offered manifest declares anew into the offer', async () => {
+    const storage = memoryStorage()
+    await installedV1(storage)
+    const integrations = [{ type: 'dashboard', id: 'home', name: 'Home' }]
+    const result = await loaderOver(storage, site('<!doctype html>v2', { version: '1.0.1', integrations }).fetch, () => ({ ...CONTENT, cid: NEXT_CID })).load(ORIGIN, NO_GRANTS)
+    expect(result).toMatchObject({ outcome: 'update-available', integrationsChanged: { added: [{ id: 'home', type: 'dashboard' }], widened: [], hashChanged: [] } })
+  })
+
   it('carries a DNSLink name\'s unproven pointers into the offer', async () => {
     const storage = memoryStorage()
     await installedV1(storage)
