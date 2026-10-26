@@ -27,6 +27,9 @@ test hands it fakes.
 
 **What it depends on.** [`../verifier/verifier-requests.ts`](../verifier/verifier-requests.ts) and
 [`../browsing/page-score-lookup.ts`](../browsing/page-score-lookup.ts) for the types `builtin-providers/` is given,
+[`../../protocols/verifier-host/protocol.ts`](../../protocols/verifier-host/protocol.ts) (its reply types and the read limit) and
+[`../../protocols/verifier-host/eth-rpc-params.ts`](../../protocols/verifier-host/eth-rpc-params.ts) (the wording of two refusals),
+[`../../protocols/ipfs/names.ts`](../../protocols/ipfs/names.ts) (`canonicalCid`), [`../registry.ts`](../registry.ts) (`publishWebsiteScore`),
 [`../../standards/`](../../standards/) (the registry, the official modules, the built-in
 decoders, the call context), [`../../broker/policy/`](../../broker/policy/) (codes and principals),
 [`../../broker/errors.ts`](../../broker/errors.ts), [`../../broker/use-contracts.ts`](../../broker/use-contracts.ts)

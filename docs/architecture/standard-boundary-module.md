@@ -318,11 +318,11 @@ that tunnel.
   `unavailable` from it, left to a provider with a node to send it to. `call` follows an offchain lookup unless told
   not to. `feeHistory` is `unavailable` because the light client has no case for it.
 - **`IPFS_0_1`** and **`SWARM_0_1`** read a file up to 4 MiB with every block checked. `stat` measures a file by
-  reading it, so a folder, and a file past the read limit, are not answered. `add`, `pin`, `unpin` and `pins` are
+  reading it, so a folder, and a file past the read limit, are `unavailable` here, so a provider after this one in the person's order may measure them. `add`, `pin`, `unpin` and `pins` are
   `unavailable` wherever the node does not keep files.
 
-The browser rates the connection of the three nodes itself and shows it beside the provider as "Connection L2 -
-Orivon": the light client 2, the IPFS node 3, the Swarm node 3. The Web3 Score provider has no built-in rating.
+The browser rates the connection of the three nodes itself, and `connectionLine` words it "Connection L2 - Orivon"
+for the view that lists providers: the light client 2, the IPFS node 3, the Swarm node 3. The Web3 Score provider has no built-in rating.
 
 ## CCIP-Read in `ETH_NET_0_1.call`
 

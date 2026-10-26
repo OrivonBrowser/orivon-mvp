@@ -1,7 +1,9 @@
 // IPFS_0_1 answered by the IPFS node Orivon ships, in the space of the caller that asked. Keeping files (add, pin,
 // unpin, pins) is answered `unavailable` wherever the node does not keep them: the host says so, this provider passes it on.
+// A pin's size is 0 when the node does not report one.
 
 import { fail } from '../../../broker/errors.js'
+import { canonicalCid } from '../../../protocols/ipfs/names.js'
 import type { CodeProvider } from '../standard-router.js'
 import { MAX_READ_BYTES, codeFailureCode, failedWith, msLeft, originOf, servedBy, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
 
@@ -24,8 +26,13 @@ export function createIpfsProvider (verifier: BuiltinVerifier, env: BuiltinEnvir
       const origin = originOf(caller)
       switch (fn) {
         case 'get': return await read(args, caller, ms)
-        // The host has no stat of its own: a file is measured by reading it, so a folder or a file past the read limit is not answered.
-        case 'stat': return { size: (await read(args, caller, ms)).byteLength, kind: 'file' }
+        // The host has no stat of its own: a file is measured by reading it. A folder, or a file past the read limit, this provider cannot measure, and the next provider in the person's order may.
+        case 'stat': {
+          if (typeof args[0] !== 'string' || canonicalCid(args[0]) === undefined) throw fail('invalid', 'the request was refused')
+          const reply = await verifier.verifierIpfsGet(caller, args[0], args[1] as string | undefined, MAX_READ_BYTES, ms, origin)
+          if (reply.ok) return { size: reply.bytes.byteLength, kind: 'file' }
+          return failedWith(reply.failure === 'refused' || reply.failure === 'limit' ? 'unavailable' : codeFailureCode(reply.failure))
+        }
         case 'add': {
           const reply = await verifier.verifierIpfsAdd(caller, args[0] as Uint8Array, ms, origin)
           return reply.ok ? { cid: reply.cid } : failedWith(codeFailureCode(reply.failure))
@@ -36,6 +43,7 @@ export function createIpfsProvider (verifier: BuiltinVerifier, env: BuiltinEnvir
         }
         case 'unpin': {
           const reply = await verifier.verifierIpfsPin(caller, args[0] as string, true, ms, origin)
+          if (!reply.ok && reply.failure === 'not-found') return false
           return reply.ok ? true : failedWith(codeFailureCode(reply.failure))
         }
         case 'pins': {

@@ -3,7 +3,7 @@
 
 import { fail } from '../../../broker/errors.js'
 import { parsePrincipal, type Principal } from '../../../broker/policy/principal.js'
-import type { CodeFailure } from '../../../protocols/verifier-host/protocol.js'
+import { MAX_CODE_READ_BYTES, type CodeFailure } from '../../../protocols/verifier-host/protocol.js'
 import type { OrivonErrorCode } from '../../../contracts/index.js'
 import type { VerifierRequests } from '../../verifier/verifier-requests.js'
 import type { ProviderContext, ServedParties } from '../standard-router.js'
@@ -12,7 +12,7 @@ import type { ProviderContext, ServedParties } from '../standard-router.js'
 export type BuiltinVerifier = Pick<VerifierRequests, 'verifierEthRpc' | 'verifierIpfsGet' | 'verifierIpfsAdd' | 'verifierIpfsPin' | 'verifierIpfsPins' | 'verifierSwarmGet'>
 
 /** What the modules say a read of IPFS or Swarm may return. */
-export const MAX_READ_BYTES = 4 * 1024 * 1024
+export const MAX_READ_BYTES = MAX_CODE_READ_BYTES
 
 export interface BuiltinEnvironment {
   readonly now: () => number

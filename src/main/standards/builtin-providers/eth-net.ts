@@ -3,9 +3,10 @@
 // send it to. Each function says which JSON-RPC method it asks and how the reply becomes what the module declares.
 
 import { fail } from '../../../broker/errors.js'
+import { LIGHT_CLIENT_CANNOT_ANSWER, LOG_RANGE_TOO_WIDE } from '../../../protocols/verifier-host/eth-rpc-params.js'
 import type { EthRpcReply } from '../../../protocols/verifier-host/protocol.js'
 import type { CodeProvider } from '../standard-router.js'
-import { msLeft, originOf, servedBy, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
+import { failedWith, msLeft, originOf, servedBy, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
 import { array, bytes, integer, log, orNull, quantity, record, text, transactionHash, transactionParam } from './eth-values.js'
 
 export const ETH_NET_PROVIDER_ID = 'builtin-ethereum'
@@ -132,13 +133,14 @@ const reads: Readonly<Record<string, EthRead>> = {
 /** What a refusal of the host means to a page. The host names its reason in words, and the two it states by their wording are the ones a page may act on. */
 function refusedAs (fn: string, reason: string): 'invalid' | 'limit' | 'unavailable' {
   // A light client with no case for the method may be succeeded by a provider that has a node; a log query over a wide range is the page's to narrow.
-  if (fn === 'feeHistory') return 'unavailable'
-  return fn === 'getLogs' && /wider than/.test(reason) ? 'limit' : 'invalid'
+  if (fn === 'feeHistory') return reason.includes(LIGHT_CLIENT_CANNOT_ANSWER) ? 'unavailable' : 'invalid'
+  return fn === 'getLogs' && reason.includes(LOG_RANGE_TOO_WIDE) ? 'limit' : 'invalid'
 }
 
 function failedAs (fn: string, reply: Extract<EthRpcReply, { ok: false }>): never {
-  const code = reply.failure === 'refused' ? refusedAs(fn, reply.reason) : 'unavailable'
-  throw fail(code, code === 'invalid' ? 'the request was refused' : code === 'limit' ? 'the answer is over the limit' : 'no provider can answer this call now')
+  // A gas estimate that reverts is how a page learns the transaction would fail: the page's own transaction, not a provider's absence.
+  if (fn === 'estimateGas' && reply.failure === 'reverted') return failedWith('invalid')
+  return failedWith(reply.failure === 'refused' ? refusedAs(fn, reply.reason) : 'unavailable')
 }
 
 /** `call`'s three-way answer: a revert is an answer, and an offchain lookup the node was told not to follow is one too. */

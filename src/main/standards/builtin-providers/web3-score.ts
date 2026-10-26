@@ -3,7 +3,7 @@
 
 import type { PageScoreLookup } from '../../browsing/page-score-lookup.js'
 import type { CodeProvider } from '../standard-router.js'
-import { servedBy, type BuiltinEnvironment } from './environment.js'
+import { originOf, servedBy, type BuiltinEnvironment } from './environment.js'
 import { fail } from '../../../broker/errors.js'
 
 export const WEB3_SCORE_PROVIDER_ID = 'builtin-web3-score'
@@ -19,7 +19,8 @@ export function createWeb3ScoreProvider (lookup: PageScoreLookup, env: BuiltinEn
     async call (_code, fn, args, context) {
       if (fn !== 'websiteScore') throw fail('unavailable', 'no provider can answer this call now')
       const { caller } = servedBy(env, context)
-      const score = await lookup.websiteScore(caller, args[0] as string)
+      // The lookup keys its caches, its limit and its route by origin: an integration asks as the site it came from, and follows that site's tunnel.
+      const score = await lookup.websiteScore(originOf(caller) ?? caller, args[0] as string)
       return { provider: score.provider === null ? null : score.provider.slice(0, MAX_NAME), level: score.level }
     }
   }

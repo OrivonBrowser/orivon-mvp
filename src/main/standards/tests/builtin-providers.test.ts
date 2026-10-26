@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { EthRpcReply, HostReplies } from '../../../protocols/verifier-host/protocol.js'
+import { LIGHT_CLIENT_CANNOT_ANSWER, LOG_RANGE_TOO_WIDE } from '../../../protocols/verifier-host/eth-rpc-params.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import type { PageScoreLookup } from '../../browsing/page-score-lookup.js'
@@ -143,8 +144,10 @@ describe('ETH_NET_0_1 over the light client', () => {
     }
     expect(provider.codes).toEqual(['ETH_NET_0_1'])
     expect(await answer('getBalance', ['not an address'], refused('eth_getBalance: address is not an address'))).toBe('invalid')
-    expect(await answer('getLogs', [{ fromBlock: '0x0', toBlock: '0x1000' }], refused('eth_getLogs: the range is wider than 1024 blocks'))).toBe('limit')
-    expect(await answer('feeHistory', [1, 'latest'], refused('the light client cannot answer eth_feeHistory'))).toBe('unavailable')
+    expect(await answer('getLogs', [{ fromBlock: '0x0', toBlock: '0x1000' }], refused(`eth_getLogs: ${LOG_RANGE_TOO_WIDE} 1024 blocks`))).toBe('limit')
+    expect(await answer('feeHistory', [1, 'latest'], refused(`${LIGHT_CLIENT_CANNOT_ANSWER} eth_feeHistory`))).toBe('unavailable')
+    expect(await answer('feeHistory', [1, 'pending'], refused('eth_feeHistory: the newest block is not valid'))).toBe('invalid')
+    expect(await answer('estimateGas', [{ to: ADDRESS }], { ok: false, failure: 'reverted', reason: 'the call reverted', data: '0x' })).toBe('invalid')
     expect(await answer('chainId', [], { ok: false, failure: 'unavailable', reason: 'the light client is off' })).toBe('unavailable')
     expect(await answer('chainId', [], { ok: false, failure: 'unverifiable', reason: 'the proof failed' })).toBe('unavailable')
     expect(await answer('chainId', [], { ok: false, failure: 'reverted', reason: 'x', data: '0x' })).toBe('unavailable')
@@ -172,6 +175,19 @@ describe('IPFS_0_1 over the built-in node', () => {
     expect(await provider.call('IPFS_0_1', 'get', [CID, '/a.txt'], ctx)).toEqual(new Uint8Array([1, 2, 3]))
     expect(verifier.verifierIpfsGet).toHaveBeenCalledWith(SITE, CID, '/a.txt', 4 * 1024 * 1024, 20_000, SITE)
     expect(await provider.call('IPFS_0_1', 'stat', [CID], ctx)).toEqual({ size: 3, kind: 'file' })
+  })
+
+  it('measures a file by reading it, and leaves a folder or an oversized file to the next provider', async () => {
+    const stat = async (reply: Awaited<ReturnType<BuiltinVerifier['verifierIpfsGet']>>, cid = CID): Promise<string> =>
+      await failure(createIpfsProvider(verifierOf({ verifierIpfsGet: vi.fn(async () => reply) }), env).call('IPFS_0_1', 'stat', [cid], ctx))
+    expect(await stat({ ok: false, failure: 'refused', reason: 'that names a folder, not a file' })).toBe('unavailable')
+    expect(await stat({ ok: false, failure: 'limit', reason: 'over the read limit' })).toBe('unavailable')
+    expect(await stat({ ok: true, bytes: new Uint8Array(1) }, 'not a content id')).toBe('invalid')
+  })
+
+  it('answers false for unpinning a content id the node does not hold', async () => {
+    const verifier = verifierOf({ verifierIpfsPin: vi.fn(async () => ({ ok: false as const, failure: 'not-found' as const, reason: 'not pinned' })) })
+    expect(await createIpfsProvider(verifier, env).call('IPFS_0_1', 'unpin', [CID], ctx)).toBe(false)
   })
 
   it('adds, pins, unpins and lists in the caller\'s own space', async () => {
@@ -241,6 +257,14 @@ describe('WEB3_SCORE_0_1 over the chosen score provider', () => {
     expect(value).toEqual({ provider: 'Web3 Score', level: 3 })
     expect(asked.calls).toEqual([[SITE, 'ipfs://bafy']])
     expect(registry.checkResult('WEB3_SCORE_0_1', 'websiteScore', value).ok).toBe(true)
+  })
+
+  it('asks as the site an integration came from, so the lookup follows that site\'s route', async () => {
+    const asked = lookup({ provider: 'Web3 Score', level: 3 })
+    const integration = { ...ctx }
+    const integrationEnv: BuiltinEnvironment = { now: () => NOW, partiesOf: (context) => context === integration ? { caller: `integration:${SITE}#score` } : undefined }
+    await createWeb3ScoreProvider(asked, integrationEnv).call('WEB3_SCORE_0_1', 'websiteScore', ['ipfs://bafy'], integration)
+    expect(asked.calls).toEqual([[SITE, 'ipfs://bafy']])
   })
 
   it('keeps the provider name within what the module allows', async () => {

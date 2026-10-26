@@ -9,7 +9,7 @@ import { causes, pinnedTo } from '../ens/resolver.js'
 import type { CcipRequest, Eip1193Provider } from '../ens/resolver.js'
 import { EgressRefused, allowlisted } from './egress.js'
 import type { WebFetch } from './egress.js'
-import { HEX_QUANTITY, MAX_LOG_BLOCKS, ethRpcRefusal, isProvenMethod } from './eth-rpc-params.js'
+import { HEX_QUANTITY, LIGHT_CLIENT_CANNOT_ANSWER, LOG_RANGE_TOO_WIDE, MAX_LOG_BLOCKS, ethRpcRefusal, isProvenMethod } from './eth-rpc-params.js'
 import { MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, clipMessage } from './protocol.js'
 import type { EthAnsweredBy, EthRpcReply, HostRequest, LightClientState } from './protocol.js'
 
@@ -146,7 +146,7 @@ async function logSpanRefusal (filter: { fromBlock?: unknown, toBlock?: unknown,
   const from = await blockNumber(filter.fromBlock, provider)
   const to = await blockNumber(filter.toBlock, provider)
   if (to < from) return 'eth_getLogs: the range ends before it starts'
-  return to - from + 1n > BigInt(MAX_LOG_BLOCKS) ? `eth_getLogs: the range is wider than ${String(MAX_LOG_BLOCKS)} blocks` : undefined
+  return to - from + 1n > BigInt(MAX_LOG_BLOCKS) ? `eth_getLogs: ${LOG_RANGE_TOO_WIDE} ${String(MAX_LOG_BLOCKS)} blocks` : undefined
 }
 
 function answeredBy (request: EthRpcRequest, source: EthSource): EthAnsweredBy {
@@ -201,7 +201,7 @@ export async function answerEthRpc (request: EthRpcRequest, source: EthSource): 
     const refusal = ethRpcRefusal(request.method, request.params)
     if (refusal !== undefined) return refused(refusal)
     const { method } = request
-    if (source.by === 'helios' && UNSUPPORTED_BY_LIGHT_CLIENT.has(method)) return refused(`the light client cannot answer ${method}`)
+    if (source.by === 'helios' && UNSUPPORTED_BY_LIGHT_CLIENT.has(method)) return refused(`${LIGHT_CLIENT_CANNOT_ANSWER} ${method}`)
     const params = withBlock(method, request.params)
     by = answeredBy(request, source)
     if (method === 'eth_getLogs') {
