@@ -1,0 +1,63 @@
+// The world a component-hosted integration implements. Transcribed from
+// docs/architecture/integration-hosting.md, section The component.
+//
+// The world imports no wasi:sockets: a component has no way out but the codes
+// it uses. A value is the standard module's bounded type language as a table
+// of nodes, because WIT has no recursive types; `root` indexes `nodes`, and a
+// container node lists the indexes of its members.
+
+package orivon:integration@0.1.0;
+
+interface types {
+  variant node {
+    nothing,
+    boolean(bool),
+    integer(s64),
+    number(f64),
+    text(string),
+    bytes(list<u8>),
+    array-of(list<u32>),
+    object-of(list<tuple<string, u32>>),
+  }
+
+  record value {
+    nodes: list<node>,
+    root: u32,
+  }
+
+  /// The errors a call can end in, spelt as OrivonErrorCode spells them.
+  enum failure {
+    invalid,
+    denied,
+    unavailable,
+    timeout,
+    limit,
+  }
+
+  /// All a provider is told of a call: how deep the chain is and how long is
+  /// left. Never the site, whom the chain serves or the code as asked.
+  record call-context {
+    depth: u32,
+    remaining-ms: u64,
+  }
+}
+
+interface provider {
+  use types.{value, failure, call-context};
+
+  /// Answers one function of one code the entry declares.
+  call: func(code: string, function: string, args: list<value>, context: call-context) -> result<value, failure>;
+}
+
+interface uses {
+  use types.{value, failure};
+
+  /// `orivon.use` for a component: one function of one code, on the
+  /// integration's own grants.
+  call: func(code: string, function: string, args: list<value>) -> result<value, failure>;
+}
+
+world integration {
+  import uses;
+  export provider;
+}

@@ -849,6 +849,19 @@ PT-S2-02-1  A real site's manifest with a skipped entry loads, and the log names
 
 ### S4-01 Contracts: page-hosted integration API, incl. provideTunnel
 
+````
+PT-S4-01-1  A real component builds against the integration WIT world and transpiles for the browser
+  Added:     2026-10-26, S4-01, branch wip/int-S4-01
+  Check:     A component written against resources/wit/orivon-integration.wit builds with the repository's toolchain, imports no wasi:sockets, and jco transpiles it with an export named provider and an import named uses
+  Why here:  The unit guards read the WIT as text and the parser accepts it; only a real guest compiler and the transpiler show that the node-table value type and the world can be implemented and called from JavaScript
+  Setup:     The ports toolchain (. .artifacts/toolchain/env.sh) with Rust and the wasm32-wasip2 target, and jco. A throwaway crate that implements the provider interface by echoing its arguments and calls uses once
+  Steps:     1. Build the crate for wasm32-wasip2 against the WIT folder. 2. List the component's imports and exports with jco wit. 3. Transpile it with jco and call provider.call from Node with a text value, a bytes value and an object value
+  Expected:  Step 2 lists orivon:integration/uses as the only import (no wasi:sockets, no wasi:cli beyond what the guest runtime adds) and orivon:integration/provider as the export. Step 3 returns each value unchanged
+  Failure:   A wasi:sockets import: the world gained an ambient network and the seal is open. A transpile error on the value type: the node table is not usable from JavaScript and the encoding needs replacing
+  Evidence:  The jco wit output and the call results
+  Status:    open
+````
+
 ### S4-02a Sealed host session and view serving the integration's own bundle, proven by the full
 
 ### S4-02b Host pool, HostProcess adapter, cap, preload entry check, never attributed, busy check

@@ -130,6 +130,7 @@
     { "prefix": "resources/swarm-node", "run": ["web3"] },
     { "prefix": "resources/ipfs-node", "run": ["web3"] },
     { "prefix": "resources/nym-tunnel", "run": [] },
+    { "prefix": "resources/wit", "run": [] },
     { "prefix": "vendor/nym-smolmix", "run": [] },
     { "prefix": "scripts/fetch-bundled-extensions.mjs", "run": ["extensions"] },
     { "prefix": "scripts/fetch-local-nodes.mjs", "run": ["web3"] },
