@@ -2,14 +2,39 @@
 // to. A pending outcome carries everything installing needs, so a caller
 // acting on the person's answer never fetches again.
 
-import type { Manifest } from '../contracts/index.js'
+import type { Integration, Manifest } from '../contracts/index.js'
 import type { BundleTree } from '../broker/policy/bundle-hash.js'
 import type { ContentAddress, PinRecord } from '../broker/policy/pin.js'
 import type { PatternSet } from '../broker/policy/update.js'
 import type { DdocDeclaration } from './ddoc-declaration.js'
 import type { StagedAsset } from './fetch/bundle.js'
 
+/** One integration, in both manifests, whose new declaration asks for more than the pinned one. */
+export interface IntegrationWidening {
+  readonly id: string
+  /** It now asks to keep running with no tab of the site open. */
+  readonly background?: true
+  /** It names another hosting than before. */
+  readonly hosting?: true
+  /** The codes it newly uses, or that were optional and are now mandatory. */
+  readonly uses?: readonly string[]
+}
+
+/**
+ * What an update changes in the integrations a site declares, against the manifest that was pinned. Only on
+ * a result whose manifest differs from the pinned one in a declaration; a first install carries none.
+ */
+export interface IntegrationsChanged {
+  /** Integrations under an id the pinned manifest did not declare. */
+  readonly added: readonly { readonly id: string, readonly type: Integration['type'] }[]
+  readonly widened: readonly IntegrationWidening[]
+  /** Every integration in both manifests whose declaration hash differs, the widened ones included. */
+  readonly hashChanged: readonly string[]
+}
+
 export interface LoadInstalled {
+  /** Set when the update changed what the site's integrations declare. */
+  readonly integrationsChanged?: IntegrationsChanged
   readonly outcome: 'installed'
   readonly canonicalOrigin: string
   readonly manifest: Manifest
@@ -51,6 +76,8 @@ export interface LoadInstalled {
 }
 
 export interface LoadNeedsReconsent {
+  /** Set when the update changed what the site's integrations declare. */
+  readonly integrationsChanged?: IntegrationsChanged
   readonly outcome: 'needs-reconsent'
   readonly canonicalOrigin: string
   readonly manifest: Manifest
@@ -64,6 +91,8 @@ export interface LoadNeedsReconsent {
 }
 
 export interface LoadNeedsCapabilityPrompt {
+  /** Set when the update changed what the site's integrations declare. */
+  readonly integrationsChanged?: IntegrationsChanged
   readonly outcome: 'needs-capability-prompt'
   readonly canonicalOrigin: string
   readonly manifest: Manifest
@@ -91,6 +120,8 @@ export interface LoadNeedsCapabilityPrompt {
  * reaching `ordinaryEscalation`), never persist this result directly.
  */
 export interface LoadNeedsRollbackChoice {
+  /** Set when the update changed what the site's integrations declare. */
+  readonly integrationsChanged?: IntegrationsChanged
   readonly outcome: 'needs-rollback-choice'
   readonly canonicalOrigin: string
   readonly manifest: Manifest
