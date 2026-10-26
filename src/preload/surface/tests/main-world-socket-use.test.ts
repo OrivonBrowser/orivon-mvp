@@ -7,7 +7,8 @@ import { LIMITS, fakeBridge, fakeSocketBridgeResult, installWithStreams } from '
 // orivon.use and the code handles it builds (main-world-socket.ts): the shape a page gets, the names the main process may
 // not smuggle in, and the refusal of a caller that is not the page's own script.
 
-type Handle = Record<string, (...args: unknown[]) => Promise<unknown>> & { code: string }
+type HandleFn = (...args: unknown[]) => Promise<unknown>
+type Handle = { code: string, balance: HandleFn, send: HandleFn, extra?: HandleFn }
 type UseFn = (codes: unknown, options?: unknown) => Promise<unknown>
 
 const frameNamed = (filename: string): <T>(fn: () => T) => T => new vm.Script('(fn) => fn()', { filename }).runInThisContext() as <T>(fn: () => T) => T
@@ -195,7 +196,7 @@ describe('orivon.use -- arguments the page gives it', () => {
   it('does not run a getter the page put on the codes list', async () => {
     const { use } = install()
     const codes = ['BTC_0_1']
-    Object.defineProperty(codes, 0, { get () { throw new Error('page code ran') } })
+    Object.defineProperty(codes, '0', { get () { throw new Error('page code ran') } })
 
     await expect(asked(use, codes)).rejects.toMatchObject({ code: 'invalid' })
   })
