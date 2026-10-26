@@ -7,7 +7,7 @@ export interface DeleteStep {
   readonly run: (origin: string) => Promise<void> | void
 }
 
-/** The reason to keep a site's data, or null to let the delete go on. */
+/** The reason to keep a site's data, in words a person reads after "Orivon did not delete anything:", or null to let the delete go on. */
 export type DeleteRefusal = (origin: string) => Promise<string | null> | string | null
 
 export interface DeletePlan {

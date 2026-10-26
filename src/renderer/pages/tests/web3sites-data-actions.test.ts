@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ARM_MS, Web3sitesPart } from '../settings/web3sites/web3sites-part.js'
-import { dataBusyWords, deleteFailureWords, deletedWords, noFolderWords, openFolderFailureWords } from '../settings/web3sites/web3sites-model.js'
+import { ARM_MS, STATUS_POLL_MS, Web3sitesPart } from '../settings/web3sites/web3sites-part.js'
+import { dataBusyWords, deleteFailureWords, deletedWords, noFolderWords, openFolderFailureWords, refusedWords } from '../settings/web3sites/web3sites-model.js'
 import type { SiteDataStatus, SiteRow } from '../settings/web3sites/web3sites-model.js'
 import type { OrivonInternal } from '../shared/bridge.js'
 
@@ -57,12 +57,20 @@ describe('Web3sitesPart Delete', () => {
     expect(apps.deleted.size).toBe(0)
   })
 
-  it('learns from a refusal that a tab is open, and says nothing was deleted', async () => {
-    const { apps } = part(() => ({ ok: false, failed: [], refused: 'open' }))
+  it('reads the status again after a refusal: a site in use shows its note and no second line', async () => {
+    const { apps } = part((command) => command.type === 'status' ? { busy: 'open', filesFolder: 'exists', private: false } : { ok: false, failed: [], refused: 'a tab of this site is open' })
     await apps.pressDelete(ORIGIN)
     await apps.pressDelete(ORIGIN)
     expect(apps.dataStatus.get(ORIGIN)?.busy).toBe('open')
     expect(apps.dataProblem.has(ORIGIN)).toBe(false)
+    expect(apps.deleted.size).toBe(0)
+  })
+
+  it('words any other refusal with the reason main gave, and says nothing was deleted', async () => {
+    const { apps } = part((command) => command.type === 'status' ? { busy: null, filesFolder: 'exists', private: false } : { ok: false, failed: [], refused: 'other code relies on its kept copy' })
+    await apps.pressDelete(ORIGIN)
+    await apps.pressDelete(ORIGIN)
+    expect(apps.dataProblem.get(ORIGIN)).toBe('Orivon did not delete anything: other code relies on its kept copy.')
     expect(apps.deleted.size).toBe(0)
   })
 
@@ -93,6 +101,49 @@ describe('Web3sitesPart status and Open folder', () => {
   })
 })
 
+describe('Web3sitesPart keeps an open panel\'s status current', () => {
+  it('reads the status of every open panel again whenever the list is fetched', async () => {
+    let busy: SiteDataStatus['busy'] = 'open'
+    const { apps } = part(() => ({ busy, filesFolder: 'exists', private: false }))
+    await apps.fetch()
+    apps.toggle(ORIGIN)
+    await vi.waitFor(() => { expect(apps.dataStatus.get(ORIGIN)?.busy).toBe('open') })
+    busy = null
+    await apps.fetch()
+    await vi.waitFor(() => { expect(apps.dataStatus.get(ORIGIN)?.busy).toBeNull() })
+  })
+
+  it('asks again after a pause while a panel\'s site is in use, and stops once it is not', async () => {
+    let busy: SiteDataStatus['busy'] = 'open'
+    const { apps, request } = part(() => ({ busy, filesFolder: 'exists', private: false }))
+    apps.toggle(ORIGIN)
+    await vi.waitFor(() => { expect(apps.dataStatus.get(ORIGIN)?.busy).toBe('open') })
+    busy = null
+    await vi.advanceTimersByTimeAsync(STATUS_POLL_MS)
+    await vi.waitFor(() => { expect(apps.dataStatus.get(ORIGIN)?.busy).toBeNull() })
+    request.mockClear()
+    await vi.advanceTimersByTimeAsync(STATUS_POLL_MS * 3)
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('reads them again when the page becomes visible, and not when it is hidden', async () => {
+    const listeners: Array<() => void> = []
+    const doc = { visibilityState: 'hidden', addEventListener: (_type: string, listener: () => void) => { listeners.push(listener) } }
+    vi.stubGlobal('document', doc)
+    try {
+      const { apps, request } = part(() => ({ busy: null, filesFolder: 'exists', private: false }))
+      apps.open.add(ORIGIN)
+      listeners[0]?.()
+      expect(request).not.toHaveBeenCalled()
+      doc.visibilityState = 'visible'
+      listeners[0]?.()
+      await vi.waitFor(() => { expect(request).toHaveBeenCalledWith('web3siteData', { type: 'status', origin: ORIGIN }) })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})
+
 describe('the words of the data actions', () => {
   const status = (over: Partial<SiteDataStatus>): SiteDataStatus => ({ busy: null, filesFolder: 'exists', private: false, ...over })
 
@@ -116,6 +167,7 @@ describe('the words of the data actions', () => {
     expect(deletedWords(SITE)).toBe('Deleted site.example: its files, browser storage, permissions and offline copy.')
     expect(deletedWords({ display: 'https://x.eth' })).toContain('x.eth')
     expect(deleteFailureWords(['permissions'])).toBe('Orivon could not delete everything: permissions. Try again.')
+    expect(refusedWords('a tab is open')).toBe('Orivon did not delete anything: a tab is open.')
     expect(openFolderFailureWords('no such file')).toBe('Orivon could not open the folder: no such file.')
   })
 })

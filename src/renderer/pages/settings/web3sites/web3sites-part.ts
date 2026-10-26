@@ -5,11 +5,14 @@
 import type { OrivonInternal } from '../../shared/bridge.js'
 import { coalesce } from '../../shared/coalesce.js'
 import type { SettingsPart } from '../settings-parts.js'
-import { deletedWords, deleteFailureWords, listOf, openFolderFailureWords } from './web3sites-model.js'
+import { dataBusyWords, deletedWords, deleteFailureWords, listOf, openFolderFailureWords, refusedWords } from './web3sites-model.js'
 import type { CapabilityRow, IdentityStorage, SiteDataStatus, SiteList, SiteRow, SiteTunnel } from './web3sites-model.js'
 
 /** A second press after this long starts over. */
 export const ARM_MS = 4000
+
+/** How long a panel whose site is in use waits before it asks again: closing a tab publishes nothing the page could hear. */
+export const STATUS_POLL_MS = 2000
 
 export class Web3sitesPart implements SettingsPart {
   /** Null until main has answered. */
@@ -36,6 +39,7 @@ export class Web3sitesPart implements SettingsPart {
   /** What the last delete in each list removed, in words, shown at the top of that list. */
   readonly deleted = new Map<SiteList, string>()
   private armTimer: ReturnType<typeof setTimeout> | undefined
+  private pollTimer: ReturnType<typeof setTimeout> | undefined
   private loading = false
   private again = false
   private readonly reload: () => void
@@ -44,6 +48,8 @@ export class Web3sitesPart implements SettingsPart {
     // A bulk revoke or an install granting several capabilities at once fires `apps.changed` once per grant:
     // coalesced, it costs one refetch, not one per grant.
     this.reload = coalesce(() => { void this.fetch() })
+    // Closing a tab publishes nothing, so coming back to the page is the moment an open panel's status can have changed.
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') this.refreshStatuses() })
   }
 
   /** Starts reading and does not wait: the section shows grey rows until main has answered. */
@@ -76,6 +82,12 @@ export class Web3sitesPart implements SettingsPart {
       this.loading = false
     }
     this.notify()
+    this.refreshStatuses()
+  }
+
+  /** Reads again what main says of every open panel's site: a tab closed since the panel opened lifts the note and enables Delete. */
+  refreshStatuses (): void {
+    for (const origin of this.open) void this.loadStatus(origin)
   }
 
   toggle (origin: string): void {
@@ -97,6 +109,18 @@ export class Web3sitesPart implements SettingsPart {
       this.dataStatus.delete(origin)
     }
     this.notify()
+    this.pollWhileInUse()
+  }
+
+  /** While an open panel's site is in use, asks again after a pause, unless the page is hidden: becoming visible asks at once. */
+  private pollWhileInUse (): void {
+    if (this.pollTimer !== undefined) return
+    const inUse = [...this.open].some((origin) => dataBusyWords(this.dataStatus.get(origin)?.busy ?? null) !== undefined)
+    if (!inUse) return
+    this.pollTimer = setTimeout(() => {
+      this.pollTimer = undefined
+      if (typeof document === 'undefined' || document.visibilityState !== 'hidden') this.refreshStatuses()
+    }, STATUS_POLL_MS)
   }
 
   async openFolder (origin: string): Promise<void> {
@@ -132,8 +156,10 @@ export class Web3sitesPart implements SettingsPart {
         if (site !== undefined) this.deleted.set(listOf(site), deletedWords(site))
         this.open.delete(origin)
         this.dataStatus.delete(origin)
-      } else if (reply?.refused === 'open' || reply?.refused === 'copying') {
-        this.dataStatus.set(origin, { ...(this.dataStatus.get(origin) ?? { filesFolder: 'none', private: false }), busy: reply.refused })
+      } else if (typeof reply?.refused === 'string') {
+        // The status is read again: a site in use then shows its note, and any other reason is worded here.
+        await this.loadStatus(origin)
+        if (dataBusyWords(this.dataStatus.get(origin)?.busy ?? null) === undefined) this.dataProblem.set(origin, refusedWords(reply.refused))
       } else {
         this.dataProblem.set(origin, deleteFailureWords(Array.isArray(reply?.failed) ? reply.failed.filter((name): name is string => typeof name === 'string') : []))
       }

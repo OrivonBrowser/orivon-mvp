@@ -1,4 +1,4 @@
-// Whether a site is in use right now: a page of it is open, its storage is being copied, or only a worker of it
+// Whether a site is in use right now: a page of it is open (shown, or in a tab that sleeps), its storage is being copied, or only a worker of it
 // still runs. Every source is read when asked, so a test that replaces one sees every use.
 import { isolationKeyFromUrl, originFromUrl } from '../../broker/policy/origin.js'
 
@@ -31,6 +31,8 @@ export function runningWorkersOf (origin: string, running: Readonly<Record<numbe
 export interface SiteBusyDeps<V extends ViewLike = ViewLike> {
   readonly views: () => readonly V[]
   readonly ignoredViews: readonly IgnoredView<V>[]
+  /** The addresses of tabs that hold a page but have no live view (a sleeping tab), which load their page again when they wake. */
+  readonly sleepingTabUrls: () => readonly string[]
   readonly runningWorkers: (origin: string) => Promise<Readonly<Record<number, WorkerLike>>>
   readonly storageDocumentOpen: (origin: string) => boolean
 }
@@ -39,6 +41,7 @@ export interface SiteBusyDeps<V extends ViewLike = ViewLike> {
 export function createBusy<V extends ViewLike> (deps: SiteBusyDeps<V>): (origin: string) => Promise<SiteBusy> {
   return async (origin) => {
     if (openViewsOf(origin, deps.views(), deps.ignoredViews) > 0) return 'open'
+    if (deps.sleepingTabUrls().some((url) => isolationKeyFromUrl(url) === origin)) return 'open'
     if (deps.storageDocumentOpen(origin)) return 'copying'
     return runningWorkersOf(origin, await deps.runningWorkers(origin)) > 0 ? 'background' : null
   }

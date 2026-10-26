@@ -1,6 +1,6 @@
 // Settings > Web3sites, the panel's data actions: Open folder and Delete. Delete removes a site's files, browser storage,
 // permissions and offline copy after two presses, and only with no tab of the site open; a worker that still runs after
-// its tab closed does not stop it, and is ended by it.
+// its tab closed does not stop it, and its registration goes with the rest.
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication } from 'playwright'
@@ -164,12 +164,10 @@ it('opens a site\'s folder, waits while a tab of the site is open, and deletes i
       const expected = join(userData, 'app-data', originHash(first.origin), 'files')
       check('Open folder opened the site\'s files folder, and nothing else', await waitFor(async () => (await openedPaths(app)).length === 1) && (await openedPaths(app))[0] === expected, JSON.stringify(await openedPaths(app)))
 
-      // The tab closes. The panel was read while it was open, so it is opened again to read the site as it is now.
+      // The tab closes. The panel is not toggled: it reads the site again when the person comes back to Settings.
       await closeSiteTab(app, chrome, site.tabId, first.origin)
-      await row.locator('.w3s-toggle').click()
-      await row.locator('.w3s-panel').waitFor({ state: 'detached' })
-      const quiet = await openWeb3site(page, 'Behaviour delete-first')
-      check('with no tab open the note is gone and Delete is enabled', await waitFor(async () => await quiet.locator('.w3s-status').count() === 0 && await deleteButton(quiet).isEnabled()))
+      const quiet = row
+      check('with no tab open the note is gone and Delete is enabled, without the row being collapsed and opened again', await waitFor(async () => await quiet.locator('.w3s-status').count() === 0 && await deleteButton(quiet).isEnabled()))
       const remove = deleteButton(quiet)
       await remove.click()
       check('the first press arms Delete with the words and the label that say what goes', await waitFor(async () => (await remove.textContent()) === ARMED) && (await remove.getAttribute('aria-label'))?.startsWith('Click again to delete the files, browser storage, permissions and offline copy of') === true && (await remove.getAttribute('class'))?.includes('armed') === true)

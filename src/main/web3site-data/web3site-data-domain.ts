@@ -30,9 +30,9 @@ export function web3siteDataDomain (deps: Web3siteDataDeps): InternalDomain {
         case 'status':
           return origin === null ? undefined : await deps.status(origin)
         case 'openFolder':
-          return origin === null ? { ok: false, reason: 'unknown' } : await deps.openFolder(origin)
+          return origin === null ? { ok: false, reason: 'Orivon does not know this site' } : await deps.openFolder(origin)
         case 'delete':
-          return origin === null ? { ok: false, failed: [], refused: 'unknown' } : await deps.deleteData(origin)
+          return origin === null ? { ok: false, failed: [], refused: 'Orivon does not know this site' } : await deps.deleteData(origin)
         default:
           return undefined
       }

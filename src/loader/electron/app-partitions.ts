@@ -38,7 +38,7 @@ export function registerAppOrigin (appSession: Session, origin: string, handler:
 /**
  * An origin that turned out bad is no app of this process any more: its next tab is built on the shared session
  * and its next visit is a first visit. What stays on its partition is a handler that refuses everything, so a page,
- * a worker or a popup still alive there reaches nothing, the network included. Never for an origin served from its pin.
+ * a worker or a popup still alive there reaches nothing, the network included. Never for an origin served from its pin, except through `forgetServingFor`, which is deleting that pin.
  */
 export function retireAppOrigin (appSession: Session, origin: string): void {
   const scheme = new URL(origin).protocol.replace(':', '')
@@ -105,7 +105,7 @@ const pinnedPartitions = new Set<string>()
  * what "the same app" means, and tab-view.ts computes the identical string.
  *
  * An entry leaves only through `retireAppOrigin`, for an app that was served from
- * the verifier and then blocked; `registerAppOrigin` otherwise re-registers in place
+ * the verifier and then blocked, or whose data is being deleted (`forgetServingFor`); `registerAppOrigin` otherwise re-registers in place
  * (see its own doc), and a handler lives for the process.
  */
 const servedPartitions = new Set<string>()

@@ -10,9 +10,11 @@ import { appDataRoot, partitionFor } from '../../broker/grants/origin-hash.js'
 import { appRootDirectoryName } from '../../loader/index.js'
 import { nodeLoaderStorage } from '../../loader/cache/node-storage.js'
 import { forgetServingFor, holdsFsGrant, isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
+import { firstVisitNow } from '../app-setup/tab-setup-ref.js'
 import type { InternalDomain } from '../pages/internal-ipc.js'
 import type { SubsystemContext } from '../registry.js'
 import { madeSiteSessions } from '../route/site-routes.js'
+import { PROFILES, profilePartitionsToClear } from '../route/site-partition.js'
 import type { ShellServices } from '../shell/shell-services.js'
 import { siteSettingsControllerFor } from '../site-settings/site-settings-runner.js'
 import { isStorageDocument, storageDocumentOpen } from '../site-storage/storage-document.js'
@@ -24,8 +26,8 @@ import type { IgnoredView } from './site-busy.js'
 import { ensureFilesFolder, filesFolderState } from './site-files.js'
 import { web3siteDataDomain } from './web3site-data-domain.js'
 
-/** Why a delete is refused, in words that follow the page's own note. */
-const BUSY_REFUSAL = { open: 'open', copying: 'copying' } as const
+/** Why a delete is refused while the site is in use, in words that follow "Orivon did not delete anything:". */
+const BUSY_REFUSAL = { open: 'a tab of this site is open', copying: 'its storage is being copied' } as const
 
 export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemContext): InternalDomain {
   const userDataPath = app.getPath('userData')
@@ -39,6 +41,8 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
   const busy = createBusy({
     views: () => webContents.getAllWebContents(),
     ignoredViews,
+    // A sleeping tab has no live view, yet loads its page again when it wakes.
+    sleepingTabUrls: () => services.windows.all().flatMap(({ tabs }) => tabs.ids().flatMap((id) => { const url = tabs.record(id)?.sleeping?.url; return url === undefined ? [] : [url] })),
     runningWorkers: async (origin) => (await storageSessionFor(origin)).serviceWorkers.getAllRunning(),
     storageDocumentOpen
   })
@@ -55,6 +59,8 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
   const clearOrigin = async (name: string, origin: string): Promise<void> => { await session.fromPartition(name).clearData({ origins: [origin] }) }
 
   const deleteSteps: DeleteStep[] = [
+    // An allowed app's download goes on after its tab closes and would pin the site again once the rest was deleted.
+    { name: 'offline download', run: async (origin) => { await firstVisitNow()?.forget(origin) } },
     { name: 'offline serving', run: async (origin) => { if (isOriginServedFromCacheSync(origin)) servedBefore.add(origin); await forgetServingFor(origin) } },
     { name: 'permissions', run: async (origin) => { await ctx.broker?.forgetOrigin(origin) } },
     {
@@ -74,7 +80,10 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
         if (held) await session.fromPartition(partitionFor(origin)).clearData()
         // Clearing with the origin leaves every other site of the shared session alone.
         await session.defaultSession.clearData({ origins: [origin] })
-        for (const name of madeSiteSessions()) await clearOrigin(name, origin)
+        // The sessions of the tunnel profiles outlive a run: every one the store names the origin in is cleared, made this run or not.
+        const apart = PROFILES.filter((profile) => routes.store.isApart(origin, profile))
+        for (const name of profilePartitionsToClear((profile) => apart.includes(profile), madeSiteSessions())) await clearOrigin(name, origin)
+        for (const profile of apart) routes.store.dropApart(origin, profile)
       }
     },
     {

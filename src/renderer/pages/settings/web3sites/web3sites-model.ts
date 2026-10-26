@@ -197,6 +197,11 @@ export function deleteFailureWords (failed: readonly string[]): string {
   return `Orivon could not delete everything: ${failed.length === 0 ? 'Orivon did not answer' : failed.join(', ')}. Try again.`
 }
 
+/** What a delete that main refused before it removed anything says, with the reason main gave. */
+export function refusedWords (reason: string): string {
+  return `Orivon did not delete anything: ${reason}.`
+}
+
 /** What the folder button says when the folder did not open. */
 export function openFolderFailureWords (reason: string | undefined): string {
   return `Orivon could not open the folder: ${reason ?? 'Orivon did not answer'}.`

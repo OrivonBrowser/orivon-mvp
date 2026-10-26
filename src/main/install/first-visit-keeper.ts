@@ -55,7 +55,7 @@ export interface Keeper {
   exclusive: <T>(step: () => Promise<T>) => Promise<T>
   /** Bad data found before anything was asked of the tree: stops the page and shows the warning. */
   block: (found: BadData) => Promise<void>
-  /** The answer is no, or the tab left: stops the caching and discards what was staged. */
+  /** The answer is no, the tab left, or the site is being deleted: stops the caching and the download, discards what was staged, and returns once nothing of it can still land. */
   cancel: () => Promise<void>
   /** The answer is yes: pins what was staged, or downloads and pins; once, the same promise after that. */
   start: () => Promise<BackgroundOutcome>
@@ -295,6 +295,10 @@ export function createKeeper (deps: FirstVisitDeps, origin: string, hintedUrl: s
       step = await download()
     }
     if (step.kind === 'done') return step.outcome
+    if (cancelled) {
+      await step.bundle.discard()
+      return 'unfinished'
+    }
     if (ended) {
       await step.bundle.discard()
       return 'blocked'
@@ -312,6 +316,8 @@ export function createKeeper (deps: FirstVisitDeps, origin: string, hintedUrl: s
     const step = await precache?.catch(() => undefined)
     precache = undefined
     if (step?.kind === 'whole') await step.bundle.discard()
+    // A download already running is aborted above; one whose pin is being written ends first, so nothing lands after this returns.
+    await started?.catch(() => undefined)
   }
 
   const start = (): Promise<BackgroundOutcome> => { started ??= run(); return started }

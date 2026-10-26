@@ -172,8 +172,10 @@ async function start (): Promise<void> {
   // while the person is in the middle of something a redraw would throw
   // away: typing, a focused control (a <select> a redraw would otherwise
   // silently close), or a two-click confirm armed and waiting for its
-  // second click (clear-data.ts's own "Click again to clear", the only
-  // `.armed` button in Settings today, and any future one the same way).
+  // second click (clear-data.ts's own "Click again to clear", and any
+  // other `.armed` button the same way). The exception is a confirm whose
+  // part keeps the wait and draws it again when it ends (the Web3sites
+  // Delete): its button carries `data-arm-in-part` and holds nothing back.
   //
   // NEVER DROPPED: a checkbox or a <select> keeps focus after it is used
   // (unlike a text box, which a person usually leaves promptly), so a push

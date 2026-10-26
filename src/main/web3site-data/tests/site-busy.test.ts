@@ -37,7 +37,7 @@ describe('runningWorkersOf', () => {
 })
 
 describe('busy', () => {
-  const idle = { views: () => [] as ViewLike[], ignoredViews: [], runningWorkers: async () => ({}), storageDocumentOpen: () => false }
+  const idle = { views: () => [] as ViewLike[], ignoredViews: [], sleepingTabUrls: () => [] as string[], runningWorkers: async () => ({}), storageDocumentOpen: () => false }
 
   it('is null when nothing uses the site', async () => {
     expect(await createBusy(idle)(ORIGIN)).toBeNull()
@@ -57,6 +57,12 @@ describe('busy', () => {
     const busy = createBusy({ ...idle, views: () => [view(`${ORIGIN}/`)], runningWorkers: async () => ({ 7: { scope: `${ORIGIN}/` } }) })
     expect(await busy(ORIGIN)).toBe('open')
     expect(await busy('https://other.example')).toBeNull()
+  })
+
+  it('is open for a sleeping tab of the site, which loads its page again when it wakes, and null for a sleeping tab of another origin', async () => {
+    const busy = createBusy({ ...idle, sleepingTabUrls: () => [`${ORIGIN}/page`, 'https://other.example/'] })
+    expect(await busy(ORIGIN)).toBe('open')
+    expect(await busy('https://third.example')).toBeNull()
   })
 
   it('does not call a site open for a view an added predicate skips', async () => {
