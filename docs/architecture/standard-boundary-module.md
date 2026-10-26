@@ -201,12 +201,50 @@ answer to come back. A chain deeper than 4 is refused `'limit'`, and a call with
 the install-time check that refuses a cycle in what integrations declare is separate, and this limit stops
 whatever it missed.
 
+## The router
+
+`src/main/standards/standard-router.ts` sends one call of a code to the provider that answers it. A provider
+lists the module codes it answers (never a profile) and, for a keyed module, the keys it serves; it carries no
+connection level, because how well connected an answer is comes from the connection levels the browser holds
+about the provider (rated by Orivon for what it ships, by the Web3 Score provider for a third party's, and "not
+rated" otherwise).
+
+- **Order and fallback.** The router asks the providers of the code in the person's order and goes to the next
+  only when one answers `'unavailable'` (a provider that throws anything else counts as unavailable). Any other
+  refusal ends the call as it is, with one wording per code, so what a page reads never names a provider. A
+  provider is told the module's code, so a profile reaches it as the module, and is handed only how deep the
+  chain is, its deadline and a signal: never the site, whom the chain serves or the code the page asked for.
+- **Keys.** For a keyed module the router reads the routing key of the call: the namespace of a name is its last
+  label in lower case with a dot before it (`.eth`), a record type is itself. Only providers that declare that key are asked; a provider with
+  no declared keys serves every key.
+- **Core-answered.** A code or group the module marks `coreAnswered` is asked of the providers the browser
+  registered as its own, and of no one else, however the person ordered the others.
+- **Browser-only.** A call from a page, an integration or anything else that comes through `orivon.use` is refused
+  `'denied'` for a browser-only function, even when its principal reads as an internal one. The browser's own
+  code calls through a separate door, `callInternal`, which takes a principal on the internal list, the
+  function's own deadline (or what is left of a parent call's, if that is less), no grant, and optionally the one provider to ask,
+  with no fallback. The router handed to the broker has no such door.
+- **Depth, deadline, abandon.** A call deeper than 4 is refused `'limit'`, one with no time left `'timeout'`.
+  A provider that outlives the deadline is cut off with `'timeout'`, and one whose caller left with `'closed'`;
+  either way the provider's signal fires.
+- **Rate.** Each principal has a bucket of 64 calls on each code that refills at 8 a second, and a call with the
+  bucket empty is refused `'limit'`. The browser's own internal calls that serve a request ("the load of
+  bisq.eth") have a bucket of the same size for each principal, request and code; one that serves none is not
+  metered.
+- **Answers.** The router checks the answer against the declared shape and refuses a wrong one `'invalid'`
+  without asking another provider. `ETH_NET_0_1.call` must also set exactly one of `data`, `revert` and
+  `offchainLookup`, which the type language cannot say.
+- **The status line.** Each routed call is listed by the call tracker from its start to its end, with whom it
+  serves and the module's wait words. A wait the router does not see, such as the verifier host's, is recorded
+  from outside and dropped on its own after the longest call a page may make.
+
 ## Routing keys
 
 A keyed module (`keyedBy`) lets a call be answered by different providers depending on one argument of it:
-the namespace of a name (`ens`, `dns`), or a record type. The registry reads that argument from the call, and
-the router picks among the providers that serve it. A function of a browser-only group names its provider
-directly and carries no key.
+the namespace of a name (`.eth`, `.sol`: the last label of the name, lower case, with a dot; one trailing dot of
+a fully qualified name is ignored, and a name with no label is refused `'invalid'`), or a record type. The
+registry reads that argument from the call, and the router picks among the providers that serve it. A function
+that carries no key is routed by the order alone, or to the one provider `callInternal` names.
 
 ## The registry
 
@@ -257,7 +295,7 @@ and fails with the new ones; `createLiveRegistry` throws on a module that differ
 your Ethereum node...".
 
 **Names and namespaces.** `NAMES_0_1` is routed by its `name` argument: the registry's routing key is the
-name itself, and the router reads the namespace (`ens`, `dns`, and others) from the name's last label. A
+name itself, and the router reads the namespace (`.eth`, `.sol`, and others) from the name's last label. A
 result holds the owner's default record (null when there is none), up to 16 other records of type
 `contentHash`, `ipfs`, `bzz`, `arw`, `magnet`, `https`, `http` or `ddoc`, and the provenance: who answered,
 whether the answer was proven and, when it was, at which block. The `ddoc` type carries the `content.ddoc`
@@ -331,7 +369,7 @@ files of bafybeig...5fbzdi on this computer (IPFS)".
 ## The live registry
 
 `src/main/standards/live-registry.ts` holds the one registry of the process. It starts with the official
-modules, checked against their pins, and offers the read side for the broker to be given (the main process is not wired to it yet). An installer adds the module an
+modules, checked against their pins, and offers the read side for the broker to be given. The main process creates it at start-up in `standardsSubsystem`, which is critical, so a pin that does not match stops the launch. An installer adds the module an
 integration brings through `install(module, installer)`, which checks that the installer may define the code
 (above) before the registry validates the module, and removes it with `uninstall(code, installer)`, under the same rule. An official code is
 never replaced or removed while the browser runs.

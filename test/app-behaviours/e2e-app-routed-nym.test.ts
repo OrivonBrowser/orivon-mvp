@@ -24,10 +24,11 @@ import { findViewShowing, waitFor, waitForTab } from '../support/smoke-helpers.m
 import { bundleForApp, serveApp } from '../node-runtime/pinned-app.js'
 import { EMPTY_WASM, FAKE_NYM_MODULE } from './nym-stand-in.js'
 import type { Attempt } from './routed-network-entry.js'
+import { openWeb3site } from '../support/web3sites-support.js'
 
 const ORIGIN = 'https://routed-nym-e2e.orivon.test'
 const SETTINGS_URL_PREFIX = 'orivon://settings'
-const ROUTE_CHOICE = '.app-card:has-text("routed-nym-e2e") .app-route select'
+const ROUTE_CHOICE = 'li.w3s-site:has-text("routed-nym-e2e") .app-route select'
 
 interface Counting { readonly port: number, readonly connections: () => number, readonly close: () => Promise<void> }
 
@@ -158,6 +159,7 @@ async function scenario (failStart: boolean): Promise<Scenario> {
 
 async function switchRouteOn (scene: Scenario): Promise<void> {
   const apps = await scene.settings('apps')
+  await openWeb3site(apps, 'routed-nym-e2e')
   await apps.waitForSelector(ROUTE_CHOICE)
   // The switch reloads the app's page; a marker on the page that is there now shows when that happened, which a slow system may do after a wait for the page's global would have returned.
   await scene.view.evaluate(() => { (window as unknown as { routeSwitchMarker: boolean }).routeSwitchMarker = true })

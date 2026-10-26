@@ -121,6 +121,10 @@ that met such a miss on a slow line used to keep a stylesheet, script or image m
 node lacks is still never asked of a public gateway. Provisional: the two tries and the bound come from one node's
 measured figures.
 
+## Amendment: the IPFS source is two rows of the load order
+
+The one-choice IPFS source setting is now two rows of the person's load order (`web3.loadOrder`, ADR-TBD-a-name-loads-from-several-records-in-the-order-the-person-sets). Your own IPFS node is the node row On and the gateways row Ask; public gateways is the node row Off and the gateways row On. Nothing changes for the person: the node stays the default, the Available networks switch moves the node row and the gateways row together and leaves the other rows alone, and Settings keeps its "Load IPFS sites from" choice until the table replaces it. A profile from before this change that chose public gateways reads as the gateways order, once, when its file is read; a profile that chose the node reads as the default order. A build from before this change does not know `web3.loadOrder` and drops it, so a downgrade returns to the node default whatever order was chosen.
+
 ## Reversibility
 
 - **Cost to reverse:** low. Changing the default is a schema line; removing the node is one kind, one manifest

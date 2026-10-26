@@ -61,7 +61,7 @@ async function request (broker: Broker, origin: string, params: UseRequestParams
     broker.use.grant(origin, plan, answer)
     if (answer.decision === 'not-now') throw fail('denied', 'the request was declined')
   }
-  const router = ctx?.standards
+  const router = ctx?.standards?.useRouter
   return params.codes.map((code) => broker.use.handleFor(origin, code, {
     provided: router?.hasProvider(code, plan.origin) === true,
     ...(params.groups === undefined ? {} : { groups: params.groups })
@@ -83,7 +83,7 @@ async function call (
 ): Promise<unknown> {
   const authorization = broker.use.authorize(origin, params.code, params.fn, params.args)
   try {
-    const router = ctx?.standards
+    const router = ctx?.standards?.useRouter
     if (router === undefined) throw fail('unavailable', 'this browser holds no standards')
     const routed: UseCall = {
       caller: authorization.caller, depth: 1, deadlineAt: authorization.deadlineAt, code: params.code, fn: params.fn, args: [...params.args]

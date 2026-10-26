@@ -32,6 +32,7 @@ import type { AppUpdates } from './install/app-updates.js'
 import type { ProviderVerdict } from '../trust/score-provider.js'
 import type { PrivateTunnel } from './launch/launch-context.js'
 import type { RouteService } from './route/route-service.js'
+import type { StandardsService } from './standards/standards-service.js'
 import { createPublishedSlot } from './published-slot.js'
 
 export interface SubsystemContext {
@@ -153,6 +154,13 @@ export interface SubsystemContext {
    */
   readonly routes: RouteService | undefined
   /**
+   * The standards of this process (`./standards/`): the registry of modules, the router that sends a call of a code to
+   * its provider, the tracker of calls waiting, the providers and their connection levels. Published by
+   * `standardsSubsystem`, which is critical (an official module that differs from its pin must stop the launch) and
+   * listed above the broker, so that what the broker is given from it exists first.
+   */
+  readonly standards: StandardsService | undefined
+  /**
    * Whether the WebContents making a call is attributed to the origin it
    * claims -- `isAttributedSession`'s (`../broker/policy/origin.js`)
    * injected other half. Every renderer-reachable broker channel
@@ -220,6 +228,7 @@ const scoreVerdictForSlot = createPublishedSlot<(id: string | undefined, waitMs?
 const websiteScoreSlot = createPublishedSlot<(origin: string, address: string) => Promise<WebsiteScore>>('websiteScore', 'a second one would keep a second set of per-caller caches, and a page could tell them apart')
 const schemeHostSlot = createPublishedSlot<SchemeHost>('schemeHost', 'a second one would keep a second queue of links, and an app would hear each link from only one of them')
 const routesSlot = createPublishedSlot<RouteService>('routes', 'a second one would keep a second set of fronts, and a session could be pointed at one the broker does not know')
+const standardsSlot = createPublishedSlot<StandardsService>('standards', 'a second one would hold a second registry and a second set of providers, and a call could be answered by a provider the person never ordered')
 const showNoticeSlot = createPublishedSlot<(notice: { readonly title: string, readonly message: string }) => void>('showNotice', 'a second one could draw a message somewhere the first does not')
 
 class SubsystemContextImpl implements SubsystemContext {
@@ -271,6 +280,10 @@ class SubsystemContextImpl implements SubsystemContext {
 
   get scoreVerdictFor (): ((id: string | undefined, waitMs?: number) => Promise<ProviderVerdict>) | undefined {
     return scoreVerdictForSlot.get(this)
+  }
+
+  get standards (): StandardsService | undefined {
+    return standardsSlot.get(this)
   }
 
   get showNotice (): ((notice: { readonly title: string, readonly message: string }) => void) | undefined {
@@ -374,6 +387,11 @@ export function publishSchemeHost (ctx: SubsystemContext, schemeHost: SchemeHost
 /** The one sanctioned way to set `ctx.routes` -- see `publishBroker`'s own doc; same guarantee, same reason. */
 export function publishRoutes (ctx: SubsystemContext, routes: RouteService): void {
   routesSlot.publish(ctx, routes)
+}
+
+/** The one sanctioned way to set `ctx.standards` -- see `publishBroker`'s own doc; same guarantee, same reason. */
+export function publishStandards (ctx: SubsystemContext, standards: StandardsService): void {
+  standardsSlot.publish(ctx, standards)
 }
 
 export {

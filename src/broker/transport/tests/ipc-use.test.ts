@@ -12,7 +12,7 @@ import { moduleJson } from '../../../standards/tests/module-fixture.js'
 import { fail } from '../../errors.js'
 import { createUseCapability } from '../../capabilities/use.js'
 import { CodeGrantLedger } from '../../grants/code-grant-ledger.js'
-import type { CodeGrantAnswer, CodeGrantPlan, UseCall, UseCtx } from '../../use-contracts.js'
+import type { CodeGrantAnswer, CodeGrantPlan, UseCall, UseCtx, UseRouter } from '../../use-contracts.js'
 import { handleControlRequest } from '../ipc.js'
 import { createControlLimiter } from '../control-limiter.js'
 import { APP, OTHER, envelope, fakePortPair, fakeTransport, frameFor, stubBroker } from './ipc.test-helpers.js'
@@ -39,7 +39,9 @@ const height = { code: NET, fn: 'getBlockHeight', args: [] }
 const grantRead = (w: ReturnType<typeof world>, origin = APP): void => { w.real.grant(origin, w.real.plan(origin, [NET]), allow(NET, ['read'])) }
 const grantAll = (w: ReturnType<typeof world>): void => { w.real.grant(APP, w.real.plan(APP, [NET]), allow(NET, ['read', 'broadcast'])) }
 
-function ctxWith (parts: UseCtx): UseCtx & { requestGrant: undefined } { return { requestGrant: undefined, ...parts } }
+function ctxWith ({ standards, ...parts }: Omit<UseCtx, 'standards'> & { standards?: UseRouter }): UseCtx & { requestGrant: undefined } {
+  return { requestGrant: undefined, ...parts, ...(standards === undefined ? {} : { standards: { useRouter: standards } }) }
+}
 
 describe('use.request', () => {
   it('asks once for two codes, in one plan, then answers one handle spec per code in the order asked', async () => {

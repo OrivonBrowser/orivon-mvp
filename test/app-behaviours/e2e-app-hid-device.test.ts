@@ -17,6 +17,7 @@ import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js
 import { answerQuestion, questionGone, readQuestion, waitQuestion } from '../support/question-support.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
 import { startVirtualHidDevice, virtualHidAvailable, type VirtualHidDevice } from '../support/virtual-hid/index.ts'
+import { openWeb3site } from '../support/web3sites-support.js'
 
 const availability = await virtualHidAvailable()
 if (availability !== true && process.env.ORIVON_REQUIRE_VIRTUAL_HID === '1') throw new Error(`virtual HID is required but unavailable: ${availability}`)
@@ -142,9 +143,9 @@ test('[app:app-hid-device-can-be-forgotten] Switching the device off in Settings
       const port = new URL(app().origin).port
 
       const settings = await openSettings(electron, chrome, '/apps')
-      await settings.waitForSelector('.app-card')
-      const card = settings.locator('.app-card', { hasText: `127.0.0.1:${port}` })
-      check('[app:app-hid-device-can-be-forgotten] the app\'s card lists the device', await waitFor(async () => (await card.locator('.perm', { hasText: 'Test Key' }).count()) === 1))
+      await settings.waitForSelector('li.w3s-site')
+      const card = await openWeb3site(settings, `127.0.0.1:${port}`)
+      check('[app:app-hid-device-can-be-forgotten] the site\'s permissions panel lists the device', await waitFor(async () => (await card.locator('.perm', { hasText: 'Test Key' }).count()) === 1))
       await shoot(electron, chrome, settings, 'hid-settings-apps')
       await card.locator('.perm', { hasText: 'Test Key' }).locator('.switch').click()
       check('[app:app-hid-device-can-be-forgotten] switching the device off removes the row', await waitFor(async () => (await card.locator('.perm', { hasText: 'Test Key' }).count()) === 0))
@@ -156,7 +157,7 @@ test('[app:app-hid-device-can-be-forgotten] Switching the device off in Settings
       check('[app:app-hid-device-can-be-forgotten] it lists after the new Allow', await waitFor(async () => (await listedDevices(view)).join() === 'Test Key'))
 
       const page = await openSettings(electron, chrome, '/apps')
-      const revokeCard = page.locator('.app-card', { hasText: `127.0.0.1:${port}` })
+      const revokeCard = await openWeb3site(page, `127.0.0.1:${port}`)
       await revokeCard.locator('.perm', { hasText: 'USB devices' }).locator('.switch').click()
       check('[app:app-hid-device-can-be-forgotten] revoking the grant removes the device row with it', await waitFor(async () => (await revokeCard.locator('.perm', { hasText: 'Test Key' }).count()) === 0))
       await chrome.evaluate(() => { document.querySelectorAll<HTMLElement>('.tab')[0]?.click() })

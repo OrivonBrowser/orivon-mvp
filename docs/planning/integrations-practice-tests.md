@@ -118,6 +118,32 @@ PT-P1-06a-1  A site kept offline with no grants has a card, with its shown addre
 
 ### P1-06b Settings 'Web3sites' renderer: grouped expandable rows, and every spec off the old cards
 
+````
+PT-P1-06b-1  A real Web3site kept offline shows its remembered icon, its manifest name and its kept version in Kept offline
+  Added:     2026-10-26, P1-06b, branch wip/int-P1-06b
+  Check:     In Settings, Web3sites, a published Web3site that is kept offline sits in the Kept offline list with the icon the tab showed, the name its manifest gives, the address as the address bar shows it and the version it was kept at
+  Why here:  The e2e fixtures use loopback apps with no favicon and no kept bundle; only a real published site, a real history database and a real kept bundle show whether the icon, the name and the shown address agree with what the person saw in the tab
+  Setup:     A test build with network access and history on. A fresh profile. A published Web3site with a manifest name and a favicon, for example webtorrent.orivonstack.eth, opened once and allowed on its first visit so it is kept offline, then given one permission
+  Steps:     1. Open the site in a tab and note its icon and the address bar text. 2. Open orivon://settings/apps. 3. Screenshot the Kept offline list closed, then open the row and screenshot it again. 4. Switch the permission off in the panel and screenshot. 5. Press Tab from the list heading and use Enter and Space on the toggle
+  Expected:  One row in Kept offline with the tab's icon, the manifest name over the address as the address bar shows it, "Version <v> · 1 permission" (then "No permissions" after step 4), and an open panel with the permissions, the tunnel row, a "Keeps ... of files" line and "Kept offline since <date>, version <v>." The row stays open when the switch is moved and when the site grants something from another tab. Tab reaches each toggle and Enter and Space open and close it
+  Failure:   A letter mark although the tab had an icon: the icon was looked up under another address than history keeps it under. The address instead of the name: the kept manifest was not read. A row closing on a redraw: the open set is not kept
+  Evidence:  Four screenshots and the address bar text
+  Status:    open
+````
+
+````
+PT-P1-06b-2  The Web3sites rows hold at a narrow window and with a long name and a long address
+  Added:     2026-10-26, P1-06b, branch wip/int-P1-06b
+  Check:     At a window narrower than 760 pixels, and with a site whose name and address are very long, the rows keep their icon and chevron, ellipsise the text and wrap the panel without a horizontal scrollbar
+  Why here:  The visual specs draw the section at one width with short names; the audit reports overlaps but not that a long real address is still readable
+  Setup:     A test build. A profile with three Web3sites in Using permissions, one named with 80 characters, one at an address of 60 characters, one with no name, one kept offline at a version of 200 characters (a valid semver with a long prerelease part)
+  Steps:     1. Open orivon://settings/apps at the default width and screenshot. 2. Narrow the window below 760 pixels and screenshot with one row open
+  Expected:  Names and addresses end in an ellipsis, the summary and chevron stay on the row, the panel has no horizontal scroll, and the unnamed site shows its address as its name. The long version is clipped with an ellipsis (its full text in the tooltip) and the site's name and domain stay readable beside it
+  Failure:   A horizontal scrollbar or the summary overlapping the name: a flex child is missing min-width: 0. The name and domain squeezed to nothing by the version: the summary does not give way
+  Evidence:  Two screenshots
+  Status:    open
+````
+
 ### P1-06c Web3sites: dedicated e2e spec and visual spec
 
 ### P1-07a Site storage reach: a hidden document of the site's own origin reads and writes its
@@ -251,6 +277,19 @@ PT-P2-05-3  The deployed Universal Resolver answers a multicall item by item
 ### P2-06 The registry walks the records in the person's order
 
 ### P2-07 One setting for the load order, with the IPFS source migrated
+
+````
+PT-P2-07-1  A profile that chose public gateways loads from the gateways after the upgrade
+  Added:     2026-10-26, P2-07, branch wip/int-P2-07
+  Check:     A settings file written by the previous release with web3.ipfsSource set to gateways loads ipfs:// pages straight from the gateways, the Networks IPFS card reads Off, and Settings shows the gateways row On and the node row Off
+  Why here:  The unit tests read a parsed file and the e2e specs start from the default order; only a real profile directory shows the migration end to end, through the store, the verifier host and both doors
+  Setup:     A profile directory whose settings.json holds {"version":2,"values":{"web3.ipfsSource":"gateways"}}, a build that reaches the network, and an ipfs:// page that public gateways serve
+  Steps:     1. Launch through node scripts/run-headless.mjs with that profile. 2. Open the ipfs:// page and note that no IPFS node process starts. 3. Open the Available networks popup. 4. Open Settings under Web3. 5. Switch the IPFS card on and off again, then read settings.json
+  Expected:  The page loads from a gateway; the IPFS card reads Off with "ipfs:// pages load through public gateways"; Settings reads "Public IPFS gateways" in Load IPFS sites from, a plain select with no Changed pill or Reset link beside it (it is a custom control; the load-order table replaces it, so that is not a regression); after step 5 settings.json holds web3.loadOrder with ipfs-node:off and ipfs-gateways:on and no web3.ipfsSource
+  Failure:   The page starts the node: the migration did not run, so look for web3.loadOrder after the first start. The key still in the file after step 5: the retired key is being written back, which would revert the choice at the next start once the order returns to the default
+  Evidence:  The settings.json before and after, a screenshot of the card and of the Settings row
+  Status:    open
+````
 
 ### P2-08 A data source for https and http records
 
@@ -475,6 +514,32 @@ PT-S1-11b-2  The rebuilt node's add, pin and pins (open until the rebuilt node i
   Status:    open
 
 ### S1-12a Standard router, call tracker, ctx.standards, internal calls, keyed routing; no
+
+````
+PT-S1-12a-1  A build whose official module differs from its pin does not launch
+  Added:     2026-10-26, S1-12a, branch wip/int-S1-12a
+  Check:     The standards subsystem is critical: an official module edited without re-pinning stops the launch with a message naming the code, and an untouched build launches with ctx.standards published
+  Why here:  The unit test runs the subsystem against a fake context; only a real build shows that the bundled main process runs the subsystem before the broker and that a critical failure stops the window from opening
+  Setup:     A real build (npm run build) of a checkout where the broker is given the live registry. A second copy of the build with one character of the title of src/standards/official/ipfs-0-1.json changed before building
+  Steps:     1. Launch the untouched build headless with node scripts/run-headless.mjs and read the main log. 2. Launch the edited build the same way and read the main log and whether a window opened
+  Expected:  The untouched build opens its window and the log has no standards line. The edited build opens no window and its log says a critical subsystem named standards failed because official modules differ from their pinned hashes, naming IPFS_0_1
+  Failure:   The edited build opens a window: the failure is only logged, so the subsystem is not critical in the build or the check runs lazily. The untouched build refuses to start: a pin in official/index.ts is stale
+  Evidence:  Both main logs, as text
+  Status:    open
+````
+
+````
+PT-S1-12a-2  A provider that never answers ends at the function's deadline and leaves no wait behind
+  Added:     2026-10-26, S1-12a, branch wip/int-S1-12a
+  Check:     With a real clock, a call to a provider that never settles is refused timeout at the function's own deadline, the provider's signal fires, and the call tracker lists nothing afterwards
+  Why here:  The unit tests run on a fake clock; a real timer and a real abort signal are what the toolbar's status line will rely on
+  Setup:     A script that creates a standards service with createStandardsService, adds a provider for ETH_NET_0_1 whose call returns a promise that never settles, and calls blockNumber through callInternal as internal:verifier
+  Steps:     1. Record the time and run the call. 2. Print the error code, the elapsed time, whether the signal the provider was handed is aborted, and the tracker's list
+  Expected:  Error code timeout after about the deadlineMs of blockNumber (within 200 ms), signal aborted true, tracker list empty
+  Failure:   The call hangs: the deadline timer is not armed against a provider that returns a pending promise. The tracker keeps the entry: the router did not end the ticket on timeout
+  Evidence:  The script's printed lines
+  Status:    open
+````
 
 ### S1-12b Built-in providers, installStandards, websiteScore through the router, curated built-in
 

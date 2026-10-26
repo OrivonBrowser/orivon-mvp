@@ -6,6 +6,7 @@ import { isAddressList, isEmptyOrAddress, MAX_LISTED_ADDRESSES } from './address
 import { isHostList, MAX_LISTED_HOSTS } from './list-checks.js'
 import { isEmptyOrProxyAddress } from './proxy-checks.js'
 import { isEmptyOrAbsolutePath } from './path-checks.js'
+import { DEFAULT_LOAD_ORDER, encodeLoadOrder, isLoadOrderText } from '../../protocols/resolution/load-order.js'
 import { CUSTOM_SEARCH_ENGINE, DEFAULT_SEARCH_ENGINE, DEFAULT_SEARCH_MODE, DEFAULT_WEB3_SEARCH_ENGINE, SEARCH_ENGINES, SEARCH_MODES, WEB3_SEARCH_ENGINES, isValidSearchTemplate } from '../browsing/search-engines.js'
 
 /** The official Web3 Score provider, which a profile that never chose one reads; a person who clears the setting asks nobody. */
@@ -106,9 +107,9 @@ const SPECS = {
   'updates.check': { kind: 'bool', default: true },
   // Whether `.eth` names are proven by a light client that runs on this computer. Applied at once.
   'web3.lightClient': { kind: 'bool', default: true },
-  // Where IPFS content is read from: the node Orivon runs on this computer, or public gateways. Applied at once.
-  'web3.ipfsSource': { kind: 'enum', options: ['node', 'gateways'], default: 'node', labels: { node: 'Your own IPFS node', gateways: 'Public IPFS gateways' } },
-  // Whether the node may ask a lookup service, as well as the IPFS network, who holds a site. Applied at once; read only while the source is the node.
+  // The sources a name's content loads from, in the person's order, and what each does (on, ask, off): `web3.loadOrder` in the load-order module spells it. Applied at once.
+  'web3.loadOrder': { kind: 'text', default: encodeLoadOrder(DEFAULT_LOAD_ORDER), maxLength: 512, check: isLoadOrderText },
+  // Whether the node may ask a lookup service, as well as the IPFS network, who holds a site. Applied at once; read only while the IPFS node row is not Off.
   'web3.ipfsLookupService': { kind: 'bool', default: true },
   // Whether the Swarm node Orivon runs on this computer may start. Off stops it and a bzz:// address says Swarm is off. Applied at once.
   'web3.swarmNode': { kind: 'bool', default: true },

@@ -1,12 +1,12 @@
 # `src/main/permissions/`: the grant list, and the per-site popover
 
-**What lives here.** The grant list, the apps card in Settings and the per-site popover, each behind its own controller.
+**What lives here.** The grant list, the Web3sites rows in Settings and the per-site popover, each behind its own controller.
 
 - **The grant list**: `permissions.ts` (`PermissionsController`) lists every app the broker knows with what it holds
   and the files it was given, and takes a picked path away; a revoke it makes is recorded as a declined capability
   (`d-0087`). Forgetting an app entirely is `GrantLedger.forgetOrigin`. A local file is not listed here: it is not an app a
   person installed, and the privacy page lists the recorded ones.
-- **The apps card in Settings**: `apps-domain.ts` (the `apps` domain, checking every field of a request) and `app-switches.ts`
+- **The Web3sites rows in Settings**: `apps-domain.ts` (the `apps` domain, checking every field of a request) and `app-switches.ts`
   (`AppSwitches`: one row per capability an app declares or holds, built by `app-capability-rows.ts` for an app not opened this session,
   and the switch that moves one through `site-switches.ts`, the door the key popup uses). A permission is switched, never revoked
   with a button; an app switched fully off is still listed, because its record remembers the refusal. So is an app kept offline with no grant and no refusal (read from the pins on disk, which opens no partition). Each row also carries `keptOffline` (version and when), `display` (the address as the address bar shows it) and `icon` (history's, or null). A kept site with no grant is named by its kept manifest (`keptName`), else by its address.

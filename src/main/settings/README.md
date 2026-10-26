@@ -30,6 +30,12 @@ version 1 settings files were written, and a choice left at its default is never
 and no choice is a person who set up their own server: it reads as `socks5`, and the store writes version 2, where an
 address with no choice is a person who chose Nym. A build that reads only version 1 ignores a version 2 file whole.
 
+**A retired setting is read once into its successor.** `web3.ipfsSource` (the node, or public gateways), which earlier builds wrote, is read as two rows of `web3.loadOrder`.
+A file that holds `gateways` and no valid order reads as the default order with the node Off and the gateways On (`fromRetiredKeys`); one that
+holds `node` reads as the default, which is what the node was. The retired key is not counted as refused and is not written back: kept, it would
+read as the gateways again once the person had set the order back to the default, which the file never holds. The file version stays 2, as no
+choice of the old setting needs telling from a missing one. A build that does not know `web3.loadOrder` drops it when it reads the file, so it reads the node.
+
 **A new setting leaves the file version alone when its absence already means its default.** `network.nym.privacy` is read as Balanced from a file that has no entry, so no file needs rewriting and the version stays 2; only a choice that must be told from a missing one (the `network.route.kind` case above) needs a new version. A build that does not know a key drops it when it reads the file.
 
 **Only a choice that differs from the default is written.** A default that improves later then

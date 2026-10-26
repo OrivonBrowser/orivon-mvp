@@ -1,4 +1,4 @@
-// The Settings apps card's one door for what an app may do: the row of each capability, and the switch that
+// The Settings Web3sites rows' one door for what an app may do: the row of each capability, and the switch that
 // turns one off or on. It reads the broker through the context so it always sees the broker now published, and
 // moves a switch only through `./site-switches.ts`, the door the key popup uses, so the two never disagree.
 
