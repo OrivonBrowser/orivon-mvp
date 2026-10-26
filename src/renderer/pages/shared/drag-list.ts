@@ -33,7 +33,7 @@ export interface ListDragHost {
   /** False leaves out the count badge. */
   readonly badge?: boolean
   onStart?: (ids: readonly string[]) => void
-  /** Runs once whenever a drag that started ends, dropped or not. */
+  /** Runs once whenever a drag that started ends, dropped or not, before `drop`. */
   onEnd?: () => void
 }
 
@@ -89,15 +89,16 @@ export function installListDrag (host: ListDragHost): () => void {
 
   const finish = (): void => {
     const ended = active
+    start = null
+    if (ended === null) return
     clearMarks()
-    ended?.badge?.remove()
-    ended?.line.remove()
+    ended.badge?.remove()
+    ended.line.remove()
     document.body.classList.remove('dragging')
-    for (const row of ended?.rows ?? []) row.classList.remove('drag-lifted')
+    for (const row of ended.rows) row.classList.remove('drag-lifted')
     active = null
     target = null
-    start = null
-    if (ended !== null) host.onEnd?.()
+    host.onEnd?.()
   }
 
   const onPointerDown = (event: PointerEvent): void => {
@@ -113,6 +114,7 @@ export function installListDrag (host: ListDragHost): () => void {
 
   const onPointerMove = (event: PointerEvent): void => {
     if (start === null) return
+    if ((event.buttons & 1) === 0) { finish(); return }
     if (active === null) {
       if (Math.hypot(event.clientX - start.x, event.clientY - start.y) < THRESHOLD || !host.enabled()) return
       const ids = host.grab(start.id)

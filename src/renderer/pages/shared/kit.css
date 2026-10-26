@@ -316,7 +316,7 @@
 body.dragging { user-select: none; cursor: grabbing; }
 /* A row being dragged, left in place and dimmed. */
 .drag-lifted { opacity: 0.5; }
-/* The grip a list row is dragged by; touch-action off so a touchpad or touch drag is not taken for a scroll. */
+/* The grip a list row is dragged by; touch-action off so a touch or pen drag on it is not taken for a scroll. */
 .drag-grip {
   display: inline-flex;
   align-items: center;

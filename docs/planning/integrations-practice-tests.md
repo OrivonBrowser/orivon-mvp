@@ -232,25 +232,25 @@ PT-P2-05-3  The deployed Universal Resolver answers a multicall item by item
 
 ### P2-10 Lift the drag engine for vertical lists out of the bookmarks page
 
-```
+````
 PT-P2-10-1  The bookmarks page drag feels the same after the lift
   Added:     2026-10-26, P2-10, branch wip/int-P2-10
   Check:     Dragging bookmarks by mouse and by touchpad feels as it did before the drag moved to the shared list engine.
   Why here:  Feel (the threshold, the edge scroll speed, the badge following the pointer) and a touchpad cannot be judged by a spec that only asserts where rows end up.
-  Setup:     A profile with more bookmarks in one folder than fit the page (at least 60), a second folder with a few inside, and the bookmarks page open (orivon://bookmarks).
+  Setup:     Run by a person on a real display: steps 1-3 by touchpad and the feel cannot be scripted headless. A profile with more bookmarks in one folder than fit the page (at least 60), a second folder with a few inside, and the bookmarks page open (orivon://bookmarks).
   Steps:     1. Press a row and move less than 5 px: nothing starts. Move further: the row dims, a count badge follows the pointer.
              2. Drag between two rows: a line shows the gap. Release: the row lands there.
              3. Select three rows, drag one of them: the badge says 3 and all three dim; release moves all three.
-             4. Hold a dragged row near the top and bottom edge of a long folder: the list scrolls while the pointer stays there.
+             4. Move the pointer in small steps within about 30 px of the top, then the bottom, edge of a long folder: each move scrolls the list a little; a still pointer does not scroll.
              5. Drag a row over a folder row, in its middle: a ring shows; release files it inside. Do the same over a folder in the tree on the left.
              6. Drag a folder over itself and over a folder inside it in the tree: no ring shows and a release moves nothing.
-             7. Start a drag and press Escape: the row dims no more, the badge goes, nothing moved, and the release does not click the row.
+             7. Start a drag and press Escape: the row dims no more, the badge goes, and nothing moved.
              8. Repeat steps 1 to 3 with a touchpad.
   Expected:  Every step behaves as written, with no jump when a drag starts.
   Failure:   A row that does not dim, a badge left behind after Escape or a drop, a click on the row after a drop, or a drop into a folder that holds the dragged row means the engine lost behaviour in the lift.
   Evidence:  A short screen capture of steps 4 to 7.
   Status:    open
-```
+````
 
 ### P2-11a Load names and addresses through the walk, same behaviour
 

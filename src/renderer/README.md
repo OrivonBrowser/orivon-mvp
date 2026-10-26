@@ -69,7 +69,7 @@ matching `orivon-browser-v2` ported from lucide (ISC), credited in `icons.ts`. T
 re-exports them for the rest of this directory -- under `pages/` rather than here so a page's own
 dev-mode request for them stays inside the one prefix route.ts serves an `orivon://` page's module
 graph from. `pages/shared/icons.ts` builds the shell's own pages' icons (Settings' nav, History's
-marks) on the same primitives, drawn for those pages rather than ported. A control with no
+marks) on the same primitives, drawn for those pages rather than ported, except `gripIcon()`, lucide's `grip-vertical` (ISC). A control with no
 behaviour yet ships `disabled` with an honest `title`, never omitted or silently clickable
 (A32).
 
