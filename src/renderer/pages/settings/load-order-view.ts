@@ -86,9 +86,8 @@ function createView (): LoadOrderView {
     return `${entries.get(id)?.name ?? id} moved to ${String(rows.findIndex((row) => row.id === id) + 1)} of ${String(rows.length)}`
   }
 
-  function move (next: readonly LoadRow[], id: string): void {
-    if (next === rowsNow()) return
-    save(next, placed(next, id))
+  function move (rows: readonly LoadRow[], next: readonly LoadRow[], id: string): void {
+    if (next !== rows) save(next, placed(next, id))
   }
 
   function disarm (): void {
@@ -142,7 +141,8 @@ function createView (): LoadOrderView {
   function paint (rows: readonly LoadRow[]): void {
     const swarmOff = state?.value('web3.swarmNode') === false
     const focused = root.contains(document.activeElement) ? document.activeElement as HTMLElement : null
-    if (rows.some((row, index) => list.children[index] !== entries.get(row.id)?.item)) {
+    const shown = list.querySelectorAll(':scope > .lo-row')
+    if (rows.some((row, index) => shown[index] !== entries.get(row.id)?.item)) {
       list.replaceChildren(...rows.map((row) => (entries.get(row.id) as Entry).item))
       // A moved node loses the keyboard; the grip that had it takes it back.
       if (focused !== null && document.activeElement !== focused) focused.focus({ preventScroll: true })
@@ -186,7 +186,7 @@ function createView (): LoadOrderView {
     const rows = rowsNow()
     const next = nudgeRow(rows, id, event.key === 'ArrowUp' ? -1 : 1)
     if (next === rows) announce(`${entries.get(id)?.name ?? id} is already ${event.key === 'ArrowUp' ? 'first' : 'last'}`)
-    else move(next, id)
+    else move(rows, next, id)
   })
   root.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && armed !== null) { event.stopPropagation(); disarm() }
@@ -194,7 +194,8 @@ function createView (): LoadOrderView {
 
   installListDrag({
     pane: list,
-    rows: () => [...list.children] as HTMLElement[],
+    // The drop line is a child of the list too, so the rows are asked for by their class.
+    rows: () => [...list.querySelectorAll<HTMLElement>(':scope > .lo-row')],
     idOf: (row) => row.dataset['id'] ?? '',
     handle: '.drag-grip',
     enabled: () => state !== null,
@@ -205,7 +206,7 @@ function createView (): LoadOrderView {
       if (id === undefined || target.kind !== 'between') return
       const rows = rowsNow()
       const from = rows.findIndex((row) => row.id === id)
-      move(moveRow(rows, id, target.index > from ? target.index - 1 : target.index), id)
+      move(rows, moveRow(rows, id, target.index > from ? target.index - 1 : target.index), id)
     }
   })
 

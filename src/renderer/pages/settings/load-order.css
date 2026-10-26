@@ -29,7 +29,7 @@
   border-top: 1px solid var(--wborder);
 }
 .lo-row:first-child { border-top: none; border-radius: 7px 7px 0 0; }
-.lo-row:last-child { border-radius: 0 0 7px 7px; }
+.lo-row:last-of-type { border-radius: 0 0 7px 7px; }
 .lo-row:hover { background: var(--whover); }
 .lo-row .drag-grip { grid-column: 1; width: 24px; height: 28px; }
 .lo-row .drag-grip svg { width: 16px; height: 16px; }
