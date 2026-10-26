@@ -27,6 +27,7 @@ export type ControlMethod =
   | 'web.openContext' | 'web.evaluate' | 'web.close' | 'web.awaitClose' | 'web.setEmbedScript'
   | 'secrets.available' | 'secrets.encrypt' | 'secrets.decrypt'
   | 'trust.websiteScore'
+  | 'use.request' | 'use.call' | 'use.cancel'
 
 export function isControlMethod (method: string): method is ControlMethod {
   return method === 'app.manifest' || method === 'app.grants' || method === 'app.requestGrant' ||
@@ -48,5 +49,6 @@ export function isControlMethod (method: string): method is ControlMethod {
     method === 'web.openContext' || method === 'web.evaluate' || method === 'web.close' || method === 'web.awaitClose' ||
     method === 'web.setEmbedScript' ||
     method === 'secrets.available' || method === 'secrets.encrypt' || method === 'secrets.decrypt' ||
-    method === 'trust.websiteScore'
+    method === 'trust.websiteScore' ||
+    method === 'use.request' || method === 'use.call' || method === 'use.cancel'
 }

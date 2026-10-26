@@ -18,11 +18,13 @@ import { systemProxyFor } from '../../main/route/system-proxy.js'
 import { chromiumResolvers } from '../../main/privacy/chromium-resolver.js'
 import { heldNodePorts, loopbackPort } from '../../main/verifier/loopback-port.js'
 import { ownLoopbackPortCheck } from './own-loopback-ports.js'
+import { liveRegistry } from '../../main/standards/live-registry.js'
 import { createWebContextHost } from '../../main/sessions/web-context-host.js'
 import { createElectronKeychain } from '../../main/keyring/electron-keychain.js'
 import { SESSION_ONLY_STORAGE } from '../../main/keyring/seed-store.js'
 import { createPortRegistry } from './relay/port-registry.js'
 import { createPendingDials } from './pending-dials.js'
+import { createPendingUses } from './pending-uses.js'
 import { createControlLimiter } from './control-limiter.js'
 import { additionalProtectedRoots, notifyPickRefused, privateSessionGuard } from './picker-guard-wiring.js'
 import { createPickPath } from './picker-dialog.js'
@@ -118,6 +120,8 @@ export const brokerIpcSubsystem: Subsystem = {
       ledgerStorage: nodeLedgerStorage(ctx.app.getPath('userData')),
       // A private window keeps what it was given in memory only.
       ...optionalCodeGrantStorage(ctx.app.getPath('userData'), ctx.privateSession),
+      // The standards a page may ask for with orivon.use: the read side of the process's one registry, never the registry itself.
+      standards: liveRegistry().view,
       // orivon.fs.userSelected's real OS picker (L5-userselected), worded and
       // parented as `./picker-dialog.ts`'s own doc explains.
       pickPath: createPickPath(),
@@ -141,7 +145,7 @@ export const brokerIpcSubsystem: Subsystem = {
       privateSessionGuard,
       notifyPickRefused: (info) => { notifyPickRefused(info, ctx.showNotice) }
     }
-    const transport: PortTransport = { createPortPair: realPortPair, registry: createPortRegistry(), dials: createPendingDials() }
+    const transport: PortTransport = { createPortPair: realPortPair, registry: createPortRegistry(), dials: createPendingDials(), uses: createPendingUses() }
     // fs.open's own per-origin lookup (A184) -- the same generic
     // createPortRegistry `transport.registry` above uses, over
     // FailableFileHandle instead of RegisteredSocket. One instance for the

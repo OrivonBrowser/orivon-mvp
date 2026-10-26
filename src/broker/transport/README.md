@@ -57,6 +57,34 @@ re-exports it.
 sending frame and the origin derived for it; a frame cancels only what it began. The dial's `AbortSignal` goes to the
 broker, which answers the request `'closed'`. A `signal` in the payload of either call is never read.
 
+### `use.request`, `use.call` and `use.cancel` ([`dispatch/use.ts`](dispatch/use.ts), [`use-validation.ts`](use-validation.ts))
+
+**The browser owns the deadline, the caller and the depth.** `use.call` carries `{ code, fn, args }` and nothing else: a
+field that names a deadline, an origin, a caller or a depth makes the call `invalid`. The broker's `authorize` computes the
+deadline from the module (`deadlineMs`, never above `USE_LIMITS.maxCallMs`), the caller is the principal derived from the
+sending frame, and the call enters the router as depth 1. The message's `timeoutMs` is only the outer bound that withdraws
+the page's wait. The transport holds the router to the deadline too: the signal it gives the router aborts at the deadline,
+on `use.cancel` and when the outer bound passes, and the call answers `timeout` or `closed` then even if the router ignores
+its signal, so an in-flight slot (16 per code) is never held by a router that never answers.
+
+**No provider is consulted before the person answers.** `use.request` plans without a provider, asks once for every code
+that needs it (one `askCodeGrant` call for the whole request), records the answer, and only then asks the router whether a
+code has a provider. A code with no handle for any reason (nobody defines it, nobody provides it, or it was declined earlier
+in the visit) is `null`, so a repeat tells a page nothing a first answer did not. A fresh Not now is `denied`, with no
+`platformCode`. With something to ask and nothing to ask it, the request is `unavailable`.
+
+**Shape before routing, with a bounded walk.** `isUseCallParams` measures the arguments with `measureClonedBytes`, which does
+not recurse and stops at 65,536 values, 32 levels, a cycle, a value reached twice, or anything a structured clone cannot
+produce, so the size check is not itself a way to spend the main process's time.
+
+**A result is checked twice before the page sees it.** The declared shape (`checkResult`; a malformed answer is
+`unavailable`), then the rules the type language cannot state (`answerRuleBroken`: an `ETH_NET_0_1` `call` answer sets
+exactly one of `data`, `revert` and `offchainLookup`, and none or two is `invalid`).
+
+**`use.cancel` rides the handle budget, like `net.cancel`**, so a page whose control bucket is spent can still free its
+in-flight calls. [`pending-uses.ts`](pending-uses.ts) is a second instance of the pending-dials table: a frame cancels only a
+call it began, and the two kinds never reach each other.
+
 ### [`control-methods.ts`](control-methods.ts) and [`control-ctx.ts`](control-ctx.ts)
 
 `control-methods.ts` is the closed set of method names `CONTROL_CHANNEL` accepts (`ControlMethod`,

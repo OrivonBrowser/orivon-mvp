@@ -24,6 +24,7 @@ import { handleSyncFsRequest } from './sync-fs.js'
 import type { SyncControlEvent, SyncFsPolicy } from './sync-fs.js'
 import { callerKeyFromSenderFrame, isAttributedSession } from '../policy/origin.js'
 import { fail } from '../errors.js'
+import type { PendingDial } from './pending-dials.js'
 import { toFailureResponse } from './response-envelope.js'
 import { dispatchApp } from './dispatch/app.js'
 import { dispatchFs } from './dispatch/fs.js'
@@ -33,6 +34,7 @@ import { dispatchNet } from './dispatch/net.js'
 import { dispatchWeb } from './dispatch/web.js'
 import { dispatchSecrets } from './dispatch/secrets.js'
 import { dispatchTrust } from './dispatch/trust.js'
+import { dispatchUse } from './dispatch/use.js'
 import { envelopeId, isControlMethod, isRequestEnvelope, type ControlCtx } from './ipc-validation.js'
 import type { ControlEvent, PortTransport } from './relay/port-transport.js'
 import type { RequestEnvelope, ResponseEnvelope } from '../../contracts/index.js'
@@ -70,7 +72,7 @@ async function dispatch (
   requestGrantCtx: ControlCtx | undefined,
   fsTransport: FsTransport | undefined,
   abandoned: AbortSignal,
-  dialAbandoned: AbortSignal | undefined,
+  cancelled: AbortSignal | undefined,
   windowForSender?: (sender: unknown) => unknown
 ): Promise<unknown> {
   if (!isControlMethod(method)) throw fail('invalid', `unknown control method: ${method}`)
@@ -129,7 +131,7 @@ async function dispatch (
     case 'net.setKeepAlive':
     case 'net.lookup':
     case 'net.cancel':
-      return await dispatchNet(broker, origin, method, payload, event, transport, dialAbandoned)
+      return await dispatchNet(broker, origin, method, payload, event, transport, cancelled)
     case 'web.openContext':
     case 'web.evaluate':
     case 'web.close':
@@ -142,6 +144,10 @@ async function dispatch (
       return await dispatchSecrets(broker, origin, method, payload)
     case 'trust.websiteScore':
       return await dispatchTrust(broker, origin, method, payload, requestGrantCtx)
+    case 'use.request':
+    case 'use.call':
+    case 'use.cancel':
+      return await dispatchUse(broker, origin, method, payload, requestGrantCtx, event, transport, abandoned, cancelled)
     default: {
       // Exhaustiveness check: if ControlMethod (control-methods.ts) ever
       // gains a member no case above names, `method` is not assignable to
@@ -178,6 +184,13 @@ async function withTimeout<T> (work: (abandoned: AbortSignal) => Promise<T>, tim
       (error: unknown) => { clearTimeout(timer); reject(error) }
     )
   })
+}
+
+/** The cancel handle of a request a page may withdraw later: a dial (`net.cancel`) or a use call (`use.cancel`). */
+function beginPending (transport: PortTransport | undefined, frame: object, origin: string, envelope: RequestEnvelope<unknown>): PendingDial | undefined {
+  if (envelope.method === 'net.connect' || envelope.method === 'net.connectSecure') return transport?.dials.begin(frame, origin, envelope.id)
+  if (envelope.method === 'use.call') return transport?.uses.begin(frame, origin, envelope.id)
+  return undefined
 }
 
 /**
@@ -251,11 +264,9 @@ export async function handleControlRequest (
     return { id: envelope.id, ok: false, code: 'denied', message: 'this document is not in the session its origin belongs to' }
   }
 
-  // A dial is findable by its request id from here on, even while the limiter below holds it, so a cancel sent
-  // right behind it always finds it (ADR-0071).
-  const dial = (envelope.method === 'net.connect' || envelope.method === 'net.connectSecure') && event.senderFrame !== null
-    ? transport?.dials.begin(event.senderFrame, origin, envelope.id)
-    : undefined
+  // A dial or a use call is findable by its request id from here on, even while the limiter below holds it, so a cancel
+  // sent right behind it always finds it (ADR-0071).
+  const pending = event.senderFrame === null ? undefined : beginPending(transport, event.senderFrame, origin, envelope)
   try {
     // Checked before dispatch() ever runs, so a throttled call never reaches
     // the broker at all (A38). Which budget a method draws on, and why one of
@@ -266,7 +277,7 @@ export async function handleControlRequest (
 
     try {
       const result = await withTimeout(
-        async (abandoned) => await dispatch(broker, origin, envelope.method, envelope.payload, event, transport, requestGrantCtx, fsTransport, abandoned, dial?.signal, windowForSender),
+        async (abandoned) => await dispatch(broker, origin, envelope.method, envelope.payload, event, transport, requestGrantCtx, fsTransport, abandoned, pending?.signal, windowForSender),
         envelope.timeoutMs
       )
       return { id: envelope.id, ok: true, result }
@@ -274,7 +285,7 @@ export async function handleControlRequest (
       return toFailureResponse(envelope.id, error)
     }
   } finally {
-    dial?.end()
+    pending?.end()
   }
 }
 
