@@ -6,8 +6,9 @@
 import { h } from '../../shared/dom.js'
 import { globeIcon } from '../../shared/globe-icon.js'
 import { grantIcon } from '../../shared/grant-icons.js'
+import { folderOpenIcon, trashIcon } from '../../shared/icons.js'
 import type { GrantIconKind } from '../../shared/grant-icons.js'
-import { capabilityFailure, keptWords, OPEN_SITE_FIRST, routeOptions, routeWords, storedWords } from './web3sites-model.js'
+import { capabilityFailure, dataBusyWords, domainOf, keptWords, noFolderWords, OPEN_SITE_FIRST, routeOptions, routeWords, storedWords } from './web3sites-model.js'
 import type { CapabilityRow, SiteRow } from './web3sites-model.js'
 import type { Web3sitesPart } from './web3sites-part.js'
 
@@ -74,7 +75,35 @@ function routeRow (site: SiteRow, part: Web3sitesPart): HTMLElement {
     select)
 }
 
-/** What an open row shows, in order: its permissions, its tunnel, what it keeps, and for a site kept offline since when. */
+/** The actions on a site's data: its files folder on the left, and on the right Delete, which waits for a second press. */
+function actionsBar (site: SiteRow, part: Web3sitesPart): HTMLElement {
+  const status = part.dataStatus.get(site.origin)
+  const domain = domainOf(site)
+  const noFolder = noFolderWords(site, status)
+  const folder = h('button', { className: 'btn small', type: 'button', disabled: noFolder !== undefined, ...(noFolder === undefined ? {} : { title: noFolder }), onclick: () => { void part.openFolder(site.origin) } }, folderOpenIcon(), h('span', { textContent: 'Open folder' }))
+  folder.dataset['focusKey'] = `${site.origin}|openFolder`
+  folder.setAttribute('aria-label', `Open the files folder of ${domain}`)
+  const armed = part.armedDelete === site.origin
+  const inUse = status?.busy === 'open' || status?.busy === 'copying'
+  const remove = armed
+    ? h('button', { className: 'btn small danger armed', type: 'button', textContent: 'Click again to delete', onclick: () => { void part.pressDelete(site.origin) } })
+    : h('button', { className: 'btn small danger', type: 'button', disabled: inUse || part.deleting.has(site.origin), onclick: () => { void part.pressDelete(site.origin) } }, trashIcon(), h('span', { textContent: 'Delete...' }))
+  remove.dataset['focusKey'] = `${site.origin}|delete`
+  // The part keeps the wait for the second press, so a redraw while it waits loses nothing and the page need not hold it back.
+  if (armed) remove.dataset['armInPart'] = 'true'
+  remove.setAttribute('aria-label', armed ? `Click again to delete the files, browser storage, permissions and offline copy of ${domain}` : `Delete the files, browser storage, permissions and offline copy of ${domain}`)
+  return h('div', { className: 'w3s-actions' }, folder, remove)
+}
+
+/** What a site's data actions have to say: why Delete waits, or what could not be done. */
+function actionStatus (site: SiteRow, part: Web3sitesPart): HTMLElement | null {
+  const problem = part.dataProblem.get(site.origin)
+  if (problem !== undefined) return h('p', { className: 'w3s-status problem', role: 'alert', textContent: problem })
+  const busy = dataBusyWords(part.dataStatus.get(site.origin)?.busy ?? null)
+  return busy === undefined ? null : h('p', { className: 'w3s-status muted', textContent: busy })
+}
+
+/** What an open row shows, in order: its permissions, its tunnel, what it keeps, and for a site kept offline since when, then the actions on its data. */
 export function renderPanel (site: SiteRow, part: Web3sitesPart, id: string): HTMLElement {
   const rows = permissionRows(site, part)
   const panel = h('div', { className: 'w3s-panel', id },
@@ -82,6 +111,8 @@ export function renderPanel (site: SiteRow, part: Web3sitesPart, id: string): HT
     rows.length === 0 ? h('p', { className: 'muted', textContent: 'It has not asked for anything.' }) : h('ul', { className: 'perms' }, ...rows),
     routeRow(site, part),
     h('p', { className: 'muted w3s-stored', textContent: storedWords(site) }),
-    site.keptOffline === null ? null : h('p', { className: 'muted w3s-kept', textContent: keptWords(site.keptOffline) }))
+    site.keptOffline === null ? null : h('p', { className: 'muted w3s-kept', textContent: keptWords(site.keptOffline) }),
+    actionsBar(site, part),
+    actionStatus(site, part))
   return panel
 }

@@ -1,0 +1,41 @@
+// What the Settings page may ask about a Web3site's own data: whether it is in use, its files folder, and deleting it
+// all. The site is named by its canonical origin and checked as the apps domain checks it.
+import type { InternalDomain } from '../pages/internal-ipc.js'
+import { originOf } from '../permissions/apps-domain.js'
+import type { DeleteReport } from './delete-site-data.js'
+import type { FilesFolderState } from './site-files.js'
+import type { SiteBusy } from './site-busy.js'
+
+export interface SiteDataStatus {
+  readonly busy: SiteBusy
+  readonly filesFolder: FilesFolderState
+  readonly private: boolean
+}
+
+export type OpenFolderReply = { readonly ok: true } | { readonly ok: false, readonly reason: string }
+
+export interface Web3siteDataDeps {
+  readonly status: (origin: string) => Promise<SiteDataStatus>
+  readonly openFolder: (origin: string) => Promise<OpenFolderReply>
+  readonly deleteData: (origin: string) => Promise<DeleteReport>
+}
+
+export function web3siteDataDomain (deps: Web3siteDataDeps): InternalDomain {
+  return {
+    pages: ['settings'],
+    handle: async (command) => {
+      const request = (typeof command === 'object' && command !== null ? command : {}) as { type?: unknown, origin?: unknown }
+      const origin = originOf(request.origin)
+      switch (request.type) {
+        case 'status':
+          return origin === null ? undefined : await deps.status(origin)
+        case 'openFolder':
+          return origin === null ? { ok: false, reason: 'unknown' } : await deps.openFolder(origin)
+        case 'delete':
+          return origin === null ? { ok: false, failed: [], refused: 'unknown' } : await deps.deleteData(origin)
+        default:
+          return undefined
+      }
+    }
+  }
+}

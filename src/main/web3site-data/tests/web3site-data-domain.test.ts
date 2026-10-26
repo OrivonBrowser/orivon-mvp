@@ -1,0 +1,47 @@
+import { describe, expect, it, vi } from 'vitest'
+import { web3siteDataDomain } from '../web3site-data-domain.js'
+import type { Web3siteDataDeps } from '../web3site-data-domain.js'
+
+const ORIGIN = 'https://site.example'
+const caller = { page: 'settings', contents: {} } as never
+
+function deps (): { [K in keyof Web3siteDataDeps]: ReturnType<typeof vi.fn> } {
+  return {
+    status: vi.fn(async () => ({ busy: null, filesFolder: 'none', private: false })),
+    openFolder: vi.fn(async () => ({ ok: true })),
+    deleteData: vi.fn(async () => ({ ok: true, failed: [] }))
+  }
+}
+
+describe('the web3siteData domain', () => {
+  it('is for the Settings page only', () => {
+    expect(web3siteDataDomain(deps() as unknown as Web3siteDataDeps).pages).toEqual(['settings'])
+  })
+
+  it('answers each command with what its dependency says', async () => {
+    const d = deps()
+    const domain = web3siteDataDomain(d as unknown as Web3siteDataDeps)
+    expect(await domain.handle({ type: 'status', origin: ORIGIN }, caller)).toEqual({ busy: null, filesFolder: 'none', private: false })
+    expect(await domain.handle({ type: 'openFolder', origin: ORIGIN }, caller)).toEqual({ ok: true })
+    expect(await domain.handle({ type: 'delete', origin: ORIGIN }, caller)).toEqual({ ok: true, failed: [] })
+    expect(d.status).toHaveBeenCalledWith(ORIGIN)
+    expect(d.deleteData).toHaveBeenCalledWith(ORIGIN)
+  })
+
+  it.each(['https://Site.example', 'https://site.example/', 'https://site.example/path', 'site.example', '', 42, null, undefined, { origin: ORIGIN }])('refuses %j as an origin, and calls nothing', async (origin) => {
+    const d = deps()
+    const domain = web3siteDataDomain(d as unknown as Web3siteDataDeps)
+    expect(await domain.handle({ type: 'status', origin }, caller)).toBeUndefined()
+    expect(await domain.handle({ type: 'openFolder', origin }, caller)).toMatchObject({ ok: false })
+    expect(await domain.handle({ type: 'delete', origin }, caller)).toMatchObject({ ok: false })
+    expect(d.status).not.toHaveBeenCalled()
+    expect(d.openFolder).not.toHaveBeenCalled()
+    expect(d.deleteData).not.toHaveBeenCalled()
+  })
+
+  it.each([undefined, null, 'delete', 7, { type: 'wipe', origin: ORIGIN }, { type: 5 }, {}])('answers nothing to the unknown command %j', async (command) => {
+    const d = deps()
+    expect(await web3siteDataDomain(d as unknown as Web3siteDataDeps).handle(command, caller)).toBeUndefined()
+    expect(d.deleteData).not.toHaveBeenCalled()
+  })
+})

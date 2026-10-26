@@ -186,7 +186,8 @@ async function start (): Promise<void> {
     if (!(content.contains(active))) return false
     // A control that has taken its value and needs the page drawn again says so; a half-typed one does not.
     if ((active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement || active instanceof HTMLSelectElement) && active.dataset['settled'] !== 'true') return true
-    return content.querySelector('.armed') !== null
+    // A confirm whose wait is kept in its part is not a redraw to hold back: the part draws it again when the wait ends.
+    return content.querySelector('.armed:not([data-arm-in-part])') !== null
   }
   let renderPending = false
   function renderUnlessBusy (): void {

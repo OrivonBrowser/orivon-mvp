@@ -1,0 +1,102 @@
+// The Web3site data domain on the real machine: the lists of refusals, steps and skipped views are built here and
+// nowhere else, so a store that holds something per site adds one step to `deleteSteps`, a view that runs a site's
+// code without a tab adds one predicate to `ignoredViews`, and a reason to keep a site's files adds one refusal.
+import { rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { app, session, shell, webContents } from 'electron'
+import type { WebContents } from 'electron'
+import { nodeFs } from '../../broker/adapters/node-fs-adapter.js'
+import { appDataRoot, partitionFor } from '../../broker/grants/origin-hash.js'
+import { appRootDirectoryName } from '../../loader/index.js'
+import { nodeLoaderStorage } from '../../loader/cache/node-storage.js'
+import { forgetServingFor, holdsFsGrant, isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
+import type { InternalDomain } from '../pages/internal-ipc.js'
+import type { SubsystemContext } from '../registry.js'
+import { madeSiteSessions } from '../route/site-routes.js'
+import type { ShellServices } from '../shell/shell-services.js'
+import { siteSettingsControllerFor } from '../site-settings/site-settings-runner.js'
+import { isStorageDocument, storageDocumentOpen } from '../site-storage/storage-document.js'
+import { storageSessionFor } from '../site-storage/storage-session.js'
+import { deleteSiteData } from './delete-site-data.js'
+import type { DeletePlan, DeleteRefusal, DeleteStep } from './delete-site-data.js'
+import { createBusy } from './site-busy.js'
+import type { IgnoredView } from './site-busy.js'
+import { ensureFilesFolder, filesFolderState } from './site-files.js'
+import { web3siteDataDomain } from './web3site-data-domain.js'
+
+/** Why a delete is refused, in words that follow the page's own note. */
+const BUSY_REFUSAL = { open: 'open', copying: 'copying' } as const
+
+export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemContext): InternalDomain {
+  const userDataPath = app.getPath('userData')
+  const files = nodeFs(userDataPath)
+  const siteSettings = siteSettingsControllerFor(services, ctx)
+  const routes = ctx.routes
+  if (routes === undefined) throw new Error('web3siteDataDomainFor requires ctx.routes -- check routeSubsystem\'s position in subsystems.ts')
+
+  // Hidden documents Orivon opened itself are not a page the person has open.
+  const ignoredViews: Array<IgnoredView<WebContents>> = [isStorageDocument]
+  const busy = createBusy({
+    views: () => webContents.getAllWebContents(),
+    ignoredViews,
+    runningWorkers: async (origin) => (await storageSessionFor(origin)).serviceWorkers.getAllRunning(),
+    storageDocumentOpen
+  })
+
+  const refusals: DeleteRefusal[] = [
+    async (origin) => {
+      const now = await busy(origin)
+      return now === 'open' || now === 'copying' ? BUSY_REFUSAL[now] : null
+    }
+  ]
+
+  // Whether a handler was serving the origin before the first step ended it: its partition then holds data the origin's pin does not name.
+  const servedBefore = new Set<string>()
+  const clearOrigin = async (name: string, origin: string): Promise<void> => { await session.fromPartition(name).clearData({ origins: [origin] }) }
+
+  const deleteSteps: DeleteStep[] = [
+    { name: 'offline serving', run: async (origin) => { if (isOriginServedFromCacheSync(origin)) servedBefore.add(origin); await forgetServingFor(origin) } },
+    { name: 'permissions', run: async (origin) => { await ctx.broker?.forgetOrigin(origin) } },
+    {
+      name: 'link, device and tunnel choices',
+      run: (origin) => {
+        for (const scheme of services.schemeChoices.schemesOf(origin)) services.schemeChoices.forget(scheme)
+        services.hidDevices.forgetOrigin(origin)
+        if (routes.store.stateOf(origin) !== undefined) routes.forget(origin)
+        siteSettings.resetSite(origin)
+      }
+    },
+    {
+      name: 'browser storage',
+      run: async (origin) => {
+        const held = servedBefore.delete(origin) || (await nodeLoaderStorage(userDataPath).listPinnedOrigins()).includes(origin)
+        // Only an origin that has a partition: asking for any other would make an empty one.
+        if (held) await session.fromPartition(partitionFor(origin)).clearData()
+        // Clearing with the origin leaves every other site of the shared session alone.
+        await session.defaultSession.clearData({ origins: [origin] })
+        for (const name of madeSiteSessions()) await clearOrigin(name, origin)
+      }
+    },
+    {
+      name: 'files and offline copy',
+      run: async (origin) => {
+        await rm(appDataRoot(userDataPath, origin), { recursive: true, force: true })
+        await rm(join(userDataPath, 'apps', appRootDirectoryName(origin)), { recursive: true, force: true })
+      }
+    },
+    { name: 'list', run: () => { services.internalPages.publish('apps.changed', undefined, ['settings']) } }
+  ]
+  const plan: DeletePlan = { refusals, steps: deleteSteps }
+
+  return web3siteDataDomain({
+    status: async (origin) => ({ busy: await busy(origin), filesFolder: filesFolderState(userDataPath, origin), private: services.isPrivate }),
+    openFolder: async (origin) => {
+      if (services.isPrivate) return { ok: false, reason: 'A private window deletes its files when it closes' }
+      if (filesFolderState(userDataPath, origin) === 'none' && !(ctx.broker !== undefined && await holdsFsGrant(ctx.broker, origin))) return { ok: false, reason: 'This site keeps no files' }
+      // Read at call time so a spec can replace it.
+      const failure = await shell.openPath(ensureFilesFolder(files, origin))
+      return failure === '' ? { ok: true } : { ok: false, reason: failure }
+    },
+    deleteData: async (origin) => await deleteSiteData(plan, origin)
+  })
+}

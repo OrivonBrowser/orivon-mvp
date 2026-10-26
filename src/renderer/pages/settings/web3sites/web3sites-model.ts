@@ -48,6 +48,14 @@ export type IdentityStorage = 'keychain' | 'session-only' | 'not-started'
 
 export type SiteList = 'kept' | 'permissions'
 
+/** What main says of a site's data when its panel opens. */
+export interface SiteDataStatus {
+  /** What keeps the site in use: a page of it, a copy of its storage, or only a worker; null when nothing does. */
+  readonly busy: 'open' | 'copying' | 'background' | null
+  readonly filesFolder: 'exists' | 'none'
+  readonly private: boolean
+}
+
 const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
 
 /** The site as a person reads it: `https://` is the expected case and is left off, any other scheme stays. */
@@ -72,6 +80,11 @@ export function isKept (site: Pick<SiteRow, 'keptOffline'>): boolean {
 /** By name, then by address. */
 export function sortSites (sites: readonly SiteRow[]): SiteRow[] {
   return [...sites].sort((a, b) => collator.compare(nameOf(a), nameOf(b)) || collator.compare(a.display, b.display))
+}
+
+/** The list a site is drawn in. */
+export function listOf (site: Pick<SiteRow, 'keptOffline'>): SiteList {
+  return isKept(site) ? 'kept' : 'permissions'
 }
 
 /** The sites whose bundle is kept on this computer, and the others, each in order. */
@@ -166,4 +179,33 @@ export function capabilityFailure (on: boolean): string {
   return on
     ? 'Orivon could not turn that on. The Web3site may have changed what it asks for: look at the row and try again.'
     : 'Orivon could not turn that off. Try again.'
+}
+
+/** Why Delete waits while a page or a copy of the site's storage holds it. */
+export function dataBusyWords (busy: SiteDataStatus['busy']): string | undefined {
+  if (busy === 'open') return 'Close this site\'s tabs to import or delete its data.'
+  return busy === 'copying' ? 'Orivon is copying this site\'s data. Try again when it has finished.' : undefined
+}
+
+/** The line at the top of a list after a site's data was deleted. */
+export function deletedWords (site: Pick<SiteRow, 'display'>): string {
+  return `Deleted ${domainOf(site)}: its files, browser storage, permissions and offline copy.`
+}
+
+/** What a delete that did not finish says, with the parts it could not remove. */
+export function deleteFailureWords (failed: readonly string[]): string {
+  return `Orivon could not delete everything: ${failed.length === 0 ? 'Orivon did not answer' : failed.join(', ')}. Try again.`
+}
+
+/** What the folder button says when the folder did not open. */
+export function openFolderFailureWords (reason: string | undefined): string {
+  return `Orivon could not open the folder: ${reason ?? 'Orivon did not answer'}.`
+}
+
+/** Why the folder cannot be opened now, or undefined when it can: a site that holds no files and may not keep any. */
+export function noFolderWords (site: Pick<SiteRow, 'capabilityRows'>, status: SiteDataStatus | undefined): string | undefined {
+  if (status === undefined) return undefined
+  if (status.private) return 'A private window deletes its files when it closes'
+  const mayKeepFiles = site.capabilityRows.some((row) => row.capability === 'fs' && row.on)
+  return status.filesFolder === 'none' && !mayKeepFiles ? 'This site keeps no files' : undefined
 }

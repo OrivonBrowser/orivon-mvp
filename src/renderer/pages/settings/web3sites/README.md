@@ -30,3 +30,8 @@ permission main no longer has. A change made elsewhere arrives as `apps.changed`
 
 **The panel is where a site's actions live.** A control for one site is added in `web3sites-panel.ts`, below the stored
 line, not in the row.
+
+**Delete asks twice, and not while the site is open.** The first press arms it for four seconds (`ARM_MS`; the page does
+not redraw while a button waits for its second press); the second sends the request. Whether a tab of the site is open
+is asked when a panel opens, and main checks again at the delete, so a tab opened since is refused there and the panel
+then shows the note. After a delete the row leaves the list and the list says what was removed.
