@@ -4,6 +4,7 @@
 
 import { INTEGRATION_LIMITS } from '../../contracts/index.js'
 import { ownProperty } from '../../broker/policy/own-property.js'
+import { CID_PATTERN } from '../../broker/policy/pin.js'
 import { parseStandardCode } from '../../broker/policy/standard-code.js'
 import { UNSAFE_TEXT_CHARS, describeValue, isAny, optionalStringArray, reject, validateRelativePath } from './manifest.js'
 import { httpsUrlRejection } from './support.js'
@@ -11,7 +12,7 @@ import { httpsUrlRejection } from './support.js'
 const ID_PATTERN = /^[a-z][a-z0-9-]*$/
 const SHA256_HEX = /^[0-9a-f]{64}$/
 const ETH_NAME = /^(?:[a-z0-9-]{1,63}\.)+eth$/
-const IPFS_ADDRESS = /^ipfs:\/\/[A-Za-z0-9]{4,128}$/
+const CIDV0 = /^Qm[1-9A-HJ-NP-Za-km-z]{44}$/
 const MAX_ETH_NAME = 253
 const MAX_PATH_LENGTH = 1024
 const MAX_TEXT = 200
@@ -20,6 +21,25 @@ const MAX_TEXT = 200
 export const MAX_LIST = 32
 
 export type Fields = Record<string, unknown>
+
+class EntrySkipped extends Error {}
+
+/** Unwinds to the entry's reader, which skips the entry and lists the reason: the member is one this build does not have, and declaring grants nothing. */
+export function skip (reason: string): never {
+  throw new EntrySkipped(reason)
+}
+
+/** The reason an entry is skipped, when `error` is a `skip`; any other error is rethrown. */
+export function skipReason (error: unknown): string {
+  if (error instanceof EntrySkipped) return error.message
+  throw error
+}
+
+function ipfsAddress (value: string): boolean {
+  if (!value.startsWith('ipfs://')) return false
+  const cid = value.slice('ipfs://'.length)
+  return CID_PATTERN.test(cid) || CIDV0.test(cid)
+}
 
 /** `object` without the members whose value is `undefined`, so an omitted optional member stays omitted. */
 export function compact (object: Fields): Fields {
@@ -98,7 +118,7 @@ export function address (raw: Fields, path: string, key: string): string {
   if (value === undefined) reject(`${path}.${key} is required`)
   if (typeof value !== 'string') reject(`${path}.${key} must be a string, got ${describeValue(value)}`)
   const named = value.length <= MAX_ETH_NAME && ETH_NAME.test(value)
-  if (!named && !IPFS_ADDRESS.test(value) && httpsUrlRejection(value) !== null) {
+  if (!named && !ipfsAddress(value) && httpsUrlRejection(value) !== null) {
     reject(`${path}.${key} must be an ipfs:// address, an ENS name or an https: URL, got ${describeValue(value)}`)
   }
   return value

@@ -5,6 +5,7 @@
 import type { Integration, Manifest } from '../contracts/index.js'
 import type { BundleTree } from '../broker/policy/bundle-hash.js'
 import { MANIFEST_PATH } from '../broker/policy/canonical-path.js'
+import { hidFilterToPattern } from '../broker/policy/hid-pattern.js'
 import { parsePinRecord } from '../broker/policy/pin.js'
 import type { ContentAddress, PinRecord } from '../broker/policy/pin.js'
 import { decideUpdate } from '../broker/policy/update.js'
@@ -165,6 +166,13 @@ function withFacts<R extends LoadResult> (result: R, facts: IntegrationsChanged 
   return facts === undefined || result.outcome === 'rejected' ? result : { ...result, integrationsChanged: facts }
 }
 
+/** An account whose `hid` lists a device filter the old declaration did not. */
+function newDeviceFilter (old: Integration, declaration: Integration): boolean {
+  if (declaration.type !== 'account' || declaration.hid === undefined) return false
+  const was = new Set((old.type === 'account' ? old.hid ?? [] : []).map((filter) => hidFilterToPattern(filter)))
+  return declaration.hid.some((filter) => !was.has(hidFilterToPattern(filter)))
+}
+
 /**
  * What the new manifest declares that the pinned one did not ask for, or undefined when nothing: an
  * integration under a new id, a declaration that now asks to run in the background, uses a code it did not
@@ -182,6 +190,11 @@ export function integrationsChangedBetween (previous: Manifest, next: Manifest):
       added.push({ id: declaration.id, type: declaration.type })
       continue
     }
+    if (old.type !== declaration.type) {
+      added.push({ id: declaration.id, type: declaration.type })
+      hashChanged.push(declaration.id)
+      continue
+    }
     if (declarationHashOf(old) === declarationHashOf(declaration)) continue
     hashChanged.push(declaration.id)
     const newCodes = (declaration.uses ?? []).filter((use) => {
@@ -192,7 +205,8 @@ export function integrationsChangedBetween (previous: Manifest, next: Manifest):
       id: declaration.id,
       ...(declaration.background === true && old.background !== true && { background: true as const }),
       ...(declaration.hosting !== old.hosting && { hosting: true as const }),
-      ...(newCodes.length > 0 && { uses: newCodes })
+      ...(newCodes.length > 0 && { uses: newCodes }),
+      ...(newDeviceFilter(old, declaration) && { hid: true as const })
     }
     if (Object.keys(widening).length > 1) widened.push(widening)
   }

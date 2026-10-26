@@ -18,6 +18,8 @@ export interface IntegrationWidening {
   readonly hosting?: true
   /** The codes it newly uses, or that were optional and are now mandatory. */
   readonly uses?: readonly string[]
+  /** An account now lists a device filter it did not. */
+  readonly hid?: true
 }
 
 /**
@@ -171,6 +173,8 @@ export interface LoadUpdateAvailable {
   readonly pointersVerified: boolean
   /** The Ethereum node that said where the name points, when it is not the light client; absent for Helios and for names that are not read from Ethereum. */
   readonly answeredBy?: { readonly id: string, readonly provider: string, readonly proven: boolean }
+  /** What the offered manifest declares that the pinned one did not; absent when nothing differs. */
+  readonly integrationsChanged?: IntegrationsChanged
 }
 
 export type LoadResult = LoadInstalled | LoadNeedsReconsent | LoadNeedsCapabilityPrompt | LoadNeedsRollbackChoice | LoadRejected | LoadUpToDate | LoadUpdateAvailable

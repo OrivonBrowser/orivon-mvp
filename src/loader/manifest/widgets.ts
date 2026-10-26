@@ -4,7 +4,7 @@
 
 import { INTEGRATION_LIMITS } from '../../contracts/index.js'
 import type { IntegrationWidget } from '../../contracts/index.js'
-import { bundlePath, checkId, compact, present, requiredText } from './integration-values.js'
+import { bundlePath, checkId, compact, present, requiredText, skip, skipReason } from './integration-values.js'
 import type { Fields } from './integration-values.js'
 import { describeValue, extraKey, isRecord, reject } from './manifest.js'
 
@@ -28,9 +28,17 @@ function minimum (raw: Fields, path: string, key: string): number | undefined {
 
 /** The widget, or the note saying why it is skipped. */
 function readWidget (raw: unknown, path: string): IntegrationWidget | string {
+  try {
+    return readWidgetFields(raw, path)
+  } catch (error) {
+    return `${skipReason(error)}: skipped`
+  }
+}
+
+function readWidgetFields (raw: unknown, path: string): IntegrationWidget | string {
   if (!isRecord(raw)) return reject(`${path} must be an object, got ${describeValue(raw)}`)
   const extra = extraKey(raw, WIDGET_KEYS)
-  if (extra !== null) reject(`${path} has an unrecognised field: ${describeValue(extra)}`)
+  if (extra !== null) skip(`${path} has an unrecognised field: ${describeValue(extra)}`)
   const id = present(raw, 'id')
   const name = present(raw, 'name')
   if (typeof id === 'string' && id.length > INTEGRATION_LIMITS.idLength) return `${path}: id is ${String(id.length)} characters, past the ${String(INTEGRATION_LIMITS.idLength)} allowed: skipped`

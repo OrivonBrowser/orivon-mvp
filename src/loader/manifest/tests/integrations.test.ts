@@ -20,7 +20,7 @@ const SAMPLES = {
   tunnel: { type: 'tunnel', id: 'relay', name: 'Relay', kinds: ['tcp', 'udp'] },
   'name-resolution': { type: 'name-resolution', id: 'sol', name: 'Solana names', namespaces: ['.sol'] },
   'data-gathering': { type: 'data-gathering', id: 'arweave', name: 'Arweave', records: ['arw'], endpoint: 'https://arweave.example' },
-  'web3-score': { type: 'web3-score', id: 'scores', name: 'Scores', address: 'ipfs://bafy', outputs: ['security'] },
+  'web3-score': { type: 'web3-score', id: 'scores', name: 'Scores', address: 'ipfs://bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi', outputs: ['security'] },
   extension: { type: 'extension', id: 'blocker', name: 'Blocker', crx: 'blocker.crx', hash: SHA },
   library: { type: 'library', id: 'sqlite', name: 'SQLite', library: 'lib.sqlite@3.46.0', module: 'sqlite3.wasm', hash: SHA },
   standard: { type: 'standard', id: 'trade', name: 'Trade', code: 'TRADE_0_1@bisq.eth', module: 'trade.json', hash: SHA },
@@ -79,8 +79,6 @@ describe('manifest.integrations: what is refused', () => {
     ['an id that starts with a digit', [{ type: 'dashboard', id: '1home', name: 'X' }], 'integrations[0].id must be lower-case'],
     ['an id with an underscore', [{ type: 'dashboard', id: 'my_home', name: 'X' }], 'integrations[0].id must be lower-case'],
     ['a name with a control character', [{ type: 'dashboard', id: 'x', name: 'A\u202eB' }], 'integrations[0].name contains an unsafe character'],
-    ['a field the type does not have', [{ ...SAMPLES.dashboard, codes: ['BTC_0_1'] }], 'integrations[0] has an unrecognised field: "codes"'],
-    ['a hosting that does not exist', [{ ...sample, hosting: 'cloud' }], 'integrations[0].hosting must be'],
     ['background: false', [{ ...sample, background: false }], 'integrations[0].background must be true'],
     ['a repeated id', [SAMPLES.dashboard, SAMPLES.dashboard], 'integrations[1].id repeats an earlier entry'],
     ['a module with no hash', [{ ...sample, hash: undefined }], 'integrations[0].hash is required with module'],
@@ -95,17 +93,15 @@ describe('manifest.integrations: what is refused', () => {
     ['a use with a bad code', [{ ...sample, uses: [{ code: 'nope', why: 'x' }] }], 'integrations[0].uses[0].code is not a standard code'],
     ['a use with no reason', [{ ...sample, uses: [{ code: 'BTC_0_1' }] }], 'integrations[0].uses[0].why is required'],
     ['a use listed twice', [{ ...sample, uses: [{ code: 'BTC_0_1', why: 'a' }, { code: 'BTC_0_1', why: 'b' }] }], 'integrations[0].uses[1].code repeats'],
-    ['a use with an unknown field', [{ ...sample, uses: [{ code: 'BTC_0_1', why: 'a', all: true }] }], 'integrations[0].uses[0] has an unrecognised field'],
     ['a library that asks for a grant', [{ ...SAMPLES.library, background: true }], 'is a library, which has no grants'],
     ['a library id without a version', [{ ...SAMPLES.library, library: 'lib.sqlite' }], 'integrations[0].library must be lib.<name>@<semver>'],
     ['an extension with a module', [{ ...SAMPLES.extension, module: 'a.wasm' }], 'is not a member of an extension'],
     ['a standard with an invalid code', [{ ...SAMPLES.standard, code: 'trade' }], 'integrations[0].code is not a standard code'],
-    ['a tunnel of an unknown kind', [{ ...SAMPLES.tunnel, kinds: ['sctp'] }], 'integrations[0].kinds[0] must be "tcp" or "udp"'],
     ['a namespace without its dot', [{ ...SAMPLES['name-resolution'], namespaces: ['sol'] }], 'integrations[0].namespaces[0] must be a dot'],
     ['a namespace in capitals', [{ ...SAMPLES['name-resolution'], namespaces: ['.SOL'] }], 'integrations[0].namespaces[0] must be a dot'],
-    ['a record type Orivon does not define', [{ ...SAMPLES['data-gathering'], records: ['gopher'] }], 'is not a record type this Orivon defines'],
     ['an endpoint that is not https', [{ ...SAMPLES['data-gathering'], endpoint: 'http://a.example' }], 'integrations[0].endpoint must be an https: URL'],
     ['a score address that is a bare word', [{ ...SAMPLES['web3-score'], address: 'scores' }], 'integrations[0].address must be an ipfs:// address, an ENS name or an https: URL'],
+    ['a score address that is not a CID', [{ ...SAMPLES['web3-score'], address: 'ipfs://bafy' }], 'integrations[0].address must be an ipfs:// address'],
     ['a score address over http', [{ ...SAMPLES['web3-score'], address: 'http://a.example' }], 'integrations[0].address must be an ipfs:// address'],
     ['a search url without the query', [{ ...SAMPLES.search, url: 'https://a.example/' }], 'integrations[0].url must carry the query exactly once'],
     ['a scheme with a capital', [{ ...SAMPLES['link-scheme'], schemes: ['Magnet'] }], 'is not a valid URI scheme'],
@@ -118,6 +114,21 @@ describe('manifest.integrations: what is refused', () => {
     ['more hid filters than a device grant allows', [{ ...SAMPLES.account, hid: Array.from({ length: LIMITS.hidFilters + 1 }, (_, vendorId) => ({ vendorId })) }], 'integrations[0].hid names more than']
   ])('refuses %s', (_label, integrations, reason) => {
     expect(rejection(integrations)).toContain(reason)
+  })
+
+  it.each([
+    ['a field the type does not have', { ...SAMPLES.dashboard, codes: ['BTC_0_1'] }, 'integrations[0] has an unrecognised field: "codes"'],
+    ['a field in a use', { ...SAMPLES['network-node'], uses: [{ code: 'BTC_0_1', why: 'a', all: true }] }, 'integrations[0].uses[0] has an unrecognised field'],
+    ['a field in an account section', { ...SAMPLES.account, descriptors: [{ ...SAMPLES.account.descriptors[0], key: { keyList: ['m/{*}'], held: 'device', color: 1 } }] }, 'key has an unrecognised field'],
+    ['a hosting this build lacks', { ...SAMPLES['network-node'], hosting: 'cloud' }, 'integrations[0].hosting must be'],
+    ['a held value this build lacks', { ...SAMPLES.account, descriptors: [{ ...SAMPLES.account.descriptors[0], key: { keyList: ['m/{*}'], held: 'vault' } }] }, 'key.held must be'],
+    ['a tunnel kind this build lacks', { ...SAMPLES.tunnel, kinds: ['sctp'] }, 'integrations[0].kinds[0] must be "tcp" or "udp"'],
+    ['a record type this build lacks', { ...SAMPLES['data-gathering'], records: ['gopher'] }, 'is not a record type this Orivon defines']
+  ])('skips an entry with %s, and loads the rest', (_label, entry, note) => {
+    const result = read([entry, SAMPLES.dashboard])
+    expect(result.integrations).toEqual([SAMPLES.dashboard])
+    expect(result.ignored).toEqual([expect.stringContaining(note)])
+    expect(result.ignored[0]).toMatch(/: skipped$/)
   })
 
   it.each(['entry', 'module', 'panel', 'runner'] as const)('refuses a %s that leaves the bundle or names a URL', (key) => {

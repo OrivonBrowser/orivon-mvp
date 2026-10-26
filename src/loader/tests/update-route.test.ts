@@ -47,6 +47,18 @@ describe('integrationsChangedBetween', () => {
     expect(integrationsChangedBetween(manifestWith([node]), manifestWith([less]))).toEqual({ added: [], widened: [], hashChanged: ['node'] })
   })
 
+  it('names an integration whose type changed under the same id as added and as a hash change', () => {
+    const turned: Integration = { type: 'dashboard', id: 'node', name: 'Node' }
+    expect(integrationsChangedBetween(manifestWith([node]), manifestWith([turned]))).toEqual({ added: [{ id: 'node', type: 'dashboard' }], widened: [], hashChanged: ['node'] })
+  })
+
+  it('names a device filter an account newly lists', () => {
+    const account: Integration = { type: 'account', id: 'ledger', name: 'Ledger', descriptors: [{ algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/{*}'], held: 'device' }, context: { maxPayloadSize: 4096 } }], hid: [{ vendorId: 0x2c97 }] }
+    const more: Integration = { ...account, hid: [{ vendorId: 0x2c97 }, { vendorId: 0x1209 }] }
+    expect(integrationsChangedBetween(manifestWith([account]), manifestWith([more]))?.widened).toEqual([{ id: 'ledger', hid: true }])
+    expect(integrationsChangedBetween(manifestWith([more]), manifestWith([account]))?.widened).toEqual([])
+  })
+
   it('names another hosting', () => {
     const facts = integrationsChangedBetween(manifestWith([node]), manifestWith([{ ...node, hosting: 'data' }]))
     expect(facts?.widened).toEqual([{ id: 'node', hosting: true }])

@@ -5,7 +5,7 @@
 import type { IntegrationType } from '../../contracts/index.js'
 import { recordTypeDefinition } from '../../standards/record-types/index.js'
 import { validateSchemeName } from './capabilities.js'
-import { address, bundlePath, checkStandardCode, compact, httpsUrl, present, sha256, standardCode, stringList } from './integration-values.js'
+import { address, bundlePath, checkStandardCode, compact, httpsUrl, present, sha256, skip, standardCode, stringList } from './integration-values.js'
 import type { Fields } from './integration-values.js'
 import { describeValue, reject } from './manifest.js'
 
@@ -47,13 +47,13 @@ export const TYPE_READERS: Readonly<Record<Exclude<IntegrationType, 'account'>, 
   }),
   'network-node': (raw, path) => compact({ ...codes(raw, path), local: booleanFlag(raw, path, 'local'), runner: bundlePath(raw, path, 'runner') }),
   tunnel: (raw, path) => ({
-    kinds: stringList(raw, path, 'kinds', (kind, at) => { if (kind !== 'tcp' && kind !== 'udp') reject(`${at} must be "tcp" or "udp", got ${describeValue(kind)}`) }, true)
+    kinds: stringList(raw, path, 'kinds', (kind, at) => { if (kind !== 'tcp' && kind !== 'udp') skip(`${at} must be "tcp" or "udp", got ${describeValue(kind)}`) }, true)
   }),
   'name-resolution': (raw, path) => ({
     namespaces: stringList(raw, path, 'namespaces', (item, at) => { if (!NAMESPACE.test(item)) reject(`${at} must be a dot and a lower-case label such as ".sol", got ${describeValue(item)}`) }, true)
   }),
   'data-gathering': (raw, path) => compact({
-    records: stringList(raw, path, 'records', (item, at) => { if (recordTypeDefinition(item) === undefined) reject(`${at} is not a record type this Orivon defines: ${describeValue(item)}`) }, true),
+    records: stringList(raw, path, 'records', (item, at) => { if (recordTypeDefinition(item) === undefined) skip(`${at} is not a record type this Orivon defines: ${describeValue(item)}`) }, true),
     endpoint: httpsUrl(raw, path, 'endpoint')
   }),
   'web3-score': (raw, path) => compact({

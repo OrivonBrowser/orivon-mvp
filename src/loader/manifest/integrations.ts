@@ -10,7 +10,7 @@ import { INTEGRATION_LIMITS, INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { Integration, IntegrationType } from '../../contracts/index.js'
 import { canonicalJson } from '../../standards/canonical-json.js'
 import { readDevices } from './devices.js'
-import { checkId, checkStandardCode, compact, bundlePath, present, requiredText, sha256, stringList } from './integration-values.js'
+import { checkId, checkStandardCode, compact, bundlePath, present, requiredText, sha256, skip, skipReason, stringList } from './integration-values.js'
 import type { Fields } from './integration-values.js'
 import { TYPE_READERS } from './integration-types.js'
 import { describeValue, extraKey, isRecord, reject } from './manifest.js'
@@ -115,13 +115,17 @@ function readEntry (entry: unknown, path: string): Integration | string {
   if (typeof name === 'string' && name.length > INTEGRATION_LIMITS.nameLength) return `${path}: name is ${String(name.length)} characters, past the ${String(INTEGRATION_LIMITS.nameLength)} allowed: skipped`
 
   const known = type as IntegrationType
-  const extra = extraKey(entry, [...INTEGRATION_BASE_KEYS, ...TYPE_KEYS[known]])
-  if (extra !== null) reject(`${path} has an unrecognised field: ${describeValue(extra)}`)
+  try {
+    const extra = extraKey(entry, [...INTEGRATION_BASE_KEYS, ...TYPE_KEYS[known]])
+    if (extra !== null) skip(`${path} has an unrecognised field: ${describeValue(extra)}`)
 
-  const own = known === 'account' ? readAccount(entry, path) : TYPE_READERS[known](entry, path)
-  const common = readCommon(entry, path)
-  checkConsistency(known, common, own, path)
-  return compact({ type, ...common, ...own }) as unknown as Integration
+    const own = known === 'account' ? readAccount(entry, path) : TYPE_READERS[known](entry, path)
+    const common = readCommon(entry, path)
+    checkConsistency(known, common, own, path)
+    return compact({ type, ...common, ...own }) as unknown as Integration
+  } catch (error) {
+    return `${skipReason(error)}: skipped`
+  }
 }
 
 function readCommon (entry: Fields, path: string): Fields {
@@ -129,7 +133,7 @@ function readCommon (entry: Fields, path: string): Fields {
   checkId(id, `${path}.id`)
   const name = requiredText(entry, path, 'name', INTEGRATION_LIMITS.nameLength)
   const hosting = present(entry, 'hosting')
-  if (hosting !== undefined && (typeof hosting !== 'string' || !HOSTINGS.includes(hosting))) reject(`${path}.hosting must be "page", "component" or "data", got ${describeValue(hosting)}`)
+  if (hosting !== undefined && (typeof hosting !== 'string' || !HOSTINGS.includes(hosting))) skip(`${path}.hosting must be "page", "component" or "data", got ${describeValue(hosting)}`)
   const background = present(entry, 'background')
   if (background !== undefined && background !== true) reject(`${path}.background must be true when present, got ${describeValue(background)}`)
   const onTheFly = present(entry, 'onTheFly')
@@ -162,7 +166,7 @@ function readUses (entry: Fields, path: string): readonly Fields[] | undefined {
     const at = `${path}.uses[${String(index)}]`
     if (!isRecord(use)) return reject(`${at} must be an object, got ${describeValue(use)}`)
     const extra = extraKey(use, INTEGRATION_USE_KEYS)
-    if (extra !== null) reject(`${at} has an unrecognised field: ${describeValue(extra)}`)
+    if (extra !== null) skip(`${at} has an unrecognised field: ${describeValue(extra)}`)
     const code = requiredText(use, at, 'code')
     checkStandardCode(code, `${at}.code`)
     if (seen.has(code)) reject(`${at}.code repeats an earlier use: ${describeValue(code)}`)
@@ -202,20 +206,20 @@ function section (raw: Fields, path: string, key: string, keys: readonly string[
   if (value === undefined) return required ? reject(`${path}.${key} is required`) : undefined
   if (!isRecord(value)) return reject(`${path}.${key} must be an object, got ${describeValue(value)}`)
   const extra = extraKey(value, keys)
-  if (extra !== null) reject(`${path}.${key} has an unrecognised field: ${describeValue(extra)}`)
+  if (extra !== null) skip(`${path}.${key} has an unrecognised field: ${describeValue(extra)}`)
   return value
 }
 
 function readDescriptor (raw: unknown, path: string): Fields {
   if (!isRecord(raw)) return reject(`${path} must be an object, got ${describeValue(raw)}`)
   const extra = extraKey(raw, ACCOUNT_DESCRIPTOR_KEYS)
-  if (extra !== null) reject(`${path} has an unrecognised field: ${describeValue(extra)}`)
+  if (extra !== null) skip(`${path} has an unrecognised field: ${describeValue(extra)}`)
 
   const algorithm = section(raw, path, 'algorithm', ACCOUNT_ALGORITHM_KEYS, true) as Fields
   const key = section(raw, path, 'key', ACCOUNT_KEY_KEYS, true) as Fields
   const context = section(raw, path, 'context', ACCOUNT_CONTEXT_KEYS, true) as Fields
   const held = present(key, 'held')
-  if (typeof held !== 'string' || !HELD.includes(held)) reject(`${path}.key.held must be "here", "device" or "elsewhere", got ${describeValue(held)}`)
+  if (typeof held !== 'string' || !HELD.includes(held)) skip(`${path}.key.held must be "here", "device" or "elsewhere", got ${describeValue(held)}`)
   const transport = present(key, 'transport')
   if (transport !== undefined && held !== 'elsewhere') reject(`${path}.key.transport only goes with held "elsewhere"`)
   if (transport === undefined && held === 'elsewhere') reject(`${path}.key.transport is required when the key is held elsewhere`)

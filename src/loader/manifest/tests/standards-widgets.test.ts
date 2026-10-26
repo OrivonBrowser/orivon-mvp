@@ -69,10 +69,15 @@ describe('manifest.widgets', () => {
     ['an id with a capital', [{ ...widget, id: 'Price' }], 'widgets[0].id must be lower-case'],
     ['a minimum of zero', [{ ...widget, minWidth: 0 }], 'widgets[0].minWidth must be an integer'],
     ['a minimum that is not a number', [{ ...widget, minHeight: '10' }], 'widgets[0].minHeight must be an integer'],
-    ['a field a widget does not have', [{ ...widget, color: 'red' }], 'widgets[0] has an unrecognised field: "color"'],
     ['a repeated id', [widget, widget], 'widgets[1].id repeats an earlier widget']
   ])('refuses %s', (_label, widgets, reason) => {
     expect(rejection({ widgets })).toContain(reason)
+  })
+
+  it('skips a widget with a field it does not have, and loads the rest', () => {
+    const result = read({ widgets: [{ ...widget, color: 'red' }, { id: 'plain', name: 'Plain', entry: 'plain.html' }] })
+    expect(result.manifest.widgets).toEqual([{ id: 'plain', name: 'Plain', entry: 'plain.html' }])
+    expect(result.ignoredIntegrations[0]).toContain('widgets[0] has an unrecognised field: "color"')
   })
 
   it('skips a widget whose id is past its bound, and loads the rest', () => {

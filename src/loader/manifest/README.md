@@ -26,11 +26,13 @@ the loader's key lists disagree.
 
 **What an integration field does with an entry it cannot use.** A malformed entry of a type this build knows
 rejects the manifest, as a malformed capability does: the publisher learns at install which member is wrong.
-Three things are skipped instead, each as a note in `ignoredIntegrations` that `../fetch/bundle.ts` logs: an entry of
-a type this build does not know (a later Orivon may add one), an entry whose `id` or `name` is past
-`INTEGRATION_LIMITS`, and a whole field that carries more entries than `INTEGRATION_LIMITS` allows. An entry with a
-member its type does not have is a rejection, not a skip: the member may be a grant, and loading the entry without it
-would offer less than the publisher wrote. The `hid` filters of an `account` go through `devices.ts`, the same check as
+What is skipped instead is an entry this build cannot read in full, each as a note in `ignoredIntegrations` that
+`../fetch/bundle.ts` logs: an entry of a type this build does not know (a later Orivon may add one), an entry with a
+member its type does not have, or a record type, hosting, tunnel kind or key-holding value this build lacks, an entry
+whose `id` or `name` is past `INTEGRATION_LIMITS`, and, for the whole field, more entries than `INTEGRATION_LIMITS`
+allows. Declaring grants nothing and the pinned manifest is parsed again at every start, so refusing such an entry would
+lock out a site another Orivon version installed; a skipped entry is never loaded, so it cannot load in part. The same
+holds for a widget with a member this build lacks. The `hid` filters of an `account` go through `devices.ts`, the same check as
 `capabilities.devices`. A path is checked as `entry` is and must stay inside the bundle; that it is also listed in
 `assets` is not checked here, because membership is the fetch step's job.
 
