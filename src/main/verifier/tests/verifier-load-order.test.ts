@@ -85,7 +85,7 @@ describe('the verifier subsystem and the load order', () => {
   })
 
   it('draws the node\'s reason again when the gateways row changes while the node row stays Off', async () => {
-    let order = withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways')
+    let order: typeof DEFAULT_LOAD_ORDER = withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways')
     const launched = await launch()
     launched.configureVerifier({ lightClientEnabled: () => true, windows: () => [], servedFromCache: () => false, loadOrder: () => order })
     const { ipfsNodeState } = await import('../ipfs-node-subsystem.js')
@@ -94,7 +94,7 @@ describe('the verifier subsystem and the load order', () => {
     forks()[0]?.listens()
     forks()[0]?.emit('message', { type: 'node-wanted', node: 'ipfs-node' })
     await vi.advanceTimersByTimeAsync(0)
-    const reason = (): string => { const state = ipfsNodeState(); return state.state === 'off' ? state.reason : '' }
+    const reason = (): string => { const state = ipfsNodeState(); return state.state === 'off' ? state.reason ?? '' : '' }
     expect(reason()).toContain('public gateways')
     order = setMode(order, 'ipfs-gateways', 'ask')
     launched.loadOrderSettingChanged()
