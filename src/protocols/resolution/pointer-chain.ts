@@ -1,4 +1,4 @@
-import type { PointerStep, Provenance } from './records.js'
+import type { NameRecord, PointerStep, Provenance } from './records.js'
 
 export type PointerChainVerdict =
   | { readonly verified: true }
@@ -30,4 +30,9 @@ export function pointerChainVerdict (steps: readonly PointerStep[]): PointerChai
   if (steps.length === 0) return { verified: false, unverified: undefined }
   const unverified = steps.find((step) => !stepVerified(step))
   return unverified === undefined ? { verified: true } : { verified: false, unverified }
+}
+
+/** The first hop of a mount: the name's pointer, with the type of the record it came from unless that is the contenthash, so the evidence names the record that was loaded. */
+export function firstStep (name: string, record: NameRecord): PointerStep {
+  return { step: 'contenthash', name, pointer: record.pointer, provenance: record.provenance, ...(record.type !== 'contenthash' && { record: record.type }) }
 }

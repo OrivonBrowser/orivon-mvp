@@ -28,11 +28,11 @@ describe('isFromHost name-scheme', () => {
 describe('isHostReplyValue, for where a site was served from', () => {
   const provenance = { host: 'a.eth', resolver: 'ens', root: { kind: 'ipfs', cid: 'bafy' }, pointers: [], ddoc: { status: 'met', refusals: [] }, mountedAt: 1 }
 
-  it.each([undefined, { kind: 'node' }, { kind: 'gateways' }, { kind: 'gateways', reason: 'a proxy is configured' }])('accepts %j', (servedFrom) => {
+  it.each([undefined, {}, { source: 'ipfs-node' }, { source: 'ipfs-gateways', reason: 'a proxy is configured' }])('accepts %j', (servedFrom) => {
     expect(isHostReplyValue('mount', { ...provenance, ...(servedFrom === undefined ? {} : { servedFrom }) })).toBe(true)
   })
 
-  it.each([{ kind: 'elsewhere' }, { kind: 'node', reason: 5 }, 'node', null])('refuses %j', (servedFrom) => {
+  it.each([{ source: 5 }, { source: 'ipfs-node', reason: 5 }, 'node', null])('refuses %j', (servedFrom) => {
     expect(isHostReplyValue('mount', { ...provenance, servedFrom })).toBe(false)
   })
 })

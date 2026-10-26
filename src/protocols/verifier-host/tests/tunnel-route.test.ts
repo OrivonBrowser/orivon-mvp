@@ -8,6 +8,7 @@ import { referenceCid } from '../../swarm/reference.js'
 import { buildSite } from '../../../../test/apps/swarm-gateway/encode.mjs'
 import { EgressRefused, guardedCcipRequest } from '../egress.js'
 import type { FromHost, HostConfig, LightClientConfig, TunnelRoute } from '../protocol.js'
+import { DEFAULT_LOAD_ORDER, withIpfsSource } from '../../resolution/load-order.js'
 import { ResolutionError } from '../../resolution/records.js'
 import { DIRECT_ROUTE, RouteMeter, TUNNEL_PROFILE } from '../../route-pace.js'
 import { paceOn } from '../pace.js'
@@ -259,6 +260,18 @@ describe('the IPFS node for a tunnel-profile website', () => {
     expect(await tunnelGet(host.port, DOCUMENT)).toEqual({ status: 200, body: '<h1>fixture</h1>' })
     expect(spied.routed.length).toBeGreaterThan(0)
     expect(spied.direct).toEqual([])
+  })
+
+  it('follows a new load order in the tunnel\'s websites too: the node is no longer asked once its row is Off', async () => {
+    const { host, spied } = await started({ tunnelSitesReadNodes: { nym: true } })
+    const page = tunnelGet(host.port)
+    await vi.waitFor(() => { expect(spied.posted).toContainEqual({ type: 'node-wanted', node: 'ipfs-node' }) })
+    host.node({ type: 'node', node: 'ipfs-node', state: 'ready' })
+    expect((await page).status).toBe(200)
+    expect(spied.routed).toEqual([])
+    host.loadOrder(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))
+    expect((await tunnelGet(host.port)).status).toBe(200)
+    expect(spied.routed.length).toBeGreaterThan(0)
   })
 
   it('reads the gateways through the tunnel, as the person chose, when the source is gateways and no node is configured', async () => {

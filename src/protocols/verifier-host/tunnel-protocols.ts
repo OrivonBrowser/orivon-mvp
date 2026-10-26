@@ -11,16 +11,15 @@ import type { DataGatherer } from '../resolution/providers.js'
 import { ENS } from '../ens/descriptor.js'
 import { createEnsResolver } from '../ens/resolver.js'
 import type { CcipRequest, Eip1193Provider } from '../ens/resolver.js'
-import { ipfsProtocol } from '../ipfs/protocol.js'
-import { swarmProtocol } from '../swarm/protocol.js'
-import { createSwarmAddressResolvers } from '../swarm/address-resolver.js'
-import { SWARM } from '../swarm/descriptor.js'
+import { ipfsProtocol, ipfsProtocolOf } from '../ipfs/protocol.js'
+import { createIpfsGatherer } from '../ipfs/gatherer.js'
+import { swarmProtocol, swarmProtocolOf } from '../swarm/protocol.js'
 import { dohTxtResolver } from './doh.js'
 import { allowlisted, DEFAULT_CCIP_LIMITS, guardedCcipRequest } from './egress.js'
 import type { CcipDeps } from './egress.js'
 import { createFixtureResolver } from './fixture-resolver.js'
 import type { HostConfig, TunnelRoute } from './protocol.js'
-import { ipfsFromNode, nodeRouteOf, offResolver } from './protocols.js'
+import { ipfsNodeSource, nodeRouteOf, offResolver } from './protocols.js'
 import type { HostControls, SharedStores } from './protocols.js'
 import type { NodeLink, NodeLinks } from './node-link.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS } from '../ipfs-node/protocol.js'
@@ -53,7 +52,7 @@ function refusedSwarm (): Protocol {
     supports: (records) => records.some((record) => record.pointer.kind === 'swarm'),
     mount: async () => { throw new ResolutionError('unavailable', SWARM_NOT_TUNNELLED) }
   }
-  return defineProtocol(SWARM, { resolvers: createSwarmAddressResolvers(), gatherers: [gatherer] })
+  return swarmProtocolOf(gatherer)
 }
 
 /** A light client that starts at its first request, so a host that serves no tunnel-profile `.eth` name or read never syncs a second one. */
@@ -100,19 +99,19 @@ function startIpfs (config: HostConfig, deps: HostDeps, fetch: HostDeps['fetch']
   }
   // The person reads IPFS from gateways (no node chosen), or there is no node to ask: gateways, through the tunnel.
   if (config.ipfsNode === undefined || node === undefined) return ipfsProtocol(viaGateways)
-  return ipfsFromNode({
+  const nodeRow = ipfsNodeSource({
     config,
     ipfsNode: config.ipfsNode,
     node,
     // The node is on loopback: the tunnel never carries a read from it.
     nodeFetch: allowlisted([config.ipfsNode.endpoint], deps.fetch, 'the IPFS node'),
     nameServiceFetch: allowlisted(config.ipnsNameServices, fetch, 'the IPFS gatherer'),
-    viaGateways,
     common,
     controls,
     nodeRoute: nodeRouteOf(config, route),
     refusal: () => readsNodes ? undefined : IPFS_NOT_TUNNELLED
   })
+  return ipfsProtocolOf({ node: nodeRow, gateways: createIpfsGatherer(viaGateways) })
 }
 
 function startSwarm (config: HostConfig, deps: HostDeps, node: NodeLink | undefined, stores: SharedStores, route: RoutePace, readsNodes: boolean): Protocol {

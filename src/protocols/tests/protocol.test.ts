@@ -67,11 +67,11 @@ describe('describeProtocol', () => {
 })
 
 describe('defineProtocol', () => {
-  it('registers resolvers and gatherers under the descriptor', () => {
+  it('registers resolvers under the descriptor', () => {
     const resolver: NameResolver = { id: 'r', namespaces: ['ipfs:'], resolve: noop }
     const protocol = defineProtocol({ id: 'ipfs', schemes: ['ipfs'], topLevelDomains: [] }, { resolvers: [resolver] })
     expect(protocol.resolvers).toEqual([resolver])
-    expect(protocol.gatherers).toEqual([])
+    expect(protocol.sources).toEqual([])
   })
 
   it('refuses a resolver answering a namespace the descriptor does not declare, since the shell would never route it', () => {
@@ -85,9 +85,9 @@ describe('defineProtocol sources', () => {
   const gatherer = { id: 'g', supports: () => true, mount: async () => { throw new Error('not used') } }
 
   it('accepts the rows a protocol offers, and freezes them', () => {
-    const protocol = defineProtocol(descriptor, { gatherers: [gatherer], sources: [{ row: 'ipfs-node', gatherer }, { row: 'https', gatherer }] })
-    expect(protocol.sources?.map((source) => source.row)).toEqual(['ipfs-node', 'https'])
-    expect(Object.isFrozen(protocol.sources) && Object.isFrozen(protocol.sources?.[0])).toBe(true)
+    const protocol = defineProtocol(descriptor, { sources: [{ row: 'ipfs-node', gatherer }, { row: 'https', gatherer }] })
+    expect(protocol.sources.map((source) => source.row)).toEqual(['ipfs-node', 'https'])
+    expect(Object.isFrozen(protocol.sources) && Object.isFrozen(protocol.sources[0])).toBe(true)
   })
 
   it('offers no rows by default', () => {

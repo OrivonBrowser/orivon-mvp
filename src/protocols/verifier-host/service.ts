@@ -12,15 +12,18 @@ import type { DirectFetch } from './direct-fetch.js'
 import { startProtocols } from './protocols.js'
 import { startTunnelProtocols } from './tunnel-protocols.js'
 import { NodeLinks } from './node-link.js'
-import { GatewayConsent } from './gateway-consent.js'
+import { SourceConsent } from './gateway-consent.js'
 import type { FromHost, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, SiteProvenance, TunnelRoute } from './protocol.js'
 import { createVerifierServer } from './serve/server.js'
 import type { LightClientPace } from './light-client/light-client.js'
 import { paceOn } from './pace.js'
-import { clampServedFrom } from './provenance-limits.js'
+import { clampRows, clampServedFrom } from './provenance-limits.js'
 import type { RoutePace } from '../route-pace.js'
 import { RoutedSites, Sites } from './serve/sites.js'
 import type { MountedSite } from '../resolution/providers.js'
+import { BUILTIN_ROWS, DEFAULT_LOAD_ORDER, withIpfsSource } from '../resolution/load-order.js'
+import type { LoadRow } from '../resolution/load-order.js'
+import { recordTypeOf } from '../resolution/walk.js'
 import type { SiteRecord } from './serve/sites.js'
 import { ipfsGet, swarmGet } from './code-reads.js'
 import { ipfsAdd, ipfsPin, ipfsPins, keepDepsOf } from './ipfs-keep.js'
@@ -75,25 +78,43 @@ export interface RunningHost {
   node: (notice: NodeNotice) => void
   /** Whether a name service may be asked for an IPNS record after the IPFS node, from the next lookup. */
   ipfsLookup: (allowed: boolean) => void
+  /** The person changed the load order: no mount made under the old one is served again, and the next one follows this. */
+  loadOrder: (order: readonly LoadRow[]) => void
 }
 
-/** A site mounted from gateways with a reason was mounted because the person's node could not serve it and they said yes for that load (`ServedFrom`): no other mount gives a reason. */
-const usedGatewaysByYes = (site: MountedSite): boolean => site.servedFrom?.kind === 'gateways' && site.servedFrom.reason !== undefined
+/** The address scheme a row's content lives under, which is the shell's `<scheme>://<host>` for a name: the scheme of the record type it loads. */
+function schemeOfRow (row: string): string | undefined {
+  const type = BUILTIN_ROWS.find((builtin) => builtin.id === row)?.type
+  return type === 'ipfs' ? 'ipfs' : type === 'bzz' ? 'bzz' : undefined
+}
+
+/**
+ * Whether a mounted site must be mounted again for a page load the person starts: one a yes loaded (`ServedFrom.reason`: no other
+ * mount gives one, and the next load asks again), and one served while the person has just said yes to another row for this site.
+ */
+const mustRemount = (site: MountedSite, consented: string | undefined): boolean =>
+  site.servedFrom?.reason !== undefined || (consented !== undefined && consented !== site.servedFrom?.source)
 
 export async function startHost (config: HostConfig, deps: HostDeps): Promise<RunningHost> {
   const nodes = new NodeLinks(deps.post)
-  const consent = new GatewayConsent()
-  const controls = { lookupService: config.ipfsNode?.lookupService !== false, consent }
+  const consent = new SourceConsent()
+  const controls = { lookupService: config.ipfsNode?.lookupService !== false }
+  let order = config.loadOrder ?? (config.ipfsNode === undefined ? withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways') : DEFAULT_LOAD_ORDER)
+  const everySites: Sites[] = []
   const { protocols, lightClient, stores, route, ens, eth } = startProtocols(config, deps, nodes, controls)
   const registry = new ProtocolRegistry(protocols)
   // The protocols of a tunnel are started at the first request of a website in its profile: a person who uses one tunnel never pays for the other's.
   const tunnelSets = new Map<TunnelRoute, TunnelSet>()
-  // A top-level-domain name is shown by where its content lives, which is known once a gatherer is chosen for its records.
-  const sitesOf = (of: ProtocolRegistry, via: RoutePace): Sites => new Sites(of, Date.now, () => paceOn(via).mountTimeoutMs, (host, gatherer) => {
-    const served = of.addresses.servedName(host)
-    const scheme = of.schemeOfGatherer(gatherer)
-    if (served?.namespace.startsWith('.') === true && scheme !== undefined) deps.post({ type: 'name-scheme', host: served.name, scheme })
-  }, (site, partition) => usedGatewaysByYes(site) || (site.servedFrom?.kind === 'node' && consent.pending(partition)))
+  // A top-level-domain name is shown by where its content lives, which is known once a row is chosen for its records.
+  const sitesOf = (of: ProtocolRegistry, via: RoutePace): Sites => {
+    const made = new Sites(of, Date.now, () => paceOn(via).mountTimeoutMs, (host, row) => {
+      const served = of.addresses.servedName(host)
+      const scheme = schemeOfRow(row)
+      if (served?.namespace.startsWith('.') === true && scheme !== undefined) deps.post({ type: 'name-scheme', host: served.name, scheme })
+    }, (site, partition) => mustRemount(site, consent.pending(partition)), (partition, row) => consent.take(partition, row), order)
+    everySites.push(made)
+    return made
+  }
   const tunnelSet = (tunnel: TunnelRoute): TunnelSet => {
     let set = tunnelSets.get(tunnel)
     if (set === undefined) {
@@ -116,8 +137,8 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     })
   })
 
-  const provenanceOf = (host: string, { site, resolver, mountedAt }: SiteRecord): SiteProvenance =>
-    ({ host, resolver, ...(site.root !== undefined && { root: site.root }), pointers: site.pointers, ddoc: site.ddoc(), mountedAt, ...(site.servedFrom !== undefined && { servedFrom: clampServedFrom(site.servedFrom) }) })
+  const provenanceOf = (host: string, { site, resolver, mountedAt, candidates }: SiteRecord): SiteProvenance =>
+    ({ host, resolver, ...(site.root !== undefined && { root: site.root }), pointers: site.pointers, ddoc: site.ddoc(), mountedAt, ...(site.servedFrom !== undefined && { servedFrom: clampServedFrom(site.servedFrom) }), rows: clampRows(candidates.map((candidate) => ({ row: candidate.row, record: recordTypeOf(candidate.record) ?? candidate.record.type }))) })
 
   /** What answers a page's read of Ethereum on a route: a test build's endpoint when it names one, else the light client of that route. */
   const ethSourceOf = (tunnel: TunnelRoute | undefined): EthSource => {
@@ -150,6 +171,10 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     fingerprint: certificate.fingerprint,
     answer,
     node: (notice) => { nodes.notice(notice) },
-    ipfsLookup: (allowed) => { controls.lookupService = allowed }
+    ipfsLookup: (allowed) => { controls.lookupService = allowed },
+    loadOrder: (next) => {
+      order = next
+      for (const sitesOfRoute of everySites) sitesOfRoute.setOrder(next)
+    }
   }
 }

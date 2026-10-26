@@ -30,21 +30,29 @@ keeps the node's ten-minute idle wait from running out under use) and holds the 
 main's `node` notice, then fails it `unavailable` in plain words: off or failed with the reason, or still
 finding peers. A state other than ready is main's answer to this ask, never an earlier one.
 
-**IPFS reads the node, and a gateway only with the person's yes for this load.** When `HostConfig.ipfsNode` is set, `startIpfs` builds two
-gatherers over the same protocol, one over the node's endpoint and one over `gateways`
-([`../ipfs/node-first.ts`](../ipfs/node-first.ts)). A mount asks the link for the node: ready, it reads only the
-node; off, failed, still starting, or ready but unable to find the content, the mount fails with `GatewaysOffered`, which the error page
+**IPFS reads the node, and a gateway only with the person's yes for this load.** `startIpfs` offers the IPFS protocol two rows of the load order
+(`../resolution/load-order.ts`): `ipfs-node`, when `HostConfig.ipfsNode` is set, and `ipfs-gateways`. The node's row is
+[`ipfs-sources.ts`](ipfs-sources.ts)'s `nodeSource`: a mount asks the link for the node, and reads only the node once it is ready; off, failed,
+still starting, or ready but unable to find the content, it fails `unavailable` in the node's own words. The walk (`../registry.ts`) moves
+on to the next row, and at the gateways row, set to Ask by default, stops with `GatewaysOffered`, which the error page
 ([`serve/error-pages.ts`](serve/error-pages.ts)) turns into a button, "Load through public gateways". The button is a link to
 `/.orivon/load-through-gateways` on the site's own origin with a token only that page was given ([`gateway-consent.ts`](gateway-consent.ts):
-an HMAC of the site's origin); the server grants a yes only to a navigation the person started (`Sec-Fetch-User`) that carries the token for
-the request's own partition, and redirects back to the page. The yes is for one load: the first mount in that partition takes it (`take`), it is
-gone after a minute unused, and `Sites.get` does not reuse a site a yes loaded for a page load the person starts (a document navigation), so a
-reload or a new tab asks again. The mounted site says why it came from gateways (`servedFrom`). A reply carries `servedFrom` through [`provenance-limits.ts`](provenance-limits.ts), which cuts its failures to the caps `protocol.ts` names, because main refuses a whole reply that exceeds one. With no node chosen (the person's standing choice
-of gateways) `ipfsNode` is absent and the gateways serve as the person chose. A name
+`SourceConsent`, an HMAC of the site's origin and the row, so a token for one row never grants another; this path is the `ipfs-gateways` row's);
+the server grants a yes only to a navigation the person started (`Sec-Fetch-User`) that carries the token for
+the request's own partition, and redirects back to the page. The yes is for one load: the first walk in that partition that stops at the row takes it
+(`take`), it is gone after a minute unused, and `Sites.get` does not reuse a site a yes loaded, nor one another row served while a yes for a
+different row is pending (`pending`), for a page load the person starts (a document navigation), so a reload or a new tab asks again. The
+mounted site says which row served it and why (`servedFrom`). A reply carries `servedFrom` and the rows the order could load through
+[`provenance-limits.ts`](provenance-limits.ts), which cuts them to the caps `protocol.ts` names, because main refuses a whole reply that exceeds one.
+With no node chosen (the node's row Off) `ipfsNode` is absent and the gateways serve as the person chose. A name
 service is still asked for an IPNS record after the node, unless the lookup service is off. Each read from the node
 carries the key of the mount's partition (`partition-key.ts`; header `x-orivon-partition`) and no other source sees it. A block the node could not give is asked for again after the node's own memory of it has passed (`../ipfs/README.md`); a test build can name a fixture endpoint as the node and shorten that wait (`HostConfig.ipfsNode.retryWaitMs`).
 
 **A website in a tunnel's profile is served from a set of protocols of that tunnel** ([`tunnel-protocols.ts`](tunnel-protocols.ts), routed by `x-orivon-route: nym` or `socks5`, which main sets on every request of that tunnel's profile session and strips from every other; a set is started at the first request that names its tunnel, so a person who uses one tunnel pays for one). Every fetch a set makes is [`routed-fetch.ts`](routed-fetch.ts)'s: HTTP over TLS over a `CONNECT` to that tunnel profile's front (`HostConfig.profileFronts`), which opens the stream through the tunnel with the name unresolved. IPFS is read from the local node when `HostConfig.tunnelSitesReadNodes` says its traffic does not betray the site (the node is read on loopback with the host's ordinary fetch, never through the tunnel), and otherwise fails with `IPFS_NOT_TUNNELLED`'s reason and the same offer of gateways, which are then read through the tunnel; DNSLink, IPNS name services and CCIP-Read go through the tunnel. The name is proved by a light client of the tunnel's own (`light-client/README.md`) started at the first such `.eth` name, or by the shared client when `HostConfig.ethereumOutside` is set. A Swarm address, or a name whose content is on Swarm, is served by the Swarm node under the same condition as IPFS, and refused with `SWARM_NOT_TUNNELLED`'s sentence otherwise. `Sites` keeps one set of mounts per route (`RoutedSites`), so a name proved through one tunnel is never served to a direct website or to the other tunnel's; the IPNS sequence and Swarm feed index stores are shared, since they only move forward. The set follows the person's choice of IPFS source like the other (no node chosen: gateways through the tunnel), and the lookup-service setting for a node-served website.
+
+**The load order reaches the host as the config at start and as the `load-order` message afterwards.** `Sites` keeps its mounts under a
+generation that `setOrder` bumps, so no mount made under the old order is served again, and the direct and every tunnel's sites (and the tables for a principal's code)
+are all told. A tunnel's set is started with the order in force.
 
 **A page's read of Ethereum is answered by the light client of the route it travels** ([`eth-rpc.ts`](eth-rpc.ts), asked as `eth-rpc`): a request names a method and parameters, and [`eth-rpc-params.ts`](eth-rpc-params.ts) is the one list of what is served and the shape each parameter must have, checked before any client is asked. A website in a tunnel's profile is answered by that tunnel's light client (`TunnelProtocols.eth`, started at its first use) and the others by the shared one; a test build's `HostConfig.fixtureEthRpc` answers in place of both, from a loopback JSON-RPC endpoint, and says it proved nothing. An `eth_call` follows an EIP-3668 lookup in the host, through the fence of a name's lookup, at most four times for one call, every call pinned to one block; `ccipRead: false` answers the revert data instead. An answer says who gave it and whether the client checked it: only the methods listed in `eth-rpc-params.ts` as proven are, and the list is conservative. [`ADR-TBD`](../../../docs/decisions/ADR-TBD-pages-read-ethereum-through-the-verifier.md) is the decision.
 

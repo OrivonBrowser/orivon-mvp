@@ -88,8 +88,17 @@ describe('the Swarm gatherer', () => {
     expect(site.gatherer).toBe('swarm')
     expect(site.root).toEqual({ kind: 'swarm', cid: referenceCid(root) })
     expect(site.pointers).toHaveLength(1)
+    expect(site.pointers[0]).not.toHaveProperty('record')
     expect(await read(site, '/style.css')).toBe('body{}')
     expect(site.ddoc()).toEqual({ status: 'met', refusals: [] })
+  })
+
+  it('names the record a pointer came from when it is not the contenthash', async () => {
+    const store = new Map<string, Uint8Array>()
+    const root = buildSite(SITE, store)
+    const { gatherer } = harness(store)
+    const typed: NameRecord = { ...recordFor(root), type: 'bzz', key: 'content.bzz' }
+    expect((await gatherer.mount('site.eth', [typed])).pointers[0]).toMatchObject({ step: 'contenthash', record: 'bzz' })
   })
 
   describe('which file a path names', () => {

@@ -68,7 +68,7 @@ export interface HostConfig {
   /** Why it does not run, in words for the error page. */
   readonly lightClientOff?: string
   readonly gateways: readonly string[]
-  /** The person's order of sources and what each does. Absent: the order a new profile starts with. */
+  /** The person's order of sources and what each does. Absent: the order a new profile starts with, with the public gateways On when there is no `ipfsNode` to read first. */
   readonly loadOrder?: readonly LoadRow[]
   /** Which of `gateways` main found to have no proxy configured, as of this
    * host's start (`main/verifier/proxy-check.ts`) -- the DNS-tamper

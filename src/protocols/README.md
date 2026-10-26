@@ -30,11 +30,11 @@ over its message protocol.
 
 1. **A folder**, `src/protocols/<id>/`, with a `NameResolver` for each namespace it answers (a
    top-level domain, `.eth`, or an address scheme, `ipfs:`), and a `DataGatherer` if its records
-   need a new way to load content. An address scheme's resolver defines `canonicalName` and
+   need a new way to load content (its rows, below). An address scheme's resolver defines `canonicalName` and
    refuses in `resolve` any other spelling: two spellings would be two origins for one site.
 2. **Its descriptor**, `<id>/descriptor.ts`: `describeProtocol({ id, schemes, topLevelDomains })`,
    data only. A name under a top-level domain has no scheme of its own: it is shown under the scheme of the
-   protocol whose gatherer the verifier host chose for its records (`bzz` for Swarm), learned through
+   protocol whose row the verifier host chose for its records (`bzz` for the `swarm-node` row), learned through
    `ProtocolAddresses.learnSchemes`, and as its plain origin (`https://<name>.eth`) until then, so it is never
    shown under a network it may not live on. The origin stays unchanged. A descriptor may
    also give `loadingScreen` (a `title` and an optional `detail`): the words of the screen the shell
@@ -46,7 +46,7 @@ over its message protocol.
    check and the resolver rules.
 4. **Its providers in [`verifier-host/protocols.ts`](verifier-host/protocols.ts)**, through
    `defineProtocol`, with the one way each may reach the network (`verifier-host/egress.ts`).
-5. **Its rows**, when a person should be able to place it in their load order: `defineProtocol`'s
+5. **Its rows**, which are how a protocol loads anything at all: `defineProtocol`'s
    `sources` pairs a row id with the gatherer that loads the records of that row's type. A row is a
    (record type, source) pair, so a protocol that loads a type some other already loads adds a row
    beside it, and the person drags it where they want it. `ProtocolRegistry.walk` tries the rows in

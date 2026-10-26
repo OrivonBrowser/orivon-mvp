@@ -11,7 +11,6 @@ import { ROW_WORDS } from '../../protocols/resolution/load-order.js'
 import { RECORD_KEYS } from '../../protocols/ens/record-keys.js'
 import type { ContentEvidence } from '../../trust/website-level.js'
 import type { SiteProvenance } from '../../protocols/verifier-host/protocol.js'
-import type { ServedFrom } from '../../protocols/resolution/providers.js'
 import { ago } from './status-view.js'
 
 /** Source addresses that have a name of their own, by address: the nodes Orivon runs, whose endpoints are known to main alone. */
@@ -88,14 +87,6 @@ function stepRow (step: PointerStep, viaFeed: boolean): EvidenceRow {
     case 'dnslink': return { term: 'DNSLink', value: `Via DNS: ${step.domain}, which anyone on the network path could forge` }
     case 'swarm-feed': return { term: 'Swarm feed', value: `Update ${step.index.toString()}, signed by its owner ${shortId(step.owner)}` }
   }
-}
-
-/** Where the bytes came from, in words; undefined for a protocol that reads from one kind of source only. */
-export function servedFromLine (served: ServedFrom | undefined): string | undefined {
-  if (served === undefined) return undefined
-  if (served.kind === undefined) return undefined
-  if (served.kind === 'node') return "Orivon's IPFS node, on this computer"
-  return served.reason === undefined ? 'Public IPFS gateways' : `Public IPFS gateways, because ${served.reason}`
 }
 
 /** The name a source goes by in the popover: an address a person would not recognise (a node's own, on loopback) is named by what it is, and any other source by itself. */
@@ -207,12 +198,10 @@ function liveLine (provenance: SiteProvenance, now: number): string {
 /** `kept`: the verifier could not be asked now, so `provenance` is the last time it was. */
 export function liveNameEvidence (provenance: SiteProvenance, now: number, endpointNames: EndpointNames = {}, kept = false): NameEvidence {
   const loaded = loadedFromOf(provenance)
-  const kindLine = loaded === undefined ? servedFromLine(provenance.servedFrom) : undefined
   const rows = [
     ...provenance.pointers.map((step) => stepRow(step, provenance.pointers.some((p) => p.step === 'swarm-feed'))),
     ...(provenance.root === undefined ? [] : [{ term: 'Content', value: shortId(rootId(provenance.root)) }]),
     ...(loaded === undefined ? [] : loadedFromRows(loaded)),
-    ...(kindLine === undefined ? [] : [{ term: 'Loaded from', value: kindLine }]),
     { term: 'Checked', value: ago(now - provenance.mountedAt) },
     ...(kept ? [{ term: 'Now', value: 'It could not be checked again just now, so this is the last check.' }] : [])
   ]
