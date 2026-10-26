@@ -576,6 +576,30 @@ PT-S1-07b-1  A page looping IPFS_0_1.get as fast as it can is held to 16 in flig
 
 ### S1-08b Rebuilt IPFS node wired here; ADR-0079 amendment
 
+```
+PT-S1-08b-1  A fixture page adds 2 MB through IPFS_0_1.add, pins it, and reads it back after a restart with the network off
+  Added:     2026-10-26, S1-08b, branch wip/int-S1-08b
+  Check:     With the rebuilt node, bytes a page adds and pins are read back byte for byte after the node restarts with no network, and the node never provides them
+  Why here:  The live spec starts the node by itself and cannot cut the network or see what the node does on the wire; the page path (IPFS_0_1 through the verifier host) arrives in later packages
+  Setup:     ORIVON_IPFS_NODE_DIR=<the rebuilt dist>; a build with the page path wired in (preload, router, IPFS provider); a local fixture site granted IPFS_0_1; the IPFS source on the node row; a way to drop the machine's network (a network namespace or the interface down) and to log the node's connections
+  Steps:     1. Open the fixture site and add 2 MB of random bytes through IPFS_0_1 add, then pin the CID it answers and note the CID. 2. Quit Orivon. 3. Drop the network. 4. Start Orivon, open the fixture site, read the CID back through get, and compare the bytes. 5. Open a second site that has no grant on that CID and ask it for the same CID
+  Expected:  The pin answers with 10 blocks; the bytes read back are the 2 MB; the node's connection log has no inbound connection and no provider record sent at any point; the second site's get is unavailable or not found, never the bytes
+  Failure:   Bytes missing after the restart: the pin did not survive (the store dropped it or the pin was never written). The second site reads the bytes: the partition is not isolating pins. Any provide or inbound connection: the node announces
+  Evidence:  The CID, the two byte hashes, the connection log
+  Status:    open
+
+PT-S1-08b-2  Pinned blocks survive 300 MB of other reads
+  Added:     2026-10-26, S1-08b, branch wip/int-S1-08b
+  Check:     A pinned 2 MB file is still read from the store after the node has cached 300 MB of other blocks, which is more than the 256 MiB store
+  Why here:  Eviction is a property of the whole store under load; a unit test uses a small cap and a fake clock, and a 300 MB run needs the network and minutes
+  Setup:     ORIVON_IPFS_NODE_DIR=<the rebuilt dist>; the live spec's setup (ORIVON_IPFS_NODE_LIVE=1) or a build with the page path wired in; a list of public CIDs of large files that add up to more than 300 MB
+  Steps:     1. Add and pin 2 MB as in PT-S1-08b-1. 2. In another partition, read the large files block by block until the node's database file passes 256 MiB and has stopped growing. 3. Cut the network. 4. Read the pinned file back
+  Expected:  The database stops near its cap; the pinned file reads back whole with no network; the blocks of the other partition's reads are partly gone
+  Failure:   A missing block of the pinned file: eviction took a pinned block. A database far over the cap: the pin budget or the cap is not enforced
+  Evidence:  The database size over time, the byte hash of the pinned file
+  Status:    open
+```
+
 ### S1-09a One risk table, four-level scale, softening by Web3 Score
 
 ### S1-09b Question panel: risk chips, live double press, score badge, fact lines, single-choice

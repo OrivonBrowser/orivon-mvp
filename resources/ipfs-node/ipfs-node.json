@@ -1,9 +1,10 @@
 {
-  "cid": "bafybeibtvtvyvnps2u72idepvqh4xqrw6v3dryd6i5jgm2ucx74ovi5g7y",
+  "cid": "bafybeigiu4hxluaxmvtk4zkfa5wgszonpvwqmp5em6n4fdz7vou7aax3wi",
   "name": "ipfs-node",
+  "features": ["add", "pin"],
   "files": [
     { "name": "ipfs-node.js", "bytes": 1029188, "sha256": "0e48e86a1716884a1667b71e51f8ba0b5ed818f4281dce5edd543f4470f172a1" },
-    { "name": "ipfs-node.core.wasm", "bytes": 14196264, "sha256": "d3a4c85e0addc6b6497471c839c79a7eef77bbd1c224257e201da4e33c30ebb4" },
+    { "name": "ipfs-node.core.wasm", "bytes": 15725290, "sha256": "43c691e6993116930c4215a4ae8a6fca5e0a5f0b1f1cfef598c7e81770c80927" },
     { "name": "ipfs-node.core2.wasm", "bytes": 4045, "sha256": "2e45f4f3a2928147d4ea2dbb5afa5a6026482289e306392ef2800722c74bcca8" },
     { "name": "ipfs-node.core3.wasm", "bytes": 1731, "sha256": "c39914f56dea422520474032edb3e7143cffc08e50c68e235daa31b666d1c9a0" },
     { "name": "ipfs-node.core4.wasm", "bytes": 697, "sha256": "e4f5dcbc92d32580d19dba858350be65fd44279ebe1ac9493f984823f0ef52cc" },

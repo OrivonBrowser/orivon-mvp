@@ -6,7 +6,7 @@
 
 import { DATABASE_FILE } from '../../protocols/ipfs-node/config.js'
 import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
-import { IPFS_NODE_IDENTITY, routingOptions } from '../../protocols/ipfs-node/protocol.js'
+import { IPFS_NODE_IDENTITY, featureOptions, routingOptions } from '../../protocols/ipfs-node/protocol.js'
 import type { IpfsNodeState } from '../../protocols/ipfs-node/protocol.js'
 import manifest from '../../../resources/ipfs-node/ipfs-node.json'
 import { createLocalNodeSubsystem } from './local-node-subsystem.js'
@@ -40,7 +40,7 @@ export const ipfsNode = createLocalNodeSubsystem({
   manifest: MANIFEST,
   disabled: () => ethTestSeam() !== undefined ? 'a test build serves IPFS from its own endpoints' : readFromNode() ? undefined : ipfsNodeSwitchedOff(gatewaysOn()),
   standIn: () => ethTestSeam()?.ipfsNode,
-  options: () => routingOptions(lookupServiceAllowed()),
+  options: () => ({ ...routingOptions(lookupServiceAllowed()), ...featureOptions(MANIFEST.features) }),
   // SQLite's journal and write-ahead log sit beside the database.
   kept: [DATABASE_FILE, `${DATABASE_FILE}-journal`, `${DATABASE_FILE}-wal`, `${DATABASE_FILE}-shm`]
 })

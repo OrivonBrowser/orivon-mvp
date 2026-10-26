@@ -2,12 +2,15 @@
 // starts from the built app, answers /health, and serves a raw block whose hash is the CID asked for; then
 // the shell opens an ipns:// DNSLink site with the node as its source. The node's files are the ones the build
 // pins, or the directory ORIVON_IPFS_NODE_DIR names (a build not yet published; ORIVON_IPFS_NODE_NAME is its
-// component name when that is not ipfs-node). Needs `npm run build` first, and the network.
+// component name when that is not ipfs-node). Needs `npm run build` first, and the network (the add, pin and
+// read-back test needs none: what it reads comes from the node's own store).
+import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import * as dagPb from '@ipld/dag-pb'
 import { CID } from 'multiformats/cid'
 import { sha256 } from 'multiformats/hashes/sha2'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -15,7 +18,7 @@ import { activeTabInfo, findChrome, waitFor } from '../support/smoke-helpers.mjs
 import { clickAddressBarRetrying, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { APP_CLOSE_RACE_MS, closeElectronApp } from '../support/e2e-helpers.js'
-import { IPFS_NODE_IDENTITY, routingOptions } from '../../src/protocols/ipfs-node/protocol.js'
+import { IPFS_NODE_IDENTITY, PARTITION_HEADER, featureOptions, routingOptions } from '../../src/protocols/ipfs-node/protocol.js'
 import { DEFAULT_ENDPOINTS } from '../../src/main/verifier/endpoints.js'
 import { verifyArtifact } from '../../src/main/verifier/local-node-artifact.js'
 import type { LocalNodeManifest } from '../../src/main/verifier/local-node-artifact.js'
@@ -160,6 +163,83 @@ describe.skipIf(!LIVE)('the IPFS node, live', () => {
     expect(timings?.bFirst.ms ?? 0).toBeGreaterThan(100)
     expect(timings?.none.ms ?? 0).toBeGreaterThan(100)
   }, 180_000)
+
+  it('adds 2 MB, pins it, and after a restart reads every block back from its own store, in its own partition only', async () => {
+    const host = resolve('out/main/local-node-host.js')
+    const manifest = JSON.parse(readFileSync('resources/ipfs-node/ipfs-node.json', 'utf8')) as LocalNodeManifest
+    const componentDir = process.env['ORIVON_IPFS_NODE_DIR'] ?? resolve('resources/ipfs-node')
+    expect(manifest.features, 'the pinned node must name add and pin').toEqual(expect.arrayContaining(['add', 'pin']))
+    const apiPort = await freePort()
+    const base = `http://127.0.0.1:${String(apiPort)}`
+    const mine = { [PARTITION_HEADER]: 'K'.repeat(43) }
+    const other = { [PARTITION_HEADER]: 'L'.repeat(43) }
+    // Random, so that no two of its nine chunks are the same block.
+    const file = randomBytes(2 * 1024 * 1024 + 1000)
+    const shell = await launchElectron({ chrome: false })
+    const config = { host, apiPort, data: join(data as string, 'keep'), componentDir, name: process.env['ORIVON_IPFS_NODE_NAME'] ?? manifest.name, files: manifest.files, dohEndpoints: DEFAULT_ENDPOINTS.dnsOverHttps, readyByMs: READY_BY_MS, options: { ...routingOptions(false), ...featureOptions(manifest.features) } }
+    const start = async (): Promise<string | undefined> => await shell.evaluate(async ({ utilityProcess }, arg) => {
+      const started = Date.now()
+      const child = utilityProcess.fork(arg.host, [], { serviceName: 'IPFS node live keep', stdio: 'ignore' })
+      ;(globalThis as { __keepChild?: typeof child }).__keepChild = child
+      let ready = false
+      let failure: string | undefined
+      child.on('message', (message: { type: string, message?: string }) => {
+        if (message.type === 'ready') ready = true
+        if (message.type === 'failed') failure = message.message
+      })
+      child.postMessage({ type: 'start', config: { kind: 'ipfs-node', apiPort: arg.apiPort, dataDir: arg.data, componentDir: arg.componentDir, componentName: arg.name, files: arg.files, dohEndpoints: arg.dohEndpoints, options: arg.options } })
+      while (!ready && failure === undefined && Date.now() - started < arg.readyByMs) await new Promise((resolveWait) => setTimeout(resolveWait, 250))
+      return ready ? undefined : (failure ?? 'the node was not ready in time')
+    }, config)
+    const stop = async (): Promise<void> => {
+      await shell.evaluate(async () => {
+        const child = (globalThis as { __keepChild?: { kill: () => boolean, once: (event: 'exit', listener: () => void) => void } }).__keepChild
+        if (child === undefined) return
+        await new Promise<void>((done) => { child.once('exit', () => { done() }); child.kill() })
+      })
+    }
+    const block = async (cid: CID, headers: Record<string, string>): Promise<Buffer> => {
+      const response = await fetch(`${base}/ipfs/${cid.toString()}?format=raw`, { headers: { accept: 'application/vnd.ipld.raw', ...headers }, signal: AbortSignal.timeout(10_000) })
+      expect(response.status, `block ${cid.toString()}`).toBe(200)
+      const bytes = Buffer.from(await response.arrayBuffer())
+      expect(Buffer.from((await sha256.digest(bytes)).digest).toString('hex')).toBe(Buffer.from(cid.multihash.digest).toString('hex'))
+      return bytes
+    }
+    try {
+      expect(await start()).toBeUndefined()
+      const health = await fetch(`${base}/health`)
+      expect(health.headers.get('x-orivon-node-features')?.split(',')).toEqual(expect.arrayContaining(['add', 'pin']))
+      const added = await fetch(`${base}/orivon/add`, { method: 'POST', headers: mine, body: file })
+      expect(added.status).toBe(200)
+      const { cid } = await added.json() as { cid: string }
+      const pinned = await fetch(`${base}/orivon/pin/${cid}`, { method: 'POST', headers: mine, signal: AbortSignal.timeout(60_000) })
+      expect(pinned.status).toBe(200)
+      const pin = await pinned.json() as { cid: string, blocks: number, bytes: number }
+      expect(pin).toMatchObject({ cid, blocks: 10 })
+      // The nine leaves are the file, and the root adds its links.
+      expect(pin.bytes).toBeGreaterThan(file.length)
+      await stop()
+
+      // The same data directory with a new process: the pinned blocks are in the store, and this partition's list still holds the pin.
+      expect(await start()).toBeUndefined()
+      const readAt = Date.now()
+      const root = CID.parse(cid)
+      const links = dagPb.decode(await block(root, mine)).Links
+      expect(links).toHaveLength(9)
+      const leaves: Buffer[] = []
+      for (const link of links) leaves.push(await block(link.Hash, mine))
+      expect(Buffer.concat(leaves).equals(file)).toBe(true)
+      console.log(`[ipfs-node live] 2 MB read back after a restart in ${String(Date.now() - readAt)} ms`)
+      const list = await (await fetch(`${base}/orivon/pins`, { headers: mine })).json() as { pins: Array<{ cid: string }> }
+      expect(list.pins.map((pin) => pin.cid)).toEqual([cid])
+      const others = await (await fetch(`${base}/orivon/pins`, { headers: other })).json() as { pins: unknown[] }
+      expect(others.pins).toEqual([])
+      expect((await fetch(`${base}/orivon/pin/${cid}`, { method: 'DELETE', headers: mine })).status).toBe(200)
+    } finally {
+      await stop().catch(() => undefined)
+      await closeElectronApp(shell, APP_CLOSE_RACE_MS)
+    }
+  }, 240_000)
 
   it('opens an ipns:// DNSLink site through the shell: the node starts on demand and serves it', async () => {
     const componentDir = process.env['ORIVON_IPFS_NODE_DIR'] ?? resolve('resources/ipfs-node')
