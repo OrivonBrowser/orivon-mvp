@@ -12,8 +12,8 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, navigateToFixture, runPhase } from '../support/e2e-helpers.js'
+import { findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, navigateToFixture, runPhase } from '../support/e2e-helpers.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { bucketOf, listen, readScore, startSite } from './score-provider-support.js'
 
@@ -93,7 +93,9 @@ it('[app:score-counts-only-at-listed-names] the shield and the Web3 Score page c
       check(`at another name for the same files the shield keeps the observed Level 2 (${copy.level}/${copy.mark})`, copy.level === '2')
       check(`its Web3 Score page says the judgement was for ${LISTED} and is not counted here`, copy.heading === 'Website level 2' && copy.text.includes(note) && copy.text.includes('not counted here'))
 
-      await navigateToFixture(app, `ipfs://${gateway.roots['named']!}/`, 'named fixture')
+      const chrome = findChrome(app)
+      await clickAddressBarRetrying(chrome, `ipfs://${gateway.roots['named']!}`)
+      check('the files\' own ipfs:// address opens', (await waitForTab(chrome, { address: `ipfs://${gateway.roots['named']!}/`, title: 'named fixture' })).ok)
       const own = await readUntil(app, '4', 'judged by')
       check(`the files' own ipfs:// address counts the judged level though no name lists it (${own.level})`, own.level === '4' && own.heading === 'Website level 4')
 
