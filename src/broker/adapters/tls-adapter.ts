@@ -192,7 +192,7 @@ export function createDialTls (base: DialTlsOptions = {}): DialSecure {
  * The production `DialSecure` -- exactly `createDialTls()` with no argument,
  * trusting the runtime's own default certificate store unless a call names
  * its own `ca` (ADR-0017: no new dependency). Wired into
- * `CreateBrokerOptions.dialSecure` by ../transport/ipc.ts's
+ * `CreateBrokerOptions.dialSecure` by ../transport/ipc-subsystem.ts's
  * `brokerIpcSubsystem`.
  */
 export const dialTls: DialSecure = createDialTls()

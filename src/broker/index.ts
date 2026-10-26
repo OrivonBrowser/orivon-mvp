@@ -14,7 +14,7 @@
 //
 // NO ELECTRON, NO IPC, NO MessagePortMain -- this file is constructible and
 // fully testable in a plain Node test with stub dependencies. The real IPC
-// wiring is ./transport/ipc.ts; if this file ever needs `electron`, it has
+// wiring is ./transport/ipc-subsystem.ts; if this file ever needs `electron`, it has
 // crossed into that layer's job.
 //
 // THE FIRST JOB: hold the grant ledger per origin and consult IT, never the

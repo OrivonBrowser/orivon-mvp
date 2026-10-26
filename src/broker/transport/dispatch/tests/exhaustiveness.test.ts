@@ -7,9 +7,11 @@ import { dispatchId } from '../id.js'
 import type { IdControlMethod } from '../id.js'
 import { dispatchTrust } from '../trust.js'
 import type { TrustControlMethod } from '../trust.js'
+import { dispatchUse } from '../use.js'
+import type { UseControlMethod } from '../use.js'
 import { dispatchWeb } from '../web.js'
 import type { WebControlMethod } from '../web.js'
-import { APP, stubBroker } from '../../tests/ipc.test-helpers.js'
+import { APP, frameFor, stubBroker } from '../../tests/ipc.test-helpers.js'
 
 // The exhaustiveness guard added to transport/dispatch/{fs,app,id}.ts,
 // closing the class A185 found in net.listen: a ControlMethod member with no
@@ -60,6 +62,14 @@ describe('dispatchFs/dispatchApp/dispatchId fail closed on an unrouted method, i
     const broker = stubBroker([])
 
     await expect(dispatchTrust(broker, APP, UNROUTED as unknown as TrustControlMethod, {}, undefined))
+      .rejects.toMatchObject({ code: 'internal' })
+  })
+
+  it('dispatchUse throws internal rather than resolving undefined', async () => {
+    const broker = stubBroker([])
+    const event = frameFor(APP)
+
+    await expect(dispatchUse(broker, APP, UNROUTED as unknown as UseControlMethod, {}, undefined, event, undefined, new AbortController().signal, undefined))
       .rejects.toMatchObject({ code: 'internal' })
   })
 })

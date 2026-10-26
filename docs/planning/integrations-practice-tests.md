@@ -362,6 +362,19 @@ PT-S1-06-1  A remembered code grant for a real .eth site survives a restart; Onl
 
 ### S1-07b use.* control methods: validation, dispatch, cancel, browser-set deadlines; boundary
 
+```
+PT-S1-07b-1  A page looping IPFS_0_1.get as fast as it can is held to 16 in flight and the control bucket
+  Added:     2026-10-26, S1-07b, branch wip/int-S1-07b
+  Check:     A granted page that calls IPFS_0_1 get in a tight loop never has more than 16 calls in flight, is answered limit past that and past the control bucket, and another tab stays as responsive as before
+  Why here:  The unit tests fake the router and the clock; only a real shell shows the other tab's responsiveness and the real bucket refilling, and the preload and router that carry a page call arrive in later packages
+  Setup:     A test build with the preload, the router and the IPFS provider of the packages that follow this one wired in. A local fixture site granted IPFS_0_1 through __orivonDevGrant, and a second tab on another site that times a trivial orivon.app.manifest call
+  Steps:     1. In the fixture site, loop 2000 calls to get on one CID without awaiting them, counting the answers by code. 2. While the loop runs, in the second tab time orivon.app.manifest ten times. 3. Cancel the loop's pending calls through use.cancel and call get once more
+  Expected:  The first tab sees limit answers once 16 are pending and again when the bucket is spent, never an internal error; at no moment do the provider's logs show more than 16 gets at once; the second tab's timings stay within the same order as before the loop; the last call is answered after the cancels
+  Failure:   More than 16 gets at once: the in-flight count is not held. A slow second tab: the loop drew on a shared budget. A hung final call: a cancel did not free its slot
+  Evidence:  The count of answers by code and the second tab's ten timings
+  Status:    open
+```
+
 ### S1-08a IPFS node component rebuilt with add and local pin, built in
 
 ### S1-08b Rebuilt IPFS node wired here; ADR-0079 amendment
