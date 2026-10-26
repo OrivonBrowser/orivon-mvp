@@ -51,8 +51,8 @@ instead, frees about 65 lines; it is the plan only if that spec ever finds the s
 path-based `fs` twin (`Symbol.for('orivon.synchronous')`, no `open`), go over
 `SYNC_CONTROL_CHANNEL`
 ([ADR-0016](../../../docs/decisions/ADR-0016-synchronous-file-reads-are-permitted.md)). Left
-off under the parent README's rule, because the broker does not implement them: `fs.open`'s
-`readable()`/`writable()`, and `id.requestIdentity`, which needs the connect-prompt UI.
+off under the parent README's rule, because the broker does not implement it: `id.requestIdentity`,
+which needs the connect-prompt UI.
 
 **`orivon.site` is `orivon.app`.** `installOrivon` builds the frozen `app` object once and puts it on `api` under both
 names, so identity holds in a page and in a child host's install. `exposeFallback` builds the denied object once and
