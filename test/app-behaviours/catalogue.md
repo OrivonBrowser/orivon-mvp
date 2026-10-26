@@ -248,6 +248,12 @@ Ports are named only where the compatibility pages already name them.
 | `scheme-app-asks-to-be-default` | `orivon.app.requestSchemeHandler` from a click asks the person to make the app the default for a scheme it lists, and resolves true only if they agree, which `isSchemeHandler` then reports; a scheme the app did not list, or one the browser never routes (`https`), resolves false with no question | apps with a "make this my default app" setting | WebTorrent | [`e2e-app-scheme-links`](e2e-app-scheme-links.test.ts) |
 | `manifest-support-link-in-site-panel` | A site whose manifest names `support.issues` has "Report a problem with this site" in its site panel, installed or not, and it opens that `https://` address in a new tab; a manifest that names none shows no such row | an app whose publisher takes problem reports on a tracker of its own | every port | [`e2e-site-info-support-link`](../sites/e2e-site-info-support-link.test.ts) |
 
+## Standards
+
+| Id | Behaviour | Apps that rely on it | Ports | Proven by |
+|---|---|---|---|---|
+| `use-refused-for-extension-code` | A script an extension runs from its own files in a page's main world is refused `orivon.use` with `denied` before anything is sent, so it cannot open a question about a standard, while the page's own `orivon.use` reaches the browser and is answered by it | sites and apps that ask for a standard, with a content blocker or a password manager installed | none | [`e2e-extensions-orivon-filter`](../extensions/e2e-extensions-orivon-filter.test.ts) |
+
 ## Capability coverage
 
 Every capability kind in `src/contracts/manifest.ts` has a line here: the rows that say what an app can count

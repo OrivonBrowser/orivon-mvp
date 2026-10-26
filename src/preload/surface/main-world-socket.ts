@@ -238,6 +238,70 @@ export function installOrivon (
   const synchronousFs: Record<string, unknown> = {}
   for (const op of ['stat', 'readFile', 'writeFile', 'mkdir', 'readdir', 'rm', 'rename']) synchronousFs[op] = guarded((...args: unknown[]) => syncCall(op, args), true)
 
+  // `orivon.use`'s handles (README.md's Design notes: why the answer is read back field by field, and what a handle holds). Names and shapes
+  // from the main process are checked here again; the name rule mirrors src/standards/type-spec.ts (tests/main-world-socket-use.test.ts compares the two).
+  const freezeOwn = Object.freeze
+  const isArrayOwn = Array.isArray
+  const charCodeAtOwn = String.prototype.charCodeAt
+  const RESERVED_NAMES = ['then', 'catch', 'finally', 'constructor', 'prototype', 'toString', 'valueOf', 'toJSON', 'code', 'hasOwnProperty', 'isPrototypeOf', 'propertyIsEnumerable', 'toLocaleString', '__proto__']
+  const MAX_ASKED = 64
+  const MAX_HANDLE_FUNCTIONS = 128
+  function isHandleName (name: unknown): name is string {
+    if (typeof name !== 'string' || name.length < 1 || name.length > 64) return false
+    for (let i = 0; i < name.length; i++) {
+      const c = applyOwn(charCodeAtOwn, name, [i]) as number
+      const lower = c >= 97 && c <= 122
+      if (i === 0 ? !lower : !(lower || (c >= 65 && c <= 90) || (c >= 48 && c <= 57))) return false
+    }
+    return !applyOwn(someOwn, RESERVED_NAMES, [(reserved: string) => reserved === name])
+  }
+  /** An own data property of `value`, read without a getter or the prototype chain. */
+  function field (value: unknown, key: PropertyKey): unknown {
+    return typeof value === 'object' && value !== null ? bare(ownDescriptor(value, key))?.value : undefined
+  }
+  function setItem (list: unknown[], index: number, value: unknown): void { defineOwn(list, index, { __proto__: null, value, writable: true, enumerable: true, configurable: true } as PropertyDescriptor) }
+  /** A copy of a page's list of strings, or a refusal: nothing but plain strings, at most `MAX_ASKED`, ever crosses the bridge. */
+  function stringList (value: unknown, what: string): string[] {
+    const length = isArrayOwn(value) ? field(value, 'length') as number : -1
+    if (length < 0 || length > MAX_ASKED) throw toOrivonError('invalid', { message: `orivon.use: ${what} must be a list of at most ${MAX_ASKED} strings` })
+    const copy: string[] = []
+    for (let i = 0; i < length; i++) {
+      const item = field(value, i)
+      if (typeof item !== 'string') throw toOrivonError('invalid', { message: `orivon.use: ${what} must hold strings only` })
+      setItem(copy, i, item)
+    }
+    return copy
+  }
+  /** The frozen, null-prototype handle for `code` from one `use.request` entry, or null when the entry is not exactly what was asked or holds no usable function. */
+  function buildCodeHandle (code: string, spec: unknown): object | null {
+    const names = field(spec, 'functions')
+    if (field(spec, 'code') !== code || !isArrayOwn(names)) return null
+    const handle = { __proto__: null } as Record<string, unknown>
+    defineOwn(handle, 'code', { __proto__: null, value: code, enumerable: true } as PropertyDescriptor)
+    let methods = 0
+    const count = field(names, 'length') as number
+    for (let i = 0; i < count && methods < MAX_HANDLE_FUNCTIONS; i++) {
+      const name = field(names, i)
+      if (!isHandleName(name) || ownDescriptor(handle, name) !== undefined) continue
+      defineOwn(handle, name, { __proto__: null, enumerable: true, value: guarded(async (...args: unknown[]) => await callRevived(bridge.useCall(code, name, args))) } as PropertyDescriptor)
+      methods++
+    }
+    return methods === 0 ? null : freezeOwn(handle)
+  }
+  /** `orivon.use(code | codes, { groups? })`: one `use.request`, then a handle (or null) per code in the order asked. */
+  async function useCodes (codes: unknown, options: unknown): Promise<unknown> {
+    const single = typeof codes === 'string'
+    const asked = single ? [codes] : stringList(codes, 'codes')
+    if (options !== undefined && (typeof options !== 'object' || options === null)) throw toOrivonError('invalid', { message: 'orivon.use: options must be an object' })
+    const groupsDescriptor = options === undefined ? undefined : bare(ownDescriptor(options, 'groups'))
+    if ((groupsDescriptor !== undefined && !('value' in groupsDescriptor)) || (groupsDescriptor === undefined && options !== undefined && 'groups' in (options as object))) throw toOrivonError('invalid', { message: 'orivon.use: groups must be a list of strings' })
+    const groups = groupsDescriptor?.value
+    const answer = await callRevived(bridge.useRequest(asked, groups === undefined ? undefined : stringList(groups, 'groups')))
+    const handles: unknown[] = []
+    for (let i = 0; i < asked.length; i++) setItem(handles, i, buildCodeHandle(asked[i] as string, field(answer, i)))
+    return single ? handles[0] : freezeOwn(handles)
+  }
+
   const app = Object.freeze({
     manifest: guarded(async () => await callRevived(bridge.appManifest())),
     grants: guarded(async () => await callRevived(bridge.appGrants())),
@@ -277,6 +341,7 @@ export function installOrivon (
       decrypt: guarded(async (ciphertext: Uint8Array) => await callRevived(bridge.secretsDecrypt(ciphertext)))
     }),
     trust: Object.freeze({ websiteScore: guarded(async (address: string) => await callRevived(bridge.trustWebsiteScore(address))) }),
+    use: guarded(useCodes),
     web: Object.freeze({
       openContext: guarded(async (origin: string, options?: { width?: number, height?: number }) => buildWebContext(await callRevived(bridge.webOpenContext({ origin, ...options })))),
       setEmbedScript: guarded(async (source: string) => { await callRevived(bridge.webSetEmbedScript(source)) })

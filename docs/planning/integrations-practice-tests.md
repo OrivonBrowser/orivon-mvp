@@ -491,6 +491,19 @@ PT-S1-07b-1  A page looping IPFS_0_1.get as fast as it can is held to 16 in flig
 
 ### S1-10a Preload: orivon.use with guarded, frozen, null-prototype handles; boundary e2e and
 
+```
+PT-S1-10a-1  A page's own orivon.use prompts while uBlock Origin's main-world code calling it is refused
+  Added:     2026-10-26, S1-10a, branch wip/int-S1-10a
+  Check:     with the real uBlock Origin installed, a page's own orivon.use(['WEB3_SCORE_0_1']) opens the question about the standard, while the same call made from uBlock Origin's main-world code is refused denied and opens nothing
+  Why here:  the e2e spec drives a fixture extension; only the real extension, on a real page, shows that its own scripts, however it injects them, never get a question opened for them
+  Setup:     the real uBlock Origin installed from the store; the preload, the use.* control methods and the question panel of the packages that follow this one wired in; a local fixture site at 127.0.0.1 that calls orivon.use(['WEB3_SCORE_0_1']) from its own script on a button press; a local file orivon-use-probe.js that defines a uBlock Origin scriptlet calling window.orivon.use(['WEB3_SCORE_0_1']) and writing the outcome ('denied' or the code of whatever else it caught) to document.documentElement.dataset.orivonUbo
+  Steps:     1. Open the fixture site and press the button. 2. Answer Not now. 3. In uBlock Origin's advanced settings set userResourcesLocation to the local orivon-use-probe.js, add 127.0.0.1##+js(orivon-use-probe) to My filters, reload the fixture site and read document.documentElement.dataset.orivonUbo
+  Expected:  step 1 opens the question for WEB3_SCORE_0_1 in the tab; step 2 makes the page's call reject denied; step 3 reads denied and no question opens for the scriptlet
+  Failure:   a question opening for the scriptlet means the caller filter does not cover orivon.use; no question for the page's call means the page was refused too; allowed in step 3 means uBlock Origin injected the scriptlet as an inline script element, which carries the page's URL and is not told apart from the page's own code until the origin's Content-Security-Policy forbids inline scripts
+  Evidence:  a screenshot of the question, and the console lines of both rejections
+  Status:    open
+```
+
 ### S1-10b orivon.use from Workers: callable top-level member and code handles over the Worker port
 
 ### S1-11a Verifier eth-rpc: method allowlist, route, CCIP-Read per ETH_NET_0_1.call, test RPC seam

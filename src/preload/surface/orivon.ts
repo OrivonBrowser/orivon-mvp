@@ -6,6 +6,7 @@ import type { MainWorldDirectoryBridge, MainWorldFileBridge } from './main-world
 import { call, TIMEOUT_MS } from './control-call.js'
 import { netConnectBridge, netConnectSecureBridge, netListenBridge, netLookupBridge, netUdpBindBridge } from './net.js'
 import { appIsSchemeHandler, appOnOpenUrl, appRequestSchemeHandler } from './open-url.js'
+import { useCallBridge, useRequestBridge } from './use.js'
 import { webOpenContextBridge } from './web.js'
 import type { MainWorldWebContextBridge } from './web.js'
 import type { MainWorldBridge } from './main-world-bridges.js'
@@ -301,6 +302,7 @@ function exposeFallback (): void {
     secrets: { available: deniedRejection, encrypt: deniedRejection, decrypt: deniedRejection },
     trust: { websiteScore: deniedRejection },
     net: { lookup: deniedRejection },
+    use: deniedRejection,
     web: { openContext: deniedRejection, setEmbedScript: deniedRejection }
   })
 }
@@ -364,7 +366,9 @@ export function buildOrivonBridge (): MainWorldBridge {
     netConnectSecure: netConnectSecureBridge,
     netUdpBind: netUdpBindBridge,
     netListen: netListenBridge,
-    netLookup: netLookupBridge
+    netLookup: netLookupBridge,
+    useRequest: useRequestBridge,
+    useCall: useCallBridge
   }
 }
 

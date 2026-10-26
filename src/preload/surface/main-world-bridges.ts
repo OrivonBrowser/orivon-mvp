@@ -89,6 +89,12 @@ export interface MainWorldDirectoryBridge {
   close: () => Promise<void>
 }
 
+/** What `use.request` answers for one granted code: its name and the functions of the groups the person granted. Plain data from the main process, checked again by `installOrivon` before it builds a handle from it. */
+export interface MainWorldCodeSpec {
+  readonly code: string
+  readonly functions: readonly string[]
+}
+
 export interface OrivonLimits {
   readonly readWindowBytes: number
   readonly writeWindowBytes: number
@@ -247,6 +253,10 @@ export interface MainWorldBridge {
   netConnectSecure: (opts: Omit<SecureConnectOptions, 'signal'>, onAbandon?: (listener: () => void) => void) => Promise<MainWorldSocketBridge>
   netUdpBind: (opts: { port: number, scope?: BindScope }) => Promise<MainWorldUdpBridge>
   netListen: (opts: { port: number, scope?: BindScope }) => Promise<MainWorldServerBridge>
+  /** `orivon.use`: the answer of `use.request`, one entry per code asked. `installOrivon` builds the handles; nothing in the answer is trusted until it has checked the names. */
+  useRequest: (codes: readonly string[], groups?: readonly string[]) => Promise<ReadonlyArray<MainWorldCodeSpec | null>>
+  /** One function of one granted code (`use.call`); `onAbandon` registers the page's withdrawal, which sends `use.cancel`. */
+  useCall: (code: string, fn: string, args: readonly unknown[], onAbandon?: (listener: () => void) => void) => Promise<unknown>
   /** `net.lookup` (d-0030) -- plain data, not a bridge: no per-socket state to wrap, unlike every other `net*` entry above. */
   netLookup: (opts: { hostname: string }) => Promise<readonly LookupAddress[]>
 }

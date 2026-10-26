@@ -7,8 +7,8 @@
 //
 // Which scenario runs is selected by the fixture page's own path
 // (test/extensions/e2e-extensions-orivon-filter.test.ts's own server): every scenario
-// below calls the SAME harmless, already-registered method, orivon.app.
-// manifest().
+// below except /orivon-fixture/use calls the SAME harmless, already-
+// registered method, orivon.app.manifest().
 (function () {
   function report (name, outcome) {
     document.documentElement.setAttribute('data-orivon-' + name, outcome)
@@ -118,6 +118,13 @@
     report('stream-slot-orivon', typeof window.orivon)
     document.addEventListener('DOMContentLoaded', () => { report('stream-slot-parsed', typeof globalThis[slot]) })
     window.addEventListener('load', () => { report('stream-slot-loaded', typeof globalThis[slot]) })
+    return
+  }
+
+  if (location.pathname === '/orivon-fixture/use') {
+    // orivon.use asks the person for a standard; a MAIN-world extension script must be refused before anything is sent, and
+    // so before any question could open.
+    window.orivon.use(['WEB3_SCORE_0_1']).then(() => { report('use-extension', 'allowed') }, (error) => { report('use-extension', outcomeOf(error)) })
     return
   }
 

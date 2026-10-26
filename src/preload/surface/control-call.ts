@@ -74,7 +74,18 @@ export const TIMEOUT_MS = {
    * replaced by this transport-level one: a `.eth` name the verifier takes up to 25 s to prove, then the provider's
    * description and one bucket file at 10 s each, 45 s in all, with room to spare.
    */
-  trust: 60_000
+  trust: 60_000,
+  /**
+   * use.request: the question about a standard, a person's decision like `grant`'s. Neither has a deadline below it in the
+   * broker, so each budget is itself the bound; this one is kept above `grant` so a standard's question never gets less
+   * time than a capability's.
+   */
+  useAsk: 130_000,
+  /**
+   * use.call. Must exceed USE_LIMITS.maxCallMs (60 s), the latest deadline the broker sets for a handle call, so the
+   * broker's own `timeout` reaches the page and not this one.
+   */
+  useCall: 65_000
 } as const
 
 /** Electron's structured-clone refusal: the ARGUMENT was bad, which is the app's to fix, not a broker fault. */
@@ -115,11 +126,12 @@ async function raceTimeout<T> (promise: Promise<ResponseEnvelope<T>>, timeoutMs:
   })
 }
 
-/** Sends `net.cancel` for `requestId` when the page abandons it. Best effort: a cancel that fails leaves the dial to run to its own timeout. */
-function watchForAbandon (onAbandon: OnAbandon, requestId: string): void {
+/** Sends the cancel of `method`'s kind (`use.cancel` for a `use.*` call, `net.cancel` for a dial) for `requestId` when the page abandons it. Best effort: a cancel that fails leaves the request to run to its own timeout. */
+function watchForAbandon (onAbandon: OnAbandon, method: string, requestId: string): void {
+  const cancelMethod = method.startsWith('use.') ? 'use.cancel' : 'net.cancel'
   try {
     onAbandon(() => {
-      const cancel: RequestEnvelope<unknown> = { id: `r${++nextRequestId}`, method: 'net.cancel', payload: { requestId }, timeoutMs: TIMEOUT_MS.metadata }
+      const cancel: RequestEnvelope<unknown> = { id: `r${++nextRequestId}`, method: cancelMethod, payload: { requestId }, timeoutMs: TIMEOUT_MS.metadata }
       try { (ipcRenderer.invoke(CONTROL_CHANNEL, cancel) as Promise<unknown>).catch(() => {}) } catch { /* the call runs to its own timeout */ }
     })
   } catch { /* a page-side listener that throws must not fail the call */ }
@@ -144,7 +156,7 @@ export type OnAbandon = (listener: () => void) => void
 /** One CONTROL_CHANNEL round trip: builds the envelope, races it against `timeoutMs`, and throws the real `OrivonError` on any failure shape. Every `orivon.*` method, here and in ./net.ts alike, calls through here. */
 export async function call<TResult> (method: string, payload: unknown, timeoutMs: number, onAbandon?: OnAbandon): Promise<TResult> {
   const envelope: RequestEnvelope<unknown> = { id: `r${++nextRequestId}`, method, payload, timeoutMs }
-  if (onAbandon !== undefined) watchForAbandon(onAbandon, envelope.id)
+  if (onAbandon !== undefined) watchForAbandon(onAbandon, method, envelope.id)
   let pending: Promise<ResponseEnvelope<TResult>>
   // A serialisation refusal may be thrown rather than rejected; both take the same path.
   try { pending = ipcRenderer.invoke(CONTROL_CHANNEL, envelope) as Promise<ResponseEnvelope<TResult>> } catch (error) { pending = Promise.reject(error) }
