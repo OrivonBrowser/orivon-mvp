@@ -162,6 +162,15 @@ describe('VerifierStore', () => {
     expect(again.nameScheme('b.eth')).toBe('ipfs')
   })
 
+  it('records an empty scheme as forgetting the name, and any other as keeping it', () => {
+    const { store: s } = store()
+    s.saveNameScheme('a.eth', 'bzz')
+    expect(s.recordNameScheme('a.eth', '')).toBe(true)
+    expect(s.nameScheme('a.eth')).toBeUndefined()
+    expect(s.recordNameScheme('a.eth', 'ipfs')).toBe(true)
+    expect(s.nameScheme('a.eth')).toBe('ipfs')
+  })
+
   it('drops the least recently touched name past its cap, a name seen again counting as touched', () => {
     const { store: s } = store()
     for (let i = 0; i < MAX_NAME_SCHEMES; i++) s.saveNameScheme(`n${String(i)}.eth`, 'bzz')

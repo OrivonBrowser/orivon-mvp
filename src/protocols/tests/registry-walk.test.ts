@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_LOAD_ORDER, ROW_WORDS, setMode } from '../resolution/load-order.js'
+import { DEFAULT_LOAD_ORDER, GENERIC_YES, ROW_WORDS, setMode } from '../resolution/load-order.js'
 import type { LoadRow } from '../resolution/load-order.js'
 import { GatewaysOffered, RecordsNotLoaded, ResolutionError, SourceOffered } from '../resolution/records.js'
 import type { ContentPointer, NameRecord, RecordType, ResolutionFailure } from '../resolution/records.js'
@@ -133,6 +133,11 @@ describe('ProtocolRegistry.walk', () => {
     expect(walked.site.servedFrom?.reason).toContain('through public gateways after your node could not serve it')
     expect(node.calls).toEqual([])
     expect(consent).toHaveBeenCalledTimes(1)
+  })
+
+  it('gives a consented mount a reason even for a row with no words of its own', async () => {
+    const walked = await registryOf({ 'later-row': source('later-row') }).walk('a.eth', [contenthash()], request({ order: [{ id: 'later-row', mode: 'ask' }], consent: (row) => row === 'later-row' }))
+    expect(walked.site.servedFrom?.reason).toBe(GENERIC_YES)
   })
 
   it('gives a consented row the whole remaining time, not a share for the row after it', async () => {

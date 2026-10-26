@@ -6,7 +6,7 @@
 
 import { ProtocolAddresses } from './address.js'
 import type { Protocol } from './protocol.js'
-import { rowNameOf, rowWordsOf } from './resolution/load-order.js'
+import { GENERIC_YES, rowNameOf, rowWordsOf } from './resolution/load-order.js'
 import type { LoadRow } from './resolution/load-order.js'
 import { GatewaysOffered, RecordsNotLoaded, ResolutionError, mostSpecificFailure, sourceOffered } from './resolution/records.js'
 import type { ContentRoot, NameRecord, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from './resolution/records.js'
@@ -200,7 +200,7 @@ export class ProtocolRegistry {
       const timed = deadlineSignal(signal, budget)
       try {
         const mounted = await unlessAborted(gatherer.mount(name, [step.record], timed.signal, partition), timed.timeout)
-        const reason = consented.has(step.row) ? mounted.servedFrom?.reason ?? rowWordsOf(step.row)?.yes : mounted.servedFrom?.reason
+        const reason = consented.has(step.row) ? mounted.servedFrom?.reason ?? rowWordsOf(step.row)?.yes ?? GENERIC_YES : mounted.servedFrom?.reason
         const servedFrom: ServedFrom = { ...mounted.servedFrom, source: step.row, record: type, checks: checksOf(mounted.root, type), ...(reason !== undefined && { reason }), failed }
         return { site: { ...mounted, servedFrom }, candidates: plan.candidates }
       } catch (error) {

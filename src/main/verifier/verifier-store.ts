@@ -146,6 +146,11 @@ export class VerifierStore {
     return this.nameSchemes.save(name, scheme)
   }
 
+  /** Records what a host reported for a name: an empty scheme forgets it, any other keeps it; whether the kept scheme changed. */
+  recordNameScheme (name: string, scheme: string): boolean {
+    return scheme === '' ? this.forgetNameScheme(name) : this.saveNameScheme(name, scheme)
+  }
+
   /** Forgets the scheme kept for one name, so it shows as its plain origin; whether one was kept. The write to disk is debounced. */
   forgetNameScheme (name: string): boolean {
     return this.nameSchemes.delete(name)

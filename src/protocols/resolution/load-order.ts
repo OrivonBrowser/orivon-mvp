@@ -136,7 +136,7 @@ export interface RowWords {
   readonly yes: string
 }
 
-const GENERIC_YES = 'you said yes to loading it this way, for this one load'
+export const GENERIC_YES = 'you said yes to loading it this way, for this one load'
 
 const rowWords = (badge: string, source: string, note: string, offer: string, yes = GENERIC_YES): RowWords => {
   const name = source.includes(badge) ? source : `${badge} ${source}`

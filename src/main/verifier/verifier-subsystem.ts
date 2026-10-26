@@ -347,8 +347,7 @@ export const verifierSubsystem: Subsystem = {
         ipnsSequence: (key, sequence) => { verifierStore().saveIpnsSequence(key, sequence) },
         swarmFeedIndex: (feed, index) => { verifierStore().saveSwarmFeedIndex(feed, index) },
         nameScheme: (name, scheme) => {
-          // The empty scheme is a name loaded from a source with none: it is shown as its plain origin again.
-          if (scheme === '' ? verifierStore().forgetNameScheme(name) : verifierStore().saveNameScheme(name, scheme)) announceNameSchemeChange()
+          if (verifierStore().recordNameScheme(name, scheme)) announceNameSchemeChange()
         },
         nodeTraffic: (name, active, bytes) => { ledger.record(name, active, bytes) },
         codeWait: (wait) => { codeWaits.note(wait) },
