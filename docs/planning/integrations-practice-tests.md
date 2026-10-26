@@ -252,6 +252,19 @@ PT-P2-05-3  The deployed Universal Resolver answers a multicall item by item
 
 ### P2-07 One setting for the load order, with the IPFS source migrated
 
+````
+PT-P2-07-1  A profile that chose public gateways loads from the gateways after the upgrade
+  Added:     2026-10-26, P2-07, branch wip/int-P2-07
+  Check:     A settings file written by the previous release with web3.ipfsSource set to gateways loads ipfs:// pages straight from the gateways, the Networks IPFS card reads Off, and Settings shows the gateways row On and the node row Off
+  Why here:  The unit tests read a parsed file and the e2e specs start from the default order; only a real profile directory shows the migration end to end, through the store, the verifier host and both doors
+  Setup:     A profile directory whose settings.json holds {"version":2,"values":{"web3.ipfsSource":"gateways"}}, a build that reaches the network, and an ipfs:// page that public gateways serve
+  Steps:     1. Launch through node scripts/run-headless.mjs with that profile. 2. Open the ipfs:// page and note that no IPFS node process starts. 3. Open the Available networks popup. 4. Open Settings under Web3. 5. Switch the IPFS card on and off again, then read settings.json
+  Expected:  The page loads from a gateway; the IPFS card reads Off with "ipfs:// pages load through public gateways"; Settings reads "Public IPFS gateways" in Load IPFS sites from; after step 5 settings.json holds web3.loadOrder with ipfs-node:off and ipfs-gateways:on and no web3.ipfsSource
+  Failure:   The page starts the node: the migration did not run, so look for web3.loadOrder after the first start. The key still in the file after step 5: the retired key is being written back, which would revert the choice at the next start once the order returns to the default
+  Evidence:  The settings.json before and after, a screenshot of the card and of the Settings row
+  Status:    open
+````
+
 ### P2-08 A data source for https and http records
 
 ### P2-09 Say which source loaded a page and what that proves; the Unprotected mark
