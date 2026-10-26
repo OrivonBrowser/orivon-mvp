@@ -17,6 +17,7 @@ import type { FromHost, NodeNotice, HostConfig, HostReplies, HostRequest, LightC
 import { createVerifierServer } from './serve/server.js'
 import type { LightClientPace } from './light-client/light-client.js'
 import { paceOn } from './pace.js'
+import { clampServedFrom } from './provenance-limits.js'
 import type { RoutePace } from '../route-pace.js'
 import { RoutedSites, Sites } from './serve/sites.js'
 import type { MountedSite } from '../resolution/providers.js'
@@ -116,7 +117,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   })
 
   const provenanceOf = (host: string, { site, resolver, mountedAt }: SiteRecord): SiteProvenance =>
-    ({ host, resolver, ...(site.root !== undefined && { root: site.root }), pointers: site.pointers, ddoc: site.ddoc(), mountedAt, ...(site.servedFrom !== undefined && { servedFrom: site.servedFrom }) })
+    ({ host, resolver, ...(site.root !== undefined && { root: site.root }), pointers: site.pointers, ddoc: site.ddoc(), mountedAt, ...(site.servedFrom !== undefined && { servedFrom: clampServedFrom(site.servedFrom) }) })
 
   /** What answers a page's read of Ethereum on a route: a test build's endpoint when it names one, else the light client of that route. */
   const ethSourceOf = (tunnel: TunnelRoute | undefined): EthSource => {

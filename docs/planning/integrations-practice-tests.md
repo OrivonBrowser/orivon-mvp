@@ -256,6 +256,19 @@ PT-P2-05-3  The deployed Universal Resolver answers a multicall item by item
 
 ### P2-09 Say which source loaded a page and what that proves; the Unprotected mark
 
+````
+PT-P2-09-1  The Unprotected mark reads clearly in the address bar and on the Web3 Score card, in both themes
+  Added:     2026-10-26, P2-09, branch wip/int-P2-09
+  Check:     A page loaded from an http record shows white-on-red "Unprotected" in the address pill and on the Level 1 row of the Web3 Score card, legible in light and dark, including under the pointer and with keyboard focus
+  Why here:  No spec can load an http record until P2-13 serves one under the name; the unit tests prove the mark and the tooltip text, and the shell screenshots prove nothing about a state they cannot reach. Only a real http page shows the red plate against the real pill and card
+  Setup:     A test build after P2-13, with a fixture name whose content.http record names a loopback web server and no content.ddoc record, and the http row of the load order set to On. A fresh profile, once per theme
+  Steps:     1. Launch headless and open the name. 2. Screenshot the address pill. 3. Hover the mark, then tab to it, and screenshot each. 4. Click the mark and screenshot the card. 5. Open the site info and read the Loaded from rows. 6. Repeat in the other theme
+  Expected:  The mark reads "Unprotected" in white on a solid red plate, with no orange Web2 beside it. Hover darkens the plate and keeps the white text readable; focus shows a red outline. The tooltip reads "Website level 1 (Unprotected): loaded over plain HTTP from <host>, so anyone on the network could have changed it". On the card, only the Level 1 row wears the red mark and says "This site". The site info says "Its server over HTTP (<host>) · unprotected" in the danger tone and names the record as "its content.http record"
+  Failure:   The text fades on hover: the translucent hover tint was applied over the red plate. The mark reads Web2: the flag did not reach the pill (web3Score.unprotected). The card row stays orange: the payload to the card lost unprotected
+  Evidence:  Four screenshots per theme: pill, hover, focus, card
+  Status:    open
+````
+
 ### P2-10 Lift the drag engine for vertical lists out of the bookmarks page
 
 ````

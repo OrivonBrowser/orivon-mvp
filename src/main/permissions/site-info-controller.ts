@@ -297,7 +297,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
         trustSources.levelOverrideFor(origin), trustSources.deliveryOverrideFor(origin), localDevHash
       )
       const verdict = await trustSources.providerVerdictFor(providerIdFor(trust), PROVIDER_WAIT_MS, origin)
-      const home = await readHome(loader, origin, pin, trust.level.assessable?.kind === 'cid' ? name?.content?.cid : undefined, verdict, PROVIDER_WAIT_MS)
+      const home = await readHome(loader, origin, pin, trust.level.assessable?.kind === 'cid' && name?.content !== undefined && 'cid' in name.content ? name.content.cid : undefined, verdict, PROVIDER_WAIT_MS)
       return withProviderVerdict(trust, verdict, home)
     },
 

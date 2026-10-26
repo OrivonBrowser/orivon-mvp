@@ -17,7 +17,7 @@ start of the host through `configureVerifier` and applied at once: see below); t
 import `electron`; the rest are `<name>.ts` decisions ([`../README.md`](../README.md)).
 
 **What it depends on.** [`../../protocols/`](../../protocols/) (`verifier-host/protocol.ts`,
-`builtin.ts`, `resolution/`), [`../dev/eth-resolver.ts`](../dev/eth-resolver.ts),
+`builtin.ts`, `resolution/`, `ens/record-keys.ts`), [`../dev/eth-resolver.ts`](../dev/eth-resolver.ts),
 [`../../broker/`](../../broker/) (`grants/node-ledger-storage.ts`'s atomic write,
 `policy/pin.ts`), [`../../loader/fetch/`](../../loader/fetch/) (`verifier-origin.ts`,
 `content-root.ts`), [`../../trust/website-level.ts`](../../trust/website-level.ts),
@@ -209,3 +209,11 @@ provenance (a file that failed its check, another content root), which replaces 
 cache or all history forgets them (`forgetKeptProvenance`).
 
 **A page that is not whole says so** ([`failed-files.ts`](failed-files.ts), [`failed-files-store.ts`](failed-files-store.ts), `partition-stamp.ts`'s `installFileFailureWatch`, [`ADR-0088`](../../../docs/decisions/ADR-0088-every-wait-on-the-load-path-comes-from-the-route-it-travels.md)). Chromium stops a tab's loading indicator when every request has ended, whether or not each was answered, so a stylesheet the verifier could not read (a `5xx`) leaves a page with text and no colours that looks finished. Each website session notes, per tab, the files (not a document or a frame; a `404` is a file the site lacks) answered with a failure, forgets one when the same address later arrives and all of them when the tab loads another document, and the shell state's `filesFailed` count shows the address bar's mark. Only pages the verifier serves are watched.
+
+**A page's source is worded once, from the row that served it.** [`name-evidence.ts`](name-evidence.ts)'s
+`loadedFrom` is built from `ServedFrom` and the per-row words (`ROW_WORDS` in
+[`../../protocols/resolution/load-order.ts`](../../protocols/resolution/load-order.ts)): the source and what
+stands behind its bytes (`checks`) become the line and its tone, the record becomes "Site Owner Default record" or
+"its content.bzz record", and each source tried before it becomes a failure line, named a data fault when it sent
+bytes that failed their check. The content evidence follows the root: a CID, a DDOC tree, or (with no root) the
+web server the record named. A mount that names a `kind` and no row gets the single-line "Loaded from" row (`servedFromLine`).

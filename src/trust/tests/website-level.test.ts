@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DdocVerdict } from '../ddoc.js'
-import { displayedLevel, websiteLevel } from '../website-level.js'
+import { displayedLevel, isContentAddressed, websiteLevel } from '../website-level.js'
 
 const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
 const HASH = 'sha256:' + 'a'.repeat(64)
@@ -49,6 +49,42 @@ describe('websiteLevel', () => {
       expect(websiteLevel(undefined, ddoc, HASH, true).level).toBe(1)
     }
     expect(websiteLevel(undefined, NOT_CHECKED, undefined, true)).toEqual({ level: 1, because: expect.any(String), assessable: undefined })
+  })
+})
+
+describe('websiteLevel, for a hash tree and a web server', () => {
+  it('is Level 2 for a page checked against the tree its name\'s DDOC record names, and names the bundle hash', () => {
+    const level = websiteLevel({ source: 'live', tree: HASH, pointersVerified: true }, NOT_CHECKED, undefined, false)
+    expect(level).toMatchObject({ level: 2, assessable: { kind: 'bundle-hash', value: HASH } })
+    expect(level.because).toBe("Every file shown was checked against the hash tree its name's DDOC record names on Ethereum.")
+  })
+
+  it('says a tree named by a DNS record rests on DNS, and is still Level 2', () => {
+    const level = websiteLevel({ source: 'live', tree: HASH, pointersVerified: false }, NOT_CHECKED, undefined, false)
+    expect(level.level).toBe(2)
+    expect(level.because).toMatch(/DDOC record names\. That record is ordinary DNS/)
+  })
+
+  it('is Level 1 when a file failed its check against the tree', () => {
+    expect(websiteLevel({ source: 'live', tree: HASH, pointersVerified: true, failedResource: '/app.js' }, NOT_CHECKED, undefined, false)).toMatchObject({ level: 1, assessable: { kind: 'bundle-hash', value: HASH } })
+  })
+
+  it('is Level 1 for a server over HTTPS, which can send anything, and has nothing for a provider to assess', () => {
+    const level = websiteLevel({ source: 'live', server: 'bisq.org', protected: true }, NOT_CHECKED, HASH, false)
+    expect(level).toEqual({ level: 1, because: "This name points to a server (bisq.org), which can send anything and change it at any time; nothing ties its files to the name's owner.", assessable: undefined })
+  })
+
+  it('adds that plain HTTP lets anyone on the path change it', () => {
+    const level = websiteLevel({ source: 'live', server: 'bisq.org', protected: false }, NOT_CHECKED, undefined, false)
+    expect(level.level).toBe(1)
+    expect(level.because).toMatch(/nothing ties its files to the name's owner\. It is loaded over plain HTTP, so anyone on the network path could also change it\.$/)
+  })
+
+  it('counts a CID or a tree as content-addressed, a server and nothing as not', () => {
+    expect(isContentAddressed({ source: 'live', cid: CID, pointersVerified: true })).toBe(true)
+    expect(isContentAddressed({ source: 'live', tree: HASH, pointersVerified: true })).toBe(true)
+    expect(isContentAddressed({ source: 'live', server: 'bisq.org', protected: true })).toBe(false)
+    expect(isContentAddressed(undefined)).toBe(false)
   })
 })
 
