@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_LOAD_ORDER, LOAD_ORDER_PLACE, withIpfsSource } from '../../../protocols/resolution/load-order.js'
 import { IDLE_STOP_MS, REFRESH_DELAY_MS, REFRESH_WHEN_OLDER_THAN_SECONDS } from '../host-lifecycle.js'
 import shippedCheckpoint from '../mainnet-checkpoint.json'
 import { MAINNET_GENESIS_SECONDS, MAX_CHECKPOINT_AGE_SECONDS, SECONDS_PER_SLOT } from '../checkpoint.js'
@@ -167,7 +168,7 @@ describe('the verifier subsystem', () => {
 
     async function launchWith (source: () => 'node' | 'gateways') {
       const launched = await launch()
-      launched.configureVerifier({ lightClientEnabled: () => true, windows: () => tabs.open, servedFromCache: () => false, ipfsSource: source, ipfsLookupService: () => true })
+      launched.configureVerifier({ lightClientEnabled: () => true, windows: () => tabs.open, servedFromCache: () => false, loadOrder: () => withIpfsSource(DEFAULT_LOAD_ORDER, source()), ipfsLookupService: () => true })
       return launched
     }
 
@@ -208,7 +209,7 @@ describe('the verifier subsystem', () => {
     it('stops only the IPFS node when the lookup service changes, tells the running host, and leaves it and the light client running', async () => {
       let allowed = true
       const launched = await launchWith(() => 'node')
-      launched.configureVerifier({ lightClientEnabled: () => true, windows: () => tabs.open, servedFromCache: () => false, ipfsSource: () => 'node', ipfsLookupService: () => allowed })
+      launched.configureVerifier({ lightClientEnabled: () => true, windows: () => tabs.open, servedFromCache: () => false, loadOrder: () => DEFAULT_LOAD_ORDER, ipfsLookupService: () => allowed })
       void launched.request()
       await vi.advanceTimersByTimeAsync(0)
       forks()[0]?.listens()
@@ -260,7 +261,8 @@ describe('the verifier subsystem', () => {
       forks()[0]?.emit('message', { type: 'node-wanted', node: 'ipfs-node' })
       await vi.advanceTimersByTimeAsync(0)
       expect(forks()).toHaveLength(1)
-      expect(ipfsNodeState()).toMatchObject({ state: 'off', reason: expect.stringMatching(/public gateways.*Settings under Web3/) })
+      expect(ipfsNodeState()).toMatchObject({ state: 'off', reason: expect.stringContaining('public gateways') as string })
+      expect(ipfsNodeState()).toMatchObject({ state: 'off', reason: expect.stringContaining(LOAD_ORDER_PLACE.words) as string })
       source = 'node'
     })
 

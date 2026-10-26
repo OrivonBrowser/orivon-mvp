@@ -94,7 +94,11 @@ it('moves the IPFS, Swarm and Nym switches by the settings Settings uses, and Se
     await popup.locator('.card[data-id="ipfs"] .switch').click()
     expect(await waitFor(async () => (await cardOf(popup, 'ipfs'))?.on === false)).toBe(true)
     expect(await cardOf(popup, 'ipfs')).toMatchObject({ status: 'Off', note: expect.stringContaining('public gateways') as string })
-    expect(await waitFor(async () => (await settingsFile(app))['web3.ipfsSource'] === 'gateways')).toBe(true)
+    // The switch moves the IPFS rows of the load order: the node Off, the gateways On, the rest as they were.
+    expect(await waitFor(async () => {
+      const order = String((await settingsFile(app))['web3.loadOrder'] ?? '')
+      return order.includes('ipfs-node:off') && order.includes('ipfs-gateways:on')
+    })).toBe(true)
 
     await popup.locator('.card[data-id="swarm"] .switch').click()
     expect(await waitFor(async () => (await cardOf(popup, 'swarm'))?.on === false)).toBe(true)
