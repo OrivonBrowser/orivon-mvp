@@ -79,6 +79,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     ...(ipfsFromNode(seam, inputs.ipfsSourceChoice) && { ipfsNode: { endpoint: ipfsNodeEndpoint(), partitionSalt: stored.partitionSalt(), lookupService: inputs.ipfsLookupServiceChoice(), ...(seam?.ipfsNode?.retryWaitMs !== undefined && { retryWaitMs: seam.ipfsNode.retryWaitMs }) } }),
     swarmFeedIndexes: stored.swarmFeedIndexes(),
     ...(seam === undefined ? {} : { fixtures: seam.fixtures }),
-    ...(seam?.recordUrlsOnLoopback === true && { recordUrlsOnLoopback: true as const })
+    ...(seam?.recordUrlsOnLoopback === true && { recordUrlsOnLoopback: true as const }),
+    ...(seam?.ethRpc !== undefined && { fixtureEthRpc: seam.ethRpc })
   }
 }

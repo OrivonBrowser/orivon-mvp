@@ -356,6 +356,28 @@ PT-S1-06-1  A remembered code grant for a real .eth site survives a restart; Onl
 
 ### S1-11a Verifier eth-rpc: method allowlist, route, CCIP-Read per ETH_NET_0_1.call, test RPC seam
 
+PT-S1-11a-1  A real balance read through the light client
+  Added:     2026-10-23, S1-11a, branch wip/int-S1-11a
+  Check:     the verifier host answers an eth_getBalance for a known address from the live light client, proven, and the figure matches a block explorer
+  Why here:  the unit tests and the e2e specs read a fixture chain; only a real sync and a real execution RPC show the latency and that Helios proves the method
+  Setup:     a profile with the light client on and no ORIVON_TEST_ETH_RPC; the verifier host started (open any .eth name once); the address of a well-known contract with a stable balance, for example the WETH contract
+  Steps:     Runs after S1-12 wires the page call. 1. From a page in the profile, call orivon.use('ETH_NET_0_1_READONLY') and ask it for eth_getBalance of <address> at 'latest' (the call reaches the verifier host as an eth-rpc request), then again with the block left out. 2. Open the same address on a block explorer at the same block.
+  Expected:  within 10 s of the light client being synced the reply is { ok: true, result: <hex wei>, answeredBy: { provider: 'helios', proven: true, block: <number> } } and the figure equals the explorer's at that block; the read with the block left out answers the same way, so the light client accepts a missing block parameter once the host has filled it in as 'latest'
+  Failure:   a reply with proven false means the method list in eth-rpc-params.ts is wrong; failure unavailable means the client was not synced (wait for the status chip); a different balance is a serious fault in the light client
+  Evidence:  the reply, and the explorer page at the block
+  Status:    open
+
+PT-S1-11a-2  A tunnel-profile site's read leaves through its tunnel
+  Added:     2026-10-23, S1-11a, branch wip/int-S1-11a
+  Check:     an Ethereum read asked from a website in a tunnel's profile is sent through that tunnel's front and a direct website's is not
+  Why here:  a fixture front proves the route is chosen; only a real tunnel profile shows the first-call latency of its own light client and that nothing leaves around it
+  Setup:     Nym or a SOCKS5 proxy configured as a tunnel with a profile, a website set to use it, the front's request log visible
+  Steps:     Runs after S1-12 wires the page call. 1. With the tunnel up, ask eth_chainId through orivon.use('ETH_NET_0_1_READONLY') from the tunnel-profile website. 2. Ask again from a direct website. 3. Read the front's log after each.
+  Expected:  step 1 shows requests to the execution RPC and the beacon API in the front's log (the first call waits for the tunnel client to sync); step 2 shows none in it and the reply names the shared client
+  Failure:   a request in the direct run that is missing from the shared client's usual hosts, or none in the tunnel run, means the route is wrong; a reply of unavailable after the pace's wait means the tunnel never synced
+  Evidence:  the front's log and both replies
+  Status:    open
+
 ### S1-11b Verifier IPFS and Swarm requests: verified get, add, pin, pins, feature probe
 
 ### S1-12a Standard router, call tracker, ctx.standards, internal calls, keyed routing; no

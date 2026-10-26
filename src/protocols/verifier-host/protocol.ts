@@ -17,10 +17,21 @@ export const MAX_POINTER_URL = 2048
 export const MAX_SOURCE_ID = 128
 /** The longest message a source failure may carry: a producer clamps to it, or main refuses the whole reply. */
 export const MAX_SOURCE_MESSAGE = 1024
+
+/** `text` clipped to `MAX_SOURCE_MESSAGE`, which a reply carrying a longer reason is refused for by main. */
+export function clipMessage (text: string): string {
+  return text.length > MAX_SOURCE_MESSAGE ? `${text.slice(0, MAX_SOURCE_MESSAGE - 1)}…` : text
+}
 /** The most failed sources a served-from may list. */
 export const MAX_SOURCE_FAILURES = 64
 /** The most rows a mount's provenance may list. */
 export const MAX_LOAD_ROWS = 64
+/** The longest method name and the most parameters an Ethereum read may carry. */
+export const MAX_ETH_METHOD = 64
+export const MAX_ETH_PARAMS = 8
+/** The most JSON nodes an Ethereum read's answer may hold, and its deepest nesting: main refuses the whole reply beyond either. */
+export const MAX_ETH_RESULT_NODES = 100_000
+export const MAX_ETH_RESULT_DEPTH = 16
 
 /** The tunnels a website can have: Nym, or the person's own SOCKS5 proxy. */
 export type TunnelRoute = 'nym' | 'socks5'
@@ -121,6 +132,8 @@ export interface HostConfig {
   readonly fixtures?: Readonly<Record<string, string | Readonly<Record<string, string>>>>
   /** Test builds only, honoured only when `HostDeps.fixturesAllowed` is set: a record that names a web server may name one on this computer. */
   readonly recordUrlsOnLoopback?: true
+  /** Test builds only: the loopback JSON-RPC endpoint that answers an Ethereum read in place of the light client, proving nothing. */
+  readonly fixtureEthRpc?: string
 }
 
 export type LightClientState =
@@ -146,17 +159,36 @@ export interface SiteProvenance {
   readonly servedFrom?: ServedFrom
 }
 
+/** Why an Ethereum read got no answer: `refused` for a method or parameters the host never serves, `unavailable` for a client that is off, unsynced or unreachable, `unverifiable` for an answer that failed its proof, `reverted` for a call the chain refused, `failed` for the rest. */
+export type EthRpcFailure = 'refused' | 'unavailable' | 'unverifiable' | 'reverted' | 'failed'
+
+/** Who answered an Ethereum read. `proven`: the answer was checked against the consensus the light client follows, which not every method can be; `block` is the block it was read at, when that is known. */
+export interface EthAnsweredBy {
+  readonly provider: 'helios' | 'fixture'
+  readonly proven: boolean
+  readonly block?: number
+}
+
+export type EthRpcReply =
+  /** `offchainLookup`: the revert data of an EIP-3668 lookup that a call was told not to follow (`ccipRead` false); `result` is then null. */
+  | { readonly ok: true, readonly result: unknown, readonly answeredBy: EthAnsweredBy, readonly offchainLookup?: string }
+  /** `data`: the revert data of a `reverted` call. */
+  | { readonly ok: false, readonly failure: EthRpcFailure, readonly reason: string, readonly data?: string }
+
 export type HostRequest =
   /** What is mounted for a host in a partition now, or null; never resolves anything. */
   | { readonly kind: 'provenance', readonly host: string, readonly partition: string, readonly route?: TunnelRoute }
   /** Resolves and mounts the host in the partition if it is not mounted there, then answers as `provenance` does. */
   | { readonly kind: 'mount', readonly host: string, readonly partition: string, readonly route?: TunnelRoute }
   | { readonly kind: 'status' }
+  /** A read of Ethereum a page asked for, answered by the light client of the route (never a broadcast). `ccipRead` false: an `eth_call` that needs an offchain lookup answers its revert data instead of following it. */
+  | { readonly kind: 'eth-rpc', readonly method: string, readonly params: readonly unknown[], readonly route?: TunnelRoute, readonly ccipRead?: boolean }
 
 export interface HostReplies {
   provenance: SiteProvenance | null
   mount: SiteProvenance
   status: LightClientState
+  'eth-rpc': EthRpcReply
 }
 
 export type ToHost =

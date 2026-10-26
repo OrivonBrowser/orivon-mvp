@@ -24,6 +24,8 @@ export interface EthTestSeam {
   readonly ipfsNode?: { readonly endpoint: string, readonly retryWaitMs?: number }
   /** Records that name a web server may name one on this computer, so a suite can serve it from a fixture. */
   readonly recordUrlsOnLoopback?: true
+  /** A loopback JSON-RPC endpoint that answers a page's read of Ethereum in place of the light client, proving nothing. */
+  readonly ethRpc?: string
 }
 
 function list (value: string | undefined): string[] | undefined {
@@ -46,7 +48,9 @@ export function parseEthTestSeam (env: Readonly<Record<string, string | undefine
   const nodeEndpoint = env['ORIVON_TEST_IPFS_NODE']?.trim()
   const retryWait = Number(env['ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS'])
   const ipfsNode = nodeEndpoint === undefined || nodeEndpoint === '' ? undefined : { endpoint: nodeEndpoint, ...(Number.isFinite(retryWait) && retryWait > 0 && { retryWaitMs: retryWait }) }
-  return { fixtures: parsed as EthFixtures, ...(env['ORIVON_TEST_RECORD_URLS_ON_LOOPBACK'] === '1' && { recordUrlsOnLoopback: true as const }), gateways: list(env['ORIVON_TEST_IPFS_GATEWAYS']), swarmEndpoints: list(env['ORIVON_TEST_SWARM_ENDPOINTS']), dnsOverHttps: list(env['ORIVON_TEST_DOH']), ...(ipfsNode !== undefined && { ipfsNode }) }
+  const ethRpc = env['ORIVON_TEST_ETH_RPC']?.trim()
+  if (ethRpc !== undefined && ethRpc !== '' && !/^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+\/?$/.test(ethRpc)) throw new Error('ORIVON_TEST_ETH_RPC must be a loopback http://127.0.0.1:<port> origin')
+  return { fixtures: parsed as EthFixtures, ...(env['ORIVON_TEST_RECORD_URLS_ON_LOOPBACK'] === '1' && { recordUrlsOnLoopback: true as const }), gateways: list(env['ORIVON_TEST_IPFS_GATEWAYS']), swarmEndpoints: list(env['ORIVON_TEST_SWARM_ENDPOINTS']), dnsOverHttps: list(env['ORIVON_TEST_DOH']), ...(ipfsNode !== undefined && { ipfsNode }), ...(ethRpc !== undefined && ethRpc !== '' && { ethRpc }) }
 }
 
 export function ethTestSeam (): EthTestSeam | undefined {

@@ -41,6 +41,23 @@ describe('parseEthTestSeam -- a fixture IPFS node', () => {
   })
 })
 
+describe('parseEthTestSeam -- a fixture Ethereum endpoint', () => {
+  const fixtures = { ORIVON_TEST_ETH_FIXTURES: '{}' }
+
+  it('reads a loopback endpoint a suite serves as the Ethereum node', () => {
+    expect(parseEthTestSeam({ ...fixtures, ORIVON_TEST_ETH_RPC: 'http://127.0.0.1:8545' })?.ethRpc).toBe('http://127.0.0.1:8545')
+  })
+
+  it('has none unless a suite names one', () => {
+    expect(parseEthTestSeam(fixtures)?.ethRpc).toBeUndefined()
+    expect(parseEthTestSeam({ ...fixtures, ORIVON_TEST_ETH_RPC: ' ' })?.ethRpc).toBeUndefined()
+  })
+
+  it.each(['https://127.0.0.1:8545', 'http://example.com:8545', 'http://127.0.0.1', 'http://127.0.0.1:8545/path', 'not a url'])('refuses %s: a test node is on loopback', (endpoint) => {
+    expect(() => parseEthTestSeam({ ...fixtures, ORIVON_TEST_ETH_RPC: endpoint })).toThrow(/loopback/)
+  })
+})
+
 describe('parseEthTestSeam -- fixture records', () => {
   it('reads a name given as a string, or as an object of its records', () => {
     const fixtures = { 'a.eth': 'ipfs://x', 'b.eth': { contenthash: 'ipfs://y', 'content.https': 'https://example.com/' } }

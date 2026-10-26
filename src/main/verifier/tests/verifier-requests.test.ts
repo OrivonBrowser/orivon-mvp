@@ -45,3 +45,30 @@ describe('verifierContentAddress', () => {
     expect(request).not.toHaveBeenCalled()
   })
 })
+
+describe('verifierEthRpc', () => {
+  it('asks the host for the read on the route of the origin, once the host is up', async () => {
+    const gate = new ListeningGate(10_000)
+    gate.starting()
+    const request = vi.fn(async () => ({ ok: true, result: '0x1', answeredBy: { provider: 'helios', proven: true } }))
+    const routeOf = vi.fn((origin: string) => origin === 'https://tunnelled.eth' ? { route: 'nym' as const } : {})
+    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, routeOf, throughTunnel: () => false })
+    const asked = requests.verifierEthRpc('https://tunnelled.eth', 'eth_getBalance', ['0xa1'], 12_000)
+    expect(routeOf).not.toHaveBeenCalled()
+    gate.listening()
+    expect(await asked).toMatchObject({ ok: true, result: '0x1' })
+    expect(request).toHaveBeenCalledWith({ kind: 'eth-rpc', method: 'eth_getBalance', params: ['0xa1'], route: 'nym' }, 12_000)
+  })
+
+  it('names no route for a direct origin, and passes on a call told not to follow an offchain lookup', async () => {
+    const gate = new ListeningGate(10_000)
+    gate.starting()
+    gate.listening()
+    const request = vi.fn(async () => ({ ok: true, result: null, answeredBy: { provider: 'helios', proven: true } }))
+    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, routeOf: () => ({}), throughTunnel: () => false })
+    await requests.verifierEthRpc('https://example.eth', 'eth_call', [{ to: '0xa1' }], 5_000, false)
+    expect(request).toHaveBeenCalledWith({ kind: 'eth-rpc', method: 'eth_call', params: [{ to: '0xa1' }], ccipRead: false }, 5_000)
+    await requests.verifierEthRpc('https://example.eth', 'eth_chainId', [], 5_000)
+    expect(request).toHaveBeenLastCalledWith({ kind: 'eth-rpc', method: 'eth_chainId', params: [] }, 5_000)
+  })
+})

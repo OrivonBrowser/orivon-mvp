@@ -1,6 +1,6 @@
 # ADR-0031: Helios is the light client, admitted as a WebAssembly dependency
 
-- **Status:** accepted
+- **Status:** accepted. Amended by [`ADR-TBD`](ADR-TBD-pages-read-ethereum-through-the-verifier.md): the light client also answers the reads a page asks for.
 - **Date:** 2026-09-24
 - **Type:** architecture / security
 - **Decided by:** owner, for a light client proving `.eth` names and starting at launch

@@ -6,9 +6,9 @@
 // or a 'reply's `value` as the `SiteProvenance`/`LightClientState` its
 // request's kind promises -- merely because `protocol.ts` says it is one.
 
-import { BLOCK_ROOT_PATTERN, MAX_LOAD_ROWS, MAX_POINTER_URL, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE } from '../../protocols/verifier-host/protocol.js'
+import { BLOCK_ROOT_PATTERN, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, MAX_LOAD_ROWS, MAX_POINTER_URL, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE } from '../../protocols/verifier-host/protocol.js'
 import { BUNDLE_HASH_PATTERN } from '../../broker/policy/pin.js'
-import type { FromHost, HostReplies, HostRequest, LightClientState, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
+import type { EthRpcReply, FromHost, HostReplies, HostRequest, LightClientState, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 import { MAX_RECORD_KEY } from '../../protocols/resolution/records.js'
 import type { ContentPointer, ContentRoot, NameRecord, PointerStep, Provenance, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from '../../protocols/resolution/records.js'
 import type { DdocReport, Refusal, ServedFrom } from '../../protocols/resolution/providers.js'
@@ -164,6 +164,34 @@ function isLightClientState (value: unknown): value is LightClientState {
   }
 }
 
+const ETH_FAILURES: ReadonlySet<unknown> = new Set(['refused', 'unavailable', 'unverifiable', 'reverted', 'failed'])
+const HEX_DATA = /^0x(?:[0-9a-f]{2})*$/i
+/** The most hex digits of revert data a reply may carry: a call's answer is bounded by what the light client holds, and this by a megabyte. */
+const MAX_REVERT_HEX = 2 * 1024 * 1024
+
+/** Whether `value` is plain JSON within the bounds a reply may have; `budget` counts the nodes left. */
+function isBoundedJson (value: unknown, budget: { nodes: number }, depth = 0): boolean {
+  if (++budget.nodes > MAX_ETH_RESULT_NODES || depth > MAX_ETH_RESULT_DEPTH) return false
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return true
+  if (typeof value === 'number') return Number.isFinite(value)
+  if (Array.isArray(value)) return value.every((item) => isBoundedJson(item, budget, depth + 1))
+  return isRecord(value) && Object.getPrototypeOf(value) === Object.prototype && Object.values(value).every((item) => isBoundedJson(item, budget, depth + 1))
+}
+
+function isEthRpcReply (value: unknown): value is EthRpcReply {
+  if (!isRecord(value)) return false
+  if (value['ok'] === false) {
+    return ETH_FAILURES.has(value['failure']) && typeof value['reason'] === 'string' && value['reason'].length <= MAX_SOURCE_MESSAGE &&
+      (value['data'] === undefined || (typeof value['data'] === 'string' && value['data'].length <= MAX_REVERT_HEX && HEX_DATA.test(value['data'])))
+  }
+  if (value['ok'] !== true || !isRecord(value['answeredBy'])) return false
+  const by = value['answeredBy']
+  if ((by['provider'] !== 'helios' && by['provider'] !== 'fixture') || typeof by['proven'] !== 'boolean' || (by['block'] !== undefined && !isCount(by['block']))) return false
+  const lookup = value['offchainLookup']
+  if (lookup !== undefined && (typeof lookup !== 'string' || lookup.length > MAX_REVERT_HEX || !HEX_DATA.test(lookup))) return false
+  return isBoundedJson(value['result'], { nodes: 0 })
+}
+
 /** A top-level-domain name in the spelling `servedName` reads it as, and a scheme some built-in protocol serves. */
 function isNameScheme (host: unknown, scheme: unknown): boolean {
   if (typeof host !== 'string' || typeof scheme !== 'string') return false
@@ -181,6 +209,7 @@ export function isHostReplyValue<K extends HostRequest['kind']> (kind: K, value:
     case 'provenance': return value === null || isSiteProvenance(value)
     case 'mount': return isSiteProvenance(value)
     case 'status': return isLightClientState(value)
+    case 'eth-rpc': return isEthRpcReply(value)
     default: return false
   }
 }
