@@ -39,6 +39,8 @@ async function openTable (): Promise<{ app: ElectronApplication, chrome: Page, p
   const { app, chrome } = await launchShell()
   const page = await openSettings(app, chrome, '/web3')
   await page.waitForSelector(ROWS)
+  // The pointer reaches only what is on screen: the whole table is brought up under the top of the page.
+  await page.evaluate(() => { document.getElementById('row-web3-load-order')?.scrollIntoView({ block: 'start' }) })
   return { app, chrome, page }
 }
 
