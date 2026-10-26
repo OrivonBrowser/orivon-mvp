@@ -56,7 +56,7 @@ async function rowOf (page: Page, name: string): Promise<Locator> {
 async function chooseImport (app: ElectronApplication, row: Locator, button: 'Export file...' | 'Folder...'): Promise<void> {
   await importButton(row).click()
   const choice = await waitQuestion(app)
-  expect((await readQuestion(choice)).buttons).toEqual(['Export file...', 'Folder...', 'Cancel'])
+  expect((await readQuestion(choice)).buttons).toEqual(['Cancel', 'Export file...', 'Folder...'])
   await answerQuestion(app, button)
 }
 
@@ -116,7 +116,8 @@ it('brings back what an export held: files, browser storage and the permissions 
 
     // The site is registered again (the one grant it keeps shows its row), so its permissions can be asked about.
     await grantApp(app, server.origin, manifest, [{ capability: 'clipboard.read', patterns: [] }])
-    const again = await rowOf(page, 'Behaviour import-round')
+    const fresh = await openSettings(app, chrome, '/apps')
+    const again = await rowOf(fresh, 'Behaviour import-round')
 
     // (b) An export from another site is refused with the words, and nothing changes.
     const otherPath = join(folder, 'other.orivon-site.zip')
@@ -150,7 +151,7 @@ it('brings back what an export held: files, browser storage and the permissions 
     const replace = await waitQuestion(app)
     await replace.waitForSelector('.q:not(.arming)')
     const said = await readQuestion(replace)
-    expect(said).toMatchObject({ warning: true, buttons: ['Replace', 'Cancel'] })
+    expect(said).toMatchObject({ warning: true, buttons: ['Cancel', 'Replace'] })
     expect(said.title).toMatch(/^Replace what .*127\.0\.0\.1:\d+.* keeps\?$/)
     expect(said.message).toBe('Its files and browser storage are replaced by the ones in this export. What it keeps now is lost.')
     expect(said.detail).toMatch(/^round-trip\.orivon-site\.zip\nFiles: 1 \(5 bytes\)\nBrowser storage: \d+ cookies?, \d+ databases?, \d+ items?\nExported \d{1,2} \w+ \d{4}$/)
@@ -256,7 +257,7 @@ it('removes only the cookies of the host it imports into: a parent domain\'s and
     await waitQuestion(app)
     await answerQuestion(app, 'Replace')
     const permissions = await waitQuestion(app)
-    expect((await readQuestion(permissions)).buttons).toEqual(['Give', 'Not now'])
+    expect((await readQuestion(permissions)).buttons).toEqual(['Not now', 'Give'])
     await answerQuestion(app, 'Not now')
     expect(await waitFor(async () => (await statusOf(row).textContent().catch(() => null))?.startsWith('Imported its files and browser storage from cookies.orivon-site.zip') === true)).toBe(true)
     const after = await cookiesOf(app)

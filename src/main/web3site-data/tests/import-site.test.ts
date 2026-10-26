@@ -7,11 +7,11 @@ import type { SiteBusy } from '../site-busy.js'
 const ORIGIN = 'https://site.example'
 const FOLDER = { files: [{ relative: 'a.txt', size: 4 }], folders: [], bytes: 4 }
 const FS_ROW: PermissionRow = { capability: 'fs', on: false, canTurnOn: true, warning: false, message: 'Keep files', patterns: [] }
-const NET_ROW: PermissionRow = { capability: 'net.connect', on: false, canTurnOn: true, warning: true, message: 'Connect', patterns: ['a:1'] }
+const NET_ROW: PermissionRow = { capability: 'tcp.connect', on: false, canTurnOn: true, warning: true, message: 'Connect', patterns: ['a:1'] }
 
 function archive (over: Partial<SiteArchive['manifest']> = {}, parts: Partial<SiteArchive> = {}): SiteArchive {
   return {
-    manifest: { format: 'orivon-site-export/1', origin: ORIGIN, name: 'A', exportedAt: '2026-10-26T12:00:00Z', orivonVersion: '1', files: { count: 2, bytes: 8 }, storage: { cookies: 1, localStorageItems: 2, databases: 3, records: 4, bytes: 5 }, permissions: { capabilities: [{ capability: 'fs', patterns: [] }, { capability: 'net.connect', patterns: [] }], declined: ['id'], linkSchemes: ['magnet'] }, keptOffline: null, ...over },
+    manifest: { format: 'orivon-site-export/1', origin: ORIGIN, name: 'A', exportedAt: '2026-10-26T12:00:00Z', orivonVersion: '1', files: { count: 2, bytes: 8 }, storage: { cookies: 1, localStorageItems: 2, databases: 3, records: 4, bytes: 5 }, permissions: { capabilities: [{ capability: 'fs', patterns: [] }, { capability: 'tcp.connect', patterns: [] }], declined: ['id'], linkSchemes: ['magnet'] }, keptOffline: null, ...over },
     notUnderstood: [],
     files: [{ relative: 'a', size: 4 }, { relative: 'b', size: 4 }],
     fileBytes: 8,
@@ -29,7 +29,7 @@ function rig (answers: Answers = {}, over: Partial<ImportDeps<null>> = {}): { de
   const log: string[] = []
   const busy: SiteBusy[] = [null]
   const asked: Array<{ title: string, spec: Parameters<ImportDeps<null>['ask']>[0] }> = []
-  const base: Answers = { 'Import into site.example': { response: 0, clicked: true }, 'Replace the files of site.example?': { response: 0, clicked: true }, 'Replace what site.example keeps?': { response: 0, clicked: true }, 'site.example': { response: 0, clicked: true, chosen: ['fs', 'net.connect'] } }
+  const base: Answers = { 'Import into site.example': { response: 0, clicked: true }, 'Replace the files of site.example?': { response: 0, clicked: true }, 'Replace what site.example keeps?': { response: 0, clicked: true }, 'site.example': { response: 0, clicked: true, chosen: ['fs', 'tcp.connect'] } }
   const deps: ImportDeps<null> = {
     isPrivate: false,
     busy: async () => { log.push('busy'); return busy.length > 1 ? busy.shift() ?? null : busy[0] ?? null },
@@ -183,7 +183,7 @@ describe('createImporter: an export', () => {
     await createImporter(deps)(ORIGIN, null)
     expect(log).toEqual([
       'busy', 'ask Import into site.example', 'pickFile Import into site.example', 'readArchive', 'checkStorage', 'ask Replace what site.example keeps?',
-      'busy', 'replace', 'importStorage', 'busy', 'ask site.example', 'declined id', 'give fs', 'give net.connect', 'changed'
+      'busy', 'replace', 'importStorage', 'busy', 'ask site.example', 'declined id', 'give fs', 'give tcp.connect', 'changed'
     ])
   })
 
@@ -192,9 +192,9 @@ describe('createImporter: an export', () => {
     const reply = await createImporter(deps)(ORIGIN, null)
     expect(reply).toMatchObject({ ok: true, permissions: 1 })
     expect(log).toContain('give fs')
-    expect(log).not.toContain('give net.connect')
+    expect(log).not.toContain('give tcp.connect')
     const question = asked.find((entry) => entry.title === 'site.example')?.spec
-    expect(question?.choices?.map((choice) => choice.id)).toEqual(['fs', 'net.connect'])
+    expect(question?.choices?.map((choice) => choice.id)).toEqual(['fs', 'tcp.connect'])
     expect(question?.detail).toBe('Not restored: the kinds of link it opened (magnet); it asks again when it needs them.')
   })
 

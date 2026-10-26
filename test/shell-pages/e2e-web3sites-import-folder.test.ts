@@ -64,7 +64,7 @@ it('replaces a site\'s files with a plain folder, keeping its browser storage an
     const chooseFolder = async (): Promise<void> => {
       await bring.click()
       const choice = await waitQuestion(app)
-      expect((await readQuestion(choice)).buttons).toEqual(['Export file...', 'Folder...', 'Cancel'])
+      expect((await readQuestion(choice)).buttons).toEqual(['Cancel', 'Export file...', 'Folder...'])
       await answerQuestion(app, 'Folder...')
     }
 

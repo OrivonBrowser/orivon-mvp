@@ -148,10 +148,10 @@ for (const scheme of SCHEMES) {
         await bring.click()
         const choice = await waitQuestion(app)
         await choice.waitForSelector('.q:not(.arming)')
-        check('the choice offers the export file, the folder and a way out', (await readQuestion(choice)).buttons.join('|') === 'Export file...|Folder...|Cancel')
+        check('the choice offers the export file, the folder and a way out', (await readQuestion(choice)).buttons.join('|') === 'Cancel|Export file...|Folder...')
         await fixPort(settings, choice)
         await state(check, app, `web3sites-import-choice-${scheme}`, {
-          expected: 'The Settings page of Web3sites with one row open behind a question panel that floats under the address pill: the title "Import into ..." naming the site, the message "What do you want to import?", a smaller detail that says an export made by Orivon brings back its files, browser storage and permissions and that a folder replaces only its files, and three buttons, Export file..., Folder... and Cancel. Title, message, detail and all three buttons are whole inside the panel and nothing overlaps.',
+          expected: 'The Settings page of Web3sites with one row open behind a question panel that floats under the address pill: the title "Import into ..." naming the site, the message "What do you want to import?", a smaller detail that says an export made by Orivon brings back its files, browser storage and permissions and that a folder replaces only its files, and three buttons, from left to right Cancel, Export file... (the filled one) and Folder.... Title, message, detail and all three buttons are whole inside the panel and nothing overlaps.',
           action: 'Granted a loopback site a files permission, wrote a file and local storage, closed its tab, exported it, opened its row in Settings and pressed Import...'
         }, settings)
         await stubNativeDialogs(app, { open: [chosen] })
@@ -159,10 +159,10 @@ for (const scheme of SCHEMES) {
         const folderPanel = await waitQuestion(app)
         await folderPanel.waitForSelector('.q:not(.arming)')
         const said = await readQuestion(folderPanel)
-        check('the folder question warns, offers Replace and Cancel and says what stays', said.warning && said.buttons.join('|') === 'Replace|Cancel' && said.detail.startsWith('Its browser storage and permissions stay as they are.'), JSON.stringify(said))
+        check('the folder question warns, offers Cancel and Replace and says what stays', said.warning && said.buttons.join('|') === 'Cancel|Replace' && said.detail.startsWith('Its browser storage and permissions stay as they are.'), JSON.stringify(said))
         await fixPort(settings, folderPanel)
         await state(check, app, `web3sites-import-folder-replace-${scheme}`, {
-          expected: 'The Settings page of Web3sites with one row open behind a question panel that floats under the address pill in the warning style: the title "Replace the files of ..." naming the site, the message "Its files are replaced by the 2 files (34 bytes) in lounge-home.", a smaller detail "Its browser storage and permissions stay as they are. Browser storage from another app, such as a desktop app\'s own database, is not imported.", and two buttons, Replace and Cancel. Title, message, detail and both buttons are whole inside the panel and nothing overlaps.',
+          expected: 'The Settings page of Web3sites with one row open behind a question panel that floats under the address pill in the warning style: the title "Replace the files of ..." naming the site, the message "Its files are replaced by the 2 files (34 bytes) in lounge-home.", a smaller detail "Its browser storage and permissions stay as they are. Browser storage from another app, such as a desktop app\'s own database, is not imported.", and two buttons, Cancel and Replace (the filled one). Title, message, detail and both buttons are whole inside the panel and nothing overlaps.',
           action: 'Chose Folder... in the import question and picked a folder.'
         }, settings)
         await answerQuestion(app, 'Cancel')
@@ -177,17 +177,17 @@ for (const scheme of SCHEMES) {
         check('the export question warns and lists the file, the files and the browser storage', archiveSaid.warning && archiveSaid.detail.includes('Files: 1 (5 bytes)') && archiveSaid.detail.includes('Browser storage: ') && archiveSaid.detail.includes('import-visual.orivon-site.zip'), JSON.stringify(archiveSaid))
         await fixPort(settings, archivePanel)
         await state(check, app, `web3sites-import-replace-${scheme}`, {
-          expected: 'The Settings page of Web3sites with one row open behind a question panel in the warning style: the title "Replace what ... keeps?" naming the site, the message "Its files and browser storage are replaced by the ones in this export. What it keeps now is lost.", a smaller detail of four short lines (the file name import-visual.orivon-site.zip, "Files: 1 (5 bytes)", "Browser storage: " with its counts of cookies, databases and items, and "Exported" with a date), and two buttons, Replace and Cancel. Every line and both buttons are whole inside the panel and nothing overlaps.',
+          expected: 'The Settings page of Web3sites with one row open behind a question panel in the warning style: the title "Replace what ... keeps?" naming the site, the message "Its files and browser storage are replaced by the ones in this export. What it keeps now is lost.", a smaller detail of four short lines (the file name import-visual.orivon-site.zip, "Files: 1 (5 bytes)", "Browser storage: " with its counts of cookies, databases and items, and "Exported" with a date), and two buttons, Cancel and Replace (the filled one). Every line and both buttons are whole inside the panel and nothing overlaps.',
           action: 'Chose Export file... in the import question and picked the export saved before.'
         }, settings)
         await answerQuestion(app, 'Replace')
         const permissions = await waitQuestion(app)
         await permissions.waitForSelector('.q:not(.arming)')
         const permissionsSaid = await readQuestion(permissions)
-        check('the permissions question asks to give back what the site had, one switch for its files permission', permissionsSaid.message.startsWith('Give ') && permissionsSaid.choices.length === 1 && permissionsSaid.buttons.join('|') === 'Give|Not now', JSON.stringify(permissionsSaid))
+        check('the permissions question asks to give back what the site had, one switch for its files permission', permissionsSaid.message.startsWith('Give ') && permissionsSaid.choices.length === 1 && permissionsSaid.buttons.join('|') === 'Not now|Give', JSON.stringify(permissionsSaid))
         await fixPort(settings, permissions)
         await state(check, app, `web3sites-import-permissions-${scheme}`, {
-          expected: 'The Settings page of Web3sites with one row open behind a question panel under the address pill: the site named at the top, the message "Give ... what it had?", one row with a files icon, words about keeping files and a switch that is on, and two buttons, Give and Not now. The row, its switch and both buttons are whole inside the panel and nothing overlaps.',
+          expected: 'The Settings page of Web3sites with one row open behind a question panel under the address pill: the site named at the top, the message "Give ... what it had?", one row with a files icon, words about keeping files and a switch that is on, and two buttons, Not now and Give (the filled one). The row, its switch and both buttons are whole inside the panel and nothing overlaps.',
           action: 'Answered Replace to the export question of the import.'
         }, settings)
         await answerQuestion(app, 'Give')

@@ -44,8 +44,11 @@ const GOOD: Part[] = [
 /** Writes a zip whose entry names are put on the entries as given: adm-zip's `addFile` tidies a traversal, an attacker's tool does not. */
 function zipOf (parts: readonly Part[], manifest: string | null = manifestJson()): string {
   const zip = new AdmZip()
+  let count = 0
   for (const part of [...(manifest === null ? [] : [{ name: 'orivon-export.json', data: manifest }]), ...parts]) {
-    zip.addFile('placeholder', Buffer.from(part.data))
+    // Each entry gets its own placeholder name: adm-zip keys its table by the name an entry was added under.
+    count += 1
+    zip.addFile(`placeholder-${String(count)}`, Buffer.from(part.data))
     const entry = zip.getEntries().at(-1)
     if (entry === undefined) throw new Error('no entry')
     entry.entryName = part.name
@@ -156,7 +159,7 @@ describe('readSiteArchive', () => {
     manifest['permissions'] = { capabilities: [{ capability: 'fs', patterns: [] }, { capability: 'teleport', patterns: [] }], declined: [], linkSchemes: [], codeGrants: [{ any: true }] }
     const read = await readSiteArchive(zipOf([...GOOD, { name: 'extras/readme.txt', data: 'hi' }], JSON.stringify(manifest)), ORIGIN)
     if (!read.ok) throw new Error(read.detail)
-    expect(read.archive.notUnderstood.sort()).toEqual(['folder.extras', 'future', 'permissions.capabilities.teleport', 'permissions.codeGrants'])
+    expect([...read.archive.notUnderstood].sort()).toEqual(['folder.extras', 'future', 'permissions.capabilities.teleport', 'permissions.codeGrants'])
     expect(read.archive.manifest.permissions.capabilities).toEqual([{ capability: 'fs', patterns: [] }])
   })
 
