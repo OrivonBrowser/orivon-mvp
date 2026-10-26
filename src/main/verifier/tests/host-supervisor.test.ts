@@ -77,10 +77,11 @@ describe('HostSupervisor', () => {
     hosts[0]?.answer({ type: 'ipns-sequence', key: 'k51', sequence: '7' })
     hosts[0]?.answer({ type: 'swarm-feed-index', feed: 'owner/topic', index: '91' })
     hosts[0]?.answer({ type: 'name-scheme', host: 'swarm.eth', scheme: 'bzz' })
+    hosts[0]?.answer({ type: 'name-scheme', host: 'swarm.eth', scheme: '' }) // a source with no scheme: the name is its plain origin
     hosts[0]?.answer({ type: 'name-scheme', host: 'swarm.eth', scheme: 'gopher' }) // no protocol serves it
     hosts[0]?.answer({ type: 'name-scheme', host: 'example.com', scheme: 'bzz' }) // not a .eth name
     hosts[0]?.answer({ type: 'failed', stage: 'listen', message: 'EADDRINUSE' })
-    expect(log).toEqual(['listening sha256/x', 'status syncing', `checkpoint ${root} 5`, 'ipns k51 7', 'swarm owner/topic 91', 'scheme swarm.eth bzz', 'down the verifier host could not listen on its port: EADDRINUSE'])
+    expect(log).toEqual(['listening sha256/x', 'status syncing', `checkpoint ${root} 5`, 'ipns k51 7', 'swarm owner/topic 91', 'scheme swarm.eth bzz', 'scheme swarm.eth ', 'down the verifier host could not listen on its port: EADDRINUSE'])
   })
 
   it('tells the events when a resolution starts and stops waiting on a code, and drops a wait on another code', () => {

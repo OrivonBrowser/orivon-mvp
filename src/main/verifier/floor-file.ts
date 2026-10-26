@@ -100,6 +100,13 @@ export class FloorFile {
     return true
   }
 
+  /** Forgets the value kept for `key`; whether there was one. The write to disk is debounced. */
+  delete (key: string): boolean {
+    const removed = this.loaded().delete(key)
+    if (removed) this.scheduleFlush()
+    return removed
+  }
+
   /** Forgets every value, in memory and on disk. The write waits for any one already under way, so an older snapshot cannot land after it. */
   async clear (): Promise<void> {
     if (this.flushTimer !== undefined) { clearTimeout(this.flushTimer); this.flushTimer = undefined }

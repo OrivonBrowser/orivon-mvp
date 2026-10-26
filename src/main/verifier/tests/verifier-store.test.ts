@@ -146,6 +146,22 @@ describe('VerifierStore', () => {
     expect(again.nameScheme('x.eth')).toBeUndefined()
   })
 
+  it('forgets the scheme of one name and keeps the rest, in memory and in the file', async () => {
+    const { store: s, dir } = store()
+    s.saveNameScheme('a.eth', 'bzz')
+    s.saveNameScheme('b.eth', 'ipfs')
+    await s.flush()
+    expect(s.forgetNameScheme('a.eth')).toBe(true)
+    expect(s.forgetNameScheme('a.eth')).toBe(false)
+    expect(s.forgetNameScheme('never.eth')).toBe(false)
+    expect(s.nameScheme('a.eth')).toBeUndefined()
+    expect(s.nameScheme('b.eth')).toBe('ipfs')
+    await s.flush()
+    const again = new VerifierStore(dir)
+    expect(again.nameScheme('a.eth')).toBeUndefined()
+    expect(again.nameScheme('b.eth')).toBe('ipfs')
+  })
+
   it('drops the least recently touched name past its cap, a name seen again counting as touched', () => {
     const { store: s } = store()
     for (let i = 0; i < MAX_NAME_SCHEMES; i++) s.saveNameScheme(`n${String(i)}.eth`, 'bzz')
