@@ -80,6 +80,7 @@ for (const scheme of SCHEMES) {
         const status = open.locator('.w3s-status')
         check('the export says where it went and what it holds', await waitFor(async () => (await status.textContent().catch(() => null)) === 'Exported to web3sites-export-visual.orivon-site.zip: its files, browser storage and permissions.'))
         await settings.evaluate(() => { const active = document.activeElement; if (active instanceof HTMLElement) active.blur() })
+        await status.scrollIntoViewIfNeeded()
         await state(check, app, `web3sites-exported-${scheme}`, {
           expected: 'The same row still open, and under the bar of three buttons ("Open folder" dimmed, "Export..." and the red "Delete...") one grey line of small text that reads "Exported to web3sites-export-visual.orivon-site.zip: its files, browser storage and permissions." It sits whole inside the panel, wraps inside it if it is long, and does not overlap the buttons above it. No row is lit as if the pointer were on it.',
           action: 'Pressed Export in the open row and saved to a file.'
