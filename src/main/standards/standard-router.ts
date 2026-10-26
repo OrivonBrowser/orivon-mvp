@@ -92,6 +92,8 @@ export interface StandardRouterOptions {
 /** A principal's bucket on one code holds this many calls, and gains `REFILL_PER_SECOND` a second. */
 export const BUCKET_CAPACITY = 64
 export const REFILL_PER_SECOND = 8
+/** Codes whose bucket holds more: a page that lists sites asks the Web3 Score about some sixty of them on one load. */
+const BURST_BY_CODE: Readonly<Record<string, number>> = { WEB3_SCORE_0_1: 128 }
 
 const FORWARDED: ReadonlySet<string> = new Set<OrivonErrorCode>(['unavailable', 'timeout', 'denied', 'limit', 'invalid'])
 
@@ -112,7 +114,7 @@ const EXACTLY_ONE: Readonly<Record<string, Readonly<Record<string, readonly stri
 
 const wordsFor = (code: OrivonErrorCode): string => WORDS[code] ?? WORDS.unavailable as string
 
-interface Bucket { tokens: number, at: number }
+interface Bucket { tokens: number, at: number, capacity: number }
 
 /** The last label of a name in lower case with a dot before it, or null when the name has none (empty, or only dots). */
 function namespaceOf (name: string): string | null {
@@ -126,10 +128,11 @@ export function createStandardRouter ({ registry, providers, now, tracker }: Sta
   /** The full context of each one handed to a provider, so a nested call finds the caller and the party the provider never saw. */
   const parents = new WeakMap<ProviderContext, CallContext>()
 
-  function take (key: string): boolean {
+  function take (key: string, moduleCode: string): boolean {
     const time = now()
-    const bucket = buckets.get(key) ?? { tokens: BUCKET_CAPACITY, at: time }
-    bucket.tokens = Math.min(BUCKET_CAPACITY, bucket.tokens + Math.max(0, time - bucket.at) * REFILL_PER_SECOND / 1000)
+    const capacity = BURST_BY_CODE[moduleCode] ?? BUCKET_CAPACITY
+    const bucket = buckets.get(key) ?? { tokens: capacity, at: time, capacity }
+    bucket.tokens = Math.min(bucket.capacity, bucket.tokens + Math.max(0, time - bucket.at) * REFILL_PER_SECOND / 1000)
     bucket.at = time
     if (bucket.tokens < 1) {
       buckets.set(key, bucket)
@@ -144,7 +147,7 @@ export function createStandardRouter ({ registry, providers, now, tracker }: Sta
   /** A bucket that has refilled completely is the same as no bucket. */
   function sweep (time: number): void {
     for (const [key, bucket] of buckets) {
-      if (bucket.tokens + Math.max(0, time - bucket.at) * REFILL_PER_SECOND / 1000 >= BUCKET_CAPACITY) buckets.delete(key)
+      if (bucket.tokens + Math.max(0, time - bucket.at) * REFILL_PER_SECOND / 1000 >= bucket.capacity) buckets.delete(key)
     }
   }
 
@@ -213,7 +216,7 @@ export function createStandardRouter ({ registry, providers, now, tracker }: Sta
     // A page is metered by who it is; the browser's own call by the request it serves, so one page cannot drive unmetered work
     // to the person's node and the browser's other work is not throttled with it. A call that serves no request is not metered.
     const meter = internal ? (context.onBehalfOf === undefined ? null : `internal\n${principal}\n${context.onBehalfOf}\n${found.moduleCode}`) : `page\n${principal}\n${found.moduleCode}`
-    if (meter !== null && !take(meter)) throw fail('limit', wordsFor('limit'))
+    if (meter !== null && !take(meter, found.moduleCode)) throw fail('limit', wordsFor('limit'))
     const list = candidates(code, fn, args, found.moduleCode, found.group, found.keyed, only)
     if (list.length === 0) throw fail('unavailable', wordsFor('unavailable'))
 

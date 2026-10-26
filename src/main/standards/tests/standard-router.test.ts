@@ -591,6 +591,14 @@ describe('the token buckets', () => {
     expect(only.calls).toHaveLength(64)
   })
 
+  it('gives the Web3 Score code a burst of 128, the size of a page\'s score lookups, and every other code 64', async () => {
+    const score = provider('score', () => ({ provider: null, level: null }), { codes: ['WEB3_SCORE_0_1'] })
+    const { router } = build(table({ WEB3_SCORE_0_1: [score] }), [OFFICIAL_MODULES.find((module) => module.code === 'WEB3_SCORE_0_1') as StandardModule])
+    for (let index = 0; index < 128; index++) await router.call(useCall('WEB3_SCORE_0_1', 'websiteScore', ['x']), never)
+    expect(await code(router.call(useCall('WEB3_SCORE_0_1', 'websiteScore', ['x']), never))).toBe('limit')
+    expect(score.calls).toHaveLength(128)
+  })
+
   it('refills 8 a second', async () => {
     const { router } = build(table({ [NET]: [provider('p', () => 7)] }))
     for (let index = 0; index < 64; index++) await router.call(useCall(NET, 'getBlockHeight', []), never)

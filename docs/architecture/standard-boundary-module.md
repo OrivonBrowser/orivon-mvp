@@ -227,7 +227,8 @@ rated" otherwise).
 - **Depth, deadline, abandon.** A call deeper than 4 is refused `'limit'`, one with no time left `'timeout'`.
   A provider that outlives the deadline is cut off with `'timeout'`, and one whose caller left with `'closed'`;
   either way the provider's signal fires.
-- **Rate.** Each principal has a bucket of 64 calls on each code that refills at 8 a second, and a call with the
+- **Rate.** Each principal has a bucket of 64 calls on each code (128 for `WEB3_SCORE_0_1`, which a page asks about some
+  sixty sites at a time) that refills at 8 a second, and a call with the
   bucket empty is refused `'limit'`. The browser's own internal calls that serve a request ("the load of
   bisq.eth") have a bucket of the same size for each principal, request and code; one that serves none is not
   metered.
