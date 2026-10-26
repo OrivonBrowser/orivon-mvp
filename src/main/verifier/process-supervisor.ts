@@ -155,6 +155,11 @@ export abstract class ProcessSupervisor<Config, Message extends { readonly type:
     this.child?.kill()
   }
 
+  /** Whether a process put to sleep is still exiting. */
+  protected get isLeaving (): boolean {
+    return this.leaving !== undefined
+  }
+
   /** Resolves once a process that was put to sleep has exited: what it held open (a database file) is free then. At once when none is leaving. */
   async whenGone (): Promise<void> {
     if (this.leaving === undefined) return

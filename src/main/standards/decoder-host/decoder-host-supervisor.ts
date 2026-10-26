@@ -57,7 +57,7 @@ export class DecoderHostSupervisor extends ProcessSupervisor<Record<string, neve
 
   /** Runs one decode in the host, forking it first when it is not running. */
   async request (job: Omit<DecodeRequest, 'type' | 'id'>): Promise<HostOutcome> {
-    await this.whenGone()
+    if (this.isLeaving) await this.whenGone()
     this.start()
     if (this.child === undefined) return { ok: false, reason: 'unavailable' }
     await this.starting
