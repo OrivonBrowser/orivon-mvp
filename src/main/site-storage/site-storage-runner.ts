@@ -1,6 +1,7 @@
 // Copies a site's browser storage out to files and back: cookies through its session, local storage and IndexedDB
 // through the hidden document of its origin. See README.md's Design notes and docs/architecture/site-export-format.md.
 import type { Cookie, CookiesGetFilter, CookiesSetDetails, ClearDataOptions } from 'electron'
+import { createHash } from 'node:crypto'
 import { openStorageDocument } from './storage-document.js'
 import type { StorageDocument } from './storage-document.js'
 import { STORAGE_AGENT_NAME, storageAgentSource } from './storage-agent.js'
@@ -9,7 +10,7 @@ import { storageSessionFor } from './storage-session.js'
 import { structuredCodec } from './structured-codec.js'
 import {
   CODEC_FORMAT, COOKIES_PATH, INDEX_PATH, LOCAL_STORAGE_PATH, MAX_COOKIES, MAX_DATABASES, MAX_PAGES_PER_STORE, MAX_PAGE_BYTES,
-  MAX_PAGE_FILE_BYTES, MAX_SMALL_FILE_BYTES, MAX_STORAGE_BYTES, MAX_STORES, STORAGE_FORMAT, isStorageOrigin, pagePath, parseCookies,
+  MAX_PAGE_FILE_BYTES, MAX_SMALL_FILE_BYTES, MAX_STORAGE_BYTES, MAX_STORES, STORAGE_FORMAT, hasKeyAtPath, isIndexedDbKey, isStorageOrigin, pagePath, parseCookies,
   parseLocalStorage, parsePage, parseStorageIndex, storedCookieFor
 } from './site-storage-format.js'
 import type { IndexedDatabase, StorageIndex, StorageInventory, StoredCookie } from './site-storage-format.js'
@@ -52,6 +53,7 @@ export interface StorageImportOptions extends StorageCopyOptions {
 export interface CookieJar {
   get: (filter: CookiesGetFilter) => Promise<Cookie[]>
   set: (details: CookiesSetDetails) => Promise<void>
+  remove: (url: string, name: string) => Promise<void>
 }
 
 /** The part of a session the copy uses. */
@@ -178,7 +180,11 @@ export async function exportSiteStorage (origin: string, sink: StorageSink, opti
       await put(LOCAL_STORAGE_PATH, JSON.stringify(local))
       await put(COOKIES_PATH, JSON.stringify(cookies))
       const index: StorageIndex = { format: STORAGE_FORMAT, codec: CODEC_FORMAT, origin, cookies: cookies.length, localStorageItems: local.length, databases }
-      await put(INDEX_PATH, JSON.stringify(index))
+      // The copy is answered ok only if its own reader would accept it, so a name or a list the reader caps stops it here.
+      const indexText = JSON.stringify(index)
+      const checked = parseStorageIndex(indexText)
+      if (!checked.ok) throw new Stop('too-large', checked.error)
+      await put(INDEX_PATH, indexText)
       return { ok: true as const, skippedValues, inventory: { cookies: cookies.length, localStorageItems: local.length, databases: databases.length, records, bytes: budget.spent() } }
     })
   } catch (error) {
@@ -223,6 +229,15 @@ const cookieDetails = (origin: string, cookie: StoredCookie): CookiesSetDetails 
   expirationDate: cookie.expirationDate
 })
 
+/** Removes the cookies of exactly the origin's host, session cookies included, and none of its parent domains or subdomains. Sites on other ports of the host share them. */
+async function removeHostCookies (session: CopySession, origin: string): Promise<void> {
+  const { hostname: host, protocol } = new URL(origin)
+  for (const cookie of await session.cookies.get({ domain: host })) {
+    if ((cookie.domain ?? '').replace(/^\./, '').toLowerCase() !== host) continue
+    await session.cookies.remove(`${cookie.secure === true ? 'https:' : protocol}//${host}${cookie.path ?? '/'}`, cookie.name)
+  }
+}
+
 /** Reads every file of a copy and checks it, so a copy that cannot be read whole is found before anything of the site is emptied. */
 async function readWhole (origin: string, source: StorageSource, budget: ReturnType<typeof budgetOf>, signal: AbortSignal | undefined): Promise<{
   index: StorageIndex
@@ -246,19 +261,33 @@ async function readWhole (origin: string, source: StorageSource, budget: ReturnT
   const cookies = must(parseCookies(await read(COOKIES_PATH, MAX_SMALL_FILE_BYTES, true), hostOf(origin)))
   const localStorage = must(parseLocalStorage(await read(LOCAL_STORAGE_PATH, MAX_SMALL_FILE_BYTES, true)))
   if (cookies.length !== index.cookies || localStorage.length !== index.localStorageItems) throw new Stop('invalid', 'the counts of the index are not those of the files')
+  const hashes = new Map<string, string>()
   const readPages = async (visit: (pairs: ReadonlyArray<readonly [unknown, unknown]>, store: IndexedDatabase['stores'][number]) => Promise<void>, counted = false): Promise<void> => {
     for (const [d, database] of index.databases.entries()) {
       for (const [s, store] of database.stores.entries()) {
-        for (let page = 0; page < store.pages; page++) await visit(must(parsePage(await read(pagePath(d, s, page), MAX_PAGE_FILE_BYTES, counted))), store)
+        for (let page = 0; page < store.pages; page++) {
+          const path = pagePath(d, s, page)
+          const text = await read(path, MAX_PAGE_FILE_BYTES, counted)
+          const hash = createHash('sha256').update(text).digest('hex')
+          if (counted) hashes.set(path, hash)
+          else if (hashes.get(path) !== hash) throw new Stop('invalid', `${path} is not the file that was checked`)
+          await visit(must(parsePage(text)), store)
+        }
       }
     }
   }
-  // The first pass counts the bytes and decodes every value; the caller's passes after it read the same files again.
+  // The first pass counts the bytes, decodes every value and checks what IndexedDB will want of them; the caller's passes
+  // after it read the same files again, and a file that is no longer the one checked stops them.
   const codec = structuredCodec()
   const records = new Map<IndexedDatabase['stores'][number], number>()
   await readPages(async (pairs, store) => {
     try {
-      for (const [key, value] of pairs) { codec.decode(key as never); codec.decode(value as never) }
+      for (const [key, value] of pairs) {
+        const decodedKey = codec.decode(key as never)
+        const decodedValue = codec.decode(value as never)
+        if (store.keyPath === null && !isIndexedDbKey(decodedKey)) throw new Error(`a key of ${store.name} is not one IndexedDB accepts`)
+        if (store.keyPath !== null && !store.autoIncrement && !hasKeyAtPath(decodedValue, store.keyPath)) throw new Error(`a value of ${store.name} holds no key at its key path`)
+      }
     } catch (error) {
       throw new Stop('invalid', error instanceof Error ? error.message : String(error))
     }
@@ -284,7 +313,9 @@ export async function importSiteStorage (origin: string, source: StorageSource, 
     stopWhen(options.signal)
     if (options.mayWrite !== undefined && !(await options.mayWrite())) throw new Stop('busy')
     cleared = true
-    await session.clearData({ origins: [origin], dataTypes: ['cookies', 'localStorage', 'indexedDB'] })
+    // Cookies are not part of this call: Electron removes them for a whole registrable domain, which would sign the person out of sibling sites.
+    await session.clearData({ origins: [origin], dataTypes: ['localStorage', 'indexedDB'] })
+    await removeHostCookies(session, origin)
     let records = 0
     await withDocument(deps, session, origin, async (document) => {
       const left = await callAgent<{ blocked: string[] }>(document, 'clear')

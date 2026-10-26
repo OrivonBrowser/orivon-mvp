@@ -72,7 +72,8 @@ Each entry has `name`, `value`, `path`, `secure`, `httpOnly`, `sameSite` (`unspe
 belongs in a copy of an origin only if it is host-only or its `domain` (without a leading dot) is exactly the origin's
 host, and its `path` starts with `/`. A reader refuses the whole file on one cookie that is not so. Session cookies,
 which have no expiry, are never written. A cookie belongs to a host, not to a port, so the copy of a site on
-`127.0.0.1:4000` holds the cookies of every site on `127.0.0.1`.
+`127.0.0.1:4000` holds the cookies of every site on `127.0.0.1`. A host-only cookie is read
+as one whose domain is the bare host, so a cookie of a subdomain is never in the copy.
 
 ### What a copy does not hold
 
@@ -97,8 +98,9 @@ every encoded value of the copy before it changes anything, and refuses the copy
 
 ## Writing a copy back
 
-A reader replaces the origin's storage; it does not merge. It clears the origin's cookies, local storage and
-IndexedDB, creates each database at its `version` with its stores and indexes, writes the pairs of each store in page
+A reader replaces the origin's storage; it does not merge. It clears the origin's local storage and IndexedDB and
+removes its cookies (only those of exactly the origin's host, session cookies included, and none of its parent domain
+or subdomains; sites on other ports of that host share them, so they lose them too), creates each database at its `version` with its stores and indexes, writes the pairs of each store in page
 order, writes local storage, then sets the cookies. A cookie whose expiry has passed, or that the cookie jar refuses,
 is skipped and counted. The caller guarantees that no page of the origin is open: an open page holds its databases
 open, and the clearing would close them under it.

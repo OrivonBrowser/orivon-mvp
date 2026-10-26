@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   CODEC_FORMAT, COOKIES_PATH, INDEX_PATH, LOCAL_STORAGE_PATH, MAX_COOKIES, MAX_DATABASES, MAX_PAGE_FILE_BYTES, MAX_SMALL_FILE_BYTES, MAX_STORES,
-  STORAGE_FORMAT, isStoragePath, isStorageOrigin, pagePath, parseCookies, parseLocalStorage, parsePage, parseStorageIndex, storedCookieFor
+  STORAGE_FORMAT, hasKeyAtPath, isIndexedDbKey, isStoragePath, isStorageOrigin, pagePath, parseCookies, parseLocalStorage, parsePage, parseStorageIndex, storedCookieFor
 } from '../site-storage-format.js'
 
 const ORIGIN = 'https://abc.ipfs.orivon'
@@ -103,6 +103,14 @@ describe('storedCookieFor', () => {
     expect(storedCookieFor({ ...live, hostOnly: false, domain: '.ipfs.orivon' }, HOST)).toBeUndefined()
     expect(storedCookieFor({ ...live, hostOnly: true, path: 'x' }, HOST)).toBeUndefined()
   })
+  it('leaves out a cookie of a subdomain, host-only or not, which the session\'s domain filter also returns', () => {
+    expect(storedCookieFor({ ...live, hostOnly: true, domain: `sub.${HOST}` }, HOST)).toBeUndefined()
+    expect(storedCookieFor({ ...live, hostOnly: false, domain: `.sub.${HOST}` }, HOST)).toBeUndefined()
+  })
+  it('reads back a host-only cookie of a copy, and refuses one of a subdomain', () => {
+    expect(parseCookies(JSON.stringify([cookie()]), HOST)).toMatchObject({ ok: true, value: [{ name: 'a' }] })
+    expect(parseCookies(JSON.stringify([cookie({ domain: `sub.${HOST}` })]), HOST).ok).toBe(false)
+  })
 })
 
 describe('parseLocalStorage and parsePage', () => {
@@ -114,5 +122,22 @@ describe('parseLocalStorage and parsePage', () => {
   it('reads a page of pairs and refuses a page that holds anything else, or that is too long', () => {
     expect(parsePage('{"pairs":[[1,{"a":2}]]}')).toEqual({ ok: true, value: [[1, { a: 2 }]] })
     for (const bad of ['{"pairs":[[1]]}', '{"pairs":{}}', '[]', '{', '{"pairs":[1]}', `{"pairs":[],"x":"${'a'.repeat(MAX_PAGE_FILE_BYTES)}"}`]) expect(parsePage(bad).ok, bad.slice(0, 40)).toBe(false)
+  })
+})
+
+describe('isIndexedDbKey and hasKeyAtPath', () => {
+  it('accepts the keys IndexedDB accepts and nothing else', () => {
+    const cycle: unknown[] = []
+    cycle.push(cycle)
+    for (const key of [1, -0, Infinity, 'a', '', new Date(0), new ArrayBuffer(2), new Uint8Array(1), [], [1, ['a', new Date(5)]]]) expect(isIndexedDbKey(key), String(key)).toBe(true)
+    for (const key of [NaN, true, null, undefined, {}, new Date(NaN), [true], [1, {}], cycle, new Array(2), 1n]) expect(isIndexedDbKey(key), String(key)).toBe(false)
+  })
+  it('finds a key at a path, a dotted path and each of several paths', () => {
+    expect(hasKeyAtPath({ id: 1 }, 'id')).toBe(true)
+    expect(hasKeyAtPath({ a: { b: 'x' } }, 'a.b')).toBe(true)
+    expect(hasKeyAtPath({ a: 1, b: 2 }, ['a', 'b'])).toBe(true)
+    expect(hasKeyAtPath('text', '')).toBe(true)
+    expect(hasKeyAtPath([1, 2], 'length')).toBe(true)
+    for (const [value, path] of [[{}, 'id'], [{ id: true }, 'id'], [{ a: 1 }, ['a', 'b']], [null, 'id'], [{ a: null }, 'a.b']] as const) expect(hasKeyAtPath(value, path), JSON.stringify(path)).toBe(false)
   })
 })

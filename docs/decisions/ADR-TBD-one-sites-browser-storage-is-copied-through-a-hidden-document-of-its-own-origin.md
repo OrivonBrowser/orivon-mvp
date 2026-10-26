@@ -45,7 +45,9 @@ clearing, then writing narrows the harm of a bad file to what a valid copy of an
 
 - It works for every session a site can run in, the shared default session included. A site that shares a host with
   another site on a different port shares its cookies, so a copy of one holds the other's cookies, and importing
-  clears them.
+  removes them. Only the cookies of exactly the origin's host are removed, never those of its parent domain or its
+  subdomains: Electron's origin-filtered clearing removes cookies for the whole registrable domain, which would sign the
+  person out of every sibling site, so the runner removes the host's cookies one by one instead.
 - Session storage, Cache Storage, service workers and file system handles are not copied. A value structured clone
   cannot carry (a `CryptoKey`, a function) is written as `skip` and counted.
 - The caller proves that no tab of the site is open, and the runner asks again right before it clears: an open page

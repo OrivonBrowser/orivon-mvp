@@ -199,12 +199,13 @@ export function parseStorageIndex (text: string): Parsed<StorageIndex> {
   return good({ format: STORAGE_FORMAT, codec: CODEC_FORMAT, origin: index.origin, cookies: index.cookies, localStorageItems: index.localStorageItems, databases: databases.value })
 }
 
-/** The cookie as a copy keeps it, or undefined when it does not belong to a copy of `host`'s storage: wider than the host, a session cookie, or without a rooted path. */
+/** The cookie as a copy keeps it, or undefined when it does not belong to a copy of `host`'s storage: of another host or wider than it, a session cookie, or without a rooted path. */
 export function storedCookieFor (cookie: { name: string, value: string, domain?: string, path?: string, secure?: boolean, httpOnly?: boolean, sameSite?: string, hostOnly?: boolean, expirationDate?: number | undefined, session?: boolean }, host: string): StoredCookie | undefined {
   if (cookie.session === true || typeof cookie.expirationDate !== 'number') return undefined
   const hostOnly = cookie.hostOnly === true
   const domain = (cookie.domain ?? '').replace(/^\./, '').toLowerCase()
-  if (!hostOnly && domain !== host) return undefined
+  // The session reports a host-only cookie's domain as its bare host, so a cookie of a subdomain is left out either way.
+  if (domain !== host) return undefined
   if (typeof cookie.path !== 'string' || !cookie.path.startsWith('/')) return undefined
   const sameSite = SAME_SITE.find((known) => known === cookie.sameSite) ?? 'unspecified'
   return {
@@ -225,7 +226,7 @@ function parseCookie (entry: unknown, host: string): StoredCookie | undefined {
   if (typeof entry.path !== 'string' || typeof entry.expirationDate !== 'number' || !Number.isFinite(entry.expirationDate)) return undefined
   if (entry.domain !== undefined && (typeof entry.domain !== 'string' || entry.domain.replace(/^\./, '').toLowerCase() !== host)) return undefined
   if (!SAME_SITE.includes(entry.sameSite as StoredCookie['sameSite'])) return undefined
-  return storedCookieFor({ ...entry, hostOnly: entry.domain === undefined, session: false } as Parameters<typeof storedCookieFor>[0], host)
+  return storedCookieFor({ ...entry, domain: entry.domain ?? host, hostOnly: entry.domain === undefined, session: false } as Parameters<typeof storedCookieFor>[0], host)
 }
 
 /** Reads `storage/cookies.json` for the origin whose host is `host`. A cookie that is not host-only and whose domain is not `host`, or whose path does not start with `/`, refuses the whole file. */
@@ -254,6 +255,38 @@ export function parseLocalStorage (text: string): Parsed<ReadonlyArray<readonly 
     out.push([entry[0], entry[1]])
   }
   return good(out)
+}
+
+const MAX_KEY_DEPTH = 500
+
+/** Whether `value` is a key IndexedDB accepts: a number that is not NaN, a string, a valid Date, binary data, or an array of such keys. */
+export function isIndexedDbKey (value: unknown, ancestors: readonly object[] = []): boolean {
+  if (typeof value === 'number') return !Number.isNaN(value)
+  if (typeof value === 'string') return true
+  if (typeof value !== 'object' || value === null) return false
+  if (value instanceof Date) return Number.isFinite(value.getTime())
+  if (value instanceof ArrayBuffer || ArrayBuffer.isView(value)) return true
+  if (!Array.isArray(value) || ancestors.length >= MAX_KEY_DEPTH || ancestors.includes(value)) return false
+  const inside = [...ancestors, value]
+  for (let at = 0; at < value.length; at++) if (!(at in value) || !isIndexedDbKey((value as unknown[])[at], inside)) return false
+  return true
+}
+
+/** Whether `value` holds a valid key at `keyPath`: what a store with a key path and no key counter needs of every value. */
+export function hasKeyAtPath (value: unknown, keyPath: string | readonly string[]): boolean {
+  const one = (path: string): boolean => {
+    let current: unknown = value
+    if (path !== '') {
+      for (const part of path.split('.')) {
+        if (current === null || current === undefined) return false
+        const boxed = Object(current) as Record<string, unknown>
+        if (!(part in boxed)) return false
+        current = boxed[part]
+      }
+    }
+    return isIndexedDbKey(current)
+  }
+  return typeof keyPath === 'string' ? one(keyPath) : keyPath.every(one)
 }
 
 /** Reads one page file: `{ "pairs": [[<encoded key>, <encoded value>], ...] }`. The pairs are checked by the codec, not here. */

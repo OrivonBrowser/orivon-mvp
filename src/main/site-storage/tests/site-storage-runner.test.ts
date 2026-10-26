@@ -31,7 +31,7 @@ function fakeDocument (): StorageDocument & { closed: boolean } {
   return document as StorageDocument & { closed: boolean }
 }
 
-interface Fakes { events: string[], jar: Cookie[], deps: StorageCopyDeps, clearData: ReturnType<typeof vi.fn>, set: ReturnType<typeof vi.fn> }
+interface Fakes { events: string[], jar: Cookie[], deps: StorageCopyDeps, clearData: ReturnType<typeof vi.fn>, remove: ReturnType<typeof vi.fn>, set: ReturnType<typeof vi.fn> }
 
 function fakes (): Fakes {
   const events: string[] = []
@@ -41,15 +41,24 @@ function fakes (): Fakes {
     if (details.name === 'refused') throw new Error('the session refused it')
     jar.push({ name: details.name ?? '', value: details.value ?? '', domain: details.domain ?? HOST, hostOnly: details.domain === undefined, path: details.path, secure: details.secure, httpOnly: details.httpOnly, sameSite: details.sameSite ?? 'unspecified', expirationDate: details.expirationDate, session: false } as Cookie)
   })
+  const remove = vi.fn(async (url: string, name: string) => {
+    events.push('remove')
+    const host = new URL(url).hostname
+    for (let at = jar.length - 1; at >= 0; at--) if (jar[at]?.name === name && (jar[at]?.domain ?? '').replace(/^\./, '') === host) jar.splice(at, 1)
+  })
   const clearData = vi.fn(async () => {
     events.push('clearData')
-    jar.length = 0
     local.clear()
     for (const known of await indexedDB.databases()) if (known.name !== undefined) indexedDB.deleteDatabase(known.name)
     await new Promise((resolve) => setTimeout(resolve, 0))
   })
-  const session: CopySession = { cookies: { get: async () => [...jar], set }, clearData }
-  return { events, jar, set, clearData, deps: { sessionFor: async () => session, openDocument: async () => { events.push('document'); return fakeDocument() } } }
+  // The session's filter returns the cookies whose domain is the host or one of its subdomains.
+  const get = async (filter: { domain?: string }): Promise<Cookie[]> => jar.filter((cookie) => {
+    const domain = (cookie.domain ?? '').replace(/^\./, '')
+    return filter.domain === undefined || domain === filter.domain || domain.endsWith(`.${filter.domain}`)
+  })
+  const session: CopySession = { cookies: { get, set, remove }, clearData }
+  return { events, jar, set, clearData, remove, deps: { sessionFor: async () => session, openDocument: async () => { events.push('document'); return fakeDocument() } } }
 }
 
 const request = async <T>(r: IDBRequest<T>): Promise<T> => await new Promise((resolve, reject) => { r.onsuccess = () => { resolve(r.result) }; r.onerror = () => { reject(r.error as Error) } })
@@ -115,7 +124,7 @@ describe('exportSiteStorage', () => {
   it('writes the files of a copy, the index last, and counts what it holds', async () => {
     await seed()
     const world = fakes()
-    world.jar.push(liveCookie(), liveCookie({ name: 'session-only', session: true, expirationDate: undefined } as unknown as Partial<Cookie>), liveCookie({ name: 'wide', domain: '.ipfs.orivon', hostOnly: false }), liveCookie({ name: 'domain', domain: `.${HOST}`, hostOnly: false }))
+    world.jar.push(liveCookie(), liveCookie({ name: 'session-only', session: true, expirationDate: undefined } as unknown as Partial<Cookie>), liveCookie({ name: 'wide', domain: '.ipfs.orivon', hostOnly: false }), liveCookie({ name: 'sub', domain: `sub.${HOST}` }), liveCookie({ name: 'domain', domain: `.${HOST}`, hostOnly: false }))
     const { files, sink } = memory()
     const order: string[] = []
     const result = await exportSiteStorage(ORIGIN, { write: async (path, data) => { order.push(path); await sink.write(path, data) } }, {}, world.deps)
@@ -159,6 +168,21 @@ describe('exportSiteStorage', () => {
   })
 })
 
+describe('exportSiteStorage and the reader', () => {
+  it('stops with too-large rather than answer ok with an index its own import refuses', async () => {
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      const open = indexedDB.open('app', 1)
+      open.onupgradeneeded = () => { open.result.createObjectStore('s'.repeat(4097)) }
+      open.onsuccess = () => { resolve(open.result) }
+      open.onerror = () => { reject(open.error as Error) }
+    })
+    database.close()
+    const copy = memory()
+    expect(await exportSiteStorage(ORIGIN, copy.sink, {}, fakes().deps)).toMatchObject({ ok: false, reason: 'too-large' })
+    expect(copy.files.has(INDEX_PATH)).toBe(false)
+  })
+})
+
 describe('importSiteStorage', () => {
   async function makeCopy (): Promise<ReturnType<typeof memory>> {
     await seed()
@@ -177,14 +201,32 @@ describe('importSiteStorage', () => {
     local.set('stale', 'x')
     const result = await importSiteStorage(ORIGIN, copy.source, {}, world.deps)
     expect(result).toMatchObject({ ok: true, skippedCookies: 0, inventory: { cookies: 2, localStorageItems: 1, databases: 1, records: 3 } })
-    expect(world.events.slice(0, 2)).toEqual(['clearData', 'document'])
-    expect(world.events.slice(2)).toEqual(['cookie', 'cookie'])
-    expect(world.clearData).toHaveBeenCalledExactlyOnceWith({ origins: [ORIGIN], dataTypes: ['cookies', 'localStorage', 'indexedDB'] })
+    expect(world.events.slice(0, 3)).toEqual(['clearData', 'remove', 'document'])
+    expect(world.events.slice(3)).toEqual(['cookie', 'cookie'])
+    expect(world.clearData).toHaveBeenCalledExactlyOnceWith({ origins: [ORIGIN], dataTypes: ['localStorage', 'indexedDB'] })
     expect(world.jar.map((c) => [c.name, c.hostOnly])).toEqual([['sc', true], ['domain', false]])
     expect(world.set.mock.calls[0]?.[0]).toMatchObject({ url: ORIGIN, name: 'sc', value: '1', path: '/', secure: true, httpOnly: true, expirationDate: 4_000_000_000 })
     expect(world.set.mock.calls[0]?.[0]).not.toHaveProperty('domain')
     expect(world.set.mock.calls[1]?.[0]).toMatchObject({ domain: HOST })
     expect(await snapshot()).toEqual(before)
+  })
+
+  it('removes the cookies of exactly the origin\'s host, and leaves its parent domain and its other hosts alone', async () => {
+    const copy = await makeCopy()
+    const world = fakes()
+    world.jar.push(
+      liveCookie({ name: 'stale' }),
+      liveCookie({ name: 'session-only', session: true, expirationDate: undefined } as unknown as Partial<Cookie>),
+      liveCookie({ name: 'stale-domain', domain: `.${HOST}`, hostOnly: false }),
+      liveCookie({ name: 'other', domain: 'other.ipfs.orivon' }),
+      liveCookie({ name: 'parent', domain: '.ipfs.orivon', hostOnly: false }),
+      liveCookie({ name: 'child', domain: `child.${HOST}` })
+    )
+    expect(await importSiteStorage(ORIGIN, copy.source, {}, world.deps)).toMatchObject({ ok: true })
+    expect(world.clearData.mock.calls[0]?.[0].dataTypes).not.toContain('cookies')
+    expect(world.remove.mock.calls.map((call) => call[1]).sort()).toEqual(['session-only', 'stale', 'stale-domain'])
+    expect(world.remove.mock.calls.every((call) => (call[0] as string).startsWith(`https://${HOST}/`))).toBe(true)
+    expect(world.jar.map((c) => c.name).sort()).toEqual(['child', 'domain', 'other', 'parent', 'sc'])
   })
 
   it('leaves the site alone when a tab opened since the caller looked', async () => {
@@ -205,6 +247,8 @@ describe('importSiteStorage', () => {
       ['an unknown codec', (files) => { files.set(INDEX_PATH, (files.get(INDEX_PATH) as string).replace('orivon-structured/1', 'orivon-structured/9')) }, 'invalid'],
       ['an index of another origin', (files) => { files.set(INDEX_PATH, (files.get(INDEX_PATH) as string).replace(ORIGIN, 'https://other.ipfs.orivon')) }, 'other-origin'],
       ['a cookie of another domain', (files) => { files.set(COOKIES_PATH, JSON.stringify([{ name: 'a', value: 'b', domain: '.example.com', path: '/', secure: true, httpOnly: false, sameSite: 'lax', expirationDate: 4_000_000_000 }, {}])) }, 'invalid'],
+      ['a key IndexedDB would refuse', (files) => { files.set(pagePath(0, 0, 0), JSON.stringify({ pairs: [[true, null]] })) }, 'invalid'],
+      ['a value without the key of its key path', (files) => { files.set(pagePath(0, 2, 0), JSON.stringify({ pairs: [[1, { name: 'x' }], [2, { id: 2 }]] })) }, 'invalid'],
       ['counts that are not the files\'', (files) => { files.set(LOCAL_STORAGE_PATH, '[]') }, 'invalid']
     ]
     for (const [label, tamper, reason] of refusals) {
@@ -214,6 +258,21 @@ describe('importSiteStorage', () => {
       expect(await importSiteStorage(ORIGIN, copy.source, {}, world.deps), label).toMatchObject({ ok: false, reason })
       expect(world.events, label).toEqual([])
     }
+  })
+
+  it('stops when a page is not the file it checked', async () => {
+    const copy = await makeCopy()
+    const reads = new Map<string, number>()
+    const source: StorageSource = {
+      read: async (path, limit) => {
+        const count = (reads.get(path) ?? 0) + 1
+        reads.set(path, count)
+        const text = await copy.source.read(path, limit)
+        return count > 1 && path === pagePath(0, 2, 0) ? JSON.stringify({ pairs: [[1, { id: 1 }], [2, { id: 2 }]] }) : text
+      }
+    }
+    const world = fakes()
+    expect(await importSiteStorage(ORIGIN, source, {}, world.deps)).toMatchObject({ ok: false, reason: 'invalid', cleared: true })
   })
 
   it('refuses a copy larger than the limit, and an origin that is not one', async () => {

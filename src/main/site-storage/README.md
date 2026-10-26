@@ -73,17 +73,24 @@ name. It changes no handler of any session: the session it is given may be the s
 - **`clear` does not wait for a tab that keeps a database open.** A deletion another connection holds up is reported in
   `blocked` after two seconds and stays queued, so an import can tell the person to close the site instead of hanging.
 - **The runner reads the whole copy before it clears anything.** An import first reads every file, checks it with
-  `site-storage-format.ts` and decodes every value with the codec in the main process, so a copy that cannot be read
-  whole is refused with the site untouched. Only then does it ask `mayWrite` (the caller's last check that no tab of
-  the site has opened), clear, and write. The clearing is `session.clearData` for the origin's cookies, local storage
-  and IndexedDB, then the agent's `clear` for what is left and to report a database a connection still holds. A
-  failure after the clearing says `cleared`, because the old storage is already gone.
+  `site-storage-format.ts` and decodes every value with the codec in the main process and checks what IndexedDB will
+  want of them (a valid key in a store without a key path, a key at the key path of a store without a key counter), so
+  a copy that cannot be read whole is refused with the site untouched. It hashes each page and refuses the import if a
+  page read again is not the file it checked. Only then does it ask `mayWrite` (the caller's last check that no tab of
+  the site has opened), clear, and write. The clearing is `session.clearData` for the origin's local storage and
+  IndexedDB and the removal of the host's cookies (below), then the agent's `clear` for what is left and to report a
+  database a connection still holds. A failure after the clearing says `cleared`, because the old storage is already
+  gone.
 - **Calls into the document carry JSON strings, both ways.** A call is `JSON.parse` of a string literal, so a key named
   `__proto__` in a page is data, and the answer is a string the runner parses once: the page crosses
   `executeJavaScriptInIsolatedWorld` as text, not as a cloned object graph. A page ends at 4 MiB of JSON, and a page of
   an import is split again into calls of about that size.
 - **Cookies are listed with the session's `domain` filter, not a URL.** A URL lists only the cookies whose path
-  covers `/`. The filter returns the host's cookies and its parents'; `storedCookieFor` keeps those that are host-only
-  or whose domain is exactly the host, and leaves out session cookies, which a profile does not carry over.
+  covers `/`. The filter returns the host's cookies and its subdomains'; `storedCookieFor` keeps those whose domain
+  is exactly the host (the session reports a host-only cookie's domain as the bare host) and leaves out session cookies,
+  which a profile does not carry over.
+- **Cookies are removed one by one, not with `clearData`.** Electron removes origin-filtered cookies for the whole
+  registrable domain, which would sign the person out of every sibling site (every `*.ipfs.orivon` site shares one). The
+  runner clears local storage and IndexedDB with `clearData`, then removes the cookies whose domain is exactly the host.
 - **A page and a store are numbered, never named, in a path.** A database or store name is any string a site chose; its
   position in `index.json` is what the path holds, so no name reaches a path (`isStoragePath` is the whole check).
