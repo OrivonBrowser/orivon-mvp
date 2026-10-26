@@ -10,6 +10,7 @@
 
 import { Agent, request as httpsRequest } from 'node:https'
 import type { RequestOptions } from 'node:https'
+import { Agent as HttpAgent, request as httpRequest } from 'node:http'
 import type { ClientRequest, IncomingMessage } from 'node:http'
 import type { LookupAddress } from 'node:dns'
 import { Readable } from 'node:stream'
@@ -33,6 +34,9 @@ export interface DirectFetchOptions {
    * whose resolver contract can hand back a 3xx) opts in and gets the 3xx
    * response back, `location` header included, instead of a refusal. */
   readonly allowRedirect?: boolean
+  /** Off by default: a gateway is always https. A record that names a plain-http web server (the `http` row of the load order)
+   * opts in so its request is pinned to the address already checked, exactly as an https one is: `http:` on port 80 only. */
+  readonly allowHttp?: boolean
 }
 
 /** The pinned address answered with a valid certificate for the name, and
@@ -55,12 +59,12 @@ export const NULL_BODY_STATUSES = new Set([204, 205, 304])
 /** One keep-alive agent per origin, reused across calls -- never the
  * global agent, which every OTHER Electron/Node consumer in this process
  * also draws from. */
-const agents = new Map<string, Agent>()
+const agents = new Map<string, HttpAgent>()
 
-function agentFor (origin: string, maxSockets: number): Agent {
+function agentFor (origin: string, maxSockets: number): HttpAgent {
   let agent = agents.get(origin)
   if (agent === undefined) {
-    agent = new Agent({ keepAlive: true, maxSockets })
+    agent = origin.startsWith('https:') ? new Agent({ keepAlive: true, maxSockets }) : new HttpAgent({ keepAlive: true, maxSockets })
     agents.set(origin, agent)
   }
   return agent
@@ -201,10 +205,13 @@ export function createDirectFetch (options: DirectFetchOptions = {}): DirectFetc
   const fixture = options.fixture !== undefined
   const allowPost = options.allowPost ?? false
   const allowRedirect = options.allowRedirect ?? false
+  const allowHttp = options.allowHttp ?? false
   return async (url, init, addresses) => {
     const parsed = new URL(url)
-    if (parsed.protocol !== 'https:') throw new Error(`direct fetch only reaches https, not ${parsed.protocol}`)
-    if (parsed.port !== '' && !fixture) throw new Error(`direct fetch only reaches port 443, not ${parsed.port}`)
+    const secure = parsed.protocol === 'https:'
+    if (!secure && !(allowHttp && parsed.protocol === 'http:')) throw new Error(`direct fetch only reaches https, not ${parsed.protocol}`)
+    const defaultPort = secure ? 443 : 80
+    if (parsed.port !== '' && !fixture) throw new Error(`direct fetch only reaches port ${String(defaultPort)}, not ${parsed.port}`)
     const method = (init?.method ?? 'GET').toUpperCase()
     const allowed = allowPost ? 'GET/HEAD/POST' : 'GET/HEAD'
     if (method !== 'GET' && method !== 'HEAD' && !(allowPost && method === 'POST')) throw new Error(`direct fetch only supports ${allowed}, not ${method}`)
@@ -217,17 +224,17 @@ export function createDirectFetch (options: DirectFetchOptions = {}): DirectFetc
     const requestOptions: RequestOptions = {
       method,
       hostname: parsed.hostname,
-      servername: parsed.hostname,
-      port: parsed.port !== '' ? parsed.port : 443,
+      ...(secure && { servername: parsed.hostname }),
+      port: parsed.port !== '' ? parsed.port : defaultPort,
       path: `${parsed.pathname}${parsed.search}`,
       headers: collectHeaders(init),
       lookup: pinnedLookup(parsed.hostname, addresses),
       agent: agentFor(parsed.origin, maxSockets),
-      ca: options.fixture?.ca,
+      ...(secure && { ca: options.fixture?.ca }),
       signal: init?.signal ?? undefined,
       timeout: idleTimeoutMs
     }
 
-    return await sendNodeRequest({ request: httpsRequest, options: requestOptions, method, body: requestBody, hostname: parsed.hostname, idleTimeoutMs, allowRedirect, label: 'direct fetch' })
+    return await sendNodeRequest({ request: secure ? httpsRequest : httpRequest, options: requestOptions, method, body: requestBody, hostname: parsed.hostname, idleTimeoutMs, allowRedirect, label: 'direct fetch' })
   }
 }

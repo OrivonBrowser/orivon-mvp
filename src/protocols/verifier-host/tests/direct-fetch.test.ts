@@ -1,3 +1,5 @@
+import { createServer as createPlainServer } from 'node:http'
+import type { Server as PlainServer } from 'node:http'
 import { createServer } from 'node:https'
 import type { Server } from 'node:https'
 import { createServer as createTlsServer } from 'node:tls'
@@ -265,5 +267,37 @@ describe('createDirectFetch -- allowPost and allowRedirect, opted into for CCIP-
     const response = await redirecting(url.toString(), undefined, ['127.0.0.1'])
     expect(response.status).toBe(302)
     expect(response.headers.get('location')).toBe('/b')
+  })
+})
+
+describe('createDirectFetch -- allowHttp, opted into for a record that names a plain-http server', () => {
+  let plain: PlainServer | undefined
+  afterEach(async () => {
+    if (plain !== undefined) await new Promise<void>((resolve) => { plain!.close(() => { resolve() }) })
+    plain = undefined
+  })
+
+  it('refuses http unless allowHttp is set', async () => {
+    await expect(createDirectFetch()('http://example.com/', undefined, ['93.184.216.34'])).rejects.toThrow(/https/)
+  })
+
+  it('refuses any port but 80 for http', async () => {
+    await expect(createDirectFetch({ allowHttp: true })('http://example.com:8080/', undefined, ['93.184.216.34'])).rejects.toThrow(/port 80/)
+  })
+
+  it('refuses a private address for http as for https', async () => {
+    await expect(createDirectFetch({ allowHttp: true })('http://example.com/', undefined, ['192.168.1.2'])).rejects.toThrow(/refuses to dial/)
+  })
+
+  it('connects to the pinned address although the hostname never resolves to it, keeping the real Host header', async () => {
+    let seenHost: string | undefined
+    plain = createPlainServer((req, res) => { seenHost = req.headers.host; res.writeHead(200).end('plain') })
+    await new Promise<void>((resolve) => { plain!.listen(0, '127.0.0.1', resolve) })
+    const address = plain.address()
+    if (address === null || typeof address === 'string') throw new Error('no port')
+    const http = createDirectFetch({ allowHttp: true, fixture: { ca: cert.certPem } })
+    const response = await http(`http://${HOST}:${String(address.port)}/x`, undefined, ['127.0.0.1'])
+    expect(await response.text()).toBe('plain')
+    expect(seenHost).toBe(`${HOST}:${String(address.port)}`)
   })
 })
