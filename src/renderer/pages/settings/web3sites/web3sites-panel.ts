@@ -57,7 +57,7 @@ function permissionRows (site: SiteRow, part: Web3sitesPart): HTMLElement[] {
 }
 
 function routeRow (site: SiteRow, part: Web3sitesPart): HTMLElement {
-  const select = h('select', { id: `route-${site.origin}`, disabled: site.route.unreadable === true },
+  const select = h('select', { className: 'select', id: `route-${site.origin}`, disabled: site.route.unreadable === true },
     ...routeOptions(site.route).map((option) => h('option', { value: option.value, textContent: option.label, disabled: option.disabled, selected: option.value === (site.route.via ?? '') })))
   select.dataset['focusKey'] = `${site.origin}|route`
   select.addEventListener('change', () => {

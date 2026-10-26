@@ -46,6 +46,7 @@ img.w3s-icon { border-radius: 6px; }
 
 .w3s-panel { margin: 0 8px 8px 48px; padding: 6px 0 0; border-top: 1px solid var(--wborder); }
 .w3s-heading { margin: 4px 0 8px; font-size: 13px; font-weight: 600; color: var(--wink-strong); }
+.w3s-panel .app-route .select { width: 150px; flex: none; }
 .w3s-stored, .w3s-kept { margin: 6px 0 0; font-size: 12.5px; }
 
 .w3s-skeleton-row { display: flex; align-items: center; gap: 12px; padding: 8px 12px; }
@@ -55,3 +56,6 @@ img.w3s-icon { border-radius: 6px; }
 @media (max-width: 760px) {
   .w3s-panel { margin-left: 8px; }
 }
+
+/* A list with no site in it is the empty state alone, not a bordered box around one. */
+.w3s-list:has(> .empty-state) { padding: 0; border: 0; background: none; }

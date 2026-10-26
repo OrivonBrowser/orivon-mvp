@@ -93,8 +93,9 @@ export function summaryWords (site: SiteRow): string {
   return site.keptOffline === null ? permissions : `Version ${site.keptOffline.version} · ${permissions}`
 }
 
-/** `Kept offline since 21 October 2026, version 1.4.0.` */
+/** `Kept offline since 21 October 2026, version 1.4.0.`; without the date when none was recorded. */
 export function keptWords (kept: NonNullable<SiteRow['keptOffline']>): string {
+  if (!(kept.pinnedAt > 0)) return `Kept offline, version ${kept.version}.`
   const since = new Date(kept.pinnedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
   return `Kept offline since ${since}, version ${kept.version}.`
 }

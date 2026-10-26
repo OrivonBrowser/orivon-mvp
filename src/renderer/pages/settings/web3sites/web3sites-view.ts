@@ -24,7 +24,7 @@ function iconOf (site: SiteRow): HTMLElement {
     image.setAttribute('aria-hidden', 'true')
     return image
   }
-  const mark = h('span', { className: 'mark w3s-icon', textContent: markLetter(domain) })
+  const mark = h('span', { className: 'mark w3s-icon', textContent: markLetter(nameOf(site)) })
   mark.dataset['color'] = markColor(domain)
   mark.setAttribute('aria-hidden', 'true')
   return mark

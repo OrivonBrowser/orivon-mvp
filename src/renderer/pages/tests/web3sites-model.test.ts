@@ -144,6 +144,10 @@ describe('the two lists', () => {
     expect(keptWords(kept)).toMatch(/^Kept offline since (20|21) October 2026, version 1\.4\.0\.$/)
   })
 
+  it('leaves the date out when none was recorded', () => {
+    expect(keptWords({ version: '1.4.0', pinnedAt: 0 })).toBe('Kept offline, version 1.4.0.')
+  })
+
   it('says what a site keeps, and for a site kept offline how much of that is its own files', () => {
     const storage = { filesBytes: 12.4 * 1024 * 1024, codeBytes: 3.1 * 1024 * 1024 }
     expect(storedWords({ storage, keptOffline: null })).toBe('Keeps 12 MB of files.')

@@ -170,7 +170,7 @@ details > summary { cursor: pointer; }
 .row.wide .row-control { max-width: none; }
 .perms { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 6px; }
 .perm { display: flex; align-items: center; gap: 10px; }
-.perm .grant-icon { width: 16px; height: 16px; flex: none; color: var(--wink-dim); }
+.perm .grant-icon, .perm > svg { width: 16px; height: 16px; flex: none; color: var(--wink-dim); }
 .perm.warning .perm-text { color: var(--wwarn); }
 .perm.busy .switch { opacity: 0.6; }
 .perm-text { flex: 1; min-width: 0; overflow-wrap: anywhere; display: grid; gap: 2px; }
