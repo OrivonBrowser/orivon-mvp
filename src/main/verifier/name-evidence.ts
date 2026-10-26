@@ -111,13 +111,17 @@ function serverOf (provenance: SiteProvenance): { host: string, scheme: 'https' 
   return undefined
 }
 
-/** A CID, a DDOC hash tree, or only the web server the record named. A root-less mount of anything else is not content evidence. */
+/** The evidence a server alone gives: where the record sent the page, with nothing tying its files to the name. */
+function serverEvidence (provenance: SiteProvenance): ContentEvidence | undefined {
+  const server = serverOf(provenance)
+  return server === undefined ? undefined : { source: 'live', server: server.host, protected: server.scheme === 'https' }
+}
+
+/** A CID, a DDOC hash tree that was checked, or only the web server the record named. A root-less mount of anything else is not content evidence. */
 function contentOf (provenance: SiteProvenance, pointersVerified: boolean): ContentEvidence | undefined {
   const root = provenance.root
-  if (root === undefined) {
-    const server = serverOf(provenance)
-    return server === undefined ? undefined : { source: 'live', server: server.host, protected: server.scheme === 'https' }
-  }
+  if (root === undefined) return serverEvidence(provenance)
+  if (root.kind === 'ddoc' && provenance.ddoc.status === 'unchecked') return serverEvidence(provenance)
   const evidence = root.kind === 'ddoc'
     ? { source: 'live' as const, tree: root.bundleHash, pointersVerified }
     : { source: 'live' as const, cid: root.cid, pointersVerified }
@@ -161,7 +165,7 @@ function recordWords (provenance: SiteProvenance, record: RecordType | undefined
 function loadedFromOf (provenance: SiteProvenance): LoadedFrom | undefined {
   const served = provenance.servedFrom
   if (served?.source === undefined || served.checks === undefined) return undefined
-  const checks = CHECK_WORDS[served.checks]
+  const checks = provenance.ddoc.status === 'failed' ? { ...CHECK_WORDS[served.checks], tone: 'danger' as const } : CHECK_WORDS[served.checks]
   const label = rowLabel(served.source, serverOf(provenance)?.host)
   const because = served.reason === undefined ? '' : `, because ${served.reason}`
   return {
@@ -203,12 +207,12 @@ function liveLine (provenance: SiteProvenance, now: number): string {
 /** `kept`: the verifier could not be asked now, so `provenance` is the last time it was. */
 export function liveNameEvidence (provenance: SiteProvenance, now: number, endpointNames: EndpointNames = {}, kept = false): NameEvidence {
   const loaded = loadedFromOf(provenance)
-  const legacy = loaded === undefined ? servedFromLine(provenance.servedFrom) : undefined
+  const kindLine = loaded === undefined ? servedFromLine(provenance.servedFrom) : undefined
   const rows = [
     ...provenance.pointers.map((step) => stepRow(step, provenance.pointers.some((p) => p.step === 'swarm-feed'))),
     ...(provenance.root === undefined ? [] : [{ term: 'Content', value: shortId(rootId(provenance.root)) }]),
     ...(loaded === undefined ? [] : loadedFromRows(loaded)),
-    ...(legacy === undefined ? [] : [{ term: 'Loaded from', value: legacy }]),
+    ...(kindLine === undefined ? [] : [{ term: 'Loaded from', value: kindLine }]),
     { term: 'Checked', value: ago(now - provenance.mountedAt) },
     ...(kept ? [{ term: 'Now', value: 'It could not be checked again just now, so this is the last check.' }] : [])
   ]

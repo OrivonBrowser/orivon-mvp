@@ -304,7 +304,7 @@ describe('liveNameEvidence, which source loaded the page and what that proves', 
     expect(liveNameEvidence({ ...owned, pointers: [plain] }, NOW).loadedFrom?.record).toBe('Site Owner Default record')
   })
 
-  it('has no loadedFrom without a source and checks, and keeps the older Loaded from line for a kind alone', () => {
+  it('has no loadedFrom without a source and checks, and gives a kind alone the single-line Loaded from row', () => {
     const evidence = liveNameEvidence(ipfs({ servedFrom: { kind: 'node' } }), NOW)
     expect(evidence.loadedFrom).toBeUndefined()
     expect(evidence.rows.find((row) => row.term === 'Loaded from')?.value).toBe("Orivon's IPFS node, on this computer")
@@ -313,6 +313,34 @@ describe('liveNameEvidence, which source loaded the page and what that proves', 
   it('shows one Loaded from row, the new one, when a mount names its source', () => {
     const { rows } = liveNameEvidence(ipfs({ servedFrom: { kind: 'node', source: 'ipfs-node', record: 'ipfs', checks: 'verified', failed: [] } }), NOW)
     expect(rows.filter((row) => row.term === 'Loaded from')).toEqual([{ term: 'Loaded from', value: "Orivon's IPFS node · verified" }])
+  })
+
+  it('gives no tree evidence for a DDOC root whose files nothing checked, only the server', () => {
+    const evidence = liveNameEvidence(web('https', { root: { kind: 'ddoc', bundleHash: TREE }, ddoc: { status: 'unchecked', refusals: [] }, servedFrom: { source: 'https', record: 'https', checks: 'unchecked', failed: [] } }), NOW)
+    expect(evidence.content).toEqual({ source: 'live', server: 'bisq.org', protected: true })
+    expect(liveNameEvidence(ipfs({ root: { kind: 'ddoc', bundleHash: TREE }, ddoc: { status: 'unchecked', refusals: [] } }), NOW).content).toBeUndefined()
+  })
+
+  it('warns in the danger tone when a file of a DDOC-checked server failed its check', () => {
+    const evidence = liveNameEvidence(web('https', { root: { kind: 'ddoc', bundleHash: TREE }, ddoc: { status: 'failed', resource: '/app.js', refusals: [] }, servedFrom: { source: 'https', record: 'https', checks: 'ddoc', failed: [] } }), NOW)
+    expect(evidence.loadedFrom?.tone).toBe('danger')
+    expect(evidence.content).toMatchObject({ tree: TREE, failedResource: '/app.js' })
+  })
+
+  it('shows the first failure as Tried first and at most three more as Then tried, keeping all in failed', () => {
+    const failures = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => fail(id))
+    const { loadedFrom, rows } = liveNameEvidence(ipfs({ servedFrom: { source: 'https', record: 'https', checks: 'unchecked', failed: failures } }), NOW)
+    expect(rows.filter((row) => row.term === 'Tried first')).toHaveLength(1)
+    expect(rows.filter((row) => row.term === 'Then tried')).toHaveLength(3)
+    expect(loadedFrom?.failed).toHaveLength(6)
+  })
+
+  it('names the address itself as the record for a step read from the address', () => {
+    const viaAddress = provenance({
+      pointers: [{ step: 'contenthash', name: `ipfs://${CID}`, pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'address' } }],
+      servedFrom: { source: 'ipfs-node', record: 'ipfs', checks: 'verified', failed: [] }
+    })
+    expect(liveNameEvidence(viaAddress, NOW).loadedFrom?.record).toBe('the address itself')
   })
 
   it('is not content evidence for a mount with no root and no server', () => {
