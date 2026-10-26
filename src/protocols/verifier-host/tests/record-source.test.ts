@@ -191,7 +191,7 @@ describe('a record source without a DDOC record', () => {
       'https://site.example/data': withLength('{}', { 'content-type': 'application/json' }),
       'https://site.example/logo': withLength('<svg/>', { 'content-type': 'image/svg+xml' }),
       'https://site.example/blob': withLength('MZ', { 'content-type': 'application/x-msdownload' }),
-      'https://site.example/none': new Response(bytesOf('hi')),
+      'https://site.example/none': new Response(new Blob(['hi'])),
       'https://site.example/page.html': withLength('<p>', { 'content-type': 'application/x-msdownload' })
     })
     const site = await createRecordSource({ row: 'https', transport: transport(fetch) }).mount('site.eth', [urlRecord('https://site.example')])
