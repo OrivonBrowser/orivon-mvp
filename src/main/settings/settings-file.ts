@@ -32,7 +32,7 @@ function fromVersion1 (overrides: Map<SettingKey, SettingValue>): void {
 const RETIRED_KEYS: ReadonlySet<string> = new Set(['web3.ipfsSource'])
 
 /**
- * `web3.ipfsSource` (the node, or public gateways) is now two rows of `web3.loadOrder`. A file that chose the gateways and holds
+ * `web3.ipfsSource` (the node, or public gateways), which earlier builds wrote, is read as two rows of `web3.loadOrder`. A file that chose the gateways and holds
  * no order reads as the default order with the gateways On and the node Off; the node was the default, so any other file
  * changes nothing. The retired key is read here and not written again: kept, it would read as the gateways again once the
  * person had moved the order back to the default, which is never written.

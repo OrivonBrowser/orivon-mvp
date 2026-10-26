@@ -133,6 +133,13 @@ describe('moving a card\'s switch', () => {
     expect(source.view().cards[1]).toMatchObject({ on: false, note: expect.stringContaining('public gateways') as string })
   })
 
+  it('counts the node as in use while its row is Ask, so the card is on', () => {
+    const r = rig()
+    const source = createNetworksSource(r.env)
+    r.values['web3.loadOrder'] = encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', 'ask'))
+    expect(source.view().cards[1]).toMatchObject({ on: true })
+  })
+
   it('writes it, and the next view shows the card off', () => {
     const r = rig()
     const source = createNetworksSource(r.env)

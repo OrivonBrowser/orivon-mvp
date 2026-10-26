@@ -1,5 +1,5 @@
 import type { Section } from '../model.js'
-import { ipfsSourceChosen, renderIpfsSource } from './ipfs-source-row.js'
+import { ipfsNodeInUse, renderIpfsSource } from './ipfs-source-row.js'
 
 export const web3: Section = {
   id: 'web3',
@@ -53,7 +53,7 @@ export const web3: Section = {
       help: 'Your node asks two lookup services, delegated-ipfs.dev and cid.contact, and the IPFS network at the same time, and uses whichever answers first. The services learn which sites you look up; what they find is still checked. Off, only the IPFS network is asked, which can be slower. A change applies at once.',
       keywords: ['ipfs', 'lookup', 'routing', 'delegated', 'privacy', 'dht', 'faster'],
       control: { type: 'toggle', key: 'web3.ipfsLookupService' },
-      visible: (state) => ipfsSourceChosen(state) === 'node'
+      visible: ipfsNodeInUse
     },
     {
       id: 'web3-ipfs-node',

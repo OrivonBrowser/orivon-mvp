@@ -101,6 +101,12 @@ describe('the IPFS rows', () => {
     expect(row('web3-ipfs-lookup').visible?.(state)).toBe(false)
   })
 
+  it('keeps the lookup switch while the node row is Ask, since the node runs', () => {
+    const state = stateWith({ forcedOff: false })
+    vi.spyOn(state, 'value').mockImplementation((key: string) => (key === 'web3.loadOrder' ? encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', 'ask')) : undefined))
+    expect(row('web3-ipfs-lookup').visible?.(state)).toBe(true)
+  })
+
   it('shows the lookup service switch only while the source is the node', () => {
     const candidate = row('web3-ipfs-lookup')
     expect(candidate.label).toBe('Use a lookup service to find IPFS sites faster')

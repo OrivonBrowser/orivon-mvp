@@ -106,6 +106,9 @@ export function configureVerifier (options: { lightClientEnabled: () => boolean,
   tabsOnVerifiedOrigin = () => anyTabOnVerifiedOrigin(options.windows(), options.servedFromCache)
 }
 
+/** The order the host loads by: the person's, with a test seam's conversion applied, so the config, a later message and the view read the same rows. */
+const hostLoadOrder = (): readonly LoadRow[] => effectiveLoadOrder(loadOrderChoice(), ethTestSeam())
+
 const rowMode = (id: string): LoadRow['mode'] | undefined => loadOrderChoice().find((row) => row.id === id)?.mode
 
 /**
@@ -122,7 +125,7 @@ export function loadOrderSettingChanged (): void {
     return
   }
   if (nodeRowOff) ipfsNode.reconsider()
-  supervisor?.send({ type: 'load-order', order: loadOrderChoice() })
+  supervisor?.send({ type: 'load-order', order: hostLoadOrder() })
   changed()
 }
 
@@ -231,7 +234,7 @@ export function verifierProcessInfo (): ProcessInfo | undefined {
 /** The light client's state in words, for the Settings section and the site-info popover. */
 export function verifierView (): LightClientView {
   const fetchProblem = renewal.problem()
-  const nodeUsed = ipfsNodeRowUsed(effectiveLoadOrder(loadOrderChoice(), ethTestSeam()))
+  const nodeUsed = ipfsNodeRowUsed(hostLoadOrder())
   return lightClientView({
     lightClient,
     // A sleeping host reports no newer checkpoint, so the one it would start from is chosen again at the age it has now.

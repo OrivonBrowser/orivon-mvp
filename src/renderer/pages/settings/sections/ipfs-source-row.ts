@@ -19,6 +19,9 @@ export function loadOrderOf (state: SettingsState): readonly LoadRow[] {
 /** Where IPFS is read from, as the IPFS rows say it; undefined when neither row is On. */
 export const ipfsSourceChosen = (state: SettingsState): 'node' | 'gateways' | undefined => ipfsSourceOf(loadOrderOf(state))
 
+/** Whether the node Orivon runs is in use: its row is not Off, whether On or Ask. */
+export const ipfsNodeInUse = (state: SettingsState): boolean => loadOrderOf(state).find((row) => row.id === 'ipfs-node')?.mode !== 'off'
+
 /** The order text to save when the person picks `source`: only the two IPFS rows move. */
 export const orderAfterChoice = (state: SettingsState, source: 'node' | 'gateways'): string => encodeLoadOrder(withIpfsSource(loadOrderOf(state), source))
 

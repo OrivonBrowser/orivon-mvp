@@ -18,6 +18,7 @@ class FakeProcess extends EventEmitter {
 }
 
 const electron = vi.hoisted(() => ({ forks: [] as unknown[], userData: '' }))
+const seamOf = vi.hoisted(() => ({ current: undefined as object | undefined }))
 const registered = vi.hoisted(() => ({ beforeRequest: [] as Array<(details: unknown, current: unknown) => Promise<unknown>> }))
 
 vi.mock('electron', () => ({
@@ -25,6 +26,8 @@ vi.mock('electron', () => ({
   session: { defaultSession: { setCertificateVerifyProc: vi.fn() } },
   utilityProcess: { fork: () => { const host = new FakeProcess(); electron.forks.push(host); return host } }
 }))
+
+vi.mock('../test-seam.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('../test-seam.js')>()), ethTestSeam: () => seamOf.current }))
 
 vi.mock('../../sessions/web-request-owner.js', () => ({
   RUN_LAST: Number.MAX_SAFE_INTEGER,
@@ -60,6 +63,7 @@ describe('the verifier subsystem and the load order', () => {
     electron.forks.length = 0
     electron.userData = mkdtempSync(join(tmpdir(), 'orivon-verifier-order-test-'))
     registered.beforeRequest.length = 0
+    seamOf.current = undefined
     delete process.env['ORIVON_ETH_LIGHT_CLIENT']
     delete process.env['ORIVON_TEST_ETH_FIXTURES']
   })
@@ -78,6 +82,24 @@ describe('the verifier subsystem and the load order', () => {
     const state = ipfsNodeState()
     expect(state).toMatchObject({ state: 'off', reason: expect.stringContaining(LOAD_ORDER_PLACE.words) as string })
     expect(state.state === 'off' ? state.reason : '').not.toContain('public gateways')
+  })
+
+  it('draws the node\'s reason again when the gateways row changes while the node row stays Off', async () => {
+    let order = withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways')
+    const launched = await launch()
+    launched.configureVerifier({ lightClientEnabled: () => true, windows: () => [], servedFromCache: () => false, loadOrder: () => order })
+    const { ipfsNodeState } = await import('../ipfs-node-subsystem.js')
+    void launched.request()
+    await vi.advanceTimersByTimeAsync(0)
+    forks()[0]?.listens()
+    forks()[0]?.emit('message', { type: 'node-wanted', node: 'ipfs-node' })
+    await vi.advanceTimersByTimeAsync(0)
+    const reason = (): string => { const state = ipfsNodeState(); return state.state === 'off' ? state.reason : '' }
+    expect(reason()).toContain('public gateways')
+    order = setMode(order, 'ipfs-gateways', 'ask')
+    launched.loadOrderSettingChanged()
+    expect(reason()).toContain(LOAD_ORDER_PLACE.words)
+    expect(reason()).not.toContain('public gateways')
   })
 
   describe('a change of the load order', () => {
@@ -115,6 +137,17 @@ describe('the verifier subsystem and the load order', () => {
       loadOrderSettingChanged()
       expect(forks()[0]?.killed).toBe(false)
       expect(sentOrders()).toEqual([{ type: 'load-order', order: changed }])
+    })
+
+    it('tells the host the order it was configured with, the test seam\'s conversion included', async () => {
+      seamOf.current = { fixtures: {}, gateways: undefined, swarmEndpoints: undefined, dnsOverHttps: undefined }
+      const { loadOrderSettingChanged, set } = await launchOrdered(DEFAULT_LOAD_ORDER)
+      expect(started(0)?.config).not.toHaveProperty('ipfsNode')
+      const changed = setMode(DEFAULT_LOAD_ORDER, 'https', 'ask')
+      set(changed)
+      loadOrderSettingChanged()
+      expect(forks()[0]?.killed).toBe(false)
+      expect(sentOrders()).toEqual([{ type: 'load-order', order: withIpfsSource(changed, 'gateways') }])
     })
 
     it('does not restart the host when the node row only goes between On and Ask', async () => {
