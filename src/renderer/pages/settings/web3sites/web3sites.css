@@ -38,7 +38,7 @@
 .w3s-toggle:focus-visible { outline-offset: -2px; }
 .w3s-icon { width: 28px; height: 28px; flex: none; border-radius: 50%; font-size: 12px; object-fit: contain; }
 img.w3s-icon { border-radius: 6px; }
-.w3s-text { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+.w3s-text { display: flex; flex-direction: column; min-width: 0; flex: 1 1 0; }
 .w3s-name { color: var(--wink-strong); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .w3s-domain { color: var(--wink-dim); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .w3s-summary { flex: 0 1 auto; min-width: 0; max-width: 40%; margin-left: auto; overflow: hidden; text-overflow: ellipsis; color: var(--wink-dim); font-size: 12.5px; white-space: nowrap; }
@@ -50,6 +50,9 @@ img.w3s-icon { border-radius: 6px; }
 .w3s-heading { margin: 4px 0 8px; font-size: 13px; font-weight: 600; color: var(--wink-strong); }
 .w3s-panel .app-route .select { width: 150px; flex: none; }
 .w3s-stored, .w3s-kept { margin: 6px 0 0; font-size: 12.5px; }
+.w3s-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
+p.w3s-status { margin: 8px 0 0; font-size: 12.5px; }
+li.w3s-status { padding: 6px 8px; color: var(--wink-dim); font-size: 12.5px; }
 
 .w3s-skeleton-row { display: flex; align-items: center; gap: 12px; padding: 8px 12px; }
 .w3s-skeleton-icon { width: 28px; height: 28px; border-radius: 50%; flex: none; }

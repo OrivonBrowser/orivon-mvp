@@ -1,0 +1,238 @@
+// Settings > Web3sites, the panel's data actions: Open folder and Delete. Delete removes a site's files, browser storage,
+// permissions and offline copy after two presses, and only with no tab of the site open; a worker that still runs after
+// its tab closed does not stop it, and its registration goes with the rest.
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import type { ElectronApplication } from 'playwright'
+import { afterAll, expect, it } from 'vitest'
+import { appManifest, grantApp, pageCall, startAppServer } from '../app-behaviours/app-behaviour-support.js'
+import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { originHash } from '../../src/broker/grants/origin-hash.js'
+import { closeElectronApp, runPhase } from '../support/e2e-helpers.js'
+import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
+import { launchShell } from '../support/qa-helpers.js'
+import { waitFor } from '../support/smoke-helpers.mjs'
+import { activeTabId, closeSiteTab, deleteButton, folderButton, openedPaths, runningWorkerScopes, siteFolders, stubOpenPath, userDataOf, visitInNewTab } from '../support/web3site-data-support.js'
+import { openWeb3site } from '../support/web3sites-support.js'
+import { gatewayEnv, keepOffline, keptSiteFiles, openSettings, startVerifierHost } from '../support/web3sites-kept-support.js'
+import { pinPath, withDeclaredTree } from '../web3/first-visit-support.js'
+
+afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
+
+const TEST_TIMEOUT_MS = 300_000
+const ARMED = 'Click again to delete'
+
+/** What a page of `origin` reads of the key its own script leaves, once the script has run in it. */
+async function readVisited (app: ElectronApplication, origin: string): Promise<string | null> {
+  let found: string | null = null
+  const ran = await waitFor(async () => {
+    found = await app.evaluate(async ({ webContents }, prefix: string) => {
+      const page = webContents.getAllWebContents().filter((contents) => !contents.isDestroyed() && contents.getURL().startsWith(prefix)).sort((a, b) => b.id - a.id)[0]
+      if (page === undefined) return null
+      try {
+        return await page.executeJavaScript('document.body?.dataset.app === "ran" ? document.body.dataset.before : null') as string | null
+      } catch {
+        return null
+      }
+    }, origin)
+    return found !== null
+  }, 30_000)
+  return ran ? found : null
+}
+
+it('deletes a site kept offline: its pin, files and storage go, it leaves the list, and its next visit is a first visit', async () => {
+  await runPhase('web3sites-delete-kept-offline', async (check) => {
+    const files = keptSiteFiles('web3sites.delete.kept', 'Delete kept site', '1.0.0')
+    files['app.js'] = 'document.body.dataset.app = "ran"; document.body.dataset.before = localStorage.getItem("visited") ?? "none"; localStorage.setItem("visited", "1")'
+    const gateway = await startFixtureGateway({ kept: await withDeclaredTree(files) })
+    let app: ElectronApplication | undefined
+    try {
+      const started = await launchShell({ env: gatewayEnv(gateway.url) })
+      app = started.app
+      const running = app
+      const chrome = started.chrome
+      const userData = await startVerifierHost(running)
+      const root = gateway.roots['kept'] as string
+      const origin = `https://${root}.ipfs.orivon`
+      await keepOffline(running, chrome, userData, root)
+      check('the site ran on its first visit and had stored nothing', await readVisited(running, origin) === 'none')
+      await running.evaluate(({ webContents }, prefix: string) => { webContents.getAllWebContents().find((contents) => !contents.isDestroyed() && contents.getURL().startsWith(prefix))?.reload() }, origin)
+      check('its storage is there on a second load, so deleting it has something to remove', await waitFor(async () => await readVisited(running, origin) === '1', 30_000))
+      check('its pin, its folder of kept files and its records are on disk', existsSync(pinPath(userData, origin)) && siteFolders(userData, origin).apps)
+      await closeSiteTab(running, chrome, await activeTabId(chrome), origin)
+
+      const page = await openSettings(running, chrome, '/apps')
+      const row = await openWeb3site(page, 'Delete kept site')
+      const remove = deleteButton(row)
+      check('Delete is offered and enabled with no tab of the site open', await remove.isEnabled() && (await remove.textContent())?.includes('Delete') === true)
+      await remove.click()
+      check('the first press only arms it, and the site is still listed and still kept', await waitFor(async () => (await remove.textContent()) === ARMED) && existsSync(pinPath(userData, origin)))
+      await remove.click()
+      const left = await waitFor(async () => await page.locator('li.w3s-site', { hasText: 'Delete kept site' }).count() === 0, 30_000)
+      check('the second press deletes: the row leaves the list', left, left ? undefined : `${await page.locator('.w3s-list').allInnerTexts().then((texts) => texts.join(' | '))} ${mainOutput(running).split('\n').filter((line) => line.includes('web3site-data') || line.includes('[broker]')).slice(-5).join(' / ')}`)
+      const notice = page.locator('.w3s-list[data-list="kept"] .w3s-status')
+      check('the list says what was deleted', (await notice.textContent())?.startsWith(`Deleted ipfs://${root}: its files, browser storage, permissions and offline copy.`) === true, String(await notice.textContent()))
+      check('its pin is gone from disk', !existsSync(pinPath(userData, origin)))
+      check('its kept files and its records are gone', !siteFolders(userData, origin).apps && !siteFolders(userData, origin).appData)
+
+      // A first visit again: the question is put, and the site starts with nothing stored.
+      await keepOffline(running, chrome, userData, root)
+      check('its next visit put the first-visit question and kept it offline again', existsSync(pinPath(userData, origin)))
+      check('the site starts with nothing stored: its storage went with it', await readVisited(running, origin) === 'none')
+      check('the shell logged no uncaught exception', !mainOutput(running).includes('uncaught exception'))
+    } finally {
+      if (app !== undefined) await closeElectronApp(app)
+      await gateway.close()
+    }
+  })
+}, TEST_TIMEOUT_MS)
+
+const WORKER = `
+self.addEventListener('install', () => self.skipWaiting())
+self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()))
+// Once its events are done the worker idles for about thirty seconds, running, after the page that woke it is closed.
+self.addEventListener('message', () => {})
+`
+
+it('lets a worker that still runs after its tab closed stand, and removes its registration with the delete', async () => {
+  await runPhase('web3sites-delete-service-worker', async (check) => {
+    const server = await startAppServer({ '/sw.js': { type: 'text/javascript', body: WORKER } })
+    const { app, chrome } = await launchShell()
+    try {
+      await grantApp(app, server.origin, appManifest('delete-worker', { fs: { quotaBytes: 1_048_576 } }), [{ capability: 'fs', patterns: [] }])
+      const { view, tabId } = await visitInNewTab(app, chrome, `${server.origin}/`)
+      const scope = await view.evaluate(async () => {
+        const registration = await navigator.serviceWorker.register('/sw.js')
+        const ready = await navigator.serviceWorker.ready
+        ;(registration.active ?? ready.active)?.postMessage('hold')
+        return registration.scope
+      })
+      check(`the site registered a worker (${scope})`, scope === `${server.origin}/`)
+      await closeSiteTab(app, chrome, tabId, server.origin)
+      check('the worker is listed as running although its tab is closed', await waitFor(async () => (await runningWorkerScopes(app)).includes(scope), 15_000), JSON.stringify(await runningWorkerScopes(app)))
+
+      const page = await openSettings(app, chrome, '/apps')
+      const row = await openWeb3site(page, 'Behaviour delete-worker')
+      await row.locator('.w3s-actions').waitFor()
+      check('Delete is enabled and no note asks for tabs to be closed: a worker alone does not hold the site', await deleteButton(row).isEnabled() && await row.locator('.w3s-status').count() === 0)
+      await deleteButton(row).click()
+      await waitFor(async () => (await deleteButton(row).textContent()) === ARMED)
+      await deleteButton(row).click()
+      check('the delete went through: the row left the list', await waitFor(async () => await page.locator('li.w3s-site', { hasText: 'Behaviour delete-worker' }).count() === 0, 30_000))
+
+      // The browser's clearing removes the registration, so a page of the site that opens now finds no worker registered.
+      // It does not show the running worker stopped: the harness attaches to workers, and an attached worker is never stopped as idle.
+      const reopened = await visitInNewTab(app, chrome, `${server.origin}/`)
+      const registrations = await reopened.view.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).map((registration) => registration.scope))
+      check(`a page of the site that opens after the delete finds no worker registered (${JSON.stringify(registrations)})`, registrations.length === 0)
+    } finally {
+      await closeElectron(app)
+      await server.close()
+    }
+  })
+}, TEST_TIMEOUT_MS)
+
+const NOTE = 'Close this site\'s tabs to import or delete its data.'
+
+it('opens a site\'s folder, waits while a tab of the site is open, and deletes its files, storage and permissions after two presses', async () => {
+  await runPhase('web3sites-delete-loopback', async (check) => {
+    const first = await startAppServer()
+    const second = await startAppServer()
+    const { app, chrome } = await launchShell()
+    try {
+      const userData = await userDataOf(app)
+      await stubOpenPath(app)
+      const manifest = (id: string) => appManifest(id, { fs: { quotaBytes: 1_048_576 } })
+      await grantApp(app, first.origin, manifest('delete-first'), [{ capability: 'fs', patterns: [] }])
+      await grantApp(app, second.origin, manifest('delete-second'), [{ capability: 'fs', patterns: [] }])
+      const site = await visitInNewTab(app, chrome, `${first.origin}/`)
+      await pageCall(first, site.view, async () => {
+        const orivon = (window as unknown as { orivon: { fs: { writeFile: (p: string, d: Uint8Array) => Promise<void> } } }).orivon
+        await orivon.fs.writeFile('kept.txt', new TextEncoder().encode('hello'))
+        localStorage.setItem('note', 'stored')
+      })
+      const folders = siteFolders(userData, first.origin)
+      check('the site\'s files folder exists on disk once it wrote a file', folders.files)
+
+      // A tab of the site is open: the panel says so and Delete waits.
+      const page = await openSettings(app, chrome, '/apps')
+      const row = await openWeb3site(page, 'Behaviour delete-first')
+      check('while a tab of the site is open Delete is disabled and the note asks for its tabs to be closed', await waitFor(async () => (await row.locator('.w3s-status').textContent().catch(() => null)) === NOTE) && await deleteButton(row).isDisabled())
+
+      // Open folder hands the site\'s own folder to the system, whatever is open.
+      await folderButton(row).click()
+      const expected = join(userData, 'app-data', originHash(first.origin), 'files')
+      check('Open folder opened the site\'s files folder, and nothing else', await waitFor(async () => (await openedPaths(app)).length === 1) && (await openedPaths(app))[0] === expected, JSON.stringify(await openedPaths(app)))
+
+      // The tab closes. The panel is not toggled: it reads the site again when the person comes back to Settings.
+      await closeSiteTab(app, chrome, site.tabId, first.origin)
+      const quiet = row
+      check('with no tab open the note is gone and Delete is enabled, without the row being collapsed and opened again', await waitFor(async () => await quiet.locator('.w3s-status').count() === 0 && await deleteButton(quiet).isEnabled()))
+      const remove = deleteButton(quiet)
+      await remove.click()
+      check('the first press arms Delete with the words and the label that say what goes', await waitFor(async () => (await remove.textContent()) === ARMED) && (await remove.getAttribute('aria-label'))?.startsWith('Click again to delete the files, browser storage, permissions and offline copy of') === true && (await remove.getAttribute('class'))?.includes('armed') === true)
+      check('nothing is deleted by the first press', siteFolders(userData, first.origin).files && await page.locator('li.w3s-site', { hasText: 'Behaviour delete-first' }).count() === 1)
+      await remove.click()
+      check('the second press deletes: the row leaves the list', await waitFor(async () => await page.locator('li.w3s-site', { hasText: 'Behaviour delete-first' }).count() === 0, 30_000))
+      const notice = page.locator('.w3s-list[data-list="permissions"] .w3s-status')
+      check('the list says what was deleted', (await notice.textContent())?.startsWith(`Deleted ${first.origin}: its files, browser storage, permissions and offline copy.`) === true, String(await notice.textContent()))
+      check('its files folder is gone from disk', !siteFolders(userData, first.origin).appData)
+      check('the other site is still listed with its permission', await page.locator('li.w3s-site', { hasText: 'Behaviour delete-second' }).count() === 1)
+
+      // Its permissions are gone and its storage is empty: it opens as a plain website that stored nothing.
+      const reopenedTab = await visitInNewTab(app, chrome, `${first.origin}/`)
+      const reopened = reopenedTab.view
+      check('its local storage is empty', await reopened.evaluate(() => localStorage.getItem('note')) === null)
+      const writes = await reopened.evaluate(async () => {
+        const orivon = (window as unknown as { orivon?: { fs?: { writeFile?: (p: string, d: Uint8Array) => Promise<void> } } }).orivon
+        if (orivon?.fs?.writeFile === undefined) return 'no fs'
+        return await orivon.fs.writeFile('again.txt', new Uint8Array([1])).then(() => 'allowed', () => 'refused')
+      })
+      check(`it holds no permission any more: it cannot write a file (${writes})`, writes !== 'allowed')
+
+      // A tab that opens after the panel was read is caught by main at the delete.
+      await closeSiteTab(app, chrome, reopenedTab.tabId, first.origin)
+      const stale = await openSettings(app, chrome, '/apps')
+      const staleRow = await openWeb3site(stale, 'Behaviour delete-second')
+      await staleRow.locator('.w3s-actions').waitFor()
+      await waitFor(async () => await deleteButton(staleRow).isEnabled())
+      await visitInNewTab(app, chrome, `${second.origin}/`)
+      const press = async (): Promise<void> => { await deleteButton(staleRow).evaluate((button) => { (button as HTMLElement).click() }) }
+      await press()
+      await waitFor(async () => (await deleteButton(staleRow).textContent()) === ARMED)
+      await press()
+      check('main refuses the delete of a site that has a tab: the note shows, and the site is kept', await waitFor(async () => (await staleRow.locator('.w3s-status').textContent().catch(() => null)) === NOTE) && await stale.locator('li.w3s-site', { hasText: 'Behaviour delete-second' }).count() === 1)
+      check('the shell logged no uncaught exception', !mainOutput(app).includes('uncaught exception'))
+    } finally {
+      await closeElectron(app)
+      await first.close()
+      await second.close()
+    }
+  })
+}, TEST_TIMEOUT_MS)
+
+it('disarms Delete after four seconds, and offers no folder to a site that keeps no files', async () => {
+  await runPhase('web3sites-delete-arm-and-no-files', async (check) => {
+    const gateway = await startFixtureGateway({ silent: await withDeclaredTree(keptSiteFiles('web3sites.delete.silent', 'Delete silent site', '1.0.0', {})) })
+    let app: ElectronApplication | undefined
+    try {
+      const started = await launchShell({ env: gatewayEnv(gateway.url) })
+      app = started.app
+      const userData = await startVerifierHost(app)
+      await keepOffline(app, started.chrome, userData, gateway.roots['silent'] as string, { asks: false })
+      await closeSiteTab(app, started.chrome, await activeTabId(started.chrome), `https://${gateway.roots['silent'] as string}.ipfs.orivon`)
+      const page = await openSettings(app, started.chrome, '/apps')
+      const row = await openWeb3site(page, 'Delete silent site')
+      const folder = folderButton(row)
+      check('a site that keeps no files has Open folder disabled, with the reason as its title', await waitFor(async () => await folder.isDisabled()) && await folder.getAttribute('title') === 'This site keeps no files')
+      const remove = deleteButton(row)
+      await remove.click()
+      check('Delete is armed after one press', await waitFor(async () => (await remove.textContent()) === ARMED))
+      check('it disarms by itself', await waitFor(async () => (await remove.textContent())?.includes('Delete') === true && (await remove.getAttribute('class'))?.includes('armed') === false, 8_000))
+      check('the site is still there after the window ended', await page.locator('li.w3s-site', { hasText: 'Delete silent site' }).count() === 1)
+    } finally {
+      if (app !== undefined) await closeElectronApp(app)
+      await gateway.close()
+    }
+  })
+}, TEST_TIMEOUT_MS)

@@ -21,6 +21,7 @@ export interface TeardownDeps {
   readonly grantsChanged: GrantsChangeEmitter
   readonly grants: (origin: string) => Promise<readonly Grant[]>
   readonly pickedPathsFor: (origin: string) => Promise<readonly PickedPath[]>
+  readonly forgetPinnedManifest: (origin: string) => void
 }
 
 export interface Teardown {
@@ -33,7 +34,7 @@ export interface Teardown {
   readonly forgetOrigin: (origin: string) => Promise<void>
 }
 
-export function createTeardown ({ canonical, ledger, codeGrants, handleTable, pickedPaths, embed, grantsChanged, grants, pickedPathsFor }: TeardownDeps): Teardown {
+export function createTeardown ({ canonical, ledger, codeGrants, handleTable, pickedPaths, embed, grantsChanged, grants, pickedPathsFor, forgetPinnedManifest }: TeardownDeps): Teardown {
   /** Revokes by (origin, capability) so the settings list can revoke an app
    * that is not loaded. Mirrors `revoke`'s own canonicalisation, and returns
    * whether anything was removed rather than resolving silently either way. */
@@ -148,6 +149,6 @@ export function createTeardown ({ canonical, ledger, codeGrants, handleTable, pi
     codeGrants.forgetOrigin(canonical(origin))
   }
 
-  const forgetOrigin = createForgetOrigin({ canonical, grants, revokePersisted, pickedPaths: pickedPathsFor, revokeUserSelectedPath, handleTable, ledger, codeGrants, grantsChanged })
+  const forgetOrigin = createForgetOrigin({ canonical, grants, revokePersisted, pickedPaths: pickedPathsFor, revokeUserSelectedPath, handleTable, ledger, codeGrants, forgetPinnedManifest, grantsChanged })
   return { revoke, revokePersisted, revokeUserSelectedPath, dropOrigin, endVisit, forgetCodeGrants, forgetOrigin }
 }

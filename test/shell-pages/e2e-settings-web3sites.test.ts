@@ -124,9 +124,9 @@ it('cuts a long name with an ellipsis inside its row, leaves a short name whole,
         const name = toggle.querySelector('.w3s-name') as HTMLElement
         const pane = document.querySelector('main.content') as HTMLElement
         const list = toggle.closest('.w3s-list') as HTMLElement
-        return { nameInside: inside('.w3s-name'), chevronInside: inside('.w3s-chevron'), rowInsideList: box.right <= list.getBoundingClientRect().right + 0.5, nameCut: name.scrollWidth > name.clientWidth, widths: [name.scrollWidth, name.clientWidth, box.width], pageScrolls: pane.scrollWidth > pane.clientWidth, text: name.textContent }
+        return { nameInside: inside('.w3s-name'), chevronInside: inside('.w3s-chevron'), rowInsideList: box.right <= list.getBoundingClientRect().right + 0.5, nameCut: name.scrollWidth > name.clientWidth, summaryWhole: (() => { const summary = toggle.querySelector('.w3s-summary') as HTMLElement; return summary.scrollWidth <= summary.clientWidth })(), widths: [name.scrollWidth, name.clientWidth, box.width], pageScrolls: pane.scrollWidth > pane.clientWidth, text: name.textContent }
       })
-      check(`the long name is cut with an ellipsis inside the row (${JSON.stringify({ ...fit, text: undefined })})`, fit.nameInside && fit.chevronInside && fit.rowInsideList && fit.nameCut && !fit.pageScrolls)
+      check(`the long name is cut with an ellipsis inside the row and the summary stays whole (${JSON.stringify({ ...fit, text: undefined })})`, fit.nameInside && fit.chevronInside && fit.rowInsideList && fit.nameCut && fit.summaryWhole && !fit.pageScrolls)
       check('the whole long name is still in the row, as text', fit.text === name)
       const short = await page.locator('li.w3s-site', { hasText: 'Short fixture' }).locator('.w3s-name').evaluate((el) => el.scrollWidth > el.clientWidth)
       check('a short name is not cut', !short)

@@ -14,6 +14,7 @@ import { startupDomain } from '../startup/startup-domain.js'
 import { shortcutsDomain } from '../shortcuts/shortcuts-domain.js'
 import { pagesDomain } from './pages-domain.js'
 import { appsDomain } from '../permissions/apps-domain.js'
+import { web3siteDataDomainFor } from '../web3site-data/web3site-data-runner.js'
 import { createAppSwitches } from '../permissions/app-switches.js'
 import { announceEntryChange } from '../app-setup/entry-changes.js'
 import { scoreLevelOverrideFor } from '../dev/score-levels.js'
@@ -220,6 +221,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       clearShared: async () => { await session.fromPartition(LOCAL_FILES_PARTITION).clearData() }
     }),
     apps: appsDomain({ permissions, switches: createAppSwitches(ctx, scoreLevelOverrideFor, announceEntryChange), devices: deviceRows, links: services.schemeChoices, userDataPath: app.getPath('userData'), identity: identityKeyStorage, routes: appRoutes, keptOffline: async (origin) => { const pin = await ctx.loader?.pinFor(origin); return pin === null || pin === undefined ? null : { version: pin.version, pinnedAt: pin.pinnedAt } }, iconFor: (address) => services.history.remembering ? knownIcon(services.history, address) : null, keptName: async (origin) => displayableName((await ctx.loader?.manifestFor(origin))?.name) ?? null, pinnedOrigins: async () => await nodeLoaderStorage(app.getPath('userData')).listPinnedOrigins(), changed: announceEntryChange }),
+    web3siteData: web3siteDataDomainFor(services, ctx),
     route: routeDomain({ proxy: () => services.settings.get('network.route.proxy'), kind: () => services.settings.get('network.route.kind'), probe: probeSocks5, nym: routes.nym, routeSwitch: routes.routeSwitch, settingsUnreadable: () => services.settings.fileUnreadable(), heldToNym: () => ctx.privateTunnel === 'nym' }),
     web3: web3Domain({
       view: verifierView,

@@ -84,7 +84,7 @@ export type BackgroundOutcome = 'pinned' | 'blocked' | 'unfinished'
 
 export type FirstVisitResult =
   /** The person said yes and the app is let in (or was, had the tab not left); `background` settles when the download has ended. */
-  | { readonly outcome: 'entered', readonly background: Promise<BackgroundOutcome> }
+  | { readonly outcome: 'entered', readonly background: Promise<BackgroundOutcome>, readonly keeper?: Keeper }
   /** Another visit finished first: the origin is an app Orivon holds now (`settling`: with its download still going), or the person said no there. The host was not used. */
   | { readonly outcome: 'known' | 'declined' | 'settling' }
   /** The person dismissed the question (Escape, a timeout): nothing is recorded, and for the rest of the run the origin is not asked about again. The staged cache is kept for as long. */
@@ -250,7 +250,7 @@ async function letIn (deps: FirstVisitDeps, entry: Entry): Promise<FirstVisitRes
   else host.enter()
   keeper.enteredTab(host.tab?.())
   console.log(`[orivon] ${origin} is let in as an app`)
-  return { outcome: 'entered', background: keeper.start() }
+  return { outcome: 'entered', background: keeper.start(), keeper }
 }
 
 /**
@@ -258,14 +258,14 @@ async function letIn (deps: FirstVisitDeps, entry: Entry): Promise<FirstVisitRes
  * was allowed: the consented manifest and tree, every file checked, grants as they were saved. Its pin resumes, for that
  * root, when the app is first used. Never the old install path.
  */
-async function resumeConsent (deps: FirstVisitDeps, consent: PendingConsent, settling: Set<string>): Promise<void> {
+async function resumeConsent (deps: FirstVisitDeps, consent: PendingConsent, settling: Set<string>, keepers: Map<string, Keeper>): Promise<void> {
   const { read, declaration } = consent
   const origin = read.canonicalOrigin
   const keeper = createKeeper(deps, origin, `${origin}/`, heldOf(read, declaration))
   // Its download holds the origin's queue while it runs, so a page's own hint installs nothing beside it.
   const hooks: LiveHooks = {
     ...keeper.hooks,
-    onServed: () => { void outsideOriginQueue(async () => await withOriginQueue(origin, async () => await keeper.start())).then((outcome) => { if (outcome !== 'unfinished') settling.delete(origin) }).catch((error: unknown) => { console.error('[install] outside origin queue failed:', error) }) }
+    onServed: () => { void outsideOriginQueue(async () => await withOriginQueue(origin, async () => await keeper.start())).then((outcome) => { if (outcome !== 'unfinished') { settling.delete(origin); keepers.delete(origin) } }).catch((error: unknown) => { console.error('[install] outside origin queue failed:', error) }) }
   }
   const served = await deps.loader.serveLive(read, declaration, hooks).catch((error: unknown) => {
     console.error('[first-visit] a consented app could not be served again', origin, error)
@@ -276,6 +276,7 @@ async function resumeConsent (deps: FirstVisitDeps, consent: PendingConsent, set
   await deps.broker.registerApp(origin, read.manifest).catch((error: unknown) => { console.error('[first-visit] a consented app could not be registered again', origin, error) })
   // Until the app is used and its download has ended, the origin reads as settling: the old install path never sees it.
   settling.add(origin)
+  keepers.set(origin, keeper)
 }
 
 /** What the tab's two ways in need of a first visit: whether an origin is one, and running it. */
@@ -290,6 +291,8 @@ export interface FirstVisit {
   notLetIn: (origin: string) => 'later' | 'declined' | undefined
   /** Forgets that the question was dismissed or refused, and lets go of the cache a dismissal kept staged: the next visit asks again. False when a refusal could not be forgotten, so nothing will ask. */
   askAgain: (origin: string) => Promise<boolean>
+  /** Lets go of everything this run holds for an origin whose data is being deleted: stops its download and any cache a dismissal kept, and makes its next visit a first visit. Returns once nothing of the download can still land. */
+  forget: (origin: string) => Promise<void>
 }
 
 export interface FirstVisitOptions {
@@ -306,6 +309,8 @@ const sameTab = (a: object | undefined, b: object): boolean => a !== undefined &
 export function createFirstVisit (options: FirstVisitOptions): FirstVisit {
   const { deps } = options
   const settling = new Set<string>()
+  /** The keeper behind each settling origin: its download is stopped when the origin is forgotten. */
+  const keepers = new Map<string, Keeper>()
   /** Origins whose question was dismissed this run, with the cache each kept staged. Nothing of this is written down. */
   const notNow = new Map<string, Keeper | undefined>()
   /** The visits running, by origin and tab: a reload or the page's own hint in a tab that is already being asked is the same visit. */
@@ -340,7 +345,8 @@ export function createFirstVisit (options: FirstVisitOptions): FirstVisit {
         // An app whose download did not finish stays settling for the run: the ordinary install path, which checks no
         // file, never takes it over; its consent is kept, and the next start serves it again.
         settling.add(origin)
-        void outsideOriginQueue(async () => await withOriginQueue(origin, async () => await result.background)).then((outcome) => { if (outcome !== 'unfinished') settling.delete(origin) }).catch((error: unknown) => { console.error('[install] outside origin queue failed:', error) })
+        if (result.keeper !== undefined) keepers.set(origin, result.keeper)
+        void outsideOriginQueue(async () => await withOriginQueue(origin, async () => await result.background)).then((outcome) => { if (outcome !== 'unfinished') { settling.delete(origin); keepers.delete(origin) } }).catch((error: unknown) => { console.error('[install] outside origin queue failed:', error) })
       }
       return result
     }).finally(() => { running.splice(running.indexOf(mine), 1) })
@@ -350,7 +356,7 @@ export function createFirstVisit (options: FirstVisitOptions): FirstVisit {
     for (const consent of await deps.loader.pendingConsents()) {
       const origin = consent.read.canonicalOrigin
       if (options.untouched(origin) || deps.broker.app.isRegisteredSync(origin) || settling.has(origin)) continue
-      await resumeConsent(deps, consent, settling)
+      await resumeConsent(deps, consent, settling, keepers)
     }
   }
 
@@ -372,5 +378,13 @@ export function createFirstVisit (options: FirstVisitOptions): FirstVisit {
     })
   }
 
-  return { kindOf, run, resume, notLetIn, askAgain }
+  async function forget (origin: string): Promise<void> {
+    const keepersOf = [keepers.get(origin), notNow.get(origin)]
+    settling.delete(origin)
+    notNow.delete(origin)
+    keepers.delete(origin)
+    for (const keeper of keepersOf) await keeper?.cancel()
+  }
+
+  return { kindOf, run, resume, notLetIn, askAgain, forget }
 }

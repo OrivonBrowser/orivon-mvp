@@ -69,7 +69,7 @@ export interface AppsDeps {
 }
 
 /** The origin a request names, or null when it is not the canonical origin of an address. */
-function originOf (value: unknown): string | null {
+export function originOf (value: unknown): string | null {
   return typeof value === 'string' && originFromUrl(value) === value ? value : null
 }
 

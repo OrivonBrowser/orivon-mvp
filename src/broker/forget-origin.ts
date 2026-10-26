@@ -1,5 +1,5 @@
 // Taking an app away as if the broker had never been asked about it (`Broker.forgetOrigin`): the grants first, through
-// the revoke that closes what each authorised, then what the person picked for it, then the registration, the version floor and the site's own code grants (an integration it offers keeps its own). Split out of index.ts,
+// the revoke that closes what each authorised, then what the person picked for it, then the registration (a manifest restored from the pin included), the version floor and the site's own code grants (an integration it offers keeps its own). Split out of index.ts,
 // which wires it.
 
 import type { CapabilityKind, Grant } from '../contracts/index.js'
@@ -16,6 +16,8 @@ export interface ForgetOriginDeps {
   readonly handleTable: Pick<HandleTable, 'dropOrigin'>
   readonly ledger: Pick<GrantLedger, 'forgetOrigin'>
   readonly codeGrants: Pick<CodeGrantLedger, 'forgetOrigin'>
+  /** The manifest a restored app stands on until it registers, which would keep the origin registered. */
+  readonly forgetPinnedManifest: (origin: string) => void
   readonly grantsChanged: { readonly emit: (origin: string) => void }
 }
 
@@ -28,6 +30,7 @@ export function createForgetOrigin (deps: ForgetOriginDeps): (origin: string) =>
     await deps.handleTable.dropOrigin(key)
     deps.ledger.forgetOrigin(key)
     deps.codeGrants.forgetOrigin(key)
+    deps.forgetPinnedManifest(key)
     deps.grantsChanged.emit(key)
   }
 }

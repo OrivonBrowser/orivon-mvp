@@ -200,7 +200,7 @@ describe('Web3sitesPart.toggle', () => {
   it('keeps the open rows open across a reload, and forgets one whose site is gone', async () => {
     const replies = [{ apps: [row('https://a.example'), row('https://b.example')], identity: 'keychain' }, { apps: [row('https://a.example')], identity: 'keychain' }]
     let calls = 0
-    const apps = new Web3sitesPart({ request: async () => replies[calls++] } as unknown as OrivonInternal, () => {})
+    const apps = new Web3sitesPart({ request: async (domain: string) => domain === 'apps' ? replies[calls++] : undefined } as unknown as OrivonInternal, () => {})
     await apps.fetch()
     apps.toggle('https://a.example')
     apps.toggle('https://b.example')

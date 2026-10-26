@@ -191,6 +191,39 @@ describe('createFirstVisit', () => {
     expect(second.outcome).toBe('declined')
   })
 
+  it('forgets a settling origin whose download is still running: that download never pins it, and its next visit is a first visit', async () => {
+    let release = (): void => {}
+    const finished = bundle(VERIFIED)
+    const h = harness()
+    vi.mocked(h.loader.fetchForInstall).mockImplementation(async () => {
+      await new Promise<void>((resolve) => { release = resolve })
+      return finished
+    })
+    const visit = over(h)
+    expect((await visit.run(h.origin, h.url, present, h.host)).outcome).toBe('entered')
+    await vi.waitFor(() => { expect(h.loader.fetchForInstall).toHaveBeenCalled() })
+    expect(await visit.kindOf(h.origin)).toBe('settling')
+    const forgotten = visit.forget(h.origin)
+    release()
+    await forgotten
+    await h.broker.forgetOrigin(h.origin)
+    expect(h.loader.installFetched).not.toHaveBeenCalled()
+    expect(finished.discard).toHaveBeenCalled()
+    expect(await visit.kindOf(h.origin)).toBe('first')
+  })
+
+  it('forgets an origin whose question was dismissed, with the cache that dismissal kept', async () => {
+    const staged = bundle(VERIFIED)
+    const h = harness({ bundles: [staged], answer: 'dismissed' })
+    const visit = createFirstVisit({ deps: depsOf(h, 0), untouched: () => false, servedFromCache: () => false })
+    await visit.run(h.origin, h.url, present, h.host)
+    await vi.waitFor(() => { expect(h.loader.fetchForInstall).toHaveBeenCalled() })
+    await visit.forget(h.origin)
+    expect(staged.discard).toHaveBeenCalled()
+    expect(visit.notLetIn(h.origin)).toBeUndefined()
+    expect(await visit.kindOf(h.origin)).toBe('first')
+  })
+
   it('does not remember a block: the next visit is a first visit again, and asks again', async () => {
     const h = harness({ bundles: [bundle(VERIFIED, { declaration: DIFFERENT, content: CONTENT })] })
     const visit = over(h)

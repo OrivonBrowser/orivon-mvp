@@ -232,6 +232,32 @@ PT-P1-07c-2  The storage copy spec passes on Windows and macOS
 
 ### P1-08 Web3site data actions 1: Open folder and Delete
 
+````
+PT-P1-08-1  Open folder opens the system file manager at the site's files folder on Linux, Windows and macOS
+  Added:     2026-10-26, P1-08, branch wip/int-P1-08
+  Check:     The Open folder button of a site's panel opens the folder the site's own files are kept in, in Files on Linux, Explorer on Windows and Finder on macOS
+  Why here:  The e2e replaces shell.openPath with a recorder and proves only the path handed to it; whether each system's file manager opens that path (separators, spaces, a profile on another drive) is the system's own
+  Setup:     The work released into the public checkout, then node scripts/ci/cross-os.mjs from there, which runs Orivon from source on the Windows and macOS runners and brings screenshots back; a Linux run through scripts/run-headless.mjs. A site that holds an fs grant and has written one file (the loopback site of test/shell-pages/e2e-web3sites-delete.test.ts, granted through __orivonDevGrant)
+  Steps:     1. Open orivon://settings/apps and open the site's row. 2. Press Open folder. 3. Screenshot the runner's screen
+  Expected:  The system's file manager shows the folder app-data/<sha256 of the origin>/files of the profile, holding the file the site wrote; nothing appears on the owner's screen
+  Failure:   An error dialog or a window on another folder: the path was handed over in a form the system does not accept. No window: openPath answered an error string, which the panel shows under the button
+  Evidence:  The cross-os screenshot for each system
+  Status:    open
+````
+
+````
+PT-P1-08-2  Delete of a real port that registers a service worker leaves no worker and no storage
+  Added:     2026-10-26, P1-08, branch wip/int-P1-08
+  Check:     Pressing Delete twice on FreeTube right after closing its tab leaves no running service worker and no storage of its origin
+  Why here:  The e2e uses a generated worker and shows the registration gone after the delete, but cannot show the running worker stopped: the harness attaches to workers, and an attached worker is never stopped as idle. A real port registers its own worker, caches and IndexedDB, and only a browser nobody is attached to shows the worker ends
+  Setup:     A test build. The FreeTube port from the ports checkout, run once so it registers its worker and stores data, then its tab closed. Playwright attached to the main process
+  Steps:     1. Close FreeTube's tab. 2. Through app.evaluate read session.defaultSession.serviceWorkers.getAllRunning() (or the port's partition) and open chrome://serviceworker-internals in a test tab to read the registrations. 3. Open orivon://settings/apps, open FreeTube's row and press Delete twice. 4. Read both again
+  Expected:  Before step 3 the worker is listed; after it neither getAllRunning nor chrome://serviceworker-internals lists a worker for the origin, the row has left the list, and opening the port again asks the first-visit question
+  Failure:   A worker still listed: the origin was not cleared in the session the worker lives in. Storage still read by the reopened port: a partition or profile session was missed by the delete
+  Evidence:  The getAllRunning output before and after, and a screenshot of chrome://serviceworker-internals
+  Status:    open
+````
+
 ### P1-09 Web3site data actions 2: Export as one versioned archive
 
 ### P1-10a Web3site data actions 3: Import a plain files folder

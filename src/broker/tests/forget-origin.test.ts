@@ -39,6 +39,19 @@ describe('Broker.forgetOrigin', () => {
     expect(storage.pickedPaths.get(APP) ?? {}).toEqual({})
   })
 
+  it('forgets a manifest restored from the pin too, so a kept app that never registered is no longer registered or listed', async () => {
+    const broker = createBroker(baseDeps())
+    await broker.app.hydrateFromPinnedManifest(APP, manifestWith({ net: { tcp: { connect: ['*:*'] } } }))
+    expect(broker.app.isRegisteredSync(APP)).toBe(true)
+    expect(broker.app.registeredOriginsSync()).toContain(APP)
+
+    await broker.forgetOrigin(APP)
+
+    expect(broker.app.isRegisteredSync(APP)).toBe(false)
+    expect(broker.app.registeredOriginsSync()).not.toContain(APP)
+    expect(broker.app.socketAllowanceSync(APP)).toBe(broker.app.socketAllowanceSync('https://nothing.example'))
+  })
+
   it('says so to a view of the grants, once', async () => {
     const broker = createBroker(baseDeps())
     await broker.registerApp(APP, manifestWith({ net: { tcp: { connect: ['*:*'] } } }))

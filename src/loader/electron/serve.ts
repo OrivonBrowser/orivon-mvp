@@ -301,6 +301,18 @@ export async function endLiveFor (origin: string): Promise<void> {
 }
 
 /**
+ * Stops serving `origin` whatever served it, its pin included: the one caller that may do what `endLiveFor` refuses,
+ * because it is deleting that pin. Its next tab is built on the shared session and its next visit is a first visit. A
+ * partition is fetched only for an origin that has a handler on it, so an origin never served creates nothing.
+ */
+export async function forgetServingFor (origin: string): Promise<void> {
+  coverageTrackers.delete(origin)
+  if (!isOriginServedFromCacheSync(origin)) return
+  const { session } = await import('electron')
+  retireAppOrigin(session.fromPartition(partitionFor(origin)), origin)
+}
+
+/**
  * Builds `origin`'s request handler (re-verifying its whole pinned tree --
  * serve.ts's own cost choice) and registers it on that origin's own
  * partition. The one thing both call sites below need done identically:

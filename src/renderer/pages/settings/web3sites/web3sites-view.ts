@@ -72,6 +72,8 @@ export function renderWeb3sites (state: SettingsState, list: SiteList): HTMLElem
     return ul
   }
   const sites = groupSites(part.sites)[list]
+  const deleted = part.deleted.get(list)
+  if (deleted !== undefined) ul.append(h('li', { className: 'w3s-status', role: 'status', textContent: deleted }))
   if (part.failed) ul.append(problemState())
   else if (sites.length === 0) ul.append(emptyState(EMPTY[list]))
   else ul.append(...sites.map((site) => renderSite(site, part)))
