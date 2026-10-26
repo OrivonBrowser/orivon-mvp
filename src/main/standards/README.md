@@ -7,7 +7,7 @@ the subsystem that starts them:
 | File | What it is |
 |---|---|
 | `live-registry.ts` | the one registry of the process: it starts with the official modules, each checked against its pinned hash, offers the broker the read side, and installs and removes the modules integrations bring after checking who may define the code |
-| `standard-router.ts` | routes a call: the person's order, keyed providers, core-answered codes, depth and deadline, buckets; `callInternal` for the browser's own code; `forBroker` is the router without it |
+| `standard-router.ts` | routes a call: the person's order, keyed providers, core-answered codes, depth and deadline, buckets (a page's by principal, the browser's own by the request it serves); `callInternal` for the browser's own code; `forBroker` is the router without it |
 | `call-tracker.ts` | the calls waiting now, for the status line, and the waits the verifier host reports |
 | `connection-levels.ts` | how well connected a provider is, rated by the browser (never by the provider), or "not rated" |
 | `standards-service.ts` | the registry, router, tracker, provider book and connection levels together: `ctx.standards` |
@@ -50,8 +50,12 @@ router are given `view`, which has no way to install.
 
 **Two doors into the router.** A call that comes through `orivon.use` goes through `call`, which refuses a
 browser-only function whoever the principal says it is. The browser's own code calls `callInternal` with a
-principal on the internal list, and only `ctx.standards.router` has it: the broker is given
+principal on the internal list, and only `ctx.standards.router` has it. What a broker is given is
 `ctx.standards.useRouter`, an object that holds `hasProvider` and `call` and nothing else.
+
+**A provider is told little.** The context a provider receives holds its depth, its deadline and a signal. The
+site, whom the chain serves and the code as the page asked for it stay in the router and the tracker; a provider
+that makes a call of its own passes that context as `parent`, and the router finds the rest.
 
 **The router never says which provider answered.** A refusal has one wording per code, not the provider's, and
 an answer carries no provider. The connection level shown beside a provider is read from `connection-levels.ts`,

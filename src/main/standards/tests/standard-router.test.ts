@@ -53,7 +53,15 @@ function table (ordered: Record<string, CodeProvider[]>, core: Record<string, Co
 
 const never = new AbortController().signal
 
-function build (providers: ProviderTable, modules: StandardModule[] = [moduleJson() as StandardModule, keyedModuleJson() as StandardModule, cryptoAccess], now: () => number = Date.now) {
+/** NAMES_0_1 as the official module has it: routed by its name argument, with a browser-only function that carries no key. */
+function byName (): StandardModule {
+  const keyed = keyedModuleJson()
+  keyed.keyedBy = { arg: 'name', kind: 'namespace' }
+  keyed.functions.resolve.args = [{ name: 'name', type: { kind: 'string', maxLength: 253 } }]
+  return keyed as StandardModule
+}
+
+function build (providers: ProviderTable, modules: StandardModule[] = [moduleJson() as StandardModule, byName(), cryptoAccess], now: () => number = Date.now) {
   const tracker = createCallTracker({ now })
   const router = createStandardRouter({ registry: registryOf(...modules).asView(), providers, now, tracker })
   return { router, tracker }
@@ -83,13 +91,18 @@ describe('ordered providers', () => {
     expect(second.calls).toHaveLength(0)
   })
 
-  it('hands the provider the module code, the function and a context with the signal, never anything saying who else could answer', async () => {
+  it('hands the provider the module code, the function and a context of depth, deadline and signal, never the site, the party or the profile', async () => {
     const only = provider('only', () => 7)
     const { router } = build(table({ [NET]: [only] }))
-    await router.call({ ...useCall('BTC_NET_0_1_READONLY', 'getBlockHeight', []), onBehalfOf: 'the load of bisq.eth' }, never)
+    const call = { ...useCall('BTC_NET_0_1_READONLY', 'getBlockHeight', []), onBehalfOf: 'the load of bisq.eth' }
+    await router.call(call, never)
+    const ctx = only.calls[0]?.ctx as ProviderContext
     expect(only.calls[0]?.code).toBe(NET)
-    expect(only.calls[0]?.ctx).toMatchObject({ caller: SITE, onBehalfOf: 'the load of bisq.eth', depth: 1 })
-    expect(only.calls[0]?.ctx.signal).toBeInstanceOf(AbortSignal)
+    expect(Object.keys(ctx).sort()).toEqual(['deadlineAt', 'depth', 'signal'])
+    expect(ctx).toMatchObject({ depth: 1, deadlineAt: call.deadlineAt })
+    expect(ctx.signal).toBeInstanceOf(AbortSignal)
+    for (const leaked of ['caller', 'onBehalfOf', 'code', 'fn', 'args']) expect(leaked in ctx).toBe(false)
+    expect(JSON.stringify(ctx)).not.toContain('bisq.eth')
   })
 
   it('goes to the next provider only when the first is unavailable', async () => {
@@ -169,6 +182,17 @@ describe('ordered providers', () => {
     expect(router.hasProvider('XMR_0_1', SITE)).toBe(false)
     expect(router.hasProvider('ETH_NET_0_1', SITE)).toBe(false)
   })
+
+  it('counts browser-only groups for an internal principal on the full router, and never on the broker\'s door', () => {
+    const internalOnly = keyedModuleJson()
+    delete internalOnly.keyedBy
+    delete internalOnly.groups.resolve
+    delete internalOnly.functions.resolve
+    const { router } = build(table({ [NAMES]: [provider('p', () => 1, { codes: [NAMES] })] }), [internalOnly as StandardModule])
+    expect(router.hasProvider(NAMES, BROWSER)).toBe(true)
+    expect(router.hasProvider(NAMES, SITE)).toBe(false)
+    expect(router.forBroker.hasProvider(NAMES, BROWSER)).toBe(false)
+  })
 })
 
 describe('depth and deadline', () => {
@@ -238,13 +262,6 @@ describe('depth and deadline', () => {
 })
 
 describe('keyed routing', () => {
-  /** NAMES_0_1 as the official module has it: routed by its name argument, with a browser-only function that carries no key. */
-  function byName (): StandardModule {
-    const keyed = keyedModuleJson()
-    keyed.keyedBy = { arg: 'name', kind: 'namespace' }
-    keyed.functions.resolve.args = [{ name: 'name', type: { kind: 'string', maxLength: 253 } }]
-    return keyed as StandardModule
-  }
   const withNames = (providers: ProviderTable) => build(providers, [moduleJson() as StandardModule, byName()])
   const resolve = (name: string) => useCall(NAMES, 'resolve', [name])
   const serving = (id: string, keys?: readonly string[]) => provider(id, () => `${id} answer`, { codes: [NAMES], ...(keys === undefined ? {} : { keys }) })
@@ -277,6 +294,19 @@ describe('keyed routing', () => {
   it('serves a provider with no declared keys for every key', async () => {
     const { router } = withNames(table({ [NAMES]: [serving('open')] }))
     await expect(router.call(resolve('pay.sol'), never)).resolves.toBe('open answer')
+  })
+
+  it('ignores one trailing dot of a fully qualified name', async () => {
+    const { router } = withNames(table({ [NAMES]: [serving('sol', ['.sol']), serving('ens', ['.eth']), serving('open')] }))
+    await expect(router.call(resolve('bisq.eth.'), never)).resolves.toBe('ens answer')
+  })
+
+  it.each(['', '.', 'bisq..'])('refuses the name %j, which has no last label, as invalid and asks no provider', async (name) => {
+    const open = serving('open')
+    const { router, tracker } = withNames(table({ [NAMES]: [open] }))
+    expect(await code(router.call(resolve(name), never))).toBe('invalid')
+    expect(open.calls).toHaveLength(0)
+    expect(tracker.list()).toEqual([])
   })
 
   it('routes a function that carries no key by the order alone', async () => {
@@ -337,7 +367,7 @@ describe('internal calls', () => {
     const only = provider('only', () => true, { codes: [NAMES] })
     const { router } = build(table({ [NAMES]: [only] }))
     await expect(router.callInternal(BROWSER, NAMES, 'reorder', [['a']], {})).resolves.toBe(true)
-    expect(only.calls[0]?.ctx).toMatchObject({ caller: BROWSER, depth: 1 })
+    expect(only.calls[0]?.ctx).toMatchObject({ depth: 1 })
     expect(only.calls[0]?.ctx.deadlineAt).toBe(Date.now() + 1000)
   })
 
@@ -350,11 +380,16 @@ describe('internal calls', () => {
     expect(only.calls).toHaveLength(0)
   })
 
-  it('carries onBehalfOf to the provider', async () => {
-    const only = provider('only', () => 7)
-    const { router } = build(table({ [NET]: [only] }))
-    await router.callInternal('internal:verifier', NET, 'getBlockHeight', [], { onBehalfOf: 'the load of bisq.eth' })
-    expect(only.calls[0]?.ctx).toMatchObject({ caller: 'internal:verifier', onBehalfOf: 'the load of bisq.eth' })
+  it('keeps whom the call serves for the status line, and tells the provider neither it nor the principal', async () => {
+    let finish: (value: unknown) => void = () => {}
+    const only = provider('only', () => new Promise((resolve) => { finish = resolve }))
+    const { router, tracker } = build(table({ [NET]: [only] }))
+    const settled = router.callInternal('internal:verifier', NET, 'getBlockHeight', [], { onBehalfOf: 'the load of bisq.eth' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(tracker.list()).toMatchObject([{ caller: 'internal:verifier', onBehalfOf: 'the load of bisq.eth' }])
+    expect(Object.keys(only.calls[0]?.ctx ?? {}).sort()).toEqual(['deadlineAt', 'depth', 'signal'])
+    finish(7)
+    await settled
   })
 
   it('calls only the named provider, and does not fall back from it', async () => {
@@ -389,14 +424,67 @@ describe('internal calls', () => {
     expect(await code(router.callInternal(BROWSER, NET, 'getBlockHeight', [], {}))).toBe('invalid')
   })
 
-  it('nests under a parent context: one deeper, the same party, less of the deadline, and refused past the depth limit', async () => {
+  it('nests under a parent context: one deeper, less of the deadline, and refused past the depth limit', async () => {
     const only = provider('only', () => 7)
     const { router } = build(table({ [NET]: [only] }))
     const parent = { ...topLevel(SITE, Date.now(), 10_000, 'the load of bisq.eth') }
     await router.callInternal(BROWSER, NET, 'getBlockHeight', [], { parent })
-    expect(only.calls[0]?.ctx).toMatchObject({ caller: BROWSER, onBehalfOf: 'the load of bisq.eth', depth: 2 })
+    expect(only.calls[0]?.ctx.depth).toBe(2)
     expect(only.calls[0]?.ctx.deadlineAt).toBeLessThan(parent.deadlineAt)
     expect(await code(router.callInternal(BROWSER, NET, 'getBlockHeight', [], { parent: { ...parent, depth: MAX_CALL_DEPTH } }))).toBe('limit')
+  })
+
+  it('lets a provider call on, passing the context it was handed: the party and one more level reach the tracker and the next provider', async () => {
+    let finish: (value: unknown) => void = () => {}
+    const inner = provider('inner', () => new Promise((resolve) => { finish = resolve }))
+    let router: ReturnType<typeof build>['router'] | undefined
+    const outer = provider('outer', (_fn, _args, ctx) => router?.callInternal(BROWSER, NET, 'getBlockHeight', [], { parent: ctx, provider: 'inner' }))
+    const built = build(table({ [NET]: [outer, inner] }))
+    router = built.router
+    const settled = built.router.call({ ...useCall(NET, 'getBlockHeight', []), onBehalfOf: 'the load of bisq.eth' }, never)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(inner.calls[0]?.ctx.depth).toBe(2)
+    expect(built.tracker.list()).toMatchObject([
+      { caller: SITE, onBehalfOf: 'the load of bisq.eth' },
+      { caller: BROWSER, onBehalfOf: 'the load of bisq.eth' }
+    ])
+    finish(7)
+    await expect(settled).resolves.toBe(7)
+  })
+
+  it('refuses a provider context the router did not hand out as a parent', async () => {
+    const only = provider('only', () => 7)
+    const { router } = build(table({ [NET]: [only] }))
+    const forged: ProviderContext = { depth: 1, deadlineAt: Date.now() + 10_000, signal: never }
+    expect(await code(router.callInternal(BROWSER, NET, 'getBlockHeight', [], { parent: forged }))).toBe('invalid')
+    expect(only.calls).toHaveLength(0)
+  })
+
+  it('refuses a call made from a provider already at the depth limit', async () => {
+    const only = provider('only', () => 7)
+    const { router } = build(table({ [NET]: [only] }))
+    const deepest = { ...topLevel(SITE, Date.now(), 10_000), depth: MAX_CALL_DEPTH }
+    expect(await code(router.callInternal(BROWSER, NET, 'getBlockHeight', [], { parent: deepest }))).toBe('limit')
+  })
+
+  it('never lets a nested call outlast the function\'s own deadline, whatever its parent has left', async () => {
+    const slow = provider('slow', () => new Promise(() => {}), { codes: [NAMES] })
+    const { router } = build(table({ [NAMES]: [slow] }))
+    const started = Date.now()
+    const parent = topLevel(SITE, started, 10_000)
+    const settled = code(router.callInternal(BROWSER, NAMES, 'reorder', [['a']], { parent }))
+    await vi.advanceTimersByTimeAsync(1_001)
+    expect(await settled).toBe('timeout')
+    expect(slow.calls[0]?.ctx.deadlineAt).toBe(started + 1_000)
+  })
+
+  it('takes the party of the parent when both a parent and onBehalfOf are given', async () => {
+    const only = provider('only', () => new Promise(() => {}))
+    const { router, tracker } = build(table({ [NET]: [only] }))
+    const parent = topLevel(SITE, Date.now(), 10_000, 'the load of bisq.eth')
+    void router.callInternal(BROWSER, NET, 'getBlockHeight', [], { parent, onBehalfOf: 'something else' }).catch(() => {})
+    await vi.advanceTimersByTimeAsync(0)
+    expect(tracker.list()).toMatchObject([{ onBehalfOf: 'the load of bisq.eth' }])
   })
 
   it('stops when the abort signal given with it fires', async () => {
@@ -417,6 +505,11 @@ describe('the router the broker is given', () => {
     expect(Object.keys(forBroker).sort()).toEqual(['call', 'hasProvider'])
     expect('callInternal' in forBroker).toBe(false)
     expect(Object.getPrototypeOf(forBroker)).toBe(Object.prototype)
+  })
+
+  it('does not count a browser-only group for a caller that names itself internal', () => {
+    const { router } = build(table({ [NAMES]: [provider('p', () => 1, { codes: [NAMES] })] }))
+    expect(router.forBroker.hasProvider(NAMES, BROWSER)).toBe(router.forBroker.hasProvider(NAMES, SITE))
   })
 
   it('still refuses a browser-only function when the caller names itself internal', async () => {
@@ -491,11 +584,20 @@ describe('the token buckets', () => {
     for (let index = 0; index < 64; index++) await router.call(useCall(NET, 'getBlockHeight', []), never)
     expect(await code(router.call(useCall(NET, 'getBlockHeight', []), never))).toBe('limit')
     expect(await code(router.call(useCall(NET, 'getBlockHeight', [], 'https://other.example'), never))).toBe('resolved')
-    expect(await code(router.call(useCall(NAMES, 'resolve', ['ens', 'a.eth']), never))).toBe('resolved')
+    expect(await code(router.call(useCall(NAMES, 'resolve', ['a.eth']), never))).toBe('resolved')
   })
 
-  it('does not meter the browser\'s own internal calls', async () => {
+  it('does not meter an internal call that serves no request', async () => {
     const { router } = build(table({ [NET]: [provider('p', () => 7)] }))
     for (let index = 0; index < 100; index++) await router.callInternal(BROWSER, NET, 'getBlockHeight', [], {})
+  })
+
+  it('meters an internal call by the request it serves: the 65th for one request is refused and another request still resolves', async () => {
+    const { router } = build(table({ [NET]: [provider('p', () => 7)] }))
+    const serve = (onBehalfOf: string) => router.callInternal('internal:verifier', NET, 'getBlockHeight', [], { onBehalfOf })
+    for (let index = 0; index < 64; index++) await serve('the load of bisq.eth')
+    expect(await code(serve('the load of bisq.eth'))).toBe('limit')
+    expect(await code(serve('the load of other.eth'))).toBe('resolved')
+    expect(await code(router.call(useCall(NET, 'getBlockHeight', []), never))).toBe('resolved')
   })
 })

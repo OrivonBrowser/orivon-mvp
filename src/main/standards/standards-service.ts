@@ -1,6 +1,7 @@
 // The standards of this process in one place: the registry (whose installing side is for the installer), the router
 // and its tracker, the providers that answer, and the connection levels shown beside them. `ctx.standards` is this.
 
+import { parseStandardCode } from '../../broker/policy/standard-code.js'
 import type { UseRouter } from '../../broker/use-contracts.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import { createCallTracker, type CallTracker } from './call-tracker.js'
@@ -10,10 +11,14 @@ import { createStandardRouter, type CodeProvider, type ProviderTable, type Stand
 
 /** The providers that answer, and the person's order among them. */
 export interface ProviderBook extends ProviderTable {
-  /** Adds a provider; `core` is for the browser's own, which alone answer a coreAnswered code. Throws on a second provider with the same id. */
+  /**
+   * Adds a provider; `core` is for the browser's own, which alone answer a coreAnswered code. Throws on a second provider
+   * with the same id, on a code that is a profile (a provider answers the module's code), and on a key of a namespace
+   * module that has no leading dot (`.eth`), which the router would never match.
+   */
   add (provider: CodeProvider, options?: { readonly core?: boolean }): void
   remove (id: string): boolean
-  /** Puts the providers named by `ids` first, in that order, for one module code; the others follow as they were added. */
+  /** Puts the providers named by `ids` first, in that order (a repeated id counts once), for one module code, never a profile; the others follow as they were added. */
   order (code: string, ids: readonly string[]): void
 }
 
@@ -35,7 +40,9 @@ export interface StandardsServiceOptions {
   readonly now?: () => number
 }
 
-function createProviderBook (): ProviderBook {
+const NAMESPACE_KEY = /^\.[^.\s]+$/
+
+function createProviderBook (registry: StandardRegistryView): ProviderBook {
   const ordinary: CodeProvider[] = []
   const core: CodeProvider[] = []
   const orders = new Map<string, readonly string[]>()
@@ -45,6 +52,12 @@ function createProviderBook (): ProviderBook {
       if (typeof provider.id !== 'string' || provider.id.length === 0) throw new Error('a provider needs an id')
       if (!Array.isArray(provider.codes)) throw new Error(`provider ${provider.id} needs the list of codes it answers`)
       if ([...ordinary, ...core].some((held) => held.id === provider.id)) throw new Error(`provider ${provider.id} is already added`)
+      for (const code of provider.codes) {
+        if (parseStandardCode(code)?.profile !== undefined) throw new Error(`provider ${provider.id} lists ${code}, a profile: list the module's code`)
+        if (registry.lookup(code)?.keyedBy?.kind === 'namespace' && provider.keys?.some((key) => !NAMESPACE_KEY.test(key))) {
+          throw new Error(`provider ${provider.id} serves ${code} by namespace: each key is a dot and a label, such as .eth`)
+        }
+      }
       ;(options.core === true ? core : ordinary).push(provider)
     },
     remove (id) {
@@ -57,7 +70,10 @@ function createProviderBook (): ProviderBook {
       }
       return false
     },
-    order: (code, ids) => { orders.set(code, [...ids]) },
+    order (code, ids) {
+      if (parseStandardCode(code)?.profile !== undefined) throw new Error(`${code} is a profile: order the module's code`)
+      orders.set(code, [...new Set(ids)])
+    },
     providersFor (code) {
       const held = serving(ordinary, code)
       const ids = orders.get(code) ?? []
@@ -70,7 +86,7 @@ function createProviderBook (): ProviderBook {
 
 export function createStandardsService ({ registry = liveRegistry(), now = Date.now }: StandardsServiceOptions = {}): StandardsService {
   const tracker = createCallTracker({ now })
-  const providers = createProviderBook()
+  const providers = createProviderBook(registry.view)
   const router = createStandardRouter({ registry: registry.view, providers, now, tracker })
   return {
     registry,

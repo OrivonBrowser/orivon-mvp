@@ -55,6 +55,32 @@ describe('the standards service', () => {
     expect(() => { service.providers.add({ id: '', name: 'x', where: 'x', codes: [], call: async () => 1 }) }).toThrow('id')
   })
 
+  it('counts a provider that is ordered twice once, and refuses to order a profile', async () => {
+    const service = createStandardsService({ now: Date.now })
+    service.providers.add(provider('light', 100))
+    service.providers.add(provider('node', 200))
+    service.providers.order('ETH_NET_0_1', ['node', 'node', 'light', 'node'])
+    expect(service.providers.providersFor('ETH_NET_0_1').map((entry) => entry.id)).toEqual(['node', 'light'])
+    expect(() => { service.providers.order(ETH_READ, ['node']) }).toThrow('profile')
+  })
+
+  it('refuses a provider that lists a profile in place of the module\'s code', () => {
+    const service = createStandardsService({ now: Date.now })
+    expect(() => { service.providers.add(provider('read-only', 1, [ETH_READ])) }).toThrow('profile')
+    expect(service.providers.providersFor('ETH_NET_0_1')).toEqual([])
+  })
+
+  it('refuses a provider whose namespace keys lack the dot, and accepts the keys of a module that is not keyed by namespace', () => {
+    const service = createStandardsService({ now: Date.now })
+    const names = (keys: readonly string[]): CodeProvider => ({ ...provider('names', null, ['NAMES_0_1']), keys })
+    expect(() => { service.providers.add(names(['eth'])) }).toThrow('dot')
+    expect(() => { service.providers.add(names(['.eth', 'sol'])) }).toThrow('dot')
+    service.providers.add(names(['.eth', '.sol']))
+    expect(service.providers.providersFor('NAMES_0_1').map((entry) => entry.id)).toEqual(['names'])
+    service.providers.add({ ...provider('other', 1, ['ETH_NET_0_1']), keys: ['anything'] })
+    expect(service.providers.providersFor('ETH_NET_0_1').map((entry) => entry.id)).toEqual(['other'])
+  })
+
   it('hands the broker a router that cannot make an internal call, and routes to modules installed later', async () => {
     const service = createStandardsService({ now: Date.now })
     expect('callInternal' in service.useRouter).toBe(false)

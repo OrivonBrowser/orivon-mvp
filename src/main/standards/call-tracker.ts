@@ -37,6 +37,7 @@ export interface CallTracker {
 interface Held {
   readonly entry: TrackedCall
   readonly external: boolean
+  readonly timer?: ReturnType<typeof setTimeout>
 }
 
 export function createCallTracker ({ now }: { readonly now: () => number }): CallTracker {
@@ -61,19 +62,28 @@ export function createCallTracker ({ now }: { readonly now: () => number }): Cal
       waitWords: info.waitWords,
       startedAt: now()
     }
-    held.set(id, { entry, external })
+    // A wait nobody ends is dropped when the longest call a page may make is over, and the listeners are told then.
+    const timer = external ? setTimeout(() => { drop(id) }, USE_LIMITS.maxCallMs) : undefined
+    timer?.unref()
+    held.set(id, { entry, external, ...(timer === undefined ? {} : { timer }) })
     changed()
-    return { id, end () { if (held.delete(id)) changed() } }
+    return { id, end () { drop(id) } }
   }
 
-  /** An external wait older than the longest call can no longer be a wait; its host never ended it. */
+  function drop (id: number): void {
+    const gone = held.get(id)
+    if (gone === undefined) return
+    held.delete(id)
+    clearTimeout(gone.timer)
+    changed()
+  }
+
+  /** Backstop for the timer: an external wait older than the longest call can no longer be a wait. */
   function expire (): void {
     const oldest = now() - USE_LIMITS.maxCallMs
-    let any = false
-    for (const [id, { entry, external }] of held) {
-      if (external && entry.startedAt < oldest) { held.delete(id); any = true }
+    for (const [id, { entry, external }] of [...held]) {
+      if (external && entry.startedAt < oldest) drop(id)
     }
-    if (any) changed()
   }
 
   return {

@@ -73,6 +73,38 @@ describe('the call tracker', () => {
     expect(heard).toHaveBeenCalledTimes(1)
   })
 
+  it('tells the listeners when an external wait expires, with no one asking for the list', () => {
+    vi.useFakeTimers()
+    try {
+      const tracker = createCallTracker({ now: Date.now })
+      const heard = vi.fn()
+      tracker.onChange(heard)
+      tracker.recordExternal({ caller: 'internal:verifier', code: 'ETH_NET_0_1_READONLY', waitWords: 'Asking your Ethereum node' })
+      expect(heard).toHaveBeenCalledTimes(1)
+      vi.advanceTimersByTime(USE_LIMITS.maxCallMs + 1)
+      expect(heard).toHaveBeenCalledTimes(2)
+      expect(tracker.list()).toEqual([])
+      expect(heard).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not tell the listeners again at expiry when the host ended the wait', () => {
+    vi.useFakeTimers()
+    try {
+      const tracker = createCallTracker({ now: Date.now })
+      const heard = vi.fn()
+      const ticket = tracker.recordExternal({ caller: 'internal:verifier', code: 'ETH_NET_0_1_READONLY', waitWords: 'Asking your Ethereum node' })
+      tracker.onChange(heard)
+      ticket.end()
+      vi.advanceTimersByTime(USE_LIMITS.maxCallMs + 1)
+      expect(heard).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('does not drop a routed call by age: its own deadline ends it', () => {
     let time = 0
     const tracker = createCallTracker({ now: () => time })

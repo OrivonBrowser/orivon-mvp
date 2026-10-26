@@ -67,7 +67,7 @@ export interface UseCall extends CallContext {
   readonly args: readonly unknown[]
 }
 
-/** Main's router. A call rejects with an `OrivonError`: `unavailable`, `timeout`, `denied` or `limit`. */
+/** Main's router. A call rejects with an `OrivonError`: `unavailable`, `timeout`, `denied`, `limit`, `invalid` or `closed`. */
 export interface UseRouter {
   hasProvider (code: string, caller: Principal): boolean
   call (call: UseCall, abandoned: AbortSignal): Promise<unknown>

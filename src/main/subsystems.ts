@@ -66,7 +66,7 @@ export const subsystems: Subsystem[] = [
   signInIdentitySubsystem, // Firefox request headers on Google's sign-in hosts -> src/main/shell/sign-in-identity-headers.ts. Reads neither ctx.broker nor ctx.loader.
   // The network route an app can have: its store, fronts and Chromium sessions -> src/main/route/. Critical. Publishes ctx.routes, which brokerIpcSubsystem reads -- must stay above it. Reads ctx.broker only when a route changes. Listed ahead of the extensions on purpose: with the whole browser on the tunnel, the default session is stopped and pointed at the front before the first extension loads into it.
   routeSubsystem,
-  // The standards: the live registry checked against the pins of the official modules, the router, tracker and providers -> src/main/standards/. Critical. Publishes ctx.standards, which brokerIpcSubsystem reads -- must stay above it. Reads neither ctx.broker nor ctx.loader.
+  // The standards: the live registry checked against the pins of the official modules, the router, tracker and providers -> src/main/standards/. Critical. Publishes ctx.standards, for the broker to be given -- must stay above brokerIpcSubsystem. Reads neither ctx.broker nor ctx.loader.
   standardsSubsystem,
   // extensions -> src/main/extensions/. Listed here, before anything else
   // touches session.defaultSession (extensions/README.md's Design notes).

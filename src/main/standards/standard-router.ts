@@ -5,14 +5,21 @@
 
 import { fail } from '../../broker/errors.js'
 import { isInternalPrincipal, type Principal } from '../../broker/policy/principal.js'
-import type { OrivonErrorCode } from '../../contracts/index.js'
+import { USE_LIMITS, type OrivonErrorCode } from '../../contracts/index.js'
 import { MAX_CALL_DEPTH, nested, topLevel, type CallContext } from '../../standards/call-context.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import type { UseCall, UseRouter } from '../../broker/use-contracts.js'
 import type { CallTracker } from './call-tracker.js'
 
-/** What a provider is handed with a call: the call's context and a signal that fires when the answer is no longer wanted. */
-export interface ProviderContext extends CallContext {
+/**
+ * What a provider is handed with a call: how deep the chain is, when it must be over and a signal that fires when
+ * the answer is no longer wanted. It names neither the site nor whom the chain serves, nor the code as the page asked
+ * for it: a provider learns what its own call carries and nothing of what the person browses. A provider that makes a
+ * call of its own passes this as `parent`, and the router finds the rest.
+ */
+export interface ProviderContext {
+  readonly depth: number
+  readonly deadlineAt: number
   readonly signal: AbortSignal
 }
 
@@ -42,12 +49,16 @@ export interface ProviderTable {
 }
 
 export interface InternalCallOptions {
-  /** Whom the chain serves ("the load of bisq.eth"). */
+  /** Whom the chain serves ("the load of bisq.eth"). When a `parent` is given, the parent's party wins and this is ignored. */
   readonly onBehalfOf?: string
   /** Ask exactly this provider, with no fallback. */
   readonly provider?: string
-  /** The call this one is made inside: one level deeper, with what is left of its deadline. */
-  readonly parent?: CallContext
+  /**
+   * The call this one is made inside: the context a provider was handed, or a call context. One level deeper, with
+   * what is left of its deadline and never more than the function's own. A provider context the router did not hand
+   * out is refused `'invalid'`.
+   */
+  readonly parent?: CallContext | ProviderContext
   /** Fires when the answer is no longer wanted. */
   readonly signal?: AbortSignal
 }
@@ -91,12 +102,20 @@ const wordsFor = (code: OrivonErrorCode): string => WORDS[code] ?? WORDS.unavail
 
 interface Bucket { tokens: number, at: number }
 
+/** The last label of a name in lower case with a dot before it, or null when the name has none (empty, or only dots). */
+function namespaceOf (name: string): string | null {
+  const bare = name.endsWith('.') ? name.slice(0, -1) : name
+  const label = bare.slice(bare.lastIndexOf('.') + 1).toLowerCase()
+  return label.length === 0 ? null : `.${label}`
+}
+
 export function createStandardRouter ({ registry, providers, now, tracker }: StandardRouterOptions): StandardRouter {
   const buckets = new Map<string, Bucket>()
+  /** The full context of each one handed to a provider, so a nested call finds the caller and the party the provider never saw. */
+  const parents = new WeakMap<ProviderContext, CallContext>()
 
-  function take (principal: Principal, code: string): boolean {
+  function take (key: string): boolean {
     const time = now()
-    const key = `${principal}\n${code}`
     const bucket = buckets.get(key) ?? { tokens: BUCKET_CAPACITY, at: time }
     bucket.tokens = Math.min(BUCKET_CAPACITY, bucket.tokens + Math.max(0, time - bucket.at) * REFILL_PER_SECOND / 1000)
     bucket.at = time
@@ -131,7 +150,8 @@ export function createStandardRouter ({ registry, providers, now, tracker }: Sta
     if (keyed) {
       const routing = registry.keyOf(code, fn, args)
       if (routing === null) throw fail('invalid', wordsFor('invalid'))
-      key = routing.kind === 'namespace' ? `.${routing.value.slice(routing.value.lastIndexOf('.') + 1).toLowerCase()}` : routing.value.toLowerCase()
+      key = routing.kind === 'namespace' ? namespaceOf(routing.value) : routing.value.toLowerCase()
+      if (key === null) throw fail('invalid', wordsFor('invalid'))
     }
     return table.filter((provider) =>
       provider.codes.includes(moduleCode) &&
@@ -178,7 +198,10 @@ export function createStandardRouter ({ registry, providers, now, tracker }: Sta
     const shape = registry.checkCall(code, fn, args)
     if (!shape.ok) throw fail('invalid', `${fn}: ${shape.reason}`)
     if (!internal && registry.isBrowserOnly(code, found.group)) throw fail('denied', wordsFor('denied'))
-    if (!internal && !take(principal, found.moduleCode)) throw fail('limit', wordsFor('limit'))
+    // A page is metered by who it is; the browser's own call by the request it serves, so one page cannot drive unmetered work
+    // to the person's node and the browser's other work is not throttled with it. A call that serves no request is not metered.
+    const meter = internal ? (context.onBehalfOf === undefined ? null : `internal\n${principal}\n${context.onBehalfOf}\n${found.moduleCode}`) : `page\n${principal}\n${found.moduleCode}`
+    if (meter !== null && !take(meter)) throw fail('limit', wordsFor('limit'))
     const list = candidates(code, fn, args, found.moduleCode, found.group, found.keyed, only)
     if (list.length === 0) throw fail('unavailable', wordsFor('unavailable'))
 
@@ -192,8 +215,10 @@ export function createStandardRouter ({ registry, providers, now, tracker }: Sta
       for (const provider of list) {
         if (context.deadlineAt <= now()) throw fail('timeout', wordsFor('timeout'))
         const controller = new AbortController()
+        const handed: ProviderContext = { depth: context.depth, deadlineAt: context.deadlineAt, signal: controller.signal }
+        parents.set(handed, context)
         const work = new Promise<unknown>((resolve) => {
-          resolve(provider.call(found.moduleCode, fn, args, { ...context, signal: controller.signal }))
+          resolve(provider.call(found.moduleCode, fn, args, handed))
         })
         let value: unknown
         try {
@@ -221,10 +246,9 @@ export function createStandardRouter ({ registry, providers, now, tracker }: Sta
     return fields.filter((field) => record[field] !== null && record[field] !== undefined).length === 1
   }
 
-  function hasProvider (code: string, caller: Principal): boolean {
+  function hasProviderFor (code: string, internal: boolean): boolean {
     const module = registry.lookup(code)
     if (module === null) return false
-    const internal = isInternalPrincipal(caller)
     return registry.groupsFor(code).some((group) => {
       if (!internal && registry.isBrowserOnly(code, group)) return false
       const table = registry.isCoreAnswered(code, group) ? providers.coreFor(module.code) : providers.providersFor(module.code)
@@ -233,7 +257,8 @@ export function createStandardRouter ({ registry, providers, now, tracker }: Sta
   }
 
   const forBroker: UseRouter = {
-    hasProvider,
+    // Whatever the principal says, this door counts what a page may use: internal power is only `callInternal`.
+    hasProvider: (code) => hasProviderFor(code, false),
     // A principal that merely looks internal gets no more here than a page: internal power is only `callInternal`.
     call: (call: UseCall, abandoned: AbortSignal) => route(call.caller, call.code, call.fn, call.args, call, abandoned, false)
   }
@@ -241,17 +266,21 @@ export function createStandardRouter ({ registry, providers, now, tracker }: Sta
   return {
     ...forBroker,
     forBroker,
+    hasProvider: (code, caller) => hasProviderFor(code, isInternalPrincipal(caller)),
     async callInternal (principal, code, fn, args, options) {
       if (!isInternalPrincipal(principal)) throw fail('denied', wordsFor('denied'))
+      const found = declared(code, fn)
+      if (found === null) throw fail(registry.lookup(code) === null ? 'unavailable' : 'invalid', 'no such function')
+      const started = now()
       let context: CallContext
       if (options.parent !== undefined) {
-        const next = nested(options.parent, principal, now())
+        const parent = parents.get(options.parent as ProviderContext) ?? ('caller' in options.parent ? options.parent : undefined)
+        if (parent === undefined) throw fail('invalid', wordsFor('invalid'))
+        const next = nested(parent, principal, started)
         if (!next.ok) throw fail(next.code, wordsFor(next.code))
-        context = next.context
+        context = { ...next.context, deadlineAt: Math.min(next.context.deadlineAt, started + Math.min(found.deadlineMs, USE_LIMITS.maxCallMs)) }
       } else {
-        const found = declared(code, fn)
-        if (found === null) throw fail(registry.lookup(code) === null ? 'unavailable' : 'invalid', 'no such function')
-        context = topLevel(principal, now(), found.deadlineMs, options.onBehalfOf)
+        context = topLevel(principal, started, found.deadlineMs, options.onBehalfOf)
       }
       return await route(principal, code, fn, args, context, options.signal ?? new AbortController().signal, true, options.provider)
     }

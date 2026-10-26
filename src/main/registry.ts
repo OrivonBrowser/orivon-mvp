@@ -157,7 +157,7 @@ export interface SubsystemContext {
    * The standards of this process (`./standards/`): the registry of modules, the router that sends a call of a code to
    * its provider, the tracker of calls waiting, the providers and their connection levels. Published by
    * `standardsSubsystem`, which is critical (an official module that differs from its pin must stop the launch) and
-   * listed above the broker, which reads it.
+   * listed above the broker, so that what the broker is given from it exists first.
    */
   readonly standards: StandardsService | undefined
   /**

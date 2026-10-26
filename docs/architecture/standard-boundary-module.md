@@ -212,7 +212,8 @@ rated" otherwise).
 - **Order and fallback.** The router asks the providers of the code in the person's order and goes to the next
   only when one answers `'unavailable'` (a provider that throws anything else counts as unavailable). Any other
   refusal ends the call as it is, with one wording per code, so what a page reads never names a provider. A
-  provider is told the module's code, so a profile reaches it as the module.
+  provider is told the module's code, so a profile reaches it as the module, and is handed only how deep the
+  chain is, its deadline and a signal: never the site, whom the chain serves or the code the page asked for.
 - **Keys.** For a keyed module the router reads the routing key of the call: the namespace of a name is its last
   label in lower case with a dot before it (`.eth`), a record type is itself. Only providers that declare that key are asked; a provider with
   no declared keys serves every key.
@@ -221,13 +222,15 @@ rated" otherwise).
 - **Browser-only.** A call from a page, an integration or anything else that comes through `orivon.use` is refused
   `'denied'` for a browser-only function, even when its principal reads as an internal one. The browser's own
   code calls through a separate door, `callInternal`, which takes a principal on the internal list, the
-  function's own deadline (or what is left of a parent call's), no grant, and optionally the one provider to ask,
+  function's own deadline (or what is left of a parent call's, if that is less), no grant, and optionally the one provider to ask,
   with no fallback. The router handed to the broker has no such door.
 - **Depth, deadline, abandon.** A call deeper than 4 is refused `'limit'`, one with no time left `'timeout'`.
   A provider that outlives the deadline is cut off with `'timeout'`, and one whose caller left with `'closed'`;
   either way the provider's signal fires.
 - **Rate.** Each principal has a bucket of 64 calls on each code that refills at 8 a second, and a call with the
-  bucket empty is refused `'limit'`. The browser's own internal calls are not metered.
+  bucket empty is refused `'limit'`. The browser's own internal calls that serve a request ("the load of
+  bisq.eth") have a bucket of the same size for each principal, request and code; one that serves none is not
+  metered.
 - **Answers.** The router checks the answer against the declared shape and refuses a wrong one `'invalid'`
   without asking another provider. `ETH_NET_0_1.call` must also set exactly one of `data`, `revert` and
   `offchainLookup`, which the type language cannot say.
@@ -238,9 +241,10 @@ rated" otherwise).
 ## Routing keys
 
 A keyed module (`keyedBy`) lets a call be answered by different providers depending on one argument of it:
-the namespace of a name (`ens`, `dns`), or a record type. The registry reads that argument from the call, and
-the router picks among the providers that serve it. A function of a browser-only group names its provider
-directly and carries no key.
+the namespace of a name (`.eth`, `.sol`: the last label of the name, lower case, with a dot; one trailing dot of
+a fully qualified name is ignored, and a name with no label is refused `'invalid'`), or a record type. The
+registry reads that argument from the call, and the router picks among the providers that serve it. A function
+that carries no key is routed by the order alone, or to the one provider `callInternal` names.
 
 ## The registry
 
