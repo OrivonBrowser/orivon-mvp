@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { request } from 'node:https'
 import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
 import type { FromHost, HostConfig } from '../protocol.js'
-import { startHost } from '../service.js'
+import { schemeOfRow, startHost } from '../service.js'
 import { startProtocols } from '../protocols.js'
 import { partitionStoreKey } from '../partition-key.js'
 import { DEFAULT_LOAD_ORDER, setMode, withIpfsSource } from '../../resolution/load-order.js'
@@ -215,20 +215,20 @@ describe('startHost with the IPFS node', () => {
     expect(refused.body).toContain('Load through public gateways')
     expect(gw.requests).toEqual([])
     const href = /id="load-through-gateways" href="([^"]+)"/.exec(refused.body)?.[1]?.replaceAll('&#38;', '&')
-    expect(href).toMatch(/^\/\.orivon\/load-through-gateways\?token=/)
+    expect(href).toMatch(/^\/\.orivon\/load-through\?source=ipfs-gateways&token=/)
     const accepted = await get(host.port, 'fixture.eth', href, undefined, { ...PRESS })
     expect(accepted).toMatchObject({ status: 303, location: '/' })
     // The way back is a path on this site and nothing else: another host, a backslash and the host's own paths all come back to the root.
     const token = /token=([^&]+)/.exec(href ?? '')?.[1] ?? ''
-    for (const to of ['//evil.example/', '/\\evil.example', '/.orivon/load-through-gateways', 'https://evil.example/']) {
-      const back = await get(host.port, 'fixture.eth', `/.orivon/load-through-gateways?token=${token}&to=${encodeURIComponent(to)}`, undefined, { ...PRESS })
+    for (const to of ['//evil.example/', '/\\evil.example', '/.orivon/load-through', 'https://evil.example/']) {
+      const back = await get(host.port, 'fixture.eth', `/.orivon/load-through?source=ipfs-gateways&token=${token}&to=${encodeURIComponent(to)}`, undefined, { ...PRESS })
       expect(back).toMatchObject({ status: 303, location: '/' })
     }
     // The press asked for the gateways: the load that follows reads them at once, without asking the node again.
     const again = get(host.port, 'fixture.eth', '/', undefined, DOCUMENT)
     expect(await again).toEqual({ status: 200, body: '<h1>fixture</h1>' })
     expect(gw.requests.every((url) => url.startsWith(`${GATEWAY}/`))).toBe(true)
-    expect(await provenanceOf(host)).toMatchObject({ servedFrom: { source: 'ipfs-gateways', reason: expect.stringContaining('you said yes') } })
+    expect(await provenanceOf(host)).toMatchObject({ servedFrom: { source: 'ipfs-gateways', reason: expect.stringContaining('through public gateways after your node could not serve it') } })
     // The page's own files are read from the site that was loaded, without asking again.
     expect((await get(host.port, 'fixture.eth', '/index.html')).status).toBe(200)
     // The yes was for that load: the next page load of the site asks again.
@@ -272,7 +272,7 @@ describe('startHost with the IPFS node', () => {
     expect((await get(host.port, 'fixture.eth', href)).status).toBe(403)
     // A navigation the person did not start (a script's) is refused even with the page's own token.
     expect((await get(host.port, 'fixture.eth', href, undefined, { 'sec-fetch-mode': 'navigate' })).status).toBe(403)
-    expect((await get(host.port, 'fixture.eth', '/.orivon/load-through-gateways?token=forged', undefined, { ...PRESS })).status).toBe(403)
+    expect((await get(host.port, 'fixture.eth', '/.orivon/load-through?source=ipfs-gateways&token=forged', undefined, { ...PRESS })).status).toBe(403)
     const asks = posted.filter((message) => message.type === 'node-wanted').length
     const other = get(host.port, 'fixture.eth', '/', 'https://other.eth', DOCUMENT)
     await vi.waitFor(() => { expect(posted.filter((message) => message.type === 'node-wanted').length).toBeGreaterThan(asks) })
@@ -463,5 +463,59 @@ describe('startHost', () => {
     const first = await startHost(config(), deps())
     running.push(first)
     await expect(startHost(config({ port: first.port }), deps())).rejects.toThrow(/EADDRINUSE/)
+  })
+})
+
+describe('the scheme a row\'s content is shown under', () => {
+  it('is the record type\'s own network, and none for a web server, which makes the name its own plain origin', () => {
+    expect(schemeOfRow('ipfs-node')).toBe('ipfs')
+    expect(schemeOfRow('ipfs-gateways')).toBe('ipfs')
+    expect(schemeOfRow('swarm-node')).toBe('bzz')
+    expect(schemeOfRow('https')).toBe('')
+    expect(schemeOfRow('http')).toBe('')
+    expect(schemeOfRow('owner')).toBeUndefined()
+    expect(schemeOfRow('nothing')).toBeUndefined()
+  })
+})
+
+describe('what a name with nothing to load says', () => {
+  it('shows the website of a name that has only a url record, on the not-found page and never as unsupported', async () => {
+    const host = await startHost(config({ fixtures: { 'link.eth': { url: 'https://bisq.network/' } } }), deps())
+    running.push(host)
+    const page = await get(host.port, 'link.eth', '/', undefined, DOCUMENT)
+    expect(page.status).toBe(404)
+    expect(page.body).toContain('Its owner lists a website: <a href="https://bisq.network/" rel="noreferrer">https://bisq.network/</a>')
+    expect(page.body).not.toContain('not supported')
+  })
+
+  it('says an Arweave or torrent record is not loadable yet, in its own words', async () => {
+    const arweave = `${'a'.repeat(43)}`
+    const host = await startHost(config({ fixtures: { 'arw.eth': { 'content.arw': arweave } } }), deps())
+    running.push(host)
+    const page = await get(host.port, 'arw.eth', '/', undefined, DOCUMENT)
+    expect(page.status).toBe(501)
+    expect(page.body).toContain('This name points to Arweave content (content.arw), which this version of Orivon cannot load yet.')
+  })
+})
+
+describe('a source set to Ask', () => {
+  it('offers the Swarm node once, with its own button, and the press says yes to that row only', async () => {
+    const { site, swarm } = await (async () => {
+      const chunks = new Map<string, Uint8Array>()
+      const built = buildSite({ 'index.html': '<h1>on swarm</h1>' }, chunks)
+      return { site: built, swarm: fakeSwarm(chunks) }
+    })()
+    const order = setMode(DEFAULT_LOAD_ORDER, 'swarm-node', 'ask')
+    const host = await startHost(config({ loadOrder: order, swarmEndpoints: ['https://swarm.endpoint'], swarmNode: true, fixtures: { 'swarm.eth': `bzz://${site}` } }), deps({ fetch: async (url, init) => await swarm.fetch(url, { headers: {}, signal: init?.signal ?? new AbortController().signal }) }))
+    running.push(host)
+    const asked = await get(host.port, 'swarm.eth', '/', undefined, DOCUMENT)
+    expect(asked.status).toBe(502)
+    expect(swarm.requests).toEqual([])
+    expect(asked.body).toContain('id="load-through-swarm-node"')
+    expect(asked.body).toContain('Load from Orivon&#39;s Swarm node once')
+    const href = /id="load-through-swarm-node" href="([^"]+)"/.exec(asked.body)?.[1]?.replaceAll('&#38;', '&') ?? ''
+    expect(href).toMatch(/^\/\.orivon\/load-through\?source=swarm-node&token=/)
+    // The token is for this row: pressed as another row's source it is refused.
+    expect((await get(host.port, 'swarm.eth', href.replace('source=swarm-node', 'source=ipfs-gateways'), undefined, { ...PRESS })).status).toBe(403)
   })
 })

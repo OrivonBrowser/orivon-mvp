@@ -122,11 +122,9 @@ export const LOAD_ORDER_PLACE = {
 export interface RowWords {
   /** The record type, on a badge. */
   readonly badge: string
-  /** The source, in a list and in "Loaded from". */
-  readonly label: string
   /** The source as the Settings table draws it beside the badge. */
   readonly source: string
-  /** The row as the table names it: its badge and its source, or the source alone when it has no badge of its own. */
+  /** The row as the table names it: its badge and its source, or the source alone when it has no badge of its own. Every surface that names a row says this. */
   readonly name: string
   /** What loading through the row proves or costs. */
   readonly note: string
@@ -134,18 +132,32 @@ export interface RowWords {
   readonly offer: string
   /** A clause for a page that cannot load through the row now. */
   readonly hint: string
+  /** Why a site is loaded through the row, when the person said yes to it for one load ("because <this>"). */
+  readonly yes: string
 }
 
-const rowWords = (badge: string, label: string, source: string, note: string, offer: string): RowWords => {
-  const name = badge === source ? source : `${badge} ${source}`
-  return { badge, label, source, name, note, offer, hint: `set the "${name}" row to On in ${LOAD_ORDER_PLACE.words}` }
+const GENERIC_YES = 'you said yes to loading it this way, for this one load'
+
+const rowWords = (badge: string, source: string, note: string, offer: string, yes = GENERIC_YES): RowWords => {
+  const name = source.includes(badge) ? source : `${badge} ${source}`
+  return { badge, source, name, note, offer, hint: `set the "${name}" row to On in ${LOAD_ORDER_PLACE.words}`, yes }
 }
 
 export const ROW_WORDS: Readonly<Record<typeof BUILTIN_ROW_IDS[number], RowWords>> = {
-  owner: rowWords('Site Owner Default', "The owner's record", 'Site Owner Default', 'tried through the rows of its type', "Load the owner's record"),
-  'ipfs-node': rowWords('IPFS', "Orivon's IPFS node", "Orivon's IPFS node", 'verified', "Load through Orivon's IPFS node"),
-  'swarm-node': rowWords('Swarm', "Orivon's Swarm node", "Orivon's Swarm node", 'verified', "Load through Orivon's Swarm node"),
-  'ipfs-gateways': rowWords('IPFS', 'Public IPFS gateways', 'Public gateways', 'verified; gateways see what you read', 'Load through public gateways'),
-  https: rowWords('HTTPS', 'Its web server (https)', "The site's server", 'server-trusted, or checked with a DDOC record', 'Load from its web server'),
-  http: rowWords('HTTP', 'Its web server (http)', "The site's server", 'unprotected', 'Load from its web server, unprotected')
+  owner: rowWords('Site Owner Default', 'Site Owner Default', 'tried through the rows of its type', "Load the owner's record once"),
+  'ipfs-node': rowWords('IPFS', "Orivon's IPFS node", 'verified', "Load from Orivon's IPFS node once"),
+  'swarm-node': rowWords('Swarm', "Orivon's Swarm node", 'verified', "Load from Orivon's Swarm node once"),
+  'ipfs-gateways': rowWords('IPFS', 'Public gateways', 'verified; gateways see what you read', 'Load through public gateways once', 'you loaded this page through public gateways after your node could not serve it'),
+  https: rowWords('HTTPS', "The site's server", 'server-trusted, or checked with a DDOC record', 'Load from its server once'),
+  http: rowWords('HTTP', "The site's server", 'unprotected', 'Load from its server over HTTP once')
+}
+
+/** The words of row `id`, or undefined for anything that is not a row (a name service, say). */
+export function rowWordsOf (id: string): RowWords | undefined {
+  return Object.hasOwn(ROW_WORDS, id) ? ROW_WORDS[id as keyof typeof ROW_WORDS] : undefined
+}
+
+/** How a person is told about a row: the name the Settings table gives it, or the id itself for what is not a row. */
+export function rowNameOf (id: string): string {
+  return rowWordsOf(id)?.name ?? id
 }

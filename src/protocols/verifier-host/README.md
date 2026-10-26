@@ -35,9 +35,12 @@ finding peers. A state other than ready is main's answer to this ask, never an e
 [`ipfs-sources.ts`](ipfs-sources.ts)'s `nodeSource`: a mount asks the link for the node, and reads only the node once it is ready; off, failed,
 still starting, or ready but unable to find the content, it fails `unavailable` in the node's own words. The walk (`../registry.ts`) moves
 on to the next row, and at the gateways row, set to Ask by default, stops with `GatewaysOffered`, which the error page
-([`serve/error-pages.ts`](serve/error-pages.ts)) turns into a button, "Load through public gateways". The button is a link to
-`/.orivon/load-through-gateways` on the site's own origin with a token only that page was given ([`gateway-consent.ts`](gateway-consent.ts):
-`SourceConsent`, an HMAC of the site's origin and the row, so a token for one row never grants another; this path is the `ipfs-gateways` row's);
+([`serve/error-pages.ts`](serve/error-pages.ts)) turns into a button, "Load through public gateways once". Any row may be set to Ask, not only
+the gateways: the walk then stops with a `SourceOffered` for that row, and the page offers it in the row's own words (`ROW_WORDS` in
+`../resolution/load-order.ts`: the button, the sentences, and the hint that says where to set the row to On, which names the table through
+`LOAD_ORDER_PLACE` and nowhere else). The button is a link to `/.orivon/load-through?source=<row>&token=<token>&to=<path>` on the site's own origin with a token
+only that page was given ([`gateway-consent.ts`](gateway-consent.ts): `SourceConsent`, an HMAC of the site's origin and the row, so a token for one row never grants another or is
+accepted with another row's `source`);
 the server grants a yes only to a navigation the person started (`Sec-Fetch-User`) that carries the token for
 the request's own partition, and redirects back to the page. The yes is for one load: the first walk in that partition that stops at the row takes it
 (`take`), it is gone after a minute unused, and `Sites.get` does not reuse a site a yes loaded, nor one another row served while a yes for a

@@ -1,10 +1,24 @@
 import { describe, expect, it } from 'vitest'
-import { CONSENT_LIFE_MS, GATEWAYS_ROW, SourceConsent } from '../gateway-consent.js'
+import { CONSENT_LIFE_MS, CONSENT_PATH, GATEWAYS_ROW, SourceConsent } from '../gateway-consent.js'
 
 const SITE = 'https://a.eth'
 const NODE_ROW = 'ipfs-node'
 
 describe('the source consent', () => {
+  it('leads to one path for every row, which the link tells the row by', () => {
+    expect(CONSENT_PATH).toBe('/.orivon/load-through')
+  })
+
+  it('refuses a token made for one row when it is pressed with another row\'s source', () => {
+    const consent = new SourceConsent()
+    const token = consent.tokenFor(SITE, 'swarm-node')
+    expect(consent.grant(SITE, 'ipfs-node', token)).toBe(false)
+    expect(consent.grant(SITE, 'swarm-node', token)).toBe(true)
+    expect(consent.pending(SITE)).toBe('swarm-node')
+    expect(consent.take(SITE, GATEWAYS_ROW)).toBe(false)
+    expect(consent.take(SITE, 'swarm-node')).toBe(true)
+  })
+
   it('knows no site until the person says yes for it, and no request without a page', () => {
     const consent = new SourceConsent()
     expect(consent.take(SITE, GATEWAYS_ROW)).toBe(false)
