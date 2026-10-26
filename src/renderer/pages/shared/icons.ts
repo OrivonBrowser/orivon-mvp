@@ -2,8 +2,8 @@
 // Settings' own sidebar mark, and History's header/empty-state/remove marks.
 // Built on the shared primitives (./svg-primitives.js, also used by the
 // chrome's own icons.ts) so every hand-drawn icon in Orivon is assembled the
-// same way (code-guidelines.md Rule 3) -- never a copy of another
-// application's icon set, and never an icon font.
+// same way (code-guidelines.md Rule 3) -- drawn for these pages, except
+// gripIcon, hand-ported from lucide, and never an icon font.
 import { circle, line, path, rect, svg } from './svg-primitives.js'
 
 /** A 24x24 outline icon, sized by CSS (`.icon`) rather than an attribute, so a
@@ -359,5 +359,12 @@ export function typeIcon (): SVGSVGElement {
 export function languagesIcon (): SVGSVGElement {
   return icon((el) => {
     el.append(path('M5 8l6 6', '2'), path('M4 14l6-6 2-3', '2'), path('M2 5h12', '2'), path('M7 2h1', '2'), path('M22 22l-5-10-5 10', '2'), path('M14 18h6', '2'))
+  })
+}
+
+/** Two columns of three dots, the grip a list row is dragged by: lucide's `grip-vertical` (ISC licence, https://lucide.dev). */
+export function gripIcon (): SVGSVGElement {
+  return icon((el) => {
+    el.append(circle(9, 12, 1), circle(9, 5, 1), circle(9, 19, 1), circle(15, 12, 1), circle(15, 5, 1), circle(15, 19, 1))
   })
 }

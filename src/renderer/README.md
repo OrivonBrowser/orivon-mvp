@@ -69,9 +69,19 @@ matching `orivon-browser-v2` ported from lucide (ISC), credited in `icons.ts`. T
 re-exports them for the rest of this directory -- under `pages/` rather than here so a page's own
 dev-mode request for them stays inside the one prefix route.ts serves an `orivon://` page's module
 graph from. `pages/shared/icons.ts` builds the shell's own pages' icons (Settings' nav, History's
-marks) on the same primitives, drawn for those pages rather than ported. A control with no
+marks) on the same primitives, drawn for those pages rather than ported, except `gripIcon()`, lucide's `grip-vertical` (ISC). A control with no
 behaviour yet ships `disabled` with an honest `title`, never omitted or silently clickable
 (A32).
+
+**One drag engine serves every vertical list on the shell's pages.** `pages/shared/drag-list.ts`
+(`installListDrag`) owns the gesture: pointer events past a 5 px threshold, edge auto-scroll, the drop
+line, a count badge, `body.dragging`, Escape, blur and `pointercancel` leaving everything in place, and the
+click after a drop swallowed. The page owns what a row is, what moves and what a drop does, through the host
+it passes: `rows`, `idOf`, `grab`, `drop`, and optionally a `handle` selector (a grip, `gripIcon()` with
+`.drag-grip`; without it any press on a row outside a button, input or link starts a drag), `folder` and
+`canEnter` for rows that take a drop inside, and `over` for targets outside the rows (the bookmarks page's
+folder tree). `pages/shared/drop-target.ts` is the pure part: where the pointer lands (`dropAt`) and where
+Alt+Up or Alt+Down sends the chosen rows (`nudgeIndex`). The bookmarks page is built on it.
 
 **The zoom chip sits at the right of the address pill, and is absent at the default level.** `main.ts` shows
 `state.zoomPercent` when main sends one (`src/main/shell/window.ts`), and clicking it asks main to run the
