@@ -3,7 +3,7 @@
 //
 // Verified means a Web3 Score provider has evaluated exactly the offered content, no lower than
 // the content in use, and the evaluation lists the name the app is shown at. An evaluation that
-// lists no names keeps the older check: the offered manifest names the origin's host as its home.
+// lists no names is checked by the manifest instead: the offered manifest must name the origin's host as its home.
 // It does not mean safe: the Security score has no levels yet.
 
 import { hasListedNames, nameBinding } from './name-binding.js'
@@ -83,7 +83,7 @@ export function reasonText (reason: UnverifiedReason, { newDomain, shownName, un
     case 'not-newer': return 'This version is not newer than the one kept offline.'
     case 'not-listed': return `The Web3 Score provider's evaluation of this version does not list ${shownName}.`
     case 'other-home': return newDomain === undefined ? 'This version\'s manifest names no home.' : `This version's manifest names ${newDomain} as its home, not this address.`
-    case 'scheme-address': return 'This app is reached at an ipns:// address, which no manifest can name as its home, so an update here is never verified.'
+    case 'scheme-address': return 'This app is reached at an ipns:// address, which no manifest can name as its home, and the Web3 Score provider\'s evaluation of this version lists no names, so this version is not verified.'
     case 'unproven-name': return unprovenBy === undefined ? 'The name reached this version through a DNS record, which is not proven.' : `The name reached this version as ${unprovenBy} said, which is not proven.`
   }
 }

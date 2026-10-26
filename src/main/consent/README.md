@@ -22,6 +22,8 @@ questions (switch, notice, confirm Trust & Force, a failed apply) and their word
 [`../permissions/README.md`](../permissions/README.md)'s controller takes injected),
 [`../local-files/local-file-apps.ts`](../local-files/local-file-apps.ts) (`isUnrecordedLocalFile`, which `request-grant.ts` asks so a file nobody allowed cannot ask for a grant),
 [`../../trust/website-level.ts`](../../trust/website-level.ts) (`ScoreLevel` type only),
+[`../../trust/app-update-trust.ts`](../../trust/app-update-trust.ts) (`reasonText`),
+[`../../trust/home-line.ts`](../../trust/home-line.ts) (`homeLine`, `originHost`, the manifest's home as information on a question),
 [`../../protocols/builtin.ts`](../../protocols/builtin.ts) (the displayed address of a protocol
 origin), [`../dev/score-levels.ts`](../dev/score-levels.ts) (wired in at
 `../install/app-install-subsystem.ts` and `./request-grant-subsystem.ts`),

@@ -43,11 +43,12 @@ describe('updateTrust', () => {
     expect(updateTrust(holding(overrides as Partial<UpdateTrustFacts>))).toEqual({ verified: false, reasons: [reason] })
   })
 
-  it('is never verified at an ipns:// address, whatever the manifest names, and says why', () => {
+  it('is not verified at an ipns:// address when the evaluation lists no names, whatever the manifest names, and says why', () => {
     const key = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8.ipns.orivon'
     expect(updateTrust(holding({ originHost: key, newDomain: 'app.eth' }))).toEqual({ verified: false, reasons: ['scheme-address'] })
     expect(updateTrust(holding({ originHost: key, newDomain: undefined }))).toEqual({ verified: false, reasons: ['scheme-address'] })
     expect(reasonText('scheme-address', { newDomain: 'app.eth', shownName: 'x' })).toMatch(/ipns:\/\/ address/)
+    expect(reasonText('scheme-address', { newDomain: 'app.eth', shownName: 'x' })).not.toMatch(/never/)
   })
 
   it('says the same of a DNSLink name, which is served under .orivon too, without calling it a key', () => {
