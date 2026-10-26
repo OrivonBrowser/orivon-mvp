@@ -1,7 +1,7 @@
 // The connection level of what Orivon ships, set by Orivon after reading what each one connects to. A provider the browser
 // does not ship is rated by the Web3 Score provider or not at all, never by itself.
 
-import type { ConnectionLevel, type ConnectionLevels, type ConnectionRating } from '../connection-levels.js'
+import type { ConnectionLevel, ConnectionLevels, ConnectionRating } from '../connection-levels.js'
 import { ETH_NET_PROVIDER_ID } from './eth-net.js'
 import { IPFS_PROVIDER_ID } from './ipfs.js'
 import { SWARM_PROVIDER_ID } from './swarm.js'
