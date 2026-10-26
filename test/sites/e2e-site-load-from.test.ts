@@ -32,8 +32,11 @@ interface SiteInfoBridge { trust: () => Promise<{ loading?: Loading } | null>, s
 
 const findPopup = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().includes('/site-info/'))
 
-/** Opens the popover and reads what the bridge says of the page once; a popover the shell closes as the page settles is opened again. */
-async function openPopup (app: ElectronApplication, chrome: Page): Promise<{ popup: Page, trust: { loading?: Loading } | null }> {
+/**
+ * Opens the popover, reads what the bridge says of the page, and then runs `act` in it. A popover the shell closes as the page
+ * settles is opened again: the whole round is repeated, which is safe because main answers a command before it reloads the tab.
+ */
+async function inPopup<T> (app: ElectronApplication, chrome: Page, act: (popup: Page) => Promise<T>): Promise<{ result: T, trust: { loading?: Loading } | null }> {
   for (let attempt = 0; ; attempt++) {
     try {
       await chrome.waitForTimeout(600)
@@ -42,13 +45,16 @@ async function openPopup (app: ElectronApplication, chrome: Page): Promise<{ pop
       const popup = findPopup(app) as Page
       await popup.waitForFunction(() => typeof (window as unknown as { orivonSiteInfo?: unknown }).orivonSiteInfo === 'object')
       const trust = await popup.evaluate(async () => await (window as unknown as { orivonSiteInfo: SiteInfoBridge }).orivonSiteInfo.trust())
-      return { popup, trust }
+      return { result: await act(popup), trust }
     } catch (error) {
       if (attempt >= 3) throw error
       await waitFor(() => findPopup(app) === undefined, 3_000)
     }
   }
 }
+
+const chooseSwarm = async (popup: Page): Promise<boolean> =>
+  await popup.evaluate(async () => await (window as unknown as { orivonSiteInfo: SiteInfoBridge }).orivonSiteInfo.setLoadFrom('swarm-node'))
 
 const choiceIn = (userData: string): unknown => {
   try {
@@ -91,9 +97,8 @@ it('[app:site-load-from] loads a site from the source the person chose for it, w
       const userData = profileDirOf(app) as string
       check('without a choice the site loads by the order, from IPFS', await openPick(first.chrome, 'ipfs://pick.eth/', 'pick ipfs'))
 
-      const { popup, trust: before } = await openPopup(app, first.chrome)
+      const { result: stored, trust: before } = await inPopup(app, first.chrome, chooseSwarm)
       check(`the popover offers the rows with a record, and no choice yet (${JSON.stringify(before?.loading)})`, before?.loading?.choice === null && before.loading.candidates.some((candidate) => candidate.row === 'swarm-node' && candidate.record === 'bzz' && candidate.checks === 'verified'))
-      const stored = await popup.evaluate(async () => await (window as unknown as { orivonSiteInfo: SiteInfoBridge }).orivonSiteInfo.setLoadFrom('swarm-node'))
       check('the popover stores the choice', stored === true)
       check('the tab reloads from Swarm', (await waitForTab(first.chrome, { address: 'bzz://pick.eth/', title: 'pick swarm' })).ok)
       check('the choice is on disk', await waitFor(() => (choiceIn(userData) as { from?: string } | undefined)?.from === 'swarm-node'))
@@ -127,8 +132,8 @@ it('[app:site-load-from] loads a site from the source the person chose for it, w
       check('and the site then loads by the order again, from IPFS', await openPick(second.chrome, 'ipfs://pick.eth/', 'pick ipfs'))
 
       // Chosen again, then deleted with the site's tab closed.
-      const { popup: again } = await openPopup(app, second.chrome)
-      check('the popover stores the choice again', await again.evaluate(async () => await (window as unknown as { orivonSiteInfo: SiteInfoBridge }).orivonSiteInfo.setLoadFrom('swarm-node')) === true)
+      const { result: storedAgain } = await inPopup(app, second.chrome, chooseSwarm)
+      check('the popover stores the choice again', storedAgain === true)
       const reloaded = await waitForTab(second.chrome, { address: 'bzz://pick.eth/', title: 'pick swarm' }, 30_000)
       check(`and the tab reloads from Swarm (${JSON.stringify(reloaded.info)})`, reloaded.ok)
       check('the choice is on disk again', await waitFor(() => (choiceIn(userData) as { from?: string } | undefined)?.from === 'swarm-node'))
