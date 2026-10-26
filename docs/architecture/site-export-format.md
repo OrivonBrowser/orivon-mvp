@@ -1,11 +1,91 @@
-# The site storage format
+# The site export format
 
-**Audience: anyone reimplementing this outside this repository.** A tool that reads or writes the browser storage
-part of a site's export, an independent auditor, a port. If you are working inside this codebase, read
-[`ADR-TBD`](../decisions/ADR-TBD-one-sites-browser-storage-is-copied-through-a-hidden-document-of-its-own-origin.md)
+**Audience: anyone reimplementing this outside this repository.** A tool that reads or writes a site's export or the
+browser storage part of it, an independent auditor, a port. If you are working inside this codebase, read
+the ADRs ([storage](../decisions/ADR-TBD-one-sites-browser-storage-is-copied-through-a-hidden-document-of-its-own-origin.md),
+[archive](../decisions/ADR-TBD-a-web3sites-data-leaves-as-one-archive-and-its-permissions-are-asked-again-on-import.md))
 for *why*; this document is the *what*, precise enough to write a reader that refuses what Orivon refuses.
 
-This page describes the files that carry a site's browser storage (its cookies, local storage and IndexedDB), and
+## The archive
+
+An export is one zip file, `<domain>-<yyyy-mm-dd>.orivon-site.zip` by default. It holds three parts, told apart by the
+first folder of an entry's name:
+
+| Path | Holds |
+|---|---|
+| `orivon-export.json` | The manifest (below). Always present |
+| `files/<relative path>` | The files the site keeps in its own folder, byte for byte |
+| `storage/...` | A copy of the site's browser storage, the paths of the next part. Present only when the manifest says so |
+
+Entry names use forward slashes and are relative. A name is refused when it is empty, absolute, starts with a drive
+letter, holds a backslash or a control character, is longer than 1024 bytes, or has an empty, `.` or `..` segment. A
+folder is not an entry. The archive holds at most 1 GiB of entries before compression (the manifest's room is kept out
+of that), at most 100000 files, and no entry that is a link. A file in the site's folder that is a link, a device, a pipe
+or a socket is not written.
+
+### `orivon-export.json`
+
+```json
+{
+  "format": "orivon-site-export/1",
+  "origin": "https://example.ipfs.orivon",
+  "name": "Example",
+  "exportedAt": "2026-10-26T10:00:00.000Z",
+  "orivonVersion": "1.2.3",
+  "files": { "count": 2, "bytes": 1024 },
+  "storage": { "cookies": 1, "localStorageItems": 5, "databases": 1, "records": 120, "bytes": 52000 },
+  "permissions": {
+    "capabilities": [{ "capability": "fs", "patterns": [] }, { "capability": "https.connect", "patterns": ["api.example.com"] }],
+    "declined": ["id"],
+    "linkSchemes": ["magnet"]
+  },
+  "keptOffline": { "version": "1.0.0", "root": "cid:bafy...", "bundleHash": "...", "pinnedAt": 1790000000000 }
+}
+```
+
+- `origin` is the canonical origin of the site (`new URL(origin).origin === origin`, scheme `http` or `https`).
+- `name` is what the site calls itself, with control characters replaced and at most 200 characters. It is data, shown
+  as text, and never used as a path.
+- `files.count` and `files.bytes` count the entries under `files/`. `files.skipped` is present only when a file was left
+  out because its name cannot be an entry name.
+- `storage` is either the inventory of the copy under `storage/` (the counts of the copy's `index.json`) or
+  `{ "leftOut": "<why>" }` and no `storage/` entry. A writer says `open` (a tab of the site was open), `background` (a
+  worker of the site was still running), `too-large` (the copy did not fit the archive's room) or `shared-storage` (the
+  site uses the browser's own storage, shared with other sites). A tab opened while the copy ran also means `open`.
+- `permissions.capabilities` is what the site holds, one entry per capability with the patterns granted (all of them,
+  merged). `declined` is the capabilities the person declined for it. `linkSchemes` is the kinds of link it was
+  chosen to open.
+- `keptOffline` is a reference to the offline copy: its version, where it came from (`cid:<cid>`, or `null` for a site
+  kept from a plain address), its bundle hash and when it was kept. It carries no code, and nothing is fetched from it
+  until a person asks.
+
+### What an export never holds
+
+Files the site was given access to by a pick, approved devices, the tunnel choice, session storage, Cache Storage and
+service workers.
+
+### Reading an archive, and growing the format
+
+The major version is part of `format`. These rules let a writer add things without breaking a reader that exists:
+
+1. A reader refuses any `format` other than the ones it implements, and says which it found. `orivon-site-export/2` is
+   not read by a `/1` reader.
+2. Within `/1`, a writer may add top-level members of the manifest, lists inside `permissions`, entries to a
+   permissions list, and top-level folders in the archive.
+3. A `/1` reader ignores a member or list it does not know and reports it as not understood. It never grants, installs or
+   runs anything because of it.
+4. An entry under a folder the reader does not know passes the same name and size checks as every other entry and is then
+   skipped.
+5. Every permission in an archive is put to the person again as a question when the archive is imported. Nothing is
+   granted from the file, and a list added later inherits that rule.
+6. A reader checks the whole manifest, every entry name and every size against its limits before it changes anything.
+
+Orivon reads a capability name it does not know as one that is not understood: it is left out and reported, and the
+site is not given the permission by an upgrade of the reader.
+
+## The storage format
+
+This part describes the files that carry a site's browser storage (its cookies, local storage and IndexedDB), and
 `orivon-structured/1`, the encoding of the values in them. The code is
 [`src/main/site-storage/`](../../src/main/site-storage/): `site-storage-format.ts` (the checks, pure),
 `structured-codec.ts` (the encoding), `site-storage-runner.ts` (the copy).

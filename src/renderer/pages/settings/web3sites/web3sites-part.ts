@@ -5,8 +5,8 @@
 import type { OrivonInternal } from '../../shared/bridge.js'
 import { coalesce } from '../../shared/coalesce.js'
 import type { SettingsPart } from '../settings-parts.js'
-import { dataBusyWords, deletedWords, deleteFailureWords, listOf, openFolderFailureWords, refusedWords } from './web3sites-model.js'
-import type { CapabilityRow, IdentityStorage, SiteDataStatus, SiteList, SiteRow, SiteTunnel } from './web3sites-model.js'
+import { dataBusyWords, deletedWords, deleteFailureWords, exportedWords, exportFailureWords, listOf, openFolderFailureWords, refusedWords } from './web3sites-model.js'
+import type { CapabilityRow, ExportReply, IdentityStorage, SiteDataStatus, SiteList, SiteRow, SiteTunnel } from './web3sites-model.js'
 
 /** A second press after this long starts over. */
 export const ARM_MS = 4000
@@ -36,6 +36,10 @@ export class Web3sitesPart implements SettingsPart {
   readonly deleting = new Set<string>()
   /** What a site's last data action could not do, in words, until the next action. */
   readonly dataProblem = new Map<string, string>()
+  /** Sites whose export is under way. */
+  readonly exporting = new Set<string>()
+  /** What a site's last export did, in words, until the next action. */
+  readonly exported = new Map<string, string>()
   /** What the last delete in each list removed, in words, shown at the top of that list. */
   readonly deleted = new Map<SiteList, string>()
   private armTimer: ReturnType<typeof setTimeout> | undefined
@@ -125,6 +129,7 @@ export class Web3sitesPart implements SettingsPart {
 
   async openFolder (origin: string): Promise<void> {
     this.dataProblem.delete(origin)
+    this.exported.delete(origin)
     try {
       const reply = await this.bridge.request('web3siteData', { type: 'openFolder', origin }) as { ok?: unknown, reason?: unknown } | undefined
       if (reply?.ok !== true) this.dataProblem.set(origin, openFolderFailureWords(typeof reply?.reason === 'string' ? reply.reason : undefined))
@@ -134,12 +139,36 @@ export class Web3sitesPart implements SettingsPart {
     this.notify()
   }
 
+  /** Saves the site's data as one archive where the person chooses; the status line says what is in it. */
+  async exportData (origin: string): Promise<void> {
+    if (this.exporting.has(origin)) return
+    this.dataProblem.delete(origin)
+    this.exported.delete(origin)
+    this.exporting.add(origin)
+    this.notify()
+    try {
+      const reply = await this.bridge.request('web3siteData', { type: 'export', origin }) as ExportReply | undefined
+      if (reply?.ok === true) this.exported.set(origin, exportedWords(reply))
+      else {
+        const words = exportFailureWords(reply?.reason)
+        if (words !== undefined) this.dataProblem.set(origin, words)
+      }
+    } catch {
+      this.dataProblem.set(origin, exportFailureWords(undefined) as string)
+    } finally {
+      this.exporting.delete(origin)
+    }
+    // The site may have been opened or closed while the dialog was up.
+    await this.loadStatus(origin)
+  }
+
   /** The first press arms Delete, the second deletes the site's files, browser storage, permissions and offline copy. */
   async pressDelete (origin: string): Promise<void> {
     if (this.deleting.has(origin)) return
     if (this.armedDelete !== origin) {
       this.armedDelete = origin
       this.dataProblem.delete(origin)
+      this.exported.delete(origin)
       clearTimeout(this.armTimer)
       this.armTimer = setTimeout(() => { this.armedDelete = null; this.notify() }, ARM_MS)
       this.notify()

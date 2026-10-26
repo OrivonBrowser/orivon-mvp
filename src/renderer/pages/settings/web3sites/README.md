@@ -35,3 +35,8 @@ line, not in the row.
 not redraw while a button waits for its second press); the second sends the request. Whether a tab of the site is open
 is asked when a panel opens, and main checks again at the delete, so a tab opened since is refused there and the panel
 then shows the note. After a delete the row leaves the list and the list says what was removed.
+
+**Export saves one archive and says what is in it.** The button asks main, which opens the save dialog in the window of
+the page; a cancel changes nothing and says nothing. The line under the actions then names the file and, when browser
+storage was left out, why (a tab open, a worker still running, shared storage or a site too large). Whether storage is
+left out is main's call at the moment of the export, never this page's earlier reading, so the line is always the truth.

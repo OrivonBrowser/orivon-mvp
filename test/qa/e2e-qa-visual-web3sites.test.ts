@@ -1,4 +1,4 @@
-// Visual QA of Settings > Web3sites: both lists filled, one row open, and both lists empty, each in light and in dark,
+// Visual QA of Settings > Web3sites: both lists filled, one row open, its data exported, and both lists empty, each in light and in dark,
 // audited, compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/ for a reader
 // (npm run qa:report lists them). The sites kept offline are published to the fixture gateway and allowed on their
 // first visit; the sites using permissions are made with the test seam's grant.
@@ -6,13 +6,18 @@
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
 
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { stubNativeDialogs } from '../support/question-support.js'
 import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
+import { exportButton } from '../support/web3site-data-support.js'
 import { openWeb3site } from '../support/web3sites-support.js'
 import { devGrant, gatewayEnv, grantRequest, keepOffline, keptSiteFiles, manifestOf, openSettings, startVerifierHost } from '../support/web3sites-kept-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
@@ -39,6 +44,8 @@ for (const scheme of SCHEMES) {
       alpha: await withDeclaredTree(keptSiteFiles('web3sites.visual.alpha', 'Kept alpha site', '1.0.0')),
       bare: await withDeclaredTree(keptSiteFiles('web3sites.visual.bare', 'Kept bare site', '2.1.0'))
     })
+    const exportFolder = mkdtempSync(join(tmpdir(), 'orivon-web3sites-visual-'))
+    const exportPath = join(exportFolder, 'web3sites-export-visual.orivon-site.zip')
     const { app, chrome } = await launchShell({ scheme, env: gatewayEnv(gateway.url) })
     try {
       await runPhase('visual states of Settings > Web3sites with sites', async (check) => {
@@ -64,21 +71,32 @@ for (const scheme of SCHEMES) {
         await open.scrollIntoViewIfNeeded()
         check('one row is open, with its panel', await settings.locator('.w3s-panel').count() === 1 && await open.locator('.w3s-toggle').getAttribute('aria-expanded') === 'true')
         await state(check, app, `web3sites-row-open-${scheme}`, {
-          expected: 'The same page with the row "Permissions first site" open: its chevron points down and under the row, indented past the mark, a "Permissions" heading with one line in orange, a globe icon and "Connect to 127.0.0.1", and a switch on its right that is on, then a "Tunnel for this site" label with a short grey sentence and a drop-down on the right, then the grey line "Keeps 0 bytes of files.", then a bar with two buttons level with each other: on the left "Open folder" with a folder icon, drawn dimmed, and on the right "Delete..." with a trash icon in red text on a red-edged button. The other three rows stay closed and none is lit as if the pointer were on it. The panel is inside the page, its switch and drop-down are fully visible and nothing overlaps.',
+          expected: 'The same page with the row "Permissions first site" open: its chevron points down and under the row, indented past the mark, a "Permissions" heading with one line in orange, a globe icon and "Connect to 127.0.0.1", and a switch on its right that is on, then a "Tunnel for this site" label with a short grey sentence and a drop-down on the right, then the grey line "Keeps 0 bytes of files.", then a bar with three buttons level with each other: on the left "Open folder" with a folder icon, drawn dimmed, and "Export..." with a download arrow icon beside it, both ordinary buttons, and on the right "Delete..." with a trash icon in red text on a red-edged button. The other three rows stay closed and none is lit as if the pointer were on it. The panel is inside the page, its switch and drop-down are fully visible and nothing overlaps.',
           action: 'Opened the row of the site using a permission.'
+        }, settings)
+        await stubNativeDialogs(app, { save: exportPath })
+        const save = exportButton(open)
+        await save.click()
+        const status = open.locator('.w3s-status')
+        check('the export says where it went and what it holds', await waitFor(async () => (await status.textContent().catch(() => null)) === 'Exported to web3sites-export-visual.orivon-site.zip: its files, browser storage and permissions.'))
+        await settings.evaluate(() => { const active = document.activeElement; if (active instanceof HTMLElement) active.blur() })
+        await state(check, app, `web3sites-exported-${scheme}`, {
+          expected: 'The same row still open, and under the bar of three buttons ("Open folder" dimmed, "Export..." and the red "Delete...") one grey line of small text that reads "Exported to web3sites-export-visual.orivon-site.zip: its files, browser storage and permissions." It sits whole inside the panel, wraps inside it if it is long, and does not overlap the buttons above it. No row is lit as if the pointer were on it.',
+          action: 'Pressed Export in the open row and saved to a file.'
         }, settings)
         const delete_ = open.locator('.w3s-actions .btn.danger')
         await delete_.click()
         await settings.evaluate(() => { const active = document.activeElement; if (active instanceof HTMLElement) active.blur() })
         check('Delete is armed and says so', await waitFor(async () => (await delete_.textContent()) === 'Click again to delete'))
         await state(check, app, `web3sites-delete-armed-${scheme}`, {
-          expected: 'The same row still open, and under the grey "Keeps 0 bytes of files." line a bar of two buttons: on the left "Open folder" with a folder icon, drawn dimmed because this site keeps no files, and on the right a solid red button with white text "Click again to delete", no icon. The red button is fully visible inside the panel, level with the folder button, nothing overlaps and no row is lit as if the pointer were on it.',
+          expected: 'The same row still open, and under the grey "Keeps 0 bytes of files." line a bar of three buttons: on the left "Open folder" with a folder icon, drawn dimmed because this site keeps no files, and "Export..." with a download arrow icon beside it, and on the right a solid red button with white text "Click again to delete", no icon. The red button is fully visible inside the panel, level with the folder button, nothing overlaps and no row is lit as if the pointer were on it.',
           action: 'Pressed Delete once in the open row, which arms it.'
         }, settings)
       })
     } finally {
       await closeElectron(app)
       await gateway.close()
+      rmSync(exportFolder, { recursive: true, force: true })
     }
   }, QA_TEST_TIMEOUT_MS * 3)
 
