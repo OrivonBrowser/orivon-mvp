@@ -402,16 +402,16 @@ PT-P2-11a-1  A stalled node on a tunnel route still reaches the gateways offer b
 ### P2-11b Ask for any row, per-row words, the url link, and the records-order e2e
 
 ````
-PT-P2-11b-1  A second source takes over when the first stalls
+PT-P2-11b-1  A second source takes over when the first cannot serve at all
   Added:     2026-10-26, P2-11b, branch wip/int-P2-11b
-  Check:     A name with an IPFS contenthash and a content.bzz record loads from Swarm within the mount deadline when the person's IPFS node cannot find the content, and the site info names the node as tried first.
-  Why here:  The e2e fails the node at once with a 503; only a real node with its peers blocked waits out its share of the time, which shows whether the Swarm row still has time left to load.
-  Setup:     A build with the Ethereum light client on, a real IPFS node with its peers blocked, a name whose contenthash is IPFS content the node does not hold and whose content.bzz is a Swarm site, and the load order left at its default.
+  Check:     A name with an IPFS contenthash and a content.bzz record loads from Swarm when the IPFS node is switched off, within the mount deadline, and the site info names the IPFS node as tried first.
+  Why here:  The unit tests give the walk a node that says it is off; only a real node that was switched off and a real Swarm node show the time the first row costs before the second one starts.
+  Setup:     A build with the Ethereum light client on, the Swarm node running, the IPFS node switched off from Available networks, a name whose contenthash is IPFS content and whose content.bzz is a Swarm site, and the load order left at its default.
   Steps:     1. Open the name in a tab.
              2. Watch the tab until a page replaces the loading screen, and note how long it took.
              3. Open the site info and read "Loaded from" and "Tried first".
-  Expected:  The Swarm site loads within the mount deadline at https://<name>, the address bar reads bzz://<name>, "Loaded from" names the Swarm node row in the words of Settings under Web3 (Load sites from), and "Tried first" names the IPFS node row.
-  Failure:   A loading screen that never ends, a "could not be verified within N s" page, or a page that names the wrong row means the node was given the whole time, or the walk did not move on to the Swarm record.
+  Expected:  The Swarm site loads within the mount deadline at https://<name>, the address bar reads bzz://<name>, "Loaded from" names the Swarm node row in the words of Settings under Web3 (Load sites from), and "Tried first" names the IPFS node row and says it is off.
+  Failure:   A loading screen that never ends, a "could not be verified within N s" page, or a page that names the wrong row means the walk did not move on to the Swarm record. A running IPFS node that holds nothing is not this case: the walk has already handed it the site, and its page ends in the offer of public gateways.
   Evidence:  A screenshot of the loaded page with the time it took, and the site info open on its source rows.
   Status:    open
 ````

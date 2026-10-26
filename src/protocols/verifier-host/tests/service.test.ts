@@ -116,6 +116,41 @@ describe('startHost with Swarm', () => {
     expect((await get(host.port, 'feed.eth')).status).toBe(502)
   })
 
+  describe('a name with an owner record on IPFS and a record on Swarm', () => {
+    const NODE_CONFIG = { endpoint: 'http://127.0.0.1:20123', partitionSalt: 'ab'.repeat(32), lookupService: true }
+
+    async function recordsWorld (loadOrder?: HostConfig['loadOrder']) {
+      const { site, swarm } = await swarmWorld()
+      const world = deps({ fetch: async (url, init) => await swarm.fetch(url, { headers: {}, signal: init?.signal ?? new AbortController().signal }) })
+      const host = await startHost(config({ ipfsNode: NODE_CONFIG, swarmEndpoints: [ENDPOINT], ...(loadOrder === undefined ? {} : { loadOrder }), fixtures: { 'records.eth': { contenthash: `ipfs://${dag.root.toString()}`, 'content.bzz': `bzz://${site}` } } }), world)
+      running.push(host)
+      return { host, swarm, posted: world.posted }
+    }
+
+    it('loads from Swarm when the IPFS node cannot, at the name\'s own origin, and says which rows were tried', async () => {
+      const { host, posted } = await recordsWorld()
+      const page = get(host.port, 'records.eth', '/', undefined, DOCUMENT)
+      await vi.waitFor(() => { expect(posted).toContainEqual({ type: 'node-wanted', node: 'ipfs-node' }) })
+      host.node({ type: 'node', node: 'ipfs-node', state: 'off', reason: 'a proxy is configured' })
+      expect(await page).toEqual({ status: 200, body: '<h1>on swarm</h1>' })
+      expect(await host.answer({ kind: 'provenance', host: 'records.eth', partition: 'https://records.eth' })).toMatchObject({
+        servedFrom: { source: 'swarm-node', record: 'bzz', failed: [{ source: 'ipfs-node', record: 'ipfs' }] }
+      })
+      expect(posted.filter((message) => message.type === 'name-scheme')).toEqual([{ type: 'name-scheme', host: 'records.eth', scheme: 'ipfs' }, { type: 'name-scheme', host: 'records.eth', scheme: 'bzz' }])
+    })
+
+    it('stops at the Swarm row when it asks, and offers it in its own words', async () => {
+      const { host, swarm, posted } = await recordsWorld(setMode(DEFAULT_LOAD_ORDER, 'swarm-node', 'ask'))
+      const page = get(host.port, 'records.eth', '/', undefined, DOCUMENT)
+      await vi.waitFor(() => { expect(posted).toContainEqual({ type: 'node-wanted', node: 'ipfs-node' }) })
+      host.node({ type: 'node', node: 'ipfs-node', state: 'off', reason: 'a proxy is configured' })
+      const asked = await page
+      expect(asked.status).toBe(502)
+      expect(asked.body).toContain('id="load-through-swarm-node"')
+      expect(swarm.requests).toEqual([])
+    })
+  })
+
   describe('when the endpoint is the node Orivon runs', () => {
     it('asks main for the node before it mounts, and serves once main says it is ready', async () => {
       const { site, swarm } = await swarmWorld()
