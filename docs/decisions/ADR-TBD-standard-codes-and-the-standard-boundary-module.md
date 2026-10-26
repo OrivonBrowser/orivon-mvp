@@ -21,7 +21,11 @@ boundary module** defines one code and is one JSON format, `orivon-standard/1`, 
 - **Floors.** Risk is the module's, raised to the floor of its section and never lowered. A function that reaches an
   Account, and every call of the account and payments sections, is confirmed on every call.
 - **Decoders.** A builtin decoder ships in the browser. A WebAssembly decoder is pinned by hash, imports nothing, has no
-  network or storage and a time limit, carries vectors, and never runs third-party code in the main process. A
+  network or storage and a time limit, carries vectors, and never runs third-party code in the main process. It runs in
+  a utility process of its own, the decoder host, one worker thread per decode: a memory that declares a maximum of at
+  most 256 pages (read from the file's sections before it is compiled), a 250 ms deadline after which the worker is
+  terminated, and output cut to 8 lines of 200 characters with control and bidirectional characters removed. The host
+  is forked on the first decode, restarts on a backoff after a crash and exits after two minutes without one. A
   core-answered module or group carries no WebAssembly decoder.
 - **Conformance** is checked at install, and the Web3 Score judges what tests cannot.
 
@@ -36,6 +40,8 @@ by every reader.
 - **Several formats, one per code kind.** Rejected: a flag defined twice is two answers to whether a site may ask.
 - **A module that can lower a floor.** Rejected: a hostile definition could weaken safety for every site that used it.
 - **Third-party decoders in the main process.** Rejected: it is third-party code in the most trusted place.
+- **A worker thread in the main process.** Rejected: a decoder that exhausts memory or crashes the runtime would end the
+  browser; a utility process ends alone.
 
 ## Reasoning
 

@@ -807,6 +807,17 @@ PT-S2-02-1  A real site's manifest with a skipped entry loads, and the log names
 
 ### S2-16 Third-party WASM decoders run in a utility process, never in main
 
+PT-S2-16-1  A confirmation shows a third party's plain facts, and a looping decoder shows none
+  Added:     2026-10-26, S2-16, branch wip/int-S2-16
+  Check:     a decoder in an installed integration's bundle produces the facts on the confirmation, and a decoder that never returns costs the page only the missing facts.
+  Why here:  the unit and e2e tests drive the decoder host over its message port with fixture decoders; the confirmation that reads them is wired by a later package.
+  Setup:     a build of the branch; two test integrations whose modules carry a wasm decoder, one that returns "Keep 1.2 kB" and one that loops forever.
+  Steps:     1. Install both integrations. 2. From a page, ask for a code of each that needs a confirmation. 3. Read the confirmation of each. 4. Ask the first again right after the second.
+  Expected:  the first shows "Keep 1.2 kB"; the second appears within half a second with no facts line; the repeat of the first shows its facts again at once.
+  Failure:   the browser freezes during the second (a decoder ran in the main process), or the repeat shows no facts (the host did not recover).
+  Evidence:  a screenshot of each confirmation.
+  Status:    open
+
 ### S2-17 Step 2 close-out: gate, adversarial review of the loader, broker and install diff
 
 ### S3-01a The registry owns the load order: migrate P2's strict row model and every other writer
