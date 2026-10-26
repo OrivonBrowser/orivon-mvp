@@ -34,6 +34,10 @@ describe('message checks', () => {
 
   it('accepts the host\'s answers and refuses a malformed one', () => {
     expect(isFromDecoderHost({ type: 'ready' })).toBe(true)
+    expect(isFromDecoderHost({ type: 'result', id: 1, ok: true, lines: ['pay\u202e 5'] })).toBe(false)
+    expect(isFromDecoderHost({ type: 'result', id: 1, ok: true, lines: [' a'] })).toBe(false)
+    expect(isFromDecoderHost({ type: 'result', id: 1, ok: true, lines: ['a\nb'] })).toBe(false)
+    expect(isFromDecoderHost({ type: 'result', id: 1, ok: true, lines: [''] })).toBe(false)
     expect(isFromDecoderHost({ type: 'result', id: 1, ok: true, lines: ['a'] })).toBe(true)
     expect(isFromDecoderHost({ type: 'result', id: 1, ok: false, reason: 'timeout' })).toBe(true)
     expect(isFromDecoderHost({ type: 'result', id: 1, ok: false, reason: 'because' })).toBe(false)

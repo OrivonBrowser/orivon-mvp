@@ -58,13 +58,20 @@ export function isToDecoderHost (message: unknown): message is ToDecoderHost {
     message.payload instanceof Uint8Array && message.payload.byteLength <= MAX_DECODE_PAYLOAD_BYTES
 }
 
+/** A line exactly as `cleanFacts` leaves it: the main process does not take the host's word for a third party's output. */
+function isCleanLine (line: unknown): boolean {
+  if (typeof line !== 'string' || line === '') return false
+  const cleaned = cleanFacts(line)
+  return cleaned.length === 1 && cleaned[0] === line
+}
+
 export function isFromDecoderHost (message: unknown): message is FromDecoderHost {
   if (!isRecord(message)) return false
   if (message.type === 'ready') return true
   if (message.type !== 'result' || !isId(message.id)) return false
   if (message.ok === false) return message.reason === 'invalid' || message.reason === 'timeout' || message.reason === 'busy'
   return message.ok === true && Array.isArray(message.lines) && message.lines.length <= MAX_FACT_LINES &&
-    message.lines.every((line) => typeof line === 'string' && Array.from(line).length <= MAX_FACT_LINE_CHARS)
+    message.lines.every(isCleanLine)
 }
 
 const LINE_BREAK = /\r\n|[\n\r\u{85}\p{Zl}\p{Zp}]/u

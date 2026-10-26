@@ -34,10 +34,10 @@ test hands it fakes.
 [`../../protocols/ipfs/names.ts`](../../protocols/ipfs/names.ts) (`canonicalCid`), [`../registry.ts`](../registry.ts) (`publishWebsiteScore`),
 [`../../standards/`](../../standards/) (the registry, the official modules, the built-in
 decoders, the call context), [`../../broker/policy/`](../../broker/policy/) (codes and principals),
-[`../../broker/errors.ts`](../../broker/errors.ts), [`../../broker/use-contracts.ts`](../../broker/use-contracts.ts)
-and `node:crypto`.
+[`../../broker/errors.ts`](../../broker/errors.ts), [`../../broker/use-contracts.ts`](../../broker/use-contracts.ts),
+[`../verifier/process-supervisor.ts`](../verifier/process-supervisor.ts) (the decoder host's supervisor base), `node:worker_threads` and `node:crypto`.
 
-**What it must never import.** `electron`, anything under `src/wallet/`, or anything that opens a connection. A
+**What it must never import.** `electron`, except `decoder-host/entry.ts` and `decoder-host/decoder-host-launch.ts` (the utility process and its fork), anything under `src/wallet/`, or anything that opens a connection. A
 decoder that belongs to the wallet is registered by the wallet's own wiring, by id; this directory does not know
 it.
 

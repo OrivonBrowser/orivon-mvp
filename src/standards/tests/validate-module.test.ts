@@ -331,6 +331,18 @@ describe('validateModule: decoders', () => {
     }
   })
 
+  it('takes vector facts as up to 8 clean lines of at most 200 characters joined by a line feed', () => {
+    const withFacts = (facts: string): Json => ({ ...wasmDecoder(), vectors: [{ payload: '0a', facts }] })
+    const ok = (facts: string): boolean => { const m = moduleJson(); m.decoder = withFacts(facts); return validateModule(m).ok }
+    expect(ok('a\nb')).toBe(true)
+    expect(ok('x'.repeat(200))).toBe(true)
+    expect(ok('x'.repeat(201))).toBe(false)
+    expect(ok(Array.from({ length: 9 }, () => 'a').join('\n'))).toBe(false)
+    expect(ok('a\n\nb')).toBe(false)
+    expect(ok('a \nb')).toBe(false)
+    expect(ok('a\r\nb')).toBe(false)
+  })
+
   it('refuses a malformed vector payload and unknown decoder kinds', () => {
     expectRefusedWith((m) => { m.decoder = wasmDecoder(); m.decoder.vectors[0].payload = 'xyz' }, 'payload')
     expectRefusedWith((m) => { m.decoder = { kind: 'script', id: 'x' } }, 'decoder')

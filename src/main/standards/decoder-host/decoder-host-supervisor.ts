@@ -10,6 +10,8 @@ import type { DecodeAnswer, DecodeRequest, FromDecoderHost } from './protocol.js
 export const IDLE_AFTER_MS = 120_000
 /** The host answers a stuck decode itself at the deadline; one that stays silent this much longer is dead. */
 const SILENCE_MS = 2_000
+/** A freshly forked process gets this much more before its silence counts, until it reports ready. */
+const BOOT_ALLOWANCE_MS = 5_000
 
 /** What a caller learns: the facts, a refusal of the host, or that no host could answer. */
 export type HostOutcome = DecodeAnswer | { readonly ok: false, readonly reason: 'unavailable' }
@@ -20,6 +22,7 @@ export class DecoderHostSupervisor extends ProcessSupervisor<Record<string, neve
   private readonly pending = new Map<number, { resolve: (outcome: HostOutcome) => void, silence: unknown }>()
   private nextId = 0
   private idleToken = 0
+  private ready = false
 
   constructor (deps: DecoderHostDeps) {
     super(deps, { noun: 'decoder host', log: '[decoder-host]' })
@@ -30,6 +33,7 @@ export class DecoderHostSupervisor extends ProcessSupervisor<Record<string, neve
   }
 
   protected receive (message: FromDecoderHost): void {
+    if (message.type === 'ready') { this.ready = true; return }
     if (message.type !== 'result') return
     const waiting = this.pending.get(message.id)
     if (waiting === undefined) return
@@ -39,6 +43,7 @@ export class DecoderHostSupervisor extends ProcessSupervisor<Record<string, neve
   }
 
   protected override abandon (_reason: string): void {
+    this.ready = false
     for (const [id, waiting] of this.pending) {
       this.pending.delete(id)
       waiting.resolve({ ok: false, reason: 'unavailable' })
@@ -52,6 +57,7 @@ export class DecoderHostSupervisor extends ProcessSupervisor<Record<string, neve
 
   /** Runs one decode in the host, forking it first when it is not running. */
   async request (job: Omit<DecodeRequest, 'type' | 'id'>): Promise<HostOutcome> {
+    await this.whenGone()
     this.start()
     if (this.child === undefined) return { ok: false, reason: 'unavailable' }
     await this.starting
@@ -69,7 +75,7 @@ export class DecoderHostSupervisor extends ProcessSupervisor<Record<string, neve
         if (this.pending.get(id)?.silence !== silence) return
         // The host answers a decode that runs long by itself; silence past that means the process is wedged.
         this.fail('the decoder host stopped answering', true)
-      }, DECODE_DEADLINE_MS + SILENCE_MS)
+      }, DECODE_DEADLINE_MS + SILENCE_MS + (this.ready ? 0 : BOOT_ALLOWANCE_MS))
     })
   }
 

@@ -67,8 +67,9 @@ export async function runDecode (job: DecodeJob, deadlineMs: number = DECODE_DEA
       void worker.terminate()
       resolve(answer)
     }
-    const guard = setTimeout(() => { settle({ ok: false, reason: 'timeout' }) }, START_GUARD_MS)
+    const guard = setTimeout(() => { settle({ ok: false, reason: 'busy' }) }, START_GUARD_MS)
     worker.on('online', () => {
+      clearTimeout(guard)
       deadline = setTimeout(() => { settle({ ok: false, reason: 'timeout' }) }, deadlineMs)
     })
     worker.on('message', (text: unknown) => {

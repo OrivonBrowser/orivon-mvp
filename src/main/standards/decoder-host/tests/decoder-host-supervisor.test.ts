@@ -93,6 +93,35 @@ describe('DecoderHostSupervisor', () => {
     expect(hosts).toHaveLength(2)
   })
 
+  it('serves a decode that arrives while the idled-out host is still exiting', async () => {
+    const { supervisor, hosts, timers } = harness()
+    const first = supervisor.request(job)
+    await Promise.resolve()
+    hosts[0]?.emit('message', { type: 'result', id: 0, ok: true, lines: ['a'] })
+    await first
+    idleTimers(timers).at(-1)?.run()
+    const next = supervisor.request(job)
+    await Promise.resolve()
+    expect(hosts).toHaveLength(1)
+    hosts[0]?.emit('exit', 0)
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(hosts).toHaveLength(2)
+    hosts[1]?.emit('message', { type: 'result', id: 1, ok: true, lines: ['b'] })
+    expect(await next).toEqual({ ok: true, lines: ['b'] })
+  })
+
+  it('gives a host that has not said ready more time before its silence counts', async () => {
+    const { supervisor, hosts, timers } = harness()
+    void supervisor.request(job)
+    await Promise.resolve()
+    const cold = timers.find((timer) => timer.ms > 2_250 && timer.ms < IDLE_AFTER_MS)
+    expect(cold?.ms).toBeGreaterThan(5_000)
+    hosts[0]?.emit('message', { type: 'ready' })
+    void supervisor.request(job)
+    await Promise.resolve()
+    expect(timers.at(-1)?.ms).toBe(2_250)
+  })
+
   it('does not sleep while a decode waits', async () => {
     const { supervisor, hosts, log, timers } = harness()
     void supervisor.request(job)

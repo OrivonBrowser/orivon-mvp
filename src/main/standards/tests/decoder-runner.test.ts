@@ -33,6 +33,13 @@ describe('createDecoderRunner', () => {
     expect(await createDecoderRunner({ host }).decode(wasmSpec(bytes), payload, bytes)).toEqual({ ok: true, facts: 'Keep 1.2 kB' })
   })
 
+  it('joins the lines of a decoder with a line feed, and a two-line vector matches', async () => {
+    const bytes = goodDecoder('Send 5 USDC\nFee 0.40')
+    const runner = createDecoderRunner({ host })
+    expect(await runner.decode(wasmSpec(bytes), payload, bytes)).toEqual({ ok: true, facts: 'Send 5 USDC\nFee 0.40' })
+    expect(await runner.checkVectors(wasmSpec(bytes, [{ payload: hex([1]), facts: 'Send 5 USDC\nFee 0.40' }]), bytes)).toEqual({ ok: true })
+  })
+
   it('refuses a file that does not match the pinned hash, and a missing file', async () => {
     const runner = createDecoderRunner({ host })
     expect(await runner.decode(wasmSpec(goodDecoder()), payload, goodDecoder('other'))).toEqual({ ok: false, reason: 'invalid' })

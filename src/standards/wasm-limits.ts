@@ -1,8 +1,8 @@
 // What a WebAssembly decoder may declare, read from the module's sections without compiling it: the host
 // that runs it refuses the module before any code of it exists, and an installer can refuse it early.
 
-/** The pages (64 KiB each) a decoder's memory may declare as its maximum. */
-export const MAX_DECODER_PAGES = 256
+import { DECODER_MAX_MEMORY_PAGES } from './module-format.js'
+
 /** The elements a decoder's table may declare as its maximum. */
 export const MAX_DECODER_TABLE = 10_000
 /** The largest decoder file the host accepts. */
@@ -72,7 +72,7 @@ export function checkWasmLimits (bytes: Uint8Array): WasmLimits {
         if (count !== 1 || memory !== undefined) return { ok: false, reason: 'the module must declare exactly one memory' }
         const declared = limits(section, 'the memory')
         if (declared.max === undefined) return { ok: false, reason: 'the memory declares no maximum' }
-        if (declared.max > MAX_DECODER_PAGES) return { ok: false, reason: `the memory may grow past ${String(MAX_DECODER_PAGES)} pages` }
+        if (declared.max > DECODER_MAX_MEMORY_PAGES) return { ok: false, reason: `the memory may grow past ${String(DECODER_MAX_MEMORY_PAGES)} pages` }
         if (declared.min > declared.max) return { ok: false, reason: 'the memory starts larger than its maximum' }
         memory = { min: declared.min, max: declared.max }
       } else if (id === SECTION_TABLE) {

@@ -10,12 +10,28 @@ const HEX_PAYLOAD = /^(?:[0-9a-f]{2}){1,8192}$/
 const BUILTIN_ID = /^[a-z][a-z0-9-]{0,63}$/
 const FILE_PATH = /^[A-Za-z0-9_][A-Za-z0-9._/-]{0,127}$/
 const MAX_DECODER_VECTORS = 64
+const MAX_FACT_LINES = 8
+const MAX_FACT_LINE_CHARS = 200
 const MAX_BEHAVIOUR_VECTORS = 200
 
 /** Whether `value` is a bundle-relative path that stays inside the bundle. */
 function isBundlePath (value: unknown): boolean {
   if (typeof value !== 'string' || !FILE_PATH.test(value)) return false
   return value.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..')
+}
+
+/** Facts a decoder can state: 1 to 8 lines joined by a line feed, each trimmed, non-empty and at most 200 characters, as the decoder host cleans them. */
+function checkVectorFacts (facts: unknown, path: string, errors: string[]): void {
+  if (typeof facts !== 'string') {
+    errors.push(`${path}: must be text of 1 to ${MAX_FACT_LINES} lines`)
+    return
+  }
+  const lines = facts.split('\n')
+  if (lines.length > MAX_FACT_LINES) errors.push(`${path}: must be at most ${MAX_FACT_LINES} lines`)
+  lines.forEach((line, index) => {
+    checkText(line, `${path}[line ${index + 1}]`, MAX_FACT_LINE_CHARS, errors)
+    if (line !== line.trim()) errors.push(`${path}[line ${index + 1}]: must not start or end with whitespace`)
+  })
 }
 
 /** Validates `decoder`; `coreAnswered` says the module or one of its groups is answered by the core. */
@@ -55,7 +71,7 @@ export function checkDecoder (decoder: unknown, coreAnswered: boolean, errors: s
     if (Object.hasOwn(vector, 'payload') && !(typeof vector.payload === 'string' && HEX_PAYLOAD.test(vector.payload))) {
       errors.push(`${path}.payload: must be lowercase hexadecimal bytes`)
     }
-    if (Object.hasOwn(vector, 'facts')) checkText(vector.facts, `${path}.facts`, 500, errors)
+    if (Object.hasOwn(vector, 'facts')) checkVectorFacts(vector.facts, `${path}.facts`, errors)
   })
 }
 
