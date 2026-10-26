@@ -8,13 +8,18 @@
 - **Amends:** [ADR-0079](ADR-0079-ipfs-content-is-read-from-orivons-own-node-by-default.md) (the node no longer only reads: it
   also adds and pins when a site asks)
 
+## Context
+
+The owner made `IPFS_0_1` get, add and a local pin. ADR-0079 gave Orivon a read-only node that evicts by least recent use, so
+nothing a site added could be kept.
+
 ## Decision
 
 Orivon's IPFS node adds bytes and pins a DAG for a site that asks through `IPFS_0_1`, in that site's partition only. It still
 never provides to the DHT, never answers a peer's request for a block and listens on loopback only, so what it keeps is
 announced to no one.
 
-- **Add.** `POST /orivon/add` turns the body (64 MiB at most) into a UnixFS file exactly as `ipfs add --cid-version=1
+- **Add.** `POST /orivon/add` turns the body (64 MiB at most, the node's own bound; a site adds at most 1 MiB per call, the verifier host's MAX_ADD_BYTES) into a UnixFS file exactly as `ipfs add --cid-version=1
   --chunker=size-262144` does: raw leaves of 256 KiB under a balanced tree of dag-pb nodes, SHA-256. The verifier host reads the
   bytes back and compares them before the CID is handed to a page, so the node is trusted for availability, as for reads.
 - **Pin.** `POST` and `DELETE /orivon/pin/<cid>` and `GET /orivon/pins`. A pin fetches every block under the CID, checks each
@@ -25,6 +30,12 @@ announced to no one.
 - **Advertised, not assumed.** The node names what it can do in `x-orivon-node-features` on `/health` (`add,pin`). The verifier
   host answers `unavailable` to an add or pin when the running node does not advertise it, and Orivon passes `--pin-cap-bytes`
   only to a build whose manifest names `pin`, because a node built without pinning refuses the flag.
+
+## Reasoning
+
+A per-partition cap stops one site from filling the store, and the half-store budget leaves room for blocks being fetched or
+added until they are pinned. The build's features are declared in the manifest and probed at `/health` rather than assumed,
+because an older node refuses the flag and routes a newer one has.
 
 ## Alternatives considered
 
