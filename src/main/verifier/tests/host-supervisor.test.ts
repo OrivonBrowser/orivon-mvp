@@ -83,6 +83,21 @@ describe('HostSupervisor', () => {
     expect(log).toEqual(['listening sha256/x', 'status syncing', `checkpoint ${root} 5`, 'ipns k51 7', 'swarm owner/topic 91', 'scheme swarm.eth bzz', 'down the verifier host could not listen on its port: EADDRINUSE'])
   })
 
+  it('tells the events when a resolution starts and stops waiting on a code, and drops a wait on another code', () => {
+    const waits: string[] = []
+    const hosts: FakeHost[] = []
+    const supervisor = new HostSupervisor({
+      fork: () => { const h = new FakeHost(); hosts.push(h); return h },
+      config: () => CONFIG,
+      events: { listening: () => {}, down: () => {}, status: () => {}, checkpoint: () => {}, ipnsSequence: () => {}, swarmFeedIndex: () => {}, nameScheme: () => {}, codeWait: (w) => waits.push(`${w.state} ${String(w.id)} ${w.code} ${w.onBehalfOf}`) }
+    })
+    supervisor.start()
+    hosts[0]?.answer({ type: 'code-wait', id: 1, code: 'ETH_NET_0_1_READONLY', onBehalfOf: 'load of bisq.eth', state: 'start' })
+    hosts[0]?.answer({ type: 'code-wait', id: 2, code: 'IPFS_0_1', onBehalfOf: 'load of bisq.eth', state: 'start' })
+    hosts[0]?.answer({ type: 'code-wait', id: 1, code: 'ETH_NET_0_1_READONLY', onBehalfOf: 'load of bisq.eth', state: 'end' })
+    expect(waits).toEqual(['start 1 ETH_NET_0_1_READONLY load of bisq.eth', 'end 1 ETH_NET_0_1_READONLY load of bisq.eth'])
+  })
+
   it('tells the events which node a mount needs, and posts main\'s answer to the host', () => {
     const wanted: string[] = []
     const hosts: FakeHost[] = []

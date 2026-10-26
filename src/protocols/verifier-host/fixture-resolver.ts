@@ -9,8 +9,14 @@ import type { NameResolver } from '../resolution/providers.js'
 import { parseReference, referenceCid } from '../swarm/reference.js'
 import { RECORD_KEYS, TEXT_RECORD_TYPES } from '../ens/record-keys.js'
 import { parseTextRecord } from '../ens/text-records.js'
+import { whileAskingEthereum } from './eth-wait.js'
+import type { FromHost } from './protocol.js'
 
-/** What a fixture name maps to: its contenthash as a string, or an object of `contenthash` and the text keys of `RECORD_KEYS`. */
+/** The fixture key that holds a name for this many milliseconds before it answers, with the wait on Ethereum reported meanwhile as a slow node's would be. */
+export const DELAY_KEY = 'delayMs'
+const MAX_DELAY_MS = 30_000
+
+/** What a fixture name maps to: its contenthash as a string, or an object of `contenthash`, the text keys of `RECORD_KEYS` and `delayMs`. */
 export type FixtureRecords = string | Readonly<Record<string, string>>
 
 /** `ipfs://<cid>`, `ipns://<key>`, `dnslink://<domain>` or `bzz://<reference>`. */
@@ -27,10 +33,29 @@ export function fixturePointer (value: string): ContentPointer | undefined {
   return { kind: 'dnslink', domain: name }
 }
 
+/** The wait an entry asks for, in milliseconds; 0 for none. Throws on a value that is not a whole number of at most 30 seconds. */
+function delayOf (name: string, entry: FixtureRecords): number {
+  const raw = typeof entry === 'string' ? undefined : entry[DELAY_KEY]
+  if (raw === undefined) return 0
+  const delay = /^\d{1,5}$/.test(raw) ? Number(raw) : NaN
+  if (!(delay <= MAX_DELAY_MS)) throw new Error(`fixture name ${name} has a ${DELAY_KEY} of ${raw}, which is not a whole number of milliseconds up to ${String(MAX_DELAY_MS)}`)
+  return delay
+}
+
+/** Waits `ms`, or throws the signal's reason as soon as it fires. */
+async function pause (ms: number, signal: AbortSignal): Promise<void> {
+  signal.throwIfAborted()
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => { signal.removeEventListener('abort', stop); resolve() }, ms)
+    const stop = (): void => { clearTimeout(timer); reject(signal.reason) }
+    signal.addEventListener('abort', stop, { once: true })
+  })
+}
+
 function recordsOf (name: string, entry: FixtureRecords): NameRecord[] {
   const provenance = { via: 'fixture' } as const
   const values = typeof entry === 'string' ? { contenthash: entry } : entry
-  const known = new Set(['contenthash', ...Object.values(RECORD_KEYS)])
+  const known = new Set(['contenthash', DELAY_KEY, ...Object.values(RECORD_KEYS)])
   const unknown = Object.keys(values).find((key) => !known.has(key))
   if (unknown !== undefined) throw new Error(`fixture name ${name} has a record key ${unknown} that is not contenthash or one of ${Object.values(RECORD_KEYS).join(', ')}`)
   const records: NameRecord[] = []
@@ -51,21 +76,25 @@ function recordsOf (name: string, entry: FixtureRecords): NameRecord[] {
   return records
 }
 
-/** Throws on a malformed map: a test that names content it cannot load should fail loudly, not fall through to real resolution. */
-export function createFixtureResolver (names: Readonly<Record<string, FixtureRecords>>): NameResolver {
-  const records = new Map<string, NameRecord[]>()
+/**
+ * Throws on a malformed map: a test that names content it cannot load should fail loudly, not fall through to real resolution.
+ * An entry with `delayMs` answers after that long, and `post` hears of the wait on Ethereum around it.
+ */
+export function createFixtureResolver (names: Readonly<Record<string, FixtureRecords>>, post: (message: FromHost) => void = () => {}): NameResolver {
+  const records = new Map<string, { readonly records: NameRecord[], readonly delayMs: number }>()
   for (const [name, entry] of Object.entries(names)) {
     if (!name.endsWith('.eth')) throw new Error(`fixture name ${name} is not a .eth name`)
-    records.set(name.toLowerCase(), recordsOf(name, entry))
+    records.set(name.toLowerCase(), { records: recordsOf(name, entry), delayMs: delayOf(name, entry) })
   }
   return {
     id: 'fixture',
     namespaces: ['.eth'],
-    async resolve (name) {
+    async resolve (name, signal = new AbortController().signal) {
       const held = records.get(name)
       // Not holding a name proves nothing about it, so this must not outrank another resolver's answer.
       if (held === undefined) throw new ResolutionError('unavailable', `${name} is not a fixture name`)
-      return held
+      if (held.delayMs > 0) await whileAskingEthereum(post, name, async () => { await pause(held.delayMs, signal) })
+      return held.records
     }
   }
 }

@@ -39,8 +39,10 @@ export type ContentEvidence = CidEvidence | TreeEvidence | ServerEvidence
 export interface CidEvidence {
   readonly source: 'live' | 'pinned'
   readonly cid: string
-  /** Whether every pointer from the name to the CID was proven: false through a DNSLink. */
+  /** Whether every pointer from the name to the CID was proven: false through a DNSLink, or when a node that cannot prove its answers said where the name points. */
   readonly pointersVerified: boolean
+  /** The Ethereum node, by the name the person sees, that said where the name points without proving it. */
+  readonly unprovenBy?: string
   /** A file of a live page that failed its check from every source. */
   readonly failedResource?: string
 }
@@ -50,8 +52,10 @@ export interface TreeEvidence {
   readonly source: 'live'
   /** The bundle hash of the tree. */
   readonly tree: string
-  /** Whether the record naming the tree was proven: false when it came from DNS. */
+  /** Whether the record naming the tree was proven: false when it came from DNS, or from a node that cannot prove its answers. */
   readonly pointersVerified: boolean
+  /** The Ethereum node, by the name the person sees, that said what the name records without proving it. */
+  readonly unprovenBy?: string
   readonly failedResource?: string
 }
 
@@ -82,6 +86,11 @@ function contentLevel (content: CidEvidence | TreeEvidence): { level: ObservedLe
     return { level: 1, because: `A file of this site failed its check from every source and was not shown (${content.failedResource}). Someone may be tampering with it.` }
   }
   const checked = content.source === 'live' ? 'Every file shown was checked' : 'Every file was checked, when it was kept offline,'
+  if (content.unprovenBy !== undefined) {
+    const node = content.unprovenBy
+    const target = 'tree' in content ? "the hash tree its name's DDOC record names" : 'the content this name points to'
+    return { level: 2, because: `${checked} against ${target}, as ${node} said it. ${node} cannot prove its answers, which the Delivery level below shows unproven.` }
+  }
   if ('tree' in content) {
     return content.pointersVerified
       ? { level: 2, because: `${checked} against the hash tree its name's DDOC record names on Ethereum.` }

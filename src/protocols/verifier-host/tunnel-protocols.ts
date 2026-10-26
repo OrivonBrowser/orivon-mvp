@@ -10,6 +10,8 @@ import { ResolutionError } from '../resolution/records.js'
 import type { DataGatherer } from '../resolution/providers.js'
 import { ENS } from '../ens/descriptor.js'
 import { createEnsResolver } from '../ens/resolver.js'
+import { heliosOnly } from '../ens/eth-net-selection.js'
+import { reportingEthWait } from './eth-wait.js'
 import type { CcipRequest, Eip1193Provider } from '../ens/resolver.js'
 import { ipfsProtocol, ipfsProtocolOf } from '../ipfs/protocol.js'
 import { createIpfsGatherer } from '../ipfs/gatherer.js'
@@ -74,7 +76,7 @@ export function tunnelCcipDeps (fetch: HostDeps['fetch']): CcipDeps {
 
 function startEns (config: HostConfig, deps: HostDeps, fetch: HostDeps['fetch'], route: RoutePace, tunnel: TunnelRoute): { readonly protocol: Protocol, readonly eth: EthSource } {
   const resolvers = []
-  if (config.fixtures !== undefined && deps.fixturesAllowed) resolvers.push(createFixtureResolver(config.fixtures))
+  if (config.fixtures !== undefined && deps.fixturesAllowed) resolvers.push(createFixtureResolver(config.fixtures, deps.post))
   const { lightClient } = config
   if (lightClient === undefined) {
     resolvers.push(offResolver(config.lightClientOff ?? 'the Ethereum light client is not running, so no .eth name can be verified'))
@@ -83,7 +85,7 @@ function startEns (config: HostConfig, deps: HostDeps, fetch: HostDeps['fetch'],
   const { provider, status } = lazyLightClient(() => deps.startLightClient(lightClient, allowlisted([...lightClient.executionRpcs, lightClient.consensusRpc], fetch, 'the light client'), () => {}, tunnel, { syncWaitMs: paceOn(route).syncWaitMs, startAfterMs: 0 }))
   const ccip = tunnelCcipDeps(fetch)
   const ccipRequest: CcipRequest = async (parameters, signal) => await guardedCcipRequest(parameters, ccip, DEFAULT_CCIP_LIMITS, signal)
-  resolvers.push(createEnsResolver({ provider, ccipRequest }))
+  resolvers.push(reportingEthWait(createEnsResolver({ ethNet: heliosOnly(provider), ccipRequest }), deps.post))
   return { protocol: defineProtocol(ENS, { resolvers }), eth: { provider, status, ccipRequest, by: 'helios' } }
 }
 

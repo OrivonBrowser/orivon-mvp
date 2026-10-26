@@ -14,13 +14,23 @@ domain, an Arweave id, or a kind this build does not load. The name's text recor
 normalisation, ABI coding and CCIP-Read), and `multiformats` (CIDs).
 
 **What it must never import.** `electron`, any `node:*` module, and every other `src/` directory.
-It is given an EIP-1193 provider and a CCIP-Read request function, and owns neither: the verifier
-host backs the provider with the light client, so every answer is proven, and decides where an
-offchain lookup may go.
+It is given the person's Ethereum nodes ([`eth-net-selection.ts`](eth-net-selection.ts)) and a CCIP-Read
+request function, and owns neither: the verifier host backs Helios's provider with the light client, so
+every answer from it is proven, and decides where an offchain lookup may go.
 
 **Owner stream.** `ens-ipfs`.
 
 ## Design notes
+
+**The resolver asks the Ethereum nodes the person chose, in their order, and uses the first that answers.**
+[`eth-net-selection.ts`](eth-net-selection.ts) is a function the resolver calls at each resolution, so a change of
+order applies to the next name: a list of `{ id, name, proven, provider }`. A node that did not answer (unavailable,
+still syncing, a failed proof) passes the name to the next; an answer about the name itself (`not-found`,
+`invalid-name`) is final, and a cancelled load stops the walk. When no node answers, the failure is the most
+specific one. Every record then carries `answeredBy` (the node's name and whether it proves its answers), and only a
+proven answer counts toward the proof of the name (`pointer-chain.ts`). Today the selection holds Helios alone, in
+this process, which is the speed shortcut of two built-ins sharing one; a second entry is what the test for a node
+that cannot prove its answers stands in for. All nodes share the one offchain budget of a resolution.
 
 **A `.eth` name is shown under the scheme of where its content lives, not ENS's.** The descriptor
 names no scheme: the verifier host reports the scheme of the protocol whose gatherer it chose for the

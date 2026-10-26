@@ -8,6 +8,8 @@ import { ResolutionError } from '../resolution/records.js'
 import type { NameResolver } from '../resolution/providers.js'
 import { ENS } from '../ens/descriptor.js'
 import { createEnsResolver } from '../ens/resolver.js'
+import { heliosOnly } from '../ens/eth-net-selection.js'
+import { reportingEthWait } from './eth-wait.js'
 import type { CcipRequest } from '../ens/resolver.js'
 import type { SequenceStore } from '../ipfs/ipns.js'
 import { createIpfsGatherer, LOCAL_NODE_BLOCK_RETRY } from '../ipfs/gatherer.js'
@@ -208,7 +210,7 @@ function ethereumRoute (config: HostConfig, deps: HostDeps, tunnel: RoutePace): 
 
 function startEns (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { protocol: Protocol, lightClient: LightClient | undefined, eth: EthSource } {
   const resolvers: NameResolver[] = []
-  if (config.fixtures !== undefined && deps.fixturesAllowed) resolvers.push(createFixtureResolver(config.fixtures))
+  if (config.fixtures !== undefined && deps.fixturesAllowed) resolvers.push(createFixtureResolver(config.fixtures, deps.post))
   if (config.lightClient === undefined) {
     resolvers.push(offResolver(config.lightClientOff ?? 'the Ethereum light client is not running, so no .eth name can be verified'))
     return { protocol: defineProtocol(ENS, { resolvers }), lightClient: undefined, eth: offEthSource(config.lightClientOff ?? 'the Ethereum light client is not running') }
@@ -216,7 +218,8 @@ function startEns (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { pro
   const route = ethereumRoute(config, deps, tunnel)
   const lightClient = deps.startLightClient(config.lightClient, allowlisted([...config.lightClient.executionRpcs, config.lightClient.consensusRpc], route.web, 'the light client'), deps.post, undefined, lightClientPace(paceOn(route.pace)))
   const ccipRequest: CcipRequest = async (parameters, signal) => await guardedCcipRequest(parameters, route.ccip, DEFAULT_CCIP_LIMITS, signal)
-  resolvers.push(createEnsResolver({ provider: lightClient.provider, ccipRequest, log: (line) => { console.error(`[verifier] ${line}`) } }))
+  // Helios runs in this process and is the person's only Ethereum node here, so the resolver asks it directly; the wait is still reported, as a call of the code would be.
+  resolvers.push(reportingEthWait(createEnsResolver({ ethNet: heliosOnly(lightClient.provider), ccipRequest, log: (line) => { console.error(`[verifier] ${line}`) } }), deps.post))
   return { protocol: defineProtocol(ENS, { resolvers }), lightClient, eth: { provider: lightClient.provider, status: lightClient.status, ccipRequest, by: 'helios' } }
 }
 

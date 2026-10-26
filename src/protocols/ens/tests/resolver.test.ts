@@ -4,9 +4,11 @@ import type { Hex } from 'viem'
 import { namehash } from 'viem/ens'
 import { CID } from 'multiformats/cid'
 import { sha256 } from 'multiformats/hashes/sha2'
-import { ResolutionError } from '../../resolution/records.js'
+import { HELIOS, ResolutionError } from '../../resolution/records.js'
 import { MAX_CCIP_QUERIES, UNIVERSAL_RESOLVER, createEnsResolver } from '../resolver.js'
-import type { CcipRequestParameters, Eip1193Provider } from '../resolver.js'
+import type { CcipRequest, CcipRequestParameters, Eip1193Provider } from '../resolver.js'
+import { heliosOnly } from '../eth-net-selection.js'
+import type { EthNetEntry } from '../eth-net-selection.js'
 import { referenceCid } from '../../swarm/reference.js'
 import { SWARM_ETH } from '../../swarm/tests/live-vectors.js'
 
@@ -27,6 +29,7 @@ const profileAbi = parseAbi([
 const contenthashAbi = profileAbi
 const batchGatewayAbi = parseAbi(['function query((address sender, string[] urls, bytes data)[]) returns (bool[] failures, bytes[] responses)'])
 
+const HELIOS_CHAIN = { via: 'chain', block: 20_000_000, offchain: false, answeredBy: HELIOS } as const
 const RESOLVER_ADDRESS = '0x231b0ee14048e9dccd1d247744d114a4eb5e8e63'
 const PROVEN = 20_000_000n
 const cid = CID.createV1(0x70, await sha256.digest(new TextEncoder().encode('site')))
@@ -123,11 +126,17 @@ function answering (contenthash: Hex, callbackFor?: string): (call: Call) => Hex
 
 const noCcip = async (): Promise<Hex> => { throw new Error('no offchain lookup expected') }
 
+/** A resolver whose only Ethereum node is `provider`, proven the way Helios is. */
+function resolverOf (options: { readonly provider: Eip1193Provider, readonly ccipRequest: CcipRequest, readonly log?: (message: string) => void }): ReturnType<typeof createEnsResolver> {
+  const { provider, ...rest } = options
+  return createEnsResolver({ ...rest, ethNet: heliosOnly(provider) })
+}
+
 describe('the ENS resolver', () => {
   it('asks the Universal Resolver for the contenthash at the newest verified block, and decodes it', async () => {
     const p = provider(answering(IPFS_CONTENTHASH))
-    const records = await createEnsResolver({ provider: p, ccipRequest: noCcip }).resolve('vitalik.eth')
-    expect(records).toEqual([{ type: 'contenthash', pointer: { kind: 'ipfs', cid: cid.toString() }, provenance: { via: 'chain', block: 20_000_000, offchain: false } }])
+    const records = await resolverOf({ provider: p, ccipRequest: noCcip }).resolve('vitalik.eth')
+    expect(records).toEqual([{ type: 'contenthash', pointer: { kind: 'ipfs', cid: cid.toString() }, provenance: HELIOS_CHAIN }])
     expect(p.calls).toHaveLength(1)
     expect(p.calls[0]?.to.toLowerCase()).toBe(UNIVERSAL_RESOLVER)
     expect(p.calls[0]?.block).toBe(toHex(PROVEN))
@@ -136,33 +145,33 @@ describe('the ENS resolver', () => {
   })
 
   it('returns no record for an empty contenthash', async () => {
-    expect(await createEnsResolver({ provider: provider(answering('0x')), ccipRequest: noCcip }).resolve('vitalik.eth')).toEqual([])
+    expect(await resolverOf({ provider: provider(answering('0x')), ccipRequest: noCcip }).resolve('vitalik.eth')).toEqual([])
   })
 
   it('refuses an invalid name before any request', async () => {
     const p = provider(answering(IPFS_CONTENTHASH))
-    await expect(createEnsResolver({ provider: p, ccipRequest: noCcip }).resolve('Vitalik.eth')).rejects.toMatchObject({ failure: 'invalid-name' })
+    await expect(resolverOf({ provider: p, ccipRequest: noCcip }).resolve('Vitalik.eth')).rejects.toMatchObject({ failure: 'invalid-name' })
     expect(p.methods).toEqual([])
   })
 
   it('reports a name with no resolver as not found', async () => {
     const p = provider(() => { throw revert(encodeErrorResult({ abi: universalResolverAbi, errorName: 'ResolverNotFound', args: ['0x00'] })) })
-    await expect(createEnsResolver({ provider: p, ccipRequest: noCcip }).resolve('nobody.eth')).rejects.toMatchObject({ failure: 'not-found' })
+    await expect(resolverOf({ provider: p, ccipRequest: noCcip }).resolve('nobody.eth')).rejects.toMatchObject({ failure: 'not-found' })
   })
 
   it('reports a failed offchain gateway as unavailable, never as a proven absence', async () => {
     const p = provider(() => { throw revert(encodeErrorResult({ abi: universalResolverAbi, errorName: 'HttpError', args: [500, 'down'] })) })
-    await expect(createEnsResolver({ provider: p, ccipRequest: noCcip }).resolve('offchain.eth')).rejects.toMatchObject({ failure: 'unavailable' })
+    await expect(resolverOf({ provider: p, ccipRequest: noCcip }).resolve('offchain.eth')).rejects.toMatchObject({ failure: 'unavailable' })
   })
 
   it("keeps the provider's own failure, such as a light client not yet synced", async () => {
     const p = provider(() => { throw new ResolutionError('not-synced', 'light client syncing') })
-    await expect(createEnsResolver({ provider: p, ccipRequest: noCcip }).resolve('vitalik.eth')).rejects.toMatchObject({ failure: 'not-synced' })
+    await expect(resolverOf({ provider: p, ccipRequest: noCcip }).resolve('vitalik.eth')).rejects.toMatchObject({ failure: 'not-synced' })
   })
 
   it('reports any other provider failure as unavailable', async () => {
     const p = provider(() => { throw new Error('socket hang up') })
-    await expect(createEnsResolver({ provider: p, ccipRequest: noCcip }).resolve('vitalik.eth')).rejects.toMatchObject({ failure: 'unavailable' })
+    await expect(resolverOf({ provider: p, ccipRequest: noCcip }).resolve('vitalik.eth')).rejects.toMatchObject({ failure: 'unavailable' })
   })
 
   it('runs a CCIP-Read lookup through the injected request function, then marks the record offchain', async () => {
@@ -184,8 +193,8 @@ describe('the ENS resolver', () => {
       asked.push(parameters)
       return '0xfeed'
     }
-    const records = await createEnsResolver({ provider: p, ccipRequest }).resolve('name.offchain.eth')
-    expect(records[0]?.provenance).toEqual({ via: 'chain', block: 20_000_000, offchain: true })
+    const records = await resolverOf({ provider: p, ccipRequest }).resolve('name.offchain.eth')
+    expect(records[0]?.provenance).toEqual({ ...HELIOS_CHAIN, offchain: true })
     expect(asked).toHaveLength(1)
     expect(asked[0]?.urls).toEqual([gateway])
     expect(asked[0]?.data).toBe('0xabcdef')
@@ -205,7 +214,7 @@ describe('the ENS resolver', () => {
       throw offchain
     })
     let asked = 0
-    await createEnsResolver({ provider: p, ccipRequest: async () => { asked++; return '0xfeed' } }).resolve('many.offchain.eth').catch(() => [])
+    await resolverOf({ provider: p, ccipRequest: async () => { asked++; return '0xfeed' } }).resolve('many.offchain.eth').catch(() => [])
     expect(asked).toBe(MAX_CCIP_QUERIES)
   })
 
@@ -213,16 +222,16 @@ describe('the ENS resolver', () => {
     const p = provider(answering(IPFS_CONTENTHASH))
     const cancelled = new AbortController()
     cancelled.abort()
-    await expect(createEnsResolver({ provider: p, ccipRequest: noCcip }).resolve('vitalik.eth', cancelled.signal)).rejects.toMatchObject({ failure: 'unavailable' })
+    await expect(resolverOf({ provider: p, ccipRequest: noCcip }).resolve('vitalik.eth', cancelled.signal)).rejects.toMatchObject({ failure: 'unavailable' })
     expect(p.methods).toEqual([])
   })
 
   it('keeps whatever kind the contenthash names', async () => {
     const arweave = toHex(new Uint8Array([0x90, 0xb2, 0xca, 0x05, 0x01]))
-    const records = await createEnsResolver({ provider: provider(answering(arweave)), ccipRequest: noCcip }).resolve('permaweb.eth')
+    const records = await resolverOf({ provider: provider(answering(arweave)), ccipRequest: noCcip }).resolve('permaweb.eth')
     expect(records[0]?.pointer).toEqual({ kind: 'unsupported', protocol: 'arweave (malformed)' })
 
-    const swarm = await createEnsResolver({ provider: provider(answering(SWARM_ETH.contenthash as `0x${string}`)), ccipRequest: noCcip }).resolve('swarm.eth')
+    const swarm = await resolverOf({ provider: provider(answering(SWARM_ETH.contenthash as `0x${string}`)), ccipRequest: noCcip }).resolve('swarm.eth')
     expect(swarm[0]?.pointer).toEqual({ kind: 'swarm', cid: referenceCid(SWARM_ETH.feedManifestRoot) })
   })
 
@@ -232,8 +241,8 @@ describe('the ENS resolver', () => {
 
     it('reads the contenthash and every text key in one call at the proven block, and gives each record its type and key', async () => {
       const p = provider(resolving({ contenthash: IPFS_CONTENTHASH, texts: TEXTS }))
-      const records = await createEnsResolver({ provider: p, ccipRequest: noCcip }).resolve('vitalik.eth')
-      const provenance = { via: 'chain', block: 20_000_000, offchain: false }
+      const records = await resolverOf({ provider: p, ccipRequest: noCcip }).resolve('vitalik.eth')
+      const provenance = HELIOS_CHAIN
       expect(records).toEqual([
         { type: 'contenthash', pointer: { kind: 'ipfs', cid: cid.toString() }, provenance },
         { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: cid.toString() }, provenance },
@@ -246,12 +255,12 @@ describe('the ENS resolver', () => {
     })
 
     it('reads a name with text records and no contenthash', async () => {
-      const records = await createEnsResolver({ provider: provider(resolving({ texts: TEXTS })), ccipRequest: noCcip }).resolve('vitalik.eth')
+      const records = await resolverOf({ provider: provider(resolving({ texts: TEXTS })), ccipRequest: noCcip }).resolve('vitalik.eth')
       expect(records.map((r) => r.type)).toEqual(['ipfs', 'arw', 'https', 'link'])
     })
 
     it('leaves the others when one key is absent, unsupported or empty', async () => {
-      const records = await createEnsResolver({
+      const records = await resolverOf({
         provider: provider(resolving({ contenthash: { error: 'UnsupportedResolverProfile' }, texts: { ...TEXTS, 'content.ipfs': { error: 'UnsupportedResolverProfile' }, 'content.arw': '' } })),
         ccipRequest: noCcip
       }).resolve('vitalik.eth')
@@ -259,7 +268,7 @@ describe('the ENS resolver', () => {
     })
 
     it('leaves the others when the resolver or its gateway failed for one item', async () => {
-      const records = await createEnsResolver({
+      const records = await resolverOf({
         provider: provider(resolving({ contenthash: IPFS_CONTENTHASH, texts: { ...TEXTS, 'content.https': { error: 'HttpError' }, 'content.ipfs': { error: 'ResolverError' } } })),
         ccipRequest: noCcip
       }).resolve('vitalik.eth')
@@ -268,18 +277,18 @@ describe('the ENS resolver', () => {
 
     it('is unavailable, not a link alone, when every record failed but the url answered', async () => {
       const failing = Object.fromEntries(TEXT_KEYS.filter((key) => key !== 'url').map((key) => [key, { error: 'ResolverError' } as const]))
-      await expect(createEnsResolver({ provider: provider(resolving({ contenthash: { error: 'HttpError' }, texts: { ...failing, url: 'https://example.com' } })), ccipRequest: noCcip }).resolve('vitalik.eth'))
+      await expect(resolverOf({ provider: provider(resolving({ contenthash: { error: 'HttpError' }, texts: { ...failing, url: 'https://example.com' } })), ccipRequest: noCcip }).resolve('vitalik.eth'))
         .rejects.toMatchObject({ failure: 'unavailable' })
     })
 
     it('is unavailable, never absent, when nothing could be read because items failed', async () => {
       const failing = Object.fromEntries(TEXT_KEYS.map((key) => [key, { error: 'ResolverError' } as const]))
-      await expect(createEnsResolver({ provider: provider(resolving({ contenthash: { error: 'HttpError' }, texts: failing })), ccipRequest: noCcip }).resolve('vitalik.eth'))
+      await expect(resolverOf({ provider: provider(resolving({ contenthash: { error: 'HttpError' }, texts: failing })), ccipRequest: noCcip }).resolve('vitalik.eth'))
         .rejects.toMatchObject({ failure: 'unavailable' })
     })
 
     it('drops a value that is not a well-formed record of its key, and the url of another scheme', async () => {
-      const records = await createEnsResolver({
+      const records = await resolverOf({
         provider: provider(resolving({ texts: { 'content.https': 'https://example.com/?q=1', 'content.ipfs': 'not a cid', 'content.ddoc': 'sha256:' + 'ab'.repeat(32), url: 'javascript:alert(1)' } })),
         ccipRequest: noCcip
       }).resolve('vitalik.eth')
@@ -288,14 +297,14 @@ describe('the ENS resolver', () => {
 
     it('reports a name whose resolver is missing as not found, in one call', async () => {
       const p = provider(() => { throw revert(encodeErrorResult({ abi: universalResolverAbi, errorName: 'ResolverNotFound', args: ['0x00'] })) })
-      await expect(createEnsResolver({ provider: p, ccipRequest: noCcip }).resolve('nobody.eth')).rejects.toMatchObject({ failure: 'not-found' })
+      await expect(resolverOf({ provider: p, ccipRequest: noCcip }).resolve('nobody.eth')).rejects.toMatchObject({ failure: 'not-found' })
       expect(p.calls).toHaveLength(1)
     })
 
     it.each(['reverts-resolver-error', 'reverts-unsupported', 'answers-garbage'] as const)('reads each record on its own, at the proven block, when the multicall %s', async (mode) => {
       const p = provider(resolving({ contenthash: IPFS_CONTENTHASH, texts: TEXTS }, mode))
       const log: string[] = []
-      const records = await createEnsResolver({ provider: p, ccipRequest: noCcip, log: (m) => log.push(m) }).resolve('vitalik.eth')
+      const records = await resolverOf({ provider: p, ccipRequest: noCcip, log: (m) => log.push(m) }).resolve('vitalik.eth')
       expect(records.map((r) => r.type)).toEqual(['contenthash', 'ipfs', 'arw', 'https', 'link'])
       expect(p.calls).toHaveLength(1 + 9)
       expect(new Set(p.calls.map((c) => c.block))).toEqual(new Set([toHex(PROVEN)]))
@@ -305,7 +314,7 @@ describe('the ENS resolver', () => {
 
     it('does not fall back for a multicall that answers, and logs nothing', async () => {
       const log: string[] = []
-      await createEnsResolver({ provider: provider(resolving({ texts: TEXTS })), ccipRequest: noCcip, log: (m) => log.push(m) }).resolve('vitalik.eth')
+      await resolverOf({ provider: provider(resolving({ texts: TEXTS })), ccipRequest: noCcip, log: (m) => log.push(m) }).resolve('vitalik.eth')
       expect(log).toEqual([])
     })
 
@@ -317,7 +326,7 @@ describe('the ENS resolver', () => {
         if (inner.functionName === 'text' && inner.args[1] === 'content.http') throw revert(encodeErrorResult({ abi: universalResolverAbi, errorName: 'HttpError', args: [500, 'x'] }))
         return answer(call)
       })
-      const records = await createEnsResolver({ provider: p, ccipRequest: noCcip }).resolve('vitalik.eth')
+      const records = await resolverOf({ provider: p, ccipRequest: noCcip }).resolve('vitalik.eth')
       expect(records.map((r) => r.type)).toEqual(['contenthash', 'ipfs', 'arw', 'link'])
 
       const whole = provider((call) => {
@@ -326,7 +335,7 @@ describe('the ENS resolver', () => {
         if (inner.functionName === 'multicall') throw revert(encodeErrorResult({ abi: universalResolverAbi, errorName: 'ResolverError', args: ['0x'] }))
         throw revert(encodeErrorResult({ abi: universalResolverAbi, errorName: 'ResolverNotFound', args: ['0x00'] }))
       })
-      await expect(createEnsResolver({ provider: whole, ccipRequest: noCcip }).resolve('vitalik.eth')).rejects.toMatchObject({ failure: 'not-found' })
+      await expect(resolverOf({ provider: whole, ccipRequest: noCcip }).resolve('vitalik.eth')).rejects.toMatchObject({ failure: 'not-found' })
     })
 
     /** A resolver whose every call, but the multicall's, sends the reader to a batch gateway; the callback fails on a query that failed, as the Universal Resolver's does. */
@@ -353,14 +362,69 @@ describe('the ENS resolver', () => {
       expect(MAX_CCIP_QUERIES).toBe(18)
       let asked = 0
       // Nine items of three queries each is 27; the budget is for the whole name.
-      await createEnsResolver({ provider: offchainEach(3, false), ccipRequest: async () => { asked++; return '0xfeed' } }).resolve('many.eth').catch(() => [])
+      await resolverOf({ provider: offchainEach(3, false), ccipRequest: async () => { asked++; return '0xfeed' } }).resolve('many.eth').catch(() => [])
       expect(asked).toBe(MAX_CCIP_QUERIES)
     })
 
     it('gives unavailable, not an absence, when the budget runs out before the records could be read', async () => {
       let asked = 0
-      await expect(createEnsResolver({ provider: offchainEach(40, true), ccipRequest: async () => { asked++; return '0xfeed' } }).resolve('many.eth')).rejects.toMatchObject({ failure: 'unavailable' })
+      await expect(resolverOf({ provider: offchainEach(40, true), ccipRequest: async () => { asked++; return '0xfeed' } }).resolve('many.eth')).rejects.toMatchObject({ failure: 'unavailable' })
       expect(asked).toBe(MAX_CCIP_QUERIES)
+    })
+  })
+  describe('the Ethereum nodes the person chose', () => {
+    const entry = (id: string, name: string, proven: boolean, p: Eip1193Provider): EthNetEntry => ({ id, name, proven, provider: p })
+    const notSynced = (): Eip1193Provider => ({ request: async () => { throw new ResolutionError('not-synced', 'still syncing') } })
+
+    it('names Helios, proven, as the node that answered', async () => {
+      const [record] = await resolverOf({ provider: provider(answering(IPFS_CONTENTHASH)), ccipRequest: noCcip }).resolve('vitalik.eth')
+      expect(record?.provenance).toEqual({ via: 'chain', block: 20_000_000, offchain: false, answeredBy: { provider: 'Helios', proven: true } })
+    })
+
+    it('uses the first node that answers, and names it with its level', async () => {
+      const second = provider(answering(IPFS_CONTENTHASH))
+      const log: string[] = []
+      const resolver = createEnsResolver({ ethNet: () => [entry('helios', 'Helios', true, notSynced()), entry('drpc', 'dRPC', false, second)], ccipRequest: noCcip, log: (m) => log.push(m) })
+      const [record] = await resolver.resolve('vitalik.eth')
+      expect(record?.provenance).toEqual({ via: 'chain', block: 20_000_000, offchain: false, answeredBy: { provider: 'dRPC', proven: false } })
+      expect(log.join()).toContain('Helios could not answer for vitalik.eth')
+    })
+
+    it('does not ask the next node after an answer about the name itself', async () => {
+      const first = provider(() => { throw revert(encodeErrorResult({ abi: universalResolverAbi, errorName: 'ResolverNotFound', args: ['0x00'] })) })
+      const second = provider(answering(IPFS_CONTENTHASH))
+      const resolver = createEnsResolver({ ethNet: () => [entry('helios', 'Helios', true, first), entry('drpc', 'dRPC', false, second)], ccipRequest: noCcip })
+      await expect(resolver.resolve('nobody.eth')).rejects.toMatchObject({ failure: 'not-found' })
+      expect(second.methods).toEqual([])
+    })
+
+    it('fails with the most specific failure when no node could answer', async () => {
+      const lying: Eip1193Provider = { request: async () => { throw new ResolutionError('unverifiable', 'a proof failed') } }
+      const resolver = createEnsResolver({ ethNet: () => [entry('a', 'A', true, notSynced()), entry('b', 'B', true, lying)], ccipRequest: noCcip })
+      await expect(resolver.resolve('vitalik.eth')).rejects.toMatchObject({ failure: 'unverifiable' })
+    })
+
+    it('is unavailable when the person has chosen no node', async () => {
+      await expect(createEnsResolver({ ethNet: () => [], ccipRequest: noCcip }).resolve('vitalik.eth')).rejects.toMatchObject({ failure: 'unavailable' })
+    })
+
+    it('reads the order at each resolution, so a change applies to the next name', async () => {
+      const helios = provider(answering(IPFS_CONTENTHASH))
+      const drpc = provider(answering(IPFS_CONTENTHASH))
+      let order = [entry('helios', 'Helios', true, helios), entry('drpc', 'dRPC', false, drpc)]
+      const resolver = createEnsResolver({ ethNet: () => order, ccipRequest: noCcip })
+      expect((await resolver.resolve('one.eth'))[0]?.provenance).toMatchObject({ answeredBy: { provider: 'Helios' } })
+      order = [order[1]!, order[0]!]
+      expect((await resolver.resolve('two.eth'))[0]?.provenance).toMatchObject({ answeredBy: { provider: 'dRPC', proven: false } })
+    })
+
+    it('stops walking the nodes once the load is cancelled', async () => {
+      const cancelled = new AbortController()
+      const first: Eip1193Provider = { request: async () => { cancelled.abort(); throw new ResolutionError('unavailable', 'gone') } }
+      const second = provider(answering(IPFS_CONTENTHASH))
+      const resolver = createEnsResolver({ ethNet: () => [entry('a', 'A', true, first), entry('b', 'B', false, second)], ccipRequest: noCcip })
+      await expect(resolver.resolve('vitalik.eth', cancelled.signal)).rejects.toMatchObject({ failure: 'unavailable' })
+      expect(second.methods).toEqual([])
     })
   })
 })

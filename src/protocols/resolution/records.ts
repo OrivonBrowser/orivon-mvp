@@ -28,10 +28,26 @@ export type ContentPointer =
   /** A codec this build does not know: shown as unsupported, never guessed at. */
   | { readonly kind: 'unsupported', readonly protocol: string }
 
+/**
+ * The Ethereum node that answered a read, and whether it proves its answers. `provider` is the name the person sees ("Helios", "dRPC"),
+ * which the page that shows a name's evidence says in words.
+ */
+export interface AnsweredBy {
+  readonly provider: string
+  /** Whether the node checked its answer against the consensus it follows: only then does a record count as proven. */
+  readonly proven: boolean
+}
+
+/** The light client Orivon runs, which proves every answer: what a record or a pin with no `answeredBy` was read from. */
+export const HELIOS: AnsweredBy = { provider: 'Helios', proven: true }
+
+/** The longest `AnsweredBy.provider` a message from the verifier host may carry. */
+export const MAX_NODE_NAME = 64
+
 /** How a record reached this machine. */
 export type Provenance =
-  /** Proven by the light client at `block`. `offchain`: a CCIP-Read answer took part, checked inside the proven call. */
-  | { readonly via: 'chain', readonly block: number, readonly offchain: boolean }
+  /** Read from Ethereum at `block` by `answeredBy`: proven only when that node proves. `offchain`: a CCIP-Read answer took part, checked inside the call. */
+  | { readonly via: 'chain', readonly block: number, readonly offchain: boolean, readonly answeredBy: AnsweredBy }
   /** Read from DNS, unauthenticated. */
   | { readonly via: 'dns', readonly domain: string }
   /** The address itself names the content, as `ipfs://<cid>` does: nothing was looked up to reach it. */

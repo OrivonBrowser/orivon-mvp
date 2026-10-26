@@ -15,7 +15,7 @@ const TOTAL_MS = 10_000
 beforeEach(() => { vi.useFakeTimers() })
 afterEach(() => { vi.useRealTimers() })
 
-const chain = { via: 'chain', block: 1, offchain: false } as const
+const chain = { via: 'chain', block: 1, offchain: false, answeredBy: { provider: 'Helios', proven: true } } as const
 const contenthash = (cid = CID): NameRecord => ({ type: 'contenthash', key: 'contenthash', pointer: { kind: 'ipfs', cid }, provenance: chain })
 const typed = (type: RecordType, pointer: ContentPointer): NameRecord => ({ type, key: `content.${type}`, pointer, provenance: chain })
 const ipfsRecord = (cid = CID): NameRecord => typed('ipfs', { kind: 'ipfs', cid })

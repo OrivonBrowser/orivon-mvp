@@ -35,6 +35,7 @@ import { HostLifecycle } from './host-lifecycle.js'
 import { installCertificateCheck, installListeningGate } from './session-hooks.js'
 import type { SessionHookInputs } from './session-hooks.js'
 import { createSiteEvidence } from './site-evidence.js'
+import { createCodeWaits } from './code-waits.js'
 import { buildHostConfig, effectiveLoadOrder, ipfsNodeRowUsed, swarmEndpoints } from './host-config.js'
 import type { HostConfigInputs } from './host-config.js'
 import { anyTabOnVerifiedOrigin } from './tab-on-verified-origin.js'
@@ -46,6 +47,7 @@ import type { LocalNodeSubsystem } from './local-node-subsystem.js'
 import { IPFS_NODE_IDENTITY } from '../../protocols/ipfs-node/protocol.js'
 import { SWARM_NODE_IDENTITY } from '../../protocols/swarm-node/protocol.js'
 import type { RouteService } from '../route/route-service.js'
+import type { StandardsService } from '../standards/standards-service.js'
 import { configureNodeRoute } from './node-route.js'
 
 let hostThroughTunnel = false
@@ -58,6 +60,9 @@ let store: VerifierStore | undefined
 let lightClient: LightClientState = { state: 'off' }
 const logLightClient = lightClientLog()
 let hostDown: string | undefined
+/** The waits on a code the host reported, recorded in the call tracker; read through the standards service once it exists. */
+let standardsOf: () => StandardsService | undefined = () => undefined
+const codeWaits = createCodeWaits({ tracker: () => standardsOf()?.tracker, waitWords: (code) => standardsOf()?.view.lookup(code)?.waitWords })
 /** The nodes the host may ask for, by name. */
 const NODES: ReadonlyMap<string, LocalNodeSubsystem> = new Map([[SWARM_NODE_IDENTITY.name, swarmNode], [IPFS_NODE_IDENTITY.name, ipfsNode]])
 /** The node asks being answered, which later asks for the same node share. */
@@ -272,6 +277,7 @@ export const verifierSubsystem: Subsystem = {
   },
   afterReady: (ctx) => {
     routesOf = () => ctx.routes
+    standardsOf = () => ctx.standards
     BUILTIN_ADDRESSES.learnSchemes((name) => verifierStore().nameScheme(name))
     installCertificateCheck(session.defaultSession, sessionHooks)
     // The shared session and each session of its own a website gets: any of them can load a `.eth` page.
@@ -292,6 +298,7 @@ export const verifierSubsystem: Subsystem = {
           ledger.fold()
           fingerprint = undefined
           hostDown = undefined
+          codeWaits.clear()
           hostAsleep = true
           lightClient = { state: 'off' }
           for (const node of NODES.values()) node.verifierIdle()
@@ -312,6 +319,7 @@ export const verifierSubsystem: Subsystem = {
         down: (reason) => {
           ledger.fold()
           fingerprint = undefined
+          codeWaits.clear()
           hostAsleep = false
           hostDown = reason
           noteVerifierListening(false)
@@ -342,6 +350,7 @@ export const verifierSubsystem: Subsystem = {
           if (verifierStore().saveNameScheme(name, scheme)) announceNameSchemeChange()
         },
         nodeTraffic: (name, active, bytes) => { ledger.record(name, active, bytes) },
+        codeWait: (wait) => { codeWaits.note(wait) },
         nodeWanted: (name) => {
           const node = NODES.get(name)
           if (node === undefined) return

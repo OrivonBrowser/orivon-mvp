@@ -10,8 +10,15 @@ function provenance (pointers: SiteProvenance['pointers']): SiteProvenance {
 
 describe('contentAddressOf', () => {
   it('records the root, what the contenthash named, and the block it was proven at', () => {
-    expect(contentAddressOf(provenance([{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'chain', block: 7, offchain: false } }])))
+    expect(contentAddressOf(provenance([{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'chain', block: 7, offchain: false, answeredBy: { provider: 'Helios', proven: true } } }])))
       .toEqual({ cid: CID, via: 'ipfs', block: 7, pointersVerified: true })
+  })
+
+  it('records a node that cannot prove its answers, and leaves Helios unrecorded', () => {
+    const answered = (answeredBy: { provider: string, proven: boolean }): SiteProvenance => provenance([{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'chain', block: 7, offchain: false, answeredBy } }])
+    expect(contentAddressOf(answered({ provider: 'dRPC', proven: false })))
+      .toEqual({ cid: CID, via: 'ipfs', block: 7, pointersVerified: false, answeredBy: { provider: 'dRPC', proven: false } })
+    expect(contentAddressOf(answered({ provider: 'Helios', proven: true }))).not.toHaveProperty('answeredBy')
   })
 
   it('records a DNSLink hop as unverified, and a fixture name with no block', () => {
@@ -23,7 +30,7 @@ describe('contentAddressOf', () => {
 
   it('records a Swarm site, a signed feed hop counting as verified', () => {
     const swarm = { ...provenance([
-      { step: 'contenthash', name: 'site.eth', pointer: { kind: 'swarm', cid: CID }, provenance: { via: 'chain', block: 7, offchain: false } },
+      { step: 'contenthash', name: 'site.eth', pointer: { kind: 'swarm', cid: CID }, provenance: { via: 'chain', block: 7, offchain: false, answeredBy: { provider: 'Helios', proven: true } } },
       { step: 'swarm-feed', owner: 'ab'.repeat(20), topic: 'cd'.repeat(32), index: 3n, target: CID }
     ]), root: { kind: 'swarm' as const, cid: CID } }
     expect(contentAddressOf(swarm)).toEqual({ cid: CID, via: 'swarm', block: 7, pointersVerified: true })
@@ -34,7 +41,7 @@ describe('contentAddressOf', () => {
     ['an Arweave record', { kind: 'arweave' as const, id: 'a'.repeat(43) }],
     ['a torrent', { kind: 'magnet' as const, infohash: 'a'.repeat(40), version: 1 as const }]
   ])('refuses a site mounted from %s', (_what, pointer) => {
-    expect(() => contentAddressOf(provenance([{ step: 'contenthash', name: 'site.eth', pointer, provenance: { via: 'chain', block: 7, offchain: false } }]))).toThrow(/IPFS or Swarm/)
+    expect(() => contentAddressOf(provenance([{ step: 'contenthash', name: 'site.eth', pointer, provenance: { via: 'chain', block: 7, offchain: false, answeredBy: { provider: 'Helios', proven: true } } }]))).toThrow(/IPFS or Swarm/)
   })
 
   it('refuses a site with no root, and a site whose root is a DDOC bundle', () => {

@@ -7,10 +7,12 @@
 import { BaseError, ContractFunctionRevertedError, createPublicClient, custom, decodeErrorResult, decodeFunctionResult, encodeFunctionData, hexToBytes, parseAbi, toHex } from 'viem'
 import type { Address, Hex } from 'viem'
 import { namehash, packetToBytes } from 'viem/ens'
-import { ResolutionError } from '../resolution/records.js'
+import { mostSpecificFailure, ResolutionError } from '../resolution/records.js'
 import type { NameRecord, ResolutionFailure } from '../resolution/records.js'
 import type { NameResolver } from '../resolution/providers.js'
 import { decodeContenthash } from './contenthash.js'
+import { answeredBy } from './eth-net-selection.js'
+import type { Eip1193Provider, EthNetEntry, EthNetSelection } from './eth-net-selection.js'
 import { ensNameFromHost } from './name.js'
 import { RECORD_KEYS, TEXT_RECORD_TYPES } from './record-keys.js'
 import type { TextRecordType } from './record-keys.js'
@@ -56,9 +58,7 @@ const REVERT_FAILURES: Readonly<Record<string, ResolutionFailure>> = {
   ResolverError: 'unavailable'
 }
 
-export interface Eip1193Provider {
-  request: (args: { method: string, params?: unknown }) => Promise<unknown>
-}
+export type { Eip1193Provider }
 
 export interface CcipRequestParameters {
   readonly data: Hex
@@ -77,7 +77,8 @@ export type CcipRequest = (parameters: CcipRequestParameters, signal: AbortSigna
 export const MAX_CCIP_QUERIES = 2 * (1 + TEXT_RECORD_TYPES.length)
 
 export interface EnsResolverOptions {
-  readonly provider: Eip1193Provider
+  /** The Ethereum nodes that may answer, in the person's order: the first that can is used. */
+  readonly ethNet: EthNetSelection
   readonly ccipRequest: CcipRequest
   readonly universalResolver?: Address
   /** Told when the records are read one call each because the resolver did not answer them as one. */
@@ -227,59 +228,80 @@ async function readOutcomes (resolveAll: (data: Hex) => Promise<Hex>, name: stri
   }
 }
 
+/** What it means that a node did not answer: the next node of the person's order may. An answer about the name itself (`not-found`, `invalid-name`, `unsupported`) ends the walk. */
+const PASSES_TO_NEXT: ReadonlySet<ResolutionFailure> = new Set<ResolutionFailure>(['unavailable', 'not-synced', 'unverifiable'])
+
 export function createEnsResolver (options: EnsResolverOptions): NameResolver {
   const universalResolver = options.universalResolver ?? UNIVERSAL_RESOLVER
+  const log = options.log ?? (() => {})
+
+  /** One resolution through one node: every read at the block it proves or reports. `budget` counts the offchain queries of the whole resolution, whichever node asks. */
+  async function resolveVia (entry: EthNetEntry, name: string, signal: AbortSignal, budget: { queries: number }): Promise<NameRecord[]> {
+    let offchain = false
+    signal.throwIfAborted()
+    const block = await provenBlock(entry.provider)
+    const client = createPublicClient({
+      // The provider is local; it retries its own upstream requests, and a
+      // retry here would only delay a revert viem cannot tell from a fault.
+      transport: custom(pinnedTo(entry.provider, block, signal), { retryCount: 0 }),
+      ccipRead: {
+        request: async (parameters) => {
+          offchain = true
+          signal.throwIfAborted()
+          if (++budget.queries > MAX_CCIP_QUERIES) throw new Error(`more than ${String(MAX_CCIP_QUERIES)} offchain queries for one name`)
+          return await options.ccipRequest(parameters, signal)
+        }
+      }
+    })
+    const resolveAll = async (data: Hex): Promise<Hex> => {
+      const [result] = await client.readContract({
+        address: universalResolver,
+        abi: universalResolverAbi,
+        functionName: 'resolveWithGateways',
+        args: [toHex(packetToBytes(name)), data, [LOCAL_BATCH_GATEWAY]]
+      })
+      return result
+    }
+    const outcomes = await readOutcomes(resolveAll, name, log)
+    const provenance = { via: 'chain', block: Number(block), offchain, answeredBy: answeredBy(entry) } as const
+    const records: NameRecord[] = []
+    ITEMS.forEach((item, i) => {
+      const outcome = outcomes[i]!
+      if (typeof outcome === 'string') return
+      if (item === 'contenthash') {
+        const pointer = decodeContenthash(hexToBytes(outcome.value as Hex))
+        if (pointer !== undefined) records.push({ type: 'contenthash', pointer, provenance })
+        return
+      }
+      const pointer = parseTextRecord(item, outcome.value)
+      if (pointer !== undefined) records.push({ type: item, key: RECORD_KEYS[item], pointer, provenance })
+    })
+    if (records.every((r) => r.type === 'link') && outcomes.includes('failed')) throw new ResolutionError('unavailable', `the resolver could not answer for ${name}`)
+    return records
+  }
+
   return {
     id: 'ens',
     namespaces: ['.eth'],
     async resolve (host, signal = new AbortController().signal) {
       const name = ensNameFromHost(host)
-      let offchain = false
-      let queries = 0
-      try {
-        signal.throwIfAborted()
-        const block = await provenBlock(options.provider)
-        const client = createPublicClient({
-          // The provider is local; it retries its own upstream requests, and a
-          // retry here would only delay a revert viem cannot tell from a fault.
-          transport: custom(pinnedTo(options.provider, block, signal), { retryCount: 0 }),
-          ccipRead: {
-            request: async (parameters) => {
-              offchain = true
-              signal.throwIfAborted()
-              if (++queries > MAX_CCIP_QUERIES) throw new Error(`more than ${String(MAX_CCIP_QUERIES)} offchain queries for one name`)
-              return await options.ccipRequest(parameters, signal)
-            }
-          }
-        })
-        const resolveAll = async (data: Hex): Promise<Hex> => {
-          const [result] = await client.readContract({
-            address: universalResolver,
-            abi: universalResolverAbi,
-            functionName: 'resolveWithGateways',
-            args: [toHex(packetToBytes(name)), data, [LOCAL_BATCH_GATEWAY]]
-          })
-          return result
+      const nodes = options.ethNet()
+      if (nodes.length === 0) throw new ResolutionError('unavailable', 'no Ethereum node is set to answer')
+      const budget = { queries: 0 }
+      const failures: ResolutionError[] = []
+      for (const entry of nodes) {
+        try {
+          return await resolveVia(entry, name, signal, budget)
+        } catch (error) {
+          const failure = failureOf(error)
+          // Nobody is waiting for another node's answer once the load was cancelled, and the answer about the name itself is final.
+          if (signal.aborted || !PASSES_TO_NEXT.has(failure.failure)) throw failure
+          log(`${entry.name} could not answer for ${name} (${failure.message}); asking the next Ethereum node`)
+          failures.push(failure)
         }
-        const outcomes = await readOutcomes(resolveAll, name, options.log ?? (() => {}))
-        const provenance = { via: 'chain', block: Number(block), offchain } as const
-        const records: NameRecord[] = []
-        ITEMS.forEach((item, i) => {
-          const outcome = outcomes[i]!
-          if (typeof outcome === 'string') return
-          if (item === 'contenthash') {
-            const pointer = decodeContenthash(hexToBytes(outcome.value as Hex))
-            if (pointer !== undefined) records.push({ type: 'contenthash', pointer, provenance })
-            return
-          }
-          const pointer = parseTextRecord(item, outcome.value)
-          if (pointer !== undefined) records.push({ type: item, key: RECORD_KEYS[item], pointer, provenance })
-        })
-        if (records.every((r) => r.type === 'link') && outcomes.includes('failed')) throw new ResolutionError('unavailable', `the resolver could not answer for ${name}`)
-        return records
-      } catch (error) {
-        throw failureOf(error)
       }
+      const kind = mostSpecificFailure(failures.map((failure) => failure.failure))
+      throw failures.find((failure) => failure.failure === kind) ?? failures[0]!
     }
   }
 }

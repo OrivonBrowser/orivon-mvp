@@ -359,6 +359,18 @@ describe('the content address of a bundle fetched from IPFS', () => {
     expect(parsePinRecord({ ...validRaw(), content: { cid: CID, via: 'ipns-key', pointersVerified: true } })?.content).toEqual({ cid: CID, via: 'ipns-key', pointersVerified: true })
   })
 
+  it('reads a pin that records no node as it always did, and keeps the node a pin records', () => {
+    const unproven = { ...content, pointersVerified: false, answeredBy: { provider: 'dRPC', proven: false } }
+    expect(parsePinRecord({ ...validRaw(), content })?.content).not.toHaveProperty('answeredBy')
+    expect(parsePinRecord({ ...validRaw(), content: unproven })?.content).toEqual(unproven)
+  })
+
+  it('makes the whole record unreadable when a recorded node is malformed', () => {
+    for (const answeredBy of [null, 'dRPC', {}, { provider: 'dRPC' }, { provider: '', proven: false }, { provider: 'n'.repeat(65), proven: false }, { provider: 'dRPC', proven: 'no' }, { provider: 'a\u0000b', proven: true }]) {
+      expect(parsePinRecord({ ...validRaw(), content: { ...content, answeredBy } })).toBeNull()
+    }
+  })
+
   it('makes the whole record unreadable when malformed, never silently dropped', () => {
     for (const bad of [null, 'x', { ...content, cid: 'QmNotBase32' }, { ...content, via: 'arweave' }, { ...content, block: -1 }, { ...content, block: 1.5 }, { cid: CID, via: 'ipfs' }]) {
       expect(parsePinRecord({ ...validRaw(), content: bad })).toBeNull()

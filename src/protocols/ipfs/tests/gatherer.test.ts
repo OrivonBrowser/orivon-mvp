@@ -24,7 +24,7 @@ function gatherer (gw = fakeGateways(dag.blocks), txt: Record<string, string> = 
   })
 }
 
-const onChain = (pointer: NameRecord['pointer']): NameRecord => ({ type: 'contenthash', pointer, provenance: { via: 'chain', block: 7, offchain: false } })
+const onChain = (pointer: NameRecord['pointer']): NameRecord => ({ type: 'contenthash', pointer, provenance: { via: 'chain', block: 7, offchain: false, answeredBy: { provider: 'Helios', proven: true } } })
 
 async function read (site: MountedSite, path: string): Promise<string> {
   const file = await site.open(path)
@@ -116,7 +116,7 @@ describe('the IPFS gatherer over a node on this computer', () => {
 
   it('names the record a pointer came from, unless it is the contenthash', async () => {
     const gw = fakeGateways(dag.blocks)
-    const typed: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: dag.root.toString() }, provenance: { via: 'chain', block: 1, offchain: false } }
+    const typed: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: dag.root.toString() }, provenance: { via: 'chain', block: 1, offchain: false, answeredBy: { provider: 'Helios', proven: true } } }
     expect((await gatherer(gw).mount('a.eth', [typed])).pointers[0]).toMatchObject({ step: 'contenthash', record: 'ipfs' })
     const owner = onChain({ kind: 'ipfs', cid: dag.root.toString() })
     expect((await gatherer(gw).mount('a.eth', [owner])).pointers[0]).not.toHaveProperty('record')

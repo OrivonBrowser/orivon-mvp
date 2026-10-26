@@ -5,8 +5,8 @@
 
 import type { ContentAddress } from '../../broker/policy/pin.js'
 import { pointerChainVerdict } from '../../protocols/resolution/pointer-chain.js'
-import { rootId } from '../../protocols/resolution/records.js'
-import type { ContentPointer, PointerStep, Provenance, RecordType, SourceChecks, SourceFailure } from '../../protocols/resolution/records.js'
+import { HELIOS, rootId } from '../../protocols/resolution/records.js'
+import type { AnsweredBy, ContentPointer, PointerStep, Provenance, RecordType, SourceChecks, SourceFailure } from '../../protocols/resolution/records.js'
 import { ROW_WORDS } from '../../protocols/resolution/load-order.js'
 import { RECORD_KEYS } from '../../protocols/ens/record-keys.js'
 import type { ContentEvidence } from '../../trust/website-level.js'
@@ -55,9 +55,15 @@ function blockNumber (block: number): string {
   return block.toLocaleString('en-US')
 }
 
+/** What a node said about a name and how much that proves, in the words the popover and the pin share. */
+function nodeWords (node: AnsweredBy, block: number | undefined, tail = ''): string {
+  const at = block === undefined ? '' : ` at block ${blockNumber(block)}`
+  return node.proven ? `Proven by ${node.provider}${at}${tail}` : `As ${node.provider} said${at}, not proven${tail}`
+}
+
 function provenLine (provenance: Provenance): string {
   switch (provenance.via) {
-    case 'chain': return `Proven by the light client at block ${blockNumber(provenance.block)}${provenance.offchain ? ', through an offchain resolver the contract checked' : ''}`
+    case 'chain': return nodeWords(provenance.answeredBy, provenance.block, provenance.offchain ? ', through an offchain resolver the contract checked' : '')
     case 'fixture': return 'A test fixture, not proven'
     case 'dns': return `Read from DNS (${provenance.domain}), unverified`
     case 'address': return 'Read from the address itself'
@@ -108,14 +114,21 @@ function serverEvidence (provenance: SiteProvenance): ContentEvidence | undefine
   return server === undefined ? undefined : { source: 'live', server: server.host, protected: server.scheme === 'https' }
 }
 
+/** The Ethereum node that said where the name points without proving it, when the first hop came from one. */
+function unprovenNode (provenance: SiteProvenance): string | undefined {
+  const first = provenance.pointers[0]
+  return first?.step === 'contenthash' && first.provenance.via === 'chain' && !first.provenance.answeredBy.proven ? first.provenance.answeredBy.provider : undefined
+}
+
 /** A CID, a DDOC hash tree that was checked, or only the web server the record named. A root-less mount of anything else is not content evidence. */
 function contentOf (provenance: SiteProvenance, pointersVerified: boolean): ContentEvidence | undefined {
   const root = provenance.root
   if (root === undefined) return serverEvidence(provenance)
   if (root.kind === 'ddoc' && provenance.ddoc.status === 'unchecked') return serverEvidence(provenance)
+  const unprovenBy = unprovenNode(provenance)
   const evidence = root.kind === 'ddoc'
-    ? { source: 'live' as const, tree: root.bundleHash, pointersVerified }
-    : { source: 'live' as const, cid: root.cid, pointersVerified }
+    ? { source: 'live' as const, tree: root.bundleHash, pointersVerified, ...(unprovenBy === undefined ? {} : { unprovenBy }) }
+    : { source: 'live' as const, cid: root.cid, pointersVerified, ...(unprovenBy === undefined ? {} : { unprovenBy }) }
   return provenance.ddoc.status === 'failed' ? { ...evidence, failedResource: provenance.ddoc.resource } : evidence
 }
 
@@ -192,7 +205,9 @@ function liveLine (provenance: SiteProvenance, now: number): string {
     return `Address verified: it ${how}, ${ago(now - provenance.mountedAt)}`
   }
   if (named?.step !== 'contenthash' || named.provenance.via !== 'chain') return 'Name from a test fixture, not verified'
-  return `Name verified by the light client at block ${blockNumber(named.provenance.block)}, ${ago(now - provenance.mountedAt)}`
+  const { answeredBy, block } = named.provenance
+  if (!answeredBy.proven) return `Name not verified: ${answeredBy.provider} said so at block ${blockNumber(block)}, and cannot prove its answers, ${ago(now - provenance.mountedAt)}`
+  return `Name verified by ${answeredBy.provider} at block ${blockNumber(block)}, ${ago(now - provenance.mountedAt)}`
 }
 
 /** `kept`: the verifier could not be asked now, so `provenance` is the last time it was. */
@@ -223,13 +238,17 @@ export function liveNameEvidence (provenance: SiteProvenance, now: number, endpo
 /** `address`: the origin is an address such as `ipfs://`, whose pin records no block because none was needed. */
 export function pinnedNameEvidence (content: ContentAddress, address: boolean): NameEvidence {
   const term = address ? 'Address' : 'Name'
-  const name = !content.pointersVerified
-    ? 'Through a DNSLink, which anyone on the network path could forge'
-    : address
-      ? content.via === 'ipns-key' ? 'A key whose signed record named the content when it was kept offline' : "The address is the content's own hash"
-      : content.block === undefined ? 'A test fixture when it was kept offline, not proven' : `Proven at block ${blockNumber(content.block)} when it was kept offline`
+  const node = content.answeredBy ?? HELIOS
+  const unprovenBy = node.proven ? undefined : node.provider
+  const name = unprovenBy !== undefined
+    ? nodeWords(node, content.block, ' when it was kept offline')
+    : !content.pointersVerified
+      ? 'Through a DNSLink, which anyone on the network path could forge'
+      : address
+        ? content.via === 'ipns-key' ? 'A key whose signed record named the content when it was kept offline' : "The address is the content's own hash"
+        : content.block === undefined ? 'A test fixture when it was kept offline, not proven' : nodeWords(node, content.block, ' when it was kept offline')
   return {
-    content: { source: 'pinned', cid: content.cid, pointersVerified: content.pointersVerified },
+    content: { source: 'pinned', cid: content.cid, pointersVerified: content.pointersVerified, ...(unprovenBy === undefined ? {} : { unprovenBy }) },
     loadedFrom: undefined,
     nameProven: content.pointersVerified,
     line: `Kept offline from the content its ${term.toLowerCase()} pointed to. ${name}`,

@@ -11,6 +11,10 @@ import type { LocalNodeState } from '../local-node/protocol.js'
 /** A beacon block root, as a checkpoint must be: Helios, handed anything else, silently uses one compiled into it, about a year old. */
 export const BLOCK_ROOT_PATTERN = /^0x[0-9a-f]{64}$/
 
+/** The code a name's Ethereum reads wait on, and the longest `onBehalfOf` a code wait may carry. */
+export const ETH_READONLY_CODE = 'ETH_NET_0_1_READONLY'
+export const MAX_ON_BEHALF_OF = 300
+
 /** The longest URL a pointer may carry, as a browser's own address limit is. */
 export const MAX_POINTER_URL = 2048
 /** The longest source or row identifier a message may carry. */
@@ -246,3 +250,8 @@ export type FromHost =
   | { readonly type: 'node-traffic', readonly node: string, readonly active: number, readonly bytes: number }
   /** A top-level-domain name was mounted from content of the protocol serving `scheme`, so the shell can show `<scheme>://<host>`. */
   | { readonly type: 'name-scheme', readonly host: string, readonly scheme: string }
+  /**
+   * A resolution began (`start`) or stopped (`end`) waiting on a standard code, so the shell shows it among the calls waiting now. `id` pairs the two;
+   * `onBehalfOf` says whom the wait serves ("load of bisq.eth"). Only `ETH_NET_0_1_READONLY` is a code the host waits on.
+   */
+  | { readonly type: 'code-wait', readonly id: number, readonly code: typeof ETH_READONLY_CODE, readonly onBehalfOf: string, readonly state: 'start' | 'end' }

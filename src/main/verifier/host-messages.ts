@@ -6,11 +6,11 @@
 // or a 'reply's `value` as the `SiteProvenance`/`LightClientState` its
 // request's kind promises -- merely because `protocol.ts` says it is one.
 
-import { BLOCK_ROOT_PATTERN, MAX_CODE_READ_BYTES, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, MAX_LOAD_ROWS, MAX_PINS, MAX_POINTER_URL, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE } from '../../protocols/verifier-host/protocol.js'
+import { BLOCK_ROOT_PATTERN, ETH_READONLY_CODE, MAX_CODE_READ_BYTES, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, MAX_LOAD_ROWS, MAX_ON_BEHALF_OF, MAX_PINS, MAX_POINTER_URL, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE } from '../../protocols/verifier-host/protocol.js'
 import { BUNDLE_HASH_PATTERN } from '../../broker/policy/pin.js'
 import type { EthRpcReply, FromHost, HostReplies, HostRequest, LightClientState, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
-import { MAX_RECORD_KEY } from '../../protocols/resolution/records.js'
-import type { ContentPointer, ContentRoot, NameRecord, PointerStep, Provenance, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from '../../protocols/resolution/records.js'
+import { MAX_NODE_NAME, MAX_RECORD_KEY } from '../../protocols/resolution/records.js'
+import type { AnsweredBy, ContentPointer, ContentRoot, NameRecord, PointerStep, Provenance, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from '../../protocols/resolution/records.js'
 import type { DdocReport, Refusal, ServedFrom } from '../../protocols/resolution/providers.js'
 import { MAX_FAILURE_MESSAGE } from '../../protocols/local-node/protocol.js'
 import type { FromNode } from '../../protocols/local-node/protocol.js'
@@ -68,10 +68,15 @@ function isContentPointer (value: unknown): value is ContentPointer {
   }
 }
 
+/** The node that answered a read: the name the person sees, and whether it proves its answers. */
+export function isAnsweredBy (value: unknown): value is AnsweredBy {
+  return isRecord(value) && isShortString(value['provider'], MAX_NODE_NAME) && !/\p{Cc}/u.test(value['provider']) && typeof value['proven'] === 'boolean'
+}
+
 function isProvenance (value: unknown): value is Provenance {
   if (!isRecord(value)) return false
   switch (value.via) {
-    case 'chain': return typeof value['block'] === 'number' && typeof value['offchain'] === 'boolean'
+    case 'chain': return typeof value['block'] === 'number' && typeof value['offchain'] === 'boolean' && isAnsweredBy(value['answeredBy'])
     case 'dns': return typeof value['domain'] === 'string'
     case 'address': return true
     case 'fixture': return true
@@ -208,6 +213,11 @@ function isPin (value: unknown): boolean {
 
 const isFileBytes = (reply: Record<string, unknown>): boolean => reply['bytes'] instanceof Uint8Array && reply['bytes'].length <= MAX_CODE_READ_BYTES
 
+/** "load of <name>": the only party a wait of the host serves, and a name has no whitespace or control character. */
+function isOnBehalfOfLoad (value: unknown): value is string {
+  return typeof value === 'string' && value.length <= MAX_ON_BEHALF_OF && /^load of [^\s\p{Cc}]{1,253}$/u.test(value)
+}
+
 /** A top-level-domain name in the spelling `servedName` reads it as, and a scheme some built-in protocol serves. */
 function isNameScheme (host: unknown, scheme: unknown): boolean {
   if (typeof host !== 'string' || typeof scheme !== 'string') return false
@@ -253,6 +263,7 @@ export function isFromHost (message: unknown): message is FromHost {
     case 'node-traffic': return typeof message['node'] === 'string' && isCount(message['active']) && isCount(message['bytes'])
     case 'swarm-feed-index': return typeof message['feed'] === 'string' && isDecimal(message['index'])
     case 'name-scheme': return isNameScheme(message['host'], message['scheme'])
+    case 'code-wait': return isCount(message['id']) && message['code'] === ETH_READONLY_CODE && isOnBehalfOfLoad(message['onBehalfOf']) && (message['state'] === 'start' || message['state'] === 'end')
     case 'reply':
       if (typeof message['id'] !== 'number') return false
       if (message['ok'] === true) return 'value' in message
