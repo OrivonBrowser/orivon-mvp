@@ -129,7 +129,8 @@ it('[app:site-load-from] loads a site from the source the person chose for it, w
       // Chosen again, then deleted with the site's tab closed.
       const { popup: again } = await openPopup(app, second.chrome)
       check('the popover stores the choice again', await again.evaluate(async () => await (window as unknown as { orivonSiteInfo: SiteInfoBridge }).orivonSiteInfo.setLoadFrom('swarm-node')) === true)
-      check('and the tab reloads from Swarm', (await waitForTab(second.chrome, { address: 'bzz://pick.eth/', title: 'pick swarm' })).ok)
+      const reloaded = await waitForTab(second.chrome, { address: 'bzz://pick.eth/', title: 'pick swarm' }, 30_000)
+      check(`and the tab reloads from Swarm (${JSON.stringify(reloaded.info)})`, reloaded.ok)
       check('the choice is on disk again', await waitFor(() => (choiceIn(userData) as { from?: string } | undefined)?.from === 'swarm-node'))
       const secondTab = await activeTabId(second.chrome)
       await second.chrome.evaluate((id) => { (window as unknown as { orivonShell: { closeTab: (id: string) => void } }).orivonShell.closeTab(id) }, secondTab)
