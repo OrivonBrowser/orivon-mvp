@@ -174,12 +174,14 @@ kept by [`process-supervisor.ts`](process-supervisor.ts): forking, the config ha
 [`host-supervisor.ts`](host-supervisor.ts) adds the verifier host's requests and replies,
 [`local-node-supervisor.ts`](local-node-supervisor.ts) a node's reports.
 
-**Where IPFS is read from applies at once.** `ipfsSettingsChanged` stops the IPFS node when `web3.ipfsSource` or
+**Where IPFS is read from applies at once.** `ipfsSettingsChanged` stops the IPFS node when the node's row of `web3.loadOrder` flips to or from Off, or
 `web3.ipfsLookupService` changes, and its next start reads the routing mode again (the controller's `options`).
-Only a change of the source also puts the verifier host to sleep, whose next wake builds `HostConfig` from it (the
+`loadOrderSettingChanged` is the order's one entry: a flip of that row is the source change, and any other change reaches a
+running host as a `load-order` message (the host ignores it until names load through the walk). Only a change of the source also puts the verifier host to sleep, whose next wake builds `HostConfig` from it (the
 lookup service touches only the node's arguments, so the light client, the mounted sites and the Swarm node are
-left alone): `ipfsNode` (the node's endpoint) is present only when the person chose the node, and never in a test
-build. The host reads from the node; when the node cannot serve a page it fails with the reason and an offer of public gateways, which
+left alone): `ipfsNode` (the node's endpoint) is present only while the node's row is not Off, and never in a test
+build with no node fixture (`effectiveLoadOrder` gives such a build the gateways order). The node's reason for being off
+names the gateways while their row is On, and the table (`LOAD_ORDER_PLACE`) otherwise. The host reads from the node; when the node cannot serve a page it fails with the reason and an offer of public gateways, which
 the person accepts for one load, and the page then says which served it; Settings'
 `ipfsNode` view and the site-info popover's "Loaded from" row repeat it. With the person's standing choice of gateways, no node
 is built at all. The lookup service does not restart the

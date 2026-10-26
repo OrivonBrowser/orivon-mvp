@@ -3,6 +3,8 @@
 // what the shell remembered for it between runs. Nothing here holds state of
 // its own; the subsystem passes in what it owns.
 
+import { withIpfsSource } from '../../protocols/resolution/load-order.js'
+import type { LoadRow } from '../../protocols/resolution/load-order.js'
 import type { HostConfig } from '../../protocols/verifier-host/protocol.js'
 import type { RouteService } from '../route/route-service.js'
 import type { CheckpointRenewal } from './checkpoint-renewal.js'
@@ -20,7 +22,7 @@ import type { VerifierStore } from './verifier-store.js'
 
 /** What `buildHostConfig` reads from the subsystem: its settings, routes and store as getters, so a later change reaches the next host start, and the renewal and listening gate it shares. */
 export interface HostConfigInputs {
-  readonly ipfsSourceChoice: () => 'node' | 'gateways'
+  readonly loadOrder: () => readonly LoadRow[]
   readonly ipfsLookupServiceChoice: () => boolean
   readonly routesOf: () => RouteService | undefined
   readonly renewal: CheckpointRenewal
@@ -36,9 +38,17 @@ export function swarmEndpoints (seam: EthTestSeam | undefined): readonly string[
   return seam === undefined ? [swarmNodeEndpoint()] : seam.swarmEndpoints ?? []
 }
 
-/** Whether IPFS is read from the node Orivon runs: the person's choice; a test build serves IPFS from its own endpoints, or from a fixture standing in for the node when it names one. */
-export function ipfsFromNode (seam: EthTestSeam | undefined, ipfsSourceChoice: () => 'node' | 'gateways'): boolean {
-  return seam === undefined ? ipfsSourceChoice() === 'node' : seam.ipfsNode !== undefined
+/**
+ * The order the host loads by: the person's, except that a test build serves IPFS from its own endpoints, or from a fixture
+ * standing in for the node when it names one, whatever the person's order says.
+ */
+export function effectiveLoadOrder (rows: readonly LoadRow[], seam: EthTestSeam | undefined): readonly LoadRow[] {
+  return seam === undefined ? rows : withIpfsSource(rows, seam.ipfsNode !== undefined ? 'node' : 'gateways')
+}
+
+/** Whether IPFS may be read from the node Orivon runs: its row is not Off in `rows` (as `effectiveLoadOrder` gave them). */
+export function ipfsNodeRowUsed (rows: readonly LoadRow[]): boolean {
+  return rows.find((row) => row.id === 'ipfs-node')?.mode !== 'off'
 }
 
 export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostConfig> {
@@ -61,9 +71,11 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
       : { lightClient: undefined, lightClientOff: `the Ethereum light client cannot start: ${checkpointProblem(choice, renewal.problem())}` }
   }
   const gateways = seam?.gateways ?? DEFAULT_ENDPOINTS.gateways
+  const loadOrder = effectiveLoadOrder(inputs.loadOrder(), seam)
   return {
     port: loopbackPort(),
     ...lightClient,
+    loadOrder,
     gateways,
     // Through the tunnel nothing is reached around it, whatever the proxy check answers.
     unproxiedGateways: front === undefined ? await unproxiedGatewaysFor(gateways, seam !== undefined) : [],
@@ -76,7 +88,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     swarmEndpoints: swarmEndpoints(seam),
     ...(seam === undefined && { swarmNode: true }),
     tunnelSitesReadNodes: { nym: nodesMayServeTunnelSites('nym'), socks5: nodesMayServeTunnelSites('socks5') }, ...(nodesRunThroughTunnel() && { nodesRouted: true }), ...(await ethereumOutsideTunnel(front !== undefined) && { ethereumOutside: true }),
-    ...(ipfsFromNode(seam, inputs.ipfsSourceChoice) && { ipfsNode: { endpoint: ipfsNodeEndpoint(), partitionSalt: stored.partitionSalt(), lookupService: inputs.ipfsLookupServiceChoice(), ...(seam?.ipfsNode?.retryWaitMs !== undefined && { retryWaitMs: seam.ipfsNode.retryWaitMs }) } }),
+    ...(ipfsNodeRowUsed(loadOrder) && { ipfsNode: { endpoint: ipfsNodeEndpoint(), partitionSalt: stored.partitionSalt(), lookupService: inputs.ipfsLookupServiceChoice(), ...(seam?.ipfsNode?.retryWaitMs !== undefined && { retryWaitMs: seam.ipfsNode.retryWaitMs }) } }),
     swarmFeedIndexes: stored.swarmFeedIndexes(),
     ...(seam === undefined ? {} : { fixtures: seam.fixtures }),
     ...(seam?.recordUrlsOnLoopback === true && { recordUrlsOnLoopback: true as const }),

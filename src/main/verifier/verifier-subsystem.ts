@@ -11,6 +11,8 @@ import type { Subsystem } from '../registry.js'
 import { devEthNames, isDevEthName } from '../dev/eth-resolver.js'
 import type { LightClientState, NodeNotice } from '../../protocols/verifier-host/protocol.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { DEFAULT_LOAD_ORDER } from '../../protocols/resolution/load-order.js'
+import type { LoadRow } from '../../protocols/resolution/load-order.js'
 import { PARTITION_HEADER, ROUTE_HEADER } from '../../loader/fetch/content-root.js'
 import { installFileFailureWatch, installPartitionStamp } from './partition-stamp.js'
 import { forEachWebsiteSession } from '../sessions/website-sessions.js'
@@ -33,7 +35,7 @@ import { HostLifecycle } from './host-lifecycle.js'
 import { installCertificateCheck, installListeningGate } from './session-hooks.js'
 import type { SessionHookInputs } from './session-hooks.js'
 import { createSiteEvidence } from './site-evidence.js'
-import { buildHostConfig, ipfsFromNode, swarmEndpoints } from './host-config.js'
+import { buildHostConfig, effectiveLoadOrder, ipfsNodeRowUsed, swarmEndpoints } from './host-config.js'
 import type { HostConfigInputs } from './host-config.js'
 import { anyTabOnVerifiedOrigin } from './tab-on-verified-origin.js'
 import type { TabsOfWindow } from './tab-on-verified-origin.js'
@@ -70,9 +72,11 @@ let tabsOnVerifiedOrigin: () => boolean = () => false
 const listeners = new Set<() => void>()
 /** Whether the person has the light client on. Set once the settings are read; until then it is on. */
 let enabledByPerson: () => boolean = () => true
-/** Where the person reads IPFS from, and whether the node may ask a lookup service. Read at each host start, so a change reaches the next. Until the settings are read, the defaults. */
-let ipfsSourceChoice: () => 'node' | 'gateways' = () => 'node'
+/** The person's load order, and whether the node may ask a lookup service. Read at each host start, so a change reaches the next. Until the settings are read, the defaults. */
+let loadOrderChoice: () => readonly LoadRow[] = () => DEFAULT_LOAD_ORDER
 let ipfsLookupServiceChoice: () => boolean = () => true
+/** Whether the IPFS node row was Off when the order was last read: a flip is what starts or stops the node. */
+let nodeRowWasOff = false
 /** Puts the host to sleep so that its next request rebuilds its config. Set once the host exists. */
 let idleHost: () => void = () => {}
 /** The routes, published after this subsystem starts: read when the host's config is built. */
@@ -91,14 +95,35 @@ export function tunnelDefaultChanged (): void {
 }
 
 /** Lets the person's setting, and not only the environment, switch the light client off. Read each time the host builds its config and each time a view is drawn, so a change reaches the next start; `lightClientSettingChanged` makes that next start now. */
-export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, ipfsSource?: () => 'node' | 'gateways', ipfsLookupService?: () => boolean, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean }): void {
+export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, loadOrder?: () => readonly LoadRow[], ipfsLookupService?: () => boolean, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean }): void {
   if (options.nodesFollowTunnel !== undefined) configureNodeRoute({ followTunnel: options.nodesFollowTunnel, nodesTunnel: () => routesOf()?.defaultKind() ?? 'nym' })
-  if (options.ipfsSource !== undefined) ipfsSourceChoice = options.ipfsSource
+  if (options.loadOrder !== undefined) loadOrderChoice = options.loadOrder
+  nodeRowWasOff = rowMode('ipfs-node') === 'off'
   if (options.ipfsLookupService !== undefined) ipfsLookupServiceChoice = options.ipfsLookupService
-  configureIpfsNode({ lookupService: () => ipfsLookupServiceChoice(), readFromNode: () => ipfsSourceChoice() === 'node' })
+  configureIpfsNode({ lookupService: () => ipfsLookupServiceChoice(), readFromNode: () => rowMode('ipfs-node') !== 'off', gatewaysOn: () => rowMode('ipfs-gateways') === 'on' })
   if (options.swarmNodeEnabled !== undefined) configureSwarmNode({ enabled: options.swarmNodeEnabled })
   enabledByPerson = options.lightClientEnabled
   tabsOnVerifiedOrigin = () => anyTabOnVerifiedOrigin(options.windows(), options.servedFromCache)
+}
+
+const rowMode = (id: string): LoadRow['mode'] | undefined => loadOrderChoice().find((row) => row.id === id)?.mode
+
+/**
+ * The person changed the load order: applied at once. Whether the IPFS node row is Off decides the host's config and whether
+ * the node may run, so a flip of it is the source change below. Any other change reaches a running host as the new order,
+ * and the node's own reason (it names the gateways row) is drawn again while the node row is Off.
+ */
+export function loadOrderSettingChanged (): void {
+  const nodeRowOff = rowMode('ipfs-node') === 'off'
+  const flipped = nodeRowOff !== nodeRowWasOff
+  nodeRowWasOff = nodeRowOff
+  if (flipped) {
+    ipfsSettingsChanged('source')
+    return
+  }
+  if (nodeRowOff) ipfsNode.reconsider()
+  supervisor?.send({ type: 'load-order', order: loadOrderChoice() })
+  changed()
 }
 
 /**
@@ -169,7 +194,7 @@ const renewal = new CheckpointRenewal({ store: verifierStore, switchedOff: () =>
 const sessionHooks: SessionHookInputs = { fingerprint: () => fingerprint, hostDown: () => hostDown, hostAsleep: () => hostAsleep, startHost: () => { startHost() }, listeningGate }
 
 const hostConfigInputs: HostConfigInputs = {
-  ipfsSourceChoice: () => ipfsSourceChoice(),
+  loadOrder: () => loadOrderChoice(),
   ipfsLookupServiceChoice: () => ipfsLookupServiceChoice(),
   routesOf: () => routesOf(),
   renewal,
@@ -206,6 +231,7 @@ export function verifierProcessInfo (): ProcessInfo | undefined {
 /** The light client's state in words, for the Settings section and the site-info popover. */
 export function verifierView (): LightClientView {
   const fetchProblem = renewal.problem()
+  const nodeUsed = ipfsNodeRowUsed(effectiveLoadOrder(loadOrderChoice(), ethTestSeam()))
   return lightClientView({
     lightClient,
     // A sleeping host reports no newer checkpoint, so the one it would start from is chosen again at the age it has now.
@@ -215,8 +241,8 @@ export function verifierView (): LightClientView {
     hostAsleep: hostAsleep && hostDown === undefined,
     switchedOff: lightClientSwitchedOff(),
     ...(ethTestSeam() === undefined && { swarmNode: swarmNodeState() }),
-    ...(ipfsFromNode(ethTestSeam(), ipfsSourceChoice) && { ipfsNode: { state: ipfsNodeState(), lookupService: ipfsLookupServiceChoice() } }),
-    endpoints: { ...DEFAULT_ENDPOINTS, checkpointBeaconApis: renewal.servers(), swarmEndpoints: swarmEndpoints(ethTestSeam()), ...(ipfsFromNode(ethTestSeam(), ipfsSourceChoice) && { ipfsNodeEndpoints: [ipfsNodeEndpoint()] }) }
+    ...(nodeUsed && { ipfsNode: { state: ipfsNodeState(), lookupService: ipfsLookupServiceChoice() } }),
+    endpoints: { ...DEFAULT_ENDPOINTS, checkpointBeaconApis: renewal.servers(), swarmEndpoints: swarmEndpoints(ethTestSeam()), ...(nodeUsed && { ipfsNodeEndpoints: [ipfsNodeEndpoint()] }) }
   }, Date.now())
 }
 

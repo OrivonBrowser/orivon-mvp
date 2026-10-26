@@ -4,6 +4,7 @@
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
+import { DEFAULT_LOAD_ORDER, encodeLoadOrder, withIpfsSource } from '../../protocols/resolution/load-order.js'
 import { SETTINGS, isSettingKey, validateSetting } from './schema.js'
 import type { SettingKey, SettingValue, SettingsValues } from './schema.js'
 
@@ -27,6 +28,22 @@ function fromVersion1 (overrides: Map<SettingKey, SettingValue>): void {
   if (typeof address === 'string' && address !== '' && !overrides.has('network.route.kind')) overrides.set('network.route.kind', 'socks5')
 }
 
+/** Settings an earlier build wrote that a later one folds into another: read once into the successor, never counted as refused, and not written back. */
+const RETIRED_KEYS: ReadonlySet<string> = new Set(['web3.ipfsSource'])
+
+/**
+ * `web3.ipfsSource` (the node, or public gateways) is now two rows of `web3.loadOrder`. A file that chose the gateways and holds
+ * no order reads as the default order with the gateways On and the node Off; the node was the default, so any other file
+ * changes nothing. The retired key is read here and not written again: kept, it would read as the gateways again once the
+ * person had moved the order back to the default, which is never written.
+ */
+function fromRetiredKeys (values: Readonly<Record<string, unknown>>, overrides: Map<SettingKey, SettingValue>): void {
+  if (values['web3.ipfsSource'] !== 'gateways') return
+  // An order the file holds wins, even one that spells the default and so is not kept as an override.
+  if (validateSetting(SETTINGS['web3.loadOrder'], values['web3.loadOrder']) !== undefined) return
+  overrides.set('web3.loadOrder', encodeLoadOrder(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways')))
+}
+
 /** Whether `parsed` is the content of a settings file of a version this build reads. */
 export function isSettingsFile (parsed: unknown): boolean {
   if (typeof parsed !== 'object' || parsed === null) return false
@@ -43,11 +60,13 @@ export function settingsFromFile (parsed: unknown): ParsedSettings {
   if (typeof values !== 'object' || values === null) return { overrides, dropped: 0 }
   let dropped = 0
   for (const [key, value] of Object.entries(values)) {
+    if (RETIRED_KEYS.has(key)) continue
     const accepted = isSettingKey(key) ? validateSetting(SETTINGS[key], value) : undefined
     if (accepted === undefined || !isSettingKey(key)) { dropped += 1; continue }
     if (accepted !== SETTINGS[key].default) overrides.set(key, accepted)
   }
   if (version === 1) fromVersion1(overrides)
+  fromRetiredKeys(values as Record<string, unknown>, overrides)
   return { overrides, dropped }
 }
 

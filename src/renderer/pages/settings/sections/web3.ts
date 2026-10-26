@@ -1,4 +1,5 @@
 import type { Section } from '../model.js'
+import { ipfsSourceChosen, renderIpfsSource } from './ipfs-source-row.js'
 
 export const web3: Section = {
   id: 'web3',
@@ -44,7 +45,7 @@ export const web3: Section = {
       label: 'Load IPFS sites from',
       help: 'Your own IPFS node runs on this computer: it starts when an IPFS address is opened and finds the content on the IPFS network. Public gateways are servers that fetch it for you, so they learn which sites you open. Either way, every block is checked before it is shown. With your own node, a page that the node cannot load says so and offers to load that site through gateways, once; nothing goes to a gateway unless you choose it here or press that button. A change applies at once.',
       keywords: ['ipfs', 'node', 'gateway', 'gateways', 'source', 'privacy', 'ipns'],
-      control: { type: 'choice', key: 'web3.ipfsSource' }
+      control: { type: 'custom', render: renderIpfsSource }
     },
     {
       id: 'web3-ipfs-lookup',
@@ -52,7 +53,7 @@ export const web3: Section = {
       help: 'Your node asks two lookup services, delegated-ipfs.dev and cid.contact, and the IPFS network at the same time, and uses whichever answers first. The services learn which sites you look up; what they find is still checked. Off, only the IPFS network is asked, which can be slower. A change applies at once.',
       keywords: ['ipfs', 'lookup', 'routing', 'delegated', 'privacy', 'dht', 'faster'],
       control: { type: 'toggle', key: 'web3.ipfsLookupService' },
-      visible: (state) => state.value('web3.ipfsSource') !== 'gateways'
+      visible: (state) => ipfsSourceChosen(state) === 'node'
     },
     {
       id: 'web3-ipfs-node',
