@@ -94,8 +94,18 @@ export type ContentRoot =
   /** A DDOC bundle's hash (ADR-0029). */
   | { readonly kind: 'ddoc', readonly bundleHash: string }
 
-/** The one string that stands for a root: its CID, or its bundle hash. */
-export function rootId (root: ContentRoot): string {
+/**
+ * What a source that is neither IPFS, Swarm nor DDOC says its bytes are: a score identifier, `<type>:<value>`
+ * (`arw:<transaction id>`, `btmh:<multihash>`, `btih:<info-hash>`). Unchecked text here, like a CID: the
+ * score client parses it and fails closed.
+ */
+export interface ContentIdentity {
+  readonly identity: string
+}
+
+/** The one string that stands for a root: its CID, its bundle hash, or the identity a source reported. */
+export function rootId (root: ContentRoot | ContentIdentity): string {
+  if ('identity' in root) return root.identity
   return root.kind === 'ddoc' ? root.bundleHash : root.cid
 }
 

@@ -73,12 +73,24 @@ export function isContentAddressed (content: ContentEvidence | undefined): boole
   return content !== undefined && !('server' in content)
 }
 
+/**
+ * What a provider files a page under: a CID or a bundle hash, or the identity a data source reports for
+ * content that is neither (an Arweave transaction `arw`, a torrent's SHA-256 multihash `btmh` or its older
+ * SHA-1 info-hash `btih`).
+ */
+export type AssessableKind = 'cid' | 'bundle-hash' | 'arw' | 'btmh' | 'btih'
+
+export interface Assessable {
+  readonly kind: AssessableKind
+  readonly value: string
+}
+
 export interface WebsiteLevel {
   readonly level: ObservedLevel
   /** Why this level, in one sentence a person can read. */
   readonly because: string
-  /** What a Web3 Score provider would assess: the CID of IPFS content, or a hash-pinned app's bundle hash. */
-  readonly assessable: { readonly kind: 'cid' | 'bundle-hash', readonly value: string } | undefined
+  /** What a Web3 Score provider would assess: the CID of IPFS content, a hash-pinned app's bundle hash, or another source's identity. */
+  readonly assessable: Assessable | undefined
 }
 
 function contentLevel (content: CidEvidence | TreeEvidence): { level: ObservedLevel, because: string } {

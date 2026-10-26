@@ -12,6 +12,12 @@ describe('rootId', () => {
   })
 })
 
+describe('rootId, a reported identity', () => {
+  it('is the identity text the source reported', () => {
+    expect(rootId({ identity: `btih:${'0a'.repeat(20)}` })).toBe(`btih:${'0a'.repeat(20)}`)
+  })
+})
+
 describe('SourceOffered', () => {
   it('is an unavailable ResolutionError that names its row', () => {
     const offered = new SourceOffered('https', 'the web server answered')

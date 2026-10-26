@@ -2,6 +2,7 @@
 // it. Pure: fetching is ../main/browsing/score-provider-client.ts's job.
 
 import { canonicalScoreName } from './name-binding.js'
+import type { Assessable } from './website-level.js'
 
 export const SCORE_STANDARD = 'orivon-web3-score/1'
 export const MAX_SCORE_FILE_BYTES = 1024 * 1024
@@ -70,6 +71,10 @@ const MAX_PARTS = 32
 const MAX_EVIDENCE = 10
 const MAX_NAMES = 16
 const BUNDLE_HASH = /^sha256:[0-9a-f]{64}$/
+const ARWEAVE_ID = /^[A-Za-z0-9_-]{43}$/
+/** A SHA-256 multihash: code 0x12, length 0x20, then the 32-byte digest. */
+const TORRENT_MULTIHASH = /^1220[0-9a-f]{64}$/
+const TORRENT_INFOHASH = /^[0-9a-f]{40}$/
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 
 type Fields = Readonly<Record<string, unknown>>
@@ -88,9 +93,28 @@ function optionalText (fields: Fields, key: string, max: number): string | undef
 }
 
 /** The identifier a provider files a page's content under, or undefined for a value of the wrong shape. */
-export function scoreIdOf (assessable: { readonly kind: 'cid' | 'bundle-hash', readonly value: string }): string | undefined {
-  if (assessable.kind === 'bundle-hash') return BUNDLE_HASH.test(assessable.value) ? assessable.value : undefined
-  return /^[a-z2-7]+$/.test(assessable.value) ? `cid:${assessable.value}` : undefined
+export function scoreIdOf (assessable: Assessable): string | undefined {
+  switch (assessable.kind) {
+    case 'bundle-hash': return BUNDLE_HASH.test(assessable.value) ? assessable.value : undefined
+    case 'cid': return /^[a-z2-7]+$/.test(assessable.value) ? `cid:${assessable.value}` : undefined
+    case 'arw': return ARWEAVE_ID.test(assessable.value) ? `arw:${assessable.value}` : undefined
+    case 'btmh': return TORRENT_MULTIHASH.test(assessable.value) ? `btmh:${assessable.value}` : undefined
+    case 'btih': return TORRENT_INFOHASH.test(assessable.value) ? `btih:${assessable.value}` : undefined
+  }
+}
+
+const REPORTED_KINDS: ReadonlySet<string> = new Set(['arw', 'btmh', 'btih'])
+
+/**
+ * The identifier for an identity a data source reported (`<type>:<value>`), or undefined when the type is not
+ * one a source may report here or the value breaks that type's shape. `cid` and `sha256` are not accepted:
+ * those are the core's to derive, so a source cannot claim a CID a provider has rated.
+ */
+export function scoreIdOfReported (identity: string): string | undefined {
+  const colon = identity.indexOf(':')
+  const kind = identity.slice(0, colon)
+  if (colon < 0 || !REPORTED_KINDS.has(kind)) return undefined
+  return scoreIdOf({ kind: kind as 'arw' | 'btmh' | 'btih', value: identity.slice(colon + 1) })
 }
 
 export function parseDescriptor (value: unknown): ProviderDescriptor | undefined {

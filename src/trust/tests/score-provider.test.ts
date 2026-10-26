@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SCORE_STANDARD, findEvaluation, parseDescriptor, scoreIdOf, verdictToShow } from '../score-provider.js'
+import { SCORE_STANDARD, findEvaluation, parseDescriptor, scoreIdOf, scoreIdOfReported, verdictToShow } from '../score-provider.js'
 import type { ProviderVerdict } from '../score-provider.js'
 
 const HASH = 'sha256:' + 'ab'.repeat(32)
@@ -19,6 +19,69 @@ const bucketFile = (entries: unknown[], overrides: Record<string, unknown> = {})
 
 const lookup = (entries: unknown[], overrides: Record<string, unknown> = {}): ReturnType<typeof findEvaluation> =>
   findEvaluation(bucketFile(entries, overrides), 'website', '4c', HASH)
+
+const ARW = 'abcDEF0123456789_-abcDEF0123456789_-abcDEF0'
+const BTMH = '1220' + 'ab'.repeat(32)
+const BTIH = '0a'.repeat(20)
+
+describe('scoreIdOf, widened identifiers', () => {
+  it('files an Arweave transaction under arw:, a torrent multihash under btmh: and an info-hash under btih:', () => {
+    expect(ARW).toHaveLength(43)
+    expect(scoreIdOf({ kind: 'arw', value: ARW })).toBe(`arw:${ARW}`)
+    expect(scoreIdOf({ kind: 'btmh', value: BTMH })).toBe(`btmh:${BTMH}`)
+    expect(scoreIdOf({ kind: 'btih', value: BTIH })).toBe(`btih:${BTIH}`)
+  })
+
+  it.each([
+    ['arw', ARW.slice(1)],
+    ['arw', ARW + 'a'],
+    ['arw', ARW.slice(1) + '+'],
+    ['arw', ARW.slice(1) + '='],
+    ['arw', `arw:${ARW}`],
+    ['btmh', BTMH.toUpperCase()],
+    ['btmh', 'ab'.repeat(32)],
+    ['btmh', '1114' + 'ab'.repeat(32)],
+    ['btmh', BTMH.slice(1)],
+    ['btmh', BTMH + '0'],
+    ['btih', BTIH.toUpperCase()],
+    ['btih', BTIH.slice(1)],
+    ['btih', BTIH + '0'],
+    ['btih', 'g'.repeat(40)],
+    ['btih', ' ' + BTIH.slice(1)]
+  ] as const)('refuses a %s value of the wrong shape (%s)', (kind, value) => {
+    expect(scoreIdOf({ kind, value })).toBeUndefined()
+  })
+
+  it('leaves the cid and sha256 identifiers as they were', () => {
+    expect(scoreIdOf({ kind: 'bundle-hash', value: HASH })).toBe(HASH)
+    expect(scoreIdOf({ kind: 'cid', value: CID })).toBe(`cid:${CID}`)
+    expect(scoreIdOf({ kind: 'cid', value: ARW })).toBeUndefined()
+  })
+})
+
+describe('scoreIdOfReported', () => {
+  it('accepts an identity in a type a source may report', () => {
+    expect(scoreIdOfReported(`arw:${ARW}`)).toBe(`arw:${ARW}`)
+    expect(scoreIdOfReported(`btmh:${BTMH}`)).toBe(`btmh:${BTMH}`)
+    expect(scoreIdOfReported(`btih:${BTIH}`)).toBe(`btih:${BTIH}`)
+  })
+
+  it('refuses a type the core derives itself, an unknown type and text with no type', () => {
+    expect(scoreIdOfReported(`cid:${CID}`)).toBeUndefined()
+    expect(scoreIdOfReported(HASH)).toBeUndefined()
+    expect(scoreIdOfReported(`caip2:eip155:1`)).toBeUndefined()
+    expect(scoreIdOfReported(`ARW:${ARW}`)).toBeUndefined()
+    expect(scoreIdOfReported(ARW)).toBeUndefined()
+    expect(scoreIdOfReported('')).toBeUndefined()
+    expect(scoreIdOfReported(`__proto__:${ARW}`)).toBeUndefined()
+  })
+
+  it('refuses a value that breaks its type, or smuggles a second colon', () => {
+    expect(scoreIdOfReported(`arw:${ARW}:x`)).toBeUndefined()
+    expect(scoreIdOfReported(`btih:${BTIH.toUpperCase()}`)).toBeUndefined()
+    expect(scoreIdOfReported(`btmh:${'ab'.repeat(32)}`)).toBeUndefined()
+  })
+})
 
 describe('scoreIdOf', () => {
   it('files a bundle hash under itself and a CID under cid:', () => {

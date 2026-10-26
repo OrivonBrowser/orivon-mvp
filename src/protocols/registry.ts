@@ -8,7 +8,7 @@ import { ProtocolAddresses } from './address.js'
 import type { Protocol } from './protocol.js'
 import type { LoadRow } from './resolution/load-order.js'
 import { GatewaysOffered, ResolutionError, mostSpecificFailure, sourceOffered } from './resolution/records.js'
-import type { ContentRoot, NameRecord, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from './resolution/records.js'
+import type { ContentIdentity, ContentRoot, NameRecord, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from './resolution/records.js'
 import type { DataGatherer, MountedSite, NameResolver, Namespace, ServedFrom } from './resolution/providers.js'
 import { deadlineSignal, unlessAborted } from './resolution/timing.js'
 import { planWalk, pointerKey, recordTypeOf, subDeadlineMs } from './resolution/walk.js'
@@ -67,9 +67,9 @@ export interface WalkedSite {
   readonly candidates: WalkPlan['candidates']
 }
 
-function checksOf (root: ContentRoot | undefined, record: RecordType): SourceChecks {
+function checksOf (root: ContentRoot | ContentIdentity | undefined, record: RecordType): SourceChecks {
   if (root === undefined) return record === 'http' ? 'unprotected' : 'unchecked'
-  return root.kind === 'ddoc' ? 'ddoc' : 'verified'
+  return 'kind' in root && root.kind === 'ddoc' ? 'ddoc' : 'verified'
 }
 
 export class ProtocolRegistry {
