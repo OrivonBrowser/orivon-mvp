@@ -8,6 +8,7 @@
 // change.
 
 import type { Broker, FailableSecureTcpSocket, RawFileStat } from '../../broker-contracts.js'
+import type { BrokerUseMethods } from '../../use-contracts.js'
 import { LIMITS } from '../../../contracts/index.js'
 import { fail } from '../../errors.js'
 import type { ConnectOptions, Grant, LookupAddress, Manifest, SecureConnectOptions } from '../../../contracts/index.js'
@@ -17,6 +18,25 @@ import type { FailableDirectoryHandle, FailableFileHandle, FailableTcpServer, Fa
 function withoutSignal<T extends { signal?: AbortSignal }> (opts: T): Omit<T, 'signal'> {
   const { signal: _signal, ...rest } = opts
   return rest
+}
+
+/** `Broker.use`: every member records its call, then defers to `overrides` or throws "not stubbed". */
+function stubUse (calls: BrokerCall[], overrides: Partial<BrokerUseMethods>): BrokerUseMethods {
+  const member = <K extends keyof BrokerUseMethods>(name: K): BrokerUseMethods[K] => ((origin: string, ...args: unknown[]) => {
+    calls.push({ method: `use.${name}`, origin, args })
+    const implementation = overrides[name] as ((origin: string, ...rest: unknown[]) => unknown) | undefined
+    if (implementation === undefined) throw new Error('this stub method was not configured for this test')
+    return implementation(origin, ...args)
+  }) as BrokerUseMethods[K]
+  return {
+    plan: member('plan'), grant: member('grant'), revoke: member('revoke'), granted: member('granted'),
+    declineFor: member('declineFor'), handleFor: member('handleFor'), authorize: member('authorize'),
+    checkResult: ((code: string, fn: string, value: unknown) => {
+      calls.push({ method: 'use.checkResult', origin: '', args: [code, fn, value] })
+      if (overrides.checkResult === undefined) throw new Error('this stub method was not configured for this test')
+      return overrides.checkResult(code, fn, value)
+    }) as BrokerUseMethods['checkResult']
+  }
 }
 
 export interface BrokerCall { readonly method: string, readonly origin: string, readonly args: unknown }
@@ -87,6 +107,8 @@ export function stubBroker (
     secretsEncrypt: (origin: string, plaintext: Uint8Array) => Promise<Uint8Array>
     secretsDecrypt: (origin: string, ciphertext: Uint8Array) => Promise<Uint8Array>
     trustRequireScoreGrant: (origin: string) => void
+    /** `Broker.use`, each member recorded as `use.<member>` and deferring to the override given. */
+    use: Partial<BrokerUseMethods>
     registerApp: (origin: string, manifest: Manifest) => Promise<void>
     versionFloorFor: (origin: string) => Promise<string>
     rollbackAcknowledgedVersionFor: (origin: string) => Promise<string | undefined>
@@ -274,7 +296,7 @@ export function stubBroker (
         else overrides.trustRequireScoreGrant(origin)
       }
     },
-    use: { plan: notStubbedSync, grant: notStubbedSync, revoke: notStubbedSync, granted: notStubbedSync, declineFor: notStubbedSync, handleFor: notStubbedSync, authorize: notStubbedSync, checkResult: notStubbedSync },
+    use: stubUse(calls, overrides.use ?? {}),
     registerApp: async (origin, manifest) => {
       calls.push({ method: 'registerApp', origin, args: manifest })
       await (overrides.registerApp?.(origin, manifest) ?? notStubbed())

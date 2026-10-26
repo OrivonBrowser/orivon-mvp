@@ -12,41 +12,19 @@
 // `handleControlRequest`, `dispatch` and `registerBrokerIpc` take a
 // `Broker` and structurally-typed event/ipcMain/`PortTransport` rather than
 // reaching for `electron` themselves -- see README.md's Design notes for
-// why. Only `brokerIpcSubsystem`, which nothing in ipc.test.ts calls,
-// touches the real `ipcMain`/`MessageChannelMain` value imports below.
+// why. Only `brokerIpcSubsystem` (./ipc-subsystem.ts) touches the real
+// `ipcMain`/`MessageChannelMain` value imports.
 
-import { ipcMain, MessageChannelMain, net } from 'electron'
-import type { MessagePortMain, WebContents } from 'electron'
 import { CONTROL_CHANNEL, PORT_CHANNEL, SYNC_CONTROL_CHANNEL } from '../../main/channels.js'
-import { publishBroker } from '../../main/registry.js'
-import type { Subsystem, SubsystemContext } from '../../main/registry.js'
-import { createBroker } from '../index.js'
-import type { Broker, CreateBrokerOptions } from '../broker-contracts.js'
-import { dialTcp, listenTcp, nodeFs } from '../adapters/node-adapters.js'
-import { dialTls } from '../adapters/tls-adapter.js'
-import { bindUdp } from '../adapters/udp-adapter.js'
-import { optionalCodeGrantStorage } from '../grants/node-code-grant-storage.js'
-import { nodeLedgerStorage } from '../grants/node-ledger-storage.js'
-import { cachingProxyProbe } from './proxy-probe.js'
-import { systemProxyFor } from '../../main/route/system-proxy.js'
-import { chromiumResolvers } from '../../main/privacy/chromium-resolver.js'
-import { heldNodePorts, loopbackPort } from '../../main/verifier/loopback-port.js'
-import { ownLoopbackPortCheck } from './own-loopback-ports.js'
-import { createWebContextHost } from '../../main/sessions/web-context-host.js'
-import { createElectronKeychain } from '../../main/keyring/electron-keychain.js'
-import { SESSION_ONLY_STORAGE } from '../../main/keyring/seed-store.js'
-import { createPortRegistry } from './relay/port-registry.js'
-import { createPendingDials } from './pending-dials.js'
+import type { Broker } from '../broker-contracts.js'
 import type { RateLimiter } from './token-bucket.js'
-import { admitControlCall, createControlLimiter } from './control-limiter.js'
+import { admitControlCall } from './control-limiter.js'
 import type { ControlLimiter } from './control-limiter.js'
-import { additionalProtectedRoots, notifyPickRefused, privateSessionGuard } from './picker-guard-wiring.js'
-import { createPickPath } from './picker-dialog.js'
-import { createSyncFsPolicy } from './sync-fs-policy.js'
 import { handleSyncFsRequest } from './sync-fs.js'
 import type { SyncControlEvent, SyncFsPolicy } from './sync-fs.js'
 import { callerKeyFromSenderFrame, isAttributedSession } from '../policy/origin.js'
 import { fail } from '../errors.js'
+import type { PendingDial } from './pending-dials.js'
 import { toFailureResponse } from './response-envelope.js'
 import { dispatchApp } from './dispatch/app.js'
 import { dispatchFs } from './dispatch/fs.js'
@@ -56,8 +34,9 @@ import { dispatchNet } from './dispatch/net.js'
 import { dispatchWeb } from './dispatch/web.js'
 import { dispatchSecrets } from './dispatch/secrets.js'
 import { dispatchTrust } from './dispatch/trust.js'
+import { dispatchUse } from './dispatch/use.js'
 import { envelopeId, isControlMethod, isRequestEnvelope, type ControlCtx } from './ipc-validation.js'
-import type { ControlEvent, PortLike, PortPair, PortTransport } from './relay/port-transport.js'
+import type { ControlEvent, PortTransport } from './relay/port-transport.js'
 import type { RequestEnvelope, ResponseEnvelope } from '../../contracts/index.js'
 
 export { CONTROL_CHANNEL, PORT_CHANNEL }
@@ -93,7 +72,7 @@ async function dispatch (
   requestGrantCtx: ControlCtx | undefined,
   fsTransport: FsTransport | undefined,
   abandoned: AbortSignal,
-  dialAbandoned: AbortSignal | undefined,
+  cancelled: AbortSignal | undefined,
   windowForSender?: (sender: unknown) => unknown
 ): Promise<unknown> {
   if (!isControlMethod(method)) throw fail('invalid', `unknown control method: ${method}`)
@@ -152,7 +131,7 @@ async function dispatch (
     case 'net.setKeepAlive':
     case 'net.lookup':
     case 'net.cancel':
-      return await dispatchNet(broker, origin, method, payload, event, transport, dialAbandoned)
+      return await dispatchNet(broker, origin, method, payload, event, transport, cancelled)
     case 'web.openContext':
     case 'web.evaluate':
     case 'web.close':
@@ -165,6 +144,10 @@ async function dispatch (
       return await dispatchSecrets(broker, origin, method, payload)
     case 'trust.websiteScore':
       return await dispatchTrust(broker, origin, method, payload, requestGrantCtx)
+    case 'use.request':
+    case 'use.call':
+    case 'use.cancel':
+      return await dispatchUse(broker, origin, method, payload, requestGrantCtx, event, transport, abandoned, cancelled)
     default: {
       // Exhaustiveness check: if ControlMethod (control-methods.ts) ever
       // gains a member no case above names, `method` is not assignable to
@@ -201,6 +184,13 @@ async function withTimeout<T> (work: (abandoned: AbortSignal) => Promise<T>, tim
       (error: unknown) => { clearTimeout(timer); reject(error) }
     )
   })
+}
+
+/** The cancel handle of a request a page may withdraw later: a dial (`net.cancel`) or a use call (`use.cancel`). */
+function beginPending (transport: PortTransport | undefined, frame: object, origin: string, envelope: RequestEnvelope<unknown>): PendingDial | undefined {
+  if (envelope.method === 'net.connect' || envelope.method === 'net.connectSecure') return transport?.dials.begin(frame, origin, envelope.id)
+  if (envelope.method === 'use.call') return transport?.uses.begin(frame, origin, envelope.id)
+  return undefined
 }
 
 /**
@@ -274,11 +264,9 @@ export async function handleControlRequest (
     return { id: envelope.id, ok: false, code: 'denied', message: 'this document is not in the session its origin belongs to' }
   }
 
-  // A dial is findable by its request id from here on, even while the limiter below holds it, so a cancel sent
-  // right behind it always finds it (ADR-0071).
-  const dial = (envelope.method === 'net.connect' || envelope.method === 'net.connectSecure') && event.senderFrame !== null
-    ? transport?.dials.begin(event.senderFrame, origin, envelope.id)
-    : undefined
+  // A dial or a use call is findable by its request id from here on, even while the limiter below holds it, so a cancel
+  // sent right behind it always finds it (ADR-0071).
+  const pending = event.senderFrame === null ? undefined : beginPending(transport, event.senderFrame, origin, envelope)
   try {
     // Checked before dispatch() ever runs, so a throttled call never reaches
     // the broker at all (A38). Which budget a method draws on, and why one of
@@ -289,7 +277,7 @@ export async function handleControlRequest (
 
     try {
       const result = await withTimeout(
-        async (abandoned) => await dispatch(broker, origin, envelope.method, envelope.payload, event, transport, requestGrantCtx, fsTransport, abandoned, dial?.signal, windowForSender),
+        async (abandoned) => await dispatch(broker, origin, envelope.method, envelope.payload, event, transport, requestGrantCtx, fsTransport, abandoned, pending?.signal, windowForSender),
         envelope.timeoutMs
       )
       return { id: envelope.id, ok: true, result }
@@ -297,7 +285,7 @@ export async function handleControlRequest (
       return toFailureResponse(envelope.id, error)
     }
   } finally {
-    dial?.end()
+    pending?.end()
   }
 }
 
@@ -342,149 +330,4 @@ export function registerSyncFsIpc (ipc: IpcMainOnLike, policy: SyncFsPolicy, lim
   ipc.on(SYNC_CONTROL_CHANNEL, (event, payload) => {
     event.returnValue = handleSyncFsRequest(policy, event, payload, limiter, attributed)
   })
-}
-
-/** A real `PortPair`, backed by an actual `MessageChannelMain`. The one place this module constructs one. */
-function realPortPair (): PortPair {
-  const { port1, port2 } = new MessageChannelMain()
-  const wrapped: PortLike = {
-    // `transfer` is `readonly unknown[]` at this structural boundary
-    // (./relay/port-transport.ts's own PortPair.port2, `unknown` for the same
-    // reason) but is ALWAYS, in production, an array of this module's own
-    // freshly-minted MessagePortMain values -- the only thing anything in
-    // this file ever puts in one (transport/relay/server.ts's AcceptedMessage.port,
-    // the sole BrokerToRendererMessage member that carries a transferable
-    // -- contracts/ipc.ts's own header rule 1). Cast at this one real-
-    // Electron call site rather than widening MessagePortMain's own
-    // `.postMessage` signature.
-    // PASSING `undefined` AS THE TRANSFER LIST IS NOT THE SAME AS OMITTING
-    // IT. Electron's MessagePortMain binding validates the argument when it
-    // is present at all, so `postMessage(message, undefined)` throws
-    // "transferables must be an array of MessagePorts" -- and that is every
-    // ordinary data message, not just an accept. A plain object PortLike
-    // accepts `undefined` happily, so unit tests cannot see this; the real
-    // e2e caught it as every socket byte pump failing at once.
-    postMessage: (message, transfer) => {
-      if (transfer === undefined) port1.postMessage(message)
-      else port1.postMessage(message, transfer as MessagePortMain[])
-    },
-    onMessage: (listener) => { port1.on('message', (event) => { listener(event.data) }) },
-    onClose: (listener) => { port1.on('close', listener) },
-    close: () => { port1.close() }
-  }
-  port1.start()
-  return { port1: wrapped, port2 }
-}
-
-/**
- * Builds the production `Broker` and registers it on `ipcMain`. The one
- * place this module's `electron` value imports are used.
- *
- * `critical: true` (subsystem-run.ts's own doc on `Subsystem.critical`): if this
- * fails, no control channel is ever registered and every `orivon.*` call
- * from every app is unroutable for the rest of the run. `main/index.ts`
- * treats a critical failure here as fatal to startup rather than opening a
- * shell window with a dark capability layer (open-questions.md A51).
- */
-export const brokerIpcSubsystem: Subsystem = {
-  name: 'broker',
-  critical: true,
-  afterReady: (ctx: SubsystemContext) => {
-    const realNow = (): number => Date.now()
-    // Thrown rather than skipped: without the route store an app the person routed would go direct.
-    const routes = ctx.routes
-    if (routes === undefined) throw fail('internal', 'ctx.routes is not published -- the route subsystem is missing or misordered')
-    // The names an app dials directly are resolved by Chromium's resolver, the one Secure DNS configures; node-adapters.ts's
-    // `resolveHost` and `resolveLookup` use the system's, which never hears of that setting. A routed app resolves nothing
-    // here: the name goes to its route.
-    const resolvers = chromiumResolvers(async (host) => await net.resolveHost(host))
-    const deps: CreateBrokerOptions = {
-      dial: dialTcp,
-      // `dialTls` -- ADR-0017's real node:tls stack, no override, no new
-      // dependency. net.connectSecure now has a control-channel case too
-      // (dispatch()'s 'net.connectSecure', via deliverTcpSocket) -- this
-      // stays the one place that real dialler is wired in.
-      dialSecure: dialTls,
-      bind: bindUdp,
-      listen: listenTcp,
-      resolve: resolvers.resolveHost,
-      resolveLookup: resolvers.resolveLookup,
-      // An app the person routed is carried by its route and by nothing else; the others keep the direct path and T20.
-      routeFor: routes.hub.routeFor,
-      // T20's fail-closed check (security-model.md, docs/open-questions.md
-      // A263): does the SYSTEM's proxy apply to this destination? Asked of a
-      // session that only ever follows the system (../../main/route/system-proxy.ts),
-      // not of the default session: while the whole browser is on the tunnel
-      // that one is pointed at the tunnel's front and would always say "a
-      // proxy", refusing every app the person left off the tunnel. It is one
-      // question for every net capability, not an app-scoped one.
-      proxyConfigured: cachingProxyProbe(async (url) => await systemProxyFor(url)),
-      // The loopback listeners Orivon runs: an app's loopback grant never reaches them, as no page does (T12).
-      ownLoopbackPort: ownLoopbackPortCheck({
-        verifier: loopbackPort,
-        nodes: heldNodePorts,
-        routeFront: (port) => routes.controller.challengeCredentials({ isProxy: true, host: '127.0.0.1', port }) !== undefined
-      }),
-      now: realNow,
-      fs: nodeFs(ctx.app.getPath('userData')),
-      ledgerStorage: nodeLedgerStorage(ctx.app.getPath('userData')),
-      // A private window keeps what it was given in memory only.
-      ...optionalCodeGrantStorage(ctx.app.getPath('userData'), ctx.privateSession),
-      // orivon.fs.userSelected's real OS picker (L5-userselected), worded and
-      // parented as `./picker-dialog.ts`'s own doc explains.
-      pickPath: createPickPath(),
-      // ADR-0033: the identity seed, OS-keyring-backed (Electron
-      // `safeStorage`) or, absent a reachable keyring, generated fresh for
-      // this process alone -- see ../../main/keyring/seed-store.ts for the
-      // full "never falls back to plaintext" reasoning.
-      // A private session keeps no identity past its end, so its seed lives in memory only.
-      keychain: createElectronKeychain(ctx.app.getPath('userData'), ctx.privateSession ? SESSION_ONLY_STORAGE : undefined),
-      // ADR-0019's Electron escape hatch. A LAZY GETTER, not `ctx.broker`
-      // itself -- `deps` is built here to CONSTRUCT the broker a few lines
-      // below, so `ctx.broker` is not published yet; `web-context-host.ts`'s
-      // own header explains why this must stay a thunk, resolved only once
-      // `web.openContext` actually runs, well after `publishBroker` below.
-      webContextHost: createWebContextHost(() => {
-        if (ctx.broker === undefined) throw fail('internal', 'the broker is not published yet')
-        return ctx.broker
-      }),
-      // The picker guard's real inputs -- `./picker-guard-wiring.ts`'s own header.
-      additionalProtectedRoots: () => additionalProtectedRoots(ctx.app),
-      privateSessionGuard,
-      notifyPickRefused: (info) => { notifyPickRefused(info, ctx.showNotice) }
-    }
-    const transport: PortTransport = { createPortPair: realPortPair, registry: createPortRegistry(), dials: createPendingDials() }
-    // fs.open's own per-origin lookup (A184) -- the same generic
-    // createPortRegistry `transport.registry` above uses, over
-    // FailableFileHandle instead of RegisteredSocket. One instance for the
-    // subsystem's whole lifetime, exactly like `transport`. `dirRegistry`
-    // (A195) is its DirectoryHandle counterpart, over FailableDirectoryHandle.
-    const fsTransport: FsTransport = { registry: createPortRegistry(), dirRegistry: createPortRegistry() }
-    const limiter = createControlLimiter(realNow)
-    const broker = createBroker(deps)
-    // publishBroker (src/main/registry.ts) is the one sanctioned way to set
-    // ctx.broker -- it throws instead of silently overwriting if this ever
-    // runs twice, so a later subsystem is guaranteed to read this same
-    // instance rather than a second, disagreeing one.
-    publishBroker(ctx, broker)
-    // subsystems.ts lists ../../main/sessions/session-attribution.ts's own
-    // subsystem above this one precisely so this is never undefined here --
-    // thrown rather than silently skipping the check below, since a broker
-    // channel enforcing origin without session would be a capability
-    // enforcing less than it claims to (subsystem-run.ts's own doc on
-    // `Subsystem.critical`, which this subsystem already carries).
-    if (ctx.senderAttributed === undefined) throw fail('internal', 'ctx.senderAttributed is not published -- session-attribution subsystem is missing or misordered')
-    // `ctx` itself, not a captured `ctx.requestGrant` -- see RequestGrantCtx's own doc (control-ctx.ts) for why.
-    // A lazy read of `ctx.windowForSender`, same reason `webContextHost` above is a thunk:
-    // it publishes only once the shell exists, well after this runs.
-    registerBrokerIpc(ipcMain, broker, transport, limiter, ctx, fsTransport, ctx.senderAttributed, (sender) => ctx.windowForSender?.(sender as WebContents))
-
-    // ./sync-fs-policy.ts's createSyncFsPolicy calls straight through to
-    // broker.fs.confineSync -- ADR-0016's synchronous grant-check/
-    // confinement entry point on the SAME broker instance registerBrokerIpc
-    // just wired, so a grant issued through any route (the app loader's
-    // permission prompt later, src/main/dev-grant.ts's hook today) is live
-    // for this channel the instant it lands on that one instance.
-    registerSyncFsIpc(ipcMain, createSyncFsPolicy(broker), limiter, ctx.senderAttributed)
-  }
 }

@@ -2,8 +2,13 @@
 // an end-to-end run can prove that document reaches what the site's own tab wrote. Gated on the compiled-in flag of
 // the developer grant, so an ordinary build carries none of it: scripts/check-dev-grant-absent.mjs looks for the
 // global below in the output.
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { openStorageDocument } from './storage-document.js'
 import { storageSessionFor } from './storage-session.js'
+import { exportSiteStorage, importSiteStorage } from './site-storage-runner.js'
+import type { ExportResult, ImportResult, StorageSink, StorageSource } from './site-storage-runner.js'
+import { isStoragePath } from './site-storage-format.js'
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
 const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __ORIVON_DEV_GRANT_ENABLED__ === true
@@ -34,6 +39,10 @@ export interface StoragePoke {
 export interface SiteStorageSeam {
   peek: (origin: string, probe?: RecordProbe) => Promise<StoragePeek>
   poke: (origin: string, write: StoragePoke) => Promise<void>
+  /** Copies the origin's storage into the folder `dir`, as the files of the export format. */
+  export: (origin: string, dir: string) => Promise<ExportResult>
+  /** Replaces the origin's storage with the copy in `dir`. */
+  import: (origin: string, dir: string) => Promise<ImportResult>
 }
 
 declare global {
@@ -88,11 +97,32 @@ async function inDocument<T> (origin: string, code: string): Promise<T> {
   }
 }
 
+const folderSink = (dir: string): StorageSink => ({
+  write: async (path, data) => {
+    if (!isStoragePath(path)) throw new Error(`not a storage path: ${path}`)
+    await mkdir(dirname(join(dir, path)), { recursive: true })
+    await writeFile(join(dir, path), data)
+  }
+})
+
+const folderSource = (dir: string): StorageSource => ({
+  read: async (path, maxBytes) => {
+    if (!isStoragePath(path)) throw new Error(`not a storage path: ${path}`)
+    const file = join(dir, path)
+    const found = await stat(file).catch(() => undefined)
+    if (found === undefined) return undefined
+    if (found.size > maxBytes * 4) throw new Error(`${path} is larger than ${String(maxBytes)} characters`)
+    return await readFile(file, 'utf8')
+  }
+})
+
 /** Installs the seam when this is a test build. */
 export function installSiteStorageSeamGlobal (): void {
   if (!SEAM_ENABLED) return
   globalThis.__orivonDevSiteStorage = {
     peek: async (origin, probe) => await inDocument<StoragePeek>(origin, PEEK(probe)),
-    poke: async (origin, write) => { await inDocument<void>(origin, POKE(write)) }
+    poke: async (origin, write) => { await inDocument<void>(origin, POKE(write)) },
+    export: async (origin, dir) => await exportSiteStorage(origin, folderSink(dir)),
+    import: async (origin, dir) => await importSiteStorage(origin, folderSource(dir))
   }
 }

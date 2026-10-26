@@ -8,6 +8,7 @@
 import type { SenderFrameLike } from '../../policy/origin.js'
 import type { PortRegistry } from './port-registry.js'
 import type { PendingDials } from '../pending-dials.js'
+import type { PendingUses } from '../pending-uses.js'
 import type { BrokerToRendererMessage, SecureHandshake } from '../../../contracts/index.js'
 
 /**
@@ -139,6 +140,8 @@ export interface PortTransport {
   readonly registry: PortRegistry<RegisteredSocket>
   /** The dials a page may still cancel (../pending-dials.ts). */
   readonly dials: PendingDials
+  /** The `use.call` requests a page may still cancel (../pending-uses.ts). */
+  readonly uses: PendingUses
 }
 
 /**

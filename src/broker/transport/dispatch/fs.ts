@@ -55,7 +55,7 @@ export interface FsFileDescriptor extends FsHandleDescriptor {
  * `dirRegistry` (A195) is `DirectoryHandle`'s own counterpart, OPTIONAL so
  * every existing call site building an `FsTransport` for a test that never
  * touches the folder shape still type-checks unchanged. Production wiring
- * (../ipc.ts's `brokerIpcSubsystem`) always supplies both; a directory case
+ * (../ipc-subsystem.ts's `brokerIpcSubsystem`) always supplies both; a directory case
  * reached without one fails 'internal', the same wiring-bug-not-a-
  * capability-decision reasoning `transport === undefined` already gets
  * below.

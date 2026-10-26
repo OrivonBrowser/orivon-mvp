@@ -3,22 +3,27 @@
 **What lives here.** `storage-document.ts` opens a hidden, offscreen document whose origin is a site's origin
 (`openStorageDocument(session, origin)`), runs code in it, and destroys it. `storage-session.ts` finds the session
 that site's own tab runs in (`storageSessionFor(origin)`). `site-storage-test-seam.ts` and
-`install-site-storage-seam.ts` are the test build's `globalThis.__orivonDevSiteStorage` (`peek`, `poke`): an
-ordinary build contains none of it (`npm run check:dev-grant-absent`).
+`install-site-storage-seam.ts` are the test build's `globalThis.__orivonDevSiteStorage` (`peek`, `poke`, `export`,
+`import`): an ordinary build contains none of it (`npm run check:dev-grant-absent`).
+
+`site-storage-runner.ts` copies a site's cookies, local storage and IndexedDB out to a `StorageSink` and back from a
+`StorageSource` (`exportSiteStorage`, `importSiteStorage`); `site-storage-format.ts` is the pure part of it: the file
+names, the limits and the checks that decide whether files read back are a copy. The format is specified in
+[`docs/architecture/site-export-format.md`](../../../docs/architecture/site-export-format.md).
 
 `structured-codec.ts` and `storage-agent.ts` are the two functions that run inside that document: the first is the
 lossless encoding of structured-clone data, the second reads and writes the origin's IndexedDB and local storage with it.
 
 **Tied to Electron**, except `structured-codec.ts` and `storage-agent.ts`, which are durable: plain JavaScript for any web context. An offscreen `WebContentsView` and Electron sessions. Owner stream: `shell`.
 
-**What it depends on.** `electron`, [`../shell/lock-navigation.ts`](../shell/lock-navigation.ts),
+**What it depends on.** `electron`, `node:fs/promises` (the test seam only), [`../shell/lock-navigation.ts`](../shell/lock-navigation.ts),
 [`../shell/tab-partition.ts`](../shell/tab-partition.ts), [`../route/site-routes.ts`](../route/site-routes.ts), [`../../broker/grants/origin-hash.ts`](../../broker/grants/origin-hash.ts),
 [`../../loader/cache/node-storage.ts`](../../loader/cache/node-storage.ts).
 
 **What it must never import.** [`src/renderer/`](../../renderer/) code, and broker internals beyond the partition
 name. It changes no handler of any session: the session it is given may be the shared default one.
 
-## Design notes (provisional until the storage export ADR settles the format)
+## Design notes
 
 - **The mechanism.** The document is loaded with `loadURL(<empty data document>, { baseURLForDataURL: '<origin>/' })`,
   the way [`../sessions/web-context-host.ts`](../sessions/web-context-host.ts) builds an isolated web context. The
@@ -59,7 +64,7 @@ name. It changes no handler of any session: the session it is given may be the s
   still share it. A value structured clone cannot carry (a `CryptoKey`, a file handle, a function, an error, anything
   deeper than `maxDepth`, a blob that cannot be read) is written as `skip`, decoded as `undefined` and listed with its path; encoding never throws for it.
   Decoding never evaluates anything, allocates only from checked sizes and refuses data nested deeper than `maxDepth`; the
-  encoder writes nothing at that depth but a `skip`, so what it produces always decodes. Provisional: the site-storage export ADR (ADR-TBD) settles the format.
+  encoder writes nothing at that depth but a `skip`, so what it produces always decodes.
 - **A page is limited by the bytes it encodes, not by its records.** A value can hold a Blob, which is read
   asynchronously and written as base64, so its size is known only after encoding. `readStore` reads a few records in one
   transaction (nothing else is awaited inside it, or the transaction would close), encodes them, and stops once the page
@@ -67,3 +72,25 @@ name. It changes no handler of any session: the session it is given may be the s
   page starts after the last key, a key that is itself encoded, so a Date, binary or compound key pages the same way.
 - **`clear` does not wait for a tab that keeps a database open.** A deletion another connection holds up is reported in
   `blocked` after two seconds and stays queued, so an import can tell the person to close the site instead of hanging.
+- **The runner reads the whole copy before it clears anything.** An import first reads every file, checks it with
+  `site-storage-format.ts` and decodes every value with the codec in the main process and checks what IndexedDB will
+  want of them (a valid key in a store without a key path, a key at the key path of a store without a key counter), so
+  a copy that cannot be read whole is refused with the site untouched. It hashes each page and refuses the import if a
+  page read again is not the file it checked. Only then does it ask `mayWrite` (the caller's last check that no tab of
+  the site has opened), clear, and write. The clearing is `session.clearData` for the origin's local storage and
+  IndexedDB and the removal of the host's cookies (below), then the agent's `clear` for what is left and to report a
+  database a connection still holds. A failure after the clearing says `cleared`, because the old storage is already
+  gone.
+- **Calls into the document carry JSON strings, both ways.** A call is `JSON.parse` of a string literal, so a key named
+  `__proto__` in a page is data, and the answer is a string the runner parses once: the page crosses
+  `executeJavaScriptInIsolatedWorld` as text, not as a cloned object graph. A page ends at 4 MiB of JSON, and a page of
+  an import is split again into calls of about that size.
+- **Cookies are listed with the session's `domain` filter, not a URL.** A URL lists only the cookies whose path
+  covers `/`. The filter returns the host's cookies and its subdomains'; `storedCookieFor` keeps those whose domain
+  is exactly the host (the session reports a host-only cookie's domain as the bare host) and leaves out session cookies,
+  which a profile does not carry over.
+- **Cookies are removed one by one, not with `clearData`.** Electron removes origin-filtered cookies for the whole
+  registrable domain, which would sign the person out of every sibling site (every `*.ipfs.orivon` site shares one). The
+  runner clears local storage and IndexedDB with `clearData`, then removes the cookies whose domain is exactly the host.
+- **A page and a store are numbered, never named, in a path.** A database or store name is any string a site chose; its
+  position in `index.json` is what the path holds, so no name reaches a path (`isStoragePath` is the whole check).
