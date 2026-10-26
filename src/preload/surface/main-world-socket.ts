@@ -11,13 +11,6 @@ import type {
   CallSiteMethods, MainWorldBridge, MainWorldDirectoryBridge, MainWorldFile, MainWorldWebContextBridge, OrivonLimits
 } from './main-world-bridges.js'
 
-// The bridge shapes, MainWorldBridge included, live in ./main-world-bridges.ts (an `interface` produces no JS, so the
-// constraint above does not apply); re-exported so no import site changes.
-export type {
-  MainWorldBridge, MainWorldDatagram, MainWorldDirectoryBridge, MainWorldFileBridge, MainWorldServerBridge,
-  MainWorldSocketBridge, MainWorldUdpBridge, MainWorldWebContextBridge, OrivonLimits
-} from './main-world-bridges.js'
-
 export function installOrivon (
   bridge: MainWorldBridge,
   limits: OrivonLimits,
@@ -283,9 +276,7 @@ export function installOrivon (
       encrypt: guarded(async (plaintext: Uint8Array) => await callRevived(bridge.secretsEncrypt(plaintext))),
       decrypt: guarded(async (ciphertext: Uint8Array) => await callRevived(bridge.secretsDecrypt(ciphertext)))
     }),
-    trust: Object.freeze({
-      websiteScore: guarded(async (address: string) => await callRevived(bridge.trustWebsiteScore(address)))
-    }),
+    trust: Object.freeze({ websiteScore: guarded(async (address: string) => await callRevived(bridge.trustWebsiteScore(address))) }),
     web: Object.freeze({
       openContext: guarded(async (origin: string, options?: { width?: number, height?: number }) => buildWebContext(await callRevived(bridge.webOpenContext({ origin, ...options })))),
       setEmbedScript: guarded(async (source: string) => { await callRevived(bridge.webSetEmbedScript(source)) })

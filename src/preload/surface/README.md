@@ -44,7 +44,7 @@ function or throws leaves the install standing and makes `net.connect`, `connect
 `denied` before they reach the bridge. When a non-configurable property already sits at the slot's key,
 `installStreamBuilders` throws and `exposeOrivon` falls back to its fail-closed surface. `../child-host.ts` calls `installStreamBuilders` on its own isolated target first.
 The alternative, keeping the three builders inline and moving `buildFile`, `buildWebContext` and `buildDirectory` out
-instead, frees about 40 lines; it is the plan only if that spec ever finds the slot readable.
+instead, frees about 65 lines; it is the plan only if that spec ever finds the slot readable.
 
 **What is wired, and what is left off.** The broker side is
 `../../broker/transport/ipc.ts`'s `handleControlRequest`; `fs.readFileSync`, and the page's synchronous
