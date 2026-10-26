@@ -209,6 +209,8 @@ export function fakeBridge (
   netUdpBind: (opts: { port: number, scope?: BindScope }) => Promise<MainWorldUdpBridge>
   netListen: (opts: { port: number, scope?: BindScope }) => Promise<MainWorldServerBridge>
   netLookup: (opts: { hostname: string }) => Promise<ReadonlyArray<{ address: string, family: 'IPv4' | 'IPv6' }>>
+  useRequest: (codes: readonly string[], groups?: readonly string[]) => Promise<ReadonlyArray<{ code: string, functions: readonly string[] } | null>>
+  useCall: (code: string, fn: string, args: readonly unknown[], onAbandon?: (listener: () => void) => void) => Promise<unknown>
 } {
   return {
     appManifest: async () => ({ orivonApiVersion: 0 }),
@@ -257,7 +259,10 @@ export function fakeBridge (
     // Present so this fake still satisfies installOrivon's bridge shape --
     // no test in this file drives net.lookup (main-world-lookup.test.ts,
     // this lane's own sibling, does).
-    netLookup: async () => []
+    netLookup: async () => [],
+    // Present so this fake satisfies the bridge shape; main-world-socket-use.test.ts drives orivon.use.
+    useRequest: async (codes) => codes.map(() => null),
+    useCall: async () => undefined
   }
 }
 

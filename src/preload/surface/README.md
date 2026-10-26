@@ -3,7 +3,7 @@
 **What lives here.** The `orivon.*` exposure every ordinary tab gets: `orivon.ts`
 (`exposeOrivon()`, shared by `../app.ts` and `../newtab.ts`'s fallback, so there is one
 definition), `control-call.ts` (the `CONTROL_CHANNEL` call and timeout machinery), `net.ts` and
-`web.ts` (bridge closures), and `main-world-socket.ts`, the one function serialised into the
+`web.ts` and `use.ts` (bridge closures), and `main-world-socket.ts`, the one function serialised into the
 main world, with its types in `main-world-bridges.ts`. `main-world-streams.ts` is the second function
 serialised into the main world: it builds the socket, server and datagram streams `main-world-socket.ts` hands the page.
 
@@ -21,9 +21,11 @@ with this folder's.
 other capability lives in. `control-call.ts` is a leaf both import, which is how `net.ts` shares
 `call()` without a cycle back through `orivon.ts`.
 
-**`TIMEOUT_MS.trust` is longer than any other plain request.** `orivon.trust.websiteScore` can wait on a `.eth` name the
-verifier takes up to 25 s to prove and then on two provider files at 10 s each, so its budget must exceed their 45 s: a
-shorter one would answer `timeout` where the broker answers `level: null`.
+**Each budget in `TIMEOUT_MS` is set above the broker's own worst case for the same step**, so the broker's specific
+answer reaches the page and this transport-level `timeout` never replaces it. `trust` (60 s) covers a `.eth` name the
+verifier takes up to 25 s to prove and then two provider files at 10 s each, 45 s in all. `useCall` (65 s) is above
+`USE_LIMITS.maxCallMs`, the latest deadline the broker sets for a handle call, and `useAsk` (130 s) is above `grant`,
+the budget of the same kind of question. `tests/use.test.ts` keeps the last two ordered.
 
 **Why the streams are built in the main world.** `contextBridge` copies a stream built in the
 isolated world as a dead, frozen object, so `main-world-socket.ts`'s `installOrivon` runs in the
@@ -53,6 +55,21 @@ path-based `fs` twin (`Symbol.for('orivon.synchronous')`, no `open`), go over
 ([ADR-0016](../../../docs/decisions/ADR-0016-synchronous-file-reads-are-permitted.md)). Left
 off under the parent README's rule, because the broker does not implement it: `id.requestIdentity`,
 which needs the connect-prompt UI.
+
+**`orivon.use` builds its handles in the main world, from an answer it does not trust.** `use.ts` carries two round
+trips: `use.request`, which answers one `{ code, functions }` entry or null per code asked, and `use.call`, which sends a
+code, a function name and arguments and nothing that names an origin or a deadline. `installOrivon` turns the answer into
+handles: each is frozen, has a null prototype, holds `code` and one guarded async function per name, and is null when
+no name survives. Every name is checked again there against the rule the broker applies to a standard's functions
+(`src/standards/type-spec.ts`: a lower-case start, letters and digits, at most 64 characters, and none of the reserved
+names that reach a prototype or make a handle thenable); `tests/main-world-socket-use.test.ts` compares the copy
+installed here with that rule and list. An entry that names another code than the one asked, or that is not a plain
+object with its own data fields, is null. The answer is read through own data descriptors with the intrinsics saved at install, never
+through a getter or the prototype chain, and a page's list of codes or groups is copied into a fresh list of strings
+(at most 64) before it crosses the bridge. A function is guarded like every other member, so an extension that obtains a
+handle is refused at its functions as at `use()`. A page-side call that is abandoned sends `use.cancel` for its pending
+request (`control-call.ts` picks the cancel by the method's namespace); the contract gives a handle function no
+signal, so nothing abandons one from the page.
 
 **`orivon.site` is `orivon.app`.** `installOrivon` builds the frozen `app` object once and puts it on `api` under both
 names, so identity holds in a page and in a child host's install. `exposeFallback` builds the denied object once and

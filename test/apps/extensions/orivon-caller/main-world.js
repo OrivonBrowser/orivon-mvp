@@ -121,5 +121,12 @@
     return
   }
 
+  if (location.pathname === '/orivon-fixture/use') {
+    // orivon.use asks the person for a standard; a MAIN-world extension script must be refused before anything is sent, and
+    // so before any question could open.
+    window.orivon.use(['WEB3_SCORE_0_1']).then(() => { report('use-extension', 'allowed') }, (error) => { report('use-extension', outcomeOf(error)) })
+    return
+  }
+
   void call('main-world')
 })()
