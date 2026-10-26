@@ -193,7 +193,7 @@ describe('ipfsNodeView', () => {
   })
 
   it('says why the node is not in use, and that no gateway is used unless the person chooses one', () => {
-    const none = 'IPFS pages do not load meanwhile, unless you press "Load through public gateways" on a page\'s error or choose gateways under "Load IPFS sites from"'
+    const none = 'IPFS pages do not load meanwhile, unless you press "Load through public gateways" on a page\'s error or set the "Public gateways" row to On in Settings under Web3 (Load sites from)'
     expect(ipfsNodeView({ state: 'off', reason: 'a proxy is configured' }, true).summary).toBe(`Not in use: a proxy is configured. ${none}.`)
     expect(ipfsNodeView({ state: 'failed', reason: 'it trapped' }, true).summary).toBe(`Not running: it trapped. ${none}. The node tries again shortly.`)
   })
