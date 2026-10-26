@@ -72,3 +72,35 @@ describe('verifierEthRpc', () => {
     expect(request).toHaveBeenLastCalledWith({ kind: 'eth-rpc', method: 'eth_chainId', params: [] }, 5_000)
   })
 })
+
+describe('the reads and keeps for a principal\'s code', () => {
+  function up (routeOf: (origin: string) => { route?: 'nym' } = () => ({})) {
+    const gate = new ListeningGate(10_000)
+    gate.starting()
+    gate.listening()
+    const request = vi.fn(async () => ({ ok: true }))
+    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, routeOf, throughTunnel: () => false })
+    return { request, requests }
+  }
+
+  it('reads in the partition of the principal and no other, on the route of the origin it runs for', async () => {
+    const { request, requests } = up((origin) => origin === 'https://tunnelled.eth' ? { route: 'nym' } : {})
+    await requests.verifierIpfsGet('app.example', 'bafy', 'docs/b.txt', 1000, 9_000, 'https://tunnelled.eth')
+    expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-get', cid: 'bafy', path: 'docs/b.txt', partition: 'code:app.example', maxBytes: 1000, route: 'nym' }, 9_000)
+    await requests.verifierSwarmGet('app.example', 'ab'.repeat(32), undefined, 500, 8_000)
+    expect(request).toHaveBeenLastCalledWith({ kind: 'swarm-get', reference: 'ab'.repeat(32), partition: 'code:app.example', maxBytes: 500 }, 8_000)
+  })
+
+  it('adds, pins, lets go and lists in the same partition', async () => {
+    const { request, requests } = up()
+    const bytes = new Uint8Array([1, 2])
+    await requests.verifierIpfsAdd('app.example', bytes, 7_000)
+    expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-add', partition: 'code:app.example', bytes }, 7_000)
+    await requests.verifierIpfsPin('app.example', 'bafy', false, 7_000)
+    expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-pin', cid: 'bafy', partition: 'code:app.example' }, 7_000)
+    await requests.verifierIpfsPin('app.example', 'bafy', true, 7_000)
+    expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-pin', cid: 'bafy', partition: 'code:app.example', unpin: true }, 7_000)
+    await requests.verifierIpfsPins('app.example', 6_000)
+    expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-pins', partition: 'code:app.example' }, 6_000)
+  })
+})

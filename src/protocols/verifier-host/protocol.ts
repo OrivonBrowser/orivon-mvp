@@ -32,6 +32,11 @@ export const MAX_ETH_PARAMS = 8
 /** The most JSON nodes an Ethereum read's answer may hold, and its deepest nesting: main refuses the whole reply beyond either. */
 export const MAX_ETH_RESULT_NODES = 100_000
 export const MAX_ETH_RESULT_DEPTH = 16
+/** The most bytes a read for a principal's code hands back, and the most one add takes in. */
+export const MAX_CODE_READ_BYTES = 4 * 1024 * 1024
+export const MAX_ADD_BYTES = 1024 * 1024
+/** The most pins one listing holds. */
+export const MAX_PINS = 1000
 
 /** The tunnels a website can have: Nym, or the person's own SOCKS5 proxy. */
 export type TunnelRoute = 'nym' | 'socks5'
@@ -175,12 +180,33 @@ export type EthRpcReply =
   /** `data`: the revert data of a `reverted` call. */
   | { readonly ok: false, readonly failure: EthRpcFailure, readonly reason: string, readonly data?: string }
 
+/** Why a read or a keep for a principal's code got no answer: `refused` for what the host never does, `unavailable` for no source that could serve, `unverifiable` for a source that lied, `not-found` for a path or content that is not there, `limit` for past a size. */
+export type CodeFailure = 'refused' | 'unavailable' | 'unverifiable' | 'not-found' | 'limit'
+
+export type CodeReply<T extends object = Record<never, never>> = (T & { readonly ok: true }) | { readonly ok: false, readonly failure: CodeFailure, readonly reason: string }
+
+/** A pin the IPFS node holds in a partition. */
+export interface IpfsPin {
+  readonly cid: string
+  readonly blocks?: number
+  readonly bytes?: number
+}
+
 export type HostRequest =
   /** What is mounted for a host in a partition now, or null; never resolves anything. */
   | { readonly kind: 'provenance', readonly host: string, readonly partition: string, readonly route?: TunnelRoute }
   /** Resolves and mounts the host in the partition if it is not mounted there, then answers as `provenance` does. */
   | { readonly kind: 'mount', readonly host: string, readonly partition: string, readonly route?: TunnelRoute }
   | { readonly kind: 'status' }
+  /** One file of IPFS content, every block checked, read in `partition` (a principal's own, `code:<principal>`): `maxBytes` at most `MAX_CODE_READ_BYTES`. */
+  | { readonly kind: 'ipfs-get', readonly cid: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute, readonly maxBytes: number }
+  /** Adds `bytes` (at most `MAX_ADD_BYTES`) to the IPFS node in `partition`; the CID is answered only after the bytes were read back and compared. */
+  | { readonly kind: 'ipfs-add', readonly partition: string, readonly bytes: Uint8Array, readonly route?: TunnelRoute }
+  /** Has the IPFS node fetch, check and keep `cid` in `partition`, or let go of it with `unpin`. */
+  | { readonly kind: 'ipfs-pin', readonly cid: string, readonly partition: string, readonly unpin?: boolean, readonly route?: TunnelRoute }
+  | { readonly kind: 'ipfs-pins', readonly partition: string, readonly route?: TunnelRoute }
+  /** One file of Swarm content, every chunk checked; `reference` is 64 hex characters or a Swarm CID. */
+  | { readonly kind: 'swarm-get', readonly reference: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute, readonly maxBytes: number }
   /** A read of Ethereum a page asked for, answered by the light client of the route (never a broadcast). `ccipRead` false: an `eth_call` that needs an offchain lookup answers its revert data instead of following it. */
   | { readonly kind: 'eth-rpc', readonly method: string, readonly params: readonly unknown[], readonly route?: TunnelRoute, readonly ccipRead?: boolean }
 
@@ -189,6 +215,11 @@ export interface HostReplies {
   mount: SiteProvenance
   status: LightClientState
   'eth-rpc': EthRpcReply
+  'ipfs-get': CodeReply<{ readonly bytes: Uint8Array }>
+  'ipfs-add': CodeReply<{ readonly cid: string }>
+  'ipfs-pin': CodeReply<{ readonly pin: IpfsPin }>
+  'ipfs-pins': CodeReply<{ readonly pins: readonly IpfsPin[] }>
+  'swarm-get': CodeReply<{ readonly bytes: Uint8Array }>
 }
 
 export type ToHost =

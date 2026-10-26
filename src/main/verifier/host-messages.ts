@@ -6,7 +6,7 @@
 // or a 'reply's `value` as the `SiteProvenance`/`LightClientState` its
 // request's kind promises -- merely because `protocol.ts` says it is one.
 
-import { BLOCK_ROOT_PATTERN, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, MAX_LOAD_ROWS, MAX_POINTER_URL, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE } from '../../protocols/verifier-host/protocol.js'
+import { BLOCK_ROOT_PATTERN, MAX_CODE_READ_BYTES, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, MAX_LOAD_ROWS, MAX_PINS, MAX_POINTER_URL, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE } from '../../protocols/verifier-host/protocol.js'
 import { BUNDLE_HASH_PATTERN } from '../../broker/policy/pin.js'
 import type { EthRpcReply, FromHost, HostReplies, HostRequest, LightClientState, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 import { MAX_RECORD_KEY } from '../../protocols/resolution/records.js'
@@ -192,6 +192,23 @@ function isEthRpcReply (value: unknown): value is EthRpcReply {
   return isBoundedJson(value['result'], { nodes: 0 })
 }
 
+const CODE_FAILURES: ReadonlySet<unknown> = new Set(['refused', 'unavailable', 'unverifiable', 'not-found', 'limit'])
+/** A CID in the one spelling the host hands out: base32 CIDv1, lowercase. */
+const CID_TEXT = /^b[a-z2-7]{20,120}$/
+
+/** Whether `value` is a reply to a read or a keep for a principal's code: a failure of a known kind, or a success `shaped` accepts. */
+function isCodeReply (value: unknown, shaped: (reply: Record<string, unknown>) => boolean): boolean {
+  if (!isRecord(value)) return false
+  if (value['ok'] === false) return CODE_FAILURES.has(value['failure']) && typeof value['reason'] === 'string' && value['reason'].length <= MAX_SOURCE_MESSAGE
+  return value['ok'] === true && shaped(value)
+}
+
+function isPin (value: unknown): boolean {
+  return isRecord(value) && typeof value['cid'] === 'string' && CID_TEXT.test(value['cid']) && (value['blocks'] === undefined || isCount(value['blocks'])) && (value['bytes'] === undefined || isCount(value['bytes']))
+}
+
+const isFileBytes = (reply: Record<string, unknown>): boolean => reply['bytes'] instanceof Uint8Array && reply['bytes'].length <= MAX_CODE_READ_BYTES
+
 /** A top-level-domain name in the spelling `servedName` reads it as, and a scheme some built-in protocol serves. */
 function isNameScheme (host: unknown, scheme: unknown): boolean {
   if (typeof host !== 'string' || typeof scheme !== 'string') return false
@@ -210,6 +227,10 @@ export function isHostReplyValue<K extends HostRequest['kind']> (kind: K, value:
     case 'mount': return isSiteProvenance(value)
     case 'status': return isLightClientState(value)
     case 'eth-rpc': return isEthRpcReply(value)
+    case 'ipfs-get': case 'swarm-get': return isCodeReply(value, isFileBytes)
+    case 'ipfs-add': return isCodeReply(value, (reply) => typeof reply['cid'] === 'string' && CID_TEXT.test(reply['cid']))
+    case 'ipfs-pin': return isCodeReply(value, (reply) => isPin(reply['pin']))
+    case 'ipfs-pins': return isCodeReply(value, (reply) => Array.isArray(reply['pins']) && reply['pins'].length <= MAX_PINS && reply['pins'].every(isPin))
     default: return false
   }
 }

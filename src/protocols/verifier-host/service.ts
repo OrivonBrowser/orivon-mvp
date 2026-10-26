@@ -21,8 +21,14 @@ import type { RoutePace } from '../route-pace.js'
 import { RoutedSites, Sites } from './serve/sites.js'
 import type { MountedSite } from '../resolution/providers.js'
 import type { SiteRecord } from './serve/sites.js'
+import { ipfsGet, swarmGet } from './code-reads.js'
+import { ipfsAdd, ipfsPin, ipfsPins, keepDepsOf } from './ipfs-keep.js'
+import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS } from '../ipfs-node/protocol.js'
 import { answerEthRpc, fixtureEthSource } from './eth-rpc.js'
 import type { EthSource } from './eth-rpc.js'
+
+/** What a tunnel's websites are served from. `codeSites` is the table the reads of a principal's code mount in, with a cap of its own, so a principal that reads many CIDs evicts no website's proven mount. */
+interface TunnelSet { readonly sites: Sites, readonly codeSites: Sites, readonly route: RoutePace, readonly eth: EthSource }
 
 export interface LightClient {
   /** Throws a ResolutionError `not-synced` while the client cannot yet prove anything. */
@@ -80,23 +86,25 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const { protocols, lightClient, stores, route, ens, eth } = startProtocols(config, deps, nodes, controls)
   const registry = new ProtocolRegistry(protocols)
   // The protocols of a tunnel are started at the first request of a website in its profile: a person who uses one tunnel never pays for the other's.
-  const tunnelSets = new Map<TunnelRoute, { readonly sites: Sites, readonly route: RoutePace, readonly eth: EthSource }>()
+  const tunnelSets = new Map<TunnelRoute, TunnelSet>()
   // A top-level-domain name is shown by where its content lives, which is known once a gatherer is chosen for its records.
   const sitesOf = (of: ProtocolRegistry, via: RoutePace): Sites => new Sites(of, Date.now, () => paceOn(via).mountTimeoutMs, (host, gatherer) => {
     const served = of.addresses.servedName(host)
     const scheme = of.schemeOfGatherer(gatherer)
     if (served?.namespace.startsWith('.') === true && scheme !== undefined) deps.post({ type: 'name-scheme', host: served.name, scheme })
   }, (site, partition) => usedGatewaysByYes(site) || (site.servedFrom?.kind === 'node' && consent.pending(partition)))
-  const tunnelSet = (tunnel: TunnelRoute): { readonly sites: Sites, readonly route: RoutePace, readonly eth: EthSource } => {
+  const tunnelSet = (tunnel: TunnelRoute): TunnelSet => {
     let set = tunnelSets.get(tunnel)
     if (set === undefined) {
       const protocolsOf = startTunnelProtocols(config, deps, stores, nodes, controls, { protocol: ens, eth }, tunnel)
-      set = { sites: sitesOf(new ProtocolRegistry(protocolsOf.protocols), protocolsOf.route), route: protocolsOf.route, eth: protocolsOf.eth }
+      const tunnelRegistry = new ProtocolRegistry(protocolsOf.protocols)
+      set = { sites: sitesOf(tunnelRegistry, protocolsOf.route), codeSites: sitesOf(tunnelRegistry, protocolsOf.route), route: protocolsOf.route, eth: protocolsOf.eth }
       tunnelSets.set(tunnel, set)
     }
     return set
   }
   const sites = new RoutedSites(sitesOf(registry, route), (tunnel) => tunnelSet(tunnel).sites)
+  const codeSites = new RoutedSites(sitesOf(registry, route), (tunnel) => tunnelSet(tunnel).codeSites)
   const certificate = createRunCertificate()
   const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route }, consent)
   await new Promise<void>((resolve, reject) => {
@@ -116,10 +124,17 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     return tunnel === undefined ? eth : tunnelSet(tunnel).eth
   }
 
+  const keep = keepDepsOf(config, deps.fetch, nodes.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS), codeSites)
+
   const answer = async (request: HostRequest): Promise<HostReplies[HostRequest['kind']]> => {
     switch (request.kind) {
       case 'status': return lightClient?.status() ?? { state: 'off' }
       case 'eth-rpc': return await answerEthRpc(request, ethSourceOf(request.route))
+      case 'ipfs-get': return await ipfsGet(request, codeSites)
+      case 'swarm-get': return await swarmGet(request, codeSites)
+      case 'ipfs-add': return await ipfsAdd(request, keep)
+      case 'ipfs-pin': return await ipfsPin(request, keep)
+      case 'ipfs-pins': return await ipfsPins(request, keep)
       case 'mount': return provenanceOf(request.host, await sites.get(request.host, request.partition, request.route))
       case 'provenance': {
         const current = await sites.current(request.host, request.partition, request.route)
