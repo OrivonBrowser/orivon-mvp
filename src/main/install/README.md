@@ -26,7 +26,7 @@ others -- `granted-origin-csp.ts` included -- must not. `update-cover.ts` import
 `policy/origin.ts`, `policy/update.ts`, `policy/manifest-patterns.ts`, `grants/origin-hash.ts`,
 `transport/token-bucket.ts`), [`../../loader/`](../../loader/) (`index.ts` type,
 `manifest/manifest.ts`, `electron/serve.ts`'s `liveCspHeaderFor` and
-`isOriginServedFromCacheSync`), [`../app-setup/`](../app-setup/) (`TabScreens`, a type; the screens `update-cover.ts` is given), [`../../trust/ddoc.ts`](../../trust/ddoc.ts) (`ddocVerdict`), [`../consent/`](../consent/) (`install-consent*`,
+`isOriginServedFromCacheSync`), [`../app-setup/`](../app-setup/) (`TabScreens`, a type; the screens `update-cover.ts` is given), [`../../trust/ddoc.ts`](../../trust/ddoc.ts) (`ddocVerdict`), [`../browsing/shown-name.ts`](../browsing/shown-name.ts) (`shownAt`, the name an offer is shown at), [`../consent/`](../consent/) (`install-consent*`,
 `update-outcomes*`), [`../dev/`](../dev/) (`dev-mode.ts`, `eth-resolver.ts`'s name pattern, `score-levels.ts`),
 [`../extensions/site-reach-runner.ts`](../extensions/site-reach-runner.ts)'s
 `extensionNamesForOrigin` (the extensions disclosure, `docs/planning/extensions-exploration.md`, wired into

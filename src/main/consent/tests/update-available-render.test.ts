@@ -5,7 +5,7 @@ import { describeFailedUpdate, describeForceUpdate, describeUnverifiedUpdate, de
 const ORIGIN = 'https://thelounge.orivonstack.eth'
 
 function offer (overrides: Partial<UpdateOffer> = {}): UpdateOffer {
-  return { origin: ORIGIN, fromCid: 'a', toCid: 'b', fromVersion: '0.25.3', toVersion: '0.25.3.1', claimedName: 'The Lounge', level: 2, verified: true, reasons: [], newDomain: 'thelounge.orivonstack.eth', ...overrides }
+  return { origin: ORIGIN, fromCid: 'a', toCid: 'b', fromVersion: '0.25.3', toVersion: '0.25.3.1', claimedName: 'The Lounge', level: 2, verified: true, reasons: [], newDomain: 'thelounge.orivonstack.eth', shownName: 'thelounge.orivonstack.eth', ...overrides }
 }
 
 describe('describeVerifiedUpdate', () => {
@@ -16,6 +16,11 @@ describe('describeVerifiedUpdate', () => {
     expect(content.detail).toContain('Level 2')
     expect(content.detail).toContain('Claims to be "The Lounge".')
     expect(content.warning).toBe(false)
+  })
+
+  it('keeps the manifest\'s home as information when it names another host', () => {
+    expect(describeVerifiedUpdate(offer({ newDomain: 'lounge.example' })).detail).toContain('This Web3site names lounge.example as its home.')
+    expect(describeVerifiedUpdate(offer()).detail).not.toContain('as its home')
   })
 
   it('names no version it does not know', () => {
@@ -30,6 +35,12 @@ describe('describeUnverifiedUpdate', () => {
     expect(content.detail).toContain('no evaluation of this exact version')
     expect(content.detail).toContain('names other.eth as its home')
     expect(content.message).toContain('has updated the Web3site to a new version')
+  })
+
+  it('says which name the evaluation does not list, with the home line as information', () => {
+    const content = describeUnverifiedUpdate(offer({ verified: false, reasons: ['not-listed'], newDomain: 'lounge.example' }))
+    expect(content.detail).toContain('The Web3 Score provider\'s evaluation of this version does not list thelounge.orivonstack.eth.')
+    expect(content.detail).toContain('This Web3site names lounge.example as its home.')
   })
 
   it('does not call an older or equal version a new one', () => {

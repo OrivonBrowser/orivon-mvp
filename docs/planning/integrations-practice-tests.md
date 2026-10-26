@@ -500,6 +500,19 @@ PT-P3-06a-3  Explore marks the same sites as the address bar, including one whos
 
 ### P3-06b Client wiring 2: update consent requires the new CID's evaluation to list the name
 
+````
+PT-P3-06b-1  A real republish at a .eth name is verified only once the provider lists the name for the new CID
+  Added:     2026-10-26, P3-06b, branch wip/int-P3-06b
+  Check:     A kept-offline port republished at its .eth name shows its update as not verified, with the reason that the evaluation does not list the name, until the official provider lists that name for the new CID, and as verified after
+  Why here:  The e2e specs serve the evaluation from a local provider; only a real republish, the real chain and the provider's published names show that the name the update is offered at is the form the provider lists
+  Setup:     A build that reaches the network, ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_SECURE_DNS=on, the default Web3 Score provider, a port installed at its .eth name (an earlier version kept offline), and a republish of that port with a newer version whose CID the provider has evaluated but not yet listed the name for
+  Steps:     1. Launch through node scripts/run-headless.mjs and open the name. 2. Screenshot the update question. 3. After the provider publishes the name for the new CID, relaunch, open the name again and screenshot the question
+  Expected:  Step 2 is a notice with no Yes, whose detail reads "The Web3 Score provider's evaluation of this version does not list <name>." Step 3 asks "Do you want to switch to the new version?" with Yes and Not now
+  Failure:   A Yes at step 2: the evaluation's names are not read, or the manifest's domain still decides. A notice at step 3: the provider lists the name in another form than the one this client builds from the address
+  Evidence:  The two screenshots of the update question
+  Status:    open
+````
+
 ### S1-00 Branch bootstrap: practice-test list, one heading per package, hot-file measurements
 
 ### S1-01 Split-first: broker transport validation, broker contracts, broker index, main
