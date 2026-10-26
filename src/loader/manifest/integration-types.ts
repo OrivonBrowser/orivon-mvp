@@ -2,6 +2,7 @@
 // and checked. `integrations.ts` owns the key lists the parity guard reads, the common members
 // and the Account type; this file holds the other fifteen, each returning only its own members.
 
+import type { IntegrationType } from '../../contracts/index.js'
 import { recordTypeDefinition } from '../../standards/record-types/index.js'
 import { validateSchemeName } from './capabilities.js'
 import { address, bundlePath, checkStandardCode, compact, httpsUrl, present, sha256, standardCode, stringList } from './integration-values.js'
@@ -38,7 +39,7 @@ function searchUrl (raw: Fields, path: string): string {
 }
 
 /** Readers for every type but `account`, keyed by `type`. */
-export const TYPE_READERS: Readonly<Record<string, (raw: Fields, path: string) => Fields>> = {
+export const TYPE_READERS: Readonly<Record<Exclude<IntegrationType, 'account'>, (raw: Fields, path: string) => Fields>> = {
   crypto: codes,
   'address-list': codes,
   payment: (raw, path) => ({
