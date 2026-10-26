@@ -3,10 +3,14 @@
 **What lives here.** `manifest.ts` (parses and validates `/.well-known/orivon.json`) and
 `capabilities.ts` (validates the `capabilities` sub-tree), `domain.ts` (the `domain` host grammar), `support.ts` (`support.issues`, one https URL),
 `embed.ts` (`capabilities.web.embed`) and `media.ts` (`capabilities.media`), the last two split out of it under
-Rule 2. `capabilities.clipboard` is still refused: it has no app door.
+Rule 2. The three integration fields are `integrations.ts` (the common members, the Account type and
+`declarationHashOf`), `integration-types.ts` (the other fifteen types), `integration-values.ts` (the value checks they
+share), `standards.ts` and `widgets.ts`. `capabilities.clipboard` is still refused: it has no app door.
 
-**What it depends on.** [`../../contracts/`](../../contracts/) and
-[`../ddoc-declaration.ts`](../ddoc-declaration.ts) (the DDOC path constant `manifest.ts` reads).
+**What it depends on.** [`../../contracts/`](../../contracts/),
+[`../ddoc-declaration.ts`](../ddoc-declaration.ts) (the DDOC path constant `manifest.ts` reads),
+[`../../standards/record-types/`](../../standards/record-types/) (the record types a `data-gathering` entry may list) and
+[`../../standards/canonical-json.ts`](../../standards/canonical-json.ts) (the text a declaration is hashed as).
 
 **What it must never import.** [`../../shim/`](../../shim/), as the parent README says.
 
@@ -19,3 +23,18 @@ another Orivon version installed; its name goes to `ignoredFields`, which `../fe
 logs. Every `capabilities` field asks for authority, and silently dropping one would install an
 app that fails untraceably. `scripts/check-manifest-parity.mjs` fails when the contract's and
 the loader's key lists disagree.
+
+**What an integration field does with an entry it cannot use.** A malformed entry of a type this build knows
+rejects the manifest, as a malformed capability does: the publisher learns at install which member is wrong.
+Three things are skipped instead, each as a note in `ignoredIntegrations` that `../fetch/bundle.ts` logs: an entry of
+a type this build does not know (a later Orivon may add one), an entry whose `id` or `name` is past
+`INTEGRATION_LIMITS`, and a whole field that carries more entries than `INTEGRATION_LIMITS` allows. An entry with a
+member its type does not have is a rejection, not a skip: the member may be a grant, and loading the entry without it
+would offer less than the publisher wrote. The `hid` filters of an `account` go through `devices.ts`, the same check as
+`capabilities.devices`. A path is checked as `entry` is and must stay inside the bundle; that it is also listed in
+`assets` is not checked here, because membership is the fetch step's job.
+
+**`declarationHashOf` hashes the validated declaration, not the manifest text.** Its input is the canonical JSON
+(`../../standards/canonical-json.ts`) of what this parser returned, so key order and whitespace in the manifest do not
+change it, and a member this build drops cannot either. What an update changes in these hashes is
+`../update-route.ts`'s `integrationsChangedBetween`.

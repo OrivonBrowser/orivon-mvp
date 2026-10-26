@@ -202,7 +202,7 @@ function validateConnectHost (host: string, pattern: string, field: string, kind
   }
 }
 
-function validateSchemeName (scheme: string, field: string): void {
+export function validateSchemeName (scheme: string, field: string): void {
   if (scheme.length > MAX_SCHEME_LENGTH) reject(`${field} exceeds ${MAX_SCHEME_LENGTH} characters`)
   if (!SCHEME_PATTERN.test(scheme)) reject(`${field} is not a valid URI scheme (RFC 3986): ${describeValue(scheme)}`)
 }

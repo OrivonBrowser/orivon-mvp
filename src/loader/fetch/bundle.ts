@@ -126,6 +126,7 @@ async function fetchManifest (
   const parsed = parseManifest(new TextDecoder('utf-8', { fatal: false }).decode(bytes))
   if (!parsed.ok) return rejected(parsed.reason)
   warnIgnoredFields(canonicalOrigin, parsed.ignoredFields)
+  for (const note of parsed.ignoredIntegrations) console.warn(`[loader] ${canonicalOrigin}'s manifest: ${note}`)
   try {
     const staged = await stageBytes(storage, canonicalOrigin, MANIFEST_PATH, bytes)
     return { manifest: parsed.manifest, staged, validators: validatorsFrom(fetched.response) }
