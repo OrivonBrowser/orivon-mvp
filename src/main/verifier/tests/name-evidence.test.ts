@@ -38,9 +38,9 @@ describe('liveNameEvidence, where the bytes came from', () => {
     expect(evidence.rows.map((row) => row.term)).not.toContain('Content')
   })
 
-  it('gives no content evidence for a DDOC bundle root, and shows its hash', () => {
+  it('gives a hash tree as the content for a DDOC bundle root, and shows its hash', () => {
     const evidence = liveNameEvidence(provenance({ root: { kind: 'ddoc', bundleHash: `sha256:${'ab'.repeat(32)}` } }), NOW)
-    expect(evidence.content).toBeUndefined()
+    expect(evidence.content).toEqual({ source: 'live', tree: `sha256:${'ab'.repeat(32)}`, pointersVerified: true })
     const hash = `sha256:${'ab'.repeat(32)}`
     expect(evidence.rows.find((row) => row.term === 'Content')?.value).toBe(`${hash.slice(0, 12)}…${hash.slice(-8)}`)
   })
