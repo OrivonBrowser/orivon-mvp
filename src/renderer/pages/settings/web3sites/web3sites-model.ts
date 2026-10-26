@@ -1,0 +1,165 @@
+// What the Web3sites lists decide, apart from the page they are drawn on: the rows main lists for a site, which list a
+// site belongs in, their order, and the words a row, its tunnel and its stored files are told in.
+import { BUILTIN_ADDRESSES } from '../../../../protocols/builtin.js'
+
+export interface SiteRow {
+  readonly origin: string
+  /** The name the site gives itself; its address when it gives none. */
+  readonly appName: string
+  /** The address as the address bar shows it. */
+  readonly display: string
+  /** The icon history remembers for the site, as a data URL. */
+  readonly icon: string | null
+  /** The bundle kept on this computer, or null when the site is loaded from the network. */
+  readonly keptOffline: { readonly version: string, readonly pinnedAt: number } | null
+  /** One row per capability the site declares or holds, each with the switch that moves it. */
+  readonly capabilityRows: ReadonlyArray<CapabilityRow>
+  readonly pickedPathRows: ReadonlyArray<{ readonly pickId: string, readonly kind: string, readonly warning: boolean, readonly message: string }>
+  readonly deviceRows: ReadonlyArray<{ readonly key: string, readonly label: string }>
+  /** The kinds of link the person chose this site to open (`magnet`), each shown with a switch that takes it back. */
+  readonly linkSchemes: readonly string[]
+  readonly storage: { readonly filesBytes: number, readonly codeBytes: number }
+  /** The choice of the tunnel the site's traffic goes through: what its route is doing, which tunnel it uses, and why a tunnel cannot be chosen now. */
+  readonly route: {
+    readonly state: RouteView
+    readonly via: SiteTunnel | null
+    readonly blocked: Readonly<Partial<Record<SiteTunnel, 'no-proxy' | 'not-cached' | 'nym-off'>>>
+    readonly unreadable?: boolean
+  }
+}
+
+export interface CapabilityRow {
+  readonly capability: string
+  readonly on: boolean
+  /** False for an off row that cannot be turned on from here: the site is not open, so its manifest cannot bound a grant. */
+  readonly canTurnOn: boolean
+  readonly warning: boolean
+  readonly message: string
+  /** What turning the row on would grant, sent back so main can tell the manifest moved since the row was drawn. */
+  readonly patterns: readonly string[]
+}
+
+export type RouteView = 'off' | 'no-proxy' | 'idle' | 'ok' | 'down'
+
+/** A tunnel a site can be sent through. */
+export type SiteTunnel = 'nym' | 'socks5'
+
+export type IdentityStorage = 'keychain' | 'session-only' | 'not-started'
+
+export type SiteList = 'kept' | 'permissions'
+
+const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
+
+/** The site as a person reads it: `https://` is the expected case and is left off, any other scheme stays. */
+export function domainOf (site: Pick<SiteRow, 'display'>): string {
+  return site.display.startsWith('https://') ? site.display.slice('https://'.length) : site.display
+}
+
+/** The name the site gives itself, or its domain when it gives none. */
+export function nameOf (site: Pick<SiteRow, 'appName' | 'origin' | 'display'>): string {
+  const name = site.appName.trim()
+  const unnamed = name === '' || name === site.origin || name === site.display || name === BUILTIN_ADDRESSES.displayOrigin(site.origin)
+  return unnamed ? domainOf(site) : name
+}
+
+export function isKept (site: Pick<SiteRow, 'keptOffline'>): boolean {
+  return site.keptOffline !== null
+}
+
+/** By name, then by address. */
+export function sortSites (sites: readonly SiteRow[]): SiteRow[] {
+  return [...sites].sort((a, b) => collator.compare(nameOf(a), nameOf(b)) || collator.compare(a.display, b.display))
+}
+
+/** The sites whose bundle is kept on this computer, and the others, each in order. */
+export function groupSites (sites: readonly SiteRow[]): Record<SiteList, SiteRow[]> {
+  const sorted = sortSites(sites)
+  return { kept: sorted.filter(isKept), permissions: sorted.filter((site) => !isKept(site)) }
+}
+
+/** The switches that are on: what the site may do now. */
+export function permissionCount (site: SiteRow): number {
+  return site.capabilityRows.filter((row) => row.on).length + site.pickedPathRows.length + site.deviceRows.length + site.linkSchemes.length
+}
+
+function permissionWords (count: number): string {
+  if (count === 0) return 'No permissions'
+  return count === 1 ? '1 permission' : `${String(count)} permissions`
+}
+
+/** `Version 1.4.0 · 3 permissions` for a site kept offline, `3 permissions` for the rest. */
+export function summaryWords (site: SiteRow): string {
+  const permissions = permissionWords(permissionCount(site))
+  return site.keptOffline === null ? permissions : `Version ${site.keptOffline.version} · ${permissions}`
+}
+
+/** `Kept offline since 21 October 2026, version 1.4.0.` */
+export function keptWords (kept: NonNullable<SiteRow['keptOffline']>): string {
+  const since = new Date(kept.pinnedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+  return `Kept offline since ${since}, version ${kept.version}.`
+}
+
+const KIB = 1024
+
+/** A size a person reads: bytes up to a kilobyte, then one decimal. */
+export function sizeWords (bytes: number): string {
+  if (bytes < KIB) return `${String(bytes)} bytes`
+  const units = ['KB', 'MB', 'GB']
+  let value = bytes / KIB
+  let unit = 0
+  // Judged on the figure as it will be written, so a size just under a unit reads "1.0 MB", not "1024 KB".
+  while (unit < units.length - 1 && Number(value.toFixed(value < 10 ? 1 : 0)) >= KIB) {
+    value /= KIB
+    unit += 1
+  }
+  return `${value.toFixed(value < 10 ? 1 : 0)} ${units[unit] ?? 'GB'}`
+}
+
+/** What a site stores, and for a site kept offline how much of that is its own files. */
+export function storedWords (site: Pick<SiteRow, 'storage' | 'keptOffline'>): string {
+  const files = `Keeps ${sizeWords(site.storage.filesBytes)} of files.`
+  return site.keptOffline === null ? files : `${files} ${sizeWords(site.storage.codeBytes)} of its own files are kept offline.`
+}
+
+/** How a sentence names the tunnel a site goes through. */
+const TUNNEL_NAME = { nym: 'Nym', socks5: 'your proxy' } as const
+
+/** Why a tunnel cannot be chosen for a site now, in words about the person's situation. */
+const BLOCKED_WORDS = {
+  'no-proxy': 'Your proxy has no address yet: set one under Tunnels.',
+  'not-cached': 'Only a Web3site Orivon holds on this computer can be sent through a tunnel.',
+  'nym-off': 'Nym is switched off: switch it on under Tunnels.'
+} as const
+
+/** What the choice of a site's tunnel says under its label, about the person's situation rather than the program's. */
+export function routeWords (route: SiteRow['route']): string {
+  if (route.unreadable === true) return 'Orivon could not read which Web3sites you sent through a tunnel, so every Web3site goes through your default tunnel, or through Nym when that has no address. Mend or remove routes.json in your profile folder and restart Orivon to choose again.'
+  if (route.state === 'off' || route.via === null) {
+    const why = [...new Set(Object.values(route.blocked))].map((reason) => BLOCKED_WORDS[reason])
+    return ['Off: this Web3site connects as you do.', ...why].join(' ')
+  }
+  const tunnel = TUNNEL_NAME[route.via]
+  const name = route.via === 'nym' ? 'Nym' : 'Your proxy'
+  if (route.state === 'no-proxy') return `${name} has no address, so this Web3site's traffic is stopped, not sent directly. Set one under Tunnels.`
+  if (route.state === 'down') return `${name} is not answering. This site's traffic is stopped, not sent directly.`
+  return `Everything this Web3site sends leaves through ${tunnel}, and what the tunnel cannot carry is refused. Its updates are not checked while this is on.`
+}
+
+/** The options of the choice: what each says, and why it cannot be picked now. */
+export function routeOptions (route: SiteRow['route']): ReadonlyArray<{ readonly value: '' | SiteTunnel, readonly label: string, readonly disabled: boolean }> {
+  return [
+    { value: '', label: 'Off', disabled: false },
+    { value: 'nym', label: 'Nym', disabled: route.via !== 'nym' && route.blocked.nym !== undefined },
+    { value: 'socks5', label: 'Your proxy', disabled: route.via !== 'socks5' && route.blocked.socks5 !== undefined }
+  ]
+}
+
+/** Why an off switch cannot be turned on from this page. */
+export const OPEN_SITE_FIRST = 'Open the site once to turn this on again.'
+
+/** What a row says when its switch could not be moved, by the way the person moved it. */
+export function capabilityFailure (on: boolean): string {
+  return on
+    ? 'Orivon could not turn that on. The Web3site may have changed what it asks for: look at the row and try again.'
+    : 'Orivon could not turn that off. Try again.'
+}

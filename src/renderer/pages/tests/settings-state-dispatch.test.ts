@@ -4,6 +4,7 @@
 // reaches its own sub-state and nowhere else, and the page is told to redraw.
 import { describe, expect, it, vi } from 'vitest'
 import { SettingsState } from '../settings/state.js'
+import type { Web3sitesPart } from '../settings/web3sites/web3sites-part.js'
 import type { OrivonInternal } from '../shared/bridge.js'
 
 const REPLIES: Record<string, unknown> = {
@@ -29,14 +30,16 @@ async function loadedState (replies: Record<string, unknown> = REPLIES): Promise
 }
 
 describe('SettingsState dispatch', () => {
-  it('routes apps.changed to AppsState alone', async () => {
+  it('routes apps.changed to the Web3sites part alone', async () => {
     vi.useFakeTimers()
     const { state, fire } = await loadedState()
     const otherLoad = vi.spyOn(state.privacy, 'load')
+    const reload = vi.spyOn(state.part<Web3sitesPart>('web3sites'), 'fetch')
 
     fire('apps.changed')
     await vi.advanceTimersByTimeAsync(1000)
 
+    expect(reload).toHaveBeenCalledOnce()
     expect(otherLoad).not.toHaveBeenCalled()
     vi.useRealTimers()
   })

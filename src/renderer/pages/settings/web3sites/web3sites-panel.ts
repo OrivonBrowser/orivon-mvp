@@ -1,0 +1,87 @@
+// The panel a Web3site row opens onto: a switch for everything it may do (the rows the key popup shows, so a
+// permission switched off stays here to be switched on), the files it was given, the devices it may use and the
+// kinds of link it opens (each a switch that is on, and switching it off takes it away), the tunnel it goes
+// through, and what it keeps. Text goes in as text: a site's name and the words for what it asked for come from
+// the site, and are never markup.
+import { h } from '../../shared/dom.js'
+import { globeIcon } from '../../shared/globe-icon.js'
+import { grantIcon } from '../../shared/grant-icons.js'
+import type { GrantIconKind } from '../../shared/grant-icons.js'
+import { capabilityFailure, keptWords, OPEN_SITE_FIRST, routeOptions, routeWords, storedWords } from './web3sites-model.js'
+import type { CapabilityRow, SiteRow } from './web3sites-model.js'
+import type { Web3sitesPart } from './web3sites-part.js'
+
+/** One row of the panel: what the permission is, in words, and the switch that gives or takes it. */
+function switchRow (icon: SVGSVGElement, message: string, options: { on: boolean, disabled: boolean, busy?: boolean, warning: boolean, focusKey: string, note?: string, problem?: string }, change: (on: boolean) => void): HTMLElement {
+  const input = h('input', { type: 'checkbox', checked: options.on, disabled: options.disabled })
+  // Every switch of every panel is in the one page, so the page finds this one again after a redraw by its key (main.ts).
+  input.dataset['focusKey'] = options.focusKey
+  input.setAttribute('aria-label', message)
+  input.addEventListener('change', () => {
+    // A switch whose request is in flight stays enabled, so the keyboard keeps it through the redraw (a disabled input cannot hold focus), and a press is put back.
+    if (options.busy === true) { input.checked = !input.checked; return }
+    // A click leaves the switch focused, and a focused input that is not settled holds every redraw (main.ts).
+    input.dataset['settled'] = 'true'
+    change(input.checked)
+  })
+  icon.setAttribute('aria-hidden', 'true')
+  input.setAttribute('aria-busy', String(options.busy === true))
+  return h('li', { className: `perm${options.warning ? ' warning' : ''}${options.busy === true ? ' busy' : ''}` },
+    icon,
+    h('span', { className: 'perm-text' },
+      h('span', { textContent: message }),
+      options.note === undefined ? null : h('span', { className: 'perm-note muted', textContent: options.note }),
+      options.problem === undefined ? null : h('span', { className: 'perm-note problem', role: 'alert', textContent: options.problem })),
+    h('span', { className: 'switch' }, input, h('span', { className: 'track' })))
+}
+
+function capabilityRow (site: SiteRow, row: CapabilityRow, part: Web3sitesPart): HTMLElement {
+  const refused = part.capabilityRefused.get(`${site.origin}|${row.capability}`)
+  const blocked = !row.on && !row.canTurnOn
+  const busy = part.capabilityBusy.has(`${site.origin}|${row.capability}`)
+  const item = switchRow(grantIcon(row.capability as GrantIconKind), row.message,
+    { on: row.on, disabled: blocked, busy, warning: row.warning, focusKey: `${site.origin}|cap|${row.capability}`, ...(blocked ? { note: OPEN_SITE_FIRST } : {}), ...(refused === undefined ? {} : { problem: capabilityFailure(refused) }) },
+    (on) => { void part.setCapability(site.origin, row, on) })
+  item.dataset['capability'] = row.capability
+  return item
+}
+
+function permissionRows (site: SiteRow, part: Web3sitesPart): HTMLElement[] {
+  const taken = { on: true, disabled: false, warning: false }
+  return [
+    ...site.capabilityRows.map((row) => capabilityRow(site, row, part)),
+    ...site.pickedPathRows.map((row) => switchRow(grantIcon(row.kind === 'directory' ? 'directory' : 'file'), row.message, { ...taken, warning: row.warning, focusKey: `${site.origin}|pick|${row.pickId}` }, () => { void part.revokePickedPath(site.origin, row.pickId) })),
+    ...site.deviceRows.map((row) => switchRow(grantIcon('devices.hid'), `Can use ${row.label}.`, { ...taken, focusKey: `${site.origin}|device|${row.key}` }, () => { void part.forgetDevice(site.origin, row.key) })),
+    ...site.linkSchemes.map((scheme) => switchRow(globeIcon(), `Opens ${scheme} links.`, { ...taken, focusKey: `${site.origin}|link|${scheme}` }, () => { void part.forgetLink(site.origin, scheme) }))
+  ]
+}
+
+function routeRow (site: SiteRow, part: Web3sitesPart): HTMLElement {
+  const select = h('select', { id: `route-${site.origin}`, disabled: site.route.unreadable === true },
+    ...routeOptions(site.route).map((option) => h('option', { value: option.value, textContent: option.label, disabled: option.disabled, selected: option.value === (site.route.via ?? '') })))
+  select.dataset['focusKey'] = `${site.origin}|route`
+  select.addEventListener('change', () => {
+    // A choice leaves the control focused, and a focused control that is not settled holds every redraw (main.ts).
+    select.dataset['settled'] = 'true'
+    void part.setRoute(site.origin, select.value === 'nym' || select.value === 'socks5' ? select.value : null)
+  })
+  const stopped = site.route.unreadable === true || site.route.state === 'down' || site.route.state === 'no-proxy'
+  return h('div', { className: 'app-route' },
+    h('div', { className: 'app-route-text' },
+      h('label', { htmlFor: `route-${site.origin}`, textContent: 'Tunnel for this site' }),
+      h('p', { className: stopped ? 'problem' : 'muted', textContent: routeWords(site.route) }),
+      part.routeRefused.has(site.origin) ? h('p', { className: 'problem', role: 'alert', textContent: 'That could not be changed. Check the tunnels under Tunnels.' }) : null),
+    select)
+}
+
+/** What an open row shows, in order: its permissions, its tunnel, what it keeps, and for a site kept offline since when. */
+export function renderPanel (site: SiteRow, part: Web3sitesPart, id: string): HTMLElement {
+  const rows = permissionRows(site, part)
+  const panel = h('div', { className: 'w3s-panel', id },
+    h('h4', { className: 'w3s-heading', textContent: 'Permissions' }),
+    rows.length === 0 ? h('p', { className: 'muted', textContent: 'It has not asked for anything.' }) : h('ul', { className: 'perms' }, ...rows),
+    routeRow(site, part),
+    h('p', { className: 'muted w3s-stored', textContent: storedWords(site) }),
+    site.keptOffline === null ? null : h('p', { className: 'muted w3s-kept', textContent: keptWords(site.keptOffline) }))
+  return panel
+}

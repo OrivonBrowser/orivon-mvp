@@ -5,6 +5,7 @@
 @import './passwords/passwords.css';
 @import './site-data/site-data.css';
 @import './sites/sites.css';
+@import './web3sites/web3sites.css';
 @import './engines.css';
 
 .layout { display: flex; height: 100vh; }
@@ -167,10 +168,6 @@ details > summary { cursor: pointer; }
 
 .row.wide { flex-direction: column; align-items: stretch; }
 .row.wide .row-control { max-width: none; }
-.apps { display: grid; gap: 12px; width: 100%; }
-.app-card { padding: 12px 14px; border: 1px solid var(--wborder); border-radius: 8px; background: var(--wsurface); }
-.app-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
-.app-origin { overflow-wrap: anywhere; }
 .perms { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 6px; }
 .perm { display: flex; align-items: center; gap: 10px; }
 .perm .grant-icon { width: 16px; height: 16px; flex: none; color: var(--wink-dim); }
@@ -178,7 +175,6 @@ details > summary { cursor: pointer; }
 .perm.busy .switch { opacity: 0.6; }
 .perm-text { flex: 1; min-width: 0; overflow-wrap: anywhere; display: grid; gap: 2px; }
 .perm-note { font-size: 12.5px; }
-.app-stored { margin: 6px 0 0; font-size: 12.5px; }
 .app-route { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--wborder); }
 .app-route-text p { margin: 2px 0 0; }
 .tunnel-list { display: grid; gap: 8px; width: 100%; }

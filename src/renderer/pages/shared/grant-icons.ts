@@ -1,5 +1,5 @@
 // One icon per permission a grant row can represent, for the left side of
-// every row in the site-info popup and the apps card in Settings.
+// every row in the site-info popup and the Web3sites rows in Settings.
 // Hand-drawn inline SVG, no icon library (Rule 8; README.md) -- path data
 // hand-ported from lucide's own icon set (ISC licence, https://lucide.dev,
 // v1.48.0) onto its default attributes, the same discipline `icons.ts` and
