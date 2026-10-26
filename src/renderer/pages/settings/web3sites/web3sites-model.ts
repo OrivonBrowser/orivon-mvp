@@ -141,7 +141,7 @@ export function routeWords (route: SiteRow['route']): string {
   const tunnel = TUNNEL_NAME[route.via]
   const name = route.via === 'nym' ? 'Nym' : 'Your proxy'
   if (route.state === 'no-proxy') return `${name} has no address, so this Web3site's traffic is stopped, not sent directly. Set one under Tunnels.`
-  if (route.state === 'down') return `${name} is not answering. This site's traffic is stopped, not sent directly.`
+  if (route.state === 'down') return `${name} is not answering. This Web3site's traffic is stopped, not sent directly.`
   return `Everything this Web3site sends leaves through ${tunnel}, and what the tunnel cannot carry is refused. Its updates are not checked while this is on.`
 }
 
