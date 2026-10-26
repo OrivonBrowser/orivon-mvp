@@ -22,6 +22,7 @@ function build () {
     grantsChanged,
     grants: async () => [],
     pickedPathsFor: async () => [],
+    forgetPinnedManifest: () => {},
     codeGrants
   })
   return { codeGrants, teardown }
