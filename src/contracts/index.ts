@@ -4,7 +4,7 @@
 //
 // This directory references only its own siblings -- no electron, no node:*,
 // no package -- and emits almost no runtime code; ./limits.js,
-// ./standards.js and ./ipc.js hold the only runtime values. See
+// ./standards.js, ./integrations.js and ./ipc.js hold the only runtime values. See
 // scripts/check-contracts-pure.mjs and
 // docs/planning/repo-and-parallel-work-design.md Part B.
 //
@@ -13,10 +13,10 @@
 // docs/architecture/handle-contracts.md. The Electron shell beneath this
 // surface is disposable; this interface is not.
 //
-// Reading order for someone new: errors -> handles -> manifest ->
-// capability-api -> app -> trust -> standards -> devices. Those eight are the product
-// surface; ./limits.ts, ./standards.ts and ./ipc.ts hold its runtime values, and
-// this file re-exports all of them.
+// Reading order for someone new: errors -> handles -> manifest -> embed ->
+// integrations -> capability-api -> app -> trust -> standards -> devices. Those are
+// the product surface; ./limits.ts, ./standards.ts, ./integrations.ts and ./ipc.ts
+// hold its runtime values, and this file re-exports all of them.
 
 export type { OrivonErrorCode, OrivonError } from './errors.js'
 
@@ -49,7 +49,6 @@ export type {
   FsCapability,
   IdCapability,
   WebCapability,
-  EmbedCapability,
   MediaCapability,
   ClipboardCapability,
   SecretsCapability,
@@ -60,6 +59,38 @@ export type {
   ConsentGranularity,
   Pattern
 } from './manifest.js'
+
+export type { EmbedCapability } from './embed.js'
+
+export type {
+  IntegrationType,
+  IntegrationHosting,
+  IntegrationUse,
+  IntegrationBase,
+  AccountAlgorithm,
+  AccountKey,
+  AccountContext,
+  AccountDescriptor,
+  AccountIntegration,
+  CryptoIntegration,
+  AddressListIntegration,
+  PaymentIntegration,
+  NetworkNodeIntegration,
+  TunnelIntegration,
+  NameResolutionIntegration,
+  DataGatheringIntegration,
+  Web3ScoreIntegration,
+  ExtensionIntegration,
+  LibraryIntegration,
+  StandardIntegration,
+  CatalogueIntegration,
+  DashboardIntegration,
+  SearchIntegration,
+  LinkSchemeIntegration,
+  Integration,
+  IntegrationWidget
+} from './integrations.js'
+export { INTEGRATION_TYPES, INTEGRATION_LIMITS } from './integrations.js'
 
 export type {
   Orivon,

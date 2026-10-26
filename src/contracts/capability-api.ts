@@ -333,7 +333,7 @@ export interface OrivonWeb {
   openContext(origin: string, options?: WebContextOptions): Promise<WebContext>
   /**
    * ADR-0039. Sets the script that runs first in every page this app shows
-   * inside itself (`manifest.js`'s `EmbedCapability`): before that page's
+   * inside itself (`embed.js`'s `EmbedCapability`): before that page's
    * own code, in the page's main world, whatever the page's own
    * Content-Security-Policy says. A classic script, called with one
    * argument, `orivonEmbed`, a bridge to the app's own `<webview>` element:

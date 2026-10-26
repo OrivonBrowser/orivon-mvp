@@ -29,6 +29,8 @@ export const REQUIRED_CONTRACT_FILES = [
   'errors.ts',
   'handles.ts',
   'manifest.ts',
+  'embed.ts',
+  'integrations.ts',
   'capability-api.ts',
   'net-options.ts',
   'app.ts',

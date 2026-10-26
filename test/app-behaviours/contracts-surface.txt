@@ -109,6 +109,10 @@ export interface HidDeviceFilter {
 export interface DevicesCapability {
   readonly hid?: readonly HidDeviceFilter[]
 }
+== embed.ts
+export interface EmbedCapability {
+  readonly origins: readonly string[]
+}
 == errors.ts
 export type OrivonErrorCode =
   | 'denied'
@@ -258,7 +262,6 @@ export type {
   FsCapability,
   IdCapability,
   WebCapability,
-  EmbedCapability,
   MediaCapability,
   ClipboardCapability,
   SecretsCapability,
@@ -269,6 +272,36 @@ export type {
   ConsentGranularity,
   Pattern
 } from './manifest.js'
+export type { EmbedCapability } from './embed.js'
+export type {
+  IntegrationType,
+  IntegrationHosting,
+  IntegrationUse,
+  IntegrationBase,
+  AccountAlgorithm,
+  AccountKey,
+  AccountContext,
+  AccountDescriptor,
+  AccountIntegration,
+  CryptoIntegration,
+  AddressListIntegration,
+  PaymentIntegration,
+  NetworkNodeIntegration,
+  TunnelIntegration,
+  NameResolutionIntegration,
+  DataGatheringIntegration,
+  Web3ScoreIntegration,
+  ExtensionIntegration,
+  LibraryIntegration,
+  StandardIntegration,
+  CatalogueIntegration,
+  DashboardIntegration,
+  SearchIntegration,
+  LinkSchemeIntegration,
+  Integration,
+  IntegrationWidget
+} from './integrations.js'
+export { INTEGRATION_TYPES, INTEGRATION_LIMITS } from './integrations.js'
 export type {
   Orivon,
   OrivonNet,
@@ -323,6 +356,172 @@ export {
   CREDIT_COALESCE_BYTES, DATAGRAM_CREDIT_COALESCE, DROP_REPORT_MS,
   WRITE_HEARTBEAT_MS, WRITE_SILENCE_TIMEOUT_MS
 } from './ipc.js'
+== integrations.ts
+import type { HidDeviceFilter } from './devices.js'
+import type { StandardCode } from './standards.js'
+export const INTEGRATION_TYPES = [
+  'account',
+  'crypto',
+  'address-list',
+  'payment',
+  'network-node',
+  'tunnel',
+  'name-resolution',
+  'data-gathering',
+  'web3-score',
+  'extension',
+  'library',
+  'standard',
+  'catalogue',
+  'dashboard',
+  'search',
+  'link-scheme'
+] as const
+export type IntegrationType = typeof INTEGRATION_TYPES[number]
+export const INTEGRATION_LIMITS = {
+  declarations: 16,
+  idLength: 40,
+  nameLength: 60,
+  standards: 16,
+  widgets: 8
+} as const
+export type IntegrationHosting = 'page' | 'component' | 'data'
+export interface IntegrationUse {
+  readonly code: StandardCode
+  readonly optional?: boolean
+  readonly why: string
+}
+export interface IntegrationBase {
+  readonly id: string
+  readonly name: string
+  readonly hosting?: IntegrationHosting
+  readonly entry?: string
+  readonly module?: string
+  readonly hash?: string
+  readonly export?: string
+  readonly onTheFly?: boolean
+  readonly background?: true
+  readonly uses?: readonly IntegrationUse[]
+  readonly panel?: string
+}
+export interface AccountAlgorithm {
+  readonly mode: string
+  readonly scheme: string
+  readonly capabilities: readonly string[]
+}
+export interface AccountKey {
+  readonly keyList: readonly string[]
+  readonly held: 'here' | 'device' | 'elsewhere'
+  readonly transport?: StandardCode
+}
+export interface AccountContext {
+  readonly chain?: string
+  readonly network?: string
+  readonly maxPayloadSize: number
+}
+export interface AccountDescriptor {
+  readonly algorithm: AccountAlgorithm
+  readonly key: AccountKey
+  readonly context: AccountContext
+}
+export interface AccountIntegration extends IntegrationBase {
+  readonly type: 'account'
+  readonly descriptors: readonly AccountDescriptor[]
+  readonly hid?: readonly HidDeviceFilter[]
+}
+export interface CryptoIntegration extends IntegrationBase {
+  readonly type: 'crypto'
+  readonly codes: readonly StandardCode[]
+}
+export interface AddressListIntegration extends IntegrationBase {
+  readonly type: 'address-list'
+  readonly codes: readonly StandardCode[]
+}
+export interface PaymentIntegration extends IntegrationBase {
+  readonly type: 'payment'
+  readonly legs: readonly string[]
+}
+export interface NetworkNodeIntegration extends IntegrationBase {
+  readonly type: 'network-node'
+  readonly codes: readonly StandardCode[]
+  readonly local?: boolean
+  readonly runner?: string
+}
+export interface TunnelIntegration extends IntegrationBase {
+  readonly type: 'tunnel'
+  readonly kinds: readonly ('tcp' | 'udp')[]
+}
+export interface NameResolutionIntegration extends IntegrationBase {
+  readonly type: 'name-resolution'
+  readonly namespaces: readonly string[]
+}
+export interface DataGatheringIntegration extends IntegrationBase {
+  readonly type: 'data-gathering'
+  readonly records: readonly string[]
+  readonly endpoint?: string
+}
+export interface Web3ScoreIntegration extends IntegrationBase {
+  readonly type: 'web3-score'
+  readonly address: string
+  readonly outputs?: readonly string[]
+}
+export interface ExtensionIntegration extends IntegrationBase {
+  readonly type: 'extension'
+  readonly crx: string
+  readonly hash: string
+}
+export interface LibraryIntegration extends IntegrationBase {
+  readonly type: 'library'
+  readonly library: string
+  readonly module: string
+  readonly hash: string
+}
+export interface StandardIntegration extends IntegrationBase {
+  readonly type: 'standard'
+  readonly code: StandardCode
+  readonly module: string
+  readonly hash: string
+}
+export interface CatalogueIntegration extends IntegrationBase {
+  readonly type: 'catalogue'
+  readonly feed: string
+}
+export interface DashboardIntegration extends IntegrationBase {
+  readonly type: 'dashboard'
+}
+export interface SearchIntegration extends IntegrationBase {
+  readonly type: 'search'
+  readonly url: string
+  readonly suggest?: string
+}
+export interface LinkSchemeIntegration extends IntegrationBase {
+  readonly type: 'link-scheme'
+  readonly schemes: readonly string[]
+}
+export type Integration =
+  | AccountIntegration
+  | CryptoIntegration
+  | AddressListIntegration
+  | PaymentIntegration
+  | NetworkNodeIntegration
+  | TunnelIntegration
+  | NameResolutionIntegration
+  | DataGatheringIntegration
+  | Web3ScoreIntegration
+  | ExtensionIntegration
+  | LibraryIntegration
+  | StandardIntegration
+  | CatalogueIntegration
+  | DashboardIntegration
+  | SearchIntegration
+  | LinkSchemeIntegration
+export interface IntegrationWidget {
+  readonly id: string
+  readonly name: string
+  readonly entry: string
+  readonly minWidth?: number
+  readonly minHeight?: number
+}
 == ipc.ts
 import type { OrivonErrorCode } from './errors.js'
 export interface RequestEnvelope<TPayload> {
@@ -470,6 +669,9 @@ export const LIMITS = {
 export type Limits = typeof LIMITS
 == manifest.ts
 import type { DevicesCapability } from './devices.js'
+import type { EmbedCapability } from './embed.js'
+import type { Integration, IntegrationWidget } from './integrations.js'
+import type { StandardCode } from './standards.js'
 export type GrantId = string
 export type Pattern = string
 export type ConsentGranularity =
@@ -487,6 +689,9 @@ export interface Manifest {
   readonly crossOriginIsolated?: true
   readonly domain?: string
   readonly support?: { readonly issues: string }
+  readonly integrations?: readonly Integration[]
+  readonly standards?: readonly StandardCode[]
+  readonly widgets?: readonly IntegrationWidget[]
 }
 export interface Capabilities {
   readonly net?: NetCapability
@@ -530,9 +735,6 @@ export interface IdCapability {
 export interface WebCapability {
   readonly contexts?: readonly string[]
   readonly embed?: EmbedCapability
-}
-export interface EmbedCapability {
-  readonly origins: readonly string[]
 }
 export interface MediaCapability {
   readonly camera?: true

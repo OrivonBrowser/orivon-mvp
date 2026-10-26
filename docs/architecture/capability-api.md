@@ -171,7 +171,11 @@ field is ignored, and the loader logs a warning naming it. An unknown field anyw
                                             // since an isolated page loses window.opener from its
                                             // popups and sends no credentials with cross-origin loads
   "domain": "app.orivonstack.eth",         // the one ENS name or DNS host the app calls home; see below
-  "support": { "issues": "https://example.com/app/issues" }  // where a person reports a problem; see below
+  "support": { "issues": "https://example.com/app/issues" },  // where a person reports a problem; see below
+  "integrations": [{ "type": "dashboard", "id": "home", "name": "Home", "entry": "home.html" }],  // pieces the site
+                                           // carries for the browser to use; see below. Absent in older Orivon: ignored
+  "standards": ["BTC_NET_0_1"],            // standard codes the site expects to ask for with orivon.use (16 at most)
+  "widgets": [{ "id": "price", "name": "Price", "entry": "price.html" }]  // views a dashboard may place (8 at most)
 }
 ```
 
@@ -231,6 +235,16 @@ the manifest inside it names, and the same files under another name, or a manife
 `domain`, show as unverified and still run. A name that moves to content unverified this way
 cannot be switched to without the person's Trust & Force confirmation. Ports set it to the name
 they are published under.
+
+### `integrations`, `standards` and `widgets`: what a site carries for the browser
+
+`Manifest.integrations` lists the integrations a Web3site ships, `Manifest.standards` the standard codes
+it expects to ask for, and `Manifest.widgets` the views it offers a dashboard. All three are optional, and
+declaring any of them grants nothing and installs nothing: a person installs an integration from the site,
+and every code is still asked for when `orivon.use` runs. An older Orivon ignores the fields; one that
+does not know an integration's `type` skips that entry. The types, their members and their bounds are
+written in [`integrations.md`](integrations.md) and declared in `src/contracts/integrations.ts`. A code in
+`standards`, in an integration's `uses` or `codes` is a well-formed standard code (section `orivon.use`).
 
 ### `support`: where a problem is reported
 

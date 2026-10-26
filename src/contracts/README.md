@@ -1,7 +1,7 @@
 # `src/contracts/`: the durable interface
 
 **What lives here.** The complete `orivon.*` surface that apps program against, as TypeScript
-types. Twelve files, and reading them in order (`errors` -> `handles` -> `manifest` ->
+types. Fourteen files, and reading them in order (`errors` -> `handles` -> `manifest` -> `embed` -> `integrations` ->
 `capability-api` -> `net-options` -> `app` -> `trust` -> `standards` -> `devices`) is the fastest way to understand what Orivon actually is.
 
 **Changing it.** Beyond the own-PR rule: a change an app would feel needs a line under `### Changed for apps` in
@@ -28,6 +28,7 @@ it goes in its **own pull request, merged before** anything builds on it. Never 
 directory in the same PR as an implementation.
 
 **Source of truth.** These files are a *transcription* of
-[`capability-api.md`](../../docs/architecture/capability-api.md) and
-[`handle-contracts.md`](../../docs/architecture/handle-contracts.md). Those documents are the
+[`capability-api.md`](../../docs/architecture/capability-api.md),
+[`handle-contracts.md`](../../docs/architecture/handle-contracts.md) and, for `integrations.ts`,
+[`integrations.md`](../../docs/architecture/integrations.md). Those documents are the
 specification. If the two disagree, the documents win and this directory is wrong.
