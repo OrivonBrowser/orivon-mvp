@@ -305,6 +305,7 @@ last run. All three launch Electron headless, like `test:e2e`.
 |---|---|
 | [`e2e-qa-audit`](../../test/qa/e2e-qa-audit.test.ts) | Every layout-audit rule fires on a page broken on purpose, and none on a clean one |
 | [`e2e-qa-visual`](../../test/qa/e2e-qa-visual.test.ts) | Eleven shell states in light and in dark: layout audit clean, no shell errors, something painted, each shown view's backing colour equal to the one its page paints, and under `qa` the pixel baseline matched |
+| [`e2e-qa-visual-web3sites`](../../test/qa/e2e-qa-visual-web3sites.test.ts) | Settings > Web3sites in light and in dark, with the same checks as `e2e-qa-visual`: both lists filled, a row open onto its panel, and both lists empty |
 | [`e2e-qa-journey`](../../test/qa/e2e-qa-journey.test.ts) | A bookmark starred in the toolbar is on disk, survives a relaunch on the same profile, and so does removing it |
 | [`e2e-qa-adversarial`](../../test/qa/e2e-qa-adversarial.test.ts) | Corrupt profile files, tab churn, a killed renderer and an abandoned load leave the shell working and consistent |
 | [`e2e-qa-evidence`](../../test/qa/e2e-qa-evidence.test.ts) | The failure bundle holds what the page logged and threw, a dead renderer, the main log and real pixels |

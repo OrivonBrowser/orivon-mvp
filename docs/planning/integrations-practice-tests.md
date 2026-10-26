@@ -146,6 +146,19 @@ PT-P1-06b-2  The Web3sites rows hold at a narrow window and with a long name and
 
 ### P1-06c Web3sites: dedicated e2e spec and visual spec
 
+````
+PT-P1-06c-1  Twenty real Web3sites kept offline line up, show a mark where history has no icon, and stay open while a switch is moved
+  Added:     2026-10-26, P1-06c, branch wip/int-P1-06c
+  Check:     A profile with 20 or more real Web3sites kept offline, some with an icon in history and some without, opens orivon://settings/apps: the rows align, a letter mark fills each missing icon, and five rows opened in a row stay open while a permission is switched
+  Why here:  The specs keep two to four short fixture sites with no icon in history; only a real profile has names and versions of every length, icons of every shape, and a list long enough to scroll
+  Setup:     A test build with network access. A profile that has kept 20 or more real Web3sites offline over time, with history on, some of whose tabs showed an icon
+  Steps:     1. Open orivon://settings/apps. 2. Scroll the Kept offline list top to bottom and screenshot it. 3. Open five rows. 4. Switch a permission off and on in one of them. 5. Scroll a recording from the first row to the last
+  Expected:  Every row has an icon or a coloured letter mark of the same size, the name over the address in the same columns, and the summary against the right edge; long names and versions are cut with an ellipsis and never push the chevron out. The five rows stay open after step 4 and after the page is drawn again
+  Failure:   Rows out of line: a mark or an icon sized by its content. An open row that closes: the open set is lost on a redraw. A page that scrolls sideways: a name or a summary took its content width
+  Evidence:  A screenshot of the list and a scroll recording through Playwright
+  Status:    open
+````
+
 ### P1-07a Site storage reach: a hidden document of the site's own origin reads and writes its
 
 ````
