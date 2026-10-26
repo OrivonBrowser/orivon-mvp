@@ -115,7 +115,9 @@ it('moves the IPFS, Swarm and Nym switches by the settings Settings uses, and Se
     const settings = app.windows().find((w) => w.url().startsWith('orivon://settings') && !w.isClosed()) as Page
     await settings.waitForSelector('#row-web3-swarm-enabled')
     expect(await settings.locator('#row-web3-swarm-enabled input').isChecked()).toBe(false)
-    expect(await settings.locator('#row-web3-ipfs-source select').inputValue()).toBe('gateways')
+    const nodeRow = settings.locator('#row-web3-load-order .lo-row[data-id="ipfs-node"]')
+    expect(await nodeRow.locator('.segmented [aria-pressed="true"]').textContent()).toBe('Off')
+    expect(await settings.locator('#row-web3-load-order .lo-row[data-id="ipfs-gateways"] .segmented [aria-pressed="true"]').textContent()).toBe('On')
 
     // Moving it back from the popup is as good as from Settings.
     await chrome.evaluate(() => { document.querySelectorAll<HTMLElement>('.tab')[0]?.click() })

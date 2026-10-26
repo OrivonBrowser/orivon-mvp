@@ -1,0 +1,217 @@
+// Settings > Web3 > Load sites from, in the running shell: the rows in the default order with their modes, a drag by the
+// grip that saves the new order at once, Alt+Up / Alt+Down on a grip, Escape in the middle of a drag, a settings push
+// that arrives during a drag, the second press an HTTP row asks for, the link that restores the order, and the
+// address that opens the table in view.
+// RUN THIS WITH:
+//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-settings-load-order.test.ts
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { ElectronApplication, Page } from 'playwright'
+import { afterAll, expect, it } from 'vitest'
+import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
+import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { openSettings } from '../support/web3sites-kept-support.js'
+import { waitFor } from '../support/smoke-helpers.mjs'
+import { BUILTIN_ROW_IDS, DEFAULT_LOAD_ORDER, LOAD_ORDER_PLACE, encodeLoadOrder } from '../../src/protocols/resolution/load-order.js'
+
+afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
+
+const DEFAULT_IDS: readonly string[] = BUILTIN_ROW_IDS
+const ROWS = '#row-web3-load-order .lo-row'
+
+async function savedOrder (app: ElectronApplication): Promise<string | undefined> {
+  const userData = await app.evaluate(({ app: electron }) => electron.getPath('userData'))
+  try {
+    const parsed = JSON.parse(readFileSync(join(userData, 'settings.json'), 'utf8')) as { values?: Record<string, unknown>, settings?: Record<string, unknown> }
+    const values = parsed.values ?? parsed.settings ?? (parsed as Record<string, unknown>)
+    const order = values['web3.loadOrder']
+    return typeof order === 'string' ? order : undefined
+  } catch {
+    return undefined
+  }
+}
+
+const idsOf = async (page: Page): Promise<string[]> => await page.locator(ROWS).evaluateAll((rows) => rows.map((row) => (row as HTMLElement).dataset['id'] ?? ''))
+
+const modesOf = async (page: Page): Promise<string[]> => await page.locator(ROWS).evaluateAll((rows) => rows.map((row) => `${(row as HTMLElement).dataset['id'] ?? ''}:${row.querySelector('.segmented [aria-pressed="true"]')?.textContent?.toLowerCase() ?? ''}`))
+
+async function openTable (): Promise<{ app: ElectronApplication, chrome: Page, page: Page }> {
+  const { app, chrome } = await launchShell()
+  const page = await openSettings(app, chrome, '/web3')
+  await page.waitForSelector(ROWS)
+  return { app, chrome, page }
+}
+
+/** Presses on the grip of `id`, moves past the drag threshold and on to the upper edge of `onto`, and returns before the release. */
+async function dragBefore (page: Page, id: string, onto: string): Promise<void> {
+  const grip = await page.locator(`${ROWS}[data-id="${id}"] .drag-grip`).boundingBox()
+  const target = await page.locator(`${ROWS}[data-id="${onto}"]`).boundingBox()
+  if (grip === null || target === null) throw new Error('the table is not drawn')
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2 - 12, { steps: 3 })
+  await page.mouse.move(grip.x + grip.width / 2, target.y + 4, { steps: 8 })
+}
+
+it('lists the six rows in the default order, each with its mode, the HTTP row marked Unprotected and off, and no restore link', async () => {
+  const { app, page } = await openTable()
+  try {
+    expect(await idsOf(page)).toEqual(DEFAULT_IDS)
+    expect(await modesOf(page)).toEqual(DEFAULT_LOAD_ORDER.map((row) => `${row.id}:${row.mode}`))
+    expect(await page.locator(`${ROWS}[data-id="owner"] .segmented button`).allTextContents()).toEqual(['On', 'Off'])
+    expect(await page.locator(`${ROWS}[data-id="https"] .segmented button`).allTextContents()).toEqual(['On', 'Ask', 'Off'])
+    expect(await page.locator(`${ROWS}[data-id="owner"] .lo-badge`).count()).toBe(0)
+    expect(await page.locator(`${ROWS}[data-id="http"] .badge.danger`).textContent()).toBe('Unprotected')
+    expect(await page.locator(`${ROWS}[data-id="http"]`).evaluate((row) => row.classList.contains('off'))).toBe(true)
+    expect(await page.locator('#row-web3-load-order .lo-warning').isVisible()).toBe(false)
+    expect(await page.locator('#row-web3-load-order .lo-restore').isVisible()).toBe(false)
+    expect(await page.locator(`${ROWS}[data-id="owner"] .drag-grip`).getAttribute('aria-label')).toBe('Move Site Owner Default')
+    expect(await page.locator(`${ROWS}[data-id="ipfs-gateways"] .drag-grip`).getAttribute('aria-label')).toBe('Move IPFS Public gateways')
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('moves a row by a pointer drag of its grip and saves the new order at once, then offers to restore the recommended one', async () => {
+  const { app, page } = await openTable()
+  try {
+    await dragBefore(page, 'https', 'swarm-node')
+    expect(await page.locator(`${ROWS}[data-id="https"]`).evaluate((row) => row.classList.contains('drag-lifted'))).toBe(true)
+    expect(await page.locator('#row-web3-load-order .drop-line:not([hidden])').count()).toBe(1)
+    await page.mouse.up()
+    const expected = ['owner', 'ipfs-node', 'https', 'swarm-node', 'ipfs-gateways', 'http']
+    expect(await waitFor(async () => (await idsOf(page)).join() === expected.join())).toBe(true)
+    expect(await waitFor(async () => (await savedOrder(app)) === encodeLoadOrder(expected.map((id) => DEFAULT_LOAD_ORDER.find((row) => row.id === id) as typeof DEFAULT_LOAD_ORDER[number])))).toBe(true)
+    expect(await page.locator('#row-web3-load-order .drag-lifted, #row-web3-load-order .drop-line').count()).toBe(0)
+    expect(await page.evaluate(() => document.body.classList.contains('dragging'))).toBe(false)
+    expect(await page.locator('#row-web3-load-order .lo-restore').isVisible()).toBe(true)
+
+    await page.locator('#row-web3-load-order .lo-restore').click()
+    expect(await waitFor(async () => (await idsOf(page)).join() === DEFAULT_IDS.join())).toBe(true)
+    expect(await waitFor(async () => (await savedOrder(app)) === undefined)).toBe(true)
+    expect(await page.locator('#row-web3-load-order .lo-restore').isVisible()).toBe(false)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('moves a row one place on Alt+Up and Alt+Down, keeps the keyboard on its grip and says where it went', async () => {
+  const { app, page } = await openTable()
+  try {
+    const grip = page.locator(`${ROWS}[data-id="ipfs-gateways"] .drag-grip`)
+    await grip.focus()
+    await page.keyboard.press('Alt+ArrowUp')
+    const afterUp = ['owner', 'ipfs-node', 'ipfs-gateways', 'swarm-node', 'https', 'http']
+    expect(await waitFor(async () => (await idsOf(page)).join() === afterUp.join())).toBe(true)
+    expect(await waitFor(async () => (await savedOrder(app))?.startsWith('owner:on ipfs-node:on ipfs-gateways:ask swarm-node:on') === true)).toBe(true)
+    expect(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute('aria-label'))).toBe('Move IPFS Public gateways')
+    expect(await page.locator('#row-web3-load-order [role="status"]').textContent()).toBe('IPFS Public gateways moved to 3 of 6')
+
+    await page.keyboard.press('Alt+ArrowDown')
+    expect(await waitFor(async () => (await idsOf(page)).join() === DEFAULT_IDS.join())).toBe(true)
+    expect(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute('aria-label'))).toBe('Move IPFS Public gateways')
+
+    // At the top there is nowhere further to go: it says so and the order stays.
+    const first = page.locator(`${ROWS}[data-id="owner"] .drag-grip`)
+    await first.focus()
+    await page.keyboard.press('Alt+ArrowUp')
+    expect(await waitFor(async () => (await page.locator('#row-web3-load-order [role="status"]').textContent()) === 'Site Owner Default is already first')).toBe(true)
+    expect(await idsOf(page)).toEqual(DEFAULT_IDS)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('leaves the order alone when Escape ends a drag', async () => {
+  const { app, page } = await openTable()
+  try {
+    await dragBefore(page, 'http', 'owner')
+    expect(await page.evaluate(() => document.body.classList.contains('dragging'))).toBe(true)
+    await page.keyboard.press('Escape')
+    await page.mouse.up()
+    expect(await waitFor(async () => await page.locator('#row-web3-load-order .drag-lifted').count() === 0)).toBe(true)
+    expect(await page.evaluate(() => document.body.classList.contains('dragging'))).toBe(false)
+    expect(await idsOf(page)).toEqual(DEFAULT_IDS)
+    expect(await savedOrder(app)).toBeUndefined()
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('keeps a drag going when a settings push arrives, and draws the push once the drag has ended', async () => {
+  const { app, page } = await openTable()
+  try {
+    expect(await page.locator(`${ROWS}[data-id="swarm-node"] .lo-note-text`).textContent()).toBe('Verified. Runs on this computer')
+    await dragBefore(page, 'https', 'swarm-node')
+    // Another window changes a setting the page shows: the push must not rebuild the list under the pointer.
+    await page.evaluate(async () => await (window as unknown as { orivonInternal: { request: (d: string, c: unknown) => Promise<unknown> } }).orivonInternal.request('settings', { type: 'set', key: 'web3.swarmNode', value: false }))
+    expect(await page.locator(`${ROWS}[data-id="swarm-node"] .lo-note-text`).textContent()).toBe('Verified. Runs on this computer')
+    expect(await page.locator(`${ROWS}[data-id="https"]`).evaluate((row) => row.classList.contains('drag-lifted'))).toBe(true)
+    await page.mouse.up()
+    const expected = ['owner', 'ipfs-node', 'https', 'swarm-node', 'ipfs-gateways', 'http']
+    expect(await waitFor(async () => (await idsOf(page)).join() === expected.join())).toBe(true)
+    expect(await waitFor(async () => (await page.locator(`${ROWS}[data-id="swarm-node"] .lo-note-text`).textContent()) === 'The Swarm node is switched off below, so this row loads nothing')).toBe(true)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('changes a row\'s mode at once, and asks for a second press before the HTTP row loads anything', async () => {
+  const { app, page } = await openTable()
+  try {
+    await page.locator(`${ROWS}[data-id="ipfs-node"] .segmented button`, { hasText: 'Ask' }).click()
+    expect(await waitFor(async () => (await savedOrder(app))?.includes('ipfs-node:ask') === true)).toBe(true)
+    expect(await waitFor(async () => (await modesOf(page)).includes('ipfs-node:ask'))).toBe(true)
+
+    const on = page.locator(`${ROWS}[data-id="http"] .segmented button`, { hasText: /^On$/ })
+    await on.click()
+    const armed = page.locator(`${ROWS}[data-id="http"] .segmented button.armed`)
+    expect(await armed.textContent()).toBe('Press again')
+    expect((await savedOrder(app))?.includes('http:off')).toBe(true)
+    expect(await page.locator('#row-web3-load-order .lo-warning').isVisible()).toBe(false)
+    await armed.click()
+    expect(await waitFor(async () => (await savedOrder(app))?.includes('http:on') === true)).toBe(true)
+    expect(await waitFor(async () => await page.locator('#row-web3-load-order .lo-warning').isVisible())).toBe(true)
+    expect(await page.locator('#row-web3-load-order .lo-warning').textContent()).toContain('marked Unprotected')
+    expect(await page.locator(`${ROWS}[data-id="http"]`).evaluate((row) => row.classList.contains('unprotected'))).toBe(true)
+
+    // Turning it off needs no second press.
+    await page.locator(`${ROWS}[data-id="http"] .segmented button`, { hasText: /^Off$/ }).click()
+    expect(await waitFor(async () => (await savedOrder(app))?.includes('http:off') === true)).toBe(true)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('hides the lookup service switch while the IPFS node row is Off, and lists the gateways among the servers', async () => {
+  const { app, page } = await openTable()
+  try {
+    expect(await page.locator('#row-web3-ipfs-lookup input[type=checkbox]').isChecked()).toBe(true)
+    await page.locator(`${ROWS}[data-id="ipfs-node"] .segmented button`, { hasText: /^Off$/ }).click()
+    expect(await waitFor(async () => await page.locator('#row-web3-ipfs-lookup').count() === 0)).toBe(true)
+    expect(await waitFor(async () => await page.locator('#row-web3-ipfs-node').count() === 0)).toBe(true)
+    expect(await page.locator('#row-web3-servers .value').textContent()).toContain('IPFS gateways:')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('opens the table in view from the address the rest of the browser points people at', async () => {
+  const { app, chrome } = await launchShell()
+  try {
+    const page = await openSettings(app, chrome, LOAD_ORDER_PLACE.settingsPath)
+    await page.waitForSelector('#row-web3-load-order')
+    expect(await waitFor(async () => await page.evaluate(() => {
+      const box = document.getElementById('row-web3-load-order')?.getBoundingClientRect()
+      return box !== undefined && box.top >= 0 && box.top < window.innerHeight
+    }))).toBe(true)
+    expect(await page.locator(ROWS).count()).toBe(6)
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)

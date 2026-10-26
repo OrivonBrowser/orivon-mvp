@@ -120,20 +120,19 @@ it('says how the light client is, and shows its switch off and out of reach whil
   }
 }, TEST_TIMEOUT_MS)
 
-it('offers where IPFS is read from, shows the node\'s state, and hides the lookup service switch once gateways are chosen', async () => {
+it('offers the load order, shows the node\'s state, and hides the lookup service switch once the IPFS node row is Off', async () => {
   const { app, chrome } = await launched()
   try {
     const page = await openSettings(app, chrome, '/web3')
-    await page.waitForSelector('#row-web3-ipfs-source')
-    const source = page.locator('#row-web3-ipfs-source select')
-    expect(await source.inputValue()).toBe('node')
-    expect(await page.locator('#row-web3-ipfs-source option').allTextContents()).toEqual(['Your own IPFS node', 'Public IPFS gateways'])
+    await page.waitForSelector('#row-web3-load-order .lo-row')
+    const rows = await page.locator('#row-web3-load-order .lo-row').evaluateAll((all) => all.map((row) => `${(row as HTMLElement).dataset['id'] ?? ''}:${row.querySelector('.segmented [aria-pressed="true"]')?.textContent ?? ''}`))
+    expect(rows).toEqual(['owner:On', 'ipfs-node:On', 'swarm-node:On', 'ipfs-gateways:Ask', 'https:On', 'http:Off'])
     expect(await page.locator('#row-web3-ipfs-lookup input[type=checkbox]').isChecked()).toBe(true)
     expect(await page.locator('#row-web3-ipfs-lookup label, #row-web3-ipfs-lookup .label').first().textContent()).toContain('Use a lookup service to find IPFS sites faster')
     expect(await waitFor(async () => (await page.locator('#row-web3-ipfs-node .value').textContent().catch(() => '')) !== '')).toBe(true)
     expect(await page.locator('#row-web3-ipfs-node .value').textContent()).toMatch(/^Off/)
 
-    await source.selectOption('gateways')
+    await page.locator('#row-web3-load-order .lo-row[data-id="ipfs-node"] .segmented button', { hasText: /^Off$/ }).click()
     expect(await waitFor(async () => await page.locator('#row-web3-ipfs-lookup').count() === 0)).toBe(true)
     expect(await waitFor(async () => await page.locator('#row-web3-ipfs-node').count() === 0)).toBe(true)
     expect(await page.locator('#row-web3-servers .value').textContent()).toContain('IPFS gateways:')
