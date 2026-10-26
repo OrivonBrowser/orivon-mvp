@@ -1,0 +1,93 @@
+// Visual QA of Settings > Web3sites: both lists filled, one row open, and both lists empty, each in light and in dark,
+// audited, compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/ for a reader
+// (npm run qa:report lists them). The sites kept offline are published to the fixture gateway and allowed on their
+// first visit; the sites using permissions are made with the test seam's grant.
+//
+// Run: npm run qa:visual      First run on a machine records baselines;
+//      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
+
+import type { ElectronApplication, Page } from 'playwright'
+import { afterAll, expect, it } from 'vitest'
+import { runPhase } from '../support/e2e-helpers.js'
+import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
+import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
+import { waitFor } from '../support/smoke-helpers.mjs'
+import { openWeb3site } from '../support/web3sites-support.js'
+import { devGrant, gatewayEnv, grantRequest, keepOffline, keptSiteFiles, manifestOf, openSettings, startVerifierHost } from '../support/web3sites-kept-support.js'
+import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { withDeclaredTree } from '../web3/first-visit-support.js'
+
+const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
+const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
+if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
+  throw new Error(`ORIVON_QA_SCHEMES must list "light" and/or "dark", comma-separated; got "${process.env['ORIVON_QA_SCHEMES'] ?? ''}"`)
+}
+
+afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
+
+/** A row under the pointer is drawn lighter, so the pointer is left in the empty margin of the page and no row wears that look. */
+async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec, settings?: Page): Promise<void> {
+  await prepareWindow(app)
+  if (settings !== undefined) await settings.mouse.move(1180, 300)
+  checkState(check, await captureState(app, name, spec))
+}
+
+for (const scheme of SCHEMES) {
+  it(`Settings > Web3sites looks right with both lists filled, and with a row open (${scheme})`, async () => {
+    const gateway = await startFixtureGateway({
+      alpha: await withDeclaredTree(keptSiteFiles('web3sites.visual.alpha', 'Kept alpha site', '1.0.0')),
+      bare: await withDeclaredTree(keptSiteFiles('web3sites.visual.bare', 'Kept bare site', '2.1.0'))
+    })
+    const { app, chrome } = await launchShell({ scheme, env: gatewayEnv(gateway.url) })
+    try {
+      await runPhase('visual states of Settings > Web3sites with sites', async (check) => {
+        const userData = await startVerifierHost(app)
+        check('the shell has its windows', await waitFor(() => app.windows().length >= 2))
+        for (const key of ['alpha', 'bare']) await keepOffline(app, chrome, userData, gateway.roots[key] as string)
+        await devGrant(app, grantRequest('http://127.0.0.1:47621', manifestOf('app.orivon.web3sites-visual.first', 'Permissions first site')))
+        await devGrant(app, grantRequest('http://127.0.0.1:47622', manifestOf('app.orivon.web3sites-visual.second', 'A second site that names itself with many more words than a row has room for, and then goes on to say a great deal more about itself than anyone will ever read')))
+        const settings = await openSettings(app, chrome, '/apps')
+        await settings.waitForSelector('.w3s-list[data-list="permissions"] li.w3s-site')
+        const bare = await openWeb3site(settings, 'Kept bare site')
+        await bare.locator('.perm[data-capability="fs"] .switch').click()
+        await bare.locator('.w3s-toggle').click()
+        check('the bare site shows No permissions', await waitFor(async () => (await settings.locator('li.w3s-site', { hasText: 'Kept bare site' }).locator('.w3s-summary').textContent()) === 'Version 2.1.0 · No permissions'))
+        check('both lists are filled: two sites kept offline and two using permissions, all closed', await settings.locator('.w3s-list[data-list="kept"] li.w3s-site').count() === 2 && await settings.locator('.w3s-list[data-list="permissions"] li.w3s-site').count() === 2 && await settings.locator('.w3s-panel').count() === 0)
+        await state(check, app, `web3sites-groups-${scheme}`, {
+          expected: 'orivon://settings/apps is open with "Web3sites" selected in the navigation. Under the intro line there are two groups. "Kept offline" holds two rows, "Kept alpha site" and "Kept bare site", each with a round coloured letter mark, the name over its address in smaller grey text, and on the right the grey summary, "Version 1.0.0 · 1 permission" and "Version 2.1.0 · No permissions", then a chevron pointing right. "Using permissions" holds two rows with the same parts, "A second site that names itself ..." (its long name cut with an ellipsis, and the summary beside it giving way to the name and cut to "1 per...", with the address under the name whole) and "Permissions first site". Rows are in name order inside each group, all closed, aligned on the same left and right edges. No row is lit as if the pointer were on it. Nothing overlaps and nothing is cut except the one long name.',
+          action: 'Kept two Web3sites offline through their first visit, switched the permission of one off, granted two loopback sites a permission, and opened orivon://settings/apps.'
+        }, settings)
+        const open = await openWeb3site(settings, 'Permissions first site')
+        await open.locator('.w3s-panel').waitFor()
+        await settings.evaluate(() => { const active = document.activeElement; if (active instanceof HTMLElement) active.blur() })
+        await open.scrollIntoViewIfNeeded()
+        check('one row is open, with its panel', await settings.locator('.w3s-panel').count() === 1 && await open.locator('.w3s-toggle').getAttribute('aria-expanded') === 'true')
+        await state(check, app, `web3sites-row-open-${scheme}`, {
+          expected: 'The same page with the row "Permissions first site" open: its chevron points down and under the row, indented past the mark, a "Permissions" heading with one line in orange, a globe icon and "Connect to 127.0.0.1", and a switch on its right that is on, then a "Tunnel for this site" label with a short grey sentence and a drop-down on the right, then the grey line "Keeps 0 bytes of files.". The other three rows stay closed and none is lit as if the pointer were on it. The panel is inside the page, its switch and drop-down are fully visible and nothing overlaps.',
+          action: 'Opened the row of the site using a permission.'
+        }, settings)
+      })
+    } finally {
+      await closeElectron(app)
+      await gateway.close()
+    }
+  }, QA_TEST_TIMEOUT_MS * 3)
+
+  it(`Settings > Web3sites looks right with no sites (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme })
+    try {
+      await runPhase('visual state of Settings > Web3sites with no sites', async (check) => {
+        const settings = await openSettings(app, chrome, '/apps')
+        await settings.waitForSelector('.w3s-list .empty-state')
+        check('both lists say they are empty', await settings.locator('.w3s-list .empty-state').count() === 2 && await settings.locator('li.w3s-site').count() === 0)
+        await state(check, app, `web3sites-empty-${scheme}`, {
+          expected: 'orivon://settings/apps is open with "Web3sites" selected. Under the intro line, the group "Kept offline" shows a globe icon over the sentence "No Web3site is kept offline yet. A site you allow on its first visit is kept here.", and the group "Using permissions" shows a globe icon over "No other Web3site uses permissions.". Neither group has a frame around its empty line, no row is drawn, and no grey loading bars are left.',
+          action: 'Opened orivon://settings/apps on a fresh profile.'
+        }, settings)
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+}
