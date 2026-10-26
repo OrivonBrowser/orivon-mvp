@@ -426,15 +426,20 @@ describe('registerSiteInfoIpc -- revokePickedPath / reload / openSiteSettings', 
     expect(openSiteSettings.mock.calls).toEqual([[], ['/tunnels'], ['/tunnels#route-everywhere'], ['/tunnels']])
   })
 
+  const afterReply = async (): Promise<void> => { await new Promise<void>((resolve) => setImmediate(resolve)) }
+
   describe("the person's choice of where the site loads from", () => {
     it('setLoadFrom stores the choice for the popup\'s own origin, then reloads the tab', async () => {
       const controller = fakeController()
       const { reloadActiveTab } = register(controller)
       expect(await dispatch({ type: 'setLoadFrom', row: 'swarm-node', origin: 'https://evil.eth' })).toBe(true)
       expect(controller.setLoadFrom).toHaveBeenCalledWith(ORIGIN, 'swarm-node')
+      expect(reloadActiveTab).not.toHaveBeenCalled()
+      await afterReply()
       expect(reloadActiveTab).toHaveBeenCalledOnce()
       expect(await dispatch({ type: 'setLoadFrom', row: null })).toBe(true)
       expect(controller.setLoadFrom).toHaveBeenLastCalledWith(ORIGIN, null)
+      await afterReply()
       expect(reloadActiveTab).toHaveBeenCalledTimes(2)
     })
 
@@ -443,6 +448,7 @@ describe('registerSiteInfoIpc -- revokePickedPath / reload / openSiteSettings', 
       const { reloadActiveTab } = register(controller)
       expect(await dispatch({ type: 'setLoadFrom', row: 'my-own-server' })).toBe(false)
       expect(await dispatch({ type: 'setLoadFrom', row: 7 })).toBe(false)
+      await afterReply()
       expect(controller.setLoadFrom).toHaveBeenCalledTimes(1)
       expect(reloadActiveTab).not.toHaveBeenCalled()
     })
@@ -452,6 +458,7 @@ describe('registerSiteInfoIpc -- revokePickedPath / reload / openSiteSettings', 
       const { reloadActiveTab } = register(controller)
       expect(await dispatch({ type: 'setCrossCheck', on: true })).toBe(true)
       expect(controller.setCrossCheck).toHaveBeenCalledWith(ORIGIN, true)
+      await afterReply()
       expect(reloadActiveTab).toHaveBeenCalledOnce()
       expect(await dispatch({ type: 'setCrossCheck', on: 'yes' })).toBe(false)
       expect(controller.setCrossCheck).toHaveBeenCalledOnce()
@@ -463,6 +470,7 @@ describe('registerSiteInfoIpc -- revokePickedPath / reload / openSiteSettings', 
       const { reloadActiveTab } = register(controller)
       await dispatch({ type: 'setLoadFrom', row: 'https' }, OTHER_FRAME_URL)
       await dispatch({ type: 'setCrossCheck', on: true }, OTHER_FRAME_URL)
+      await afterReply()
       expect(controller.setLoadFrom).not.toHaveBeenCalled()
       expect(controller.setCrossCheck).not.toHaveBeenCalled()
       expect(reloadActiveTab).not.toHaveBeenCalled()

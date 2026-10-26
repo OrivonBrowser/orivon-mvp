@@ -265,13 +265,14 @@ export function registerSiteInfoIpc (
       case 'setLoadFrom': {
         if (command.row !== null && typeof command.row !== 'string') return false
         const stored = controller.setLoadFrom(origin, command.row)
-        if (stored) reloadActiveTab()
+        // After the reply: the reload closes this popup, which would drop the invoke still waiting.
+        if (stored) setImmediate(reloadActiveTab)
         return stored
       }
       case 'setCrossCheck': {
         if (typeof command.on !== 'boolean') return false
         const stored = controller.setCrossCheck(origin, command.on)
-        if (stored) reloadActiveTab()
+        if (stored) setImmediate(reloadActiveTab)
         return stored
       }
       case 'reviewPermissions':
