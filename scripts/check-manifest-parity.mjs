@@ -28,6 +28,39 @@ import { isInvokedDirectly } from './cli.mjs'
 export const CONTRACT_FILE = 'src/contracts/manifest.ts'
 const DEVICES_CONTRACT_FILE = 'src/contracts/devices.ts'
 const EMBED_CONTRACT_FILE = 'src/contracts/embed.ts'
+const INTEGRATIONS_CONTRACT_FILE = 'src/contracts/integrations.ts'
+const INTEGRATIONS_LOADER_FILE = 'src/loader/manifest/integrations.ts'
+
+/**
+ * The interfaces of src/contracts/integrations.ts, each with the loader array that must list its keys and the
+ * fields it declares. The loader's validators do not exist yet, so every field is a DELIBERATELY_DEFERRED entry
+ * (below) until they land and take it out.
+ */
+const INTEGRATION_INTERFACES = {
+  IntegrationBase: { arrayName: 'INTEGRATION_BASE_KEYS', fields: ['id', 'name', 'hosting', 'entry', 'module', 'hash', 'export', 'onTheFly', 'background', 'uses', 'panel'] },
+  IntegrationUse: { arrayName: 'INTEGRATION_USE_KEYS', fields: ['code', 'optional', 'why'] },
+  AccountDescriptor: { arrayName: 'ACCOUNT_DESCRIPTOR_KEYS', fields: ['algorithm', 'key', 'context'] },
+  IntegrationHidDevice: { arrayName: 'INTEGRATION_HID_DEVICE_KEYS', fields: ['vendorId', 'productId'] },
+  AccountIntegration: { arrayName: 'ACCOUNT_INTEGRATION_KEYS', fields: ['type', 'descriptors', 'hid'] },
+  CryptoIntegration: { arrayName: 'CRYPTO_INTEGRATION_KEYS', fields: ['type', 'codes'] },
+  AddressListIntegration: { arrayName: 'ADDRESS_LIST_INTEGRATION_KEYS', fields: ['type', 'codes'] },
+  PaymentIntegration: { arrayName: 'PAYMENT_INTEGRATION_KEYS', fields: ['type', 'legs'] },
+  NetworkNodeIntegration: { arrayName: 'NETWORK_NODE_INTEGRATION_KEYS', fields: ['type', 'codes', 'local', 'runner'] },
+  TunnelIntegration: { arrayName: 'TUNNEL_INTEGRATION_KEYS', fields: ['type', 'kinds'] },
+  NameResolutionIntegration: { arrayName: 'NAME_RESOLUTION_INTEGRATION_KEYS', fields: ['type', 'namespaces'] },
+  DataGatheringIntegration: { arrayName: 'DATA_GATHERING_INTEGRATION_KEYS', fields: ['type', 'records', 'endpoint'] },
+  Web3ScoreIntegration: { arrayName: 'WEB3_SCORE_INTEGRATION_KEYS', fields: ['type', 'address', 'outputs'] },
+  ExtensionIntegration: { arrayName: 'EXTENSION_INTEGRATION_KEYS', fields: ['type', 'crx', 'hash'] },
+  LibraryIntegration: { arrayName: 'LIBRARY_INTEGRATION_KEYS', fields: ['type', 'module', 'hash'] },
+  StandardIntegration: { arrayName: 'STANDARD_INTEGRATION_KEYS', fields: ['type', 'code', 'module', 'hash'] },
+  CatalogueIntegration: { arrayName: 'CATALOGUE_INTEGRATION_KEYS', fields: ['type', 'feed'] },
+  DashboardIntegration: { arrayName: 'DASHBOARD_INTEGRATION_KEYS', fields: ['type'] },
+  SearchIntegration: { arrayName: 'SEARCH_INTEGRATION_KEYS', fields: ['type', 'url', 'suggest'] },
+  LinkSchemeIntegration: { arrayName: 'LINK_SCHEME_INTEGRATION_KEYS', fields: ['type', 'schemes'] }
+}
+
+const LOADER_PENDING = 'The loader validates integration declarations in a later step; WIDGET_KEYS and the ' +
+  'integration key arrays do not exist until it does, which removes this entry.'
 
 /**
  * Every interface this check ties to the loader's own field allowlist, and
@@ -60,7 +93,11 @@ export const PARITY_MAP = [
   { interfaceName: 'TrustCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'TRUST_CAPABILITY_KEYS' },
   // The device contracts live in their own file, because manifest.ts is at the source-size limit.
   { interfaceName: 'DevicesCapability', loaderFile: 'src/loader/manifest/devices.ts', arrayName: 'DEVICES_CAPABILITY_KEYS', contractFile: DEVICES_CONTRACT_FILE },
-  { interfaceName: 'HidDeviceFilter', loaderFile: 'src/loader/manifest/devices.ts', arrayName: 'HID_DEVICE_FILTER_KEYS', contractFile: DEVICES_CONTRACT_FILE }
+  { interfaceName: 'HidDeviceFilter', loaderFile: 'src/loader/manifest/devices.ts', arrayName: 'HID_DEVICE_FILTER_KEYS', contractFile: DEVICES_CONTRACT_FILE },
+  // The integration declarations live in their own file for the same reason.
+  ...Object.entries(INTEGRATION_INTERFACES).map(([interfaceName, { arrayName }]) =>
+    ({ interfaceName, loaderFile: INTEGRATIONS_LOADER_FILE, arrayName, contractFile: INTEGRATIONS_CONTRACT_FILE })),
+  { interfaceName: 'IntegrationWidget', loaderFile: 'src/loader/manifest/widgets.ts', arrayName: 'WIDGET_KEYS', contractFile: INTEGRATIONS_CONTRACT_FILE }
 ]
 
 /**
@@ -92,7 +129,13 @@ export const DELIBERATELY_DEFERRED = [
     field: 'read',
     reason: 'ADR-0032: CLIPBOARD_CAPABILITY_KEYS does not exist until the clipboard.read app door is ' +
       'built, which removes this entry.'
-  }
+  },
+  // The integration declarations are specified before the loader validates them: each field of each
+  // interface, and of a widget, stays here until its array in src/loader/manifest/ lists it.
+  ...Object.entries(INTEGRATION_INTERFACES).flatMap(([interfaceName, { fields }]) =>
+    fields.map((field) => ({ interfaceName, field, reason: LOADER_PENDING }))),
+  ...['id', 'name', 'entry', 'minWidth', 'minHeight'].map((field) =>
+    ({ interfaceName: 'IntegrationWidget', field, reason: LOADER_PENDING }))
 ]
 
 // Re-implemented rather than imported from check-contracts-pure.mjs -- see

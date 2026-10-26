@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest'
+import { INTEGRATION_TYPES } from '../../contracts/index.js'
+import type { Integration, IntegrationType } from '../../contracts/index.js'
+import { parseStandardCode } from '../../broker/policy/standard-code.js'
+import { MODULE_KINDS } from '../module-format.js'
+
+const SHA = 'a'.repeat(64)
+
+// One declaration of every type; `satisfies` fails to compile when a type has none or a member is wrong.
+const SAMPLES = {
+  account: { type: 'account', id: 'ledger', name: 'Ledger', hosting: 'page', entry: 'host.html', panel: 'panel.html', descriptors: [{ algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'device' }, context: { maxPayloadSize: 4096 } }], hid: [{ vendorId: 0x2c97 }] },
+  crypto: { type: 'crypto', id: 'monero', name: 'Monero', codes: ['XMR_0_1'] },
+  'address-list': { type: 'address-list', id: 'vanity', name: 'Vanity', codes: ['BTC_0_1'] },
+  payment: { type: 'payment', id: 'swap', name: 'Swap', legs: ['atomic-swap:BTC>XMR'] },
+  'network-node': { type: 'network-node', id: 'node', name: 'Node', hosting: 'component', module: 'node.wasm', hash: SHA, export: 'orivon:integration/provider', codes: ['BTC_NET_0_1', 'BTC_PRICE_0_1'], local: true, runner: 'runner.html', background: true, onTheFly: true, uses: [{ code: 'TRADE_0_1@bisq.eth', optional: true, why: 'Sign.' }] },
+  tunnel: { type: 'tunnel', id: 'relay', name: 'Relay', kinds: ['tcp', 'udp'] },
+  'name-resolution': { type: 'name-resolution', id: 'sol', name: 'Solana names', namespaces: ['.sol'] },
+  'data-gathering': { type: 'data-gathering', id: 'arweave', name: 'Arweave', records: ['arw'], endpoint: 'https://arweave.example' },
+  'web3-score': { type: 'web3-score', id: 'scores', name: 'Scores', address: 'ipfs://bafy', outputs: ['security'] },
+  extension: { type: 'extension', id: 'blocker', name: 'Blocker', crx: 'blocker.crx', hash: SHA },
+  library: { type: 'library', id: 'sqlite', name: 'SQLite', module: 'sqlite3.wasm', hash: SHA },
+  standard: { type: 'standard', id: 'trade', name: 'Trade', code: 'TRADE_0_1@bisq.eth', module: 'trade.json', hash: SHA },
+  catalogue: { type: 'catalogue', id: 'feed', name: 'Feed', feed: 'https://feed.example/list.json' },
+  dashboard: { type: 'dashboard', id: 'home', name: 'Home', entry: 'home.html' },
+  search: { type: 'search', id: 'engine', name: 'Engine', url: 'https://search.example/?q=%s', suggest: 'https://search.example/s?q=%s' },
+  'link-scheme': { type: 'link-scheme', id: 'magnet', name: 'Magnet', schemes: ['magnet'] }
+} as const satisfies Record<IntegrationType, Integration>
+
+describe('the integration types', () => {
+  it('are the types of the samples, each declared once', () => {
+    expect([...INTEGRATION_TYPES].sort()).toEqual(Object.keys(SAMPLES).sort())
+    expect(new Set(INTEGRATION_TYPES).size).toBe(16)
+  })
+
+  it('include every kind of a Standard boundary module except core', () => {
+    for (const kind of MODULE_KINDS) {
+      if (kind === 'core') continue
+      expect(INTEGRATION_TYPES, kind).toContain(kind)
+    }
+    expect(INTEGRATION_TYPES).not.toContain('core')
+  })
+
+  it('declare codes the standard-code grammar accepts', () => {
+    const codes: string[] = []
+    for (const sample of Object.values(SAMPLES) as Integration[]) {
+      if ('codes' in sample) codes.push(...sample.codes)
+      if ('code' in sample) codes.push(sample.code)
+      for (const use of sample.uses ?? []) codes.push(use.code)
+    }
+    expect(codes.length).toBeGreaterThan(5)
+    for (const code of codes) expect(parseStandardCode(code), code).not.toBeNull()
+  })
+})
