@@ -32,12 +32,22 @@ interface SiteInfoBridge { trust: () => Promise<{ loading?: Loading } | null>, s
 
 const findPopup = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().includes('/site-info/'))
 
-async function openPopup (app: ElectronApplication, chrome: Page): Promise<Page> {
-  await chrome.click('#web3-score-btn')
-  if (!await waitFor(() => findPopup(app) !== undefined, 8_000)) throw new Error('the site-info popup did not open')
-  const popup = findPopup(app) as Page
-  await popup.waitForFunction(() => typeof (window as unknown as { orivonSiteInfo?: unknown }).orivonSiteInfo === 'object')
-  return popup
+/** Opens the popover and reads what the bridge says of the page once; a popover the shell closes as the page settles is opened again. */
+async function openPopup (app: ElectronApplication, chrome: Page): Promise<{ popup: Page, trust: { loading?: Loading } | null }> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await chrome.waitForTimeout(600)
+      await chrome.click('#web3-score-btn')
+      if (!await waitFor(() => findPopup(app) !== undefined, 8_000)) throw new Error('the site-info popup did not open')
+      const popup = findPopup(app) as Page
+      await popup.waitForFunction(() => typeof (window as unknown as { orivonSiteInfo?: unknown }).orivonSiteInfo === 'object')
+      const trust = await popup.evaluate(async () => await (window as unknown as { orivonSiteInfo: SiteInfoBridge }).orivonSiteInfo.trust())
+      return { popup, trust }
+    } catch (error) {
+      if (attempt >= 3) throw error
+      await waitFor(() => findPopup(app) === undefined, 3_000)
+    }
+  }
 }
 
 const choiceIn = (userData: string): unknown => {
@@ -81,8 +91,7 @@ it('[app:site-load-from] loads a site from the source the person chose for it, w
       const userData = profileDirOf(app) as string
       check('without a choice the site loads by the order, from IPFS', await openPick(first.chrome, 'ipfs://pick.eth/', 'pick ipfs'))
 
-      const popup = await openPopup(app, first.chrome)
-      const before = await popup.evaluate(async () => await (window as unknown as { orivonSiteInfo: SiteInfoBridge }).orivonSiteInfo.trust())
+      const { popup, trust: before } = await openPopup(app, first.chrome)
       check(`the popover offers the rows with a record, and no choice yet (${JSON.stringify(before?.loading)})`, before?.loading?.choice === null && before.loading.candidates.some((candidate) => candidate.row === 'swarm-node' && candidate.record === 'bzz' && candidate.checks === 'verified'))
       const stored = await popup.evaluate(async () => await (window as unknown as { orivonSiteInfo: SiteInfoBridge }).orivonSiteInfo.setLoadFrom('swarm-node'))
       check('the popover stores the choice', stored === true)
@@ -116,7 +125,7 @@ it('[app:site-load-from] loads a site from the source the person chose for it, w
       check('and the site then loads by the order again, from IPFS', await openPick(second.chrome, 'ipfs://pick.eth/', 'pick ipfs'))
 
       // Chosen again, then deleted with the site's tab closed.
-      const again = await openPopup(app, second.chrome)
+      const { popup: again } = await openPopup(app, second.chrome)
       check('the popover stores the choice again', await again.evaluate(async () => await (window as unknown as { orivonSiteInfo: SiteInfoBridge }).orivonSiteInfo.setLoadFrom('swarm-node')) === true)
       check('and the tab reloads from Swarm', (await waitForTab(second.chrome, { address: 'bzz://pick.eth/', title: 'pick swarm' })).ok)
       check('the choice is on disk again', await waitFor(() => (choiceIn(userData) as { from?: string } | undefined)?.from === 'swarm-node'))
