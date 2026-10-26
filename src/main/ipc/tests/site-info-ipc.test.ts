@@ -21,6 +21,7 @@ vi.mock('../../permissions/site-data-runner.js', () => ({
 
 const { registerSiteInfoIpc } = await import('../site-info-ipc.js')
 const { SITE_INFO_COMMAND_CHANNEL } = await import('../../channels.js')
+const { LOAD_ORDER_PLACE } = await import('../../../protocols/resolution/load-order.js')
 
 const POPUP_URL = 'app://orivon/site-info/index.html'
 const SITE_INFO_FRAME = { url: POPUP_URL }
@@ -61,6 +62,8 @@ function fakeController (overrides: Partial<SiteInfoController> = {}): SiteInfoC
     deleteLocalFileData: vi.fn(async () => false),
     applyUpdate: vi.fn(async () => ({ ok: true as const })),
     reviewPermissions: vi.fn(async () => true),
+    setLoadFrom: vi.fn(() => true),
+    setCrossCheck: vi.fn(() => true),
     ...overrides
   }
 }
@@ -421,6 +424,55 @@ describe('registerSiteInfoIpc -- revokePickedPath / reload / openSiteSettings', 
     await dispatch({ type: 'openTunnelSettings', everywhere: true })
     await dispatch({ type: 'openTunnelSettings', everywhere: '/privacy' })
     expect(openSiteSettings.mock.calls).toEqual([[], ['/tunnels'], ['/tunnels#route-everywhere'], ['/tunnels']])
+  })
+
+  describe("the person's choice of where the site loads from", () => {
+    it('setLoadFrom stores the choice for the popup\'s own origin, then reloads the tab', async () => {
+      const controller = fakeController()
+      const { reloadActiveTab } = register(controller)
+      expect(await dispatch({ type: 'setLoadFrom', row: 'swarm-node', origin: 'https://evil.eth' })).toBe(true)
+      expect(controller.setLoadFrom).toHaveBeenCalledWith(ORIGIN, 'swarm-node')
+      expect(reloadActiveTab).toHaveBeenCalledOnce()
+      expect(await dispatch({ type: 'setLoadFrom', row: null })).toBe(true)
+      expect(controller.setLoadFrom).toHaveBeenLastCalledWith(ORIGIN, null)
+      expect(reloadActiveTab).toHaveBeenCalledTimes(2)
+    })
+
+    it('setLoadFrom reloads nothing when the choice was not stored, and refuses a row that is not text', async () => {
+      const controller = fakeController({ setLoadFrom: vi.fn(() => false) })
+      const { reloadActiveTab } = register(controller)
+      expect(await dispatch({ type: 'setLoadFrom', row: 'my-own-server' })).toBe(false)
+      expect(await dispatch({ type: 'setLoadFrom', row: 7 })).toBe(false)
+      expect(controller.setLoadFrom).toHaveBeenCalledTimes(1)
+      expect(reloadActiveTab).not.toHaveBeenCalled()
+    })
+
+    it('setCrossCheck stores the switch for the popup\'s own origin, then reloads the tab, and refuses what is not a boolean', async () => {
+      const controller = fakeController()
+      const { reloadActiveTab } = register(controller)
+      expect(await dispatch({ type: 'setCrossCheck', on: true })).toBe(true)
+      expect(controller.setCrossCheck).toHaveBeenCalledWith(ORIGIN, true)
+      expect(reloadActiveTab).toHaveBeenCalledOnce()
+      expect(await dispatch({ type: 'setCrossCheck', on: 'yes' })).toBe(false)
+      expect(controller.setCrossCheck).toHaveBeenCalledOnce()
+      expect(reloadActiveTab).toHaveBeenCalledOnce()
+    })
+
+    it('both are refused from any frame but the popup\'s', async () => {
+      const controller = fakeController()
+      const { reloadActiveTab } = register(controller)
+      await dispatch({ type: 'setLoadFrom', row: 'https' }, OTHER_FRAME_URL)
+      await dispatch({ type: 'setCrossCheck', on: true }, OTHER_FRAME_URL)
+      expect(controller.setLoadFrom).not.toHaveBeenCalled()
+      expect(controller.setCrossCheck).not.toHaveBeenCalled()
+      expect(reloadActiveTab).not.toHaveBeenCalled()
+    })
+
+    it("openLoadOrder opens Settings at the load order's place, the one this handler names", async () => {
+      const { openSiteSettings } = register(fakeController())
+      await dispatch({ type: 'openLoadOrder' })
+      expect(openSiteSettings.mock.calls).toEqual([[LOAD_ORDER_PLACE.settingsPath]])
+    })
   })
 
   it('certificate calls the injected callback, from the popup only', async () => {

@@ -407,6 +407,22 @@ PT-P2-11a-1  A stalled node on a tunnel route still reaches the gateways offer b
 
 ### P2-14 Remember a source per site, stamped like the route header, and honoured by the verifier
 
+````
+PT-P2-14-1  A choice made in one window applies to a tab of the same site in another window after reload, and a private window keeps its own choices in memory only
+  Added:     2026-10-26, P2-14, branch wip/int-P2-14
+  Check:     The source chosen for a site is read from the profile by every window of it, and a private window neither reads nor writes that file.
+  Why here:  The stamp reads the store in each window's own process memory; only two real windows of one profile show whether the second one takes the choice up on its next load, and only a real private window shows that nothing reached the disk.
+  Setup:     A build with the test seam's fixture names, a name with an IPFS contenthash and a Swarm text record, and a fresh profile.
+  Steps:     1. Open the name in window A, then choose Swarm for it in its site info (the page reloads from Swarm).
+             2. Open the same name in a new tab of window B (a second window of the same profile) and read where it loaded from.
+             3. In window B choose "Your order" again, then reload the tab in window A and read where it loaded from.
+             4. Open a private window, choose Swarm for the same name there, then look for verifier/load-choices.json in the private window's temporary profile folder and read the ordinary profile's file. Close the private window and open the name in a new private window.
+  Expected:  Step 2: window B's tab loads from Swarm, as window A's did. Step 3: window A, after a reload, loads from IPFS again. Step 4: the private window's folder has no such file, the ordinary profile's file is unchanged by it, and the new private window loads the name by the order.
+  Failure:   A window that goes on loading from its earlier source after a reload (the store read once and kept), a choice made in a private window found in the file, or a choice that survives the private window's end.
+  Evidence:  The Loaded-from line of each tab, and the contents of load-choices.json before and after step 4.
+  Status:    open
+````
+
 ### P2-15 Keep offline and update consent under several records
 
 ### P2-16 Site info: the 'Loaded from' row and a 'Load from' page

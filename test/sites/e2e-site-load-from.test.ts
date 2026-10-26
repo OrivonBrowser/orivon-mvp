@@ -1,0 +1,136 @@
+// A site's own choice of where it loads from. `pick.eth` has two records, an IPFS contenthash and a Swarm text record. The
+// site-info popover's bridge (window.orivonSiteInfo) chooses Swarm for it and the tab reloads from Swarm; a page cannot
+// choose for itself by setting the header the shell stamps; the choice survives a relaunch; Clear browsing data with
+// "Site settings and permissions" forgets it; and so does Delete in Settings > Web3sites, with the site's tab closed.
+// Driven through the test seam's gateway and Swarm node, so nothing leaves the machine.
+//
+//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/sites/e2e-site-load-from.test.ts
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { ElectronApplication, Page } from 'playwright'
+import { afterAll, expect, it } from 'vitest'
+import { assertNoElectronSurvivors, launchElectron, profileDirOf, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
+import { findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { runCommand } from '../support/auth-support.js'
+import { activeTabId, closeSiteTab } from '../support/web3site-data-support.js'
+import { openSettings } from '../support/web3sites-kept-support.js'
+import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
+
+const ORIGIN = 'https://pick.eth'
+const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 6 + DEFAULT_ACTION_TIMEOUT_MS * 20 + APP_CLOSE_RACE_MS * 2 + 120_000
+
+const page = (title: string): string => `<!doctype html><meta charset="utf-8"><title>${title}</title><body>${title}</body>`
+
+afterAll(async () => {
+  expect(await assertNoElectronSurvivors()).toEqual([])
+})
+
+interface Loading { choice: string | null, crossCheck: boolean, candidates: Array<{ row: string, record: string, checks: string, off: boolean }> }
+interface SiteInfoBridge { trust: () => Promise<{ loading?: Loading } | null>, setLoadFrom: (row: string | null) => Promise<boolean>, setCrossCheck: (on: boolean) => Promise<boolean>, openLoadOrder: () => Promise<void> }
+
+const findPopup = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().includes('/site-info/'))
+
+async function openPopup (app: ElectronApplication, chrome: Page): Promise<Page> {
+  await chrome.click('#web3-score-btn')
+  if (!await waitFor(() => findPopup(app) !== undefined, 8_000)) throw new Error('the site-info popup did not open')
+  const popup = findPopup(app) as Page
+  await popup.waitForFunction(() => typeof (window as unknown as { orivonSiteInfo?: unknown }).orivonSiteInfo === 'object')
+  return popup
+}
+
+const choiceIn = (userData: string): unknown => {
+  try {
+    return (JSON.parse(readFileSync(join(userData, 'verifier', 'load-choices.json'), 'utf8')) as { sites: Record<string, unknown> }).sites[ORIGIN]
+  } catch {
+    return undefined
+  }
+}
+
+async function launchWith (env: Record<string, string>, reuseProfile?: string): Promise<{ app: ElectronApplication, chrome: Page }> {
+  const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env, ...(reuseProfile === undefined ? {} : { reuseProfile }) })
+  const listening = await waitFor(async () => await app.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
+  if (!listening) throw new Error('the verifier host never reported listening')
+  await waitFor(() => app.windows().length === 2)
+  const chrome = findChrome(app)
+  await waitForAddressBarStable(chrome)
+  return { app, chrome }
+}
+
+/** Types `pick.eth` and waits for the page whose title is `title`, shown under `address`. */
+async function openPick (chrome: Page, address: string, title: string): Promise<boolean> {
+  await clickAddressBarRetrying(chrome, 'pick.eth')
+  return (await waitForTab(chrome, { address, title })).ok
+}
+
+it('[app:site-load-from] loads a site from the source the person chose for it, which a page cannot choose, which survives a relaunch, and which Clear browsing data and Delete forget', async () => {
+  await runPhase('site-load-from', async (check) => {
+    const ipfsGateway = await startFixtureGateway({ pick: { 'index.html': page('pick ipfs') } })
+    const node = await startSwarmFixture()
+    const swarmSite = node.addSite({ 'index.html': page('pick swarm') })
+    const env = {
+      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'pick.eth': { contenthash: `ipfs://${ipfsGateway.roots['pick']!}`, 'content.bzz': `bzz://${swarmSite}` } }),
+      ORIVON_TEST_IPFS_GATEWAYS: ipfsGateway.url,
+      ORIVON_TEST_SWARM_ENDPOINTS: node.url
+    }
+    let app: ElectronApplication | undefined
+    try {
+      const first = await launchWith(env)
+      app = first.app
+      const userData = profileDirOf(app) as string
+      check('without a choice the site loads by the order, from IPFS', await openPick(first.chrome, 'ipfs://pick.eth/', 'pick ipfs'))
+
+      const popup = await openPopup(app, first.chrome)
+      const before = await popup.evaluate(async () => await (window as unknown as { orivonSiteInfo: SiteInfoBridge }).orivonSiteInfo.trust())
+      check(`the popover offers the rows with a record, and no choice yet (${JSON.stringify(before?.loading)})`, before?.loading?.choice === null && before.loading.candidates.some((candidate) => candidate.row === 'swarm-node' && candidate.record === 'bzz' && candidate.checks === 'verified'))
+      const stored = await popup.evaluate(async () => await (window as unknown as { orivonSiteInfo: SiteInfoBridge }).orivonSiteInfo.setLoadFrom('swarm-node'))
+      check('the popover stores the choice', stored === true)
+      check('the tab reloads from Swarm', (await waitForTab(first.chrome, { address: 'bzz://pick.eth/', title: 'pick swarm' })).ok)
+      check('the choice is on disk', await waitFor(() => (choiceIn(userData) as { from?: string } | undefined)?.from === 'swarm-node'))
+
+      // A page that sets the header the shell stamps changes nothing: the shell replaces it with the person's choice.
+      const view = findViewShowing(app, first.chrome, `${ORIGIN}/`)
+      if (view === undefined) throw new Error('no view shows pick.eth')
+      const forged = await view.evaluate(async () => (await fetch('/index.html', { headers: { 'x-orivon-load-from': 'ipfs-gateways', 'x-orivon-cross-check': '1' }, cache: 'no-store' })).text())
+      check('a fetch of the page that names another source is still answered from Swarm', forged.includes('pick swarm') && !forged.includes('pick ipfs'))
+
+      const profile = userData
+      await closeElectronApp(app, undefined, { keepProfile: true })
+      app = undefined
+
+      const second = await launchWith(env, profile)
+      app = second.app
+      check('the choice survives a relaunch: the site loads from Swarm at once', await openPick(second.chrome, 'bzz://pick.eth/', 'pick swarm'))
+
+      const settings = await openSettings(app, second.chrome, '/sites')
+      await settings.click('a.nav-item:has-text("Privacy")')
+      const option = settings.locator('.clear-option', { hasText: 'Site settings and permissions' })
+      await option.waitFor()
+      await settings.locator('.clear-history input').uncheck()
+      await option.locator('input').check()
+      await settings.click('.clear-actions .btn.danger')
+      await settings.click('.clear-actions .btn.danger.armed')
+      await settings.waitForSelector('.clear-actions p:text-is("Cleared.")')
+      check('Clear browsing data with "Site settings and permissions" forgets the choice', await waitFor(() => choiceIn(userData) === undefined))
+      check('and the site then loads by the order again, from IPFS', await openPick(second.chrome, 'ipfs://pick.eth/', 'pick ipfs'))
+
+      // Chosen again, then deleted with the site's tab closed.
+      const again = await openPopup(app, second.chrome)
+      check('the popover stores the choice again', await again.evaluate(async () => await (window as unknown as { orivonSiteInfo: SiteInfoBridge }).orivonSiteInfo.setLoadFrom('swarm-node')) === true)
+      check('and the tab reloads from Swarm', (await waitForTab(second.chrome, { address: 'bzz://pick.eth/', title: 'pick swarm' })).ok)
+      check('the choice is on disk again', await waitFor(() => (choiceIn(userData) as { from?: string } | undefined)?.from === 'swarm-node'))
+      const tabId = await activeTabId(second.chrome)
+      await runCommand(second.chrome, 'tab.new')
+      await closeSiteTab(app, second.chrome, tabId, ORIGIN)
+      const reply = await settings.evaluate(async (origin) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('web3siteData', { type: 'delete', origin }), ORIGIN)
+      check(`Delete in Settings > Web3sites goes through (${JSON.stringify(reply)})`, (reply as { ok?: boolean }).ok === true)
+      check('and forgets the choice', await waitFor(() => choiceIn(userData) === undefined))
+      check('the file holds no site', !existsSync(join(userData, 'verifier', 'load-choices.json')) || Object.keys((JSON.parse(readFileSync(join(userData, 'verifier', 'load-choices.json'), 'utf8')) as { sites: object }).sites).length === 0)
+    } finally {
+      if (app !== undefined) await closeElectronApp(app)
+      await node.close()
+      await ipfsGateway.close()
+    }
+  })
+}, TEST_TIMEOUT_MS)
