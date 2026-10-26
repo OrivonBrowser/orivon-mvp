@@ -23,6 +23,7 @@ import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { delay, findViewShowing, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { bundleForApp, serveApp } from '../node-runtime/pinned-app.js'
 import type { Attempt } from './routed-network-entry.js'
+import { openWeb3site } from '../support/web3sites-support.js'
 
 const ORIGIN = 'https://app-tunnel-menu-e2e.orivon.test'
 const NAME = 'tcp.menu.test'
@@ -173,20 +174,21 @@ it('[app:app-tunnel-from-the-menu] the menu shows the proxy on for the app, says
   expect(decoy.connections()).toBe(0)
 }, 4 * QA_TEST_TIMEOUT_MS)
 
-const CARD_CHOICE = '.app-card:has-text("app-tunnel-menu") .app-route select'
+const CARD_CHOICE = 'li.w3s-site:has-text("app-tunnel-menu") .app-route select'
 
 async function openApps (): Promise<Page> {
   await chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', '/apps') })
   expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://settings')))).toBe(true)
   const settings = app.windows().find((w) => w.url().startsWith('orivon://settings')) as Page
+  await openWeb3site(settings, 'app-tunnel-menu')
   await settings.waitForSelector(CARD_CHOICE)
   return settings
 }
 
-it('[app:app-tunnel-from-the-menu] the app\'s card in Settings has the same three choices, and a choice made in one is the one the other shows', async () => {
+it('[app:app-tunnel-from-the-menu] the site\'s row in Settings, Web3sites, has the same three choices, and a choice made in one is the one the other shows', async () => {
   if (findPopup() !== undefined) await chrome.click('#tunnel-btn')
   await delay(300)
-  // The menu left the app on no tunnel; the card says so and offers Off, Nym and Your proxy.
+  // The menu left the app on no tunnel; the row says so and offers Off, Nym and Your proxy.
   const settings = await openApps()
   expect(await settings.locator(CARD_CHOICE).inputValue()).toBe('')
   expect(await settings.locator(`${CARD_CHOICE} option`).allTextContents()).toEqual(['Off', 'Nym', 'Your proxy'])

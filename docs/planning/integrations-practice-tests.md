@@ -118,6 +118,32 @@ PT-P1-06a-1  A site kept offline with no grants has a card, with its shown addre
 
 ### P1-06b Settings 'Web3sites' renderer: grouped expandable rows, and every spec off the old cards
 
+````
+PT-P1-06b-1  A real Web3site kept offline shows its remembered icon, its manifest name and its kept version in Kept offline
+  Added:     2026-10-26, P1-06b, branch wip/int-P1-06b
+  Check:     In Settings, Web3sites, a published Web3site that is kept offline sits in the Kept offline list with the icon the tab showed, the name its manifest gives, the address as the address bar shows it and the version it was kept at
+  Why here:  The e2e fixtures use loopback apps with no favicon and no kept bundle; only a real published site, a real history database and a real kept bundle show whether the icon, the name and the shown address agree with what the person saw in the tab
+  Setup:     A test build with network access and history on. A fresh profile. A published Web3site with a manifest name and a favicon, for example webtorrent.orivonstack.eth, opened once and allowed on its first visit so it is kept offline, then given one permission
+  Steps:     1. Open the site in a tab and note its icon and the address bar text. 2. Open orivon://settings/apps. 3. Screenshot the Kept offline list closed, then open the row and screenshot it again. 4. Switch the permission off in the panel and screenshot. 5. Press Tab from the list heading and use Enter and Space on the toggle
+  Expected:  One row in Kept offline with the tab's icon, the manifest name over the address as the address bar shows it, "Version <v> · 1 permission" (then "No permissions" after step 4), and an open panel with the permissions, the tunnel row, a "Keeps ... of files" line and "Kept offline since <date>, version <v>." The row stays open when the switch is moved and when the site grants something from another tab. Tab reaches each toggle and Enter and Space open and close it
+  Failure:   A letter mark although the tab had an icon: the icon was looked up under another address than history keeps it under. The address instead of the name: the kept manifest was not read. A row closing on a redraw: the open set is not kept
+  Evidence:  Four screenshots and the address bar text
+  Status:    open
+````
+
+````
+PT-P1-06b-2  The Web3sites rows hold at a narrow window and with a long name and a long address
+  Added:     2026-10-26, P1-06b, branch wip/int-P1-06b
+  Check:     At a window narrower than 760 pixels, and with a site whose name and address are very long, the rows keep their icon and chevron, ellipsise the text and wrap the panel without a horizontal scrollbar
+  Why here:  The visual specs draw the section at one width with short names; the audit reports overlaps but not that a long real address is still readable
+  Setup:     A test build. A profile with three Web3sites in Using permissions, one named with 80 characters, one at an address of 60 characters, one with no name
+  Steps:     1. Open orivon://settings/apps at the default width and screenshot. 2. Narrow the window below 760 pixels and screenshot with one row open
+  Expected:  Names and addresses end in an ellipsis, the summary and chevron stay on the row, the panel has no horizontal scroll, and the unnamed site shows its address as its name
+  Failure:   A horizontal scrollbar or the summary overlapping the name: a flex child is missing min-width: 0
+  Evidence:  Two screenshots
+  Status:    open
+````
+
 ### P1-06c Web3sites: dedicated e2e spec and visual spec
 
 ### P1-07a Site storage reach: a hidden document of the site's own origin reads and writes its

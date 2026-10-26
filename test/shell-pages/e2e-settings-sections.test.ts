@@ -8,6 +8,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, launchElectron, mainOutput } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
+import { openWeb3site } from '../support/web3sites-support.js'
 import { startIngest, telemetryHomeFolder } from '../support/telemetry-ingest.js'
 import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
 import type { Grant, Manifest } from '../../src/contracts/index.js'
@@ -59,10 +60,10 @@ it('lists an app that holds a permission with what it has stored, and switches t
     expect(registered).toBe(true)
 
     const page = await openSettings(app, chrome, '/apps')
-    await page.waitForSelector('.app-card')
-    const card = page.locator('.app-card', { hasText: '127.0.0.1:47391' })
-    expect(await card.locator('.muted').first().textContent()).toContain('Settings sections e2e fixture')
-    expect(await card.locator('.app-stored').textContent()).toContain('Stores 0 bytes of files')
+    await page.waitForSelector('li.w3s-site')
+    const card = await openWeb3site(page, '127.0.0.1:47391')
+    expect(await card.locator('.w3s-name').textContent()).toBe('Settings sections e2e fixture')
+    expect(await card.locator('.w3s-stored').textContent()).toContain('Keeps 0 bytes of files')
     expect(await card.locator('.perm').count()).toBe(1)
     // A Linux run has no keyring under its password store, so the identity key is remade on each start; macOS and
     // Windows always keep it in theirs (the Keychain, DPAPI).
@@ -77,18 +78,18 @@ it('lists an app that holds a permission with what it has stored, and switches t
     await permission.locator('.switch').click()
     expect(await waitFor(async () => await permission.locator('input').isChecked())).toBe(true)
 
-    // With two apps listed, a switch of the second keeps the keyboard after the redraw, not the first app's.
+    // With two sites listed, a switch of the second keeps the keyboard after the redraw, not the first site's.
     const second = 'http://127.0.0.1:47392'
     await app.evaluate(async (_electron, request: DevGrantRequest) => {
       const hook = (globalThis as unknown as { __orivonDevGrant?: (r: DevGrantRequest) => Promise<Grant> }).__orivonDevGrant
       if (typeof hook === 'function') await hook(request)
     }, { origin: second, manifest: manifest(), capability: 'tcp.connect', patterns: ['127.0.0.1:9'] } satisfies DevGrantRequest)
-    const other = page.locator(`.app-card[data-origin="${second}"]`)
-    await other.waitFor()
+    await page.locator(`li.w3s-site[data-origin="${second}"]`).waitFor()
+    const other = await openWeb3site(page, '127.0.0.1:47392')
     await other.locator('.perm[data-capability="tcp.connect"] input').focus()
     await other.locator('.perm[data-capability="tcp.connect"] input').press('Space')
     expect(await waitFor(async () => !(await other.locator('.perm[data-capability="tcp.connect"] input').isChecked()))).toBe(true)
-    expect(await page.evaluate((origin) => document.activeElement?.closest('.app-card')?.getAttribute('data-origin') === origin, second)).toBe(true)
+    expect(await page.evaluate((origin) => document.activeElement?.closest('.w3s-site')?.getAttribute('data-origin') === origin, second)).toBe(true)
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)

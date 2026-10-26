@@ -22,12 +22,13 @@ import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { activeTabInfo, delay, tabViews, tabIds, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { serveApp } from '../node-runtime/pinned-app.js'
+import { openWeb3site } from '../support/web3sites-support.js'
 
 const ORIGIN = 'https://routed-leaving-e2e.orivon.test'
 const OTHER = 'https://routed-leaving-other-e2e.orivon.test'
 const SITE_NAME = 'site.socks.test'
 const SETTINGS_URL_PREFIX = 'orivon://settings'
-const choiceOf = (name: string): string => `.app-card:has-text("${name}") .app-route select`
+const choiceOf = (name: string): string => `li.w3s-site:has-text("${name}") .app-route select`
 
 const APP_HTML = `<!doctype html><title>routed leaving</title><body>
 <a id="same" href="/other.html">same origin</a>
@@ -147,6 +148,7 @@ async function openSettings (): Promise<Page> {
 
 async function switchRoute (name: string, on: boolean): Promise<void> {
   const settings = await openSettings()
+  await openWeb3site(settings, name)
   await settings.waitForSelector(choiceOf(name))
   // The app is on the proxy (the tunnel of this spec) or on none.
   const chosen = async (): Promise<string> => await settings.locator(choiceOf(name)).inputValue()
@@ -299,6 +301,7 @@ it('[app:routed-app-asks-before-opening-a-website] another installed app whose r
   await expectTab(`${OTHER}/`, 'routed leaving')
 
   const settings = await openSettings()
+  await openWeb3site(settings, 'routed-leaving-other-e2e')
   await settings.waitForSelector(choiceOf('routed-leaving-other-e2e'))
   expect(await settings.locator(choiceOf('routed-leaving-other-e2e')).inputValue(), 'the other app is on the proxy of the app that opened it').toBe('socks5')
 

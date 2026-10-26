@@ -187,17 +187,17 @@ it('lists installed extensions with their updater sentence, toggles one off, rem
     } finally {
       rmSync(zipDir, { recursive: true, force: true })
     }
-    // Settings > Apps carries the extension rows, and a search for the words a person might use finds them.
+    // Settings > Web3sites carries the extension rows, and a search for the words a person might use finds them.
     await chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', '/apps') })
     expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://settings')))).toBe(true)
     const settings = app.windows().find((w) => w.url().startsWith('orivon://settings')) as Page
     await settings.waitForSelector('#row-apps-extensions-pin-new')
-    expect(await settings.locator('.group-label').allTextContents()).toEqual(['Extensions', 'Apps'])
+    expect(await settings.locator('.group-label').allTextContents()).toEqual(['Kept offline', 'Using permissions', 'Extensions'])
     expect(await settings.locator('#row-apps-extensions-pin-new input[type="checkbox"]').isChecked()).toBe(false)
     await shoot(settings, 'settings-apps')
     await settings.fill('input.search', 'addons')
     await waitFor(async () => (await settings.locator('.hit').count()) === 3)
-    // The two Apps rows, and the Extensions button's row in Appearance.
+    // The two Extensions rows of Web3sites, and the Extensions button's row in Appearance.
     expect(await settings.locator('.hit').count()).toBe(3)
     await settings.fill('input.search', '')
   } finally {
