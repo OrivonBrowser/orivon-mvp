@@ -5,13 +5,13 @@ import type { ProviderVerdict } from '../score-provider.js'
 
 const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
 
-function judged (level: number): ProviderVerdict {
-  return { status: 'judged', provider: { name: 'P', address: 'x' }, evaluation: { id: `cid:${CID}`, name: 'App', version: undefined, evaluated: '2026-10-05', trustlessity: { level, privacy: level === 4 }, summary: undefined, operations: [], connections: [], evidence: [], names: [] } }
+function judged (level: number, names: readonly string[] = []): ProviderVerdict {
+  return { status: 'judged', provider: { name: 'P', address: 'x' }, evaluation: { id: `cid:${CID}`, name: 'App', version: undefined, evaluated: '2026-10-05', trustlessity: { level, privacy: level === 4 }, summary: undefined, operations: [], connections: [], evidence: [], names } }
 }
 
 /** A facts object for which all five conditions hold; each test breaks one. */
 function holding (overrides: Partial<UpdateTrustFacts> = {}): UpdateTrustFacts {
-  return { verdict: judged(3), pinnedVerdict: judged(3), versionOrder: 1, newDomain: 'app.eth', originHost: 'app.eth', pointersVerified: true, ...overrides }
+  return { verdict: judged(3), pinnedVerdict: judged(3), versionOrder: 1, shownAt: { kind: 'name', name: 'app.eth' }, newDomain: 'app.eth', originHost: 'app.eth', pointersVerified: true, ...overrides }
 }
 
 describe('updateTrust', () => {
@@ -47,13 +47,13 @@ describe('updateTrust', () => {
     const key = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8.ipns.orivon'
     expect(updateTrust(holding({ originHost: key, newDomain: 'app.eth' }))).toEqual({ verified: false, reasons: ['scheme-address'] })
     expect(updateTrust(holding({ originHost: key, newDomain: undefined }))).toEqual({ verified: false, reasons: ['scheme-address'] })
-    expect(reasonText('scheme-address', 'app.eth')).toMatch(/ipns:\/\/ address/)
+    expect(reasonText('scheme-address', { newDomain: 'app.eth', shownName: 'x' })).toMatch(/ipns:\/\/ address/)
   })
 
   it('says the same of a DNSLink name, which is served under .orivon too, without calling it a key', () => {
     const dnslink = 'example-com.ipns.orivon'
     expect(updateTrust(holding({ originHost: dnslink, newDomain: 'example.com', pointersVerified: false }))).toEqual({ verified: false, reasons: ['scheme-address', 'unproven-name'] })
-    expect(reasonText('scheme-address', 'example.com')).not.toMatch(/key/)
+    expect(reasonText('scheme-address', { newDomain: 'example.com', shownName: 'x' })).not.toMatch(/key/)
   })
 
   it('lists every reason that fails, in a fixed order', () => {
@@ -61,16 +61,54 @@ describe('updateTrust', () => {
   })
 })
 
+describe('updateTrust with an evaluation that lists names', () => {
+  const KEY = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'
+
+  it('is verified when the evaluation lists the name the app is shown at, whatever the manifest names', () => {
+    const verdict = judged(2, ['app.eth'])
+    expect(updateTrust(holding({ verdict, pinnedVerdict: verdict, newDomain: 'other.eth' }))).toEqual({ verified: true, level: 2 })
+    expect(updateTrust(holding({ verdict, pinnedVerdict: verdict, newDomain: undefined }))).toEqual({ verified: true, level: 2 })
+  })
+
+  it('is verified at an ipns:// name the evaluation lists, which the manifest check never could', () => {
+    const verdict = judged(2, [`ipns://${KEY}`])
+    expect(updateTrust(holding({ verdict, pinnedVerdict: verdict, shownAt: { kind: 'name', name: `ipns://${KEY}` }, originHost: `${KEY}.ipns.orivon`, newDomain: undefined }))).toEqual({ verified: true, level: 2 })
+  })
+
+  it('is not verified when the evaluation lists only other names, even if the manifest names this host', () => {
+    expect(updateTrust(holding({ verdict: judged(3, ['other.eth']) }))).toEqual({ verified: false, reasons: ['not-listed'] })
+  })
+
+  it('is not verified at an address no evaluation can list', () => {
+    expect(updateTrust(holding({ verdict: judged(3, ['app.eth']), shownAt: { kind: 'unnamed' } }))).toEqual({ verified: false, reasons: ['not-listed'] })
+  })
+
+  it('does not take the content\'s own address or developer mode as the name the offer is for', () => {
+    expect(updateTrust(holding({ verdict: judged(3, ['app.eth']), shownAt: { kind: 'own-address' } }))).toEqual({ verified: false, reasons: ['not-listed'] })
+    expect(updateTrust(holding({ verdict: judged(3, ['app.eth']), shownAt: { kind: 'developer-mode' } }))).toEqual({ verified: false, reasons: ['not-listed'] })
+  })
+
+  it('still wants the pointers proven', () => {
+    expect(updateTrust(holding({ verdict: judged(3, ['app.eth']), pointersVerified: false }))).toEqual({ verified: false, reasons: ['unproven-name'] })
+  })
+})
+
 describe('reasonText', () => {
+  const context = { newDomain: undefined, shownName: 'app.eth' }
+
   it('says each reason in a sentence a person can act on', () => {
-    expect(reasonText('no-provider', undefined)).toMatch(/No Web3 Score provider is chosen/)
-    expect(reasonText('other-home', 'other.eth')).toMatch(/names other\.eth as its home/)
-    expect(reasonText('other-home', undefined)).toMatch(/names no home/)
-    expect(reasonText('not-newer', undefined)).toMatch(/not newer/)
+    expect(reasonText('no-provider', context)).toMatch(/No Web3 Score provider is chosen/)
+    expect(reasonText('other-home', { ...context, newDomain: 'other.eth' })).toMatch(/names other\.eth as its home/)
+    expect(reasonText('other-home', context)).toMatch(/names no home/)
+    expect(reasonText('not-newer', context)).toBe('This version is not newer than the one kept offline.')
+  })
+
+  it('names the shown name an evaluation does not list', () => {
+    expect(reasonText('not-listed', context)).toBe('The Web3 Score provider\'s evaluation of this version does not list app.eth.')
   })
 
   it('words an unproven name by the node that said it, and keeps the DNS sentence for a DNSLink', () => {
-    expect(reasonText('unproven-name', undefined, 'dRPC')).toBe('The name reached this version as dRPC said, which is not proven.')
-    expect(reasonText('unproven-name', undefined)).toMatch(/through a DNS record/)
+    expect(reasonText('unproven-name', { ...context, unprovenBy: 'dRPC' })).toBe('The name reached this version as dRPC said, which is not proven.')
+    expect(reasonText('unproven-name', context)).toMatch(/through a DNS record/)
   })
 })

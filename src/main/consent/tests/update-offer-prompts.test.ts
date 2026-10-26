@@ -13,7 +13,7 @@ const specOf = (call = 0): Record<string, unknown> | undefined => askQuestion.mo
 const { createUpdatePrompts } = await import('../update-offer-prompts.js')
 
 const ORIGIN = 'https://app.example'
-const OFFER: UpdateOffer = { origin: ORIGIN, fromCid: 'a', toCid: 'b', fromVersion: '1.0.0', toVersion: '1.0.1', claimedName: 'App', level: 3, verified: true, reasons: [], newDomain: 'app.example' }
+const OFFER: UpdateOffer = { origin: ORIGIN, fromCid: 'a', toCid: 'b', fromVersion: '1.0.0', toVersion: '1.0.1', claimedName: 'App', level: 3, verified: true, reasons: [], newDomain: 'app.example', shownName: 'app.example' }
 
 function caller (on: () => boolean): { stillOn: (origin: string) => boolean, contents: () => undefined, window: () => undefined, hold: () => () => void } {
   return { stillOn: (origin) => origin === ORIGIN && on(), contents: () => undefined, window: () => undefined, hold: () => () => {} }

@@ -4,6 +4,7 @@
 // as it does in every question of this family; the name the manifest claims is a claim on its own line.
 
 import { reasonText } from '../../trust/app-update-trust.js'
+import { homeLine, originHost } from '../../trust/home-line.js'
 import type { UpdateOffer } from '../install/app-updates.js'
 import { formatOriginForDisplay } from './grant-prompt-origin.js'
 
@@ -18,6 +19,13 @@ function versionLine (offer: UpdateOffer): string {
   return offer.fromVersion === undefined ? `Version ${offer.toVersion}.` : `Version ${offer.fromVersion} to ${offer.toVersion}.`
 }
 
+/** What the manifest says about its home: information, since the evaluation's names decide whether an update is verified. A reason that already says it is not repeated. */
+function homeInfo (offer: UpdateOffer): string[] {
+  if (offer.reasons.includes('other-home')) return []
+  const line = homeLine(originHost(offer.origin), offer.newDomain)
+  return line === undefined ? [] : [line]
+}
+
 function claimLine (offer: UpdateOffer): string {
   return `Claims to be "${offer.claimedName}".`
 }
@@ -28,7 +36,7 @@ export function describeVerifiedUpdate (offer: UpdateOffer): UpdateContent {
   return {
     title: origin,
     message: `${origin} has updated the Web3site to a new version. Do you want to switch to the new version?`,
-    detail: [claimLine(offer), versionLine(offer), ...level, 'Your grants and data stay with the Web3site.'].join('\n'),
+    detail: [claimLine(offer), versionLine(offer), ...homeInfo(offer), ...level, 'Your grants and data stay with the Web3site.'].join('\n'),
     warning: false
   }
 }
@@ -39,7 +47,7 @@ export function describeUnverifiedUpdate (offer: UpdateOffer): UpdateContent {
   return {
     title: origin,
     message: `${origin} ${what}. Its Web3 Score has not been verified yet. To switch, open the key icon and choose Trust & Force update.`,
-    detail: [claimLine(offer), versionLine(offer), ...offer.reasons.map((reason) => reasonText(reason, offer.newDomain, offer.unprovenBy)), 'The version you have keeps running until you switch.'].join('\n'),
+    detail: [claimLine(offer), versionLine(offer), ...homeInfo(offer), ...offer.reasons.map((reason) => reasonText(reason, offer)), 'The version you have keeps running until you switch.'].join('\n'),
     warning: false
   }
 }
@@ -52,7 +60,7 @@ export function describeForceUpdate (offer: UpdateOffer, held: readonly string[]
   return {
     title: origin,
     message: `Switch ${origin} to a version nobody has verified?`,
-    detail: [claimLine(offer), versionLine(offer), ...offer.reasons.map((reason) => reasonText(reason, offer.newDomain, offer.unprovenBy)), ...carried].join('\n'),
+    detail: [claimLine(offer), versionLine(offer), ...homeInfo(offer), ...offer.reasons.map((reason) => reasonText(reason, offer)), ...carried].join('\n'),
     warning: true
   }
 }

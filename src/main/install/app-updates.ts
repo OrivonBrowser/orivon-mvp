@@ -19,6 +19,7 @@ import { describeCapabilityGrant } from '../consent/grant-prompt-render.js'
 import type { DialogCaller } from '../consent/request-grant.js'
 import { driveLoadResult } from '../consent/update-outcomes.js'
 import type { UpdateOutcomeDeps } from '../consent/update-outcomes.js'
+import { shownAt } from '../browsing/shown-name.js'
 import { loadContextFor } from './app-install.js'
 import { withOriginQueue } from './origin-queue.js'
 
@@ -36,8 +37,10 @@ export interface UpdateOffer {
   readonly level: number | undefined
   readonly verified: boolean
   readonly reasons: readonly UnverifiedReason[]
-  /** The `domain` the new manifest names. */
+  /** The `domain` the new manifest names: information, and the check only when the evaluation lists no names. */
   readonly newDomain: string | undefined
+  /** The name the app is shown at, which the offered version's evaluation must list to be verified. */
+  readonly shownName: string
   /** The Ethereum node that said where the name points, when it cannot prove its answers. */
   readonly unprovenBy?: string
 }
@@ -116,10 +119,12 @@ export function createAppUpdates (deps: AppUpdatesDeps): AppUpdates {
     const origin = result.canonicalOrigin
     const [pin, floor, verdict] = await Promise.all([loader.pinFor(origin), broker.versionFloorFor(origin), deps.verdictFor(cidId(result.toCid))])
     const pinnedVerdict: ProviderVerdict = pin?.content === undefined ? { status: 'off' } : await deps.verdictFor(cidId(pin.content.cid))
+    const at = shownAt(origin, cidId(result.toCid), false)
     const trust = updateTrust({
       verdict,
       pinnedVerdict,
       versionOrder: compareVersions(result.manifest.version, floor),
+      shownAt: at,
       newDomain: result.manifest.domain,
       originHost: originHost(origin),
       pointersVerified: result.pointersVerified
@@ -135,6 +140,7 @@ export function createAppUpdates (deps: AppUpdatesDeps): AppUpdates {
       verified: trust.verified,
       reasons: trust.verified ? [] : trust.reasons,
       newDomain: result.manifest.domain,
+      shownName: at.kind === 'name' ? at.name : originHost(origin),
       ...(result.answeredBy === undefined || result.answeredBy.proven ? {} : { unprovenBy: result.answeredBy.provider })
     }
   }
