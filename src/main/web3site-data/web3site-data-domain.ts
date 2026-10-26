@@ -1,4 +1,4 @@
-// What the Settings page may ask about a Web3site's own data: whether it is in use, its files folder, saving it as one archive, filling its files from a folder, and deleting it
+// What the Settings page may ask about a Web3site's own data: whether it is in use, its files folder, saving it as one archive, importing an export or a folder into it, opening it, and deleting it
 // all. The site is named by its canonical origin and checked as the apps domain checks it.
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
 import { originOf } from '../permissions/apps-domain.js'
@@ -22,8 +22,10 @@ export interface Web3siteDataDeps {
   readonly deleteData: (origin: string) => Promise<DeleteReport>
   /** Asks where to save, in the window of the page that asked. */
   readonly exportData: (origin: string, caller: InternalCaller) => Promise<ExportReply>
-  /** Asks for a folder and fills the site's files folder from it, in the window of the page that asked. */
-  readonly importFolder: (origin: string, caller: InternalCaller) => Promise<ImportReply>
+  /** Asks what to import (an export or a folder) and imports it, in the window of the page that asked. */
+  readonly importData: (origin: string, caller: InternalCaller) => Promise<ImportReply>
+  /** Opens the site in a new tab of the window of the page that asked. */
+  readonly openSite: (origin: string, caller: InternalCaller) => boolean
 }
 
 export function web3siteDataDomain (deps: Web3siteDataDeps): InternalDomain {
@@ -41,8 +43,10 @@ export function web3siteDataDomain (deps: Web3siteDataDeps): InternalDomain {
           return origin === null ? { ok: false, failed: [], refused: 'Orivon does not know this site' } : await deps.deleteData(origin)
         case 'export':
           return origin === null ? { ok: false, reason: 'failed' } : await deps.exportData(origin, caller)
-        case 'importFolder':
-          return origin === null ? { ok: false, reason: 'failed' } : await deps.importFolder(origin, caller)
+        case 'import':
+          return origin === null ? { ok: false, reason: 'failed' } : await deps.importData(origin, caller)
+        case 'openSite':
+          return { ok: origin !== null && deps.openSite(origin, caller) }
         default:
           return undefined
       }

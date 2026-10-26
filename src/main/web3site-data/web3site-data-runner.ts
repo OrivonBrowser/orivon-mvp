@@ -18,10 +18,12 @@ import type { SubsystemContext } from '../registry.js'
 import { madeSiteSessions } from '../route/site-routes.js'
 import { PROFILES, profilePartitionsToClear } from '../route/site-partition.js'
 import type { ShellServices } from '../shell/shell-services.js'
-import { pickFolder, pickSaveFile } from '../shell/file-dialogs.js'
+import { pickFolder, pickOpenFile, pickSaveFile } from '../shell/file-dialogs.js'
 import { askQuestion } from '../shell/question/ask-question.js'
+import type { AppSwitches } from '../permissions/app-switches.js'
+import { addDeclinedCapability } from '../consent/request-grant.js'
 import { siteSettingsControllerFor } from '../site-settings/site-settings-runner.js'
-import { exportSiteStorage } from '../site-storage/site-storage-runner.js'
+import { exportSiteStorage, importSiteStorage } from '../site-storage/site-storage-runner.js'
 import { isStorageDocument, storageDocumentOpen } from '../site-storage/storage-document.js'
 import { storageSessionFor } from '../site-storage/storage-session.js'
 import { deleteSiteData } from './delete-site-data.js'
@@ -29,7 +31,9 @@ import type { DeletePlan, DeleteRefusal, DeleteStep } from './delete-site-data.j
 import { createExporter } from './export-site.js'
 import { replaceFilesFolder } from './files-swap.js'
 import { copyImportFolder, walkImportFolder } from './import-folder.js'
-import { createFolderImporter } from './import-site.js'
+import { readSiteArchive } from './site-archive-reader.js'
+import { createImporter } from './import-site.js'
+import type { PermissionRow } from './import-site.js'
 import { createBusy } from './site-busy.js'
 import type { IgnoredView } from './site-busy.js'
 import { writeArchive, readSiteFiles } from './site-archive-runner.js'
@@ -39,7 +43,7 @@ import { web3siteDataDomain } from './web3site-data-domain.js'
 /** Why a delete is refused while the site is in use, in words that follow "Orivon did not delete anything:". */
 const BUSY_REFUSAL = { open: 'a tab of this site is open', copying: 'its storage is being copied' } as const
 
-export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemContext): InternalDomain {
+export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemContext, switches: AppSwitches): InternalDomain {
   const userDataPath = app.getPath('userData')
   const files = nodeFs(userDataPath)
   const siteSettings = siteSettingsControllerFor(services, ctx)
@@ -125,17 +129,33 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
   })
 
   const manifestOf = async (origin: string): Promise<Manifest | undefined> => await ctx.broker?.app.manifest(origin).catch(() => undefined)
-  const importFolder = createFolderImporter<InternalCaller>({
+  const importData = createImporter<InternalCaller>({
     isPrivate: services.isPrivate,
     busy,
     keepsFiles: async (origin) => filesFolderState(userDataPath, origin) === 'exists' || (ctx.broker !== undefined && await holdsFsGrant(ctx.broker, origin)) || (await manifestOf(origin))?.capabilities.fs !== undefined,
     // The domain as the Settings page words it: a site on https is named without the scheme.
     display: (origin) => formatOriginForDisplay(origin).replace(/^https:\/\//, ''),
     pickFolder: async (title, caller) => await pickFolder(services.windows.findOwner(caller.contents)?.window, { title }),
+    pickFile: async (title, caller) => await pickOpenFile(services.windows.findOwner(caller.contents)?.window, { title, filters: [{ name: 'Orivon site export', extensions: ['zip'] }] }),
     walk: async (folder) => await walkImportFolder(folder),
+    copyFolder: async (source, folder, staged) => await copyImportFolder(source, folder, staged),
+    readArchive: async (path, origin) => await readSiteArchive(path, origin),
+    // Reading the whole copy and refusing to write is how a copy is checked: the runner stops with `busy` once it is found sound.
+    checkStorage: async (origin, source) => {
+      const result = await importSiteStorage(origin, source, { mayWrite: async () => await Promise.resolve(false) })
+      return result.ok || result.reason === 'busy' ? { ok: true } : { ok: false, detail: result.detail ?? result.reason }
+    },
+    importStorage: async (origin, source, mayWrite) => await importSiteStorage(origin, source, { mayWrite }),
     ask: async (spec, caller) => await askQuestion({ contents: caller.contents }, spec),
     quotaBytes: async (origin) => (await manifestOf(origin))?.capabilities.fs?.quotaBytes,
-    replaceFiles: async (origin, source, folder, quotaBytes) => await replaceFilesFolder({ files }, origin, async (staged) => await copyImportFolder(source, folder, staged), { quotaBytes }),
+    replaceFiles: async (origin, write, quotaBytes) => await replaceFilesFolder({ files }, origin, write, { quotaBytes }),
+    permissionRows: async (origin) => {
+      if (ctx.broker?.app.isRegisteredSync(origin) !== true || await manifestOf(origin) === undefined) return undefined
+      return (await switches.rowsFor(origin)).map((row): PermissionRow => ({ capability: row.capability, on: row.on, canTurnOn: row.canTurnOn, warning: row.warning, message: row.message, patterns: row.patterns }))
+    },
+    givePermission: async (origin, row) => await switches.set(origin, row.capability, true, row.patterns) === 'ok',
+    recordDeclined: async (origin, capabilities) => { for (const capability of capabilities) if (ctx.broker !== undefined) await addDeclinedCapability(ctx.broker, origin, capability) },
+    keptOffline: async (origin) => (await ctx.loader?.pinFor(origin) ?? null) !== null,
     changed: () => { services.internalPages.publish('apps.changed', undefined, ['settings']) }
   })
 
@@ -150,6 +170,12 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
     },
     deleteData: async (origin) => await deleteSiteData(plan, origin),
     exportData: exportSite,
-    importFolder
+    importData,
+    openSite: (origin, caller) => {
+      const owner = services.windows.findOwner(caller.contents)
+      if (owner === undefined) return false
+      owner.tabs.createTab(`${origin}/`)
+      return true
+    }
   })
 }
