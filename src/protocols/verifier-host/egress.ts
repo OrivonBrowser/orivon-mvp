@@ -3,13 +3,12 @@
 // contract gets `guardedCcipRequest`. Anything else throws.
 
 import type { Hex } from 'viem'
-import { classifyAddress, isPublicUnicast } from '../../broker/policy/address.js'
 import { redirectRefusal } from '../../loader/electron/fetch.js'
 import { readCapped } from '../gateways/gateways.js'
 import { EgressRefused } from '../gateways/allowlisted-fetch.js'
 import type { WebFetch } from '../gateways/allowlisted-fetch.js'
 import type { CcipRequestParameters } from '../ens/resolver.js'
-import { BUILTIN_ADDRESSES } from '../builtin.js'
+import { checkUrl } from './url-fence.js'
 import type { DirectFetch } from './direct-fetch.js'
 
 export { EgressRefused, allowlisted } from '../gateways/allowlisted-fetch.js'
@@ -54,36 +53,7 @@ export const DEFAULT_CCIP_LIMITS: CcipLimits = { maxResponseBytes: 1024 * 1024, 
 const MAX_URLS = 8
 const HEX = /^0x(?:[0-9a-fA-F]{2})*$/
 
-/** Names that only mean something on a local network: a tunnel's far end would resolve them on its own side. */
-const LOCAL_NAME = /\.(?:local|lan|internal|home\.arpa|corp|home|intranet|private)$/i
-
-type UrlCheck = { readonly ok: true, readonly addresses: readonly string[] } | { readonly ok: false, readonly refusal: string }
-
-/** Whether a URL may be requested at all, and if so, the address(es) it must be dialled at -- resolved here, and nowhere else, so nothing later re-resolves the name at connect time. */
-async function checkUrl (raw: string, deps: CcipDeps): Promise<UrlCheck> {
-  let url: URL
-  try {
-    url = new URL(raw)
-  } catch {
-    return { ok: false, refusal: `not a URL: ${raw}` }
-  }
-  if (url.protocol !== 'https:') return { ok: false, refusal: `only https is allowed, not ${url.protocol}` }
-  if (url.username !== '' || url.password !== '') return { ok: false, refusal: 'credentials in the URL' }
-  if (url.port !== '' && url.port !== '443') return { ok: false, refusal: `only port 443 is allowed, not ${url.port}` }
-  const host = url.hostname.replace(/^\[|\]$/g, '')
-  if (classifyAddress(host) !== 'unparseable') {
-    return isPublicUnicast(host) ? { ok: true, addresses: [host] } : { ok: false, refusal: `${host} is not a public address` }
-  }
-  // A protocol host resolves to the verifier itself, never to a public server.
-  if (host === 'localhost' || host.endsWith('.localhost') || BUILTIN_ADDRESSES.routesToVerifier(host)) return { ok: false, refusal: `${host} is not a public name` }
-  // Through the tunnel the far end resolves the name: resolving it here as well would be a lookup from this computer that the tunnel was set to hide, and its answer is not the address that gets dialled. Any other proxy keeps the check on what this computer resolves.
-  if (deps.farEnd === true) return LOCAL_NAME.test(host) || !host.includes('.') ? { ok: false, refusal: `${host} is not a public name` } : { ok: true, addresses: [] }
-  const addresses = await deps.resolveHost(host)
-  if (addresses.length === 0) return { ok: false, refusal: `${host} resolved to no address` }
-  const private_ = addresses.find((a) => !isPublicUnicast(a))
-  if (private_ !== undefined) return { ok: false, refusal: `${host} resolves to ${private_}, which is not a public address` }
-  return { ok: true, addresses }
-}
+const CCIP_FENCE = { scheme: 'https', ports: ['443'] } as const
 
 async function requestOne (template: string, parameters: CcipRequestParameters, deps: CcipDeps, limits: CcipLimits, cancelled: AbortSignal | undefined): Promise<Hex> {
   const first = template.replace('{sender}', parameters.sender.toLowerCase()).replace('{data}', parameters.data)
@@ -92,7 +62,7 @@ async function requestOne (template: string, parameters: CcipRequestParameters, 
   const signal = cancelled === undefined ? timeout : AbortSignal.any([timeout, cancelled])
   let url = first
   for (let hops = 0; ; hops++) {
-    const check = await checkUrl(url, deps)
+    const check = await checkUrl(url, deps, CCIP_FENCE)
     if (!check.ok) throw new EgressRefused(check.refusal)
     const init: RequestInit = post
       ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ data: parameters.data, sender: parameters.sender }), signal }

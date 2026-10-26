@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest'
+import { checkUrl } from '../url-fence.js'
+import type { FenceHost } from '../url-fence.js'
+
+const HTTPS = { scheme: 'https', ports: ['443'] } as const
+const HTTP = { scheme: 'http', ports: ['80'] } as const
+
+function host (dns: Record<string, string[]> = { 'site.example': ['93.184.216.34'] }, farEnd?: true): FenceHost & { asked: string[] } {
+  const asked: string[] = []
+  return { asked, resolveHost: async (name) => { asked.push(name); return dns[name] ?? [] }, ...(farEnd === true && { farEnd }) }
+}
+
+const refusal = async (url: string, h: FenceHost, policy: Parameters<typeof checkUrl>[2]): Promise<string> => {
+  const check = await checkUrl(url, h, policy)
+  if (check.ok) throw new Error(`${url} was allowed`)
+  return check.refusal
+}
+
+describe('checkUrl', () => {
+  it('allows https on 443 at the addresses the name resolved to', async () => {
+    expect(await checkUrl('https://site.example/x', host(), HTTPS)).toEqual({ ok: true, addresses: ['93.184.216.34'] })
+    expect(await checkUrl('https://site.example:443/x', host(), HTTPS)).toMatchObject({ ok: true })
+    expect(await checkUrl('https://93.184.216.34/x', host(), HTTPS)).toEqual({ ok: true, addresses: ['93.184.216.34'] })
+  })
+
+  it('allows http on 80 only under an http policy, and https only under an https one', async () => {
+    expect(await checkUrl('http://site.example/x', host(), HTTP)).toMatchObject({ ok: true })
+    expect(await refusal('http://site.example/x', host(), HTTPS)).toBe('only https is allowed, not http:')
+    expect(await refusal('https://site.example/x', host(), HTTP)).toBe('only http is allowed, not https:')
+  })
+
+  it('refuses a non-default port, before resolving', async () => {
+    const h = host()
+    expect(await refusal('https://site.example:8443/x', h, HTTPS)).toBe('only port 443 is allowed, not 8443')
+    expect(await refusal('http://site.example:8080/x', h, HTTP)).toBe('only port 80 is allowed, not 8080')
+    expect(h.asked).toEqual([])
+  })
+
+  it('names every port a policy allows', async () => {
+    const h = host()
+    expect(await checkUrl('https://site.example:8443/x', h, { scheme: 'https', ports: ['443', '8443'] })).toMatchObject({ ok: true })
+    expect(await refusal('https://site.example:9/x', h, { scheme: 'https', ports: ['443', '8443'] })).toBe('only ports 443, 8443 are allowed, not 9')
+  })
+
+  it('refuses credentials, a malformed URL and a protocol host', async () => {
+    expect(await refusal('https://user:pw@site.example/', host(), HTTPS)).toBe('credentials in the URL')
+    expect(await refusal('not a url', host(), HTTPS)).toMatch(/^not a URL/)
+    expect(await refusal('https://vitalik.eth/', host(), HTTPS)).toMatch(/not a public name/)
+  })
+
+  it('refuses loopback, LAN and link-local, as literals and as what a name resolves to', async () => {
+    const dns = { 'rebind.example': ['93.184.216.34', '127.0.0.1'], 'lan.example': ['192.168.1.10'], 'none.example': [] as string[] }
+    for (const url of ['https://127.0.0.1/', 'https://[::1]/', 'https://10.0.0.1/', 'https://192.168.1.10/', 'https://169.254.169.254/', 'https://localhost/', 'https://app.localhost/', 'https://rebind.example/', 'https://lan.example/', 'https://none.example/']) {
+      expect(await checkUrl(url, host(dns), HTTPS)).toMatchObject({ ok: false })
+    }
+  })
+
+  it('refuses a host on this computer unless the policy allows loopback, and then on any port', async () => {
+    const h = host()
+    expect(await refusal('http://127.0.0.1:8080/', h, HTTP)).toMatch(/not a public address|only port/)
+    const open = { ...HTTP, allowLoopback: true }
+    expect(await checkUrl('http://127.0.0.1:8080/x', h, open)).toEqual({ ok: true, addresses: ['127.0.0.1'] })
+    expect(await checkUrl('http://[::1]:8080/x', h, open)).toEqual({ ok: true, addresses: ['::1'] })
+    expect(await checkUrl('http://localhost:8080/x', h, open)).toEqual({ ok: true, addresses: ['127.0.0.1'] })
+    expect(await checkUrl('http://fixture.localhost:8080/x', h, open)).toEqual({ ok: true, addresses: ['127.0.0.1'] })
+    expect(h.asked).toEqual([])
+  })
+
+  it('keeps refusing a LAN address, a name that resolves to one, and a non-default port on a public host, whatever allowLoopback says', async () => {
+    const h = host({ 'lan.example': ['192.168.1.10'], 'site.example': ['93.184.216.34'] })
+    const open = { ...HTTP, allowLoopback: true }
+    expect(await checkUrl('http://192.168.1.10:8080/', h, open)).toMatchObject({ ok: false })
+    expect(await checkUrl('http://169.254.169.254/', h, open)).toMatchObject({ ok: false })
+    expect(await checkUrl('http://lan.example/', h, open)).toMatchObject({ ok: false })
+    expect(await refusal('http://site.example:8080/', h, open)).toBe('only port 80 is allowed, not 8080')
+  })
+
+  it('checks the far end only by the shape of a name, resolving nothing here', async () => {
+    const h = host({}, true)
+    expect(await checkUrl('https://site.example/', h, HTTPS)).toEqual({ ok: true, addresses: [] })
+    expect(await refusal('https://printer.local/', h, HTTPS)).toMatch(/not a public name/)
+    expect(await refusal('https://intranet/', h, HTTPS)).toMatch(/not a public name/)
+    expect(await refusal('https://127.0.0.1/', h, HTTPS)).toMatch(/not a public address/)
+    expect(h.asked).toEqual([])
+  })
+})
