@@ -1,0 +1,114 @@
+// The Web3sites the page knows: what main listed, which rows are open, and the switches a person moved. A switch
+// goes through main, which checks the request; the list is fetched again after, so the page never shows a permission
+// main no longer has. A grant or revoke made elsewhere (the site-info popover, another Settings window, install)
+// arrives as `apps.changed` and reloads the same way.
+import type { OrivonInternal } from '../../shared/bridge.js'
+import { coalesce } from '../../shared/coalesce.js'
+import type { SettingsPart } from '../settings-parts.js'
+import type { CapabilityRow, IdentityStorage, SiteRow, SiteTunnel } from './web3sites-model.js'
+
+export class Web3sitesPart implements SettingsPart {
+  /** Null until main has answered. */
+  sites: readonly SiteRow[] | null = null
+  identity: IdentityStorage = 'not-started'
+  /** True when main did not answer the first request for the list, so an empty list means "unknown", not "none". */
+  failed = false
+  /** The origins whose panel shows. It lives here, not in the DOM, so a redraw of the page leaves the open rows open. */
+  readonly open = new Set<string>()
+  /** Capabilities whose last switch was refused, by the way it was moved (true: on), so the row can say what could not be done until the next press. */
+  readonly capabilityRefused = new Map<string, boolean>()
+  /** Capabilities whose switch has a request under way: the row holds its switch until main has answered, so a quick second press cannot cross the first. */
+  readonly capabilityBusy = new Set<string>()
+  /** Sites whose last switch of the tunnel was refused (the proxy was cleared, or the site's files are gone), so the row can say so until the next press. */
+  readonly routeRefused = new Set<string>()
+  private loading = false
+  private again = false
+  private readonly reload: () => void
+
+  constructor (private readonly bridge: OrivonInternal, private readonly notify: () => void) {
+    // A bulk revoke or an install granting several capabilities at once fires `apps.changed` once per grant:
+    // coalesced, it costs one refetch, not one per grant.
+    this.reload = coalesce(() => { void this.fetch() })
+  }
+
+  /** Starts reading and does not wait: the section shows grey rows until main has answered. */
+  load (): Promise<void> {
+    void this.fetch().catch(() => { this.failed = true; this.sites = this.sites ?? []; this.notify() })
+    return Promise.resolve()
+  }
+
+  /** True once this was for an `apps.changed` push. */
+  handle (topic: string): boolean {
+    if (topic !== 'apps.changed') return false
+    this.reload()
+    return true
+  }
+
+  /** Asks for the list; a request made while one is under way is answered by one more read after it, so the page never keeps a list older than the last change. */
+  async fetch (): Promise<void> {
+    if (this.loading) { this.again = true; return }
+    this.loading = true
+    try {
+      do {
+        this.again = false
+        const reply = await this.bridge.request('apps', { type: 'list' }) as { apps: readonly SiteRow[], identity: IdentityStorage }
+        this.sites = reply.apps
+        this.failed = false
+        this.identity = reply.identity
+        for (const origin of [...this.open]) if (!reply.apps.some((site) => site.origin === origin)) this.open.delete(origin)
+      } while (this.again)
+    } finally {
+      this.loading = false
+    }
+    this.notify()
+  }
+
+  toggle (origin: string): void {
+    if (!this.open.delete(origin)) this.open.add(origin)
+    this.notify()
+  }
+
+  async setCapability (origin: string, row: CapabilityRow, on: boolean): Promise<void> {
+    const key = `${origin}|${row.capability}`
+    if (this.capabilityBusy.has(key)) return
+    this.capabilityRefused.delete(key)
+    this.capabilityBusy.add(key)
+    this.notify()
+    try {
+      const reply = await this.bridge.request('apps', { type: 'setCapability', origin, capability: row.capability, on, patterns: row.patterns }) as { ok?: unknown } | undefined
+      if (reply?.ok !== true) this.capabilityRefused.set(key, on)
+    } catch {
+      this.capabilityRefused.set(key, on)
+    } finally {
+      this.capabilityBusy.delete(key)
+    }
+    await this.fetch()
+  }
+
+  async revokePickedPath (origin: string, pickId: string): Promise<void> {
+    await this.bridge.request('apps', { type: 'revokePickedPath', origin, pickId })
+    await this.fetch()
+  }
+
+  async forgetLink (origin: string, scheme: string): Promise<void> {
+    await this.bridge.request('apps', { type: 'forgetLink', origin, scheme })
+    await this.fetch()
+  }
+
+  async forgetDevice (origin: string, key: string): Promise<void> {
+    await this.bridge.request('apps', { type: 'forgetDevice', origin, key })
+    await this.fetch()
+  }
+
+  /** Sends the site through a tunnel, or through none (null). */
+  async setRoute (origin: string, kind: SiteTunnel | null): Promise<void> {
+    this.routeRefused.delete(origin)
+    try {
+      const reply = await this.bridge.request('apps', { type: 'setRoute', origin, kind }) as { ok?: unknown } | undefined
+      if (reply?.ok !== true) this.routeRefused.add(origin)
+    } catch {
+      this.routeRefused.add(origin)
+    }
+    await this.fetch()
+  }
+}

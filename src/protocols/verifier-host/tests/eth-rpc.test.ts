@@ -4,7 +4,7 @@ import { ResolutionError } from '../../resolution/records.js'
 import { MAX_CALL_LOOKUPS, answerEthRpc, offEthSource } from '../eth-rpc.js'
 import type { EthSource } from '../eth-rpc.js'
 import type { EthRpcReply, HostRequest, LightClientState } from '../protocol.js'
-import { ACCOUNT, ANSWER, BALANCE, CONTRACT, ENDLESS_CALL, GATEWAY_ANSWER, HEAD, LOOKUP_CALL, NONCE, PLAIN_CALL, REVERTING_CALL, REVERT_DATA, ethRpcHandler } from '../../../../test/support/eth-rpc-fixture.js'
+import { ACCOUNT, ANSWER, BALANCE, CONTRACT, ENDLESS_CALL, GATEWAY_ANSWER, HEAD, LOOKUP_CALL, NONCE, PLAIN_CALL, REVERTING_CALL, REVERT_DATA, ethRpcHandler } from '../../../../test/support/eth-rpc-fixture.ts'
 
 type Read = Extract<HostRequest, { kind: 'eth-rpc' }>
 const read = (method: string, params: readonly unknown[] = [], extra: Partial<Read> = {}): Read => ({ kind: 'eth-rpc', method, params, ...extra })

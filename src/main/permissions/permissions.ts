@@ -1,6 +1,6 @@
 // Queue item 4.4's main-process half: the grant list, with revocation
 // (d-0027, owner decision 9 -- a grant lasts until revoked, and is visible
-// in a list the user can revoke from). The apps card in Settings
+// in a list the user can revoke from). The Web3sites rows in Settings
 // goes through `PermissionsController` below, never the broker directly --
 // it is not a `broker` import away from the trust boundary this file already
 // crossed once.
