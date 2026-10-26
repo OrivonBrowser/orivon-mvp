@@ -7,7 +7,7 @@ import { answerEthRpc } from '../../../protocols/verifier-host/eth-rpc.js'
 import type { EthSource } from '../../../protocols/verifier-host/eth-rpc.js'
 import { MAX_SOURCE_MESSAGE } from '../../../protocols/verifier-host/protocol.js'
 import type { HostRequest } from '../../../protocols/verifier-host/protocol.js'
-import { CONTRACT, LOOKUP_CALL, ethRpcHandler } from '../../../../test/support/eth-rpc-fixture.js'
+import { CONTRACT, LOOKUP_CALL, ethRpcHandler } from '../../../../test/support/eth-rpc-fixture.ts'
 import { isHostReplyValue } from '../host-messages.js'
 
 type Read = Extract<HostRequest, { kind: 'eth-rpc' }>

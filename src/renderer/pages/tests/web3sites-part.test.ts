@@ -100,6 +100,22 @@ describe('Web3sitesPart.setCapability', () => {
 
 const row = (origin: string): Record<string, unknown> => ({ origin, appName: 'A', display: origin, icon: null, keptOffline: null, capabilityRows: [], pickedPathRows: [], deviceRows: [], linkSchemes: [], storage: { filesBytes: 0, codeBytes: 0 }, route: { state: 'off', via: null, blocked: {} } })
 
+describe('Web3sitesPart.load', () => {
+  it('says the list is unknown when main does not answer the first request, and clears that on the next answer', async () => {
+    let answer = false
+    const bridge = { request: async () => { if (!answer) throw new Error('no answer'); return { apps: [], identity: 'keychain' } } } as unknown as OrivonInternal
+    const apps = new Web3sitesPart(bridge, () => {})
+
+    await apps.load()
+    await vi.waitFor(() => { expect(apps.failed).toBe(true) })
+    expect(apps.sites).toEqual([])
+
+    answer = true
+    await apps.fetch()
+    expect(apps.failed).toBe(false)
+  })
+})
+
 describe('Web3sitesPart.handle', () => {
   it('reloads the list on apps.changed', async () => {
     vi.useFakeTimers()

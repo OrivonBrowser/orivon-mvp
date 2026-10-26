@@ -98,6 +98,13 @@ describe('the name and the domain of a row', () => {
     expect(nameOf(site({ appName: 'https://app.example' }))).toBe('app.example')
     expect(nameOf(site({ appName: 'https://app.example', display: 'https://...c.d.example' }))).toBe('...c.d.example')
   })
+
+  it('shows the domain, not the name, of a site that names itself with another address', () => {
+    const evil = { origin: 'https://evil.eth', display: 'https://evil.eth' }
+    expect(nameOf(site({ ...evil, appName: 'other.eth' }))).toBe('evil.eth')
+    expect(nameOf(site({ ...evil, appName: ' ipfs://bafy ' }))).toBe('evil.eth')
+    expect(nameOf(site({ ...evil, appName: 'My wallet 2.0' }))).toBe('My wallet 2.0')
+  })
 })
 
 describe('the two lists', () => {

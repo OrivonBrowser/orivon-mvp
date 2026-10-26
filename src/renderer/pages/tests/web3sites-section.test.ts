@@ -25,6 +25,7 @@ describe('the Web3sites section', () => {
     const found = (query: string): string[] => searchRows([apps], query, () => true).map((hit) => hit.row.id)
     for (const word of ['offline', 'backup', 'export', 'import', 'delete', 'folder', 'web3site']) expect(found(word)).toContain('web3sites-kept')
     expect(found('revoke')).toContain('web3sites-permissions')
+    for (const word of ['app', 'apps']) expect(found(word)).toContain('web3sites-permissions')
   })
 
   it('reads the identity key from the part', () => {

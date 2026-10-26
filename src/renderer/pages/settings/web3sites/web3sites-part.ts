@@ -11,6 +11,8 @@ export class Web3sitesPart implements SettingsPart {
   /** Null until main has answered. */
   sites: readonly SiteRow[] | null = null
   identity: IdentityStorage = 'not-started'
+  /** True when main did not answer the first request for the list, so an empty list means "unknown", not "none". */
+  failed = false
   /** The origins whose panel shows. It lives here, not in the DOM, so a redraw of the page leaves the open rows open. */
   readonly open = new Set<string>()
   /** Capabilities whose last switch was refused, by the way it was moved (true: on), so the row can say what could not be done until the next press. */
@@ -31,7 +33,7 @@ export class Web3sitesPart implements SettingsPart {
 
   /** Starts reading and does not wait: the section shows grey rows until main has answered. */
   load (): Promise<void> {
-    void this.fetch().catch(() => { this.sites = this.sites ?? []; this.notify() })
+    void this.fetch().catch(() => { this.failed = true; this.sites = this.sites ?? []; this.notify() })
     return Promise.resolve()
   }
 
@@ -51,6 +53,7 @@ export class Web3sitesPart implements SettingsPart {
         this.again = false
         const reply = await this.bridge.request('apps', { type: 'list' }) as { apps: readonly SiteRow[], identity: IdentityStorage }
         this.sites = reply.apps
+        this.failed = false
         this.identity = reply.identity
         for (const origin of [...this.open]) if (!reply.apps.some((site) => site.origin === origin)) this.open.delete(origin)
       } while (this.again)

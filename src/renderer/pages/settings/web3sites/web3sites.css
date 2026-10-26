@@ -39,7 +39,7 @@ img.w3s-icon { border-radius: 6px; }
 .w3s-text { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
 .w3s-name { color: var(--wink-strong); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .w3s-domain { color: var(--wink-dim); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.w3s-summary { flex: none; margin-left: auto; color: var(--wink-dim); font-size: 12.5px; white-space: nowrap; }
+.w3s-summary { flex: 0 1 auto; min-width: 0; max-width: 40%; margin-left: auto; overflow: hidden; text-overflow: ellipsis; color: var(--wink-dim); font-size: 12.5px; white-space: nowrap; }
 .w3s-chevron { flex: none; width: 16px; height: 16px; color: var(--wink-dim); transition: transform 0.12s; }
 .w3s-site.open .w3s-chevron { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) { .w3s-chevron { transition: none; } }

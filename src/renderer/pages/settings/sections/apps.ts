@@ -1,7 +1,7 @@
 import type { Section } from '../model.js'
 import type { Web3sitesPart } from '../web3sites/web3sites-part.js'
 
-const WEB3SITE_WORDS = ['web3site', 'web3sites', 'site', 'sites', 'permissions', 'grants', 'revoke', 'switch', 'files', 'network', 'storage', 'access', 'folder', 'allow']
+const WEB3SITE_WORDS = ['web3site', 'web3sites', 'site', 'sites', 'permissions', 'grants', 'revoke', 'switch', 'files', 'network', 'storage', 'access', 'folder', 'allow', 'app', 'apps']
 
 export const apps: Section = {
   id: 'apps',

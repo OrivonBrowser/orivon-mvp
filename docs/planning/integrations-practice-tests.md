@@ -136,10 +136,10 @@ PT-P1-06b-2  The Web3sites rows hold at a narrow window and with a long name and
   Added:     2026-10-26, P1-06b, branch wip/int-P1-06b
   Check:     At a window narrower than 760 pixels, and with a site whose name and address are very long, the rows keep their icon and chevron, ellipsise the text and wrap the panel without a horizontal scrollbar
   Why here:  The visual specs draw the section at one width with short names; the audit reports overlaps but not that a long real address is still readable
-  Setup:     A test build. A profile with three Web3sites in Using permissions, one named with 80 characters, one at an address of 60 characters, one with no name
+  Setup:     A test build. A profile with three Web3sites in Using permissions, one named with 80 characters, one at an address of 60 characters, one with no name, one kept offline at a version of 200 characters (a valid semver with a long prerelease part)
   Steps:     1. Open orivon://settings/apps at the default width and screenshot. 2. Narrow the window below 760 pixels and screenshot with one row open
-  Expected:  Names and addresses end in an ellipsis, the summary and chevron stay on the row, the panel has no horizontal scroll, and the unnamed site shows its address as its name
-  Failure:   A horizontal scrollbar or the summary overlapping the name: a flex child is missing min-width: 0
+  Expected:  Names and addresses end in an ellipsis, the summary and chevron stay on the row, the panel has no horizontal scroll, and the unnamed site shows its address as its name. The long version is clipped with an ellipsis (its full text in the tooltip) and the site's name and domain stay readable beside it
+  Failure:   A horizontal scrollbar or the summary overlapping the name: a flex child is missing min-width: 0. The name and domain squeezed to nothing by the version: the summary does not give way
   Evidence:  Two screenshots
   Status:    open
 ````

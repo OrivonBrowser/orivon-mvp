@@ -55,10 +55,13 @@ export function domainOf (site: Pick<SiteRow, 'display'>): string {
   return site.display.startsWith('https://') ? site.display.slice('https://'.length) : site.display
 }
 
-/** The name the site gives itself, or its domain when it gives none. */
+/** A name shaped like an address (`uniswap.eth`, `https://x`) would pass for another site's domain on a row that names the permissions a site holds. */
+const ADDRESS_SHAPED = /^[a-z][a-z0-9+.-]*:\/\/|^\S+\.\S+$/i
+
+/** The name the site gives itself, or its domain when it gives none or gives one shaped like an address. */
 export function nameOf (site: Pick<SiteRow, 'appName' | 'origin' | 'display'>): string {
   const name = site.appName.trim()
-  const unnamed = name === '' || name === site.origin || name === site.display || name === BUILTIN_ADDRESSES.displayOrigin(site.origin)
+  const unnamed = name === '' || ADDRESS_SHAPED.test(name) || name === site.origin || name === site.display || name === BUILTIN_ADDRESSES.displayOrigin(site.origin)
   return unnamed ? domainOf(site) : name
 }
 
