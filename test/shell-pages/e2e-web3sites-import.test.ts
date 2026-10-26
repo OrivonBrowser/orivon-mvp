@@ -116,8 +116,10 @@ it('brings back what an export held: files, browser storage and the permissions 
 
     // The site is registered again (the one grant it keeps shows its row), so its permissions can be asked about.
     await grantApp(app, server.origin, manifest, [{ capability: 'clipboard.read', patterns: [] }])
-    const fresh = await openSettings(app, chrome, '/apps')
-    const again = await rowOf(fresh, 'Behaviour import-round')
+    // A grant made through the test hook publishes nothing, so the page reads the list again.
+    await page.reload()
+    await page.waitForSelector('.layout')
+    const again = await rowOf(page, 'Behaviour import-round')
 
     // (b) An export from another site is refused with the words, and nothing changes.
     const otherPath = join(folder, 'other.orivon-site.zip')

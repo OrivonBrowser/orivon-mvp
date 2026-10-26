@@ -69,7 +69,9 @@ export async function readSiteArchive (path: string, origin: string, options: { 
   try {
     zip = new AdmZip(path)
     entries = zip.getEntries()
-  } catch {
+  } catch (error) {
+    // The zip library refuses two entries of one name while it reads.
+    if (error instanceof Error && error.message.includes('Duplicate entry')) return damaged('an entry appears twice')
     return { ok: false, reason: 'not-export', detail: 'the file is not a zip' }
   }
   if (entries.length > MAX_UNPACK_ENTRIES) return damaged(`it holds more than ${String(MAX_UNPACK_ENTRIES)} entries`)

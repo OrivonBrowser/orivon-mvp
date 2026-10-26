@@ -229,12 +229,43 @@ const cookieDetails = (origin: string, cookie: StoredCookie): CookiesSetDetails 
   expirationDate: cookie.expirationDate
 })
 
-/** Removes the cookies of exactly the origin's host, session cookies included, and none of its parent domains or subdomains. Sites on other ports of the host share them. */
+/** What a jar's cookie needs to be put back as it was: a host-only cookie carries no domain, a session cookie no expiry. */
+const setAgain = (cookie: Cookie): CookiesSetDetails => {
+  const host = (cookie.domain ?? '').replace(/^\./, '')
+  return {
+    url: `${cookie.secure === true ? 'https:' : 'http:'}//${host}${cookie.path ?? '/'}`,
+    name: cookie.name,
+    value: cookie.value,
+    ...(cookie.hostOnly === true ? {} : { domain: cookie.domain }),
+    path: cookie.path,
+    secure: cookie.secure,
+    httpOnly: cookie.httpOnly,
+    sameSite: cookie.sameSite,
+    ...(cookie.session === true || cookie.expirationDate === undefined ? {} : { expirationDate: cookie.expirationDate })
+  }
+}
+
+const hostOfCookie = (cookie: Cookie): string => (cookie.domain ?? '').replace(/^\./, '').toLowerCase()
+
+/**
+ * Removes the cookies of exactly the origin's host, session cookies included, and none of its parent domains or subdomains. Sites on other ports of the host share them.
+ * The session removes a cookie by the address it would be sent to, which also takes a cookie of the same name that a parent domain set for the address:
+ * those are put back as they were.
+ */
 async function removeHostCookies (session: CopySession, origin: string): Promise<void> {
   const { hostname: host, protocol } = new URL(origin)
   for (const cookie of await session.cookies.get({ domain: host })) {
-    if ((cookie.domain ?? '').replace(/^\./, '').toLowerCase() !== host) continue
-    await session.cookies.remove(`${cookie.secure === true ? 'https:' : protocol}//${host}${cookie.path ?? '/'}`, cookie.name)
+    if (hostOfCookie(cookie) !== host) continue
+    const url = `${cookie.secure === true ? 'https:' : protocol}//${host}${cookie.path ?? '/'}`
+    const takenAlong = (await session.cookies.get({ url, name: cookie.name })).filter((other) => hostOfCookie(other) !== host)
+    await session.cookies.remove(url, cookie.name)
+    for (const other of takenAlong) {
+      try {
+        await session.cookies.set(setAgain(other))
+      } catch (error) {
+        console.error(`[site-storage] could not put back the cookie ${other.name} of ${other.domain ?? ''}`, error)
+      }
+    }
   }
 }
 

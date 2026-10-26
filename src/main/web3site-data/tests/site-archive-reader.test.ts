@@ -1,4 +1,5 @@
 import AdmZip from 'adm-zip'
+import { randomBytes } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -137,7 +138,7 @@ describe('readSiteArchive', () => {
   })
 
   it('refuses a manifest over 1 MiB', async () => {
-    const big = manifestJson({ name: 'x', padding: 'y'.repeat(1024 * 1024 + 10) })
+    const big = manifestJson({ name: 'x', padding: randomBytes(1024 * 1024).toString('base64') })
     expect(await readSiteArchive(zipOf(GOOD, big), ORIGIN)).toMatchObject({ ok: false, reason: 'damaged', detail: expect.stringContaining('manifest is too large') })
   })
 
