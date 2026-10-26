@@ -278,8 +278,10 @@ export type {
   IntegrationHosting,
   IntegrationUse,
   IntegrationBase,
+  AccountAlgorithm,
+  AccountKey,
+  AccountContext,
   AccountDescriptor,
-  IntegrationHidDevice,
   AccountIntegration,
   CryptoIntegration,
   AddressListIntegration,
@@ -355,6 +357,7 @@ export {
   WRITE_HEARTBEAT_MS, WRITE_SILENCE_TIMEOUT_MS
 } from './ipc.js'
 == integrations.ts
+import type { HidDeviceFilter } from './devices.js'
 import type { StandardCode } from './standards.js'
 export const INTEGRATION_TYPES = [
   'account',
@@ -401,31 +404,30 @@ export interface IntegrationBase {
   readonly uses?: readonly IntegrationUse[]
   readonly panel?: string
 }
-export interface AccountDescriptor {
-  readonly algorithm: {
-    readonly mode: string
-    readonly scheme: string
-    readonly capabilities: readonly string[]
-  }
-  readonly key: {
-    readonly keyList: readonly string[]
-    readonly held: 'here' | 'device' | 'elsewhere'
-    readonly transport?: StandardCode
-  }
-  readonly context: {
-    readonly chain?: string
-    readonly network?: string
-    readonly maxPayloadSize: number
-  }
+export interface AccountAlgorithm {
+  readonly mode: string
+  readonly scheme: string
+  readonly capabilities: readonly string[]
 }
-export interface IntegrationHidDevice {
-  readonly vendorId: number
-  readonly productId?: number
+export interface AccountKey {
+  readonly keyList: readonly string[]
+  readonly held: 'here' | 'device' | 'elsewhere'
+  readonly transport?: StandardCode
+}
+export interface AccountContext {
+  readonly chain?: string
+  readonly network?: string
+  readonly maxPayloadSize: number
+}
+export interface AccountDescriptor {
+  readonly algorithm: AccountAlgorithm
+  readonly key: AccountKey
+  readonly context: AccountContext
 }
 export interface AccountIntegration extends IntegrationBase {
   readonly type: 'account'
   readonly descriptors: readonly AccountDescriptor[]
-  readonly hid?: readonly IntegrationHidDevice[]
+  readonly hid?: readonly HidDeviceFilter[]
 }
 export interface CryptoIntegration extends IntegrationBase {
   readonly type: 'crypto'
@@ -470,6 +472,7 @@ export interface ExtensionIntegration extends IntegrationBase {
 }
 export interface LibraryIntegration extends IntegrationBase {
   readonly type: 'library'
+  readonly library: string
   readonly module: string
   readonly hash: string
 }

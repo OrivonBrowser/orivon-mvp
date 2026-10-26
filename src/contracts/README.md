@@ -28,6 +28,7 @@ it goes in its **own pull request, merged before** anything builds on it. Never 
 directory in the same PR as an implementation.
 
 **Source of truth.** These files are a *transcription* of
-[`capability-api.md`](../../docs/architecture/capability-api.md) and
-[`handle-contracts.md`](../../docs/architecture/handle-contracts.md). Those documents are the
+[`capability-api.md`](../../docs/architecture/capability-api.md),
+[`handle-contracts.md`](../../docs/architecture/handle-contracts.md) and, for `integrations.ts`,
+[`integrations.md`](../../docs/architecture/integrations.md). Those documents are the
 specification. If the two disagree, the documents win and this directory is wrong.

@@ -1,4 +1,4 @@
-// Transcribed from docs/architecture/integrations.md's "The declaration" section.
+// Transcribed from docs/architecture/integrations.md, section "What a manifest may declare".
 //
 // integrations.ts - What a Web3site declares about the integrations it carries
 //
@@ -9,6 +9,7 @@
 // asked at that moment. An Orivon that predates this file ignores the fields,
 // and one that does not know a `type` skips that entry.
 
+import type { HidDeviceFilter } from './devices.js'
 import type { StandardCode } from './standards.js'
 
 /**
@@ -38,7 +39,12 @@ export const INTEGRATION_TYPES = [
 
 export type IntegrationType = typeof INTEGRATION_TYPES[number]
 
-/** Bounds on what a manifest may declare. A declaration past one is refused whole. */
+/**
+ * Bounds on what a manifest may declare. An entry past a per-entry bound (an
+ * `id` or `name` too long) is skipped and logged, as an entry of an unknown
+ * type is, and the rest load. More entries than `declarations`, `standards`
+ * or `widgets` allows makes the loader ignore that whole field and log it.
+ */
 export const INTEGRATION_LIMITS = {
   /** Entries in `Manifest.integrations`. */
   declarations: 16,
@@ -57,12 +63,14 @@ export const INTEGRATION_LIMITS = {
  *
  * - `page`: a hidden page of the site, at the integration's own origin,
  *   answering the browser through a channel it is handed.
- * - `component`: a WebAssembly component, hash-pinned, run by the browser in
- *   a process of its own.
+ * - `component`: a hash-pinned WebAssembly component the browser runs,
+ *   sealed, inside the integration's hidden host; it has no sockets of its
+ *   own unless its type carries traffic and it holds that grant.
  * - `data`: no running code, a declaration or a feed the browser reads.
  *
- * Nothing here is shaped like Electron, so every integration written now
- * runs on a platform that has none.
+ * The Node bridge belongs to this build's Electron shell. An integration on
+ * the web platform, `window.orivon` and WebAssembly depends on nothing
+ * Electron supplies, so an engine beneath Orivon without Electron can host it.
  */
 export type IntegrationHosting = 'page' | 'component' | 'data'
 
@@ -128,44 +136,50 @@ export interface IntegrationBase {
   readonly panel?: string
 }
 
+/** What an Account's algorithm is, in the words of the Account document. */
+export interface AccountAlgorithm {
+  readonly mode: string
+  readonly scheme: string
+  readonly capabilities: readonly string[]
+}
+
+/** Where an Account's key lives and which paths it can derive. */
+export interface AccountKey {
+  /** Which paths the Account can derive, in the grammar of the Account document (`m/44'/60'/0'/0/{0-*}`). */
+  readonly keyList: readonly string[]
+  /** Where the secret lives: on this computer, on a device, or somewhere else. */
+  readonly held: 'here' | 'device' | 'elsewhere'
+  /** With `held: 'elsewhere'`, the one network code the Account reaches the key through. */
+  readonly transport?: StandardCode
+}
+
+/** The chain an Account signs for and the largest payload it signs. */
+export interface AccountContext {
+  readonly chain?: string
+  readonly network?: string
+  /** The largest payload, in bytes, the Account will sign. */
+  readonly maxPayloadSize: number
+}
+
 /**
  * One kind of key an Account holds and what it can do with it. The words
  * for `mode`, `scheme` and `capabilities` are the Account document's.
  */
 export interface AccountDescriptor {
-  readonly algorithm: {
-    readonly mode: string
-    readonly scheme: string
-    readonly capabilities: readonly string[]
-  }
-  readonly key: {
-    /** Which paths the Account can derive, in the grammar of the Account document (`m/44'/60'/0'/0/{0-*}`). */
-    readonly keyList: readonly string[]
-    /** Where the secret lives: on this computer, on a device, or somewhere else. */
-    readonly held: 'here' | 'device' | 'elsewhere'
-    /** With `held: 'elsewhere'`, the one network code the Account reaches the key through. */
-    readonly transport?: StandardCode
-  }
-  readonly context: {
-    readonly chain?: string
-    readonly network?: string
-    /** The largest payload, in bytes, the Account will sign. */
-    readonly maxPayloadSize: number
-  }
-}
-
-/** One kind of USB HID device an Account integration uses: both numbers are integers from 0 to 0xFFFF. */
-export interface IntegrationHidDevice {
-  readonly vendorId: number
-  readonly productId?: number
+  readonly algorithm: AccountAlgorithm
+  readonly key: AccountKey
+  readonly context: AccountContext
 }
 
 /** Keys held and signing done, for what the descriptors list. */
 export interface AccountIntegration extends IntegrationBase {
   readonly type: 'account'
   readonly descriptors: readonly AccountDescriptor[]
-  /** Devices it may be offered as its own grant, bounded here; each device is still asked. */
-  readonly hid?: readonly IntegrationHidDevice[]
+  /**
+   * Devices it may be offered as its own grant, each a filter written as for
+   * `Capabilities.devices.hid`; each device is still asked.
+   */
+  readonly hid?: readonly HidDeviceFilter[]
 }
 
 /** The one implementation of each crypto code it lists (`BTC_0_1`). */
@@ -234,10 +248,13 @@ export interface ExtensionIntegration extends IntegrationBase {
 
 /**
  * A shared WebAssembly module with no state and no grants of its own. Its
- * name is `IntegrationBase.id`, and the module is named by that id and its hash.
+ * `library` id and `hash` name the one copy sites share; `IntegrationBase.id`
+ * is only this entry's own name in the manifest.
  */
 export interface LibraryIntegration extends IntegrationBase {
   readonly type: 'library'
+  /** The shared id, `lib.<name>@<semver>` (`lib.zk-groth16@1.2.0`), the same across every site that carries the module. */
+  readonly library: string
   readonly module: string
   readonly hash: string
 }
@@ -303,6 +320,7 @@ export type Integration =
 export interface IntegrationWidget {
   /** Same rules as `IntegrationBase.id`; unique among the manifest's widgets. */
   readonly id: string
+  /** At most `INTEGRATION_LIMITS.nameLength` characters. */
   readonly name: string
   /** The widget's page, as a path in the site's bundle. */
   readonly entry: string
