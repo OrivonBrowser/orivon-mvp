@@ -170,6 +170,8 @@ describe('orivon.use -- arguments the page gives it', () => {
   it.each([
     ['groups that are not a list', { groups: 'read' }],
     ['groups holding a non-string', { groups: ['read', 1] }],
+    ['groups behind a getter', { get groups () { return ['read'] } }],
+    ['groups inherited from a prototype', Object.create({ groups: ['read'] })],
     ['options that are not an object', 'read']
   ])('rejects invalid for %s', async (_name, options) => {
     const { use, request } = install()

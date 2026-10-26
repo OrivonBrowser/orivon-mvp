@@ -211,9 +211,10 @@ type CheckFn = (name: string, pass: boolean, detail?: string) => void
  * Launches the shell with the fixture extension installed and the fixture origin granted `id` and `tcp.connect`, both
  * before any navigation, as every other capability e2e does it (e2e-fetch-routing.test.ts's own header).
  */
-async function launchGranted (origin: string, check: CheckFn): Promise<Awaited<ReturnType<typeof launchElectron>>> {
+async function launchGranted (origin: string, check: CheckFn, { sandbox }: { sandbox?: boolean } = {}): Promise<Awaited<ReturnType<typeof launchElectron>>> {
   const app = await launchElectron({
     appPath: '.',
+    ...(sandbox === true ? { sandbox: true } : {}),
     args: [HERMETIC_RESOLVER],
     seedProfile: async (dir) => { seedExtension(dir) }
   })
@@ -386,7 +387,7 @@ it('[app:use-refused-for-extension-code] refuses orivon.use to a MAIN-world cont
     await runPhase('orivon.use refuses extension-code callers', async (check) => {
       let app: Awaited<ReturnType<typeof launchElectron>> | undefined
       try {
-        app = await launchGranted(started.origin, check)
+        app = await launchGranted(started.origin, check, { sandbox: true })
 
         // The extension asks for a real code; it is refused before anything is sent, so no question opens. The page asks
         // with a malformed code, which the broker answers 'invalid' without a question: that answer is the proof that the

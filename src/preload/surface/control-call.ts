@@ -76,9 +76,9 @@ export const TIMEOUT_MS = {
    */
   trust: 60_000,
   /**
-   * use.request: the question about a standard, a person's decision like `grant`'s. Must exceed `grant`, the budget of
-   * the same kind of question, so the broker's own answer (the person's, or the one for a question nobody answered) is
-   * never replaced by this transport-level one.
+   * use.request: the question about a standard, a person's decision like `grant`'s. Neither has a deadline below it in the
+   * broker, so each budget is itself the bound; this one is kept above `grant` so a standard's question never gets less
+   * time than a capability's.
    */
   useAsk: 130_000,
   /**

@@ -2,7 +2,7 @@
 
 **What lives here.** The `orivon.*` exposure every ordinary tab gets: `orivon.ts`
 (`exposeOrivon()`, shared by `../app.ts` and `../newtab.ts`'s fallback, so there is one
-definition), `control-call.ts` (the `CONTROL_CHANNEL` call and timeout machinery), `net.ts` and
+definition), `control-call.ts` (the `CONTROL_CHANNEL` call and timeout machinery), `net.ts`,
 `web.ts` and `use.ts` (bridge closures), and `main-world-socket.ts`, the one function serialised into the
 main world, with its types in `main-world-bridges.ts`. `main-world-streams.ts` is the second function
 serialised into the main world: it builds the socket, server and datagram streams `main-world-socket.ts` hands the page.
@@ -21,11 +21,12 @@ with this folder's.
 other capability lives in. `control-call.ts` is a leaf both import, which is how `net.ts` shares
 `call()` without a cycle back through `orivon.ts`.
 
-**Each budget in `TIMEOUT_MS` is set above the broker's own worst case for the same step**, so the broker's specific
-answer reaches the page and this transport-level `timeout` never replaces it. `trust` (60 s) covers a `.eth` name the
-verifier takes up to 25 s to prove and then two provider files at 10 s each, 45 s in all. `useCall` (65 s) is above
-`USE_LIMITS.maxCallMs`, the latest deadline the broker sets for a handle call, and `useAsk` (130 s) is above `grant`,
-the budget of the same kind of question. `tests/use.test.ts` keeps the last two ordered.
+**A budget in `TIMEOUT_MS` whose step has a deadline in the broker sits above that deadline**, so the broker's specific
+answer reaches the page and this transport-level `timeout` never replaces it: `net`, `webEvaluate`, `trust` (60 s, over a
+`.eth` name the verifier takes up to 25 s to prove and then two provider files at 10 s each, 45 s in all) and `useCall`
+(65 s, over `USE_LIMITS.maxCallMs`, the latest deadline the broker sets for a handle call). `grant` and `useAsk` wait on a
+person, have no deadline below them and are themselves the bound; `useAsk` (130 s) is kept above `grant` so a standard's
+question never gets less time than a capability's. `tests/use.test.ts` keeps `useCall` and `useAsk` ordered.
 
 **Why the streams are built in the main world.** `contextBridge` copies a stream built in the
 isolated world as a dead, frozen object, so `main-world-socket.ts`'s `installOrivon` runs in the
@@ -66,8 +67,10 @@ names that reach a prototype or make a handle thenable); `tests/main-world-socke
 installed here with that rule and list. An entry that names another code than the one asked, or that is not a plain
 object with its own data fields, is null. The answer is read through own data descriptors with the intrinsics saved at install, never
 through a getter or the prototype chain, and a page's list of codes or groups is copied into a fresh list of strings
-(at most 64) before it crosses the bridge. A function is guarded like every other member, so an extension that obtains a
-handle is refused at its functions as at `use()`. A page-side call that is abandoned sends `use.cancel` for its pending
+(at most 64) before it crosses the bridge. A function is guarded like every other member, so a script an extension runs from its own
+files (a main-world content script, `chrome.scripting`, a web-accessible script) is refused at `use()` and at a handle's
+functions. The filter cannot tell an inline script an extension writes into the page from the page's own: it is stopped
+by the page's Content-Security-Policy, which forbids inline scripts only on an origin that holds a grant (T52). A page-side call that is abandoned sends `use.cancel` for its pending
 request (`control-call.ts` picks the cancel by the method's namespace); the contract gives a handle function no
 signal, so nothing abandons one from the page.
 

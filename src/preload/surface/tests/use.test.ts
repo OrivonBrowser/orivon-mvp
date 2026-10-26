@@ -70,8 +70,11 @@ describe('useCallBridge', () => {
 })
 
 describe('the timeouts of use', () => {
-  it('sit above the broker\'s own budget for the same step, so the broker\'s answer is the one the page sees', () => {
+  it('put a handle call above the broker\'s deadline for it, so the broker\'s answer is the one the page sees', () => {
     expect(TIMEOUT_MS.useCall).toBeGreaterThan(USE_LIMITS.maxCallMs)
+  })
+
+  it('keep the question about a standard above the question about a capability', () => {
     expect(TIMEOUT_MS.useAsk).toBeGreaterThan(TIMEOUT_MS.grant)
   })
 

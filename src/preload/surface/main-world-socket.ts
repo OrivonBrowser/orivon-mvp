@@ -239,7 +239,7 @@ export function installOrivon (
   for (const op of ['stat', 'readFile', 'writeFile', 'mkdir', 'readdir', 'rm', 'rename']) synchronousFs[op] = guarded((...args: unknown[]) => syncCall(op, args), true)
 
   // `orivon.use`'s handles (README.md's Design notes: why the answer is read back field by field, and what a handle holds). Names and shapes
-  // from the main process are checked here again; the name rule mirrors src/standards/type-spec.ts (tests/use.test.ts compares the two).
+  // from the main process are checked here again; the name rule mirrors src/standards/type-spec.ts (tests/main-world-socket-use.test.ts compares the two).
   const freezeOwn = Object.freeze
   const isArrayOwn = Array.isArray
   const charCodeAtOwn = String.prototype.charCodeAt
@@ -292,8 +292,10 @@ export function installOrivon (
   async function useCodes (codes: unknown, options: unknown): Promise<unknown> {
     const single = typeof codes === 'string'
     const asked = single ? [codes] : stringList(codes, 'codes')
-    const groups = field(options, 'groups')
     if (options !== undefined && (typeof options !== 'object' || options === null)) throw toOrivonError('invalid', { message: 'orivon.use: options must be an object' })
+    const groupsDescriptor = options === undefined ? undefined : bare(ownDescriptor(options, 'groups'))
+    if ((groupsDescriptor !== undefined && !('value' in groupsDescriptor)) || (groupsDescriptor === undefined && options !== undefined && 'groups' in (options as object))) throw toOrivonError('invalid', { message: 'orivon.use: groups must be a list of strings' })
+    const groups = groupsDescriptor?.value
     const answer = await callRevived(bridge.useRequest(asked, groups === undefined ? undefined : stringList(groups, 'groups')))
     const handles: unknown[] = []
     for (let i = 0; i < asked.length; i++) setItem(handles, i, buildCodeHandle(asked[i] as string, field(answer, i)))

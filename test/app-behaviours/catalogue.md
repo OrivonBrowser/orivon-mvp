@@ -252,7 +252,7 @@ Ports are named only where the compatibility pages already name them.
 
 | Id | Behaviour | Apps that rely on it | Ports | Proven by |
 |---|---|---|---|---|
-| `use-refused-for-extension-code` | A script an extension runs in a page's main world is refused `orivon.use` with `denied` before anything is sent, so it can neither open a question about a standard nor reach a handle's functions, while the page's own `orivon.use` reaches the browser and is answered by it; the handles a page gets are frozen, have no prototype and hold only the functions of the groups the person granted | sites and apps that ask for a standard, with a content blocker or a password manager installed | none | [`e2e-extensions-orivon-filter`](../extensions/e2e-extensions-orivon-filter.test.ts) |
+| `use-refused-for-extension-code` | A script an extension runs from its own files in a page's main world is refused `orivon.use` with `denied` before anything is sent, so it cannot open a question about a standard, while the page's own `orivon.use` reaches the browser and is answered by it | sites and apps that ask for a standard, with a content blocker or a password manager installed | none | [`e2e-extensions-orivon-filter`](../extensions/e2e-extensions-orivon-filter.test.ts) |
 
 ## Capability coverage
 

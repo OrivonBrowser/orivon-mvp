@@ -7,8 +7,8 @@
 //
 // Which scenario runs is selected by the fixture page's own path
 // (test/extensions/e2e-extensions-orivon-filter.test.ts's own server): every scenario
-// below calls the SAME harmless, already-registered method, orivon.app.
-// manifest().
+// below except /orivon-fixture/use calls the SAME harmless, already-
+// registered method, orivon.app.manifest().
 (function () {
   function report (name, outcome) {
     document.documentElement.setAttribute('data-orivon-' + name, outcome)
