@@ -124,9 +124,9 @@ for (const scheme of SCHEMES) {
         const panel = await waitQuestion(app)
         await panel.waitForSelector('.q:not(.arming)')
         const said = await readQuestion(panel)
-        check('the question warns, offers Replace and Cancel and says what stays', said.warning && said.buttons.join('|') === 'Replace|Cancel' && said.detail.startsWith('Its browser storage and permissions stay as they are.'), JSON.stringify(said))
+        check('the question warns, offers Cancel and Replace and says what stays', said.warning && said.buttons.join('|') === 'Cancel|Replace' && said.detail.startsWith('Its browser storage and permissions stay as they are.'), JSON.stringify(said))
         await state(check, app, `web3sites-import-folder-replace-${scheme}`, {
-          expected: 'The Settings page of Web3sites with one row open behind a question panel that floats under the address pill in the warning style: the title "Replace the files of ..." naming the site, the message "Its files are replaced by the 2 files (34 bytes) in lounge-home.", a smaller detail "Its browser storage and permissions stay as they are. Browser storage from another app, such as a desktop app\'s own database, is not imported.", and two buttons, Replace and Cancel. Title, message, detail and both buttons are whole inside the panel and nothing overlaps.',
+          expected: 'The Settings page of Web3sites with one row open behind a question panel that floats under the address pill in the warning style: the title "Replace the files of ..." naming the site, the message "Its files are replaced by the 2 files (34 bytes) in lounge-home.", a smaller detail "Its browser storage and permissions stay as they are. Browser storage from another app, such as a desktop app\'s own database, is not imported.", and two buttons, Cancel and Replace (Cancel on the left, Replace the filled one). Title, message, detail and both buttons are whole inside the panel and nothing overlaps.',
           action: 'Granted a loopback site a files permission, closed its tab, opened its row in Settings, pressed Import folder... and chose a folder.'
         })
         await answerQuestion(app, 'Cancel')

@@ -76,7 +76,7 @@ it('replaces a site\'s files with a plain folder, keeping its browser storage an
     expect(said).toMatchObject({
       message: 'Its files are replaced by the 2 files (34 bytes) in lounge-home.',
       detail: 'Its browser storage and permissions stay as they are. Browser storage from another app, such as a desktop app\'s own database, is not imported.',
-      buttons: ['Replace', 'Cancel'],
+      buttons: ['Cancel', 'Replace'],
       warning: true
     })
     await answerQuestion(app, 'Cancel')
