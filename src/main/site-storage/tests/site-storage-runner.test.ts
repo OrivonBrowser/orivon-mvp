@@ -39,7 +39,7 @@ function fakes (): Fakes {
   const set = vi.fn(async (details: CookiesSetDetails) => {
     events.push('cookie')
     if (details.name === 'refused') throw new Error('the session refused it')
-    jar.push({ name: details.name ?? '', value: details.value ?? '', domain: details.domain ?? HOST, hostOnly: details.domain === undefined, path: details.path, secure: details.secure, httpOnly: details.httpOnly, sameSite: details.sameSite ?? 'unspecified', expirationDate: details.expirationDate, session: false })
+    jar.push({ name: details.name ?? '', value: details.value ?? '', domain: details.domain ?? HOST, hostOnly: details.domain === undefined, path: details.path, secure: details.secure, httpOnly: details.httpOnly, sameSite: details.sameSite ?? 'unspecified', expirationDate: details.expirationDate, session: false } as Cookie)
   })
   const clearData = vi.fn(async () => {
     events.push('clearData')
@@ -115,7 +115,7 @@ describe('exportSiteStorage', () => {
   it('writes the files of a copy, the index last, and counts what it holds', async () => {
     await seed()
     const world = fakes()
-    world.jar.push(liveCookie(), liveCookie({ name: 'session-only', session: true, expirationDate: undefined }), liveCookie({ name: 'wide', domain: '.ipfs.orivon', hostOnly: false }), liveCookie({ name: 'domain', domain: `.${HOST}`, hostOnly: false }))
+    world.jar.push(liveCookie(), liveCookie({ name: 'session-only', session: true, expirationDate: undefined } as Partial<Cookie>), liveCookie({ name: 'wide', domain: '.ipfs.orivon', hostOnly: false }), liveCookie({ name: 'domain', domain: `.${HOST}`, hostOnly: false }))
     const { files, sink } = memory()
     const order: string[] = []
     const result = await exportSiteStorage(ORIGIN, { write: async (path, data) => { order.push(path); await sink.write(path, data) } }, {}, world.deps)

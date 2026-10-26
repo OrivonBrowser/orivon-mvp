@@ -70,6 +70,7 @@ const seed = async (db) => {
 }
 const digest = async (db) => {
   const read = db.transaction(['items', 'plain', 'big'], 'readonly')
+  const indexes = Array.from(read.objectStore('items').indexNames)
   const item = await ask(read.objectStore('items').get('r1'))
   const plainKeys = await ask(read.objectStore('plain').getAllKeys())
   const plain = await ask(read.objectStore('plain').getAll())
@@ -79,7 +80,7 @@ const digest = async (db) => {
   for (const blob of big) { const a = new Uint8Array(await blob.arrayBuffer()); total += a.length; sums.push(hash(a)) }
   return JSON.stringify({
     item: item === undefined ? null : { when: item.when.getTime(), note: item.note, map: [...item.map].map(([k, v]) => [k, [...v]]), blob: await item.blob.text(), type: item.blob.type },
-    indexes: Array.from(read.objectStore('items').indexNames),
+    indexes,
     plainKeys: plainKeys.map((k) => k instanceof Date ? k.getTime() : k),
     plain,
     big: { count: big.length, total, sums: hash(new Uint8Array(new Uint32Array(sums).buffer)) },
