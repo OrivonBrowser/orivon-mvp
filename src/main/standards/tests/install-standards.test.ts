@@ -1,0 +1,85 @@
+import type { App } from 'electron'
+import { describe, expect, it, vi } from 'vitest'
+import type { WebsiteScore } from '../../../contracts/index.js'
+import { topLevel } from '../../../standards/call-context.js'
+import type { PageScoreLookup } from '../../browsing/page-score-lookup.js'
+import { createSubsystemContext, publishStandards, type SubsystemContext } from '../../registry.js'
+import type { BuiltinVerifier } from '../builtin-providers/environment.js'
+import { installStandards } from '../install-standards.js'
+import { createStandardsService } from '../standards-service.js'
+
+const SITE = 'https://bisq.eth'
+const never = new AbortController().signal
+const unavailable = { ok: false as const, failure: 'unavailable' as const, reason: 'this node does not keep files' }
+
+function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider: 'Web3 Score', level: 3 })) {
+  const ctx: SubsystemContext = createSubsystemContext({} as unknown as App)
+  const standards = createStandardsService()
+  publishStandards(ctx, standards)
+  const verifier: BuiltinVerifier = {
+    verifierEthRpc: vi.fn(async () => ({ ok: true as const, result: '0x1', answeredBy: { provider: 'helios' as const, proven: true } })),
+    verifierIpfsGet: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([1]) })),
+    verifierIpfsAdd: vi.fn(async () => unavailable),
+    verifierIpfsPin: vi.fn(async () => unavailable),
+    verifierIpfsPins: vi.fn(async () => unavailable),
+    verifierSwarmGet: vi.fn(async () => unavailable)
+  }
+  const lookup = vi.fn(score)
+  installStandards(ctx, { websiteScore: { websiteScore: lookup }, verifier })
+  return { ctx, standards, verifier, lookup }
+}
+
+const call = (code: string, fn: string, args: unknown[] = [], caller = SITE) => ({ ...topLevel(caller, Date.now(), 10_000), code, fn, args })
+
+describe('installing the standards', () => {
+  it('adds the four providers of the browser and rates the three nodes', () => {
+    const { standards } = setup()
+    for (const code of ['WEB3_SCORE_0_1', 'ETH_NET_0_1', 'IPFS_0_1', 'SWARM_0_1']) {
+      expect(standards.providers.providersFor(code), code).toHaveLength(1)
+      expect(standards.useRouter.hasProvider(code, SITE), code).toBe(true)
+    }
+    expect(standards.connectionLevels.levelOf('builtin-ethereum')).toEqual({ level: 2, by: 'Orivon' })
+    expect(standards.connectionLevels.levelOf('builtin-ipfs')).toEqual({ level: 3, by: 'Orivon' })
+    expect(standards.connectionLevels.levelOf('builtin-swarm')).toEqual({ level: 3, by: 'Orivon' })
+  })
+
+  it('refuses to run before the standards have started, and a second time', () => {
+    const ctx = createSubsystemContext({} as unknown as App)
+    const inputs = { websiteScore: { websiteScore: async () => ({ provider: null, level: null }) }, verifier: {} as BuiltinVerifier }
+    expect(() => { installStandards(ctx, inputs) }).toThrow('have not started')
+    publishStandards(ctx, createStandardsService())
+    installStandards(ctx, inputs)
+    expect(() => { installStandards(ctx, inputs) }).toThrow()
+  })
+
+  it('answers the same score through trust and through use, asking the lookup as the same caller', async () => {
+    const { ctx, standards, lookup } = setup()
+    const viaTrust = await ctx.websiteScore?.(SITE, 'ipfs://bafy')
+    const viaUse = await standards.useRouter.call(call('WEB3_SCORE_0_1', 'websiteScore', ['ipfs://bafy']), never)
+    expect(viaTrust).toEqual({ provider: 'Web3 Score', level: 3 })
+    expect(viaUse).toEqual(viaTrust)
+    expect(lookup.mock.calls).toEqual([[SITE, 'ipfs://bafy'], [SITE, 'ipfs://bafy']])
+  })
+
+  it('answers no level when the score could not be had, and passes a limit on', async () => {
+    const broken = setup(async () => { throw new Error('the provider is down') })
+    expect(await broken.ctx.websiteScore?.(SITE, 'x')).toEqual({ provider: null, level: null } satisfies WebsiteScore)
+    const limited = setup(async () => { throw Object.assign(new Error('slow'), { code: 'limit' }) })
+    await expect(limited.ctx.websiteScore?.(SITE, 'x')).rejects.toMatchObject({ code: 'limit' })
+  })
+
+  it('serves a read of Ethereum through the profile a page asks for, as the site that asked', async () => {
+    const { standards, verifier } = setup()
+    expect(await standards.useRouter.call(call('ETH_NET_0_1_READONLY', 'chainId'), never)).toBe(1)
+    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_chainId', [], expect.any(Number), undefined)
+  })
+
+  it('tells a page that keeping files is unavailable where the node lacks it, and refuses a broadcast the same way', async () => {
+    const { standards } = setup()
+    const code = async (promise: Promise<unknown>): Promise<string> => await promise.then(() => 'resolved', (error: { code?: string }) => error.code ?? 'other')
+    expect(await code(standards.useRouter.call(call('IPFS_0_1', 'add', [new Uint8Array([1])]), never))).toBe('unavailable')
+    expect(await code(standards.useRouter.call(call('IPFS_0_1', 'pins'), never))).toBe('unavailable')
+    expect(await code(standards.useRouter.call(call('SWARM_0_1', 'get', ['ab'.repeat(32)]), never))).toBe('unavailable')
+    expect(await code(standards.useRouter.call(call('ETH_NET_0_1', 'sendRawTransaction', [new Uint8Array([1])]), never))).toBe('unavailable')
+  })
+})

@@ -11,6 +11,10 @@ const HEX_DATA = /^0x(?:[0-9a-f]{2})*$/i
 export const HEX_QUANTITY = /^0x(?:0|[1-9a-f][0-9a-f]{0,15})$/i
 const NAMED_BLOCKS: ReadonlySet<unknown> = new Set(['latest', 'finalized', 'safe', 'earliest'])
 
+/** The wording of two refusals a caller may act on; the built-in provider matches these rather than its own copy. */
+export const LOG_RANGE_TOO_WIDE = 'the range is wider than'
+export const LIGHT_CLIENT_CANNOT_ANSWER = 'the light client cannot answer'
+
 /** The most bytes of call data or input a call may carry. */
 export const MAX_CALL_DATA_BYTES = 128 * 1024
 /** The widest span of blocks a log query may cover, and the most addresses, topic positions and alternatives per position it may name. */

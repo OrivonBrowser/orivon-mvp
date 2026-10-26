@@ -497,6 +497,26 @@ describe('internal calls', () => {
   })
 })
 
+describe('who a handed context serves', () => {
+  it('tells the browser\'s own code the caller and the party of a context the router handed out, and no one else', async () => {
+    const only = provider('only', () => 7)
+    const { router } = build(table({ [NET]: [only] }))
+    await router.call({ ...useCall(NET, 'getBlockHeight', []), onBehalfOf: 'the load of bisq.eth' }, never)
+    const ctx = only.calls[0]?.ctx as ProviderContext
+    expect(router.partiesOf(ctx)).toEqual({ caller: SITE, onBehalfOf: 'the load of bisq.eth' })
+    expect(router.partiesOf({ ...ctx })).toBeUndefined()
+    expect('partiesOf' in router.forBroker).toBe(false)
+  })
+
+  it('names the browser\'s caller for a call made inside it, and leaves out a party there is none of', async () => {
+    const inner = provider('inner', () => 3)
+    const outer = provider('outer', () => 1)
+    const { router } = build(table({ [NET]: [outer, inner] }))
+    await router.callInternal(BROWSER, NET, 'getBlockHeight', [], { provider: 'inner' })
+    expect(router.partiesOf(inner.calls[0]?.ctx as ProviderContext)).toEqual({ caller: BROWSER })
+  })
+})
+
 describe('the router the broker is given', () => {
   it('has no way to make an internal call', () => {
     const { router } = build(table({}))
@@ -569,6 +589,14 @@ describe('the token buckets', () => {
     for (let index = 0; index < 64; index++) await router.call(useCall(NET, 'getBlockHeight', []), never)
     expect(await code(router.call(useCall(NET, 'getBlockHeight', []), never))).toBe('limit')
     expect(only.calls).toHaveLength(64)
+  })
+
+  it('gives the Web3 Score code a burst of 128, the size of a page\'s score lookups, and every other code 64', async () => {
+    const score = provider('score', () => ({ provider: null, level: null }), { codes: ['WEB3_SCORE_0_1'] })
+    const { router } = build(table({ WEB3_SCORE_0_1: [score] }), [OFFICIAL_MODULES.find((module) => module.code === 'WEB3_SCORE_0_1') as StandardModule])
+    for (let index = 0; index < 128; index++) await router.call(useCall('WEB3_SCORE_0_1', 'websiteScore', ['x']), never)
+    expect(await code(router.call(useCall('WEB3_SCORE_0_1', 'websiteScore', ['x']), never))).toBe('limit')
+    expect(score.calls).toHaveLength(128)
   })
 
   it('refills 8 a second', async () => {

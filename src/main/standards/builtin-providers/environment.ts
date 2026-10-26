@@ -1,0 +1,53 @@
+// What the browser's own providers share: whom the router says a call serves, the time a call has left, the host's
+// requests they ask of, and how a refusal of the host reads to a page.
+
+import { fail } from '../../../broker/errors.js'
+import { parsePrincipal, type Principal } from '../../../broker/policy/principal.js'
+import { MAX_CODE_READ_BYTES, type CodeFailure } from '../../../protocols/verifier-host/protocol.js'
+import type { OrivonErrorCode } from '../../../contracts/index.js'
+import type { VerifierRequests } from '../../verifier/verifier-requests.js'
+import type { ProviderContext, ServedParties } from '../standard-router.js'
+
+/** The host requests the built-in providers make: reads of Ethereum, IPFS and Swarm, and the keeping of files. */
+export type BuiltinVerifier = Pick<VerifierRequests, 'verifierEthRpc' | 'verifierIpfsGet' | 'verifierIpfsAdd' | 'verifierIpfsPin' | 'verifierIpfsPins' | 'verifierSwarmGet'>
+
+/** What the modules say a read of IPFS or Swarm may return. */
+export const MAX_READ_BYTES = MAX_CODE_READ_BYTES
+
+export interface BuiltinEnvironment {
+  readonly now: () => number
+  /** The router's answer for a context it handed out, `StandardRouter.partiesOf`. */
+  readonly partiesOf: (context: ProviderContext) => ServedParties | undefined
+}
+
+/** Whom the call serves; a context the router did not hand out serves no one, and the call is `unavailable`. */
+export function servedBy (env: BuiltinEnvironment, context: ProviderContext): ServedParties {
+  const parties = env.partiesOf(context)
+  if (parties === undefined) throw fail('unavailable', 'no provider can answer this call now')
+  return parties
+}
+
+/** Milliseconds the call has left, at least 1: the host is given the context's own deadline, never a longer one. */
+export function msLeft (env: BuiltinEnvironment, context: ProviderContext): number {
+  return Math.max(1, context.deadlineAt - env.now())
+}
+
+/** The origin whose tunnel a read follows: that of a site, or of the site an integration came from; the browser's own caller has none. */
+export function originOf (caller: Principal): string | undefined {
+  const parsed = parsePrincipal(caller)
+  return parsed?.kind === 'site' || parsed?.kind === 'integration' ? parsed.origin : undefined
+}
+
+/** A refusal is the request's fault (`invalid`), a source that could not serve or lied is `unavailable` so the next provider may answer, and a size limit stays one. */
+export function codeFailureCode (failure: CodeFailure): OrivonErrorCode {
+  switch (failure) {
+    case 'refused': return 'invalid'
+    case 'limit': return 'limit'
+    default: return 'unavailable'
+  }
+}
+
+/** Throws what a failed reply of the host means to a page; the reason the host gave stays out of it. */
+export function failedWith (code: OrivonErrorCode): never {
+  throw fail(code, code === 'invalid' ? 'the request was refused' : code === 'limit' ? 'the answer is over the limit' : 'no provider can answer this call now')
+}

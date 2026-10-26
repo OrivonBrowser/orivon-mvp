@@ -227,7 +227,8 @@ rated" otherwise).
 - **Depth, deadline, abandon.** A call deeper than 4 is refused `'limit'`, one with no time left `'timeout'`.
   A provider that outlives the deadline is cut off with `'timeout'`, and one whose caller left with `'closed'`;
   either way the provider's signal fires.
-- **Rate.** Each principal has a bucket of 64 calls on each code that refills at 8 a second, and a call with the
+- **Rate.** Each principal has a bucket of 64 calls on each code (128 for `WEB3_SCORE_0_1`, which a page asks about some
+  sixty sites at a time) that refills at 8 a second, and a call with the
   bucket empty is refused `'limit'`. The browser's own internal calls that serve a request ("the load of
   bisq.eth") have a bucket of the same size for each principal, request and code; one that serves none is not
   metered.
@@ -300,6 +301,28 @@ result holds the owner's default record (null when there is none), up to 16 othe
 `contentHash`, `ipfs`, `bzz`, `arw`, `magnet`, `https`, `http` or `ddoc`, and the provenance: who answered,
 whether the answer was proven and, when it was, at which block. The `ddoc` type carries the `content.ddoc`
 key of an ENS name and the `DDOC=` TXT value of a DNS name.
+
+## Built-in providers
+
+The browser ships four providers, all ordinary (the person orders them like any other): the chosen Web3 Score
+provider for `WEB3_SCORE_0_1`, the Ethereum light client for `ETH_NET_0_1`, the IPFS node for `IPFS_0_1` and the
+Swarm node for `SWARM_0_1`. Each asks the verifier host, in the space of the caller that asked: an IPFS file a site
+adds is held in that site's own space, and a read of Ethereum from a website in a tunnel's profile leaves through
+that tunnel.
+
+- **`WEB3_SCORE_0_1.websiteScore`** is the same lookup `orivon.trust.websiteScore` runs. The grant of
+  `trust.score` stays the broker's check; once it holds, `trust.websiteScore` calls the router, so a score has one
+  answer however it is asked.
+- **`ETH_NET_0_1`** answers the read group (`chainId` to `getProof`), each function by one JSON-RPC method, with
+  amounts as hexadecimal strings and counts as integers. It has no `sendRawTransaction`: a broadcast is
+  `unavailable` from it, left to a provider with a node to send it to. `call` follows an offchain lookup unless told
+  not to. `feeHistory` is `unavailable` because the light client has no case for it.
+- **`IPFS_0_1`** and **`SWARM_0_1`** read a file up to 4 MiB with every block checked. `stat` measures a file by
+  reading it, so a folder, and a file past the read limit, are `unavailable` here, so a provider after this one in the person's order may measure them. `add`, `pin`, `unpin` and `pins` are
+  `unavailable` wherever the node does not keep files.
+
+The browser rates the connection of the three nodes itself, and `connectionLine` words it "Connection L2 - Orivon"
+for the view that lists providers: the light client 2, the IPFS node 3, the Swarm node 3. The Web3 Score provider has no built-in rating.
 
 ## CCIP-Read in `ETH_NET_0_1.call`
 
