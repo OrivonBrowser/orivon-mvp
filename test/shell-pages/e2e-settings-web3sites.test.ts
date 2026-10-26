@@ -8,11 +8,10 @@ import { assertNoElectronSurvivors, closeElectron, launchElectron, mainOutput } 
 import { closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { openWeb3site } from '../support/web3sites-support.js'
-import { gatewayEnv, keepOffline, keptSiteFiles, startVerifierHost } from '../support/web3sites-kept-support.js'
+import { devGrant, gatewayEnv, grantRequest, keepOffline, keptSiteFiles, manifestOf, openSettings, startVerifierHost } from '../support/web3sites-kept-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
-import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
-import type { Grant, Manifest } from '../../src/contracts/index.js'
+import type { Grant } from '../../src/contracts/index.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -24,33 +23,6 @@ async function launched (options: { env?: Record<string, string> } = {}): Promis
   return { app, chrome: findChrome(app) }
 }
 
-async function openSettings (app: ElectronApplication, chrome: Page, path: string): Promise<Page> {
-  await chrome.evaluate((at) => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', at) }, path)
-  expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://settings')))).toBe(true)
-  const page = app.windows().find((w) => w.url().startsWith('orivon://settings')) as Page
-  await page.waitForSelector('.layout')
-  return page
-}
-
-const manifestOf = (id: string, name: string): Manifest => ({
-  orivonApiVersion: 0,
-  id,
-  name,
-  version: '1.0.0',
-  entry: 'index.html',
-  assets: [],
-  capabilities: { net: { tcp: { connect: ['127.0.0.1:9'] } } }
-})
-
-/** Grants through the dev-only seam every spec that needs a real grant uses, never through the Settings page. */
-async function devGrant (app: ElectronApplication, request: DevGrantRequest): Promise<Grant> {
-  return await app.evaluate(async (_electron, req: DevGrantRequest) => {
-    const hook = (globalThis as unknown as { __orivonDevGrant?: (r: DevGrantRequest) => Promise<Grant> }).__orivonDevGrant
-    if (typeof hook !== 'function') throw new Error('the dev-grant hook is not installed in this build')
-    return await hook(req)
-  }, request)
-}
-
 async function devRevoke (app: ElectronApplication, origin: string, grantId: Grant['id']): Promise<void> {
   await app.evaluate(async (_electron, arg: { origin: string, grantId: Grant['id'] }) => {
     const hook = (globalThis as unknown as { __orivonDevRevoke?: (o: string, id: Grant['id']) => Promise<void> }).__orivonDevRevoke
@@ -58,8 +30,6 @@ async function devRevoke (app: ElectronApplication, origin: string, grantId: Gra
     await hook(arg.origin, arg.grantId)
   }, { origin, grantId })
 }
-
-const grantRequest = (origin: string, manifest: Manifest): DevGrantRequest => ({ origin, manifest, capability: 'tcp.connect', patterns: ['127.0.0.1:9'] })
 
 const siteOf = (page: Page, list: 'kept' | 'permissions', text: string): ReturnType<Page['locator']> =>
   page.locator(`.w3s-list[data-list="${list}"] li.w3s-site`, { hasText: text })
@@ -80,7 +50,7 @@ it('lists a site that holds a permission with its name and domain, opens it onto
       check('Kept offline comes before Using permissions', JSON.stringify((await page.locator('.group-label').allTextContents()).slice(0, 2)) === JSON.stringify(['Kept offline', 'Using permissions']))
       check('nothing is kept offline, and the list says so', (await page.locator('.w3s-list[data-list="kept"] .empty-state').textContent())?.includes('No Web3site is kept offline yet') === true && await page.locator('.w3s-list[data-list="kept"] li.w3s-site').count() === 0)
 
-      // (a) The site appears under Using permissions with its name over its domain and a summary of what it holds.
+      // The site appears under Using permissions with its name over its domain and a summary of what it holds.
       const row = siteOf(page, 'permissions', 'Web3sites first fixture')
       await row.waitFor()
       check('the site is under Using permissions with its name', await row.locator('.w3s-name').textContent() === 'Web3sites first fixture')
@@ -99,7 +69,7 @@ it('lists a site that holds a permission with its name and domain, opens it onto
       await permission.locator('.switch').click()
       check('the switch goes on again', await waitFor(async () => await permission.locator('input').isChecked()) && await open.locator('.w3s-summary').textContent() === '1 permission')
 
-      // (c) A grant changed elsewhere draws the page again; the open row stays open.
+      // A grant changed elsewhere draws the page again; the open row stays open.
       const grantedThird = await devGrant(app, grantRequest(third, manifestOf('app.orivon.web3sites-e2e.third', 'Web3sites third fixture')))
       await page.locator(`li.w3s-site[data-origin="${third}"]`).waitFor()
       check('a site granted from elsewhere arrives and the open row stays open', await open.locator('.w3s-toggle').getAttribute('aria-expanded') === 'true' && await open.locator('.w3s-panel').isVisible())
@@ -109,7 +79,7 @@ it('lists a site that holds a permission with its name and domain, opens it onto
       await open.locator('.w3s-toggle').click()
       check('a row closes with its toggle', await waitFor(async () => await open.locator('.w3s-panel').count() === 0))
 
-      // (d) Tab reaches a toggle, Enter opens it and opens it again to close, and Tab goes on into its panel.
+      // Tab reaches a toggle, Enter opens it and opens it again to close, and Tab goes on into its panel.
       await page.getByRole('searchbox', { name: 'Search settings' }).focus()
       const onToggle = async (): Promise<boolean> => await page.evaluate(() => document.activeElement?.classList.contains('w3s-toggle') === true)
       let tabs = 0
@@ -119,7 +89,7 @@ it('lists a site that holds a permission with its name and domain, opens it onto
       const keyed = page.locator(`li.w3s-site[data-origin="${origin}"]`)
       await page.keyboard.press('Enter')
       check('Enter opens the row', await waitFor(async () => await keyed.locator('.w3s-toggle').getAttribute('aria-expanded') === 'true' && await keyed.locator('.w3s-panel').count() === 1))
-      check('the toggle keeps the keyboard through the redraw', await onToggle())
+      check('the same toggle keeps the keyboard through the redraw', await page.evaluate((o) => document.activeElement?.closest('li.w3s-site')?.getAttribute('data-origin') === o && document.activeElement?.classList.contains('w3s-toggle') === true, origin))
       await page.keyboard.press('Tab')
       check('Tab goes on into the open panel', await page.evaluate(() => document.activeElement?.closest('.w3s-panel') !== null))
       await keyed.locator('.w3s-toggle').focus()
@@ -128,7 +98,6 @@ it('lists a site that holds a permission with its name and domain, opens it onto
 
       // The word "apps" reaches the section.
       await page.fill('input[type=search]', 'apps')
-      const found = await waitFor(async () => await page.locator('#row-web3sites-permissions').count() > 0)
       const hit = page.locator('.hit', { hasText: 'Loaded from the network' })
       check('searching "apps" finds the Web3sites section', await waitFor(async () => await hit.count() === 1) && await hit.locator('.hit-section').textContent() === 'Web3sites')
       check('the shell logged no uncaught exception', !mainOutput(app).includes('uncaught exception'))
@@ -138,7 +107,7 @@ it('lists a site that holds a permission with its name and domain, opens it onto
   })
 }, TEST_TIMEOUT_MS)
 
-it('shows a long name and a long permission summary inside the row, with the whole text in its title', async () => {
+it('cuts a long name with an ellipsis inside its row, leaves a short name whole, and does not widen the list', async () => {
   await runPhase('settings-web3sites-long-names', async (check) => {
     const { app, chrome } = await launched()
     try {
@@ -153,10 +122,11 @@ it('shows a long name and a long permission summary inside the row, with the who
         const box = toggle.getBoundingClientRect()
         const inside = (selector: string): boolean => { const r = (toggle.querySelector(selector) as HTMLElement).getBoundingClientRect(); return r.left >= box.left - 0.5 && r.right <= box.right + 0.5 }
         const name = toggle.querySelector('.w3s-name') as HTMLElement
-        const root = document.documentElement
-        return { nameInside: inside('.w3s-name'), chevronInside: inside('.w3s-chevron'), nameCut: name.scrollWidth > name.clientWidth, widths: [name.scrollWidth, name.clientWidth, box.width], pageScrolls: root.scrollWidth > root.clientWidth, title: name.getAttribute('title'), text: name.textContent }
+        const pane = document.querySelector('main.content') as HTMLElement
+        const list = toggle.closest('.w3s-list') as HTMLElement
+        return { nameInside: inside('.w3s-name'), chevronInside: inside('.w3s-chevron'), rowInsideList: box.right <= list.getBoundingClientRect().right + 0.5, nameCut: name.scrollWidth > name.clientWidth, widths: [name.scrollWidth, name.clientWidth, box.width], pageScrolls: pane.scrollWidth > pane.clientWidth, text: name.textContent }
       })
-      check(`the long name is cut with an ellipsis inside the row (${JSON.stringify({ ...fit, text: undefined })})`, fit.nameInside && fit.chevronInside && fit.nameCut && !fit.pageScrolls)
+      check(`the long name is cut with an ellipsis inside the row (${JSON.stringify({ ...fit, text: undefined })})`, fit.nameInside && fit.chevronInside && fit.rowInsideList && fit.nameCut && !fit.pageScrolls)
       check('the whole long name is still in the row, as text', fit.text === name)
       const short = await page.locator('li.w3s-site', { hasText: 'Short fixture' }).locator('.w3s-name').evaluate((el) => el.scrollWidth > el.clientWidth)
       check('a short name is not cut', !short)
@@ -166,14 +136,15 @@ it('shows a long name and a long permission summary inside the row, with the who
   })
 }, TEST_TIMEOUT_MS)
 
-it('lists the sites kept offline with their version, a site kept with no permission as No permissions, and a long version cut with the whole text in its title', async () => {
+it('lists the sites kept offline with their version, a site that never held a permission as No permissions, a site whose only permission is switched off, and a long version cut with the whole text in its title', async () => {
   await runPhase('settings-web3sites-kept-offline', async (check) => {
     const longVersion = `1.4.0-beta.2+build.${'20261026.'.repeat(10)}abcdef`
     const longName = `Kept long ${'name with many words '.repeat(7)}`.trim()
     const gateway = await startFixtureGateway({
       alpha: await withDeclaredTree(keptSiteFiles('web3sites.e2e.alpha', 'Kept alpha site', '1.0.0')),
       bare: await withDeclaredTree(keptSiteFiles('web3sites.e2e.bare', 'Kept bare site', '2.1.0')),
-      long: await withDeclaredTree(keptSiteFiles('web3sites.e2e.long', longName, longVersion))
+      long: await withDeclaredTree(keptSiteFiles('web3sites.e2e.long', longName, longVersion)),
+      silent: await withDeclaredTree(keptSiteFiles('web3sites.e2e.silent', 'Kept silent site', '3.0.0', {}))
     })
     let app: ElectronApplication | undefined
     try {
@@ -183,31 +154,40 @@ it('lists the sites kept offline with their version, a site kept with no permiss
       const userData = await startVerifierHost(running)
       const chrome = started.chrome
       for (const key of ['alpha', 'bare', 'long']) await keepOffline(running, chrome, userData, gateway.roots[key] as string)
+      await keepOffline(running, chrome, userData, gateway.roots['silent'] as string, { asks: false })
       const page = await openSettings(running, chrome, '/apps')
       await page.waitForSelector('li.w3s-site')
 
       const kept = page.locator('.w3s-list[data-list="kept"] li.w3s-site')
-      check('three sites are under Kept offline, by name', JSON.stringify(await kept.locator('.w3s-name').allTextContents()) === JSON.stringify(['Kept alpha site', 'Kept bare site', longName]), JSON.stringify(await kept.locator('.w3s-name').allTextContents()))
+      check('four sites are under Kept offline, by name', JSON.stringify(await kept.locator('.w3s-name').allTextContents()) === JSON.stringify(['Kept alpha site', 'Kept bare site', longName, 'Kept silent site']), JSON.stringify(await kept.locator('.w3s-name').allTextContents()))
       check('none is under Using permissions, and that list says so', await page.locator('.w3s-list[data-list="permissions"] li.w3s-site').count() === 0 && (await page.locator('.w3s-list[data-list="permissions"] .empty-state').textContent())?.includes('No other Web3site uses permissions') === true)
 
-      // (b) The version and what it holds, in the summary.
+      // The version and what it holds, in the summary.
       const alpha = siteOf(page, 'kept', 'Kept alpha site')
       check('a site allowed on its first visit shows its version and its permission', await alpha.locator('.w3s-summary').textContent() === 'Version 1.0.0 · 1 permission')
-      check('it carries a mark in place of an icon, since history keeps none yet', await alpha.locator('.w3s-icon').count() === 1)
+      check('it carries a mark in place of an icon, since history keeps none yet', await alpha.locator('span.mark.w3s-icon').count() === 1 && await alpha.locator('img.w3s-icon').count() === 0)
       const panel = (await openWeb3site(page, 'Kept alpha site')).locator('.w3s-panel')
       check('its panel says since when it is kept, and at which version', /^Kept offline since .+, version 1\.0\.0\.$/.test((await panel.locator('.w3s-kept').textContent()) ?? ''))
       check('its panel says what it keeps', ((await panel.locator('.w3s-stored').textContent()) ?? '').startsWith('Keeps '))
 
-      // (e) A kept site that holds nothing is still listed.
+      // A site that declares no capability is kept on its first visit with no question and no grant: it is listed from
+      // the kept bundle alone, under its own name rather than its address.
+      const silent = siteOf(page, 'kept', 'Kept silent site')
+      check('a site that declares no capability is under Kept offline with its name, not its address', await silent.locator('.w3s-name').textContent() === 'Kept silent site')
+      check('it shows its version and No permissions', await silent.locator('.w3s-summary').textContent() === 'Version 3.0.0 · No permissions')
+      const silentPanel = (await openWeb3site(page, 'Kept silent site')).locator('.w3s-panel')
+      check('its panel says since when it is kept, and at which version', /^Kept offline since .+, version 3\.0\.0\.$/.test((await silentPanel.locator('.w3s-kept').textContent()) ?? ''))
+
+      // A kept site stays listed after its only permission is switched off.
       const bare = await openWeb3site(page, 'Kept bare site')
       await bare.locator('.perm[data-capability="fs"] .switch').click()
-      check('switching its only permission off leaves it under Kept offline as No permissions', await waitFor(async () => (await siteOf(page, 'kept', 'Kept bare site').locator('.w3s-summary').textContent()) === 'Version 2.1.0 · No permissions'))
+      check('the row stays under Kept offline, as No permissions, after its only permission is switched off', await waitFor(async () => (await siteOf(page, 'kept', 'Kept bare site').locator('.w3s-summary').textContent()) === 'Version 2.1.0 · No permissions'))
       check('the other kept site keeps its permission', await alpha.locator('.w3s-summary').textContent() === 'Version 1.0.0 · 1 permission')
 
       // A long version gives way: the summary is cut, the name keeps its place, and the title holds the whole summary.
       const long = siteOf(page, 'kept', 'Kept long')
-      const summary = await long.locator('.w3s-summary').evaluate((el) => ({ text: el.textContent, title: el.getAttribute('title'), cut: el.scrollWidth > el.clientWidth, pageScrolls: document.documentElement.scrollWidth > document.documentElement.clientWidth }))
-      check(`the long summary is cut, whole in its title, and the page does not scroll sideways (${JSON.stringify({ ...summary, text: undefined, title: undefined })})`, summary.cut && summary.title === summary.text && summary.text === `Version ${longVersion} · 1 permission` && !summary.pageScrolls)
+      const summary = await long.locator('.w3s-summary').evaluate((el) => ({ text: el.textContent, title: el.getAttribute('title'), cut: el.scrollWidth > el.clientWidth, rowInsideList: (el.closest('li.w3s-site') as HTMLElement).getBoundingClientRect().right <= (el.closest('.w3s-list') as HTMLElement).getBoundingClientRect().right + 0.5, pageScrolls: (document.querySelector('main.content') as HTMLElement).scrollWidth > (document.querySelector('main.content') as HTMLElement).clientWidth }))
+      check(`the long summary is cut, whole in its title, and the row stays inside its list without the page scrolling sideways (${JSON.stringify({ ...summary, text: undefined, title: undefined })})`, summary.cut && summary.title === summary.text && summary.text === `Version ${longVersion} · 1 permission` && summary.rowInsideList && !summary.pageScrolls)
       check('the short name beside a short summary is whole', await alpha.locator('.w3s-name').evaluate((el) => el.scrollWidth <= el.clientWidth))
       check('the shell logged no uncaught exception', !mainOutput(running).includes('uncaught exception'))
     } finally {

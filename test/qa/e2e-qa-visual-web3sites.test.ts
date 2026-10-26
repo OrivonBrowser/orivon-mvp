@@ -14,11 +14,9 @@ import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { openWeb3site } from '../support/web3sites-support.js'
-import { gatewayEnv, keepOffline, keptSiteFiles, startVerifierHost } from '../support/web3sites-kept-support.js'
+import { devGrant, gatewayEnv, grantRequest, keepOffline, keptSiteFiles, manifestOf, openSettings, startVerifierHost } from '../support/web3sites-kept-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
-import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
-import type { Grant, Manifest } from '../../src/contracts/index.js'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
@@ -35,34 +33,6 @@ async function state (check: Check, app: ElectronApplication, name: string, spec
   checkState(check, await captureState(app, name, spec))
 }
 
-async function openSettings (app: ElectronApplication, chrome: Page): Promise<Page> {
-  await chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', '/apps') })
-  expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://settings')))).toBe(true)
-  const page = app.windows().find((w) => w.url().startsWith('orivon://settings')) as Page
-  await page.waitForLoadState('load')
-  await page.waitForSelector('.layout')
-  return page
-}
-
-const manifestOf = (id: string, name: string): Manifest => ({
-  orivonApiVersion: 0,
-  id,
-  name,
-  version: '1.0.0',
-  entry: 'index.html',
-  assets: [],
-  capabilities: { net: { tcp: { connect: ['127.0.0.1:9'] } } }
-})
-
-async function devGrant (app: ElectronApplication, origin: string, manifest: Manifest): Promise<void> {
-  const request: DevGrantRequest = { origin, manifest, capability: 'tcp.connect', patterns: ['127.0.0.1:9'] }
-  await app.evaluate(async (_electron, req: DevGrantRequest) => {
-    const hook = (globalThis as unknown as { __orivonDevGrant?: (r: DevGrantRequest) => Promise<Grant> }).__orivonDevGrant
-    if (typeof hook !== 'function') throw new Error('the dev-grant hook is not installed in this build')
-    await hook(req)
-  }, request)
-}
-
 for (const scheme of SCHEMES) {
   it(`Settings > Web3sites looks right with both lists filled, and with a row open (${scheme})`, async () => {
     const gateway = await startFixtureGateway({
@@ -73,16 +43,16 @@ for (const scheme of SCHEMES) {
     try {
       await runPhase('visual states of Settings > Web3sites with sites', async (check) => {
         const userData = await startVerifierHost(app)
-        await waitFor(() => app.windows().length >= 2)
+        check('the shell has its windows', await waitFor(() => app.windows().length >= 2))
         for (const key of ['alpha', 'bare']) await keepOffline(app, chrome, userData, gateway.roots[key] as string)
-        await devGrant(app, 'http://127.0.0.1:47621', manifestOf('app.orivon.web3sites-visual.first', 'Permissions first site'))
-        await devGrant(app, 'http://127.0.0.1:47622', manifestOf('app.orivon.web3sites-visual.second', 'A second site that names itself with many more words than a row has room for, and then goes on to say a great deal more about itself than anyone will ever read'))
-        const settings = await openSettings(app, chrome)
+        await devGrant(app, grantRequest('http://127.0.0.1:47621', manifestOf('app.orivon.web3sites-visual.first', 'Permissions first site')))
+        await devGrant(app, grantRequest('http://127.0.0.1:47622', manifestOf('app.orivon.web3sites-visual.second', 'A second site that names itself with many more words than a row has room for, and then goes on to say a great deal more about itself than anyone will ever read')))
+        const settings = await openSettings(app, chrome, '/apps')
         await settings.waitForSelector('.w3s-list[data-list="permissions"] li.w3s-site')
         const bare = await openWeb3site(settings, 'Kept bare site')
         await bare.locator('.perm[data-capability="fs"] .switch').click()
         await bare.locator('.w3s-toggle').click()
-        await waitFor(async () => (await settings.locator('li.w3s-site', { hasText: 'Kept bare site' }).locator('.w3s-summary').textContent()) === 'Version 2.1.0 · No permissions')
+        check('the bare site shows No permissions', await waitFor(async () => (await settings.locator('li.w3s-site', { hasText: 'Kept bare site' }).locator('.w3s-summary').textContent()) === 'Version 2.1.0 · No permissions'))
         check('both lists are filled: two sites kept offline and two using permissions, all closed', await settings.locator('.w3s-list[data-list="kept"] li.w3s-site').count() === 2 && await settings.locator('.w3s-list[data-list="permissions"] li.w3s-site').count() === 2 && await settings.locator('.w3s-panel').count() === 0)
         await state(check, app, `web3sites-groups-${scheme}`, {
           expected: 'orivon://settings/apps is open with "Web3sites" selected in the navigation. Under the intro line there are two groups. "Kept offline" holds two rows, "Kept alpha site" and "Kept bare site", each with a round coloured letter mark, the name over its address in smaller grey text, and on the right the grey summary, "Version 1.0.0 · 1 permission" and "Version 2.1.0 · No permissions", then a chevron pointing right. "Using permissions" holds two rows with the same parts, "A second site that names itself ..." (its long name cut with an ellipsis, and the summary beside it giving way to the name and cut to "1 per...", with the address under the name whole) and "Permissions first site". Rows are in name order inside each group, all closed, aligned on the same left and right edges. No row is lit as if the pointer were on it. Nothing overlaps and nothing is cut except the one long name.',
@@ -108,7 +78,7 @@ for (const scheme of SCHEMES) {
     const { app, chrome } = await launchShell({ scheme })
     try {
       await runPhase('visual state of Settings > Web3sites with no sites', async (check) => {
-        const settings = await openSettings(app, chrome)
+        const settings = await openSettings(app, chrome, '/apps')
         await settings.waitForSelector('.w3s-list .empty-state')
         check('both lists say they are empty', await settings.locator('.w3s-list .empty-state').count() === 2 && await settings.locator('li.w3s-site').count() === 0)
         await state(check, app, `web3sites-empty-${scheme}`, {
