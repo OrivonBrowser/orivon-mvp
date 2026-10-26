@@ -3,7 +3,7 @@ import type { DdocVerdict } from '../../trust/ddoc.js'
 import type { ProviderVerdict, ScorePart } from '../../trust/score-provider.js'
 import { backIcon } from './icons.js'
 import { homeElsewhereNote } from '../../trust/domain-binding.js'
-import { developerModeNote, judgedElsewhereNote } from '../../trust/name-binding.js'
+import { developerModeNote, hasListedNames, judgedElsewhereNote } from '../../trust/name-binding.js'
 
 // The Web3 Score page. It leads with the Website level of the canonical Web3
 // scores page: Level 1 or 2 as this browser observes it, decided by whether
@@ -130,9 +130,9 @@ function providerLine (judged: ProviderVerdict): string {
 
 /** Why a provider's judgement is not counted at this address: by the names it lists, or, when it lists none, by the manifest. */
 function notCountedNote (trust: SiteTrust, judged: Extract<ProviderVerdict, { status: 'judged' }>): string {
-  const { names, id } = judged.evaluation
-  return names.length > 0
-    ? judgedElsewhereNote(judged.provider.name, names, id.startsWith('cid:') ? `ipfs://${id.slice('cid:'.length)}` : id)
+  const { names } = judged.evaluation
+  return hasListedNames(names)
+    ? judgedElsewhereNote(judged.provider.name, names)
     : homeElsewhereNote(judged.provider.name, trust.binding, trust.homeDomain)
 }
 

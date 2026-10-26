@@ -74,7 +74,7 @@ resolved in the caller's own verifier partition for the same reason (A256). Each
 content, answers `level: null`, because none of them is the page's fault.
 
 **A page's score answers the question the shield answers, through the same rules.** A judged Level 3 or 4 describes
-a CID, and any name can point at that CID, so a level counts only where `name-binding.ts` allows it (`ADR-0056`): at a
+a CID, and any name can point at that CID, so a level counts only where `name-binding.ts` allows it (`ADR-TBD-a-web3-score-counts-only-at-the-names-its-evaluation-lists`): at a
 name the evaluation lists and at the content's own address, `ipfs://` or `bzz://`, which `page-score-lookup.ts` answers
 for the address asked about and `shown-name.ts` works out for a tab's origin. Any other name that points at the files
 answers `level: null` and shows the observed level. An evaluation that lists no names keeps the content's manifest:

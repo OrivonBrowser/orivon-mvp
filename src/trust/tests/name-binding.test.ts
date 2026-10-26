@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canonicalScoreName, developerModeNote, judgedElsewhereNote, judgedLevelCountsAt, nameBinding } from '../name-binding.js'
+import { canonicalScoreName, developerModeNote, judgedElsewhereNote, judgedLevelCountsAt, hasListedNames, nameBinding } from '../name-binding.js'
 
 const KEY = 'k51qzi5uqu5d' + 'a'.repeat(40) + '1b2c3d4e5f'
 
@@ -79,13 +79,18 @@ describe('judgedLevelCountsAt', () => {
 
 describe('the notes', () => {
   it('names the names a provider judged the files for', () => {
-    expect(judgedElsewhereNote('Attila', ['a.eth', 'b.eth'], 'ipfs://bafy'))
+    expect(judgedElsewhereNote('Attila', ['a.eth', 'b.eth']))
       .toBe('Attila judged these files for a.eth, b.eth, not for this address, so the judged level is not counted here and the level shown is what this browser observed.')
   })
 
   it('names the own address when the evaluation lists no name', () => {
     expect(judgedElsewhereNote('Attila', [], 'ipfs://bafy'))
       .toBe('Attila judged these files only at their own address, ipfs://bafy, so the judged level is not counted here and the level shown is what this browser observed.')
+  })
+
+  it('narrows a list of names to one with an entry', () => {
+    expect(hasListedNames([])).toBe(false)
+    expect(hasListedNames(['a.eth'])).toBe(true)
   })
 
   it('says why a local site counts in developer mode', () => {

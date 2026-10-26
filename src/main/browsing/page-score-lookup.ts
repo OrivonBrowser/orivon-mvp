@@ -1,8 +1,9 @@
 // What `orivon.trust.websiteScore` answers: the Web3 Score provider the person chose, asked about the content an
 // address names, for a page that holds the `trust.score` grant (docs/architecture/web3-score-provider.md, ADR-0058).
 // The grant is the broker's check; this is what runs once it holds. A judged level counts only where the
-// shield would count it (ADR-0056): at a name the evaluation lists or at the content's own address, and, for an
-// evaluation that lists no names, where the content's manifest names the host. Nothing here is shared with the
+// shield would count it: at a name the evaluation lists or at the content's own address
+// (ADR-TBD-a-web3-score-counts-only-at-the-names-its-evaluation-lists), and, for an evaluation that lists no
+// names, where the content's manifest names the host (ADR-0056). Nothing here is shared with the
 // shell's own provider lookups or with another caller, see README.md's Design notes.
 import { fail } from '../../broker/errors.js'
 import { createTokenBucketLimiter } from '../../broker/transport/token-bucket.js'
