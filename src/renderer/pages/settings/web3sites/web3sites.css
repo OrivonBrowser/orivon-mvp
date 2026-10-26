@@ -6,6 +6,8 @@
   margin: 0;
   padding: 4px;
   display: grid;
+  /* A single column that may be narrower than its widest row, so a long name is cut inside the row instead of widening it. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   width: 100%;
   border: 1px solid var(--wborder);

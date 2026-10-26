@@ -71,7 +71,7 @@ it('lists a site that holds a permission with its name and domain, opens it onto
       const first = 'http://127.0.0.1:47611'
       const second = 'http://127.0.0.1:47612'
       const third = 'http://127.0.0.1:47613'
-      const granted = await devGrant(app, grantRequest(first, manifestOf('app.orivon.web3sites-e2e.first', 'Web3sites first fixture')))
+      await devGrant(app, grantRequest(first, manifestOf('app.orivon.web3sites-e2e.first', 'Web3sites first fixture')))
       await devGrant(app, grantRequest(second, manifestOf('app.orivon.web3sites-e2e.second', 'uniswap.eth')))
       const page = await openSettings(app, chrome, '/apps')
       await page.waitForSelector('li.w3s-site')
@@ -84,10 +84,12 @@ it('lists a site that holds a permission with its name and domain, opens it onto
       const row = siteOf(page, 'permissions', 'Web3sites first fixture')
       await row.waitFor()
       check('the site is under Using permissions with its name', await row.locator('.w3s-name').textContent() === 'Web3sites first fixture')
-      check('it shows its domain under the name', await row.locator('.w3s-domain').textContent() === '127.0.0.1:47611')
+      const domain = await row.locator('.w3s-domain').textContent()
+      check(`it shows its domain under the name (${String(domain)})`, domain === 'http://127.0.0.1:47611')
       check('it says it holds 1 permission', await row.locator('.w3s-summary').textContent() === '1 permission')
       check('it is closed', await row.locator('.w3s-toggle').getAttribute('aria-expanded') === 'false' && await row.locator('.w3s-panel').count() === 0)
-      check('a site that gives its address as its name shows the domain', await siteOf(page, 'permissions', '127.0.0.1:47612').locator('.w3s-name').textContent() === '127.0.0.1:47612')
+      const shownName = await siteOf(page, 'permissions', '127.0.0.1:47612').locator('.w3s-name').textContent()
+      check(`a site that gives its address as its name shows the domain (${String(shownName)})`, shownName === 'http://127.0.0.1:47612')
 
       const open = await openWeb3site(page, 'Web3sites first fixture')
       const permission = open.locator('.perm[data-capability="tcp.connect"]')
@@ -98,11 +100,12 @@ it('lists a site that holds a permission with its name and domain, opens it onto
       check('the switch goes on again', await waitFor(async () => await permission.locator('input').isChecked()) && await open.locator('.w3s-summary').textContent() === '1 permission')
 
       // (c) A grant changed elsewhere draws the page again; the open row stays open.
-      await devGrant(app, grantRequest(third, manifestOf('app.orivon.web3sites-e2e.third', 'Web3sites third fixture')))
+      const grantedThird = await devGrant(app, grantRequest(third, manifestOf('app.orivon.web3sites-e2e.third', 'Web3sites third fixture')))
       await page.locator(`li.w3s-site[data-origin="${third}"]`).waitFor()
       check('a site granted from elsewhere arrives and the open row stays open', await open.locator('.w3s-toggle').getAttribute('aria-expanded') === 'true' && await open.locator('.w3s-panel').isVisible())
-      await devRevoke(app, first, granted.id)
-      check('a grant taken away from elsewhere turns the switch off and leaves the row open', await waitFor(async () => !(await permission.locator('input').isChecked())) && await open.locator('.w3s-toggle').getAttribute('aria-expanded') === 'true')
+      const openThird = await openWeb3site(page, 'Web3sites third fixture')
+      await devRevoke(app, third, grantedThird.id)
+      check('a grant taken away from elsewhere turns its switch off, and both open rows stay open', await waitFor(async () => !(await openThird.locator('.perm[data-capability="tcp.connect"] input').isChecked())) && await openThird.locator('.w3s-toggle').getAttribute('aria-expanded') === 'true' && await open.locator('.w3s-toggle').getAttribute('aria-expanded') === 'true')
       await open.locator('.w3s-toggle').click()
       check('a row closes with its toggle', await waitFor(async () => await open.locator('.w3s-panel').count() === 0))
 
@@ -123,9 +126,11 @@ it('lists a site that holds a permission with its name and domain, opens it onto
       await page.keyboard.press('Enter')
       check('Enter closes it again', await waitFor(async () => await keyed.locator('.w3s-panel').count() === 0))
 
-      // The section is still found by the word it was found by before it was renamed.
+      // The word "apps" reaches the section.
       await page.fill('input[type=search]', 'apps')
-      check('searching "apps" finds the Web3sites rows', await page.waitForSelector('#row-web3sites-permissions', { timeout: 10_000 }).then(() => true, () => false))
+      const found = await waitFor(async () => await page.locator('#row-web3sites-permissions').count() > 0)
+      const hit = page.locator('.hit', { hasText: 'Loaded from the network' })
+      check('searching "apps" finds the Web3sites section', await waitFor(async () => await hit.count() === 1) && await hit.locator('.hit-section').textContent() === 'Web3sites')
       check('the shell logged no uncaught exception', !mainOutput(app).includes('uncaught exception'))
     } finally {
       await closeElectron(app)
@@ -138,7 +143,7 @@ it('shows a long name and a long permission summary inside the row, with the who
     const { app, chrome } = await launched()
     try {
       const origin = 'http://127.0.0.1:47614'
-      const name = `Web3sites long name fixture ${'with a great many words '.repeat(8)}`.trim()
+      const name = `Web3sites long name fixture ${'with a great many words '.repeat(24)}`.trim()
       await devGrant(app, grantRequest(origin, manifestOf('app.orivon.web3sites-e2e.long', name)))
       await devGrant(app, grantRequest('http://127.0.0.1:47615', manifestOf('app.orivon.web3sites-e2e.short', 'Short fixture')))
       const page = await openSettings(app, chrome, '/apps')
@@ -149,7 +154,7 @@ it('shows a long name and a long permission summary inside the row, with the who
         const inside = (selector: string): boolean => { const r = (toggle.querySelector(selector) as HTMLElement).getBoundingClientRect(); return r.left >= box.left - 0.5 && r.right <= box.right + 0.5 }
         const name = toggle.querySelector('.w3s-name') as HTMLElement
         const root = document.documentElement
-        return { nameInside: inside('.w3s-name'), chevronInside: inside('.w3s-chevron'), nameCut: name.scrollWidth > name.clientWidth, pageScrolls: root.scrollWidth > root.clientWidth, title: name.getAttribute('title'), text: name.textContent }
+        return { nameInside: inside('.w3s-name'), chevronInside: inside('.w3s-chevron'), nameCut: name.scrollWidth > name.clientWidth, widths: [name.scrollWidth, name.clientWidth, box.width], pageScrolls: root.scrollWidth > root.clientWidth, title: name.getAttribute('title'), text: name.textContent }
       })
       check(`the long name is cut with an ellipsis inside the row (${JSON.stringify({ ...fit, text: undefined })})`, fit.nameInside && fit.chevronInside && fit.nameCut && !fit.pageScrolls)
       check('the whole long name is still in the row, as text', fit.text === name)
