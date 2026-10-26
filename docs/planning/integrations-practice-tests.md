@@ -165,6 +165,32 @@ PT-P1-07b-1  The agent and the codec run from their source inside the real hidde
 
 ### P1-07c Site storage export/import: format, runner, round-trip e2e, ADR and the format document
 
+````
+PT-P1-07c-1  A real Element port's storage (IndexedDB over 50 MB) exports and imports, and it reopens signed in
+  Added:     2026-10-26, P1-07c, branch wip/int-P1-07c
+  Check:     exportSiteStorage and importSiteStorage carry the browser storage of a real, signed-in Element port onto a fresh profile, and Element opens signed in without asking for the password or the recovery key
+  Why here:  The e2e uses a generated site; only a real client holds IndexedDB of tens of megabytes (encrypted keys, a sync cache, Blobs) and keeps its session in local storage and a cookie, and only its reopening shows the copy is whole
+  Setup:     A test build. The Element port from the ports checkout, run and signed in on a profile (run it until its IndexedDB is over 50 MB), then its tab closed. A second, fresh profile with the same port installed and never opened. A scratch folder
+  Steps:     1. On the first profile call globalThis.__orivonDevSiteStorage.export(origin, folder) through app.evaluate, and record the time and process.memoryUsage() of the main process before, during (sample every 500 ms) and after, through app.evaluate. 2. Read storage/indexeddb/index.json and add up the page files. 3. On the second profile call import(origin, folder) with the same sampling. 4. Open the port in a tab on the second profile
+  Expected:  Both calls answer ok; the page files are at most about 4.7 MiB each; the main process's rss peak stays within 300 MB of its start; the port opens signed in with its rooms listed and no verification prompt
+  Failure:   A call that answers too-large or failed: read its detail. A memory peak far above one page: a page is held longer than one call. A sign-in screen: a cookie or a store did not cross, compare the index with the live database list
+  Evidence:  The two results as JSON, the time and the memory peak of each call, a screenshot of the reopened port
+  Status:    open
+````
+
+````
+PT-P1-07c-2  The storage copy spec passes on Windows and macOS
+  Added:     2026-10-26, P1-07c, branch wip/int-P1-07c
+  Check:     test/shell-pages/e2e-site-storage.test.ts passes on the Windows and macOS runners
+  Why here:  Cookie storage, offscreen documents, partitions and clearData are measured on Linux only, and the file names of a copy must be valid on every system
+  Setup:     The work released into the public checkout, then node scripts/ci/cross-os.mjs from there
+  Steps:     1. Run node scripts/ci/cross-os.mjs for the branch. 2. Read the JSON results for the spec on each system
+  Expected:  Both phases (shared default session, own partition) pass on both systems, with the 10 MB store in at least three pages
+  Failure:   A phase fails on one system: read which check. A cookies check failing alone means the session's domain filter lists cookies differently there
+  Evidence:  The JSON results the script brings back
+  Status:    open
+````
+
 ### P1-08 Web3site data actions 1: Open folder and Delete
 
 ### P1-09 Web3site data actions 2: Export as one versioned archive
