@@ -86,7 +86,7 @@ async function call (
     const router = ctx?.standards
     if (router === undefined) throw fail('unavailable', 'this browser holds no standards')
     const routed: UseCall = {
-      caller: authorization.caller, depth: 1, deadlineAt: authorization.deadlineAt, code: params.code, fn: params.fn, args: params.args
+      caller: authorization.caller, depth: 1, deadlineAt: authorization.deadlineAt, code: params.code, fn: params.fn, args: [...params.args]
     }
     const value = await untilEnded(authorization.deadlineAt - Date.now(), [abandoned, cancelled], async (stop) => await router.call(routed, stop))
     if (!authorization.stillGranted()) throw fail('denied', 'this code is not granted to this caller')

@@ -10,7 +10,8 @@ relays that wire a pump and a sink to a delivered port.
 
 **What it depends on.** `electron`, [`../index.ts`](../index.ts), [`../handles/`](../handles/),
 [`../adapters/`](../adapters/), [`../grants/`](../grants/),
-[`../policy/origin.ts`](../policy/origin.ts) and [`src/main/`](../../main/)'s channel and
+[`../policy/origin.ts`](../policy/origin.ts), [`../policy/standard-code.ts`](../policy/standard-code.ts), [`../use-contracts.ts`](../use-contracts.ts),
+[`src/standards/`](../../standards/) (its type checks) and [`src/main/standards/live-registry.ts`](../../main/standards/live-registry.ts) (the production wiring only), and [`src/main/`](../../main/)'s channel and
 registry definitions. `dispatch/` and `relay/` do not import each other, and `relay/` imports no
 `electron` value, so its tests run under plain Node.
 
@@ -125,7 +126,7 @@ code. With no sink it only logs.
 
 **`ipc.ts`'s dispatch functions take structural types, not `electron`'s**, so `ipc.test.ts` runs
 the whole control channel under plain Node. `ipc.ts` imports no `electron` value: [`ipc-subsystem.ts`](ipc-subsystem.ts)
-holds the production wiring (`brokerIpcSubsystem`, the real `MessageChannelMain`) and is the only file here that does.
+holds the production wiring (`brokerIpcSubsystem`, the real `MessageChannelMain`) and is the only file of the control channel's core that does; [`picker-dialog.ts`](picker-dialog.ts) is the OS picker's own `electron` file.
 
 **Two call-rate budgets, both provisional (A38)** ([`control-limiter.ts`](control-limiter.ts)).
 The control bucket covers every call that names a path, a host, a grant or a new resource, and

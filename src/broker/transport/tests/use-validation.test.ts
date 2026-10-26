@@ -26,6 +26,7 @@ describe('isUseRequestParams', () => {
   it('bounds the groups: at most sixteen, each a group id', () => {
     expect(isUseRequestParams({ codes: ['BTC_0_1'], groups: Array.from({ length: 16 }, () => 'read') })).toBe(true)
     expect(isUseRequestParams({ codes: ['BTC_0_1'], groups: Array.from({ length: 17 }, () => 'read') })).toBe(false)
+    expect(isUseRequestParams({ codes: ['BTC_0_1'], groups: [] })).toBe(false)
     expect(isUseRequestParams({ codes: ['BTC_0_1'], groups: ['Read'] })).toBe(false)
     expect(isUseRequestParams({ codes: ['BTC_0_1'], groups: ['a'.repeat(33)] })).toBe(false)
     expect(isUseRequestParams({ codes: ['BTC_0_1'], groups: 'read' })).toBe(false)
@@ -67,6 +68,15 @@ describe('isUseCallParams', () => {
     expect(isUseCallParams({ ...call, args: ['x'.repeat(USE_LIMITS.callPayloadBytes + 1)] })).toBe(false)
     expect(isUseCallParams({ ...call, args: [new Uint8Array(USE_LIMITS.callPayloadBytes)] })).toBe(true)
   })
+
+  it('refuses a named property on the argument list, which a structured clone keeps', () => {
+    const args: unknown[] = []
+    Object.assign(args, { hidden: 'x'.repeat(USE_LIMITS.callPayloadBytes + 1) })
+    expect(isUseCallParams({ ...call, args })).toBe(false)
+    const small: unknown[] = [1]
+    Object.assign(small, { note: 'x' })
+    expect(isUseCallParams({ ...call, args: small })).toBe(false)
+  })
 })
 
 describe('isUseCancelParams', () => {
@@ -104,6 +114,11 @@ describe('measureClonedBytes', () => {
     const sparse: unknown[] = []
     sparse.length = 4_000_000_000
     expect(measureClonedBytes(sparse, 1_000_000)).toBeNull()
+  })
+
+  it('refuses an object with more keys than any honest call carries, before walking them', () => {
+    const wide = Object.fromEntries(Array.from({ length: 70_000 }, (_, index) => [`k${index}`, 1]))
+    expect(measureClonedBytes(wide, 100_000_000)).toBeNull()
   })
 
   it('refuses more nodes than any honest call carries', () => {

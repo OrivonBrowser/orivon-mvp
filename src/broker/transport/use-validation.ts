@@ -33,7 +33,7 @@ export function isUseRequestParams (payload: unknown): payload is UseRequestPara
   if (!Array.isArray(codes) || codes.length === 0 || codes.length > USE_LIMITS.codesPerCall) return false
   if (!codes.every((code) => typeof code === 'string' && parseStandardCode(code) !== null)) return false
   if (groups === undefined) return true
-  return Array.isArray(groups) && groups.length <= MAX_GROUPS && groups.every((group) => typeof group === 'string' && isGroupId(group))
+  return Array.isArray(groups) && groups.length > 0 && groups.length <= MAX_GROUPS && groups.every((group) => typeof group === 'string' && isGroupId(group))
 }
 
 export function isUseCallParams (payload: unknown): payload is UseCallParams {
@@ -85,15 +85,21 @@ export function measureClonedBytes (value: unknown, budget: number): number | nu
       else if (Array.isArray(current)) {
         nodes += current.length
         if (nodes > MAX_NODES) return null
+        // A structured clone keeps named properties on an array; only the indices are walked, so one is refused here.
+        if (Object.getPrototypeOf(current) !== Array.prototype || Reflect.ownKeys(current).length !== current.length + 1) return null
         for (let index = 0; index < current.length; index += 1) {
           if (!Object.hasOwn(current, index)) return null
           stack.push({ value: (Object.getOwnPropertyDescriptor(current, index) as PropertyDescriptor).value as unknown, depth: depth + 1 })
         }
       } else if (isPlainObject(current)) {
-        for (const key of Reflect.ownKeys(current)) {
+        const keys = Reflect.ownKeys(current)
+        nodes += keys.length
+        if (nodes > MAX_NODES) return null
+        for (const key of keys) {
           const descriptor = Object.getOwnPropertyDescriptor(current, key)
           if (typeof key !== 'string' || descriptor === undefined || !('value' in descriptor)) return null
           bytes += Buffer.byteLength(key, 'utf8')
+          if (bytes > budget) return null
           stack.push({ value: descriptor.value as unknown, depth: depth + 1 })
         }
       } else return null

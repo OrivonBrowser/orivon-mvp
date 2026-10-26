@@ -1,6 +1,6 @@
 // The production wiring of the control channel: builds the real Broker from its Electron-backed adapters and registers
-// it on ipcMain (`registerBrokerIpc`, ./ipc.ts). The one place the transport touches `electron` values; ./ipc.ts and the
-// rest of this directory import types from it only, so their tests run under plain Node.
+// it on ipcMain (`registerBrokerIpc`, ./ipc.ts). The only file of the control channel's core that imports an `electron` value (./picker-dialog.ts
+// is the OS picker's own); ./ipc.ts and the rest import types from it only, so their tests run under plain Node.
 
 import { ipcMain, MessageChannelMain, net } from 'electron'
 import type { MessagePortMain, WebContents } from 'electron'
