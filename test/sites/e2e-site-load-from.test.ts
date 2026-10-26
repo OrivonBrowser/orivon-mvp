@@ -112,6 +112,7 @@ it('[app:site-load-from] loads a site from the source the person chose for it, w
       app = second.app
       check('the choice survives a relaunch: the site loads from Swarm at once', await openPick(second.chrome, 'bzz://pick.eth/', 'pick swarm'))
 
+      const firstTab = await activeTabId(second.chrome)
       const settings = await openSettings(app, second.chrome, '/sites')
       await settings.click('a.nav-item:has-text("Privacy")')
       const option = settings.locator('.clear-option', { hasText: 'Site settings and permissions' })
@@ -122,6 +123,7 @@ it('[app:site-load-from] loads a site from the source the person chose for it, w
       await settings.click('.clear-actions .btn.danger.armed')
       await settings.waitForSelector('.clear-actions p:text-is("Cleared.")')
       check('Clear browsing data with "Site settings and permissions" forgets the choice', await waitFor(() => choiceIn(userData) === undefined))
+      await runCommand(second.chrome, 'tab.new')
       check('and the site then loads by the order again, from IPFS', await openPick(second.chrome, 'ipfs://pick.eth/', 'pick ipfs'))
 
       // Chosen again, then deleted with the site's tab closed.
@@ -129,9 +131,9 @@ it('[app:site-load-from] loads a site from the source the person chose for it, w
       check('the popover stores the choice again', await again.evaluate(async () => await (window as unknown as { orivonSiteInfo: SiteInfoBridge }).orivonSiteInfo.setLoadFrom('swarm-node')) === true)
       check('and the tab reloads from Swarm', (await waitForTab(second.chrome, { address: 'bzz://pick.eth/', title: 'pick swarm' })).ok)
       check('the choice is on disk again', await waitFor(() => (choiceIn(userData) as { from?: string } | undefined)?.from === 'swarm-node'))
-      const tabId = await activeTabId(second.chrome)
-      await runCommand(second.chrome, 'tab.new')
-      await closeSiteTab(app, second.chrome, tabId, ORIGIN)
+      const secondTab = await activeTabId(second.chrome)
+      await closeSiteTab(app, second.chrome, secondTab, ORIGIN)
+      await closeSiteTab(app, second.chrome, firstTab, ORIGIN)
       const reply = await settings.evaluate(async (origin) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('web3siteData', { type: 'delete', origin }), ORIGIN)
       check(`Delete in Settings > Web3sites goes through (${JSON.stringify(reply)})`, (reply as { ok?: boolean }).ok === true)
       check('and forgets the choice', await waitFor(() => choiceIn(userData) === undefined))
