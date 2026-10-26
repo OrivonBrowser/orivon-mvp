@@ -80,6 +80,8 @@ describe('checkUrl', () => {
     expect(await checkUrl('https://site.example/', h, HTTPS)).toEqual({ ok: true, addresses: [] })
     expect(await refusal('https://printer.local/', h, HTTPS)).toMatch(/not a public name/)
     expect(await refusal('https://intranet/', h, HTTPS)).toMatch(/not a public name/)
+    expect(await refusal('https://printer.local./', h, HTTPS)).toMatch(/not a public name/)
+    expect(await refusal('https://localhost./', h, HTTPS)).toMatch(/not a public name/)
     expect(await refusal('https://127.0.0.1/', h, HTTPS)).toMatch(/not a public address/)
     expect(h.asked).toEqual([])
   })

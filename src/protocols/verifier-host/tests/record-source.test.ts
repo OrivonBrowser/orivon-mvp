@@ -63,6 +63,8 @@ async function mountChecked (files: Record<string, string>, served: Record<strin
   const fetch = server({
     [`https://site.example${DDOC_PATH}`]: json(declaration),
     ...Object.fromEntries(Object.entries(files).map(([path, text]) => [`https://site.example${path}`, new Response(text)])),
+    // A folder is asked for at its own address.
+    ...Object.fromEntries(Object.entries(files).filter(([path]) => path.endsWith('/index.html')).map(([path, text]) => [`https://site.example${path.slice(0, -'index.html'.length)}`, new Response(text)])),
     ...served
   })
   const source = createRecordSource({ row: 'https', transport: transport(fetch), ...options })
@@ -82,7 +84,7 @@ async function rejection (promise: Promise<unknown>): Promise<ResolutionError> {
 describe('a record source without a DDOC record', () => {
   const page = '<h1>hello</h1>'
   const world = (): ReturnType<typeof server> => server({
-    'https://site.example/index.html': withLength(page, { 'content-type': 'text/html' }),
+    'https://site.example/': withLength(page, { 'content-type': 'text/html' }),
     'https://site.example/app.js': withLength('1+1', { 'content-type': 'text/javascript' })
   })
 
@@ -116,10 +118,21 @@ describe('a record source without a DDOC record', () => {
     expect(await textOf(file)).toBe(page)
   })
 
+  it('still loads a folder when the server redirects its index.html to the folder, which a by-name request cannot follow', async () => {
+    const fetch = server({
+      'https://site.example/index.html': () => { throw new Error('Redirect was cancelled') },
+      'https://site.example/': withLength(page, { 'content-type': 'text/html' })
+    })
+    const site = await createRecordSource({ row: 'https', transport: transport(fetch) }).mount('site.eth', [urlRecord('https://site.example')])
+    expect(await textOf(await site.open('/'))).toBe(page)
+    expect(fetch.calls.map((c) => c.url)).toEqual(['https://site.example/'])
+  })
+
   it('serves a site under a path of its server', async () => {
-    const fetch = server({ 'https://site.example/me/index.html': withLength(page) })
+    const fetch = server({ 'https://site.example/me/': withLength(page) })
     const site = await createRecordSource({ row: 'https', transport: transport(fetch) }).mount('site.eth', [urlRecord('https://site.example/me/')])
     expect(await textOf(await site.open('/'))).toBe(page)
+    expect(fetch.calls.map((c) => c.url)).toEqual(['https://site.example/me/'])
   })
 
   it('maps 404 to not-found and 5xx, 403 and a failing connection to unavailable', async () => {
@@ -146,6 +159,13 @@ describe('a record source without a DDOC record', () => {
     const site = await createRecordSource({ row: 'https', transport: transport(fetch), limits }).mount('site.eth', [urlRecord('https://site.example')])
     expect(await rejection(site.open('/declared'))).toMatchObject({ failure: 'unavailable', message: expect.stringContaining('larger than') })
     expect(await rejection(site.open('/streamed'))).toMatchObject({ failure: 'unavailable', message: expect.stringContaining('larger than') })
+  })
+
+  it('turns a body that fails while it is read into unavailable, not a raw error', async () => {
+    const broken = (): Response => new Response(new ReadableStream<Uint8Array>({ start (controller) { controller.enqueue(bytesOf('par')); controller.error(new Error('connection reset')) } }))
+    const fetch = server({ 'https://site.example/broken': broken })
+    const site = await createRecordSource({ row: 'https', transport: transport(fetch) }).mount('site.eth', [urlRecord('https://site.example')])
+    expect(await rejection(site.open('/broken'))).toMatchObject({ failure: 'unavailable', message: expect.stringContaining('connection reset') })
   })
 
   it('refuses a body that is not the length it declared', async () => {
@@ -192,12 +212,14 @@ describe('a record source without a DDOC record', () => {
       'https://site.example/logo': withLength('<svg/>', { 'content-type': 'image/svg+xml' }),
       'https://site.example/blob': withLength('MZ', { 'content-type': 'application/x-msdownload' }),
       'https://site.example/none': new Response(new Blob(['hi'])),
+      'https://site.example/module': withLength('export {}', { 'content-type': 'text/javascript; charset=utf-8' }),
       'https://site.example/page.html': withLength('<p>', { 'content-type': 'application/x-msdownload' })
     })
     const site = await createRecordSource({ row: 'https', transport: transport(fetch) }).mount('site.eth', [urlRecord('https://site.example')])
     expect((await site.open('/about')).contentType).toBe('text/html; charset=utf-8')
     expect((await site.open('/data')).contentType).toBe('application/json')
     expect((await site.open('/logo')).contentType).toBe('image/svg+xml')
+    expect((await site.open('/module')).contentType).toBe('text/javascript; charset=utf-8')
     expect((await site.open('/blob')).contentType).toBe('application/octet-stream')
     expect((await site.open('/none')).contentType).toBe('application/octet-stream')
     expect((await site.open('/page.html')).contentType).toBeUndefined()
@@ -288,7 +310,7 @@ describe('the fence around a record source', () => {
   })
 
   it('serves a server on this computer only when told to, on any port', async () => {
-    const fetch = server({ 'http://127.0.0.1:8080/index.html': withLength('local') })
+    const fetch = server({ 'http://127.0.0.1:8080/': withLength('local') })
     const open = createRecordSource({ row: 'http', transport: transport(fetch), allowLoopback: true })
     const site = await open.mount('site.eth', [urlRecord('http://127.0.0.1:8080/', 'http')])
     expect(await textOf(await site.open('/'))).toBe('local')
@@ -302,20 +324,25 @@ describe('the fence around a record source', () => {
     expect(loopbackAllowed({}, { fixturesAllowed: true })).toBe(false)
   })
 
-  it('dials an https server at the address it checked when no proxy applies, and an http one by name', async () => {
+  it('dials both rows at the address it checked when no proxy applies, and by name only while a proxy applies', async () => {
     const dialled: Array<{ url: string, addresses: readonly string[] }> = []
     const directFetch: DirectFetch = async (url, _init, addresses) => { dialled.push({ url, addresses }); return withLength('pinned') }
+    for (const row of ['https', 'http'] as const) {
+      const direct = createRecordSource({ row, transport: transport(server({}), { directFetch, direct: true }) })
+      expect(await textOf(await (await direct.mount('site.eth', [urlRecord(`${row}://site.example`, row)])).open('/x'))).toBe('pinned')
+    }
+    expect(dialled).toEqual([
+      { url: 'https://site.example/x', addresses: ['93.184.216.34'] },
+      { url: 'http://site.example/x', addresses: ['93.184.216.34'] }
+    ])
     const named = server({ 'http://site.example/x': withLength('named') })
-    const https = createRecordSource({ row: 'https', transport: transport(server({}), { directFetch, direct: true }) })
-    const http = createRecordSource({ row: 'http', transport: transport(named, { directFetch, direct: true }) })
-    expect(await textOf(await (await https.mount('site.eth', [urlRecord('https://site.example')])).open('/x'))).toBe('pinned')
-    expect(dialled).toEqual([{ url: 'https://site.example/x', addresses: ['93.184.216.34'] }])
-    expect(await textOf(await (await http.mount('site.eth', [urlRecord('http://site.example', 'http')])).open('/x'))).toBe('named')
+    const proxied = createRecordSource({ row: 'http', transport: transport(named, { directFetch: NO_DIRECT, direct: false }) })
+    expect(await textOf(await (await proxied.mount('site.eth', [urlRecord('http://site.example', 'http')])).open('/x'))).toBe('named')
   })
 })
 
 describe('a record source with a DDOC record', () => {
-  const files = { '/index.html': '<h1>ok</h1>', '/app.js': 'run()', '/docs/index.html': '<p>docs' }
+  const files = { '/index.html': '<h1>ok</h1>', '/app.js': 'run()', '/docs/index.html': '<p>docs', '/about': '<p>about', '/LICENSE': 'MIT' }
 
   it('checks every file against its leaf and reports DDOC met', async () => {
     const { site, root } = await mountChecked(files)
@@ -327,12 +354,33 @@ describe('a record source with a DDOC record', () => {
   })
 
   it('serves a folder through its index, with or without the slash form', async () => {
-    const { site } = await mountChecked(files)
+    const { site, fetch } = await mountChecked(files)
     expect((await site.open('/')).servedPath).toBe('/index.html')
     expect((await site.open('/docs/')).servedPath).toBe('/docs/index.html')
     const bare = await site.open('/docs')
     expect(bare.servedPath).toBe('/docs/index.html')
     expect(await textOf(bare)).toBe('<p>docs')
+    expect(fetch.calls.map((c) => c.url).filter((u) => !u.endsWith(DDOC_PATH))).toEqual(['https://site.example/', 'https://site.example/docs/', 'https://site.example/docs/'])
+  })
+
+  it('still loads a folder when the server redirects its index.html to the folder, which a by-name request cannot follow', async () => {
+    const { site } = await mountChecked(files, { 'https://site.example/index.html': () => { throw new Error('Redirect was cancelled') } })
+    expect(await textOf(await site.open('/'))).toBe('<h1>ok</h1>')
+  })
+
+  it('serves an extensionless leaf with the server\'s type when it is an allowed one, and as a download otherwise', async () => {
+    const { site } = await mountChecked(files, { 'https://site.example/about': new Response('<p>about', { headers: { 'content-type': 'text/html; charset=UTF-8' } }), 'https://site.example/LICENSE': new Response('MIT', { headers: { 'content-type': 'application/x-msdownload' } }) })
+    expect((await site.open('/about')).contentType).toBe('text/html; charset=utf-8')
+    expect((await site.open('/LICENSE')).contentType).toBe('application/octet-stream')
+    expect((await site.open('/app.js')).contentType).toBeUndefined()
+    expect((await site.open('/')).contentType).toBeUndefined()
+  })
+
+  it('turns a body that fails while it is read into unavailable, and fails nothing of DDOC', async () => {
+    const broken = (): Response => new Response(new ReadableStream<Uint8Array>({ start (controller) { controller.enqueue(bytesOf('ru')); controller.error(new Error('connection reset')) } }))
+    const { site } = await mountChecked(files, { 'https://site.example/app.js': broken })
+    expect(await rejection(site.open('/app.js'))).toMatchObject({ failure: 'unavailable', message: expect.stringContaining('connection reset') })
+    expect(site.ddoc().status).toBe('met')
   })
 
   it('fetches the whole file and slices it, never forwarding a range', async () => {

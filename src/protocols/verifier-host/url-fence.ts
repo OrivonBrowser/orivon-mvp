@@ -39,7 +39,8 @@ export async function checkUrl (raw: string, host: FenceHost, policy: FencePolic
   }
   if (url.protocol !== `${policy.scheme}:`) return { ok: false, refusal: `only ${policy.scheme} is allowed, not ${url.protocol}` }
   if (url.username !== '' || url.password !== '') return { ok: false, refusal: 'credentials in the URL' }
-  const name = url.hostname.replace(/^\[|\]$/g, '')
+  // A trailing dot names the same host, and would slip past the suffix checks below.
+  const name = url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '')
   const literal = classifyAddress(name) !== 'unparseable'
   const onThisComputer = policy.allowLoopback === true && (literal ? classifyAddress(name) === 'loopback' : isLocalhostName(name))
   if (url.port !== '' && !policy.ports.includes(url.port) && !onThisComputer) return { ok: false, refusal: `only ${portsText(policy.ports)} allowed, not ${url.port}` }

@@ -46,7 +46,7 @@ export function loopbackAllowed (config: Pick<HostConfig, 'recordUrlsOnLoopback'
 }
 
 /** What a page of a site gets for a type, when its path says none: upstream's word, only for these. */
-const SERVED_TYPES = /^(?:text\/(?:html|plain|css)|application\/(?:json|javascript)|image\/[a-z0-9.+-]+)$/
+const SERVED_TYPES = /^(?:text\/(?:html|plain|css|javascript)|application\/(?:json|javascript)|image\/[a-z0-9.+-]+)$/
 const UNKNOWN_TYPE = 'application/octet-stream'
 const INDEX = 'index.html'
 
@@ -108,8 +108,8 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
   const limits = options.limits ?? DEFAULT_RECORD_LIMITS
   const policy = { scheme: row, ports: [row === 'https' ? '443' : '80'], ...(options.allowLoopback === true && { allowLoopback: true }) } as const
   const { fetch, directFetch } = transport
-  // directFetch speaks https only: an http request goes by name through the session, its resolver's answer already checked (the rebind window the proxied route accepts).
-  const pinned = transport.direct && row === 'https'
+  // Both rows dial the address the fence checked while no proxy applies; only a proxy, which must keep doing the resolving, makes a request go by name.
+  const pinned = transport.direct
 
   const fenced = async (url: string): Promise<readonly string[]> => {
     const check = await checkUrl(url, transport, policy)
@@ -161,8 +161,10 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
     try {
       return await readCapped(answer.response, max)
     } catch (error) {
+      if (error instanceof ResolutionError) throw error
       if (error instanceof Error && error.name === 'TooLarge') throw unavailable(`${what} is larger than the ${String(max)} bytes read of one file`)
-      throw error
+      if (error instanceof Error && error.name === 'TimeoutError') throw unavailable(`${what}: did not arrive in time`)
+      throw unavailable(`${what}: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
 
@@ -232,12 +234,14 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
       const refusals: Refusal[] = []
       let failedResource: string | undefined
 
-      /** The file whose leaf `declared` holds, as `[path served, canonical path]`. */
-      const leafPath = (path: string): [string, string] | undefined => {
-        const wanted = path.endsWith('/') ? [`${path}${INDEX}`] : hasExtension(path) ? [path] : [path, `${path}/${INDEX}`]
-        for (const candidate of wanted) {
-          const canonical = canonicalAssetPath(`https://site.invalid${candidate}`)
-          if (canonical !== null && declared?.has(canonical) === true) return [candidate, canonical]
+      /** The file whose leaf `declared` holds: the path it is served under, its canonical path, and the path the server is asked for (a folder is asked for by its own address, which is where a server answers it without a redirect). */
+      const leafPath = (path: string): { served: string, canonical: string, asked: string } | undefined => {
+        const wanted = path.endsWith('/')
+          ? [{ served: `${path}${INDEX}`, asked: path }]
+          : hasExtension(path) ? [{ served: path, asked: path }] : [{ served: path, asked: path }, { served: `${path}/${INDEX}`, asked: `${path}/` }]
+        for (const { served, asked } of wanted) {
+          const canonical = canonicalAssetPath(`https://site.invalid${served}`)
+          if (canonical !== null && declared?.has(canonical) === true) return { served, canonical, asked }
         }
         return undefined
       }
@@ -245,16 +249,18 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
       const openChecked = async (path: string, range: GatherRange | undefined, openSignal: AbortSignal | undefined): Promise<GatheredFile> => {
         const found = leafPath(path)
         if (found === undefined) throw new ResolutionError('not-found', clipMessage(`${path} is not in the site's hash tree`))
-        const [served, canonical] = found
+        const { served, canonical, asked } = found
         const { signal: limited, release } = deadline(openSignal)
         let bytes: Uint8Array
+        let contentType: string | null
         try {
-          const answer = await get(`${base}${served}`, {}, limited)
+          const answer = await get(`${base}${asked}`, {}, limited)
           const failure = failureOf(answer, served)
           if (failure !== undefined) {
             await answer.response.body?.cancel()
             throw failure
           }
+          contentType = answer.response.headers.get('content-type')
           bytes = await readWhole(answer, limits.maxFileBytes, served)
         } finally {
           release()
@@ -266,15 +272,17 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
         }
         const end = range === undefined ? bytes.length : Math.min(range.end + 1, bytes.length)
         const part = range === undefined ? bytes : bytes.subarray(Math.min(range.start, bytes.length), end)
-        return { servedPath: served, size: bytes.length, body: (async function * () { if (part.length > 0) yield part })() }
+        const typed = hasExtension(served) ? {} : { contentType: servedContentType(contentType) }
+        return { servedPath: served, size: bytes.length, ...typed, body: (async function * () { if (part.length > 0) yield part })() }
       }
 
       const openUnchecked = async (path: string, range: GatherRange | undefined, openSignal: AbortSignal | undefined): Promise<GatheredFile> => {
+        // A folder is asked for by its own address, not by its index file: a server that redirects /index.html to / would otherwise never answer.
         const requested = path.endsWith('/') ? `${path}${INDEX}` : path
         if (canonicalAssetPath(`https://site.invalid${requested}`) === null) throw new ResolutionError('not-found', clipMessage(`${path} is not a path this site can hold`))
         const { signal: limited, release } = deadline(openSignal)
         try {
-          const answer = await get(`${base}${requested}`, range === undefined ? {} : { range: `bytes=${String(range.start)}-${String(range.end)}` }, limited)
+          const answer = await get(`${base}${path}`, range === undefined ? {} : { range: `bytes=${String(range.start)}-${String(range.end)}` }, limited)
           const failure = failureOf(answer, requested)
           if (failure !== undefined) {
             await answer.response.body?.cancel()
