@@ -52,7 +52,7 @@ person asked to be consulted about before they answered. A `ddoc` record is a ch
 row the person said yes to for one load goes first, as On, and so does a site's preferred row, even when the table has it Off.
 
 **The table is named in one place.** [`LOAD_ORDER_PLACE`](load-order.ts) is how every hint and link says where the order is
-set, and [`ROW_WORDS`](load-order.ts) is how every surface words a row. Both are plain strings because this directory imports
+set, and [`ROW_WORDS`](load-order.ts) is how every surface words a row: its name (the badge and source the table draws), the note, the button that loads through it once, the hint that says where to turn it On, and the reason given when a yes put a page on it. A surface names a row by `ROW_WORDS[id].name` (`rowNameOf`), never by its id. Both are plain strings because this directory imports
 nothing, so Settings, the site info panel, the main process and the verifier host can all read them from here, and moving the
 table is one edit. The text codec is strict (every built-in row once, a mode the row allows) because a setting that parses to a
 half-order would silently drop a source.
