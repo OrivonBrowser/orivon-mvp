@@ -133,7 +133,9 @@ export class Sites {
 
     if (current !== undefined && current.expires > now && !(retry && current.failed)) {
       this.use(key, current)
-      return await current.settled
+      const record = await current.settled
+      if (fresh) this.tellRow(host, record)
+      return record
     }
 
     // Past the fresh window (or gone/never mounted). A name that has
@@ -143,6 +145,7 @@ export class Sites {
     if (current?.good !== undefined && now - current.good.mountedAt <= STALE_SERVE_MS) {
       this.use(key, current)
       this.revalidate(key, current, host, partition, choice)
+      if (fresh) this.tellRow(host, current.good)
       return current.good
     }
 
@@ -156,6 +159,20 @@ export class Sites {
       }
     ).catch(() => {}) // the .then() above never itself throws; belt only
     return await entry.settled
+  }
+
+  /**
+   * Tells the observer which row loads `host`. A page load served from a mount made earlier under another choice tells it too: the same
+   * site can be on another network now, and the address shows where the page is from.
+   */
+  private tellRow (host: string, row: string | SiteRecord): void {
+    const source = typeof row === 'string' ? row : row.site.servedFrom?.source
+    if (source === undefined) return
+    try {
+      this.onRow(host, source)
+    } catch (error) {
+      console.error('[verifier] reporting a row failed:', error)
+    }
   }
 
   private keyOf (partition: string, host: string, choice: LoadChoice): string {
@@ -236,12 +253,7 @@ export class Sites {
         ...(choice.from !== undefined && { prefer: choice.from }),
         ...(partition !== undefined && { partition, consent: (row: string) => this.takeConsent(partition, row) }),
         loading: (row) => {
-          if (controller.signal.aborted) return
-          try {
-            this.onRow(host, row)
-          } catch (error) {
-            console.error('[verifier] reporting a row failed:', error)
-          }
+          if (!controller.signal.aborted) this.tellRow(host, row)
         }
       })
       return { site, resolver: resolved.resolver, mountedAt: this.now(), candidates }

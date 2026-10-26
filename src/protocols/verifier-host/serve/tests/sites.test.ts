@@ -395,6 +395,20 @@ describe('Sites -- stale-while-revalidate', () => {
       expect((await sites.current('a.eth', P, gateways))?.site.servedFrom?.source).toBe('ipfs-gateways')
     })
 
+    it("tells the observer which row serves a page load answered from an earlier mount, so the address follows a choice taken back", async () => {
+      const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [record] }
+      const gatherer = (id: string): DataGatherer => ({ id, supports: () => true, mount: async () => site })
+      const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer('node')), rowOf(gatherer('gateways'), 'ipfs-gateways')] })])
+      const told: string[] = []
+      const sites = new Sites(r, Date.now, 50, (_host, row) => { told.push(row) })
+      const gateways = { from: 'ipfs-gateways', crossCheck: false }
+      await sites.get('a.eth', P, false, true)
+      await sites.get('a.eth', P, false, true, gateways)
+      await sites.get('a.eth', P, false, true)
+      await sites.get('a.eth', P, false, false)
+      expect(told).toEqual(['ipfs-node', 'ipfs-gateways', 'ipfs-node'])
+    })
+
     it('is followed by a load kept in no partition too', async () => {
       const { sites, mounted } = twoRows()
       await sites.get('a.eth', undefined, false, false, { from: 'ipfs-gateways', crossCheck: false })
