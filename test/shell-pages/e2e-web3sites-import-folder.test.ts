@@ -1,4 +1,4 @@
-// Settings > Web3sites, the panel's Import folder: a plain folder replaces the files a site keeps and nothing else. A folder that holds a link is
+// Settings > Web3sites, the panel's Import, choosing Folder...: a plain folder replaces the files a site keeps and nothing else. A folder that holds a link is
 // refused with nothing changed, Cancel on the question changes nothing, and while a tab of the site is open the button waits.
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -56,20 +56,28 @@ it('replaces a site\'s files with a plain folder, keeping its browser storage an
     const status = row.locator('.w3s-status')
     // (c) A tab of the site is open: the button waits, with the same note as Delete.
     expect(await waitFor(async () => (await status.textContent().catch(() => null)) === OPEN_NOTE)).toBe(true)
-    expect(await bring.isDisabled() && (await bring.textContent())?.includes('Import folder...') === true).toBe(true)
+    expect(await bring.isDisabled() && (await bring.textContent())?.includes('Import...') === true).toBe(true)
     await closeSiteTab(app, chrome, site.tabId, server.origin)
     expect(await waitFor(async () => await bring.isEnabled())).toBe(true)
 
+    /** Presses Import and answers the choice with Folder..., as a person coming from a desktop app does. */
+    const chooseFolder = async (): Promise<void> => {
+      await bring.click()
+      const choice = await waitQuestion(app)
+      expect((await readQuestion(choice)).buttons).toEqual(['Export file...', 'Folder...', 'Cancel'])
+      await answerQuestion(app, 'Folder...')
+    }
+
     // (b) A folder with a link is refused with the words, before any question, and nothing changes.
     await stubNativeDialogs(app, { open: [linked] })
-    await bring.click()
+    await chooseFolder()
     expect(await waitFor(async () => (await status.textContent().catch(() => null))?.startsWith('This folder holds a link to somewhere else') === true)).toBe(true)
     expect(await status.textContent()).toBe('This folder holds a link to somewhere else (elsewhere), which Orivon does not import.')
     expect(tree(files)).toEqual(['kept.txt'])
 
     // (d) Cancel on the question changes nothing.
     await stubNativeDialogs(app, { open: [chosen] })
-    await bring.click()
+    await chooseFolder()
     const asked = await waitQuestion(app)
     const said = await readQuestion(asked)
     expect(said.title).toMatch(/^Replace the files of .*127\.0\.0\.1.*\?$/)
@@ -85,7 +93,7 @@ it('replaces a site\'s files with a plain folder, keeping its browser storage an
     expect(await status.count()).toBe(0)
 
     // (a) Replace: the files folder equals the chosen folder, and the storage and the grant are still the site's.
-    await bring.click()
+    await chooseFolder()
     await waitQuestion(app)
     await answerQuestion(app, 'Replace')
     expect(await waitFor(async () => (await status.textContent().catch(() => null))?.startsWith('Imported 2 files') === true)).toBe(true)
