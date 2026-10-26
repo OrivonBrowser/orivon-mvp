@@ -17,7 +17,7 @@ start of the host through `configureVerifier` and applied at once: see below); t
 import `electron`; the rest are `<name>.ts` decisions ([`../README.md`](../README.md)).
 
 **What it depends on.** [`../../protocols/`](../../protocols/) (`verifier-host/protocol.ts`,
-`builtin.ts`, `resolution/`), [`../dev/eth-resolver.ts`](../dev/eth-resolver.ts),
+`builtin.ts`, `resolution/`, `ens/record-keys.ts`), [`../dev/eth-resolver.ts`](../dev/eth-resolver.ts),
 [`../../broker/`](../../broker/) (`grants/node-ledger-storage.ts`'s atomic write,
 `policy/pin.ts`), [`../../loader/fetch/`](../../loader/fetch/) (`verifier-origin.ts`,
 `content-root.ts`), [`../../trust/website-level.ts`](../../trust/website-level.ts),
@@ -174,12 +174,14 @@ kept by [`process-supervisor.ts`](process-supervisor.ts): forking, the config ha
 [`host-supervisor.ts`](host-supervisor.ts) adds the verifier host's requests and replies,
 [`local-node-supervisor.ts`](local-node-supervisor.ts) a node's reports.
 
-**Where IPFS is read from applies at once.** `ipfsSettingsChanged` stops the IPFS node when `web3.ipfsSource` or
+**Where IPFS is read from applies at once.** `ipfsSettingsChanged` stops the IPFS node when the node's row of `web3.loadOrder` flips to or from Off, or
 `web3.ipfsLookupService` changes, and its next start reads the routing mode again (the controller's `options`).
-Only a change of the source also puts the verifier host to sleep, whose next wake builds `HostConfig` from it (the
+`loadOrderSettingChanged` is the order's one entry: a flip of that row is the source change, and any other change reaches a
+running host as a `load-order` message (the host does not read it in this build). Only a change of the source also puts the verifier host to sleep, whose next wake builds `HostConfig` from it (the
 lookup service touches only the node's arguments, so the light client, the mounted sites and the Swarm node are
-left alone): `ipfsNode` (the node's endpoint) is present only when the person chose the node, and never in a test
-build. The host reads from the node; when the node cannot serve a page it fails with the reason and an offer of public gateways, which
+left alone): `ipfsNode` (the node's endpoint) is present only while the node's row is not Off, and never in a test
+build with no node fixture (`effectiveLoadOrder` gives such a build the gateways order). The node's reason for being off
+names the gateways while their row is On, and the table (`LOAD_ORDER_PLACE`) otherwise. The host reads from the node; when the node cannot serve a page it fails with the reason and an offer of public gateways, which
 the person accepts for one load, and the page then says which served it; Settings'
 `ipfsNode` view and the site-info popover's "Loaded from" row repeat it. With the person's standing choice of gateways, no node
 is built at all. The lookup service does not restart the
@@ -209,3 +211,11 @@ provenance (a file that failed its check, another content root), which replaces 
 cache or all history forgets them (`forgetKeptProvenance`).
 
 **A page that is not whole says so** ([`failed-files.ts`](failed-files.ts), [`failed-files-store.ts`](failed-files-store.ts), `partition-stamp.ts`'s `installFileFailureWatch`, [`ADR-0088`](../../../docs/decisions/ADR-0088-every-wait-on-the-load-path-comes-from-the-route-it-travels.md)). Chromium stops a tab's loading indicator when every request has ended, whether or not each was answered, so a stylesheet the verifier could not read (a `5xx`) leaves a page with text and no colours that looks finished. Each website session notes, per tab, the files (not a document or a frame; a `404` is a file the site lacks) answered with a failure, forgets one when the same address later arrives and all of them when the tab loads another document, and the shell state's `filesFailed` count shows the address bar's mark. Only pages the verifier serves are watched.
+
+**A page's source is worded once, from the row that served it.** [`name-evidence.ts`](name-evidence.ts)'s
+`loadedFrom` is built from `ServedFrom` and the per-row words (`ROW_WORDS` in
+[`../../protocols/resolution/load-order.ts`](../../protocols/resolution/load-order.ts)): the source and what
+stands behind its bytes (`checks`) become the line and its tone, the record becomes "Site Owner Default record" or
+"its content.bzz record", and each source tried before it becomes a failure line, named a data fault when it sent
+bytes that failed their check. The content evidence follows the root: a CID, a DDOC tree, or (with no root) the
+web server the record named. A mount that names a `kind` and no row gets the single-line "Loaded from" row (`servedFromLine`).

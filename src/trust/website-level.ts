@@ -32,14 +32,41 @@ export function displayedLevel (observed: ObservedLevel, override: ScoreLevel | 
   return observed === 2 && judged !== undefined && judged >= 3 && isScoreLevel(judged) ? judged : observed
 }
 
+/** What a `.eth` site's content is known by: a CID (`cid`), a DDOC hash tree (`tree`, the bundle hash) or only a web server (`server`). */
+export type ContentEvidence = CidEvidence | TreeEvidence | ServerEvidence
+
 /** A `.eth` site's content, as the verifier served it now or as an installed app's pin recorded it. */
-export interface ContentEvidence {
+export interface CidEvidence {
   readonly source: 'live' | 'pinned'
   readonly cid: string
   /** Whether every pointer from the name to the CID was proven: false through a DNSLink. */
   readonly pointersVerified: boolean
   /** A file of a live page that failed its check from every source. */
   readonly failedResource?: string
+}
+
+/** Files checked against the hash tree the name's DDOC record names, whatever source sent them. */
+export interface TreeEvidence {
+  readonly source: 'live'
+  /** The bundle hash of the tree. */
+  readonly tree: string
+  /** Whether the record naming the tree was proven: false when it came from DNS. */
+  readonly pointersVerified: boolean
+  readonly failedResource?: string
+}
+
+/** A web server that vouches for its own files and nothing else does. */
+export interface ServerEvidence {
+  readonly source: 'live'
+  /** The server's host, as the name's record gives it. */
+  readonly server: string
+  /** Whether the files came over HTTPS: false is plain HTTP, which anyone on the path can change. */
+  readonly protected: boolean
+}
+
+/** Whether the evidence names the content outright, by a CID or a hash tree, so that it is the same files wherever they are served from. */
+export function isContentAddressed (content: ContentEvidence | undefined): boolean {
+  return content !== undefined && !('server' in content)
 }
 
 export interface WebsiteLevel {
@@ -50,14 +77,24 @@ export interface WebsiteLevel {
   readonly assessable: { readonly kind: 'cid' | 'bundle-hash', readonly value: string } | undefined
 }
 
-function contentLevel (content: ContentEvidence): { level: ObservedLevel, because: string } {
+function contentLevel (content: CidEvidence | TreeEvidence): { level: ObservedLevel, because: string } {
   if (content.failedResource !== undefined) {
     return { level: 1, because: `A file of this site failed its check from every source and was not shown (${content.failedResource}). Someone may be tampering with it.` }
   }
   const checked = content.source === 'live' ? 'Every file shown was checked' : 'Every file was checked, when it was kept offline,'
+  if ('tree' in content) {
+    return content.pointersVerified
+      ? { level: 2, because: `${checked} against the hash tree its name's DDOC record names on Ethereum.` }
+      : { level: 2, because: `${checked} against the hash tree its name's DDOC record names. That record is ordinary DNS, which the Delivery level below shows unproven.` }
+  }
   return content.pointersVerified
     ? { level: 2, because: `${checked} against the content this name points to on Ethereum.` }
     : { level: 2, because: `${checked} against the content a DNSLink record names. That record is ordinary DNS, which the Delivery level below shows unproven.` }
+}
+
+function serverLevel (content: ServerEvidence): { level: ObservedLevel, because: string } {
+  const base = `This name points to a server (${content.server}), which can send anything and change it at any time; nothing ties its files to the name's owner.`
+  return { level: 1, because: content.protected ? base : `${base} It is loaded over plain HTTP, so anyone on the network path could also change it.` }
 }
 
 function hostedLevel (ddoc: DdocVerdict, servedFromPin: boolean): { level: ObservedLevel, because: string } {
@@ -80,8 +117,9 @@ function hostedLevel (ddoc: DdocVerdict, servedFromPin: boolean): { level: Obser
  * beside the level, never part of it.
  */
 export function websiteLevel (content: ContentEvidence | undefined, ddoc: DdocVerdict, bundleHash: string | undefined, servedFromPin: boolean): WebsiteLevel {
-  const assessable = content !== undefined
-    ? { kind: 'cid' as const, value: content.cid }
-    : bundleHash !== undefined ? { kind: 'bundle-hash' as const, value: bundleHash } : undefined
-  return { ...(content !== undefined ? contentLevel(content) : hostedLevel(ddoc, servedFromPin)), assessable }
+  if (content === undefined) {
+    return { ...hostedLevel(ddoc, servedFromPin), assessable: bundleHash !== undefined ? { kind: 'bundle-hash', value: bundleHash } : undefined }
+  }
+  if ('server' in content) return { ...serverLevel(content), assessable: undefined }
+  return { ...contentLevel(content), assessable: 'tree' in content ? { kind: 'bundle-hash', value: content.tree } : { kind: 'cid', value: content.cid } }
 }

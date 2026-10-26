@@ -89,3 +89,13 @@ level at a name nobody judged it for; a client that rejected an unknown form wou
 evaluation from an older Orivon the day a provider adds one. Only ASCII capitals are lowercased, because
 a full Unicode lowercase maps the Kelvin sign to a "k". [`name-binding.ts`](name-binding.ts) imports
 nothing, and knows nothing of how a name is resolved or read from an address.
+
+**Website level evidence is a union of three, because a name's content can be named in three ways.**
+`ContentEvidence` in [`website-level.ts`](website-level.ts) is a CID (`cid`), a DDOC hash tree (`tree`, the
+bundle hash) or only a web server (`server`). The first two are Level 2 and say what a Web3 Score provider
+would assess (a CID, or the bundle hash); a server is Level 1 and has nothing to assess, because a server's
+word about its own files is not an identity. `isContentAddressed` is true for the first two only, and it is
+what lets the Delivery level reach D2: a name proven on Ethereum that points at a server still leaves the files
+in the server's hands. A server over plain HTTP (`protected: false`) is shown by the red Unprotected mark
+instead of Web2, because a page nobody checked and anyone on the path could change is worse than one only its
+server can.

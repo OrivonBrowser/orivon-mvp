@@ -1,7 +1,8 @@
 // The card the Web3 Score shield opens on a new tab and every Web mark opens on a site: what the shield shows once a
 // site is open, and each level drawn as the address bar draws it, the shield in its colour and the Web2 / Web2.5 / Web3
 // mark beside it, and the gray Web? mark of a Level 2 site no provider has scored. From a mark, the row of the site's
-// level reads "This site" and, for Web?, so does the note.
+// level reads "This site" and, for Web?, so does the note. A Level 1 page that came over plain HTTP wears the red
+// Unprotected mark on its row, as the address bar does.
 import { h } from '../../pages/shared/dom.js'
 import type { ScoreLevel } from '../../../trust/website-level.js'
 import { paintMark, paintShield, web3Shield } from '../../web3-shield.js'
@@ -56,6 +57,8 @@ export const web3ScorePage: OverlayPage = {
         const site = thisSiteOf(reply)
         for (const row of levels) {
           const here = site !== null && row.dataset['level'] === String(site.level)
+          const mark = row.querySelector<HTMLElement>('.web3-mark')
+          if (mark !== null) paintMark(mark, Number(row.dataset['level']) as ScoreLevel, false, site !== null && here && site.unprotected)
           row.classList.toggle('ws-here', here)
           row.querySelector('.ws-here-tag')?.remove()
           if (here) row.querySelector('.ws-level-head')?.append(h('span', { className: 'ws-here-tag' }, 'This site'))

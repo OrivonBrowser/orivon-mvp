@@ -13,7 +13,7 @@ import { deliveryLadder } from '../../trust/delivery-ladder.js'
 import type { DeliveryLadderResult, DeliveryLevel, PinCoverageEvidence } from '../../trust/delivery-ladder.js'
 import { ddocVerdict } from '../../trust/ddoc.js'
 import type { DdocVerdict, PublishedTree } from '../../trust/ddoc.js'
-import { displayedLevel, websiteLevel } from '../../trust/website-level.js'
+import { displayedLevel, isContentAddressed, websiteLevel } from '../../trust/website-level.js'
 import type { ScoreLevel, WebsiteLevel } from '../../trust/website-level.js'
 import { scoreIdOf } from '../../trust/score-provider.js'
 import { domainBinding, judgedLevelCounts, originHost } from '../../trust/domain-binding.js'
@@ -21,7 +21,7 @@ import type { DomainBinding, HomeFacts } from '../../trust/domain-binding.js'
 import { canonicalCid } from '../../protocols/ipfs/names.js'
 import type { ProviderVerdict } from '../../trust/score-provider.js'
 import type { PinRecord } from '../../broker/policy/pin.js'
-import type { EvidenceRow, NameEvidence } from '../verifier/name-evidence.js'
+import type { EvidenceRow, LoadedFrom, NameEvidence } from '../verifier/name-evidence.js'
 
 export type ConnectionState = 'secure' | 'insecure' | 'cached'
 
@@ -34,7 +34,9 @@ export interface SiteTrust {
   /** The pinned bundle against the hash tree the site published with it (ADR-0029). */
   readonly ddoc: DdocVerdict
   /** How a `.eth` name led to this page's content; `undefined` for any other origin. */
-  readonly name: { readonly line: string, readonly rows: readonly EvidenceRow[] } | undefined
+  readonly name: { readonly line: string, readonly rows: readonly EvidenceRow[], readonly loadedFrom: LoadedFrom | undefined } | undefined
+  /** The web server a name's record sent this page from, when nothing but that server stands behind it. */
+  readonly server: { readonly host: string, readonly protected: boolean } | undefined
   /** A developer-only override of the Website level (`../dev/score-levels.ts`), for previewing
    * Level 3/4 before a real Web3 Score provider exists. `undefined` outside developer mode, or
    * when this origin has none. Never folded into `level` above -- `level.level` stays exactly
@@ -82,6 +84,10 @@ export interface Web3Score {
   readonly noProvider: boolean
   /** The provider was asked and did not answer (and nothing it said earlier is kept): the tooltip says so instead of "no score yet", and the shield asks again later. */
   readonly unreachable: boolean
+  /** The page came over plain HTTP from `server`, with nothing checking it: the mark reads "Unprotected". */
+  readonly unprotected: boolean
+  /** The host of the web server the page came from, when it did. */
+  readonly server: string | undefined
   /** When `unreachable`, how soon asking again is worth it: later on a slow route. Absent otherwise. */
   readonly retryMs?: number
 }
@@ -98,6 +104,8 @@ export function web3Score (trust: SiteTrust | null): Web3Score | null {
     deliveryOverridden: trust.deliveryOverride !== undefined,
     localDev: trust.ddoc.status === 'local-dev',
     unscored: !overridden && trust.displayedLevel === 2 && trust.judged.status !== 'judged',
+    unprotected: !overridden && trust.displayedLevel === 1 && trust.server?.protected === false,
+    server: trust.server?.host,
     noProvider: trust.judged.status === 'off',
     unreachable: trust.judged.status === 'unreachable',
     ...(trust.judged.status === 'unreachable' && trust.judged.retryMs !== undefined && { retryMs: trust.judged.retryMs })
@@ -149,7 +157,7 @@ export function buildSiteTrust (
     deliveryMethod: servedFromCache ? 'served-from-pinned-cache' : 'fetched-each-load',
     currentFetchMatchesPin: null,
     pinHasChanged: false,
-    addressIsContentAddressed: name?.content !== undefined,
+    addressIsContentAddressed: isContentAddressed(name?.content),
     nameResolvedTrustlessly: name?.nameProven ?? false,
     // Omitted, never set to `undefined`, when there is none to report --
     // `exactOptionalPropertyTypes` treats those as different things for an
@@ -165,7 +173,8 @@ export function buildSiteTrust (
     delivery,
     pin: pin === null ? undefined : { bundleHash: pin.bundleHash, version: pin.version, pinnedAt: pin.pinnedAt },
     ddoc,
-    name: name === undefined ? undefined : { line: name.line, rows: name.rows },
+    name: name === undefined ? undefined : { line: name.line, rows: name.rows, loadedFrom: name.loadedFrom },
+    server: name?.content !== undefined && 'server' in name.content ? { host: name.content.server, protected: name.content.protected } : undefined,
     levelOverride,
     judged: { status: 'off' },
     judgedShown: false,

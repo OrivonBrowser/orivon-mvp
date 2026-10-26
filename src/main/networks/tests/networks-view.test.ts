@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { LOAD_ORDER_PLACE } from '../../../protocols/resolution/load-order.js'
 import { buildNetworksView, bytesWords, dotOf, processMetrics } from '../networks-view.js'
 import type { NetworkFacts } from '../networks-view.js'
 import type { LightClientView } from '../../verifier/status-view.js'
@@ -10,7 +11,7 @@ function facts (over: Partial<NetworkFacts> = {}): NetworkFacts {
   return {
     now: NOW,
     lightClient: { view: VIEW(), enabled: true, forcedOff: false },
-    ipfs: { enabled: true, state: { state: 'off' }, traffic: { active: 0, bytes: 0 } },
+    ipfs: { enabled: true, gatewaysOn: false, state: { state: 'off' }, traffic: { active: 0, bytes: 0 } },
     swarm: { enabled: true, state: { state: 'off' }, traffic: { active: 0, bytes: 0 } },
     nym: { enabled: true, inUse: true, state: { state: 'off' }, tunnels: { connecting: 0, ready: 0 } },
     ...over
@@ -78,7 +79,7 @@ describe('the Ethereum light client card', () => {
 describe('the IPFS and Swarm cards', () => {
   it('show requests in flight, data read and the process for a node that is ready, and peers for Swarm only', () => {
     const view = buildNetworksView(facts({
-      ipfs: { enabled: true, state: { state: 'ready', peers: 0 }, traffic: { active: 2, bytes: 3 * 1024 * 1024 }, process: { memoryKb: 100 * 1024, startedAt: NOW - 30_000 } },
+      ipfs: { enabled: true, gatewaysOn: false, state: { state: 'ready', peers: 0 }, traffic: { active: 2, bytes: 3 * 1024 * 1024 }, process: { memoryKb: 100 * 1024, startedAt: NOW - 30_000 } },
       swarm: { enabled: true, state: { state: 'ready', peers: 17 }, traffic: { active: 0, bytes: 900 } }
     }))
     expect(card(view, 'ipfs')).toMatchObject({ status: 'Running', tone: 'ok' })
@@ -97,19 +98,31 @@ describe('the IPFS and Swarm cards', () => {
 
   it('says Starting while the node finds its peers, and Not running with the reason when it failed', () => {
     expect(card(buildNetworksView(facts({ swarm: { enabled: true, state: { state: 'starting', peers: 2 }, traffic: { active: 0, bytes: 0 } } })), 'swarm')).toMatchObject({ status: 'Starting', tone: 'busy' })
-    expect(card(buildNetworksView(facts({ ipfs: { enabled: true, state: { state: 'failed', reason: 'it trapped' }, traffic: { active: 0, bytes: 0 } } })), 'ipfs')).toMatchObject({ status: 'Not running', tone: 'bad', note: 'it trapped.' })
+    expect(card(buildNetworksView(facts({ ipfs: { enabled: true, gatewaysOn: false, state: { state: 'failed', reason: 'it trapped' }, traffic: { active: 0, bytes: 0 } } })), 'ipfs')).toMatchObject({ status: 'Not running', tone: 'bad', note: 'it trapped.' })
   })
 
   it('says Off with the reason when the node is off for one (a tunnel for the whole browser, say), without counting it as failed', () => {
-    const view = buildNetworksView(facts({ ipfs: { enabled: true, state: { state: 'off', reason: 'all of Orivon\'s traffic goes through the tunnel' }, traffic: { active: 0, bytes: 0 } } }))
+    const view = buildNetworksView(facts({ ipfs: { enabled: true, gatewaysOn: false, state: { state: 'off', reason: 'all of Orivon\'s traffic goes through the tunnel' }, traffic: { active: 0, bytes: 0 } } }))
     expect(card(view, 'ipfs')).toMatchObject({ status: 'Off', tone: 'idle', note: 'all of Orivon\'s traffic goes through the tunnel.' })
     expect(view.dot).toBe('none')
   })
 
   it('says what a switched-off node means for the person', () => {
-    const view = buildNetworksView(facts({ ipfs: { enabled: false, state: { state: 'off' }, traffic: { active: 0, bytes: 0 } }, swarm: { enabled: false, state: { state: 'off' }, traffic: { active: 0, bytes: 0 } } }))
+    const view = buildNetworksView(facts({ ipfs: { enabled: false, gatewaysOn: true, state: { state: 'off' }, traffic: { active: 0, bytes: 0 } }, swarm: { enabled: false, state: { state: 'off' }, traffic: { active: 0, bytes: 0 } } }))
     expect(card(view, 'ipfs')).toMatchObject({ status: 'Off', on: false, note: expect.stringContaining('public gateways') as string })
     expect(card(view, 'swarm')).toMatchObject({ status: 'Off', on: false, note: expect.stringContaining('says Swarm is off') as string })
+  })
+
+  it('names the table, not the gateways, when the node is off and the gateways row is not On', () => {
+    const view = buildNetworksView(facts({ ipfs: { enabled: false, gatewaysOn: false, state: { state: 'off' }, traffic: { active: 0, bytes: 0 } } }))
+    const note = card(view, 'ipfs')?.note ?? ''
+    expect(note).toContain(LOAD_ORDER_PLACE.words)
+    expect(note).not.toContain('public gateways')
+  })
+
+  it('keeps saying the gateways answer while their row is On', () => {
+    const view = buildNetworksView(facts({ ipfs: { enabled: false, gatewaysOn: true, state: { state: 'off' }, traffic: { active: 0, bytes: 0 } } }))
+    expect(card(view, 'ipfs')?.note).toBe('Switched off: ipfs:// pages load through public gateways, which learn which sites you open.')
   })
 })
 
@@ -160,7 +173,7 @@ describe('the dot on the toolbar button', () => {
   })
 
   it('is read from the cards of a view', () => {
-    expect(buildNetworksView(facts({ ipfs: { enabled: true, state: { state: 'failed', reason: 'x' }, traffic: { active: 0, bytes: 0 } } })).dot).toBe('red')
+    expect(buildNetworksView(facts({ ipfs: { enabled: true, gatewaysOn: false, state: { state: 'failed', reason: 'x' }, traffic: { active: 0, bytes: 0 } } })).dot).toBe('red')
   })
 })
 
@@ -181,7 +194,7 @@ describe('the words for sizes and processes', () => {
 })
 
 describe('a node while the whole browser is on a tunnel', () => {
-  const through = (over: Partial<NetworkFacts['ipfs']>): NetworkFacts['ipfs'] => ({ enabled: true, state: { state: 'off' }, traffic: { active: 0, bytes: 0 }, through: 'Nym', ...over })
+  const through = (over: Partial<NetworkFacts['ipfs']>): NetworkFacts['ipfs'] => ({ enabled: true, gatewaysOn: false, state: { state: 'off' }, traffic: { active: 0, bytes: 0 }, through: 'Nym', ...over })
 
   it('says it runs through Nym and why that is slower, in plain words', () => {
     const view = buildNetworksView(facts({ ipfs: through({ state: { state: 'ready', peers: 0 } }) }))
@@ -201,7 +214,7 @@ describe('a node while the whole browser is on a tunnel', () => {
   it('keeps the reason it is off or failed, and says nothing of a tunnel when the node connects directly', () => {
     expect(card(buildNetworksView(facts({ ipfs: through({ state: { state: 'off', reason: 'the tunnel cannot carry it' } }) })), 'ipfs')).toMatchObject({ status: 'Off', note: 'the tunnel cannot carry it.' })
     expect(card(buildNetworksView(facts({ ipfs: through({ state: { state: 'failed', reason: 'it stopped' } }) })), 'ipfs')).toMatchObject({ status: 'Not running', note: 'it stopped.' })
-    const direct = { enabled: true, state: { state: 'ready', peers: 0 } as const, traffic: { active: 0, bytes: 0 } }
+    const direct = { enabled: true, gatewaysOn: false, state: { state: 'ready', peers: 0 } as const, traffic: { active: 0, bytes: 0 } }
     expect(card(buildNetworksView(facts({ ipfs: direct })), 'ipfs')?.note).toBeUndefined()
   })
 })

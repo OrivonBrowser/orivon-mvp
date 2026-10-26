@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { isFromHost, isHostReplyValue, isNameRecord } from '../host-messages.js'
+import { MAX_SOURCE_MESSAGE } from '../../../protocols/verifier-host/protocol.js'
+import { clampServedFrom } from '../../../protocols/verifier-host/provenance-limits.js'
 
 describe('isFromHost name-scheme', () => {
   it.each([
@@ -32,6 +34,16 @@ describe('isHostReplyValue, for where a site was served from', () => {
 
   it.each([{ kind: 'elsewhere' }, { kind: 'node', reason: 5 }, 'node', null])('refuses %j', (servedFrom) => {
     expect(isHostReplyValue('mount', { ...provenance, servedFrom })).toBe(false)
+  })
+})
+
+describe('isHostReplyValue, for a served-from the host clamped', () => {
+  const failed = [{ source: 'ipfs-node', record: 'ipfs' as const, failure: 'unavailable' as const, sourceFault: false, message: 'm'.repeat(MAX_SOURCE_MESSAGE * 3) }]
+  const reply = (servedFrom: unknown): unknown => ({ host: 'a.eth', resolver: 'ens', pointers: [], ddoc: { status: 'unchecked', refusals: [] }, mountedAt: 1, servedFrom })
+
+  it('refuses a message past the cap, and accepts it once the host clamps it', () => {
+    expect(isHostReplyValue('mount', reply({ failed }))).toBe(false)
+    expect(isHostReplyValue('mount', reply(clampServedFrom({ failed })))).toBe(true)
   })
 })
 

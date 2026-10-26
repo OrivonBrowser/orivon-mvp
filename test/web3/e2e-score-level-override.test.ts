@@ -1,7 +1,7 @@
 // ADR-0037: an L4 site's grants carry no warnings, on every consent surface
 // a grant summary reaches -- proven here against the REAL install-consent
 // consent question (`createInstallConsentPrompt`, drawn in the tab's panel),
-// the REAL site-info popup and the REAL apps card in Settings, driven through a
+// the REAL site-info popup and the REAL Web3sites rows in Settings, driven through a
 // real loopback grant-without-install flow (grantableWithoutInstall always
 // allows loopback, dev mode or not), with the developer-only Website/Delivery
 // level override (`src/main/dev/score-levels.ts`) forcing one origin to
@@ -25,6 +25,7 @@ import { assertNoElectronSurvivors, launchElectron } from '../support/launch-ele
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { answerAndRead, noNativeDialogs, stubNativeDialogs, type QuestionText } from '../support/question-support.js'
 import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, readShield, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { openWeb3site } from '../support/web3sites-support.js'
 
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
@@ -122,6 +123,7 @@ it(
         await waitFor(() => findPopup(running, 'orivon://settings') !== undefined, 5_000)
         const settingsA = findPopup(running, 'orivon://settings')
         if (settingsA === undefined) throw new Error('the Settings page did not open')
+        await openWeb3site(settingsA, new URL(originA).host)
         await waitFor(async () => (await settingsA.$$(`[data-origin="${originA}"] .perm`)).length > 0, 5_000)
         const cardA = await settingsA.evaluate((origin) => {
           const card = document.querySelector(`[data-origin="${origin}"]`)
@@ -130,7 +132,7 @@ it(
             icons: card?.querySelectorAll('.perm .grant-icon').length ?? -1
           }
         }, originA)
-        check(`origin A's Settings card carries no warning either (${JSON.stringify(cardA)})`, cardA.warned === 0 && cardA.icons > 0)
+        check(`origin A's Settings row carries no warning either (${JSON.stringify(cardA)})`, cardA.warned === 0 && cardA.icons > 0)
 
         // Back to the first tab, so the next origin opens there.
         await chrome.evaluate(() => { document.querySelectorAll<HTMLElement>('.tab')[0]?.click() })

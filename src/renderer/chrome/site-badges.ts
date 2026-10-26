@@ -42,7 +42,7 @@ export function createSiteBadges (): ChromeModule {
     if (shieldEl === undefined || web3ScoreBtn === undefined || web3MarkEl === undefined) return
     shownScore = score
     paintShield(shieldEl, score?.level ?? null)
-    paintMark(web3MarkEl, score?.level ?? null, score?.unscored === true)
+    paintMark(web3MarkEl, score?.level ?? null, score?.unscored === true, score?.unprotected === true)
     const label = shieldLabel(score)
     web3ScoreBtn.title = label
     web3ScoreBtn.setAttribute('aria-label', label)
@@ -130,7 +130,7 @@ export function createSiteBadges (): ChromeModule {
       markEl.addEventListener('pointerdown', (event) => { if (event.button === 0) ctx.shell.press(WEB3_SCORE_OVERLAY) })
       markEl.addEventListener('click', () => {
         if (shownScore === null) return
-        const payload = { level: shownScore.level, unscored: shownScore.unscored }
+        const payload = { level: shownScore.level, unscored: shownScore.unscored, unprotected: shownScore.unprotected }
         void ctx.shell.act('overlay.toggle', { name: WEB3_SCORE_OVERLAY, anchor: ctx.anchorFor(markEl), payload })
       })
       const permissionsBtn = must(document.querySelector<HTMLButtonElement>('#site-permissions-btn'), '#site-permissions-btn missing')

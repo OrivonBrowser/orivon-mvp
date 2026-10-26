@@ -23,8 +23,8 @@ export type Control =
   | { readonly type: 'shortcut', readonly id: string }
   /** Usage statistics: the choice, the exact text that would be sent, and what has been. */
   | { readonly type: 'usage' }
-  /** The apps, each with a switch for what it may do. */
-  | { readonly type: 'apps' }
+  /** The Web3sites kept offline, or those that use permissions: one row each, opening onto what the site may do. */
+  | { readonly type: 'web3sites', readonly list: 'kept' | 'permissions' }
   /** What to forget, and the button that forgets it. */
   | { readonly type: 'clearData' }
   /** A control a feature draws itself; `wide` stacks it under its label at full width. It reads what it shows from `state` and acts through `state.request` or a part of `state.part`. */

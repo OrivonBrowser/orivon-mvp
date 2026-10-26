@@ -67,16 +67,16 @@ export interface UseCall extends CallContext {
   readonly args: readonly unknown[]
 }
 
-/** Main's router. A call rejects with an `OrivonError`: `unavailable`, `timeout`, `denied` or `limit`. */
+/** Main's router. A call rejects with an `OrivonError`: `unavailable`, `timeout`, `denied`, `limit`, `invalid` or `closed`. */
 export interface UseRouter {
   hasProvider (code: string, caller: Principal): boolean
   call (call: UseCall, abandoned: AbortSignal): Promise<unknown>
 }
 
-/** What `use.request` and `use.call` need from main. */
+/** What `use.request` and `use.call` need from main: its standards service, of which the transport reads only the router a page reaches. */
 export interface UseCtx {
   readonly askCodeGrant?: CodeGrantAsker | undefined
-  readonly standards?: UseRouter | undefined
+  readonly standards?: { readonly useRouter: UseRouter } | undefined
 }
 
 /** What the transport builds a page's handle from: the code and the names of the functions its granted groups hold. */

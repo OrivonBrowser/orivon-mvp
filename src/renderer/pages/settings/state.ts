@@ -4,7 +4,6 @@
 import type { SettingDescription } from '../../../main/settings/schema.js'
 import { internalBridge } from '../shared/bridge.js'
 import type { OrivonInternal } from '../shared/bridge.js'
-import { AppsState } from './apps-state.js'
 import { DownloadsState } from './downloads-state.js'
 import { EnginesState } from './engines-state.js'
 import { PrivacyState } from './privacy-state.js'
@@ -46,7 +45,6 @@ export class SettingsState {
   about: AboutInfo | null = null
   readonly shortcuts: ShortcutsState
   readonly privacy: PrivacyState
-  readonly apps: AppsState
   readonly downloads: DownloadsState
   readonly engines: EnginesState
   readonly usage: UsageState
@@ -61,7 +59,6 @@ export class SettingsState {
   constructor (private readonly bridge: OrivonInternal = internalBridge(), partDefs: readonly SettingsPartDef[] = SETTINGS_PARTS) {
     this.shortcuts = new ShortcutsState(bridge, () => { this.notify() })
     this.privacy = new PrivacyState(bridge, () => { this.notify() })
-    this.apps = new AppsState(bridge, () => { this.notify() })
     this.downloads = new DownloadsState(bridge, () => { this.notify() })
     this.engines = new EnginesState(bridge, () => { this.notify() })
     this.usage = new UsageState(bridge, () => { this.notify() })
@@ -92,7 +89,6 @@ export class SettingsState {
     this.bridge.onEvent((topic, payload) => {
       if (this.shortcuts.handle(topic, payload)) return
       if (this.web3.handle(topic, payload)) { this.notify(); return }
-      if (this.apps.handle(topic)) return
       this.downloads.handle(topic, payload)
       if (this.engines.handle(topic, payload)) return
       if (this.privacy.handle(topic)) return

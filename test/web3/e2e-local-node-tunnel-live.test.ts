@@ -19,6 +19,7 @@ import { launchShell } from '../support/qa-helpers.js'
 import { shoot } from '../support/auth-support.js'
 import { activeTabInfo, delay, evaluateRetrying, findViewShowing, waitFor } from '../support/smoke-helpers.mjs'
 import { referenceCid } from '../../src/protocols/swarm/reference.js'
+import { DEFAULT_LOAD_ORDER, encodeLoadOrder, withIpfsSource } from '../../src/protocols/resolution/load-order.js'
 
 const LIVE = process.env['ORIVON_NYM_LIVE'] === '1'
 /** An app the project pins on its VPS (Kubo), about 60 KB: its Kubo advertises QUIC and WebRTC addresses only, which the node cannot dial. And a small block the public network holds widely. */
@@ -244,7 +245,7 @@ describe.skipIf(!LIVE)('the IPFS node through the real Nym tunnel', () => {
   }, 600_000)
 
   it('[tunnel on, gateways] times the same tab load from the gateways through the tunnel', async () => {
-    await launch({ 'network.tunnel.everywhere': true, 'web3.ipfsSource': 'gateways' })
+    await launch({ 'network.tunnel.everywhere': true, 'web3.loadOrder': encodeLoadOrder(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways')) })
     console.log(`[live] tunnel on, gateways: tab load ${String(await open(SITE))} ms`)
     expect(await nodePid(), 'no node runs').toBeUndefined()
   }, 600_000)

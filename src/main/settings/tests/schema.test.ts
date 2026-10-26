@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { DEFAULT_LOAD_ORDER, encodeLoadOrder, ipfsSourceOf, parseLoadOrder } from '../../../protocols/resolution/load-order.js'
 import { DEFAULT_SCORE_PROVIDER, SETTINGS, describeSettings, isSettingKey, validateSetting } from '../schema.js'
 import type { SettingSpec } from '../schema.js'
 
@@ -77,8 +78,16 @@ describe('the settings schema', () => {
     expect(SETTINGS['appearance.newTabBackground']).toMatchObject({ kind: 'enum', default: 'orivon', options: ['orivon', 'none', 'custom'] })
   })
 
+  it('starts with the default load order, and accepts only a complete valid one', () => {
+    const spec = SETTINGS['web3.loadOrder']
+    expect(spec).toMatchObject({ kind: 'text', default: encodeLoadOrder(DEFAULT_LOAD_ORDER), maxLength: 512 })
+    expect(validateSetting(spec, spec.default)).toBe(spec.default)
+    for (const refused of ['', 'owner:on', 'nothing', `${spec.default} http:on`, String(spec.default).replace('owner:on', 'owner:ask'), 'x'.repeat(513), 3]) expect(validateSetting(spec, refused)).toBeUndefined()
+    expect('web3.ipfsSource' in SETTINGS).toBe(false)
+  })
+
   it('reads IPFS from the node on this computer, with a lookup service, unless told otherwise', () => {
-    expect(SETTINGS['web3.ipfsSource']).toMatchObject({ kind: 'enum', options: ['node', 'gateways'], default: 'node' })
+    expect(ipfsSourceOf(parseLoadOrder(SETTINGS['web3.loadOrder'].default as string) ?? [])).toBe('node')
     expect(SETTINGS['web3.ipfsLookupService']).toEqual({ kind: 'bool', default: true })
   })
 

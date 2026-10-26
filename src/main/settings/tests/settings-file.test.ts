@@ -2,6 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { DEFAULT_LOAD_ORDER, encodeLoadOrder, withIpfsSource } from '../../../protocols/resolution/load-order.js'
 import { SETTINGS } from '../schema.js'
 import { everywhereBeforeReady, readSettingBeforeReady, settingsFileProblem, settingsFromFile } from '../settings-file.js'
 
@@ -28,6 +29,43 @@ describe('settingsFromFile', () => {
       expect([...settingsFromFile({ version, values: { 'updates.check': true } }).overrides]).not.toContainEqual(['updates.check', true])
       expect(settingsFromFile({ version, values: { 'updates.check': false } }).overrides.get('updates.check')).toBe(false)
     }
+  })
+
+  describe('the retired IPFS source', () => {
+    const gatewaysOrder = encodeLoadOrder(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))
+    const read = (values: Record<string, unknown>) => settingsFromFile({ version: 2, values })
+
+    it('reads "gateways" as the default order with the gateways On and the node Off, and does not count the key as refused', () => {
+      const { overrides, dropped } = read({ 'web3.ipfsSource': 'gateways' })
+      expect([...overrides]).toEqual([['web3.loadOrder', gatewaysOrder]])
+      expect(gatewaysOrder).toContain('ipfs-node:off')
+      expect(gatewaysOrder).toContain('ipfs-gateways:on')
+      expect(dropped).toBe(0)
+    })
+
+    it('reads "node", the old default, as the default order', () => {
+      expect(read({ 'web3.ipfsSource': 'node' })).toEqual({ overrides: new Map(), dropped: 0 })
+    })
+
+    it('lets an order the file holds win, the default spelling included', () => {
+      const own = encodeLoadOrder(withIpfsSource(DEFAULT_LOAD_ORDER, 'node').reverse())
+      expect(read({ 'web3.ipfsSource': 'gateways', 'web3.loadOrder': own }).overrides.get('web3.loadOrder')).toBe(own)
+      expect(read({ 'web3.ipfsSource': 'gateways', 'web3.loadOrder': encodeLoadOrder(DEFAULT_LOAD_ORDER) }).overrides.has('web3.loadOrder')).toBe(false)
+    })
+
+    it('migrates when the order the file holds is refused, and counts only that entry', () => {
+      const { overrides, dropped } = read({ 'web3.ipfsSource': 'gateways', 'web3.loadOrder': 'owner:on' })
+      expect(overrides.get('web3.loadOrder')).toBe(gatewaysOrder)
+      expect(dropped).toBe(1)
+    })
+
+    it('migrates a version 1 file the same way', () => {
+      expect(settingsFromFile({ version: 1, values: { 'web3.ipfsSource': 'gateways' } }).overrides.get('web3.loadOrder')).toBe(gatewaysOrder)
+    })
+
+    it('ignores a value it does not know and keeps nothing of the retired key', () => {
+      expect(read({ 'web3.ipfsSource': 'pigeons' })).toEqual({ overrides: new Map(), dropped: 0 })
+    })
   })
 
   it('holds nothing for text that is not a settings file of this version', () => {

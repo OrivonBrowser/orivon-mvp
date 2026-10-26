@@ -3,6 +3,8 @@
 // uses for the same thing, so the two never disagree. Electron-free: every source comes in.
 
 import type { LocalNodeState } from '../../protocols/local-node/protocol.js'
+import { DEFAULT_LOAD_ORDER, encodeLoadOrder, parseLoadOrder, withIpfsSource } from '../../protocols/resolution/load-order.js'
+import type { LoadRow } from '../../protocols/resolution/load-order.js'
 import type { SettingValue } from '../settings/schema.js'
 import type { SetResult } from '../settings/settings-store.js'
 import type { NymState } from '../route/nym-status.js'
@@ -59,9 +61,9 @@ export interface NetworksEnv {
   readonly metrics: () => readonly ProcessMetric[]
 }
 
-export type NetworkSettingKey = 'web3.lightClient' | 'web3.ipfsSource' | 'web3.swarmNode' | 'network.nym.enabled' | 'network.route.kind' | 'network.tunnel.everywhere' | 'network.tunnel.nodes'
+export type NetworkSettingKey = 'web3.lightClient' | 'web3.loadOrder' | 'web3.swarmNode' | 'network.nym.enabled' | 'network.route.kind' | 'network.tunnel.everywhere' | 'network.tunnel.nodes'
 
-const WATCHED: ReadonlySet<string> = new Set<NetworkSettingKey>(['web3.lightClient', 'web3.ipfsSource', 'web3.swarmNode', 'network.nym.enabled', 'network.route.kind', 'network.tunnel.everywhere', 'network.tunnel.nodes'])
+const WATCHED: ReadonlySet<string> = new Set<NetworkSettingKey>(['web3.lightClient', 'web3.loadOrder', 'web3.swarmNode', 'network.nym.enabled', 'network.route.kind', 'network.tunnel.everywhere', 'network.tunnel.nodes'])
 
 /** What each process is called to Electron's metrics, for a process whose pid the supervisor could not give. */
 const SERVICE_NAMES: Readonly<Record<'verifier' | 'ipfs' | 'swarm' | 'nym', string>> = {
@@ -71,11 +73,17 @@ const SERVICE_NAMES: Readonly<Record<'verifier' | 'ipfs' | 'swarm' | 'nym', stri
   nym: 'Orivon Nym tunnel'
 }
 
-/** The setting a card's switch writes, and the value `on` gives it: the same key Settings uses for the same thing. */
-export function switchSetting (id: NetworkId, on: boolean): { readonly key: string, readonly value: boolean | string } {
+/** The person's load order as the settings hold it. */
+function loadOrderIn (settings: Pick<NetworksEnv['settings'], 'get'>): readonly LoadRow[] {
+  const value = settings.get('web3.loadOrder')
+  return (typeof value === 'string' ? parseLoadOrder(value) : undefined) ?? DEFAULT_LOAD_ORDER
+}
+
+/** The setting a card's switch writes, and the value `on` gives it: the same key Settings uses for the same thing. The IPFS switch moves the two IPFS rows of the order and leaves the others as they are. */
+export function switchSetting (id: NetworkId, on: boolean, settings: Pick<NetworksEnv['settings'], 'get'>): { readonly key: string, readonly value: boolean | string } {
   switch (id) {
     case 'light-client': return { key: 'web3.lightClient', value: on }
-    case 'ipfs': return { key: 'web3.ipfsSource', value: on ? 'node' : 'gateways' }
+    case 'ipfs': return { key: 'web3.loadOrder', value: encodeLoadOrder(withIpfsSource(loadOrderIn(settings), on ? 'node' : 'gateways')) }
     case 'swarm': return { key: 'web3.swarmNode', value: on }
     case 'nym': return { key: 'network.nym.enabled', value: on }
   }
@@ -116,12 +124,13 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
       const process = processFactsOf(source.processInfo(), serviceName, metrics)
       return { state: source.state(), traffic: env.traffic(traffic), ...(through === undefined ? {} : { through }), ...(process === undefined ? {} : { process }) }
     }
+    const order = loadOrderIn(env.settings)
     const lightProcess = processFactsOf(env.lightClient.process(), SERVICE_NAMES.verifier, metrics)
     const nymProcess = processFactsOf(env.nym.processInfo(), SERVICE_NAMES.nym, metrics)
     return {
       now: now(),
       lightClient: { view: env.lightClient.view(), enabled: env.settings.get('web3.lightClient') === true, forcedOff: env.lightClient.forcedOff(), ...(lightProcess === undefined ? {} : { process: lightProcess }) },
-      ipfs: { ...node(env.ipfs, 'ipfs-node', SERVICE_NAMES.ipfs), enabled: env.settings.get('web3.ipfsSource') !== 'gateways' },
+      ipfs: { ...node(env.ipfs, 'ipfs-node', SERVICE_NAMES.ipfs), enabled: order.find((row) => row.id === 'ipfs-node')?.mode !== 'off', gatewaysOn: order.some((row) => row.id === 'ipfs-gateways' && row.mode === 'on') },
       swarm: { ...node(env.swarm, 'swarm-node', SERVICE_NAMES.swarm), enabled: env.settings.get('web3.swarmNode') === true },
       nym: { enabled: env.settings.get('network.nym.enabled') === true, ...(env.settings.isHeld?.('network.nym.enabled') === true ? { held: true } : {}), inUse: env.settings.get('network.route.kind') !== 'socks5' || env.nym.usedByRoutes?.() === true, state: env.nym.state(), tunnels: env.nym.tunnels(), ...(nymProcess === undefined ? {} : { process: nymProcess }) }
     }
@@ -154,7 +163,7 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
       if (!isNetworkId(id) || typeof on !== 'boolean') return false
       const card = buildNetworksView(facts([])).cards.find((candidate) => candidate.id === id)
       if (card === undefined || card.disabled) return false
-      const change = switchSetting(id, on)
+      const change = switchSetting(id, on, env.settings)
       return env.settings.set(change.key, change.value).ok
     },
     // The cached dot goes first, so a listener that reads it on this very change reads the new one.

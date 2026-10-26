@@ -39,7 +39,7 @@ node; off, failed, still starting, or ready but unable to find the content, the 
 an HMAC of the site's origin); the server grants a yes only to a navigation the person started (`Sec-Fetch-User`) that carries the token for
 the request's own partition, and redirects back to the page. The yes is for one load: the first mount in that partition takes it (`take`), it is
 gone after a minute unused, and `Sites.get` does not reuse a site a yes loaded for a page load the person starts (a document navigation), so a
-reload or a new tab asks again. The mounted site says why it came from gateways (`servedFrom`). With no node chosen (the person's standing choice
+reload or a new tab asks again. The mounted site says why it came from gateways (`servedFrom`). A reply carries `servedFrom` through [`provenance-limits.ts`](provenance-limits.ts), which cuts its failures to the caps `protocol.ts` names, because main refuses a whole reply that exceeds one. With no node chosen (the person's standing choice
 of gateways) `ipfsNode` is absent and the gateways serve as the person chose. A name
 service is still asked for an IPNS record after the node, unless the lookup service is off. Each read from the node
 carries the key of the mount's partition (`partition-key.ts`; header `x-orivon-partition`) and no other source sees it. A block the node could not give is asked for again after the node's own memory of it has passed (`../ipfs/README.md`); a test build can name a fixture endpoint as the node and shorten that wait (`HostConfig.ipfsNode.retryWaitMs`).

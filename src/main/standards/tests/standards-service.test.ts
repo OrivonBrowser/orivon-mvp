@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest'
+import type { StandardModule } from '../../../standards/module-format.js'
+import { moduleJson } from '../../../standards/tests/module-fixture.js'
+import { createLiveRegistry } from '../live-registry.js'
+import type { CodeProvider } from '../standard-router.js'
+import { createStandardsService } from '../standards-service.js'
+import { topLevel } from '../../../standards/call-context.js'
+
+const never = new AbortController().signal
+const BTC = 'BTC_NET_0_1'
+const ETH_READ = 'ETH_NET_0_1_READONLY'
+
+function provider (id: string, answer: unknown, codes: readonly string[] = ['ETH_NET_0_1']): CodeProvider {
+  return { id, name: id, where: 'this computer', codes, call: async () => answer }
+}
+
+describe('the standards service', () => {
+  it('starts from the live registry with the official modules, and shares one tracker and one set of levels', () => {
+    const service = createStandardsService({ now: () => 1 })
+    expect(service.view.lookup('ETH_NET_0_1')?.code).toBe('ETH_NET_0_1')
+    expect(service.connectionLevels.levelOf('helios')).toBe('not rated')
+    expect(service.tracker.list()).toEqual([])
+  })
+
+  it('does not start on an official module that differs from its pin', () => {
+    const edited = { ...moduleJson(), code: 'ETH_NET_0_1' } as StandardModule
+    expect(() => createStandardsService({ registry: createLiveRegistry([edited]), now: () => 1 })).toThrow('differ from their pinned hashes')
+  })
+
+  it('routes to the providers added, in the order the person set, and forgets a removed one', async () => {
+    const service = createStandardsService({ now: Date.now })
+    service.providers.add(provider('light', 100))
+    service.providers.add(provider('node', 200))
+    const call = { ...topLevel('https://bisq.eth', Date.now(), 10_000), code: ETH_READ, fn: 'blockNumber', args: [] }
+    await expect(service.useRouter.call(call, never)).resolves.toBe(100)
+    service.providers.order('ETH_NET_0_1', ['node', 'light'])
+    await expect(service.useRouter.call(call, never)).resolves.toBe(200)
+    expect(service.providers.remove('node')).toBe(true)
+    expect(service.providers.remove('node')).toBe(false)
+    await expect(service.useRouter.call(call, never)).resolves.toBe(100)
+  })
+
+  it('keeps a core provider apart from the person\'s order, so an integration cannot claim to be one', () => {
+    const service = createStandardsService({ now: Date.now })
+    service.providers.add(provider('core', ['x'], ['CRYPTO_ACCESS_0_1']), { core: true })
+    service.providers.add(provider('stray', ['y'], ['CRYPTO_ACCESS_0_1']))
+    expect(service.providers.coreFor('CRYPTO_ACCESS_0_1').map((entry) => entry.id)).toEqual(['core'])
+    expect(service.providers.providersFor('CRYPTO_ACCESS_0_1').map((entry) => entry.id)).toEqual(['stray'])
+  })
+
+  it('refuses a second provider with the same id, and a provider that is not one', () => {
+    const service = createStandardsService({ now: Date.now })
+    service.providers.add(provider('one', 1))
+    expect(() => { service.providers.add(provider('one', 2)) }).toThrow('already')
+    expect(() => { service.providers.add({ id: '', name: 'x', where: 'x', codes: [], call: async () => 1 }) }).toThrow('id')
+  })
+
+  it('counts a provider that is ordered twice once, and refuses to order a profile', async () => {
+    const service = createStandardsService({ now: Date.now })
+    service.providers.add(provider('light', 100))
+    service.providers.add(provider('node', 200))
+    service.providers.order('ETH_NET_0_1', ['node', 'node', 'light', 'node'])
+    expect(service.providers.providersFor('ETH_NET_0_1').map((entry) => entry.id)).toEqual(['node', 'light'])
+    expect(() => { service.providers.order(ETH_READ, ['node']) }).toThrow('profile')
+  })
+
+  it('refuses a provider that lists a profile in place of the module\'s code', () => {
+    const service = createStandardsService({ now: Date.now })
+    expect(() => { service.providers.add(provider('read-only', 1, [ETH_READ])) }).toThrow('profile')
+    expect(service.providers.providersFor('ETH_NET_0_1')).toEqual([])
+  })
+
+  it('refuses a provider whose namespace keys lack the dot, and accepts the keys of a module that is not keyed by namespace', () => {
+    const service = createStandardsService({ now: Date.now })
+    const names = (keys: readonly string[]): CodeProvider => ({ ...provider('names', null, ['NAMES_0_1']), keys })
+    expect(() => { service.providers.add(names(['eth'])) }).toThrow('dot')
+    expect(() => { service.providers.add(names(['.eth', 'sol'])) }).toThrow('dot')
+    service.providers.add(names(['.eth', '.sol']))
+    expect(service.providers.providersFor('NAMES_0_1').map((entry) => entry.id)).toEqual(['names'])
+    service.providers.add({ ...provider('other', 1, ['ETH_NET_0_1']), keys: ['anything'] })
+    expect(service.providers.providersFor('ETH_NET_0_1').map((entry) => entry.id)).toEqual(['other'])
+  })
+
+  it('hands the broker a router that cannot make an internal call, and routes to modules installed later', async () => {
+    const service = createStandardsService({ now: Date.now })
+    expect('callInternal' in service.useRouter).toBe(false)
+    expect(service.useRouter.hasProvider(BTC, 'https://bisq.eth')).toBe(false)
+    const module = moduleJson() as StandardModule
+    expect(service.registry.install(module, { official: false, host: 'https://bisq.eth' }).ok).toBe(false)
+    expect(service.registry.install({ ...module, code: 'BTC_NET_0_1@bisq.eth' } as StandardModule, { official: false, host: 'https://bisq.eth' }).ok).toBe(true)
+    service.providers.add(provider('btc', 5, ['BTC_NET_0_1@bisq.eth']))
+    expect(service.useRouter.hasProvider('BTC_NET_0_1@bisq.eth', 'https://other.example')).toBe(true)
+  })
+})

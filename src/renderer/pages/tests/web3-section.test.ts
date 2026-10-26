@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { web3 } from '../settings/sections/web3.js'
 import { SettingsState } from '../settings/state.js'
+import { ipfsSourceChosen, orderAfterChoice } from '../settings/sections/ipfs-source-row.js'
+import { DEFAULT_LOAD_ORDER, encodeLoadOrder, ipfsSourceOf, parseLoadOrder, setMode, withIpfsSource } from '../../../protocols/resolution/load-order.js'
 import type { OrivonInternal } from '../shared/bridge.js'
 import type { Row } from '../settings/model.js'
 
@@ -66,16 +68,43 @@ describe('the gateway redirect row', () => {
 describe('the IPFS rows', () => {
   function withSource (source: string, view: unknown = undefined): SettingsState {
     const state = stateWith({ forcedOff: false })
-    vi.spyOn(state, 'value').mockImplementation((key: string) => (key === 'web3.ipfsSource' ? source : undefined))
+    vi.spyOn(state, 'value').mockImplementation((key: string) => (key === 'web3.loadOrder' ? encodeLoadOrder(withIpfsSource(DEFAULT_LOAD_ORDER, source === 'gateways' ? 'gateways' : 'node')) : undefined))
     if (view !== undefined) (state.web3.status as unknown as { view: unknown }).view = view
     return state
   }
 
-  it('offers the choice of source on its own setting, always shown', () => {
+  it('offers the choice of source as its own control, always shown', () => {
     const candidate = row('web3-ipfs-source')
     expect(candidate.label).toBe('Load IPFS sites from')
-    expect(candidate.control.type === 'choice' && candidate.control.key).toBe('web3.ipfsSource')
+    expect(candidate.control.type).toBe('custom')
     expect(candidate.visible?.(withSource('node')) ?? true).toBe(true)
+  })
+
+  it('reads the choice from the IPFS rows of the load order', () => {
+    expect(ipfsSourceChosen(withSource('node'))).toBe('node')
+    expect(ipfsSourceChosen(withSource('gateways'))).toBe('gateways')
+    expect(ipfsSourceChosen(stateWith({ forcedOff: false }))).toBe('node')
+  })
+
+  it('writes a choice into the load order and leaves the other rows as they are', () => {
+    const state = withSource('node')
+    vi.spyOn(state, 'value').mockImplementation((key: string) => (key === 'web3.loadOrder' ? encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'https', 'ask')) : undefined))
+    const saved = parseLoadOrder(orderAfterChoice(state, 'gateways')) ?? []
+    expect(saved.find((candidate) => candidate.id === 'https')?.mode).toBe('ask')
+    expect(ipfsSourceOf(saved)).toBe('gateways')
+  })
+
+  it('has no source while neither IPFS row is On, and then hides the lookup switch', () => {
+    const state = stateWith({ forcedOff: false })
+    vi.spyOn(state, 'value').mockImplementation((key: string) => (key === 'web3.loadOrder' ? encodeLoadOrder(setMode(setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', 'off'), 'ipfs-gateways', 'ask')) : undefined))
+    expect(ipfsSourceChosen(state)).toBeUndefined()
+    expect(row('web3-ipfs-lookup').visible?.(state)).toBe(false)
+  })
+
+  it('keeps the lookup switch while the node row is Ask, since the node runs', () => {
+    const state = stateWith({ forcedOff: false })
+    vi.spyOn(state, 'value').mockImplementation((key: string) => (key === 'web3.loadOrder' ? encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', 'ask')) : undefined))
+    expect(row('web3-ipfs-lookup').visible?.(state)).toBe(true)
   })
 
   it('shows the lookup service switch only while the source is the node', () => {

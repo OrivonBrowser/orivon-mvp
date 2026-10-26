@@ -2,6 +2,7 @@
 // facts come in (networks-source.ts gathers them), nothing here reads a process, a setting or a clock.
 
 import type { LocalNodeState } from '../../protocols/local-node/protocol.js'
+import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
 import type { NymState } from '../route/nym-status.js'
 import type { LightClientView } from '../verifier/status-view.js'
 import { ago } from '../verifier/status-view.js'
@@ -65,7 +66,8 @@ export interface NetworkFacts {
     readonly forcedOff: boolean
     readonly process?: ProcessFacts
   }
-  readonly ipfs: NodeFacts & { readonly enabled: boolean }
+  /** `enabled` is the node being the IPFS source; `gatewaysOn` is the gateways row being On, which is what an Off node means for the person. */
+  readonly ipfs: NodeFacts & { readonly enabled: boolean, readonly gatewaysOn: boolean }
   readonly swarm: NodeFacts & { readonly enabled: boolean }
   readonly nym: {
     /** The person's switch (`network.nym.enabled`). */
@@ -147,8 +149,15 @@ function lightClientCard (facts: NetworkFacts['lightClient'], now: number): Netw
   }
 }
 
+/** What an IPFS node that is not the source means: the gateways answer for it while their row is On, else the next IPFS row in the order does. */
+function ipfsOffNote (gatewaysOn: boolean): string {
+  return gatewaysOn
+    ? 'Switched off: ipfs:// pages load through public gateways, which learn which sites you open.'
+    : `Switched off: ipfs:// pages load from the next IPFS row in ${LOAD_ORDER_PLACE.words}.`
+}
+
 /** The card of an IPFS or Swarm node: the two differ in their words, their switch and whether they count peers. */
-function nodeCard (kind: 'ipfs' | 'swarm', facts: NodeFacts & { readonly enabled: boolean }, now: number): NetworkCard {
+function nodeCard (kind: 'ipfs' | 'swarm', facts: NodeFacts & { readonly enabled: boolean, readonly gatewaysOn?: boolean }, now: number): NetworkCard {
   const ipfs = kind === 'ipfs'
   const base = {
     id: kind,
@@ -160,7 +169,7 @@ function nodeCard (kind: 'ipfs' | 'swarm', facts: NodeFacts & { readonly enabled
       : 'Fetches bzz:// pages from the Swarm network and checks every chunk before it is shown.'
   } as const
   if (!facts.enabled) {
-    return { ...base, status: 'Off', tone: 'idle', note: ipfs ? 'Switched off: ipfs:// pages load through public gateways, which learn which sites you open.' : 'Switched off: a bzz:// address says Swarm is off.', metrics: [] }
+    return { ...base, status: 'Off', tone: 'idle', note: ipfs ? ipfsOffNote(facts.gatewaysOn === true) : 'Switched off: a bzz:// address says Swarm is off.', metrics: [] }
   }
   const { state, through } = facts
   const slower = through === undefined ? undefined : `Connected through ${through}: its peers see ${through === 'Nym' ? "Nym's exit" : 'your tunnel'}, not your address. This is slower than a direct connection.`

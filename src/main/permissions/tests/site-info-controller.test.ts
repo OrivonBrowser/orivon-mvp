@@ -313,7 +313,7 @@ describe('createSiteInfoController -- siteTrustFor', () => {
       isOriginServedFromCacheSync: () => true,
       nameEvidenceFor: async (...args) => {
         asked.push(args)
-        return { content: { source: 'pinned', cid: 'bafy', pointersVerified: true }, nameProven: true, line: 'Installed', rows: [] }
+        return { content: { source: 'pinned', cid: 'bafy', pointersVerified: true }, nameProven: true, line: 'Installed', rows: [], loadedFrom: undefined }
       }
     })
 
@@ -395,7 +395,7 @@ describe('createSiteInfoController -- siteTrustFor', () => {
     const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
     const sourcesFor = (): SiteTrustSources => ({
       ...NO_TRUST,
-      nameEvidenceFor: async () => ({ content: { source: 'live', cid: CID, pointersVerified: true }, nameProven: true, line: 'n', rows: [] }),
+      nameEvidenceFor: async () => ({ content: { source: 'live', cid: CID, pointersVerified: true }, nameProven: true, line: 'n', rows: [], loadedFrom: undefined }),
       providerVerdictFor: async (id) => ({ status: 'judged', provider: { name: 'P', address: 'x' }, evaluation: { id: id ?? '', name: 'App', version: undefined, evaluated: '2026-10-05', trustlessity: { level: 4, privacy: true }, summary: undefined, operations: [], connections: [], evidence: [], names: [] } })
     })
     const loader = fakeLoader({ manifestAt: async () => ({ kind: 'app', manifest: { ...manifestWith({}), domain: 'app.eth' }, bytes: new Uint8Array() }) })

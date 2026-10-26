@@ -36,7 +36,7 @@ export class PrivacyState {
   constructor (private readonly bridge: OrivonInternal, private readonly changed: () => void) {
     // A history import, or several visits landing close together, can each
     // fire `privacy.changed` -- coalesced so it costs one reload, not one
-    // per change (AppsState's own `apps.changed` does the same).
+    // per change (the Web3sites part's own `apps.changed` does the same).
     this.reload = coalesce(() => { void this.load().then(() => { this.changed() }) })
   }
 

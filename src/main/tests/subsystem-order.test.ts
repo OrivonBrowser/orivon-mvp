@@ -20,4 +20,9 @@ describe('the order subsystems start in', () => {
   it('keeps the route above the broker, which reads what it publishes', () => {
     expect(at('routeSubsystem')).toBeLessThan(at('brokerIpcSubsystem'))
   })
+
+  it('has the standards ahead of the broker, which reads what they publish', () => {
+    expect(at('standardsSubsystem')).toBeGreaterThan(-1)
+    expect(at('standardsSubsystem')).toBeLessThan(at('brokerIpcSubsystem'))
+  })
 })

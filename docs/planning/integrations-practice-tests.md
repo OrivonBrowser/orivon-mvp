@@ -118,6 +118,32 @@ PT-P1-06a-1  A site kept offline with no grants has a card, with its shown addre
 
 ### P1-06b Settings 'Web3sites' renderer: grouped expandable rows, and every spec off the old cards
 
+````
+PT-P1-06b-1  A real Web3site kept offline shows its remembered icon, its manifest name and its kept version in Kept offline
+  Added:     2026-10-26, P1-06b, branch wip/int-P1-06b
+  Check:     In Settings, Web3sites, a published Web3site that is kept offline sits in the Kept offline list with the icon the tab showed, the name its manifest gives, the address as the address bar shows it and the version it was kept at
+  Why here:  The e2e fixtures use loopback apps with no favicon and no kept bundle; only a real published site, a real history database and a real kept bundle show whether the icon, the name and the shown address agree with what the person saw in the tab
+  Setup:     A test build with network access and history on. A fresh profile. A published Web3site with a manifest name and a favicon, for example webtorrent.orivonstack.eth, opened once and allowed on its first visit so it is kept offline, then given one permission
+  Steps:     1. Open the site in a tab and note its icon and the address bar text. 2. Open orivon://settings/apps. 3. Screenshot the Kept offline list closed, then open the row and screenshot it again. 4. Switch the permission off in the panel and screenshot. 5. Press Tab from the list heading and use Enter and Space on the toggle
+  Expected:  One row in Kept offline with the tab's icon, the manifest name over the address as the address bar shows it, "Version <v> · 1 permission" (then "No permissions" after step 4), and an open panel with the permissions, the tunnel row, a "Keeps ... of files" line and "Kept offline since <date>, version <v>." The row stays open when the switch is moved and when the site grants something from another tab. Tab reaches each toggle and Enter and Space open and close it
+  Failure:   A letter mark although the tab had an icon: the icon was looked up under another address than history keeps it under. The address instead of the name: the kept manifest was not read. A row closing on a redraw: the open set is not kept
+  Evidence:  Four screenshots and the address bar text
+  Status:    open
+````
+
+````
+PT-P1-06b-2  The Web3sites rows hold at a narrow window and with a long name and a long address
+  Added:     2026-10-26, P1-06b, branch wip/int-P1-06b
+  Check:     At a window narrower than 760 pixels, and with a site whose name and address are very long, the rows keep their icon and chevron, ellipsise the text and wrap the panel without a horizontal scrollbar
+  Why here:  The visual specs draw the section at one width with short names; the audit reports overlaps but not that a long real address is still readable
+  Setup:     A test build. A profile with three Web3sites in Using permissions, one named with 80 characters, one at an address of 60 characters, one with no name, one kept offline at a version of 200 characters (a valid semver with a long prerelease part)
+  Steps:     1. Open orivon://settings/apps at the default width and screenshot. 2. Narrow the window below 760 pixels and screenshot with one row open
+  Expected:  Names and addresses end in an ellipsis, the summary and chevron stay on the row, the panel has no horizontal scroll, and the unnamed site shows its address as its name. The long version is clipped with an ellipsis (its full text in the tooltip) and the site's name and domain stay readable beside it
+  Failure:   A horizontal scrollbar or the summary overlapping the name: a flex child is missing min-width: 0. The name and domain squeezed to nothing by the version: the summary does not give way
+  Evidence:  Two screenshots
+  Status:    open
+````
+
 ### P1-06c Web3sites: dedicated e2e spec and visual spec
 
 ### P1-07a Site storage reach: a hidden document of the site's own origin reads and writes its
@@ -164,6 +190,32 @@ PT-P1-07b-1  The agent and the codec run from their source inside the real hidde
 ````
 
 ### P1-07c Site storage export/import: format, runner, round-trip e2e, ADR and the format document
+
+````
+PT-P1-07c-1  A real Element port's storage (IndexedDB over 50 MB) exports and imports, and it reopens signed in
+  Added:     2026-10-26, P1-07c, branch wip/int-P1-07c
+  Check:     exportSiteStorage and importSiteStorage carry the browser storage of a real, signed-in Element port onto a fresh profile, and Element opens signed in without asking for the password or the recovery key
+  Why here:  The e2e uses a generated site; only a real client holds IndexedDB of tens of megabytes (encrypted keys, a sync cache, Blobs) and keeps its session in local storage and a cookie, and only its reopening shows the copy is whole
+  Setup:     A test build. The Element port from the ports checkout, run and signed in on a profile (run it until its IndexedDB is over 50 MB), then its tab closed. A second, fresh profile with the same port installed and never opened. A scratch folder
+  Steps:     1. On the first profile call globalThis.__orivonDevSiteStorage.export(origin, folder) through app.evaluate, and record the time and process.memoryUsage() of the main process before, during (sample every 500 ms) and after, through app.evaluate. 2. Read storage/indexeddb/index.json and add up the page files. 3. On the second profile call import(origin, folder) with the same sampling. 4. Open the port in a tab on the second profile
+  Expected:  Both calls answer ok; the page files are at most about 4.7 MiB each; the main process's rss peak stays within 300 MB of its start; the port opens signed in with its rooms listed and no verification prompt
+  Failure:   A call that answers too-large or failed: read its detail. A memory peak far above one page: a page is held longer than one call. A sign-in screen: a cookie or a store did not cross, compare the index with the live database list
+  Evidence:  The two results as JSON, the time and the memory peak of each call, a screenshot of the reopened port
+  Status:    open
+````
+
+````
+PT-P1-07c-2  The storage copy spec passes on Windows and macOS
+  Added:     2026-10-26, P1-07c, branch wip/int-P1-07c
+  Check:     test/shell-pages/e2e-site-storage.test.ts passes on the Windows and macOS runners
+  Why here:  Cookie storage, offscreen documents, partitions and clearData are measured on Linux only, and the file names of a copy must be valid on every system
+  Setup:     The work released into the public checkout, then node scripts/ci/cross-os.mjs from there
+  Steps:     1. Run node scripts/ci/cross-os.mjs for the branch. 2. Read the JSON results for the spec on each system
+  Expected:  Both phases (shared default session, own partition) pass on both systems, with the 10 MB store in at least three pages
+  Failure:   A phase fails on one system: read which check. A cookies check failing alone means the session's domain filter lists cookies differently there
+  Evidence:  The JSON results the script brings back
+  Status:    open
+````
 
 ### P1-08 Web3site data actions 1: Open folder and Delete
 
@@ -226,9 +278,35 @@ PT-P2-05-3  The deployed Universal Resolver answers a multicall item by item
 
 ### P2-07 One setting for the load order, with the IPFS source migrated
 
+````
+PT-P2-07-1  A profile that chose public gateways loads from the gateways after the upgrade
+  Added:     2026-10-26, P2-07, branch wip/int-P2-07
+  Check:     A settings file written by the previous release with web3.ipfsSource set to gateways loads ipfs:// pages straight from the gateways, the Networks IPFS card reads Off, and Settings shows the gateways row On and the node row Off
+  Why here:  The unit tests read a parsed file and the e2e specs start from the default order; only a real profile directory shows the migration end to end, through the store, the verifier host and both doors
+  Setup:     A profile directory whose settings.json holds {"version":2,"values":{"web3.ipfsSource":"gateways"}}, a build that reaches the network, and an ipfs:// page that public gateways serve
+  Steps:     1. Launch through node scripts/run-headless.mjs with that profile. 2. Open the ipfs:// page and note that no IPFS node process starts. 3. Open the Available networks popup. 4. Open Settings under Web3. 5. Switch the IPFS card on and off again, then read settings.json
+  Expected:  The page loads from a gateway; the IPFS card reads Off with "ipfs:// pages load through public gateways"; Settings reads "Public IPFS gateways" in Load IPFS sites from, a plain select with no Changed pill or Reset link beside it (it is a custom control; the load-order table replaces it, so that is not a regression); after step 5 settings.json holds web3.loadOrder with ipfs-node:off and ipfs-gateways:on and no web3.ipfsSource
+  Failure:   The page starts the node: the migration did not run, so look for web3.loadOrder after the first start. The key still in the file after step 5: the retired key is being written back, which would revert the choice at the next start once the order returns to the default
+  Evidence:  The settings.json before and after, a screenshot of the card and of the Settings row
+  Status:    open
+````
+
 ### P2-08 A data source for https and http records
 
 ### P2-09 Say which source loaded a page and what that proves; the Unprotected mark
+
+````
+PT-P2-09-1  The Unprotected mark reads clearly in the address bar and on the Web3 Score card, in both themes
+  Added:     2026-10-26, P2-09, branch wip/int-P2-09
+  Check:     A page loaded from an http record shows white-on-red "Unprotected" in the address pill and on the Level 1 row of the Web3 Score card, legible in light and dark, including under the pointer and with keyboard focus
+  Why here:  No spec can load an http record until P2-13 serves one under the name; the unit tests prove the mark and the tooltip text, and the shell screenshots prove nothing about a state they cannot reach. Only a real http page shows the red plate against the real pill and card
+  Setup:     A test build after P2-13, with a fixture name whose content.http record names a loopback web server and no content.ddoc record, and the http row of the load order set to On. A fresh profile, once per theme
+  Steps:     1. Launch headless and open the name. 2. Screenshot the address pill. 3. Hover the mark, then tab to it, and screenshot each. 4. Click the mark and screenshot the card. 5. Open the site info and read the Loaded from rows. 6. Repeat in the other theme
+  Expected:  The mark reads "Unprotected" in white on a solid red plate, with no orange Web2 beside it. Hover darkens the plate and keeps the white text readable; focus shows a red outline. The tooltip reads "Website level 1 (Unprotected): loaded over plain HTTP from <host>, so anyone on the network could have changed it". On the card, only the Level 1 row wears the red mark and says "This site". The site info says "Its server over HTTP (<host>) · unprotected" in the danger tone and names the record as "its content.http record"
+  Failure:   The text fades on hover: the translucent hover tint was applied over the red plate. The mark reads Web2: the flag did not reach the pill (web3Score.unprotected). The card row stays orange: the payload to the card lost unprotected
+  Evidence:  Four screenshots per theme: pill, hover, focus, card
+  Status:    open
+````
 
 ### P2-10 Lift the drag engine for vertical lists out of the bookmarks page
 
@@ -449,6 +527,32 @@ PT-S1-11b-2  The rebuilt node's add, pin and pins (open until the rebuilt node i
   Status:    open
 
 ### S1-12a Standard router, call tracker, ctx.standards, internal calls, keyed routing; no
+
+````
+PT-S1-12a-1  A build whose official module differs from its pin does not launch
+  Added:     2026-10-26, S1-12a, branch wip/int-S1-12a
+  Check:     The standards subsystem is critical: an official module edited without re-pinning stops the launch with a message naming the code, and an untouched build launches with ctx.standards published
+  Why here:  The unit test runs the subsystem against a fake context; only a real build shows that the bundled main process runs the subsystem before the broker and that a critical failure stops the window from opening
+  Setup:     A real build (npm run build) of a checkout where the broker is given the live registry. A second copy of the build with one character of the title of src/standards/official/ipfs-0-1.json changed before building
+  Steps:     1. Launch the untouched build headless with node scripts/run-headless.mjs and read the main log. 2. Launch the edited build the same way and read the main log and whether a window opened
+  Expected:  The untouched build opens its window and the log has no standards line. The edited build opens no window and its log says a critical subsystem named standards failed because official modules differ from their pinned hashes, naming IPFS_0_1
+  Failure:   The edited build opens a window: the failure is only logged, so the subsystem is not critical in the build or the check runs lazily. The untouched build refuses to start: a pin in official/index.ts is stale
+  Evidence:  Both main logs, as text
+  Status:    open
+````
+
+````
+PT-S1-12a-2  A provider that never answers ends at the function's deadline and leaves no wait behind
+  Added:     2026-10-26, S1-12a, branch wip/int-S1-12a
+  Check:     With a real clock, a call to a provider that never settles is refused timeout at the function's own deadline, the provider's signal fires, and the call tracker lists nothing afterwards
+  Why here:  The unit tests run on a fake clock; a real timer and a real abort signal are what the toolbar's status line will rely on
+  Setup:     A script that creates a standards service with createStandardsService, adds a provider for ETH_NET_0_1 whose call returns a promise that never settles, and calls blockNumber through callInternal as internal:verifier
+  Steps:     1. Record the time and run the call. 2. Print the error code, the elapsed time, whether the signal the provider was handed is aborted, and the tracker's list
+  Expected:  Error code timeout after about the deadlineMs of blockNumber (within 200 ms), signal aborted true, tracker list empty
+  Failure:   The call hangs: the deadline timer is not armed against a provider that returns a pending promise. The tracker keeps the entry: the router did not end the ticket on timeout
+  Evidence:  The script's printed lines
+  Status:    open
+````
 
 ### S1-12b Built-in providers, installStandards, websiteScore through the router, curated built-in
 
