@@ -1,23 +1,30 @@
 # `src/main/standards/`: the modules and decoders this process uses
 
-**What lives here.** The process-wide registry of Standard boundary modules and the decoders compiled into the
-browser. Two files, both plain TypeScript:
+**What lives here.** The process-wide registry of Standard boundary modules, the decoders compiled into the
+browser, and the router that sends a call of a code to the provider that answers it. Plain TypeScript, except
+the subsystem that starts them:
 
 | File | What it is |
 |---|---|
 | `live-registry.ts` | the one registry of the process: it starts with the official modules, each checked against its pinned hash, offers the broker the read side, and installs and removes the modules integrations bring after checking who may define the code |
+| `standard-router.ts` | routes a call: the person's order, keyed providers, core-answered codes, depth and deadline, buckets; `callInternal` for the browser's own code; `forBroker` is the router without it |
+| `call-tracker.ts` | the calls waiting now, for the status line, and the waits the verifier host reports |
+| `connection-levels.ts` | how well connected a provider is, rated by the browser (never by the provider), or "not rated" |
+| `standards-service.ts` | the registry, router, tracker, provider book and connection levels together: `ctx.standards` |
+| `standards-subsystem.ts` | creates the service at start-up and publishes it; critical |
 | `builtin-decoders.ts` | the decoders compiled into the browser, registered by id; `decodeFacts` answers the facts of a payload under a module's decoder, and `unavailable` for a WebAssembly one |
 
 The format, the rules and the official modules are in
 [`docs/architecture/standard-boundary-module.md`](../../../docs/architecture/standard-boundary-module.md); the
 code that validates and answers questions about a module is in [`../../standards/`](../../standards/).
 
-**Tied to Electron?** Not in this directory: both files import `node:crypto` at most and run under plain vitest.
-Where they are wired into the main process, in the broker's setup, does rely on Electron.
+**Tied to Electron?** Only `standards-subsystem.ts`, which publishes into the subsystem context. The rest imports
+`node:crypto` at most and runs under plain vitest.
 
 **What it depends on.** [`../../standards/`](../../standards/) (the registry, the official modules, the built-in
-decoders that live there), [`../../broker/policy/standard-code.ts`](../../broker/policy/standard-code.ts) and
-`node:crypto`.
+decoders, the call context), [`../../broker/policy/`](../../broker/policy/) (codes and principals),
+[`../../broker/errors.ts`](../../broker/errors.ts), [`../../broker/use-contracts.ts`](../../broker/use-contracts.ts)
+and `node:crypto`.
 
 **What it must never import.** `electron`, anything under `src/wallet/`, or anything that opens a connection. A
 decoder that belongs to the wallet is registered by the wallet's own wiring, by id; this directory does not know
@@ -40,6 +47,19 @@ means.
 
 **The registry hands out the read side.** The installer holds the whole `LiveRegistry`; the broker and the
 router are given `view`, which has no way to install.
+
+**Two doors into the router.** A call that comes through `orivon.use` goes through `call`, which refuses a
+browser-only function whoever the principal says it is. The browser's own code calls `callInternal` with a
+principal on the internal list, and only `ctx.standards.router` has it: the broker is given
+`ctx.standards.useRouter`, an object that holds `hasProvider` and `call` and nothing else.
+
+**The router never says which provider answered.** A refusal has one wording per code, not the provider's, and
+an answer carries no provider. The connection level shown beside a provider is read from `connection-levels.ts`,
+which a provider cannot write to.
+
+**Core providers are listed apart.** The provider book keeps the browser's own providers in a list an
+integration's provider cannot join, so a coreAnswered code is never routed to an integration whatever order the
+person chose.
 
 **A WebAssembly decoder is never run here.** A third party's decoder is code; the process that bounds it by
 memory and time does not exist yet, so `decodeFacts` answers `unavailable` and the confirmation shows the call

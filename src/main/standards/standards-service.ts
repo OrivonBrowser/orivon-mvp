@@ -1,0 +1,84 @@
+// The standards of this process in one place: the registry (whose installing side is for the installer), the router
+// and its tracker, the providers that answer, and the connection levels shown beside them. `ctx.standards` is this.
+
+import type { UseRouter } from '../../broker/use-contracts.js'
+import type { StandardRegistryView } from '../../standards/registry.js'
+import { createCallTracker, type CallTracker } from './call-tracker.js'
+import { createConnectionLevels, type ConnectionLevels } from './connection-levels.js'
+import { liveRegistry, type LiveRegistry } from './live-registry.js'
+import { createStandardRouter, type CodeProvider, type ProviderTable, type StandardRouter } from './standard-router.js'
+
+/** The providers that answer, and the person's order among them. */
+export interface ProviderBook extends ProviderTable {
+  /** Adds a provider; `core` is for the browser's own, which alone answer a coreAnswered code. Throws on a second provider with the same id. */
+  add (provider: CodeProvider, options?: { readonly core?: boolean }): void
+  remove (id: string): boolean
+  /** Puts the providers named by `ids` first, in that order, for one module code; the others follow as they were added. */
+  order (code: string, ids: readonly string[]): void
+}
+
+export interface StandardsService {
+  /** The installing side belongs to the integrations installer; everyone else reads `view`. */
+  readonly registry: LiveRegistry
+  readonly view: StandardRegistryView
+  readonly router: StandardRouter
+  /** What the broker is given: a router that cannot make an internal call. */
+  readonly useRouter: UseRouter
+  readonly tracker: CallTracker
+  readonly connectionLevels: ConnectionLevels
+  readonly providers: ProviderBook
+}
+
+export interface StandardsServiceOptions {
+  /** Defaults to the process's one live registry, which throws on an official module that differs from its pin. */
+  readonly registry?: LiveRegistry
+  readonly now?: () => number
+}
+
+function createProviderBook (): ProviderBook {
+  const ordinary: CodeProvider[] = []
+  const core: CodeProvider[] = []
+  const orders = new Map<string, readonly string[]>()
+  const serving = (list: readonly CodeProvider[], code: string): readonly CodeProvider[] => list.filter((provider) => provider.codes.includes(code))
+  return {
+    add (provider, options = {}) {
+      if (typeof provider.id !== 'string' || provider.id.length === 0) throw new Error('a provider needs an id')
+      if (!Array.isArray(provider.codes)) throw new Error(`provider ${provider.id} needs the list of codes it answers`)
+      if ([...ordinary, ...core].some((held) => held.id === provider.id)) throw new Error(`provider ${provider.id} is already added`)
+      ;(options.core === true ? core : ordinary).push(provider)
+    },
+    remove (id) {
+      for (const list of [ordinary, core]) {
+        const at = list.findIndex((provider) => provider.id === id)
+        if (at !== -1) {
+          list.splice(at, 1)
+          return true
+        }
+      }
+      return false
+    },
+    order: (code, ids) => { orders.set(code, [...ids]) },
+    providersFor (code) {
+      const held = serving(ordinary, code)
+      const ids = orders.get(code) ?? []
+      const first = ids.flatMap((id) => held.filter((provider) => provider.id === id))
+      return [...first, ...held.filter((provider) => !ids.includes(provider.id))]
+    },
+    coreFor: (code) => serving(core, code)
+  }
+}
+
+export function createStandardsService ({ registry = liveRegistry(), now = Date.now }: StandardsServiceOptions = {}): StandardsService {
+  const tracker = createCallTracker({ now })
+  const providers = createProviderBook()
+  const router = createStandardRouter({ registry: registry.view, providers, now, tracker })
+  return {
+    registry,
+    view: registry.view,
+    router,
+    useRouter: router.forBroker,
+    tracker,
+    connectionLevels: createConnectionLevels(),
+    providers
+  }
+}
