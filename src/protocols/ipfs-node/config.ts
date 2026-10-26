@@ -6,7 +6,7 @@ import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { GUEST_DATA_DIR } from '../local-node/kind.js'
 import type { LocalNodeConfig } from '../local-node/protocol.js'
-import { ROUTING_OPTION } from './protocol.js'
+import { FEATURES_OPTION, ROUTING_OPTION } from './protocol.js'
 import type { RoutingMode } from './protocol.js'
 
 export const PROGRAM_NAME = 'ipfs-node'
@@ -21,9 +21,17 @@ export const LOCK_DIRECTORY = `${DATABASE_FILE}.lock`
  */
 export const DELEGATED_ROUTERS = ['https://delegated-ipfs.dev/routing/v1', 'https://cid.contact/routing/v1'] as const
 
+/** What one partition's pins may hold together, in bytes: the node's own default, stated here because a node only has the flag when it advertises pinning. */
+export const PIN_CAP_BYTES = 128 * 1024 * 1024
+
 /** The mode a config names; a start that names none, or one this build does not know, asks the network only: the choice that tells no service anything. */
 export function routingModeOf (options: LocalNodeConfig['options']): RoutingMode {
   return options?.[ROUTING_OPTION] === 'auto' ? 'auto' : 'light-dht'
+}
+
+/** Whether the node being started can pin, as its manifest declares: a node built before pinning would refuse the flag that sets its cap. */
+function pinsOf (options: LocalNodeConfig['options']): boolean {
+  return (options?.[FEATURES_OPTION] ?? '').split(',').includes('pin')
 }
 
 /** `argv[0]` is the program name. The node listens on loopback only, which `node-net.ts` enforces whatever the address says; the lookup services are named only when the person allows them. */
@@ -36,6 +44,7 @@ export function nodeArguments (config: Pick<LocalNodeConfig, 'apiPort' | 'option
     '--online',
     '--routing-mode', routing,
     ...(routing === 'auto' ? ['--delegated-router', DELEGATED_ROUTERS.join(',')] : []),
+    ...(pinsOf(config.options) ? ['--pin-cap-bytes', String(PIN_CAP_BYTES)] : []),
     '--db', `${GUEST_DATA_DIR}/${DATABASE_FILE}`,
     '--trace-filter', 'warn'
   ]

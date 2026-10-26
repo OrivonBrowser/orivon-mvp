@@ -28,3 +28,10 @@ export const PARTITION_HEADER = 'x-orivon-partition'
 export function routingOptions (lookupService: boolean): Readonly<Record<string, string>> {
   return { [ROUTING_OPTION]: lookupService ? 'auto' : 'light-dht' }
 }
+
+export const FEATURES_OPTION = 'features'
+
+/** What the pinned node can do beyond reading, as the manifest declares it (`add`, `pin`); the arguments only name what a node has. None when the manifest names none. */
+export function featureOptions (features: readonly string[] | undefined): Readonly<Record<string, string>> {
+  return features === undefined || features.length === 0 ? {} : { [FEATURES_OPTION]: features.join(',') }
+}
