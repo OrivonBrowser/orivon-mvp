@@ -217,3 +217,22 @@ it('opens the table in view from the address the rest of the browser points peop
     await closeElectron(app)
   }
 }, QA_TEST_TIMEOUT_MS)
+
+it('puts a row\'s note under its source name in a narrow window, with no sideways scroll', async () => {
+  const { app, page } = await openTable()
+  try {
+    await app.evaluate(({ BaseWindow }) => { for (const w of BaseWindow.getAllWindows()) w.setContentSize(600, 800) })
+    expect(await waitFor(async () => await page.evaluate(() => window.innerWidth) <= 600)).toBe(true)
+    const rows = await page.locator(`${ROWS}[data-id="ipfs-node"]`).evaluate((row) => {
+      const source = row.querySelector('.lo-source')?.getBoundingClientRect()
+      const note = row.querySelector('.lo-note')?.getBoundingClientRect()
+      const seg = row.querySelector('.segmented')?.getBoundingClientRect()
+      return { sourceBottom: source?.bottom ?? 0, noteTop: note?.top ?? 0, segRight: seg?.right ?? 0, listRight: row.getBoundingClientRect().right, scrollsSideways: document.documentElement.scrollWidth > window.innerWidth }
+    })
+    expect(rows.noteTop).toBeGreaterThanOrEqual(rows.sourceBottom - 1)
+    expect(rows.segRight).toBeLessThanOrEqual(rows.listRight)
+    expect(rows.scrollsSideways).toBe(false)
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)

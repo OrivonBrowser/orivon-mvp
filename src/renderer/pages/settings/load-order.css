@@ -33,7 +33,7 @@
 .lo-row:hover { background: var(--whover); }
 .lo-row .drag-grip { grid-column: 1; width: 24px; height: 28px; }
 .lo-row .drag-grip svg { width: 16px; height: 16px; }
-.lo-badge { grid-column: 2; justify-self: start; }
+.lo-badge { grid-column: 2; justify-self: start; background: color-mix(in srgb, var(--wink) 7%, transparent); }
 .lo-source { grid-column: 3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
 .lo-row.no-badge .lo-source { grid-column: 2 / 4; }
 .lo-note {
