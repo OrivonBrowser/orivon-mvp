@@ -61,6 +61,11 @@ export type ExportReply =
   | { readonly ok: true, readonly fileName: string, readonly leftOut?: string }
   | { readonly ok: false, readonly reason: string }
 
+/** What main answers to an import of a folder. */
+export type ImportReply =
+  | { readonly ok: true, readonly imported: { readonly files: number, readonly bytes: number }, readonly source: string }
+  | { readonly ok: false, readonly reason: string, readonly detail?: unknown, readonly size?: unknown }
+
 const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
 
 /** The site as a person reads it: `https://` is the expected case and is left off, any other scheme stays. */
@@ -244,4 +249,41 @@ export function exportFailureWords (reason: string | undefined): string | undefi
 /** Why Export cannot be pressed now, or undefined when it can. */
 export function noExportWords (status: SiteDataStatus | undefined): string | undefined {
   return status?.private === true ? 'Not available in a private window' : undefined
+}
+
+/** Why Import cannot be pressed now, or undefined when it can: a private window, or a site that neither asks for files nor has a folder. */
+export function noImportWords (site: Pick<SiteRow, 'capabilityRows'>, status: SiteDataStatus | undefined): string | undefined {
+  if (status === undefined) return undefined
+  if (status.private) return 'Not available in a private window'
+  const declaresFiles = site.capabilityRows.some((row) => row.capability === 'fs')
+  return status.filesFolder === 'none' && !declaresFiles ? 'This site does not keep files' : undefined
+}
+
+/** The line after a folder was imported: what came in, and that browser storage from another app did not. */
+export function importedWords (reply: Extract<ImportReply, { ok: true }>): string {
+  const files = `${String(reply.imported.files)} ${reply.imported.files === 1 ? 'file' : 'files'}`
+  return `Imported ${files} (${sizeWords(reply.imported.bytes)}) from ${reply.source}. Browser storage from another app is not imported.`
+}
+
+/** What an import that did not finish says, or undefined when the person cancelled and nothing is to be said. */
+export function importFailureWords (reply: Extract<ImportReply, { ok: false }> | undefined): string | undefined {
+  const detail = typeof reply?.detail === 'string' ? reply.detail : ''
+  switch (reply?.reason) {
+    case 'cancelled': return undefined
+    case 'private': return 'Not available in a private window'
+    case 'no-files': return 'This site does not keep files'
+    case 'open': return 'Close this site\'s tabs first.'
+    case 'background': return 'This site is still running in the background. Try again in a minute.'
+    case 'copying': return 'Orivon is copying this site\'s data. Try again when it has finished.'
+    case 'link': return `This folder holds a link to somewhere else (${detail}), which Orivon does not import.`
+    case 'special': return `This folder holds something that is not a plain file (${detail}), which Orivon does not import.`
+    case 'name': return `This folder holds a name this computer cannot keep (${detail}).`
+    case 'too-many':
+    case 'too-large': return 'This folder holds more than 50 000 files or more than 1 GB.'
+    case 'quota':
+      return typeof reply.detail === 'number' && typeof reply.size === 'number'
+        ? `This site keeps no more than ${sizeWords(reply.detail)}; the folder holds ${sizeWords(reply.size)}.`
+        : 'This folder holds more than this site is allowed to keep.'
+    default: return 'Orivon could not import this folder. Its files are as they were. Try again.'
+  }
 }

@@ -5,6 +5,7 @@ import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, session, shell, webContents } from 'electron'
 import type { WebContents } from 'electron'
+import type { Manifest } from '../../contracts/manifest.js'
 import { nodeFs } from '../../broker/adapters/node-fs-adapter.js'
 import { appDataRoot, partitionFor } from '../../broker/grants/origin-hash.js'
 import { appRootDirectoryName } from '../../loader/index.js'
@@ -17,7 +18,8 @@ import type { SubsystemContext } from '../registry.js'
 import { madeSiteSessions } from '../route/site-routes.js'
 import { PROFILES, profilePartitionsToClear } from '../route/site-partition.js'
 import type { ShellServices } from '../shell/shell-services.js'
-import { pickSaveFile } from '../shell/file-dialogs.js'
+import { pickFolder, pickSaveFile } from '../shell/file-dialogs.js'
+import { askQuestion } from '../shell/question/ask-question.js'
 import { siteSettingsControllerFor } from '../site-settings/site-settings-runner.js'
 import { exportSiteStorage } from '../site-storage/site-storage-runner.js'
 import { isStorageDocument, storageDocumentOpen } from '../site-storage/storage-document.js'
@@ -25,6 +27,9 @@ import { storageSessionFor } from '../site-storage/storage-session.js'
 import { deleteSiteData } from './delete-site-data.js'
 import type { DeletePlan, DeleteRefusal, DeleteStep } from './delete-site-data.js'
 import { createExporter } from './export-site.js'
+import { replaceFilesFolder } from './files-swap.js'
+import { copyImportFolder, walkImportFolder } from './import-folder.js'
+import { createFolderImporter } from './import-site.js'
 import { createBusy } from './site-busy.js'
 import type { IgnoredView } from './site-busy.js'
 import { writeArchive, readSiteFiles } from './site-archive-runner.js'
@@ -119,6 +124,21 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
     orivonVersion: app.getVersion()
   })
 
+  const manifestOf = async (origin: string): Promise<Manifest | undefined> => await ctx.broker?.app.manifest(origin).catch(() => undefined)
+  const importFolder = createFolderImporter<InternalCaller>({
+    isPrivate: services.isPrivate,
+    busy,
+    keepsFiles: async (origin) => filesFolderState(userDataPath, origin) === 'exists' || (ctx.broker !== undefined && await holdsFsGrant(ctx.broker, origin)) || (await manifestOf(origin))?.capabilities.fs !== undefined,
+    // The domain as the Settings page words it: a site on https is named without the scheme.
+    display: (origin) => formatOriginForDisplay(origin).replace(/^https:\/\//, ''),
+    pickFolder: async (title, caller) => await pickFolder(services.windows.findOwner(caller.contents)?.window, { title }),
+    walk: async (folder) => await walkImportFolder(folder),
+    ask: async (spec, caller) => await askQuestion({ contents: caller.contents }, spec),
+    quotaBytes: async (origin) => (await manifestOf(origin))?.capabilities.fs?.quotaBytes,
+    replaceFiles: async (origin, source, folder, quotaBytes) => await replaceFilesFolder({ files }, origin, async (staged) => await copyImportFolder(source, folder, staged), { quotaBytes }),
+    changed: () => { services.internalPages.publish('apps.changed', undefined, ['settings']) }
+  })
+
   return web3siteDataDomain({
     status: async (origin) => ({ busy: await busy(origin), filesFolder: filesFolderState(userDataPath, origin), private: services.isPrivate }),
     openFolder: async (origin) => {
@@ -129,6 +149,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       return failure === '' ? { ok: true } : { ok: false, reason: failure }
     },
     deleteData: async (origin) => await deleteSiteData(plan, origin),
-    exportData: exportSite
+    exportData: exportSite,
+    importFolder
   })
 }
