@@ -14,8 +14,8 @@ import type { HostReplies } from '../../protocols/verifier-host/protocol.js'
 export const MAX_RETIRED_PARTITIONS = 4096
 /** Principals recorded as having asked the node to keep something. Each needed a store grant from the person; the oldest is dropped past this. */
 export const MAX_KEEPING_PRINCIPALS = 4096
-/** The longest principal the host admits at generation 0 (its partition names are 200 characters, `code:` included). One of more than 185 is refused once Delete has named its partition anew, which refuses a keep and never mixes two names up. */
-const MAX_PRINCIPAL = 195
+/** The longest principal the host admits after `code:` (200 characters). One longer than 200 - 1 - digits(generation) is refused once Delete has named its partition anew, which refuses a keep and never mixes two names up. */
+const MAX_PRINCIPAL = 200
 const KEY = /^[0-9a-f]{64}$/
 const MAX_GENERATION = 1_000_000_000
 
@@ -47,7 +47,7 @@ export class CodePartitions {
     this.path = join(dir, 'code-partitions.json')
   }
 
-  /** How many times the principal's partition has been retired: 0 until then, which names the partition as it was named before generations existed. */
+  /** How many times the principal's partition has been retired: 0 until then, which is `code:<principal>`. */
   generationOf (principal: string): number {
     const key = this.keyOf(principal)
     return this.loaded().generations.get(key) ?? 0

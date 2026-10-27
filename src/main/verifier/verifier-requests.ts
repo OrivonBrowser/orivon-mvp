@@ -103,8 +103,10 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
 
   /** What a request for a principal's code names besides the request itself: its partition, which is its own and no website's, and the route of the origin it runs for, when it runs for one. */
   async function forCode (principal: string, origin: string | undefined): Promise<{ readonly supervisor: HostSupervisor, readonly partition: string, readonly route: { readonly route?: TunnelRoute } }> {
+    // Named before the wait: a call keeps the partition it had when it started, even if Delete retires it meanwhile.
+    const partition = codePartition(principal, inputs.generationOf(principal))
     const supervisor = await readySupervisor()
-    return { supervisor, partition: codePartition(principal, inputs.generationOf(principal)), route: origin === undefined ? {} : inputs.routeOf(origin) }
+    return { supervisor, partition, route: origin === undefined ? {} : inputs.routeOf(origin) }
   }
 
   /** One file of IPFS content, every block checked, for the code of `principal` (running for `origin`, whose tunnel the read follows). A failure of the read is the reply; a host that is down or silent rejects. */

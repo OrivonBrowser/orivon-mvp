@@ -17,6 +17,19 @@ function fresh (): { dir: string, parts: CodePartitions } {
 }
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(join(dir, '..'), { recursive: true, force: true }) })
 
+describe('the principals recorded as keepers', () => {
+  it('records a site principal of 200 characters, the longest the host admits', () => {
+    const { parts } = fresh()
+    const long = `https://${'a'.repeat(192)}`
+    expect(long.length).toBe(200)
+    parts.noteKept(long)
+    expect(parts.hasKept(long)).toBe(true)
+    const tooLong = `${long}a`
+    parts.noteKept(tooLong)
+    expect(parts.hasKept(tooLong)).toBe(false)
+  })
+})
+
 describe('the generation of a principal\'s partition', () => {
   it('is 0 until the principal is retired, then rises by one each time, for that principal alone', () => {
     const { parts } = fresh()

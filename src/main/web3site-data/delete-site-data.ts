@@ -56,7 +56,7 @@ export interface KeptFilesDeps {
 
 /**
  * The step that forgets what a site's code asked Orivon's IPFS node to keep, so its next visit finds nothing of the last. It
- * runs after the site's grants are gone: no call of the site is in flight, and none can start. Every principal is tried even
+ * runs after the site's grants are gone: no new call of the site can start; one already sent stays in the partition it named. Every principal is tried even
  * when one fails, and the first failure is the step's.
  */
 export function keptFilesStep (deps: KeptFilesDeps): DeleteStep {

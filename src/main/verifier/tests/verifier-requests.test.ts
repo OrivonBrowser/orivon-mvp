@@ -131,13 +131,26 @@ describe('the partition of a principal\'s code, and the record of what it asked 
     return { request, requests }
   }
 
-  it('names generation 0 as it was named before generations, and a later one apart from every other principal\'s', () => {
+  it('names generation 0 `code:<principal>`, and a later one apart from every other principal\'s', () => {
     expect(codePartition('https://app.example', 0)).toBe('code:https://app.example')
     const names = new Set<string>()
     for (const principal of ['https://app.example', 'integration:https://app.example#feed', 'https://other.example']) {
       for (const generation of [0, 1, 2, 10]) names.add(codePartition(principal, generation))
     }
     expect(names.size).toBe(12)
+  })
+
+  it('keeps the partition a call named when it started, though the principal is retired while the call waits for the host', async () => {
+    const gate = new ListeningGate(10_000)
+    gate.starting()
+    const request = vi.fn(async () => ({ ok: true }))
+    let generation = 0
+    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, routeOf: () => ({}), choiceOf: () => ({}), throughTunnel: () => false, generationOf: () => generation, noteKept: () => {} })
+    const asked = requests.verifierIpfsGet('https://app.example', 'bafy', undefined, 10, 1_000)
+    generation = 1
+    gate.listening()
+    await asked
+    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'ipfs-get', partition: 'code:https://app.example' }), 1_000)
   })
 
   it('reads, adds, pins, lets go and lists in the generation the principal has reached, and in no other', async () => {
