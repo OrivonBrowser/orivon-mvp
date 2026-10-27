@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isAbsoluteUrlOf, parseArweaveId, parseMagnet } from '../pointer-text.js'
+import { dnslinkRecordType, isAbsoluteUrlOf, parseArweaveId, parseDdocTxt, parseMagnet, shortDnslinkValue } from '../pointer-text.js'
 
 const ID = 'ZnV0dXJlLW9mLXRoZS13ZWItMDEyMzQ1Njc4OWFiY2Q'
 const HEX_V1 = '0123456789abcdef0123456789abcdef01234567'
@@ -110,5 +110,76 @@ describe('isAbsoluteUrlOf', () => {
     expect(isAbsoluteUrlOf('https://example.com\\evil', 'https')).toBe(false)
     expect(isAbsoluteUrlOf('https://exämple.com', 'https')).toBe(false)
     expect(isAbsoluteUrlOf(' https://example.com', 'https')).toBe(false)
+  })
+})
+
+describe('dnslinkRecordType', () => {
+  const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+
+  it('gives ipfs for /ipfs/ and /ipns/ values', () => {
+    expect(dnslinkRecordType(`/ipfs/${CID}`)).toBe('ipfs')
+    expect(dnslinkRecordType('/ipns/docs.example')).toBe('ipfs')
+  })
+
+  it('gives arw for an Arweave id, and nothing for any other id', () => {
+    expect(dnslinkRecordType(`/arw/${ID}`)).toBe('arw')
+    expect(dnslinkRecordType(`/arw/${ID.slice(1)}`)).toBeUndefined()
+    expect(dnslinkRecordType('/arw/')).toBeUndefined()
+    expect(dnslinkRecordType(`/arw/${ID}/index.html`)).toBeUndefined()
+  })
+
+  it('gives magnet for a v1 or v2 hash, whole urn or bare, and nothing for a bad one', () => {
+    expect(dnslinkRecordType(`/magnet/urn:btih:${HEX_V1}`)).toBe('magnet')
+    expect(dnslinkRecordType(`/magnet/${HEX_V1}`)).toBe('magnet')
+    expect(dnslinkRecordType(`/magnet/urn:btmh:1220${HEX_V2}`)).toBe('magnet')
+    expect(dnslinkRecordType(`/magnet/1220${HEX_V2}`)).toBe('magnet')
+    expect(dnslinkRecordType(`/magnet/${HEX_V1.slice(1)}`)).toBeUndefined()
+    expect(dnslinkRecordType(`/magnet/urn:btih:${HEX_V1}&xt=urn:btih:${HEX_V1}`)).toBeUndefined()
+    expect(dnslinkRecordType(`/magnet/${HEX_V2}`)).toBeUndefined()
+    expect(dnslinkRecordType('/magnet/')).toBeUndefined()
+  })
+
+  it('ignores every other namespace, and a value with no namespace', () => {
+    for (const value of ['/bzz/abc', '/ipld/x', 'ipfs/x', '/IPFS/x', 'https://example.com', '', '/']) expect(dnslinkRecordType(value)).toBeUndefined()
+  })
+})
+
+describe('parseDdocTxt', () => {
+  const HASH = 'ab'.repeat(32)
+
+  it('reads a version and the bundle hash of 64 hex digits, lowercased', () => {
+    expect(parseDdocTxt(`DDOC=0/${HASH}`)).toEqual({ version: 0, bundleHash: `sha256:${HASH}` })
+    expect(parseDdocTxt(`DDOC=12/${HASH.toUpperCase()}`)).toEqual({ version: 12, bundleHash: `sha256:${HASH}` })
+    expect(parseDdocTxt(`  DDOC=2147483647/${HASH}\n`)).toEqual({ version: 2_147_483_647, bundleHash: `sha256:${HASH}` })
+  })
+
+  it.each([
+    ['63 digits', `DDOC=0/${HASH.slice(1)}`],
+    ['65 digits', `DDOC=0/${HASH}0`],
+    ['non-hex', `DDOC=0/${'g'.repeat(64)}`],
+    ['no version', `DDOC=/${HASH}`],
+    ['a signed version', `DDOC=+1/${HASH}`],
+    ['a negative version', `DDOC=-1/${HASH}`],
+    ['a leading-zero version', `DDOC=01/${HASH}`],
+    ['a version past 2^31-1', `DDOC=2147483648/${HASH}`],
+    ['a version of 11 digits', `DDOC=10000000000/${HASH}`],
+    ['a fractional version', `DDOC=1.5/${HASH}`],
+    ['a lowercase prefix', `ddoc=0/${HASH}`],
+    ['trailing text', `DDOC=0/${HASH} extra`],
+    ['trailing slash text', `DDOC=0/${HASH}/index`],
+    ['no slash', `DDOC=0${HASH}`],
+    ['a space inside', `DDOC= 0/${HASH}`],
+    ['a sha256: prefix', `DDOC=0/sha256:${HASH}`],
+    ['nothing', '']
+  ])('refuses %s', (_what, text) => {
+    expect(parseDdocTxt(text)).toBeUndefined()
+  })
+})
+
+describe('shortDnslinkValue', () => {
+  it('keeps a short value and cuts a long one to its first 12 and last 4 characters', () => {
+    expect(shortDnslinkValue('/ipns/a.b')).toBe('/ipns/a.b')
+    expect(shortDnslinkValue('/ipfs/bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi')).toBe('/ipfs/bafybe\u2026bzdi')
+    expect(shortDnslinkValue('1234567890123456')).toBe('1234567890123456')
   })
 })

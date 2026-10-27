@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decidePopup, POPUP_INPUT_WINDOW_MS } from '../popup-policy.js'
+import { decidePopup, inputIsFresh, POPUP_INPUT_WINDOW_MS } from '../popup-policy.js'
 
 const NOW = 100_000
 const facts = { value: 'block' as const, lastInteractionAt: null, now: NOW, consumed: false }
@@ -30,5 +30,15 @@ describe('decidePopup', () => {
 
   it('blocks an input stamped in the future instead of trusting a clock that went backwards', () => {
     expect(decidePopup({ ...facts, lastInteractionAt: NOW + 5 })).toBe('block')
+  })
+})
+
+describe('inputIsFresh', () => {
+  it('is true for input inside the window that no open has spent, and false otherwise', () => {
+    expect(inputIsFresh({ lastInteractionAt: NOW - 20, now: NOW, consumed: false })).toBe(true)
+    expect(inputIsFresh({ lastInteractionAt: NOW - POPUP_INPUT_WINDOW_MS, now: NOW, consumed: false })).toBe(true)
+    expect(inputIsFresh({ lastInteractionAt: NOW - POPUP_INPUT_WINDOW_MS - 1, now: NOW, consumed: false })).toBe(false)
+    expect(inputIsFresh({ lastInteractionAt: NOW - 20, now: NOW, consumed: true })).toBe(false)
+    expect(inputIsFresh({ lastInteractionAt: null, now: NOW, consumed: false })).toBe(false)
   })
 })

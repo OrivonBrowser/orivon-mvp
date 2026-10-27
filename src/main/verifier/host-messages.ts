@@ -9,7 +9,7 @@
 import { BLOCK_ROOT_PATTERN, ETH_READONLY_CODE, MAX_CODE_READ_BYTES, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, MAX_LOAD_ROWS, MAX_ON_BEHALF_OF, MAX_PINS, MAX_POINTER_URL, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE } from '../../protocols/verifier-host/protocol.js'
 import { BUNDLE_HASH_PATTERN } from '../../broker/policy/pin.js'
 import type { EthRpcReply, FromHost, HostReplies, HostRequest, LightClientState, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
-import { IDENTITY_TEXT, MAX_NODE_NAME, MAX_RECORD_KEY } from '../../protocols/resolution/records.js'
+import { DNSLINK_VALUE_TEXT, IDENTITY_TEXT, MAX_NODE_NAME, MAX_RECORD_KEY, RECORD_TYPES } from '../../protocols/resolution/records.js'
 import type { AnsweredBy, ContentIdentity, ContentPointer, ContentRoot, NameRecord, PointerStep, Provenance, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from '../../protocols/resolution/records.js'
 import type { DdocReport, Refusal, ServedFrom } from '../../protocols/resolution/providers.js'
 import { MAX_FAILURE_MESSAGE } from '../../protocols/local-node/protocol.js'
@@ -34,7 +34,7 @@ function isReadonlyArray<T> (value: unknown, item: (v: unknown) => v is T): valu
   return Array.isArray(value) && value.every(item)
 }
 
-const RECORD_TYPES: ReadonlySet<unknown> = new Set<RecordType>(['contenthash', 'ipfs', 'bzz', 'arw', 'magnet', 'https', 'http', 'ddoc', 'link'])
+const RECORD_TYPE_SET: ReadonlySet<unknown> = new Set<RecordType>(RECORD_TYPES)
 const SOURCE_CHECKS: ReadonlySet<unknown> = new Set<SourceChecks>(['verified', 'ddoc', 'unchecked', 'unprotected'])
 const FAILURES: ReadonlySet<unknown> = new Set<ResolutionFailure>(['invalid-name', 'not-found', 'unsupported', 'not-synced', 'unverifiable', 'unavailable'])
 
@@ -43,7 +43,7 @@ function isShortString (value: unknown, max: number): value is string {
 }
 
 function isRecordType (value: unknown): value is RecordType {
-  return RECORD_TYPES.has(value)
+  return RECORD_TYPE_SET.has(value)
 }
 
 /** A URL a person may be shown or sent to: it parses, and its scheme is http or https. */
@@ -62,7 +62,7 @@ function isContentPointer (value: unknown): value is ContentPointer {
     case 'ipfs': return typeof value['cid'] === 'string'
     case 'swarm': return typeof value['cid'] === 'string'
     case 'ipns-key': return typeof value['key'] === 'string'
-    case 'dnslink': return typeof value['domain'] === 'string'
+    case 'dnslink': return typeof value['domain'] === 'string' && (value['target'] === undefined || (typeof value['target'] === 'string' && DNSLINK_VALUE_TEXT.test(value['target'])))
     case 'unsupported': return typeof value['protocol'] === 'string'
     default: return false
   }

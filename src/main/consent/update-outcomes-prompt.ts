@@ -6,7 +6,7 @@
 
 import { describeCapabilityPrompt, describeReconsent, describeRollbackChoice } from './grant-prompt-render.js'
 import type { CapabilityPromptPrompt, ReconsentPrompt, RollbackChoicePrompt } from './update-outcomes.js'
-import type { ScoreLevel } from '../../trust/website-level.js'
+import type { SofteningFor } from './score-softening.js'
 import { askCaller, holdCaller } from './ask-caller.js'
 import { formatOriginForDisplay } from './grant-prompt-origin.js'
 import type { QuestionSpec } from '../shell/question/question-spec.js'
@@ -51,15 +51,16 @@ export function createReconsentPrompt (): ReconsentPrompt {
 }
 
 /** Builds the real CapabilityPromptPrompt ./app-install-subsystem.ts wires
- * in. `levelOverrideFor` defaults to never overriding (ADR-0037); this is
- * the update-widening prompt, where breadth matters most, and the override
- * still applies to it -- silencing the warning here is exactly what an L4
+ * in. `softeningFor` defaults to never softening (`./score-softening.ts`); this is
+ * the update-widening prompt, where breadth matters most, and the softening
+ * still applies to it -- showing the rows softened here is exactly what an L4
  * site earns, not an exception carved out of it. */
-export function createCapabilityPrompt (levelOverrideFor: (origin: string) => ScoreLevel | undefined = () => undefined): CapabilityPromptPrompt {
+export function createCapabilityPrompt (softeningFor: SofteningFor = () => undefined): CapabilityPromptPrompt {
   return async (origin, manifest, requestedPatterns, caller) => {
+    const level = await softeningFor(origin)
     if (caller !== undefined && !caller.stillOn(origin)) return false
 
-    const content = describeCapabilityPrompt(origin, manifest, requestedPatterns, levelOverrideFor(origin))
+    const content = describeCapabilityPrompt(origin, manifest, requestedPatterns, level)
     return await accepted(caller, origin, content, ['Allow', 'Keep the current version'], content.warning)
   }
 }

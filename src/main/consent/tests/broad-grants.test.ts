@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { capabilityRisk, isBroadRisk } from '../../../standards/risk-table.js'
 import { grantKey, isBroadGrant } from '../broad-grants.js'
 
 describe('isBroadGrant', () => {
@@ -40,6 +41,21 @@ describe('isBroadGrant', () => {
     ['media.screen', []]
   ] as const)('does not count the narrow grant %s %j', (capability, patterns) => {
     expect(isBroadGrant(capability, patterns)).toBe(false)
+  })
+})
+
+describe('isBroadGrant reads the risk table', () => {
+  it('is the table\'s broad risk, for every kind and a spread of patterns', () => {
+    const kinds = ['tcp.connect', 'https.connect', 'udp.send', 'tcp.listen.local', 'tcp.listen.network', 'udp.bind.local', 'udp.bind.network', 'fs', 'id', 'web.context', 'web.embed', 'media.camera', 'media.microphone', 'media.screen', 'clipboard.read', 'secrets', 'trust.score', 'devices.hid'] as const
+    for (const kind of kinds) {
+      for (const patterns of [[], ['*:*'], ['example.com:443'], ['192.168.1.5:22'], ['8080'], ['vendor=2c97']]) {
+        expect(isBroadGrant(kind, patterns), `${kind} ${JSON.stringify(patterns)}`).toBe(isBroadRisk(capabilityRisk(kind, patterns)))
+      }
+    }
+  })
+
+  it('answers for a kind with no wording yet, which is not broad', () => {
+    expect(isBroadGrant('clipboard.read', [])).toBe(false)
   })
 })
 

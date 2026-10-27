@@ -4,8 +4,9 @@ import { createIPNSRecord, createIPNSRecordWithExpiration, marshalIPNSRecord } f
 import { CID } from 'multiformats/cid'
 import { base36 } from 'multiformats/bases/base36'
 import { base58btc } from 'multiformats/bases/base58'
+import * as Digest from 'multiformats/hashes/digest'
 import type { Refusal } from '../../resolution/providers.js'
-import { resolveDnslink } from '../dnslink.js'
+import { ddocTxtOf, dnslinkValues, MAX_DNSLINK_VALUES, resolveDnslink } from '../dnslink.js'
 import { GatewayPool } from '../../gateways/gateways.js'
 import { memorySequenceStore, resolveIpnsKey } from '../ipns.js'
 import { canonicalKey, parseContentPath } from '../names.js'
@@ -63,21 +64,120 @@ describe('parseContentPath', () => {
   })
 })
 
+// Distinct CIDs that parse, one per index: an identity multihash of one byte.
+const cidAt = (i: number): string => CID.createV1(0x55, Digest.create(0x00, new Uint8Array([i]))).toString()
+const ipfsAt = (i: number): string => `/ipfs/${cidAt(i)}`
+const [V1, V2, V3] = [ipfsAt(1), ipfsAt(2), ipfsAt(3)].sort() as [string, string, string]
+
 describe('resolveDnslink', () => {
   it('joins split strings, ignores other TXT records, and takes the first value in order', async () => {
-    const txt = async (): Promise<string[][]> => [['v=spf1'], ['dnslink=/ipns/', 'b.example'], ['dnslink=/ipfs/a']]
-    expect(await resolveDnslink('app.example', txt, signal)).toBe('/ipfs/a')
+    const txt = async (): Promise<string[][]> => [['v=spf1'], ['dnslink=/ipns/', 'b.example'], [`dnslink=${V1}`]]
+    expect(await resolveDnslink('app.example', txt, signal)).toBe(V1)
+  })
+
+  it('still picks the first /ipfs/ or /ipns/ value, past values of other namespaces that sort before it', async () => {
+    const txt = async (): Promise<string[][]> => [[`dnslink=/arw/${'a'.repeat(43)}`], ['dnslink=/ipns/b.example'], [`dnslink=${V3}`], ['dnslink=/magnet/x']]
+    expect(await resolveDnslink('app.example', txt, signal)).toBe(V3 < '/ipns/b.example' ? V3 : '/ipns/b.example')
+  })
+
+  it('is not found when no value is IPFS content', async () => {
+    await expect(resolveDnslink('a.example', async () => [[`dnslink=/arw/${'a'.repeat(43)}`]], signal)).rejects.toMatchObject({ failure: 'not-found' })
   })
 
   it('asks for the _dnslink subdomain', async () => {
     const asked: string[] = []
-    await resolveDnslink('app.example', async (name) => { asked.push(name); return [['dnslink=/ipfs/a']] }, signal)
+    await resolveDnslink('app.example', async (name) => { asked.push(name); return [[`dnslink=${V1}`]] }, signal)
     expect(asked).toEqual(['_dnslink.app.example'])
   })
 
   it('is not found without a DNSLink, and unavailable when DNS fails', async () => {
     await expect(resolveDnslink('a.example', async () => [['other']], signal)).rejects.toMatchObject({ failure: 'not-found' })
     await expect(resolveDnslink('a.example', async () => { throw new Error('SERVFAIL') }, signal)).rejects.toMatchObject({ failure: 'unavailable' })
+  })
+})
+
+describe('dnslinkValues', () => {
+  const answer = (...records: string[][]) => async (): Promise<string[][]> => records
+
+  it('keeps every usable value, trimmed, deduplicated and sorted, whatever its namespace, and none that names nothing', async () => {
+    const arweave = `/arw/${'A'.repeat(43)}`
+    const magnet = `/magnet/${'ab'.repeat(20)}`
+    const txt = answer([`dnslink=${V2}`], ['v=spf1'], [`dnslink= ${arweave} `], [`dnslink=${V1}`], [`dnslink=${V2}`], ['dnslink=/ipns/', 'c.example'], ['dnslink=/arw/x'], [`dnslink=${magnet}`], ['dnslink=/bzz/q'], [`other=${V3}`])
+    expect(await dnslinkValues('app.example', txt, signal)).toEqual([arweave, V1, V2, '/ipns/c.example', magnet].sort())
+  })
+
+  it('asks for the _dnslink subdomain only', async () => {
+    const asked: string[] = []
+    await dnslinkValues('app.example', async (name) => { asked.push(name); return [[`dnslink=${V1}`]] }, signal)
+    expect(asked).toEqual(['_dnslink.app.example'])
+  })
+
+  it('keeps at most 8 values, the first 8 in sort order', async () => {
+    const all = Array.from({ length: 12 }, (_, i) => ipfsAt(i + 10))
+    const values = await dnslinkValues('app.example', answer(...all.map((v) => [`dnslink=${v}`]).reverse()), signal)
+    expect(MAX_DNSLINK_VALUES).toBe(8)
+    expect(values).toEqual([...all].sort().slice(0, 8))
+  })
+
+  it('counts only usable values toward the cap: eight ignored values sorting first hide nothing', async () => {
+    const ignored = Array.from({ length: 8 }, (_, i) => [`dnslink=/arw/x${i}`])
+    const txt = answer(...ignored, ['dnslink=/bzz/q'], [`dnslink=${V1}`])
+    expect(await dnslinkValues('app.example', txt, signal)).toEqual([V1])
+    expect(await resolveDnslink('app.example', txt, signal)).toBe(V1)
+  })
+
+  it('does not count an IPFS value this build cannot follow: eight subpaths sorting first hide the bare value', async () => {
+    const subpaths = Array.from({ length: 8 }, (_, i) => [`dnslink=${ipfsAt(i + 20)}/sub`])
+    const txt = answer(...subpaths, ['dnslink=/ipfs/notacid'], ['dnslink=/ipns/localhost'], [`dnslink=${V1}`])
+    expect(await dnslinkValues('app.example', txt, signal)).toEqual([V1])
+    expect(await resolveDnslink('app.example', txt, signal)).toBe(V1)
+  })
+
+  it('drops a value past 2048 characters, an empty one, and one with whitespace or non-ASCII inside', async () => {
+    const long = `/ipfs/${'a'.repeat(2043)}`
+    const txt = answer([`dnslink=${long}`], [`dnslink=${V3}a`], ['dnslink='], ['dnslink=/ipfs/a b'], ['dnslink=/ipfs/\u202eab'], ['dnslink=noslash'], [`dnslink=${V3}`])
+    expect(await dnslinkValues('app.example', txt, signal)).toEqual([V3])
+  })
+
+  it('is not found without a value and unavailable when DNS fails, in the old words', async () => {
+    await expect(dnslinkValues('a.example', answer(['other'], ['dnslink=']), signal)).rejects.toMatchObject({ failure: 'not-found', message: 'a.example publishes no DNSLink' })
+    await expect(dnslinkValues('a.example', async () => { throw new Error('SERVFAIL') }, signal)).rejects.toMatchObject({ failure: 'unavailable', message: 'DNSLink for a.example: SERVFAIL' })
+  })
+})
+
+describe('ddocTxtOf', () => {
+  const HASH_A = 'aa'.repeat(32)
+  const HASH_B = 'bb'.repeat(32)
+  const apex = (...records: string[][]) => async (): Promise<string[][]> => records
+
+  it('asks the domain itself, not _dnslink', async () => {
+    const asked: string[] = []
+    await ddocTxtOf('app.example', async (name) => { asked.push(name); return [] }, signal)
+    expect(asked).toEqual(['app.example'])
+  })
+
+  it('reads the DDOC= record among the others', async () => {
+    expect(await ddocTxtOf('app.example', apex(['v=spf1 -all'], [`DDOC=0/${HASH_A}`], ['dnslink=/ipfs/a']), signal)).toEqual({ version: 0, bundleHash: `sha256:${HASH_A}` })
+  })
+
+  it('joins a record split into strings', async () => {
+    expect(await ddocTxtOf('app.example', apex(['DDOC=4/', HASH_A.slice(0, 30), HASH_A.slice(30)]), signal)).toEqual({ version: 4, bundleHash: `sha256:${HASH_A}` })
+  })
+
+  it('keeps the highest version, and the first in sort order on a tie', async () => {
+    expect(await ddocTxtOf('app.example', apex([`DDOC=0/${HASH_A}`], [`DDOC=3/${HASH_B}`], ['DDOC=x/zz']), signal)).toEqual({ version: 3, bundleHash: `sha256:${HASH_B}` })
+    expect(await ddocTxtOf('app.example', apex([`DDOC=2/${HASH_B}`], [`DDOC=2/${HASH_A}`]), signal)).toEqual({ version: 2, bundleHash: `sha256:${HASH_A}` })
+  })
+
+  it('considers at most 8 records', async () => {
+    const lower = Array.from({ length: 8 }, (_, i) => [`DDOC=1/${String(i).repeat(64)}`])
+    expect(await ddocTxtOf('app.example', apex(...lower, [`DDOC=9/${HASH_A}`]), signal)).toMatchObject({ version: 1 })
+  })
+
+  it('gives undefined, never an error, for a failed lookup, an empty answer or no valid value', async () => {
+    expect(await ddocTxtOf('app.example', async () => { throw new Error('SERVFAIL') }, signal)).toBeUndefined()
+    expect(await ddocTxtOf('app.example', apex(), signal)).toBeUndefined()
+    expect(await ddocTxtOf('app.example', apex(['DDOC=x/zz'], ['ddoc=0/' + HASH_A], [`DDOC=0/${HASH_A}${'a'.repeat(2048)}`]), signal)).toBeUndefined()
   })
 })
 
@@ -242,6 +342,50 @@ describe('followPointer', () => {
       { step: 'dnslink', domain: 'app.example', target: `/ipns/${name}` },
       { step: 'ipns-record', key: name, sequence: 1n, target: `/ipfs/${dag.root.toString()}` }
     ])
+  })
+
+  it('follows a DNSLink pointer that carries its target with no lookup, recording the same step', async () => {
+    const txt: string[] = []
+    const base = resolvers(fakeGateways(new Map()))
+    const result = await followPointer({ kind: 'dnslink', domain: 'app.example', target: `/ipfs/${dag.root.toString()}` }, { ...base, resolveTxt: async (name) => { txt.push(name); return [] } }, signal, () => {})
+    expect(result.root.equals(dag.root)).toBe(true)
+    expect(result.steps).toEqual([{ step: 'dnslink', domain: 'app.example', target: `/ipfs/${dag.root.toString()}` }])
+    expect(txt).toEqual([])
+  })
+
+  it('follows a target that names an IPNS key like any DNSLink value would', async () => {
+    const { key, name } = await ipnsKey()
+    const gw = fakeGateways(new Map())
+    gw.ipns(name, await signed(key, `/ipfs/${dag.root.toString()}`, 1n))
+    const result = await followPointer({ kind: 'dnslink', domain: 'app.example', target: `/ipns/${name}` }, resolvers(gw), signal, () => {})
+    expect(result.steps.map((step) => step.step)).toEqual(['dnslink', 'ipns-record'])
+  })
+
+  it('reads a hop through /ipns/<other domain> from that domain first IPFS value, and no DDOC record', async () => {
+    const asked: string[] = []
+    const resolveTxt = async (name: string): Promise<string[][]> => {
+      asked.push(name)
+      return name === '_dnslink.other.example' ? [['dnslink=/arw/' + 'a'.repeat(43)], ['dnslink=/ipfs/' + dag.root.toString()], ['dnslink=/ipfs/zzz']] : []
+    }
+    const result = await followPointer({ kind: 'dnslink', domain: 'app.example', target: '/ipns/other.example' }, { ...resolvers(fakeGateways(new Map())), resolveTxt }, signal, () => {})
+    expect(result.steps).toEqual([
+      { step: 'dnslink', domain: 'app.example', target: '/ipns/other.example' },
+      { step: 'dnslink', domain: 'other.example', target: `/ipfs/${dag.root.toString()}` }
+    ])
+    expect(asked).toEqual(['_dnslink.other.example'])
+  })
+
+  it('counts a pre-read target as one hop of the budget', async () => {
+    const target = `/ipfs/${dag.root.toString()}`
+    await expect(followPointer({ kind: 'dnslink', domain: 'a.example', target }, resolvers(fakeGateways(new Map()), {}, 0), signal, () => {})).rejects.toMatchObject({ failure: 'unverifiable' })
+    expect((await followPointer({ kind: 'dnslink', domain: 'a.example', target }, resolvers(fakeGateways(new Map()), {}, 1), signal, () => {})).steps).toHaveLength(1)
+    const chain = { '_dnslink.b.example': `/ipfs/${dag.root.toString()}` }
+    await expect(followPointer({ kind: 'dnslink', domain: 'a.example', target: '/ipns/b.example' }, resolvers(fakeGateways(new Map()), chain, 1), signal, () => {})).rejects.toMatchObject({ failure: 'unverifiable' })
+    expect((await followPointer({ kind: 'dnslink', domain: 'a.example', target: '/ipns/b.example' }, resolvers(fakeGateways(new Map()), chain, 2), signal, () => {})).steps).toHaveLength(2)
+  })
+
+  it('refuses a target this build cannot load as unsupported', async () => {
+    await expect(followPointer({ kind: 'dnslink', domain: 'a.example', target: `/arw/${'a'.repeat(43)}` }, resolvers(fakeGateways(new Map())), signal, () => {})).rejects.toMatchObject({ failure: 'unsupported' })
   })
 
   it('stops a chain longer than the hop limit', async () => {
