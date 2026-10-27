@@ -17,6 +17,7 @@ import { PARTITION_HEADER, ROUTE_HEADER } from '../../loader/fetch/content-root.
 import { installFileFailureWatch, installPartitionStamp } from './partition-stamp.js'
 import { forEachWebsiteSession } from '../sessions/website-sessions.js'
 import { createVerifierRequests } from './verifier-requests.js'
+import { createCodeFilesForgetter } from './code-partitions.js'
 import { hostFieldsOf, LoadChoicesStore } from './load-choices.js'
 import { CheckpointRenewal } from './checkpoint-renewal.js'
 import { DEFAULT_ENDPOINTS } from './endpoints.js'
@@ -235,9 +236,21 @@ const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthR
   supervisor: () => supervisor,
   routeOf: (origin) => routeOf(origin),
   choiceOf: choiceFieldsOf,
-  throughTunnel: () => hostThroughTunnel
+  throughTunnel: () => hostThroughTunnel,
+  generationOf: (principal) => verifierStore().codePartitions.generationOf(principal),
+  noteKept: (principal) => { verifierStore().codePartitions.noteKept(principal) }
 })
 export { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierSwarmGet }
+
+/** The principals of the site at `origin` whose files in the IPFS node Delete forgets: the site's own, and each integration of it that asked the node to keep something. */
+export const principalsKeepingFor = (origin: string): string[] => verifierStore().codePartitions.principalsOf(origin)
+
+/** Lets go of what one principal's code kept in the IPFS node and makes what the node cached for it unreachable; throws when something may remain. */
+export const forgetCodeFiles = createCodeFilesForgetter({
+  partitions: () => verifierStore().codePartitions,
+  pins: verifierIpfsPins,
+  unpin: async (principal, cid, deadlineMs) => await verifierIpfsPin(principal, cid, true, deadlineMs)
+})
 
 /** What the verifier host has read from each local node this session (`traffic-ledger.ts`): reads in flight now, and bytes in all, those of earlier hosts included. */
 const ledger = new TrafficLedger(new Set(NODES.keys()))

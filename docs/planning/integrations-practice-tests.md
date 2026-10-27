@@ -325,6 +325,32 @@ PT-P1-10b-2  A real FreeTube port: Export, Delete, Import with every permission 
   Status:    open
 ````
 
+### FX-05 Delete removes everything a site left: its IPFS keep partition and cached blocks, without signing sibling sites out
+
+````
+PT-FX-05-1  Deleting one site leaves a sibling site of the same registrable domain signed in, in a real Chromium session
+  Added:     2026-10-27, FX-05, branch wip/int-FX-05
+  Check:     After Delete of docs.example.test, the cookies of mail.example.test and of example.test are still in the shared session while those of docs.example.test are gone
+  Why here:  The unit test models Electron's documented rule that clearing cookies filtered by origin takes the whole registrable domain with a fake session; only a real Chromium session shows what the shipped call does to a sibling's cookie
+  Setup:     A test build with a host resolver rule mapping docs.example.test and mail.example.test to a loopback server; the server for docs.example.test serves a fixture app that holds the fs grant, so it has a row in Settings, Web3sites. Cookies set in the default session with session.cookies.set: host-only on docs.example.test, host-only on mail.example.test, and one with Domain=example.test
+  Steps:     1. Open docs.example.test once so it is registered, then close its tab. 2. Set the three cookies. 3. In Settings, Web3sites, open its row and press Delete twice. 4. Read session.defaultSession.cookies.get({}) from the main process
+  Expected:  The notice reads "Deleted ...: its files, browser storage, permissions and offline copy." The cookie of mail.example.test and the one with Domain=example.test are still there; the host-only cookie of docs.example.test is gone
+  Failure:   The cookie of mail.example.test is gone: some clear still filters cookies by origin, and the person is signed out of sibling sites. The cookie of docs.example.test is still there: removeHostCookies missed it (check its hostOnly flag and path)
+  Evidence:  The cookie list before step 3 and after step 4
+  Status:    open
+
+PT-FX-05-2  A site that pinned files in the real IPFS node finds none of them after Delete, and the node's pin count falls
+  Added:     2026-10-27, FX-05, branch wip/int-FX-05
+  Check:     After Delete, a site that is given the store group again lists no pins and cannot read back the files it kept, and the node holds none of its pins
+  Why here:  The unit tests use a fake node; whether the real node lets go of a pin on DELETE /orivon/pin/<cid>, lists none afterwards, and answers nothing from the new partition name for blocks it still holds as cache, needs the real node and its store
+  Setup:     The rebuilt IPFS node that advertises add,pin in x-orivon-node-features (ORIVON_ETH_LIGHT_CLIENT=on is not needed). A fixture Web3site granted the IPFS_0_1 store group through its code grant, which needs the asker that S1-14a wires. A fresh profile
+  Steps:     1. From the site call add on 32 different one-byte blobs and pin each; call pins() and note 32. 2. Close its tab. 3. In Settings, Web3sites, press Delete twice. 4. Open the site again and give it the store group. 5. Call pins(), then get(cid) for each of the 32 cids with the network cut off
+  Expected:  pins() answers an empty list, every get fails, and the node's own count of pins (its status page or database) is 0
+  Failure:   pins() lists cids: the old partition is still named, or the unpin did not run (the log names "files kept through IPFS" when it failed). A get succeeds: the new name still reaches the old cache. A count above 0 with an empty list: a pin landed after the Delete, in the old partition
+  Evidence:  The answers of steps 1 and 5 and the node's pin count before and after
+  Status:    open
+````
+
 ### P2-01 Keep a source fault through the protocol registry
 
 ### P2-02 Make room in the verifier server and the verifier subsystem

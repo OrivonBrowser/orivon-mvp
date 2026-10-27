@@ -1,5 +1,7 @@
 // Deleting a site's data as an ordered list of named steps, behind a list of refusals checked before any step. See README.md.
 // A step that fails is logged and the others still run: a half-deleted site must not be left half-served.
+// The steps that need a session or the IPFS node are built here from the dependencies they take, so they run under plain vitest.
+import type { CopySession } from '../site-storage/site-storage-runner.js'
 
 export interface DeleteStep {
   /** What a person is told when this step failed, in words that follow "could not delete everything:". */
@@ -15,6 +17,68 @@ export function loadChoicesStep (forget: (origin: string) => void): DeleteStep {
 /** The step that forgets the broad grants the person let the site keep when it loads from a server; `forget` is the store's own. A step apart from the choice, so a failure of either is named. */
 export function confirmedGrantsStep (forget: (origin: string) => void): DeleteStep {
   return { name: 'permissions confirmed for loading from its server', run: forget }
+}
+
+/**
+ * Everything a session keeps for an origin except its cookies. Electron removes cookies filtered by origin for the whole
+ * registrable domain, which would sign the person out of every sibling site, so they are removed by exact host instead.
+ */
+export const DATA_WITHOUT_COOKIES: NonNullable<Parameters<CopySession['clearData']>[0]['dataTypes']> = ['backgroundFetch', 'cache', 'downloads', 'fileSystems', 'indexedDB', 'localStorage', 'serviceWorkers', 'webSQL']
+
+export interface BrowserStorageDeps {
+  /** The session that holds only this site, cleared whole; undefined when it has none, because asking for one would make an empty one. */
+  readonly ownSession: (origin: string) => Promise<{ readonly clearData: () => Promise<void> } | undefined> | { readonly clearData: () => Promise<void> } | undefined
+  /** The sessions many sites share that may hold this one: the default session and each tunnel profile's. */
+  readonly sharedSessions: (origin: string) => readonly CopySession[]
+  /** Removes the cookies of exactly the origin's host from a session. */
+  readonly removeCookies: (session: CopySession, origin: string) => Promise<void>
+  /** Called once the storage is gone. */
+  readonly cleared: (origin: string) => void
+}
+
+/** The step that clears a site's browser storage: its own session whole, and in each shared session its data and its host's cookies, no other site's. */
+export function browserStorageStep (deps: BrowserStorageDeps): DeleteStep {
+  return {
+    name: 'browser storage',
+    run: async (origin) => {
+      const own = await deps.ownSession(origin)
+      if (own !== undefined) await own.clearData()
+      for (const shared of deps.sharedSessions(origin)) {
+        await shared.clearData({ origins: [origin], dataTypes: [...DATA_WITHOUT_COOKIES] })
+        await deps.removeCookies(shared, origin)
+      }
+      deps.cleared(origin)
+    }
+  }
+}
+
+export interface KeptFilesDeps {
+  /** The principals that run for the origin: the site's own, and each integration of it that asked the node to keep something. */
+  readonly principalsOf: (origin: string) => readonly string[]
+  /** Lets go of what one principal's code kept in the IPFS node and makes what the node cached for it unreachable; throws when something may remain. */
+  readonly forget: (principal: string) => Promise<void>
+}
+
+/**
+ * The step that forgets what a site's code asked Orivon's IPFS node to keep, so its next visit finds nothing of the last. It
+ * runs after the site's grants are gone: no new call of the site can start; one already sent stays in the partition it named. Every principal is tried even
+ * when one fails, and the first failure is the step's.
+ */
+export function keptFilesStep (deps: KeptFilesDeps): DeleteStep {
+  return {
+    name: 'files kept through IPFS',
+    run: async (origin) => {
+      const failures: unknown[] = []
+      for (const principal of deps.principalsOf(origin)) {
+        try {
+          await deps.forget(principal)
+        } catch (error) {
+          failures.push(error)
+        }
+      }
+      if (failures.length > 0) throw failures[0]
+    }
+  }
 }
 
 /** The reason to keep a site's data, in words a person reads after "Orivon did not delete anything:", or null to let the delete go on. */

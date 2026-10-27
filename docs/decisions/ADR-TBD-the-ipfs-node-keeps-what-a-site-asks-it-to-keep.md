@@ -51,6 +51,9 @@ because an older node refuses the flag and routes a newer one has.
 - The node's files change, so `resources/ipfs-node/ipfs-node.json` pins a new CID and new hashes. A build that cannot fetch the
   files runs IPFS from gateways, as ADR-0079 says, and answers `unavailable` to an add or pin.
 - A person who clears cached data or history loses the pins with the blocks (the node's database is deleted).
+- A person who deletes a Web3site in Settings loses what it kept: its pins are let go of and the partition it kept them in is named
+  anew (`code:<principal>#<generation>`), because the node has no call that drops a partition and an unpin leaves the blocks as
+  cache. The site's next visit finds an empty partition.
 - Pins are kept in the node's SQLite database in additive tables, so a profile from before keeps its cache; a later schema version
   change drops the pins with the blocks.
 
