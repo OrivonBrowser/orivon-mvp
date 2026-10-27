@@ -42,8 +42,8 @@ export interface CodeProvider {
 
 /** Who may answer a code. The table holds the person's order; the core's own providers are listed apart, so an integration cannot claim to be one. */
 export interface ProviderTable {
-  /** The providers of a module code in the person's order. */
-  providersFor (code: string): readonly CodeProvider[]
+  /** The providers of a module code in the person's order. `caller` is whoever the call is made as; a table may answer an integration's own choice for it. */
+  providersFor (code: string, caller?: Principal): readonly CodeProvider[]
   /** The providers the browser itself registered for the module code, which answer its coreAnswered codes and groups. */
   coreFor (code: string): readonly CodeProvider[]
 }
@@ -178,8 +178,8 @@ export function createStandardRouter ({ registry, providers, now, tracker }: Sta
   }
 
   /** The providers that may answer this call, in the order to ask them. */
-  function candidates (code: string, fn: string, args: readonly unknown[], moduleCode: string, group: string, keyed: boolean, only: string | undefined): readonly CodeProvider[] {
-    const table = registry.isCoreAnswered(code, group) ? providers.coreFor(moduleCode) : providers.providersFor(moduleCode)
+  function candidates (caller: Principal, code: string, fn: string, args: readonly unknown[], moduleCode: string, group: string, keyed: boolean, only: string | undefined): readonly CodeProvider[] {
+    const table = registry.isCoreAnswered(code, group) ? providers.coreFor(moduleCode) : providers.providersFor(moduleCode, caller)
     let key: string | null = null
     if (keyed) {
       const routing = registry.keyOf(code, fn, args)
@@ -236,7 +236,7 @@ export function createStandardRouter ({ registry, providers, now, tracker }: Sta
     // to the person's node and the browser's other work does not share its bucket. A call that serves no request is not metered.
     const meter = internal ? (context.onBehalfOf === undefined ? null : `internal\n${principal}\n${context.onBehalfOf}\n${found.moduleCode}`) : `page\n${principal}\n${found.moduleCode}`
     if (meter !== null && !take(meter, found.moduleCode)) throw fail('limit', wordsFor('limit'))
-    const list = candidates(code, fn, args, found.moduleCode, found.group, found.keyed, only)
+    const list = candidates(principal, code, fn, args, found.moduleCode, found.group, found.keyed, only)
     if (list.length === 0) throw fail('unavailable', wordsFor('unavailable'))
     // A cancel and a timeout end the wait, not necessarily the provider's work, so the work is counted until it ends: the limit on
     // calls in flight then bounds the work that can be started, not only the calls being waited for. The browser's own calls are

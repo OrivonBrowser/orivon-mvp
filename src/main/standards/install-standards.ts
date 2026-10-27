@@ -1,16 +1,19 @@
-// Puts the browser's own providers into the standards of the process and makes `orivon.trust.websiteScore` one of their
-// callers. Called once, from the main process, after the Web3 Score lookup exists.
+// Puts the browser's own providers into the standards of the process, puts the person's registry in charge of their
+// order, and makes `orivon.trust.websiteScore` one of their callers. Called once, from the main process, after the Web3
+// Score lookup exists.
 
 import type { WebsiteScore } from '../../contracts/index.js'
 import { topLevel } from '../../standards/call-context.js'
 import type { PageScoreLookup } from '../browsing/page-score-lookup.js'
+import { HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from '../integrations/builtins/network-nodes.js'
 import { publishWebsiteScore, type SubsystemContext } from '../registry.js'
 import { rateBuiltins } from './builtin-providers/builtin-connection.js'
 import type { BuiltinEnvironment, BuiltinVerifier } from './builtin-providers/environment.js'
-import { createEthNetProvider } from './builtin-providers/eth-net.js'
-import { createIpfsProvider } from './builtin-providers/ipfs.js'
-import { createSwarmProvider } from './builtin-providers/swarm.js'
+import { ETH_NET_PROVIDER_ID, createEthNetProvider } from './builtin-providers/eth-net.js'
+import { IPFS_PROVIDER_ID, createIpfsProvider } from './builtin-providers/ipfs.js'
+import { SWARM_PROVIDER_ID, createSwarmProvider } from './builtin-providers/swarm.js'
 import { createWeb3ScoreProvider } from './builtin-providers/web3-score.js'
+import { createRegistryProviders } from './registry-providers.js'
 
 export interface InstallStandardsInputs {
   readonly websiteScore: PageScoreLookup
@@ -35,6 +38,15 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, verifie
     standards.providers.add(provider)
   }
   rateBuiltins(standards.connectionLevels)
+
+  // A node answers while its row in the registry is on, and in the place the person gave it. The Web3 Score provider has no row yet and answers as before.
+  if (ctx.integrations !== undefined) {
+    const table = createRegistryProviders({ integrations: ctx.integrations, held: (code) => standards.providers.held(code), coreFor: (code) => standards.providers.coreFor(code) })
+    table.bind(HELIOS_ID, ETH_NET_PROVIDER_ID)
+    table.bind(IPFS_NODE_ID, IPFS_PROVIDER_ID)
+    table.bind(SWARM_NODE_ID, SWARM_PROVIDER_ID)
+    standards.providers.govern(table)
+  }
 
   // The grant is the broker's check (`trust.score`); this is the same path a page's `use` reaches, so a score is one answer however it is asked.
   publishWebsiteScore(ctx, async (origin, address) => {
