@@ -127,7 +127,7 @@ The one-choice IPFS source setting is now two rows of the person's load order (`
 
 ## Amendment: the node keeps what a site asks it to keep
 
-The first Consequences line, which says the node only reads and does not pin, no longer holds (ADR-TBD-the-ipfs-node-keeps-what-a-site-asks-it-to-keep). The node reads, and keeps what a site asks it to keep, in that site's partition, never announced: it adds bytes and pins a DAG when a site asks through `IPFS_0_1`, and still serves no peer, provides nothing to the DHT and listens on loopback only. The manifest names the build's `features` (`add`, `pin`), the node advertises them in `x-orivon-node-features`, and the verifier host answers an add or a pin with `unavailable` when the running node does not advertise it. Provisional on the pin budgets: 128 MiB per partition and half the 256 MiB store across all of them.
+The first Consequences line, which says the node only reads and does not pin, no longer holds (ADR-TBD-the-ipfs-node-keeps-what-a-site-asks-it-to-keep). The node reads, and keeps what a site asks it to keep, in that site's partition, never announced: it adds bytes and pins a DAG when a site asks through `IPFS_0_1`, and still serves no peer, provides nothing to the DHT and listens on loopback only. The manifest names the build's `features` (`add`, `pin`), the node advertises them in `x-orivon-node-features`, and the verifier host answers an add or a pin with `unavailable` when the running node does not advertise it. Provisional on the pin budgets: 32 MiB per partition and half the 1 GiB store across all of them.
 
 ## Reversibility
 
