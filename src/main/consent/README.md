@@ -184,15 +184,15 @@ ask for it: the questions about a camera, notifications and the like belong to `
 flag is `consent-notes.json` (memory only in a private session), a file of its own because the settings table lists every key it
 holds on the Settings page. Both subsystems install the same note, and the first one installed is the one used.
 
-**[`broad-grants.ts`](broad-grants.ts): what counts as a broad grant in this build is *provisional*.** A grant given while a site's
-files were checked is asked about once more the first time the site loads from a server, if it is high risk. This build has no
-numeric risk, so `isBroadGrant` stands in for it: the grant's wording (`describeCapabilityGrant`) carries a warning, or the kind is
-`secrets`, `id` or `devices.hid`, whose wording does not warn although they reach what a person keeps or is. A narrow grant
-(a named host, a private folder, a camera asked for again each time) is not asked about. The rule is one function body, so a risk
-table replaces it without touching the question or where an answer is kept. What would settle it: that table, with a risk number per
-kind and pattern. `grantKey` names a grant for confirmation as its kind and its sorted patterns, each once, written as a JSON list
-so a pattern holding a comma cannot read as two; past 256 characters the patterns are named by a digest, so the name a store
-keeps stays short.
+**[`broad-grants.ts`](broad-grants.ts): a broad grant is one the risk table calls broad.** A grant given while a site's
+files were checked is asked about once more the first time the site loads from a server, if it is high risk. `isBroadGrant`
+asks `../../standards/risk-table.ts` for the grant's risk and answers from the broad risk (8), the table the prompts read, so
+the question and the colour of a row cannot disagree; `tests/risk-table-agreement.test.ts` fails when the table and the wording
+of a grant do. A narrow grant (a named host, a private folder, a camera asked for again each time) is not asked about. The
+thresholds of the table are *provisional* until a real prompt has shown them to people
+(`ADR-TBD-four-risk-levels-and-softening-by-web3-score`). `grantKey` names a grant for confirmation as its kind and its sorted
+patterns, each once, written as a JSON list so a pattern holding a comma cannot read as two; past 256 characters the patterns are
+named by a digest, so the name a store keeps stays short.
 
 **[`unchecked-source-prompt.ts`](unchecked-source-prompt.ts) asks once for all the broad grants, one switch each, every one on.** The
 caller decides when to ask and puts the answer to use. `askAboutUncheckedSource` answers `load: false` for Not now and every way out (Escape, a closed tab, a navigation, an abort), with
