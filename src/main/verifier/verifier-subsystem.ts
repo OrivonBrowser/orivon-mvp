@@ -225,6 +225,11 @@ export function loadChoices (): LoadChoicesStore {
   return choices
 }
 
+/** Drops what is known of what the sites keep in this browser: after Delete or Clear browsing data, the next page load reads it afresh. */
+export function siteDataForgotten (): void {
+  siteData?.forgetAll()
+}
+
 /** Resolves once the service workers a change of the site's choice took off are gone; at once when none is being taken off. */
 export async function siteWorkersDropped (origin: string): Promise<void> {
   await choiceWorkers?.settled(origin)

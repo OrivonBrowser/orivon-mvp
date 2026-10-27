@@ -21,7 +21,7 @@ export interface SiteDataHoldDeps {
 export interface SiteDataHold {
   /** What the last read found for `origin`; false for a site not read. */
   readonly keeps: (origin: string) => boolean
-  /** Reads the site's storage unless an answer is fresh, and waits for it for at most `PROBE_WAIT_MS`. Never rejects. */
+  /** Reads the site's storage unless an answer is fresh, and waits for it for at most `PROBE_WAIT_MS`; a read that has run longer than that is not waited for again. Never rejects. */
   readonly refresh: (origin: string) => Promise<void>
   readonly forgetAll: () => void
 }
@@ -30,7 +30,7 @@ export function createSiteDataHold (deps: SiteDataHoldDeps): SiteDataHold {
   const now = deps.now ?? Date.now
   const max = deps.max ?? MAX_SITES
   const answers = new Map<string, { readonly keeps: boolean, readonly at: number }>()
-  const reading = new Map<string, Promise<void>>()
+  const reading = new Map<string, { readonly promise: Promise<void>, readonly since: number }>()
 
   const record = (origin: string, keeps: boolean): void => {
     answers.delete(origin)
@@ -46,7 +46,7 @@ export function createSiteDataHold (deps: SiteDataHoldDeps): SiteDataHold {
       record(origin, keeps)
       reading.delete(origin)
     })
-    reading.set(origin, started)
+    reading.set(origin, { promise: started, since: now() })
     return started
   }
 
@@ -55,7 +55,12 @@ export function createSiteDataHold (deps: SiteDataHoldDeps): SiteDataHold {
     refresh: async (origin) => {
       const last = answers.get(origin)
       if (last !== undefined && now() - last.at < FRESH_MS) return
-      const started = reading.get(origin) ?? read(origin)
+      const pending = reading.get(origin)
+      if (pending !== undefined && now() - pending.since >= PROBE_WAIT_MS) {
+        record(origin, true)
+        return
+      }
+      const started = pending?.promise ?? read(origin)
       let timer: ReturnType<typeof setTimeout> | undefined
       const gaveUp = new Promise<void>((resolve) => { timer = setTimeout(resolve, PROBE_WAIT_MS) })
       await Promise.race([started, gaveUp])

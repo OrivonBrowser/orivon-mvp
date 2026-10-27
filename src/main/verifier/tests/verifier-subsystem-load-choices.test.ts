@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import shippedCheckpoint from '../mainnet-checkpoint.json'
 import { MAINNET_GENESIS_SECONDS, SECONDS_PER_SLOT } from '../checkpoint.js'
 import { DEFAULT_LOAD_ORDER, setMode } from '../../../protocols/resolution/load-order.js'
+import { FRESH_MS } from '../site-data-hold.js'
 
 const SHIPPED_AT_MS = (MAINNET_GENESIS_SECONDS + shippedCheckpoint.slot * SECONDS_PER_SLOT) * 1000
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -98,6 +99,29 @@ describe("the verifier subsystem and the person's choice of where each site load
 
     order.current = DEFAULT_LOAD_ORDER
     expect(await stamped('https://kept.eth/')).toBeUndefined()
+  })
+
+  it('reads what a site keeps on a page load only, and stamps every other request from the last answer', async () => {
+    vi.useFakeTimers()
+    try {
+      const subsystem = await launch()
+      const reads: string[] = []
+      const keeps = { now: false }
+      subsystem.configureVerifier({ lightClientEnabled: () => false, windows: () => [], servedFromCache: () => false, loadOrder: () => setMode(DEFAULT_LOAD_ORDER, 'http', 'on'), siteKeepsData: async (origin) => { reads.push(origin); return keeps.now } })
+      const stamp = stamps.run[0]
+      if (stamp === undefined) throw new Error('no stamp was registered')
+      const stamped = async (url: string, resourceType: string): Promise<string | undefined> => (await stamp({ url, resourceType }, { requestHeaders: { accept: '*/*' } })).requestHeaders['x-orivon-site-data']
+
+      expect(await stamped('https://late.eth/', 'mainFrame')).toBeUndefined()
+      keeps.now = true
+      await vi.advanceTimersByTimeAsync(FRESH_MS + 1)
+      expect(await stamped('https://late.eth/app.js', 'script')).toBeUndefined()
+      expect(reads).toEqual(['https://late.eth'])
+      expect(await stamped('https://late.eth/', 'mainFrame')).toBe('1')
+      expect(reads).toHaveLength(2)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('takes the site\'s service workers and their caches off at every stored change, and lets a caller wait for that', async () => {

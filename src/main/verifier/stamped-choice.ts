@@ -18,8 +18,8 @@ export interface StampedChoiceInputs {
 export function createStampedChoice (inputs: StampedChoiceInputs): {
   /** The choice of the site at `origin` as last read. */
   readonly choiceOf: (origin: string) => LoadChoice
-  /** The same, after what the site keeps is read: the walk may fall to a plain http row. */
-  readonly stampedChoiceOf: (origin: string) => Promise<LoadChoice>
+  /** The same, after what the site keeps is read when `pageLoad`: the walk may fall to a plain http row. Any other request keeps the last answer. */
+  readonly stampedChoiceOf: (origin: string, pageLoad: boolean) => Promise<LoadChoice>
 } {
   const choiceOf = (origin: string): LoadChoice => {
     const choice = inputs.chosen(origin)
@@ -29,8 +29,8 @@ export function createStampedChoice (inputs: StampedChoiceInputs): {
   }
   return {
     choiceOf,
-    stampedChoiceOf: async (origin) => {
-      if (inputs.httpRowOn()) await inputs.siteData()?.refresh(origin)
+    stampedChoiceOf: async (origin, pageLoad) => {
+      if (pageLoad && inputs.httpRowOn()) await inputs.siteData()?.refresh(origin)
       return choiceOf(origin)
     }
   }

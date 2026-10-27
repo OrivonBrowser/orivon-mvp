@@ -89,6 +89,19 @@ describe('what a site keeps in this browser, as the shell stamps it', () => {
     expect(hold.keeps(SITE)).toBe(false)
   })
 
+  it('does not wait again for a read that has already run longer than a request waits', async () => {
+    const reads = probe()
+    const now = { at: 1_000 }
+    const hold = createSiteDataHold({ probe: reads.read, now: () => now.at })
+    const first = hold.refresh(SITE)
+    await vi.advanceTimersByTimeAsync(PROBE_WAIT_MS)
+    await first
+    now.at += PROBE_WAIT_MS + FRESH_MS
+    await hold.refresh(SITE)
+    expect(reads.calls).toHaveLength(1)
+    expect(hold.keeps(SITE)).toBe(true)
+  })
+
   it('forgets every answer', async () => {
     const reads = probe()
     const hold = createSiteDataHold({ probe: reads.read })
