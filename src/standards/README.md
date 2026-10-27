@@ -2,7 +2,7 @@
 
 **What lives here.** The one format of a Standard boundary module (`module-format.ts`), the bounded
 type language its functions are described in (`type-spec.ts`), the risk floors no module may lower
-(`floors.ts`) and the one risk table that reads a capability grant or a code group as a risk from 0 to 10 (`risk-table.ts`), the section check of a WebAssembly decoder's limits (`wasm-limits.ts`), and the validator that reads a module that arrived as JSON and refuses what the core
+(`floors.ts`) and the one risk table that reads a capability grant, a code group or an integration's grant as a risk from 0 to 10 (`risk-table.ts`), the section check of a WebAssembly decoder's limits (`wasm-limits.ts`), and the validator that reads a module that arrived as JSON and refuses what the core
 must not use (`validate-module.ts`, with `validate-decoder.ts` and `validate-support.ts`), the shape check of a call and
 its result (`call-shape.ts`), the context a nested call carries (`call-context.ts`), the registry of
 validated modules (`registry.ts`) and the conformance run (`conformance.ts`). It also holds

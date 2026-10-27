@@ -1076,6 +1076,19 @@ PT-S2-02-1  A real site's manifest with a skipped entry loads, and the log names
 
 ### S2-03a Integration registry model: group kinds, defaults, private-window switch, triage
 
+```
+PT-S2-03a-1  Each integration type's row in the install prompt reads in its words and wears the level its number gives
+  Added:     2026-10-27, S2-03a, branch wip/int-S2-03a
+  Check:     The install prompt for one fixture integration of each of the sixteen types, an extension for all sites and one for a list of sites, and one that asks to keep running with no tab open, shows each grant row with the words of integrationGrantRow and the level of its risk: low for 0-3, amber for 4-6, red with the double press for 7-9, black on red with the stop icon for 10.
+  Why here:  The unit tests prove the numbers and that every type has a row; only the drawn prompt shows whether the words read plainly to someone who has not seen the table and whether the colour follows the number. The prompt that draws these rows is built later than the table, so the table's numbers are provisional until this is run.
+  Setup:     The e2e build; a loopback fixture site per type under test/apps/integrations whose manifest declares one integration of that type; a profile with no integrations of those types installed; the install prompt of the integration installer.
+  Steps:     1. For each fixture, open the site and press Add to browser. 2. Read the grant row and its colour, and whether Add needs a second press. 3. Cancel. 4. Repeat with the extension fixture that names a list of sites, and with a fixture that declares background:true.
+  Expected:  catalogue and library: low. address-list, payment, network-node, data-gathering, web3-score, name-resolution, search, link-scheme, extension for a list, and Runs while the browser runs: amber, one press. standard, crypto, tunnel and extension for all sites: red, two presses. account and dashboard: black on red with the stop icon, two presses. The words are the table's, and none reads as a sentence about a different type.
+  Failure:   A row in the wrong colour (the prompt read a number other than the table's), a row with no words or another type's words, or a high row that adds in one press.
+  Evidence:  A screenshot per row in light and in dark, and the list of rows with their level
+  Status:    open
+```
+
 ### S2-03b Registry stores, service, ctx.integrations; private windows: built-ins plus the copies
 
 ### S2-04 Built-ins registered; router reads the registry; health incl. unmet uses
