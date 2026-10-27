@@ -24,7 +24,7 @@ export interface IntegrationWidening {
   readonly provides?: readonly string[]
   /** It now reaches somewhere it did not: another endpoint, search or suggest address, score address or feed. */
   readonly reach?: true
-  /** An account now has a descriptor that no earlier descriptor covered: a key path, capability, holder or transport it did not have. */
+  /** An account now has a descriptor that no earlier descriptor covered: a key path, capability, holder, transport, algorithm mode or scheme, chain or network it did not have. */
   readonly keys?: true
   /** It now has a panel the browser draws inside a confirmation, or another one. */
   readonly panel?: true

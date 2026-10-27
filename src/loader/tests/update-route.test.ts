@@ -99,10 +99,10 @@ describe('integrationWideningFrom: one declaration, measured against the one the
 
 describe('integrationsChangedBetween: what an integration supplies and where it reaches', () => {
   const sha = 'a'.repeat(64)
-  const descriptor = (over: { keyList?: string[], held?: 'here' | 'device' | 'elsewhere', transport?: string, capabilities?: string[] } = {}) => ({
-    algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: over.capabilities ?? ['sign'] },
+  const descriptor = (over: { keyList?: string[], held?: 'here' | 'device' | 'elsewhere', transport?: string, capabilities?: string[], mode?: string, scheme?: string, chain?: string } = {}) => ({
+    algorithm: { mode: over.mode ?? 'ecdsa', scheme: over.scheme ?? 'secp256k1', capabilities: over.capabilities ?? ['sign'] },
     key: { keyList: over.keyList ?? ["m/44'/60'/0'/0/{0-*}"], held: over.held ?? 'device', ...(over.transport === undefined ? {} : { transport: over.transport }) },
-    context: { maxPayloadSize: 4096 }
+    context: { maxPayloadSize: 4096, ...(over.chain === undefined ? {} : { chain: over.chain }) }
   })
   const account = (...descriptors: ReturnType<typeof descriptor>[]): Integration => ({ type: 'account', id: 'ledger', name: 'Ledger', descriptors } as unknown as Integration)
   const widenedOf = (before: Integration, after: Integration) => integrationsChangedBetween(manifestWith([before]), manifestWith([after]))?.widened
@@ -120,6 +120,15 @@ describe('integrationsChangedBetween: what an integration supplies and where it 
     ['a score output added', { type: 'web3-score', id: 'scores', name: 'Scores', address: 'ipfs://bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi', outputs: ['security'] }, { type: 'web3-score', id: 'scores', name: 'Scores', address: 'ipfs://bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi', outputs: ['security', 'identity'] }, ['identity']]
   ] as [string, Integration, Integration, string[]][])('lists what it newly supplies: %s', (_label, before, after, provides) => {
     expect(widenedOf(before, after)).toEqual([{ id: before.id, provides }])
+  })
+
+  it('reads an omitted outputs as every output, in both directions', () => {
+    const base = { type: 'web3-score', id: 'scores', name: 'Scores', address: 'ipfs://bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi' }
+    const some = { ...base, outputs: ['security'] } as Integration
+    const all = base as Integration
+    expect(widenedOf(some, all)).toEqual([{ id: 'scores', provides: ['every output'] }])
+    expect(widenedOf(all, some)).toEqual([])
+    expect(widenedOf(all, { ...base, outputs: ['security', 'identity'] } as Integration)).toEqual([])
   })
 
   it.each([
@@ -157,6 +166,8 @@ describe('integrationsChangedBetween: what an integration supplies and where it 
     ['a key held somewhere else', account(descriptor()), account(descriptor({ held: 'here' }))],
     ['a transport named', account(descriptor({ held: 'elsewhere', transport: 'USB_0_1' })), account(descriptor({ held: 'elsewhere', transport: 'BLE_0_1' }))],
     ['a capability added', account(descriptor()), account(descriptor({ capabilities: ['sign', 'export'] }))],
+    ['an algorithm scheme changed', account(descriptor()), account(descriptor({ mode: 'eddsa', scheme: 'ed25519' }))],
+    ['a chain changed', account(descriptor({ chain: 'ethereum' })), account(descriptor({ chain: 'polygon' }))],
     ['a descriptor added whose keys no old descriptor had', account(descriptor()), account(descriptor(), descriptor({ keyList: ["m/84'/0'/0'"] }))],
     ['two descriptors merged into one that can do both', account(descriptor({ keyList: ['a'], capabilities: ['sign'] }), descriptor({ keyList: ['b'], capabilities: ['export'] })), account(descriptor({ keyList: ['a', 'b'], capabilities: ['sign', 'export'] }))]
   ] as [string, Integration, Integration][])('flags account keys: %s', (_label, before, after) => {

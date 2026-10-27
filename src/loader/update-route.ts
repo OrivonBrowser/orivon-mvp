@@ -177,8 +177,11 @@ function newDeviceFilter (old: Integration, declaration: Integration): boolean {
   return declaration.hid.some((filter) => !was.has(hidFilterToPattern(filter)))
 }
 
+/** Stands for a score provider that omits `outputs`, which the format reads as every kind it defines. */
+const EVERY = 'every'
+
 /** What a declaration lists that it supplies: its codes, namespaces, schemes, tunnel kinds, payment legs, record types or score outputs, and the code a standard defines. */
-function supplied (declaration: Integration): readonly string[] {
+function supplied (declaration: Integration): readonly string[] | typeof EVERY {
   switch (declaration.type) {
     case 'crypto': case 'address-list': case 'network-node': return declaration.codes
     case 'name-resolution': return declaration.namespaces
@@ -186,7 +189,7 @@ function supplied (declaration: Integration): readonly string[] {
     case 'tunnel': return declaration.kinds
     case 'payment': return declaration.legs
     case 'data-gathering': return declaration.records
-    case 'web3-score': return declaration.outputs ?? []
+    case 'web3-score': return declaration.outputs ?? EVERY
     case 'standard': return [declaration.code]
     default: return []
   }
@@ -203,12 +206,16 @@ function reaches (declaration: Integration): readonly string[] {
   }
 }
 
-/** True when `descriptor` asks for no key path, capability, holder or transport that `prior` did not have. */
+/** True when `descriptor` asks for no key path, capability, holder, transport, algorithm or chain that `prior` did not have. */
 function coveredBy (prior: AccountDescriptor, descriptor: AccountDescriptor): boolean {
   return descriptor.key.keyList.every((path) => prior.key.keyList.includes(path)) &&
     descriptor.algorithm.capabilities.every((capability) => prior.algorithm.capabilities.includes(capability)) &&
     descriptor.key.held === prior.key.held &&
-    descriptor.key.transport === prior.key.transport
+    descriptor.key.transport === prior.key.transport &&
+    descriptor.algorithm.mode === prior.algorithm.mode &&
+    descriptor.algorithm.scheme === prior.algorithm.scheme &&
+    descriptor.context.chain === prior.context.chain &&
+    descriptor.context.network === prior.context.network
 }
 
 /** An account with a descriptor that no descriptor of the old declaration covers. */
@@ -235,8 +242,10 @@ export function integrationWideningFrom (installed: Integration, next: Integrati
     const was = installed.uses?.find((prior) => prior.code === use.code)
     return was === undefined || (was.optional === true && use.optional !== true)
   }).map((use) => use.code)
-  const was = new Set(supplied(installed))
-  const provides = supplied(next).filter((item) => !was.has(item))
+  const suppliedBefore = supplied(installed)
+  const suppliedNow = supplied(next)
+  const was = new Set(suppliedBefore === EVERY ? [] : suppliedBefore)
+  const provides = suppliedNow === EVERY ? (suppliedBefore === EVERY ? [] : ['every output']) : suppliedBefore === EVERY ? [] : suppliedNow.filter((item) => !was.has(item))
   const reachedBefore = new Set(reaches(installed))
   const widening: IntegrationWidening = {
     id: next.id,
