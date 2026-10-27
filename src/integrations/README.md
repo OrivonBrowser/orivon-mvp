@@ -49,7 +49,8 @@ installed row.
 
 **Allow in private windows is one answer per integration.** `setPrivateWindows` sets it on every row of an
 integration. Until the person answers the field is unset and `allowedInPrivateWindows` gives the default: off for an
-installed row and for an Account, on for any other built-in.
+installed row and for an Account, on for any other built-in. A payment is never allowed in a private window: the
+answer is refused as 'not-switchable' and the predicate stays false.
 
 **A cycle is a use that can close a chain.** `findCycle` follows every use, one that the integration can do without
 included, to every node whose provided code serves it by the standard-code rules, because the person's order, not

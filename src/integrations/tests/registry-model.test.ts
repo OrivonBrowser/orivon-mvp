@@ -137,6 +137,12 @@ describe('Allow in private windows', () => {
     expect(entries.every((entry) => entry.privateWindows === undefined)).toBe(true)
   })
 
+  it('is never on for a payment, whatever the row says', () => {
+    const [row] = seeded(builtIn('direct', 'payment', 'payment'))
+    expect(allowedInPrivateWindows(row!)).toBe(false)
+    expect(allowedInPrivateWindows({ ...row!, privateWindows: true })).toBe(false)
+  })
+
   it('is the person\'s answer once they gave one', () => {
     const [builtInRow] = seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1_READONLY'))
     expect(allowedInPrivateWindows({ ...builtInRow!, privateWindows: false })).toBe(false)

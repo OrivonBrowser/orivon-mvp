@@ -50,11 +50,12 @@ export interface IntegrationGrant {
 
 /**
  * Whether the run earns 'Verified implementation': every vector that ran passed, and at least one of them expected a
- * value or a shape, because a run that passed only refusals shows nothing about what the integration does.
+ * value or a shape and no more than passed, because a run that passed only refusals shows nothing about what the integration does.
  */
 export function isVerifiedImplementation (conformance: GrantConformance | undefined): boolean {
   if (conformance === undefined) return false
-  return conformance.failed.length === 0 && conformance.passed === conformance.ran && Number.isInteger(conformance.answered) && conformance.answered >= 1
+  return conformance.failed.length === 0 && conformance.passed === conformance.ran &&
+    Number.isInteger(conformance.passed) && Number.isInteger(conformance.answered) && conformance.answered >= 1 && conformance.answered <= conformance.passed
 }
 
 /** Whether the record's principal is the one its origin and declaration id make, which a record read from a file must hold before it is trusted. */

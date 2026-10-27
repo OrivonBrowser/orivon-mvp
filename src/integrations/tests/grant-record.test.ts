@@ -29,6 +29,8 @@ describe('isVerifiedImplementation', () => {
   })
 
   it('does not hold for a count that is not a whole number', () => {
+    expect(isVerifiedImplementation(run({ passed: 0, ran: 0, answered: 1 }))).toBe(false)
+    expect(isVerifiedImplementation(run({ answered: 5 }))).toBe(false)
     expect(isVerifiedImplementation(run({ answered: Number.NaN }))).toBe(false)
     expect(isVerifiedImplementation(run({ answered: 0.5 }))).toBe(false)
   })
