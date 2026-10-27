@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { HostReplies } from '../../../protocols/verifier-host/protocol.js'
+import { PROFILES } from '../../route/site-partition.js'
+import type { Profile } from '../../route/site-partition.js'
 import { CodePartitions, createCodeFilesForgetter } from '../../verifier/code-partitions.js'
 import { LoadChoicesStore } from '../../verifier/load-choices.js'
 import { codePartition } from '../../verifier/verifier-requests.js'
@@ -205,22 +207,22 @@ describe('a site that kept files in the IPFS node, deleted and visited again', (
     const parts = new CodePartitions(dir, () => 'a'.repeat(64))
     const pinned = new Map<string, Set<string>>()
     const cached = new Map<string, Set<string>>()
-    const at = (map: Map<string, Set<string>>, principal: string): Set<string> => {
-      const name = codePartition(principal, parts.generationOf(principal))
+    const at = (map: Map<string, Set<string>>, principal: string, profile?: Profile): Set<string> => {
+      const name = codePartition(principal, parts.generationOf(principal), profile)
       const set = map.get(name) ?? new Set<string>()
       map.set(name, set)
       return set
     }
-    // What a site's code does through IPFS_0_1: keep (recorded, then pinned and so cached), fetch (cached), read what is cached, list.
+    // What a site's code does through IPFS_0_1, in the shared partition or in a profile's: keep (recorded, then pinned and so cached), fetch (cached), read what is cached, list.
     const site = {
-      pin: (principal: string, cid: string) => { parts.noteKept(principal); at(pinned, principal).add(cid); at(cached, principal).add(cid) },
-      fetch: (principal: string, cid: string) => { at(cached, principal).add(cid) },
-      read: (principal: string, cid: string) => at(cached, principal).has(cid),
-      list: (principal: string) => [...at(pinned, principal)]
+      pin: (principal: string, cid: string, profile?: Profile) => { parts.noteKept(principal); at(pinned, principal, profile).add(cid); at(cached, principal, profile).add(cid) },
+      fetch: (principal: string, cid: string, profile?: Profile) => { at(cached, principal, profile).add(cid) },
+      read: (principal: string, cid: string, profile?: Profile) => at(cached, principal, profile).has(cid),
+      list: (principal: string, profile?: Profile) => [...at(pinned, principal, profile)]
     }
-    const pins = vi.fn(async (principal: string): Promise<HostReplies['ipfs-pins']> => ({ ok: true, pins: site.list(principal).map((cid) => ({ cid })) }))
-    const unpin = vi.fn(async (principal: string, cid: string): Promise<HostReplies['ipfs-pin']> => at(pinned, principal).delete(cid) ? { ok: true, pin: { cid } } : { ok: false, failure: 'not-found', reason: 'no such pin' })
-    const step = keptFilesStep({ principalsOf: (origin) => parts.principalsOf(origin), forget: createCodeFilesForgetter({ partitions: () => parts, pins, unpin }) })
+    const pins = vi.fn(async (principal: string, profile?: Profile): Promise<HostReplies['ipfs-pins']> => ({ ok: true, pins: site.list(principal, profile).map((cid) => ({ cid })) }))
+    const unpin = vi.fn(async (principal: string, profile: Profile | undefined, cid: string): Promise<HostReplies['ipfs-pin']> => at(pinned, principal, profile).delete(cid) ? { ok: true, pin: { cid } } : { ok: false, failure: 'not-found', reason: 'no such pin' })
+    const step = keptFilesStep({ principalsOf: (origin) => parts.principalsOf(origin), forget: createCodeFilesForgetter({ partitions: () => parts, profiles: [undefined, ...PROFILES], pins, unpin }) })
     return { parts, site, step, pinned, pins, unpin }
   }
 
@@ -242,6 +244,20 @@ describe('a site that kept files in the IPFS node, deleted and visited again', (
     for (const cid of ['a', 'b', 'c']) site.pin(ORIGIN, cid)
     await deleteSiteData({ refusals: [], steps: [step] }, ORIGIN)
     expect([...pinned.values()].reduce((total, set) => total + set.size, 0)).toBe(0)
+  })
+
+  it('lets go of the pins a site kept inside a tunnel profile, so none is left counted against the budget under a retired name', async () => {
+    const { site, step, pinned } = world()
+    site.pin(ORIGIN, 'shared')
+    site.pin(ORIGIN, 'in-nym', 'nym')
+    site.pin(ORIGIN, 'in-proxy', 'socks5')
+    site.pin(ORIGIN, 'in-direct', 'direct')
+    site.pin(INTEGRATION, 'integration-in-nym', 'nym')
+    site.pin('https://other.example', 'theirs', 'nym')
+    expect(await deleteSiteData({ refusals: [], steps: [step] }, ORIGIN)).toEqual({ ok: true, failed: [] })
+    expect([...pinned.entries()].filter(([name]) => !name.includes('other.example')).reduce((total, [, set]) => total + set.size, 0)).toBe(0)
+    expect(site.list('https://other.example', 'nym')).toEqual(['theirs'])
+    expect(site.read(ORIGIN, 'in-nym', 'nym')).toBe(false)
   })
 
   it('leaves another site\'s pins and cache alone', async () => {

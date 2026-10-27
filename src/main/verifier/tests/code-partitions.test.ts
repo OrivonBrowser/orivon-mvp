@@ -279,7 +279,7 @@ describe('forgetting what a principal\'s code kept in the node', () => {
   it('asks the partitions of the list it is given and no others, whichever profile the site runs in now', async () => {
     const { parts } = fresh()
     parts.noteKept(SITE)
-    const pins = vi.fn(async (): Promise<HostReplies['ipfs-pins']> => ({ ok: true, pins: [] }))
+    const pins = vi.fn(async (_principal: string, _profile: Profile | undefined): Promise<HostReplies['ipfs-pins']> => ({ ok: true, pins: [] }))
     await createCodeFilesForgetter({ partitions: () => parts, profiles: [undefined, 'socks5'], pins, unpin: vi.fn() })(SITE)
     expect(pins.mock.calls.map((call) => call[1])).toEqual([undefined, 'socks5'])
   })
