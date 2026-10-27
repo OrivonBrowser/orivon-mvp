@@ -275,6 +275,30 @@ PT-P1-09-1  An export of a real ported app opens in each system's archive tool a
 
 ### P1-10a Web3site data actions 3: Import a plain files folder
 
+````
+PT-P1-10a-1  A folder copied from The Lounge's server install fills the port's files, and its user and networks are there after a reload
+  Added:     2026-10-26, P1-10a, branch wip/int-P1-10a
+  Check:     Import folder with a copy of a real The Lounge home folder (config.js and users/<name>.json) restores the user and its networks in the ported app
+  Why here:  The specs import a small made-up folder; only the real app shows that a real home folder's shape, sizes and file modes are accepted and that the app reads it
+  Setup:     The Lounge ported to Orivon and run once so its row exists. A copy of a The Lounge server install's ~/.thelounge, taken while that server is stopped, in a folder named lounge-home. Do not use a Chromium-database app such as Element: its state is browser storage, which a folder import does not bring
+  Steps:     1. Close every tab of the port. 2. Open Settings, Web3sites, open the port's row and press Import folder... 3. Choose lounge-home and press Replace. 4. Open the port and reload it. 5. Sign in as the user from the copy
+  Expected:  The status line reads "Imported N files (size) from lounge-home. Browser storage from another app is not imported." After the reload the user signs in and its networks and channels are listed
+  Failure:   The status line names a link or a name the computer cannot keep: a real home folder holds something the walk refuses and the words must say which. Files import but the app starts empty: the app reads its folder from another place than the files folder, which is a port fault
+  Evidence:  A screenshot of the status line and a screenshot of the app after the reload
+  Status:    open
+
+PT-P1-10a-2  On the Windows runner a folder with non-ASCII names and paths over 200 characters imports and the site reads every file
+  Added:     2026-10-26, P1-10a, branch wip/int-P1-10a
+  Check:     The swap's directory renames and the copy work on Windows with long paths and non-ASCII names, and the site reads each file through orivon.fs afterwards
+  Why here:  Windows holds renames and long paths differently from Linux, and the specs run on Linux; only the Windows runner shows a refused rename or a path the copy cannot make
+  Setup:     The cross-os runner on Windows. A folder holding a file named with accented and Japanese letters, and a chain of nested folders with a file at a path longer than 200 characters, under a site that declares fs
+  Steps:     1. Close every tab of the site. 2. Press Import folder... in its row and choose the folder. 3. Answer Replace. 4. Open the site and read each file back through orivon.fs
+  Expected:  The import reports every file, and the site reads each one with the bytes that were in the folder. No files.importing-* or files.replaced-* folder is left beside files
+  Failure:   A status line of "Orivon could not import this folder": the copy or a rename failed on the long path or on a file held open, which the main log names. A leftover files.replaced-* folder means the old folder could not be removed after the swap
+  Evidence:  The runner's log of the spec and a listing of the site's app-data folder
+  Status:    open
+````
+
 ### P1-10b Web3site data actions 4: Import an Orivon export
 
 ### P2-01 Keep a source fault through the protocol registry

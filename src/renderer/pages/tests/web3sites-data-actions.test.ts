@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ARM_MS, STATUS_POLL_MS, Web3sitesPart } from '../settings/web3sites/web3sites-part.js'
-import { dataBusyWords, deleteFailureWords, deletedWords, exportFailureWords, exportedWords, noExportWords, noFolderWords, openFolderFailureWords, refusedWords } from '../settings/web3sites/web3sites-model.js'
+import { dataBusyWords, deleteFailureWords, deletedWords, exportFailureWords, exportedWords, importedWords, importFailureWords, noExportWords, noFolderWords, noImportWords, openFolderFailureWords, refusedWords } from '../settings/web3sites/web3sites-model.js'
 import type { SiteDataStatus, SiteRow } from '../settings/web3sites/web3sites-model.js'
 import type { OrivonInternal } from '../shared/bridge.js'
 
@@ -248,5 +248,68 @@ describe('Web3sitesPart Export', () => {
     expect(words('too-large')).toContain('too large')
     expect(words('something-new')).toBe('Exported to a.zip: its files and permissions. Browser storage was left out.')
     expect(exportFailureWords('private')).toBe('Not available in a private window')
+  })
+})
+
+describe('Web3sitesPart Import folder', () => {
+  const status = { busy: null, filesFolder: 'exists', private: false }
+
+  it('asks main to import and says what came in and what did not', async () => {
+    const { apps, request } = part((command) => command.type === 'importFolder' ? { ok: true, imported: { files: 214, bytes: 13_000_000 }, source: 'lounge-home' } : status)
+    await apps.importFolder(ORIGIN)
+    expect(request).toHaveBeenCalledWith('web3siteData', { type: 'importFolder', origin: ORIGIN })
+    expect(apps.imported.get(ORIGIN)).toBe('Imported 214 files (12 MB) from lounge-home. Browser storage from another app is not imported.')
+    expect(apps.importing.has(ORIGIN)).toBe(false)
+  })
+
+  it('says nothing when the person cancels, and clears the line of the last import', async () => {
+    let reply: unknown = { ok: true, imported: { files: 1, bytes: 5 }, source: 'f' }
+    const { apps } = part((command) => command.type === 'importFolder' ? reply : status)
+    await apps.importFolder(ORIGIN)
+    expect(apps.imported.get(ORIGIN)).toBe('Imported 1 file (5 bytes) from f. Browser storage from another app is not imported.')
+    reply = { ok: false, reason: 'cancelled' }
+    await apps.importFolder(ORIGIN)
+    expect(apps.imported.has(ORIGIN)).toBe(false)
+    expect(apps.dataProblem.has(ORIGIN)).toBe(false)
+  })
+
+  it('words each refusal', () => {
+    expect(importFailureWords({ ok: false, reason: 'link', detail: 'sub/l' })).toBe('This folder holds a link to somewhere else (sub/l), which Orivon does not import.')
+    expect(importFailureWords({ ok: false, reason: 'too-many' })).toBe('This folder holds more than 50 000 files or more than 1 GB.')
+    expect(importFailureWords({ ok: false, reason: 'too-large' })).toBe('This folder holds more than 50 000 files or more than 1 GB.')
+    expect(importFailureWords({ ok: false, reason: 'quota', detail: 1_048_576, size: 5 * 1_048_576 })).toBe('This site keeps no more than 1.0 MB; the folder holds 5.0 MB.')
+    expect(importFailureWords({ ok: false, reason: 'open' })).toBe('Close this site\'s tabs first.')
+    expect(importFailureWords({ ok: false, reason: 'background' })).toBe('This site is still running in the background. Try again in a minute.')
+    expect(importFailureWords({ ok: false, reason: 'failed' })).toBe('Orivon could not import this folder. Its files are as they were. Try again.')
+    expect(importFailureWords({ ok: false, reason: 'cancelled' })).toBeUndefined()
+  })
+
+  it('treats a failed request as a failed import', async () => {
+    const { apps } = part(() => { throw new Error('closed') })
+    await apps.importFolder(ORIGIN)
+    expect(apps.dataProblem.get(ORIGIN)).toBe('Orivon could not import this folder. Its files are as they were. Try again.')
+  })
+
+  it('does not start a second import of a site while one waits for its dialog', async () => {
+    let release: (reply: unknown) => void = () => {}
+    const { apps, request } = part((command) => command.type === 'importFolder' ? new Promise((resolve) => { release = resolve }) : status)
+    const first = apps.importFolder(ORIGIN)
+    await apps.importFolder(ORIGIN)
+    expect(request.mock.calls.filter(([, command]) => (command as { type: string }).type === 'importFolder')).toHaveLength(1)
+    release({ ok: false, reason: 'cancelled' })
+    await first
+  })
+
+  it('is unavailable in a private window or for a site that keeps no files, each with its reason', () => {
+    const fs = { ...SITE, capabilityRows: [{ capability: 'fs', on: false }] } as unknown as SiteRow
+    expect(noImportWords(SITE, { busy: null, filesFolder: 'exists', private: true })).toBe('Not available in a private window')
+    expect(noImportWords(SITE, { busy: null, filesFolder: 'none', private: false })).toBe('This site does not keep files')
+    expect(noImportWords(fs, { busy: null, filesFolder: 'none', private: false })).toBeUndefined()
+    expect(noImportWords(SITE, { busy: null, filesFolder: 'exists', private: false })).toBeUndefined()
+    expect(noImportWords(SITE, undefined)).toBeUndefined()
+  })
+
+  it('words a folder of one file in the singular', () => {
+    expect(importedWords({ ok: true, imported: { files: 1, bytes: 2048 }, source: 'x' })).toContain('Imported 1 file (2.0 KB) from x.')
   })
 })

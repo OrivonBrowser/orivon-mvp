@@ -1,16 +1,18 @@
 # `src/main/web3site-data/`: acting on what a Web3site keeps on this computer
 
-**What lives here.** The three actions of the panel of a row in Settings, Web3sites, that touch a site's data.
+**What lives here.** The actions of the panel of a row in Settings, Web3sites, that touch a site's data.
 `site-files.ts` names the folder `orivon.fs` confines the site to (`filesFolderFor`), says whether it exists
 (`filesFolderState`) and makes it through the broker's own file system (`ensureFilesFolder`), so a folder in the older
 layout is moved first. `site-busy.ts` says what keeps a site in use (`busy`: `open` for a page of it, shown or in a sleeping tab, `copying` for a
 copy of its storage, `background` for a worker alone, or none). `delete-site-data.ts` runs an ordered list of named
 steps behind a list of refusals. `site-archive.ts` is the pure half of an export (the format name, the manifest and its reader, the rules for entry names),
 `site-archive-runner.ts` reads a site's files folder and writes the zip, and `export-site.ts` runs one export from injected
-dependencies. `web3site-data-domain.ts` is the `web3siteData` channel of the Settings page
-(`status`, `openFolder`, `export`, `delete`), and `web3site-data-runner.ts` builds the lists on the real machine.
+dependencies. `import-folder.ts` lists a folder to import and copies it, `files-swap.ts` replaces the files folder in two renames,
+`import-questions.ts` words the question, and `import-site.ts` runs one import of a folder from injected dependencies.
+`web3site-data-domain.ts` is the `web3siteData` channel of the Settings page
+(`status`, `openFolder`, `export`, `importFolder`, `delete`), and `web3site-data-runner.ts` builds the lists on the real machine.
 
-**Tied to Electron**, except `site-files.ts`, `site-busy.ts`, `delete-site-data.ts`, `web3site-data-domain.ts`, `site-archive.ts`, `site-archive-runner.ts` and `export-site.ts`, which
+**Tied to Electron**, except `site-files.ts`, `site-busy.ts`, `delete-site-data.ts`, `web3site-data-domain.ts`, `site-archive.ts`, `site-archive-runner.ts`, `export-site.ts`, `import-folder.ts`, `files-swap.ts`, `import-questions.ts` and `import-site.ts`, which
 take every dependency as a parameter and run under plain vitest. The runner is the only file that imports `electron`.
 Owner stream: `shell`.
 
@@ -71,3 +73,29 @@ are in [`docs/architecture/site-export-format.md`](../../../docs/architecture/si
 
 **A store that keeps something per site adds it to an export in one place**: a field of `permissions` in `site-archive.ts`
 (a list the reader ignores when it does not know it), and its collection in the dependencies of `createExporter`.
+
+**A folder import fills the files folder and nothing else.** It is for a person bringing the data folder of a site's original
+desktop app (a chat client's home folder, for one). A desktop app's own browser database (the IndexedDB or LevelDB of a
+Chromium app, such as Element's) is not read: the question and the status line say so, and neither the site's browser
+storage nor its permissions are touched.
+
+**What a folder import refuses is decided before it asks.** `walkImportFolder` looks at every entry without following a
+link and stops at the first thing it will not take: a symbolic link or junction, a device, a pipe or a socket, a name the
+computer cannot hold (a reserved or forbidden name on Windows), more than 50 000 entries, or more than 1 GiB of files. A
+site that declared `fs.quotaBytes` refuses a larger folder too. Each file is looked at again just before it is copied, so
+one that became a link after the walk stops the copy.
+
+**The files folder is replaced by two renames, never emptied first.** `replaceFilesFolder` makes the live folder through
+the broker's own file system (so an older layout is moved first), stages the copy in `files.importing-<random>` beside it,
+and only then renames `files` to `files.replaced-<random>`, the staged folder to `files`, and removes the old one. A failure
+before the second rename removes the staged copy and keeps the live folder; a failure on the second renames the old folder
+back. A crash between the two renames is the one case that leaves the site without a `files` folder: its files are then in
+the `files.replaced-*` folder beside it (one level above the folder **Open folder** shows); deleting the empty `files`
+folder that opening it made and renaming `files.replaced-*` to `files` brings them back. Nothing sweeps those leftovers at start; a delete of the site removes them with the rest. The busy answer
+is read again after the question, so a tab opened while the person was reading it stops the swap. The broker measures a
+site's files once per run, so the quota it enforces keeps counting the files that were there before the swap until the next
+start, the same as for files changed through **Open folder**.
+
+**The declared quota is checked against the manifest the broker knows, else the pinned one.** A site not registered this run
+has no broker manifest, so `quotaBytes` falls back to the manifest of the kept copy (`loader.manifestFor`); where neither
+knows one, the quota is not checked for that import.
