@@ -7,10 +7,10 @@
 
 import { createHash } from 'node:crypto'
 import { INTEGRATION_LIMITS, INTEGRATION_TYPES } from '../../contracts/index.js'
-import type { Integration, IntegrationType } from '../../contracts/index.js'
+import type { Integration, IntegrationHosting, IntegrationType } from '../../contracts/index.js'
 import { canonicalJson } from '../../standards/canonical-json.js'
 import { readDevices } from './devices.js'
-import { checkId, checkStandardCode, compact, bundlePath, present, requiredText, sha256, skip, skipReason, stringList } from './integration-values.js'
+import { checkId, checkStandardCode, compact, bundlePath, present, rejectionReason, requiredText, sha256, skip, skipReason, stringList } from './integration-values.js'
 import type { Fields } from './integration-values.js'
 import { TYPE_READERS } from './integration-types.js'
 import { describeValue, extraKey, isRecord, reject } from './manifest.js'
@@ -80,7 +80,24 @@ export function declarationHashOf (declaration: Integration): string {
   return createHash('sha256').update(canonicalJson(JSON.parse(JSON.stringify(declaration)))).digest('hex')
 }
 
-export function readIntegrations (manifest: Fields): IntegrationsRead {
+/** How the integration is hosted when it does not say: the type's default, and for a data gatherer what it gives to run. A type that runs as an extension has none. */
+export function effectiveHosting (declaration: Integration): IntegrationHosting | undefined {
+  if (declaration.type === 'extension') return undefined
+  if (declaration.hosting !== undefined) return declaration.hosting
+  switch (declaration.type) {
+    case 'data-gathering': return declaration.entry === undefined && declaration.module === undefined ? 'data' : 'page'
+    case 'library': return 'component'
+    case 'web3-score': case 'standard': case 'catalogue': case 'search': return 'data'
+    default: return 'page'
+  }
+}
+
+/**
+ * The entries that load and a note for each thing skipped. `pinned` reads a manifest an earlier build
+ * installed: an entry this build refuses, or one that repeats an id, is skipped and listed like an unknown
+ * type, where an install refuses the manifest.
+ */
+export function readIntegrations (manifest: Fields, pinned = false): IntegrationsRead {
   const raw = present(manifest, 'integrations')
   if (raw === undefined) return { integrations: undefined, ignored: [] }
   if (!Array.isArray(raw)) reject(`integrations must be an array, got ${describeValue(raw)}`)
@@ -93,13 +110,26 @@ export function readIntegrations (manifest: Fields): IntegrationsRead {
   const ids = new Set<string>()
   raw.forEach((entry: unknown, index) => {
     const path = `integrations[${String(index)}]`
-    const read = readEntry(entry, path)
+    const read = pinned ? readEntryOrSkip(entry, path) : readEntry(entry, path)
     if (typeof read === 'string') { ignored.push(read); return }
-    if (ids.has(read.id)) reject(`${path}.id repeats an earlier entry: ${describeValue(read.id)}`)
+    if (ids.has(read.id)) {
+      const repeated = `${path}.id repeats an earlier entry: ${describeValue(read.id)}`
+      if (!pinned) reject(repeated)
+      ignored.push(`${repeated}: skipped`)
+      return
+    }
     ids.add(read.id)
     integrations.push(read)
   })
   return { integrations: integrations.length === 0 ? undefined : integrations, ignored }
+}
+
+function readEntryOrSkip (entry: unknown, path: string): Integration | string {
+  try {
+    return readEntry(entry, path)
+  } catch (error) {
+    return `${rejectionReason(error)}: skipped`
+  }
 }
 
 /** The entry, or the note saying why it is skipped. */

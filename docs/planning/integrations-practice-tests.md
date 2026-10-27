@@ -1216,3 +1216,18 @@ PT-FX-03-2  A decoder whose table is typed and has no maximum is refused, and th
   Evidence:  The printed lines of the script
   Status:    open
 ````
+
+### FX-10 Integration update facts: measured against what the person installed, with facets for what an integration supplies and reaches
+
+```
+PT-FX-10-1  An app pinned with a field this build refuses still opens, and a wider update still asks
+  Added:     2026-10-27, FX-10, branch wip/int-FX-10
+  Check:     An installed app whose pinned manifest carries "widgets": [] is served from its pin after the upgrade, and an update raising its fs.quotaBytes from 1 MiB to 100 GiB asks a capability question, not a bare re-consent.
+  Why here:  The unit tests build the pin by hand in a memory store; only a profile written by a real earlier install, then opened by this build, shows the pin survives the upgrade in the served origin and in the prompt the person sees.
+  Setup:     The e2e build; a fixture app served over loopback with fs.quotaBytes 1048576 and no integrations. Install it, quit, and add "widgets": [] to the cached manifest and its pin's manifest leaf as an earlier build would have pinned it (the profile's apps/<hash>/ folder), then start again.
+  Steps:     1. Open the app's address. 2. Change the fixture's manifest to version 1.0.1 with fs.quotaBytes 107374182400 and reload.
+  Expected:  1. The app opens from its pin with no error page. 2. The install prompt lists the storage limit as newly asked, as a capability question.
+  Failure:   An error page naming the cached manifest means the pinned manifest was refused on re-read. A plain "the app changed" re-consent with no storage row means the old limit was lost.
+  Evidence:  A screenshot of the app and of the prompt.
+  Status:    open
+```
