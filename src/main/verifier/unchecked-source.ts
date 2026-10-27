@@ -7,6 +7,8 @@ import type { Broker } from '../../broker/broker-contracts.js'
 import type { CapabilityKind, Pattern } from '../../contracts/index.js'
 import { grantKey, isBroadGrant } from '../consent/broad-grants.js'
 import type { DialogCaller } from '../consent/request-grant.js'
+import { askAboutUncheckedSource } from '../consent/unchecked-source-prompt.js'
+import type { UncheckedSourceFacts } from '../consent/unchecked-source-prompt.js'
 import type { SourceHeldNotice } from '../../protocols/verifier-host/protocol.js'
 import type { LoadChoicesStore } from './load-choices.js'
 
@@ -42,10 +44,19 @@ function broadGrantsOf (entries: ReadonlyArray<{ readonly capability: string, re
     isCapabilityKind(capability) && isBroadGrant(capability, patterns) ? [{ key: grantKey(capability, patterns), capability, patterns }] : [])
 }
 
+/** How long a page load waits for its tab to show the site, and how often it looks. */
+const TAB_WAIT_MS = 5_000
+const TAB_POLL_MS = 100
+
 export function createUncheckedSource<Tab extends Reloadable> (deps: UncheckedSourceDeps<Tab>): UncheckedSource {
   const { broker, choices } = deps
   /** The broad grants each site holds, from the grants on disk and the live ones: the stamp cannot wait on either. The confirmed ones are read fresh, since confirming and forgetting tell no listener. */
   const broad = new Map<string, readonly BroadGrant[]>()
+  const asking = new Set<string>()
+  /** Sites the person said Not now to, until a page load of one starts: its files, asked for after, do not ask again. */
+  const declined = new Set<string>()
+  /** The page load that started while the site's question was open, to be asked about when that one is answered. */
+  const renewed = new Map<string, Omit<SourceHeldNotice, 'type'>>()
 
   const keep = (origin: string, entries: Parameters<typeof broadGrantsOf>[0]): void => {
     const found = broadGrantsOf(entries)
@@ -73,8 +84,69 @@ export function createUncheckedSource<Tab extends Reloadable> (deps: UncheckedSo
     return (broad.get(origin) ?? []).filter(({ key }) => !confirmed.includes(key))
   }
 
+  const reload = (origin: string): void => {
+    for (const tab of deps.tabsOn(origin)) tab.reload()
+  }
+
+  /** The tab the person sees the site in. The page of a load just started is not the tab's own yet, so a page load waits a moment for it; a check nobody is watching does not. */
+  async function tabShowing (origin: string, pageLoad: boolean): Promise<Tab | undefined> {
+    for (let waited = 0; ; waited += TAB_POLL_MS) {
+      const tab = deps.tabsOn(origin)[0]
+      if (tab !== undefined || !pageLoad || waited >= TAB_WAIT_MS) return tab
+      await new Promise<void>((resolve) => { setTimeout(resolve, TAB_POLL_MS) })
+    }
+  }
+
+  async function ask (origin: string, notice: Omit<SourceHeldNotice, 'type'>): Promise<void> {
+    const tab = await tabShowing(origin, notice.navigation)
+    if (tab === undefined) {
+      console.log(`[verifier] ${origin} is held back from its ${notice.row} source, and no tab shows it to ask in`)
+      return
+    }
+    await refresh(origin)
+    const grants = unconfirmed(origin)
+    if (grants.length === 0) {
+      // Nothing is held any more (the grants were revoked meanwhile): the page loads as it was asked to.
+      reload(origin)
+      return
+    }
+    console.log(`[verifier] ${origin} holds permissions given while its files were checked, so its ${notice.row} source is held back until the person answers`)
+    const facts: UncheckedSourceFacts = { origin, name: new URL(origin).host, server: notice.server ?? 'its server', scheme: notice.row === 'http' ? 'http' : 'https', grants }
+    const answer = await askAboutUncheckedSource(deps.callerFor(tab), facts)
+    if (!answer.load) {
+      declined.add(origin)
+      return
+    }
+    for (const key of answer.dropped) {
+      const dropped = grants.find((grant) => grant.key === key)
+      if (dropped !== undefined) await broker.revokePersisted(origin, dropped.capability)
+    }
+    choices.confirmGrants(origin, answer.kept)
+    await refresh(origin)
+    reload(origin)
+  }
+
   return {
     holds: (origin) => unconfirmed(origin).length > 0,
-    held: async () => {}
+    held: async function held (notice) {
+      const origin = `https://${notice.host}`
+      if (notice.navigation) declined.delete(origin)
+      if (asking.has(origin)) {
+        // A page load starting under an open question closes it as Not now: the new page is asked about once that is done.
+        if (notice.navigation) renewed.set(origin, notice)
+        return
+      }
+      if (declined.has(origin)) return
+      asking.add(origin)
+      try {
+        await ask(origin, notice)
+      } finally {
+        asking.delete(origin)
+      }
+      const next = renewed.get(origin)
+      if (next === undefined) return
+      renewed.delete(origin)
+      await held(next)
+    }
   }
 }
