@@ -20,8 +20,8 @@ Owner stream: `shell`.
 **What it depends on.** `electron` (the runner only), [`../site-storage/`](../site-storage/) (the session a site's
 storage is in, and whether a hidden copy of it is open), [`../permissions/apps-domain.ts`](../permissions/apps-domain.ts)
 (`originOf`, the check every domain makes of an origin), [`../route/`](../route/), [`../site-settings/`](../site-settings/), [`../verifier/`](../verifier/) (`loadChoices()`, `principalsKeepingFor` and `forgetCodeFiles`, the runner only),
-[`../../broker/`](../../broker/) (the origin hash, the file system adapter) and [`../../loader/`](../../loader/) (the pin, and
-`forgetServingFor`), [`../site-storage/`](../site-storage/) (the copy of a site's storage an export carries), [`../extensions/unpack-runner.ts`](../extensions/unpack-runner.ts) (the bounds and the entry check an archive passes), [`../permissions/app-switches.ts`](../permissions/app-switches.ts) (the path a permission is switched on through), [`../consent/`](../consent/) (`code-grant-words.ts`, the words and risk of a code row, and `code-grant-facts.ts` in the runner) and `adm-zip`.
+[`../../broker/`](../../broker/) (the origin hash, the file system adapter, the principal and standard-code parsers and the `orivon.use` plan and grant types) and [`../../loader/`](../../loader/) (the pin, and
+`forgetServingFor`), [`../site-storage/`](../site-storage/) (the copy of a site's storage an export carries), [`../extensions/unpack-runner.ts`](../extensions/unpack-runner.ts) (the bounds and the entry check an archive passes), [`../permissions/app-switches.ts`](../permissions/app-switches.ts) (the path a permission is switched on through), [`../consent/`](../consent/) (`code-grant-words.ts`, the words and risk of a code row, `risk-scale.ts`, the type of the softening facts, and `code-grant-facts.ts` in the runner) and `adm-zip`.
 
 **What it must never import.** [`src/renderer/`](../../renderer/) code.
 
