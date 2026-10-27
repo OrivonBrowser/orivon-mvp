@@ -1089,3 +1089,18 @@ PT-S4-01-1  A real component builds against the integration WIT world and transp
 ### S10-03 Built-in new tab widget area, fixture widget Web3site, e2e
 
 ### S10-04 Step 10 close-out: merge gate, docs, practice-test re-read, ledger, merge to main
+
+### FX-03 Standards: a cancelled call keeps its in-flight place until the provider ends; a table with no maximum is refused
+
+````
+PT-FX-03-2  A decoder whose table is typed and has no maximum is refused, and the Electron engine would have run it
+  Added:     2026-10-27, FX-03, branch wip/int-FX-03
+  Check:     The limits checker refuses a module with a typed-reference table that declares no maximum or one above 10,000, while the engine the host runs on still compiles and grows such a table
+  Why here:  The unit test feeds the checker bytes; only the shipped Electron engine shows that the module it refuses really is one the engine would run, so the checker is the one bound on the table
+  Setup:     A test build. A scratch script, kept outside the repository, that builds two modules by hand: a type section of two function types, a table section holding one table of (ref null 1) with the bytes 63 01 00 05 (no maximum) and one memory with a maximum of 2 pages exported with the table
+  Steps:     1. Run the script through node scripts/run-headless.mjs so it runs on Electron's own Node. 2. Pass the bytes to checkWasmLimits from src/standards/wasm-limits.ts and print the result. 3. Compile and instantiate the same bytes with WebAssembly with an empty import object, then grow the exported table by 1,000,000 and print the new size. 4. Repeat step 2 with the table bytes 63 01 01 05 c0 84 3d (a maximum of 1,000,000) and with 63 01 01 05 08 (a maximum of 8)
+  Expected:  Steps 2 and 4 print ok false for the first two modules, naming the table, and ok true for the third. Step 3 prints a size above 1,000,000, which shows the engine accepts what the checker refuses
+  Failure:   ok true for the first or second module: the checker reads the table's element type wrongly again, and a hostile decoder grows its table without the declared bound. Step 3 throwing: the engine no longer runs typed tables, and the checker still refuses them, which is harmless but should be noted
+  Evidence:  The printed lines of the script
+  Status:    open
+````
