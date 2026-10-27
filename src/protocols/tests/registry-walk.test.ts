@@ -136,8 +136,15 @@ describe('ProtocolRegistry.walk', () => {
   })
 
   it('gives a consented mount a reason even for a row with no words of its own', async () => {
-    const walked = await registryOf({ 'later-row': source('later-row') }).walk('a.eth', [contenthash()], request({ order: [{ id: 'later-row', mode: 'ask' }], consent: (row) => row === 'later-row' }))
-    expect(walked.site.servedFrom?.reason).toBe(GENERIC_YES)
+    const words = ROW_WORDS as Record<string, unknown>
+    const kept = words['ipfs-gateways']
+    delete words['ipfs-gateways']
+    try {
+      const walked = await registryOf({ 'ipfs-gateways': source('ipfs-gateways') }).walk('a.eth', [contenthash()], request({ consent: (row) => row === 'ipfs-gateways' }))
+      expect(walked.site.servedFrom?.reason).toBe(GENERIC_YES)
+    } finally {
+      words['ipfs-gateways'] = kept
+    }
   })
 
   it('gives a consented row the whole remaining time, not a share for the row after it', async () => {
