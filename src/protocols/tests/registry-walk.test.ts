@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_LOAD_ORDER, GENERIC_YES, ROW_WORDS, setMode } from '../resolution/load-order.js'
 import type { LoadRow } from '../resolution/load-order.js'
-import { GatewaysOffered, RecordsNotLoaded, ResolutionError, SourceOffered } from '../resolution/records.js'
+import { GatewaysOffered, RecordsNotLoaded, ResolutionError, SourceHeld, SourceOffered } from '../resolution/records.js'
 import type { ContentPointer, NameRecord, RecordType, ResolutionFailure } from '../resolution/records.js'
 import type { DataGatherer, MountHints, MountedSite } from '../resolution/providers.js'
 import { defineProtocol } from '../protocol.js'
@@ -443,6 +443,58 @@ describe('ProtocolRegistry.walk', () => {
     expect(error).toMatchObject({ row: 'https', server: 'example.com' })
     expect((error as SourceOffered).message).toContain(ROW_WORDS.https.name)
     expect((error as SourceOffered).message).not.toContain('row https')
+  })
+
+  describe('a hold on sources nothing can check', () => {
+    const anchor = typed('ddoc', { kind: 'ddoc-root', bundleHash: `sha256:${'a'.repeat(64)}` })
+    const held = request({ holdUnchecked: true })
+
+    it('ends in SourceHeld at an https row with no DDOC record, and fetches nothing from it', async () => {
+      const https = source('https', async () => mounted('https', null))
+      const error = await registryOf({ https }).walk('a.eth', [server('https')], { ...held, order: DEFAULT_LOAD_ORDER }).catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(SourceHeld)
+      expect(error).toMatchObject({ failure: 'unavailable', row: 'https', server: 'example.com' })
+      expect(https.calls).toEqual([])
+      expect(events).toEqual([])
+    })
+
+    it('is never a SourceOffered, whose link would offer the source on the page', async () => {
+      const error = await registryOf({ https: source('https') }).walk('a.eth', [server('https')], held).catch((e: unknown) => e)
+      expect(error).not.toBeInstanceOf(SourceOffered)
+    })
+
+    it('holds the http row the same way, and a row set to prefer it', async () => {
+      const http = source('http', async () => mounted('http', null))
+      const order = setMode(DEFAULT_LOAD_ORDER, 'http', 'on')
+      const error = await registryOf({ http }).walk('a.eth', [server('http')], request({ order, holdUnchecked: true })).catch((e: unknown) => e)
+      expect(error).toMatchObject({ row: 'http' })
+      expect(http.calls).toEqual([])
+      const preferred = await registryOf({ 'ipfs-node': source('ipfs-node'), https: source('https') }).walk('a.eth', [contenthash(), server('https')], request({ prefer: 'https', holdUnchecked: true })).catch((e: unknown) => e)
+      expect(preferred).toBeInstanceOf(SourceHeld)
+    })
+
+    it('loads a source that is checked, and an https row the name has a DDOC record for', async () => {
+      const node = source('ipfs-node')
+      expect((await registryOf({ 'ipfs-node': node }).walk('a.eth', [contenthash()], held)).site.servedFrom?.source).toBe('ipfs-node')
+      const https = source('https', async () => mounted('https', null))
+      const walked = await registryOf({ https }).walk('a.eth', [server('https'), anchor], held)
+      expect(walked.site.servedFrom?.source).toBe('https')
+      expect(https.calls).toHaveLength(1)
+    })
+
+    it('holds after the rows before it failed, and does not announce the held row', async () => {
+      const node = source('ipfs-node', fails('unavailable'))
+      const https = source('https')
+      const error = await registryOf({ 'ipfs-node': node, https }).walk('a.eth', [contenthash(), server('https')], held).catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(SourceHeld)
+      expect(events).toEqual(['loading ipfs-node', 'mount ipfs-node'])
+      expect(https.calls).toEqual([])
+    })
+
+    it('holds nothing when the site is not held', async () => {
+      const https = source('https', async () => mounted('https', null))
+      expect((await registryOf({ https }).walk('a.eth', [server('https')], request())).site.servedFrom?.checks).toBe('unchecked')
+    })
   })
 
   it('refuses two protocols declaring one row', () => {
