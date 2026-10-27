@@ -81,7 +81,7 @@ export async function holdHandle (server: AppServer, view: Page, code: string): 
   await pageCall(server, view, async (asked: string) => {
     const w = window as unknown as { orivon: { use: (codes: string[]) => Promise<Array<Record<string, unknown> | null>> }, __held?: Record<string, unknown> }
     const [handle] = await w.orivon.use([asked])
-    w.__held = handle ?? undefined
+    if (handle !== null && handle !== undefined) w.__held = handle
   }, code)
 }
 
