@@ -149,7 +149,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
     importStorage: async (origin, source, mayWrite) => await importSiteStorage(origin, source, { mayWrite }),
     ask: async (spec, caller) => await askQuestion({ contents: caller.contents }, spec),
     quotaBytes: async (origin) => await declaredQuota(manifestOf(origin), async () => await ctx.loader?.manifestFor(origin)),
-    replaceFiles: async (origin, write, quotaBytes) => await replaceFilesFolder({ files }, origin, write, { quotaBytes }),
+    replaceFiles: async (origin, write, options) => await replaceFilesFolder({ files }, origin, write, options),
     permissionRows: async (origin) => {
       if (ctx.broker?.app.isRegisteredSync(origin) !== true || await manifestOf(origin) === undefined) return undefined
       return (await switches.rowsFor(origin)).map((row): PermissionRow => ({ capability: row.capability, on: row.on, canTurnOn: row.canTurnOn, warning: row.warning, message: row.message, patterns: row.patterns }))

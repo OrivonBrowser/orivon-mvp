@@ -1272,3 +1272,16 @@ PT-FX-17-1  On Windows, a folder or an export that names a console or printer de
   Evidence:  The two notices on Windows and the file list on macOS or Linux
   Status:    open
 ````
+
+````
+PT-FX-17-2  A tab opened while a large import stages its files stops the swap and keeps the site's files
+  Added:     2026-10-27, FX-17, branch wip/int-FX-17
+  Check:     Opening the site while an import of a large export (about 500 MB of files) is still writing its staged folder ends the import with the site named as open, the old files still in the site's folder, no files.replaced-* or files.importing-* folder left beside it, and nothing of the browser storage touched
+  Why here:  The unit test stands a busy answer in for the second check; only a real disk makes the staging take long enough to open a tab in the window, and only the real folder shows nothing is left behind
+  Setup:     The e2e build or a packaged build on a slow disk. A fixture Web3site that keeps files and storage, exported with a 500 MB file added to its files folder first; every tab of the site closed
+  Steps:     1. Press Import... in its row, choose Export file..., pick the zip and press Replace. 2. At once, open the site's address in a new tab. 3. When the import ends, list the parent of the site's files folder and read a file of the old files
+  Expected:  The import ends with the site named as in use and nothing imported; the old file reads as before; the parent of the files folder holds only files/
+  Failure:   The import reports success and the open tab then reads files it did not write: the second check was skipped. A files.importing-* folder is left: the staged folder was not removed on the busy path
+  Evidence:  The import's notice, and the folder listing
+  Status:    open
+````

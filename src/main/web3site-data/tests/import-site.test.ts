@@ -161,6 +161,21 @@ describe('createImporter: a folder', () => {
     expect(log).not.toContain('changed')
   })
 
+  it('hands the swap a check that asks again, so a tab opened while the files were staged stops it', async () => {
+    let state: SiteBusy = null
+    const { deps, log } = rig(folderChoice, {
+      busy: async () => state,
+      replaceFiles: async (_origin, write, options) => {
+        await write('/staged')
+        state = 'open'
+        const busy = await options.busy?.() ?? null
+        return busy === null ? { ok: true, bytes: 4 } : { ok: false, reason: 'busy', busy }
+      }
+    })
+    expect(await createImporter(deps)(ORIGIN, null)).toEqual({ ok: false, reason: 'open' })
+    expect(log).not.toContain('changed')
+  })
+
   it('reports a failed swap without telling the page, and a quota refusal of the swap with the quota', async () => {
     const failed = rig(folderChoice, { replaceFiles: async () => ({ ok: false, reason: 'failed' }) })
     expect(await createImporter(failed.deps)(ORIGIN, null)).toEqual({ ok: false, reason: 'failed' })
@@ -264,6 +279,22 @@ describe('createImporter: an export', () => {
   it.each(['other-origin', 'not-export', 'newer', 'name'] as const)('passes the refusal %s on with its detail', async (reason) => {
     const { deps } = rig(exportChoice, { readArchive: async () => ({ ok: false, reason, detail: 'x' }) })
     expect(await createImporter(deps)(ORIGIN, null)).toEqual({ ok: false, reason, detail: 'x' })
+  })
+
+  it('hands the swap a check that asks again, and reports what held the site', async () => {
+    let state: SiteBusy = null
+    const { deps, log } = rig(exportChoice, {
+      busy: async () => state,
+      replaceFiles: async (_origin, write, options) => {
+        await write('/staged')
+        state = 'background'
+        const busy = await options.busy?.() ?? null
+        return busy === null ? { ok: true, bytes: 8 } : { ok: false, reason: 'busy', busy }
+      }
+    })
+    expect(await createImporter(deps)(ORIGIN, null)).toEqual({ ok: false, reason: 'background' })
+    expect(log).not.toContain('importStorage')
+    expect(log).not.toContain('changed')
   })
 
   it('refuses a storage copy that does not check out, before asking', async () => {

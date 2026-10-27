@@ -6,7 +6,7 @@ import type { QuestionResult, QuestionSpec } from '../shell/question/question-sp
 import type { StorageSource } from '../site-storage/site-storage-runner.js'
 import { archiveReplaceQuestion, folderReplaceQuestion, importChoiceQuestion, permissionsQuestion } from './import-questions.js'
 import type { ImportFolder, ImportWalk } from './import-folder.js'
-import type { SwapResult } from './files-swap.js'
+import type { SwapOptions, SwapResult } from './files-swap.js'
 import type { ReadSiteArchive, SiteArchive } from './site-archive-reader.js'
 import type { SiteBusy } from './site-busy.js'
 
@@ -66,7 +66,8 @@ export interface ImportDeps<C> {
   readonly ask: (spec: QuestionSpec, caller: C) => Promise<QuestionResult>
   /** What the site's manifest lets it keep (`fs.quotaBytes`); undefined for no limit or an unknown manifest. */
   readonly quotaBytes: (origin: string) => Promise<number | undefined>
-  readonly replaceFiles: (origin: string, write: (staged: string) => Promise<number>, quotaBytes: number | undefined) => Promise<SwapResult>
+  /** `options.busy` is asked once the files are staged, right before the swap, so the swap stops for a site opened meanwhile. */
+  readonly replaceFiles: (origin: string, write: (staged: string) => Promise<number>, options: SwapOptions) => Promise<SwapResult>
   /** The rows the site's current version shows, or undefined when it is not registered this run or its manifest is not known. */
   readonly permissionRows: (origin: string) => Promise<readonly PermissionRow[] | undefined>
   /** Switches one permission on through the path the Settings switch takes; true when it was given. */
@@ -131,13 +132,14 @@ async function importFolder<C> (deps: ImportDeps<C>, origin: string, caller: C):
   const busyAfter = busyFailure(await deps.busy(origin))
   if (busyAfter !== undefined) return { ok: false, reason: busyAfter }
 
-  const swapped = await deps.replaceFiles(origin, async (staged) => await deps.copyFolder(source, walked.folder, staged), quota)
+  const swapped = await deps.replaceFiles(origin, async (staged) => await deps.copyFolder(source, walked.folder, staged), { quotaBytes: quota, busy: async () => await deps.busy(origin) })
   if (!swapped.ok) return swapFailure(swapped, quota, walked.folder.bytes)
   deps.changed()
   return { ok: true, kind: 'folder', imported: { files: walked.folder.files.length, bytes: swapped.bytes }, source: name }
 }
 
 function swapFailure (swapped: Extract<SwapResult, { ok: false }>, quota: number | undefined, size: number): ImportReply {
+  if (swapped.reason === 'busy') return { ok: false, reason: swapped.busy }
   return swapped.reason === 'quota' && quota !== undefined ? { ok: false, reason: 'quota', detail: quota, size: swapped.bytes ?? size } : { ok: false, reason: 'failed' }
 }
 
@@ -169,7 +171,7 @@ async function importArchive<C> (deps: ImportDeps<C>, origin: string, caller: C)
 
   const busyAfter = busyFailure(await deps.busy(origin))
   if (busyAfter !== undefined) return { ok: false, reason: busyAfter }
-  const swapped = await deps.replaceFiles(origin, async (staged) => await archive.writeFiles(staged), quota)
+  const swapped = await deps.replaceFiles(origin, async (staged) => await archive.writeFiles(staged), { quotaBytes: quota, busy: async () => await deps.busy(origin) })
   if (!swapped.ok) return swapFailure(swapped, quota, archive.fileBytes)
 
   const storage = await importStorage(deps, origin, archive)

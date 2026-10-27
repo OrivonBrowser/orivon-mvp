@@ -105,7 +105,8 @@ changes before the last check passes.
    storage was left out is imported without it, whatever else the archive holds under `storage/`.
 5. **The question.** The person is told the file's name, the files, the storage and the date, and answers Replace or Cancel.
 6. **The files.** They are written into a folder beside the site's own, which is swapped for it only once whole; a failure
-   keeps the files the site had. The site must still be closed.
+   keeps the files the site had. The site must still be closed: it is asked again once the files are staged, right before
+   the swap, and a site in use then keeps its files and loses nothing.
 7. **The storage.** Written only if no tab or worker of the site is running right before the old storage is emptied.
 8. **The permissions.** Asked about only for a site that has been opened since Orivon started, so its current manifest is
    known. One switch is offered for each permission in the archive that the current manifest still declares, with the
