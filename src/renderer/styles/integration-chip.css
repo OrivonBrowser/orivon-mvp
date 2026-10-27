@@ -1,0 +1,48 @@
+/* The status chip in the address pill: what the page is waiting on from the browser, after half a second. The span is the live
+   region and takes no room itself; the button inside is the chip, in the pill's dim text colour. */
+.integration-chip { display: contents; }
+.integration-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  height: 20px;
+  padding: 0 8px 0 6px;
+  border: 0;
+  border-radius: 999px;
+  flex: 0 1 auto;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--wink-dim);
+  background: color-mix(in srgb, var(--wink-dim) 14%, transparent);
+  cursor: pointer;
+}
+.integration-chip-btn[hidden] { display: none; }
+.integration-chip-btn:hover { color: var(--wink); background: color-mix(in srgb, var(--wink-dim) 22%, transparent); }
+.integration-chip-btn:focus-visible { outline: 2px solid var(--waccent); outline-offset: 1px; }
+.integration-chip-spinner {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  box-sizing: border-box;
+  border: 2px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: integration-chip-spin 0.8s linear infinite;
+}
+/* About twenty-eight letters of the words show; the whole text is in the tooltip and is what a screen reader hears. */
+.integration-chip-text {
+  max-width: 28ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@keyframes integration-chip-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .integration-chip-spinner { animation: none; border-top-color: color-mix(in srgb, currentColor 30%, transparent); }
+}
+@container (max-width: 640px) {
+  .integration-chip-text { max-width: 12ch; }
+}
