@@ -1,0 +1,71 @@
+// The world a component-hosted integration implements. Transcribed from
+// docs/architecture/integration-hosting.md, section The component.
+//
+// The world imports no wasi:sockets: a component of a logic type has no way
+// out but the codes it uses. A value is the standard module's bounded type language as a table
+// of nodes, because WIT has no recursive types; `root` indexes `nodes`, and a
+// container node lists the indexes of its members. Every node except `root`
+// is listed exactly once, by a container at a lower index. Any other table is
+// refused 'invalid' before it is expanded.
+
+package orivon:integration@0.1.0;
+
+interface types {
+  variant node {
+    nothing,
+    boolean(bool),
+    integer(s64),
+    number(f64),
+    text(string),
+    bytes(list<u8>),
+    array-of(list<u32>),
+    object-of(list<tuple<string, u32>>),
+  }
+
+  record value {
+    nodes: list<node>,
+    root: u32,
+  }
+
+  /// The errors a call can end in, spelt as OrivonErrorCode spells them. A
+  /// provider's failure of any kind reaches the asker as 'unavailable'; the
+  /// other spellings are the browser's own and what `uses.call` returns.
+  enum failure {
+    invalid,
+    denied,
+    unavailable,
+    timeout,
+    limit,
+  }
+
+  /// All a provider is told of a call: an id to attribute nested calls to,
+  /// how deep the chain is and how long is left. Never the site, whom the
+  /// chain serves or the code as asked.
+  record call-context {
+    id: u64,
+    depth: u32,
+    remaining-ms: u64,
+  }
+}
+
+interface provider {
+  use types.{value, failure, call-context};
+
+  /// Answers one function of one code the entry declares. Any failure it
+  /// returns is read as 'unavailable'.
+  call: func(code: string, function: string, args: list<value>, context: call-context) -> result<value, failure>;
+}
+
+interface uses {
+  use types.{value, failure};
+
+  /// `orivon.use` for a component: one function of one code, on the
+  /// integration's own grants. `serving` is the `id` of the inbound call this
+  /// one is made for, or none for a call on the integration's own behalf.
+  call: func(code: string, function: string, args: list<value>, serving: option<u64>) -> result<value, failure>;
+}
+
+world integration {
+  import uses;
+  export provider;
+}

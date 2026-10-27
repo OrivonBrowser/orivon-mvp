@@ -14,7 +14,7 @@
 // surface is disposable; this interface is not.
 //
 // Reading order for someone new: errors -> handles -> manifest -> embed ->
-// integrations -> capability-api -> app -> trust -> standards -> devices. Those are
+// integrations -> capability-api -> app -> trust -> standards -> integration-host -> devices. Those are
 // the product surface; ./limits.ts, ./standards.ts, ./integrations.ts and ./ipc.ts
 // hold its runtime values, and this file re-exports all of them.
 
@@ -120,6 +120,16 @@ export type {
   OrivonUse
 } from './standards.js'
 export { USE_LIMITS } from './standards.js'
+
+export type {
+  OrivonIntegrationHost,
+  IntegrationCallContext,
+  IntegrationFunction,
+  IntegrationImplementation,
+  TunnelTarget,
+  TunnelStream,
+  TunnelOpener
+} from './integration-host.js'
 
 export type { DevicesCapability, HidDeviceFilter } from './devices.js'
 

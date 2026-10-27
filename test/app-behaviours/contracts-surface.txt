@@ -327,6 +327,15 @@ export type {
   OrivonUse
 } from './standards.js'
 export { USE_LIMITS } from './standards.js'
+export type {
+  OrivonIntegrationHost,
+  IntegrationCallContext,
+  IntegrationFunction,
+  IntegrationImplementation,
+  TunnelTarget,
+  TunnelStream,
+  TunnelOpener
+} from './integration-host.js'
 export type { DevicesCapability, HidDeviceFilter } from './devices.js'
 export type { Limits } from './limits.js'
 export { LIMITS } from './limits.js'
@@ -356,6 +365,36 @@ export {
   CREDIT_COALESCE_BYTES, DATAGRAM_CREDIT_COALESCE, DROP_REPORT_MS,
   WRITE_HEARTBEAT_MS, WRITE_SILENCE_TIMEOUT_MS
 } from './ipc.js'
+== integration-host.ts
+import type { OrivonNet } from './capability-api.js'
+import type { StandardCode, OrivonUse } from './standards.js'
+export interface IntegrationCallContext {
+  readonly depth: number
+  readonly deadlineAt: number
+  readonly signal: AbortSignal
+  readonly use: OrivonUse
+}
+export type IntegrationFunction = (
+  context: IntegrationCallContext,
+  ...args: readonly unknown[]
+) => unknown
+export type IntegrationImplementation = Readonly<Record<string, IntegrationFunction>>
+export interface TunnelTarget {
+  readonly host: string
+  readonly port: number
+}
+export interface TunnelStream {
+  readonly readable: ReadableStream<Uint8Array>
+  readonly writable: WritableStream<Uint8Array>
+}
+export type TunnelOpener = (target: TunnelTarget) => Promise<TunnelStream>
+export interface OrivonIntegrationHost {
+  readonly version: 0
+  provide(code: StandardCode, implementation: IntegrationImplementation): void
+  readonly use: OrivonUse
+  readonly net?: Pick<OrivonNet, 'connect' | 'connectSecure' | 'lookup'>
+  provideTunnel?(open: TunnelOpener): void
+}
 == integrations.ts
 import type { HidDeviceFilter } from './devices.js'
 import type { StandardCode } from './standards.js'

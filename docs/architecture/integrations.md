@@ -111,6 +111,8 @@ implements its code: every kind except `core` is one of the types above.
   holds that grant.
 - **Data.** No running code: a declaration or a feed the browser reads.
 
+How each is hosted, and what a page or a component is handed, is in [`integration-hosting.md`](integration-hosting.md).
+
 None of the three needs anything Electron supplies, so an engine beneath Orivon without Electron can host them. An integration is never Electron-shaped.
 
 ## The panel
