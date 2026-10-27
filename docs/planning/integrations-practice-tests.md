@@ -1416,15 +1416,15 @@ PT-FX-13-1  A page that replicates itself into every window and tab it opens sto
 ### FX-19 The IPFS node with add and pin, rebuilt on the node's current public source
 
 ````
-PT-FX-19-1  The rebuilt node looks up peers' names over TCP to 1.1.1.1 and 1.0.0.1 on port 53 and opens no datagram socket
+PT-FX-19-1  The rebuilt node looks up peers' names over TCP to 1.1.1.1 and 1.0.0.1 on port 53 on Windows and macOS
   Added:     2026-10-27, FX-19, branch wip/int-FX-19
-  Check:     While the node with add and pin runs under Orivon and loads an ipfs:// address, the process that runs it holds no UDP socket, and the only port 53 connections it makes are TCP to 1.1.1.1 and 1.0.0.1
-  Why here:  The live spec reads the node's answers and cannot see its sockets or packets, and the unit tests check the resolver's configuration, not what a running node sends
-  Setup:     Linux, with ss and a user who can read /proc/<pid>/net. A test build of this branch with the node's files from the manifest (node scripts/fetch-local-nodes.mjs, or ORIVON_IPFS_NODE_DIR=<the rebuilt folder>); a fresh profile with the IPFS source on the node; the network up
-  Steps:     1. Launch through node scripts/run-headless.mjs and open ipfs://bafybeifx7yeb55armcsxwwitkymga5xf53dxiarykms3ygqic223w5sk3m. 2. Find the process id of the utility process that runs the node (the one whose command line names ipfs-node). 3. Every second for 60 seconds run ss -uanp and ss -tnp and keep the lines of that process id. 4. Quit Orivon
-  Expected:  No UDP line for the node's process id in any of the 60 samples. TCP lines to peers, and, when a peer was reached by a /dns or /dnsaddr name, short TCP connections to 1.1.1.1:53 or 1.0.0.1:53 and to no other port-53 address
-  Failure:   A UDP line means the node resolves or dials over datagrams again, and the egress rules (docs/architecture/egress.md) no longer describe it. A connection to port 53 of this computer's own resolver means the node uses the system resolver
-  Evidence:  The kept ss lines and the process id
+  Check:     While the node with add and pin runs and an ipfs:// address loads, the node's process holds no UDP socket, and its port-53 connections are TCP to 1.1.1.1 and 1.0.0.1 only
+  Why here:  e2e-local-node-direct samples the node's sockets with ss on Linux only; Windows and macOS have no sampler in the specs
+  Setup:     Windows (netstat -ano, or Resource Monitor) and macOS (lsof -nP -i) with a test build of this branch with the node's files from the manifest; a fresh profile; the network up
+  Steps:     1. Launch through the system's headless launcher and open ipfs://bafybeifx7yeb55armcsxwwitkymga5xf53dxiarykms3ygqic223w5sk3m. 2. Get the node's process id from app.getAppMetrics(), the entry whose serviceName is 'Orivon IPFS node' (every utility process shows the same command line). 3. Every second for 60 seconds list that process id's UDP and TCP sockets. 4. Quit Orivon
+  Expected:  No UDP socket for the node's process id in any sample. TCP connections to peers and, when a peer was reached by a /dns or /dnsaddr name, short TCP connections to 1.1.1.1:53 or 1.0.0.1:53 and to no other port-53 address
+  Failure:   A UDP socket means the node resolves or dials over datagrams again, and the egress rules (docs/architecture/egress.md) no longer describe it. A connection to port 53 of this computer's own resolver means the node uses the system resolver
+  Evidence:  The kept socket lines and the process id
   Status:    open
 
 PT-FX-19-2  The rebuilt node starts, answers /health with add and pin, and keeps a file across a restart on Windows and macOS
