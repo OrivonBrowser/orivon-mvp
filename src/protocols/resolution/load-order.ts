@@ -2,7 +2,7 @@
 // Plain strings and data, so any surface (Settings, site info, main, the verifier host) can read it.
 // Rationale for the strict codec, and for the one place that names the table: README.md's Design notes.
 
-import type { RecordType } from './records.js'
+import type { RecordType, SourceChecks } from './records.js'
 
 /** How a row treats a record of its type: loads it, stops the walk to ask the person, or is skipped. */
 export type LoadMode = 'on' | 'ask' | 'off'
@@ -160,4 +160,12 @@ export function rowWordsOf (id: string): RowWords | undefined {
 /** How a person is told about a row: the name the Settings table gives it, or the id itself for what is not a row. */
 export function rowNameOf (id: string): string {
   return rowWordsOf(id)?.name ?? id
+}
+
+/** What stands behind a source's bytes, in the words every surface uses, and how loudly: `ok` every byte was checked, `warn` nothing vouches for them, `danger` they travelled in the clear. */
+export const CHECK_WORDS: Readonly<Record<SourceChecks, { readonly words: string, readonly tone: 'ok' | 'warn' | 'danger' }>> = {
+  verified: { words: 'verified', tone: 'ok' },
+  ddoc: { words: 'checked against its DDOC tree', tone: 'ok' },
+  unchecked: { words: 'not checked', tone: 'warn' },
+  unprotected: { words: 'unprotected', tone: 'danger' }
 }

@@ -295,7 +295,7 @@ describe('liveNameEvidence, which source loaded the page and what that proves', 
 
   it("names Orivon's IPFS node and what it proves", () => {
     const { loadedFrom } = liveNameEvidence(ipfs({ servedFrom: { source: 'ipfs-node', record: 'ipfs', checks: 'verified', failed: [] } }), NOW)
-    expect(loadedFrom).toEqual({ text: `${ROW_WORDS['ipfs-node'].name} · verified`, tone: 'ok', record: 'Site Owner Default record', failed: [] })
+    expect(loadedFrom).toEqual({ row: 'ipfs-node', text: `${ROW_WORDS['ipfs-node'].name} · verified`, tone: 'ok', record: 'Site Owner Default record', failed: [], faulty: [] })
   })
 
   it('says the person chose the gateways, why, and what failed first', () => {
@@ -306,7 +306,8 @@ describe('liveNameEvidence, which source loaded the page and what that proves', 
       text: `${ROW_WORDS['ipfs-gateways'].name} · verified, because ${ROW_WORDS['ipfs-gateways'].yes}`,
       tone: 'ok',
       choice: 'chosen',
-      failed: [`${ROW_WORDS['ipfs-node'].name} could not load it: no peer had it`]
+      failed: [`${ROW_WORDS['ipfs-node'].name} could not load it: no peer had it`],
+      faulty: []
     })
     expect(rows.map((row) => row.term)).toEqual(expect.arrayContaining(['Loaded from', 'Record', 'Tried first']))
     expect(rows.find((row) => row.term === 'Tried first')?.value).toBe(`${ROW_WORDS['ipfs-node'].name} could not load it: no peer had it`)
@@ -317,6 +318,7 @@ describe('liveNameEvidence, which source loaded the page and what that proves', 
       servedFrom: { source: 'ipfs-node', record: 'ipfs', checks: 'verified', failed: [fail('ipfs-gateways', { failure: 'unverifiable', sourceFault: true, message: 'a.gateway sent bytes that failed their hash' })] }
     }), NOW)
     expect(loadedFrom?.failed).toEqual([`${ROW_WORDS['ipfs-gateways'].name} sent data that failed its check`])
+    expect(loadedFrom?.faulty).toEqual(loadedFrom?.failed)
   })
 
   it('lists later failures as further rows, after the first', () => {
