@@ -80,7 +80,7 @@ async function openPick (chrome: Page, address: string, title: string): Promise<
   return (await waitForTab(chrome, { address, title })).ok
 }
 
-it('[app:site-load-from] loads a site from the source the person chose for it, which a page cannot choose, which survives a relaunch, and which Clear browsing data and Delete forget', async () => {
+it('loads a site from the source the person chose for it, which a page cannot choose, which survives a relaunch, and which Clear browsing data and Delete forget', async () => {
   await runPhase('site-load-from', async (check) => {
     const ipfsGateway = await startFixtureGateway({ pick: { 'index.html': page('pick ipfs') } })
     const node = await startSwarmFixture()
