@@ -8,6 +8,7 @@ import { gzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createRunCertificate } from '../serve/certificate.js'
 import { DirectAnswerRefused, createDirectFetch } from '../direct-fetch.js'
+import { RECORD_FETCH_OPTIONS } from '../record-fetch-options.js'
 
 // An EXACT SAN, not the real run certificate's own `*.eth` wildcard: Node's
 // default checkServerIdentity refuses that wildcard for any name at all
@@ -202,7 +203,7 @@ describe('createDirectFetch -- an uncapped fetch', () => {
       res.writeHead(200).end('quick')
     })
     const url = (path: string): string => { const u = new URL(`https://${HOST}${path}`); u.port = String(fixture!.port); return u.toString() }
-    const records = createDirectFetch({ fixture: { ca: cert.certPem }, maxSocketsPerOrigin: Infinity })
+    const records = createDirectFetch({ ...RECORD_FETCH_OPTIONS, fixture: { ca: cert.certPem } })
     try {
       for (let opened = 0; opened < 9; opened++) await records(url('/slow'), undefined, ['127.0.0.1'])
       const answered = await Promise.race([
