@@ -56,12 +56,13 @@ declare global {
 }
 
 /**
- * Installs the hooks on `globalThis` (the code-grant one from ./dev-code-grant.ts included), reachable only by code with direct
- * access to this Node process's global scope -- not by any IPC channel, not
- * by any preload, not by window.orivon. `registerApp` is safe to call again
- * for an origin already registered (GrantLedger.registerApp replaces the
- * prior manifest); a dev/test caller owns the whole lifetime of the app it
- * is driving, so that is the right behaviour here, not a workaround.
+ * Installs the hooks on `globalThis` (./dev-code-grant.ts's too),
+ * reachable only by code with direct access to this Node process's global
+ * scope -- not by any IPC channel, not by any preload, not by window.orivon.
+ * `registerApp` is safe to call again for an origin already registered
+ * (GrantLedger.registerApp replaces the prior manifest); a dev/test caller
+ * owns the whole lifetime of the app it is driving, so that is the right
+ * behaviour here, not a workaround.
  */
 export function installDevGrantHook (broker: Broker): void {
   globalThis.__orivonDevGrant = async (request) => {
