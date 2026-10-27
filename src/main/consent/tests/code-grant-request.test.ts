@@ -144,3 +144,73 @@ describe('createCodeGrantAsker', () => {
     expect(await ask(ORIGIN, asked, caller, new AbortController().signal)).toBe(allow)
   })
 })
+
+describe('createCodeGrantAsker: after an allow', () => {
+  const plan = (origin: string): CodeGrantPlan => planOf(origin, [entry('ETH_NET_0_1', ['read'])])
+  const waiting: Array<() => void> = []
+  const defer = (run: () => void): void => { waiting.push(run) }
+
+  it('hands the answer back first, and runs the hook only when what was queued has run, for the codes allowed', async () => {
+    const afterAllow = vi.fn()
+    waiting.length = 0
+    const given: CodeGrantAnswer = { decision: 'remembered', groups: [{ code: 'ETH_NET_0_1', groups: ['read'] }, { code: 'XMR_0_1', groups: [] }] }
+    const answer = await createCodeGrantAsker({ plan, show: async () => given, afterAllow, defer })(ORIGIN, asked, caller, new AbortController().signal)
+
+    expect(answer).toBe(given)
+    expect(afterAllow).not.toHaveBeenCalled()
+    expect(waiting).toHaveLength(1)
+    waiting[0]?.()
+    await tick()
+    expect(afterAllow).toHaveBeenCalledExactlyOnceWith(ORIGIN, ['ETH_NET_0_1'], caller)
+  })
+
+  it('runs after the turn of the site is free, so the sheet never holds the next question back', async () => {
+    waiting.length = 0
+    const hook = vi.fn(async () => await new Promise<void>(() => {}))
+    const ask = createCodeGrantAsker({ plan, show: async () => allow, afterAllow: hook, defer })
+    await ask(ORIGIN, asked, caller, new AbortController().signal)
+    waiting[0]?.()
+    expect(await ask(ORIGIN, asked, caller, new AbortController().signal)).toBe(allow)
+  })
+
+  it('runs for no answer that allowed nothing: Not now, a question with nothing left, and no group left on', async () => {
+    const afterAllow = vi.fn()
+    waiting.length = 0
+    const notNow = createCodeGrantAsker({ plan, show: async () => ({ decision: 'not-now', groups: [{ code: 'ETH_NET_0_1', groups: ['read'] }] }), afterAllow, defer })
+    const nothingLeft = createCodeGrantAsker({ plan: (origin) => planOf(origin, [entry('ETH_NET_0_1', ['read'])], false), show: async () => allow, afterAllow, defer })
+    const noneOn = createCodeGrantAsker({ plan, show: async () => ({ decision: 'remembered', groups: [{ code: 'ETH_NET_0_1', groups: [] }] }), afterAllow, defer })
+    for (const ask of [notNow, nothingLeft, noneOn]) await ask(ORIGIN, asked, caller, new AbortController().signal)
+    expect(waiting).toHaveLength(0)
+    expect(afterAllow).not.toHaveBeenCalled()
+  })
+
+  it('does not run for a question that was withdrawn', async () => {
+    const afterAllow = vi.fn()
+    waiting.length = 0
+    const gone = new AbortController()
+    gone.abort()
+    const ask = createCodeGrantAsker({ plan, show: async () => allow, afterAllow, defer, watch: () => ({ signal: gone.signal, dispose: () => {} }) })
+    await expect(ask(ORIGIN, asked, caller, new AbortController().signal)).rejects.toMatchObject({ code: 'closed' })
+    expect(waiting).toHaveLength(0)
+  })
+
+  it('does not let a failing hook reach the page: the answer is already its own', async () => {
+    waiting.length = 0
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const ask = createCodeGrantAsker({ plan, show: async () => allow, afterAllow: () => { throw new Error('sheet failed') }, defer })
+    expect(await ask(ORIGIN, asked, caller, new AbortController().signal)).toBe(allow)
+    waiting[0]?.()
+    await tick()
+    expect(logged).toHaveBeenCalledOnce()
+    logged.mockRestore()
+  })
+
+  it('runs after the next macrotask when nothing else defers it', async () => {
+    const afterAllow = vi.fn()
+    await createCodeGrantAsker({ plan, show: async () => allow, afterAllow })(ORIGIN, asked, caller, new AbortController().signal)
+    expect(afterAllow).not.toHaveBeenCalled()
+    await tick()
+    await tick()
+    expect(afterAllow).toHaveBeenCalledOnce()
+  })
+})
