@@ -43,7 +43,7 @@ const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: asyn
 const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async () => site }
 const registry = new ProtocolRegistry([
   defineProtocol(ENS, { resolvers: [resolver], sources: [{ row: 'ipfs-node', gatherer }] }),
-  defineProtocol(IPFS, { resolvers: createIpfsAddressResolvers() })
+  defineProtocol(IPFS, { resolvers: createIpfsAddressResolvers({ resolveTxt: async () => { throw new Error('this test resolves no DNS name') } }) })
 ])
 
 let server: Server

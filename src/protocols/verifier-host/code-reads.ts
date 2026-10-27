@@ -101,6 +101,8 @@ export async function readCodeFile (sites: SiteSource, host: string, partition: 
     const { site } = await sites.get(host, partition, route)
     return await readSiteFile(site, path, maxBytes, signal)
   } catch (error) {
+    // What comes after the read was stopped (cancelled, or out of time) says only that: the libraries wrap an abort in whatever they know. A lie found meanwhile still says so.
+    if (signal.aborted && !(error instanceof ResolutionError && error.failure === 'unverifiable')) return { ok: false, failure: 'unavailable', reason: 'the read was stopped before it finished' }
     return codeFailure(error)
   }
 }
@@ -115,18 +117,22 @@ export function canonicalCid (text: string): string | undefined {
   }
 }
 
-export async function ipfsGet (request: IpfsGet, sites: SiteSource): Promise<CodeReply<{ bytes: Uint8Array }>> {
+/** The read's own deadline, and the end of the shell's interest when it is given: a read nobody waits for fetches nothing more. */
+const readSignal = (cancelled: AbortSignal | undefined): AbortSignal =>
+  cancelled === undefined ? AbortSignal.timeout(CODE_READ_DEADLINE_MS) : AbortSignal.any([cancelled, AbortSignal.timeout(CODE_READ_DEADLINE_MS)])
+
+export async function ipfsGet (request: IpfsGet, sites: SiteSource, cancelled?: AbortSignal): Promise<CodeReply<{ bytes: Uint8Array }>> {
   const refusal = codeReadRefusal(request.partition, request.maxBytes) ?? pathRefusal(request.path)
   if (refusal !== undefined) return refuse(refusal)
   const cid = canonicalCid(request.cid)
   if (cid === undefined) return refuse('the CID is not a base32 CIDv1')
-  return await readCodeFile(sites, `${cid}.ipfs.orivon`, request.partition, request.route, request.path, request.maxBytes)
+  return await readCodeFile(sites, `${cid}.ipfs.orivon`, request.partition, request.route, request.path, request.maxBytes, readSignal(cancelled))
 }
 
-export async function swarmGet (request: SwarmGet, sites: SiteSource): Promise<CodeReply<{ bytes: Uint8Array }>> {
+export async function swarmGet (request: SwarmGet, sites: SiteSource, cancelled?: AbortSignal): Promise<CodeReply<{ bytes: Uint8Array }>> {
   const refusal = codeReadRefusal(request.partition, request.maxBytes) ?? pathRefusal(request.path)
   if (refusal !== undefined) return refuse(refusal)
   const reference = parseReference(request.reference)
   if (reference === undefined) return refuse('the reference is not a Swarm reference')
-  return await readCodeFile(sites, `${referenceCid(reference)}.bzz.orivon`, request.partition, request.route, request.path, request.maxBytes)
+  return await readCodeFile(sites, `${referenceCid(reference)}.bzz.orivon`, request.partition, request.route, request.path, request.maxBytes, readSignal(cancelled))
 }

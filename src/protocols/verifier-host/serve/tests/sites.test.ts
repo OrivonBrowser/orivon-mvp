@@ -409,6 +409,48 @@ describe('Sites -- stale-while-revalidate', () => {
       expect(told).toEqual(['ipfs-node', 'ipfs-gateways', 'ipfs-node'])
     })
 
+    it('holds a mount to the record asked for, and keeps it apart from the same site mounted without it', async () => {
+      const textRecord: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: 'bafkqaaa' }, provenance: { via: 'fixture' } }
+      const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [{ ...record, pointer: { kind: 'ipfs', cid: 'bafkqaab' } }, textRecord] }
+      const asked: string[] = []
+      const node: DataGatherer = { id: 'node', supports: () => true, mount: async (_name, records) => { asked.push(records.map((r) => r.type).join()); return site } }
+      const sites = new Sites(new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(node)] })]), Date.now, 50)
+      await sites.get('a.eth', P)
+      await sites.get('a.eth', P, false, false, { crossCheck: false, only: 'ipfs' })
+      await sites.get('a.eth', P, false, false, { crossCheck: false, only: 'contenthash' })
+      await sites.get('a.eth', P, false, false, { crossCheck: false, only: 'ipfs' })
+      expect(asked).toEqual(['contenthash', 'ipfs', 'contenthash'])
+      await expect(sites.get('a.eth', P, false, false, { crossCheck: false, only: 'bzz' })).rejects.toMatchObject({ failure: 'not-found' })
+    })
+
+    describe('found by the root it serves', () => {
+      const mounted = (cid: string): MountedSite => ({ ...site, root: { kind: 'ipfs', cid } })
+      function held () {
+        const textRecord: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: 'bafkqaaa' }, provenance: { via: 'fixture' } }
+        const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [{ ...record, pointer: { kind: 'ipfs', cid: 'bafkqaab' } }, textRecord] }
+        const node: DataGatherer = { id: 'node', supports: () => true, mount: async (_name, records) => mounted(records[0]?.pointer.kind === 'ipfs' ? records[0].pointer.cid : '') }
+        const clock = { now: 0 }
+        return { sites: new Sites(new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(node)] })]), () => clock.now, 50), clock }
+      }
+
+      it('is the mount held to a record, in the partition that made it, and no mount made without one', async () => {
+        const { sites } = held()
+        await sites.get('a.eth', P)
+        await sites.get('a.eth', P, false, false, { crossCheck: false, only: 'ipfs' })
+        expect((await sites.held('a.eth', P, 'bafkqaaa'))?.site.root).toEqual({ kind: 'ipfs', cid: 'bafkqaaa' })
+        expect(await sites.held('a.eth', P, 'bafkqaab')).toBeUndefined()
+        expect(await sites.held('a.eth', 'https://other.example', 'bafkqaaa')).toBeUndefined()
+        expect(await sites.held('b.eth', P, 'bafkqaaa')).toBeUndefined()
+      })
+
+      it('is nothing once the mount is older than a stale one is served', async () => {
+        const { sites, clock } = held()
+        await sites.get('a.eth', P, false, false, { crossCheck: false, only: 'ipfs' })
+        clock.now = STALE_SERVE_MS + 1
+        expect(await sites.held('a.eth', P, 'bafkqaaa')).toBeUndefined()
+      })
+    })
+
     it('is followed by a load kept in no partition too', async () => {
       const { sites, mounted } = twoRows()
       await sites.get('a.eth', undefined, false, false, { from: 'ipfs-gateways', crossCheck: false })
@@ -579,6 +621,12 @@ describe('Sites, when each partition has a share of the proofs', () => {
     for (const name of names) expect(await sites.current(name, EVIL)).toBeDefined()
   })
 
+  it('holds a partition to a share above one while a mount of it is still running', async () => {
+    const { sites, state } = world({ delayMs: 10, perPartition: 2 })
+    await Promise.all(Array.from({ length: 6 }, async (_, i) => await sites.get(`evil${String(i)}.eth`, EVIL)))
+    expect(state.peak).toBe(2)
+  })
+
   it('lets several partitions prove at once, each within its share', async () => {
     const { sites, state } = world({ delayMs: 20 })
     const partitions = Array.from({ length: MAX_CONCURRENT_MOUNTS + 2 }, (_, i) => `code:p${String(i)}.example`)
@@ -593,7 +641,7 @@ describe('Sites, when each partition has a share of the proofs', () => {
     expect((sites as unknown as { turns: Map<string, unknown> }).turns.size).toBe(0)
   })
 
-  it('leaves a mount kept in no partition, and a table made without a share, as they were', async () => {
+  it('lets a mount kept in no partition, and a table made without a share, fill the shared slots', async () => {
     const shared = world({ delayMs: 10, perPartition: undefined })
     await Promise.all(Array.from({ length: 6 }, async (_, i) => await shared.sites.get(`evil${String(i)}.eth`, EVIL)))
     expect(shared.state.peak).toBe(MAX_CONCURRENT_MOUNTS)

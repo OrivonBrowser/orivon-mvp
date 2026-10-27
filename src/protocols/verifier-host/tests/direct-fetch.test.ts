@@ -8,6 +8,7 @@ import { gzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createRunCertificate } from '../serve/certificate.js'
 import { DirectAnswerRefused, createDirectFetch } from '../direct-fetch.js'
+import { RECORD_FETCH_OPTIONS } from '../record-fetch-options.js'
 
 // An EXACT SAN, not the real run certificate's own `*.eth` wildcard: Node's
 // default checkServerIdentity refuses that wildcard for any name at all
@@ -154,6 +155,65 @@ describe('createDirectFetch', () => {
     expect(seen.host).toBe(`${HOST}:${String(fixture.port)}`)
     expect(seen['accept-encoding']).toBe('identity')
     expect(seen.accept).toBe('application/vnd.ipld.raw')
+  })
+})
+
+describe('createDirectFetch -- sockets are not shared between fetches', () => {
+  it('lets one fetch answer while another holds every socket its own cap allows to the same server', async () => {
+    const held: import('node:http').ServerResponse[] = []
+    fixture = await startFixture((req, res) => {
+      if (req.url === '/slow') {
+        res.writeHead(200, { 'content-length': '1000' })
+        res.write('first chunk')
+        held.push(res)
+        return
+      }
+      res.writeHead(200).end('quick')
+    })
+    const url = (path: string): string => { const u = new URL(`https://${HOST}${path}`); u.port = String(fixture!.port); return u.toString() }
+    const capped = { fixture: { ca: cert.certPem }, maxSocketsPerOrigin: 1 }
+    const holder = createDirectFetch(capped)
+    const other = createDirectFetch(capped)
+    try {
+      const slow = await holder(url('/slow'), undefined, ['127.0.0.1'])
+      expect(slow.status).toBe(200)
+      // The holder's one socket is busy with a stream nobody reads to its end: its own next request would queue behind it.
+      holder(url('/quick'), undefined, ['127.0.0.1']).catch(() => {})
+      const answered = await Promise.race([
+        other(url('/quick'), undefined, ['127.0.0.1']).then(async (response) => await response.text()),
+        new Promise<string>((resolve) => setTimeout(() => { resolve('queued behind the holder') }, 3_000))
+      ])
+      expect(answered).toBe('quick')
+    } finally {
+      for (const res of held) res.destroy()
+    }
+  })
+})
+
+describe('createDirectFetch -- an uncapped fetch', () => {
+  it('answers a request while more streams than the default cap are held open to the same server', async () => {
+    const held: import('node:http').ServerResponse[] = []
+    fixture = await startFixture((req, res) => {
+      if (req.url === '/slow') {
+        res.writeHead(200, { 'content-length': '1000' })
+        res.write('first chunk')
+        held.push(res)
+        return
+      }
+      res.writeHead(200).end('quick')
+    })
+    const url = (path: string): string => { const u = new URL(`https://${HOST}${path}`); u.port = String(fixture!.port); return u.toString() }
+    const records = createDirectFetch({ ...RECORD_FETCH_OPTIONS, fixture: { ca: cert.certPem } })
+    try {
+      for (let opened = 0; opened < 9; opened++) await records(url('/slow'), undefined, ['127.0.0.1'])
+      const answered = await Promise.race([
+        records(url('/quick'), undefined, ['127.0.0.1']).then(async (response) => await response.text()),
+        new Promise<string>((resolve) => setTimeout(() => { resolve('queued behind the streams') }, 3_000))
+      ])
+      expect(answered).toBe('quick')
+    } finally {
+      for (const res of held) res.destroy()
+    }
   })
 })
 

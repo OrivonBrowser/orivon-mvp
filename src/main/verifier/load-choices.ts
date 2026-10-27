@@ -1,6 +1,7 @@
 // What the person chose for each site about where it loads from: one source of its records, and whether two sources are
-// compared. Read synchronously, because the partition stamp (./partition-stamp.ts) cannot wait on a disk read.
-// Built over a path, or over `null` for a private session, which keeps every choice in memory and writes no file.
+// compared; and the names of the broad grants (../consent/broad-grants.ts) they confirmed it may keep when it loads from a
+// server. Read synchronously, because the partition stamp (./partition-stamp.ts) cannot wait on a disk read.
+// Built over a path, or over `null` for a private session, which keeps everything in memory and writes no file.
 import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
@@ -11,7 +12,15 @@ import { DebouncedWriter } from '../storage/debounced-writer.js'
 /** The most origins remembered; past it the one written longest ago is forgotten. */
 export const MAX_CHOICE_ORIGINS = 5000
 
+/** The most grants remembered as confirmed for one site; past it the one confirmed longest ago is forgotten, and asked about again. */
+export const MAX_CONFIRMED_GRANTS = 256
+
+/** The longest name of a grant kept; `grantKey` never makes a longer one. */
+const MAX_GRANT_KEY = 1024
+
 const FILE_VERSION = 1
+
+const NO_GRANTS: readonly string[] = []
 
 const NO_CHOICE: LoadChoice = { crossCheck: false }
 
@@ -21,9 +30,20 @@ export type LoadChoiceListener = (origin: string | null) => void
 interface Stored {
   from?: string
   crossCheck?: true
+  /** `grantKey`s, oldest first, each once; absent when none. */
+  confirmedGrants?: string[]
 }
 
 const isRow = (value: unknown): value is string => typeof value === 'string' && (BUILTIN_ROW_IDS as readonly string[]).includes(value)
+
+const isGrantKey = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= MAX_GRANT_KEY
+
+/** The keys of a stored list worth keeping: each once, the newest up to the cap. */
+const keptKeys = (value: unknown): string[] => Array.isArray(value) ? [...new Set(value.filter(isGrantKey))].slice(-MAX_CONFIRMED_GRANTS) : []
+
+const hasChoice = (stored: Stored): boolean => stored.from !== undefined || stored.crossCheck === true
+
+const isEmpty = (stored: Stored): boolean => !hasChoice(stored) && stored.confirmedGrants === undefined
 
 /** Whether `value` is the origin of an http(s) page exactly as the browser spells one. */
 function isOrigin (value: string): boolean {
@@ -37,7 +57,7 @@ function isOrigin (value: string): boolean {
 
 /** What a request to the verifier host says of `choice`: nothing for a site with none. */
 export function hostFieldsOf (choice: LoadChoice): HostLoadChoice {
-  return { ...(choice.from !== undefined && { loadFrom: choice.from }), ...(choice.crossCheck && { crossCheck: true as const }) }
+  return { ...(choice.from !== undefined && { loadFrom: choice.from }), ...(choice.crossCheck && { crossCheck: true as const }), ...(choice.holdUnchecked === true && { holdUnchecked: true as const }) }
 }
 
 export class LoadChoicesStore {
@@ -83,17 +103,48 @@ export class LoadChoicesStore {
     return true
   }
 
-  /** Forgets everything chosen for one site. */
-  forget (origin: string): void {
+  /** The grants the person let the site keep when it loads from a server, by `grantKey`, oldest first. */
+  confirmedGrants (origin: string): readonly string[] {
     this.load()
-    if (this.sites.delete(origin)) this.changed(origin)
+    return this.sites.get(origin)?.confirmedGrants ?? NO_GRANTS
   }
 
+  /** Adds the keys to what the site may keep. A listener is not told: where the site loads from did not change. */
+  confirmGrants (origin: string, keys: readonly string[]): void {
+    if (!isOrigin(origin)) return
+    this.load()
+    const stored = this.sites.get(origin) ?? {}
+    const known = stored.confirmedGrants ?? []
+    const added = [...new Set(keys.filter(isGrantKey))].filter((key) => !known.includes(key))
+    if (added.length === 0) return
+    this.keep(origin, { ...stored, confirmedGrants: [...known, ...added].slice(-MAX_CONFIRMED_GRANTS) }, false)
+  }
+
+  /** Forgets the source and the cross-check chosen for one site, not the grants it confirmed: `forgetConfirmedGrants` is theirs. */
+  forget (origin: string): void {
+    this.load()
+    const stored = this.sites.get(origin)
+    if (stored === undefined || !hasChoice(stored)) return
+    this.replace(origin, onlyGrants(stored))
+    this.changed(origin)
+  }
+
+  forgetConfirmedGrants (origin: string): void {
+    this.load()
+    const stored = this.sites.get(origin)
+    if (stored?.confirmedGrants === undefined) return
+    this.replace(origin, withoutGrants(stored))
+    this.writer?.schedule()
+  }
+
+  /** Forgets everything remembered, for every site. */
   forgetAll (): void {
     this.load()
     if (this.sites.size === 0) return
+    const choicesChanged = [...this.sites.values()].some(hasChoice)
     this.sites.clear()
-    this.changed(null)
+    if (choicesChanged) this.changed(null)
+    else this.writer?.schedule()
   }
 
   /** Returns the removal. */
@@ -106,14 +157,21 @@ export class LoadChoicesStore {
     await this.writer?.flush()
   }
 
-  private keep (origin: string, stored: Stored): void {
+  private keep (origin: string, stored: Stored, announce = true): void {
     // Re-inserted, so the map's order is the order of the last write.
     this.sites.delete(origin)
-    if (stored.from !== undefined || stored.crossCheck === true) {
+    if (!isEmpty(stored)) {
       this.sites.set(origin, stored)
       this.trim()
     }
-    this.changed(origin)
+    if (announce) this.changed(origin)
+    else this.writer?.schedule()
+  }
+
+  /** Puts `stored` where the site's entry is, or takes the entry away when it holds nothing. */
+  private replace (origin: string, stored: Stored): void {
+    if (isEmpty(stored)) this.sites.delete(origin)
+    else this.sites.set(origin, stored)
   }
 
   /** Reads the file on first use. A file that is missing, corrupt or of another version starts the store empty, and an entry this build would not itself have written is dropped: the file is the person's to edit. */
@@ -133,9 +191,10 @@ export class LoadChoicesStore {
     if (typeof stored !== 'object' || stored === null || Array.isArray(stored)) return
     for (const [origin, entry] of Object.entries(stored)) {
       if (!isOrigin(origin) || typeof entry !== 'object' || entry === null || Array.isArray(entry)) continue
-      const { from, crossCheck } = entry as { from?: unknown, crossCheck?: unknown }
-      const kept: Stored = { ...(isRow(from) && { from }), ...(crossCheck === true && { crossCheck: true as const }) }
-      if (kept.from !== undefined || kept.crossCheck === true) this.sites.set(origin, kept)
+      const { from, crossCheck, confirmedGrants } = entry as { from?: unknown, crossCheck?: unknown, confirmedGrants?: unknown }
+      const keys = keptKeys(confirmedGrants)
+      const kept: Stored = { ...(isRow(from) && { from }), ...(crossCheck === true && { crossCheck: true as const }), ...(keys.length > 0 && { confirmedGrants: keys }) }
+      if (!isEmpty(kept)) this.sites.set(origin, kept)
     }
     this.trim()
   }
@@ -164,10 +223,18 @@ export class LoadChoicesStore {
   }
 }
 
-function withoutFrom ({ crossCheck }: Stored): Stored {
-  return crossCheck === true ? { crossCheck } : {}
+function withoutFrom ({ crossCheck, confirmedGrants }: Stored): Stored {
+  return { ...(crossCheck === true && { crossCheck }), ...(confirmedGrants !== undefined && { confirmedGrants }) }
 }
 
-function withoutCrossCheck ({ from }: Stored): Stored {
-  return from === undefined ? {} : { from }
+function withoutCrossCheck ({ from, confirmedGrants }: Stored): Stored {
+  return { ...(from !== undefined && { from }), ...(confirmedGrants !== undefined && { confirmedGrants }) }
+}
+
+function onlyGrants ({ confirmedGrants }: Stored): Stored {
+  return confirmedGrants === undefined ? {} : { confirmedGrants }
+}
+
+function withoutGrants ({ from, crossCheck }: Stored): Stored {
+  return { ...(from !== undefined && { from }), ...(crossCheck === true && { crossCheck }) }
 }

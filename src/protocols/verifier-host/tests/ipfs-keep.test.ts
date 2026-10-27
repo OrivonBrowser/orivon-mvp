@@ -10,6 +10,7 @@ import { PARTITION_HEADER } from '../../ipfs-node/protocol.js'
 import type { CodeReply, FromHost, HostConfig, IpfsPin } from '../protocol.js'
 import { partitionStoreKey } from '../partition-key.js'
 import { DEFAULT_LOAD_ORDER, moveRow, setMode } from '../../resolution/load-order.js'
+import { PinTurns } from '../ipfs-keep.js'
 import { startHost } from '../service.js'
 import type { HostDeps, RunningHost } from '../service.js'
 import { IPFS_NOT_TUNNELLED } from '../tunnel-protocols.js'
@@ -29,12 +30,21 @@ type Gateway = Awaited<ReturnType<typeof startFixtureGateway>>
 /** Answers a request to the node in place of the fixture, or lets it through by answering nothing. */
 type Intercept = (url: URL, init: RequestInit | undefined) => Promise<Response | undefined>
 
-async function started (options: { features?: string, config?: Partial<HostConfig>, noNode?: boolean, notReady?: boolean, intercept?: Intercept } = {}): Promise<{ host: RunningHost, node: Gateway, posted: FromHost[] }> {
+async function started (options: { features?: string, config?: Partial<HostConfig>, noNode?: boolean, notReady?: boolean, intercept?: Intercept, hangOn?: string } = {}): Promise<{ host: RunningHost, node: Gateway, posted: FromHost[], hung: AbortSignal[] }> {
   const node = await startFixtureGateway({ other: 'some other content' }, options.features === undefined ? {} : { features: options.features })
   nodes.push(node)
   const posted: FromHost[] = []
+  /** The signals of the requests that hang: a request to a path that starts with `hangOn` never answers, and ends only when its caller gives up. */
+  const hung: AbortSignal[] = []
   const deps: HostDeps = {
-    fetch: async (url, init) => await options.intercept?.(new URL(String(url)), init) ?? await fetch(url, init),
+    fetch: async (url, init) => {
+      const answered = await options.intercept?.(new URL(String(url)), init)
+      if (answered !== undefined) return answered
+      if (options.hangOn === undefined || !new URL(String(url)).pathname.startsWith(options.hangOn)) return await fetch(url, init)
+      const signal = init?.signal ?? new AbortController().signal
+      hung.push(signal)
+      return await new Promise<Response>((_resolve, reject) => { signal.addEventListener('abort', () => { reject(new Error('aborted')) }, { once: true }) })
+    },
     resolveHost: async () => ['93.184.216.34'],
     post: (message) => { posted.push(message) },
     startLightClient: () => { throw new Error('no light client in this test') },
@@ -48,7 +58,7 @@ async function started (options: { features?: string, config?: Partial<HostConfi
   const host = await startHost(base, deps)
   running.push(host)
   if (options.notReady !== true) host.node({ type: 'node', node: 'ipfs-node', state: 'ready' })
-  return { host, node, posted }
+  return { host, node, posted, hung }
 }
 
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text)
@@ -57,14 +67,39 @@ type Pinned = CodeReply<{ readonly pin: IpfsPin }>
 type Listed = CodeReply<{ readonly pins: readonly IpfsPin[] }>
 const add = async (host: RunningHost, data: Uint8Array, partition = PARTITION, route?: 'nym'): Promise<Added> =>
   await host.answer({ kind: 'ipfs-add', partition, bytes: data, ...(route !== undefined && { route }) }) as Added
-const pin = async (host: RunningHost, cid: string, unpin = false, partition = PARTITION, deadlineMs?: number): Promise<Pinned> =>
-  await host.answer({ kind: 'ipfs-pin', cid, partition, ...(unpin && { unpin }), ...(deadlineMs !== undefined && { deadlineMs }) }) as Pinned
+const pin = async (host: RunningHost, cid: string, unpin = false, partition = PARTITION, deadlineMs?: number, cancelled?: AbortSignal): Promise<Pinned> =>
+  await host.answer({ kind: 'ipfs-pin', cid, partition, ...(unpin && { unpin }), ...(deadlineMs !== undefined && { deadlineMs }) }, cancelled) as Pinned
 const pins = async (host: RunningHost, partition = PARTITION): Promise<Listed> => await host.answer({ kind: 'ipfs-pins', partition }) as Listed
 
 function failure (reply: CodeReply<object>): { failure: string, reason: string } {
   if (reply.ok) throw new Error('expected a failure')
   return reply
 }
+
+describe('a keep the shell cancels', () => {
+  it.each([
+    ['an add', '/orivon/add', (host: RunningHost, shell: AbortSignal) => host.answer({ kind: 'ipfs-add', partition: PARTITION, bytes: bytes('a page keeps this') }, shell)],
+    ['a pin', '/orivon/pin', async (host: RunningHost, shell: AbortSignal) => await host.answer({ kind: 'ipfs-pin', cid: CID.createV1(0x55, await sha256.digest(bytes('a page pins this'))).toString(), partition: PARTITION }, shell)],
+    ['a listing of pins', '/orivon/pins', (host: RunningHost, shell: AbortSignal) => host.answer({ kind: 'ipfs-pins', partition: PARTITION }, shell)]
+  ])('ends the request %s made to the node, and ends with a failure', async (_what, path, ask) => {
+    const { host, hung } = await started({ features: 'add,pin', hangOn: path })
+    const shell = new AbortController()
+    const asked = ask(host, shell.signal)
+    await vi.waitFor(() => { expect(hung).toHaveLength(1) })
+    expect(hung[0]?.aborted).toBe(false)
+    shell.abort()
+    expect(hung[0]?.aborted).toBe(true)
+    expect(failure(await asked as CodeReply<object>)).toMatchObject({ failure: 'unavailable' })
+  })
+
+  it('does not reach the node for a keep cancelled before it began', async () => {
+    const { host, node } = await started({ features: 'add,pin' })
+    const shell = new AbortController()
+    shell.abort()
+    await expect(host.answer({ kind: 'ipfs-add', partition: PARTITION, bytes: bytes('x') }, shell.signal)).rejects.toThrow()
+    expect(node.requests).toEqual([])
+  })
+})
 
 describe('adding bytes to the node', () => {
   it('answers the CID of the bytes once they were read back through the checked path', async () => {
@@ -248,7 +283,7 @@ describe('a node that is full', () => {
     expect(failure(await add(host, bytes('some bytes')))).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('the space this computer keeps for sites is full') })
   })
 
-  it('keeps a 507 whose page says nothing about the budget a limit, as before', async () => {
+  it('keeps a 507 whose page does not name the shared budget a limit', async () => {
     const { host } = await started({ features: 'add,pin', intercept: answering(507, 'no room', /^\/orivon\/pin\//) })
     expect(failure(await pin(host, await added(host)))).toMatchObject({ failure: 'limit' })
   })
@@ -308,22 +343,22 @@ describe('pins take their turns', () => {
   })
 
   it('gives the sites that wait their turns in the order they asked', async () => {
-    const slot = oneSlot()
-    const { host } = await started({ features: 'add,pin', intercept: slot.intercept })
-    const cids = [await added(host, 'one'), await added(host, 'two'), await added(host, 'three')]
-    const runs = [pin(host, cids[0] ?? '', false, 'code:a.example')]
-    await vi.waitFor(() => { expect(slot.running).toBe(1) })
-    runs.push(pin(host, cids[1] ?? '', false, 'code:b.example'))
-    await new Promise((resolve) => setTimeout(resolve, 10))
-    runs.push(pin(host, cids[2] ?? '', false, 'code:c.example'))
-    await new Promise((resolve) => setTimeout(resolve, 10))
-    for (let turn = 1; turn <= 3; turn++) {
-      await vi.waitFor(() => { expect(slot.reached).toHaveLength(turn) })
-      slot.letGo()
+    const turns = new PinTurns()
+    const signal = new AbortController().signal
+    const ran: string[] = []
+    const gates = new Map<string, () => void>()
+    const turn = async (partition: string): Promise<Response | undefined> => await turns.run(partition, async () => {
+      ran.push(partition)
+      await new Promise<void>((resolve) => { gates.set(partition, resolve) })
+      return new Response('ok')
+    }, signal)
+    const runs = ['p0', 'p1', 'p2'].map(turn)
+    for (const partition of ['p0', 'p1', 'p2']) {
+      await vi.waitFor(() => { expect(ran).toHaveLength(['p0', 'p1', 'p2'].indexOf(partition) + 1) })
+      gates.get(partition)?.()
     }
-    expect((await Promise.all(runs)).every((reply) => reply.ok)).toBe(true)
-    expect(slot.reached).toEqual(cids)
-    expect(slot.refused).toBe(0)
+    expect((await Promise.all(runs)).every((reply) => reply?.ok === true)).toBe(true)
+    expect(ran).toEqual(['p0', 'p1', 'p2'])
   })
 
   it('lets a site wait for one pin, and refuses its next while that one is running or waiting', async () => {
@@ -361,6 +396,44 @@ describe('pins take their turns', () => {
     expect((await retry).ok).toBe(true)
   })
 
+  it('takes a pin the shell cancelled out of the queue at once, and its site is not left counted as waiting', async () => {
+    const slot = oneSlot()
+    const { host } = await started({ features: 'add,pin', intercept: slot.intercept })
+    const [first, second] = [await added(host, 'first'), await added(host, 'second')]
+    const hog = pin(host, first, false, OTHER)
+    await vi.waitFor(() => { expect(slot.running).toBe(1) })
+    const shell = new AbortController()
+    const waiting = pin(host, second, false, PARTITION, undefined, shell.signal)
+    await new Promise((resolve) => setTimeout(resolve, 40))
+    shell.abort()
+    expect(failure(await waiting)).toMatchObject({ failure: 'unavailable' })
+    expect(slot.reached).toEqual([first])
+    slot.letGo()
+    expect((await hog).ok).toBe(true)
+    // It left the queue without ever taking the turn: the next pin of its site is neither refused nor held behind it.
+    const retry = pin(host, second)
+    await vi.waitFor(() => { expect(slot.reached).toEqual([first, second]) })
+    slot.letGo()
+    expect((await retry).ok).toBe(true)
+    expect(slot.refused).toBe(0)
+  })
+
+  it('ends a pin the shell cancelled while it runs, and frees the turn for the next site', async () => {
+    const slot = oneSlot()
+    const { host } = await started({ features: 'add,pin', intercept: slot.intercept })
+    const [first, second] = [await added(host, 'first'), await added(host, 'second')]
+    const shell = new AbortController()
+    const running = pin(host, first, false, PARTITION, undefined, shell.signal)
+    await vi.waitFor(() => { expect(slot.running).toBe(1) })
+    const next = pin(host, second, false, OTHER)
+    shell.abort()
+    expect(failure(await running)).toMatchObject({ failure: 'unavailable' })
+    await vi.waitFor(() => { expect(slot.reached).toEqual([first, second]) })
+    slot.letGo()
+    expect((await next).ok).toBe(true)
+    expect(slot.refused).toBe(0)
+  })
+
   it('ends a running pin when the time the caller was given runs out, and frees the turn', async () => {
     const slot = oneSlot()
     const { host } = await started({ features: 'add,pin', intercept: slot.intercept })
@@ -385,4 +458,25 @@ describe('pins take their turns', () => {
     slot.letGo()
     await hog
   })
+})
+
+describe('reads of the code of one site', () => {
+  it('leave another site\'s read an answer well inside one mount timeout while the first asks for CIDs nobody has', async () => {
+    const dead = new Set<string>()
+    const hang: Intercept = async (url, init) => {
+      if (init?.signal === undefined || ![...dead].some((cid) => url.pathname.includes(cid))) return undefined
+      return await new Promise<Response>((_resolve, reject) => { init.signal?.addEventListener('abort', () => { reject(init.signal?.reason as Error) }, { once: true }) })
+    }
+    const { host } = await started({ features: 'add,pin', intercept: hang })
+    const served = await added(host, 'content a victim reads')
+    for (let i = 0; i < 8; i++) dead.add(CID.createV1(0x55, await sha256.digest(bytes(`nobody has ${String(i)}`))).toString())
+    const evil = [...dead].map(async (cid) => await host.answer({ kind: 'ipfs-get', cid, partition: 'code:evil.example', maxBytes: 1024 }))
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    const began = Date.now()
+    const read = await host.answer({ kind: 'ipfs-get', cid: served, partition: 'code:victim.example', maxBytes: 1024 }) as CodeReply<{ readonly bytes: Uint8Array }>
+    expect(read.ok).toBe(true)
+    expect(Date.now() - began).toBeLessThan(5_000)
+    host.server.close()
+    void Promise.allSettled(evil)
+  }, 20_000)
 })

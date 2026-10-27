@@ -31,7 +31,7 @@ announced to no one.
   site that meets the shared budget that the space this computer keeps for sites is full.
 - **One pin at a time.** The node pins one DAG at a time for every partition and answers 429 to a second. The host gives pins
   turns instead: a site has one pin running or waiting, sites are served in the order they asked, and a turn ends at the deadline
-  the caller was given, so a site that pins content nobody serves cannot keep the others' pins from the node.
+  the caller was given, so a site that pins content nobody serves cannot keep the others' pins from the node (*provisional*: this holds while the node ends a pin whose request is dropped, which the shipped node has not yet been measured doing). A site that waits for its turn spends its own deadline waiting.
 - **Advertised, not assumed.** The node names what it can do in `x-orivon-node-features` on `/health` (`add,pin`). The verifier
   host answers `unavailable` to an add or pin when the running node does not advertise it, and Orivon passes `--store-cap-bytes`
   and `--pin-cap-bytes` only to a build whose manifest names `pin`, because a node built without pinning refuses the flags.
@@ -56,6 +56,9 @@ because an older node refuses the flag and routes a newer one has.
 - The node's files change, so `resources/ipfs-node/ipfs-node.json` pins a new CID and new hashes. A build that cannot fetch the
   files runs IPFS from gateways, as ADR-0079 says, and answers `unavailable` to an add or pin.
 - A person who clears cached data or history loses the pins with the blocks (the node's database is deleted).
+- A person who deletes a Web3site in Settings loses what it kept: its pins are let go of and the partition it kept them in is named
+  anew (`code:<principal>#<generation>`), because the node has no call that drops a partition and an unpin leaves the blocks as
+  cache. The site's next visit finds an empty partition.
 - Pins are kept in the node's SQLite database in additive tables, so a profile from before keeps its cache; a later schema version
   change drops the pins with the blocks.
 

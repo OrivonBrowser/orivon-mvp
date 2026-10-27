@@ -31,7 +31,8 @@ import { maybeInstallDevServeHook } from './dev-serve.js'
 import { nodeLoaderStorage } from './cache/node-storage.js'
 import { UPDATE_CHECK_INTERVAL_MS, createLoader } from './index.js'
 import { publishLoader, type Subsystem } from '../main/registry.js'
-import { verifierContentAddress } from '../main/verifier/verifier-subsystem.js'
+import { recordOfPin } from '../broker/policy/pin.js'
+import { configurePinnedRecord, verifierContentAddress } from '../main/verifier/verifier-subsystem.js'
 
 export const loaderSubsystem: Subsystem = {
   name: 'loader',
@@ -67,6 +68,8 @@ export const loaderSubsystem: Subsystem = {
       updatesPaused: (origin) => ctx.routes?.hub.isRouted(origin) === true
     })
     publishLoader(ctx, loader)
+    // An installed app's name is read again for the record it was installed from (`contenthash` when its pin names none).
+    configurePinnedRecord(async (origin) => recordOfPin(await loader.pinFor(origin)))
     maybeInstallDevServeHook(async (origin) => { await registerServingFor(storage, origin, ctx.broker) })
 
     // ADR-0007's serve-from-cache half (electron/serve.ts): restores

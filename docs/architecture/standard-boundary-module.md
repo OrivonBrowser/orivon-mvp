@@ -233,7 +233,11 @@ rated" otherwise).
   with no fallback. The router handed to the broker has no such door.
 - **Depth, deadline, abandon.** A call deeper than 4 is refused `'limit'`, one with no time left `'timeout'`.
   A provider that outlives the deadline is cut off with `'timeout'`, and one whose caller left with `'closed'`;
-  either way the provider's signal fires.
+  either way the provider's signal fires. A call that stops being waited for does not always stop the provider's
+  work, so the router counts each provider call until the work ends: a page's by principal and code, and the
+  browser's own by internal principal and code, each at `USE_LIMITS.inFlightPerCode` and refused `'limit'` beyond it.
+  A provider that never ends is let go one longest call after the call's deadline. The built-in providers pass the
+  signal on to the verifier host, which stops the work and answers when it has, so a cancelled call frees its place then.
 - **Rate.** Each principal has a bucket of 64 calls on each code (128 for `WEB3_SCORE_0_1`, which a page asks about some
   sixty sites at a time) that refills at 8 a second, and a call with the
   bucket empty is refused `'limit'`. The browser's own internal calls that serve a request ("the load of
@@ -326,7 +330,7 @@ that tunnel.
   not to. `feeHistory` is `unavailable` because the light client has no case for it.
 - **`IPFS_0_1`** and **`SWARM_0_1`** read a file up to 4 MiB with every block checked. `stat` measures a file by
   reading it, so a folder, and a file past the read limit, are `unavailable` here, so a provider after this one in the person's order may measure them. `add`, `pin`, `unpin` and `pins` are
-  `unavailable` wherever the node does not keep files.
+  `unavailable` wherever the node does not keep files. A site has one pin running or waiting at a time: a second is `limit`; a pin or add the space shared by every site cannot hold is `unavailable`, so a provider after this one may take it.
 
 The browser rates the connection of the three nodes itself, and `connectionLine` words it "Connection L2 - Orivon"
 for the view that lists providers: the light client 2, the IPFS node 3, the Swarm node 3. The Web3 Score provider has no built-in rating.

@@ -23,6 +23,7 @@ import { shownAt } from '../browsing/shown-name.js'
 import { reasonText } from '../../trust/app-update-trust.js'
 import type { ApplyOutcome } from '../install/app-updates.js'
 import type { DialogCaller } from '../consent/request-grant.js'
+import type { SofteningFor } from '../consent/score-softening.js'
 import type { SiteTrust } from '../browsing/site-trust.js'
 import type { DeliveryLevel, PinCoverageEvidence } from '../../trust/delivery-ladder.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
@@ -78,6 +79,8 @@ export interface SiteTrustSources {
   readonly nameEvidenceFor: (origin: string, pin: PinRecord | null, servedFromCache: boolean) => Promise<NameEvidence | undefined>
   /** A developer-only Website level override for this origin, or `undefined` (`../dev/score-levels.ts`). */
   readonly levelOverrideFor: (origin: string) => ScoreLevel | undefined
+  /** Whether this origin's high-risk rows are shown softened (`../consent/score-softening.ts`); the developer override alone when absent. */
+  readonly softeningFor?: SofteningFor
   /** The same, for the Delivery level. */
   readonly deliveryOverrideFor: (origin: string) => DeliveryLevel | undefined
   /** The bundle hash of the DDOC hash tree a local origin serves in developer mode (`../dev/local-ddoc.ts`). */
@@ -96,6 +99,8 @@ export interface LoadChoiceAccess {
   readonly setCrossCheck: (origin: string, on: boolean) => boolean
   /** The order the verifier loads by now. */
   readonly order: () => readonly LoadRow[]
+  /** Resolves once the service workers a change of the site's choice took off are gone. */
+  readonly workersDropped?: (origin: string) => Promise<void>
 }
 
 /** How long the popover and shield wait on a provider before showing the lookup as under way. */
@@ -148,6 +153,8 @@ export interface SiteInfoController {
   setLoadFrom: (origin: string, row: string | null) => boolean
   /** Compares two sources for the site, or stops. False for an origin the verifier does not serve. */
   setCrossCheck: (origin: string, on: boolean) => boolean
+  /** After a stored change of where `origin` loads from: waits until the site's service workers are gone, then reloads every tab on it but `front`, which the caller reloads itself. */
+  afterLoadChoice: (origin: string, front: object | undefined) => Promise<void>
 }
 
 type Routes = NonNullable<SubsystemContext['routes']>
@@ -280,7 +287,11 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
         broker.app.grants(origin),
         broker.app.pickedPaths(origin)
       ])
-      return buildSiteInfo(origin, manifest, grants, pickedPaths, true, trustSources.levelOverrideFor(origin), extensionsOnSite)
+      const forced = buildSiteInfo(origin, manifest, grants, pickedPaths, true, trustSources.levelOverrideFor(origin), extensionsOnSite)
+      // The score is asked only for a page with a warned row: the toolbar asks for every page it shows.
+      const warned = forced.capabilityRows.some((row) => row.warning) || forced.pickedPathRows.some((row) => row.warning)
+      if (!warned || trustSources.softeningFor === undefined) return forced
+      return buildSiteInfo(origin, manifest, grants, pickedPaths, true, await trustSources.softeningFor(origin), extensionsOnSite)
     } catch {
       // A registered origin whose manifest read transiently fails -- the
       // same "drop the row rather than throw into a renderer" stance
@@ -405,6 +416,13 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
 
     setCrossCheck (origin, on) {
       return servedByVerifier(origin) && trustSources.loadChoices?.setCrossCheck(origin, on) === true
+    },
+
+    async afterLoadChoice (origin, front) {
+      await trustSources.loadChoices?.workersDropped?.(origin)
+      for (const tab of ctx.openTabs?.on(origin) ?? []) {
+        if (tab !== front && !tab.isDestroyed()) tab.reload()
+      }
     }
   }
 }

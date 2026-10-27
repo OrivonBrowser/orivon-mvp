@@ -15,6 +15,11 @@ describe("the person's choice a request carries", () => {
     expect(loadChoiceOf(request({}))).toEqual({ crossCheck: false })
   })
 
+  it('holds the site back from sources nothing can check when the shell stamped the hold, and for no other value', () => {
+    expect(loadChoiceOf(request({ 'x-orivon-hold-unchecked': '1' }))).toEqual({ crossCheck: false, holdUnchecked: true })
+    for (const forged of ['true', '0', 'yes', '', '1 ']) expect(loadChoiceOf(request({ 'x-orivon-hold-unchecked': forged })), forged).toEqual({ crossCheck: false })
+  })
+
   it('is no choice for a value that is not exactly what the shell stamps', () => {
     for (const forged of ['IPFS-NODE', 'my-server', 'ipfs-node,https', '', ' ipfs-node']) expect(loadChoiceOf(request({ 'x-orivon-load-from': forged })), forged).toEqual({ crossCheck: false })
     for (const forged of ['true', '0', 'yes', '', '1 ']) expect(loadChoiceOf(request({ 'x-orivon-cross-check': forged })), forged).toEqual({ crossCheck: false })
@@ -27,11 +32,22 @@ describe("the person's choice a request of the shell carries", () => {
     expect(choiceOfRequest({})).toEqual({ crossCheck: false })
     expect(choiceOfRequest({ loadFrom: 'elsewhere' })).toEqual({ crossCheck: false })
   })
+
+  it('carries the hold only when it is exactly true', () => {
+    expect(choiceOfRequest({ holdUnchecked: true })).toEqual({ crossCheck: false, holdUnchecked: true })
+    for (const forged of ['true', 1, null, false]) expect(choiceOfRequest({ holdUnchecked: forged as never }), String(forged)).toEqual({ crossCheck: false })
+  })
+
+  it('is held to the record named, and to none that is not a record type', () => {
+    expect(choiceOfRequest({ only: 'contenthash' })).toEqual({ crossCheck: false, only: 'contenthash' })
+    expect(choiceOfRequest({ loadFrom: 'swarm-node', only: 'ipfs' })).toEqual({ from: 'swarm-node', crossCheck: false, only: 'ipfs' })
+    for (const forged of ['IPFS', 'content.ipfs', '', 5, null]) expect(choiceOfRequest({ only: forged }), String(forged)).toEqual({ crossCheck: false })
+  })
 })
 
 describe('the key a choice names a mount by', () => {
   it('differs for every choice, and is the same for the same one', () => {
-    const keys = [{ crossCheck: false }, { from: 'https', crossCheck: false }, { from: 'ipfs-node', crossCheck: false }, { crossCheck: true }, { from: 'https', crossCheck: true }].map(choiceKey)
+    const keys = [{ crossCheck: false }, { from: 'https', crossCheck: false }, { from: 'ipfs-node', crossCheck: false }, { crossCheck: true }, { from: 'https', crossCheck: true }, { crossCheck: false, only: 'ipfs' as const }, { crossCheck: false, only: 'contenthash' as const }, { from: 'https', crossCheck: false, only: 'ipfs' as const }, { crossCheck: false, holdUnchecked: true as const }, { from: 'https', crossCheck: false, holdUnchecked: true as const }, { crossCheck: false, only: 'ipfs' as const, holdUnchecked: true as const }].map(choiceKey)
     expect(new Set(keys).size).toBe(keys.length)
     expect(choiceKey({ from: 'https', crossCheck: true })).toBe(choiceKey({ from: 'https', crossCheck: true }))
   })

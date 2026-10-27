@@ -89,14 +89,15 @@ interface Prepared {
 /** The time a request may take: what its caller was given, and never more than the host waits for the node. */
 const deadlineOf = (asked: number | undefined): number => asked !== undefined && Number.isFinite(asked) && asked > 0 ? Math.min(asked, KEEP_DEADLINE_MS) : KEEP_DEADLINE_MS
 
-/** The node, up and able to do `feature`, or the reply that says it is not. `deadlineMs` is the time the caller was given, when it said. */
-async function prepare (deps: KeepDeps, partition: string, route: TunnelRoute | undefined, feature: Feature, deadlineMs?: number): Promise<Prepared | CodeReply<never>> {
+/** The node, up and able to do `feature`, or the reply that says it is not. `deadlineMs` is the time the caller was given, when it said. Every request made through the result ends when that time passes or `cancelled` fires. */
+async function prepare (deps: KeepDeps, partition: string, route: TunnelRoute | undefined, feature: Feature, cancelled: AbortSignal | undefined, deadlineMs?: number): Promise<Prepared | CodeReply<never>> {
   if (!CODE_PARTITION.test(partition)) return fail('refused', 'a node keeps content only in the partition of the code that asks')
   const { node } = deps
   if (node === undefined) return fail('unavailable', 'IPFS is read from public gateways, which keep nothing: adding and keeping content need the IPFS node Orivon runs on this computer')
   const refusal = deps.routeRefusal(route)
   if (refusal !== undefined) return fail('unavailable', refusal)
-  const signal = AbortSignal.timeout(deadlineOf(deadlineMs))
+  const timeout = AbortSignal.timeout(deadlineOf(deadlineMs))
+  const signal = cancelled === undefined ? timeout : AbortSignal.any([cancelled, timeout])
   try {
     await deps.link.ensure(signal)
     const health = await deps.link.reading(async (url, init) => await deps.send(url, init))(`${node.endpoint}/health`, { headers: {}, signal })
@@ -144,10 +145,10 @@ function pinOf (value: unknown): IpfsPin | undefined {
   return { cid: canonical, ...(blocks !== undefined && { blocks }), ...(bytes !== undefined && { bytes }) }
 }
 
-export async function ipfsAdd (request: Extract<HostRequest, { kind: 'ipfs-add' }>, deps: KeepDeps): Promise<CodeReply<{ cid: string }>> {
+export async function ipfsAdd (request: Extract<HostRequest, { kind: 'ipfs-add' }>, deps: KeepDeps, cancelled?: AbortSignal): Promise<CodeReply<{ cid: string }>> {
   const { bytes, partition, route } = request
   if (!(bytes instanceof Uint8Array) || bytes.length === 0 || bytes.length > MAX_ADD_BYTES) return fail('refused', `what is added is between 1 byte and ${String(MAX_ADD_BYTES)} bytes`)
-  const ready = await prepare(deps, partition, route, 'add')
+  const ready = await prepare(deps, partition, route, 'add', cancelled)
   if (isFailure(ready)) return ready
   try {
     const response = await ready.write(`${ready.endpoint}/orivon/add`, { method: 'POST', headers: { ...ready.headers, 'content-type': 'application/octet-stream' }, body: new Uint8Array(bytes), signal: ready.signal })
@@ -166,10 +167,10 @@ export async function ipfsAdd (request: Extract<HostRequest, { kind: 'ipfs-add' 
   }
 }
 
-export async function ipfsPin (request: Extract<HostRequest, { kind: 'ipfs-pin' }>, deps: KeepDeps): Promise<CodeReply<{ pin: IpfsPin }>> {
+export async function ipfsPin (request: Extract<HostRequest, { kind: 'ipfs-pin' }>, deps: KeepDeps, cancelled?: AbortSignal): Promise<CodeReply<{ pin: IpfsPin }>> {
   const cid = canonicalCid(request.cid)
   if (cid === undefined) return fail('refused', 'the CID is not a base32 CIDv1')
-  const ready = await prepare(deps, request.partition, request.route, 'pin', request.deadlineMs)
+  const ready = await prepare(deps, request.partition, request.route, 'pin', cancelled, request.deadlineMs)
   if (isFailure(ready)) return ready
   try {
     const send = async (): Promise<Response> => await ready.write(`${ready.endpoint}/orivon/pin/${cid}`, { method: request.unpin === true ? 'DELETE' : 'POST', headers: ready.headers, signal: ready.signal })
@@ -182,13 +183,13 @@ export async function ipfsPin (request: Extract<HostRequest, { kind: 'ipfs-pin' 
     if (pin === undefined || pin.cid !== cid) return fail('unavailable', 'the node answered a pin with something unexpected')
     return { ok: true, pin }
   } catch (error) {
-    if (ready.signal.aborted) return fail('unavailable', 'the pin did not finish in the time this call was given')
+    if (ready.signal.aborted) return fail('unavailable', 'the pin was stopped, or did not finish in the time this call was given')
     return codeFailure(error)
   }
 }
 
-export async function ipfsPins (request: Extract<HostRequest, { kind: 'ipfs-pins' }>, deps: KeepDeps): Promise<CodeReply<{ pins: readonly IpfsPin[] }>> {
-  const ready = await prepare(deps, request.partition, request.route, 'pin')
+export async function ipfsPins (request: Extract<HostRequest, { kind: 'ipfs-pins' }>, deps: KeepDeps, cancelled?: AbortSignal): Promise<CodeReply<{ pins: readonly IpfsPin[] }>> {
+  const ready = await prepare(deps, request.partition, request.route, 'pin', cancelled)
   if (isFailure(ready)) return ready
   try {
     const response = await ready.write(`${ready.endpoint}/orivon/pins`, { method: 'GET', headers: ready.headers, signal: ready.signal })

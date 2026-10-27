@@ -18,7 +18,7 @@ import { pinnedToRoot } from './fetch/content-root.js'
 import { fetchManifestAtRoot } from './fetch/manifest-at-root.js'
 import { checkRecord, checkedRecently, loadCheckRecord, pinnedManifestLeaf, saveCheckRecord } from './fetch/update-check.js'
 import { leafOf } from './leaf-hash.js'
-import { integrationsChangedBetween, pinnedManifest } from './update-route.js'
+import { integrationFactsAgainst, pinnedManifest } from './update-route.js'
 
 /** A name is looked up at most this often per origin; in memory, so a restart checks at once. */
 export const NAME_CHECK_INTERVAL_MS = 5 * 60_000
@@ -107,12 +107,13 @@ export function createNameUpdates (
       await options.storage.clearStaging(origin).catch(() => {})
     }
     const pinned = await pinnedManifest(options.storage, origin, pin)
-    const facts = pinned === undefined ? undefined : integrationsChangedBetween(pinned, read.manifest)
+    const facts = integrationFactsAgainst(pinned, read.manifest)
     return {
       outcome: 'update-available',
       canonicalOrigin: origin,
       fromCid: fromCid ?? '',
       toCid: content.cid,
+      ...(content.record === undefined ? {} : { record: content.record }),
       manifest: read.manifest,
       pointersVerified: content.pointersVerified,
       ...(content.answeredBy === undefined ? {} : { answeredBy: content.answeredBy }),

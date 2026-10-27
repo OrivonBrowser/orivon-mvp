@@ -40,6 +40,14 @@ off in the site-info popover while unheld (`LoadContext.declinedCapabilities`), 
 pinned manifest already declared (`previouslyDeclaredPatterns`). A manifest widening a capability
 still held always prompts.
 
+**The integration facts an update carries are measured against two baselines, and only one is the person's.**
+`integrationsChanged` compares the new manifest with the site's pinned one, which moves with every version the
+site accepts: it offers new ids and says what changed since. What a person was asked about is the declaration
+they installed, so what an update asks for beyond it is `integrationWideningFrom(installed, offered)`, which a
+caller applies to every installed declaration of the origin. A pinned manifest that cannot be read back is never
+reported as one that changed nothing: the facts carry `unreadable`, and a changed bundle over it asks a capability
+question, because its quota and socket limits cannot be compared.
+
 ## Design notes
 
 Topics cited elsewhere as this page's Design notes live with the folder that owns them:
@@ -78,4 +86,4 @@ background, `fetchForInstall` (every file, staged, nothing pinned); `src/main/in
 (its entry, its `assets` and the manifest) as the set a page may reach, answers anything else `404`, and asks the verifier for the rest naming the leaf the
 declared tree gives each (`EXPECT_LEAF_HEADER`) and the root the manifest came from. It sends the headers a pinned response carries
 (`serve/asset.ts`'s `policyHeaders`). A `ddoc-mismatch` or `unverifiable` answer, or a listed file the tree has no leaf for, fails the request, is reported
-once through `onBadData`, and ends everything it would serve. For an app on an ordinary site it is also the check: it fetches the file itself (`fetchNetwork`, the loader's own guarded fetch, never through the handler), holds it whole, hashes it, and delivers those bytes. `pending-consent.ts` is what is kept of an allowed, not yet pinned app across a restart.
+once through `onBadData`, and ends everything it would serve. The verifier's page for a site it holds back from its server while the person is asked (`FAILURE_HEADER` set to `HELD_FAILURE`) is passed on as it came, with its type and policy and nothing else of its headers, because the failed load every other 5xx becomes would show a person nothing of why; and the request for a page the person opened carries `NAVIGATION_HEADER`, which the verifier cannot otherwise tell from a file. For an app on an ordinary site it is also the check: it fetches the file itself (`fetchNetwork`, the loader's own guarded fetch, never through the handler), holds it whole, hashes it, and delivers those bytes. `pending-consent.ts` is what is kept of an allowed, not yet pinned app across a restart.

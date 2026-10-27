@@ -60,6 +60,15 @@ export interface LightClientConfig {
   readonly checkpoint: string
 }
 
+/**
+ * The header the shell stamps on a request of a site that holds a broad grant the person has not confirmed for a server's files: the
+ * host then fetches nothing from a source it cannot check. Set or stripped on every request of a session, like the load-from header.
+ */
+export const HOLD_UNCHECKED_HEADER = 'x-orivon-hold-unchecked'
+
+/** The longest web server (`host:port`) a held-source notice may name. */
+export const MAX_HELD_SERVER = 261
+
 /** A mount needs the local node `node` (a kind's name): main starts it if it is not running. */
 export interface NodeWanted { readonly type: 'node-wanted', readonly node: string }
 /** What main says the local node `node` is doing, as its answer to `node-wanted` and whenever it changes. */
@@ -89,6 +98,11 @@ export interface HostConfig {
    * already checked directly; a configured proxy must keep doing the
    * resolving, never be silently gone around for one kind of request (T20). */
   readonly ccipDirect: boolean
+  /**
+   * The same snapshot for plain `http://`, which a system can proxy without proxying `https://`: only this makes the `http` record row
+   * dial the address it checked, and the row goes through whatever proxy applies to `http:` otherwise (T20). Absent counts as false.
+   */
+  readonly recordHttpDirect?: boolean
   /**
    * Present while the whole browser is on the tunnel: the front the host's requests go through (main points the process's own
    * network context at it with `app.setProxy`), and the sign-in it expects. `net.fetch` in a utility process cannot answer the
@@ -132,9 +146,10 @@ export interface HostConfig {
   /** The local nodes run through the tunnel (the whole browser is on it and "Use tunnel to run network nodes" is on): their reads wait as long as the tunnel does. Absent: they are direct, and wait as a direct connection does. */
   readonly nodesRouted?: boolean
   /**
-   * The Ethereum light client and CCIP-Read run outside the tunnel ("Use tunnel to run network nodes" is off): a website in the tunnel
-   * profile is proved by the shared light client and not by a tunnelled one of its own, and while the whole browser is on the tunnel
-   * (`front`) the shared client's requests leave through `HostDeps.outside`. Absent: they follow the tunnel as before.
+   * The Ethereum light client and CCIP-Read run outside the tunnel ("Use tunnel to run network nodes" is off): a tunnel-profile
+   * website's name is proved by the shared client, while its page reads go to its tunnel's own client, and while the whole browser
+   * is on the tunnel (`front`) the shared client's requests leave through `HostDeps.outside` and every other website's reads go to
+   * a client that leaves by the front. Absent: they follow the tunnel.
    */
   readonly ethereumOutside?: boolean
   /** Test builds only: `.eth` names mapped to content with no light client: a contenthash, or an object of the name's records. */
@@ -198,23 +213,32 @@ export interface IpfsPin {
   readonly bytes?: number
 }
 
-/** What the person chose for one site about where it loads from: the row to load through before the others (`from`), and whether a second source is compared. */
+/**
+ * How one site is mounted: what the person chose for it about where it loads from (the row to load through before the others, `from`,
+ * and whether a second source is compared), `only`, the one record, by its own type, that an update check of an installed
+ * app holds the load to, and `holdUnchecked`, set while the site holds a broad grant not yet confirmed for a source nothing checks,
+ * which the walk then refuses to fetch from. A mount held to a record or held back from unchecked sources is kept apart from the same
+ * site mounted without it.
+ */
 export interface LoadChoice {
   readonly from?: string
   readonly crossCheck: boolean
+  readonly only?: RecordType
+  readonly holdUnchecked?: true
 }
 
 /** A `LoadChoice` as a request to the host carries it, each field present only when set. */
 export interface HostLoadChoice {
   readonly loadFrom?: string
   readonly crossCheck?: true
+  readonly holdUnchecked?: true
 }
 
 export type HostRequest =
   /** What is mounted for a host in a partition now, or null; never resolves anything. A site's own choice is part of what names a mount. */
   | ({ readonly kind: 'provenance', readonly host: string, readonly partition: string, readonly route?: TunnelRoute } & HostLoadChoice)
-  /** Resolves and mounts the host in the partition if it is not mounted there, then answers as `provenance` does. */
-  | ({ readonly kind: 'mount', readonly host: string, readonly partition: string, readonly route?: TunnelRoute } & HostLoadChoice)
+  /** Resolves and mounts the host in the partition if it is not mounted there, then answers as `provenance` does. `only`: the walk keeps the first record of that type and no other. */
+  | ({ readonly kind: 'mount', readonly host: string, readonly partition: string, readonly route?: TunnelRoute, readonly only?: RecordType } & HostLoadChoice)
   | { readonly kind: 'status' }
   /** One file of IPFS content, every block checked, read in `partition` (a principal's own, `code:<principal>`): `maxBytes` at most `MAX_CODE_READ_BYTES`. */
   | { readonly kind: 'ipfs-get', readonly cid: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute, readonly maxBytes: number }
@@ -243,11 +267,26 @@ export interface HostReplies {
 export type ToHost =
   | { readonly type: 'start', readonly config: HostConfig }
   | { readonly type: 'request', readonly id: number, readonly request: HostRequest }
+  /** The shell no longer waits for the answer to request `id` (its caller gave up, or its deadline passed): the host stops that request's work as far as it can and still answers it, with whatever the stopped work ended in; the shell keeps the request open until that reply or its deadline. A request that has already ended is not found, and the message does nothing. */
+  | { readonly type: 'cancel', readonly id: number }
   | NodeNotice
   /** The person changed whether IPFS may ask a lookup service: from the next IPNS lookup, a name service is asked or not. */
   | { readonly type: 'ipfs-lookup', readonly allowed: boolean }
   /** The person changed the load order: from the next mount, sources are tried in this order. */
   | { readonly type: 'load-order', readonly order: readonly LoadRow[] }
+
+/**
+ * A load of `host` reached a row nothing can check while the shell held the site back from one, and was answered with the holding page.
+ * `server`: the web server the row would load from. `navigation`: the request was a page load, not a file. Main asks about the site
+ * `host` names, in the tabs showing it, whatever page the request came from.
+ */
+export interface SourceHeldNotice {
+  readonly type: 'source-held'
+  readonly host: string
+  readonly row: string
+  readonly server?: string
+  readonly navigation: boolean
+}
 
 export type FromHost =
   | { readonly type: 'listening', readonly fingerprint: string }
@@ -262,6 +301,7 @@ export type FromHost =
   | NodeWanted
   /** What the host has read from the local node `node` this session: reads in flight now, and bytes read in all. Sent at most once a second, and only while the node is read. */
   | { readonly type: 'node-traffic', readonly node: string, readonly active: number, readonly bytes: number }
+  | SourceHeldNotice
   /** A top-level-domain name was mounted from content of the protocol serving `scheme`, so the shell can show `<scheme>://<host>`. An empty `scheme` is a source with none (a web server's record): main forgets the name's scheme and the shell shows its plain origin. */
   | { readonly type: 'name-scheme', readonly host: string, readonly scheme: string }
   /**

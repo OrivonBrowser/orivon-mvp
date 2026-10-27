@@ -5,8 +5,10 @@ import type { CapabilityKind, Manifest } from '../../contracts/index.js'
 import { homeLine, originHost } from '../../trust/home-line.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
 import { offerCapability } from './capability-row.js'
+import { shownGrantRisk } from './grant-level.js'
 import { extensionsOnSiteLine } from './grant-prompt-extensions.js'
 import { formatOriginForDisplay } from './grant-prompt-origin.js'
+import type { RiskLevel } from './risk-scale.js'
 
 /** What the key popup says under its switches for a Web3site that asked for its capabilities together. */
 export const TOGETHER_NOTE = 'This Web3site asked for these together; turning one off may break it.'
@@ -17,6 +19,10 @@ export const KEEP_OFFLINE_LINE = 'If you allow anything, Orivon keeps it offline
 export interface InstallPanelRow {
   readonly capability: CapabilityKind
   readonly warning: boolean
+  /** The level the row is shown at, from the risk table for what it would grant, after any softening. */
+  readonly risk: RiskLevel
+  /** `risk` is lower than the table says because the site's score allows it: the row says so instead of explaining. */
+  readonly softened: boolean
   readonly message: string
   /** What the grant reaches beyond the headline: shown under the row, as the whole-set dialogs do. */
   readonly explanation: string | undefined
@@ -49,7 +55,9 @@ export function describeInstallPanel (
   const rows: InstallPanelRow[] = []
   for (const capability of capabilities) {
     const offered = offerCapability(manifest, capability, level)
-    if (offered !== undefined) rows.push({ capability, warning: offered.warning, message: offered.message, explanation: offered.explanation })
+    if (offered === undefined) continue
+    const { risk, softened } = shownGrantRisk(capability, offered.patterns, level)
+    rows.push({ capability, warning: offered.warning, risk, softened, message: offered.message, explanation: offered.explanation })
   }
   const displayOrigin = formatOriginForDisplay(origin)
   const home = homeLine(originHost(origin), manifest.domain)

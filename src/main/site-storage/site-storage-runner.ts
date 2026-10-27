@@ -245,9 +245,10 @@ const expiredCookie = (cookie: Cookie, protocol: string, host: string): CookiesS
 
 /**
  * Removes the cookies of exactly the origin's host, session cookies included, and none of its parent domains or subdomains. Sites on other ports of the host share them.
+ * Used wherever a site's cookies go (an import, a Delete), because clearing them by origin removes those of the whole registrable domain.
  * `cookies.remove` is not used: it removes by the address a cookie would be sent to, so it also takes a cookie of the same name that a parent domain set for that address.
  */
-async function removeHostCookies (session: CopySession, origin: string): Promise<void> {
+export async function removeHostCookies (session: CopySession, origin: string): Promise<void> {
   const { hostname: host, protocol } = new URL(origin)
   for (const cookie of await session.cookies.get({ domain: host })) {
     if (hostOfCookie(cookie) !== host) continue
@@ -312,6 +313,22 @@ async function readWhole (origin: string, source: StorageSource, budget: ReturnT
   }, true)
   for (const database of index.databases) for (const store of database.stores) if ((records.get(store) ?? 0) !== store.records) throw new Stop('invalid', `${store.name} holds another number of records than the index says`)
   return { index, cookies, localStorage, readPages: async (visit) => { await readPages(visit) } }
+}
+
+export type CheckResult = { readonly ok: true, readonly inventory: Pick<StorageInventory, 'cookies' | 'localStorageItems' | 'databases'> } | StorageFailed
+
+/**
+ * Reads every file of a copy and checks it as an import would, changing nothing of the site and opening no session. What it
+ * returns is the counts of the index it read, which the files were just proved to match.
+ */
+export async function checkSiteStorage (origin: string, source: StorageSource, options: StorageCopyOptions = {}): Promise<CheckResult> {
+  try {
+    checkOrigin(origin)
+    const { index } = await readWhole(origin, source, budgetOf(options), options.signal)
+    return { ok: true, inventory: { cookies: index.cookies, localStorageItems: index.localStorageItems, databases: index.databases.length } }
+  } catch (error) {
+    return failed(error, false)
+  }
 }
 
 /**

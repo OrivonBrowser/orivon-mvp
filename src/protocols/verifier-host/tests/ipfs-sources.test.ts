@@ -27,6 +27,13 @@ describe('the IPFS node source', () => {
     expect(calls).toEqual(['mount'])
   })
 
+  it('hands the node\'s gatherer what the walk told it about the load', async () => {
+    const hints: unknown[] = []
+    const source = nodeSource({ gatherer: gatherer(async (_name, _records, _signal, _partition, given) => { hints.push(given); return site }), ready: async () => {} })
+    await source.mount('a.eth', RECORDS, undefined, SITE, { fallback: true })
+    expect(hints).toEqual([{ fallback: true }])
+  })
+
   it('says the node cannot serve, in its own words and with the reason, and never reads from it, when it is not ready', async () => {
     const calls: string[] = []
     const source = nodeSource({ gatherer: gatherer(async () => site, calls), ready: async () => { throw new Error('a proxy is configured') } })

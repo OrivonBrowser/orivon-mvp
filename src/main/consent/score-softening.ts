@@ -1,0 +1,97 @@
+// Whether a site's high-risk rows are shown softened (ADR-TBD-four-risk-levels-and-softening-by-web3-score): the
+// answer every consent surface asks, as the Website level `./grant-level.ts` reads (4 softens). It softens for a
+// developer override, or when the setting is on, the first Web3 Score provider rates the site Level 4 and no
+// provider warns about it. A lookup that is pending, failed or slow never softens; showing a row red for a moment
+// longer costs nothing, and a row shown amber on a guess does. Pure: what the shield shows, and the setting, are handed in.
+//
+// The one read of the shield also answers the badge a question draws beside its origin (`SofteningAnswer.badge`), so a
+// row softened because a provider rates the site Level 4 and the badge that names that provider cannot disagree.
+import type { ScoreLevel } from '../../trust/website-level.js'
+import type { QuestionBadge } from '../shell/question/question-rows.js'
+import { shownRisk } from './risk-scale.js'
+
+/** What the shield shows for an origin, as far as softening needs it. */
+export interface ShownScore {
+  /** A Web3 Score provider judged the page and the level shown is that judgement: not what this browser observed, not a lookup under way. */
+  readonly judged: boolean
+  readonly level: ScoreLevel
+  /** Any chosen provider warns about the page. Always false while the one provider has no warning to give. */
+  readonly anyWarning: boolean
+  /** What the badge beside the origin says: the level and the provider that judged it, or `Not rated` once a provider answered with nothing. Absent while the score is pending, unreachable or no provider is chosen. */
+  readonly badge: QuestionBadge | undefined
+}
+
+/** The Website level an origin's rows are drawn at: 4 when its high-risk rows soften, `undefined` otherwise. */
+export type SofteningFor = (origin: string) => ScoreLevel | undefined | Promise<ScoreLevel | undefined>
+
+/** What a consent surface that draws the asker's score reads for an origin, in one read of the shield. */
+export interface SofteningAnswer {
+  /** The level rows are drawn at, as `SofteningFor` answers it. */
+  readonly level: ScoreLevel | undefined
+  /** The badge for the asker's score; absent when it is not known yet. A developer override has a level and no provider. */
+  readonly badge: QuestionBadge | undefined
+}
+/** `badge` says the caller draws the score badge, so the shield is read even with softening off. */
+export type SofteningLookup = (origin: string, badge?: boolean) => Promise<SofteningAnswer>
+
+const NOTHING: SofteningAnswer = { level: undefined, badge: undefined }
+
+export interface SofteningSources {
+  /** A developer-only Website level for the origin (`../dev/score-levels.ts`); it stands whatever the setting and the score say. */
+  readonly developerOverride: (origin: string) => ScoreLevel | undefined
+  /** `consent.softenForLevel4`, read at each ask. */
+  readonly enabled: () => boolean
+  /** The score the shield shows for the origin; `undefined` when there is none. */
+  readonly shownScore: (origin: string) => Promise<ShownScore | undefined>
+  /** How long a prompt waits on `shownScore` before it is drawn without softening. */
+  readonly waitMs?: number
+}
+
+const DEFAULT_WAIT_MS = 1_500
+
+async function within<T> (work: Promise<T>, ms: number): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<undefined>((resolve) => { timer = setTimeout(() => { resolve(undefined) }, ms) })
+  try {
+    return await Promise.race([work, late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+export function createScoreSoftening (sources: SofteningSources): SofteningLookup {
+  const waitMs = sources.waitMs ?? DEFAULT_WAIT_MS
+  return async (origin, badge = false) => {
+    const forced = sources.developerOverride(origin)
+    if (forced !== undefined) return { level: forced, badge: { level: forced } }
+    const enabled = sources.enabled()
+    // A surface that only draws rows at a level has no use for the shield while softening is off.
+    if (!enabled && !badge) return NOTHING
+    const shown = await within((async () => await sources.shownScore(origin))(), waitMs).catch(() => undefined)
+    if (shown === undefined) return NOTHING
+    const softened = enabled && shownRisk('high', { enabled, firstPriorityLevel4: shown.judged && shown.level === 4, anyWarning: shown.anyWarning }) !== 'high'
+    return { level: softened ? 4 : undefined, badge: shown.badge }
+  }
+}
+
+/** The level alone, for a surface that only draws rows at a level. */
+export function softeningLevelOf (lookup: SofteningLookup): SofteningFor {
+  return async (origin) => (await lookup(origin, false)).level
+}
+
+/**
+ * What a consent surface reads for an origin: the softening the shell published once the shell is up, the developer
+ * override alone before. Read at each ask, so a surface built early sees the shell's softening as soon as it exists.
+ */
+export function softeningLookupFromContext (ctx: { readonly scoreSofteningFor: SofteningLookup | undefined }, developerOverride: (origin: string) => ScoreLevel | undefined): SofteningLookup {
+  return async (origin, badge) => {
+    if (ctx.scoreSofteningFor !== undefined) return await ctx.scoreSofteningFor(origin, badge)
+    const level = developerOverride(origin)
+    return level === undefined ? NOTHING : { level, badge: { level } }
+  }
+}
+
+/** The same, as the level alone. */
+export function softeningFromContext (ctx: { readonly scoreSofteningFor: SofteningLookup | undefined }, developerOverride: (origin: string) => ScoreLevel | undefined): SofteningFor {
+  return softeningLevelOf(softeningLookupFromContext(ctx, developerOverride))
+}

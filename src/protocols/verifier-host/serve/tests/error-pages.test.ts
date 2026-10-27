@@ -57,6 +57,17 @@ describe('the error page', () => {
   })
 })
 
+describe('the holding page', () => {
+  it('says the person is being asked before the site loads from its server, offers Try again, and offers no source', () => {
+    const { status, html } = renderErrorPage('held', 'pick.eth', 'held')
+    expect(status).toBe(503)
+    expect(html).toContain('<title>Orivon is asking before this site loads from its server</title>')
+    expect(html).toContain(escaped("This name's next source is its server, which Orivon cannot check, and the site holds permissions it was given while its files were checked, so Orivon asks first. Answer the question above, or Try again to be asked again; you can also choose another source under Load from in the site panel."))
+    expect(html).toContain('<a class="retry" href="">Try again</a>')
+    expect(html).not.toContain('load-through')
+  })
+})
+
 describe('the not-found page', () => {
   const link = (url: string): NameRecord => record('link', { kind: 'link', url }, 'url')
 
@@ -77,6 +88,16 @@ describe('the unsupported page', () => {
   it('names Arweave content and the record it came from', () => {
     const { html } = renderErrorPage('unsupported', 'a.eth', 'd', undefined, [record('arw', { kind: 'arweave', id: 'abc' }, 'content.arw')])
     expect(html).toContain('This name points to Arweave content (content.arw), which this version of Orivon cannot load yet.')
+  })
+
+  it('names the DNSLink value of a DNS name that points to Arweave or a torrent, shortened', () => {
+    const dnslink = (type: NameRecord['type'], target: string): NameRecord => record(type, { kind: 'dnslink', domain: 'docs.example', target }, 'dnslink')
+    const id = `${'AbCdEfGh'.repeat(5)}xyz`
+    const arweave = renderErrorPage('unsupported', 'ipns://docs.example', 'd', undefined, [dnslink('arw', `/arw/${id}`)]).html
+    expect(arweave).toContain('This name points to Arweave content (its DNSLink value /arw/AbCdEfG\u2026hxyz), which this version of Orivon cannot load yet.')
+    expect(arweave).not.toContain(id)
+    const torrent = renderErrorPage('unsupported', 'ipns://docs.example', 'd', undefined, [dnslink('magnet', `/magnet/urn:btih:${'0a'.repeat(20)}`)]).html
+    expect(torrent).toContain('This name points to a torrent (its DNSLink value /magnet/urn:\u20260a0a), which this version of Orivon cannot load yet.')
   })
 
   it('names a torrent the same way, and keeps the general words for anything else', () => {

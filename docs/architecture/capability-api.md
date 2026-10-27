@@ -256,9 +256,12 @@ manifest with a reason naming `support.issues`; absence is allowed, and a key of
 
 ### `version`: semver, ordering, and what an unparseable one costs
 
-`Manifest.version` is a **semver core plus optional prerelease**, build metadata stripped and
-ignored (per semver, `1.2.3+a` and `1.2.3+b` are the same version and neither is a rollback of the
-other). Two versions compare by release components in order (missing trailing components are
+`Manifest.version` is a **semver core plus optional prerelease**, build metadata ignored by the
+ordering (per semver, `1.2.3+a` and `1.2.3+b` are the same version and neither is a rollback of the
+other). A build part must still be dot-separated `[0-9A-Za-z-]` identifiers, as semver writes it:
+`1.2.3+build.7` and `1.2.3-rc.1+sha.abc-1` parse, while `1.2.3+`, `1.2.3+a..b`, `1.2.3+a b` and a
+second `+` do not, so the build part cannot carry free text onto a page that prints the version.
+Two versions compare by release components in order (missing trailing components are
 zero, so `1.2` and `1.2.0` are equal), then by prerelease per semver section 11.3-11.4 (a prerelease
 sorts below its release; numeric identifiers sort below alphanumeric ones).
 
@@ -507,6 +510,9 @@ if (net) {
 - Rejects `'denied'` when the person answers Not now, and when the caller is not the page's own script (a
   frame or script of another origin never reaches the prompt). Rejects `'invalid'` for a malformed code
   or more than 8 codes.
+- A Not now ends all asking until the page's last document closes: a later `orivon.use` resolves `null` for
+  every code not already granted, whatever its spelling, with no question. One frame has one question open at
+  a time, so an `orivon.use` that would ask while the frame's earlier question is unanswered rejects `'limit'`.
 - A call on a handle rejects `'invalid'` when its arguments or the integration's result break the shape the
   standard defines, `'denied'` after the person revoked the grant (the handle stays, its functions fail),
   `'unavailable'` when the integration that answered has gone or cannot answer now, and `'timeout'` when the

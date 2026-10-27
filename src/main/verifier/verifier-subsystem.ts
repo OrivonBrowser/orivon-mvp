@@ -9,18 +9,24 @@ import { join } from 'node:path'
 import { app, session, utilityProcess } from 'electron'
 import type { Subsystem } from '../registry.js'
 import { devEthNames, isDevEthName } from '../dev/eth-resolver.js'
-import type { HostLoadChoice, LightClientState, NodeNotice } from '../../protocols/verifier-host/protocol.js'
+import type { HostLoadChoice, LightClientState, LoadChoice, NodeNotice } from '../../protocols/verifier-host/protocol.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { DEFAULT_LOAD_ORDER } from '../../protocols/resolution/load-order.js'
 import type { LoadRow } from '../../protocols/resolution/load-order.js'
+import type { RecordType } from '../../protocols/resolution/records.js'
 import { PARTITION_HEADER, ROUTE_HEADER } from '../../loader/fetch/content-root.js'
 import { installFileFailureWatch, installPartitionStamp } from './partition-stamp.js'
-import { forEachWebsiteSession } from '../sessions/website-sessions.js'
+import { forEachWebsiteSession, websiteSessions } from '../sessions/website-sessions.js'
 import { createVerifierRequests } from './verifier-requests.js'
+import { createCodeFilesForgetter } from './code-partitions.js'
 import { hostFieldsOf, LoadChoicesStore } from './load-choices.js'
+import { createChoiceWorkers } from './choice-workers.js'
+import type { ChoiceWorkers } from './choice-workers.js'
 import { CheckpointRenewal } from './checkpoint-renewal.js'
 import { DEFAULT_ENDPOINTS } from './endpoints.js'
 import { HostSupervisor } from './host-supervisor.js'
+import { createUncheckedSource } from './unchecked-source.js'
+import type { Reloadable, UncheckedSource, UncheckedSourceDeps } from './unchecked-source.js'
 import { TrafficLedger } from './traffic-ledger.js'
 import type { ProcessInfo } from './process-supervisor.js'
 import { loopbackPort } from './loopback-port.js'
@@ -59,6 +65,7 @@ let fingerprint: string | undefined
 let supervisor: HostSupervisor | undefined
 let store: VerifierStore | undefined
 let choices: LoadChoicesStore | undefined
+let choiceWorkers: ChoiceWorkers | undefined
 let lightClient: LightClientState = { state: 'off' }
 const logLightClient = lightClientLog()
 let hostDown: string | undefined
@@ -111,6 +118,17 @@ export function configureVerifier (options: { lightClientEnabled: () => boolean,
   if (options.swarmNodeEnabled !== undefined) configureSwarmNode({ enabled: options.swarmNodeEnabled })
   enabledByPerson = options.lightClientEnabled
   tabsOnVerifiedOrigin = () => anyTabOnVerifiedOrigin(options.windows(), options.servedFromCache)
+}
+
+/** The record an installed app was installed from, read from the loader's pins; none until the loader exists. */
+let pinnedRecordChoice: (origin: string) => Promise<RecordType | undefined> = async () => undefined
+
+/**
+ * Tells the verifier which record each installed app came from. A mount of the name of an app that has a pin (an update check, the
+ * apply of an offer) then follows that record and no other. Set once, by the loader's subsystem, which owns the pins.
+ */
+export function configurePinnedRecord (pinnedRecordOf: (origin: string) => Promise<RecordType | undefined>): void {
+  pinnedRecordChoice = pinnedRecordOf
 }
 
 /** The order the host loads by: the person's, with a test seam's conversion applied, so the config, a later message and the view read the same rows. */
@@ -203,8 +221,30 @@ export function loadChoices (): LoadChoicesStore {
   return choices
 }
 
+/** Resolves once the service workers a change of the site's choice took off are gone; at once when none is being taken off. */
+export async function siteWorkersDropped (origin: string): Promise<void> {
+  await choiceWorkers?.settled(origin)
+}
+
+/** Which sites a load from a source nothing can check is held for; set once the broker exists, until when none is. */
+let uncheckedSource: UncheckedSource | undefined
+
+/**
+ * Hands the verifier what it needs to hold a site that holds a broad grant not yet confirmed for a server's files, and to ask the
+ * person about it. Called once the broker and the windows exist, which is after this subsystem has started.
+ */
+export function configureUncheckedSource<Tab extends Reloadable> (deps: Omit<UncheckedSourceDeps<Tab>, 'choices'>): void {
+  uncheckedSource = createUncheckedSource({ ...deps, choices: loadChoices() })
+}
+
+/** What the site at `origin` is loaded under: the person's choice for it, and the hold when it has one. */
+const choiceOf = (origin: string): LoadChoice => {
+  const choice = loadChoices().get(origin)
+  return uncheckedSource?.holds(origin) === true ? { ...choice, holdUnchecked: true } : choice
+}
+
 /** The choice of the site at `origin`, as a request to the host carries it; none before the store exists. */
-const choiceFieldsOf = (origin: string): HostLoadChoice => choices === undefined ? {} : hostFieldsOf(choices.get(origin))
+const choiceFieldsOf = (origin: string): HostLoadChoice => choices === undefined ? {} : hostFieldsOf(choiceOf(origin))
 
 function verifierStore (): VerifierStore {
   store ??= new VerifierStore(join(app.getPath('userData'), 'verifier'))
@@ -236,9 +276,22 @@ const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthR
   routeOf: (origin) => routeOf(origin),
   choiceOf: choiceFieldsOf,
   profileOf: (origin) => routesOf()?.hub.profileFor(origin),
-  throughTunnel: () => hostThroughTunnel
+  pinnedRecordOf: async (origin) => await pinnedRecordChoice(origin),
+  throughTunnel: () => hostThroughTunnel,
+  generationOf: (principal) => verifierStore().codePartitions.generationOf(principal),
+  noteKept: (principal) => { verifierStore().codePartitions.noteKept(principal) }
 })
 export { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierSwarmGet }
+
+/** The principals of the site at `origin` whose files in the IPFS node Delete forgets: the site's own, and each integration of it that asked the node to keep something. */
+export const principalsKeepingFor = (origin: string): string[] => verifierStore().codePartitions.principalsOf(origin)
+
+/** Lets go of what one principal's code kept in the IPFS node and makes what the node cached for it unreachable; throws when something may remain. */
+export const forgetCodeFiles = createCodeFilesForgetter({
+  partitions: () => verifierStore().codePartitions,
+  pins: verifierIpfsPins,
+  unpin: async (principal, cid, deadlineMs) => await verifierIpfsPin(principal, cid, true, deadlineMs)
+})
 
 /** What the verifier host has read from each local node this session (`traffic-ledger.ts`): reads in flight now, and bytes in all, those of earlier hosts included. */
 const ledger = new TrafficLedger(new Set(NODES.keys()))
@@ -294,11 +347,15 @@ export const verifierSubsystem: Subsystem = {
   afterReady: (ctx) => {
     routesOf = () => ctx.routes
     choices = new LoadChoicesStore(ctx.privateSession ? null : join(app.getPath('userData'), 'verifier', 'load-choices.json'))
+    // Whatever the change, from the popover or not: a worker the old source registered must not outlive the choice of another.
+    const workers = createChoiceWorkers(websiteSessions)
+    choiceWorkers = workers
+    choices.onChange((origin) => { if (origin !== null) workers.drop(origin) })
     standardsOf = () => ctx.standards
     BUILTIN_ADDRESSES.learnSchemes((name) => verifierStore().nameScheme(name))
     installCertificateCheck(session.defaultSession, sessionHooks)
     // The shared session and each session of its own a website gets: any of them can load a `.eth` page.
-    forEachWebsiteSession((target, tunnel) => { installPartitionStamp(target, tunnel, (origin) => loadChoices().get(origin)); installFileFailureWatch(target); installListeningGate(target, sessionHooks) })
+    forEachWebsiteSession((target, tunnel) => { installPartitionStamp(target, tunnel, choiceOf); installFileFailureWatch(target); installListeningGate(target, sessionHooks) })
     const host = new HostSupervisor({
       fork: () => utilityProcess.fork(join(__dirname, 'verifier-host.js'), [], { serviceName: 'Orivon verifier' }),
       config: async () => await buildHostConfig(hostConfigInputs),
@@ -368,6 +425,9 @@ export const verifierSubsystem: Subsystem = {
         },
         nodeTraffic: (name, active, bytes) => { ledger.record(name, active, bytes) },
         codeWait: (wait) => { codeWaits.note(wait) },
+        sourceHeld: (notice) => {
+          uncheckedSource?.held(notice).catch((error: unknown) => { console.error('[verifier] could not ask about a held source:', error) })
+        },
         nodeWanted: (name) => {
           const node = NODES.get(name)
           if (node === undefined) return

@@ -7,7 +7,7 @@ the subsystem that starts them:
 | File | What it is |
 |---|---|
 | `live-registry.ts` | the one registry of the process: it starts with the official modules, each checked against its pinned hash, offers the broker the read side, and installs and removes the modules integrations bring after checking who may define the code |
-| `standard-router.ts` | routes a call: the person's order, keyed providers, core-answered codes, depth and deadline, buckets (a page's by principal, the browser's own by the request it serves), and a page's provider calls counted until the provider's own work ends; `callInternal` for the browser's own code; `forBroker` is the router without it |
+| `standard-router.ts` | routes a call: the person's order, keyed providers, core-answered codes, depth and deadline, buckets (a page's by principal, the browser's own by the request it serves), and every provider call, a page's by principal and code and the browser's own by internal principal and code, counted until the provider's own work ends; `callInternal` for the browser's own code; `forBroker` is the router without it |
 | `call-tracker.ts` | the calls waiting now, for the status line, and the waits the verifier host reports |
 | `connection-levels.ts` | how well connected a provider is, rated by the browser (never by the provider), or "not rated" |
 | `standards-service.ts` | the registry, router, tracker, provider book and connection levels together: `ctx.standards` |
@@ -73,6 +73,12 @@ router handed out, the caller and the party of the chain. The nodes need it beca
 the space of the caller, and the score lookup because its caches and its rate are per caller. It is on the router
 and not on `forBroker`, and only `install-standards.ts` builds providers with it: a provider the browser does not
 ship receives the context alone.
+
+**A routed app's reads of Ethereum, IPFS and Swarm are `unavailable`.** The verifier host carries no installed app's
+route, so it would answer them on the direct route and an offchain lookup or a peer would see the address the
+tunnel hides. `builtin-providers/environment.ts` (`servedForHost`) refuses them before the host is asked, as the loader
+pauses an app's update checks, and `install-standards.ts` says which origins are routed apps. A website in a tunnel's
+profile is not refused: its reads travel its tunnel.
 
 **A refusal of the host is the request's fault or the source's.** `builtin-providers/environment.ts` maps a
 refusal to `invalid` (except a log query over its range, which is `limit`, and `feeHistory`, which a light client
