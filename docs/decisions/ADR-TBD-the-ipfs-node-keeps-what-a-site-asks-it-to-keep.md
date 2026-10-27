@@ -24,12 +24,17 @@ announced to no one.
   bytes back and compares them before the CID is handed to a page, so the node is trusted for availability, as for reads.
 - **Pin.** `POST` and `DELETE /orivon/pin/<cid>` and `GET /orivon/pins`. A pin fetches every block under the CID, checks each
   against its CID, and exempts them from eviction. A pin of one partition is never read by another.
-- **Two budgets.** One partition's pins hold at most 128 MiB (`--pin-cap-bytes`), and the pins of all partitions together at
-  most half of the 256 MiB store, so blocks being fetched or added always have room until they are pinned. Over either, the
-  node answers 507 and pins nothing.
+- **Two budgets.** One partition's pins hold at most 32 MiB (`--pin-cap-bytes`), and the pins of all partitions together at
+  most half of the 1 GiB store (`--store-cap-bytes`), so blocks being fetched or added always have room until they are pinned.
+  The cap is a sixteenth of the budget, so no one site can use it up and shut the others out. Over either, the node answers
+  507 and pins nothing; the host tells a site whose own cap ran out that its content is over what is kept for one site, and any
+  site that meets the shared budget that the space this computer keeps for sites is full.
+- **One pin at a time.** The node pins one DAG at a time for every partition and answers 429 to a second. The host gives pins
+  turns instead: a site has one pin running or waiting, sites are served in the order they asked, and a turn ends at the deadline
+  the caller was given, so a site that pins content nobody serves cannot keep the others' pins from the node.
 - **Advertised, not assumed.** The node names what it can do in `x-orivon-node-features` on `/health` (`add,pin`). The verifier
-  host answers `unavailable` to an add or pin when the running node does not advertise it, and Orivon passes `--pin-cap-bytes`
-  only to a build whose manifest names `pin`, because a node built without pinning refuses the flag.
+  host answers `unavailable` to an add or pin when the running node does not advertise it, and Orivon passes `--store-cap-bytes`
+  and `--pin-cap-bytes` only to a build whose manifest names `pin`, because a node built without pinning refuses the flags.
 
 ## Reasoning
 
@@ -58,4 +63,4 @@ because an older node refuses the flag and routes a newer one has.
 
 - **Cost to reverse:** low. Pinning the previous build again in the manifest makes the verifier host answer `unavailable`, because
   that node advertises nothing; the routes of a newer build can stay unused.
-- **What would make us revisit:** pins that fill the half-store budget on real profiles, or a site that needs more than 128 MiB.
+- **What would make us revisit:** pins that fill the half-store budget on real profiles, or a site that needs more than 32 MiB.

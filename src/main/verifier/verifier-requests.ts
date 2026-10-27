@@ -112,7 +112,7 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
 
   async function verifierIpfsPin (principal: string, cid: string, unpin: boolean, deadlineMs: number, origin?: string): Promise<HostReplies['ipfs-pin']> {
     const { supervisor, partition, route } = await forCode(principal, origin)
-    return await supervisor.request({ kind: 'ipfs-pin', cid, partition, ...(unpin && { unpin }), ...route }, deadlineMs)
+    return await supervisor.request({ kind: 'ipfs-pin', cid, partition, ...(unpin && { unpin }), deadlineMs, ...route }, deadlineMs)
   }
 
   async function verifierIpfsPins (principal: string, deadlineMs: number, origin?: string): Promise<HostReplies['ipfs-pins']> {

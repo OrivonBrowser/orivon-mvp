@@ -1140,3 +1140,18 @@ PT-S4-01-1  A real component builds against the integration WIT world and transp
 ### S10-03 Built-in new tab widget area, fixture widget Web3site, e2e
 
 ### S10-04 Step 10 close-out: merge gate, docs, practice-test re-read, ledger, merge to main
+
+### FX-08a IPFS keep budgets are per site: a pin cap, a pin slot and code-read mount slots one site cannot take from the rest
+
+````
+PT-FX-08a-1  The shipped node starts with the larger store and the smaller pin cap, and a full budget reads as full
+  Added:     2026-10-27, FX-08a, branch wip/int-FX-08a
+  Check:     the node Orivon ships starts when given --store-cap-bytes 1073741824 and --pin-cap-bytes 33554432, and a pin that passes the budget all sites share is told to the page as the space being full, not as the content being too large
+  Why here:  the unit tests answer 507 from a stand-in node with the wording the real node uses; only the shipped node shows that it accepts both flags together and words its 507 pages the way the host reads them
+  Setup:     an ordinary build on a profile with IPFS read from the node, a test page holding the IPFS_0_1 store grant, a content tree of about 40 MiB (over one site cap) that the node can fetch
+  Steps:     1. Start the build headless with node scripts/run-headless.mjs and wait for the IPFS node to report ready. 2. From the page, add 1 MiB and pin it, then pin the 40 MiB tree. 3. From a second page with the same grant, pin the same 1 MiB CID. 4. Read the page results.
+  Expected:  step 1 reaches ready; step 2 pins the 1 MiB CID and answers limit for the tree with the words about what the node keeps for one site; step 3 pins at once
+  Failure:   a node that exits at start or never reports ready refuses a flag (the build ships a node older than the pinning one: fix the pin of the node); a limit answer on step 3 means the cap is counted across sites
+  Evidence:  the main log lines about the node's start, and the three results as text
+  Status:    open
+````

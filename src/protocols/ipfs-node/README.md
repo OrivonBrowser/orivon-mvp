@@ -29,8 +29,10 @@ site's partition only. It does not serve other peers or provide content to the n
 announced to no one: it opens connections out and listens only on loopback ([`../local-node/node-net.ts`](../local-node/node-net.ts)).
 
 **Add and pin are a feature of the build, not of the source.** The manifest names what the pinned build can do
-(`features`, `add` and `pin`), and `featureOptions` hands that to the kind, which passes `--pin-cap-bytes`
-(`PIN_CAP_BYTES`) only when `pin` is named: a node built without pinning refuses a flag it does not know. The verifier
+(`features`, `add` and `pin`), and `featureOptions` hands that to the kind, which passes `--store-cap-bytes`
+(`STORE_CAP_BYTES`, 1 GiB) and `--pin-cap-bytes` (`PIN_CAP_BYTES`, 32 MiB) only when `pin` is named: a node built without pinning refuses
+flags it does not know. The pins of all sites together may hold half the store, so one site's cap is a sixteenth of that
+budget and no one site can take it from the rest. The verifier
 host does not trust the manifest for this. It reads `x-orivon-node-features` on the node's `/health` before each add or
 pin and answers `unavailable` when the running node does not advertise it ([`../verifier-host/ipfs-keep.ts`](../verifier-host/ipfs-keep.ts)).
 
@@ -49,7 +51,7 @@ to count, so there is nothing to wait for beyond that.
 
 **What it opens.** Outbound TCP only (peers, the lookup services, DNS-over-HTTPS), one TCP listener on its
 loopback address, no UDP in practice (WASI has no QUIC), and in its data directory only `blocks.db` with its
-`-wal` and `-shm` files (SQLite, its cache capped at 256 MB inside the node). The rules in
+`-wal` and `-shm` files (SQLite, its cache capped at 256 MB inside the node; a node that can pin is given a store of 1 GiB). The rules in
 [`../local-node/node-net.ts`](../local-node/node-net.ts) suffice as they are. SQLite also locks the database with a directory
 `blocks.db.lock` beside it, and a node killed in the middle of a write leaves that directory, after which every start fails with
 "database is locked"; `prepareDataDir` takes it away at each start, which is safe because the supervisor starts the next
