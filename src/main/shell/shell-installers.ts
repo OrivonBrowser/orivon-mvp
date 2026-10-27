@@ -17,6 +17,7 @@ import { installLauncherMenu } from '../os/install-launcher-menu.js'
 import { installMediaGrants } from '../media-grants/install-media-grants.js'
 import { installMemorySaver } from '../memory-saver/install-memory-saver.js'
 import { installTabSlots } from '../overlays/install-tab-slots.js'
+import { installPageTabs } from './install-page-tabs.js'
 import { installTabVisibility } from './install-tab-visibility.js'
 import { installTelemetrySites } from './install-telemetry-sites.js'
 import { installFormWatch } from '../passwords/install-form-watch.js'
@@ -58,6 +59,7 @@ export const SHELL_INSTALLERS: readonly ShellInstaller[] = [
   installLoadingScreen,
   installMediaGrants,
   installMemorySaver,
+  installPageTabs,
   installPrivacyNet,
   installQuestions,
   installReader,
