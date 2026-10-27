@@ -57,6 +57,10 @@ export interface VerifierRequests {
   verifierIpfsAdd: (principal: string, bytes: Uint8Array, deadlineMs: number, origin?: string, signal?: AbortSignal) => Promise<HostReplies['ipfs-add']>
   verifierIpfsPin: (principal: string, cid: string, unpin: boolean, deadlineMs: number, origin?: string, signal?: AbortSignal) => Promise<HostReplies['ipfs-pin']>
   verifierIpfsPins: (principal: string, deadlineMs: number, origin?: string, signal?: AbortSignal) => Promise<HostReplies['ipfs-pins']>
+  /** The pins of `principal` in its partition of `profile` (undefined: the shared one), whatever profile its site runs in now: what a forget reaches, which has no page to follow. */
+  verifierIpfsPinsIn: (principal: string, profile: Profile | undefined, deadlineMs: number) => Promise<HostReplies['ipfs-pins']>
+  /** Lets go of one pin in the same partition `verifierIpfsPinsIn` lists. */
+  verifierIpfsUnpinIn: (principal: string, profile: Profile | undefined, cid: string, deadlineMs: number) => Promise<HostReplies['ipfs-pin']>
   verifierSwarmGet: (principal: string, reference: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal) => Promise<HostReplies['swarm-get']>
   verifierEthRpc: (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean, signal?: AbortSignal) => Promise<EthRpcReply>
 }
@@ -153,5 +157,21 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return await supervisor.request({ kind: 'ipfs-pins', partition, ...route }, deadlineMs, signal)
   }
 
-  return { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierSwarmGet }
+  /** The partition of `principal` in `profile` at the generation it holds now, named before the wait like any other, and no route: the node is on this computer. */
+  async function inProfile (principal: string, profile: Profile | undefined): Promise<{ readonly supervisor: HostSupervisor, readonly partition: string }> {
+    const partition = codePartition(principal, inputs.generationOf(principal), profile)
+    return { supervisor: await readySupervisor(), partition }
+  }
+
+  async function verifierIpfsPinsIn (principal: string, profile: Profile | undefined, deadlineMs: number): Promise<HostReplies['ipfs-pins']> {
+    const { supervisor, partition } = await inProfile(principal, profile)
+    return await supervisor.request({ kind: 'ipfs-pins', partition }, deadlineMs)
+  }
+
+  async function verifierIpfsUnpinIn (principal: string, profile: Profile | undefined, cid: string, deadlineMs: number): Promise<HostReplies['ipfs-pin']> {
+    const { supervisor, partition } = await inProfile(principal, profile)
+    return await supervisor.request({ kind: 'ipfs-pin', cid, partition, unpin: true, deadlineMs }, deadlineMs)
+  }
+
+  return { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsUnpinIn, verifierSwarmGet }
 }

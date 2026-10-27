@@ -24,7 +24,7 @@ import `electron`; the rest are `<name>.ts` decisions ([`../README.md`](../READM
 [`../../broker/`](../../broker/) (`grants/node-ledger-storage.ts`'s atomic write,
 `policy/pin.ts`, `policy/principal.ts`), [`../../loader/fetch/`](../../loader/fetch/) (`verifier-origin.ts`,
 `content-root.ts`), [`../../trust/website-level.ts`](../../trust/website-level.ts),
-[`../sessions/web-request-owner.ts`](../sessions/web-request-owner.ts), [`../auth/note-certificate.ts`](../auth/note-certificate.ts) (told which certificate each connection presented, from the verify proc), [`../consent/`](../consent/) (`broad-grants.ts`, `unchecked-source-prompt.ts` and `request-grant.ts`'s `DialogCaller`, for the question a held load asks), [`../install/dialog-caller.ts`](../install/dialog-caller.ts) (handed in through `index.ts`, never imported here), the broker's types ([`../../broker/broker-contracts.ts`](../../broker/broker-contracts.ts), `policy/request-grant.ts`'s `isCapabilityKind`), the top-level
+[`../sessions/web-request-owner.ts`](../sessions/web-request-owner.ts), [`../route/site-partition.ts`](../route/site-partition.ts) (the profile names, and `PROFILES` for the partitions a forget walks), [`../auth/note-certificate.ts`](../auth/note-certificate.ts) (told which certificate each connection presented, from the verify proc), [`../consent/`](../consent/) (`broad-grants.ts`, `unchecked-source-prompt.ts` and `request-grant.ts`'s `DialogCaller`, for the question a held load asks), [`../install/dialog-caller.ts`](../install/dialog-caller.ts) (handed in through `index.ts`, never imported here), the broker's types ([`../../broker/broker-contracts.ts`](../../broker/broker-contracts.ts), `policy/request-grant.ts`'s `isCapabilityKind`), the top-level
 `registry.ts`, `node:fs`, `node:fs/promises`, `node:net`, `node:path`, and `multiformats` (`cid`,
 `bases/base36`) for the same IPNS-key shape check `ipfs/ipns.ts` applies, never that file itself
 (this directory's own boundary, below).
@@ -215,9 +215,15 @@ the old name can no longer be asked for; the node has no call that drops a parti
 file records each principal that asked the node to keep something, before the ask is sent (an ask that times out can still land),
 because those are the only ones whose pins Delete has to let go of, and the node is not started for any other.
 `createCodeFilesForgetter` is the per-principal forget (unpin every pin, then retire), called by the Delete of a site for each
-principal of it. It asks with no origin, so it lists the shared partition's pins and none of a profile's: a pin kept inside a
-profile is not let go of, and under the retired name it counts against the pin budget until cached data is cleared; Remove of a
-profile's separate storage reaches nothing a principal kept on the node. Both records are emptied with the salt. The name is built in main, so the host
+principal of it. It does not follow the site's profile, because a site may have kept in a profile it has left: it lists and
+unpins the principal's partition outside any profile and in every profile in `PROFILES` (`route/site-partition.ts`), by
+`verifierIpfsPinsIn` and `verifierIpfsUnpinIn`, at the generation the principal holds, and the first partition the node cannot
+be asked about or let go in ends the walk, since the node is the same for all. So a pin kept inside a profile is let go of with the rest, and
+none is left counting against the pin budget under a retired name. `createProfileFilesForgetter` is the forget of one profile, called
+by the removal of a website's separate storage (`route/route-switch.ts`) for each principal of the site: it unpins in that profile
+and retires nothing, because the generation belongs to the principal and a new name would strand the pins it kept elsewhere; the blocks the node
+cached for the principal in that profile stay readable to the principal there until it is deleted, and a removal that could not
+let go of a pin leaves the profile listed so it can be repeated. Both records are emptied with the salt. The name is built in main, so the host
 needs no restart. The partition of the website itself (its mounts, `<origin>`) is named in five places, one of them in the host,
 and is not retired.
 

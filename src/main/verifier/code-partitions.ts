@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import type { HostReplies } from '../../protocols/verifier-host/protocol.js'
+import type { Profile } from '../route/site-partition.js'
 
 /** Generations kept at once, the oldest raised dropped first: what a dropped one gives back is blocks the node cached, never a pin, which Delete lets go of first. */
 export const MAX_RETIRED_PARTITIONS = 4096
@@ -141,19 +142,25 @@ const MAX_ROUNDS = 20
 
 export interface CodeFilesDeps {
   readonly partitions: () => CodePartitions
-  readonly pins: (principal: string, deadlineMs: number) => Promise<HostReplies['ipfs-pins']>
-  readonly unpin: (principal: string, cid: string, deadlineMs: number) => Promise<HostReplies['ipfs-pin']>
+  /** Both calls name the principal's partition in `profile` (undefined: the shared one) at the generation it holds now; the pins kept in one profile are listed under that profile's name and no other. */
+  readonly pins: (principal: string, profile: Profile | undefined, deadlineMs: number) => Promise<HostReplies['ipfs-pins']>
+  readonly unpin: (principal: string, profile: Profile | undefined, cid: string, deadlineMs: number) => Promise<HostReplies['ipfs-pin']>
 }
 
-/** Lets go of every pin of the principal, listing again until the node lists none; undefined when it holds none, else why some may remain. */
-async function letGoOfPins (principal: string, deps: CodeFilesDeps): Promise<string | undefined> {
+export interface CodeFilesForgetDeps extends CodeFilesDeps {
+  /** Every partition a principal can keep in: undefined for the shared one, then each profile the browser knows. Whatever profile the site runs in now, it may have kept in another before. */
+  readonly profiles: readonly (Profile | undefined)[]
+}
+
+/** Lets go of every pin of the principal in the partition of `profile`, listing again until the node lists none; undefined when it holds none, else why some may remain. */
+async function letGoOfPins (principal: string, profile: Profile | undefined, deps: CodeFilesDeps): Promise<string | undefined> {
   for (let round = 0; round < MAX_ROUNDS; round++) {
-    const listed = await deps.pins(principal, CALL_DEADLINE_MS)
+    const listed = await deps.pins(principal, profile, CALL_DEADLINE_MS)
     if (!listed.ok) return listed.reason
     if (listed.pins.length === 0) return undefined
     let letGo = 0
     for (const { cid } of listed.pins) {
-      const reply = await deps.unpin(principal, cid, CALL_DEADLINE_MS)
+      const reply = await deps.unpin(principal, profile, cid, CALL_DEADLINE_MS)
       if (reply.ok) letGo++
       else if (reply.failure !== 'not-found') return reply.reason
     }
@@ -165,19 +172,41 @@ async function letGoOfPins (principal: string, deps: CodeFilesDeps): Promise<str
 
 /**
  * The forget of one principal's files in the node, for Delete and for the removal of one integration: it lets go of the pins
- * the principal's code made (only when it asked the node to keep something: the node is not started for any other), then
- * names the partition anew whatever happened, so blocks left behind as cache can no longer be read. Unpinning comes first: a pin
- * left under the old name can never be listed again. Throws when the node could not be asked or did not let go of a pin.
+ * the principal's code made in every partition it can keep in (only when it asked the node to keep something: the node is not
+ * started for any other), then names the partition anew whatever happened, so blocks left behind as cache can no longer be
+ * read. Unpinning comes first: a pin left under the old name can never be listed again. The first partition the node cannot be
+ * asked about or let go in ends the walk, since the node is the same for all of them. Throws when the node could not be asked
+ * or did not let go of a pin.
  */
-export function createCodeFilesForgetter (deps: CodeFilesDeps): (principal: string) => Promise<void> {
+export function createCodeFilesForgetter (deps: CodeFilesForgetDeps): (principal: string) => Promise<void> {
   return async (principal) => {
     const partitions = deps.partitions()
     let remains: string | undefined
     try {
-      if (partitions.hasKept(principal)) remains = await letGoOfPins(principal, deps)
+      if (partitions.hasKept(principal)) {
+        for (const profile of deps.profiles) {
+          remains = await letGoOfPins(principal, profile, deps)
+          if (remains !== undefined) break
+        }
+      }
     } finally {
       partitions.retire(principal)
     }
     if (remains !== undefined) throw new Error(`the IPFS node may still hold files this site kept: ${remains}`)
+  }
+}
+
+/**
+ * The forget of what one principal kept inside one profile, for the removal of a website's separate storage there: it lets go of
+ * the pins in that profile's partition and nothing else, and does not name any partition anew, because the name belongs to the
+ * principal and renaming it would strand the pins it kept in the other profiles and outside any. The principal stays recorded
+ * as having kept something, so a Delete that follows still finds what could not be let go of. Throws when the node could not
+ * be asked or did not let go of a pin.
+ */
+export function createProfileFilesForgetter (deps: CodeFilesDeps): (principal: string, profile: Profile) => Promise<void> {
+  return async (principal, profile) => {
+    if (!deps.partitions().hasKept(principal)) return
+    const remains = await letGoOfPins(principal, profile, deps)
+    if (remains !== undefined) throw new Error(`the IPFS node may still hold files this site kept in its separate storage: ${remains}`)
   }
 }

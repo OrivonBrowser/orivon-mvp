@@ -3,7 +3,9 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { HostReplies } from '../../../protocols/verifier-host/protocol.js'
-import { CodePartitions, MAX_KEEPING_PRINCIPALS, MAX_RETIRED_PARTITIONS, createCodeFilesForgetter } from '../code-partitions.js'
+import { PROFILES } from '../../route/site-partition.js'
+import type { Profile } from '../../route/site-partition.js'
+import { CodePartitions, MAX_KEEPING_PRINCIPALS, MAX_RETIRED_PARTITIONS, createCodeFilesForgetter, createProfileFilesForgetter } from '../code-partitions.js'
 import { VerifierStore } from '../verifier-store.js'
 
 const SITE = 'https://tracker.example'
@@ -151,17 +153,20 @@ describe('who asked the node to keep something', () => {
   })
 })
 
-/** A node as the host reaches it: pins per partition name, the generation of each principal read from the store. */
+/** A node as the host reaches it: pins per partition name (the profile, when there is one, then the principal and its generation, read from the store). */
 function fakeNode (parts: CodePartitions, held: Map<string, Set<string>>) {
-  const nameOf = (principal: string): string => `${principal}@${String(parts.generationOf(principal))}`
-  const pins = vi.fn(async (principal: string): Promise<HostReplies['ipfs-pins']> => ({ ok: true, pins: [...(held.get(nameOf(principal)) ?? [])].map((cid) => ({ cid })) }))
-  const unpin = vi.fn(async (principal: string, cid: string): Promise<HostReplies['ipfs-pin']> => {
-    const mine = held.get(nameOf(principal))
+  const nameOf = (principal: string, profile?: Profile): string => `${profile === undefined ? '' : `${profile}:`}${principal}@${String(parts.generationOf(principal))}`
+  const pins = vi.fn(async (principal: string, profile?: Profile): Promise<HostReplies['ipfs-pins']> => ({ ok: true, pins: [...(held.get(nameOf(principal, profile)) ?? [])].map((cid) => ({ cid })) }))
+  const unpin = vi.fn(async (principal: string, profile: Profile | undefined, cid: string): Promise<HostReplies['ipfs-pin']> => {
+    const mine = held.get(nameOf(principal, profile))
     if (mine?.delete(cid) !== true) return { ok: false, failure: 'not-found', reason: 'no such pin' }
     return { ok: true, pin: { cid } }
   })
   return { pins, unpin, nameOf }
 }
+
+/** Every partition the browser names for a principal: the shared one, then each profile's. */
+const EVERY_PARTITION: readonly (Profile | undefined)[] = [undefined, ...PROFILES]
 
 describe('forgetting what a principal\'s code kept in the node', () => {
   it('lets go of every pin the principal made and then names the partition anew, so the same cids are no longer there', async () => {
@@ -171,8 +176,8 @@ describe('forgetting what a principal\'s code kept in the node', () => {
     parts.noteKept(SITE)
     held.set(node.nameOf(SITE), new Set(['bafy1', 'bafy2', 'bafy3']))
     held.set(node.nameOf('https://other.example'), new Set(['bafy1']))
-    await createCodeFilesForgetter({ partitions: () => parts, pins: node.pins, unpin: node.unpin })(SITE)
-    expect(node.unpin.mock.calls.map((call) => call[1]).sort()).toEqual(['bafy1', 'bafy2', 'bafy3'])
+    await createCodeFilesForgetter({ partitions: () => parts, profiles: EVERY_PARTITION, pins: node.pins, unpin: node.unpin })(SITE)
+    expect(node.unpin.mock.calls.map((call) => call[2]).sort()).toEqual(['bafy1', 'bafy2', 'bafy3'])
     expect(held.get(`${SITE}@0`)?.size).toBe(0)
     expect(held.get('https://other.example@0')?.size).toBe(1)
     expect(parts.generationOf(SITE)).toBe(1)
@@ -185,10 +190,11 @@ describe('forgetting what a principal\'s code kept in the node', () => {
     parts.noteKept(SITE)
     const pending = [['a', 'b'], ['c'], []]
     const pins = vi.fn(async (): Promise<HostReplies['ipfs-pins']> => ({ ok: true, pins: (pending.shift() ?? []).map((cid) => ({ cid })) }))
-    const unpin = vi.fn(async (_principal: string, cid: string): Promise<HostReplies['ipfs-pin']> => ({ ok: true, pin: { cid } }))
-    await createCodeFilesForgetter({ partitions: () => parts, pins, unpin })(SITE)
-    expect(pins).toHaveBeenCalledTimes(3)
-    expect(unpin.mock.calls.map((call) => call[1])).toEqual(['a', 'b', 'c'])
+    const unpin = vi.fn(async (_principal: string, _profile: Profile | undefined, cid: string): Promise<HostReplies['ipfs-pin']> => ({ ok: true, pin: { cid } }))
+    await createCodeFilesForgetter({ partitions: () => parts, profiles: EVERY_PARTITION, pins, unpin })(SITE)
+    // Three lists of the shared partition, then one of each profile's, which the node lists empty.
+    expect(pins).toHaveBeenCalledTimes(3 + PROFILES.length)
+    expect(unpin.mock.calls.map((call) => call[2])).toEqual(['a', 'b', 'c'])
   })
 
   it('stops when a round lets go of nothing, and still names the partition anew', async () => {
@@ -196,8 +202,9 @@ describe('forgetting what a principal\'s code kept in the node', () => {
     parts.noteKept(SITE)
     const pins = vi.fn(async (): Promise<HostReplies['ipfs-pins']> => ({ ok: true, pins: [{ cid: 'ghost' }] }))
     const unpin = vi.fn(async (): Promise<HostReplies['ipfs-pin']> => ({ ok: false, failure: 'not-found', reason: 'no such pin' }))
-    await expect(createCodeFilesForgetter({ partitions: () => parts, pins, unpin })(SITE)).resolves.toBeUndefined()
-    expect(pins).toHaveBeenCalledTimes(1)
+    await expect(createCodeFilesForgetter({ partitions: () => parts, profiles: EVERY_PARTITION, pins, unpin })(SITE)).resolves.toBeUndefined()
+    // Once for each partition: the round that lets go of nothing ends that partition, not the others.
+    expect(pins).toHaveBeenCalledTimes(EVERY_PARTITION.length)
     expect(parts.generationOf(SITE)).toBe(1)
   })
 
@@ -205,7 +212,7 @@ describe('forgetting what a principal\'s code kept in the node', () => {
     const { parts } = fresh()
     const pins = vi.fn()
     const unpin = vi.fn()
-    await createCodeFilesForgetter({ partitions: () => parts, pins, unpin })(SITE)
+    await createCodeFilesForgetter({ partitions: () => parts, profiles: EVERY_PARTITION, pins, unpin })(SITE)
     expect(pins).not.toHaveBeenCalled()
     expect(unpin).not.toHaveBeenCalled()
     expect(parts.generationOf(SITE)).toBe(1)
@@ -215,7 +222,7 @@ describe('forgetting what a principal\'s code kept in the node', () => {
     const { parts } = fresh()
     parts.noteKept(SITE)
     const pins = vi.fn(async (): Promise<HostReplies['ipfs-pins']> => ({ ok: false, failure: 'unavailable', reason: 'the IPFS node is off' }))
-    await expect(createCodeFilesForgetter({ partitions: () => parts, pins, unpin: vi.fn() })(SITE)).rejects.toThrow('the IPFS node is off')
+    await expect(createCodeFilesForgetter({ partitions: () => parts, profiles: EVERY_PARTITION, pins, unpin: vi.fn() })(SITE)).rejects.toThrow('the IPFS node is off')
     expect(parts.generationOf(SITE)).toBe(1)
     expect(parts.hasKept(SITE)).toBe(false)
   })
@@ -224,7 +231,7 @@ describe('forgetting what a principal\'s code kept in the node', () => {
     const { parts } = fresh()
     parts.noteKept(SITE)
     const pins = vi.fn(async (): Promise<HostReplies['ipfs-pins']> => { throw new Error('the verifier has not started') })
-    await expect(createCodeFilesForgetter({ partitions: () => parts, pins, unpin: vi.fn() })(SITE)).rejects.toThrow('has not started')
+    await expect(createCodeFilesForgetter({ partitions: () => parts, profiles: EVERY_PARTITION, pins, unpin: vi.fn() })(SITE)).rejects.toThrow('has not started')
     expect(parts.generationOf(SITE)).toBe(1)
   })
 
@@ -233,7 +240,7 @@ describe('forgetting what a principal\'s code kept in the node', () => {
     parts.noteKept(SITE)
     const pins = vi.fn(async (): Promise<HostReplies['ipfs-pins']> => ({ ok: true, pins: [{ cid: 'a' }, { cid: 'b' }] }))
     const unpin = vi.fn(async (): Promise<HostReplies['ipfs-pin']> => ({ ok: false, failure: 'unavailable', reason: 'the node answered 500' }))
-    await expect(createCodeFilesForgetter({ partitions: () => parts, pins, unpin })(SITE)).rejects.toThrow('the node answered 500')
+    await expect(createCodeFilesForgetter({ partitions: () => parts, profiles: EVERY_PARTITION, pins, unpin })(SITE)).rejects.toThrow('the node answered 500')
     expect(parts.generationOf(SITE)).toBe(1)
   })
 
@@ -245,10 +252,93 @@ describe('forgetting what a principal\'s code kept in the node', () => {
     parts.noteKept(INTEGRATION)
     held.set(node.nameOf(SITE), new Set(['site-file']))
     held.set(node.nameOf(INTEGRATION), new Set(['integration-file']))
-    await createCodeFilesForgetter({ partitions: () => parts, pins: node.pins, unpin: node.unpin })(INTEGRATION)
+    await createCodeFilesForgetter({ partitions: () => parts, profiles: EVERY_PARTITION, pins: node.pins, unpin: node.unpin })(INTEGRATION)
     expect(held.get(`${SITE}@0`)).toEqual(new Set(['site-file']))
     expect(parts.generationOf(SITE)).toBe(0)
     expect(parts.hasKept(SITE)).toBe(true)
     expect(parts.generationOf(INTEGRATION)).toBe(1)
+  })
+
+  it('lets go of the pins a principal kept inside a profile, not only those of the shared partition', async () => {
+    const { parts } = fresh()
+    const held = new Map<string, Set<string>>()
+    const node = fakeNode(parts, held)
+    parts.noteKept(SITE)
+    held.set(node.nameOf(SITE), new Set(['shared']))
+    held.set(node.nameOf(SITE, 'nym'), new Set(['in-nym-1', 'in-nym-2']))
+    held.set(node.nameOf(SITE, 'socks5'), new Set(['in-proxy']))
+    held.set(node.nameOf(SITE, 'direct'), new Set(['in-direct']))
+    held.set(node.nameOf('https://other.example', 'nym'), new Set(['theirs']))
+    await createCodeFilesForgetter({ partitions: () => parts, profiles: EVERY_PARTITION, pins: node.pins, unpin: node.unpin })(SITE)
+    expect(node.unpin.mock.calls.map((call) => call[2]).sort()).toEqual(['in-direct', 'in-nym-1', 'in-nym-2', 'in-proxy', 'shared'])
+    for (const name of [`${SITE}@0`, `nym:${SITE}@0`, `socks5:${SITE}@0`, `direct:${SITE}@0`]) expect(held.get(name)?.size).toBe(0)
+    expect(held.get('nym:https://other.example@0')).toEqual(new Set(['theirs']))
+    expect(parts.generationOf(SITE)).toBe(1)
+  })
+
+  it('asks the partitions of the list it is given and no others, whichever profile the site runs in now', async () => {
+    const { parts } = fresh()
+    parts.noteKept(SITE)
+    const pins = vi.fn(async (): Promise<HostReplies['ipfs-pins']> => ({ ok: true, pins: [] }))
+    await createCodeFilesForgetter({ partitions: () => parts, profiles: [undefined, 'socks5'], pins, unpin: vi.fn() })(SITE)
+    expect(pins.mock.calls.map((call) => call[1])).toEqual([undefined, 'socks5'])
+  })
+
+  it('stops at the first partition the node cannot be asked about, names the partition anew and says why', async () => {
+    const { parts } = fresh()
+    parts.noteKept(SITE)
+    const pins = vi.fn(async (_principal: string, profile: Profile | undefined): Promise<HostReplies['ipfs-pins']> => profile === 'nym'
+      ? { ok: false, failure: 'unavailable', reason: 'the IPFS node is off' }
+      : { ok: true, pins: [] })
+    await expect(createCodeFilesForgetter({ partitions: () => parts, profiles: EVERY_PARTITION, pins, unpin: vi.fn() })(SITE)).rejects.toThrow('the IPFS node is off')
+    expect(pins.mock.calls.map((call) => call[1])).toEqual([undefined, 'nym'])
+    expect(parts.generationOf(SITE)).toBe(1)
+  })
+
+  it('lets go of the pins of a profile named in the list even when the shared partition holds none', async () => {
+    const { parts } = fresh()
+    const held = new Map<string, Set<string>>()
+    const node = fakeNode(parts, held)
+    parts.noteKept(INTEGRATION)
+    held.set(node.nameOf(INTEGRATION, 'direct'), new Set(['kept-direct']))
+    await createCodeFilesForgetter({ partitions: () => parts, profiles: EVERY_PARTITION, pins: node.pins, unpin: node.unpin })(INTEGRATION)
+    expect(held.get(`direct:${INTEGRATION}@0`)?.size).toBe(0)
+  })
+})
+
+describe('forgetting what a principal kept inside one profile', () => {
+  it('lets go of that profile\'s pins and leaves the shared partition, the other profiles and the generation as they were', async () => {
+    const { parts } = fresh()
+    const held = new Map<string, Set<string>>()
+    const node = fakeNode(parts, held)
+    parts.noteKept(SITE)
+    held.set(node.nameOf(SITE), new Set(['shared']))
+    held.set(node.nameOf(SITE, 'nym'), new Set(['in-nym-1', 'in-nym-2']))
+    held.set(node.nameOf(SITE, 'socks5'), new Set(['in-proxy']))
+    await createProfileFilesForgetter({ partitions: () => parts, pins: node.pins, unpin: node.unpin })(SITE, 'nym')
+    expect(held.get(`nym:${SITE}@0`)?.size).toBe(0)
+    expect(held.get(`${SITE}@0`)).toEqual(new Set(['shared']))
+    expect(held.get(`socks5:${SITE}@0`)).toEqual(new Set(['in-proxy']))
+    expect(parts.generationOf(SITE)).toBe(0)
+    expect(parts.hasKept(SITE)).toBe(true)
+  })
+
+  it('does not reach the node for a principal that asked it to keep nothing', async () => {
+    const { parts } = fresh()
+    const pins = vi.fn()
+    await createProfileFilesForgetter({ partitions: () => parts, pins, unpin: vi.fn() })(SITE, 'nym')
+    expect(pins).not.toHaveBeenCalled()
+  })
+
+  it('says so when the node cannot be asked or a pin cannot be let go of, and leaves the principal recorded so a later Delete tries again', async () => {
+    const { parts } = fresh()
+    parts.noteKept(SITE)
+    const off = vi.fn(async (): Promise<HostReplies['ipfs-pins']> => ({ ok: false, failure: 'unavailable', reason: 'the IPFS node is off' }))
+    await expect(createProfileFilesForgetter({ partitions: () => parts, pins: off, unpin: vi.fn() })(SITE, 'nym')).rejects.toThrow('the IPFS node is off')
+    const pins = vi.fn(async (): Promise<HostReplies['ipfs-pins']> => ({ ok: true, pins: [{ cid: 'a' }] }))
+    const unpin = vi.fn(async (): Promise<HostReplies['ipfs-pin']> => ({ ok: false, failure: 'unavailable', reason: 'the node answered 500' }))
+    await expect(createProfileFilesForgetter({ partitions: () => parts, pins, unpin })(SITE, 'nym')).rejects.toThrow('the node answered 500')
+    expect(parts.hasKept(SITE)).toBe(true)
+    expect(parts.generationOf(SITE)).toBe(0)
   })
 })
