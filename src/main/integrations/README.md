@@ -13,10 +13,13 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `grant-store.ts` | `integrations/grants.json`, the record of what the person accepted, by principal |
 | `registry-assembly.ts` | puts the files and the built-ins this build ships together at start-up, and repairs what a hand-edited file would break |
 | `integrations-service.ts` | `IntegrationsService`: the rows, `providersFor`, `onChange`, `seedBuiltIns`, `change`, `install`, `uninstall`, `setPrivateWindows` and the grant store |
+| `page-rows.ts` | the rows of the registry as `orivon://integrations` is sent them: each with its health and place, and one record per group with its heading and whether it can go back to the built-in |
+| `integrations-domain.ts` | what that page may ask: list, move, switch, make default, go back to the built-in, remove, add from a site. Each field is checked here; the registry's refusals come back as a reason |
 | `integrations-subsystem.ts` | creates the service and publishes it as `ctx.integrations` |
 
 **Tied to Electron?** Only `integrations-subsystem.ts`, which publishes into the subsystem context. The rest is plain
-TypeScript over `node:fs` and runs under plain vitest.
+TypeScript over `node:fs` and runs under plain vitest; `integrations-domain.ts` takes the page bridge's types from
+[`../pages/internal-ipc.ts`](../pages/internal-ipc.ts) and nothing else of Electron.
 
 **What it depends on.** [`src/integrations/`](../../integrations/) (the model, the changes, the record),
 [`src/contracts/`](../../contracts/), [`src/broker/policy/`](../../broker/policy/) (principals, origins, the standard-code rules),

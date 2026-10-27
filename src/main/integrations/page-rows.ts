@@ -1,0 +1,159 @@
+// What the Integrations page is sent: each row of the registry with the words and facts a page cannot work out itself,
+// and one record per group of rows (a type and a key) with its heading and whether it can go back to the built-in.
+// Pure over the registry's rows; the page decides nothing about what an integration may do.
+import { INTEGRATION_TYPES } from '../../contracts/index.js'
+import type { IntegrationType } from '../../contracts/index.js'
+import { formatStandardCode, parseStandardCode } from '../../broker/policy/standard-code.js'
+import { backToBuiltIn } from '../../integrations/registry-edit.js'
+import type { IntegrationHealth } from '../../integrations/health.js'
+import { BROWSER_SCOPE, DEFAULTED_TYPES, GROUP_BY_TYPE, KEY_KIND_BY_TYPE, entriesOf, allowedInPrivateWindows } from '../../integrations/registry-model.js'
+import type { EntryState, GroupKind, IntegrationEntry } from '../../integrations/registry-model.js'
+
+/** What the page needs of a standard module to head a group: its title, and the codes a node may answer under it. */
+export interface ModuleFacts {
+  readonly code: string
+  readonly title: string
+  readonly kind: string
+  readonly profiles?: Readonly<Record<string, readonly string[]>>
+  readonly browserOnly?: true
+  readonly coreAnswered?: true
+}
+
+export interface PageHealth {
+  readonly status: IntegrationHealth['status']
+  readonly reason?: string
+}
+
+export interface PageRow {
+  readonly id: string
+  readonly key: string
+  readonly type: IntegrationType
+  readonly name: string
+  readonly builtIn: boolean
+  /** The site that offered an installed row, as the address bar would show it; absent for a built-in. */
+  readonly site?: string
+  readonly state: EntryState
+  /** From 0, within the rows of its group. */
+  readonly order: number
+  readonly isDefault: boolean
+  readonly health: PageHealth
+  /** Whether a private window runs the row. */
+  readonly privateWindows: boolean
+}
+
+export interface PageGroup {
+  readonly type: IntegrationType
+  readonly key: string
+  readonly kind: GroupKind
+  /** Whether the key keeps one default row, which is a different thing from the row that is active. */
+  readonly keepsDefault: boolean
+  /** 'Ethereum network · ETH_NET_0_1_READONLY'; null for a type with one list. */
+  readonly heading: string | null
+  /** A key the browser knows a code for and no row answers. */
+  readonly empty: boolean
+  readonly canGoBack: boolean
+  readonly backWords: 'Back to built-in' | 'Ask each time'
+}
+
+export interface PageList {
+  readonly rows: readonly PageRow[]
+  readonly groups: readonly PageGroup[]
+}
+
+/** The words for a row's health when nothing reports it: a switched-off row is off, any other works. */
+export function defaultHealth (entry: IntegrationEntry): IntegrationHealth {
+  return entry.state === 'off' ? { status: 'off' } : { status: 'working' }
+}
+
+function siteOf (origin: string): string {
+  try {
+    return new URL(origin).host
+  } catch {
+    return origin
+  }
+}
+
+/** The module a code belongs to: the code without its profile. */
+function moduleCodeOf (key: string): string | undefined {
+  const parsed = parseStandardCode(key)
+  if (parsed === null) return undefined
+  const { profile: _, ...rest } = parsed
+  return formatStandardCode(rest)
+}
+
+/** The heading over a group's rows. A type with one list has none. */
+export function headingFor (type: IntegrationType, key: string, modules: readonly ModuleFacts[]): string | null {
+  switch (KEY_KIND_BY_TYPE[type]) {
+    case 'type': return null
+    case 'code': {
+      const code = moduleCodeOf(key)
+      const title = code === undefined ? undefined : modules.find((module) => module.code === code)?.title
+      return title === undefined ? key : `${title} · ${key}`
+    }
+    case 'namespace': return `Names ending ${key}`
+    case 'record-type': return `Records of type ${key}`
+    case 'scheme': return `${key}: links`
+    case 'scope': return key === BROWSER_SCOPE ? 'The whole browser' : `Only ${siteOf(key)}`
+  }
+}
+
+/** The codes a type's rows are listed under even before any row answers them, so an unserved code is visible. */
+export function expectedKeys (type: IntegrationType, modules: readonly ModuleFacts[]): string[] {
+  if (KEY_KIND_BY_TYPE[type] !== 'code') return []
+  const keys: string[] = []
+  for (const module of modules) {
+    if (module.kind !== type || module.browserOnly === true || module.coreAnswered === true) continue
+    keys.push(module.code, ...Object.keys(module.profiles ?? {}).map((profile) => `${module.code}_${profile}`))
+  }
+  return keys
+}
+
+function groupOf (entries: readonly IntegrationEntry[], type: IntegrationType, key: string, modules: readonly ModuleFacts[]): PageGroup {
+  const rows = entriesOf(entries, type, key)
+  const hasBuiltIn = rows.some((row) => row.builtIn)
+  const back = backToBuiltIn(entries, type, key)
+  const changes = back.ok && JSON.stringify(entriesOf(back.entries, type, key)) !== JSON.stringify(rows)
+  // A link scheme with no built-in goes back to asking each time; any other group with none has nothing to go back to.
+  const canGoBack = changes && (hasBuiltIn || type === 'link-scheme')
+  return {
+    type,
+    key,
+    kind: GROUP_BY_TYPE[type],
+    keepsDefault: DEFAULTED_TYPES.has(type),
+    heading: headingFor(type, key, modules),
+    empty: rows.length === 0,
+    canGoBack,
+    backWords: hasBuiltIn ? 'Back to built-in' : 'Ask each time'
+  }
+}
+
+/** The rows of the registry in the order the page draws them, and the groups they fall into. */
+export function pageList (
+  entries: readonly IntegrationEntry[],
+  modules: readonly ModuleFacts[],
+  healthOf: (entry: IntegrationEntry) => IntegrationHealth = defaultHealth
+): PageList {
+  const seen = new Map<string, { type: IntegrationType, key: string }>()
+  for (const entry of entries) seen.set(`${entry.type}\n${entry.key}`, { type: entry.type, key: entry.key })
+  for (const type of INTEGRATION_TYPES) {
+    for (const key of expectedKeys(type, modules)) seen.set(`${type}\n${key}`, { type, key })
+  }
+  const groups = [...seen.values()].map(({ type, key }) => groupOf(entries, type, key, modules))
+  const rows = groups.flatMap((group) => entriesOf(entries, group.type, group.key)).map((entry): PageRow => {
+    const health = healthOf(entry)
+    return {
+      id: entry.id,
+      key: entry.key,
+      type: entry.type,
+      name: entry.name,
+      builtIn: entry.builtIn,
+      ...(entry.origin === undefined ? {} : { site: siteOf(entry.origin) }),
+      state: entry.state,
+      order: entry.order,
+      isDefault: entry.isDefault === true,
+      health: 'reason' in health && health.reason !== undefined ? { status: health.status, reason: health.reason } : { status: health.status },
+      privateWindows: allowedInPrivateWindows(entry)
+    }
+  })
+  return { rows, groups }
+}

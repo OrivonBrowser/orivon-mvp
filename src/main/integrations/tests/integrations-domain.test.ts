@@ -1,0 +1,223 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it, vi } from 'vitest'
+import type { WebContents } from 'electron'
+import { integrationsDomain } from '../integrations-domain.js'
+import type { DomainReply, IntegrationsDomainDeps } from '../integrations-domain.js'
+import { createIntegrationsService } from '../integrations-service.js'
+import type { IntegrationsService } from '../integrations-service.js'
+import type { ModuleFacts, PageList } from '../page-rows.js'
+import { builtIn, installed, nodeDeclaration, profile } from './support.js'
+
+const caller = { page: 'integrations' as const, contents: {} as WebContents }
+const MODULES: readonly ModuleFacts[] = [{ code: 'IPFS_0_1', title: 'IPFS', kind: 'network-node' }]
+const quiet = (): void => {}
+
+const IPFS = builtIn('ipfs-node', 'network-node', 'IPFS_0_1')
+const SWARM = builtIn('swarm-node', 'network-node', 'IPFS_0_1')
+const ENS = builtIn('ens', 'name-resolution', '.eth')
+const MINE = nodeDeclaration('mine', ['IPFS_0_1'])
+
+function open (userData = profile(), privateSession = false): IntegrationsService {
+  const service = createIntegrationsService({ userData, privateSession, log: quiet })
+  service.seedBuiltIns([IPFS, SWARM, ENS])
+  return service
+}
+
+function domainOver (service: IntegrationsService, extra: Partial<IntegrationsDomainDeps> = {}) {
+  const domain = integrationsDomain({ service, modules: MODULES, ...extra })
+  return async (command: unknown): Promise<unknown> => await domain.handle(command, caller)
+}
+
+const listOf = async (ask: (command: unknown) => Promise<unknown>): Promise<PageList> => await ask({ type: 'list' }) as PageList
+const namesIn = (list: PageList, key: string): string[] => list.rows.filter((row) => row.key === key).map((row) => row.name)
+const withMine = (): IntegrationsService => {
+  const service = open()
+  expect(service.install(installed(MINE, 'IPFS_0_1')).ok).toBe(true)
+  return service
+}
+
+describe('the integrations domain: what it lists', () => {
+  it('says whether this is a private window and which controls the build has', async () => {
+    const ask = domainOver(open())
+    expect(await ask({ type: 'context' })).toEqual({ isPrivate: false, canAddFromSite: false, canFindOne: false })
+    const equipped = domainOver(open(), { installFrom: async () => ({ ok: true }), findOne: () => {} })
+    expect(await equipped({ type: 'context' })).toEqual({ isPrivate: false, canAddFromSite: true, canFindOne: true })
+  })
+
+  it('offers no add from a site in a private window, whatever the build has', async () => {
+    const ask = domainOver(open(profile(), true), { installFrom: async () => ({ ok: true }) })
+    expect(await ask({ type: 'context' })).toMatchObject({ isPrivate: true, canAddFromSite: false })
+  })
+
+  it('lists every row in the person\'s order, with its group', async () => {
+    const list = await listOf(domainOver(withMine()))
+    expect(namesIn(list, 'IPFS_0_1')).toEqual(['IPFS-NODE', 'SWARM-NODE', 'MINE'])
+    expect(list.groups.find((group) => group.key === 'IPFS_0_1')).toMatchObject({ heading: 'IPFS · IPFS_0_1', kind: 'ordered', empty: false })
+  })
+
+  it('answers nothing to a command it does not have, and to one that is not an object', async () => {
+    const ask = domainOver(open())
+    expect(await ask({ type: 'nope' })).toBeUndefined()
+    expect(await ask('list')).toBeUndefined()
+    expect(await ask(null)).toBeUndefined()
+  })
+})
+
+describe('the integrations domain: moving and switching', () => {
+  it('moves a row to a place in its group', async () => {
+    const ask = domainOver(withMine())
+    expect(await ask({ type: 'move', id: 'https://site.example#mine', key: 'IPFS_0_1', toIndex: 0 })).toEqual({ ok: true })
+    expect(namesIn(await listOf(ask), 'IPFS_0_1')).toEqual(['MINE', 'IPFS-NODE', 'SWARM-NODE'])
+  })
+
+  it.each([
+    ['a negative place', { toIndex: -1 }],
+    ['a fraction', { toIndex: 1.5 }],
+    ['a word', { toIndex: 'first' }],
+    ['no place', {}],
+    ['a place beyond any list', { toIndex: 5000 }]
+  ])('refuses a move to %s without changing anything', async (_name, fields) => {
+    const ask = domainOver(withMine())
+    expect(await ask({ type: 'move', id: 'builtin:ipfs-node', key: 'IPFS_0_1', ...fields })).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(namesIn(await listOf(ask), 'IPFS_0_1')).toEqual(['IPFS-NODE', 'SWARM-NODE', 'MINE'])
+  })
+
+  it('refuses a row that is not there, and an id or key that is no text', async () => {
+    const ask = domainOver(open())
+    expect(await ask({ type: 'move', id: 'builtin:nobody', key: 'IPFS_0_1', toIndex: 0 })).toEqual({ ok: false, reason: 'unknown-entry' })
+    expect(await ask({ type: 'move', id: 7, key: 'IPFS_0_1', toIndex: 0 })).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(await ask({ type: 'move', id: 'builtin:ipfs-node', key: '', toIndex: 0 })).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(await ask({ type: 'setState', id: 'x'.repeat(2000), key: 'IPFS_0_1', state: 'on' })).toEqual({ ok: false, reason: 'invalid-request' })
+  })
+
+  it('switches a row off and on, and refuses a state the group does not have', async () => {
+    const ask = domainOver(open())
+    expect(await ask({ type: 'setState', id: 'builtin:ipfs-node', key: 'IPFS_0_1', state: 'off' })).toEqual({ ok: true })
+    expect((await listOf(ask)).rows.find((row) => row.id === 'builtin:ipfs-node')).toMatchObject({ state: 'off', health: { status: 'off' } })
+    expect(await ask({ type: 'setState', id: 'builtin:ipfs-node', key: 'IPFS_0_1', state: 'idle' })).toEqual({ ok: false, reason: 'wrong-state' })
+    expect(await ask({ type: 'setState', id: 'builtin:ipfs-node', key: 'IPFS_0_1', state: 'maybe' })).toEqual({ ok: false, reason: 'invalid-request' })
+  })
+
+  it('makes a row the active one of an exclusive group and the default of a key that keeps one, and nothing of an ordered group', async () => {
+    const service = open()
+    service.seedBuiltIns([IPFS, SWARM, ENS, builtIn('a', 'dashboard', 'dashboard'), builtIn('l1', 'address-list', 'BTC_0_1'), builtIn('l2', 'address-list', 'BTC_0_1')])
+    const ask = domainOver(service)
+    expect(await ask({ type: 'makeDefault', id: 'builtin:l2', key: 'BTC_0_1' })).toEqual({ ok: true })
+    expect((await listOf(ask)).rows.filter((row) => row.key === 'BTC_0_1').map((row) => [row.name, row.isDefault])).toEqual([['L1', false], ['L2', true]])
+    expect(await ask({ type: 'makeDefault', id: 'builtin:ipfs-node', key: 'IPFS_0_1' })).toEqual({ ok: false, reason: 'no-default' })
+  })
+
+  it('hands an exclusive group to the row asked for and leaves the one that was active idle', async () => {
+    const service = open()
+    service.seedBuiltIns([builtIn('first', 'dashboard', 'dashboard'), builtIn('second', 'dashboard', 'dashboard')])
+    const ask = domainOver(service)
+    expect(await ask({ type: 'makeDefault', id: 'builtin:second', key: 'dashboard' })).toEqual({ ok: true })
+    expect((await listOf(ask)).rows.filter((row) => row.type === 'dashboard').map((row) => [row.name, row.state])).toEqual([['FIRST', 'idle'], ['SECOND', 'on']])
+  })
+})
+
+describe('the integrations domain: back to the built-in', () => {
+  it('turns the built-ins of an ordered group back on', async () => {
+    const service = withMine()
+    const ask = domainOver(service)
+    await ask({ type: 'setState', id: 'builtin:ipfs-node', key: 'IPFS_0_1', state: 'off' })
+    expect((await listOf(ask)).groups.find((group) => group.key === 'IPFS_0_1')?.canGoBack).toBe(true)
+    expect(await ask({ type: 'backToBuiltIn', kind: 'network-node', key: 'IPFS_0_1' })).toEqual({ ok: true })
+    const list = await listOf(ask)
+    expect(list.rows.filter((row) => row.key === 'IPFS_0_1').map((row) => row.state)).toEqual(['on', 'on', 'on'])
+    expect(list.groups.find((group) => group.key === 'IPFS_0_1')?.canGoBack).toBe(false)
+  })
+
+  it('refuses a type that is none and an additive group, which has nothing to go back to', async () => {
+    const ask = domainOver(open())
+    expect(await ask({ type: 'backToBuiltIn', kind: 'nothing', key: 'x' })).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(await ask({ type: 'backToBuiltIn', kind: 'extension', key: 'extension' })).toEqual({ ok: false, reason: 'not-switchable' })
+  })
+})
+
+describe('the integrations domain: removing', () => {
+  it('removes an installed integration and its record, and leaves the built-ins', async () => {
+    const userData = profile()
+    const service = open(userData)
+    service.install(installed(MINE, 'IPFS_0_1'))
+    const ask = domainOver(service)
+    expect(await ask({ type: 'remove', id: 'https://site.example#mine' })).toEqual({ ok: true })
+    expect(namesIn(await listOf(ask), 'IPFS_0_1')).toEqual(['IPFS-NODE', 'SWARM-NODE'])
+    expect(JSON.parse(readFileSync(join(userData, 'integrations', 'installed.json'), 'utf8')).entries).toEqual([])
+  })
+
+  it('never removes a built-in: the command refuses it and the row stays on the list and on disk', async () => {
+    const userData = profile()
+    const service = open(userData)
+    const ask = domainOver(service)
+    await ask({ type: 'setState', id: 'builtin:swarm-node', key: 'IPFS_0_1', state: 'off' })
+    expect(await ask({ type: 'remove', id: 'builtin:ipfs-node' })).toEqual({ ok: false, reason: 'built-in' })
+    expect(namesIn(await listOf(ask), 'IPFS_0_1')).toContain('IPFS-NODE')
+    expect(JSON.parse(readFileSync(join(userData, 'integrations', 'builtins.json'), 'utf8')).entries.map((entry: { id: string }) => entry.id)).toContain('builtin:ipfs-node')
+  })
+
+  it('refuses an id that names nothing, and an id that is no text', async () => {
+    const ask = domainOver(open())
+    expect(await ask({ type: 'remove', id: 'https://nobody.example#none' })).toEqual({ ok: false, reason: 'unknown-entry' })
+    expect(await ask({ type: 'remove', id: undefined })).toEqual({ ok: false, reason: 'invalid-request' })
+  })
+})
+
+describe('the integrations domain: adding from a site', () => {
+  it('hands the address, trimmed, to the build\'s installer and answers what it answers', async () => {
+    const installFrom = vi.fn(async (): Promise<DomainReply> => ({ ok: false, reason: 'failed', detail: 'This site declares no integrations' }))
+    const ask = domainOver(open(), { installFrom })
+    expect(await ask({ type: 'installFrom', address: '  https://bisq.eth  ' })).toEqual({ ok: false, reason: 'failed', detail: 'This site declares no integrations' })
+    expect(installFrom).toHaveBeenCalledWith('https://bisq.eth', caller)
+  })
+
+  it('says it is unavailable when the build has no installer, and checks the address first', async () => {
+    const ask = domainOver(open())
+    expect(await ask({ type: 'installFrom', address: 'https://bisq.eth' })).toEqual({ ok: false, reason: 'unavailable' })
+    expect(await ask({ type: 'installFrom', address: '' })).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(await ask({ type: 'installFrom', address: 'x'.repeat(3000) })).toEqual({ ok: false, reason: 'invalid-request' })
+  })
+
+  it('refuses in a private window before the installer is asked', async () => {
+    const installFrom = vi.fn(async (): Promise<DomainReply> => ({ ok: true }))
+    const ask = domainOver(open(profile(), true), { installFrom })
+    expect(await ask({ type: 'installFrom', address: 'https://bisq.eth' })).toEqual({ ok: false, reason: 'private-session' })
+    expect(installFrom).not.toHaveBeenCalled()
+  })
+
+  it('asks the build to find a provider for a code, when it can', async () => {
+    const findOne = vi.fn()
+    expect(await domainOver(open(), { findOne })({ type: 'findOne', code: 'XMR_0_1' })).toEqual({ ok: true })
+    expect(findOne).toHaveBeenCalledWith('XMR_0_1', caller)
+    expect(await domainOver(open())({ type: 'findOne', code: 'XMR_0_1' })).toEqual({ ok: false, reason: 'unavailable' })
+  })
+})
+
+describe('the integrations domain: in a private window', () => {
+  /** A profile with the built-ins and one installed integration the person allowed there, opened as a private session over a copy. */
+  function privateOver (): { ask: (command: unknown) => Promise<unknown>, userData: string } {
+    const userData = profile()
+    const normal = open(userData)
+    normal.install(installed(MINE, 'IPFS_0_1'))
+    normal.setPrivateWindows('https://site.example#mine', true)
+    return { ask: domainOver(open(userData, true)), userData }
+  }
+
+  it('lists the built-ins and the integration that was let in', async () => {
+    const { ask } = privateOver()
+    expect(namesIn(await listOf(ask), 'IPFS_0_1')).toEqual(['IPFS-NODE', 'SWARM-NODE', 'MINE'])
+  })
+
+  it('refuses to remove, and keeps order and state changes in memory only', async () => {
+    const { ask, userData } = privateOver()
+    const before = readFileSync(join(userData, 'integrations', 'installed.json'), 'utf8')
+    expect(await ask({ type: 'remove', id: 'https://site.example#mine' })).toEqual({ ok: false, reason: 'private-session' })
+    expect(await ask({ type: 'move', id: 'https://site.example#mine', key: 'IPFS_0_1', toIndex: 0 })).toEqual({ ok: true })
+    expect(await ask({ type: 'setState', id: 'builtin:ipfs-node', key: 'IPFS_0_1', state: 'off' })).toEqual({ ok: true })
+    const list = await listOf(ask)
+    expect(namesIn(list, 'IPFS_0_1')).toEqual(['MINE', 'IPFS-NODE', 'SWARM-NODE'])
+    expect(list.rows.find((row) => row.id === 'builtin:ipfs-node')?.state).toBe('off')
+    expect(readFileSync(join(userData, 'integrations', 'installed.json'), 'utf8')).toBe(before)
+  })
+})
