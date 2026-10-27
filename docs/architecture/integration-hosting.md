@@ -22,8 +22,7 @@ site's page has.
 
 ## The page-hosted API
 
-`window.orivonIntegration` exists in the host document of a `page` integration and in the Worker that
-document starts. It is absent in every other document: an ordinary tab, a Web3site's own page, a
+`window.orivonIntegration` exists in the host document of a `page` integration only. It is absent in every other document: an ordinary tab, a Web3site's own page, a
 dashboard, an extension page. A page that finds it in any of those has found a defect.
 
 | Member | Present | What it does |
@@ -35,7 +34,9 @@ dashboard, an extension page. A page that finds it in any of those has found a d
 | `provideTunnel(open)` | `tunnel` entries | Registers the opener the browser calls to carry its traffic |
 
 **Providing a code.** `provide` takes the code and an object of functions, named as the standard's module names
-them. It is called once per declared code. It throws `'invalid'` for a code the entry does not declare, for
+them. It is called once per declared code: a code in the entry's `codes` or, for a type without `codes`, the
+code its type answers (`NAMES_0_1` for `name-resolution`, keyed by its `namespaces`, and likewise for the others the
+module registry maps). A `tunnel` entry provides no code and uses `provideTunnel`. It throws `'invalid'` for a code the entry does not declare, for
 a second call on a code, for a name the module does not define, for a function the module defines that
 the object lacks and for a group the module marks `coreAnswered`: the core answers those itself, so an
 integration implements only the groups it provides. A call arriving before `provide` has run for its
@@ -45,20 +46,26 @@ code is answered `'unavailable'`, and the router goes on to the next provider in
 checked against the module's shape:
 
 ```ts
-(context: { depth: number; deadlineAt: number; signal: AbortSignal }, ...args) => result
+(context: { depth: number; deadlineAt: number; signal: AbortSignal; use: OrivonUse }, ...args) => result
 ```
 
-This is everything the router hands any provider (`ProviderContext`). The integration is told neither
+`depth` is 1 for a call a site or the browser made and one more for each call made inside it. This is everything the router hands any provider (`ProviderContext`). The integration is told neither
 the site, nor whom the chain serves, nor the code as the asker wrote it, so it learns what its own call
 carries and nothing of what the person browses. The browser checks the result against the shape the
-module defines before the asker sees it. A function that throws is answered `'unavailable'`.
+module defines before the asker sees it. A function that throws is answered `'unavailable'`, and so is a failure a component returns, of any kind: `'invalid'`, `'timeout'` and `'limit'` come only from the browser's own checks, so the router walks on to the next provider and a provider can never pass a `'denied'` off as the asker's revoked grant. The adapters that host a provider collapse its errors this way before they reach the router.
 
 **Using codes.** `use` has the rules of `orivon.use` (capability-api.md, section `orivon.use`) and one
 difference: the grants are the integration's own, the codes of its entry's `uses` as the person
 granted them at install. It holds nothing of the site it works for. The caller's grants never flow
-down, so a site with Name resolution gets no Ethereum reads through the resolver. A call made while a
-provided function runs carries the request that function serves, the remaining deadline and a depth
-one greater; the depth limit (provisional: 4) stops a chain the install-time graph missed.
+down, so a site with Name resolution gets no Ethereum reads through the resolver. `use` never prompts. A code
+the entry does not declare in `uses` rejects `'denied'`; a declared code the person declined at install resolves
+`null`, as an ungranted code does for a site.
+
+Two `use`s exist. `OrivonIntegrationHost.use` is for calls on the integration's own behalf: a fresh request, depth 1. The
+`use` in a function's context is bound to the call that function serves: what it asks carries that
+request, what is left of its deadline and a depth one greater. Attribution is explicit because a function may
+be async with many calls in flight, and JavaScript has no context that tells which one a nested call belongs to.
+The depth limit (provisional: 4; a measured chain that needs more settles it) stops a chain the install-time graph missed.
 
 **Reach.** `net` is present only on a type of the egress class (network node, data gathering, tunnel)
 that holds the grant, and is typed to the three operations that open traffic. A logic type
@@ -69,13 +76,15 @@ integration's origin lies beneath `net`, so the integration can add a layer and 
 **Tunnels.** An integration whose type is `tunnel` calls `provideTunnel(open)` once. The browser calls
 `open({ host, port })` for each connection routed through it and takes back the stream: `readable` and
 `writable` carrying plaintext bytes, as a `TcpSocket`'s do. The target is all the integration is told
-of a connection.
+of a connection. `open` carries the `tcp` kind; a `udp` kind has no opener on this surface yet (provisional: the first UDP tunnel integration settles its shape).
 
 ## The component
 
 A component exports the reactor `orivon:integration/provider`: `call(code, function, args, context)`
-returns a `value` or a `failure`. Values are the module's bounded type language as a table of nodes, because WIT has no
-recursive types. The one import is `orivon:integration/uses`, the component's `use`, on the integration's own
+returns a `value` or a `failure`, which the browser reads as `'unavailable'` whatever its kind. The context carries an `id` the component
+passes back as `serving` on `uses.call` to attribute a nested call. Values are the module's bounded type language as a table of nodes, because WIT has no
+recursive types. Every node except `root` is listed exactly once, by a container at a lower index. Any other table is refused
+`'invalid'` before it is expanded. The one import is `orivon:integration/uses`, the component's `use`, on the integration's own
 grants. The world imports no `wasi:sockets`: a component of a logic type has no way out but codes. A component of
 an egress type that holds its grant is given sockets that run through the browser's socket path, as `net` does for a
 page, and never ones of its own.
@@ -83,6 +92,6 @@ page, and never ones of its own.
 ## Errors
 
 The errors are `OrivonError`'s: `'invalid'` for a malformed `provide` or `use`, `'denied'` for a code
-the integration did not declare in `uses` or that the person did not grant, `'unavailable'` for a call
-before `provide` or a function that throws, `'timeout'` past the deadline in the context, `'limit'` for
+the integration did not declare in `uses`, `'unavailable'` for a call
+before `provide`, a function that throws or a failure a component returns, `'timeout'` past the deadline in the context, `'limit'` for
 the in-flight bounds of `USE_LIMITS`.

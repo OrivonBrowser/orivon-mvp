@@ -372,6 +372,7 @@ export interface IntegrationCallContext {
   readonly depth: number
   readonly deadlineAt: number
   readonly signal: AbortSignal
+  readonly use: OrivonUse
 }
 export type IntegrationFunction = (
   context: IntegrationCallContext,

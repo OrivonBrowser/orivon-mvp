@@ -3,8 +3,7 @@
 // integration-host.ts - What a page-hosted integration is handed to answer with
 //
 // The only global of this file, `window.orivonIntegration`, exists in the
-// sealed host document of an integration whose `hosting` is `page` (and in
-// the Worker that document starts), and in no other document: an ordinary
+// sealed host document of an integration whose `hosting` is `page`, and in no other document: an ordinary
 // tab, a Web3site's own page and a dashboard never see it. A component
 // reaches the same operations through the WIT world in
 // resources/wit/orivon-integration.wit.
@@ -21,12 +20,19 @@ import type { StandardCode, OrivonUse } from './standards.js'
  * person browses.
  */
 export interface IntegrationCallContext {
-  /** Calls between the first asker and this one; the browser refuses a chain past its depth limit. */
+  /** 1 for a call a site or the browser made, one more for each call made inside it; past 4 the browser refuses it `'limit'`. */
   readonly depth: number
   /** Milliseconds since the epoch at which the call is over. A nested call inherits what is left. */
   readonly deadlineAt: number
   /** Fires when the answer is no longer wanted: the deadline passed or the asker left. */
   readonly signal: AbortSignal
+  /**
+   * `orivon.use` for this call: what it asks carries the request this call
+   * serves, what is left of its deadline and depth + 1. A nested call made
+   * through `OrivonIntegrationHost.use` instead is a call on the
+   * integration's own behalf.
+   */
+  readonly use: OrivonUse
 }
 
 /**
@@ -34,7 +40,9 @@ export interface IntegrationCallContext {
  * positional arguments the standard defines, already checked against its
  * shape. The result is checked against the shape the standard defines
  * before the asker sees it. A function that throws is answered `'unavailable'`
- * to the asker, so the router walks the person's order to the next provider.
+ * to the asker, so the router walks the person's order to the next provider;
+ * the same holds for a failure a component returns. `'invalid'`, `'timeout'`
+ * and `'limit'` come only from the browser's own checks.
  */
 export type IntegrationFunction = (
   context: IntegrationCallContext,
@@ -75,7 +83,11 @@ export interface OrivonIntegrationHost {
   /**
    * Answers a code. Once per code the integration declares in its manifest
    * entry: a second call for a code, or a call for a code the entry does not
-   * declare, throws `'invalid'`. The functions are checked against the
+   * declare, throws `'invalid'`. A declared code is one of the entry's
+   * `codes` or, for a type without `codes`, the code its type answers
+   * (`NAMES_0_1` for `name-resolution`, and likewise for the others the
+   * module registry maps); a `tunnel` entry provides no code and uses
+   * `provideTunnel`. The functions are checked against the
    * standard's module at the call: a name the module does not define, a
    * function the module defines and the implementation lacks, or a group
    * the core answers itself (`coreAnswered`) throws `'invalid'`, so an
@@ -89,9 +101,9 @@ export interface OrivonIntegrationHost {
    * Asks the browser for standard codes, as `orivon.use` does for a site and
    * with the same rules, on the integration's own grants: the codes its entry
    * declares in `uses`, as the person granted them at install. Never the
-   * grants of the site or the request it serves. A call made while a provided
-   * function is running carries the request that function serves and what
-   * is left of its deadline.
+   * grants of the site or the request it serves. This `use` is for calls on
+   * the integration's own behalf (a fresh request, depth 1); a call that
+   * serves an inbound one goes through `IntegrationCallContext.use`.
    */
   readonly use: OrivonUse
 
@@ -110,7 +122,9 @@ export interface OrivonIntegrationHost {
    * only on an integration whose entry declares type `tunnel`; absent on
    * every other. Once: a second call throws `'invalid'`. The browser calls
    * `open` for each connection routed through this tunnel and never with
-   * more than the target.
+   * more than the target. `open` carries the `tcp` kind; a `udp` kind has no
+   * opener on this surface yet (provisional: the first UDP tunnel
+   * integration settles its shape).
    */
   provideTunnel?(open: TunnelOpener): void
 }

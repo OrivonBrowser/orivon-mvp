@@ -527,6 +527,9 @@ More codes than the first row rejects `'invalid'`; arguments or a result past th
 `'invalid'`; a call past its time rejects `'timeout'`; a call while 16 are in flight on that code rejects
 `'limit'`.
 
+**Scores.** `orivon.trust.websiteScore` keeps working as it is. The browser routes it as the Web3 Score code
+`WEB3_SCORE_0_1`, so the person's chosen provider answers whichever name the page uses.
+
 ### `window.orivonIntegration`: the other side of `orivon.use`
 
 A page-hosted integration is the one that answers a code. It runs in a hidden page at its own origin,
@@ -541,12 +544,9 @@ and that page, and no other document, has `window.orivonIntegration` (`OrivonInt
 - `net` (`connect`, `connectSecure`, `lookup`) exists only on a type that reaches the network.
 - `provideTunnel(open)` exists only on a `tunnel` integration.
 
-A function the integration provides is handed a context with the depth of the chain, its deadline and a
-signal, and the arguments the standard defines; never the site, never the request it serves. The
+A function the integration provides is handed a context with the depth of the chain, its deadline, a
+signal and a `use` bound to the call it serves, and the arguments the standard defines; never the site, never the request it serves. The
 section "The page-hosted API" of [`integration-hosting.md`](integration-hosting.md) has the rules.
-
-**Scores.** `orivon.trust.websiteScore` keeps working as it is. The browser routes it as the Web3 Score code
-`WEB3_SCORE_0_1`, so the person's chosen provider answers whichever name the page uses.
 
 ### `connectSecure`'s TLS options
 
