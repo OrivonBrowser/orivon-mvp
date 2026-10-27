@@ -11,9 +11,10 @@ the subsystem that starts them:
 | `call-tracker.ts` | the calls waiting now, for the status line, and the waits the verifier host reports |
 | `connection-levels.ts` | how well connected a provider is, rated by the browser (never by the provider), or "not rated" |
 | `standards-service.ts` | the registry, router, tracker, provider book and connection levels together: `ctx.standards` |
+| `registry-providers.ts` | the table that puts the person's registry of integrations in charge of the order of the providers: the rows that are on, each answered by the provider bound to it, with the choice an integration made for its own calls |
 | `standards-subsystem.ts` | creates the service at start-up and publishes it; critical |
 | `builtin-providers/` | the providers the browser ships: the Web3 Score provider (the page-score lookup), the Ethereum light client (reads only), the IPFS node and the Swarm node, each over the verifier host's requests, and the curated connection level of the three nodes |
-| `install-standards.ts` | adds those providers to the service, rates them, and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`, so trust and use share one path |
+| `install-standards.ts` | adds those providers to the service, binds the three nodes to their rows, puts the registry in charge of the order, rates them, and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`, so trust and use share one path |
 | `builtin-decoders.ts` | the decoders compiled into the browser, registered by id; `decodeFacts` answers the facts of a payload under a module's decoder, and `unavailable` for a WebAssembly one |
 | `decoder-runner.ts` | runs a module's decoder: a built-in one here, a WebAssembly one through the decoder host after its hash and limits are checked; also runs a module's decoder vectors |
 | `decoder-host/` | the utility process that runs WebAssembly decoders, and its supervisor ([README](decoder-host/README.md)) |
@@ -35,7 +36,8 @@ test hands it fakes.
 [`../../standards/`](../../standards/) (the registry, the official modules, the built-in
 decoders, the call context), [`../../broker/policy/`](../../broker/policy/) (codes and principals),
 [`../../broker/errors.ts`](../../broker/errors.ts), [`../../broker/use-contracts.ts`](../../broker/use-contracts.ts),
-[`../verifier/process-supervisor.ts`](../verifier/process-supervisor.ts) (the decoder host's supervisor base), `node:worker_threads` and `node:crypto`.
+[`../verifier/process-supervisor.ts`](../verifier/process-supervisor.ts) (the decoder host's supervisor base), `node:worker_threads` and `node:crypto`,
+and [`../integrations/`](../integrations/) for the registry's rows (`registry-providers.ts`) and the ids of the three nodes' rows (`install-standards.ts`).
 
 **What it must never import.** `electron`, except `decoder-host/entry.ts` and `decoder-host/decoder-host-launch.ts` (the utility process and its fork), anything under `src/wallet/`, or anything that opens a connection. A
 decoder that belongs to the wallet is registered by the wallet's own wiring, by id; this directory does not know
@@ -98,3 +100,11 @@ person chose.
 `unavailable` for it and `decoder-runner.ts` sends it to the decoder host, a utility process that bounds it by
 memory and time. A decoder that could not be run (the host is down, or busy) leaves the confirmation showing
 the call without plain facts.
+
+**The registry orders the providers; the book only holds them.** `ProviderBook.govern` puts a table in charge of `providersFor`, so the router
+and the consent facts read one order. `registry-providers.ts` is that table: for a module code it walks the registry's rows that are on and
+provide it (a profile such as `ETH_NET_0_1_READONLY` belongs to its module), each answered by the provider `bind` tied to the row's id; a row
+that is off, idle or asking answers no call, and a provider bound to a row the registry does not hold stays silent. A provider no row
+stands for (the Web3 Score provider) answers after the rows. A row of a namespace or a record type answers only that key. An integration
+that named a row for a code in its record is answered by that row alone, and by the person's order again when the row is off or gone.
+
