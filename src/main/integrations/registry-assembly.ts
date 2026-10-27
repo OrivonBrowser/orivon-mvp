@@ -1,0 +1,102 @@
+// Puts the registry together at start-up from three sources: the installed rows the person's files hold, the built-ins this
+// build ships, and what the person chose for each built-in. The files are untrusted, so the result is repaired until the
+// groups hold again, as if it had been reached by valid edits.
+import { DEFAULTED_TYPES, GROUP_BY_TYPE, STATES_BY_GROUP, allowedInPrivateWindows, entriesOf, findEntry } from '../../integrations/registry-model.js'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { add } from '../../integrations/registry-edit.js'
+import type { NewBuiltIn } from '../../integrations/registry-edit.js'
+import { MAX_ROWS, choiceOf } from './entry-codec.js'
+import type { BuiltInChoice } from './entry-codec.js'
+import type { Log } from './stored-file.js'
+
+export const choiceKey = (ref: { readonly id: string, readonly key: string }): string => `${ref.id}\n${ref.key}`
+
+/** The built-in as the browser describes it, standing where the person put it and in the state they chose; without a choice, `fresh` is the place `add` gave it. */
+function placed (fresh: IntegrationEntry, choice: BuiltInChoice | undefined): IntegrationEntry {
+  if (choice === undefined) return fresh
+  const { isDefault: _, privateWindows: __, ...rest } = fresh
+  const states = STATES_BY_GROUP[GROUP_BY_TYPE[fresh.type]]
+  return {
+    ...rest,
+    order: choice.order,
+    state: states.includes(choice.state) ? choice.state : fresh.state,
+    ...(choice.isDefault === true ? { isDefault: true } : {}),
+    ...(choice.privateWindows === undefined ? {} : { privateWindows: choice.privateWindows })
+  }
+}
+
+/**
+ * `entries` with each of `builtIns` in it. A built-in already there is refreshed from the description, keeping the
+ * person's choices; one with a remembered choice stands where that put it; a new one lands below the last row of its key.
+ */
+export function withBuiltIns (entries: readonly IntegrationEntry[], builtIns: readonly NewBuiltIn[], choices: ReadonlyMap<string, BuiltInChoice>, log: Log): IntegrationEntry[] {
+  let rows = [...entries]
+  const fresh: NewBuiltIn[] = []
+  for (const description of builtIns) {
+    const made = add([], description)
+    const row = made.ok ? made.entries[0] : undefined
+    if (row === undefined) {
+      log(`[integrations] the built-in ${description.id} (${description.key}) is not a valid row and was left out`)
+      continue
+    }
+    const existing = findEntry(rows, row)
+    const choice = existing === undefined ? choices.get(choiceKey(row)) : choiceOf(existing)
+    if (existing !== undefined) rows = rows.map((each) => each === existing ? placed(row, choice) : each)
+    else if (choice !== undefined) rows.push(placed(row, choice))
+    else fresh.push(description)
+  }
+  for (const description of fresh) {
+    const added = add(rows, description)
+    if (added.ok) rows = [...added.entries]
+  }
+  return repaired(rows)
+}
+
+/** The groups of a file read from disk, made to hold: one active row of an exclusive group, one default of a key that keeps one. */
+export function repaired (entries: readonly IntegrationEntry[]): IntegrationEntry[] {
+  const groups = new Set(entries.map((entry) => `${entry.type}\n${entry.key}`))
+  const fixed = new Map<IntegrationEntry, IntegrationEntry>()
+  for (const group of groups) {
+    const [type, key] = group.split('\n') as [IntegrationEntry['type'], string]
+    const rows = entriesOf(entries, type, key)
+    if (GROUP_BY_TYPE[type] === 'exclusive') {
+      for (const row of rows.filter((each) => each.state === 'on').slice(1)) fixed.set(row, { ...row, state: 'idle' })
+    }
+    if (DEFAULTED_TYPES.has(type)) {
+      for (const row of rows.filter((each) => each.isDefault === true).slice(1)) {
+        const { isDefault: _, ...rest } = row
+        fixed.set(row, rest)
+      }
+    }
+  }
+  return entries.map((entry) => fixed.get(entry) ?? entry)
+}
+
+/**
+ * What a private session runs: the rows the person let in. An exclusive group with no active row among them is served by
+ * its idle built-in, including a group the person left with nothing active; without that, the code has nothing behind it there.
+ */
+export function privateView (entries: readonly IntegrationEntry[]): IntegrationEntry[] {
+  const allowed = entries.filter(allowedInPrivateWindows)
+  const promoted = new Map<IntegrationEntry, IntegrationEntry>()
+  for (const group of new Set(allowed.map((entry) => `${entry.type}\n${entry.key}`))) {
+    const [type, key] = group.split('\n') as [IntegrationEntry['type'], string]
+    if (GROUP_BY_TYPE[type] !== 'exclusive') continue
+    const members = entriesOf(allowed, type, key)
+    const standby = members.some((member) => member.state === 'on') ? undefined : members.find((member) => member.builtIn && member.state === 'idle')
+    if (standby !== undefined) promoted.set(standby, { ...standby, state: 'on' })
+  }
+  return allowed.map((entry) => promoted.get(entry) ?? entry)
+}
+
+/**
+ * The choices to write: those of the built-ins now in `entries`, then the remembered ones for built-ins this build did not
+ * describe this time, so a row that is absent for a while (a browser that no longer ships it, one switched off by the
+ * environment) is back where the person left it when it returns.
+ */
+export function choicesToKeep (entries: readonly IntegrationEntry[], remembered: ReadonlyMap<string, BuiltInChoice>): BuiltInChoice[] {
+  const current = entries.filter((entry) => entry.builtIn).map(choiceOf)
+  const present = new Set(current.map(choiceKey))
+  const absent = [...remembered.values()].filter((choice) => !present.has(choiceKey(choice)))
+  return [...current, ...absent].slice(0, MAX_ROWS)
+}

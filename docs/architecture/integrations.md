@@ -127,6 +127,15 @@ be turned off and is never removed. An installed integration runs in a private w
 'Allow in private windows' switch is on; so does an Account, built in or not; any other built-in
 does unless the person turns it off.
 
+A profile keeps its registry in `integrations/` of its folder: `builtins.json` holds what the person
+chose for each built-in, `installed.json` the installed rows with the declaration each was accepted
+under, and `grants.json` the grant records. A row, or a record, of an integration offered from a
+loopback or plain-`http` origin is held until the browser quits and never written. A private window
+starts from copies: the built-ins' choices, and for each installed integration that is not off and has
+the switch on, its rows, its record and the code grants of its own principal, never a site's. It runs
+the built-ins whose own switch is on, holds every change in memory, and refuses an install, a removal
+and a change to the switch.
+
 What a person accepted for an installed integration is its grant record, asked at install and at
 update only: the grants listed with their risk, the codes it uses and the groups granted, the
 providers chosen for those codes for it alone, the hash of the declaration and of the site's bundle
