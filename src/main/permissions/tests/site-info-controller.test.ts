@@ -425,6 +425,20 @@ describe('createSiteInfoController -- siteTrustFor', () => {
     expect(manifestReads).toBe(0)
   })
 
+  it('counts a judged Level 4 filed under a bundle hash at no name that merely serves those files from its own server', async () => {
+    const TREE = 'sha256:' + 'e'.repeat(64)
+    const sourcesFor = (): SiteTrustSources => ({
+      ...NO_TRUST,
+      nameEvidenceFor: async () => ({ content: { source: 'live', tree: TREE, pointersVerified: true }, nameProven: true, line: 'n', rows: [], loadedFrom: undefined }),
+      providerVerdictFor: async (id) => ({ status: 'judged', provider: { name: 'P', address: 'x' }, evaluation: { id: id ?? '', name: 'App', version: undefined, evaluated: '2026-10-05', trustlessity: { level: 4, privacy: true }, summary: undefined, operations: [], connections: [], evidence: [], names: [] } })
+    })
+    const controller = createSiteInfoController(ctxWith(createBroker(baseDeps()), fakeLoader()), sourcesFor())
+
+    const trust = await controller.siteTrustFor('https://evil.eth')
+
+    expect(trust).toMatchObject({ displayedLevel: 2, judgedShown: false, judgedElsewhere: true, binding: 'no-home' })
+  })
+
   it('never asks the local-DDOC source for a pinned origin: its pin is compared instead', async () => {
     const asked: string[] = []
     const loader = fakeLoader({ pinFor: async () => ({ schema: 1, origin: APP, bundleHash: 'a'.repeat(64), assets: [], version: '1.0.0', pinnedAt: 10 }) })

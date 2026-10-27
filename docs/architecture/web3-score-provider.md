@@ -243,7 +243,9 @@ What follows bounds this build of Orivon, not the standard.
   `domain` its manifest names (`capability-api.md`, `domain`) and counts only at that host. The same
   files under another name, or a manifest with no `domain` or one that could not be read, show the observed
   level and the Web3 Score page says why. Content with no manifest, a website, is judged wherever it is
-  shown. Nothing in the file format changes. A local origin in developer mode is exempt under either rule. *Provisional*: this fallback goes once every
+  shown. A judgement filed under a bundle hash is of a hash tree whose files a name's record had a web
+  server send, and that content has no manifest at a root to read, so with no names listed it counts at no
+  name. Nothing in the file format changes. A local origin in developer mode is exempt under either rule. *Provisional*: this fallback goes once every
   evaluation of the provider Orivon uses by default lists its names.
 - **An update at a name is verified by an evaluation.** For an installed app whose name moved, the
   provider is asked for the new CID without waiting: an evaluation at any level, no lower than the

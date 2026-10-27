@@ -15,6 +15,7 @@ import type { NameEvidence } from '../../verifier/name-evidence.js'
 
 const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
 const WAIT = 20
+const LIVE = { kind: 'cid', value: CID } as const
 const LISTED: ShownAt = { kind: 'name', name: 'listed.eth' }
 const OTHER: ShownAt = { kind: 'name', name: 'other.eth' }
 
@@ -36,7 +37,7 @@ const appNaming = (domain: string): ManifestAtRoot => ({ kind: 'app', bytes: new
 
 async function trustAt (origin: string, at: ShownAt, verdict: ProviderVerdict, read: ManifestAtRoot = { kind: 'website' }): Promise<{ trust: ReturnType<typeof withProviderVerdict>, reads: number }> {
   const src = source(read)
-  const placement = await placementOf(src, origin, null, CID, verdict, at, WAIT)
+  const placement = await placementOf(src, origin, null, LIVE, verdict, at, WAIT)
   return { trust: withProviderVerdict(liveTrust(origin), verdict, placement), reads: src.rootReads }
 }
 
@@ -74,10 +75,10 @@ describe('an evaluation that lists names', () => {
   it('shows the shield from the page\'s real origin: the shown name decides, not the provider id alone', async () => {
     const trust = liveTrust('https://listed.eth')
     const at = shownAt('https://listed.eth', providerIdFor(trust), false)
-    expect(withProviderVerdict(trust, verdict, await placementOf(source({ kind: 'website' }), 'https://listed.eth', null, CID, verdict, at, WAIT)).displayedLevel).toBe(4)
+    expect(withProviderVerdict(trust, verdict, await placementOf(source({ kind: 'website' }), 'https://listed.eth', null, LIVE, verdict, at, WAIT)).displayedLevel).toBe(4)
     const elsewhere = liveTrust('https://evil.eth')
     const evil = shownAt('https://evil.eth', providerIdFor(elsewhere), false)
-    expect(withProviderVerdict(elsewhere, verdict, await placementOf(source({ kind: 'website' }), 'https://evil.eth', null, CID, verdict, evil, WAIT)).displayedLevel).toBe(2)
+    expect(withProviderVerdict(elsewhere, verdict, await placementOf(source({ kind: 'website' }), 'https://evil.eth', null, LIVE, verdict, evil, WAIT)).displayedLevel).toBe(2)
   })
 })
 

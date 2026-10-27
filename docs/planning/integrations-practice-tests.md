@@ -484,6 +484,22 @@ PT-P2-16-1  The Load from page fits the 380 px popover with a long server host n
   Status:    open
 ````
 
+### FX-07 Scores and site info tell the truth: a bundle-hash judgement counts only at its names, a plain-HTTP page is never secure, an unlisted name shows no provider detail
+
+````
+PT-FX-07-1  A name that serves a judged app's files from its own server shows Level 2, not the judged level
+  Added:     2026-10-27, FX-07, branch wip/int-FX-07
+  Check:     Two .eth names serve the same files checked against one DDOC hash tree, one of them the app's home, and a score provider has judged that tree at Level 4 with no names listed. Neither name shows Level 4, and the Web3 Score page of each says the provider's judgement is not counted there.
+  Why here:  The unit tests build the evidence by hand; only a real name record, a real https mount that checks every file against the tree, and a provider file served over the real route show that the site info of the mirror reads Level 2 and not the judged level.
+  Setup:     A build with the test seam's fixture names and a fixture score provider (the Web3 Score provider setting pointed at it). Two fixture names, wallet.eth and evil.eth, each with a content.https record for a fixture server that serves the same app files, and a content.ddoc record naming the tree's bundle hash. The provider file holds an evaluation of that bundle hash at Level 4 with no names and a summary. A fresh profile.
+  Steps:     1. Open https://wallet.eth, press the shield, open the Web3 Score page and read the Website level and the disclaimer line.
+             2. Do the same for https://evil.eth.
+  Expected:  Both pages read Website level 2 with the line saying the provider judged these files but its manifest names no home, or could not be read, so the judged level is not counted here and the level shown is what this browser observed. Neither shows the provider's summary, and the toolbar mark reads Web2.5.
+  Failure:   A name showing Level 4 with the provider's name: the judgement was borrowed by a name that only serves the files.
+  Evidence:  A screenshot of the Web3 Score page for each name.
+  Status:    open
+````
+
 ### P2-17 Cross-check two sources by SHA-256
 
 ### P2-18a Broad grants, the question and confirmed grants
