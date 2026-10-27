@@ -1305,3 +1305,29 @@ PT-FX-10-1  An app pinned with a field this build refuses still opens, and a wid
   Evidence:  A screenshot of the app and of the prompt.
   Status:    open
 ```
+
+### FX-15 Bytes no check covered never install, never register a service worker, and never outlive the choice of a checked source
+
+````
+PT-FX-15-1  A service worker an earlier build registered from an unchecked server is gone once the person chooses another source
+  Added:     2026-10-27, FX-15, branch wip/int-FX-15
+  Check:     In a profile that already holds a service worker registered by a page loaded from a content.https record, choosing Orivon's IPFS node for the name takes the worker off and the next load comes from IPFS
+  Why here:  The e2e spec registers its worker under a checked source, since this build refuses a worker script from an unchecked one; only a profile written by a build without that refusal holds the other kind
+  Setup:     A profile from the build before this change, with a name that has a content.https record and an IPFS contenthash, loaded once from the https row so its page registered a worker that answers every navigation from its own cache; then this build started on that profile
+  Steps:     1. Open the name: the worker still answers. 2. Open the site info, Where this site loads from, choose Orivon's IPFS node. 3. Open a second tab on the name before step 2 and keep it open
+  Expected:  Both tabs reload and show the IPFS page, the site info reads the IPFS node as the source, and DevTools Application, Service workers lists none for the origin
+  Failure:   A tab still showing the server's page, or a worker still listed: the clear missed that session (a tunnel profile's session is the likely one)
+  Evidence:  The Application, Service workers panel before and after, and the site info
+  Status:    open
+
+PT-FX-15-2  A page holding slow reads from a record server does not stop another name on the same server from loading
+  Added:     2026-10-27, FX-15, branch wip/int-FX-15
+  Check:     While one tab holds eight slow streams from a server a name's record names, a second name whose record names the same server still loads
+  Why here:  The unit test shares a loopback fixture between two fetches; the real shared servers (a gateway-style host many names point at), Chromium's own per-host limit and the record source's 30 s deadline together are what a person meets
+  Setup:     A test build with two .eth names whose content.https records name one slow local server, a page of the first name that opens eight fetches of a large file and reads a chunk every 20 s
+  Steps:     1. Open the first name and let its page start the reads. 2. In a second tab open the second name
+  Expected:  The second name loads within a few seconds
+  Failure:   The second tab ends in "did not answer in time" after about 30 s: the record fetch still shares a pool with the first page's streams
+  Evidence:  The second tab's load time and the local server's connection count
+  Status:    open
+````
