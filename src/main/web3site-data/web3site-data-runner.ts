@@ -15,7 +15,7 @@ import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import { firstVisitNow } from '../app-setup/tab-setup-ref.js'
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
 import type { SubsystemContext } from '../registry.js'
-import { loadChoices } from '../verifier/verifier-subsystem.js'
+import { forgetCodeFiles, loadChoices, principalsKeepingFor } from '../verifier/verifier-subsystem.js'
 import { madeSiteSessions } from '../route/site-routes.js'
 import { PROFILES, profilePartitionsToClear } from '../route/site-partition.js'
 import type { ShellServices } from '../shell/shell-services.js'
@@ -24,10 +24,10 @@ import { askQuestion } from '../shell/question/ask-question.js'
 import type { AppSwitches } from '../permissions/app-switches.js'
 import { addDeclinedCapability } from '../consent/request-grant.js'
 import { siteSettingsControllerFor } from '../site-settings/site-settings-runner.js'
-import { exportSiteStorage, importSiteStorage } from '../site-storage/site-storage-runner.js'
+import { exportSiteStorage, importSiteStorage, removeHostCookies } from '../site-storage/site-storage-runner.js'
 import { isStorageDocument, storageDocumentOpen } from '../site-storage/storage-document.js'
 import { storageSessionFor } from '../site-storage/storage-session.js'
-import { confirmedGrantsStep, deleteSiteData, loadChoicesStep } from './delete-site-data.js'
+import { browserStorageStep, confirmedGrantsStep, deleteSiteData, keptFilesStep, loadChoicesStep } from './delete-site-data.js'
 import type { DeletePlan, DeleteRefusal, DeleteStep } from './delete-site-data.js'
 import { createExporter } from './export-site.js'
 import { replaceFilesFolder } from './files-swap.js'
@@ -71,13 +71,14 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
 
   // Whether a handler was serving the origin before the first step ended it: its partition then holds data the origin's pin does not name.
   const servedBefore = new Set<string>()
-  const clearOrigin = async (name: string, origin: string): Promise<void> => { await session.fromPartition(name).clearData({ origins: [origin] }) }
 
   const deleteSteps: DeleteStep[] = [
     // An allowed app's download goes on after its tab closes and would pin the site again once the rest was deleted.
     { name: 'offline download', run: async (origin) => { await firstVisitNow()?.forget(origin) } },
     { name: 'offline serving', run: async (origin) => { if (isOriginServedFromCacheSync(origin)) servedBefore.add(origin); await forgetServingFor(origin) } },
     { name: 'permissions', run: async (origin) => { await ctx.broker?.forgetOrigin(origin) } },
+    // After the grants: nothing of the site can ask the node for anything more.
+    keptFilesStep({ principalsOf: principalsKeepingFor, forget: forgetCodeFiles }),
     {
       name: 'link, device and tunnel choices',
       run: (origin) => {
@@ -89,20 +90,17 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
     },
     loadChoicesStep((origin) => { loadChoices().forget(origin) }),
     confirmedGrantsStep((origin) => { loadChoices().forgetConfirmedGrants(origin) }),
-    {
-      name: 'browser storage',
-      run: async (origin) => {
-        const held = servedBefore.delete(origin) || (await nodeLoaderStorage(userDataPath).listPinnedOrigins()).includes(origin)
-        // Only an origin that has a partition: asking for any other would make an empty one.
-        if (held) await session.fromPartition(partitionFor(origin)).clearData()
-        // Clearing with the origin leaves every other site of the shared session alone.
-        await session.defaultSession.clearData({ origins: [origin] })
-        // The sessions of the tunnel profiles outlive a run: every one the store names the origin in is cleared, made this run or not.
+    browserStorageStep({
+      // Only an origin that has a partition: asking for any other would make an empty one.
+      ownSession: async (origin) => servedBefore.delete(origin) || (await nodeLoaderStorage(userDataPath).listPinnedOrigins()).includes(origin) ? session.fromPartition(partitionFor(origin)) : undefined,
+      // The default session and the sessions of the tunnel profiles the store names the origin in, made this run or not (they outlive a run).
+      sharedSessions: (origin) => {
         const apart = PROFILES.filter((profile) => routes.store.isApart(origin, profile))
-        for (const name of profilePartitionsToClear((profile) => apart.includes(profile), madeSiteSessions())) await clearOrigin(name, origin)
-        for (const profile of apart) routes.store.dropApart(origin, profile)
-      }
-    },
+        return [session.defaultSession, ...profilePartitionsToClear((profile) => apart.includes(profile), madeSiteSessions()).map((name) => session.fromPartition(name))]
+      },
+      removeCookies: removeHostCookies,
+      cleared: (origin) => { for (const profile of PROFILES) if (routes.store.isApart(origin, profile)) routes.store.dropApart(origin, profile) }
+    }),
     {
       name: 'files and offline copy',
       run: async (origin) => {

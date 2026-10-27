@@ -325,6 +325,32 @@ PT-P1-10b-2  A real FreeTube port: Export, Delete, Import with every permission 
   Status:    open
 ````
 
+### FX-05 Delete removes everything a site left: its IPFS keep partition and cached blocks, without signing sibling sites out
+
+````
+PT-FX-05-1  Deleting one site leaves a sibling site of the same registrable domain signed in, in a real Chromium session
+  Added:     2026-10-27, FX-05, branch wip/int-FX-05
+  Check:     After Delete of docs.example.test, the cookies of mail.example.test and of example.test are still in the shared session while those of docs.example.test are gone
+  Why here:  The unit test models Electron's documented rule that clearing cookies filtered by origin takes the whole registrable domain with a fake session; only a real Chromium session shows what the shipped call does to a sibling's cookie
+  Setup:     A test build with a host resolver rule mapping docs.example.test and mail.example.test to a loopback server; the server for docs.example.test serves a fixture app that holds the fs grant, so it has a row in Settings, Web3sites. Cookies set in the default session with session.cookies.set: host-only on docs.example.test, host-only on mail.example.test, and one with Domain=example.test
+  Steps:     1. Open docs.example.test once so it is registered, then close its tab. 2. Set the three cookies. 3. In Settings, Web3sites, open its row and press Delete twice. 4. Read session.defaultSession.cookies.get({}) from the main process
+  Expected:  The notice reads "Deleted ...: its files, browser storage, permissions and offline copy." The cookie of mail.example.test and the one with Domain=example.test are still there; the host-only cookie of docs.example.test is gone
+  Failure:   The cookie of mail.example.test is gone: some clear still filters cookies by origin, and the person is signed out of sibling sites. The cookie of docs.example.test is still there: removeHostCookies missed it (check its hostOnly flag and path)
+  Evidence:  The cookie list before step 3 and after step 4
+  Status:    open
+
+PT-FX-05-2  A site that pinned files in the real IPFS node finds none of them after Delete, and the node's pin count falls
+  Added:     2026-10-27, FX-05, branch wip/int-FX-05
+  Check:     After Delete, a site that is given the store group again lists no pins and cannot read back the files it kept, and the node holds none of its pins
+  Why here:  The unit tests use a fake node; whether the real node lets go of a pin on DELETE /orivon/pin/<cid>, lists none afterwards, and answers nothing from the new partition name for blocks it still holds as cache, needs the real node and its store
+  Setup:     The rebuilt IPFS node that advertises add,pin in x-orivon-node-features (ORIVON_ETH_LIGHT_CLIENT=on is not needed). A fixture Web3site granted the IPFS_0_1 store group through its code grant, which needs the asker that S1-14a wires. A fresh profile
+  Steps:     1. From the site call add on 32 different one-byte blobs and pin each; call pins() and note 32. 2. Close its tab. 3. In Settings, Web3sites, press Delete twice. 4. Open the site again and give it the store group. 5. Call pins(), then get(cid) for each of the 32 cids with the network cut off
+  Expected:  pins() answers an empty list, every get fails, and the node's own count of pins (its status page or database) is 0
+  Failure:   pins() lists cids: the old partition is still named, or the unpin did not run (the log names "files kept through IPFS" when it failed). A get succeeds: the new name still reaches the old cache. A count above 0 with an empty list: a pin landed after the Delete, in the old partition
+  Evidence:  The answers of steps 1 and 5 and the node's pin count before and after
+  Status:    open
+````
+
 ### P2-01 Keep a source fault through the protocol registry
 
 ### P2-02 Make room in the verifier server and the verifier subsystem
@@ -549,6 +575,19 @@ PT-P2-14-1  A choice made in one window applies to a tab of the same site in ano
 
 ### P2-15 Keep offline and update consent under several records
 
+````
+PT-P2-15-1  A real name with both a contenthash and content.ipfs: moving only the contenthash offers no update to an app installed from content.ipfs; moving content.ipfs does, worded with the record
+  Added:     2026-10-27, P2-15, branch wip/int-P2-15
+  Check:     An app installed from a name's content.ipfs record is offered an update when that record moves and not when only the name's contenthash moves, and the offer says which record it comes from
+  Why here:  The e2e spec moves fixture names between relaunches; only a real name, resolved by the real light client at a proven block, shows that the two records are read at the same block and that a real contenthash edit does not reach the pinned record
+  Setup:     A build that reaches the network, ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_SECURE_DNS=on, a fresh profile, and an ENS name the tester owns that can be edited: a contenthash set to one published Web3site and content.ipfs set to another (both judged by the Web3 Score provider, the second also listing the name). The owner's contenthash must not load the second site
+  Steps:     1. Launch through node scripts/run-headless.mjs with the load order's Site Owner Default row Off. Open the name and allow the first visit: the Web3site from content.ipfs is installed. 2. Turn the Site Owner Default row On and quit. 3. Change only the contenthash to a third published Web3site, wait for the transaction to be final, relaunch and open the name. 4. Quit, change content.ipfs to the third site (or a fourth), relaunch and open the name. 5. Read the question and press Yes
+  Expected:  Step 3 asks nothing and the installed Web3site keeps running. Step 4 asks "Do you want to switch to the new version?" and its detail holds "This version comes from its content.ipfs record." Yes switches every tab of the name to the new version
+  Failure:   A question in step 3 means the update check followed the contenthash that the Web3site was not installed from. No record line in step 4, or a question that names the contenthash, means the offer lost the record it came from
+  Evidence:  The question's panel in step 4 as a screenshot, and the pin.json of the Web3site before and after, showing content.record
+  Status:    open
+````
+
 ### P2-16 Site info: the 'Loaded from' row and a 'Load from' page
 
 ### P2-17 Cross-check two sources by SHA-256
@@ -560,6 +599,30 @@ PT-P2-14-1  A choice made in one window applies to a tab of the same site in ano
 ### P2-19 Features, roadmap, glossary, decision log and the journey
 
 ### P2-20 DNSLink with several values, and the DDOC= record: each a record of an ipns:// DNS
+
+````
+PT-P2-20-1  A real name with two DNSLink values loads from the second when the first cannot be named
+  Added:     2026-10-27, P2-20, branch wip/int-P2-20
+  Check:     An ipns:// ICANN name with two dnslink= TXT values, the first in sort order an IPNS name that no gateway or service has a record for, loads the second within the mount deadline, and the site info names that value.
+  Why here:  The e2e spec answers the TXT records from a loopback responder and its gateway fixture answers a missing record at once; only a real name, the real DNS-over-HTTPS servers and the public gateways show how long a name nobody serves costs before the second value starts, and that the cut falls inside the mount deadline.
+  Setup:     A domain the tester controls with two TXT records at _dnslink.<domain>: dnslink=/ipns/<K1>, a key whose record nobody has ever published, and dnslink=/ipns/<K2>, a key whose record names a small site B reachable on the public gateways. Pick K1 so that /ipns/<K1> sorts before /ipns/<K2>. A build with ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_SECURE_DNS=on, the production DNS-over-HTTPS endpoints (no ORIVON_TEST_DOH), a fresh profile, and the load order set so the public gateways row is On.
+  Steps:     1. Open ipns://<domain> in a tab and note the time. 2. When a page replaces the loading screen, note the time again. 3. Open the site info and read "Loaded from" and the record line. 4. Read the main-process log for the two attempts.
+  Expected:  The site B loads within the mount deadline, the address bar reads ipns://<domain>, the record line reads "its DNSLink value /ipns/" followed by K2 shortened to its first 12 and last 4 characters, and the log shows the attempt for K1 ended at its share of the time, or earlier when every source answers that it has no record, before the attempt for K2 starts.
+  Failure:   A loading screen that never ends or a "could not be verified within N s" page means the first name took the whole time and the second was never tried. A record line of "Site Owner Default record (the first DNSLink value)" means K2 sorted first and the setup is wrong. A value /ipfs/<cid> that nobody holds is not this case: its name resolves at once, the walk hands the site over, and the page ends in an error page about its blocks.
+  Evidence:  The time taken, a screenshot of the site info, and the log lines of both attempts.
+  Status:    open
+
+PT-P2-20-2  A DDOC= record at the apex changes nothing and asks only the DNS-over-HTTPS server
+  Added:     2026-10-27, P2-20, branch wip/int-P2-20
+  Check:     A real domain publishing a DDOC=0/<hash> TXT record at its apex beside its dnslink= values loads from its DNSLink value exactly as it does without that record, and no host but the DNS-over-HTTPS server is asked for the domain's records.
+  Why here:  The unit tests and the spec answer the apex query from a responder that always answers; only a real apex, with the resolvers' real caching and an unrelated TXT set beside the record, shows that the extra query never holds or fails a load, and the net log shows who was really asked.
+  Setup:     A domain the tester controls, with dnslink=/ipfs/<B> at _dnslink.<domain>, B being a small site reachable on the public gateways, and at the apex <domain> the TXT records DDOC=0/<64 hex digits> and any unrelated one (an SPF record). A build with ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_SECURE_DNS=on, the production DNS-over-HTTPS endpoints, a fresh profile, and the net log on.
+  Steps:     1. Open ipns://<domain> and note how long the page takes. 2. Remove the DDOC= record, wait out its TTL, and open the name again. 3. From the net log of step 1, list every host the verifier asked.
+  Expected:  The page loads from the DNSLink value in both runs, in about the same time (the apex query adds at most a second when its answer is slow, and nothing when it is quick). In step 3 the DNS-over-HTTPS server is the only host asked for the domain's records, with one TXT query for _dnslink.<domain> and one for <domain>, and the gateways are asked for blocks only. The DDOC record shows nowhere in the site info.
+  Failure:   A load that waits longer than a second for the apex, or fails when the apex fails, means the record was allowed to hold the name. A query for the domain sent to any host but the DNS-over-HTTPS server, or an A or AAAA query for it, means a lookup went outside the fence.
+  Evidence:  The net log of both runs, with the verifier's requests listed by host, and the times of both loads.
+  Status:    open
+````
 
 ### P3-01 Attila: publish `names`, let one name appear in several evaluations, union in `moved`
 
@@ -1238,5 +1301,35 @@ PT-FX-03-2  A decoder whose table is typed and has no maximum is refused, and th
   Expected:  Steps 2 and 4 print ok false for the first two modules, naming the table, and ok true for the third. Step 3 prints a size above 1,000,000, which shows the engine accepts what the checker refuses
   Failure:   ok true for the first or second module: the checker reads the table's element type wrongly again, and a hostile decoder grows its table without the declared bound. Step 3 throwing: the engine no longer runs typed tables, and the checker still refuses them, which is harmless but should be noted
   Evidence:  The printed lines of the script
+  Status:    open
+````
+
+### FX-10 Integration update facts: measured against what the person installed, with facets for what an integration supplies and reaches
+
+```
+PT-FX-10-1  An app pinned with a field this build refuses still opens, and a wider update still asks
+  Added:     2026-10-27, FX-10, branch wip/int-FX-10
+  Check:     An installed app whose pinned manifest carries "widgets": [] is served from its pin after the upgrade, and an update raising its fs.quotaBytes from 1 MiB to 100 GiB asks a capability question, not a bare re-consent.
+  Why here:  The unit tests build the pin by hand in a memory store; only a profile written by a real earlier install, then opened by this build, shows the pin survives the upgrade in the served origin and in the prompt the person sees.
+  Setup:     The e2e build; a fixture app served over loopback with fs.quotaBytes 1048576 and no integrations. Install it, quit, and add "widgets": [] to the cached manifest and its pin's manifest leaf as an earlier build would have pinned it (the profile's apps/<hash>/ folder), then start again.
+  Steps:     1. Open the app's address. 2. Change the fixture's manifest to version 1.0.1 with fs.quotaBytes 107374182400 and reload.
+  Expected:  1. The app opens from its pin with no error page. 2. The install prompt lists the storage limit as newly asked, as a capability question.
+  Failure:   An error page naming the cached manifest means the pinned manifest was refused on re-read. A plain "the app changed" re-consent with no storage row means the old limit was lost.
+  Evidence:  A screenshot of the app and of the prompt.
+  Status:    open
+```
+
+### FX-13 A page cannot fan out tabs without bound once new windows are refused
+
+````
+PT-FX-13-1  A page that replicates itself into every window and tab it opens stops at the bound, the log says so once, and the person's tabs still open
+  Added:     2026-10-27, FX-13, branch wip/int-FX-13
+  Check:     A page that shift-clicks a link to itself every 250 ms, in a profile where its site may open pop-ups, ends with about 20 tabs and windows it opened and 100 at most across all sites, and the + button and a middle click open tabs past that
+  Why here:  The unit tests drive the open handler with fake windows; only a real run shows that the renderers stop being made, that the machine stays responsive, and that the page's own copies in the new tabs keep being refused without filling the log
+  Setup:     A test build on the machine the owner uses, not the CI runner. Settings: pop-ups allowed for the fixture site. A fixture page on a loopback origin that dispatches a synthetic shift-click on a link to its own address every 250 ms and never stops. A second fixture page with a plain link. The task manager (orivon://task-manager) open in a window of its own
+  Steps:     1. Open the replicating page from the address bar and wait 30 seconds. 2. Count the tabs and windows, and read the main log for the refusal line. 3. Wait another 30 seconds and count again. 4. Click the + button, load the second page in that tab and middle-click its link. 5. Close ten of the page's tabs and wait 10 seconds
+  Expected:  Step 2: no more than 21 tabs and windows in all, some of them tabs of the first window, and exactly one log line beginning "refused a tab or window a page opened by itself". Step 3: the same count and still one line. Step 4: a tab for each, 23 in all. Step 5: the page opens new copies of itself until the count is back to what step 4 left, and the log gets a second line the next time it is refused
+  Failure:   The count keeps growing in step 3: a tab or a window is not counted when it opens, or a destroyed tab is freed twice. A tab opened in step 4 is refused: the person's input is not read before the blocker spends it, or the + button reaches the page path. More than one log line before step 5: the line is not once per origin, and a flood fills the report's log
+  Evidence:  The two counts, the log line, and the task manager showing the renderer count
   Status:    open
 ````

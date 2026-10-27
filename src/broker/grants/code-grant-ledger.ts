@@ -27,6 +27,8 @@ export type CodeGrantListener = (principal: Principal) => void
 interface PrincipalState {
   readonly rows: Map<string, CodeGrant>
   readonly declined: Set<string>
+  /** The person said Not now to a question: nothing more is asked of this principal until its visit ends. */
+  visitDeclined: boolean
 }
 
 const rowKey = (code: string, group: string): string => `${code}\n${group}`
@@ -111,7 +113,7 @@ export class CodeGrantLedger {
     return this.#existing(principal)?.rows.has(rowKey(code, group)) === true
   }
 
-  /** Not now: the code is not asked again for this principal until the site's last document closes (`dropOrigin`). */
+  /** Not now for one code: it is not asked again for this principal until the site's last document closes (`dropOrigin`). */
   declineFor (principal: Principal, code: string): void {
     const kind = parsePrincipal(principal)?.kind
     if (kind === undefined || kind === 'internal') return
@@ -120,6 +122,20 @@ export class CodeGrantLedger {
 
   isDeclined (principal: Principal, code: string): boolean {
     return this.#existing(principal)?.declined.has(code) === true
+  }
+
+  /**
+   * Not now, for everything: the principal is asked nothing more, whatever code it names, until its visit ends. A code
+   * is only a string, so declining the ones asked would leave every alias, profile, lower minor and made-up code a new question.
+   */
+  declineVisit (principal: Principal): void {
+    const kind = parsePrincipal(principal)?.kind
+    if (kind === undefined || kind === 'internal') return
+    this.#state(principal).visitDeclined = true
+  }
+
+  isVisitDeclined (principal: Principal): boolean {
+    return this.#existing(principal)?.visitDeclined === true
   }
 
   /**
@@ -140,6 +156,7 @@ export class CodeGrantLedger {
     const state = this.#principals.get(principal)
     if (state === undefined || (kind !== 'site' && kind !== 'integration')) return
     state.declined.clear()
+    state.visitDeclined = false
     let removed = false
     for (const [key, row] of state.rows) {
       if (row.duration !== 'this-time') continue
@@ -181,7 +198,7 @@ export class CodeGrantLedger {
   #state (principal: Principal): PrincipalState {
     const held = this.#principals.get(principal)
     if (held !== undefined) return held
-    const state: PrincipalState = { rows: new Map(), declined: new Set() }
+    const state: PrincipalState = { rows: new Map(), declined: new Set(), visitDeclined: false }
     this.#principals.set(principal, state)
     for (const stored of this.#readStored(principal)) {
       state.rows.set(rowKey(stored.code, stored.group), Object.freeze({ ...stored, principal, duration: 'remembered' as const }))
