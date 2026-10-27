@@ -982,6 +982,30 @@ PT-S1-13-1  The site info of vitalik.eth reads 'Proven by Helios at block N' wit
 
 ### S1-14a Code-grant prompt, fingerprint-safe asks, ctx.askCodeGrant; new test/integrations area
 
+````
+PT-S1-14a-1  A code nothing provides and a code something provides answer in the same time after Allow
+  Added:     2026-10-27, S1-14a, branch wip/int-S1-14a
+  Check:     Over 20 runs, a page's use(['BTC_NET_0_1']) (no provider) and use(['WEB3_SCORE_0_1']) (the built-in provider) resolve within the same 50 ms window after the person presses Allow on this site, so the page cannot tell from the time which code the browser supports
+  Why here:  The unit tests prove no provider is consulted before the answer; only a real page timing a real answer shows that the broker's work after the click does not differ, on this machine's clock, between a provided and an unprovided code
+  Setup:     The e2e build (node scripts/build-e2e.mjs) and a throwaway script beside test/integrations/e2e-use-grant-prompt.test.ts that uses its use-support.ts: a bare Web3site, and for each of 20 rounds and each of the two codes a fresh visit, an askUse whose page script records Date.now() when the promise settles, and answerQuestion(app, 'Allow on this site') whose caller records Date.now() just before the press
+  Steps:     1. Run the script with node scripts/run-headless.mjs. 2. Read the table of settle time minus press time, per code and round. 3. Run it again with the Web3 Score provider switched off in the profile
+  Expected:  The medians of the two codes differ by less than 50 ms and so do their slowest rounds; with the provider off, the score code's column does not move
+  Failure:   A column slower by more than 50 ms means the answer waits on a provider or a lookup after the click, so a page could tell what is installed by timing the answer
+  Evidence:  The table and the machine it ran on, saved with the run
+  Status:    open
+
+PT-S1-14a-2  Six rows from three codes stay readable and scroll inside the panel, and the buttons never scroll off
+  Added:     2026-10-27, S1-14a, branch wip/int-S1-14a
+  Check:     A page that asks for three codes of two groups each gets one question with six rows that is no taller than the 460 px panel, scrolls its rows, and keeps the three buttons in view whatever the window size
+  Why here:  The visual states draw one and two rows; only a real window at the smallest size the shell allows shows that six rows do not push the buttons out, and that a row wraps its provider line instead of widening the panel
+  Setup:     A real build, a loopback page registered as a Web3site, a profile with a provider added for ETH_NET_0_1 whose name is 60 characters long, and the window at its minimum size
+  Steps:     1. From the page's script call orivon.use(['ETH_NET_0_1', 'BTC_NET_0_1', 'IPFS_0_1']). 2. Look at the question. 3. Scroll the rows with the wheel and with the keyboard. 4. Switch the last row off and press Allow on this site
+  Expected:  The panel is the same width as for one row and no taller than 460 px; the rows scroll and the buttons stay below them in view; the long provider name wraps; the last row's switch can be reached with the keyboard; the answer leaves that group out
+  Failure:   A button below the fold, a horizontal scroll, text over a chip or a switch that cannot be reached by the keyboard
+  Evidence:  A screenshot of the panel at the top and at the bottom of its rows, in light and in dark
+  Status:    open
+````
+
 ### S1-14b Missing-provider sheet
 
 ### S1-15 Site info 'Uses from your browser' page and summary row
