@@ -53,7 +53,6 @@ export interface StorageImportOptions extends StorageCopyOptions {
 export interface CookieJar {
   get: (filter: CookiesGetFilter) => Promise<Cookie[]>
   set: (details: CookiesSetDetails) => Promise<void>
-  remove: (url: string, name: string) => Promise<void>
 }
 
 /** The part of a session the copy uses. */
@@ -229,12 +228,31 @@ const cookieDetails = (origin: string, cookie: StoredCookie): CookiesSetDetails 
   expirationDate: cookie.expirationDate
 })
 
-/** Removes the cookies of exactly the origin's host, session cookies included, and none of its parent domains or subdomains. Sites on other ports of the host share them. */
-async function removeHostCookies (session: CopySession, origin: string): Promise<void> {
+const hostOfCookie = (cookie: Cookie): string => (cookie.domain ?? '').replace(/^\./, '').toLowerCase()
+
+/** The cookie as an expired one of the same name, domain and path: the session takes that for the removal of exactly that cookie. */
+const expiredCookie = (cookie: Cookie, protocol: string, host: string): CookiesSetDetails => ({
+  url: `${cookie.secure === true ? 'https:' : protocol}//${host}${cookie.path ?? '/'}`,
+  name: cookie.name,
+  value: '',
+  ...(cookie.hostOnly === true || cookie.domain === undefined ? {} : { domain: cookie.domain }),
+  path: cookie.path ?? '/',
+  secure: cookie.secure === true,
+  httpOnly: cookie.httpOnly === true,
+  sameSite: cookie.sameSite,
+  expirationDate: 1
+})
+
+/**
+ * Removes the cookies of exactly the origin's host, session cookies included, and none of its parent domains or subdomains. Sites on other ports of the host share them.
+ * Used wherever a site's cookies go (an import, a Delete), because clearing them by origin removes those of the whole registrable domain.
+ * `cookies.remove` is not used: it removes by the address a cookie would be sent to, so it also takes a cookie of the same name that a parent domain set for that address.
+ */
+export async function removeHostCookies (session: CopySession, origin: string): Promise<void> {
   const { hostname: host, protocol } = new URL(origin)
   for (const cookie of await session.cookies.get({ domain: host })) {
-    if ((cookie.domain ?? '').replace(/^\./, '').toLowerCase() !== host) continue
-    await session.cookies.remove(`${cookie.secure === true ? 'https:' : protocol}//${host}${cookie.path ?? '/'}`, cookie.name)
+    if (hostOfCookie(cookie) !== host) continue
+    await session.cookies.set(expiredCookie(cookie, protocol, host))
   }
 }
 

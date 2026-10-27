@@ -21,7 +21,18 @@ parent README says.
 Why a loopback server and not `protocol.handle`, why every cache is kept per partition, how long a
 name stays mounted, and why an install pins its root:
 [`ADR-0030`](../../../../docs/decisions/ADR-0030-a-eth-name-is-an-origin-served-by-a-verifier.md)
-section Alternatives considered and its two amendments. Each limit is explained where it is defined.
+section Alternatives considered and its amendments. Each limit is explained where it is defined.
+
+**Only `GET` and `HEAD` are served, and a request that asks to switch protocols is refused.** Node's
+HTTP server serves an `Upgrade` request as a plain `GET` when nothing listens for the upgrade, so
+[`server.ts`](server.ts) answers it `400` before any file is opened: a page cannot open a WebSocket to
+its name, and nothing of the request can reach a source that fetches from a web server.
+
+**A name whose mount names no content root is a hosted site.** The server sends it no validator and
+`cache-control: no-store`, and answers a request pinned to a root with `409`, since a pinned request to
+a site with no root means the name moved. A file the server opened for its size and then did not read is
+let go of at once ([`server.ts`](server.ts)'s `release`), so a source holding a connection per open does
+not hold a second one for a ranged read.
 
 **The certificate is DER-encoded here** ([`certificate.ts`](certificate.ts)), about sixty lines
 over `node:crypto`; Chromium accepts it by fingerprint alone. `@peculiar/x509` would need a
@@ -40,5 +51,7 @@ no script. `sites.ts` mounts through `ProtocolRegistry.walk` in the person's loa
 the mount again, joining one still running, so a page of frames starts one. A subresource keeps the memory.
 
 **The person's choice of where a site loads from reaches the server as two headers, `x-orivon-load-from` (a row of the load order) and `x-orivon-cross-check` (`1`).** The shell stamps them from the origin of the request's own URL, so a framed name follows the choice made for its own site and the loader's own fetch of a site reads the source the tab does, and strips both from every request of a site with no choice, so a page cannot choose for itself. [`load-choice-of.ts`](load-choice-of.ts) reads them, taking a value that is not exactly a row of the table (or a cross-check that is not exactly `1`) for no choice. A mount is keyed by its choice (`choiceKey`), so the same site mounted under another choice is another mount; the walk tries the chosen row first, as On even when the person's order has it Off or Ask, and falls back to the order when the name has no record for that row. The shell's own requests to the host (`mount`, `provenance`) carry the same choice as `loadFrom` and `crossCheck`.
+
+**A mount may also be held to one record.** The shell's `mount` request can carry `only`, a record type taken by the record's own type (`contenthash` is the owner's record, `ipfs` is `content.ipfs`), and the walk keeps the first record of that type and no other; a name without one is not found. It is part of the mount's key (`choiceKey`), so a mount held to a record is never the mount a tab is served from, and it is not a header: only the shell's own requests carry it, for the update check of an installed app. The reads of the release that check found name its root (`x-orivon-content-root`), and the name's walk without the hold may lead to another one, so a request that names a root is answered first from the mount held to a record in its own partition that serves that root (`Sites.held`); a request that names no such root is mounted as before and refused when its root differs.
 
 **A file of a page that nothing answered for is read again, twice, before the page gets an error page** ([`retry.ts`](retry.ts), [`ADR-0088`](../../../../docs/decisions/ADR-0088-every-wait-on-the-load-path-comes-from-the-route-it-travels.md)). A stylesheet that is answered `502` is a page without its colours that the browser still counts as loaded, so the read is made again from the blocks already held, after a short pause, whenever it failed because no source answered (`unavailable`). A missing path, bytes that failed their check and a format this build cannot read are not read again: they would fail the same way. The page's own document is not read again (its error page offers Try again, and a person's own request starts anew), nor is an install's read (a request that names the root it expects), which has its own Try again. Nor is a read again once the reads so far have taken the route's patience (30 s on a direct connection, stretched), since the layers below were patient already. A buffered file's reservation waits for room per chunk, not from the start of the request, since on a slow route chunks arrive minutes apart.

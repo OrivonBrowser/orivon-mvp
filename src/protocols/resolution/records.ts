@@ -13,8 +13,8 @@ export type ContentPointer =
   | { readonly kind: 'swarm', readonly cid: string }
   /** An IPNS name that is a public key, as a libp2p-key CID string. Its record is signed. */
   | { readonly kind: 'ipns-key', readonly key: string }
-  /** An IPNS name that is a DNS name: its last hop is a DNSLink TXT record, which DNS can forge. */
-  | { readonly kind: 'dnslink', readonly domain: string }
+  /** An IPNS name that is a DNS name: its last hop is a DNSLink TXT record, which DNS can forge. `target` is the one DNSLink value this record stands for, when the name's values were read already. */
+  | { readonly kind: 'dnslink', readonly domain: string, readonly target?: string }
   /** A web server named by a record: `https` is checked against the site's own certificate and nothing else, `http` is not checked at all. */
   | { readonly kind: 'url', readonly scheme: 'https' | 'http', readonly url: string }
   /** An Arweave transaction id, in base64url. */
@@ -63,8 +63,19 @@ export type Provenance =
  */
 export type RecordType = 'contenthash' | 'ipfs' | 'bzz' | 'arw' | 'magnet' | 'https' | 'http' | 'ddoc' | 'link'
 
+const RECORD_TYPE_SET = { contenthash: true, ipfs: true, bzz: true, arw: true, magnet: true, https: true, http: true, ddoc: true, link: true } satisfies Record<RecordType, true>
+
+/** Every record type, kept exhaustive by the compiler: a type added to the union and not to the set does not compile. */
+export const RECORD_TYPES = Object.keys(RECORD_TYPE_SET) as readonly RecordType[]
+
 /** The longest `NameRecord.key` a message from the verifier host may carry. */
 export const MAX_RECORD_KEY = 64
+
+/** The longest DNSLink value, and `DDOC=` record, read: a longer one is no record, whatever it holds. */
+export const MAX_DNSLINK_VALUE = 2048
+
+/** The form of a DNSLink value (`ContentPointer.target`): visible ASCII beginning with the slash of its namespace, at most `MAX_DNSLINK_VALUE` characters. */
+export const DNSLINK_VALUE_TEXT = /^\/[\x21-\x7e]{0,2047}$/
 
 export interface NameRecord {
   readonly type: RecordType

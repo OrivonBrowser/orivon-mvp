@@ -16,7 +16,7 @@ export interface OfferedCapability {
   readonly patterns: readonly Pattern[]
 }
 
-/** Undefined when the manifest no longer lets the capability be granted: there is nothing to switch. `level` is the Level 4 override of ADR-0037. */
+/** Undefined when the manifest no longer lets the capability be granted: there is nothing to switch. `level` is the Level 4 that softens (ADR-TBD-four-risk-levels-and-softening-by-web3-score). */
 export function offerCapability (manifest: Manifest, capability: CapabilityKind, level?: ScoreLevel): OfferedCapability | undefined {
   const decision = decideGrantRequest(manifest, capability, undefined)
   if (!decision.allowed) return undefined

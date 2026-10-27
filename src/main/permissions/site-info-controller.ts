@@ -23,6 +23,7 @@ import { shownAt } from '../browsing/shown-name.js'
 import { reasonText } from '../../trust/app-update-trust.js'
 import type { ApplyOutcome } from '../install/app-updates.js'
 import type { DialogCaller } from '../consent/request-grant.js'
+import type { SofteningFor } from '../consent/score-softening.js'
 import type { SiteTrust } from '../browsing/site-trust.js'
 import type { DeliveryLevel, PinCoverageEvidence } from '../../trust/delivery-ladder.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
@@ -78,6 +79,8 @@ export interface SiteTrustSources {
   readonly nameEvidenceFor: (origin: string, pin: PinRecord | null, servedFromCache: boolean) => Promise<NameEvidence | undefined>
   /** A developer-only Website level override for this origin, or `undefined` (`../dev/score-levels.ts`). */
   readonly levelOverrideFor: (origin: string) => ScoreLevel | undefined
+  /** Whether this origin's high-risk rows are shown softened (`../consent/score-softening.ts`); the developer override alone when absent. */
+  readonly softeningFor?: SofteningFor
   /** The same, for the Delivery level. */
   readonly deliveryOverrideFor: (origin: string) => DeliveryLevel | undefined
   /** The bundle hash of the DDOC hash tree a local origin serves in developer mode (`../dev/local-ddoc.ts`). */
@@ -280,7 +283,11 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
         broker.app.grants(origin),
         broker.app.pickedPaths(origin)
       ])
-      return buildSiteInfo(origin, manifest, grants, pickedPaths, true, trustSources.levelOverrideFor(origin), extensionsOnSite)
+      const forced = buildSiteInfo(origin, manifest, grants, pickedPaths, true, trustSources.levelOverrideFor(origin), extensionsOnSite)
+      // The score is asked only for a page with a warned row: the toolbar asks for every page it shows.
+      const warned = forced.capabilityRows.some((row) => row.warning) || forced.pickedPathRows.some((row) => row.warning)
+      if (!warned || trustSources.softeningFor === undefined) return forced
+      return buildSiteInfo(origin, manifest, grants, pickedPaths, true, await trustSources.softeningFor(origin), extensionsOnSite)
     } catch {
       // A registered origin whose manifest read transiently fails -- the
       // same "drop the row rather than throw into a renderer" stance

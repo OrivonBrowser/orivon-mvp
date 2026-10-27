@@ -30,6 +30,7 @@ import type { CapabilityRequest, WebsiteScore } from '../contracts/index.js'
 import type { ExtensionsApi } from './extensions/extensions-subsystem.js'
 import type { AppUpdates } from './install/app-updates.js'
 import type { ProviderVerdict } from '../trust/score-provider.js'
+import type { SofteningFor } from './consent/score-softening.js'
 import type { PrivateTunnel } from './launch/launch-context.js'
 import type { RouteService } from './route/route-service.js'
 import type { StandardsService } from './standards/standards-service.js'
@@ -204,6 +205,8 @@ export interface SubsystemContext {
   readonly openTabs: OpenTabs | undefined
   /** The chosen Web3 Score provider's verdict on a page identifier (`./browsing/score-provider-client.ts`), published with `openTabs`. */
   readonly scoreVerdictFor: ((id: string | undefined, waitMs?: number) => Promise<ProviderVerdict>) | undefined
+  /** Whether an origin's high-risk rows are shown softened (`./consent/score-softening.ts`), published with `openTabs`. */
+  readonly scoreSofteningFor: SofteningFor | undefined
 }
 
 export interface OpenTabs {
@@ -225,6 +228,7 @@ const appUpdatesSlot = createPublishedSlot<AppUpdates>('appUpdates', 'a second o
 const openTabsSlot = createPublishedSlot<OpenTabs>('openTabs', 'a second one could disagree about which tabs are open')
 const scoreVerdictForSlot = createPublishedSlot<(id: string | undefined, waitMs?: number) => Promise<ProviderVerdict>>('scoreVerdictFor', 'a second one could ask a different provider than the one the person chose')
 
+const scoreSofteningForSlot = createPublishedSlot<SofteningFor>('scoreSofteningFor', 'a second one could soften a prompt on the word of a different provider than the one the person chose')
 const websiteScoreSlot = createPublishedSlot<(origin: string, address: string) => Promise<WebsiteScore>>('websiteScore', 'a second one would keep a second set of per-caller caches, and a page could tell them apart')
 const schemeHostSlot = createPublishedSlot<SchemeHost>('schemeHost', 'a second one would keep a second queue of links, and an app would hear each link from only one of them')
 const routesSlot = createPublishedSlot<RouteService>('routes', 'a second one would keep a second set of fronts, and a session could be pointed at one the broker does not know')
@@ -280,6 +284,10 @@ class SubsystemContextImpl implements SubsystemContext {
 
   get scoreVerdictFor (): ((id: string | undefined, waitMs?: number) => Promise<ProviderVerdict>) | undefined {
     return scoreVerdictForSlot.get(this)
+  }
+
+  get scoreSofteningFor (): SofteningFor | undefined {
+    return scoreSofteningForSlot.get(this)
   }
 
   get standards (): StandardsService | undefined {
@@ -367,6 +375,11 @@ export function publishOpenTabs (ctx: SubsystemContext, openTabs: OpenTabs): voi
 /** The one sanctioned way to set `ctx.scoreVerdictFor` -- see `publishBroker`'s own doc; same guarantee, same reason. */
 export function publishScoreVerdictFor (ctx: SubsystemContext, verdictFor: (id: string | undefined, waitMs?: number) => Promise<ProviderVerdict>): void {
   scoreVerdictForSlot.publish(ctx, verdictFor)
+}
+
+/** The one sanctioned way to set `ctx.scoreSofteningFor` -- see `publishBroker`'s own doc; same guarantee, same reason. */
+export function publishScoreSofteningFor (ctx: SubsystemContext, softeningFor: SofteningFor): void {
+  scoreSofteningForSlot.publish(ctx, softeningFor)
 }
 
 /** The one sanctioned way to set `ctx.showNotice` -- see `publishBroker`'s own doc; same guarantee, same reason. */

@@ -17,10 +17,18 @@ class Refusal extends Error {}
 /** Counts bytes against `budget` as a value is read; throws a Refusal past it. */
 class Meter {
   used = 0
+  readonly #buffers = new Set<ArrayBufferLike>()
   constructor (private readonly budget: number) {}
   add (bytes: number, path: string): void {
     this.used += bytes
     if (this.used > this.budget) throw new Refusal(`${path}: past the ${this.budget} bytes one call may carry`)
+  }
+
+  /** A structured clone carries the whole buffer behind a view, not the window it shows, so that is what counts, once however many views share it. */
+  addView (view: ArrayBufferView, path: string): void {
+    if (this.#buffers.has(view.buffer)) return
+    this.#buffers.add(view.buffer)
+    this.add(view.buffer.byteLength, path)
   }
 }
 
@@ -84,7 +92,7 @@ function check (spec: TypeSpec, value: unknown, path: string, meter: Meter): voi
       return
     case 'bytes':
       if (!(value instanceof Uint8Array) || value.byteLength > spec.maxBytes) throw new Refusal(`${path}: not bytes of at most ${spec.maxBytes}`)
-      meter.add(value.byteLength, path)
+      meter.addView(value, path)
       return
     case 'enum':
       if (typeof value !== 'string' || !spec.values.includes(value)) throw new Refusal(`${path}: not one of ${spec.values.join(', ')}`)

@@ -54,6 +54,7 @@ function deps (overrides: Partial<HostDeps> = {}): Spied {
     fixturesAllowed: true,
     directFetch: async () => { throw new Error('no direct fetch in this test') },
     ccipFetch: async () => { throw new Error('no CCIP fetch in this test') },
+    recordFetch: async () => { throw new Error('no record fetch in this test') },
     ...overrides
   }
 }

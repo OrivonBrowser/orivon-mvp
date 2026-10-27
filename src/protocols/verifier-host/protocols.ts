@@ -24,6 +24,7 @@ import { allowlisted, DEFAULT_CCIP_LIMITS, guardedCcipRequest } from './egress.j
 import type { CcipDeps } from './egress.js'
 import { withDnsFallback } from './dns-fallback.js'
 import { createFixtureResolver } from './fixture-resolver.js'
+import { loopbackAllowed, withRecordSources } from './record-source.js'
 import type { HostConfig } from './protocol.js'
 import { NodeUnavailable } from './node-link.js'
 import type { NodeLink, NodeLinks } from './node-link.js'
@@ -131,7 +132,7 @@ function startIpfs (config: HostConfig, deps: HostDeps, node: NodeLink | undefin
   return ipfsProtocolOf({
     node: ipfsNodeSource({ config, ipfsNode: config.ipfsNode, node, nodeFetch: allowlisted([config.ipfsNode.endpoint], deps.fetch, 'the IPFS node'), nameServiceFetch, common, controls, nodeRoute: nodeRouteOf(config, route) }),
     gateways: createIpfsGatherer(viaGateways)
-  })
+  }, common.resolveTxt)
 }
 
 /** The route a local node's reads wait for: the host's route when the node runs through the tunnel, a direct connection's otherwise. */
@@ -223,6 +224,11 @@ function startEns (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { pro
   return { protocol: defineProtocol(ENS, { resolvers }), lightClient, eth: { provider: lightClient.provider, status: lightClient.status, ccipRequest, by: 'helios' } }
 }
 
+/** The `.eth` protocol with the rows `https` and `http`: a website's own server, reached as CCIP-Read's is (the person's proxy if there is one, else the address the fence checked), and through the tunnel while the whole browser is on it. Never outside it. */
+function withRecords (config: HostConfig, deps: HostDeps, protocol: Protocol): Protocol {
+  return withRecordSources(protocol, { directFetch: deps.recordFetch, fetch: deps.fetch, resolveHost: deps.resolveHost, direct: config.ccipDirect, farEnd: config.front !== undefined }, loopbackAllowed(config, deps))
+}
+
 export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: NodeLinks, controls: HostControls = { lookupService: config.ipfsNode?.lookupService !== false }): RunningProtocols {
   const route = routeFor(config.front !== undefined)
   const ens = startEns(config, deps, route)
@@ -230,7 +236,7 @@ export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: Node
   const swarmNode = nodes?.to(SWARM_NODE_IDENTITY, SWARM_NODE_WORDS)
   const stores: SharedStores = { ipnsSequences: sequenceStore(config.ipnsSequences, deps.post), swarmFeedIndexes: feedIndexStore(config.swarmFeedIndexes, deps.post) }
   return {
-    protocols: [ens.protocol, startIpfs(config, deps, ipfsNode, controls, stores, route), startSwarm(config, deps, swarmNode, stores, route)],
+    protocols: [withRecords(config, deps, ens.protocol), startIpfs(config, deps, ipfsNode, controls, stores, route), startSwarm(config, deps, swarmNode, stores, route)],
     ens: ens.protocol,
     lightClient: ens.lightClient,
     eth: ens.eth,

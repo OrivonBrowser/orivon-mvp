@@ -3,14 +3,13 @@
 // this file shows them and reads the answer. The panel is the warning style the moment any row is unlimited (A100).
 import { describeInstallPanel } from './install-consent-panel.js'
 import type { InstallConsentPrompt } from './install-consent.js'
-import type { ScoreLevel } from '../../trust/website-level.js'
+import type { SofteningFor } from './score-softening.js'
 import { askCaller, holdCaller } from './ask-caller.js'
 import { formatOriginForDisplay } from './grant-prompt-origin.js'
 import { takeFirstPromptNote, withFirstPromptLine } from './first-prompt-note.js'
 
-/** `levelOverrideFor` defaults to never overriding, so an unwired caller (and every existing test) keeps warning exactly as before -- the real `../dev/score-levels.js` function is wired in at `../install/app-install-subsystem.ts` (ADR-0037). */
-type LevelOverrideFor = (origin: string) => ScoreLevel | undefined
-const NO_OVERRIDE: LevelOverrideFor = () => undefined
+/** `softeningFor` defaults to never softening, so an unwired caller (and every existing test) keeps warning exactly as before -- the real one is wired in at `../install/app-install-subsystem.ts` (`./score-softening.ts`). */
+const NO_SOFTENING: SofteningFor = () => undefined
 
 /** The extensions disclosure, wired to the real `../extensions/site-reach-runner.js` at the same place; it defaults to naming none. */
 type ExtensionsOnSite = (origin: string) => Promise<readonly string[]>
@@ -24,13 +23,13 @@ const CLOSE = 1
  * the rows switched on, which is none when the person switched nothing. Escape, a closed tab and a navigation answer
  * `null`, like a tab that moved on: the first visit reads that as "ask again next time" and records nothing.
  */
-export function createInstallConsentPrompt (levelOverrideFor: LevelOverrideFor = NO_OVERRIDE, extensionsOnSite: ExtensionsOnSite = NO_EXTENSIONS, firstOfProfile: () => boolean = takeFirstPromptNote, keepsOffline: (origin: string) => boolean = () => true): InstallConsentPrompt {
+export function createInstallConsentPrompt (softeningFor: SofteningFor = NO_SOFTENING, extensionsOnSite: ExtensionsOnSite = NO_EXTENSIONS, firstOfProfile: () => boolean = takeFirstPromptNote, keepsOffline: (origin: string) => boolean = () => true): InstallConsentPrompt {
   return async (origin, manifest, capabilities, caller) => {
-    const names = await extensionsOnSite(origin)
+    const [names, level] = await Promise.all([extensionsOnSite(origin), softeningFor(origin)])
     // The tab that reported this hint may already have navigated away, or closed, by the time this runs: never show a question for a page the person is no longer looking at (request-grant.ts's `DialogCaller`).
     if (caller !== undefined && !caller.stillOn(origin)) return null
 
-    const content = describeInstallPanel(origin, manifest, capabilities, levelOverrideFor(origin), names, keepsOffline(origin))
+    const content = describeInstallPanel(origin, manifest, capabilities, level, names, keepsOffline(origin))
     const detail = firstOfProfile() ? withFirstPromptLine(content.detail, formatOriginForDisplay(origin)) : content.detail
     const release = holdCaller(caller)
     try {

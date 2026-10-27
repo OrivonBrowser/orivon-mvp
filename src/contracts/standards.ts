@@ -33,7 +33,8 @@ export interface UseOptions {
  * `'unavailable'` when the integration that answered cannot answer now;
  * `'timeout'` past the deadline the browser set for that function; and
  * `'limit'` while `USE_LIMITS.inFlightPerCode` calls on that code are already
- * in flight.
+ * in flight. A call the page cancels, or one that times out, keeps its place
+ * among them until the integration has finished its work.
  */
 export type CodeHandle = { readonly code: StandardCode } &
 Readonly<Record<string, (...args: unknown[]) => Promise<unknown>>>
@@ -54,7 +55,10 @@ export type UseResult<Codes extends readonly StandardCode[]> = {
  *
  * Rejects `'denied'` when the person answers Not now and when the caller is
  * not the page's own script; `'invalid'` for a malformed code or more than
- * `USE_LIMITS.codesPerCall` codes. Works in a Worker as in a page.
+ * `USE_LIMITS.codesPerCall` codes; `'limit'` while this page's earlier
+ * question is still unanswered. After a Not now, every code not already
+ * granted is `null`, with no question, until the page's last document closes.
+ * Works in a Worker as in a page.
  */
 export interface OrivonUse {
   (code: StandardCode, options?: UseOptions): Promise<CodeHandle | null>

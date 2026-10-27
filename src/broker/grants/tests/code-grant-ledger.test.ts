@@ -203,6 +203,49 @@ describe('CodeGrantLedger Not now and Only this time', () => {
   })
 })
 
+describe('CodeGrantLedger Not now for the whole visit', () => {
+  it('holds a visit-wide Not now for one principal until its visit ends', () => {
+    const ledger = ledgerWith()
+    expect(ledger.isVisitDeclined(SITE)).toBe(false)
+    ledger.declineVisit(SITE)
+    expect(ledger.isVisitDeclined(SITE)).toBe(true)
+    expect(ledger.isVisitDeclined(OTHER)).toBe(false)
+    expect(ledger.isVisitDeclined(INTEGRATION)).toBe(false)
+    ledger.dropOrigin(SITE)
+    expect(ledger.isVisitDeclined(SITE)).toBe(false)
+  })
+
+  it('ends for an integration with dropPrincipal, and not with its site', () => {
+    const ledger = ledgerWith()
+    ledger.declineVisit(INTEGRATION)
+    ledger.dropOrigin(SITE)
+    expect(ledger.isVisitDeclined(INTEGRATION)).toBe(true)
+    ledger.dropPrincipal(INTEGRATION)
+    expect(ledger.isVisitDeclined(INTEGRATION)).toBe(false)
+  })
+
+  it('does not outlive forgetting the principal, and is never held for an internal principal or a string that names nobody', () => {
+    const ledger = ledgerWith()
+    ledger.declineVisit(SITE)
+    ledger.forgetOrigin(SITE)
+    expect(ledger.isVisitDeclined(SITE)).toBe(false)
+    ledger.declineVisit('internal:browser')
+    ledger.declineVisit('nobody')
+    expect(ledger.isVisitDeclined('internal:browser')).toBe(false)
+    expect(ledger.isVisitDeclined('nobody')).toBe(false)
+  })
+
+  it('is never written to disk and tells no listener', () => {
+    const storage = memoryStorage()
+    const ledger = ledgerWith(storage)
+    const seen: string[] = []
+    ledger.onChange((principal) => { seen.push(principal) })
+    ledger.declineVisit(SITE)
+    expect(seen).toEqual([])
+    expect(storage.files.size).toBe(0)
+  })
+})
+
 describe('CodeGrantLedger forgetting', () => {
   it('forgetOrigin removes every row of the site, in memory and on disk, and not its integration', () => {
     const storage = memoryStorage()

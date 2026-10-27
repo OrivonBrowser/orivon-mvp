@@ -160,6 +160,34 @@ describe('createSiteInfoController -- siteInfoFor / siteSummaryFor', () => {
     expect(summary.warning).toBe(true)
   })
 
+  it('shows an unlimited grant softened when the softening source says so for its origin, and asks it only for a page with a warned row', async () => {
+    const broker = createBroker(baseDeps())
+    await broker.registerApp(APP, manifestWith({ net: { tcp: { connect: ['*:*'] } }, fs: {} }))
+    await broker.grant(APP, 'tcp.connect', ['*:*'])
+    const asked: string[] = []
+    const softening: SiteTrustSources['softeningFor'] = async (origin) => { asked.push(origin); return await Promise.resolve(origin === APP ? 4 : undefined) }
+    const controller = createSiteInfoController(ctxWith(broker), { ...NO_TRUST, softeningFor: softening })
+
+    expect((await controller.siteSummaryFor(APP)).warning).toBe(false)
+    expect(asked).toEqual([APP])
+
+    const plain = createBroker(baseDeps())
+    await plain.registerApp(OTHER, manifestWith({ fs: {} }))
+    await plain.grant(OTHER, 'fs', [])
+    asked.length = 0
+    expect((await createSiteInfoController(ctxWith(plain), { ...NO_TRUST, softeningFor: softening }).siteSummaryFor(OTHER)).warning).toBe(false)
+    expect(asked).toEqual([])
+  })
+
+  it('keeps the warning when the softening source says the origin does not soften', async () => {
+    const broker = createBroker(baseDeps())
+    await broker.registerApp(APP, manifestWith({ net: { tcp: { connect: ['*:*'] } } }))
+    await broker.grant(APP, 'tcp.connect', ['*:*'])
+    const controller = createSiteInfoController(ctxWith(broker), { ...NO_TRUST, softeningFor: async () => await Promise.resolve(undefined) })
+
+    expect((await controller.siteSummaryFor(APP)).warning).toBe(true)
+  })
+
   it('with no broker published yet, reports no warning rather than throwing', async () => {
     const controller = createSiteInfoController(ctxWith(undefined), NO_TRUST)
     expect(await controller.siteSummaryFor(APP)).toEqual({ asked: true, warning: false, missing: false })

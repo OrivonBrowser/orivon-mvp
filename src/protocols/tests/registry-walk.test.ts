@@ -292,6 +292,17 @@ describe('ProtocolRegistry.walk', () => {
     expect(node.calls.map((call) => call.records[0]?.pointer)).toEqual([{ kind: 'ipfs', cid: OTHER_CID }])
   })
 
+  it('holds the walk to the record asked for: the owner\'s contenthash is never swapped for a text record, and a record that is gone is not-found', async () => {
+    const node = source('ipfs-node')
+    const order = setMode(DEFAULT_LOAD_ORDER, 'ipfs-gateways', 'off')
+    const registry = registryOf({ 'ipfs-node': node })
+    await registry.walk('a.eth', [contenthash(OTHER_CID), ipfsRecord(CID)], request({ order, only: 'ipfs' }))
+    expect(node.calls.map((call) => call.records[0]?.pointer)).toEqual([{ kind: 'ipfs', cid: CID }])
+    const gone = await registry.walk('a.eth', [ipfsRecord(CID)], request({ order, only: 'contenthash' })).catch((e: unknown) => e)
+    expect(gone).toBeInstanceOf(RecordsNotLoaded)
+    expect(gone).toMatchObject({ failure: 'not-found' })
+  })
+
   it('says what stands behind the bytes by the kind of root', async () => {
     const checksOf = async (row: string, record: NameRecord, root: MountedSite['root'] | null): Promise<unknown> => {
       const order = setMode(DEFAULT_LOAD_ORDER, row, 'on')
@@ -303,6 +314,19 @@ describe('ProtocolRegistry.walk', () => {
     expect(await checksOf('https', server('https'), { identity: `btih:${'0a'.repeat(20)}` })).toBe('unchecked')
     expect(await checksOf('https', server('https'), null)).toBe('unchecked')
     expect(await checksOf('http', server('http'), null)).toBe('unprotected')
+  })
+
+  it('hands a name\'s DDOC record to the https row, which checks against it, and to no other row', async () => {
+    const anchor = typed('ddoc', { kind: 'ddoc-root', bundleHash: `sha256:${'a'.repeat(64)}` })
+    const https = source('https', async () => mounted('https', null))
+    await registryOf({ https }).walk('a.eth', [server('https'), anchor], request())
+    expect(https.calls.map((call) => call.records)).toEqual([[server('https'), anchor]])
+    const node = source('ipfs-node')
+    await registryOf({ 'ipfs-node': node }).walk('a.eth', [contenthash(), anchor], request())
+    expect(node.calls.map((call) => call.records)).toEqual([[contenthash()]])
+    const http = source('http', async () => mounted('http', null))
+    await registryOf({ http }).walk('a.eth', [server('http'), anchor], request({ order: setMode(DEFAULT_LOAD_ORDER, 'http', 'on') }))
+    expect(http.calls.map((call) => call.records)).toEqual([[server('http'), anchor]])
   })
 
   it('walks the owner record first: a Swarm contenthash with a content.ipfs record loads from Swarm, and the IPFS record only if Swarm fails', async () => {
@@ -341,6 +365,29 @@ describe('ProtocolRegistry.walk', () => {
     expect((error as ResolutionError).failure).toBe('unsupported')
     expect(error).toBeInstanceOf(RecordsNotLoaded)
     expect((error as RecordsNotLoaded).records).toEqual([arweave])
+  })
+
+  it('says unsupported for a DNS name whose DNSLink values are all Arweave or torrent, naming them to the page', async () => {
+    const values = [
+      typed('arw', { kind: 'dnslink', domain: 'docs.example', target: `/arw/${'a'.repeat(43)}` }),
+      typed('magnet', { kind: 'dnslink', domain: 'docs.example', target: `/magnet/urn:btih:${'0a'.repeat(20)}` })
+    ]
+    const node = source('ipfs-node')
+    const error = await registryOf({ 'ipfs-node': node }).walk('docs.example', values, request()).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(RecordsNotLoaded)
+    expect(error).toMatchObject({ failure: 'unsupported', records: values })
+    expect(node.calls).toEqual([])
+  })
+
+  it('tries each value of a DNS name in turn until one loads, the second after the first cannot serve', async () => {
+    const values = ['a', 'b'].map((cid) => typed(cid === 'a' ? 'contenthash' : 'ipfs', { kind: 'dnslink', domain: 'docs.example', target: `/ipfs/${cid}` }))
+    const node = source('ipfs-node', async (records) => {
+      if ((records[0]?.pointer as { target: string }).target === '/ipfs/a') throw new ResolutionError('unavailable', 'nobody has it')
+      return mounted('ipfs-node')
+    })
+    const walked = await registryOf({ 'ipfs-node': node }).walk('docs.example', values, request())
+    expect(node.calls.map((call) => (call.records[0]?.pointer as { target: string }).target)).toEqual(['/ipfs/a', '/ipfs/b'])
+    expect(walked.site.servedFrom).toMatchObject({ source: 'ipfs-node', record: 'ipfs' })
   })
 
   it('says not-found, never unsupported, for a name whose only record is a link to follow', async () => {

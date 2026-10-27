@@ -109,6 +109,15 @@ function redirectTo (res: ServerResponse, origin: string, path: string, search: 
   res.writeHead(301, { location: `${origin}${path}${search}`, 'cache-control': 'no-store', 'content-security-policy': `${ERROR_PAGE_CSP}; ${PUBLIC_ADDRESS_CSP}` }).end()
 }
 
+/** A file opened only for its size or its headers and then not read: a gatherer that holds a connection for it lets the connection go. */
+async function release (file: GatheredFile): Promise<void> {
+  try {
+    await file.body[Symbol.asyncIterator]().return?.()
+  } catch {
+    // Nothing is waiting on the file any more.
+  }
+}
+
 /** Every dot-separated label a DNS label, so the text can only be one host. */
 const isHostName = (name: string): boolean => name.split('.').every(isDnsLabel)
 
@@ -150,6 +159,11 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     res.writeHead(405, { allow: 'GET, HEAD', 'content-type': 'text/plain' }).end('only GET and HEAD')
     return
   }
+  // A protocol switch is never taken, so a page cannot open a socket to a name, and it is never carried on to a record's server, which the host asks with none of the page's headers.
+  if (req.headers.upgrade !== undefined) {
+    res.writeHead(400, { 'content-type': 'text/plain', connection: 'close' }).end('this server does not switch protocols')
+    return
+  }
   const url = pathOf(req.url, host)
   if (url === undefined) {
     res.writeHead(400, { 'content-type': 'text/plain' }).end('not a path this server serves')
@@ -181,9 +195,11 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     // One install reads one root: a request naming another means the name moved on mid-load, so it reads where the name points now,
     // while a page's own requests go on being served from the root its document came from.
     const expected = req.headers[CONTENT_ROOT_HEADER]
-    const { site } = typeof expected === 'string'
+    // An update check of an installed app held its mount to the record the app came from, and the reads of that release name its root.
+    const named = typeof expected === 'string' && partition !== undefined ? await sites.held?.(host, partition, routeOf(req), expected) : undefined
+    const { site } = named ?? (typeof expected === 'string'
       ? await sites.latest(host, partition, routeOf(req), isNavigation(req), loadChoiceOf(req))
-      : await sites.get(host, partition, routeOf(req), isNavigation(req), isDocumentLoad(req), loadChoiceOf(req))
+      : await sites.get(host, partition, routeOf(req), isNavigation(req), isDocumentLoad(req), loadChoiceOf(req)))
     root = site.root === undefined ? undefined : rootId(site.root)
     servedByNode = site.servedFrom?.source === 'ipfs-node'
     const etag = root === undefined ? undefined : `"${root}"`
@@ -201,6 +217,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     file = await readWithRetries(async () => await site.open(url.pathname, undefined, left.signal), plan.route, plan.left, plan.retries)
     // A directory is served at its slash form, whether as its index.html or as a listing of its entries.
     if (!url.pathname.endsWith('/') && ((file.servedPath.length > 1 && file.servedPath.endsWith('/')) || (file.servedPath.endsWith('/index.html') && !url.pathname.endsWith('/index.html')))) {
+      await release(file)
       res.writeHead(301, { location: `${url.pathname}/${url.search}`, 'cache-control': 'no-cache' }).end()
       return
     }
@@ -216,11 +233,15 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     }
     const range = file.listing === true ? { kind: 'none' as const } : parseRange(req.headers.range ?? null, file.size)
     if (range.kind === 'unsatisfiable') {
+      await release(file)
       res.writeHead(416, { ...common, 'content-range': `bytes */${String(file.size)}` }).end()
       return
     }
     const reopenRange = range.kind === 'satisfiable' && expectedLeaf === undefined ? range.range : undefined
-    if (reopenRange !== undefined) file = await readWithRetries(async () => await site.open(url.pathname, reopenRange, left.signal), plan.route, plan.left, plan.retries)
+    if (reopenRange !== undefined) {
+      await release(file)
+      file = await readWithRetries(async () => await site.open(url.pathname, reopenRange, left.signal), plan.route, plan.left, plan.retries)
+    }
     const reopen = async (): Promise<GatheredFile> => await site.open(url.pathname, reopenRange, left.signal)
     const length = range.kind === 'satisfiable' ? range.range.end - range.range.start + 1 : file.size
     const headers: Record<string, string> = { ...common, 'content-length': String(length) }
@@ -231,6 +252,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
       return
     }
     if (req.method === 'HEAD') {
+      await release(file)
       res.writeHead(status, headers).end()
       return
     }

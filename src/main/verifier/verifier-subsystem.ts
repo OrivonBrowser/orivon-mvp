@@ -13,10 +13,12 @@ import type { HostLoadChoice, LightClientState, NodeNotice } from '../../protoco
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { DEFAULT_LOAD_ORDER } from '../../protocols/resolution/load-order.js'
 import type { LoadRow } from '../../protocols/resolution/load-order.js'
+import type { RecordType } from '../../protocols/resolution/records.js'
 import { PARTITION_HEADER, ROUTE_HEADER } from '../../loader/fetch/content-root.js'
 import { installFileFailureWatch, installPartitionStamp } from './partition-stamp.js'
 import { forEachWebsiteSession } from '../sessions/website-sessions.js'
 import { createVerifierRequests } from './verifier-requests.js'
+import { createCodeFilesForgetter } from './code-partitions.js'
 import { hostFieldsOf, LoadChoicesStore } from './load-choices.js'
 import { CheckpointRenewal } from './checkpoint-renewal.js'
 import { DEFAULT_ENDPOINTS } from './endpoints.js'
@@ -111,6 +113,17 @@ export function configureVerifier (options: { lightClientEnabled: () => boolean,
   if (options.swarmNodeEnabled !== undefined) configureSwarmNode({ enabled: options.swarmNodeEnabled })
   enabledByPerson = options.lightClientEnabled
   tabsOnVerifiedOrigin = () => anyTabOnVerifiedOrigin(options.windows(), options.servedFromCache)
+}
+
+/** The record an installed app was installed from, read from the loader's pins; none until the loader exists. */
+let pinnedRecordChoice: (origin: string) => Promise<RecordType | undefined> = async () => undefined
+
+/**
+ * Tells the verifier which record each installed app came from. A mount of the name of an app that has a pin (an update check, the
+ * apply of an offer) then follows that record and no other. Set once, by the loader's subsystem, which owns the pins.
+ */
+export function configurePinnedRecord (pinnedRecordOf: (origin: string) => Promise<RecordType | undefined>): void {
+  pinnedRecordChoice = pinnedRecordOf
 }
 
 /** The order the host loads by: the person's, with a test seam's conversion applied, so the config, a later message and the view read the same rows. */
@@ -235,9 +248,22 @@ const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthR
   supervisor: () => supervisor,
   routeOf: (origin) => routeOf(origin),
   choiceOf: choiceFieldsOf,
-  throughTunnel: () => hostThroughTunnel
+  pinnedRecordOf: async (origin) => await pinnedRecordChoice(origin),
+  throughTunnel: () => hostThroughTunnel,
+  generationOf: (principal) => verifierStore().codePartitions.generationOf(principal),
+  noteKept: (principal) => { verifierStore().codePartitions.noteKept(principal) }
 })
 export { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierSwarmGet }
+
+/** The principals of the site at `origin` whose files in the IPFS node Delete forgets: the site's own, and each integration of it that asked the node to keep something. */
+export const principalsKeepingFor = (origin: string): string[] => verifierStore().codePartitions.principalsOf(origin)
+
+/** Lets go of what one principal's code kept in the IPFS node and makes what the node cached for it unreachable; throws when something may remain. */
+export const forgetCodeFiles = createCodeFilesForgetter({
+  partitions: () => verifierStore().codePartitions,
+  pins: verifierIpfsPins,
+  unpin: async (principal, cid, deadlineMs) => await verifierIpfsPin(principal, cid, true, deadlineMs)
+})
 
 /** What the verifier host has read from each local node this session (`traffic-ledger.ts`): reads in flight now, and bytes in all, those of earlier hosts included. */
 const ledger = new TrafficLedger(new Set(NODES.keys()))

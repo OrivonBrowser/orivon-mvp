@@ -29,7 +29,8 @@ function deps (): HostDeps {
     startLightClient: () => { throw new Error('no light client in this test') },
     fixturesAllowed: true,
     directFetch: async () => { throw new Error('no direct fetch in this test') },
-    ccipFetch: async () => { throw new Error('no CCIP fetch in this test') }
+    ccipFetch: async () => { throw new Error('no CCIP fetch in this test') },
+    recordFetch: async () => { throw new Error('no record fetch in this test') }
   }
 }
 

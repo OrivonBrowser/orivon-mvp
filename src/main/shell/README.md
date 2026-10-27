@@ -88,7 +88,7 @@ test-hook.ts` is the e2e-only record of what each was actually set to.
 [`../browsing/`](../browsing/), [`../local-files/`](../local-files/) (`partition.ts`, `local-partition.ts`, `file-fuse.ts`: which session a local file's tab runs in), [`../extensions/extension-popup-host.ts`](../extensions/extension-popup-host.ts) (`window-panels.ts` adopts its panel), [`../ipc/`](../ipc/), [`../permissions/`](../permissions/),
 [`../shortcuts/`](../shortcuts/) (the command table and the service the menu reads, and the command bus a window runs a chosen command through), [`../overlays/`](../overlays/) (the question panel is an overlay shown through the tab slots),
 [`../consent/grant-prompt-origin.ts`](../consent/grant-prompt-origin.ts) (the origin line every
-permission dialog shows), [`../sessions/`](../sessions/) (the two questions' types, and
+permission dialog shows), [`../consent/score-softening.ts`](../consent/score-softening.ts) (`shell-softening.ts` answers it from the shield's score and the `consent.softenForLevel4` setting; `window-panels.ts` hands the site-info popover its reader), [`../sessions/`](../sessions/) (the two questions' types, and
 `permission-gate.ts`'s notification store; `web-request-owner.ts` and `handler-while-needed.ts`, for `eth-gateway-redirect.ts`),
 [`../dev/`](../dev/) (the developer-mode flag, the score-level override, the local resolvers),
 [`../verifier/`](../verifier/), the stores and services a window reads ([`../settings/`](../settings/),
@@ -231,6 +231,19 @@ opens without the person's own click or key press is refused before any of this,
 in [`../site-settings/`](../site-settings/) that `PopupHost.popupBlocked` asks. A window opened at an address
 another program handles (`mailto:`, `magnet:`) is never opened: `PopupHost.openExternal` puts the same
 question to the person that a click on a link to it raises, and a tab at that address would stay blank.
+
+**What pages open by themselves is bounded across the process, not only per window.**
+The window budget (20 a minute for the process, 5 a minute and a second apart for a tab) sends an
+over-budget `new-window` open to a tab of the opener's window, and a window holds `MAX_TABS`
+(`tab-limits.ts`), so a page that replicates into every window it is let open would otherwise reach
+`MAX_TABS` times the windows. `pageOpenedTabs` counts the tabs and windows pages opened and that are
+still open, in all (`MAX_PAGE_OPENED_TABS`, one window's worth) and per opener origin
+(`MAX_PAGE_OPENED_TABS_PER_ORIGIN`), and a count at either bound denies the open before any tab,
+window or question is made, as the pop-up blocker does. An open that follows the person's own click or
+key press (`PopupHost.personInput`, read before the blocker spends it) and the tab a person's answer to
+the leave question opens are never counted, nor is a tab the shell opens itself. A slot belongs to the
+tab: when the shell swaps a tab's web contents (a move to another session, sleep), `install-page-tabs.ts`
+carries the slot to the new one, so a page cannot free slots by navigating its tabs between sessions.
 
 **`routePopup`'s `isApp` catches a gap `targetPartition === opener.partition` alone cannot see.**
 A held grant alone puts no origin in its own partition (`ADR-0044`), so a granted,

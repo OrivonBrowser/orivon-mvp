@@ -6,6 +6,7 @@
 import type { NameRecord, ResolutionFailure } from '../../resolution/records.js'
 import { rowWordsOf } from '../../resolution/load-order.js'
 import type { RowWords } from '../../resolution/load-order.js'
+import { shortDnslinkValue } from '../../resolution/pointer-text.js'
 import { recordTypeOf } from '../../resolution/walk.js'
 
 export type ErrorPage = ResolutionFailure
@@ -99,7 +100,8 @@ function listedWebsite (records: readonly NameRecord[]): string | undefined {
 function unsupportedLead (records: readonly NameRecord[]): string | undefined {
   for (const record of records) {
     const type = recordTypeOf(record)
-    const key = record.key === undefined ? '' : ` (${record.key})`
+    const where = record.pointer.kind === 'dnslink' && record.pointer.target !== undefined ? `its DNSLink value ${shortDnslinkValue(record.pointer.target)}` : record.key
+    const key = where === undefined ? '' : ` (${where})`
     if (type === 'arw') return `This name points to Arweave content${key}, which this version of Orivon cannot load yet.`
     if (type === 'magnet') return `This name points to a torrent${key}, which this version of Orivon cannot load yet.`
   }

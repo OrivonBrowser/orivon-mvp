@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { ContentPointer } from '../../../protocols/resolution/records.js'
 import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
 import { contentAddressOf } from '../content-address.js'
 
@@ -22,6 +23,12 @@ describe('contentAddressOf', () => {
     expect(contentAddressOf(answered({ id: 'other-node', provider: 'Helios', proven: true }))).toHaveProperty('answeredBy', { id: 'other-node', provider: 'Helios', proven: true })
   })
 
+  it('records nothing for a site loaded from a record that names a web server, which is not content-addressed', () => {
+    const url = (scheme: 'https' | 'http') => ({ step: 'contenthash' as const, name: 'site.eth', pointer: { kind: 'url' as const, scheme, url: `${scheme}://site.example/` }, provenance: { via: 'fixture' as const }, record: scheme })
+    expect(contentAddressOf({ host: 'site.eth', resolver: 'ens', pointers: [url('https')], ddoc: { status: 'unchecked', refusals: [] }, mountedAt: 1 })).toBeUndefined()
+    expect(contentAddressOf({ ...provenance([url('http')]), root: { kind: 'ddoc', bundleHash: `sha256:${'ab'.repeat(32)}` } })).toBeUndefined()
+  })
+
   it('records a DNSLink hop as unverified, and a fixture name with no block', () => {
     expect(contentAddressOf(provenance([
       { step: 'contenthash', name: 'site.eth', pointer: { kind: 'dnslink', domain: 'a.example' }, provenance: { via: 'fixture' } },
@@ -37,8 +44,16 @@ describe('contentAddressOf', () => {
     expect(contentAddressOf(swarm)).toEqual({ cid: CID, via: 'swarm', block: 7, pointersVerified: true })
   })
 
+  it('records the text record a site was mounted from, and nothing for the owner\'s contenthash', () => {
+    const helios = { via: 'chain' as const, block: 7, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } }
+    const fromRecord = (record: 'ipfs' | 'bzz' | 'contenthash', pointer: ContentPointer, kind: 'ipfs' | 'swarm'): SiteProvenance =>
+      ({ ...provenance([{ step: 'contenthash', name: 'site.eth', pointer, provenance: helios, ...(record === 'contenthash' ? {} : { record }) }]), root: { kind, cid: CID } })
+    expect(contentAddressOf(fromRecord('ipfs', { kind: 'ipfs', cid: CID }, 'ipfs'))).toEqual({ cid: CID, via: 'ipfs', record: 'ipfs', block: 7, pointersVerified: true })
+    expect(contentAddressOf(fromRecord('bzz', { kind: 'swarm', cid: CID }, 'swarm'))).toEqual({ cid: CID, via: 'swarm', record: 'bzz', block: 7, pointersVerified: true })
+    expect(contentAddressOf(fromRecord('contenthash', { kind: 'ipfs', cid: CID }, 'ipfs'))).not.toHaveProperty('record')
+  })
+
   it.each([
-    ['an https record', { kind: 'url' as const, scheme: 'https' as const, url: 'https://example.com/' }],
     ['an Arweave record', { kind: 'arweave' as const, id: 'a'.repeat(43) }],
     ['a torrent', { kind: 'magnet' as const, infohash: 'a'.repeat(40), version: 1 as const }]
   ])('refuses a site mounted from %s', (_what, pointer) => {
