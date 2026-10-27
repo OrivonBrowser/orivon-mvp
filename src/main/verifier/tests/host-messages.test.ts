@@ -115,6 +115,26 @@ describe('isHostReplyValue, for the widened record model', () => {
     expect(mount({ pointers: [stepWith(pointer)] })).toBe(false)
   })
 
+  it.each([
+    { kind: 'dnslink', domain: 'docs.example' },
+    { kind: 'dnslink', domain: 'docs.example', target: '/ipfs/bafy' },
+    { kind: 'dnslink', domain: 'docs.example', target: `/ipns/${'a'.repeat(2042)}` },
+    { kind: 'dnslink', domain: 'docs.example', target: '/arw/abc' }
+  ])('accepts the DNSLink pointer %j', (pointer) => {
+    expect(mount({ pointers: [stepWith(pointer)] })).toBe(true)
+  })
+
+  it.each([
+    ['not starting with a slash', 'ipfs/bafy'],
+    ['empty', ''],
+    ['past 2048 characters', `/ipns/${'a'.repeat(2043)}`],
+    ['with a space', '/ipfs/a b'],
+    ['with a bidi override', '/ipfs/a\u202eb'],
+    ['not a string', 5]
+  ])('refuses a DNSLink target %s', (_what, target) => {
+    expect(mount({ pointers: [stepWith({ kind: 'dnslink', domain: 'docs.example', target })] })).toBe(false)
+  })
+
   it('accepts a step that names its record type, and refuses an unknown one', () => {
     expect(mount({ pointers: [stepWith({ kind: 'ipfs', cid: 'bafy' }, { record: 'ipfs' })] })).toBe(true)
     expect(mount({ pointers: [stepWith({ kind: 'ipfs', cid: 'bafy' }, { record: 'torrent' })] })).toBe(false)
@@ -172,6 +192,12 @@ describe('isNameRecord', () => {
     expect(isNameRecord(record)).toBe(true)
     const { key: _key, ...withoutKey } = record
     expect(isNameRecord({ ...withoutKey, type: 'contenthash' })).toBe(true)
+  })
+
+  it('accepts a DNSLink value record and the DDOC record of the domain itself', () => {
+    const provenance = { via: 'address' }
+    expect(isNameRecord({ type: 'ipfs', key: 'dnslink', pointer: { kind: 'dnslink', domain: 'docs.example', target: '/ipfs/bafy' }, provenance })).toBe(true)
+    expect(isNameRecord({ type: 'ddoc', key: 'ddoc-txt', pointer: { kind: 'ddoc-root', bundleHash: `sha256:${'c'.repeat(64)}` }, provenance: { via: 'dns', domain: 'docs.example' } })).toBe(true)
   })
 
   it('accepts a key of 64 characters and refuses one of 65', () => {

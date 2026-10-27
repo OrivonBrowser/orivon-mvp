@@ -79,6 +79,16 @@ describe('the unsupported page', () => {
     expect(html).toContain('This name points to Arweave content (content.arw), which this version of Orivon cannot load yet.')
   })
 
+  it('names the DNSLink value of a DNS name that points to Arweave or a torrent, shortened', () => {
+    const dnslink = (type: NameRecord['type'], target: string): NameRecord => record(type, { kind: 'dnslink', domain: 'docs.example', target }, 'dnslink')
+    const id = `${'AbCdEfGh'.repeat(5)}xyz`
+    const arweave = renderErrorPage('unsupported', 'ipns://docs.example', 'd', undefined, [dnslink('arw', `/arw/${id}`)]).html
+    expect(arweave).toContain('This name points to Arweave content (its DNSLink value /arw/AbCdEfG\u2026hxyz), which this version of Orivon cannot load yet.')
+    expect(arweave).not.toContain(id)
+    const torrent = renderErrorPage('unsupported', 'ipns://docs.example', 'd', undefined, [dnslink('magnet', `/magnet/urn:btih:${'0a'.repeat(20)}`)]).html
+    expect(torrent).toContain('This name points to a torrent (its DNSLink value /magnet/urn:\u20260a0a), which this version of Orivon cannot load yet.')
+  })
+
   it('names a torrent the same way, and keeps the general words for anything else', () => {
     const magnet = renderErrorPage('unsupported', 'a.eth', 'd', undefined, [record('magnet', { kind: 'magnet', infohash: 'a'.repeat(40), version: 1 }, 'content.magnet')]).html
     expect(magnet).toContain('This name points to a torrent (content.magnet), which this version of Orivon cannot load yet.')
