@@ -6,13 +6,13 @@
 
 import { ProtocolAddresses } from './address.js'
 import type { Protocol } from './protocol.js'
-import { GENERIC_YES, rowNameOf, rowWordsOf } from './resolution/load-order.js'
+import { BUILTIN_ROWS, GENERIC_YES, rowNameOf, rowWordsOf } from './resolution/load-order.js'
 import type { LoadRow } from './resolution/load-order.js'
 import { GatewaysOffered, RecordsNotLoaded, ResolutionError, SourceHeld, mostSpecificFailure, sourceOffered } from './resolution/records.js'
 import type { ContentIdentity, ContentRoot, NameRecord, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from './resolution/records.js'
 import type { DataGatherer, MountedSite, NameResolver, Namespace, ServedFrom } from './resolution/providers.js'
 import { deadlineSignal, unlessAborted } from './resolution/timing.js'
-import { isUncheckedStep, planWalk, pointerKey, recordTypeOf, subDeadlineMs } from './resolution/walk.js'
+import { isCheckedSource, isUncheckedStep, planWalk, pointerKey, recordTypeOf, subDeadlineMs } from './resolution/walk.js'
 import type { WalkPlan, WalkStep } from './resolution/walk.js'
 
 export interface ResolvedName {
@@ -45,6 +45,11 @@ function exhausted (what: string, attempts: readonly Attempt[]): ResolutionError
   if (failure === 'unavailable' && attempts.some((a) => a.offersGateways === true)) return new GatewaysOffered(`${what} (${reasons})`)
   const sourceFault = failure === 'unverifiable' && attempts.filter((a) => a.failure === 'unverifiable').every((a) => a.sourceFault)
   return new ResolutionError(failure, `${what} (${reasons})`, sourceFault)
+}
+
+/** A web server's files are checked against the DDOC record of the name, so its row is handed that record with the one it loads. */
+function anchorsFor (row: string, records: readonly NameRecord[]): NameRecord[] {
+  return row === 'https' || row === 'http' ? records.filter((record) => record.type === 'ddoc') : []
 }
 
 /** The host of the first web server a record of `records` names, for the offer to load from it. */
@@ -151,6 +156,23 @@ export class ProtocolRegistry {
     }
   }
 
+  /**
+   * Mounts one candidate of a walk by itself, for a caller that compares a second source with the one that loaded the page: no walk,
+   * no row asked about, no next row on a failure. The caller chooses the candidate from the walk's own, so a row the person left on
+   * Ask or Off is its business to leave out. Throws a ResolutionError, a `SourceHeld` when `holdUnchecked` and nothing can check what the row serves.
+   */
+  async mountCandidate (name: string, candidate: { readonly row: string, readonly record: NameRecord }, records: readonly NameRecord[], request: { readonly signal: AbortSignal, readonly partition?: string, readonly holdUnchecked?: boolean }): Promise<MountedSite> {
+    const gatherer = this.sourceByRow.get(candidate.row)
+    if (gatherer === undefined) throw new ResolutionError('unsupported', `no source loads through ${rowNameOf(candidate.row)}`)
+    const type = BUILTIN_ROWS.find((builtin) => builtin.id === candidate.row)?.type
+    const checked = isCheckedSource(type, records.some((record) => record.type === 'ddoc'))
+    if (request.holdUnchecked === true && isUncheckedStep({ kind: 'try', row: candidate.row, record: candidate.record, checked })) {
+      throw new SourceHeld(candidate.row, `${name} holds permissions it was given while its files were checked, so a source Orivon cannot check is held back until the person answers`, serverOf([candidate.record]))
+    }
+    request.signal.throwIfAborted()
+    return await gatherer.mount(name, [candidate.record, ...anchorsFor(candidate.row, records)], request.signal, request.partition)
+  }
+
   private async walkRecords (name: string, records: readonly NameRecord[], request: WalkRequest): Promise<WalkedSite> {
     const { signal, partition, deadlineAt } = request
     const options = { gathered: new Set(this.sourceByRow.keys()), ...(request.prefer !== undefined && { prefer: request.prefer }), ...(request.only !== undefined && { only: request.only }) }
@@ -186,8 +208,6 @@ export class ProtocolRegistry {
       const error = exhausted(what, relevant)
       return error.failure === 'unavailable' || (error.failure === 'unverifiable' && error.sourceFault) ? sourceOffered(step.row, error.message, serverOf(step.records)) : error
     }
-    /** A web server's files are checked against the DDOC record of the name, so its row is handed that record with the one it loads. */
-    const anchorsFor = (row: string): NameRecord[] => row === 'https' || row === 'http' ? records.filter((record) => record.type === 'ddoc') : []
     const last = plan.steps.at(-1)
     const ranOut = (): ResolutionError => last?.kind === 'ask' ? offerAt(last) : exhausted(what, attempts)
     for (const [index, step] of plan.steps.entries()) {
@@ -212,7 +232,7 @@ export class ProtocolRegistry {
       request.loading?.(step.row)
       const timed = deadlineSignal(signal, budget)
       try {
-        const mounted = await unlessAborted(gatherer.mount(name, [step.record, ...anchorsFor(step.row)], timed.signal, partition, { fallback }), timed.timeout)
+        const mounted = await unlessAborted(gatherer.mount(name, [step.record, ...anchorsFor(step.row, records)], timed.signal, partition, { fallback }), timed.timeout)
         const reason = consented.has(step.row) ? mounted.servedFrom?.reason ?? rowWordsOf(step.row)?.yes ?? GENERIC_YES : mounted.servedFrom?.reason
         const servedFrom: ServedFrom = { ...mounted.servedFrom, source: step.row, record: type, checks: checksOf(mounted.root, type), ...(reason !== undefined && { reason }), failed }
         return { site: { ...mounted, servedFrom }, candidates: plan.candidates }

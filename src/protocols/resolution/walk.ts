@@ -46,6 +46,9 @@ export type WalkStep =
 /** Whether nothing can check what the step's source serves: the one question a hold on unchecked sources asks of a step. */
 export const isUncheckedStep = (step: Extract<WalkStep, { kind: 'try' }>): boolean => !step.checked
 
+/** Whether the files a row of record type `type` serves can be checked against what the name says: only a web server's cannot, and then only when the name has no DDOC record. */
+export const isCheckedSource = (type: RecordType | undefined, hasDdoc: boolean): boolean => (type !== 'https' && type !== 'http') || hasDdoc
+
 export interface WalkPlan {
   readonly steps: readonly WalkStep[]
   /** Every (row, record) pair the order could load, including those past an Ask row where the plan ends. */
@@ -99,7 +102,7 @@ export function planWalk (records: readonly NameRecord[], order: readonly LoadRo
     if (tried.has(key)) return
     tried.add(key)
     candidates.push({ row: row.id, record })
-    if (!ended) steps.push({ kind: 'try', row: row.id, record, checked: (row.type !== 'https' && row.type !== 'http') || hasDdoc })
+    if (!ended) steps.push({ kind: 'try', row: row.id, record, checked: isCheckedSource(row.type, hasDdoc) })
   }
   const ask = (row: { id: string, type: RecordType }): void => {
     const offered = new Map<string, NameRecord>()
