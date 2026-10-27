@@ -4,6 +4,7 @@ import { createIPNSRecord, createIPNSRecordWithExpiration, marshalIPNSRecord } f
 import { CID } from 'multiformats/cid'
 import { base36 } from 'multiformats/bases/base36'
 import { base58btc } from 'multiformats/bases/base58'
+import * as Digest from 'multiformats/hashes/digest'
 import type { Refusal } from '../../resolution/providers.js'
 import { ddocTxtOf, dnslinkValues, MAX_DNSLINK_VALUES, resolveDnslink } from '../dnslink.js'
 import { GatewayPool } from '../../gateways/gateways.js'
@@ -63,15 +64,20 @@ describe('parseContentPath', () => {
   })
 })
 
+// Distinct CIDs that parse, one per index: an identity multihash of one byte.
+const cidAt = (i: number): string => CID.createV1(0x55, Digest.create(0x00, new Uint8Array([i]))).toString()
+const ipfsAt = (i: number): string => `/ipfs/${cidAt(i)}`
+const [V1, V2, V3] = [ipfsAt(1), ipfsAt(2), ipfsAt(3)].sort() as [string, string, string]
+
 describe('resolveDnslink', () => {
   it('joins split strings, ignores other TXT records, and takes the first value in order', async () => {
-    const txt = async (): Promise<string[][]> => [['v=spf1'], ['dnslink=/ipns/', 'b.example'], ['dnslink=/ipfs/a']]
-    expect(await resolveDnslink('app.example', txt, signal)).toBe('/ipfs/a')
+    const txt = async (): Promise<string[][]> => [['v=spf1'], ['dnslink=/ipns/', 'b.example'], [`dnslink=${V1}`]]
+    expect(await resolveDnslink('app.example', txt, signal)).toBe(V1)
   })
 
   it('still picks the first /ipfs/ or /ipns/ value, past values of other namespaces that sort before it', async () => {
-    const txt = async (): Promise<string[][]> => [[`dnslink=/arw/${'a'.repeat(43)}`], ['dnslink=/ipns/b.example'], ['dnslink=/ipfs/c'], ['dnslink=/magnet/x']]
-    expect(await resolveDnslink('app.example', txt, signal)).toBe('/ipfs/c')
+    const txt = async (): Promise<string[][]> => [[`dnslink=/arw/${'a'.repeat(43)}`], ['dnslink=/ipns/b.example'], [`dnslink=${V3}`], ['dnslink=/magnet/x']]
+    expect(await resolveDnslink('app.example', txt, signal)).toBe(V3 < '/ipns/b.example' ? V3 : '/ipns/b.example')
   })
 
   it('is not found when no value is IPFS content', async () => {
@@ -80,7 +86,7 @@ describe('resolveDnslink', () => {
 
   it('asks for the _dnslink subdomain', async () => {
     const asked: string[] = []
-    await resolveDnslink('app.example', async (name) => { asked.push(name); return [['dnslink=/ipfs/a']] }, signal)
+    await resolveDnslink('app.example', async (name) => { asked.push(name); return [[`dnslink=${V1}`]] }, signal)
     expect(asked).toEqual(['_dnslink.app.example'])
   })
 
@@ -96,34 +102,41 @@ describe('dnslinkValues', () => {
   it('keeps every usable value, trimmed, deduplicated and sorted, whatever its namespace, and none that names nothing', async () => {
     const arweave = `/arw/${'A'.repeat(43)}`
     const magnet = `/magnet/${'ab'.repeat(20)}`
-    const txt = answer(['dnslink=/ipfs/b'], ['v=spf1'], [`dnslink= ${arweave} `], ['dnslink=/ipfs/a'], ['dnslink=/ipfs/b'], ['dnslink=/ipns/', 'c.example'], ['dnslink=/arw/x'], [`dnslink=${magnet}`], ['dnslink=/bzz/q'], ['other=/ipfs/z'])
-    expect(await dnslinkValues('app.example', txt, signal)).toEqual([arweave, '/ipfs/a', '/ipfs/b', '/ipns/c.example', magnet])
+    const txt = answer([`dnslink=${V2}`], ['v=spf1'], [`dnslink= ${arweave} `], [`dnslink=${V1}`], [`dnslink=${V2}`], ['dnslink=/ipns/', 'c.example'], ['dnslink=/arw/x'], [`dnslink=${magnet}`], ['dnslink=/bzz/q'], [`other=${V3}`])
+    expect(await dnslinkValues('app.example', txt, signal)).toEqual([arweave, V1, V2, '/ipns/c.example', magnet].sort())
   })
 
   it('asks for the _dnslink subdomain only', async () => {
     const asked: string[] = []
-    await dnslinkValues('app.example', async (name) => { asked.push(name); return [['dnslink=/ipfs/a']] }, signal)
+    await dnslinkValues('app.example', async (name) => { asked.push(name); return [[`dnslink=${V1}`]] }, signal)
     expect(asked).toEqual(['_dnslink.app.example'])
   })
 
   it('keeps at most 8 values, the first 8 in sort order', async () => {
-    const records = Array.from({ length: 12 }, (_, i) => [`dnslink=/ipfs/v${String(i).padStart(2, '0')}`])
-    const values = await dnslinkValues('app.example', answer(...records.reverse()), signal)
+    const all = Array.from({ length: 12 }, (_, i) => ipfsAt(i + 10))
+    const values = await dnslinkValues('app.example', answer(...all.map((v) => [`dnslink=${v}`]).reverse()), signal)
     expect(MAX_DNSLINK_VALUES).toBe(8)
-    expect(values).toEqual(Array.from({ length: 8 }, (_, i) => `/ipfs/v${String(i).padStart(2, '0')}`))
+    expect(values).toEqual([...all].sort().slice(0, 8))
   })
 
   it('counts only usable values toward the cap: eight ignored values sorting first hide nothing', async () => {
     const ignored = Array.from({ length: 8 }, (_, i) => [`dnslink=/arw/x${i}`])
-    const txt = answer(...ignored, ['dnslink=/bzz/q'], ['dnslink=/ipfs/a'])
-    expect(await dnslinkValues('app.example', txt, signal)).toEqual(['/ipfs/a'])
-    expect(await resolveDnslink('app.example', txt, signal)).toBe('/ipfs/a')
+    const txt = answer(...ignored, ['dnslink=/bzz/q'], [`dnslink=${V1}`])
+    expect(await dnslinkValues('app.example', txt, signal)).toEqual([V1])
+    expect(await resolveDnslink('app.example', txt, signal)).toBe(V1)
+  })
+
+  it('does not count an IPFS value this build cannot follow: eight subpaths sorting first hide the bare value', async () => {
+    const subpaths = Array.from({ length: 8 }, (_, i) => [`dnslink=${ipfsAt(i + 20)}/sub`])
+    const txt = answer(...subpaths, ['dnslink=/ipfs/notacid'], ['dnslink=/ipns/localhost'], [`dnslink=${V1}`])
+    expect(await dnslinkValues('app.example', txt, signal)).toEqual([V1])
+    expect(await resolveDnslink('app.example', txt, signal)).toBe(V1)
   })
 
   it('drops a value past 2048 characters, an empty one, and one with whitespace or non-ASCII inside', async () => {
-    const long = `/ipfs/${'a'.repeat(2042)}`
-    const txt = answer([`dnslink=${long}`], [`dnslink=${long}a`], ['dnslink='], ['dnslink=/ipfs/a b'], ['dnslink=/ipfs/\u202eab'], ['dnslink=noslash'], ['dnslink=/ipfs/ok'])
-    expect(await dnslinkValues('app.example', txt, signal)).toEqual([long, '/ipfs/ok'])
+    const long = `/ipfs/${'a'.repeat(2043)}`
+    const txt = answer([`dnslink=${long}`], [`dnslink=${V3}a`], ['dnslink='], ['dnslink=/ipfs/a b'], ['dnslink=/ipfs/\u202eab'], ['dnslink=noslash'], [`dnslink=${V3}`])
+    expect(await dnslinkValues('app.example', txt, signal)).toEqual([V3])
   })
 
   it('is not found without a value and unavailable when DNS fails, in the old words', async () => {

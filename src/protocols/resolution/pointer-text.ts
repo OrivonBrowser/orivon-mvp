@@ -116,7 +116,8 @@ function magnetOfDnslink (rest: string): ReturnType<typeof parseMagnet> {
 /**
  * What a DNSLink value names, by namespace: `/ipfs/` and `/ipns/` are IPFS content, `/arw/<id>` an Arweave transaction and
  * `/magnet/<hash>` a torrent (a `urn:btih:` or `urn:btmh:` hash, or the bare hash). A value of another namespace, or one
- * whose id does not parse, is nothing: it is ignored and never repaired. The IPFS forms are checked when they are followed.
+ * whose id does not parse, is nothing: it is ignored and never repaired. The IPFS forms are only told apart by namespace here;
+ * `dnslinkValues` checks that one can be followed.
  */
 export function dnslinkRecordType (value: string): DnslinkRecordType | undefined {
   if (value.startsWith('/ipfs/') || value.startsWith('/ipns/')) return 'ipfs'

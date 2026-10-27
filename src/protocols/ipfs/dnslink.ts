@@ -4,6 +4,7 @@
 
 import { DNSLINK_VALUE_TEXT, MAX_DNSLINK_VALUE, ResolutionError } from '../resolution/records.js'
 import { dnslinkRecordType, parseDdocTxt } from '../resolution/pointer-text.js'
+import { parseContentPath } from './names.js'
 
 /** Answers a TXT query: each record is the list of its strings. */
 export type ResolveTxt = (name: string, signal: AbortSignal) => Promise<string[][]>
@@ -19,7 +20,8 @@ const textsOf = (records: readonly (readonly string[])[]): string[] => records.m
 /**
  * Every DNSLink value of `domain`, trimmed, deduplicated and sorted: the one order every resolver of the same answer agrees on,
  * which is a sort and not a priority. At most `MAX_DNSLINK_VALUES` of them, each of the form `DNSLINK_VALUE_TEXT` and of a
- * namespace `dnslinkRecordType` knows (a value of another form or namespace is no value, and does not count toward the cap).
+ * namespace `dnslinkRecordType` knows; an IPFS value counts only when `parseContentPath` follows it (a subpath, a bad CID or a bad
+ * name is no value). A value of another form or namespace is no value either, and none counts toward the cap.
  * Throws `unavailable` when DNS fails and `not-found` when no value is left.
  */
 export async function dnslinkValues (domain: string, resolveTxt: ResolveTxt, signal: AbortSignal): Promise<string[]> {
@@ -29,12 +31,18 @@ export async function dnslinkValues (domain: string, resolveTxt: ResolveTxt, sig
   } catch (error) {
     throw new ResolutionError('unavailable', `DNSLink for ${domain}: ${error instanceof Error ? error.message : String(error)}`)
   }
-  const values = [...new Set(textsOf(records)
+  const sorted = [...new Set(textsOf(records)
     .filter((text) => text.startsWith(PREFIX))
     .map((text) => text.slice(PREFIX.length).trim())
-    .filter((value) => DNSLINK_VALUE_TEXT.test(value) && dnslinkRecordType(value) !== undefined))]
+    .filter((value) => DNSLINK_VALUE_TEXT.test(value)))]
     .sort()
-    .slice(0, MAX_DNSLINK_VALUES)
+  const values: string[] = []
+  for (const value of sorted) {
+    const type = dnslinkRecordType(value)
+    if (type === undefined || (type === 'ipfs' && parseContentPath(value) === undefined)) continue
+    values.push(value)
+    if (values.length === MAX_DNSLINK_VALUES) break
+  }
   if (values.length === 0) throw new ResolutionError('not-found', `${domain} publishes no DNSLink`)
   return values
 }
