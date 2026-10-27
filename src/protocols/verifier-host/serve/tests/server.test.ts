@@ -704,7 +704,7 @@ describe('the loopback server, for a site held back from a source nothing can ch
     const own: Array<Record<string, string>> = [LOADER, { 'sec-fetch-site': 'same-origin', 'sec-fetch-dest': 'worker' }, { 'x-orivon-partition': 'https://site.eth' }]
     const foreign: Array<Record<string, string>> = [{ 'x-orivon-partition': 'https://elsewhere.example' }, { 'sec-fetch-site': 'cross-site' }, { 'sec-fetch-site': 'same-site' }, {}]
     for (const headers of own) expect((await getHeld({ ...HOLD, ...headers })).status, JSON.stringify(headers)).toBe(503)
-    expect(mounted.map((each) => each.hold)).toEqual(own.map(() => true))
+    expect(mounted.map((each) => each.hold)).toEqual(own.map(() => ['https', 'http']))
     mounted.length = 0
     for (const headers of foreign) expect((await getHeld({ ...HOLD, ...headers })).status, JSON.stringify(headers)).toBe(200)
     expect(mounted.map((each) => each.hold)).toEqual(foreign.map(() => undefined))
