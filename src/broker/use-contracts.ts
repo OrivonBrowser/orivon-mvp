@@ -30,7 +30,7 @@ export interface PlanCode {
    */
   readonly known: boolean
   readonly groups: readonly PlanGroup[]
-  /** The person answered Not now for this code and the site's last document has not closed since. */
+  /** The person answered Not now, for this code or for the visit, and the site's last document has not closed since. */
   readonly declined: boolean
 }
 
@@ -99,7 +99,7 @@ export interface UseAuthorization {
 
 export interface BrokerUseMethods {
   plan (origin: string, codes: readonly string[], groups?: readonly string[]): CodeGrantPlan
-  /** Records the answer for the groups that were in `plan` and are still groups a page may use. Not now declines every code. */
+  /** Records the answer for the groups that were in `plan` and are still groups a page may use. Not now ends all asking for the visit. */
   grant (origin: string, plan: CodeGrantPlan, answer: CodeGrantAnswer, context?: GrantContext): void
   /** One group, or every group of the code when `group` is absent; whether anything was removed. */
   revoke (origin: string, code: string, group?: string): boolean

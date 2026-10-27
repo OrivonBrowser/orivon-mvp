@@ -152,6 +152,100 @@ describe('use.request', () => {
   })
 })
 
+describe('use.request after a Not now, and while a question is open', () => {
+  const deferred = <T>(): { promise: Promise<T>, resolve: (value: T) => void, reject: (error: unknown) => void } => {
+    let resolve!: (value: T) => void
+    let reject!: (error: unknown) => void
+    const promise = new Promise<T>((done, failed) => { resolve = done; reject = failed })
+    return { promise, resolve, reject }
+  }
+  const providers = { hasProvider: () => true, call: async () => 1 }
+
+  it('answers every later code null without a question once the person said Not now: aliases, a profile, unknown codes and lower minors', async () => {
+    const w = world()
+    const frame = frameFor(APP)
+    let asked = 0
+    const ctx = ctxWith({ askCodeGrant: async () => { asked += 1; return { decision: 'not-now' as const, groups: [] } }, standards: providers })
+    expect(await handleControlRequest(w.broker, frame, envelope('use.request', { codes: [NET] }), w.transport, undefined, ctx)).toMatchObject({ ok: false, code: 'denied' })
+
+    const aliases = ['BTC_NET_0_1_READONLY', 'ZZZ_0_1', 'ZZZ_0_2', 'XMR_1_3', 'BTC_NET_0_0', 'BTC_NET_0_1@evil.example']
+    for (const code of aliases) {
+      expect(await handleControlRequest(w.broker, frame, envelope('use.request', { codes: [code] }), w.transport, undefined, ctx)).toMatchObject({ ok: true, result: [null] })
+    }
+    expect(await handleControlRequest(w.broker, frame, envelope('use.request', { codes: [NET, ...aliases] }), w.transport, undefined, ctx)).toMatchObject({ ok: true, result: Array.from({ length: aliases.length + 1 }, () => null) })
+    expect(asked).toBe(1)
+
+    w.ledger.dropOrigin(APP)
+    await handleControlRequest(w.broker, frame, envelope('use.request', { codes: ['ZZZ_0_9'] }), w.transport, undefined, ctx)
+    expect(asked).toBe(2)
+  })
+
+  it('refuses a second question from a frame with limit while its first is open, and asks the person once', async () => {
+    const w = world()
+    const frame = frameFor(APP)
+    const open = deferred<CodeGrantAnswer>()
+    let asked = 0
+    const ctx = ctxWith({ askCodeGrant: async () => { asked += 1; return await open.promise }, standards: providers })
+    const first = handleControlRequest(w.broker, frame, envelope('use.request', { codes: [NET] }), w.transport, undefined, ctx)
+    await tick()
+
+    const second = await handleControlRequest(w.broker, frame, envelope('use.request', { codes: ['ZZZ_0_1'] }), w.transport, undefined, ctx)
+    const third = await handleControlRequest(w.broker, frame, envelope('use.request', { codes: [NET] }), w.transport, undefined, ctx)
+    expect(second).toMatchObject({ ok: false, code: 'limit' })
+    expect(third).toMatchObject({ ok: false, code: 'limit' })
+    expect(asked).toBe(1)
+
+    open.resolve(allow(NET, ['read']))
+    expect(await first).toMatchObject({ ok: true, result: [{ code: NET }] })
+  })
+
+  it('takes the next question once the first is answered, and once it failed', async () => {
+    const w = world()
+    const frame = frameFor(APP)
+    let asked = 0
+    const ctx = ctxWith({
+      askCodeGrant: async () => { asked += 1; if (asked === 1) throw new Error('window closed'); return allow('XMR_0_1', ['send'], 'this-time') },
+      standards: providers
+    })
+    expect(await handleControlRequest(w.broker, frame, envelope('use.request', { codes: [NET] }), w.transport, undefined, ctx)).toMatchObject({ ok: false, code: 'unavailable' })
+    expect(await handleControlRequest(w.broker, frame, envelope('use.request', { codes: ['XMR_0_1'] }), w.transport, undefined, ctx)).toMatchObject({ ok: true, result: [null] })
+    expect(asked).toBe(2)
+  })
+
+  it('holds the place of a question until the asker settles, even after the request\'s own budget ran out', async () => {
+    const w = world()
+    const frame = frameFor(APP)
+    const open = deferred<CodeGrantAnswer>()
+    const ctx = ctxWith({ askCodeGrant: async () => await open.promise, standards: providers })
+    const timedOut = await handleControlRequest(w.broker, frame, { ...envelope('use.request', { codes: [NET] }), timeoutMs: 5 }, w.transport, undefined, ctx)
+    expect(timedOut).toMatchObject({ ok: false, code: 'timeout' })
+    expect(await handleControlRequest(w.broker, frame, envelope('use.request', { codes: [NET] }), w.transport, undefined, ctx)).toMatchObject({ ok: false, code: 'limit' })
+    open.resolve({ decision: 'not-now', groups: [] })
+    await tick()
+    expect(await handleControlRequest(w.broker, frame, envelope('use.request', { codes: [NET] }), w.transport, undefined, ctx)).toMatchObject({ ok: true, result: [null] })
+  })
+
+  it('still answers a request that needs no question while one is open, and keeps frames and origins apart', async () => {
+    const w = world()
+    grantRead(w)
+    const frame = frameFor(APP)
+    const open = deferred<CodeGrantAnswer>()
+    let asked = 0
+    const ctx = ctxWith({ askCodeGrant: async () => { asked += 1; return await open.promise }, standards: providers })
+    const first = handleControlRequest(w.broker, frame, envelope('use.request', { codes: ['ZZZ_0_1'] }), w.transport, undefined, ctx)
+    await tick()
+
+    expect(await handleControlRequest(w.broker, frame, envelope('use.request', { codes: [NET], groups: ['read'] }), w.transport, undefined, ctx)).toMatchObject({ ok: true, result: [{ code: NET }] })
+    const otherFrame = handleControlRequest(w.broker, frameFor(OTHER), envelope('use.request', { codes: [NET] }), w.transport, undefined, ctx)
+    const sameOriginOtherFrame = handleControlRequest(w.broker, frameFor(APP), envelope('use.request', { codes: ['ZZZ_0_2'] }), w.transport, undefined, ctx)
+    await tick()
+    expect(asked).toBe(3)
+
+    open.resolve({ decision: 'not-now', groups: [] })
+    await Promise.all([first, otherFrame, sameOriginOtherFrame])
+  })
+})
+
 describe('use.call', () => {
   it('routes with the sender-frame principal at depth 1 and the module\'s own deadline, whatever the envelope allows', async () => {
     const w = world()

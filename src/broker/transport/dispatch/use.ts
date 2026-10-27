@@ -1,7 +1,7 @@
 // use.request / use.call / use.cancel, split out of ../ipc.ts's dispatch() switch -- see ./id.ts's header for the seam this
 // and its siblings share. The rules these three enforce are in ../README.md section Design notes.
 
-import type { UseCall, UseCtx } from '../../use-contracts.js'
+import type { CodeGrantAnswer, UseCall, UseCtx } from '../../use-contracts.js'
 import { fail, isOrivonErrorLike } from '../../errors.js'
 import type { Broker } from '../../broker-contracts.js'
 import { isUseCallParams, isUseCancelParams, isUseRequestParams, answerRuleBroken } from '../use-validation.js'
@@ -26,7 +26,7 @@ export async function dispatchUse (
   switch (method) {
     case 'use.request': {
       if (!isUseRequestParams(payload)) throw fail('invalid', 'use.request requires { codes: string[], groups?: string[] }')
-      return await request(broker, origin, payload, ctx, abandoned)
+      return await request(broker, origin, payload, ctx, event.senderFrame, abandoned)
     }
     case 'use.call': {
       if (!isUseCallParams(payload)) throw fail('invalid', 'use.call requires { code: string, fn: string, args: unknown[] }')
@@ -45,19 +45,38 @@ export async function dispatchUse (
   }
 }
 
+/** The frames with a question open, so a page cannot queue questions behind the person's answer. */
+const asking = new WeakSet<object>()
+
+/** Takes the one place a frame has for an open question; `limit` while it holds it. The release frees it once the asker has settled. */
+function openQuestion (frame: object | null): () => void {
+  if (frame === null) throw fail('denied', 'no authenticated origin for this frame')
+  if (asking.has(frame)) throw fail('limit', 'a question is already open for this page')
+  asking.add(frame)
+  return () => { asking.delete(frame) }
+}
+
 /**
  * Asks once for every code that needs it, then answers one entry per code asked, in order. Nothing is learned from a
  * provider before the person answers, and a code that has no handle for any reason is `null` (the same for a code nobody
- * defines, a code nobody provides and a code the person already declined): only a fresh Not now is `denied`.
+ * defines, a code nobody provides and a code the person already declined): only a fresh Not now is `denied`, and after it
+ * nothing more is asked of the visit. One frame has one question open at a time, and holds its place until the asker settles
+ * even when the request's own budget has run out, so the asker must settle when `abandoned` aborts.
  */
-async function request (broker: Broker, origin: string, params: UseRequestParams, ctx: UseCtx | undefined, abandoned: AbortSignal): Promise<unknown> {
+async function request (broker: Broker, origin: string, params: UseRequestParams, ctx: UseCtx | undefined, frame: object | null, abandoned: AbortSignal): Promise<unknown> {
   const plan = broker.use.plan(origin, params.codes, params.groups)
   if (plan.unasked) {
     const ask = ctx?.askCodeGrant
     if (ask === undefined) throw fail('unavailable', 'this browser cannot ask for a standard right now')
-    const answer = await ask(origin, plan, abandoned).catch((error: unknown) => {
+    const release = openQuestion(frame)
+    let answer: CodeGrantAnswer
+    try {
+      answer = await ask(origin, plan, abandoned)
+    } catch (error) {
       throw isOrivonErrorLike(error) ? error : fail('unavailable', 'the question was not answered')
-    })
+    } finally {
+      release()
+    }
     broker.use.grant(origin, plan, answer)
     if (answer.decision === 'not-now') throw fail('denied', 'the request was declined')
   }

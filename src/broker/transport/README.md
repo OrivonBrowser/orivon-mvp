@@ -72,7 +72,14 @@ its signal, so an in-flight slot (16 per code) is never held by a router that ne
 that needs it (one `askCodeGrant` call for the whole request), records the answer, and only then asks the router whether a
 code has a provider. A code with no handle for any reason (nobody defines it, nobody provides it, or it was declined earlier
 in the visit) is `null`, so a repeat tells a page nothing a first answer did not. A fresh Not now is `denied`, with no
-`platformCode`. With something to ask and nothing to ask it, the request is `unavailable`.
+`platformCode`, and it ends all asking for the visit: every code asked afterwards that is not already granted in full is
+`null` with no question, whatever its spelling (a profile, a lower minor, a code nobody defines). With something to ask and
+nothing to ask it, the request is `unavailable`.
+
+**One question per frame.** A frame has at most one question open: a `use.request` that would ask while the frame's earlier
+question is unanswered is `limit`, so the person's queue of questions is never filled by a page. The place is held until the
+asker settles, even if the request's own outer bound has passed, so an asker must settle when its `abandoned` signal aborts.
+A request that needs no question is not held back.
 
 **Shape before routing, with a bounded walk.** `isUseCallParams` measures the arguments with `measureClonedBytes`, which does
 not recurse and stops at 65,536 values, 32 levels, a cycle, a value reached twice, or anything a structured clone cannot
