@@ -322,7 +322,10 @@ export class Sites {
 /** What the server asks to mount a site: by the route its fetches take. */
 export interface SiteSource {
   get: (host: string, partition: string | undefined, route?: FetchRoute, retry?: boolean, fresh?: boolean, choice?: LoadChoice) => Promise<SiteRecord>
-  /** `get` for a reader that asks where the name points now (see `Sites.latest`). */
+}
+
+/** What the server reads: also `latest`, for a request that names the root it reads (an install's), which asks where the name points now. */
+export interface ServedSites extends SiteSource {
   latest: (host: string, partition: string | undefined, route?: FetchRoute, retry?: boolean, choice?: LoadChoice) => Promise<SiteRecord>
 }
 
@@ -331,7 +334,7 @@ export interface SiteSource {
  * never the record a direct website is served from, nor one the other tunnel's websites are served from. A tunnel's `Sites` is
  * made at the first request that names it.
  */
-export class RoutedSites implements SiteSource {
+export class RoutedSites implements ServedSites {
   private readonly tunnels = new Map<TunnelRoute, Sites>()
 
   constructor (private readonly direct: Sites, private readonly tunnel: (route: TunnelRoute) => Sites) {}
