@@ -7,6 +7,7 @@ import { createUseCapability } from '../../../broker/capabilities/use.js'
 import { CodeGrantLedger } from '../../../broker/grants/code-grant-ledger.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { createExporter, defaultExportName } from '../export-site.js'
+import { readSiteArchive } from '../site-archive-reader.js'
 import type { ExportDeps } from '../export-site.js'
 import { parseSiteExportManifest } from '../site-archive.js'
 import { readSiteFiles, writeArchive } from '../site-archive-runner.js'
@@ -184,6 +185,15 @@ describe('exporting a site', () => {
     await createExporter(deps)(ORIGIN, null)
     expect(manifestOf(target).permissions.codeGrants).toEqual([{ code: 'IPFS_0_1', groups: ['get', 'pin'] }, { code: 'WEB3_SCORE_0_1', groups: ['read'] }])
     expect(new AdmZip(target).readAsText('orivon-export.json')).not.toContain('ETH_NET_0_1')
+  })
+
+  it('is read back by the importer\'s reader with the same code grants', async () => {
+    const { deps, target } = rig({ busy: async () => 'open', codeGrants: () => [{ principal: ORIGIN, code: 'WEB3_SCORE_0_1', group: 'read', duration: 'remembered' }] })
+    await createExporter(deps)(ORIGIN, null)
+    const read = await readSiteArchive(target, ORIGIN)
+    if (!read.ok) throw new Error(read.detail)
+    expect(read.archive.manifest.permissions.codeGrants).toEqual([{ code: 'WEB3_SCORE_0_1', groups: ['read'] }])
+    expect(read.archive.notUnderstood).toEqual([])
   })
 
   it('writes no list for a site that holds no code grant', async () => {
