@@ -215,9 +215,7 @@ export const lightClientForcedOff = (): boolean => process.env['ORIVON_ETH_LIGHT
 
 const lightClientSwitchedOff = (): boolean => lightClientForcedOff() || !enabledByPerson()
 
-function changed (): void {
-  for (const listener of listeners) listener()
-}
+function changed (): void { for (const listener of listeners) listener() }
 
 /** What the person chose for each site about where it loads from. Exists from the moment the shell is ready; kept in memory only in a private session. */
 export function loadChoices (): LoadChoicesStore {
