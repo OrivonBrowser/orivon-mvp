@@ -5,12 +5,12 @@ import AdmZip from 'adm-zip'
 import { mkdir, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { isCapabilityKind } from '../../broker/policy/request-grant.js'
-import { MAX_MANIFEST_BYTES, MAX_UNPACK_ENTRIES, checkArchiveSize, checkZipEntryPath } from '../extensions/unpack-runner.js'
+import { MAX_MANIFEST_BYTES, checkArchiveSize, checkZipEntryPath } from '../extensions/unpack-runner.js'
 import { INDEX_PATH, isStoragePath } from '../site-storage/site-storage-format.js'
 import type { StorageInventory } from '../site-storage/site-storage-format.js'
 import type { StorageSource } from '../site-storage/site-storage-runner.js'
 import { nameProblem } from './import-folder.js'
-import { FILES_PREFIX, MANIFEST_PATH, MAX_EXPORT_BYTES, checkEntryName, entryKind, parseSiteExportManifest } from './site-archive.js'
+import { FILES_PREFIX, MANIFEST_PATH, MAX_EXPORT_BYTES, MAX_EXPORT_ENTRIES, checkEntryName, entryKind, parseSiteExportManifest } from './site-archive.js'
 import type { SiteExportManifest } from './site-archive.js'
 
 /** The longest archive file read: the cap on its entries, and room for the headers and for entries that do not compress. */
@@ -74,7 +74,7 @@ export async function readSiteArchive (path: string, origin: string, options: { 
     if (error instanceof Error && error.message.includes('Duplicate entry')) return damaged('an entry appears twice')
     return { ok: false, reason: 'not-export', detail: 'the file is not a zip' }
   }
-  if (entries.length > MAX_UNPACK_ENTRIES) return damaged(`it holds more than ${String(MAX_UNPACK_ENTRIES)} entries`)
+  if (entries.length > MAX_EXPORT_ENTRIES) return damaged(`it holds more than ${String(MAX_EXPORT_ENTRIES)} entries`)
   const size = checkArchiveSize(entries.map((entry) => ({ size: entry.header.size, compressedSize: entry.header.compressedSize, method: entry.header.method, offset: entry.header.offset })), length)
   if (!size.ok) return damaged(size.reason)
 

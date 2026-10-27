@@ -293,10 +293,18 @@ describe('createImporter: an export', () => {
     expect(log).not.toContain('changed')
   })
 
-  it('records the archived declines only for a site whose permissions it could ask about, even when none is offered', async () => {
+  it('names only plain scheme names, at most eight, from an archive that is not trusted', async () => {
+    const hostile = ['x); nothing here needs your attention (', 'Magnet', 'a'.repeat(40), ...Array.from({ length: 10 }, (_, n) => `s${String(n)}`)]
+    const { deps, asked } = rig(exportChoice, { readArchive: async () => ({ ok: true, archive: archive({ permissions: { capabilities: [{ capability: 'fs', patterns: [] }], declined: [], linkSchemes: hostile } }) }) })
+    await createImporter(deps)(ORIGIN, null)
+    const detail = asked.find((entry) => entry.title === 'site.example')?.spec.detail
+    expect(detail).toBe('Not restored: the kinds of link it opened (s0, s1, s2, s3, s4, s5, s6, s7); it asks again when it needs them.')
+  })
+
+  it('records no declines when nothing is offered, since the person pressed nothing', async () => {
     const { deps, log } = rig(exportChoice, { permissionRows: async () => [] })
     expect(await createImporter(deps)(ORIGIN, null)).toMatchObject({ ok: true, permissions: 0 })
-    expect(log).toContain('declined id')
+    expect(log).not.toContain('declined id')
     expect(log).not.toContain('ask site.example')
   })
 })

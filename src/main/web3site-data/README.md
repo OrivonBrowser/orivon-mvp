@@ -113,8 +113,14 @@ archived declines are recorded with the broker's union (`addDeclinedCapability`)
 question's detail, not its note under the switches, names the permissions not offered and the kinds of link not restored,
 because the note shows only while a switch is off.
 
-**An export of more than 10000 entries cannot be imported.** The reader holds to the bound the extension unpacker uses, while
-an export may list up to 100000 files; a larger site is moved with Open folder.
+**The declared quota is checked against the manifest the broker knows, else the pinned one.** A site not registered this run
+has no broker manifest, so `quotaBytes` falls back to the manifest of the kept copy (`loader.manifestFor`); where neither
+knows one, the quota is not checked for that import.
+
+**The reader accepts what Export writes.** It refuses more than `MAX_EXPORT_ENTRIES` entries (the most files an export
+lists, the manifest, the three fixed storage documents and every page of every store), not the 10000 of the extension
+unpacker. The byte and ratio bounds are the unpacker's: an export whose files compress more than 100 times over its own
+length (for instance a site holding large, mostly empty files) is refused as damaged, and such a site is moved with Open folder.
 
 **Cookies are removed by exact host.** An import replaces the cookies of the site's host and no others: those of a parent
 domain and of a sibling host that share a name are left alone (`removeHostCookies` in `../site-storage/`).

@@ -37,7 +37,7 @@ import type { PermissionRow } from './import-site.js'
 import { createBusy } from './site-busy.js'
 import type { IgnoredView } from './site-busy.js'
 import { writeArchive, readSiteFiles } from './site-archive-runner.js'
-import { ensureFilesFolder, filesFolderFor, filesFolderState } from './site-files.js'
+import { declaredQuota, ensureFilesFolder, filesFolderFor, filesFolderState } from './site-files.js'
 import { web3siteDataDomain } from './web3site-data-domain.js'
 
 /** Why a delete is refused while the site is in use, in words that follow "Orivon did not delete anything:". */
@@ -147,7 +147,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
     },
     importStorage: async (origin, source, mayWrite) => await importSiteStorage(origin, source, { mayWrite }),
     ask: async (spec, caller) => await askQuestion({ contents: caller.contents }, spec),
-    quotaBytes: async (origin) => (await manifestOf(origin))?.capabilities.fs?.quotaBytes,
+    quotaBytes: async (origin) => await declaredQuota(manifestOf(origin), async () => await ctx.loader?.manifestFor(origin)),
     replaceFiles: async (origin, write, quotaBytes) => await replaceFilesFolder({ files }, origin, write, { quotaBytes }),
     permissionRows: async (origin) => {
       if (ctx.broker?.app.isRegisteredSync(origin) !== true || await manifestOf(origin) === undefined) return undefined

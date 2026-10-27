@@ -89,7 +89,7 @@ What a reader of this version does, in order, with an archive a person chose for
 changes before the last check passes.
 
 1. **The file and its entries.** A file longer than the archive limit, a file that is not a zip, an archive with more than
-   10000 entries (counting the manifest and the storage), or one whose declared sizes break the unpacking bounds (the
+   `MAX_EXPORT_ENTRIES` entries (the files an export may list, the manifest and the most storage pages), or one whose declared sizes break the unpacking bounds (the
    total, the total against the file's own length, a ratio per entry, a stored entry whose two sizes differ, two entries
    sharing a header) is refused. Every entry name passes the name rules above and the check a zip entry passes when an
    extension is unpacked; a link entry and a name that appears twice are refused. A file name this computer cannot hold
@@ -110,7 +110,7 @@ changes before the last check passes.
 8. **The permissions.** Asked about only for a site that has been opened since Orivon started, so its current manifest is
    known. One switch is offered for each permission in the archive that the current manifest still declares, with the
    words of the key popup; the person's answer grants those left on, through the same path as the switch in Settings, and
-   never more than the current manifest allows. Declines in the archive are recorded as declines. The kinds of link a site
+   never more than the current manifest allows. Declines in the archive are recorded as declines only after the person pressed Give; when no switch is offered, nothing is recorded. The kinds of link a site
    opened are not restored.
 9. **The offline copy.** The reference is read for one thing: whether to tell the person the site was kept offline where it
    was exported and is not here. Nothing is fetched.

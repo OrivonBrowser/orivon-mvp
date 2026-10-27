@@ -189,6 +189,14 @@ async function importStorage<C> (deps: ImportDeps<C>, origin: string, archive: S
   return result.reason === 'busy' ? 'busy' : 'failed'
 }
 
+const SCHEME_SHAPE = /^[a-z][a-z0-9+.-]{0,31}$/
+const MAX_SCHEMES_NAMED = 8
+
+/** The archive is untrusted: only a plain scheme name reaches the sentence the person reads. */
+function usableSchemes (schemes: readonly string[]): readonly string[] {
+  return schemes.filter((scheme) => SCHEME_SHAPE.test(scheme)).slice(0, MAX_SCHEMES_NAMED)
+}
+
 /** Puts the archived permissions to the person again, bounded by what the site's current version still asks for. */
 async function restorePermissions<C> (deps: ImportDeps<C>, origin: string, archive: SiteArchive, caller: C): Promise<{ count: number, notRegistered: boolean }> {
   const archived = archive.manifest.permissions
@@ -199,13 +207,12 @@ async function restorePermissions<C> (deps: ImportDeps<C>, origin: string, archi
   const held = new Set(archived.capabilities.map((entry) => entry.capability))
   const offered = rows.filter((row) => held.has(row.capability) && (row.canTurnOn || row.on))
   if (offered.length === 0) {
-    await deps.recordDeclined(origin, archived.declined)
     return { count: 0, notRegistered: false }
   }
   const answer = await deps.ask(permissionsQuestion(deps.display(origin), {
     rows: offered.map((row) => ({ capability: row.capability, message: row.message, warning: row.warning })),
     notOffered: held.size - offered.length,
-    linkSchemes: archived.linkSchemes
+    linkSchemes: usableSchemes(archived.linkSchemes)
   }), caller)
   if (answer.response !== 0 || answer.clicked !== true) return { count: 0, notRegistered: false }
 

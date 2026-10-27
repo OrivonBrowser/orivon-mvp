@@ -4,9 +4,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { MAX_UNPACK_ENTRIES } from '../../extensions/unpack-runner.js'
 import { readSiteArchive } from '../site-archive-reader.js'
-import { buildManifest, serializeManifest } from '../site-archive.js'
+import { MAX_EXPORT_ENTRIES, MAX_EXPORT_FILES, buildManifest, serializeManifest } from '../site-archive.js'
 
 const ORIGIN = 'https://site.example'
 const INVENTORY = { cookies: 1, localStorageItems: 1, databases: 0, records: 0, bytes: 40 }
@@ -103,10 +102,16 @@ describe('readSiteArchive', () => {
   })
 
   it('refuses more entries than an archive may hold', async () => {
-    const many = Array.from({ length: MAX_UNPACK_ENTRIES + 1 }, (_, index) => ({ name: `files/f${String(index)}`, data: '' }))
+    const many = Array.from({ length: MAX_EXPORT_ENTRIES + 1 }, (_, index) => ({ name: `files/f${String(index)}`, data: '' }))
     const read = await readSiteArchive(zipOf(many, manifestJson({ files: { count: many.length, bytes: 0 }, storage: { leftOut: 'open' } })), ORIGIN)
-    expect(read).toMatchObject({ ok: false, reason: 'damaged', detail: expect.stringContaining('more than 10000 entries') })
+    expect(read).toMatchObject({ ok: false, reason: 'damaged', detail: expect.stringContaining('entries') })
   }, 30_000)
+
+  it('reads an archive that lists as many files as an export may', async () => {
+    const files = Array.from({ length: MAX_EXPORT_FILES }, (_, index) => ({ name: `files/f${String(index)}`, data: 'x' }))
+    const read = await readSiteArchive(zipOf([...files, ...GOOD.slice(2)], manifestJson({ files: { count: files.length, bytes: files.length } })), ORIGIN)
+    expect(read).toMatchObject({ ok: true })
+  }, 120_000)
 
   it('refuses a compression ratio bomb', async () => {
     const bomb = Array.from({ length: 1 }, () => ({ name: 'files/zeros', data: '\0'.repeat(20 * 1024 * 1024) }))
