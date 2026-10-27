@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MAX_UNPACK_BYTES } from '../../extensions/unpack-runner.js'
 import {
-  MAX_EXPORT_BYTES, SITE_EXPORT_FORMAT, buildManifest, checkEntryName, checkWrittenEntry, createBudget, entryKind, keptOfflineOf,
+  MAX_ARCHIVED_CODES, MAX_EXPORT_BYTES, SITE_EXPORT_FORMAT, buildManifest, checkEntryName, checkWrittenEntry, codeGrantsOf, createBudget, entryKind, keptOfflineOf,
   parseSiteExportManifest, permissionsOf, serializeManifest
 } from '../site-archive.js'
 import type { ManifestInput } from '../site-archive.js'
@@ -67,6 +67,38 @@ describe('permissionsOf', () => {
   })
 })
 
+const SCORE = 'WEB3_SCORE_0_1'
+const grantRow = (code: string, group: string, over: { principal?: string, duration?: 'remembered' | 'this-time' } = {}): { principal: string, code: string, group: string, duration: 'remembered' | 'this-time' } =>
+  ({ principal: ORIGIN, code, group, duration: 'remembered', ...over })
+
+describe('codeGrantsOf', () => {
+  it('lists the remembered groups of the site itself, one entry per code, codes and groups in order', () => {
+    const rows = [grantRow('IPFS_0_1', 'pin'), grantRow(SCORE, 'read'), grantRow('IPFS_0_1', 'get'), grantRow(SCORE, 'read')]
+    expect(codeGrantsOf(rows)).toEqual([{ code: 'IPFS_0_1', groups: ['get', 'pin'] }, { code: SCORE, groups: ['read'] }])
+  })
+
+  it('leaves out Only this time rows and every row of an integration principal or an internal caller', () => {
+    const rows = [
+      grantRow(SCORE, 'read', { duration: 'this-time' }),
+      grantRow(SCORE, 'read', { principal: 'integration:https://site.example#score' }),
+      grantRow(SCORE, 'read', { principal: 'internal:browser' }),
+      grantRow('IPFS_0_1', 'get')
+    ]
+    expect(codeGrantsOf(rows)).toEqual([{ code: 'IPFS_0_1', groups: ['get'] }])
+  })
+
+  it('is empty for a site that holds none, and keeps to what a reader accepts', () => {
+    expect(codeGrantsOf([])).toEqual([])
+    const many = Array.from({ length: MAX_ARCHIVED_CODES + 5 }, (_, index) => grantRow(`CODE${String(index)}_0_1`, 'read'))
+    expect(codeGrantsOf(many)).toHaveLength(MAX_ARCHIVED_CODES)
+  })
+
+  it('goes into the permissions only when there is something to carry', () => {
+    expect(permissionsOf([], undefined, [], [])).not.toHaveProperty('codeGrants')
+    expect(permissionsOf([], undefined, [], [{ code: SCORE, groups: ['read'] }])).toMatchObject({ codeGrants: [{ code: SCORE, groups: ['read'] }] })
+  })
+})
+
 describe('keptOfflineOf', () => {
   it('is null for a site not kept offline', () => {
     expect(keptOfflineOf(null)).toBeNull()
@@ -118,14 +150,14 @@ describe('reading a manifest as a reader of this version', () => {
     const base = buildManifest(input())
     const extended = {
       ...base,
-      codeGrants: [{ origin: 'https://x.example' }],
-      permissions: { ...base.permissions, capabilities: [...base.permissions.capabilities, { capability: 'future.thing', patterns: ['*'] }], declined: [...base.permissions.declined, 'future.declined'], codeGrants: [{ module: 'm' }] }
+      futureMember: [{ origin: 'https://x.example' }],
+      permissions: { ...base.permissions, capabilities: [...base.permissions.capabilities, { capability: 'future.thing', patterns: ['*'] }], declined: [...base.permissions.declined, 'future.declined'], futureList: [{ module: 'm' }] }
     }
     const read = parseSiteExportManifest(JSON.stringify(extended), KNOWN)
     expect(read.ok).toBe(true)
     if (!read.ok) return
     expect(read.manifest.permissions).toEqual(base.permissions)
-    expect([...read.notUnderstood].sort()).toEqual(['codeGrants', 'permissions.capabilities.future.thing', 'permissions.codeGrants', 'permissions.declined.future.declined'])
+    expect([...read.notUnderstood].sort()).toEqual(['futureMember', 'permissions.capabilities.future.thing', 'permissions.declined.future.declined', 'permissions.futureList'])
   })
 
   it('refuses a manifest that names a site that is not an origin', () => {
@@ -136,5 +168,44 @@ describe('reading a manifest as a reader of this version', () => {
     const base = buildManifest(input())
     const text = JSON.stringify({ ...base, permissions: { ...base.permissions, capabilities: [{ capability: 'fs', patterns: 'all' }] } })
     expect(parseSiteExportManifest(text, KNOWN).ok).toBe(false)
+  })
+})
+
+describe('reading the code grants of a manifest', () => {
+  const withGrants = (codeGrants: unknown): string => {
+    const base = buildManifest(input())
+    return JSON.stringify({ ...base, permissions: { ...base.permissions, codeGrants } })
+  }
+
+  it('reads what the builder wrote, and understands the list', () => {
+    const manifest = buildManifest(input({ permissions: permissionsOf([], [], [], [{ code: SCORE, groups: ['read'] }, { code: 'IPFS_0_1', groups: ['get', 'pin'] }]) }))
+    expect(parseSiteExportManifest(serializeManifest(manifest), KNOWN)).toEqual({ ok: true, manifest, notUnderstood: [] })
+  })
+
+  it('reads an archive that has no list as one that holds no code grant', () => {
+    const read = parseSiteExportManifest(serializeManifest(buildManifest(input())), KNOWN)
+    expect(read.ok && read.manifest.permissions.codeGrants).toBeFalsy()
+  })
+
+  it('keeps a well-formed code the registry may not know, and ignores a member of an entry it does not know', () => {
+    const read = parseSiteExportManifest(withGrants([{ code: 'WIDGET_0_1@widgets.example', groups: ['read'], later: true }]), KNOWN)
+    expect(read).toMatchObject({ ok: true, manifest: { permissions: { codeGrants: [{ code: 'WIDGET_0_1@widgets.example', groups: ['read'] }] } }, notUnderstood: [] })
+  })
+
+  it.each([
+    ['a list that is not a list', {}],
+    ['an entry that is not an object', ['WEB3_SCORE_0_1']],
+    ['a code that is not a standard code', [{ code: 'not a code', groups: ['read'] }]],
+    ['a code that is not text', [{ code: 7, groups: ['read'] }]],
+    ['no groups', [{ code: SCORE, groups: [] }]],
+    ['groups that are not a list', [{ code: SCORE, groups: 'read' }]],
+    ['a group that is not a group name', [{ code: SCORE, groups: ['Read'] }]],
+    ['a group name that is not text', [{ code: SCORE, groups: [1] }]],
+    ['a group named twice', [{ code: SCORE, groups: ['read', 'read'] }]],
+    ['too many groups for one code', [{ code: SCORE, groups: Array.from({ length: 17 }, (_, index) => `g${String(index)}`) }]],
+    ['a code named twice', [{ code: SCORE, groups: ['read'] }, { code: SCORE, groups: ['write'] }]],
+    ['more codes than a site can hold', Array.from({ length: MAX_ARCHIVED_CODES + 1 }, (_, index) => ({ code: `CODE${String(index)}_0_1`, groups: ['read'] }))]
+  ])('refuses %s', (_name, codeGrants) => {
+    expect(parseSiteExportManifest(withGrants(codeGrants), KNOWN)).toMatchObject({ ok: false, reason: 'a code grant in the manifest is malformed' })
   })
 })

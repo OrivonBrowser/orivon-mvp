@@ -21,7 +21,7 @@ Owner stream: `shell`.
 storage is in, and whether a hidden copy of it is open), [`../permissions/apps-domain.ts`](../permissions/apps-domain.ts)
 (`originOf`, the check every domain makes of an origin), [`../route/`](../route/), [`../site-settings/`](../site-settings/), [`../verifier/`](../verifier/) (`loadChoices()`, `principalsKeepingFor` and `forgetCodeFiles`, the runner only),
 [`../../broker/`](../../broker/) (the origin hash, the file system adapter) and [`../../loader/`](../../loader/) (the pin, and
-`forgetServingFor`), [`../site-storage/`](../site-storage/) (the copy of a site's storage an export carries), [`../extensions/unpack-runner.ts`](../extensions/unpack-runner.ts) (the bounds and the entry check an archive passes), [`../permissions/app-switches.ts`](../permissions/app-switches.ts) (the path a permission is switched on through) and `adm-zip`.
+`forgetServingFor`), [`../site-storage/`](../site-storage/) (the copy of a site's storage an export carries), [`../extensions/unpack-runner.ts`](../extensions/unpack-runner.ts) (the bounds and the entry check an archive passes), [`../permissions/app-switches.ts`](../permissions/app-switches.ts) (the path a permission is switched on through), [`../consent/`](../consent/) (`code-grant-words.ts`, the words and risk of a code row, and `code-grant-facts.ts` in the runner) and `adm-zip`.
 
 **What it must never import.** [`src/renderer/`](../../renderer/) code.
 
@@ -116,6 +116,14 @@ has no manifest to bound a grant, so nothing is asked and the status line says t
 archived declines are recorded with the broker's union (`addDeclinedCapability`), only after the person pressed Give. The
 question's detail, not its note under the switches, names the permissions not offered and the kinds of link not restored,
 because the note shows only while a switch is off.
+
+**The code grants an export carries ride in the same question, under the same gate.** `codeGrantsOf` writes the remembered rows
+of the site's own principal and nothing else, so an integration's grants and an Only this time grant never leave the
+computer. `archivedCodeOffer` turns what `broker.use.plan` says of the archived codes into rows with the words of the code
+prompt (`describeCodeGrant`, shown at the table's level and never softened by the site's score), offering only groups the archive
+named and the site does not hold. A code the registry does not describe has no row; it is named under the message. The
+person's Give remembers the groups left on through `broker.use.grant`, the call of the Allow on this site button. Like the
+permissions, the question is asked only for a site registered this run.
 
 **The declared quota is checked against the manifest the broker knows, else the pinned one.** A site not registered this run
 has no broker manifest, so `quotaBytes` falls back to the manifest of the kept copy (`loader.manifestFor`); where neither

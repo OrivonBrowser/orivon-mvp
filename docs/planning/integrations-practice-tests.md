@@ -1053,6 +1053,19 @@ PT-S1-14a-2  Six rows from three codes stay readable and scroll inside the panel
 
 ### S1-18 Code grants carried by the P1 site archive
 
+````
+PT-S1-18-1  The import question with several code rows, a long code and a code the browser does not describe fits its panel in light and dark
+  Added:     2026-10-27, S1-18, branch wip/int-S1-18
+  Check:     The permissions question of an import that carries code grants shows the permission rows, then one row per code group with its code tag and risk chip, then the dim lines for codes this browser does not describe, and none of it is cut or pushes the buttons out of the 440px panel
+  Why here:  The e2e spec reads the question's text and chips from the DOM; whether a 96 character code, three chips and two dim lines sit inside the panel in both themes is a matter of pixels that a person has to look at
+  Setup:     A test build launched sandboxed, once per theme. A fixture site granted fs and, through its own prompt, remembered WEB3_SCORE_0_1, ETH_NET_0_1 and IPFS_0_1. Its export, with the manifest's permissions.codeGrants edited to add WIDGET_0_1 and a code of 96 characters such as TRADE_0_1@ followed by a long label under a .eth name
+  Steps:     1. Export the site, delete it, register the fixture again with the same fs grant. 2. Import the edited export from the site's row and press Replace. 3. Read the permissions question and screenshot it at the top and, scrolled, at the bottom. 4. Switch the rows off and on and read the buttons. 5. Press Not now. 6. Repeat in the other theme
+  Expected:  The rows follow the permission row in the order of the archive's codes; each code row wears its tag and chip; two lines under the message read "WIDGET_0_1 · not described by this browser" and the same for the long code, which wraps inside the panel rather than running past it; every line and both buttons are inside the panel in both themes
+  Failure:   A cut tag or chip: the row's layout does not hold the code. A button pushed out of the panel: the dim lines or the rows need a height budget. A switch for WIDGET_0_1 or the long code: a code the registry does not describe was offered
+  Evidence:  Screenshots of the question per theme, top and bottom
+  Status:    open
+````
+
 ### S1-19 NAMES_0_1 and CRYPTO_ACCESS_0_1 answered by the browser
 
 ### S1-20 Step 1 close-out: gate, adversarial review of the broker and preload diff

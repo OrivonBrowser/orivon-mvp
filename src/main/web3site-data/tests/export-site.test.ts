@@ -3,6 +3,9 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createUseCapability } from '../../../broker/capabilities/use.js'
+import { CodeGrantLedger } from '../../../broker/grants/code-grant-ledger.js'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { createExporter, defaultExportName } from '../export-site.js'
 import type { ExportDeps } from '../export-site.js'
 import { parseSiteExportManifest } from '../site-archive.js'
@@ -43,6 +46,7 @@ function rig (over: Partial<ExportDeps<null>> = {}): Rig {
     exportStorage,
     writeArchive,
     grants: async () => [{ capability: 'fs', patterns: [] }],
+    codeGrants: () => [],
     declined: async () => ['id'],
     linkSchemes: () => ['magnet'],
     pin: async () => ({ version: '1.0.0', bundleHash: 'h', pinnedAt: 1 }),
@@ -165,5 +169,26 @@ describe('exporting a site', () => {
     const { deps, target } = rig({ pin: async () => ({ version: '2.0.0', bundleHash: 'h', pinnedAt: 3, content: { cid: 'bafyroot', via: 'ipfs', pointersVerified: true } }) })
     await createExporter(deps)(ORIGIN, null)
     expect(manifestOf(target).keptOffline).toEqual({ version: '2.0.0', root: 'cid:bafyroot', bundleHash: 'h', pinnedAt: 3 })
+  })
+
+  it('carries the remembered code grants of the site itself, and none of an integration it offers or of a visit', async () => {
+    const ledger = new CodeGrantLedger({ now: () => 1 })
+    const integration = integrationPrincipal(ORIGIN, 'score')
+    if (integration === null) throw new Error('no principal')
+    ledger.grant(ORIGIN, 'WEB3_SCORE_0_1', ['read'], { duration: 'remembered' })
+    ledger.grant(ORIGIN, 'IPFS_0_1', ['get', 'pin'], { duration: 'remembered' })
+    ledger.grant(ORIGIN, 'BTC_NET_0_1', ['read'], { duration: 'this-time' })
+    ledger.grant(integration, 'ETH_NET_0_1', ['read'], { duration: 'remembered' })
+    const use = createUseCapability({ ledger, standards: undefined, now: () => 1, canonical: (origin) => origin })
+    const { deps, target } = rig({ codeGrants: (origin) => use.granted(origin) })
+    await createExporter(deps)(ORIGIN, null)
+    expect(manifestOf(target).permissions.codeGrants).toEqual([{ code: 'IPFS_0_1', groups: ['get', 'pin'] }, { code: 'WEB3_SCORE_0_1', groups: ['read'] }])
+    expect(new AdmZip(target).readAsText('orivon-export.json')).not.toContain('ETH_NET_0_1')
+  })
+
+  it('writes no list for a site that holds no code grant', async () => {
+    const { deps, target } = rig()
+    await createExporter(deps)(ORIGIN, null)
+    expect(manifestOf(target).permissions).not.toHaveProperty('codeGrants')
   })
 })
