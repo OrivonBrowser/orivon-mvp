@@ -50,11 +50,12 @@ export type UseResult<Codes extends readonly StandardCode[]> = {
  *
  * An entry is `null` when the person granted no group of that code or nothing
  * provides it (a well-formed code no module defines is answered like one nobody
- * provides: the same prompt, then `null`), and the page learns that only after the answer, so a browser's
+ * provides: the prompt is shown either way, then `null`), and the page learns that only after the answer, so a browser's
  * support for a code is never visible before a grant.
  *
  * Rejects `'denied'` when the person answers Not now and when the caller is
- * not the page's own script; `'invalid'` for a malformed code or more than
+ * an extension's script (a frame of another origin has no `orivon`, and a script
+ * the page itself loads acts as the page, whatever its origin); `'invalid'` for a malformed code or more than
  * `USE_LIMITS.codesPerCall` codes; `'limit'` while this page's earlier
  * question is still unanswered. After a Not now, every code not already
  * granted is `null`, with no question, until the page's last document closes.
