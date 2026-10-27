@@ -45,6 +45,9 @@ import { createSiteEvidence } from './site-evidence.js'
 import { createCodeWaits } from './code-waits.js'
 import { buildHostConfig, effectiveLoadOrder, ipfsNodeRowUsed, swarmEndpoints } from './host-config.js'
 import type { HostConfigInputs } from './host-config.js'
+import { createSiteDataHold } from './site-data-hold.js'
+import type { SiteDataHold } from './site-data-hold.js'
+import { createStampedChoice } from './stamped-choice.js'
 import { anyTabOnVerifiedOrigin } from './tab-on-verified-origin.js'
 import type { TabsOfWindow } from './tab-on-verified-origin.js'
 import { provideVerifierAccess } from './verifier-access.js'
@@ -109,9 +112,10 @@ export function tunnelDefaultChanged (): void {
 }
 
 /** Lets the person's setting, and not only the environment, switch the light client off. Read each time the host builds its config and each time a view is drawn, so a change reaches the next start; `lightClientSettingChanged` makes that next start now. */
-export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, loadOrder?: () => readonly LoadRow[], ipfsLookupService?: () => boolean, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean }): void {
+export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], ipfsLookupService?: () => boolean, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean }): void {
   if (options.nodesFollowTunnel !== undefined) configureNodeRoute({ followTunnel: options.nodesFollowTunnel, nodesTunnel: () => routesOf()?.defaultKind() ?? 'nym' })
   if (options.loadOrder !== undefined) loadOrderChoice = options.loadOrder
+  if (options.siteKeepsData !== undefined) siteData = createSiteDataHold({ probe: options.siteKeepsData })
   nodeRowWasOff = rowMode('ipfs-node') === 'off'
   if (options.ipfsLookupService !== undefined) ipfsLookupServiceChoice = options.ipfsLookupService
   configureIpfsNode({ lookupService: () => ipfsLookupServiceChoice(), readFromNode: () => rowMode('ipfs-node') !== 'off', gatewaysOn: () => rowMode('ipfs-gateways') === 'on' })
@@ -221,6 +225,11 @@ export function loadChoices (): LoadChoicesStore {
   return choices
 }
 
+/** Drops what is known of what the sites keep in this browser: after Delete or Clear browsing data, the next page load reads it afresh. */
+export function siteDataForgotten (): void {
+  siteData?.forgetAll()
+}
+
 /** Resolves once the service workers a change of the site's choice took off are gone; at once when none is being taken off. */
 export async function siteWorkersDropped (origin: string): Promise<void> {
   await choiceWorkers?.settled(origin)
@@ -237,11 +246,14 @@ export function configureUncheckedSource<Tab extends Reloadable> (deps: Omit<Unc
   uncheckedSource = createUncheckedSource({ ...deps, choices: loadChoices() })
 }
 
-/** What the site at `origin` is loaded under: the person's choice for it, and the hold when it has one. */
-const choiceOf = (origin: string): LoadChoice => {
-  const choice = loadChoices().get(origin)
-  return uncheckedSource?.holds(origin) === true ? { ...choice, holdUnchecked: true } : choice
-}
+/** What the sites keep in this browser, read while the plain http row is On; none until the reader exists. */
+let siteData: SiteDataHold | undefined
+const { choiceOf, stampedChoiceOf } = createStampedChoice({
+  chosen: (origin) => loadChoices().get(origin),
+  held: (origin) => uncheckedSource?.holds(origin) ?? [],
+  httpRowOn: () => hostLoadOrder().some((row) => row.id === 'http' && row.mode === 'on'),
+  siteData: () => siteData
+})
 
 /** The choice of the site at `origin`, as a request to the host carries it; none before the store exists. */
 const choiceFieldsOf = (origin: string): HostLoadChoice => choices === undefined ? {} : hostFieldsOf(choiceOf(origin))
@@ -354,7 +366,7 @@ export const verifierSubsystem: Subsystem = {
     BUILTIN_ADDRESSES.learnSchemes((name) => verifierStore().nameScheme(name))
     installCertificateCheck(session.defaultSession, sessionHooks)
     // The shared session and each session of its own a website gets: any of them can load a `.eth` page.
-    forEachWebsiteSession((target, tunnel) => { installPartitionStamp(target, tunnel, choiceOf); installFileFailureWatch(target); installListeningGate(target, sessionHooks) })
+    forEachWebsiteSession((target, tunnel) => { installPartitionStamp(target, tunnel, stampedChoiceOf); installFileFailureWatch(target); installListeningGate(target, sessionHooks) })
     const host = new HostSupervisor({
       fork: () => utilityProcess.fork(join(__dirname, 'verifier-host.js'), [], { serviceName: 'Orivon verifier' }),
       config: async () => await buildHostConfig(hostConfigInputs),
