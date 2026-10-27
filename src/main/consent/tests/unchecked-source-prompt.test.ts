@@ -1,0 +1,135 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describeCapabilityGrant } from '../grant-prompt-render.js'
+import { grantKey } from '../broad-grants.js'
+
+// askAboutUncheckedSource asks through askQuestion, replaced first, as install-consent-prompt.test.ts does: the spec
+// that reaches the panel and the way an answer is read are this suite's job; how the panel draws a spec is the shell's.
+
+const askQuestion = vi.fn()
+vi.mock('../../shell/question/ask-question.js', () => ({ askQuestion }))
+vi.mock('../../shell/navigation-hold.js', () => ({ holdNavigation: vi.fn() }))
+
+const { askAboutUncheckedSource, uncheckedSourceQuestion } = await import('../unchecked-source-prompt.js')
+const { normaliseSpec, viewOf } = await import('../../shell/question/question-spec.js')
+
+const GRANTS = [
+  { key: grantKey('https.connect', ['*:*']), capability: 'https.connect', patterns: ['*:*'] },
+  { key: grantKey('secrets', []), capability: 'secrets', patterns: [] }
+] as const
+const facts = (over: Partial<Parameters<typeof uncheckedSourceQuestion>[0]> = {}): Parameters<typeof uncheckedSourceQuestion>[0] =>
+  ({ name: 'pick.eth', server: 'pick.example.org', scheme: 'https', grants: GRANTS, ...over })
+const NOT_NOW = 0
+const LOAD = 1
+const pressed = (response: number, chosen?: string[]): Record<string, unknown> => ({ response, checkboxChecked: false, clicked: true, ...(chosen === undefined ? {} : { chosen }) })
+
+describe('uncheckedSourceQuestion', () => {
+  it('is a guarded consent question that names the site and the server', () => {
+    const spec = uncheckedSourceQuestion(facts())
+    expect(spec.kind).toBe('consent')
+    expect(spec.title).toBe('pick.eth now loads from its server')
+    expect(spec.message).toBe('Orivon cannot check what pick.example.org sends, and the server can change it at any time. pick.eth holds permissions you gave it while its files were checked.')
+    expect(spec.warning).toBe(true)
+    expect(spec.guarded).toEqual([NOT_NOW, LOAD])
+  })
+
+  it('has two buttons, Not now first, and every way out answers Not now, which is where the focus starts', () => {
+    const spec = uncheckedSourceQuestion(facts())
+    expect(spec.buttons).toEqual(['Not now', 'Load from the server'])
+    expect(spec.cancelId).toBe(NOT_NOW)
+    expect(spec.focus).toBe(NOT_NOW)
+  })
+
+  it('asks about plain HTTP in one more sentence, and an https server in none', () => {
+    const plain = 'It loads over plain HTTP, which anyone on the network can change.'
+    expect(uncheckedSourceQuestion(facts({ scheme: 'http' })).message).toBe(`${uncheckedSourceQuestion(facts()).message} ${plain}`)
+    expect(uncheckedSourceQuestion(facts()).message).not.toContain('HTTP')
+  })
+
+  it('has one switch per grant, on, in the grant icon and the grant wording, named by the grant key', () => {
+    const { choices } = uncheckedSourceQuestion(facts())
+    expect(choices).toHaveLength(2)
+    for (const [index, grant] of GRANTS.entries()) {
+      const summary = describeCapabilityGrant(grant.capability, grant.patterns)
+      expect(choices?.[index]).toEqual({
+        id: grant.key,
+        icon: grant.capability,
+        message: summary.message,
+        ...(summary.explanation === undefined ? {} : { detail: summary.explanation }),
+        warning: true,
+        on: true
+      })
+    }
+  })
+
+  it('styles a grant as a warning although its own wording does not, because it is broad', () => {
+    expect(describeCapabilityGrant('secrets', []).warning).toBe(false)
+    expect(uncheckedSourceQuestion(facts({ grants: [GRANTS[1]] })).choices?.[0]).toMatchObject({ warning: true, on: true })
+  })
+
+  it('says under the rows what switching one off does', () => {
+    expect(uncheckedSourceQuestion(facts()).choicesNote).toBe('Switch off what it should not keep when it loads from the server.')
+  })
+
+  it('survives the panel\'s cleaning whole: every switch, every index and no origin', () => {
+    const spec = normaliseSpec(uncheckedSourceQuestion(facts({ scheme: 'http' })))
+    expect(spec.choices?.map((choice) => choice.id)).toEqual(GRANTS.map((grant) => grant.key))
+    expect(spec.choices?.every((choice) => choice.on === true && choice.warning === true)).toBe(true)
+    const view = viewOf('q1', spec)
+    expect(view).toMatchObject({ cancelId: NOT_NOW, focus: NOT_NOW, guarded: [NOT_NOW, LOAD], warning: true })
+    expect(view.origin).toBeUndefined()
+  })
+})
+
+describe('askAboutUncheckedSource', () => {
+  beforeEach(() => { askQuestion.mockReset() })
+
+  it('asks in the calling tab\'s panel, with the question', async () => {
+    askQuestion.mockResolvedValueOnce(pressed(NOT_NOW))
+    const contents = { id: 3 }
+    await askAboutUncheckedSource({ contents: () => contents } as never, facts())
+    expect(askQuestion.mock.calls[0]?.[0]).toEqual({ contents })
+    expect(askQuestion.mock.calls[0]?.[1]).toEqual(uncheckedSourceQuestion(facts()))
+  })
+
+  it('loads and keeps every grant when the person presses Load with every switch on', async () => {
+    askQuestion.mockResolvedValueOnce(pressed(LOAD, GRANTS.map((grant) => grant.key)))
+    expect(await askAboutUncheckedSource(undefined, facts())).toEqual({ load: true, kept: GRANTS.map((grant) => grant.key), dropped: [] })
+  })
+
+  it('loads and names the grants switched off', async () => {
+    askQuestion.mockResolvedValueOnce(pressed(LOAD, [GRANTS[0].key]))
+    expect(await askAboutUncheckedSource(undefined, facts())).toEqual({ load: true, kept: [GRANTS[0].key], dropped: [GRANTS[1].key] })
+  })
+
+  it('loads and keeps nothing when every switch is off, or when the answer names none', async () => {
+    const everything = { load: true, kept: [], dropped: GRANTS.map((grant) => grant.key) }
+    askQuestion.mockResolvedValueOnce(pressed(LOAD, []))
+    expect(await askAboutUncheckedSource(undefined, facts())).toEqual(everything)
+    askQuestion.mockResolvedValueOnce(pressed(LOAD))
+    expect(await askAboutUncheckedSource(undefined, facts())).toEqual(everything)
+  })
+
+  it('never keeps a grant the question did not offer, even when the answer names one', async () => {
+    askQuestion.mockResolvedValueOnce(pressed(LOAD, ['id:[]', GRANTS[0].key]))
+    expect(await askAboutUncheckedSource(undefined, facts())).toEqual({ load: true, kept: [GRANTS[0].key], dropped: [GRANTS[1].key] })
+  })
+
+  it('does not load on Not now, and changes no grant', async () => {
+    askQuestion.mockResolvedValueOnce(pressed(NOT_NOW, GRANTS.map((grant) => grant.key)))
+    expect(await askAboutUncheckedSource(undefined, facts())).toEqual({ load: false, kept: [], dropped: [] })
+  })
+
+  it('does not load for Escape, a closed tab, a navigation or an abort, which answer without a press', async () => {
+    askQuestion.mockResolvedValueOnce({ response: NOT_NOW, checkboxChecked: false })
+    expect(await askAboutUncheckedSource(undefined, facts())).toEqual({ load: false, kept: [], dropped: [] })
+    askQuestion.mockResolvedValueOnce({ response: LOAD, checkboxChecked: false, chosen: GRANTS.map((grant) => grant.key) })
+    expect(await askAboutUncheckedSource(undefined, facts())).toEqual({ load: false, kept: [], dropped: [] })
+  })
+
+  it('withdraws the question when the signal it was given aborts', async () => {
+    askQuestion.mockResolvedValueOnce(pressed(NOT_NOW))
+    const controller = new AbortController()
+    await askAboutUncheckedSource(undefined, facts(), controller.signal)
+    expect(askQuestion.mock.calls[0]?.[2]).toEqual({ signal: controller.signal })
+  })
+})

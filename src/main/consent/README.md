@@ -10,7 +10,9 @@ warning (`ADR-0037`). `local-file-consent.ts` is the question for a file on this
 check, the capability rows, and a button that needs a double press. `grant-changed-capabilities.ts` is the one place accepted capabilities
 become `broker.grant()` calls. `request-grant-subsystem.ts` wires `request-grant.ts` into the
 running app. `update-offer-prompts.ts` and `update-available-render.ts` are the update offer's
-questions (switch, notice, confirm Trust & Force, a failed apply) and their words (`ADR-0056`).
+questions (switch, notice, confirm Trust & Force, a failed apply) and their words (`ADR-0056`). `broad-grants.ts` says which grants
+a site is asked about again when it loads from a server Orivon cannot check, and names each; `unchecked-source-prompt.ts` is that
+question.
 
 **What it depends on.** [`../../contracts/`](../../contracts/),
 [`../../broker/policy/`](../../broker/policy/) (`manifest-patterns.ts`, `request-grant.ts`,
@@ -169,3 +171,19 @@ ask for it: the questions about a camera, notifications and the like belong to `
 flag is `consent-notes.json` (memory only in a private session), a file of its own because the settings table lists every key it
 holds on the Settings page. Both subsystems install the same note, and the first one installed is the one used.
 
+**[`broad-grants.ts`](broad-grants.ts): what counts as a broad grant in this build is *provisional*.** A grant given while a site's
+files were checked is asked about once more the first time the site loads from a server, if it is high risk. This build has no
+numeric risk, so `isBroadGrant` stands in for it: the grant's wording (`describeCapabilityGrant`) carries a warning, or the kind is
+`secrets`, `id` or `devices.hid`, whose wording does not warn although they reach what a person keeps or is. A narrow grant
+(a named host, a private folder, a camera asked for again each time) is not asked about. The rule is one function body, so a risk
+table replaces it without touching the question or where an answer is kept. What would settle it: that table, with a risk number per
+kind and pattern. `grantKey` names a grant for confirmation as its kind and its sorted patterns, each once, written as a JSON list
+so a pattern holding a comma cannot read as two; past 256 characters the patterns are named by a digest, so the name a store
+keeps stays short.
+
+**[`unchecked-source-prompt.ts`](unchecked-source-prompt.ts) asks once for all the broad grants, one switch each, every one on.** The
+caller decides when to ask and puts the answer to use. `askAboutUncheckedSource` answers `load: false` for Not now and every way out (Escape, a closed tab, a navigation, an abort), with
+no grant changed; it answers `load: true` with the keys left on (`kept`) and off (`dropped`) when Load from the server is pressed,
+and never names a key the question did not offer. Not now is the cancel button and the one focused, so a key meant for the
+page lands on the safe answer. Where the answer is kept is [`../verifier/load-choices.ts`](../verifier/load-choices.ts)'s
+`confirmGrants`.
