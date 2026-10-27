@@ -1,7 +1,8 @@
 // The one table from what a person is asked to allow to a risk from 0 to 10: a capability kind with the patterns
-// it names, and a group of a standard code with its section's floor. The consent prompts, the re-ask of broad
-// grants and every later surface that colours or counts a grant read this table, so no two of them can disagree
-// about which grant is broad. Whether a risk is shown softened is not decided here (`../main/consent/risk-scale.ts`).
+// it names, and a group of a standard code with its section's floor. The consent prompts and every later surface
+// that colours or counts a grant read this table, so no two of them can disagree about which grant is broad; the
+// re-ask of broad grants reads it too and adds the kinds it names itself (`../main/consent/broad-grants.ts`).
+// Whether a risk is shown softened is not decided here (`../main/consent/risk-scale.ts`).
 
 import type { CapabilityKind, Pattern } from '../contracts/index.js'
 import { isNonPublicAddressLiteral } from '../broker/policy/address.js'
@@ -68,8 +69,9 @@ function connectRisk (patterns: readonly Pattern[]): number {
  * The risk of a capability grant. A kind that reaches what a person keeps (a key, an identity, a device), runs code
  * as another site, shows another site's page for the app to read, or opens a door into the device is broad whatever it
  * names; a connect kind grows with the hosts and ports it names and is broad for any public address, for an address
- * that is not public and for a list too long to weigh. The kinds that ask again for each use, and the app's own
- * folder, stay below broad.
+ * that is not public and for a list too long to weigh. The camera, the microphone, the clipboard, a screen share and
+ * the app's own folder stay below broad: the risk is the colour of a row, and which grants are asked about again for a
+ * server's files is decided apart (`../main/consent/broad-grants.ts`).
  */
 export function capabilityRisk (kind: CapabilityKind, patterns: readonly Pattern[]): number {
   switch (kind) {
