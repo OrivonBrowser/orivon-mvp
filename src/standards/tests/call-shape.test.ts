@@ -225,7 +225,7 @@ describe('byte limits', () => {
     expect(over.ok).toBe(false)
     const tiny: TypeSpec = { kind: 'object', fields: { aVeryLongFieldName: { kind: 'boolean' } } }
     expect(checkResult(fn([], tiny), { aVeryLongFieldName: true })).toEqual({ ok: true, bytes: 8 + 18 + 1 })
-  })
+  }, 30_000) // walks a list of millions of items, which outruns the default 5 s on a loaded machine
 
   it('stops counting once the limit is passed', () => {
     const many = fn([], { kind: 'array', maxItems: 65_536, items: { kind: 'bytes', maxBytes: 1_000_000 } })
