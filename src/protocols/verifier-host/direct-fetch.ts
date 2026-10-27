@@ -56,12 +56,11 @@ const RESERVED_HEADERS = new Set(['host', 'connection', 'content-length', 'trans
  * "null body status" set, minus 101/103, which a client never receives). */
 export const NULL_BODY_STATUSES = new Set([204, 205, 304])
 
-/** One keep-alive agent per origin, reused across calls -- never the
+/** One keep-alive agent per origin, reused across the calls of one fetch -- never the
  * global agent, which every OTHER Electron/Node consumer in this process
- * also draws from. */
-const agents = new Map<string, HttpAgent>()
-
-function agentFor (origin: string, maxSockets: number): HttpAgent {
+ * also draws from, and never another fetch's: a page holding slow streams on one
+ * server must not queue the record loads of other names behind its sockets. */
+function agentFor (agents: Map<string, HttpAgent>, origin: string, maxSockets: number): HttpAgent {
   let agent = agents.get(origin)
   if (agent === undefined) {
     agent = origin.startsWith('https:') ? new Agent({ keepAlive: true, maxSockets }) : new HttpAgent({ keepAlive: true, maxSockets })
@@ -206,6 +205,7 @@ export function createDirectFetch (options: DirectFetchOptions = {}): DirectFetc
   const allowPost = options.allowPost ?? false
   const allowRedirect = options.allowRedirect ?? false
   const allowHttp = options.allowHttp ?? false
+  const agents = new Map<string, HttpAgent>()
   return async (url, init, addresses) => {
     const parsed = new URL(url)
     const secure = parsed.protocol === 'https:'
@@ -229,7 +229,7 @@ export function createDirectFetch (options: DirectFetchOptions = {}): DirectFetc
       path: `${parsed.pathname}${parsed.search}`,
       headers: collectHeaders(init),
       lookup: pinnedLookup(parsed.hostname, addresses),
-      agent: agentFor(parsed.origin, maxSockets),
+      agent: agentFor(agents, parsed.origin, maxSockets),
       ...(secure && { ca: options.fixture?.ca }),
       signal: init?.signal ?? undefined,
       timeout: idleTimeoutMs
