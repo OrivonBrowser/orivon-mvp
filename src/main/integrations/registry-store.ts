@@ -37,7 +37,7 @@ export function isKept (entry: IntegrationEntry): boolean {
 
 /** The rows of the profile folder `userData`, read without a store; the rows a private session was copied. */
 export function readInstalledEntries (userData: string, log: Log = () => {}): readonly IntegrationEntry[] {
-  const read = readStoredFile(join(userData, INTEGRATIONS_DIR, INSTALLED_FILE), FILE_VERSION, log)
+  const read = readStoredFile(join(userData, INTEGRATIONS_DIR, INSTALLED_FILE), FILE_VERSION, log, { setAside: false })
   return read.kind === 'read' ? parseInstalledEntries(read.file.entries).entries : []
 }
 

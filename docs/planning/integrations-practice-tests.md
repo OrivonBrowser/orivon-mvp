@@ -1480,6 +1480,34 @@ PT-FX-08a-2  A pin the caller gave up on frees the node's one pin slot
   Status:    open
 ````
 
+### FX-08b A site's IPFS reads and its add read-back stay on its own node row, and its code partition is per profile
+
+````
+PT-FX-08b-1  Adding bytes with the gateways row above the node sends the CID of the bytes to no public gateway
+  Added:     2026-10-27, FX-08b, branch wip/int-FX-08b
+  Check:     with the person's node and the public gateways both On and the gateways placed above the node in the load order, a page's IPFS_0_1 add and the read of what it added send nothing to a public gateway
+  Why here:  the unit tests record the requests that reach a gateway the test configured; only a run of the shipped node behind a logging proxy shows that no request for the new CID leaves the computer by any route
+  Setup:     an ordinary build with the IPFS node ready, a logging proxy reached through a PAC file that sends only the configured gateway hosts to it and answers DIRECT for every other host (a proxy for all traffic makes the IPFS node refuse to start), or a packet capture with no proxy, a test page holding the IPFS_0_1 store and read grants, Settings under Web3 (Load sites from): Public gateways On and moved above Orivon's IPFS node
+  Steps:     1. From the page, add 40 bytes nobody else has (a random string). 2. From the page, get the returned CID. 3. Read the proxy log, or the capture, for connections to the gateway hosts.
+  Expected:  steps 1 and 2 answer with the CID and the bytes; the log shows no connection (CONNECT or TLS SNI) to any configured gateway host during steps 1 and 2
+  Failure:   a connection to a gateway host during the add or the read: the add or the read still walks the person's order
+  Evidence:  the two results as text and the proxy log or capture
+  Status:    open
+````
+
+````
+PT-FX-08b-2  A site moved into a tunnel's profile does not find the IPFS content it kept before the move
+  Added:     2026-10-27, FX-08b, branch wip/int-FX-08b
+  Check:     the same site, on the same grant, lists no pins in a tunnel's profile that it pinned outside it, and lists them again when moved back
+  Why here:  the unit tests show the partition name each profile gets; only the browser shows the route switch moving a real tab into a real profile session and the grant being remembered across it
+  Setup:     an ordinary build with the IPFS node ready, Settings: Use tunnel to run network nodes off, a SOCKS5 proxy the build can use (a local one will do), a test page at an http origin holding the IPFS_0_1 store grant, remembered for the site
+  Steps:     1. On a direct visit, add 40 bytes and pin the CID, then list pins: one. 2. In the site info popover, turn on Use the tunnel for this site and choose the proxy; wait for the tab to reload. 3. From the page, list pins. 4. Pin another 40 bytes there and list pins. 5. Turn the tunnel off for the site and list pins.
+  Expected:  step 3 lists none and asks no question; step 4 lists one pin, the new one; step 5 lists the first pin only, not the second
+  Failure:   step 3 lists the first pin: the code partition is still keyed by the principal alone, and the tunnelled visit links to the direct identity
+  Evidence:  the lists as text at each step
+  Status:    open
+````
+
 ### FX-03 Standards: a cancelled call keeps its in-flight place until the provider ends; a table with no maximum is refused
 
 ````
@@ -1800,5 +1828,39 @@ PT-FX-20-1  A site with sixteen reads of CIDs nobody serves does not keep anothe
   Expected:  Every read of step 2 and 3 is ok in under 3 seconds. Step 4: each of the first page's calls ends unavailable (a lookup that finds nothing ends in 25 to 93 s, and the host asks again within about two minutes), none ok
   Failure:   A read of step 2 or 3 takes about 45 s or ends unavailable: the second page's fetch waited for a slot the first page's lookups held, so the partition does not reach the pool's share (`LOCAL_NODE_PARTITION_CONCURRENCY`, `partition-slots.ts`) or the node lets four hung lookups slow every other request
   Evidence:  The timings of the second page's reads and the node's request log, which shows at most four open requests carrying the first page's partition key at a time
+### S1-14b Missing-provider sheet, after Allow and never delaying the answer
+
+````
+PT-S1-14b-1  In a real private window the sheet says integrations cannot be added and offers no search
+  Added:     2026-10-27, S1-14b, branch wip/int-S1-14b
+  Check:     A site allowed a standard nothing provides, in a private window, is answered null and then shown a notice with the words "Integrations cannot be added in a private window.", with no Explore entry anywhere
+  Why here:  The e2e launcher cannot start the separate private process a private window is; the unit tests build the question from a flag and the visual spec draws it through the test hook, so only a real private window shows the sheet reaching a real tab
+  Setup:     A test build. A fixture Web3site on a loopback origin whose page calls orivon.use(['BTC_NET_0_1']) on a button. Start the browser with the new-private-window launch switch
+  Steps:     1. In the private window open the fixture site. 2. Press its button and answer Allow on this site. 3. Read what the page printed. 4. Read the panel that follows. 5. Press OK
+  Expected:  The page prints [null] without waiting for step 4. The panel's heading reads "<site> needs Bitcoin network (BTC_NET_0_1). Your browser has none yet." with the line "Integrations cannot be added in a private window." under it, one button OK, no radio rows. No new tab opens
+  Failure:   A radio row "Look for one in Explore" means the private flag did not reach the sheet. No panel at all means the sheet was dropped with the asking tab (check the tab did not navigate). The page waiting on step 4 means the sheet runs before the answer is returned
+  Evidence:  A screenshot of the panel and the page's printed value
+  Status:    open
+
+PT-S1-14b-2  The published Explore accepts the code in the address the sheet opens
+  Added:     2026-10-27, S1-14b, branch wip/int-S1-14b
+  Check:     The new tab "Look for one in Explore" opens, on the real explore.orivonstack.eth, shows its search view with the code in the search box and a result list or an empty-result message
+  Why here:  The e2e proves the tab is sent to https://explore.orivonstack.eth/#/search?q=BTC_NET_0_1; the page itself needs the real ENS name, the IPFS route and the published Explore, which the e2e build does not reach. The parameter was checked against the source of Explore in the ports checkout, not against what is published
+  Setup:     A normal profile with the light client and secure DNS on (ORIVON_ETH_LIGHT_CLIENT=on, ORIVON_SECURE_DNS=on) and network access
+  Steps:     1. Open a fixture Web3site that calls orivon.use(['BTC_NET_0_1']), allow it. 2. In the sheet pick Look for one in Explore and press Continue. 3. Wait for the new tab to load
+  Expected:  The new tab is in front, its address reads ipfs://explore.orivonstack.eth/#/search?q=BTC_NET_0_1, and Explore's search box holds BTC_NET_0_1 with its results (or its empty-result message) under it. The fixture site's tab is still open behind it
+  Failure:   Explore's start page with an empty box means the published Explore does not read q from the hash (the template in the browser's Web3 search engines is wrong for it too). An error page means the name or the route failed, which is not this sheet
+  Evidence:  A screenshot of the new tab and its address
+  Status:    open
+
+PT-S1-14b-3  A sheet for a tab the person has left waits for the tab and is shown when they come back
+  Added:     2026-10-27, S1-14b, branch wip/int-S1-14b
+  Check:     After Allow, switching to another tab before the sheet opens leaves the sheet waiting for its own tab, and it is drawn when the person returns to that tab; it is never drawn over the other tab
+  Why here:  The e2e answers the sheet in the tab it was asked in; the wait for a background tab is the question panel's, and only a real switch shows it holds for a sheet that arrives after the answer
+  Setup:     A test build and a fixture Web3site whose page calls orivon.use(['BTC_NET_0_1']) on a button, open in two tabs of the window: the site, and a second tab on any page
+  Steps:     1. In the site's tab press the button and press Allow on this site. 2. At once press Ctrl+Tab to the second tab and wait three seconds. 3. Return to the site's tab
+  Expected:  Step 2: no panel over the second tab. Step 3: the sheet for BTC_NET_0_1 appears in the site's tab. The page's printed value is [null] from step 1 on
+  Failure:   A panel over the second tab names the wrong tab as its asker. No sheet on return means the wait for the tab ended it. A page still waiting means the sheet is held to the answer
+  Evidence:  Screenshots of the second tab at step 2 and of the site's tab at step 3
   Status:    open
 ````

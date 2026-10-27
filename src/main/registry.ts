@@ -237,6 +237,8 @@ export interface OpenTabs {
   readonly on: (origin: string) => WebContents[]
   /** The origins that have a live tab, each once. */
   readonly origins: () => string[]
+  /** Opens `url` in a new tab in front, in the window that holds `from` (a tab's contents), else in the window in use. */
+  readonly open: (url: string, from: unknown) => void
 }
 
 const brokerSlot = createPublishedSlot<Broker>('broker', 'a second Broker would create two disagreeing grant ledgers for one running app')
