@@ -21,6 +21,10 @@ reported identity only in the types `arw`, `btmh` and `btih`, so no source can r
 identifier a provider has rated. The page lookup, the website level and the Web3 Score page name the type of the
 identifier they show.
 
+A reported identity reaches the shell from the verifier host as `{ identity }`, a non-empty string of at most 128
+characters that carries no `kind`. The shell treats it as no content evidence: it is shown as the page's Content
+row, and a pin refuses it, because a pin records an IPFS or Swarm CID.
+
 ## Context
 
 Arweave and torrent sources give a page an identity the record fixes, but the standard knew only a CID and a

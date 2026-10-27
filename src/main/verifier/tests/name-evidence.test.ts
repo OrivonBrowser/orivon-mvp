@@ -37,6 +37,13 @@ describe('liveNameEvidence, where the bytes came from', () => {
     expect(evidence.rows.find((row) => row.term === 'Content')?.value).toBe(`${hash.slice(0, 12)}…${hash.slice(-8)}`)
   })
 
+  it('shows a reported identity as the Content row but gives it no content evidence', () => {
+    const identity = `btih:${'0a'.repeat(20)}`
+    const evidence = liveNameEvidence(provenance({ root: { identity } }), NOW)
+    expect(evidence.content).toBeUndefined()
+    expect(evidence.rows.find((row) => row.term === 'Content')?.value).toBe(`${identity.slice(0, 12)}…${identity.slice(-8)}`)
+  })
+
   it('words the Loaded from row for a served-from that names a source and what stands behind it', () => {
     expect(loadedFrom({ servedFrom: { source: 'https', record: 'https', checks: 'unchecked' } })).toBe('Its server · not checked')
   })

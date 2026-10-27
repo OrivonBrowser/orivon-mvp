@@ -3,7 +3,7 @@
 // reply that never comes is the failure to expect, so every request has a
 // deadline on the shell's side.
 
-import type { ContentRoot, PointerStep, RecordType } from '../resolution/records.js'
+import type { ContentIdentity, ContentRoot, PointerStep, RecordType } from '../resolution/records.js'
 import type { DdocReport, ServedFrom } from '../resolution/providers.js'
 import type { LoadRow } from '../resolution/load-order.js'
 import type { LocalNodeState } from '../local-node/protocol.js'
@@ -158,7 +158,7 @@ export interface SiteProvenance {
   readonly host: string
   readonly resolver: string
   /** Left out when the source vouches for no identity of the content. */
-  readonly root?: ContentRoot
+  readonly root?: ContentRoot | ContentIdentity
   readonly pointers: readonly PointerStep[]
   readonly ddoc: DdocReport
   readonly mountedAt: number

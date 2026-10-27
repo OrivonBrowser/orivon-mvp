@@ -126,6 +126,15 @@ describe('isHostReplyValue, for the widened record model', () => {
     expect(isHostReplyValue('mount', withoutRoot)).toBe(true)
   })
 
+  it('accepts a reported identity as the root, and refuses an empty, oversize, mistyped or doubled one', () => {
+    expect(mount({ root: { identity: `btih:${'0a'.repeat(20)}` } })).toBe(true)
+    expect(mount({ root: { identity: 'a'.repeat(128) } })).toBe(true)
+    expect(mount({ root: { identity: '' } })).toBe(false)
+    expect(mount({ root: { identity: 'a'.repeat(129) } })).toBe(false)
+    expect(mount({ root: { identity: 7 } })).toBe(false)
+    expect(mount({ root: { identity: `btih:${'0a'.repeat(20)}`, kind: 'ipfs', cid: 'bafy' } })).toBe(false)
+  })
+
   it('accepts an unchecked report, and refuses one without its refusals', () => {
     expect(mount({ ddoc: { status: 'unchecked', refusals: [] } })).toBe(true)
     expect(mount({ ddoc: { status: 'unchecked' } })).toBe(false)

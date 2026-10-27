@@ -103,6 +103,9 @@ export interface ContentIdentity {
   readonly identity: string
 }
 
+/** The longest `ContentIdentity.identity` a message from the verifier host may carry: the longest form is 73 characters. */
+export const MAX_IDENTITY = 128
+
 /** The one string that stands for a root: its CID, its bundle hash, or the identity a source reported. */
 export function rootId (root: ContentRoot | ContentIdentity): string {
   if ('identity' in root) return root.identity
