@@ -47,9 +47,10 @@ export function verifiedHostFilter (): WebRequestFilter {
  * through that tunnel.
  * The person's choice of where a site loads from is stamped by the origin of the request's own URL, never by the page it
  * came from, so a frame follows the choice made for its own site and the loader's own fetch of a site follows it too.
+ * `choiceOf` may wait, for what a site keeps in this browser to be read: the handler is one the owner already awaits.
  */
-export function installPartitionStamp (target: Session, tunnel: TunnelRoute | undefined, choiceOf: (origin: string) => LoadChoice): void {
-  webRequestOwnerFor(target).onBeforeSendHeaders(RUN_LAST, verifiedHostFilter(), targetsVerifiedHost, (details, current) => {
+export function installPartitionStamp (target: Session, tunnel: TunnelRoute | undefined, choiceOf: (origin: string) => LoadChoice | Promise<LoadChoice>): void {
+  webRequestOwnerFor(target).onBeforeSendHeaders(RUN_LAST, verifiedHostFilter(), targetsVerifiedHost, async (details, current) => {
     let frame: WebFrameMain | null | undefined
     try {
       frame = details.frame
@@ -59,7 +60,7 @@ export function installPartitionStamp (target: Session, tunnel: TunnelRoute | un
     const partition = requestPartition({ url: details.url, resourceType: details.resourceType, topUrl: frame?.top?.url })
     const stamped = withRoute(withPartition(current.requestHeaders, PARTITION_HEADER, partition), ROUTE_HEADER, tunnel)
     const origin = originOf(details.url)
-    return { ...current, requestHeaders: withLoadChoice(stamped, origin === undefined ? { crossCheck: false } : choiceOf(origin)) }
+    return { ...current, requestHeaders: withLoadChoice(stamped, origin === undefined ? { crossCheck: false } : await choiceOf(origin)) }
   })
 }
 

@@ -1378,4 +1378,15 @@ PT-FX-16-2  An answer given for the https server does not cover plain http, and 
   Failure:   No question at step 2 means the answer for https covered http. No question at step 3 means the answer outlived the permission.
   Evidence:  Screenshots of the three questions and the http server's request log.
   Status:    open
+
+PT-FX-16-3  A site that kept data while it loaded from IPFS is offered its plain-HTTP server, and a site that kept nothing is not
+  Added:     2026-10-27, FX-16, branch wip/int-FX-16
+  Check:     On a network where the IPFS rows fail, a name the person used from IPFS (and so has cookies, local storage or IndexedDB) shows the page that offers its content.http server instead of loading from it, and a name never opened loads from the same kind of server with no offer.
+  Why here:  The unit tests and the loopback spec prove the stamp, the walk and the offer; only a real network with the node's peers and the gateways blocked, a real IPFS site that writes IndexedDB and a plain server on a real address show that the reading of the site's storage and the wait for it are fast and right.
+  Setup:     The ordinary build; the http row On in Settings, Web3, Load sites from; two names with a contenthash and a content.http record to servers the tester controls, one opened from IPFS once and left (its page writing to IndexedDB and local storage), the other never opened.
+  Steps:     1. Block the IPFS node's peers and the gateways (a firewall rule, or an offline IPFS). 2. Open the first name. 3. Press the offer. 4. Open the second name. 5. Delete the first site's data in Settings, Web3sites, and open it again.
+  Expected:  1. Nothing reaches the servers. 2. The tab shows "Cannot check this site right now" with a button "Load from its server over HTTP once", and the server's log is empty. 3. The page loads from the server and wears the red Unprotected mark. 4. It loads from its server at once. 5. It loads from the server with no offer, since the site keeps nothing now.
+  Failure:   A page that loads at step 2 means the stored data was not read. An offer at step 4 or 5 means the read took an empty site for one that keeps data. A page load slower than a few seconds at step 2 means the read of the site's storage is slow.
+  Evidence:  A screenshot of the offer page and the two servers' request logs.
+  Status:    open
 ```
