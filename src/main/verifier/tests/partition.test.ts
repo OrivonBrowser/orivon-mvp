@@ -67,9 +67,17 @@ describe('withLoadChoice', () => {
   })
 
   it('stamps the hold from the store, and strips one a page set when the store has none', () => {
-    expect(withLoadChoice({ Accept: '*/*' }, { crossCheck: false, holdUnchecked: true })).toEqual({ Accept: '*/*', 'x-orivon-hold-unchecked': '1' })
+    expect(withLoadChoice({ Accept: '*/*' }, { crossCheck: false, holdUnchecked: ['http'] })).toEqual({ Accept: '*/*', 'x-orivon-hold-unchecked': 'http' })
     expect(withLoadChoice({ Accept: '*/*', 'X-Orivon-Hold-Unchecked': '1' }, { crossCheck: false })).toEqual({ Accept: '*/*' })
-    expect(withLoadChoice({ 'x-orivon-hold-unchecked': '1' }, { from: 'https', crossCheck: true, holdUnchecked: true })).toEqual({ 'x-orivon-load-from': 'https', 'x-orivon-cross-check': '1', 'x-orivon-hold-unchecked': '1' })
+    expect(withLoadChoice({ 'x-orivon-hold-unchecked': 'http' }, { from: 'https', crossCheck: true, holdUnchecked: ['https', 'http'] })).toEqual({ 'x-orivon-load-from': 'https', 'x-orivon-cross-check': '1', 'x-orivon-hold-unchecked': 'https,http' })
+  })
+})
+
+describe('withLoadChoice, for a site that keeps data', () => {
+  it('stamps the mark, and strips one a page set when the store has none', () => {
+    expect(withLoadChoice({ Accept: '*/*' }, { crossCheck: false, holdsSiteData: true })).toEqual({ Accept: '*/*', 'x-orivon-site-data': '1' })
+    expect(withLoadChoice({ Accept: '*/*', 'X-Orivon-Site-Data': '1' }, { crossCheck: false })).toEqual({ Accept: '*/*' })
+    expect(withLoadChoice({}, { crossCheck: false, holdUnchecked: ['http'], holdsSiteData: true })).toEqual({ 'x-orivon-hold-unchecked': 'http', 'x-orivon-site-data': '1' })
   })
 })
 

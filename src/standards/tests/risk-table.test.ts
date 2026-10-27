@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { CapabilityKind, Pattern } from '../../contracts/index.js'
+import { INTEGRATION_TYPES } from '../../contracts/index.js'
+import type { CapabilityKind, IntegrationType, Pattern } from '../../contracts/index.js'
 import { MAX_PATTERNS } from '../../broker/policy/connect-preflight.js'
 import { effectiveRisk, SECTIONS } from '../floors.js'
-import { BROAD_RISK, capabilityRisk, codeGroupRisk, isBroadRisk } from '../risk-table.js'
+import { BACKGROUND_EXECUTION, BROAD_RISK, capabilityRisk, codeGroupRisk, integrationGrantRow, integrationGrantRisk, isBroadRisk } from '../risk-table.js'
 
 /** Every kind: a kind added to the contract without a row here fails to compile. */
 const KINDS: Record<CapabilityKind, true> = {
@@ -49,7 +50,7 @@ describe('capabilityRisk', () => {
     expect(BROAD_RISK).toBe(8)
   })
 
-  it('keeps the kinds that ask again for each use, or reach only their own folder, below the broad risk', () => {
+  it('keeps media, the clipboard, the trust score and the app\'s own folder below the broad risk', () => {
     for (const kind of ['fs', 'trust.score', 'media.camera', 'media.microphone', 'media.screen', 'clipboard.read'] as const) {
       expect(capabilityRisk(kind, []), kind).toBeLessThan(BROAD_RISK)
     }
@@ -117,5 +118,77 @@ describe('codeGroupRisk', () => {
     expect(codeGroupRisk(0, 'account')).toBe(8)
     expect(isBroadRisk(codeGroupRisk(0, 'account'))).toBe(true)
     expect(codeGroupRisk(0, 'integration-list')).toBe(10)
+  })
+})
+
+describe('integrationGrantRow', () => {
+  const PROVISIONAL: Record<IntegrationType, number> = {
+    account: 10,
+    crypto: BROAD_RISK,
+    'address-list': 5,
+    payment: 6,
+    'network-node': 5,
+    tunnel: 9,
+    'name-resolution': 6,
+    'data-gathering': 5,
+    'web3-score': 6,
+    extension: 9,
+    library: 1,
+    standard: 7,
+    catalogue: 2,
+    dashboard: 10,
+    search: 4,
+    'link-scheme': 4
+  }
+
+  it('has a row for every integration type, a whole number from 0 to 10 with words a person can read', () => {
+    expect(Object.keys(PROVISIONAL).sort()).toEqual([...INTEGRATION_TYPES].sort())
+    for (const type of INTEGRATION_TYPES) {
+      const row = integrationGrantRow(type)
+      expect(Number.isInteger(row.risk), type).toBe(true)
+      expect(row.risk, type).toBeGreaterThanOrEqual(0)
+      expect(row.risk, type).toBeLessThanOrEqual(10)
+      expect(row.words.length, type).toBeGreaterThan(0)
+      expect(row.words, type).toMatch(/^[\x20-\x7e]+$/)
+      expect(integrationGrantRisk(type), type).toBe(row.risk)
+    }
+  })
+
+  it('holds the provisional numbers, with the rows the wallet and payment packages refine here and not in a second table', () => {
+    for (const type of INTEGRATION_TYPES) expect(integrationGrantRisk(type), type).toBe(PROVISIONAL[type])
+    expect(integrationGrantRisk('account')).toBe(10)
+    expect(integrationGrantRisk('crypto')).toBe(BROAD_RISK)
+    expect(integrationGrantRisk('address-list')).toBe(5)
+    expect(integrationGrantRisk('payment')).toBe(6)
+  })
+
+  it('calls an integration that holds keys, carries traffic, replaces a page or acts on every site broad, and no other', () => {
+    const broad = INTEGRATION_TYPES.filter((type) => isBroadRisk(integrationGrantRisk(type)))
+    expect(broad.sort()).toEqual(['account', 'crypto', 'dashboard', 'extension', 'tunnel'])
+  })
+
+  it('reads an extension by its reach: every site is broad, a list of sites is not, and an unstated reach is every site', () => {
+    expect(integrationGrantRisk('extension', 'all-sites')).toBe(9)
+    expect(integrationGrantRisk('extension', 'listed-sites')).toBe(5)
+    expect(integrationGrantRisk('extension')).toBe(9)
+    expect(integrationGrantRow('extension', 'listed-sites').words).not.toBe(integrationGrantRow('extension', 'all-sites').words)
+    expect(isBroadRisk(integrationGrantRisk('extension', 'listed-sites'))).toBe(false)
+  })
+
+  it('gives no other type a second value for a reach', () => {
+    for (const type of INTEGRATION_TYPES) {
+      if (type === 'extension') continue
+      expect(integrationGrantRow(type, 'listed-sites'), type).toEqual(integrationGrantRow(type, 'all-sites'))
+    }
+  })
+
+  it('gives the library, which holds no state and no grants, the lowest row', () => {
+    const lowest = Math.min(...INTEGRATION_TYPES.map((type) => integrationGrantRisk(type)))
+    expect(integrationGrantRisk('library')).toBe(lowest)
+  })
+
+  it('says in words that a network node connects on its own, and that running in the background is a grant of its own', () => {
+    expect(integrationGrantRow('network-node').words).toBe('Connects to the network on its own')
+    expect(BACKGROUND_EXECUTION).toEqual({ risk: 6, words: 'Runs while the browser runs' })
   })
 })

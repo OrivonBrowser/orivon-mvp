@@ -91,6 +91,73 @@ describe('askGateway -- an abort while the body is being read', () => {
   })
 })
 
+describe('askGateway -- a pool that gives each partition a share', () => {
+  const ask = async (pool: GatewayPool, fetch: Fetch, partition: string | undefined, signal = new AbortController().signal): Promise<Uint8Array> =>
+    await askGateway(pool, fetch, A, { url: `${A}/ipfs/x?format=raw`, accept: 'application/vnd.ipld.raw', timeoutMs: 5_000, maxBytes: 1024, ...(partition !== undefined && { partition }) }, read, signal)
+
+  /** Answers when released, and counts the requests that have reached it. */
+  function held (): { fetch: Fetch, reached: () => number, release: () => void } {
+    const waiting: Array<() => void> = []
+    let reached = 0
+    const fetch: Fetch = async () => {
+      reached++
+      await new Promise<void>((resolve) => { waiting.push(resolve) })
+      return new Response(new Uint8Array([1]))
+    }
+    return { fetch, reached: () => reached, release: () => { for (const resolve of waiting.splice(0)) resolve() } }
+  }
+  const settle = async (): Promise<void> => { for (let i = 0; i < 10; i++) await new Promise((resolve) => setTimeout(resolve, 0)) }
+
+  it('sends no more requests of a partition than its share, and another partition\'s at once', async () => {
+    const pool = new GatewayPool([A], 6, Date.now, { partitionShare: 2 })
+    const node = held()
+    const first = Array.from({ length: 5 }, async () => await ask(pool, node.fetch, 'a'))
+    await settle()
+    expect(node.reached()).toBe(2)
+    const other = ask(pool, node.fetch, 'b')
+    await settle()
+    expect(node.reached()).toBe(3)
+    node.release()
+    await settle()
+    node.release()
+    await settle()
+    node.release()
+    await Promise.all([...first, other])
+    expect(node.reached()).toBe(6)
+  })
+
+  it('leaves a request that names no partition, or a pool with no share, as many as the gateway takes', async () => {
+    const shared = new GatewayPool([A], 4, Date.now, { partitionShare: 1 })
+    const node = held()
+    const unnamed = Array.from({ length: 4 }, async () => await ask(shared, node.fetch, undefined))
+    await settle()
+    expect(node.reached()).toBe(4)
+    node.release()
+    await Promise.all(unnamed)
+    const plain = new GatewayPool([A], 4)
+    const more = Array.from({ length: 4 }, async () => await ask(plain, node.fetch, 'a'))
+    await settle()
+    expect(node.reached()).toBe(8)
+    node.release()
+    await Promise.all(more)
+  })
+
+  it('gives up a request that waits for its partition\'s share when its caller leaves, without reaching the gateway or counting against it', async () => {
+    const pool = new GatewayPool([A], 6, Date.now, { partitionShare: 1 })
+    const node = held()
+    const hog = ask(pool, node.fetch, 'a')
+    const leaves = new AbortController()
+    const waiting = ask(pool, node.fetch, 'a', leaves.signal)
+    await settle()
+    leaves.abort(new Error('the caller went away'))
+    await expect(waiting).rejects.toThrow('the caller went away')
+    expect(node.reached()).toBe(1)
+    expect(pool.candidates()).toEqual([A])
+    node.release()
+    await hog
+  })
+})
+
 describe('askGateway -- a redirect', () => {
   it('is a miss for that item, never a strike against the gateway', async () => {
     const pool = new GatewayPool([A], 4)

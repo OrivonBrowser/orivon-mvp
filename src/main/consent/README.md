@@ -194,8 +194,9 @@ holds on the Settings page. Both subsystems install the same note, and the first
 **[`broad-grants.ts`](broad-grants.ts): a broad grant is one the risk table calls broad.** A grant given while a site's
 files were checked is asked about once more the first time the site loads from a server, if it is high risk. `isBroadGrant`
 asks `../../standards/risk-table.ts` for the grant's risk and answers from the broad risk (8), the table the prompts read, so
-the question and the colour of a row cannot disagree; `tests/risk-table-agreement.test.ts` fails when the table and the wording
-of a grant do. A narrow grant (a named host, a private folder, a camera asked for again each time) is not asked about. The
+the colour of a row and the question cannot disagree about a grant the table calls broad; `tests/risk-table-agreement.test.ts`
+fails when the table and the wording of a grant do. A narrow grant (a named host, a private folder, a screen share chosen again each time) is not asked about; a camera
+or a microphone is, although the table keeps its row below broad, because a held grant of either is used with no question. The
 thresholds of the table are *provisional* until a real prompt has shown them to people
 (`ADR-TBD-four-risk-levels-and-softening-by-web3-score`). `grantKey` names a grant for confirmation as its kind and its sorted
 patterns, each once, written as a JSON list so a pattern holding a comma cannot read as two; past 256 characters the patterns are
