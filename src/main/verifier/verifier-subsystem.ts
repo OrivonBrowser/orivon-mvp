@@ -287,6 +287,7 @@ const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthR
   supervisor: () => supervisor,
   routeOf: (origin) => routeOf(origin),
   choiceOf: choiceFieldsOf,
+  profileOf: (origin) => routesOf()?.hub.profileFor(origin),
   pinnedRecordOf: async (origin) => await pinnedRecordChoice(origin),
   throughTunnel: () => hostThroughTunnel,
   generationOf: (principal) => verifierStore().codePartitions.generationOf(principal),

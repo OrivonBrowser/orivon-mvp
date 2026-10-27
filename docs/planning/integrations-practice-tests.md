@@ -1401,6 +1401,34 @@ PT-FX-08a-2  A pin the caller gave up on frees the node's one pin slot
   Status:    open
 ````
 
+### FX-08b A site's IPFS reads and its add read-back stay on its own node row, and its code partition is per profile
+
+````
+PT-FX-08b-1  Adding bytes with the gateways row above the node sends the CID of the bytes to no public gateway
+  Added:     2026-10-27, FX-08b, branch wip/int-FX-08b
+  Check:     with the person's node and the public gateways both On and the gateways placed above the node in the load order, a page's IPFS_0_1 add and the read of what it added send nothing to a public gateway
+  Why here:  the unit tests record the requests that reach a gateway the test configured; only a run of the shipped node behind a logging proxy shows that no request for the new CID leaves the computer by any route
+  Setup:     an ordinary build with the IPFS node ready, a logging proxy reached through a PAC file that sends only the configured gateway hosts to it and answers DIRECT for every other host (a proxy for all traffic makes the IPFS node refuse to start), or a packet capture with no proxy, a test page holding the IPFS_0_1 store and read grants, Settings under Web3 (Load sites from): Public gateways On and moved above Orivon's IPFS node
+  Steps:     1. From the page, add 40 bytes nobody else has (a random string). 2. From the page, get the returned CID. 3. Read the proxy log, or the capture, for connections to the gateway hosts.
+  Expected:  steps 1 and 2 answer with the CID and the bytes; the log shows no connection (CONNECT or TLS SNI) to any configured gateway host during steps 1 and 2
+  Failure:   a connection to a gateway host during the add or the read: the add or the read still walks the person's order
+  Evidence:  the two results as text and the proxy log or capture
+  Status:    open
+````
+
+````
+PT-FX-08b-2  A site moved into a tunnel's profile does not find the IPFS content it kept before the move
+  Added:     2026-10-27, FX-08b, branch wip/int-FX-08b
+  Check:     the same site, on the same grant, lists no pins in a tunnel's profile that it pinned outside it, and lists them again when moved back
+  Why here:  the unit tests show the partition name each profile gets; only the browser shows the route switch moving a real tab into a real profile session and the grant being remembered across it
+  Setup:     an ordinary build with the IPFS node ready, Settings: Use tunnel to run network nodes off, a SOCKS5 proxy the build can use (a local one will do), a test page at an http origin holding the IPFS_0_1 store grant, remembered for the site
+  Steps:     1. On a direct visit, add 40 bytes and pin the CID, then list pins: one. 2. In the site info popover, turn on Use the tunnel for this site and choose the proxy; wait for the tab to reload. 3. From the page, list pins. 4. Pin another 40 bytes there and list pins. 5. Turn the tunnel off for the site and list pins.
+  Expected:  step 3 lists none and asks no question; step 4 lists one pin, the new one; step 5 lists the first pin only, not the second
+  Failure:   step 3 lists the first pin: the code partition is still keyed by the principal alone, and the tunnelled visit links to the direct identity
+  Evidence:  the lists as text at each step
+  Status:    open
+````
+
 ### FX-03 Standards: a cancelled call keeps its in-flight place until the provider ends; a table with no maximum is refused
 
 ````
