@@ -206,7 +206,7 @@ describe('the IPFS gatherer over a node, with each partition holding a share of 
   }
   const rootOf = (cid: string): NameRecord[] => [onChain({ kind: 'ipfs', cid })]
   const viaNode = (fetch: ReturnType<typeof fakeGateways>['fetch']): ReturnType<typeof createIpfsGatherer> =>
-    createIpfsGatherer({ fetch, gateways: [NODE], resolveTxt: async () => [], ipnsSequences: memorySequenceStore(), localNode: true, limits: { blockRetry: undefined } })
+    createIpfsGatherer({ fetch, gateways: [NODE], resolveTxt: async () => [], ipnsSequences: memorySequenceStore(), localNode: true })
   const readAll = async (gatherer: ReturnType<typeof createIpfsGatherer>, cid: string, partition?: string): Promise<string> =>
     await read(await gatherer.mount('a.eth', rootOf(cid), undefined, partition), '/')
 
