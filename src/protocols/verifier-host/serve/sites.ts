@@ -182,7 +182,21 @@ export class Sites {
       return current.good
     }
 
-    const entry: Entry = { settled: this.mount(host, partition, choice), expires: now + SITE_TTL_MS, failed: false, good: current?.good, moved: undefined, revalidating: undefined, retryAt: undefined, ...(choice.only !== undefined && { held: { host, partition } }) }
+    const moved = (): ResolutionError => new ResolutionError('unavailable', `${host} now loads from other content: reload the page`)
+    // Too old to serve, but the open document still runs it: a request that is not a page load the person started, and finds other
+    // bytes, is refused and remembered as `moved`, never swapped in.
+    const open = fresh ? undefined : current?.good === undefined ? undefined : current
+    if (open?.moved !== undefined && open.retryAt !== undefined && open.retryAt > now) throw moved()
+    const mounted = this.mount(host, partition, choice)
+    const settled = open?.good === undefined ? mounted : mounted.then((found) => {
+      if (open.good === undefined || servedAs(found) === servedAs(open.good)) return found
+      open.moved = found
+      open.expires = 0
+      open.retryAt = this.now() + SITE_TTL_MS
+      this.entries.set(key, open)
+      throw moved()
+    })
+    const entry: Entry = { settled, expires: now + SITE_TTL_MS, failed: false, good: current?.good, moved: undefined, revalidating: undefined, retryAt: undefined, ...(choice.only !== undefined && { held: { host, partition } }) }
     this.use(key, entry)
     entry.settled.then(
       (record) => { entry.good = record },
@@ -250,8 +264,16 @@ export class Sites {
    * evidence stay with `get` and `current`.
    */
   async latest (host: string, partition: string | undefined, retry = false, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord> {
-    const record = await this.get(host, partition, retry, false, choice)
-    return partition === undefined ? record : this.entries.get(this.keyOf(partition, host, choice))?.moved ?? record
+    if (partition === undefined) return await this.get(host, partition, retry, false, choice)
+    let record: SiteRecord
+    try {
+      record = await this.get(host, partition, retry, false, choice)
+    } catch (error) {
+      const moved = this.entries.get(this.keyOf(partition, host, choice))?.moved
+      if (moved === undefined) throw error
+      return moved
+    }
+    return this.entries.get(this.keyOf(partition, host, choice))?.moved ?? record
   }
 
   /** The site currently mounted for `host` in `partition`, without

@@ -322,6 +322,17 @@ describe('Sites -- stale-while-revalidate', () => {
       expect(await sites.current('a.eth', P)).toBe(first)
     })
 
+    it('refuses a request past the stale window that would swap in other content, and keeps naming the open document', async () => {
+      const { clock, mounts, sites } = movable()
+      const first = await sites.get('a.eth', P, false, true)
+      clock.now = STALE_SERVE_MS + 1
+      mounts.node = false
+      await expect(sites.get('a.eth', P)).rejects.toThrow('now loads from other content')
+      expect(await sites.current('a.eth', P)).not.toBeDefined()
+      expect((await sites.latest('a.eth', P)).site.servedFrom?.source).toBe('swarm-node')
+      expect(first.site.servedFrom?.source).toBe('ipfs-node')
+    })
+
     it('answers a reader that asks where the name points with what `get` gives, when nothing has moved', async () => {
       const { sites } = movable()
       const first = await sites.get('a.eth', P, false, true)

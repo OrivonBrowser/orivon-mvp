@@ -258,9 +258,12 @@ describe('the .eth loopback server', () => {
       await get('/app.js', { port: at, headers: page })
       await new Promise((resolve) => setTimeout(resolve, 20))
       expect((await get('/app.js', { port: at, headers: page })).headers.etag).toBe(`"${ROOT}"`)
-      const install = await get('/app.js', { port: at, headers: { ...page, 'x-orivon-content-root': NEXT } })
+      const install = await get('/app.js', { port: at, headers: { 'x-orivon-content-root': NEXT } })
       expect(install.status).toBe(200)
       expect(install.headers.etag).toBe(`"${NEXT}"`)
+      const fromPage = await get('/app.js', { port: at, headers: { ...page, 'x-orivon-content-root': NEXT } })
+      expect(fromPage.status).toBe(409)
+      expect(fromPage.body.toString()).toContain(`now points to ${ROOT}`)
     } finally {
       movingServer.close()
     }
