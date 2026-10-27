@@ -82,10 +82,21 @@ it('[app:use-asks-before-answering] the first orivon.use opens a question in the
   const outcome = await asked.outcome
   expect(outcome).toMatchObject({ handles: [null, { code: 'WEB3_SCORE_0_1', functions: ['websiteScore'] }] })
 
-  // What was left on is granted and remembered: the same ask is answered without a question, and the code with nothing behind it stays null.
-  const again = await askUse(site, view, ['WEB3_SCORE_0_1', 'BTC_NET_0_1'])
-  expect(again).toMatchObject({ handles: [{ code: 'WEB3_SCORE_0_1' }, null] })
+  // What was left on is granted and remembered: the same ask is answered without a question.
+  const again = await askUse(site, view, ['WEB3_SCORE_0_1'])
+  expect(again).toMatchObject({ handles: [{ code: 'WEB3_SCORE_0_1' }] })
   expect(await questionGone(app)).toBe(true)
+
+  // The group left off is asked about again, and only that one; the page learns nothing before the answer.
+  const leftOff = askUseTracked(site, view, ['BTC_NET_0_1'])
+  const second = await waitQuestion(app)
+  await second.waitForSelector('.q:not(.arming)')
+  const secondRows = await readRows(second)
+  expect(secondRows.map((row) => row.tag)).toEqual(['BTC_NET_0_1'])
+  expect(secondRows[0]?.words).toBe(rows[1]?.words)
+  expect(leftOff.settled()).toBe(false)
+  await answerQuestion(app, 'Not now')
+  expect(await leftOff.outcome).toEqual({ error: 'denied' })
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
