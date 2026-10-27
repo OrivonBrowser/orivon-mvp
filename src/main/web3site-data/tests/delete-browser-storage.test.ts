@@ -18,6 +18,7 @@ const registrable = (host: string): string => host.split('.').slice(-2).join('.'
 interface FakeSession extends CopySession {
   readonly jar: Cookie[]
   readonly clears: Array<ClearDataOptions | undefined>
+  clearData: (options?: ClearDataOptions) => Promise<void>
 }
 
 /** A session as Electron's is documented to behave: clearing cookies filtered by origin takes the cookies of the whole registrable domain. */
