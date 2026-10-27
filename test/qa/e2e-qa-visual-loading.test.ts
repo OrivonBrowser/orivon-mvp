@@ -186,13 +186,17 @@ for (const scheme of SCHEMES) {
 
 const twinPage = (title: string): string => `<!doctype html><meta charset="utf-8"><title>${title} (loading)</title><body>${title}<script src="/app.js"></script></body>`
 
-/** The popover, opened again until the comparison with the second source has reached its Loaded from block: it runs after the page is sent. */
+/** The popover, opened again until the comparison with the second source has reached its Loaded from block: it runs after the page is sent, and the shell closes the popover as the reloaded page settles, so a click that closes or misses it is tried again. */
 async function openWhenCompared (app: ElectronApplication, chrome: Page): Promise<Page> {
-  for (let attempt = 0; attempt < 15; attempt++) {
-    if (await popoverShown(app, '/site-info/')) await closePopover(app, chrome)
-    const popup = await openLoadedFrom(app, chrome)
-    if (await popup.locator('#loaded-from .loaded-cross.danger').count() === 1) return popup
-    await closePopover(app, chrome)
+  for (let attempt = 0; attempt < 20; attempt++) {
+    try {
+      const popup = await openLoadedFrom(app, chrome)
+      if (await popup.locator('#loaded-from .loaded-cross.danger').count() === 1) return popup
+    } catch {
+      // The popover was not there to read; the next attempt opens it.
+    }
+    if (await popoverShown(app, '/site-info/')) await chrome.click('#web3-score-btn')
+    await waitFor(async () => !(await popoverShown(app, '/site-info/')), 3_000)
     await chrome.waitForTimeout(1_000)
   }
   throw new Error('the comparison with the second source did not reach the Loaded from block')
