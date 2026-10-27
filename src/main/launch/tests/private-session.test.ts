@@ -50,6 +50,16 @@ describe('a private session\'s directory', () => {
     for (const name of ['bookmarks.json', 'history.db', 'zoom.json', 'telemetry.json', 'identity', 'grants', join('verifier', 'ipns-sequences.json')]) expect(existsSync(join(dir, name)), name).toBe(false)
   })
 
+  it('begins with the order and state of the built-in integrations, and none of what the person installed or accepted', async () => {
+    await mkdir(join(home, 'integrations'), { recursive: true })
+    await writeFile(join(home, 'integrations', 'builtins.json'), '{"version":1,"entries":[]}')
+    for (const name of ['installed.json', 'grants.json']) await writeFile(join(home, 'integrations', name), '{"version":1}')
+    const dir = createPrivateDir(home, home, tmp)
+    expect(await readFile(join(dir, 'integrations', 'builtins.json'), 'utf8')).toBe('{"version":1,"entries":[]}')
+    expect((await readdir(join(dir, 'integrations'))).sort()).toEqual(['builtins.json'])
+    expect(existsSync(join(createPrivateDir(join(root, 'nowhere'), home, tmp), 'integrations'))).toBe(false)
+  })
+
   it('takes the settings from the opener and the checkpoint from home, when they are not the same profile', async () => {
     const opener = join(root, 'opener')
     await mkdir(opener, { recursive: true })
