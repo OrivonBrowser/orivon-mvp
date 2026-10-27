@@ -8,6 +8,7 @@ import { loadChoices, loadOrderInUse, verifierNameEvidence } from '../verifier/v
 import { createSiteInfoController } from '../permissions/site-info-controller.js'
 import type { SiteInfoController } from '../permissions/site-info-controller.js'
 import { deliveryLevelOverrideFor, scoreLevelOverrideFor } from '../dev/score-levels.js'
+import { softeningFromContext } from '../consent/score-softening.js'
 import { localDdocHashFor } from '../dev/local-ddoc.js'
 import { createNetworksPanel } from '../networks/networks-panel.js'
 import { createSiteInfoPanel } from '../permissions/site-info-panel.js'
@@ -51,7 +52,7 @@ export function createWindowPanels ({ ctx, win, services, tabs, overlays, dirnam
   // `scoreLevelOverrideFor`/`deliveryLevelOverrideFor` (`../dev/score-levels.ts`)
   // and `localDdocHashFor` (`../dev/local-ddoc.ts`) are developer-only: no-ops
   // outside developer mode.
-  const siteInfoController = createSiteInfoController(ctx, { isOriginServedFromCacheSync, isOriginPinnedSync, pinCoverageFor, nameEvidenceFor: verifierNameEvidence, levelOverrideFor: scoreLevelOverrideFor, deliveryOverrideFor: deliveryLevelOverrideFor, localDdocHashFor, providerVerdictFor: services.scoreProvider.verdictFor, loadChoices: { get: (origin) => loadChoices().get(origin), setFrom: (origin, row) => loadChoices().setFrom(origin, row), setCrossCheck: (origin, on) => loadChoices().setCrossCheck(origin, on), order: loadOrderInUse } },
+  const siteInfoController = createSiteInfoController(ctx, { isOriginServedFromCacheSync, isOriginPinnedSync, pinCoverageFor, nameEvidenceFor: verifierNameEvidence, levelOverrideFor: scoreLevelOverrideFor, softeningFor: softeningFromContext(ctx, scoreLevelOverrideFor), deliveryOverrideFor: deliveryLevelOverrideFor, localDdocHashFor, providerVerdictFor: services.scoreProvider.verdictFor, loadChoices: { get: (origin) => loadChoices().get(origin), setFrom: (origin, row) => loadChoices().setFrom(origin, row), setCrossCheck: (origin, on) => loadChoices().setCrossCheck(origin, on), order: loadOrderInUse } },
     async (key) => await deleteLocalFileData({ broker: ctx.broker, userDataPath: app.getPath('userData'), clearPartition: async (partition) => { await session.fromPartition(partition).clearData() } }, key),
     // The first visit is built after the windows, so it is read at the moment of use.
     { notLetIn: (origin) => firstVisitNow()?.notLetIn(origin), askAgain: async (origin) => await firstVisitNow()?.askAgain(origin) ?? false, changed: announceEntryChange },

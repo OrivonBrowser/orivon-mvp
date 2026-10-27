@@ -792,6 +792,30 @@ PT-S1-08b-2  Pinned blocks survive 300 MB of other reads
 
 ### S1-09a One risk table, four-level scale, softening by Web3 Score
 
+````
+PT-S1-09a-1  A real provider's Level 4 softens a wide grant prompt, the setting restores it, and a lower level never softens
+  Added:     2026-10-27, S1-09a, branch wip/int-S1-09a
+  Check:     With a real Web3 Score provider that rates a site Level 4, that site's wide grant request is drawn without its warning, and with the setting off or the site rated Level 3 it is drawn with it
+  Why here:  The unit tests fake the shield's answer; only a real provider's evaluation, counted at the page's name and read through the shield, shows that the prompt and the shield agree
+  Setup:     A test build launched sandboxed. A static provider (the fixture in test/web3/) with one site it rates Level 4 and one it rates Level 3, both with DDOC and both asking for `https.connect` to `*:443`; the provider chosen in Settings > Web3
+  Steps:     1. Open the Level 4 site and wait for the shield to show Web3. 2. Let the site ask for the wide connect grant and read the question. 3. Deny, turn off "Soften high-risk colours for Level 4 sites" in Settings > Web3, and let the site ask again. 4. Turn it back on, open the Level 3 site and let it ask
+  Expected:  Step 2: the row reads "Unlimited network access" with no warning marker, and the panel is not in the warning style. Step 3: the same row has the marker and the warning style. Step 4: the marker is there
+  Failure:   A marker at step 2: the prompt asked before the shield had its answer, or the first provider's judgement was not counted at this name. No marker at step 3 or 4: the softening ignores the setting or the level
+  Evidence:  A screenshot of each question
+  Status:    open
+
+PT-S1-09a-2  A slow or unreachable provider never softens a prompt
+  Added:     2026-10-27, S1-09a, branch wip/int-S1-09a
+  Check:     While the provider has not answered, a wide grant request is drawn with its warning, and the prompt is not held for more than a couple of seconds
+  Why here:  Real timing: the unit tests replace the wait with a few milliseconds
+  Setup:     The same provider, served through a proxy that delays every answer by 10 seconds, then not at all
+  Steps:     1. Open the Level 4 site and let it ask for the wide connect grant at once, before the shield settles. 2. Note how long the question took to appear. 3. Stop the provider and repeat from a fresh profile
+  Expected:  The question appears within about two seconds, with the warning. Once the shield shows Web3, a new request is drawn softened
+  Failure:   A question after ten seconds: the prompt waits for the provider. A softened question while the shield still shows the lookup under way: pending is read as judged
+  Evidence:  The time to the question, and a screenshot
+  Status:    open
+````
+
 ### S1-09b Question panel: risk chips, live double press, score badge, fact lines, single-choice
 
 ### S1-10a Preload: orivon.use with guarded, frozen, null-prototype handles; boundary e2e and

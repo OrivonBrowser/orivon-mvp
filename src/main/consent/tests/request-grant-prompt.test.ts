@@ -95,7 +95,7 @@ describe('createGrantPrompt', () => {
     expect(askQuestion).not.toHaveBeenCalled()
   })
 
-  it('ADR-0037: an injected levelOverrideFor returning 4 keeps the question out of the warning style for an unlimited declaration', async () => {
+  it('a softening of 4 keeps the question out of the warning style for an unlimited declaration', async () => {
     askQuestion.mockResolvedValueOnce({ response: 1, checkboxChecked: false })
     const manifest = manifestWith({ net: { https: { connect: ['*:*'] } } })
     const consent = createGrantPrompt(brokerWithManifest(manifest), (origin) => origin === ORIGIN ? 4 : undefined)
@@ -103,6 +103,16 @@ describe('createGrantPrompt', () => {
     await consent(ORIGIN, 'https.connect', ['*:*'])
 
     expect(specOf()).toMatchObject({ warning: false, message: "Unlimited network access: load anything from any website, without the browser's usual limits" })
+  })
+
+  it('waits for a softening that answers later, and draws the question with its answer', async () => {
+    askQuestion.mockResolvedValueOnce({ response: 1, checkboxChecked: false })
+    const manifest = manifestWith({ net: { https: { connect: ['*:*'] } } })
+    const consent = createGrantPrompt(brokerWithManifest(manifest), async (origin) => await Promise.resolve(origin === ORIGIN ? 4 : undefined))
+
+    await consent(ORIGIN, 'https.connect', ['*:*'])
+
+    expect(specOf()).toMatchObject({ warning: false })
   })
 
   it('extensions disclosure: defaults to naming no extensions, so every pre-existing call above is unaffected', async () => {

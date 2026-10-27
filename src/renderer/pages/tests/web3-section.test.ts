@@ -65,6 +65,28 @@ describe('the gateway redirect row', () => {
   })
 })
 
+describe('the softening row', () => {
+  it('is a toggle on its own setting, always shown and always usable, under the score provider', () => {
+    const candidate = row('web3-soften-level-4')
+    expect(candidate.label).toBe('Soften high-risk colours for Level 4 sites')
+    expect(candidate.control.type === 'toggle' && candidate.control.key).toBe('consent.softenForLevel4')
+    for (const status of [null, { forcedOff: true }, { forcedOff: false }]) {
+      const state = stateWith(status)
+      expect(candidate.visible?.(state) ?? true).toBe(true)
+      expect(candidate.control.type === 'toggle' && (candidate.control.disabled?.(state) ?? false)).toBe(false)
+    }
+    const ids = web3.rows.map((each) => each.id)
+    expect(ids.indexOf('web3-soften-level-4')).toBe(ids.indexOf('web3-score-provider') + 1)
+  })
+
+  it('says what changes and what does not', () => {
+    const help = row('web3-soften-level-4').help ?? ''
+    expect(help).toContain('first Web3 Score provider rates a site Level 4')
+    expect(help).toContain('Severe requests never change')
+    expect(help).toContain('What the site may do does not change')
+  })
+})
+
 describe('the IPFS rows', () => {
   function withSource (source: string, view: unknown = undefined): SettingsState {
     const state = stateWith({ forcedOff: false })
