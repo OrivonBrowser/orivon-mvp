@@ -176,6 +176,17 @@ describe('a record source without a DDOC record', () => {
     await expect(textOf(file)).rejects.toMatchObject({ failure: 'unavailable' })
   })
 
+  it('lets go of the response of a file opened only for its size and then not read', async () => {
+    let cancelled = false
+    const held = (): Response => new Response(new ReadableStream<Uint8Array>({ start (controller) { controller.enqueue(bytesOf('abc')) }, cancel () { cancelled = true } }), { headers: { 'content-length': '3' } })
+    const site = await createRecordSource({ row: 'https', transport: transport(server({ 'https://site.example/held': held })) }).mount('site.eth', [urlRecord('https://site.example')])
+    const file = await site.open('/held')
+    expect(file.size).toBe(3)
+    expect(cancelled).toBe(false)
+    await file.body[Symbol.asyncIterator]().return?.()
+    expect(cancelled).toBe(true)
+  })
+
   it('forwards the range it was asked for, and cuts the body itself when the server sends all of it', async () => {
     const fetch = server({
       'https://site.example/ranged': (_url, init) => new Response('2345', { status: 206, headers: { 'content-range': 'bytes 2-5/10', 'content-length': '4', ...(init?.headers as Record<string, string>) } }),
@@ -360,7 +371,8 @@ describe('a record source with a DDOC record', () => {
     const bare = await site.open('/docs')
     expect(bare.servedPath).toBe('/docs/index.html')
     expect(await textOf(bare)).toBe('<p>docs')
-    expect(fetch.calls.map((c) => c.url).filter((u) => !u.endsWith(DDOC_PATH))).toEqual(['https://site.example/', 'https://site.example/docs/', 'https://site.example/docs/'])
+    // The folder is asked for once: its bare and its slash form are one file, and the last file checked is kept for the next open of it.
+    expect(fetch.calls.map((c) => c.url).filter((u) => !u.endsWith(DDOC_PATH))).toEqual(['https://site.example/', 'https://site.example/docs/'])
   })
 
   it('still loads a folder when the server redirects its index.html to the folder, which a by-name request cannot follow', async () => {
@@ -391,6 +403,36 @@ describe('a record source with a DDOC record', () => {
     const calls = fetch.calls.filter((c) => c.url.endsWith('/app.js'))
     expect(calls).toHaveLength(1)
     expect(Object.keys((calls[0]?.init?.headers ?? {}) as Record<string, string>)).toEqual([])
+  })
+
+  it('reads a file once for a request that opens it for its size and again for a range, and again for the next range of it', async () => {
+    const { site, fetch } = await mountChecked(files)
+    expect((await site.open('/app.js')).size).toBe(5)
+    expect(await textOf(await site.open('/app.js', { start: 1, end: 2 }))).toBe('un')
+    expect(await textOf(await site.open('/app.js', { start: 3, end: 4 }))).toBe('()')
+    expect(fetch.calls.filter((c) => c.url.endsWith('/app.js'))).toHaveLength(1)
+    await site.open('/index.html')
+    await site.open('/app.js')
+    expect(fetch.calls.filter((c) => c.url.endsWith('/app.js')), 'another file displaces it').toHaveLength(2)
+  })
+
+  it('never keeps a file that failed its check, nor one too large to hold for the next open', async () => {
+    const { site, fetch } = await mountChecked(files, { 'https://site.example/app.js': new Response('steal()') })
+    for (let tries = 0; tries < 2; tries++) await rejection(site.open('/app.js'))
+    expect(fetch.calls.filter((c) => c.url.endsWith('/app.js'))).toHaveLength(2)
+    const large = await mountChecked({ '/big.bin': 'x'.repeat(9 * 1024 * 1024) })
+    await large.site.open('/big.bin')
+    await large.site.open('/big.bin', { start: 0, end: 9 })
+    expect(large.fetch.calls.filter((c) => c.url.endsWith('/big.bin')), 'the hand-off serves the open that follows').toHaveLength(1)
+    await large.site.open('/big.bin', { start: 10, end: 19 })
+    expect(large.fetch.calls.filter((c) => c.url.endsWith('/big.bin')), 'the hand-off is used up and the file is too large to retain').toHaveLength(2)
+  })
+
+  it('answers the declaration of an anchored mount from the bytes it checked', async () => {
+    const { site, root } = await mountChecked(files)
+    const opened = await site.open(DDOC_PATH)
+    expect(opened.contentType).toBe('application/json')
+    expect(JSON.parse(await textOf(opened)).bundleHash).toBe(root)
   })
 
   it('refuses a file that is not its leaf, serves none of it, and reports DDOC failed', async () => {

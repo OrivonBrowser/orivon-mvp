@@ -41,6 +41,14 @@ class Reader {
     }
     throw new Refused('a number is longer than 5 bytes')
   }
+
+  /** Reads past a signed LEB128 of at most 33 bits (a heap type), which is not interpreted. */
+  skipS33 (): void {
+    for (let count = 0; count < 5; count += 1) {
+      if ((this.byte() & 0x80) === 0) return
+    }
+    throw new Refused('a number is longer than 5 bytes')
+  }
 }
 
 /** Reads a limits entry: flags 0 (minimum) or 1 (minimum and maximum). Shared and 64-bit forms are refused. */
@@ -49,6 +57,17 @@ function limits (reader: Reader, what: string): { min: number, max: number | und
   if (flags !== 0 && flags !== 1) throw new Refused(`${what} is shared or 64-bit`)
   const min = reader.u32()
   return { min, max: flags === 1 ? reader.u32() : undefined }
+}
+
+/** Reads a table's element type: funcref, externref or a typed reference (a nullability byte, then a heap type). Anything else, an initialised table included, is refused, so that the limits that follow are read from where they are. */
+function tableElementType (reader: Reader): void {
+  const type = reader.byte()
+  if (type === 0x70 || type === 0x6f) return
+  if (type === 0x63 || type === 0x64) {
+    reader.skipS33()
+    return
+  }
+  throw new Refused(type === 0x40 ? 'a table has an initialiser' : 'a table holds something other than references')
 }
 
 /** Whether `bytes` is a WebAssembly decoder the host may instantiate: no imports, one memory with a declared maximum of at most 256 pages, tables with a bounded maximum. */
@@ -78,10 +97,11 @@ export function checkWasmLimits (bytes: Uint8Array): WasmLimits {
       } else if (id === SECTION_TABLE) {
         const count = section.u32()
         for (let index = 0; index < count; index += 1) {
-          section.byte()
+          tableElementType(section)
           const declared = limits(section, 'a table')
           if (declared.max === undefined || declared.max > MAX_DECODER_TABLE) return { ok: false, reason: 'a table declares no bounded maximum' }
         }
+        if (section.position !== end) return { ok: false, reason: 'the table section holds more than its tables' }
       }
       position = end
     }

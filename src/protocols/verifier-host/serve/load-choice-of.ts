@@ -3,6 +3,8 @@
 import type { IncomingMessage } from 'node:http'
 import { CROSS_CHECK_HEADER, LOAD_FROM_HEADER } from '../../../loader/fetch/content-root.js'
 import { BUILTIN_ROW_IDS } from '../../resolution/load-order.js'
+import { RECORD_TYPES } from '../../resolution/records.js'
+import type { RecordType } from '../../resolution/records.js'
 import type { HostLoadChoice, LoadChoice } from '../protocol.js'
 
 export const NO_CHOICE: LoadChoice = { crossCheck: false }
@@ -19,11 +21,14 @@ export function loadChoiceOf (req: IncomingMessage): LoadChoice {
   return { ...(from !== undefined && { from }), crossCheck: req.headers[CROSS_CHECK_HEADER] === '1' }
 }
 
-/** The choice a request of the shell to the host carries. */
-export function choiceOfRequest (request: HostLoadChoice): LoadChoice {
+const onlyOf = (value: unknown): RecordType | undefined => RECORD_TYPES.find((type) => type === value)
+
+/** The choice a request of the shell to the host carries, and the record a mount is held to. */
+export function choiceOfRequest (request: HostLoadChoice & { readonly only?: unknown }): LoadChoice {
   const from = rowOf(request.loadFrom)
-  return { ...(from !== undefined && { from }), crossCheck: request.crossCheck === true }
+  const only = onlyOf(request.only)
+  return { ...(from !== undefined && { from }), crossCheck: request.crossCheck === true, ...(only !== undefined && { only }) }
 }
 
-/** What names a mount besides its host and partition: the same site mounted under another choice is another mount. */
-export const choiceKey = (choice: LoadChoice): string => `${choice.from ?? 'auto'}${choice.crossCheck ? '+x' : ''}`
+/** What names a mount besides its host and partition: the same site mounted under another choice, or held to a record, is another mount. */
+export const choiceKey = (choice: LoadChoice): string => `${choice.from ?? 'auto'}${choice.crossCheck ? '+x' : ''}${choice.only === undefined ? '' : `@${choice.only}`}`

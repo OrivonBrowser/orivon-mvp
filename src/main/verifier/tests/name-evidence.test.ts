@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ROW_WORDS } from '../../../protocols/resolution/load-order.js'
 import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
-import type { SourceFailure } from '../../../protocols/resolution/records.js'
+import type { RecordType, SourceFailure } from '../../../protocols/resolution/records.js'
 import { buildSiteTrust } from '../../browsing/site-trust.js'
 import { chooseNameEvidence, liveNameEvidence, pinnedNameEvidence } from '../name-evidence.js'
 
@@ -390,6 +390,33 @@ describe('liveNameEvidence, which source loaded the page and what that proves', 
       servedFrom: { source: 'ipfs-node', record: 'ipfs', checks: 'verified', failed: [] }
     })
     expect(liveNameEvidence(viaAddress, NOW).loadedFrom?.record).toBe('the address itself')
+  })
+
+  describe('for a DNS name read from an ipns:// address', () => {
+    const value = `/ipfs/${CID}`
+    const viaDnslink = (record: RecordType | undefined): SiteProvenance => provenance({
+      pointers: [
+        { step: 'contenthash', name: 'docs.example', pointer: { kind: 'dnslink', domain: 'docs.example', target: value }, provenance: { via: 'address' }, ...(record !== undefined && { record }) },
+        { step: 'dnslink', domain: 'docs.example', target: value }
+      ],
+      servedFrom: { source: 'ipfs-node', record: record ?? 'ipfs', checks: 'verified', failed: [] }
+    })
+
+    it('words the first DNSLink value as the Site Owner Default record', () => {
+      expect(liveNameEvidence(viaDnslink(undefined), NOW).loadedFrom?.record).toBe('Site Owner Default record (the first DNSLink value)')
+    })
+
+    it('words any other DNSLink value by its shortened text', () => {
+      const shown = liveNameEvidence(viaDnslink('ipfs'), NOW)
+      expect(shown.loadedFrom?.record).toBe('its DNSLink value /ipfs/bafybe\u2026bcgi')
+      expect(shown.rows.find((row) => row.term === 'Record')?.value).toBe('its DNSLink value /ipfs/bafybe\u2026bcgi')
+    })
+
+    it('still judges the chain as before: the address is proven, the DNSLink hop is not', () => {
+      const evidence = liveNameEvidence(viaDnslink('ipfs'), NOW)
+      expect(evidence.nameProven).toBe(false)
+      expect(evidence.line).toBe('Address not verified: it points through DNS (docs.example)')
+    })
   })
 
   it('is not content evidence for a mount with no root and no server', () => {

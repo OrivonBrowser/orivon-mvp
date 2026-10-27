@@ -251,8 +251,11 @@ What follows bounds this build of Orivon, not the standard.
   `domain` when the evaluation lists no names) and the pointers verified, turns the notice
   into the question "switch to the new version?". No evaluation, no provider or an unreachable one
   leaves the notice and the key icon's Trust & Force update (`ADR-0056`).
-- **Never silences a grant warning.** A judged Level 4 leaves every capability warning in place
-  (`ADR-0054`, which narrows `ADR-0037` to the developer override).
+- **Softens a high-risk colour, never what a site may do.** When the first provider's judged Level 4 is what the
+  shield shows, no provider warns and `consent.softenForLevel4` is on (the default), a site's high-risk requests
+  show in amber instead of red and without the double press. Severe requests never change, a lookup that is pending
+  or unreachable never softens, and the broker grants the same either way
+  (`ADR-TBD-four-risk-levels-and-softening-by-web3-score`).
 - **Fetched with no credentials**, a 10 second limit per file, answers kept for 10 minutes, and
   "did not answer" kept for 1 minute. While a slow provider (a cold IPFS fetch) is still loading,
   the shield and the page show the lookup as under way and ask again every 2 seconds until it

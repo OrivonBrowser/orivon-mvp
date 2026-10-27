@@ -30,7 +30,7 @@ export interface PlanCode {
    */
   readonly known: boolean
   readonly groups: readonly PlanGroup[]
-  /** The person answered Not now for this code and the site's last document has not closed since. */
+  /** The person answered Not now, for this code or for the visit, and the site's last document has not closed since. */
   readonly declined: boolean
 }
 
@@ -51,7 +51,12 @@ export interface CodeGrantAnswer {
   readonly groups: ReadonlyArray<{ readonly code: string, readonly groups: readonly string[] }>
 }
 
-/** Main's prompt. Resolves the answer; rejects when the person never answers (`abandoned` aborts when the page left). */
+/**
+ * Main's prompt. Resolves the answer; rejects when the person never answers. `abandoned` aborts at the request's own budget,
+ * and the asker must settle then, because the frame's question place is held until it does. When a queued question's turn
+ * comes, re-run `broker.use.plan` and show nothing when it is no longer `unasked` (an Allow or a Not now answered it meanwhile);
+ * the dispatcher then answers each code from what is granted.
+ */
 export type CodeGrantAsker = (origin: string, plan: CodeGrantPlan, abandoned: AbortSignal) => Promise<CodeGrantAnswer>
 
 /** Where grants came from, recorded with each row. */
@@ -99,7 +104,7 @@ export interface UseAuthorization {
 
 export interface BrokerUseMethods {
   plan (origin: string, codes: readonly string[], groups?: readonly string[]): CodeGrantPlan
-  /** Records the answer for the groups that were in `plan` and are still groups a page may use. Not now declines every code. */
+  /** Records the answer for the groups that were in `plan` and are still groups a page may use. Not now ends all asking for the visit. */
   grant (origin: string, plan: CodeGrantPlan, answer: CodeGrantAnswer, context?: GrantContext): void
   /** One group, or every group of the code when `group` is absent; whether anything was removed. */
   revoke (origin: string, code: string, group?: string): boolean

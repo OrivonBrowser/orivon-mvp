@@ -6,9 +6,9 @@
 import { h } from '../../shared/dom.js'
 import { globeIcon } from '../../shared/globe-icon.js'
 import { grantIcon } from '../../shared/grant-icons.js'
-import { downloadIcon, folderOpenIcon, trashIcon } from '../../shared/icons.js'
+import { downloadIcon, folderOpenIcon, importIcon, trashIcon } from '../../shared/icons.js'
 import type { GrantIconKind } from '../../shared/grant-icons.js'
-import { capabilityFailure, dataBusyWords, domainOf, keptWords, noExportWords, noFolderWords, OPEN_SITE_FIRST, routeOptions, routeWords, storedWords } from './web3sites-model.js'
+import { capabilityFailure, dataBusyWords, domainOf, keptWords, noExportWords, noFolderWords, noImportWords, OPEN_SITE_FIRST, routeOptions, routeWords, storedWords } from './web3sites-model.js'
 import type { CapabilityRow, SiteRow } from './web3sites-model.js'
 import type { Web3sitesPart } from './web3sites-part.js'
 
@@ -75,7 +75,7 @@ function routeRow (site: SiteRow, part: Web3sitesPart): HTMLElement {
     select)
 }
 
-/** The actions on a site's data: its files folder and Export on the left, and on the right Delete, which waits for a second press. */
+/** The actions on a site's data: its files folder, Export and Import on the left, and on the right Delete, which waits for a second press. */
 function actionsBar (site: SiteRow, part: Web3sitesPart): HTMLElement {
   const status = part.dataStatus.get(site.origin)
   const domain = domainOf(site)
@@ -89,8 +89,13 @@ function actionsBar (site: SiteRow, part: Web3sitesPart): HTMLElement {
   save.dataset['focusKey'] = `${site.origin}|export`
   save.dataset['action'] = 'export'
   save.setAttribute('aria-label', `Export the files, browser storage and permissions of ${domain} as one archive`)
-  const armed = part.armedDelete === site.origin
   const inUse = status?.busy === 'open' || status?.busy === 'copying'
+  const noImport = noImportWords(status) ?? (inUse ? dataBusyWords(status?.busy ?? null) : undefined)
+  const bring = h('button', { className: 'btn small', type: 'button', disabled: noImport !== undefined || part.importing.has(site.origin), ...(noImport === undefined ? {} : { title: noImport }), onclick: () => { void part.importData(site.origin) } }, importIcon(), h('span', { textContent: 'Import...' }))
+  bring.dataset['focusKey'] = `${site.origin}|import`
+  bring.dataset['action'] = 'import'
+  bring.setAttribute('aria-label', `Import into ${domain}: an export made by Orivon, or a folder of files`)
+  const armed = part.armedDelete === site.origin
   const remove = armed
     ? h('button', { className: 'btn small danger armed', type: 'button', textContent: 'Click again to delete', onclick: () => { void part.pressDelete(site.origin) } })
     : h('button', { className: 'btn small danger', type: 'button', disabled: inUse || part.deleting.has(site.origin), onclick: () => { void part.pressDelete(site.origin) } }, trashIcon(), h('span', { textContent: 'Delete...' }))
@@ -98,7 +103,7 @@ function actionsBar (site: SiteRow, part: Web3sitesPart): HTMLElement {
   // The part keeps the wait for the second press, so a redraw while it waits loses nothing and the page need not hold it back.
   if (armed) remove.dataset['armInPart'] = 'true'
   remove.setAttribute('aria-label', armed ? `Click again to delete the files, browser storage, permissions and offline copy of ${domain}` : `Delete the files, browser storage, permissions and offline copy of ${domain}`)
-  return h('div', { className: 'w3s-actions' }, h('div', { className: 'w3s-actions-start' }, folder, save), remove)
+  return h('div', { className: 'w3s-actions' }, h('div', { className: 'w3s-actions-start' }, folder, save, bring), remove)
 }
 
 /** What a site's data actions have to say: what an export saved, why Delete waits, or what could not be done. */
@@ -107,6 +112,12 @@ function actionStatus (site: SiteRow, part: Web3sitesPart): HTMLElement | null {
   if (problem !== undefined) return h('p', { className: 'w3s-status problem', role: 'alert', textContent: problem })
   const exported = part.exported.get(site.origin)
   if (exported !== undefined) return h('p', { className: 'w3s-status muted', role: 'status', textContent: exported })
+  const imported = part.imported.get(site.origin)
+  if (imported !== undefined) {
+    const open = imported.offerOpen ? h('button', { className: 'btn small', type: 'button', textContent: `Open ${domainOf(site)}`, onclick: () => { void part.openSite(site.origin) } }) : null
+    if (open !== null) open.dataset['action'] = 'open-site'
+    return h('div', { className: 'w3s-status-block' }, ...imported.lines.map((line) => h('p', { className: 'w3s-status muted', role: 'status', textContent: line })), open)
+  }
   const busy = dataBusyWords(part.dataStatus.get(site.origin)?.busy ?? null)
   return busy === undefined ? null : h('p', { className: 'w3s-status muted', textContent: busy })
 }

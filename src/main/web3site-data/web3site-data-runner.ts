@@ -5,6 +5,7 @@ import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, session, shell, webContents } from 'electron'
 import type { WebContents } from 'electron'
+import type { Manifest } from '../../contracts/manifest.js'
 import { nodeFs } from '../../broker/adapters/node-fs-adapter.js'
 import { appDataRoot, partitionFor } from '../../broker/grants/origin-hash.js'
 import { appRootDirectoryName } from '../../loader/index.js'
@@ -14,28 +15,36 @@ import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import { firstVisitNow } from '../app-setup/tab-setup-ref.js'
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
 import type { SubsystemContext } from '../registry.js'
-import { loadChoices } from '../verifier/verifier-subsystem.js'
+import { forgetCodeFiles, loadChoices, principalsKeepingFor } from '../verifier/verifier-subsystem.js'
 import { madeSiteSessions } from '../route/site-routes.js'
 import { PROFILES, profilePartitionsToClear } from '../route/site-partition.js'
 import type { ShellServices } from '../shell/shell-services.js'
-import { pickSaveFile } from '../shell/file-dialogs.js'
+import { pickFolder, pickOpenFile, pickSaveFile } from '../shell/file-dialogs.js'
+import { askQuestion } from '../shell/question/ask-question.js'
+import type { AppSwitches } from '../permissions/app-switches.js'
+import { addDeclinedCapability } from '../consent/request-grant.js'
 import { siteSettingsControllerFor } from '../site-settings/site-settings-runner.js'
-import { exportSiteStorage } from '../site-storage/site-storage-runner.js'
+import { exportSiteStorage, importSiteStorage, removeHostCookies } from '../site-storage/site-storage-runner.js'
 import { isStorageDocument, storageDocumentOpen } from '../site-storage/storage-document.js'
 import { storageSessionFor } from '../site-storage/storage-session.js'
-import { deleteSiteData, loadChoicesStep } from './delete-site-data.js'
+import { browserStorageStep, confirmedGrantsStep, deleteSiteData, keptFilesStep, loadChoicesStep } from './delete-site-data.js'
 import type { DeletePlan, DeleteRefusal, DeleteStep } from './delete-site-data.js'
 import { createExporter } from './export-site.js'
+import { replaceFilesFolder } from './files-swap.js'
+import { copyImportFolder, walkImportFolder } from './import-folder.js'
+import { readSiteArchive } from './site-archive-reader.js'
+import { createImporter } from './import-site.js'
+import type { PermissionRow } from './import-site.js'
 import { createBusy } from './site-busy.js'
 import type { IgnoredView } from './site-busy.js'
 import { writeArchive, readSiteFiles } from './site-archive-runner.js'
-import { ensureFilesFolder, filesFolderFor, filesFolderState } from './site-files.js'
+import { declaredQuota, ensureFilesFolder, filesFolderFor, filesFolderState } from './site-files.js'
 import { web3siteDataDomain } from './web3site-data-domain.js'
 
 /** Why a delete is refused while the site is in use, in words that follow "Orivon did not delete anything:". */
 const BUSY_REFUSAL = { open: 'a tab of this site is open', copying: 'its storage is being copied' } as const
 
-export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemContext): InternalDomain {
+export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemContext, switches: AppSwitches): InternalDomain {
   const userDataPath = app.getPath('userData')
   const files = nodeFs(userDataPath)
   const siteSettings = siteSettingsControllerFor(services, ctx)
@@ -62,13 +71,14 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
 
   // Whether a handler was serving the origin before the first step ended it: its partition then holds data the origin's pin does not name.
   const servedBefore = new Set<string>()
-  const clearOrigin = async (name: string, origin: string): Promise<void> => { await session.fromPartition(name).clearData({ origins: [origin] }) }
 
   const deleteSteps: DeleteStep[] = [
     // An allowed app's download goes on after its tab closes and would pin the site again once the rest was deleted.
     { name: 'offline download', run: async (origin) => { await firstVisitNow()?.forget(origin) } },
     { name: 'offline serving', run: async (origin) => { if (isOriginServedFromCacheSync(origin)) servedBefore.add(origin); await forgetServingFor(origin) } },
     { name: 'permissions', run: async (origin) => { await ctx.broker?.forgetOrigin(origin) } },
+    // After the grants: nothing of the site can ask the node for anything more.
+    keptFilesStep({ principalsOf: principalsKeepingFor, forget: forgetCodeFiles }),
     {
       name: 'link, device and tunnel choices',
       run: (origin) => {
@@ -79,20 +89,18 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       }
     },
     loadChoicesStep((origin) => { loadChoices().forget(origin) }),
-    {
-      name: 'browser storage',
-      run: async (origin) => {
-        const held = servedBefore.delete(origin) || (await nodeLoaderStorage(userDataPath).listPinnedOrigins()).includes(origin)
-        // Only an origin that has a partition: asking for any other would make an empty one.
-        if (held) await session.fromPartition(partitionFor(origin)).clearData()
-        // Clearing with the origin leaves every other site of the shared session alone.
-        await session.defaultSession.clearData({ origins: [origin] })
-        // The sessions of the tunnel profiles outlive a run: every one the store names the origin in is cleared, made this run or not.
+    confirmedGrantsStep((origin) => { loadChoices().forgetConfirmedGrants(origin) }),
+    browserStorageStep({
+      // Only an origin that has a partition: asking for any other would make an empty one.
+      ownSession: async (origin) => servedBefore.delete(origin) || (await nodeLoaderStorage(userDataPath).listPinnedOrigins()).includes(origin) ? session.fromPartition(partitionFor(origin)) : undefined,
+      // The default session and the sessions of the tunnel profiles the store names the origin in, made this run or not (they outlive a run).
+      sharedSessions: (origin) => {
         const apart = PROFILES.filter((profile) => routes.store.isApart(origin, profile))
-        for (const name of profilePartitionsToClear((profile) => apart.includes(profile), madeSiteSessions())) await clearOrigin(name, origin)
-        for (const profile of apart) routes.store.dropApart(origin, profile)
-      }
-    },
+        return [session.defaultSession, ...profilePartitionsToClear((profile) => apart.includes(profile), madeSiteSessions()).map((name) => session.fromPartition(name))]
+      },
+      removeCookies: removeHostCookies,
+      cleared: (origin) => { for (const profile of PROFILES) if (routes.store.isApart(origin, profile)) routes.store.dropApart(origin, profile) }
+    }),
     {
       name: 'files and offline copy',
       run: async (origin) => {
@@ -121,6 +129,37 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
     orivonVersion: app.getVersion()
   })
 
+  const manifestOf = async (origin: string): Promise<Manifest | undefined> => await ctx.broker?.app.manifest(origin).catch(() => undefined)
+  const importData = createImporter<InternalCaller>({
+    isPrivate: services.isPrivate,
+    busy,
+    keepsFiles: async (origin) => filesFolderState(userDataPath, origin) === 'exists' || (ctx.broker !== undefined && await holdsFsGrant(ctx.broker, origin)) || (await manifestOf(origin))?.capabilities.fs !== undefined,
+    // The domain as the Settings page words it: a site on https is named without the scheme.
+    display: (origin) => formatOriginForDisplay(origin).replace(/^https:\/\//, ''),
+    pickFolder: async (title, caller) => await pickFolder(services.windows.findOwner(caller.contents)?.window, { title }),
+    pickFile: async (title, caller) => await pickOpenFile(services.windows.findOwner(caller.contents)?.window, { title, filters: [{ name: 'Orivon site export', extensions: ['zip'] }] }),
+    walk: async (folder) => await walkImportFolder(folder),
+    copyFolder: async (source, folder, staged) => await copyImportFolder(source, folder, staged),
+    readArchive: async (path, origin) => await readSiteArchive(path, origin),
+    // Reading the whole copy and refusing to write is how a copy is checked: the runner stops with `busy` once it is found sound.
+    checkStorage: async (origin, source) => {
+      const result = await importSiteStorage(origin, source, { mayWrite: async () => await Promise.resolve(false) })
+      return result.ok || result.reason === 'busy' ? { ok: true } : { ok: false, detail: result.detail ?? result.reason }
+    },
+    importStorage: async (origin, source, mayWrite) => await importSiteStorage(origin, source, { mayWrite }),
+    ask: async (spec, caller) => await askQuestion({ contents: caller.contents }, spec),
+    quotaBytes: async (origin) => await declaredQuota(manifestOf(origin), async () => await ctx.loader?.manifestFor(origin)),
+    replaceFiles: async (origin, write, quotaBytes) => await replaceFilesFolder({ files }, origin, write, { quotaBytes }),
+    permissionRows: async (origin) => {
+      if (ctx.broker?.app.isRegisteredSync(origin) !== true || await manifestOf(origin) === undefined) return undefined
+      return (await switches.rowsFor(origin)).map((row): PermissionRow => ({ capability: row.capability, on: row.on, canTurnOn: row.canTurnOn, warning: row.warning, message: row.message, patterns: row.patterns }))
+    },
+    givePermission: async (origin, row) => await switches.set(origin, row.capability, true, row.patterns) === 'ok',
+    recordDeclined: async (origin, capabilities) => { for (const capability of capabilities) if (ctx.broker !== undefined) await addDeclinedCapability(ctx.broker, origin, capability) },
+    keptOffline: async (origin) => (await ctx.loader?.pinFor(origin) ?? null) !== null,
+    changed: () => { services.internalPages.publish('apps.changed', undefined, ['settings']) }
+  })
+
   return web3siteDataDomain({
     status: async (origin) => ({ busy: await busy(origin), filesFolder: filesFolderState(userDataPath, origin), private: services.isPrivate }),
     openFolder: async (origin) => {
@@ -131,6 +170,13 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       return failure === '' ? { ok: true } : { ok: false, reason: failure }
     },
     deleteData: async (origin) => await deleteSiteData(plan, origin),
-    exportData: exportSite
+    exportData: exportSite,
+    importData,
+    openSite: (origin, caller) => {
+      const owner = services.windows.findOwner(caller.contents)
+      if (owner === undefined) return false
+      owner.tabs.createTab(`${origin}/`)
+      return true
+    }
   })
 }

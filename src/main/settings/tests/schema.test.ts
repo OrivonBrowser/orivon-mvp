@@ -96,6 +96,12 @@ describe('the settings schema', () => {
   })
 })
 
+describe('the softening setting', () => {
+  it('softens high-risk requests for a Level 4 site unless told otherwise', () => {
+    expect(SETTINGS['consent.softenForLevel4']).toEqual({ kind: 'bool', default: true })
+  })
+})
+
 describe('the Web3 Score provider setting', () => {
   it('defaults to the official provider, an address the setting itself accepts, and lets a person clear it', () => {
     expect(DEFAULT_SCORE_PROVIDER).toBe('ipfs://attila.orivonstack.eth/score')

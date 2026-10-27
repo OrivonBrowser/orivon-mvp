@@ -6,7 +6,7 @@ import { INTEGRATION_LIMITS } from '../../contracts/index.js'
 import { ownProperty } from '../../broker/policy/own-property.js'
 import { CID_PATTERN } from '../../broker/policy/pin.js'
 import { parseStandardCode } from '../../broker/policy/standard-code.js'
-import { UNSAFE_TEXT_CHARS, describeValue, isAny, optionalStringArray, reject, validateRelativePath } from './manifest.js'
+import { ManifestInvalid, UNSAFE_TEXT_CHARS, describeValue, isAny, optionalStringArray, reject, validateRelativePath } from './manifest.js'
 import { httpsUrlRejection } from './support.js'
 
 const ID_PATTERN = /^[a-z][a-z0-9-]*$/
@@ -33,6 +33,25 @@ export function skip (reason: string): never {
 export function skipReason (error: unknown): string {
   if (error instanceof EntrySkipped) return error.message
   throw error
+}
+
+/** The reason a `reject` gave, for a reader that drops what it refuses; any other error is rethrown. */
+export function rejectionReason (error: unknown): string {
+  if (error instanceof ManifestInvalid) return error.message
+  throw error
+}
+
+/**
+ * `read`, except in a pinned manifest: a field this build refuses is then left out and listed, because the
+ * earlier build that pinned it ignored the field, and refusing it now would lose the manifest.
+ */
+export function readOrIgnore<T extends { readonly ignored: readonly string[] }, N extends object> (pinned: boolean, field: string, read: () => T, none: N): T | (N & { readonly ignored: readonly string[] }) {
+  if (!pinned) return read()
+  try {
+    return read()
+  } catch (error) {
+    return { ...none, ignored: [`${field}: ${rejectionReason(error)}: ignored`] }
+  }
 }
 
 function ipfsAddress (value: string): boolean {

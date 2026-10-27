@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import type { Integration, Manifest } from '../../contracts/index.js'
 import { createLoader } from '../index.js'
 import type { LoadContext, LoadResult } from '../index.js'
-import { integrationsChangedBetween } from '../update-route.js'
+import { integrationWideningFrom, integrationsChangedBetween } from '../update-route.js'
 import { MANIFEST_URL, ORIGIN, PUBLIC_RESOLVER, manifestJson, memoryStorage, stubFetch, utf8 } from './test-helpers.js'
 
 const NO_GRANTS: LoadContext = { grantedPatterns: {}, versionFloor: '0.0.0', acknowledgedRollbackVersion: undefined }
@@ -67,6 +67,144 @@ describe('integrationsChangedBetween', () => {
   it('reports a changed declaration that widens nothing as a hash change alone', () => {
     const facts = integrationsChangedBetween(manifestWith([node]), manifestWith([{ ...node, name: 'Bitcoin node' }]))
     expect(facts).toEqual({ added: [], widened: [], hashChanged: ['node'] })
+  })
+})
+
+describe('integrationWideningFrom: one declaration, measured against the one the person installed', () => {
+  const installed: Integration = { type: 'network-node', id: 'node', name: 'Node', codes: ['IPFS_0_1'], uses: [{ code: 'IPFS_0_1', why: 'Pin.' }] }
+  const asked: Integration = { ...installed, background: true, uses: [{ code: 'IPFS_0_1', why: 'Pin.' }, { code: 'ETH_0_1', why: 'Pay.' }] }
+
+  it('lists what the offered declaration asks for beyond the installed one, however many versions of the site went by', () => {
+    expect(integrationWideningFrom(installed, asked)).toEqual({ id: 'node', background: true, uses: ['ETH_0_1'] })
+  })
+
+  it('still lists it after the site moved to the wider version and a later one only renamed the entry', () => {
+    const renamed: Integration = { ...asked, name: 'Renamed' }
+    expect(integrationsChangedBetween(manifestWith([asked]), manifestWith([renamed]))?.widened).toEqual([])
+    expect(integrationWideningFrom(installed, renamed)).toEqual({ id: 'node', background: true, uses: ['ETH_0_1'] })
+  })
+
+  it('names an entry the offered manifest dropped or turned into another type', () => {
+    expect(integrationWideningFrom(installed, undefined)).toBe('removed')
+    expect(integrationWideningFrom(installed, { type: 'dashboard', id: 'node', name: 'Node' })).toBe('type-changed')
+  })
+
+  it('answers null for the same declaration, a reordered one and one that only narrows or renames', () => {
+    expect(integrationWideningFrom(installed, installed)).toBeNull()
+    expect(integrationWideningFrom(installed, { uses: installed.uses, codes: ['IPFS_0_1'], name: 'Node', id: 'node', type: 'network-node' } as Integration)).toBeNull()
+    expect(integrationWideningFrom(asked, installed)).toBeNull()
+    expect(integrationWideningFrom(installed, { ...installed, name: 'Renamed' })).toBeNull()
+  })
+})
+
+describe('integrationsChangedBetween: what an integration supplies and where it reaches', () => {
+  const sha = 'a'.repeat(64)
+  const descriptor = (over: { keyList?: string[], held?: 'here' | 'device' | 'elsewhere', transport?: string, capabilities?: string[], mode?: string, scheme?: string, chain?: string } = {}) => ({
+    algorithm: { mode: over.mode ?? 'ecdsa', scheme: over.scheme ?? 'secp256k1', capabilities: over.capabilities ?? ['sign'] },
+    key: { keyList: over.keyList ?? ["m/44'/60'/0'/0/{0-*}"], held: over.held ?? 'device', ...(over.transport === undefined ? {} : { transport: over.transport }) },
+    context: { maxPayloadSize: 4096, ...(over.chain === undefined ? {} : { chain: over.chain }) }
+  })
+  const account = (...descriptors: ReturnType<typeof descriptor>[]): Integration => ({ type: 'account', id: 'ledger', name: 'Ledger', descriptors } as unknown as Integration)
+  const widenedOf = (before: Integration, after: Integration) => integrationsChangedBetween(manifestWith([before]), manifestWith([after]))?.widened
+
+  it.each([
+    ['a namespace added', { type: 'name-resolution', id: 'sol', name: 'Sol', namespaces: ['.sol'] }, { type: 'name-resolution', id: 'sol', name: 'Sol', namespaces: ['.sol', '.com'] }, ['.com']],
+    ['a network code added', { type: 'network-node', id: 'node', name: 'Node', codes: ['IPFS_0_1'] }, { type: 'network-node', id: 'node', name: 'Node', codes: ['IPFS_0_1', 'ETH_NET_0_1'] }, ['ETH_NET_0_1']],
+    ['a crypto code added', { type: 'crypto', id: 'coin', name: 'Coin', codes: ['XMR_0_1'] }, { type: 'crypto', id: 'coin', name: 'Coin', codes: ['XMR_0_1', 'BTC_0_1'] }, ['BTC_0_1']],
+    ['an address-list code added', { type: 'address-list', id: 'list', name: 'List', codes: ['BTC_0_1'] }, { type: 'address-list', id: 'list', name: 'List', codes: ['BTC_0_1', 'ETH_0_1'] }, ['ETH_0_1']],
+    ['a standard whose code became another', { type: 'standard', id: 'trade', name: 'Trade', code: 'FOO_0_1@x.eth', module: 'trade.json', hash: sha }, { type: 'standard', id: 'trade', name: 'Trade', code: 'IPFS_0_1', module: 'trade.json', hash: sha }, ['IPFS_0_1']],
+    ['a scheme added', { type: 'link-scheme', id: 'links', name: 'Links', schemes: ['magnet'] }, { type: 'link-scheme', id: 'links', name: 'Links', schemes: ['magnet', 'https'] }, ['https']],
+    ['a tunnel kind added', { type: 'tunnel', id: 'relay', name: 'Relay', kinds: ['tcp'] }, { type: 'tunnel', id: 'relay', name: 'Relay', kinds: ['tcp', 'udp'] }, ['udp']],
+    ['a payment leg added', { type: 'payment', id: 'swap', name: 'Swap', legs: ['atomic-swap:BTC>XMR'] }, { type: 'payment', id: 'swap', name: 'Swap', legs: ['atomic-swap:BTC>XMR', 'atomic-swap:XMR>BTC'] }, ['atomic-swap:XMR>BTC']],
+    ['a record type added', { type: 'data-gathering', id: 'dg', name: 'Dg', records: ['arw'] }, { type: 'data-gathering', id: 'dg', name: 'Dg', records: ['arw', 'ipfs'] }, ['ipfs']],
+    ['a score output added', { type: 'web3-score', id: 'scores', name: 'Scores', address: 'ipfs://bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi', outputs: ['security'] }, { type: 'web3-score', id: 'scores', name: 'Scores', address: 'ipfs://bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi', outputs: ['security', 'identity'] }, ['identity']]
+  ] as [string, Integration, Integration, string[]][])('lists what it newly supplies: %s', (_label, before, after, provides) => {
+    expect(widenedOf(before, after)).toEqual([{ id: before.id, provides }])
+  })
+
+  it('reads an omitted outputs as every output, in both directions', () => {
+    const base = { type: 'web3-score', id: 'scores', name: 'Scores', address: 'ipfs://bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi' }
+    const some = { ...base, outputs: ['security'] } as Integration
+    const all = base as Integration
+    expect(widenedOf(some, all)).toEqual([{ id: 'scores', provides: ['every output'] }])
+    expect(widenedOf(all, some)).toEqual([])
+    expect(widenedOf(all, { ...base, outputs: ['security', 'identity'] } as Integration)).toEqual([])
+  })
+
+  it.each([
+    ['a namespace dropped', { type: 'name-resolution', id: 'sol', name: 'Sol', namespaces: ['.sol', '.com'] }, { type: 'name-resolution', id: 'sol', name: 'Sol', namespaces: ['.sol'] }],
+    ['the namespaces reordered', { type: 'name-resolution', id: 'sol', name: 'Sol', namespaces: ['.sol', '.com'] }, { type: 'name-resolution', id: 'sol', name: 'Sol', namespaces: ['.com', '.sol'] }],
+    ['a network code dropped', { type: 'network-node', id: 'node', name: 'Node', codes: ['IPFS_0_1', 'ETH_NET_0_1'] }, { type: 'network-node', id: 'node', name: 'Node', codes: ['IPFS_0_1'] }],
+    ['a standard whose module changed under the same code', { type: 'standard', id: 'trade', name: 'Trade', code: 'FOO_0_1@x.eth', module: 'trade.json', hash: sha }, { type: 'standard', id: 'trade', name: 'Trade', code: 'FOO_0_1@x.eth', module: 'other.json', hash: 'b'.repeat(64) }]
+  ] as [string, Integration, Integration][])('lists nothing supplied for %s', (_label, before, after) => {
+    expect(widenedOf(before, after)).toEqual([])
+  })
+
+  const dg: Integration = { type: 'data-gathering', id: 'dg', name: 'Dg', records: ['arw'], endpoint: 'https://a.example/' }
+  const search: Integration = { type: 'search', id: 'engine', name: 'Engine', url: 'https://a.example/?q=%s', suggest: 'https://a.example/s?q=' }
+  const score: Integration = { type: 'web3-score', id: 'scores', name: 'Scores', address: 'ipfs://bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi' }
+  const feed: Integration = { type: 'catalogue', id: 'feed', name: 'Feed', feed: 'https://a.example/list.json' }
+
+  it.each([
+    ['an endpoint moved', dg, { ...dg, endpoint: 'https://b.example/' }],
+    ['an endpoint newly named', { ...dg, endpoint: undefined } as unknown as Integration, dg],
+    ['a search url moved', search, { ...search, url: 'https://b.example/?q=%s' }],
+    ['a suggest url moved', search, { ...search, suggest: 'https://b.example/s?q=' }],
+    ['a score address moved', score, { ...score, address: 'ipfs://bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy' }],
+    ['a feed moved', feed, { ...feed, feed: 'https://b.example/list.json' }]
+  ] as [string, Integration, Integration][])('flags a reach that changed: %s', (_label, before, after) => {
+    expect(widenedOf(before, after)).toEqual([{ id: before.id, reach: true }])
+  })
+
+  it('does not flag an endpoint or a suggest url taken away', () => {
+    expect(widenedOf(dg, { type: 'data-gathering', id: 'dg', name: 'Dg', records: ['arw'] })).toEqual([])
+    expect(widenedOf(search, { type: 'search', id: 'engine', name: 'Engine', url: 'https://a.example/?q=%s' })).toEqual([])
+  })
+
+  it.each([
+    ['a key path added', account(descriptor()), account(descriptor({ keyList: ["m/44'/60'/0'/0/{0-*}", "m/44'/0'/0'"] }))],
+    ['a key held somewhere else', account(descriptor()), account(descriptor({ held: 'here' }))],
+    ['a transport named', account(descriptor({ held: 'elsewhere', transport: 'USB_0_1' })), account(descriptor({ held: 'elsewhere', transport: 'BLE_0_1' }))],
+    ['a capability added', account(descriptor()), account(descriptor({ capabilities: ['sign', 'export'] }))],
+    ['an algorithm scheme changed', account(descriptor()), account(descriptor({ mode: 'eddsa', scheme: 'ed25519' }))],
+    ['a chain changed', account(descriptor({ chain: 'ethereum' })), account(descriptor({ chain: 'polygon' }))],
+    ['a descriptor added whose keys no old descriptor had', account(descriptor()), account(descriptor(), descriptor({ keyList: ["m/84'/0'/0'"] }))],
+    ['two descriptors merged into one that can do both', account(descriptor({ keyList: ['a'], capabilities: ['sign'] }), descriptor({ keyList: ['b'], capabilities: ['export'] })), account(descriptor({ keyList: ['a', 'b'], capabilities: ['sign', 'export'] }))]
+  ] as [string, Integration, Integration][])('flags account keys: %s', (_label, before, after) => {
+    expect(widenedOf(before, after)).toEqual([{ id: 'ledger', keys: true }])
+  })
+
+  it('does not flag account keys that were reordered, narrowed or only described differently', () => {
+    const two = account(descriptor({ keyList: ['a'] }), descriptor({ keyList: ['b'], capabilities: ['export'] }))
+    expect(widenedOf(two, account(descriptor({ keyList: ['b'], capabilities: ['export'] }), descriptor({ keyList: ['a'] })))).toEqual([])
+    expect(widenedOf(account(descriptor({ capabilities: ['sign', 'export'] })), account(descriptor()))).toEqual([])
+    expect(widenedOf(two, account(descriptor({ keyList: ['a'] })))).toEqual([])
+  })
+
+  it('flags a panel added or changed and not one taken away', () => {
+    const plain: Integration = { type: 'dashboard', id: 'home', name: 'Home' }
+    expect(widenedOf(plain, { ...plain, panel: 'panel.html' })).toEqual([{ id: 'home', panel: true }])
+    expect(widenedOf({ ...plain, panel: 'panel.html' }, { ...plain, panel: 'other.html' })).toEqual([{ id: 'home', panel: true }])
+    expect(widenedOf({ ...plain, panel: 'panel.html' }, plain)).toEqual([])
+  })
+})
+
+describe('integrationsChangedBetween: hosting is compared as it takes effect', () => {
+  const data: Integration = { type: 'data-gathering', id: 'dg', name: 'Dg', records: ['arw'], endpoint: 'https://e.example/' }
+  const widenedOf = (before: Integration, after: Integration) => integrationsChangedBetween(manifestWith([before]), manifestWith([after]))?.widened
+
+  it('flags a data-only integration that starts running a page without naming a hosting', () => {
+    expect(widenedOf(data, { ...data, entry: 'g.html' })).toEqual([{ id: 'dg', hosting: true }])
+  })
+
+  it('flags a hosting made explicit when it changes what runs', () => {
+    expect(widenedOf(data, { ...data, hosting: 'page', entry: 'g.html' })).toEqual([{ id: 'dg', hosting: true }])
+  })
+
+  it('does not flag a default written out, or an explicit default left out', () => {
+    expect(widenedOf(node, { ...node, hosting: 'page' })).toEqual([])
+    expect(widenedOf({ ...node, hosting: 'page' }, node)).toEqual([])
+    expect(widenedOf(data, { ...data, hosting: 'data' })).toEqual([])
   })
 })
 
