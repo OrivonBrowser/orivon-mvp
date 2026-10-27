@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { deleteSiteData } from '../delete-site-data.js'
+import { LoadChoicesStore } from '../../verifier/load-choices.js'
+import { deleteSiteData, loadChoicesStep } from '../delete-site-data.js'
 import type { DeleteStep } from '../delete-site-data.js'
 
 const ORIGIN = 'https://site.example'
@@ -65,5 +66,35 @@ describe('deleteSiteData', () => {
     const later = vi.fn(() => null)
     await deleteSiteData({ refusals: [() => 'open', later], steps: [] }, ORIGIN)
     expect(later).not.toHaveBeenCalled()
+  })
+})
+
+describe('the step that forgets where a site loads from', () => {
+  it("forgets the site's choice, and no other site's", async () => {
+    const choices = new LoadChoicesStore(null)
+    choices.setFrom(ORIGIN, 'swarm-node')
+    choices.setCrossCheck(ORIGIN, true)
+    choices.setFrom('https://other.example', 'https')
+    const report = await deleteSiteData({ refusals: [], steps: [loadChoicesStep((origin) => { choices.forget(origin) })] }, ORIGIN)
+    expect(report).toEqual({ ok: true, failed: [] })
+    expect(choices.get(ORIGIN)).toEqual({ crossCheck: false })
+    expect(choices.get('https://other.example').from).toBe('https')
+  })
+
+  it('is named in the report when it fails, and the steps after it still run', async () => {
+    const { ran, step } = recorder()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const report = await deleteSiteData({ refusals: [], steps: [loadChoicesStep(() => { throw new Error('read-only profile') }), step('after')] }, ORIGIN)
+    error.mockRestore()
+    expect(report).toEqual({ ok: false, failed: [loadChoicesStep(() => {}).name] })
+    expect(ran).toEqual([`after:${ORIGIN}`])
+  })
+
+  it('is refused with the rest when the site is in use, and forgets nothing', async () => {
+    const choices = new LoadChoicesStore(null)
+    choices.setFrom(ORIGIN, 'swarm-node')
+    const report = await deleteSiteData({ refusals: [() => 'a tab of this site is open'], steps: [loadChoicesStep((origin) => { choices.forget(origin) })] }, ORIGIN)
+    expect(report.ok).toBe(false)
+    expect(choices.get(ORIGIN).from).toBe('swarm-node')
   })
 })

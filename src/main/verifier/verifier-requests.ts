@@ -3,7 +3,7 @@
 
 import type { ContentAddress } from '../../broker/policy/pin.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
-import type { EthRpcReply, HostReplies, HostRequest, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
+import type { EthRpcReply, HostLoadChoice, HostReplies, HostRequest, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import { mountCeilingMs } from '../../protocols/verifier-host/pace.js'
 import { contentAddressOf } from './content-address.js'
 import type { HostSupervisor } from './host-supervisor.js'
@@ -17,6 +17,8 @@ export interface VerifierRequestInputs {
   readonly listeningGate: ListeningGate
   readonly supervisor: () => HostSupervisor | undefined
   readonly routeOf: (origin: string) => { readonly route?: TunnelRoute }
+  /** What the person chose for the site at `origin` about where it loads from: a mount follows it, so an install or an update check reads the source the tab does. */
+  readonly choiceOf: (origin: string) => HostLoadChoice
   readonly throughTunnel: () => boolean
 }
 
@@ -49,8 +51,9 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
 
   /**
    * Where an origin's bundle is served from, for the loader: undefined for
-   * any origin no protocol serves, and a throw when its name cannot be
-   * verified now.
+   * any origin no protocol serves and for a name loaded from a web server its
+   * record names (no content address, so a hosted site), and a throw when its
+   * name cannot be verified now.
    *
    * Mounted in `partition` when given, the origin's own otherwise (the one a tab
    * opening it uses). A caller that is not that origin passes a partition of its
@@ -62,7 +65,7 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     const supervisor = await readySupervisor()
     const routed = inputs.routeOf(origin)
     const ceilingMs = mountCeilingMs(inputs.throughTunnel() || routed.route !== undefined) + MOUNT_GRACE_MS
-    return contentAddressOf(await supervisor.request({ kind: 'mount', host: new URL(origin).hostname, partition: partition ?? new URL(origin).origin, ...routed }, ceilingMs))
+    return contentAddressOf(await supervisor.request({ kind: 'mount', host: new URL(origin).hostname, partition: partition ?? new URL(origin).origin, ...routed, ...inputs.choiceOf(origin) }, ceilingMs))
   }
 
   /** The content CID a `.eth` host names, proven now in `partition`; undefined when it does not resolve. Never throws. */

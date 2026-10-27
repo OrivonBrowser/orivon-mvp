@@ -158,7 +158,8 @@ function isSiteProvenance (value: unknown): value is SiteProvenance {
     isDdocReport(value['ddoc']) &&
     typeof value['mountedAt'] === 'number' &&
     (value['servedFrom'] === undefined || isServedFrom(value['servedFrom'])) &&
-    (value['rows'] === undefined || (Array.isArray(value['rows']) && value['rows'].length <= MAX_LOAD_ROWS && value['rows'].every(isSiteRow)))
+    (value['rows'] === undefined || (Array.isArray(value['rows']) && value['rows'].length <= MAX_LOAD_ROWS && value['rows'].every(isSiteRow))) &&
+    (value['recordTypes'] === undefined || (Array.isArray(value['recordTypes']) && value['recordTypes'].length <= MAX_LOAD_ROWS && value['recordTypes'].every(isRecordType)))
 }
 
 function isLightClientState (value: unknown): value is LightClientState {

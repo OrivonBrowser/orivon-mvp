@@ -3,9 +3,13 @@ import { HELIOS } from '../../protocols/resolution/records.js'
 import { pointerChainVerdict } from '../../protocols/resolution/pointer-chain.js'
 import type { SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 
-/** What a pin records of where a `.eth` bundle came from. Throws for a site whose first hop is not a contenthash naming IPFS or Swarm content, or that has no CID root. */
-export function contentAddressOf (provenance: SiteProvenance): ContentAddress {
+/**
+ * What a pin records of where a `.eth` bundle came from: undefined for a site loaded from a record that names a web server, which is not content-addressed
+ * (the loader then treats the name as a hosted site). Throws for a site whose first hop is not a contenthash naming IPFS or Swarm content, or that has no CID root.
+ */
+export function contentAddressOf (provenance: SiteProvenance): ContentAddress | undefined {
   const first = provenance.pointers[0]
+  if (first?.step === 'contenthash' && first.pointer.kind === 'url') return undefined
   const root = provenance.root
   if (first?.step !== 'contenthash' || root === undefined || 'identity' in root || root.kind === 'ddoc') throw new Error(`${provenance.host} was not mounted from a contenthash naming IPFS or Swarm content`)
   const via = first.pointer.kind

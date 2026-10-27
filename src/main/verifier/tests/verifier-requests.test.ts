@@ -16,6 +16,7 @@ function setup (route: { route?: never } = {}) {
     listeningGate: gate,
     supervisor: () => ({ request }) as unknown as HostSupervisor,
     routeOf: () => route,
+    choiceOf: () => ({}),
     throughTunnel: () => tunnelled
   })
   return { gate, request, requests, tunnel: () => { tunnelled = true } }
@@ -39,6 +40,19 @@ describe('verifierContentAddress', () => {
     expect(request).toHaveBeenCalledWith(expect.anything(), mountCeilingMs(false) + MOUNT_GRACE_MS)
   })
 
+  it("carries the person's choice for the origin it mounts, so an install or an update check reads the source the tab does", async () => {
+    const gate = new ListeningGate(10_000)
+    gate.starting()
+    gate.listening()
+    const request = vi.fn(async () => { throw new Error('stop here') })
+    const choiceOf = vi.fn((origin: string) => origin === 'https://pick.eth' ? { loadFrom: 'swarm-node', crossCheck: true as const } : {})
+    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, routeOf: () => ({}), choiceOf, throughTunnel: () => false })
+    await expect(requests.verifierContentAddress('https://pick.eth')).rejects.toThrow('stop here')
+    expect(request).toHaveBeenLastCalledWith({ kind: 'mount', host: 'pick.eth', partition: 'https://pick.eth', loadFrom: 'swarm-node', crossCheck: true }, expect.any(Number))
+    await expect(requests.verifierContentAddress('https://other.eth', 'https://app.example')).rejects.toThrow('stop here')
+    expect(request).toHaveBeenLastCalledWith({ kind: 'mount', host: 'other.eth', partition: 'https://app.example' }, expect.any(Number))
+  })
+
   it('asks nothing of the host for an origin no protocol serves', async () => {
     const { request, requests } = setup()
     expect(await requests.verifierContentAddress('https://example.com')).toBeUndefined()
@@ -52,7 +66,7 @@ describe('verifierEthRpc', () => {
     gate.starting()
     const request = vi.fn(async () => ({ ok: true, result: '0x1', answeredBy: { provider: 'helios', proven: true } }))
     const routeOf = vi.fn((origin: string) => origin === 'https://tunnelled.eth' ? { route: 'nym' as const } : {})
-    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, routeOf, throughTunnel: () => false })
+    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, routeOf, choiceOf: () => ({}), throughTunnel: () => false })
     const asked = requests.verifierEthRpc('https://tunnelled.eth', 'eth_getBalance', ['0xa1'], 12_000)
     expect(routeOf).not.toHaveBeenCalled()
     gate.listening()
@@ -65,7 +79,7 @@ describe('verifierEthRpc', () => {
     gate.starting()
     gate.listening()
     const request = vi.fn(async () => ({ ok: true, result: null, answeredBy: { provider: 'helios', proven: true } }))
-    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, routeOf: () => ({}), throughTunnel: () => false })
+    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, routeOf: () => ({}), choiceOf: () => ({}), throughTunnel: () => false })
     await requests.verifierEthRpc('https://example.eth', 'eth_call', [{ to: '0xa1' }], 5_000, false)
     expect(request).toHaveBeenCalledWith({ kind: 'eth-rpc', method: 'eth_call', params: [{ to: '0xa1' }], ccipRead: false }, 5_000)
     await requests.verifierEthRpc('https://example.eth', 'eth_chainId', [], 5_000)
@@ -79,7 +93,7 @@ describe('the reads and keeps for a principal\'s code', () => {
     gate.starting()
     gate.listening()
     const request = vi.fn(async () => ({ ok: true }))
-    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, routeOf, throughTunnel: () => false })
+    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, routeOf, choiceOf: () => ({}), throughTunnel: () => false })
     return { request, requests }
   }
 

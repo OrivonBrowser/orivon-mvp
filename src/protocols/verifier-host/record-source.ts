@@ -10,6 +10,8 @@ import { redirectRefusal } from '../../loader/electron/fetch.js'
 import { leafOf } from '../../loader/leaf-hash.js'
 import { EgressRefused } from '../gateways/allowlisted-fetch.js'
 import { readCapped } from '../gateways/gateways.js'
+import { defineProtocol } from '../protocol.js'
+import type { Protocol } from '../protocol.js'
 import { ResolutionError } from '../resolution/records.js'
 import type { NameRecord, PointerStep } from '../resolution/records.js'
 import type { DataGatherer, DdocReport, GatherRange, GatheredFile, MountedSite, Refusal } from '../resolution/providers.js'
@@ -49,6 +51,11 @@ export function loopbackAllowed (config: Pick<HostConfig, 'recordUrlsOnLoopback'
 const SERVED_TYPES = /^(?:text\/(?:html|plain|css|javascript)|application\/(?:json|javascript)|image\/[a-z0-9.+-]+)$/
 const UNKNOWN_TYPE = 'application/octet-stream'
 const INDEX = 'index.html'
+/** How long, and up to what size, the last file checked is kept for the next open of it. */
+const RECENT_MS = 10_000
+const RECENT_MAX_BYTES = 8 * 1024 * 1024
+/** How long a file of any size waits for the one open that follows the open that read it. */
+const HANDOFF_MS = 1000
 
 const unavailable = (message: string): ResolutionError => new ResolutionError('unavailable', clipMessage(message))
 const unverifiable = (message: string): ResolutionError => new ResolutionError('unverifiable', clipMessage(message), true)
@@ -70,8 +77,7 @@ interface Answer {
   readonly url: string
 }
 
-/** `bytes` between `start` and `end` inclusive, from a body that must hold exactly `total` bytes. */
-async function * sliceOf (body: ReadableStream<Uint8Array> | null, start: number, end: number, total: number, what: string): AsyncGenerator<Uint8Array> {
+async function * readSlice (body: ReadableStream<Uint8Array> | null, start: number, end: number, total: number, what: string): AsyncGenerator<Uint8Array> {
   if (body === null) {
     if (total !== 0) throw unavailable(`${what} came back empty`)
     return
@@ -95,6 +101,23 @@ async function * sliceOf (body: ReadableStream<Uint8Array> | null, start: number
     await reader.cancel().catch(() => undefined)
   }
   if (seen !== total) throw unavailable(`${what} ended after ${String(seen)} of ${String(total)} bytes`)
+}
+
+/**
+ * The bytes between `start` and `end` inclusive of a body that must hold exactly `total` bytes. Ending the iteration before it started
+ * (`return()`) lets go of the response, which a generator that has not started cannot do: a file opened only to learn its size holds no connection.
+ */
+function sliceOf (body: ReadableStream<Uint8Array> | null, start: number, end: number, total: number, what: string): AsyncIterable<Uint8Array> {
+  const reading = readSlice(body, start, end, total, what)
+  return {
+    [Symbol.asyncIterator]: () => ({
+      next: async () => await reading.next(),
+      return: async () => {
+        await body?.cancel().catch(() => undefined)
+        return await reading.return(undefined)
+      }
+    })
+  }
 }
 
 /** The decoded range of a `Content-Range: bytes 10-19/100`. */
@@ -168,7 +191,7 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
     }
   }
 
-  const fetchDeclaration = async (base: string, signal: AbortSignal | undefined): Promise<DdocDeclaration> => {
+  const fetchDeclaration = async (base: string, signal: AbortSignal | undefined): Promise<{ declaration: DdocDeclaration, bytes: Uint8Array }> => {
     const { signal: limited, release } = deadline(signal)
     try {
       const answer = await get(`${base}${DDOC_PATH}`, {}, limited)
@@ -186,7 +209,7 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
       }
       const declaration = parseDdocDeclaration(raw)
       if (declaration === undefined) throw unverifiable(`${DDOC_PATH} is not a readable hash tree`)
-      return declaration
+      return { declaration, bytes }
     } finally {
       release()
     }
@@ -214,10 +237,13 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
 
       const anchor = records.find((r) => r.pointer.kind === 'ddoc-root')
       let declared: Map<string, string> | undefined
+      let declarationBytes: Uint8Array | undefined
       let root: MountedSite['root']
       if (anchor !== undefined && anchor.pointer.kind === 'ddoc-root') {
         const bundleHash = anchor.pointer.bundleHash
-        const declaration = await fetchDeclaration(base, signal)
+        const fetched = await fetchDeclaration(base, signal)
+        const { declaration } = fetched
+        declarationBytes = fetched.bytes
         let tree: string | undefined
         try {
           // The declaration carries no sizes; a leaf commits to its file's length, and each read is capped on its own.
@@ -246,9 +272,37 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
         return undefined
       }
 
-      const openChecked = async (path: string, range: GatherRange | undefined, openSignal: AbortSignal | undefined): Promise<GatheredFile> => {
-        const found = leafPath(path)
-        if (found === undefined) throw new ResolutionError('not-found', clipMessage(`${path} is not in the site's hash tree`))
+      /**
+       * The last file checked, in two holds. The hand-off keeps it whatever its size for the open that follows straight away (a ranged request is one open for the
+       * size and another for the range), is used up by that open and expires after a second. The retention keeps one of at most 8 MiB for ten seconds, for a player's next range.
+       */
+      type Checked = { readonly canonical: string, readonly bytes: Uint8Array, readonly contentType: string | null }
+      let recent: Checked | undefined
+      let handoff: Checked | undefined
+      let forgetRecent: ReturnType<typeof setTimeout> | undefined
+      let forgetHandoff: ReturnType<typeof setTimeout> | undefined
+      const remember = (entry: Checked): void => {
+        clearTimeout(forgetRecent)
+        clearTimeout(forgetHandoff)
+        recent = entry.bytes.length <= RECENT_MAX_BYTES ? entry : undefined
+        handoff = entry
+        forgetRecent = setTimeout(() => { recent = undefined }, RECENT_MS)
+        forgetHandoff = setTimeout(() => { handoff = undefined }, HANDOFF_MS)
+        forgetRecent.unref()
+        forgetHandoff.unref()
+      }
+      const takeKept = (canonical: string): Checked | undefined => {
+        if (handoff?.canonical === canonical) {
+          const kept = handoff
+          handoff = undefined
+          clearTimeout(forgetHandoff)
+          return kept
+        }
+        return recent?.canonical === canonical ? recent : undefined
+      }
+
+      /** The file at `asked`, read whole from the server and checked against its leaf; a file that is not the one the tree names is refused and DDOC reports `failed`. */
+      const download = async (found: { served: string, canonical: string, asked: string }, openSignal: AbortSignal | undefined): Promise<Checked> => {
         const { served, canonical, asked } = found
         const { signal: limited, release } = deadline(openSignal)
         let bytes: Uint8Array
@@ -270,10 +324,24 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
           refusals.push({ source: row, resource: served })
           throw unverifiable(`${served} is not the file the site's hash tree names`)
         }
+        const checked = { canonical, bytes, contentType }
+        remember(checked)
+        return checked
+      }
+
+      const openChecked = async (path: string, range: GatherRange | undefined, openSignal: AbortSignal | undefined): Promise<GatheredFile> => {
+        if (path === DDOC_PATH && declarationBytes !== undefined) {
+          const whole = declarationBytes
+          const part = range === undefined ? whole : whole.subarray(Math.min(range.start, whole.length), Math.min(range.end + 1, whole.length))
+          return { servedPath: DDOC_PATH, size: whole.length, contentType: 'application/json', body: (async function * () { if (part.length > 0) yield part })() }
+        }
+        const found = leafPath(path)
+        if (found === undefined) throw new ResolutionError('not-found', clipMessage(`${path} is not in the site's hash tree`))
+        const { bytes, contentType } = takeKept(found.canonical) ?? await download(found, openSignal)
         const end = range === undefined ? bytes.length : Math.min(range.end + 1, bytes.length)
         const part = range === undefined ? bytes : bytes.subarray(Math.min(range.start, bytes.length), end)
-        const typed = hasExtension(served) ? {} : { contentType: servedContentType(contentType) }
-        return { servedPath: served, size: bytes.length, ...typed, body: (async function * () { if (part.length > 0) yield part })() }
+        const typed = hasExtension(found.served) ? {} : { contentType: servedContentType(contentType) }
+        return { servedPath: found.served, size: bytes.length, ...typed, body: (async function * () { if (part.length > 0) yield part })() }
       }
 
       const openUnchecked = async (path: string, range: GatherRange | undefined, openSignal: AbortSignal | undefined): Promise<GatheredFile> => {
@@ -339,4 +407,10 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
       }
     }
   }
+}
+
+/** `protocol` with the `https` and the `http` rows added. A record comes from a name, so its sources join the protocol that resolves names and are no protocol of their own. */
+export function withRecordSources (protocol: Protocol, transport: RecordTransport, allowLoopback: boolean): Protocol {
+  const sources = (['https', 'http'] as const).map((row) => ({ row, gatherer: createRecordSource({ row, transport, allowLoopback }) }))
+  return defineProtocol(protocol.descriptor, { resolvers: protocol.resolvers, sources: [...protocol.sources, ...sources] })
 }

@@ -12,6 +12,7 @@
 
 import type { IpcMainInvokeEvent, WebContents } from 'electron'
 import { SITE_INFO_COMMAND_CHANNEL } from '../channels.js'
+import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
 import type { CapabilityKind, Pattern } from '../../contracts/index.js'
 import type { SiteInfo } from '../permissions/site-info.js'
 import type { ProxyTestReply } from '../route/route-domain.js'
@@ -86,6 +87,12 @@ export type SiteInfoCommand =
   | { type: 'removeCookie'; key: string }
   | { type: 'clearCookies' }
   | { type: 'reload' }
+  /** Loads this site from `row` (a row of the load order) before the others, or by the person's order again (null); main stores it, then reloads the tab. Answers whether it was stored. */
+  | { type: 'setLoadFrom'; row: string | null }
+  /** Compares two sources for this site, or stops; main stores it, then reloads the tab. Answers whether it was stored. */
+  | { type: 'setCrossCheck'; on: boolean }
+  /** The "Change the order for every site" link: opens Settings at the load order. No argument: this handler is the only place that names where the table is. */
+  | { type: 'openLoadOrder' }
   /** The tunnel of a website or an installed app: Nym, the person's proxy, or none (null). Answers whether it was done, with the popup's info as it is after. */
   | { type: 'setTunnel'; kind: 'nym' | 'socks5' | null }
   /** The address of the person's proxy, typed in the menu: main checks it as Settings does and saves it. Refused in a window held to Nym. */
@@ -255,6 +262,19 @@ export function registerSiteInfoIpc (
       case 'reload':
         reloadActiveTab()
         return
+      case 'setLoadFrom': {
+        if (command.row !== null && typeof command.row !== 'string') return false
+        const stored = controller.setLoadFrom(origin, command.row)
+        // After the reply: the reload closes this popup, which would drop the invoke still waiting.
+        if (stored) setImmediate(reloadActiveTab)
+        return stored
+      }
+      case 'setCrossCheck': {
+        if (typeof command.on !== 'boolean') return false
+        const stored = controller.setCrossCheck(origin, command.on)
+        if (stored) setImmediate(reloadActiveTab)
+        return stored
+      }
       case 'reviewPermissions':
         if (await controller.reviewPermissions(origin)) reloadActiveTab()
         return
@@ -265,6 +285,9 @@ export function registerSiteInfoIpc (
         return
       case 'openTunnelSettings':
         openSettings(command.everywhere === true ? '/tunnels#route-everywhere' : '/tunnels')
+        return
+      case 'openLoadOrder':
+        openSettings(LOAD_ORDER_PLACE.settingsPath)
         return
       case 'openExtensions':
         openExtensions()

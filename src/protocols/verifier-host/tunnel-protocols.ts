@@ -20,6 +20,7 @@ import { dohTxtResolver } from './doh.js'
 import { allowlisted, DEFAULT_CCIP_LIMITS, guardedCcipRequest } from './egress.js'
 import type { CcipDeps } from './egress.js'
 import { createFixtureResolver } from './fixture-resolver.js'
+import { loopbackAllowed, withRecordSources } from './record-source.js'
 import type { HostConfig, TunnelRoute } from './protocol.js'
 import { ipfsNodeSource, nodeRouteOf, offResolver } from './protocols.js'
 import type { HostControls, SharedStores } from './protocols.js'
@@ -136,5 +137,7 @@ export function startTunnelProtocols (config: HostConfig, deps: HostDeps, stores
   const swarmNode = nodes.to(SWARM_NODE_IDENTITY, SWARM_NODE_WORDS)
   const readsNodes = config.tunnelSitesReadNodes?.[tunnel] === true
   const ens = config.ethereumOutside === true ? shared : startEns(config, deps, fetch, route, tunnel)
-  return { protocols: [ens.protocol, startIpfs(config, deps, fetch, stores, ipfsNode, controls, route, readsNodes), startSwarm(config, deps, swarmNode, stores, route, readsNodes)], route, eth: ens.eth }
+  // A website in a tunnel's profile reads its records through that tunnel alone.
+  const names = withRecordSources(ens.protocol, tunnelCcipDeps(fetch), loopbackAllowed(config, deps))
+  return { protocols: [names, startIpfs(config, deps, fetch, stores, ipfsNode, controls, route, readsNodes), startSwarm(config, deps, swarmNode, stores, route, readsNodes)], route, eth: ens.eth }
 }

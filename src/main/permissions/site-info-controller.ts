@@ -14,6 +14,10 @@ import type { SiteInfo, SiteTunnel, SiteTunnelKind, SiteTunnelProfile, SiteUpdat
 import { turnOffCapability, turnOnCapability } from './site-switches.js'
 import type { TurnOnResult } from './site-switches.js'
 import { buildSiteTrust, providerIdFor, withProviderVerdict } from '../browsing/site-trust.js'
+import { buildSiteLoading } from '../browsing/site-loading.js'
+import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
+import type { LoadRow } from '../../protocols/resolution/load-order.js'
+import type { LoadChoice } from '../../protocols/verifier-host/protocol.js'
 import { placementOf } from '../browsing/site-home.js'
 import { shownAt } from '../browsing/shown-name.js'
 import { reasonText } from '../../trust/app-update-trust.js'
@@ -80,6 +84,18 @@ export interface SiteTrustSources {
   readonly localDdocHashFor: (origin: string) => Promise<string | undefined>
   /** The chosen Web3 Score provider's verdict (`../browsing/score-provider-client.ts`). */
   readonly providerVerdictFor: (id: string | undefined, waitMs: number, origin?: string) => Promise<ProviderVerdict>
+  /** Where the person chose each site loads from; without it nothing can be chosen. */
+  readonly loadChoices?: LoadChoiceAccess
+}
+
+/** The person's choices of where each site loads from, and the order they fall back to. */
+export interface LoadChoiceAccess {
+  readonly get: (origin: string) => LoadChoice
+  /** False when the row is not one of the table. */
+  readonly setFrom: (origin: string, row: string | undefined) => boolean
+  readonly setCrossCheck: (origin: string, on: boolean) => boolean
+  /** The order the verifier loads by now. */
+  readonly order: () => readonly LoadRow[]
 }
 
 /** How long the popover and shield wait on a provider before showing the lookup as under way. */
@@ -128,6 +144,10 @@ export interface SiteInfoController {
   deleteLocalFileData: (key: string) => Promise<boolean>
   /** Gives the first-visit question back for an app that was never let in; false when the origin is not one. */
   reviewPermissions: (origin: string) => Promise<boolean>
+  /** Loads the site from `row` before the others, or by the person's order again (null). False for an origin the verifier does not serve and for a row that is not one of the table. */
+  setLoadFrom: (origin: string, row: string | null) => boolean
+  /** Compares two sources for the site, or stops. False for an origin the verifier does not serve. */
+  setCrossCheck: (origin: string, on: boolean) => boolean
 }
 
 type Routes = NonNullable<SubsystemContext['routes']>
@@ -297,11 +317,13 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
         origin, pin, servedFromCache, trustSources.pinCoverageFor(origin), published, Date.now(), name,
         trustSources.levelOverrideFor(origin), trustSources.deliveryOverrideFor(origin), localDevHash
       )
+      const choices = trustSources.loadChoices
+      const loading = name === undefined || choices === undefined ? undefined : buildSiteLoading(choices.get(origin), choices.order(), name)
       const judgedId = providerIdFor(trust)
       const verdict = await trustSources.providerVerdictFor(judgedId, PROVIDER_WAIT_MS, origin)
       const liveCid = trust.level.assessable?.kind === 'cid' && name?.content !== undefined && 'cid' in name.content ? name.content.cid : undefined
       const at = shownAt(origin, judgedId, localDevHash !== undefined)
-      return withProviderVerdict(trust, verdict, await placementOf(loader, origin, pin, liveCid, verdict, at, PROVIDER_WAIT_MS))
+      return withProviderVerdict(loading === undefined ? trust : { ...trust, loading }, verdict, await placementOf(loader, origin, pin, liveCid, verdict, at, PROVIDER_WAIT_MS))
     },
 
     async storageDeclarationFor (url) {
@@ -375,6 +397,14 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     async reviewPermissions (origin) {
       if (entry.notLetIn(origin) === undefined) return false
       return await entry.askAgain(origin)
+    },
+
+    setLoadFrom (origin, row) {
+      return servedByVerifier(origin) && trustSources.loadChoices?.setFrom(origin, row ?? undefined) === true
+    },
+
+    setCrossCheck (origin, on) {
+      return servedByVerifier(origin) && trustSources.loadChoices?.setCrossCheck(origin, on) === true
     }
   }
 }

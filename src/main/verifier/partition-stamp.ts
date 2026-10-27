@@ -7,10 +7,10 @@ import type { Session, WebFrameMain, WebRequestFilter } from 'electron'
 import { PARTITION_HEADER, ROUTE_HEADER } from '../../loader/fetch/content-root.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { RUN_LAST, webRequestOwnerFor } from '../sessions/web-request-owner.js'
-import type { TunnelRoute } from '../../protocols/verifier-host/protocol.js'
+import type { LoadChoice, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import { failedFiles } from './failed-files-store.js'
 import { noteCompletedFile } from './failed-files.js'
-import { requestPartition, withPartition, withRoute } from './partition.js'
+import { originOf, requestPartition, withLoadChoice, withPartition, withRoute } from './partition.js'
 
 /** Only a request whose host a protocol actually routes to the verifier --
  * `verifiedHostFilter` below builds Electron's own coarse `{ urls }` filter
@@ -45,8 +45,10 @@ export function verifiedHostFilter (): WebRequestFilter {
  * The same handler marks every request of a tunnel profile's session with that tunnel, whatever frame it
  * came from or whether it has one, and strips the mark from every other session's: the verifier fetches for it only
  * through that tunnel.
+ * The person's choice of where a site loads from is stamped by the origin of the request's own URL, never by the page it
+ * came from, so a frame follows the choice made for its own site and the loader's own fetch of a site follows it too.
  */
-export function installPartitionStamp (target: Session, tunnel: TunnelRoute | undefined): void {
+export function installPartitionStamp (target: Session, tunnel: TunnelRoute | undefined, choiceOf: (origin: string) => LoadChoice): void {
   webRequestOwnerFor(target).onBeforeSendHeaders(RUN_LAST, verifiedHostFilter(), targetsVerifiedHost, (details, current) => {
     let frame: WebFrameMain | null | undefined
     try {
@@ -55,7 +57,9 @@ export function installPartitionStamp (target: Session, tunnel: TunnelRoute | un
       frame = undefined
     }
     const partition = requestPartition({ url: details.url, resourceType: details.resourceType, topUrl: frame?.top?.url })
-    return { ...current, requestHeaders: withRoute(withPartition(current.requestHeaders, PARTITION_HEADER, partition), ROUTE_HEADER, tunnel) }
+    const stamped = withRoute(withPartition(current.requestHeaders, PARTITION_HEADER, partition), ROUTE_HEADER, tunnel)
+    const origin = originOf(details.url)
+    return { ...current, requestHeaders: withLoadChoice(stamped, origin === undefined ? { crossCheck: false } : choiceOf(origin)) }
   })
 }
 

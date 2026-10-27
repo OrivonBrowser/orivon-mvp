@@ -24,7 +24,7 @@ A name may carry more than one record, and the person sets the order in which Or
   - An update check keeps the first record of its type.
 - **Deadlines.** Each row gets a share of the load's deadline, so a slow source cannot use all of it before the next is tried.
 - **Caching.** The Sites cache is kept per order and per per-site choice: changing either never serves bytes another order loaded.
-- **Per-site choice.** A site has its own Load from, which overrides the order for that site alone.
+- **Per-site choice.** A site has its own Load from, which overrides the order for that site alone. The shell keeps it per origin and stamps it on the requests of that origin, as it stamps the route, so a page cannot choose for itself; installs and update checks carry it too. It goes with the site's data and with Clear browsing data.
 - **Cross-check.** Comparing a source against another is provisional and off. A person's own run of it would settle whether it earns its cost.
 - **The HTTP row is off.** Plain `http` is never tried unless the person turns it on, and what it serves is marked unprotected.
 - **Never a made-up root.** A source that vouches for no identity of the content reports no root. Nothing invents a CID to fill the field, so no cache, ETag or score is keyed by one.

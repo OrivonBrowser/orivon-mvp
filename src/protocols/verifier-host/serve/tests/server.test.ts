@@ -103,6 +103,19 @@ const site: MountedSite = {
 /** A source that vouches for no identity of its content: a web server's answer. */
 const { root: _unvouched, ...rootlessBase } = site
 const rootless: MountedSite = { ...rootlessBase, root: undefined, ddoc: () => ({ status: 'unchecked', refusals: [] }) }
+/** A site anchored by a DDOC tree: its root is the tree's hash. */
+const BUNDLE = `sha256:${'ab'.repeat(32)}`
+const anchored: MountedSite = { ...site, root: { kind: 'ddoc', bundleHash: BUNDLE } }
+/** A site whose every opened file says when it is let go of unread, as a web server's response is. */
+const released: string[] = []
+const held: MountedSite = {
+  ...rootless,
+  open: async (path, range) => {
+    const file = open(path, range)
+    const iterator = file.body[Symbol.asyncIterator]()
+    return { ...file, body: { [Symbol.asyncIterator]: () => ({ next: async () => await iterator.next(), return: async () => { released.push(`${path} ${range === undefined ? 'whole' : `${String(range.start)}-${String(range.end)}`}`); return await iterator.return?.() ?? { done: true as const, value: undefined } } }) } }
+  }
+}
 const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: ROOT }, provenance: { via: 'fixture' } }
 const flakyResolves = new Map<string, number>()
 const resolver: NameResolver = {
@@ -115,11 +128,11 @@ const resolver: NameResolver = {
       if (seen === 1) throw new ResolutionError('unavailable', 'no gateway answered')
     }
     if (name === 'syncing.eth') throw new ResolutionError('not-synced', 'light client syncing')
-    if (name === 'site.eth' || name.endsWith('flaky.eth') || name === 'part.eth' || name === 'own.eth' || name === 'rootless.eth') return [record]
+    if (name === 'site.eth' || name.endsWith('flaky.eth') || name === 'part.eth' || name === 'own.eth' || name === 'rootless.eth' || name === 'ddoc.eth' || name === 'held.eth') return [record]
     throw new ResolutionError('not-found', 'no such name')
   }
 }
-const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async (_name, _records, _signal, partition) => { partitions.push(partition ?? ''); return _name === 'rootless.eth' ? rootless : site } }
+const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async (_name, _records, _signal, partition) => { partitions.push(partition ?? ''); return _name === 'rootless.eth' ? rootless : _name === 'ddoc.eth' ? anchored : _name === 'held.eth' ? held : site } }
 
 const registry = new ProtocolRegistry([
   defineProtocol(ENS, { resolvers: [resolver], sources: [{ row: 'ipfs-node', gatherer }] }),
@@ -191,6 +204,13 @@ describe('the .eth loopback server', () => {
     expect(reply.status).toBe(200)
     expect(reply.headers.etag).toBeUndefined()
     expect(reply.headers['cache-control']).toBe('no-store')
+  })
+
+  it('validates a site anchored by a DDOC tree by the tree\'s hash', async () => {
+    const reply = await get('/app.js', { host: 'ddoc.eth' })
+    expect(reply.headers.etag).toBe(`"${BUNDLE}"`)
+    expect(reply.headers['cache-control']).toBe('no-cache')
+    expect((await get('/app.js', { host: 'ddoc.eth', headers: { 'if-none-match': `"${BUNDLE}"` } })).status).toBe(304)
   })
 
   it('refuses a request pinned to a root once the name loads from a source with no root', async () => {
@@ -306,6 +326,23 @@ describe('the .eth loopback server', () => {
 
   it('refuses any method but GET and HEAD', async () => {
     expect((await get('/', { method: 'POST' })).status).toBe(405)
+  })
+
+  it('never takes a protocol switch, and opens nothing for a request that asks for one', async () => {
+    opened.length = 0
+    const reply = await get('/app.js', { headers: { upgrade: 'websocket', connection: 'Upgrade', 'sec-websocket-version': '13', 'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==' } })
+    expect(reply.status).toBe(400)
+    expect(reply.headers.upgrade).toBeUndefined()
+    expect(opened).toEqual([])
+  })
+
+  it('lets go of a file it opened only for its size: when a range is asked for, on HEAD, on a refused range and on the redirect to a folder', async () => {
+    released.length = 0
+    expect((await get('/app.js', { host: 'held.eth', headers: { range: 'bytes=1-3' } })).body.toString()).toBe('un(')
+    expect((await get('/app.js', { host: 'held.eth', method: 'HEAD' })).status).toBe(200)
+    expect((await get('/app.js', { host: 'held.eth', headers: { range: 'bytes=10-20' } })).status).toBe(416)
+    expect((await get('/docs', { host: 'held.eth' })).status).toBe(301)
+    expect(released).toEqual(['/app.js whole', '/app.js whole', '/app.js whole', '/docs whole'])
   })
 
   it('shows the not-found page, which can run and load nothing, for a missing path or name', async () => {

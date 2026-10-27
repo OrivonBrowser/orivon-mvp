@@ -93,6 +93,18 @@ if (expectedUrl !== undefined && location.href === expectedUrl) {
     reviewPermissions: async (): Promise<void> => {
       await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'reviewPermissions' } satisfies SiteInfoCommand)
     },
+    /** Loads this site from a row of the load order, or by the person's order again (null). Main stores it and reloads the tab. */
+    setLoadFrom: async (row: string | null): Promise<boolean> => {
+      return (await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'setLoadFrom', row } satisfies SiteInfoCommand)) === true
+    },
+    /** Compares two sources for this site, or stops. Main stores it and reloads the tab. */
+    setCrossCheck: async (on: boolean): Promise<boolean> => {
+      return (await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'setCrossCheck', on } satisfies SiteInfoCommand)) === true
+    },
+    /** Opens Settings at the load order; main knows where it is. */
+    openLoadOrder: async (): Promise<void> => {
+      await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'openLoadOrder' } satisfies SiteInfoCommand)
+    },
     openSiteSettings: async (): Promise<void> => {
       await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'openSiteSettings' } satisfies SiteInfoCommand)
     },

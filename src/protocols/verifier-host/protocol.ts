@@ -164,6 +164,8 @@ export interface SiteProvenance {
   readonly mountedAt: number
   /** The rows tried for this mount, with the record each one loaded or failed on. */
   readonly rows?: readonly { readonly row: string, readonly record: RecordType }[]
+  /** The types of the name's records some row could load, whether or not a row did: what the rows a person may choose for the site are matched against. */
+  readonly recordTypes?: readonly RecordType[]
   /** Where the bytes came from, for a protocol that reads from sources the person can choose between. */
   readonly servedFrom?: ServedFrom
 }
@@ -196,11 +198,23 @@ export interface IpfsPin {
   readonly bytes?: number
 }
 
+/** What the person chose for one site about where it loads from: the row to load through before the others (`from`), and whether a second source is compared. */
+export interface LoadChoice {
+  readonly from?: string
+  readonly crossCheck: boolean
+}
+
+/** A `LoadChoice` as a request to the host carries it, each field present only when set. */
+export interface HostLoadChoice {
+  readonly loadFrom?: string
+  readonly crossCheck?: true
+}
+
 export type HostRequest =
-  /** What is mounted for a host in a partition now, or null; never resolves anything. */
-  | { readonly kind: 'provenance', readonly host: string, readonly partition: string, readonly route?: TunnelRoute }
+  /** What is mounted for a host in a partition now, or null; never resolves anything. A site's own choice is part of what names a mount. */
+  | ({ readonly kind: 'provenance', readonly host: string, readonly partition: string, readonly route?: TunnelRoute } & HostLoadChoice)
   /** Resolves and mounts the host in the partition if it is not mounted there, then answers as `provenance` does. */
-  | { readonly kind: 'mount', readonly host: string, readonly partition: string, readonly route?: TunnelRoute }
+  | ({ readonly kind: 'mount', readonly host: string, readonly partition: string, readonly route?: TunnelRoute } & HostLoadChoice)
   | { readonly kind: 'status' }
   /** One file of IPFS content, every block checked, read in `partition` (a principal's own, `code:<principal>`): `maxBytes` at most `MAX_CODE_READ_BYTES`. */
   | { readonly kind: 'ipfs-get', readonly cid: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute, readonly maxBytes: number }
