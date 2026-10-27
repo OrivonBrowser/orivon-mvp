@@ -8,6 +8,7 @@ import { startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.
 import { MAX_ADD_BYTES } from '../protocol.js'
 import type { CodeReply, FromHost, HostConfig, IpfsPin } from '../protocol.js'
 import { partitionStoreKey } from '../partition-key.js'
+import { LOCAL_NODE_PARTITION_CONCURRENCY } from '../../ipfs/gatherer.js'
 import { PinTurns } from '../ipfs-keep.js'
 import { startHost } from '../service.js'
 import type { HostDeps, RunningHost } from '../service.js'
@@ -404,22 +405,68 @@ describe('pins take their turns', () => {
 })
 
 describe('reads of the code of one site', () => {
-  it('leave another site\'s read an answer well inside one mount timeout while the first asks for CIDs nobody has', async () => {
+  /** A node that never answers a block of the CIDs added to `dead`, and ends the request only when its caller gives up. */
+  const deadNode = (): { dead: Set<string>, hang: Intercept } => {
     const dead = new Set<string>()
     const hang: Intercept = async (url, init) => {
       if (init?.signal === undefined || ![...dead].some((cid) => url.pathname.includes(cid))) return undefined
       return await new Promise<Response>((_resolve, reject) => { init.signal?.addEventListener('abort', () => { reject(init.signal?.reason as Error) }, { once: true }) })
     }
+    return { dead, hang }
+  }
+  const nobodyHas = async (count: number, dead: Set<string>): Promise<string[]> => {
+    for (let i = 0; i < count; i++) dead.add(CID.createV1(0x55, await sha256.digest(bytes(`nobody has ${String(i)}`))).toString())
+    return [...dead]
+  }
+  type Read = CodeReply<{ readonly bytes: Uint8Array }>
+  const get = async (host: RunningHost, cid: string, partition: string, cancelled?: AbortSignal): Promise<Read> =>
+    await host.answer({ kind: 'ipfs-get', cid, partition, maxBytes: 1024 }, cancelled) as Read
+
+  it('leave another site\'s read an answer well inside one mount timeout while the first asks for CIDs nobody has', async () => {
+    const { dead, hang } = deadNode()
     const { host } = await started({ features: 'add,pin', intercept: hang })
     const served = await added(host, 'content a victim reads')
-    for (let i = 0; i < 8; i++) dead.add(CID.createV1(0x55, await sha256.digest(bytes(`nobody has ${String(i)}`))).toString())
-    const evil = [...dead].map(async (cid) => await host.answer({ kind: 'ipfs-get', cid, partition: 'code:evil.example', maxBytes: 1024 }))
+    const evil = (await nobodyHas(16, dead)).map(async (cid) => await get(host, cid, 'code:evil.example'))
     await new Promise((resolve) => setTimeout(resolve, 100))
     const began = Date.now()
-    const read = await host.answer({ kind: 'ipfs-get', cid: served, partition: 'code:victim.example', maxBytes: 1024 }) as CodeReply<{ readonly bytes: Uint8Array }>
-    expect(read.ok).toBe(true)
+    const read = await Promise.race([get(host, served, 'code:victim.example'), new Promise<'too slow'>((resolve) => setTimeout(() => { resolve('too slow') }, 5_000))])
+    expect(read).toMatchObject({ ok: true })
     expect(Date.now() - began).toBeLessThan(5_000)
     host.server.close()
     void Promise.allSettled(evil)
   }, 20_000)
+
+  it('stop holding a share of the node when the shell cancels them, so the site\'s next read starts at once', async () => {
+    const { dead, hang } = deadNode()
+    const { host } = await started({ features: 'add,pin', intercept: hang })
+    const served = await added(host, 'content the site reads after')
+    const shell = new AbortController()
+    const evil = (await nobodyHas(16, dead)).map(async (cid) => await get(host, cid, 'code:evil.example', shell.signal))
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    shell.abort()
+    expect(await Promise.all(evil.map(async (read) => await read.catch(() => 'stopped')))).toHaveLength(16)
+    const began = Date.now()
+    expect(await get(host, served, 'code:evil.example')).toMatchObject({ ok: true })
+    expect(Date.now() - began).toBeLessThan(5_000)
+  }, 20_000)
+
+  it('answer every read of a site that reads alone, at most a share of the node\'s slots at a time', async () => {
+    let open = 0
+    let peak = 0
+    const watch: Intercept = async (url) => {
+      if (!url.pathname.startsWith('/ipfs/')) return undefined
+      open++
+      peak = Math.max(peak, open)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      open--
+      return undefined
+    }
+    const { host } = await started({ features: 'add,pin', intercept: watch })
+    const cids: string[] = []
+    for (let i = 0; i < 24; i++) cids.push(await added(host, `content ${String(i)}`))
+    peak = 0
+    const reads = await Promise.all(cids.map(async (cid) => await get(host, cid, 'code:alone.example')))
+    expect(reads.every((read) => read.ok)).toBe(true)
+    expect(peak).toBe(LOCAL_NODE_PARTITION_CONCURRENCY)
+  })
 })

@@ -95,7 +95,7 @@ describe('Sites, for a site the person compares with a second source', () => {
 
   it('does not read from a server the site has permissions held back from, and says why', async () => {
     const { registry, state } = rig([ipfsRecord, httpsRecord], ['ipfs-node', 'https'])
-    const held = await new Sites(registry).get('a.eth', P, false, false, { crossCheck: true, holdUnchecked: true })
+    const held = await new Sites(registry).get('a.eth', P, false, false, { crossCheck: true, holdUnchecked: ['https', 'http'] })
     held.crossCheck?.compare('/a.js', digestOf('one'))
     await settled()
     expect(state.mounts.map((m) => m.row)).toEqual(['ipfs-node'])
@@ -105,6 +105,22 @@ describe('Sites, for a site the person compares with a second source', () => {
     free.crossCheck?.compare('/a.js', digestOf('one'))
     await settled()
     expect(state.mounts.map((m) => m.row)).toEqual(['ipfs-node', 'ipfs-node', 'https'])
+  })
+
+  it('does not read from a plain http server nothing can check for a site that keeps data, and says why', async () => {
+    const httpRecord: NameRecord = { type: 'http', key: 'content.http', pointer: { kind: 'url', scheme: 'http', url: 'http://site.example/' }, provenance: { via: 'fixture' } }
+    const { registry, state } = rig([ipfsRecord, httpRecord], ['ipfs-node', 'http'])
+    const sites = new Sites(registry, Date.now, 5_000, () => {}, () => false, () => false, setMode(DEFAULT_LOAD_ORDER, 'http', 'on'))
+    const keeps = await sites.get('a.eth', P, false, false, { crossCheck: true, holdsSiteData: true })
+    keeps.crossCheck?.compare('/a.js', digestOf('one'))
+    await settled()
+    expect(state.mounts.map((m) => m.row)).toEqual(['ipfs-node'])
+    expect(keeps.crossCheck?.report().failed).toContain('keeps data')
+
+    const free = await sites.get('b.eth', P, false, false, ON)
+    free.crossCheck?.compare('/a.js', digestOf('one'))
+    await settled()
+    expect(state.mounts.map((m) => m.row)).toEqual(['ipfs-node', 'ipfs-node', 'http'])
   })
 
   it('keeps what it found when the same bytes are proved again in the background', async () => {

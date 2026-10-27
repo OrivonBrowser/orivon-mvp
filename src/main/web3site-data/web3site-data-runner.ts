@@ -15,7 +15,7 @@ import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import { firstVisitNow } from '../app-setup/tab-setup-ref.js'
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
 import type { SubsystemContext } from '../registry.js'
-import { forgetCodeFiles, loadChoices, principalsKeepingFor } from '../verifier/verifier-subsystem.js'
+import { forgetCodeFiles, loadChoices, principalsKeepingFor, siteDataForgotten } from '../verifier/verifier-subsystem.js'
 import { madeSiteSessions } from '../route/site-routes.js'
 import { PROFILES, profilePartitionsToClear } from '../route/site-partition.js'
 import type { ShellServices } from '../shell/shell-services.js'
@@ -89,7 +89,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       }
     },
     loadChoicesStep((origin) => { loadChoices().forget(origin) }),
-    confirmedGrantsStep((origin) => { loadChoices().forgetConfirmedGrants(origin) }),
+    confirmedGrantsStep((origin) => { loadChoices().forgetConfirmedGrants(origin); siteDataForgotten() }),
     browserStorageStep({
       // Only an origin that has a partition: asking for any other would make an empty one.
       ownSession: async (origin) => servedBefore.delete(origin) || (await nodeLoaderStorage(userDataPath).listPinnedOrigins()).includes(origin) ? session.fromPartition(partitionFor(origin)) : undefined,

@@ -313,9 +313,10 @@ export class Sites {
   }
 
   /** The cross-check of a mounted site: its second source is mounted by itself when the first file is compared, under the partition the site was mounted in. */
-  private crossCheckOf (name: string, records: readonly NameRecord[], site: MountedSite, candidates: WalkedSite['candidates'], order: readonly LoadRow[], partition: string, holdUnchecked: boolean): CrossCheck {
+  private crossCheckOf (name: string, records: readonly NameRecord[], site: MountedSite, candidates: WalkedSite['candidates'], order: readonly LoadRow[], partition: string, held: Pick<LoadChoice, 'holdUnchecked' | 'holdsSiteData'>): CrossCheck {
     const second = secondCandidateOf(site.servedFrom?.source, candidates, order)
-    const source = second === undefined ? undefined : { row: second.row, mount: async (signal: AbortSignal) => await this.registry.mountCandidate(name, second, records, { signal, partition, holdUnchecked }) }
+    const hold = { ...(held.holdUnchecked !== undefined && { holdUnchecked: held.holdUnchecked }), ...(held.holdsSiteData === true && { holdsSiteData: true }) }
+    const source = second === undefined ? undefined : { row: second.row, mount: async (signal: AbortSignal) => await this.registry.mountCandidate(name, second, records, { signal, partition, ...hold }) }
     return new CrossCheck(source, () => typeof this.timeoutMs === 'function' ? this.timeoutMs() : this.timeoutMs, this.now)
   }
 
@@ -352,14 +353,15 @@ export class Sites {
         deadlineAt,
         ...(choice.from !== undefined && { prefer: choice.from }),
         ...(choice.only !== undefined && { only: choice.only }),
-        ...(choice.holdUnchecked === true && { holdUnchecked: true }),
+        ...(choice.holdUnchecked !== undefined && { holdUnchecked: choice.holdUnchecked }),
+        ...(choice.holdsSiteData === true && { holdsSiteData: true }),
         ...(partition !== undefined && { partition, consent: (row: string) => this.takeConsent(partition, row) }),
         loading: (row) => {
           if (!controller.signal.aborted) this.tellRow(host, row)
         }
       })
       // A mount with no partition is served once and never kept, so nothing would ever read what its comparisons found.
-      const crossCheck = choice.crossCheck && partition !== undefined ? this.crossCheckOf(resolved.name, resolved.records, site, candidates, order, partition, choice.holdUnchecked === true) : undefined
+      const crossCheck = choice.crossCheck && partition !== undefined ? this.crossCheckOf(resolved.name, resolved.records, site, candidates, order, partition, choice) : undefined
       return { site, resolver: resolved.resolver, mountedAt: this.now(), candidates, recordTypes: loadableTypes(resolved.records), ...(crossCheck !== undefined && { crossCheck }) }
     }))
     const deadline = new Promise<never>((_resolve, reject) => {

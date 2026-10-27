@@ -1,13 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { CID } from 'multiformats/cid'
-import { sha512 } from 'multiformats/hashes/sha2'
+import { sha256, sha512 } from 'multiformats/hashes/sha2'
 import { rootId } from '../../resolution/records.js'
 import type { NameRecord } from '../../resolution/records.js'
 import type { MountedSite } from '../../resolution/providers.js'
 import { generateKeyPair } from '@libp2p/crypto/keys'
 import { createIPNSRecord, marshalIPNSRecord } from 'ipns'
 import { base36 } from 'multiformats/bases/base36'
-import { createIpfsGatherer } from '../gatherer.js'
+import { LOCAL_NODE_PARTITION_CONCURRENCY, createIpfsGatherer } from '../gatherer.js'
 import { memorySequenceStore } from '../ipns.js'
 import { buildDag, fakeGateways } from './dag.test-helpers.js'
 
@@ -193,6 +193,90 @@ describe('the IPFS gatherer over a node on this computer', () => {
     await expect(read(site, '/')).rejects.toMatchObject({ failure: 'unverifiable' })
     expect(site.ddoc()).toMatchObject({ status: 'failed' })
     expect(gw.requests.filter((url) => url.includes(key))).toHaveLength(1)
+  })
+})
+
+describe('the IPFS gatherer over a node, with each partition holding a share of its slots', () => {
+  const NODE = 'http://127.0.0.1:20123'
+  const EVIL = 'https://evil.example'
+  const VICTIM = 'https://victim.example'
+  const rawBlock = async (text: string): Promise<{ cid: string, bytes: Uint8Array }> => {
+    const bytes = new TextEncoder().encode(text)
+    return { cid: CID.createV1(0x55, await sha256.digest(bytes)).toString(), bytes }
+  }
+  const rootOf = (cid: string): NameRecord[] => [onChain({ kind: 'ipfs', cid })]
+  const viaNode = (fetch: ReturnType<typeof fakeGateways>['fetch']): ReturnType<typeof createIpfsGatherer> =>
+    createIpfsGatherer({ fetch, gateways: [NODE], resolveTxt: async () => [], ipnsSequences: memorySequenceStore(), localNode: true })
+  const readAll = async (gatherer: ReturnType<typeof createIpfsGatherer>, cid: string, partition?: string): Promise<string> =>
+    await read(await gatherer.mount('a.eth', rootOf(cid), undefined, partition), '/')
+
+  /** A node that answers a block after a moment, and counts how many of its requests are open at once. */
+  function slowNode (blocks: Map<string, Uint8Array>, hangOn: ReadonlySet<string> = new Set()): { fetch: ReturnType<typeof fakeGateways>['fetch'], open: () => number, peak: () => number } {
+    const gw = fakeGateways(blocks)
+    let open = 0
+    let peak = 0
+    const fetch: typeof gw.fetch = async (url, init) => {
+      open++
+      peak = Math.max(peak, open)
+      try {
+        if ([...hangOn].some((cid) => url.includes(cid))) await new Promise<void>((_resolve, reject) => { init.signal.addEventListener('abort', () => { reject(new Error('the caller left')) }, { once: true }) })
+        await new Promise((resolve) => setTimeout(resolve, 15))
+        return await gw.fetch(url, init)
+      } finally {
+        open--
+      }
+    }
+    return { fetch, open: () => open, peak: () => peak }
+  }
+
+  it('leaves another partition its read at once while one partition\'s lookups for blocks nobody has hold their share', async () => {
+    const dead = new Set((await Promise.all(Array.from({ length: 16 }, async (_, i) => await rawBlock(`nobody has ${String(i)}`)))).map((block) => block.cid))
+    const node = slowNode(dag.blocks, dead)
+    const gatherer = viaNode(node.fetch)
+    const left = new AbortController()
+    const evil = [...dead].map(async (cid) => await (await gatherer.mount('x.eth', rootOf(cid), left.signal, EVIL)).open('/', undefined, left.signal))
+    await vi.waitFor(() => { expect(node.open()).toBe(LOCAL_NODE_PARTITION_CONCURRENCY) })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(node.open()).toBe(LOCAL_NODE_PARTITION_CONCURRENCY)
+    const started = Date.now()
+    expect(await read(await gatherer.mount('a.eth', rootOf(dag.root.toString()), undefined, VICTIM), '/app.js')).toBe('run()')
+    expect(Date.now() - started).toBeLessThan(2_000)
+    left.abort(new Error('the client went away'))
+    await Promise.allSettled(evil)
+    expect(node.open()).toBe(0)
+    expect(node.peak()).toBeLessThanOrEqual(LOCAL_NODE_PARTITION_CONCURRENCY + 1)
+  })
+
+  it('stops a partition\'s waiting reads with the caller, and holds none of the share they were queued for', async () => {
+    const dead = new Set((await Promise.all(Array.from({ length: 8 }, async (_, i) => await rawBlock(`nobody has ${String(i)}`)))).map((block) => block.cid))
+    const node = slowNode(dag.blocks, dead)
+    const gatherer = viaNode(node.fetch)
+    const left = new AbortController()
+    const evil = [...dead].map(async (cid) => await (await gatherer.mount('x.eth', rootOf(cid), left.signal, EVIL)).open('/', undefined, left.signal))
+    await vi.waitFor(() => { expect(node.open()).toBe(LOCAL_NODE_PARTITION_CONCURRENCY) })
+    left.abort(new Error('the client went away'))
+    await Promise.allSettled(evil)
+    expect(node.open()).toBe(0)
+    expect(await read(await gatherer.mount('a.eth', rootOf(dag.root.toString()), undefined, EVIL), '/app.js')).toBe('run()')
+  })
+
+  it('reads many blocks for a partition alone at the share, all of them, and the mounts with no partition together at one share', async () => {
+    const blocks = new Map<string, Uint8Array>()
+    for (let i = 0; i < 24; i++) {
+      const { cid, bytes } = await rawBlock(`block ${String(i)}`)
+      blocks.set(cid, bytes)
+    }
+    const cids = [...blocks.keys()]
+    const held = slowNode(blocks)
+    const kept = viaNode(held.fetch)
+    const texts = await Promise.all(cids.map(async (cid) => await readAll(kept, cid, VICTIM)))
+    expect(texts).toEqual(cids.map((_, i) => `block ${String(i)}`))
+    expect(held.peak()).toBe(LOCAL_NODE_PARTITION_CONCURRENCY)
+
+    const free = slowNode(blocks)
+    const unkept = viaNode(free.fetch)
+    await Promise.all(cids.map(async (cid) => await readAll(unkept, cid)))
+    expect(free.peak()).toBe(LOCAL_NODE_PARTITION_CONCURRENCY)
   })
 })
 
