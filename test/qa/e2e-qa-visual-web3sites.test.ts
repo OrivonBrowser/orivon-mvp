@@ -6,12 +6,13 @@
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import AdmZip from 'adm-zip'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
-import { appManifest, grantApp, startAppServer } from '../app-behaviours/app-behaviour-support.js'
+import { appManifest, grantApp, pageCall, startAppServer } from '../app-behaviours/app-behaviour-support.js'
 import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -87,7 +88,7 @@ for (const scheme of SCHEMES) {
         await scrollTo(settings, 'li.w3s-site.open')
         check('one row is open, with its panel', await settings.locator('.w3s-panel').count() === 1 && await open.locator('.w3s-toggle').getAttribute('aria-expanded') === 'true')
         await state(check, app, `web3sites-row-open-${scheme}`, {
-          expected: 'The same page with the row "Permissions first site" open: its chevron points down and under the row, indented past the mark, a "Permissions" heading with one line in orange, a globe icon and "Connect to 127.0.0.1", and a switch on its right that is on, then a "Tunnel for this site" label with a short grey sentence and a drop-down on the right, then the grey line "Keeps 0 bytes of files.", then a bar with four buttons level with each other: on the left "Open folder" with a folder icon, drawn dimmed, "Export..." with a download arrow icon beside it, an ordinary button, and "Import folder..." with an arrow-into-a-tray icon, drawn dimmed, and on the right "Delete..." with a trash icon in red text on a red-edged button. The other three rows stay closed and none is lit as if the pointer were on it. The panel is inside the page, its switch and drop-down are fully visible and nothing overlaps.',
+          expected: 'The same page with the row "Permissions first site" open: its chevron points down and under the row, indented past the mark, a "Permissions" heading with one line in orange, a globe icon and "Connect to 127.0.0.1", and a switch on its right that is on, then a "Tunnel for this site" label with a short grey sentence and a drop-down on the right, then the grey line "Keeps 0 bytes of files.", then a bar with four buttons level with each other: on the left "Open folder" with a folder icon, drawn dimmed, "Export..." with a download arrow icon beside it, an ordinary button, and "Import..." with an arrow-into-a-tray icon, and on the right "Delete..." with a trash icon in red text on a red-edged button. The other three rows stay closed and none is lit as if the pointer were on it. The panel is inside the page, its switch and drop-down are fully visible and nothing overlaps.',
           action: 'Opened the row of the site using a permission.'
         }, settings)
         await stubNativeDialogs(app, { save: exportPath })
@@ -98,7 +99,7 @@ for (const scheme of SCHEMES) {
         await settings.evaluate(() => { const active = document.activeElement; if (active instanceof HTMLElement) active.blur() })
         await scrollTo(settings, '.w3s-status')
         await state(check, app, `web3sites-exported-${scheme}`, {
-          expected: 'The same row still open, and under the bar of four buttons ("Open folder" dimmed, "Export...", "Import folder..." dimmed and the red "Delete...") one grey line of small text that reads "Exported to web3sites-export-visual.orivon-site.zip: its files, browser storage and permissions." It sits whole inside the panel, wraps inside it if it is long, and does not overlap the buttons above it. No row is lit as if the pointer were on it.',
+          expected: 'The same row still open, and under the bar of four buttons ("Open folder" dimmed, "Export...", "Import..." and the red "Delete...") one grey line of small text that reads "Exported to web3sites-export-visual.orivon-site.zip: its files, browser storage and permissions." It sits whole inside the panel, wraps inside it if it is long, and does not overlap the buttons above it. No row is lit as if the pointer were on it.',
           action: 'Pressed Export in the open row and saved to a file.'
         }, settings)
         const delete_ = open.locator('.w3s-actions .btn.danger')
@@ -106,7 +107,7 @@ for (const scheme of SCHEMES) {
         await settings.evaluate(() => { const active = document.activeElement; if (active instanceof HTMLElement) active.blur() })
         check('Delete is armed and says so', await waitFor(async () => (await delete_.textContent()) === 'Click again to delete'))
         await state(check, app, `web3sites-delete-armed-${scheme}`, {
-          expected: 'The same row still open, and under the grey "Keeps 0 bytes of files." line a bar of four buttons: on the left "Open folder" with a folder icon, drawn dimmed because this site keeps no files, "Export..." with a download arrow icon beside it and "Import folder..." dimmed like the folder button, and on the right a solid red button with white text "Click again to delete", no icon. The red button is fully visible inside the panel, level with the folder button, nothing overlaps and no row is lit as if the pointer were on it.',
+          expected: 'The same row still open, and under the grey "Keeps 0 bytes of files." line a bar of four buttons: on the left "Open folder" with a folder icon, drawn dimmed because this site keeps no files, "Export..." with a download arrow icon beside it and "Import..." an ordinary button, and on the right a solid red button with white text "Click again to delete", no icon. The red button is fully visible inside the panel, level with the folder button, nothing overlaps and no row is lit as if the pointer were on it.',
           action: 'Pressed Delete once in the open row, which arms it.'
         }, settings)
       })
@@ -117,35 +118,86 @@ for (const scheme of SCHEMES) {
     }
   }, QA_TEST_TIMEOUT_MS * 3)
 
-  it(`Settings > Web3sites asks before a folder replaces a site's files (${scheme})`, async () => {
+  it(`Settings > Web3sites asks what to import and before it replaces or gives back anything (${scheme})`, async () => {
     const folder = mkdtempSync(join(tmpdir(), 'orivon-web3sites-import-visual-'))
     const chosen = join(folder, 'lounge-home')
     mkdirSync(join(chosen, 'users'), { recursive: true })
     writeFileSync(join(chosen, 'config.js'), 'module.exports = {}')
     writeFileSync(join(chosen, 'users', 'alice.json'), '{"networks":[]}')
+    const exportPath = join(folder, 'import-visual.orivon-site.zip')
     const server = await startAppServer()
     const { app, chrome } = await launchShell({ scheme })
     try {
-      await runPhase('visual state of the question an Import folder asks', async (check) => {
-        await stubNativeDialogs(app, { open: [chosen] })
+      await runPhase('visual states of the questions an Import asks', async (check) => {
+        await stubNativeDialogs(app)
         await grantApp(app, server.origin, appManifest('import-visual', { fs: { quotaBytes: 1_048_576 } }), [{ capability: 'fs', patterns: [] }])
         const site = await visitInNewTab(app, chrome, `${server.origin}/`)
+        await pageCall(server, site.view, async () => {
+          await (window as unknown as { orivon: { fs: { writeFile: (p: string, d: Uint8Array) => Promise<void> } } }).orivon.fs.writeFile('kept.txt', new TextEncoder().encode('hello'))
+          localStorage.setItem('note', 'stored')
+        })
         await closeSiteTab(app, chrome, site.tabId, server.origin)
         const settings = await openSettings(app, chrome, '/apps')
         const row = await openWeb3site(settings, 'Behaviour import-visual')
+        await stubNativeDialogs(app, { save: exportPath })
+        await exportButton(row).click()
+        check('the export the import will read was saved', await waitFor(() => existsSync(exportPath)))
+        // The date the question names is fixed so that the picture does not change from day to day.
+        const zip = new AdmZip(exportPath)
+        const manifest = JSON.parse(zip.readAsText('orivon-export.json')) as Record<string, unknown>
+        zip.updateFile('orivon-export.json', Buffer.from(JSON.stringify({ ...manifest, exportedAt: '2026-10-26T12:00:00.000Z' })))
+        zip.writeZip(exportPath)
         const bring = importButton(row)
-        check('Import folder is offered and enabled with no tab of the site open', await waitFor(async () => await bring.isEnabled()))
+        check('Import is offered and enabled with no tab of the site open', await waitFor(async () => await bring.isEnabled()))
+
         await bring.click()
-        const panel = await waitQuestion(app)
-        await panel.waitForSelector('.q:not(.arming)')
-        const said = await readQuestion(panel)
-        check('the question warns, offers Cancel and Replace and says what stays', said.warning && said.buttons.join('|') === 'Cancel|Replace' && said.detail.startsWith('Its browser storage and permissions stay as they are.'), JSON.stringify(said))
-        await fixPort(settings, panel)
+        const choice = await waitQuestion(app)
+        await choice.waitForSelector('.q:not(.arming)')
+        check('the choice offers the export file, the folder and a way out', (await readQuestion(choice)).buttons.join('|') === 'Cancel|Export file...|Folder...')
+        await fixPort(settings, choice)
+        await state(check, app, `web3sites-import-choice-${scheme}`, {
+          expected: 'The Settings page of Web3sites with one row open behind a question panel that floats under the address pill: the title "Import into ..." naming the site, the message "What do you want to import?", a smaller detail that says an export made by Orivon brings back its files, browser storage and permissions and that a folder replaces only its files, and three buttons, from left to right Cancel, Export file... (the filled one) and Folder.... Title, message, detail and all three buttons are whole inside the panel and nothing overlaps.',
+          action: 'Granted a loopback site a files permission, wrote a file and local storage, closed its tab, exported it, opened its row in Settings and pressed Import...'
+        }, settings)
+        await stubNativeDialogs(app, { open: [chosen] })
+        await answerQuestion(app, 'Folder...')
+        const folderPanel = await waitQuestion(app)
+        await folderPanel.waitForSelector('.q:not(.arming)')
+        const said = await readQuestion(folderPanel)
+        check('the folder question warns, offers Cancel and Replace and says what stays', said.warning && said.buttons.join('|') === 'Cancel|Replace' && said.detail.startsWith('Its browser storage and permissions stay as they are.'), JSON.stringify(said))
+        await fixPort(settings, folderPanel)
         await state(check, app, `web3sites-import-folder-replace-${scheme}`, {
-          expected: 'The Settings page of Web3sites with one row open behind a question panel that floats under the address pill in the warning style: the title "Replace the files of ..." naming the site, the message "Its files are replaced by the 2 files (34 bytes) in lounge-home.", a smaller detail "Its browser storage and permissions stay as they are. Browser storage from another app, such as a desktop app\'s own database, is not imported.", and two buttons, Cancel and Replace (Cancel on the left, Replace the filled one). Title, message, detail and both buttons are whole inside the panel and nothing overlaps.',
-          action: 'Granted a loopback site a files permission, closed its tab, opened its row in Settings, pressed Import folder... and chose a folder.'
+          expected: 'The Settings page of Web3sites with one row open behind a question panel that floats under the address pill in the warning style: the title "Replace the files of ..." naming the site, the message "Its files are replaced by the 2 files (34 bytes) in lounge-home.", a smaller detail "Its browser storage and permissions stay as they are. Browser storage from another app, such as a desktop app\'s own database, is not imported.", and two buttons, Cancel and Replace (the filled one). Title, message, detail and both buttons are whole inside the panel and nothing overlaps.',
+          action: 'Chose Folder... in the import question and picked a folder.'
         }, settings)
         await answerQuestion(app, 'Cancel')
+
+        await stubNativeDialogs(app, { open: [exportPath] })
+        await bring.click()
+        await waitQuestion(app)
+        await answerQuestion(app, 'Export file...')
+        const archivePanel = await waitQuestion(app)
+        await archivePanel.waitForSelector('.q:not(.arming)')
+        const archiveSaid = await readQuestion(archivePanel)
+        check('the export question warns and lists the file, the files and the browser storage', archiveSaid.warning && archiveSaid.detail.includes('Files: 1 (5 bytes)') && archiveSaid.detail.includes('Browser storage: ') && archiveSaid.detail.includes('import-visual.orivon-site.zip'), JSON.stringify(archiveSaid))
+        await fixPort(settings, archivePanel)
+        await state(check, app, `web3sites-import-replace-${scheme}`, {
+          expected: 'The Settings page of Web3sites with one row open behind a question panel in the warning style: the title "Replace what ... keeps?" naming the site, the message "Its files and browser storage are replaced by the ones in this export. What it keeps now is lost.", a smaller detail of four short lines (the file name import-visual.orivon-site.zip, "Files: 1 (5 bytes)", "Browser storage: " with its counts of cookies, databases and items, and "Exported" with a date), and two buttons, Cancel and Replace (the filled one). Every line and both buttons are whole inside the panel and nothing overlaps.',
+          action: 'Chose Export file... in the import question and picked the export saved before.'
+        }, settings)
+        await answerQuestion(app, 'Replace')
+        const permissions = await waitQuestion(app)
+        await permissions.waitForSelector('.q:not(.arming)')
+        const permissionsSaid = await readQuestion(permissions)
+        check('the permissions question asks to give back what the site had, one switch for its files permission', permissionsSaid.message.startsWith('Give ') && permissionsSaid.choices.length === 1 && permissionsSaid.buttons.join('|') === 'Not now|Give', JSON.stringify(permissionsSaid))
+        await fixPort(settings, permissions)
+        await state(check, app, `web3sites-import-permissions-${scheme}`, {
+          expected: 'The Settings page of Web3sites with one row open behind a question panel under the address pill: the site named at the top, the message "Give ... what it had?", one row with a files icon, words about keeping files and a switch that is on, and two buttons, Not now and Give (the filled one). The row, its switch and both buttons are whole inside the panel and nothing overlaps.',
+          action: 'Answered Replace to the export question of the import.'
+        }, settings)
+        await answerQuestion(app, 'Give')
+        const status = row.locator('.w3s-status').first()
+        check('the status line says what came back', await waitFor(async () => (await status.textContent().catch(() => null))?.startsWith('Imported its files, browser storage and 1 permission from import-visual.orivon-site.zip') === true))
         check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
       })
     } finally {
@@ -153,7 +205,7 @@ for (const scheme of SCHEMES) {
       await server.close()
       rmSync(folder, { recursive: true, force: true })
     }
-  }, QA_TEST_TIMEOUT_MS)
+  }, QA_TEST_TIMEOUT_MS * 2)
 
   it(`Settings > Web3sites looks right with no sites (${scheme})`, async () => {
     const { app, chrome } = await launchShell({ scheme })

@@ -34,3 +34,88 @@ export function folderReplaceQuestion (domain: string, folderName: string, count
     focus: 'dialog'
   }
 }
+
+/** What an import may bring in: asked first, so the person says which of the two shapes they hold. */
+export function importChoiceQuestion (domain: string): QuestionSpec {
+  return {
+    kind: 'confirm',
+    title: `Import into ${domain}`,
+    message: 'What do you want to import?',
+    detail: 'An export made by Orivon brings back its files, browser storage and permissions. A folder replaces only its files, such as the data folder of the site\'s desktop app; browser storage from another app is not imported.',
+    buttons: ['Export file...', 'Folder...', 'Cancel'],
+    cancelId: 2,
+    guarded: [0, 1],
+    focus: 'dialog'
+  }
+}
+
+/** What an archive holds, for the question that asks before it replaces what the site keeps. */
+export interface ArchiveSummary {
+  readonly fileName: string
+  readonly files: number
+  readonly fileBytes: number
+  /** Null when the export carries no browser storage. */
+  readonly storage: { readonly cookies: number, readonly databases: number, readonly localStorageItems: number } | null
+  /** The ISO time the manifest names; shown as a date when it is one. */
+  readonly exportedAt: string
+}
+
+const plural = (count: number, one: string, many: string): string => `${String(count)} ${count === 1 ? one : many}`
+
+function dateWords (iso: string): string | undefined {
+  const time = Date.parse(iso)
+  return Number.isNaN(time) ? undefined : new Date(time).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+}
+
+export function archiveReplaceQuestion (domain: string, archive: ArchiveSummary): QuestionSpec {
+  const storage = archive.storage === null
+    ? 'Browser storage: not in this export'
+    : `Browser storage: ${plural(archive.storage.cookies, 'cookie', 'cookies')}, ${plural(archive.storage.databases, 'database', 'databases')}, ${plural(archive.storage.localStorageItems, 'item', 'items')}`
+  const exported = dateWords(archive.exportedAt)
+  return {
+    kind: 'confirm',
+    warning: true,
+    title: `Replace what ${domain} keeps?`,
+    message: 'Its files and browser storage are replaced by the ones in this export. What it keeps now is lost.',
+    detail: [archive.fileName, `Files: ${String(archive.files)} (${sizeWords(archive.fileBytes)})`, storage, ...(exported === undefined ? [] : [`Exported ${exported}`])].join('\n'),
+    buttons: ['Replace', 'Cancel'],
+    cancelId: 1,
+    guarded: [0],
+    focus: 'dialog'
+  }
+}
+
+/** One permission the export held that the site's current version still asks for. */
+export interface OfferedPermission {
+  readonly capability: string
+  /** The words of the key popup's row for it. */
+  readonly message: string
+  readonly warning: boolean
+}
+
+export interface PermissionsOffer {
+  readonly rows: readonly OfferedPermission[]
+  /** How many archived permissions the current version does not ask for. */
+  readonly notOffered: number
+  /** The kinds of link the site was chosen to open; they are not restored. */
+  readonly linkSchemes: readonly string[]
+}
+
+export function permissionsQuestion (domain: string, offer: PermissionsOffer): QuestionSpec {
+  const notes = [
+    ...(offer.notOffered > 0 ? [`Not offered: ${plural(offer.notOffered, 'permission', 'permissions')} this version does not ask for.`] : []),
+    ...(offer.linkSchemes.length > 0 ? [`Not restored: the kinds of link it opened (${offer.linkSchemes.join(', ')}); it asks again when it needs them.`] : [])
+  ]
+  return {
+    kind: 'consent',
+    warning: offer.rows.some((row) => row.warning),
+    title: domain,
+    message: `Give ${domain} what it had?`,
+    ...(notes.length === 0 ? {} : { detail: notes.join('\n') }),
+    choices: offer.rows.map((row) => ({ id: row.capability, icon: row.capability, message: row.message, warning: row.warning, on: true })),
+    buttons: ['Give', 'Not now'],
+    cancelId: 1,
+    guarded: [0, 1],
+    focus: 'dialog'
+  }
+}
