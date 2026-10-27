@@ -9,6 +9,11 @@ function judged (level: number, names: readonly string[] = []): ProviderVerdict 
   return { status: 'judged', provider: { name: 'P', address: 'x' }, evaluation: { id: `cid:${CID}`, name: 'App', version: undefined, evaluated: '2026-10-05', trustlessity: { level, privacy: level === 4 }, summary: undefined, operations: [], connections: [], evidence: [], names } }
 }
 
+function unusableNames (level: number): ProviderVerdict {
+  const verdict = judged(level)
+  return verdict.status === 'judged' ? { ...verdict, evaluation: { ...verdict.evaluation, namesUnusable: true } } : verdict
+}
+
 /** A facts object for which all five conditions hold; each test breaks one. */
 function holding (overrides: Partial<UpdateTrustFacts> = {}): UpdateTrustFacts {
   return { verdict: judged(3), pinnedVerdict: judged(3), versionOrder: 1, shownAt: { kind: 'name', name: 'app.eth' }, newDomain: 'app.eth', originHost: 'app.eth', pointersVerified: true, ...overrides }
@@ -91,6 +96,11 @@ describe('updateTrust with an evaluation that lists names', () => {
 
   it('still wants the pointers proven', () => {
     expect(updateTrust(holding({ verdict: judged(3, ['app.eth']), pointersVerified: false }))).toEqual({ verified: false, reasons: ['unproven-name'] })
+  })
+
+  it('is not verified when the evaluation lists names this client cannot use, even if the manifest names this host', () => {
+    const verdict = unusableNames(3)
+    expect(updateTrust(holding({ verdict, pinnedVerdict: verdict }))).toEqual({ verified: false, reasons: ['not-listed'] })
   })
 })
 

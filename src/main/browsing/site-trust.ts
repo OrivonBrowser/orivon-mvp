@@ -15,7 +15,7 @@ import { ddocVerdict } from '../../trust/ddoc.js'
 import type { DdocVerdict, PublishedTree } from '../../trust/ddoc.js'
 import { displayedLevel, isContentAddressed, websiteLevel } from '../../trust/website-level.js'
 import type { ScoreLevel, WebsiteLevel } from '../../trust/website-level.js'
-import { scoreIdOf } from '../../trust/score-provider.js'
+import { evaluationListsNames, scoreIdOf } from '../../trust/score-provider.js'
 import { domainBinding, judgedLevelCounts } from '../../trust/domain-binding.js'
 import type { DomainBinding, HomeFacts } from '../../trust/domain-binding.js'
 import { judgedLevelCountsAt, nameBinding } from '../../trust/name-binding.js'
@@ -234,7 +234,7 @@ export type Placement =
 
 /** Whether `verdict` is a judged evaluation that lists names. */
 export function listsNames (verdict: ProviderVerdict): boolean {
-  return verdict.status === 'judged' && verdict.evaluation.names.length > 0
+  return verdict.status === 'judged' && evaluationListsNames(verdict.evaluation)
 }
 
 /**

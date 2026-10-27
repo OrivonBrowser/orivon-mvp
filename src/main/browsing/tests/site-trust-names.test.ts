@@ -82,6 +82,23 @@ describe('an evaluation that lists names', () => {
   })
 })
 
+describe('an evaluation that lists names this client cannot use', () => {
+  const unusable = (): ProviderVerdict => {
+    const verdict = judged(4, [])
+    return verdict.status === 'judged' ? { ...verdict, evaluation: { ...verdict.evaluation, namesUnusable: true } } : verdict
+  }
+
+  it('counts at no name, and reads no manifest, for manifest-less content', async () => {
+    const { trust, reads } = await trustAt('https://attacker.eth', { kind: 'name', name: 'attacker.eth' }, unusable())
+    expect(reads).toBe(0)
+    expect(trust).toMatchObject({ displayedLevel: 2, judgedShown: false, judgedElsewhere: true, nameBinding: 'unlisted' })
+  })
+
+  it('still counts at the content\'s own address', async () => {
+    expect((await trustAt(`https://${CID}.ipfs.orivon`, { kind: 'own-address' }, unusable())).trust).toMatchObject({ displayedLevel: 4, nameBinding: 'own-address' })
+  })
+})
+
 describe('an evaluation that lists no names', () => {
   const verdict = judged(4, [])
 

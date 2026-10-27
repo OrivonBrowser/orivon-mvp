@@ -156,10 +156,12 @@ A website evaluation may list the names its content was judged at. A name is one
 
 A provider lists a name once within an evaluation and lists at most 16 names. A name may appear in
 several evaluations, for builds of one site judged in turn. A client lowercases ASCII capitals before it
-compares and treats text in none of these forms as no name. It reads a `names` field that is not a list,
-or lists more than 16, as absent, and skips an entry in a form it does not know. An unknown
+compares and treats text in none of these forms as no name. It ignores a `names` field that is not a list,
+and skips an entry in a form it does not know. An unknown
 form therefore never hides the evaluation: a form added later is skipped by an older client, which then
-counts the level at the names it does know.
+counts the level at the names it does know. A list that leaves it no name to count at, because it lists
+more than 16 or every entry is in a form the client does not know, is still a list of names: the
+evaluation counts at the content's own address and at no name, and never falls back to the manifest.
 
 What a client does with the list is [How Orivon uses an answer](#how-orivon-uses-an-answer). When an
 evaluation lists names, only the provider says where the judgement applies: the client adds no name from a
@@ -238,7 +240,7 @@ What follows bounds this build of Orivon, not the standard.
   origin in developer mode** is exempt, so a person building a site sees its judged level before any name
   lists it; the page says it is developer mode.
 - **An evaluation that lists no names keeps the manifest's domain.** For an evaluation that
-  lists no names (an absent field, an empty list, or a list with no name in a form this client knows),
+  lists no names (an absent field, a field that is not a list, or an empty list),
   the judgement of the content covers the
   `domain` its manifest names (`capability-api.md`, `domain`) and counts only at that host. The same
   files under another name, or a manifest with no `domain` or one that could not be read, show the observed
