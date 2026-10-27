@@ -54,6 +54,8 @@ const INDEX = 'index.html'
 /** How long, and up to what size, the last file checked is kept for the next open of it. */
 const RECENT_MS = 10_000
 const RECENT_MAX_BYTES = 8 * 1024 * 1024
+/** How long a file of any size waits for the one open that follows the open that read it. */
+const HANDOFF_MS = 1000
 
 const unavailable = (message: string): ResolutionError => new ResolutionError('unavailable', clipMessage(message))
 const unverifiable = (message: string): ResolutionError => new ResolutionError('unverifiable', clipMessage(message), true)
@@ -189,7 +191,7 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
     }
   }
 
-  const fetchDeclaration = async (base: string, signal: AbortSignal | undefined): Promise<DdocDeclaration> => {
+  const fetchDeclaration = async (base: string, signal: AbortSignal | undefined): Promise<{ declaration: DdocDeclaration, bytes: Uint8Array }> => {
     const { signal: limited, release } = deadline(signal)
     try {
       const answer = await get(`${base}${DDOC_PATH}`, {}, limited)
@@ -207,7 +209,7 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
       }
       const declaration = parseDdocDeclaration(raw)
       if (declaration === undefined) throw unverifiable(`${DDOC_PATH} is not a readable hash tree`)
-      return declaration
+      return { declaration, bytes }
     } finally {
       release()
     }
@@ -235,10 +237,13 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
 
       const anchor = records.find((r) => r.pointer.kind === 'ddoc-root')
       let declared: Map<string, string> | undefined
+      let declarationBytes: Uint8Array | undefined
       let root: MountedSite['root']
       if (anchor !== undefined && anchor.pointer.kind === 'ddoc-root') {
         const bundleHash = anchor.pointer.bundleHash
-        const declaration = await fetchDeclaration(base, signal)
+        const fetched = await fetchDeclaration(base, signal)
+        const { declaration } = fetched
+        declarationBytes = fetched.bytes
         let tree: string | undefined
         try {
           // The declaration carries no sizes; a leaf commits to its file's length, and each read is capped on its own.
@@ -267,18 +272,37 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
         return undefined
       }
 
-      /** The last file checked, kept briefly: a ranged request is served by one open for the size and another for the range, and a player asks for ranges of one file in turn. */
-      let recent: { readonly canonical: string, readonly bytes: Uint8Array, readonly contentType: string | null } | undefined
+      /**
+       * The last file checked, in two holds. The hand-off keeps it whatever its size for the open that follows straight away (a ranged request is one open for the
+       * size and another for the range), is used up by that open and expires after a second. The retention keeps one of at most 8 MiB for ten seconds, for a player's next range.
+       */
+      type Checked = { readonly canonical: string, readonly bytes: Uint8Array, readonly contentType: string | null }
+      let recent: Checked | undefined
+      let handoff: Checked | undefined
       let forgetRecent: ReturnType<typeof setTimeout> | undefined
-      const remember = (entry: NonNullable<typeof recent>): void => {
+      let forgetHandoff: ReturnType<typeof setTimeout> | undefined
+      const remember = (entry: Checked): void => {
         clearTimeout(forgetRecent)
+        clearTimeout(forgetHandoff)
         recent = entry.bytes.length <= RECENT_MAX_BYTES ? entry : undefined
+        handoff = entry
         forgetRecent = setTimeout(() => { recent = undefined }, RECENT_MS)
+        forgetHandoff = setTimeout(() => { handoff = undefined }, HANDOFF_MS)
         forgetRecent.unref()
+        forgetHandoff.unref()
+      }
+      const takeKept = (canonical: string): Checked | undefined => {
+        if (handoff?.canonical === canonical) {
+          const kept = handoff
+          handoff = undefined
+          clearTimeout(forgetHandoff)
+          return kept
+        }
+        return recent?.canonical === canonical ? recent : undefined
       }
 
       /** The file at `asked`, read whole from the server and checked against its leaf; a file that is not the one the tree names is refused and DDOC reports `failed`. */
-      const download = async (found: { served: string, canonical: string, asked: string }, openSignal: AbortSignal | undefined): Promise<NonNullable<typeof recent>> => {
+      const download = async (found: { served: string, canonical: string, asked: string }, openSignal: AbortSignal | undefined): Promise<Checked> => {
         const { served, canonical, asked } = found
         const { signal: limited, release } = deadline(openSignal)
         let bytes: Uint8Array
@@ -306,9 +330,14 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
       }
 
       const openChecked = async (path: string, range: GatherRange | undefined, openSignal: AbortSignal | undefined): Promise<GatheredFile> => {
+        if (path === DDOC_PATH && declarationBytes !== undefined) {
+          const whole = declarationBytes
+          const part = range === undefined ? whole : whole.subarray(Math.min(range.start, whole.length), Math.min(range.end + 1, whole.length))
+          return { servedPath: DDOC_PATH, size: whole.length, contentType: 'application/json', body: (async function * () { if (part.length > 0) yield part })() }
+        }
         const found = leafPath(path)
         if (found === undefined) throw new ResolutionError('not-found', clipMessage(`${path} is not in the site's hash tree`))
-        const { bytes, contentType } = recent?.canonical === found.canonical ? recent : await download(found, openSignal)
+        const { bytes, contentType } = takeKept(found.canonical) ?? await download(found, openSignal)
         const end = range === undefined ? bytes.length : Math.min(range.end + 1, bytes.length)
         const part = range === undefined ? bytes : bytes.subarray(Math.min(range.start, bytes.length), end)
         const typed = hasExtension(found.served) ? {} : { contentType: servedContentType(contentType) }

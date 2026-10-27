@@ -114,6 +114,7 @@ it('[app:eth-name-https-record-is-static] loads a .eth name from the server its 
       check(`a WebSocket to the name never opens (${seen.socket.join(',')})`, !seen.socket.includes('open') && seen.socket.includes('close'))
       check(`the server's cookie never reaches the page, the page's own stays (${seen.cookie})`, seen.cookie.includes('mine=1') && !seen.cookie.includes('sid='))
       check('no POST reached the server', site.requests.every((request) => request.method === 'GET'), JSON.stringify(site.requests.map((request) => request.method)))
+      check('the WebSocket request never reached the server', site.requests.every((request) => request.path !== '/live'), JSON.stringify(site.requests.map((request) => request.path)))
       check('no request carried an Upgrade header', site.requests.every((request) => !request.upgrade && request.headers['upgrade'] === undefined))
       check('no request carried a Cookie, Origin or Referer header', site.requests.every((request) => request.headers['cookie'] === undefined && request.headers['origin'] === undefined && request.headers['referer'] === undefined), JSON.stringify(site.requests.map((request) => request.headers)))
 

@@ -423,7 +423,16 @@ describe('a record source with a DDOC record', () => {
     const large = await mountChecked({ '/big.bin': 'x'.repeat(9 * 1024 * 1024) })
     await large.site.open('/big.bin')
     await large.site.open('/big.bin', { start: 0, end: 9 })
-    expect(large.fetch.calls.filter((c) => c.url.endsWith('/big.bin'))).toHaveLength(2)
+    expect(large.fetch.calls.filter((c) => c.url.endsWith('/big.bin')), 'the hand-off serves the open that follows').toHaveLength(1)
+    await large.site.open('/big.bin', { start: 10, end: 19 })
+    expect(large.fetch.calls.filter((c) => c.url.endsWith('/big.bin')), 'the hand-off is used up and the file is too large to retain').toHaveLength(2)
+  })
+
+  it('answers the declaration of an anchored mount from the bytes it checked', async () => {
+    const { site, root } = await mountChecked(files)
+    const opened = await site.open(DDOC_PATH)
+    expect(opened.contentType).toBe('application/json')
+    expect(JSON.parse(await textOf(opened)).bundleHash).toBe(root)
   })
 
   it('refuses a file that is not its leaf, serves none of it, and reports DDOC failed', async () => {
