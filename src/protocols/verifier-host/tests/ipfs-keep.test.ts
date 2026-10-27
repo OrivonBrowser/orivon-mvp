@@ -344,7 +344,7 @@ describe('reads of the code of one site', () => {
     const evil = [...dead].map(async (cid) => await host.answer({ kind: 'ipfs-get', cid, partition: 'code:evil.example', maxBytes: 1024 }))
     await new Promise((resolve) => setTimeout(resolve, 100))
     const began = Date.now()
-    const read = await host.answer({ kind: 'ipfs-get', cid: served, partition: 'code:victim.example', maxBytes: 1024 })
+    const read = await host.answer({ kind: 'ipfs-get', cid: served, partition: 'code:victim.example', maxBytes: 1024 }) as CodeReply<{ readonly bytes: Uint8Array }>
     expect(read.ok).toBe(true)
     expect(Date.now() - began).toBeLessThan(5_000)
     host.server.close()
