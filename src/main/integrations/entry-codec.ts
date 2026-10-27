@@ -12,7 +12,8 @@ import { isRecord } from './stored-file.js'
 /** Rows a file may hold. Provisional: far more than a person installs. */
 export const MAX_ROWS = 1024
 const MAX_KEY_LENGTH = 128
-const MAX_ID_LENGTH = 80
+/** The longest id the registry takes: `builtin:std-` and a 96-character standard code. */
+const MAX_ID_LENGTH = 108
 const BUILT_IN_PREFIX = 'builtin:'
 const SHA256 = /^[0-9a-f]{64}$/
 

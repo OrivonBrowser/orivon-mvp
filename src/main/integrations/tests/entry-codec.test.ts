@@ -91,9 +91,14 @@ describe('the choices for the built-ins on disk', () => {
     ])
   })
 
+  it('keeps the id of the module a standard code is defined by, whose code is upper case and as long as a code may be', () => {
+    const id = `builtin:std-${'A'.repeat(96)}`
+    expect(parseBuiltInChoices([stored({ ...good, id })]).map((choice) => choice.id)).toEqual([id])
+  })
+
   it.each<[string, object]>([
     ['an id that names no built-in', { ...good, id: 'https://x.example#a' }],
-    ['an id past the bound', { ...good, id: `builtin:${'a'.repeat(100)}` }],
+    ['an id past the bound', { ...good, id: `builtin:${'a'.repeat(101)}` }],
     ['a key that is empty', { ...good, key: '' }],
     ['a key that is not text', { ...good, key: 3 }],
     ['an order that is not a count', { ...good, order: -2 }],
