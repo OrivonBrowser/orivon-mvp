@@ -19,6 +19,7 @@ import { popoverShown, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { openSettings } from '../support/web3sites-kept-support.js'
 import { runCommand } from '../support/auth-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { unreadableCid } from '../support/unreadable-cid.js'
 import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
@@ -111,26 +112,24 @@ async function closePopover (app: ElectronApplication, chrome: Page): Promise<vo
 
 for (const scheme of SCHEMES) {
   it(`the site info popover shows where a name's page loaded from, what failed first, and the Load from page (${scheme})`, async () => {
-    const sites = { pick: { 'index.html': page('pick ipfs') }, broken: { 'index.html': page('broken ipfs') } }
+    const sites = { pick: { 'index.html': page('pick ipfs') } }
     const node = await startFixtureGateway(sites)
-    node.failRoot('broken', 503, 100_000)
     const publicGateway = await startFixtureGateway(sites)
     const swarm = await startSwarmFixture()
     const pickSwarm = swarm.addSite({ 'index.html': page('pick swarm') })
     const brokenSwarm = swarm.addSite({ 'index.html': page('broken swarm') })
-    const order = encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'ipfs-gateways', 'off'))
+    const order = encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'https', 'off'))
     const { app, chrome } = await launchShell({
       scheme,
       seedProfile: async (dir: string) => { await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.loadOrder': order } })) },
       env: {
         ORIVON_TEST_ETH_FIXTURES: JSON.stringify({
-          'pick.eth': { contenthash: `ipfs://${node.roots['pick']!}`, 'content.bzz': `bzz://${pickSwarm}` },
-          'broken.eth': { contenthash: `ipfs://${node.roots['broken']!}`, 'content.bzz': `bzz://${brokenSwarm}` }
+          'pick.eth': { contenthash: `ipfs://${node.roots['pick']!}`, 'content.bzz': `bzz://${pickSwarm}`, 'content.https': 'https://pick.example/' },
+          'broken.eth': { contenthash: `ipfs://${unreadableCid()}`, 'content.bzz': `bzz://${brokenSwarm}` }
         }),
         ORIVON_TEST_IPFS_GATEWAYS: publicGateway.url,
         ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
         ORIVON_TEST_IPFS_NODE: node.url,
-        ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '1000',
         ORIVON_TEST_SWARM_ENDPOINTS: swarm.url
       }
     })
@@ -149,7 +148,7 @@ for (const scheme of SCHEMES) {
         await popup.locator('#loading-page .radio-group').waitFor()
         await popup.mouse.move(1, 1)
         await state(check, app, `site-info-load-from-page-${scheme}`, {
-          expected: 'The popup shows the Load from page: a back arrow and the title "Load from", the sentence "Where Orivon loads pick.eth from. Only this site changes; the order for every site is in Settings.", then four radio rows. The first, "Your order in Settings", is lit (a filled accent dot, a framed row). Then "IPFS · Orivon\'s IPFS node", "Swarm · Orivon\'s Swarm node" and "IPFS · Public gateways (off in your order)", each with a small grey second line "its IPFS record · verified" (or Swarm) where "verified" is green. A line separates them from "Check with a second source" with an off switch at the right end, and a grey help text under it. A line, then the link "Change the order for every site". Text wraps inside the popup, nothing is cut or overlapping.',
+          expected: 'The popup shows the Load from page: a back arrow and the title "Load from", the sentence "Where Orivon loads pick.eth from. Only this site changes; the order for every site is in Settings.", then five radio rows. The first, "Your order in Settings", is lit (a filled accent dot, a framed row). Then "IPFS · Orivon\'s IPFS node", "Swarm · Orivon\'s Swarm node", "IPFS · Public gateways" and "HTTPS · The site\'s server (off in your order)", each with a small grey second line such as "its IPFS record · verified" where "verified" is green, and "not checked" on the HTTPS row is orange. A line separates them from "Check with a second source" with an off switch at the right end, and a grey help text under it. A line, then the link "Change the order for every site". Text wraps inside the popup, nothing is cut or overlapping.',
           action: 'Pressed "Load from" on the Loaded from block.'
         })
         await closePopover(app, chrome)
@@ -160,7 +159,7 @@ for (const scheme of SCHEMES) {
         await openLoadedFrom(app, chrome)
         await state(check, app, `site-info-loaded-from-failed-first-${scheme}`, {
           expected: 'The popup is open on its main page for broken.eth. The framed block reads "Loaded from" then "Orivon\'s Swarm node · verified" in green with "Load from" and a chevron at the right end, a grey line "its content.bzz record", and under it a line in orange with a small warning triangle: "Orivon\'s IPFS node could not load it: ..." giving the reason. The text wraps inside the popup, nothing is cut or overlapping.',
-          action: 'Opened broken.eth, whose IPFS root the node cannot give, clicked the shield and its back arrow.'
+          action: 'Opened broken.eth, whose IPFS record Orivon cannot read, clicked the shield and its back arrow.'
         })
       })
     } finally {

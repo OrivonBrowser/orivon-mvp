@@ -1,12 +1,12 @@
 // The site-info popover's "Loaded from" block and its "Load from" page, end to end, on names with several records. `pick.eth` has
-// an IPFS contenthash and a Swarm record, `solo.eth` only a Swarm record, `broken.eth` an IPFS contenthash the node cannot give
-// and a Swarm record. The public gateways row is Off in the person's order and the gateway fixture is never asked.
+// an IPFS contenthash and a Swarm record, `solo.eth` only a Swarm record, `broken.eth` an IPFS contenthash of a kind Orivon cannot
+// read and a Swarm record. The HTTPS row is Off in the person's order, and the public gateway fixture is never asked.
 //   - the main page says which source loaded the page, with the record, and "Load from" opens the page: the person's order,
 //     then a radio for each row that could load the name (the Off row among them, marked);
 //   - arrow keys move between the radios without choosing; Space chooses Swarm, the tab reloads from Swarm, and the block then
 //     says so and that the person chose it; "Use my order" loads by the order again;
 //   - the cross-check switch is stored; a site with one source shows it disabled, with its note;
-//   - a node that cannot give the root is named by the block as the source that failed first;
+//   - a source that cannot load the site is named by the block as the one that failed first;
 //   - the footer link opens Settings at the load order.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/sites/e2e-site-info-load-from.test.ts
@@ -20,9 +20,10 @@ import { findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/s
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { runCommand } from '../support/auth-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { unreadableCid } from '../support/unreadable-cid.js'
 import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
 
-const LOAD_TIMEOUT_MS = 90_000
+const LOAD_TIMEOUT_MS = 45_000
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS + 6 * LOAD_TIMEOUT_MS
 
 const page = (title: string): string => `<!doctype html><meta charset="utf-8"><title>${title}</title><body>${title}</body>`
@@ -66,15 +67,14 @@ it('[site-info-load-from] the main page names the source that loaded the page an
       console.log(`[load-from] ${pass ? 'ok  ' : 'FAIL'} ${name}${detail === undefined ? '' : ` -- ${detail}`}`)
       record(name, pass, detail)
     }
-    const sites = { pick: { 'index.html': page('pick ipfs') }, broken: { 'index.html': page('broken ipfs') } }
+    const sites = { pick: { 'index.html': page('pick ipfs') } }
     const node = await startFixtureGateway(sites)
-    node.failRoot('broken', 503, 100_000)
     const publicGateway = await startFixtureGateway(sites)
     const swarm = await startSwarmFixture()
     const pickSwarm = swarm.addSite({ 'index.html': page('pick swarm') })
     const soloSwarm = swarm.addSite({ 'index.html': page('solo swarm') })
     const brokenSwarm = swarm.addSite({ 'index.html': page('broken swarm') })
-    const order = encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'ipfs-gateways', 'off'))
+    const order = encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'https', 'off'))
     let app: ElectronApplication | undefined
     try {
       app = await launchElectron({
@@ -83,15 +83,14 @@ it('[site-info-load-from] the main page names the source that loaded the page an
         seedProfile: async (dir: string) => { await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.loadOrder': order } })) },
         env: {
           ORIVON_TEST_ETH_FIXTURES: JSON.stringify({
-            'pick.eth': { contenthash: `ipfs://${node.roots['pick']!}`, 'content.bzz': `bzz://${pickSwarm}` },
+            'pick.eth': { contenthash: `ipfs://${node.roots['pick']!}`, 'content.bzz': `bzz://${pickSwarm}`, 'content.https': 'https://pick.example/' },
             'solo.eth': { 'content.bzz': `bzz://${soloSwarm}` },
-            'broken.eth': { contenthash: `ipfs://${node.roots['broken']!}`, 'content.bzz': `bzz://${brokenSwarm}` }
+            'broken.eth': { contenthash: `ipfs://${unreadableCid()}`, 'content.bzz': `bzz://${brokenSwarm}` }
           }),
           ORIVON_TEST_IPFS_GATEWAYS: publicGateway.url,
           ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
           ORIVON_TEST_IPFS_NODE: node.url,
-          ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '1000',
-          ORIVON_TEST_SWARM_ENDPOINTS: swarm.url
+            ORIVON_TEST_SWARM_ENDPOINTS: swarm.url
         }
       })
       const running = app
@@ -120,7 +119,7 @@ it('[site-info-load-from] the main page names the source that loaded the page an
       check(`the page says where the order for every site is, by the place Settings is in (${intro})`, intro.includes(`the order for every site is in ${LOAD_ORDER_PLACE.short}.`))
       const radios = await popup.locator('#loading-page [role="radio"]').evaluateAll((els) => els.map((el) => ({ text: (el as HTMLElement).innerText.replaceAll('\n', ' | '), checked: el.getAttribute('aria-checked'), row: (el as HTMLElement).dataset['row'] ?? '' })))
       check(`the first radio is the person's order in Settings, lit (${JSON.stringify(radios)})`, radios[0]?.text === `Your order in ${LOAD_ORDER_PLACE.short}` && radios[0].checked === 'true')
-      check('then one radio for each row that could load the name, in the walk\'s order, the Off row last and marked', JSON.stringify(radios.map((radio) => radio.row)) === JSON.stringify(['', 'ipfs-node', 'swarm-node', 'ipfs-gateways']) && radios[3]?.text.includes('(off in your order)') === true && radios[1]?.text.includes('(off in your order)') === false)
+      check('then one radio for each row that could load the name, in the walk\'s order, the Off row last and marked', JSON.stringify(radios.map((radio) => radio.row)) === JSON.stringify(['', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'https']) && radios[4]?.text.includes('(off in your order)') === true && radios.slice(0, 4).every((radio) => !radio.text.includes('(off in your order)')), JSON.stringify(radios))
       check('a radio names the type, the source, the record and what the check proves', radios[2]?.text.includes(`${ROW_WORDS['swarm-node'].badge} · ${ROW_WORDS['swarm-node'].source}`) === true && radios[2].text.includes('verified'))
       check('only one radio is a Tab stop, the lit one', await popup.locator('#loading-page [role="radio"][tabindex="0"]').count() === 1 && await popup.locator('#loading-page [role="radio"][aria-checked="true"][tabindex="0"]').count() === 1)
 
@@ -177,9 +176,9 @@ it('[site-info-load-from] the main page names the source that loaded the page an
       check('its cross-check switch is disabled, with the note that there is no second source', await solo.isDisabled() && (await textOf(popup, '#cross-check-note')).includes('This site has no second source to compare with'))
       check('and its page lists the person\'s order and Swarm only', JSON.stringify(await popup.locator('#loading-page [role="radio"]').evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset['row'] ?? ''))) === JSON.stringify(['', 'swarm-node']))
 
-      // A node that cannot give the root is named as the source that failed first.
+      // A source that cannot load the site is named as the one that failed first.
       await runCommand(chrome, 'tab.new')
-      check('broken.eth loads from Swarm once the node cannot give its IPFS root', await open('broken.eth', 'bzz://broken.eth/', 'broken swarm'))
+      check('broken.eth loads from Swarm once its IPFS record cannot be read', await open('broken.eth', 'bzz://broken.eth/', 'broken swarm'))
       popup = await openLoaded(running, chrome)
       const failed = await textOf(popup, '#loaded-from .loaded-failed')
       check(`the block names Orivon's IPFS node as the source that failed first (${failed})`, failed.startsWith(`${ROW_WORDS['ipfs-node'].name} could not load it`) && await popup.locator('#loaded-from .loaded-failed.warn .icon-warning').count() === 1)

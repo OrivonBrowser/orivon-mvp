@@ -115,7 +115,7 @@ export function renderLoadingPage (container: HTMLElement, info: SiteInfo, trust
     return
   }
 
-  container.append(paragraph('loading-intro', introText(info.displayOrigin)))
+  container.append(paragraph('loading-intro', introText(info.displayOrigin.replace(/^https?:\/\//, ''))))
 
   const radios = loadFromRadios(loading)
   const lit = Math.max(0, radios.findIndex((radio) => radio.checked))
