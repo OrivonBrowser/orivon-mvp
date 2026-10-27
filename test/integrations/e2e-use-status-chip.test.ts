@@ -47,10 +47,14 @@ async function recordChip (chrome: Page): Promise<void> {
     const log: ChipChange[] = []
     ;(window as unknown as { __chipLog: ChipChange[] }).__chipLog = log
     const button = document.querySelector<HTMLButtonElement>('#integration-chip button')
-    if (button === null) throw new Error('the chip is not in the chrome')
+    const words = document.querySelector<HTMLElement>('#integration-chip .integration-chip-text')
+    if (button === null || words === null) throw new Error('the chip is not in the chrome')
+    let last = !button.hidden
     new MutationObserver(() => {
       const shown = !button.hidden
-      if (log.at(-1)?.shown !== shown) log.push({ at: Date.now(), shown, text: button.textContent ?? '' })
+      if (shown === last) return
+      last = shown
+      log.push({ at: Date.now(), shown, text: words.textContent ?? '' })
     }).observe(button, { attributes: true, attributeFilter: ['hidden'], childList: true, subtree: true, characterData: true })
   })
 }
@@ -62,7 +66,7 @@ async function chipLog (chrome: Page): Promise<ChipChange[]> {
 async function chipNow (chrome: Page): Promise<{ shown: boolean, text: string }> {
   return await chrome.evaluate(() => {
     const button = document.querySelector<HTMLButtonElement>('#integration-chip button')
-    return { shown: button !== null && !button.hidden, text: button?.textContent ?? '' }
+    return { shown: button !== null && !button.hidden, text: document.querySelector('#integration-chip .integration-chip-text')?.textContent ?? '' }
   })
 }
 

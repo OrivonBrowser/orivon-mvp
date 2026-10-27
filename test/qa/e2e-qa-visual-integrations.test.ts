@@ -283,10 +283,11 @@ for (const scheme of SCHEMES) {
           return seam?.listening === true
         }), 20_000)
         check('the verifier host is listening', listening)
+        await visit(app, chrome, `${server.origin}/`)
         await clickAddressBarRetrying(chrome, 'https://slow.eth/')
         const shown = await waitFor(async () => await chrome.evaluate(() => {
           const button = document.querySelector<HTMLButtonElement>('#integration-chip button')
-          return button !== null && !button.hidden && button.textContent === 'Asking your Ethereum node...'
+          return button !== null && !button.hidden && document.querySelector('#integration-chip .integration-chip-text')?.textContent === 'Asking your Ethereum node...'
         }), 8_000)
         check('the chip reads "Asking your Ethereum node..." after half a second', shown)
         const live = await chrome.evaluate(() => {
@@ -298,8 +299,9 @@ for (const scheme of SCHEMES) {
         // The spinner and the tab's loading ring would differ in every capture.
         await chrome.emulateMedia({ reducedMotion: 'reduce' })
         await state(check, app, `toolbar-integration-chip-${scheme}`, {
-          expected: 'The window shows one tab, loading, and its address bar reading "https://slow.eth/" (the tab still has no page). At the right end of the address pill, after the Web3 mark if there is one and before the tunnel button, sits a small rounded chip in the pill\'s dim text colour on a faint grey plate: a 12 px ring (a spinner, held still) on its left and the words "Asking your Ethereum node..." beside it, in the same small bold type as the Web3 mark. The chip is level with the other marks of the pill, its words are whole with no ellipsis, and nothing in the pill overlaps or is cut. The words are readable in this colour scheme.',
-          action: 'Typed a .eth name whose resolution the test holds for 25 seconds, and waited for the chip.'
+          expected: 'The window shows one tab, loading, still titled "Fixture page", and its address bar reading "https://slow.eth/" over the page the tab still holds. At the right end of the address pill, after the Web3 mark if there is one and before the tunnel button, sits a small rounded chip in the pill\'s dim text colour on a faint grey plate: a 12 px ring (a spinner, held still) on its left and the words "Asking your Ethereum node..." beside it, in the same small bold type as the Web3 mark. The chip is level with the other marks of the pill, its words are whole with no ellipsis, and nothing in the pill overlaps or is cut. The words are readable in this colour scheme.',
+          action: 'Typed a .eth name whose resolution the test holds for 25 seconds, and waited for the chip.',
+          audit: { pages: [chrome] }
         })
       })
     } finally {
