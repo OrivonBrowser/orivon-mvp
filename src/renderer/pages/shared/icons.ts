@@ -368,3 +368,10 @@ export function gripIcon (): SVGSVGElement {
     el.append(circle(9, 12, 1), circle(9, 5, 1), circle(9, 19, 1), circle(15, 12, 1), circle(15, 5, 1), circle(15, 19, 1))
   })
 }
+
+/** An octagon with a bar and a dot inside, the mark of a severe risk: it reads as a stop sign where a colour alone would not. */
+export function stopIcon (): SVGSVGElement {
+  return icon((el) => {
+    el.append(path(polygon(8, 10, Math.PI / 8), '2'), line(12, 7.5, 12, 12.5), line(12, 16, 12.01, 16))
+  })
+}

@@ -57,9 +57,17 @@ describe('uncheckedSourceQuestion', () => {
         message: summary.message,
         ...(summary.explanation === undefined ? {} : { detail: summary.explanation }),
         warning: true,
-        on: true
+        on: true,
+        risk: 'high'
       })
     }
+  })
+
+  it('makes Load a double press while a broad grant is switched on, and Not now never one', () => {
+    const spec = uncheckedSourceQuestion(facts())
+    expect(spec.doublePressWhenRisky).toEqual([LOAD])
+    expect(spec.doublePress).toBeUndefined()
+    expect(spec.guarded).toEqual([NOT_NOW, LOAD])
   })
 
   it('styles a grant as a warning although its own wording does not, because it is broad', () => {

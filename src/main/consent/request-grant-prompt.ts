@@ -13,8 +13,12 @@ import { formatOriginForDisplay } from './grant-prompt-origin.js'
 import { takeFirstPromptNote, withFirstPromptLine } from './first-prompt-note.js'
 import type { Broker } from '../../broker/broker-contracts.js'
 import { askCaller, holdCaller } from './ask-caller.js'
+import { shownGrantRisk, softenedLine } from './grant-level.js'
 import type { ConsentPrompt } from './request-grant.js'
-import type { SofteningFor } from './score-softening.js'
+import { needsDoublePress } from './risk-scale.js'
+import type { SofteningLookup } from './score-softening.js'
+
+const NO_SOFTENING: SofteningLookup = async () => ({ level: undefined, badge: undefined })
 
 /**
  * Builds the real ConsentPrompt request-grant-subsystem.ts wires in.
@@ -24,7 +28,7 @@ import type { SofteningFor } from './score-softening.js'
  * succeeded, but a person must never be asked to approve a grant this
  * dialog cannot actually describe.
  *
- * `softeningFor` defaults to never softening (`./score-softening.ts`); the real
+ * `softeningFor` defaults to never softening and drawing no badge (`./score-softening.ts`); the real
  * one is wired in at `./request-grant-subsystem.ts`. `extensionsOnSite` (the extensions disclosure,
  * docs/planning/extensions-exploration.md) is the same shape, wired to the
  * real `../extensions/site-reach-runner.js` at the same place, and
@@ -32,7 +36,7 @@ import type { SofteningFor } from './score-softening.js'
  */
 export function createGrantPrompt (
   broker: Broker,
-  softeningFor: SofteningFor = () => undefined,
+  softeningFor: SofteningLookup = NO_SOFTENING,
   extensionsOnSite: (origin: string) => Promise<readonly string[]> = async () => [],
   firstOfProfile: () => boolean = takeFirstPromptNote
 ): ConsentPrompt {
@@ -44,7 +48,8 @@ export function createGrantPrompt (
       return false
     }
 
-    const [names, level] = await Promise.all([extensionsOnSite(origin), softeningFor(origin)])
+    const [names, softening] = await Promise.all([extensionsOnSite(origin), softeningFor(origin, true)])
+    const { level } = softening
     // The page that asked may have navigated the tab elsewhere, or closed
     // it, while the manifest and extensions above were being read -- never
     // show a dialog for a page the person is no longer looking at
@@ -55,18 +60,25 @@ export function createGrantPrompt (
     // The tab stays where it is until the person has answered: an answer
     // given to a page that has become another page would grant that page.
     const detail = firstOfProfile() ? withFirstPromptLine(content.detail, formatOriginForDisplay(origin)) : content.detail
+    const { risk, softened } = shownGrantRisk(capability, patterns, level)
+    const display = formatOriginForDisplay(origin)
     const release = holdCaller(caller)
     try {
       const { response } = await askCaller(caller, {
         kind: 'consent',
-        origin: formatOriginForDisplay(origin),
+        origin: display,
         warning: content.warning,
         title: content.title,
         message: content.message,
         detail,
+        risk,
+        ...(softening.badge === undefined ? {} : { badge: softening.badge }),
+        ...(softened ? { facts: [softenedLine(display, softening.badge)] } : {}),
         buttons: ['Allow', 'Deny'],
         cancelId: 1,
         guarded: [0],
+        // A high or severe grant is confirmed by pressing twice, as a file on this computer is (`./local-file-consent.ts`).
+        ...(needsDoublePress([risk]) ? { doublePress: [0], doublePressNote: `Press Allow twice: this is a ${risk}-risk grant.` } : {}),
         focus: 'dialog'
       }, abandoned)
       return response === 0
