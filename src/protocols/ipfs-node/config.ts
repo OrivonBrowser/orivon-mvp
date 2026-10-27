@@ -21,8 +21,11 @@ export const LOCK_DIRECTORY = `${DATABASE_FILE}.lock`
  */
 export const DELEGATED_ROUTERS = ['https://delegated-ipfs.dev/routing/v1', 'https://cid.contact/routing/v1'] as const
 
-/** What one partition's pins may hold together, in bytes: the node's own default, stated here because a node only has the flag when it advertises pinning. */
-export const PIN_CAP_BYTES = 128 * 1024 * 1024
+/** The size of the node's block store, in bytes. The pins of every partition together may hold half of it, which is the budget `PIN_CAP_BYTES` is a share of. */
+export const STORE_CAP_BYTES = 1024 * 1024 * 1024
+
+/** What one partition's pins may hold, in bytes: a sixteenth of the budget all partitions' pins share, so one site that keeps as much as it may leaves room for fifteen others. A node only has the flag when it advertises pinning. */
+export const PIN_CAP_BYTES = 32 * 1024 * 1024
 
 /** The mode a config names; a start that names none, or one this build does not know, asks the network only: the choice that tells no service anything. */
 export function routingModeOf (options: LocalNodeConfig['options']): RoutingMode {
@@ -44,7 +47,7 @@ export function nodeArguments (config: Pick<LocalNodeConfig, 'apiPort' | 'option
     '--online',
     '--routing-mode', routing,
     ...(routing === 'auto' ? ['--delegated-router', DELEGATED_ROUTERS.join(',')] : []),
-    ...(pinsOf(config.options) ? ['--pin-cap-bytes', String(PIN_CAP_BYTES)] : []),
+    ...(pinsOf(config.options) ? ['--store-cap-bytes', String(STORE_CAP_BYTES), '--pin-cap-bytes', String(PIN_CAP_BYTES)] : []),
     '--db', `${GUEST_DATA_DIR}/${DATABASE_FILE}`,
     '--trace-filter', 'warn'
   ]

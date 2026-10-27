@@ -7,7 +7,7 @@ import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../ens/descriptor.js'
 import { nodeSource } from '../../ipfs-sources.js'
-import { FAILURE_TTL_MS, MAX_CONCURRENT_MOUNTS, MAX_SITES, mustRemount, Sites, SITE_TTL_MS, STALE_SERVE_MS } from '../sites.js'
+import { FAILURE_TTL_MS, MAX_CONCURRENT_MOUNTS, MAX_MOUNTS_PER_PRINCIPAL, MAX_SITES, mustRemount, Sites, SITE_TTL_MS, STALE_SERVE_MS } from '../sites.js'
 
 const P = 'https://top.example'
 const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: 'bafkqaaa' }, provenance: { via: 'fixture' } }
@@ -576,5 +576,77 @@ describe('Sites -- stale-while-revalidate', () => {
         expect((error as GatewaysOffered).message).toContain("Orivon's IPFS node did not find this site in time")
       }
     })
+  })
+})
+
+describe('Sites, when each partition has a share of the proofs', () => {
+  const EVIL = 'code:evil.example'
+  const VICTIM = 'code:victim.example'
+
+  /** Names starting `dead` are never answered until the mount's deadline aborts them; the others answer after `delayMs`. `running` counts the names starting `evil` being proved now, and `peak` the most at once. */
+  function world (options: { delayMs?: number, perPartition?: number | undefined } = {}) {
+    const state = { running: 0, peak: 0 }
+    const resolver: NameResolver = {
+      id: 'stub',
+      namespaces: ['.eth'],
+      resolve: async (name, signal) => {
+        if (name.startsWith('dead')) await new Promise<never>((_resolve, reject) => { signal?.addEventListener('abort', () => { reject(signal.reason) }, { once: true }) })
+        const counted = name.startsWith('evil')
+        if (counted) { state.running++; state.peak = Math.max(state.peak, state.running) }
+        await new Promise((resolve) => setTimeout(resolve, options.delayMs ?? 0))
+        if (counted) state.running--
+        return [record]
+      }
+    }
+    const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async () => site }
+    const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer)] })])
+    const sites = new Sites(r, Date.now, 400, () => {}, () => false, () => false, DEFAULT_LOAD_ORDER, 'perPartition' in options ? options.perPartition : MAX_MOUNTS_PER_PRINCIPAL)
+    return { sites, state }
+  }
+
+  it('does not queue another partition\'s mount behind a partition that keeps every proof waiting', async () => {
+    const { sites } = world()
+    const hostile = Array.from({ length: 16 }, async (_, i) => await sites.get(`dead${String(i)}.eth`, EVIL).catch((error: unknown) => error))
+    const began = Date.now()
+    await expect(sites.get('good.eth', VICTIM)).resolves.toBeDefined()
+    expect(Date.now() - began).toBeLessThan(300)
+    expect((await Promise.all(hostile)).every((outcome) => outcome instanceof ResolutionError)).toBe(true)
+  })
+
+  it('holds a partition to its share, and still gives its other names their turns in its own queue', async () => {
+    const { sites, state } = world({ delayMs: 10 })
+    const names = Array.from({ length: 6 }, (_, i) => `evil${String(i)}.eth`)
+    await Promise.all(names.map(async (name) => await sites.get(name, EVIL)))
+    expect(state.peak).toBe(MAX_MOUNTS_PER_PRINCIPAL)
+    for (const name of names) expect(await sites.current(name, EVIL)).toBeDefined()
+  })
+
+  it('holds a partition to a share above one while a mount of it is still running', async () => {
+    const { sites, state } = world({ delayMs: 10, perPartition: 2 })
+    await Promise.all(Array.from({ length: 6 }, async (_, i) => await sites.get(`evil${String(i)}.eth`, EVIL)))
+    expect(state.peak).toBe(2)
+  })
+
+  it('lets several partitions prove at once, each within its share', async () => {
+    const { sites, state } = world({ delayMs: 20 })
+    const partitions = Array.from({ length: MAX_CONCURRENT_MOUNTS + 2 }, (_, i) => `code:p${String(i)}.example`)
+    await Promise.all(partitions.flatMap((partition) => [0, 1].map(async (n) => await sites.get(`evil-${partition}-${String(n)}.eth`, partition))))
+    expect(state.peak).toBe(MAX_CONCURRENT_MOUNTS)
+  })
+
+  it('keeps no queue for a partition that has nothing waiting', async () => {
+    const { sites } = world()
+    for (let i = 0; i < 20; i++) await sites.get('good.eth', `code:p${String(i)}.example`)
+    await expect(sites.get('dead.eth', EVIL)).rejects.toBeInstanceOf(ResolutionError)
+    expect((sites as unknown as { turns: Map<string, unknown> }).turns.size).toBe(0)
+  })
+
+  it('lets a mount kept in no partition, and a table made without a share, fill the shared slots', async () => {
+    const shared = world({ delayMs: 10, perPartition: undefined })
+    await Promise.all(Array.from({ length: 6 }, async (_, i) => await shared.sites.get(`evil${String(i)}.eth`, EVIL)))
+    expect(shared.state.peak).toBe(MAX_CONCURRENT_MOUNTS)
+    const loose = world({ delayMs: 10 })
+    await Promise.all(Array.from({ length: 6 }, async (_, i) => await loose.sites.get(`evil${String(i)}.eth`, undefined)))
+    expect(loose.state.peak).toBe(MAX_CONCURRENT_MOUNTS)
   })
 })

@@ -35,6 +35,8 @@ export const MAX_SITES = 64
 const ABORT_GRACE_MS = 200
 /** Names being proven at once. The rest wait, inside their own deadline. */
 export const MAX_CONCURRENT_MOUNTS = 4
+/** How many names one principal's reads may have being proven at once, in a table that gives each partition a share: a principal that asks for many names nobody serves fills its own queue, not the slots every other principal's reads wait for. */
+export const MAX_MOUNTS_PER_PRINCIPAL = 1
 
 /**
  * Whether a mounted site must be mounted again for a page load the person starts: one a yes loaded (`ServedFrom.reason`: no other
@@ -102,6 +104,8 @@ export class Sites {
   /** In order of last use, oldest first. */
   private readonly entries = new Map<string, Entry>()
   private readonly mounting = new Slots(MAX_CONCURRENT_MOUNTS)
+  /** The queue in front of `mounting` of each partition that has a mount running or waiting, when each partition has a share of it. */
+  private readonly turns = new Map<string, { readonly slots: Slots, users: number }>()
   /** Part of every key, so a mount made under an order the person has since changed is never found. */
   private generation = 0
 
@@ -119,7 +123,9 @@ export class Sites {
     private readonly remount: (site: MountedSite, partition: string) => boolean = () => false,
     /** Uses up the person's yes for `row` of the site `partition`, for the walk that stops at that row. */
     private readonly takeConsent: (partition: string, row: string) => boolean = () => false,
-    private order: readonly LoadRow[] = DEFAULT_LOAD_ORDER
+    private order: readonly LoadRow[] = DEFAULT_LOAD_ORDER,
+    /** The mounts one partition may have being proven at once, of the shared slots; absent, a partition may fill them. A mount kept in no partition is never held to it. */
+    private readonly mountsPerPartition?: number
   ) {}
 
   /** The person changed the order: no mount made under the old one is served again. */
@@ -270,6 +276,23 @@ export class Sites {
     this.entries.clear()
   }
 
+  /** Runs `task` after the earlier mounts of `partition` when each partition has a share, and at once otherwise. */
+  private async inTurn<T> (partition: string | undefined, task: () => Promise<T>): Promise<T> {
+    if (partition === undefined || this.mountsPerPartition === undefined) return await task()
+    let own = this.turns.get(partition)
+    if (own === undefined) {
+      own = { slots: new Slots(this.mountsPerPartition), users: 0 }
+      this.turns.set(partition, own)
+    }
+    own.users++
+    try {
+      return await own.slots.run(task)
+    } finally {
+      own.users--
+      if (own.users === 0 && this.turns.get(partition) === own) this.turns.delete(partition)
+    }
+  }
+
   private async mount (host: string, partition: string | undefined, choice: LoadChoice): Promise<SiteRecord> {
     const controller = new AbortController()
     const timeoutMs = typeof this.timeoutMs === 'function' ? this.timeoutMs() : this.timeoutMs
@@ -277,7 +300,7 @@ export class Sites {
     const deadlineAt = Date.now() + timeoutMs + ABORT_GRACE_MS
     const order = this.order
     let timer: ReturnType<typeof setTimeout> | undefined
-    const work = this.mounting.run(async () => {
+    const work = this.inTurn(partition, async () => await this.mounting.run(async () => {
       controller.signal.throwIfAborted()
       const resolved = await this.registry.resolve(host, controller.signal)
       const { site, candidates } = await this.registry.walk(resolved.name, resolved.records, {
@@ -293,7 +316,7 @@ export class Sites {
         }
       })
       return { site, resolver: resolved.resolver, mountedAt: this.now(), candidates, recordTypes: loadableTypes(resolved.records) }
-    })
+    }))
     const deadline = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => {
         controller.abort()
