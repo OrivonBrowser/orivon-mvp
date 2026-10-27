@@ -22,5 +22,8 @@ declare global {
 export function installQuestionTestHook (ask: AskQuestion): void {
   if (!SEAM_ENABLED) return
   const results: QuestionResult[] = []
-  globalThis.__orivonDevAskQuestion = { results, ask: (spec) => { void ask({}, spec).then((result) => { results.push(result) }) } }
+  globalThis.__orivonDevAskQuestion = {
+    results,
+    ask: (spec) => { void ask({}, spec).then((result) => { results.push(result) }).catch((error: unknown) => { console.error('[question] the test hook\'s question failed:', error) }) }
+  }
 }
