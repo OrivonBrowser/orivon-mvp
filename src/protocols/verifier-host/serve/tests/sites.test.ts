@@ -409,6 +409,20 @@ describe('Sites -- stale-while-revalidate', () => {
       expect(told).toEqual(['ipfs-node', 'ipfs-gateways', 'ipfs-node'])
     })
 
+    it('holds a mount to the record asked for, and keeps it apart from the same site mounted without it', async () => {
+      const textRecord: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: 'bafkqaaa' }, provenance: { via: 'fixture' } }
+      const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [{ ...record, pointer: { kind: 'ipfs', cid: 'bafkqaab' } }, textRecord] }
+      const asked: string[] = []
+      const node: DataGatherer = { id: 'node', supports: () => true, mount: async (_name, records) => { asked.push(records.map((r) => r.type).join()); return site } }
+      const sites = new Sites(new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(node)] })]), Date.now, 50)
+      await sites.get('a.eth', P)
+      await sites.get('a.eth', P, false, false, { crossCheck: false, only: 'ipfs' })
+      await sites.get('a.eth', P, false, false, { crossCheck: false, only: 'contenthash' })
+      await sites.get('a.eth', P, false, false, { crossCheck: false, only: 'ipfs' })
+      expect(asked).toEqual(['contenthash', 'ipfs', 'contenthash'])
+      await expect(sites.get('a.eth', P, false, false, { crossCheck: false, only: 'bzz' })).rejects.toMatchObject({ failure: 'not-found' })
+    })
+
     it('is followed by a load kept in no partition too', async () => {
       const { sites, mounted } = twoRows()
       await sites.get('a.eth', undefined, false, false, { from: 'ipfs-gateways', crossCheck: false })

@@ -265,6 +265,7 @@ export class Sites {
         signal: controller.signal,
         deadlineAt,
         ...(choice.from !== undefined && { prefer: choice.from }),
+        ...(choice.only !== undefined && { only: choice.only }),
         ...(partition !== undefined && { partition, consent: (row: string) => this.takeConsent(partition, row) }),
         loading: (row) => {
           if (!controller.signal.aborted) this.tellRow(host, row)

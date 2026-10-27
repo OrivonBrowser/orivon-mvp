@@ -292,6 +292,17 @@ describe('ProtocolRegistry.walk', () => {
     expect(node.calls.map((call) => call.records[0]?.pointer)).toEqual([{ kind: 'ipfs', cid: OTHER_CID }])
   })
 
+  it('holds the walk to the record asked for: the owner\'s contenthash is never swapped for a text record, and a record that is gone is not-found', async () => {
+    const node = source('ipfs-node')
+    const order = setMode(DEFAULT_LOAD_ORDER, 'ipfs-gateways', 'off')
+    const registry = registryOf({ 'ipfs-node': node })
+    await registry.walk('a.eth', [contenthash(OTHER_CID), ipfsRecord(CID)], request({ order, only: 'ipfs' }))
+    expect(node.calls.map((call) => call.records[0]?.pointer)).toEqual([{ kind: 'ipfs', cid: CID }])
+    const gone = await registry.walk('a.eth', [ipfsRecord(CID)], request({ order, only: 'contenthash' })).catch((e: unknown) => e)
+    expect(gone).toBeInstanceOf(RecordsNotLoaded)
+    expect(gone).toMatchObject({ failure: 'not-found' })
+  })
+
   it('says what stands behind the bytes by the kind of root', async () => {
     const checksOf = async (row: string, record: NameRecord, root: MountedSite['root'] | null): Promise<unknown> => {
       const order = setMode(DEFAULT_LOAD_ORDER, row, 'on')

@@ -56,7 +56,7 @@ export interface WalkOptions {
   readonly consented?: ReadonlySet<string>
   /** The row a site's own choice puts first, as On even when the table has it Off. */
   readonly prefer?: string
-  /** Keeps the first record of this type only, so an update check compares like with like. */
+  /** Keeps the first record whose own type this is (`contenthash` is the owner's), so an update check compares like with like. */
   readonly only?: RecordType
 }
 
@@ -71,7 +71,7 @@ export function planWalk (records: readonly NameRecord[], order: readonly LoadRo
     return type !== undefined && type !== 'ddoc' && type !== 'link' && (ownerOn || !isOwnerRecord(record))
   })
   if (options.only !== undefined) {
-    const first = usable.find((record) => recordTypeOf(record) === options.only)
+    const first = usable.find((record) => record.type === options.only)
     usable = first === undefined ? [] : [first]
   }
 

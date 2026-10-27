@@ -130,6 +130,14 @@ describe('planWalk', () => {
     expect(planWalk([record('bzz', swarm)], DEFAULT_LOAD_ORDER, { ...ALL_ROWS, only: 'ipfs' }).steps).toEqual([])
   })
 
+  it('keeps the owner\'s contenthash for contenthash and the text record for its own type, whatever each names', () => {
+    const records = [contenthash(ipfs(OTHER_CID)), record('ipfs', ipfs())]
+    const keptBy = (only: RecordType): string[] => planWalk(records, DEFAULT_LOAD_ORDER, { ...ALL_ROWS, only }).steps.map((step) => step.kind === 'try' ? pointerKey(step.record.pointer) : 'ask')
+    expect(keptBy('contenthash')).toEqual([`ipfs:${OTHER_CID}`, 'ask'])
+    expect(keptBy('ipfs')).toEqual([`ipfs:${CID}`, 'ask'])
+    expect(planWalk([record('ipfs', ipfs())], DEFAULT_LOAD_ORDER, { ...ALL_ROWS, only: 'contenthash' }).steps).toEqual([])
+  })
+
   it('walks two address records of one type in record order on each row', () => {
     const first = contenthash(ipfs(), { via: 'address' })
     const second: NameRecord = { type: 'ipfs', key: 'dnslink', pointer: ipfs(OTHER_CID), provenance: { via: 'address' } }

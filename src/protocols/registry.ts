@@ -162,7 +162,9 @@ export class ProtocolRegistry {
     if (plan.steps.length === 0) {
       // Records that are only links to follow (or checks) leave nothing to load: that is an empty name, not a kind of site Orivon cannot load.
       const nothing = records.length > 0 && records.every((record) => ['link', 'ddoc'].includes(recordTypeOf(record) ?? ''))
-      throw new RecordsNotLoaded(nothing ? 'not-found' : 'unsupported', nothing ? `${name} has no content to load` : `no source can load ${name}'s records`, records)
+      // A walk held to one record (an update check) whose record the name no longer has finds nothing, not a kind of content it cannot load.
+      const gone = request.only !== undefined && !records.some((record) => record.type === request.only)
+      throw new RecordsNotLoaded(nothing || gone ? 'not-found' : 'unsupported', gone ? `${name} no longer has the record this was loaded from` : nothing ? `${name} has no content to load` : `no source can load ${name}'s records`, records)
     }
     const what = `${name} could not be loaded`
     const attempts: Attempt[] = []
