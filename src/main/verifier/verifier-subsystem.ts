@@ -47,6 +47,7 @@ import { buildHostConfig, effectiveLoadOrder, ipfsNodeRowUsed, swarmEndpoints } 
 import type { HostConfigInputs } from './host-config.js'
 import { createSiteDataHold } from './site-data-hold.js'
 import type { SiteDataHold } from './site-data-hold.js'
+import { createStampedChoice } from './stamped-choice.js'
 import { anyTabOnVerifiedOrigin } from './tab-on-verified-origin.js'
 import type { TabsOfWindow } from './tab-on-verified-origin.js'
 import { provideVerifierAccess } from './verifier-access.js'
@@ -242,23 +243,12 @@ export function configureUncheckedSource<Tab extends Reloadable> (deps: Omit<Unc
 
 /** What the sites keep in this browser, read while the plain http row is On; none until the reader exists. */
 let siteData: SiteDataHold | undefined
-
-/** Whether the plain http row can be tried: only then does what a site keeps decide anything, and only then is it read. */
-const httpRowOn = (): boolean => hostLoadOrder().some((row) => row.id === 'http' && row.mode === 'on')
-
-/** What the site at `origin` is loaded under: the person's choice for it, the hold over the transports it has one for, and whether it keeps data the plain http row would read. */
-const choiceOf = (origin: string): LoadChoice => {
-  const choice = loadChoices().get(origin)
-  const held = uncheckedSource?.holds(origin) ?? []
-  const holding = held.length > 0 ? { ...choice, holdUnchecked: held } : choice
-  return httpRowOn() && siteData?.keeps(origin) === true ? { ...holding, holdsSiteData: true } : holding
-}
-
-/** The choice a request of a page is stamped with: what the site keeps is read first, since the walk may fall to a plain http row. */
-const stampedChoiceOf = async (origin: string): Promise<LoadChoice> => {
-  if (httpRowOn()) await siteData?.refresh(origin)
-  return choiceOf(origin)
-}
+const { choiceOf, stampedChoiceOf } = createStampedChoice({
+  chosen: (origin) => loadChoices().get(origin),
+  held: (origin) => uncheckedSource?.holds(origin) ?? [],
+  httpRowOn: () => hostLoadOrder().some((row) => row.id === 'http' && row.mode === 'on'),
+  siteData: () => siteData
+})
 
 /** The choice of the site at `origin`, as a request to the host carries it; none before the store exists. */
 const choiceFieldsOf = (origin: string): HostLoadChoice => choices === undefined ? {} : hostFieldsOf(choiceOf(origin))
