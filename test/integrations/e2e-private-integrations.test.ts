@@ -84,8 +84,8 @@ it('starts with the integrations the person allowed, with their record and code 
 
   const installed = JSON.parse(readFileSync(join(session, 'integrations', 'installed.json'), 'utf8')) as { entries: Array<{ id: string }> }
   expect(installed.entries.map((entry) => entry.id)).toEqual([`${ORIGIN}#allowed`])
-  const grants = JSON.parse(readFileSync(join(session, 'integrations', 'grants.json'), 'utf8')) as { entries: Array<{ principal: string }> }
-  expect(grants.entries.map((entry) => entry.principal)).toEqual([principalOf(ALLOWED)])
+  const grants = JSON.parse(readFileSync(join(session, 'integrations', 'grants.json'), 'utf8')) as { grants: Array<{ principal: string }> }
+  expect(grants.grants.map((entry) => entry.principal)).toEqual([principalOf(ALLOWED)])
 
   expect(existsSync(codesFile(session, ALLOWED))).toBe(true)
   expect(existsSync(codesFile(session, NOT_ALLOWED))).toBe(false)
