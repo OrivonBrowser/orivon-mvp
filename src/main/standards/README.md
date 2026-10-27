@@ -15,13 +15,15 @@ the subsystem that starts them:
 | `builtin-providers/` | the providers the browser ships: the Web3 Score provider (the page-score lookup), the Ethereum light client (reads only), the IPFS node and the Swarm node, each over the verifier host's requests, and the curated connection level of the three nodes |
 | `install-standards.ts` | adds those providers to the service, rates them, and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`, so trust and use share one path |
 | `builtin-decoders.ts` | the decoders compiled into the browser, registered by id; `decodeFacts` answers the facts of a payload under a module's decoder, and `unavailable` for a WebAssembly one |
+| `decoder-runner.ts` | runs a module's decoder: a built-in one here, a WebAssembly one through the decoder host after its hash and limits are checked; also runs a module's decoder vectors |
+| `decoder-host/` | the utility process that runs WebAssembly decoders, and its supervisor ([README](decoder-host/README.md)) |
 
 The format, the rules and the official modules are in
 [`docs/architecture/standard-boundary-module.md`](../../../docs/architecture/standard-boundary-module.md); the
 code that validates and answers questions about a module is in [`../../standards/`](../../standards/).
 
 **Tied to Electron?** Only `standards-subsystem.ts` and `install-standards.ts`, which publish into the subsystem
-context. The rest imports `node:crypto` at most and runs under plain vitest. `builtin-providers/` takes the verifier
+context, and the decoder host's process entry and launch (`decoder-host/`). The rest imports `node:crypto` at most and runs under plain vitest. `builtin-providers/` takes the verifier
 host's requests and the score lookup as arguments (it imports their types and nothing that opens a connection), so a
 test hands it fakes.
 
@@ -32,10 +34,10 @@ test hands it fakes.
 [`../../protocols/ipfs/names.ts`](../../protocols/ipfs/names.ts) (`canonicalCid`), [`../registry.ts`](../registry.ts) (`publishWebsiteScore`),
 [`../../standards/`](../../standards/) (the registry, the official modules, the built-in
 decoders, the call context), [`../../broker/policy/`](../../broker/policy/) (codes and principals),
-[`../../broker/errors.ts`](../../broker/errors.ts), [`../../broker/use-contracts.ts`](../../broker/use-contracts.ts)
-and `node:crypto`.
+[`../../broker/errors.ts`](../../broker/errors.ts), [`../../broker/use-contracts.ts`](../../broker/use-contracts.ts),
+[`../verifier/process-supervisor.ts`](../verifier/process-supervisor.ts) (the decoder host's supervisor base), `node:worker_threads` and `node:crypto`.
 
-**What it must never import.** `electron`, anything under `src/wallet/`, or anything that opens a connection. A
+**What it must never import.** `electron`, except `decoder-host/entry.ts` and `decoder-host/decoder-host-launch.ts` (the utility process and its fork), anything under `src/wallet/`, or anything that opens a connection. A
 decoder that belongs to the wallet is registered by the wallet's own wiring, by id; this directory does not know
 it.
 
@@ -86,6 +88,7 @@ which a provider cannot write to.
 integration's provider cannot join, so a coreAnswered code is never routed to an integration whatever order the
 person chose.
 
-**A WebAssembly decoder is never run here.** A third party's decoder is code; the process that bounds it by
-memory and time does not exist yet, so `decodeFacts` answers `unavailable` and the confirmation shows the call
-without plain facts.
+**A WebAssembly decoder is never run here.** A third party's decoder is code, so `decodeFacts` answers
+`unavailable` for it and `decoder-runner.ts` sends it to the decoder host, a utility process that bounds it by
+memory and time. A decoder that could not be run (the host is down, or busy) leaves the confirmation showing
+the call without plain facts.

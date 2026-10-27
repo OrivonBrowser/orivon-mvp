@@ -2,8 +2,8 @@
 // `{ kind: 'builtin', id }`; the code that owns the decoder registers it under
 // that id from its own wiring (the wallet registers its transaction decoders),
 // and src/standards never imports the code that does. A WebAssembly decoder is
-// not run here: until the host that can bound one exists, it answers
-// 'unavailable'.
+// never run here: it answers 'unavailable', and decoder-runner.ts sends it to
+// the decoder host.
 
 import type { DecoderSpec } from '../../standards/module-format.js'
 import type { BuiltinDecoder } from '../../standards/decoders/types.js'
@@ -70,7 +70,7 @@ export function decodeBuiltin (id: string, payload: Uint8Array): DecodeOutcome {
   return builtinDecoders.decode(id, payload)
 }
 
-/** The facts of `payload` under a module's decoder. A WebAssembly decoder never runs in the main process, so it answers 'unavailable'. */
+/** The facts of `payload` under a module's decoder. A WebAssembly decoder never runs in the main process, so it answers 'unavailable'; `createDecoderRunner` runs it in the decoder host. */
 export function decodeFacts (decoder: DecoderSpec, payload: Uint8Array, decoders: BuiltinDecoders = builtinDecoders): DecodeOutcome {
   return decoder.kind === 'builtin' ? decoders.decode(decoder.id, payload) : { ok: false, reason: 'unavailable' }
 }

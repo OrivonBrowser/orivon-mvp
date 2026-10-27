@@ -131,16 +131,23 @@ It is either:
 - **builtin**: `{ "kind": "builtin", "id": "..." }`, one of the decoders that ship in the browser; or
 - **wasm**: `{ "kind": "wasm", "file", "sha256", "export", "vectors" }`, a WebAssembly file in the
   module's bundle, pinned by SHA-256, with at least one vector (`payload` as hexadecimal, and the
-  `facts` it must produce).
+  `facts` it must produce: 1 to 8 lines joined by a line feed, each trimmed and of 1 to 200 characters).
 
 A decoder has no network, no storage and a time limit, and a third party's never runs in the main
-process. Until the host that bounds a WebAssembly decoder exists, the main process answers
-`unavailable` for one (`decodeFacts` in `src/main/standards/builtin-decoders.ts`). The WebAssembly ABI:
+process. A WebAssembly decoder runs in the decoder host (`src/main/standards/decoder-host/`), a utility
+process of its own, in a worker thread per decode; `decodeFacts` in
+`src/main/standards/builtin-decoders.ts` answers `unavailable` for one, and `createDecoderRunner`
+(`src/main/standards/decoder-runner.ts`) is what runs it. The WebAssembly ABI:
 
-- it imports nothing;
-- it exports `memory` (at most 256 pages), `alloc(length)` returning a pointer, and the function named
-  by `export`: `decode(pointer, length)`, returning a pointer to a 32-bit little-endian length followed
-  by that many bytes of UTF-8 facts.
+- it imports nothing, and has no table whose maximum is missing or above 10,000 elements;
+- it exports `memory`, declared with a maximum of at most 256 pages, `alloc(length)` returning a
+  pointer, and the function named by `export`: `decode(pointer, length)`, returning a pointer to a
+  32-bit little-endian length followed by that many bytes of UTF-8 facts.
+
+The file is at most 1 MiB. `checkWasmLimits` (`src/standards/wasm-limits.ts`) reads the sections and refuses
+a file that breaks the ABI's limits before anything is compiled. A decode that runs longer than 250 ms is
+terminated and refused. The facts are cut to 8 lines of 200 characters, with control, format and
+bidirectional characters removed; the runner joins the lines with a line feed.
 
 A `coreAnswered` module, or a module with a `coreAnswered` group, cannot carry a wasm decoder: the core
 answers it, so nothing third-party may explain it.
@@ -382,7 +389,8 @@ A builtin decoder is a function registered under its id by the code that owns it
 (`registerBuiltinDecoder` in `src/main/standards/builtin-decoders.ts`); `src/standards` never imports that
 code, and a test checks that every builtin id an official module names is registered. A decoder takes the
 payload bytes and answers the facts as one line of at most 500 characters with no control or format
-character, or null for a payload it does not understand, which is shown as unreadable.
+character, or null for a payload it does not understand, which is shown as unreadable. A WebAssembly decoder
+answers up to 8 lines of at most 200 characters, which the host cleans and the facts join with a line feed.
 
 `ipfs-store` reads the payload of the store group: one byte for the action (1 add, 2 pin, 3 unpin), then for
 an add the number of bytes kept as four bytes big-endian followed by the optional file name as UTF-8, and for a
