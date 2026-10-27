@@ -83,7 +83,8 @@ A request that needs no question is not held back.
 
 **Shape before routing, with a bounded walk.** `isUseCallParams` measures the arguments with `measureClonedBytes`, which does
 not recurse and stops at 65,536 values, 32 levels, a cycle, a value reached twice, or anything a structured clone cannot
-produce, so the size check is not itself a way to spend the main process's time.
+produce, so the size check is not itself a way to spend the main process's time. A byte view counts as the whole buffer behind
+it, once per buffer: a structured clone carries that buffer, so a one-byte view over a large one is as big as the buffer.
 
 **A result is checked twice before the page sees it.** The declared shape (`checkResult`; a malformed answer is
 `unavailable`), then the rules the type language cannot state (`answerRuleBroken`: an `ETH_NET_0_1` `call` answer sets

@@ -69,6 +69,21 @@ describe('isUseCallParams', () => {
     expect(isUseCallParams({ ...call, args: [new Uint8Array(USE_LIMITS.callPayloadBytes)] })).toBe(true)
   })
 
+  it('refuses a small view over a buffer past the budget, because a structured clone carries the whole buffer', () => {
+    const buffer = new ArrayBuffer(USE_LIMITS.callPayloadBytes + 1)
+    const views = [new Uint8Array(buffer, 0, 1), new Uint8Array(buffer, buffer.byteLength - 1, 1), new DataView(buffer, 4, 8), new Float64Array(buffer, 8, 1)]
+    expect(structuredClone(views[0]).buffer.byteLength).toBe(buffer.byteLength)
+    for (const view of views) expect(isUseCallParams({ ...call, args: [view] })).toBe(false)
+    expect(isUseCallParams({ ...call, args: [{ nested: [new Uint8Array(buffer, 0, 1)] }] })).toBe(false)
+  })
+
+  it('still takes a view of a buffer within the budget, whole or part', () => {
+    const buffer = new ArrayBuffer(USE_LIMITS.callPayloadBytes)
+    expect(isUseCallParams({ ...call, args: [new Uint8Array(buffer)] })).toBe(true)
+    expect(isUseCallParams({ ...call, args: [new Uint8Array(buffer, 16, 32)] })).toBe(true)
+    expect(isUseCallParams({ ...call, args: [new Uint8Array(new ArrayBuffer(64), 8, 16)] })).toBe(true)
+  })
+
   it('refuses a named property on the argument list, which a structured clone keeps', () => {
     const args: unknown[] = []
     Object.assign(args, { hidden: 'x'.repeat(USE_LIMITS.callPayloadBytes + 1) })
@@ -91,6 +106,15 @@ describe('measureClonedBytes', () => {
     expect(measureClonedBytes(['é'], 100)).toBeGreaterThanOrEqual(2)
     expect(measureClonedBytes(new Uint8Array(40), 100)).toBeGreaterThanOrEqual(40)
     expect(measureClonedBytes(new Uint8Array(40), 39)).toBeNull()
+  })
+
+  it('counts the whole buffer behind a view, and each buffer once however many views of it a value holds', () => {
+    const buffer = new ArrayBuffer(100)
+    expect(measureClonedBytes(new Uint8Array(buffer, 10, 1), 1_000)).toBeGreaterThanOrEqual(100)
+    expect(measureClonedBytes(new Uint8Array(buffer, 10, 1), 99)).toBeNull()
+    expect(measureClonedBytes([new Uint8Array(buffer, 0, 50), new Uint8Array(buffer, 50, 50)], 1_000)).toBeLessThan(200)
+    expect(measureClonedBytes([new Uint8Array(buffer, 0, 50), new Uint8Array(buffer, 50, 50)], 99)).toBeNull()
+    expect(measureClonedBytes([new Uint8Array(new ArrayBuffer(100)), new Uint8Array(new ArrayBuffer(100))], 150)).toBeNull()
   })
 
   it('refuses a cycle and a value reached twice, so a shared structure cannot be walked as a tree', () => {
