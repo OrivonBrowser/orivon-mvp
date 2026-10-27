@@ -1,6 +1,7 @@
 // What the Web3sites lists decide, apart from the page they are drawn on: the rows main lists for a site, which list a
 // site belongs in, their order, and the words a row, its tunnel and its stored files are told in.
 import { BUILTIN_ADDRESSES } from '../../../../protocols/builtin.js'
+import { shortVersion } from '../../shared/version-words.js'
 
 export interface SiteRow {
   readonly origin: string
@@ -89,13 +90,19 @@ export function domainOf (site: Pick<SiteRow, 'display'>): string {
   return site.display.startsWith('https://') ? site.display.slice('https://'.length) : site.display
 }
 
-/** A name shaped like an address (`uniswap.eth`, `https://x`) would pass for another site's domain on a row that names the permissions a site holds. */
+/** A name that is one token shaped like an address (`uniswap.eth`, `https://x`, `127.0.0.1`) would pass for another site's domain on a row that names the permissions a site holds. */
 const ADDRESS_SHAPED = /^[a-z][a-z0-9+.-]*:\/\/|^\S+\.\S+$/i
+/** A scheme, or a dot between a word and a letter, anywhere in the name: `uniswap.eth (official)` is an address with words around it. A version number (`Wallet 2.0`) has no letter after its dot. */
+const ADDRESS_INSIDE = /[a-z][a-z0-9+.-]*:\/\/|[\p{L}\p{N}-]\.\p{L}/iu
 
-/** The name the site gives itself, or its domain when it gives none or gives one shaped like an address. */
+/** The name as an address is read: look-alike dots (U+FF0E, U+2024) folded to the dot, and the ideographic full stops (U+3002, U+FF61) written as one. */
+const foldedName = (name: string): string => name.normalize('NFKC').replace(/[。｡]/g, '.')
+
+/** The name the site gives itself, or its domain when it gives none or gives one with an address in it. */
 export function nameOf (site: Pick<SiteRow, 'appName' | 'origin' | 'display'>): string {
   const name = site.appName.trim()
-  const unnamed = name === '' || ADDRESS_SHAPED.test(name) || name === site.origin || name === site.display || name === BUILTIN_ADDRESSES.displayOrigin(site.origin)
+  const folded = foldedName(name)
+  const unnamed = name === '' || ADDRESS_SHAPED.test(folded) || ADDRESS_INSIDE.test(folded) || name === site.origin || name === site.display || name === BUILTIN_ADDRESSES.displayOrigin(site.origin)
   return unnamed ? domainOf(site) : name
 }
 
@@ -129,17 +136,18 @@ function permissionWords (count: number): string {
   return count === 1 ? '1 permission' : `${String(count)} permissions`
 }
 
-/** `Version 1.4.0 · 3 permissions` for a site kept offline, `3 permissions` for the rest. */
+/** `3 permissions · Version 1.4.0` for a site kept offline, `3 permissions` for the rest: the count comes first, so nothing a site says can be read ahead of it. */
 export function summaryWords (site: SiteRow): string {
   const permissions = permissionWords(permissionCount(site))
-  return site.keptOffline === null ? permissions : `Version ${site.keptOffline.version} · ${permissions}`
+  return site.keptOffline === null ? permissions : `${permissions} · Version ${shortVersion(site.keptOffline.version)}`
 }
 
 /** `Kept offline since 21 October 2026, version 1.4.0.`; without the date when none was recorded. */
 export function keptWords (kept: NonNullable<SiteRow['keptOffline']>): string {
-  if (!(kept.pinnedAt > 0)) return `Kept offline, version ${kept.version}.`
+  const version = shortVersion(kept.version)
+  if (!(kept.pinnedAt > 0)) return `Kept offline, version ${version}.`
   const since = new Date(kept.pinnedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
-  return `Kept offline since ${since}, version ${kept.version}.`
+  return `Kept offline since ${since}, version ${version}.`
 }
 
 const KIB = 1024

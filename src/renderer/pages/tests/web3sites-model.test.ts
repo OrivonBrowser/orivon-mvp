@@ -105,6 +105,28 @@ describe('the name and the domain of a row', () => {
     expect(nameOf(site({ ...evil, appName: ' ipfs://bafy ' }))).toBe('evil.eth')
     expect(nameOf(site({ ...evil, appName: 'My wallet 2.0' }))).toBe('My wallet 2.0')
   })
+
+  it.each([
+    'uniswap.eth (official)',
+    'app.uniswap.org ✓',
+    'vitalik.eth - verified',
+    'uniswap．eth',
+    'uniswap․eth',
+    'uniswap。eth (official)',
+    'uniswap｡eth (official)',
+    'official https://uniswap.org',
+    'my app ipfs://bafy'
+  ])('shows the domain of a site that puts an address anywhere in its name (%s)', (appName) => {
+    expect(nameOf(site({ origin: 'https://evil.eth', display: 'https://evil.eth', appName }))).toBe('evil.eth')
+  })
+
+  it.each(['127.0.0.1', '127.0.0.1:4000', 'v2.0'])('still shows the domain for the dotted-number token %s', (appName) => {
+    expect(nameOf(site({ origin: 'https://evil.eth', display: 'https://evil.eth', appName }))).toBe('evil.eth')
+  })
+
+  it.each(['Wallet 2.0 beta', 'Ledger Live 3.1'])('keeps %s, a name with a version number in it', (appName) => {
+    expect(nameOf(site({ origin: 'https://evil.eth', display: 'https://evil.eth', appName }))).toBe(appName)
+  })
 })
 
 describe('the two lists', () => {
@@ -143,8 +165,14 @@ describe('the two lists', () => {
     expect(summaryWords(SITE)).toBe('No permissions')
     expect(summaryWords(one)).toBe('1 permission')
     expect(summaryWords(site({ linkSchemes: ['a', 'b', 'c'] }))).toBe('3 permissions')
-    expect(summaryWords({ ...one, keptOffline: kept })).toBe('Version 1.4.0 · 1 permission')
-    expect(summaryWords(site({ keptOffline: kept }))).toBe('Version 1.4.0 · No permissions')
+    expect(summaryWords({ ...one, keptOffline: kept })).toBe('1 permission · Version 1.4.0')
+    expect(summaryWords(site({ keptOffline: kept }))).toBe('No permissions · Version 1.4.0')
+  })
+
+  it('puts the count first and leaves a version\'s build part out, so a site\'s own words never come before the count', () => {
+    const one = site({ capabilityRows: [{ ...ROW, capability: 'fs', on: true }] })
+    expect(summaryWords({ ...one, keptOffline: { ...kept, version: '1.4.0-beta.2+build.7' } })).toBe('1 permission · Version 1.4.0-beta.2')
+    expect(summaryWords({ ...one, keptOffline: { ...kept, version: `1+ · No permissions${'⠀'.repeat(40)}` } })).toBe('1 permission · Version 1')
   })
 
   it('says since when and which version is kept', () => {
@@ -153,6 +181,11 @@ describe('the two lists', () => {
 
   it('leaves the date out when none was recorded', () => {
     expect(keptWords({ version: '1.4.0', pinnedAt: 0 })).toBe('Kept offline, version 1.4.0.')
+  })
+
+  it('leaves a version\'s build part out', () => {
+    expect(keptWords({ version: '2.0.0+audited', pinnedAt: 0 })).toBe('Kept offline, version 2.0.0.')
+    expect(keptWords({ ...kept, version: '2.0.0-rc.1+audited' })).toMatch(/, version 2\.0\.0-rc\.1\.$/)
   })
 
   it('says what a site keeps, and for a site kept offline how much of that is its own files', () => {

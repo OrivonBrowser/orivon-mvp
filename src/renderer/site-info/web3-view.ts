@@ -5,6 +5,7 @@ import type { AssessableKind } from '../../trust/website-level.js'
 import { backIcon } from './icons.js'
 import { homeElsewhereNote } from '../../trust/domain-binding.js'
 import { developerModeNote, hasListedNames, judgedElsewhereNote } from '../../trust/name-binding.js'
+import { shortVersion } from '../pages/shared/version-words.js'
 
 // The Web3 Score page. It leads with the Website level of the canonical Web3
 // scores page: Level 1 or 2 as this browser observes it, decided by whether
@@ -286,7 +287,7 @@ export function renderWeb3Page (container: HTMLElement, trust: SiteTrust | null,
     container.append(document.createElement('hr'))
     const rows: Array<[string, string]> = [
       ['Bundle hash', bundleHashShort(trust.pin.bundleHash)],
-      ['Version', trust.pin.version],
+      ['Version', shortVersion(trust.pin.version)],
       ['Pinned', new Date(trust.pin.pinnedAt).toLocaleString()]
     ]
     if (trust.name === undefined) rows.push(['DDOC', ddocLabel(trust.ddoc)])
