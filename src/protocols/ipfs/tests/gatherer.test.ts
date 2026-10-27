@@ -7,7 +7,7 @@ import type { MountedSite } from '../../resolution/providers.js'
 import { generateKeyPair } from '@libp2p/crypto/keys'
 import { createIPNSRecord, marshalIPNSRecord } from 'ipns'
 import { base36 } from 'multiformats/bases/base36'
-import { LOCAL_NODE_CONCURRENCY, LOCAL_NODE_PARTITION_CONCURRENCY, createIpfsGatherer } from '../gatherer.js'
+import { LOCAL_NODE_PARTITION_CONCURRENCY, createIpfsGatherer } from '../gatherer.js'
 import { memorySequenceStore } from '../ipns.js'
 import { buildDag, fakeGateways } from './dag.test-helpers.js'
 
@@ -260,7 +260,7 @@ describe('the IPFS gatherer over a node, with each partition holding a share of 
     expect(await read(await gatherer.mount('a.eth', rootOf(dag.root.toString()), undefined, EVIL), '/app.js')).toBe('run()')
   })
 
-  it('reads many blocks for a partition alone at the share, all of them, and a mount with no partition at all the node takes', async () => {
+  it('reads many blocks for a partition alone at the share, all of them, and the mounts with no partition together at one share', async () => {
     const blocks = new Map<string, Uint8Array>()
     for (let i = 0; i < 24; i++) {
       const { cid, bytes } = await rawBlock(`block ${String(i)}`)
@@ -276,7 +276,7 @@ describe('the IPFS gatherer over a node, with each partition holding a share of 
     const free = slowNode(blocks)
     const unkept = viaNode(free.fetch)
     await Promise.all(cids.map(async (cid) => await readAll(unkept, cid)))
-    expect(free.peak()).toBe(LOCAL_NODE_CONCURRENCY)
+    expect(free.peak()).toBe(LOCAL_NODE_PARTITION_CONCURRENCY)
   })
 })
 

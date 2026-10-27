@@ -56,7 +56,10 @@ export const LOCAL_NODE_CONCURRENCY = 12
  * must each hang to fill them. A share is a fixed bound, not a loan: a slot lent while nobody else asked is held by a hung
  * lookup when someone does, and nothing takes it back. A partition reading alone is held to it too.
  */
-export const LOCAL_NODE_PARTITION_CONCURRENCY = LOCAL_NODE_CONCURRENCY / 3
+export const LOCAL_NODE_PARTITION_CONCURRENCY = Math.max(1, Math.floor(LOCAL_NODE_CONCURRENCY / 3))
+
+/** The one partition every fetch that carries none shares, so requests with no site named hold a third of the node's slots together; it matches no partition a site can have. */
+const UNKEPT = 'unkept'
 /** How long a local node that sent a bad block is not asked again. */
 export const LOCAL_NODE_QUARANTINE_MS = 30_000
 /**
@@ -121,7 +124,7 @@ export function createIpfsGatherer (options: IpfsGathererOptions): DataGatherer 
     supports: (records) => loadable(records) !== undefined,
     async mount (name, records, signal = new AbortController().signal, partition?: string, hints?: MountHints): Promise<MountedSite> {
       const fetch = fetchFor(partition)
-      let source = partition === undefined ? new BlockSource(fetch, pool, limits, NO_BLOCK_MEMORY) : new BlockSource(fetch, pool, limits, cache, partition)
+      let source = partition === undefined ? new BlockSource(fetch, pool, limits, NO_BLOCK_MEMORY, UNKEPT) : new BlockSource(fetch, pool, limits, cache, partition)
       const record = loadable(records)
       if (record === undefined) throw new ResolutionError('unsupported', `no record of ${name} names IPFS content`)
       const refusals: Refusal[] = []
@@ -135,7 +138,7 @@ export function createIpfsGatherer (options: IpfsGathererOptions): DataGatherer 
       // With another value to fall back on, a DNSLink value is taken only once its root is served: the walk moves on only from a mount that fails.
       if (hints?.fallback === true && record.pointer.kind === 'dnslink' && record.pointer.target !== undefined) {
         const held = await probeRoot(source, root, record.pointer.target, signal, onRefusal)
-        if (partition === undefined) source = new BlockSource(fetch, pool, limits, holdingBlock(root.toString(), held))
+        if (partition === undefined) source = new BlockSource(fetch, pool, limits, holdingBlock(root.toString(), held), UNKEPT)
       }
       const pointers: PointerStep[] = [firstStep(name, record), ...steps]
       let failedResource: string | undefined
