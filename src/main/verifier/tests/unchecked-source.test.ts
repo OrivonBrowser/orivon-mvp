@@ -190,7 +190,7 @@ describe('the question', () => {
 
   it('leaves out a grant already confirmed', async () => {
     const { source, choices } = setup()
-    choices.confirmGrants(ORIGIN, [SECRETS])
+    choices.confirmGrants(ORIGIN, [SECRETS], 'https')
     askAbout.mockResolvedValue(answer({ load: false }))
     await source.held(NOTICE)
     expect(askAbout.mock.calls[0]?.[1].grants.map(({ key }) => key)).toEqual([CONNECT_ALL])
@@ -201,8 +201,8 @@ describe('the question', () => {
     askAbout.mockResolvedValue(answer({ kept: [SECRETS], dropped: [CONNECT_ALL] }))
     await rig.source.held(NOTICE)
     expect(rig.revoked).toEqual([[ORIGIN, 'tcp.connect']])
-    expect(rig.choices.confirmedGrants(ORIGIN)).toEqual([SECRETS])
-    expect(rig.source.holds(ORIGIN)).toBe(false)
+    expect(rig.choices.confirmedGrants(ORIGIN, 'https')).toEqual([SECRETS])
+    expect(rig.source.holds(ORIGIN)).toEqual(['http'])
     expect(rig.reloads).toEqual([ORIGIN, ORIGIN])
   })
 
@@ -211,7 +211,8 @@ describe('the question', () => {
     askAbout.mockResolvedValue(answer({ kept: [CONNECT_ALL, SECRETS] }))
     await rig.source.held(NOTICE)
     expect(rig.revoked).toEqual([])
-    expect(rig.choices.confirmedGrants(ORIGIN)).toEqual([CONNECT_ALL, SECRETS])
+    expect(rig.choices.confirmedGrants(ORIGIN, 'https')).toEqual([CONNECT_ALL, SECRETS])
+    expect(rig.choices.confirmedGrants(ORIGIN, 'http')).toEqual([])
     expect(rig.reloads).toEqual([ORIGIN])
   })
 
@@ -227,9 +228,9 @@ describe('the question', () => {
     askAbout.mockResolvedValue(answer({ load: false }))
     await rig.source.held(NOTICE)
     expect(rig.revoked).toEqual([])
-    expect(rig.choices.confirmedGrants(ORIGIN)).toEqual([])
+    expect(rig.choices.confirmedGrants(ORIGIN, 'https')).toEqual([])
     expect(rig.reloads).toEqual([])
-    expect(rig.source.holds(ORIGIN)).toBe(true)
+    expect(rig.source.holds(ORIGIN)).toEqual(['https', 'http'])
   })
 
   it('asks one question per site at a time', async () => {
@@ -282,7 +283,7 @@ describe('the question', () => {
     const rig = setup(undefined, {})
     await rig.source.held({ ...NOTICE, navigation: false })
     expect(askAbout).not.toHaveBeenCalled()
-    expect(rig.source.holds(ORIGIN)).toBe(true)
+    expect(rig.source.holds(ORIGIN)).toEqual(['https', 'http'])
   })
 
   describe('a page load whose tab does not show the site yet', () => {
@@ -325,10 +326,10 @@ describe('the question', () => {
     const rig = setup({ [ORIGIN]: [connectAll] })
     askAbout.mockResolvedValueOnce(answer({ kept: [CONNECT_ALL] }))
     await rig.source.held(NOTICE)
-    expect(rig.source.holds(ORIGIN)).toBe(false)
+    expect(rig.source.holds(ORIGIN)).toEqual(['http'])
     rig.persisted.set(ORIGIN, [connectAll, secrets])
     rig.notify(ORIGIN)
-    await vi.waitFor(() => { expect(rig.source.holds(ORIGIN)).toBe(true) })
+    await vi.waitFor(() => { expect(rig.source.holds(ORIGIN)).toEqual(['https', 'http']) })
     askAbout.mockResolvedValueOnce(answer({ load: false }))
     await rig.source.held(NOTICE)
     expect(askAbout.mock.calls[1]?.[1].grants.map(({ key }) => key)).toEqual([SECRETS])
