@@ -18,8 +18,9 @@ const textsOf = (records: readonly (readonly string[])[]): string[] => records.m
 
 /**
  * Every DNSLink value of `domain`, trimmed, deduplicated and sorted: the one order every resolver of the same answer agrees on,
- * which is a sort and not a priority. At most `MAX_DNSLINK_VALUES` of them, each of the form `DNSLINK_VALUE_TEXT` (a value
- * of another form is no value). Throws `unavailable` when DNS fails and `not-found` when no value is left.
+ * which is a sort and not a priority. At most `MAX_DNSLINK_VALUES` of them, each of the form `DNSLINK_VALUE_TEXT` and of a
+ * namespace `dnslinkRecordType` knows (a value of another form or namespace is no value, and does not count toward the cap).
+ * Throws `unavailable` when DNS fails and `not-found` when no value is left.
  */
 export async function dnslinkValues (domain: string, resolveTxt: ResolveTxt, signal: AbortSignal): Promise<string[]> {
   let records: string[][]
@@ -31,7 +32,7 @@ export async function dnslinkValues (domain: string, resolveTxt: ResolveTxt, sig
   const values = [...new Set(textsOf(records)
     .filter((text) => text.startsWith(PREFIX))
     .map((text) => text.slice(PREFIX.length).trim())
-    .filter((value) => DNSLINK_VALUE_TEXT.test(value)))]
+    .filter((value) => DNSLINK_VALUE_TEXT.test(value) && dnslinkRecordType(value) !== undefined))]
     .sort()
     .slice(0, MAX_DNSLINK_VALUES)
   if (values.length === 0) throw new ResolutionError('not-found', `${domain} publishes no DNSLink`)

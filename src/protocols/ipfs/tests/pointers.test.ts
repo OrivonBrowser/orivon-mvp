@@ -93,9 +93,11 @@ describe('resolveDnslink', () => {
 describe('dnslinkValues', () => {
   const answer = (...records: string[][]) => async (): Promise<string[][]> => records
 
-  it('keeps every value, trimmed, deduplicated and sorted, whatever its namespace', async () => {
-    const txt = answer(['dnslink=/ipfs/b'], ['v=spf1'], ['dnslink= /arw/x '], ['dnslink=/ipfs/a'], ['dnslink=/ipfs/b'], ['dnslink=/ipns/', 'c.example'], ['other=/ipfs/z'])
-    expect(await dnslinkValues('app.example', txt, signal)).toEqual(['/arw/x', '/ipfs/a', '/ipfs/b', '/ipns/c.example'])
+  it('keeps every usable value, trimmed, deduplicated and sorted, whatever its namespace, and none that names nothing', async () => {
+    const arweave = `/arw/${'A'.repeat(43)}`
+    const magnet = `/magnet/${'ab'.repeat(20)}`
+    const txt = answer(['dnslink=/ipfs/b'], ['v=spf1'], [`dnslink= ${arweave} `], ['dnslink=/ipfs/a'], ['dnslink=/ipfs/b'], ['dnslink=/ipns/', 'c.example'], ['dnslink=/arw/x'], [`dnslink=${magnet}`], ['dnslink=/bzz/q'], ['other=/ipfs/z'])
+    expect(await dnslinkValues('app.example', txt, signal)).toEqual([arweave, '/ipfs/a', '/ipfs/b', '/ipns/c.example', magnet])
   })
 
   it('asks for the _dnslink subdomain only', async () => {
@@ -109,6 +111,13 @@ describe('dnslinkValues', () => {
     const values = await dnslinkValues('app.example', answer(...records.reverse()), signal)
     expect(MAX_DNSLINK_VALUES).toBe(8)
     expect(values).toEqual(Array.from({ length: 8 }, (_, i) => `/ipfs/v${String(i).padStart(2, '0')}`))
+  })
+
+  it('counts only usable values toward the cap: eight ignored values sorting first hide nothing', async () => {
+    const ignored = Array.from({ length: 8 }, (_, i) => [`dnslink=/arw/x${i}`])
+    const txt = answer(...ignored, ['dnslink=/bzz/q'], ['dnslink=/ipfs/a'])
+    expect(await dnslinkValues('app.example', txt, signal)).toEqual(['/ipfs/a'])
+    expect(await resolveDnslink('app.example', txt, signal)).toBe('/ipfs/a')
   })
 
   it('drops a value past 2048 characters, an empty one, and one with whitespace or non-ASCII inside', async () => {

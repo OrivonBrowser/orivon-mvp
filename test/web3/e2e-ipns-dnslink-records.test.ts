@@ -1,6 +1,7 @@
-// An ipns:// DNS name whose DNSLink lists several values loads from the first of them, in DNSLink's sort order, that serves it, and is
-// always at its ipns:// address. The values are the name's records: an IPNS name nobody publishes a record for sorts first, so the walk
-// asks for its record, fails to mount it, and loads the second. A value of a kind this version cannot load (Arweave) is skipped, and a
+// An ipns:// DNS name whose DNSLink lists several values loads from the first of them, in DNSLink's sort order, whose content can be
+// named, and is always at its ipns:// address. The values are the name's records: an IPNS name nobody publishes a record for sorts first,
+// so the walk asks for its record, fails to name its content, and loads the second (an /ipfs/ value is taken as given, so one whose
+// blocks nobody serves is not skipped). A value of a kind this version cannot load (Arweave) is skipped, and a
 // name with only such values says so. The domain's own DDOC= records are read beside the values and change nothing about the load. Driven through the test seam: a
 // gateway fixture for the blocks and a DNS-over-HTTPS responder (dnslink-doh-support.ts) for the TXT answers, so nothing leaves the machine.
 //
@@ -53,7 +54,7 @@ async function siteInfoText (app: ElectronApplication, chrome: Page): Promise<st
   return text
 }
 
-it('[app:ipns-dnslink-loads-from-its-values] loads an ipns:// DNS name from the first of its DNSLink values that serves it, always at its ipns:// address, and says so for a name with only values it cannot load', async () => {
+it('[app:ipns-dnslink-loads-from-its-values] loads an ipns:// DNS name from the first of its DNSLink values whose content can be named, always at its ipns:// address, and says so for a name with only values it cannot load', async () => {
   await runPhase('ipns-dnslink-records', async (record) => {
     const check = (name: string, pass: boolean, detail?: string): void => {
       console.log(`[ipns-dnslink-records] ${pass ? 'ok  ' : 'FAIL'} ${name}${detail === undefined ? '' : ` -- ${detail}`}`)
