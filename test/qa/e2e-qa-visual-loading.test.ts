@@ -9,6 +9,8 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
+import { CID } from 'multiformats/cid'
+import { create as createDigest } from 'multiformats/hashes/digest'
 import { afterAll, expect, it } from 'vitest'
 import { DEFAULT_LOAD_ORDER, encodeLoadOrder, setMode } from '../../src/protocols/resolution/load-order.js'
 import { clickAddressBarRetrying, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
@@ -19,7 +21,6 @@ import { popoverShown, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { openSettings } from '../support/web3sites-kept-support.js'
 import { runCommand } from '../support/auth-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { unreadableCid } from '../support/unreadable-cid.js'
 import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
@@ -90,6 +91,12 @@ for (const scheme of SCHEMES) {
     }
   }, QA_TEST_TIMEOUT_MS * 3)
 }
+
+const BLAKE2B_256 = 0xb220
+const RAW = 0x55
+
+/** A CID whose hash function Orivon does not read: an IPFS source refuses it when the site is mounted, before it asks anyone for a byte, so the walk goes on to the next source. */
+const unreadableCid = (): string => CID.createV1(RAW, createDigest(BLAKE2B_256, new Uint8Array(32).fill(7))).toString()
 
 const page = (title: string): string => `<!doctype html><meta charset="utf-8"><title>${title}</title><body>${title}</body>`
 const findPopup = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().includes('/site-info/'))

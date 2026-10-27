@@ -13,6 +13,8 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
+import { CID } from 'multiformats/cid'
+import { create as createDigest } from 'multiformats/hashes/digest'
 import { afterAll, expect, it } from 'vitest'
 import { DEFAULT_LOAD_ORDER, LOAD_ORDER_PLACE, ROW_WORDS, encodeLoadOrder, setMode } from '../../src/protocols/resolution/load-order.js'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
@@ -20,11 +22,16 @@ import { findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/s
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { runCommand } from '../support/auth-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { unreadableCid } from '../support/unreadable-cid.js'
 import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
 
 const LOAD_TIMEOUT_MS = 45_000
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS + 6 * LOAD_TIMEOUT_MS
+
+const BLAKE2B_256 = 0xb220
+const RAW = 0x55
+
+/** A CID whose hash function Orivon does not read: an IPFS source refuses it when the site is mounted, before it asks anyone for a byte, so the walk goes on to the next source. */
+const unreadableCid = (): string => CID.createV1(RAW, createDigest(BLAKE2B_256, new Uint8Array(32).fill(7))).toString()
 
 const page = (title: string): string => `<!doctype html><meta charset="utf-8"><title>${title}</title><body>${title}</body>`
 
