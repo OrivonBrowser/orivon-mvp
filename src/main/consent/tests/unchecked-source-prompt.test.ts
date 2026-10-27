@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { describeCapabilityGrant } from '../grant-prompt-render.js'
+import { formatOriginForDisplay } from '../grant-prompt-origin.js'
 import { grantKey } from '../broad-grants.js'
 
 // askAboutUncheckedSource asks through askQuestion, replaced first, as install-consent-prompt.test.ts does: the spec
@@ -17,7 +18,7 @@ const GRANTS = [
   { key: grantKey('secrets', []), capability: 'secrets', patterns: [] }
 ] as const
 const facts = (over: Partial<Parameters<typeof uncheckedSourceQuestion>[0]> = {}): Parameters<typeof uncheckedSourceQuestion>[0] =>
-  ({ name: 'pick.eth', server: 'pick.example.org', scheme: 'https', grants: GRANTS, ...over })
+  ({ origin: 'https://pick.eth', name: 'pick.eth', server: 'pick.example.org', scheme: 'https', grants: GRANTS, ...over })
 const NOT_NOW = 0
 const LOAD = 1
 const pressed = (response: number, chosen?: string[]): Record<string, unknown> => ({ response, checkboxChecked: false, clicked: true, ...(chosen === undefined ? {} : { chosen }) })
@@ -45,13 +46,13 @@ describe('uncheckedSourceQuestion', () => {
     expect(uncheckedSourceQuestion(facts()).message).not.toContain('HTTP')
   })
 
-  it('has one switch per grant, on, in the grant icon and the grant wording, named by the grant key', () => {
+  it('has one switch per grant, on, in the grant icon and the grant wording, named by its position', () => {
     const { choices } = uncheckedSourceQuestion(facts())
     expect(choices).toHaveLength(2)
     for (const [index, grant] of GRANTS.entries()) {
       const summary = describeCapabilityGrant(grant.capability, grant.patterns)
       expect(choices?.[index]).toEqual({
-        id: grant.key,
+        id: String(index),
         icon: grant.capability,
         message: summary.message,
         ...(summary.explanation === undefined ? {} : { detail: summary.explanation }),
@@ -70,13 +71,30 @@ describe('uncheckedSourceQuestion', () => {
     expect(uncheckedSourceQuestion(facts()).choicesNote).toBe('Switch off what it should not keep when it loads from the server.')
   })
 
-  it('survives the panel\'s cleaning whole: every switch, every index and no origin', () => {
+  it('survives the panel\'s cleaning whole: every switch, every index and the origin header', () => {
     const spec = normaliseSpec(uncheckedSourceQuestion(facts({ scheme: 'http' })))
-    expect(spec.choices?.map((choice) => choice.id)).toEqual(GRANTS.map((grant) => grant.key))
+    expect(spec.choices?.map((choice) => choice.id)).toEqual(GRANTS.map((_, index) => String(index)))
     expect(spec.choices?.every((choice) => choice.on === true && choice.warning === true)).toBe(true)
     const view = viewOf('q1', spec)
     expect(view).toMatchObject({ cancelId: NOT_NOW, focus: NOT_NOW, guarded: [NOT_NOW, LOAD], warning: true })
-    expect(view.origin).toBeUndefined()
+    expect(view.origin).toBe(formatOriginForDisplay('https://pick.eth'))
+  })
+})
+
+describe('long keys', () => {
+  it('are kept through the panel\'s cleaning, which cuts a long choice id', async () => {
+    const hosts = Array.from({ length: 200 }, (_, i) => `host${i}.example.org:443`)
+    const readable = ['https://app.example.org', 'https://wallet.example.org']
+    const grants = [
+      { key: grantKey('tcp.connect', hosts), capability: 'tcp.connect', patterns: hosts },
+      { key: grantKey('web.context', readable), capability: 'web.context', patterns: readable }
+    ] as const
+    expect(grants.every((grant) => grant.key.length > 60)).toBe(true)
+    const spec = normaliseSpec(uncheckedSourceQuestion(facts({ grants })))
+    const ids = spec.choices?.map((choice) => choice.id) ?? []
+    expect(new Set(ids).size).toBe(2)
+    askQuestion.mockResolvedValueOnce(pressed(LOAD, ids))
+    expect(await askAboutUncheckedSource(undefined, facts({ grants }))).toEqual({ load: true, kept: grants.map((grant) => grant.key), dropped: [] })
   })
 })
 
@@ -92,12 +110,12 @@ describe('askAboutUncheckedSource', () => {
   })
 
   it('loads and keeps every grant when the person presses Load with every switch on', async () => {
-    askQuestion.mockResolvedValueOnce(pressed(LOAD, GRANTS.map((grant) => grant.key)))
+    askQuestion.mockResolvedValueOnce(pressed(LOAD, GRANTS.map((_, index) => String(index))))
     expect(await askAboutUncheckedSource(undefined, facts())).toEqual({ load: true, kept: GRANTS.map((grant) => grant.key), dropped: [] })
   })
 
   it('loads and names the grants switched off', async () => {
-    askQuestion.mockResolvedValueOnce(pressed(LOAD, [GRANTS[0].key]))
+    askQuestion.mockResolvedValueOnce(pressed(LOAD, ['0']))
     expect(await askAboutUncheckedSource(undefined, facts())).toEqual({ load: true, kept: [GRANTS[0].key], dropped: [GRANTS[1].key] })
   })
 
@@ -110,19 +128,19 @@ describe('askAboutUncheckedSource', () => {
   })
 
   it('never keeps a grant the question did not offer, even when the answer names one', async () => {
-    askQuestion.mockResolvedValueOnce(pressed(LOAD, ['id:[]', GRANTS[0].key]))
+    askQuestion.mockResolvedValueOnce(pressed(LOAD, [GRANTS[1].key, '7', '0']))
     expect(await askAboutUncheckedSource(undefined, facts())).toEqual({ load: true, kept: [GRANTS[0].key], dropped: [GRANTS[1].key] })
   })
 
   it('does not load on Not now, and changes no grant', async () => {
-    askQuestion.mockResolvedValueOnce(pressed(NOT_NOW, GRANTS.map((grant) => grant.key)))
+    askQuestion.mockResolvedValueOnce(pressed(NOT_NOW, ['0', '1']))
     expect(await askAboutUncheckedSource(undefined, facts())).toEqual({ load: false, kept: [], dropped: [] })
   })
 
   it('does not load for Escape, a closed tab, a navigation or an abort, which answer without a press', async () => {
     askQuestion.mockResolvedValueOnce({ response: NOT_NOW, checkboxChecked: false })
     expect(await askAboutUncheckedSource(undefined, facts())).toEqual({ load: false, kept: [], dropped: [] })
-    askQuestion.mockResolvedValueOnce({ response: LOAD, checkboxChecked: false, chosen: GRANTS.map((grant) => grant.key) })
+    askQuestion.mockResolvedValueOnce({ response: LOAD, checkboxChecked: false, chosen: ['0', '1'] })
     expect(await askAboutUncheckedSource(undefined, facts())).toEqual({ load: false, kept: [], dropped: [] })
   })
 

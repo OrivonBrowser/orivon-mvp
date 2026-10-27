@@ -5,9 +5,12 @@ import type { CapabilityKind, Pattern } from '../../contracts/index.js'
 import type { QuestionSpec } from '../shell/question/question-spec.js'
 import { askCaller } from './ask-caller.js'
 import { describeCapabilityGrant } from './grant-prompt-capability.js'
+import { formatOriginForDisplay } from './grant-prompt-origin.js'
 import type { DialogCaller } from './request-grant.js'
 
 export interface UncheckedSourceFacts {
+  /** The committed origin of the tab, shown as the panel's header line. */
+  readonly origin: string
   /** What the person calls the site. */
   readonly name: string
   /** The host that serves it. */
@@ -31,12 +34,13 @@ export function uncheckedSourceQuestion (facts: UncheckedSourceFacts): QuestionS
   const plainHttp = facts.scheme === 'http' ? ' It loads over plain HTTP, which anyone on the network can change.' : ''
   return {
     kind: 'consent',
+    origin: formatOriginForDisplay(facts.origin),
     warning: true,
     title: `${facts.name} now loads from its server`,
     message: `Orivon cannot check what ${facts.server} sends, and the server can change it at any time. ${facts.name} holds permissions you gave it while its files were checked.${plainHttp}`,
-    choices: facts.grants.map(({ key, capability, patterns }) => {
+    choices: facts.grants.map(({ capability, patterns }, index) => {
       const { message, explanation } = describeCapabilityGrant(capability, patterns)
-      return { id: key, icon: capability, message, ...(explanation === undefined ? {} : { detail: explanation }), warning: true, on: true }
+      return { id: String(index), icon: capability, message, ...(explanation === undefined ? {} : { detail: explanation }), warning: true, on: true }
     }),
     choicesNote: 'Switch off what it should not keep when it loads from the server.',
     buttons: ['Not now', 'Load from the server'],
@@ -46,11 +50,15 @@ export function uncheckedSourceQuestion (facts: UncheckedSourceFacts): QuestionS
   }
 }
 
-/** Asks in the calling tab's panel. Only a press of Load answers with grants; a key the question did not offer is never kept. */
+/** Asks in the calling tab's panel. Only a press of Load answers with grants; an id the question did not offer is never kept. Switch ids are positions, because the panel cuts a longer id. */
 export async function askAboutUncheckedSource (caller: DialogCaller | undefined, facts: UncheckedSourceFacts, signal?: AbortSignal): Promise<UncheckedSourceAnswer> {
   const answer = await askCaller(caller, uncheckedSourceQuestion(facts), signal)
   if (answer.clicked !== true || answer.response !== LOAD) return { load: false, kept: [], dropped: [] }
   const left = new Set(answer.chosen ?? [])
-  const offered = facts.grants.map(({ key }) => key)
-  return { load: true, kept: offered.filter((key) => left.has(key)), dropped: offered.filter((key) => !left.has(key)) }
+  const keptIndex = (index: number): boolean => left.has(String(index))
+  return {
+    load: true,
+    kept: facts.grants.filter((_, index) => keptIndex(index)).map(({ key }) => key),
+    dropped: facts.grants.filter((_, index) => !keptIndex(index)).map(({ key }) => key)
+  }
 }
