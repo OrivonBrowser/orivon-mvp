@@ -3,7 +3,7 @@
 // moves a switch only through `./site-switches.ts`, the door the key popup uses, so the two never disagree.
 
 import type { CapabilityKind, Pattern } from '../../contracts/index.js'
-import type { ScoreLevel } from '../../trust/website-level.js'
+import type { SofteningFor } from '../consent/score-softening.js'
 import { isLocalFileKey } from '../../broker/policy/origin.js'
 import type { SubsystemContext } from '../registry.js'
 import { buildSiteInfo } from './site-info.js'
@@ -26,25 +26,22 @@ export interface AppSwitches {
   readonly set: (origin: string, capability: CapabilityKind, on: boolean, shown: readonly Pattern[]) => Promise<TurnOnResult>
 }
 
-/** The Website level an origin is displayed at, when one is forced (ADR-0037: at Level 4 its rows carry no warning); none by default. */
-type LevelOverrideFor = (origin: string) => ScoreLevel | undefined
-
 /** `changed` tells the chrome that what it knows of an app's permissions moved, so the key's dot follows a switch of this card at once (`../app-setup/entry-changes.ts`). */
-export function createAppSwitches (ctx: SubsystemContext, levelOverrideFor: LevelOverrideFor = () => undefined, changed: () => void = () => {}): AppSwitches {
+export function createAppSwitches (ctx: SubsystemContext, softeningFor: SofteningFor = () => undefined, changed: () => void = () => {}): AppSwitches {
   return {
     async rowsFor (origin) {
       const broker = ctx.broker
       if (broker === undefined) return []
       if (broker.app.isRegisteredSync(origin)) {
         try {
-          const [manifest, grants, pickedPaths] = await Promise.all([broker.app.manifest(origin), broker.app.grants(origin), broker.app.pickedPaths(origin)])
-          return withUndeclaredHeld(buildSiteInfo(origin, manifest, grants, pickedPaths, true, levelOverrideFor(origin)).capabilityRows, grants, levelOverrideFor(origin))
+          const [manifest, grants, pickedPaths, level] = await Promise.all([broker.app.manifest(origin), broker.app.grants(origin), broker.app.pickedPaths(origin), softeningFor(origin)])
+          return withUndeclaredHeld(buildSiteInfo(origin, manifest, grants, pickedPaths, true, level).capabilityRows, grants, level)
         } catch {
           // A manifest that cannot be read this moment: the record on disk still says what is held.
         }
       }
       const persisted = broker.app.persistedAppsSync().find((app) => app.origin === origin)
-      return persisted === undefined ? [] : persistedCapabilityRows(persisted, (await broker.declinedCapabilitiesFor(origin)) ?? [], levelOverrideFor(origin))
+      return persisted === undefined ? [] : persistedCapabilityRows(persisted, (await broker.declinedCapabilitiesFor(origin)) ?? [], await softeningFor(origin))
     },
 
     async idleApps (listed) {

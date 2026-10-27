@@ -88,7 +88,7 @@ test-hook.ts` is the e2e-only record of what each was actually set to.
 [`../browsing/`](../browsing/), [`../local-files/`](../local-files/) (`partition.ts`, `local-partition.ts`, `file-fuse.ts`: which session a local file's tab runs in), [`../extensions/extension-popup-host.ts`](../extensions/extension-popup-host.ts) (`window-panels.ts` adopts its panel), [`../ipc/`](../ipc/), [`../permissions/`](../permissions/),
 [`../shortcuts/`](../shortcuts/) (the command table and the service the menu reads, and the command bus a window runs a chosen command through), [`../overlays/`](../overlays/) (the question panel is an overlay shown through the tab slots),
 [`../consent/grant-prompt-origin.ts`](../consent/grant-prompt-origin.ts) (the origin line every
-permission dialog shows), [`../sessions/`](../sessions/) (the two questions' types, and
+permission dialog shows), [`../consent/score-softening.ts`](../consent/score-softening.ts) (`shell-softening.ts` answers it from the shield's score and the `consent.softenForLevel4` setting; `window-panels.ts` hands the site-info popover its reader), [`../sessions/`](../sessions/) (the two questions' types, and
 `permission-gate.ts`'s notification store; `web-request-owner.ts` and `handler-while-needed.ts`, for `eth-gateway-redirect.ts`),
 [`../dev/`](../dev/) (the developer-mode flag, the score-level override, the local resolvers),
 [`../verifier/`](../verifier/), the stores and services a window reads ([`../settings/`](../settings/),

@@ -152,10 +152,18 @@ describe('createCapabilityPrompt', () => {
     })
   })
 
-  it('ADR-0037: an injected levelOverrideFor returning 4 keeps the plain style even for an unlimited request -- this is the widening prompt, and the override still applies to it', async () => {
+  it('a softening of 4 keeps the plain style even for an unlimited request -- this is the widening prompt, and the softening still applies to it', async () => {
     askQuestion.mockResolvedValueOnce({ response: 1, checkboxChecked: false })
 
     await createCapabilityPrompt((origin) => origin === ORIGIN ? 4 : undefined)(ORIGIN, MANIFEST, { 'https.connect': ['*:*'] })
+
+    expect(specOf()).toMatchObject({ warning: false })
+  })
+
+  it('waits for a softening that answers later, and draws the question with its answer', async () => {
+    askQuestion.mockResolvedValueOnce({ response: 1, checkboxChecked: false })
+
+    await createCapabilityPrompt(async (origin) => await Promise.resolve(origin === ORIGIN ? 4 : undefined))(ORIGIN, MANIFEST, { 'https.connect': ['*:*'] })
 
     expect(specOf()).toMatchObject({ warning: false })
   })

@@ -5,14 +5,17 @@
 `grant-prompt-render.ts` (with `grant-prompt-capability.ts`, the one row per capability kind, `grant-prompt-connect.ts`, `grant-prompt-origin.ts`,
 `install-consent-panel.ts`, `capability-row.ts` and `grant-prompt-extensions.ts`) turns a decision into words; the three
 `*-prompt.ts` files put those words to the person as a question in the panel of the tab that asked
-(`ask-caller.ts` is what they share). `grant-level.ts` is the one place a Level 4 site's summary loses its
-warning (`ADR-0037`). `local-file-consent.ts` is the question for a file on this computer: warning style, the file's path, what Orivon cannot
+(`ask-caller.ts` is what they share). `risk-scale.ts` is the four levels a risk is shown at and the one rule that
+shows a high one as medium; `score-softening.ts` answers, per site, whether that rule applies (the setting, the first
+Web3 Score provider's Level 4, no provider warning, or a developer override), and `grant-level.ts` is the one place a
+softened site's summary loses its warning (`ADR-TBD-four-risk-levels-and-softening-by-web3-score`). `local-file-consent.ts` is the question for a file on this computer: warning style, the file's path, what Orivon cannot
 check, the capability rows, and a button that needs a double press. `grant-changed-capabilities.ts` is the one place accepted capabilities
 become `broker.grant()` calls. `request-grant-subsystem.ts` wires `request-grant.ts` into the
 running app. `update-offer-prompts.ts` and `update-available-render.ts` are the update offer's
 questions (switch, notice, confirm Trust & Force, a failed apply) and their words (`ADR-0056`).
 
 **What it depends on.** [`../../contracts/`](../../contracts/),
+[`../../standards/risk-table.ts`](../../standards/risk-table.ts) (the one risk table),
 [`../../broker/policy/`](../../broker/policy/) (`manifest-patterns.ts`, `request-grant.ts`,
 `update.ts`, `canonical-host.ts`, `connect.ts`, `connect-patterns.ts`, `address.ts`),
 [`../../broker/broker-contracts.ts`](../../broker/broker-contracts.ts) (type only),
@@ -45,6 +48,16 @@ question panel.
 
 ## Design notes
 
+**A high-risk row is shown softened, never granted differently.** `../../standards/risk-table.ts` is the one table
+from a capability kind with its patterns (and a code group with its section's floor) to a risk from 0 to 10; a grant
+is broad from 8. `risk-scale.ts` reads a risk as low, medium, high or severe and decides when high shows as medium:
+the setting `consent.softenForLevel4` is on, the first Web3 Score provider rates the site Level 4 and the shield shows
+that judgement, and no provider warns. Severe never softens, and a lookup that is pending, failed or slower than
+`score-softening.ts` waits never softens. Every surface asks one function, `ctx.scoreSofteningFor` (published by
+`../shell/shell-softening.ts`), and draws the rows at the Website level it answers, so the dialogs, the site-info
+rows and the Settings rows cannot disagree. Nothing in the broker reads it. The wording still decides which row carries
+the alarm marker; `tests/risk-table-agreement.test.ts` fails when that and the table call a grant different things.
+
 **[`grant-prompt-extensions.ts`](grant-prompt-extensions.ts)'s extensions-on-site line is words
 only; the list it renders is computed in none of the wording files.** The extensions disclosure
 (`docs/planning/extensions-exploration.md`) needs `ctx.extensions` and a manifest read off disk
@@ -53,7 +66,7 @@ touch (this file's own header). `describeGrantRequest`/`describeInstallConsent` 
 resolved names as a plain `readonly string[]`, defaulting to none so every pre-existing call
 renders unchanged; `./request-grant-prompt.ts` and `./install-consent-prompt.ts` take a matching
 `(origin) => Promise<readonly string[]>` and fetch it once per prompt, the same injection shape
-`levelOverrideFor` already uses for ADR-0037. The real function is wired in at
+`softeningFor` already uses (`score-softening.ts`). The real function is wired in at
 `./request-grant-subsystem.ts` and `../install/app-install-subsystem.ts`, never here.
 
 **[`request-grant.ts`](request-grant.ts)'s `DialogCaller`: the tab that asked is a few
