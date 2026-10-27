@@ -235,10 +235,10 @@ const expiredCookie = (cookie: Cookie, protocol: string, host: string): CookiesS
   url: `${cookie.secure === true ? 'https:' : protocol}//${host}${cookie.path ?? '/'}`,
   name: cookie.name,
   value: '',
-  ...(cookie.hostOnly === true ? {} : { domain: cookie.domain }),
-  path: cookie.path,
-  secure: cookie.secure,
-  httpOnly: cookie.httpOnly,
+  ...(cookie.hostOnly === true || cookie.domain === undefined ? {} : { domain: cookie.domain }),
+  path: cookie.path ?? '/',
+  secure: cookie.secure === true,
+  httpOnly: cookie.httpOnly === true,
   sameSite: cookie.sameSite,
   expirationDate: 1
 })
