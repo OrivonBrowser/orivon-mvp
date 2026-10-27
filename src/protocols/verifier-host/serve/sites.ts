@@ -103,7 +103,7 @@ export class Sites {
   private readonly entries = new Map<string, Entry>()
   private readonly mounting = new Slots(MAX_CONCURRENT_MOUNTS)
   /** The queue in front of `mounting` of each partition that has a mount running or waiting, when each partition has a share of it. */
-  private readonly turns = new Map<string, Slots>()
+  private readonly turns = new Map<string, { readonly slots: Slots, users: number }>()
   /** Part of every key, so a mount made under an order the person has since changed is never found. */
   private generation = 0
 
@@ -261,13 +261,15 @@ export class Sites {
     if (partition === undefined || this.mountsPerPartition === undefined) return await task()
     let own = this.turns.get(partition)
     if (own === undefined) {
-      own = new Slots(this.mountsPerPartition)
+      own = { slots: new Slots(this.mountsPerPartition), users: 0 }
       this.turns.set(partition, own)
     }
+    own.users++
     try {
-      return await own.run(task)
+      return await own.slots.run(task)
     } finally {
-      if (own.free && this.turns.get(partition) === own) this.turns.delete(partition)
+      own.users--
+      if (own.users === 0 && this.turns.get(partition) === own) this.turns.delete(partition)
     }
   }
 

@@ -728,12 +728,12 @@ PT-S1-08b-1  A fixture page adds 1 MiB through IPFS_0_1.add, pins it, and reads 
   Evidence:  The CID, the two byte hashes, the connection log
   Status:    open
 
-PT-S1-08b-2  Pinned blocks survive 300 MB of other reads
+PT-S1-08b-2  Pinned blocks survive 1.2 GB of other reads
   Added:     2026-10-26, S1-08b, branch wip/int-S1-08b
-  Check:     A pinned file (1 MiB per add, the verifier host's MAX_ADD_BYTES) is still read from the store after the node has cached 300 MB of other blocks, which is more than the 256 MiB store
+  Check:     A pinned file (1 MiB per add, the verifier host's MAX_ADD_BYTES) is still read from the store after the node has cached 1.2 GB of other blocks, which is more than the 1 GiB store
   Why here:  Eviction is a property of the whole store under load; a unit test uses a small cap and a fake clock, and a 300 MB run needs the network and minutes
-  Setup:     ORIVON_IPFS_NODE_DIR=<the rebuilt dist>; the live spec's setup (ORIVON_IPFS_NODE_LIVE=1) or a build with the page path wired in; a list of public CIDs of large files that add up to more than 300 MB
-  Steps:     1. Add and pin 1 MiB through the page as in PT-S1-08b-1, or 2 MB through the node's POST /orivon/add as the live spec does. 2. In another partition, read the large files block by block until the node's database file passes 256 MiB and has stopped growing. 3. Cut the network. 4. Read the pinned file back
+  Setup:     ORIVON_IPFS_NODE_DIR=<the rebuilt dist>; the live spec's setup (ORIVON_IPFS_NODE_LIVE=1) or a build with the page path wired in; a list of public CIDs of large files that add up to more than 1.2 GB
+  Steps:     1. Add and pin 1 MiB through the page as in PT-S1-08b-1, or 2 MB through the node's POST /orivon/add as the live spec does. 2. In another partition, read the large files block by block until the node's database file passes 1 GiB and has stopped growing. 3. Cut the network. 4. Read the pinned file back
   Expected:  The database stops near its cap; the pinned file reads back whole with no network; the blocks of the other partition's reads are partly gone
   Failure:   A missing block of the pinned file: eviction took a pinned block. A database far over the cap: the pin budget or the cap is not enforced
   Evidence:  The database size over time, the byte hash of the pinned file
@@ -1197,8 +1197,8 @@ PT-FX-08a-1  The shipped node starts with the larger store and the smaller pin c
   Check:     the node Orivon ships starts when given --store-cap-bytes 1073741824 and --pin-cap-bytes 33554432, and a pin that passes the budget all sites share is told to the page as the space being full, not as the content being too large
   Why here:  the unit tests answer 507 from a stand-in node with the wording the real node uses; only the shipped node shows that it accepts both flags together and words its 507 pages the way the host reads them
   Setup:     an ordinary build on a profile with IPFS read from the node, a test page holding the IPFS_0_1 store grant, a content tree of about 40 MiB (over one site cap) that the node can fetch
-  Steps:     1. Start the build headless with node scripts/run-headless.mjs and wait for the IPFS node to report ready. 2. From the page, add 1 MiB and pin it, then pin the 40 MiB tree. 3. From a second page with the same grant, pin the same 1 MiB CID. 4. Read the page results.
-  Expected:  step 1 reaches ready; step 2 pins the 1 MiB CID and answers limit for the tree with the words about what the node keeps for one site; step 3 pins at once
+  Steps:     1. Start the build headless with node scripts/run-headless.mjs and wait for the IPFS node to report ready. 2. From the page, add 1 MiB and pin it, then pin the 40 MiB tree. 3. From a second page with the same grant, pin the same 1 MiB CID. 4. Read the page results. 5. Run the shipped node directly with --store-cap-bytes 8388608 --pin-cap-bytes 4194304, pin more than 4 MiB across two partitions, and read the 507 page of the last pin
+  Expected:  step 1 reaches ready; step 2 pins the 1 MiB CID and answers limit for the tree with the words about what the node keeps for one site; step 3 pins at once; step 5 answers 507 with a page that says the budget is across all partitions
   Failure:   a node that exits at start or never reports ready refuses a flag (the build ships a node older than the pinning one: fix the pin of the node); a limit answer on step 3 means the cap is counted across sites
   Evidence:  the main log lines about the node's start, and the three results as text
   Status:    open
@@ -1210,8 +1210,8 @@ PT-FX-08a-2  A pin the caller gave up on frees the node's one pin slot
   Check:     after a pin ends at its caller's deadline, a pin by another site is run by the node at once, so the node does not go on holding its pin slot for a request nobody waits for
   Why here:  the unit tests end the request from the host's side with a stand-in node that lets go of its slot when the request is dropped; only the shipped node shows whether it does, since a node that went on pinning would answer 429 to the next site until its own ten-minute pin limit
   Setup:     an ordinary build with the IPFS node ready, two test pages holding the IPFS_0_1 store grant, a CID no peer serves, and content the node holds
-  Steps:     1. From the first page, pin the CID nobody serves with a call deadline of 5 seconds. 2. When it answers, at once pin the held content from the second page. 3. Read both results.
-  Expected:  step 1 answers unavailable after about 5 seconds; step 2 pins the held content without a 429 (an unavailable answer that quotes status 429 is the failure)
+  Steps:     1. From the first page, pin the CID nobody serves with the real 60 second pin deadline (src/standards/official/ipfs-0-1.json pin.deadlineMs). 2. When it answers (after about 60 seconds), at once pin the held content from the second page. 3. Read both results.
+  Expected:  step 1 answers unavailable after about 60 seconds; step 2 pins the held content without a 429 (an unavailable answer that quotes status 429 is the failure)
   Failure:   step 2 answers unavailable with the node's 429: the node keeps pinning after the request is dropped, so the host's turn is free while the node's slot is not (the host must wait for the node's slot to open, or the node must stop the pin when its request ends)
   Evidence:  the two results as text
   Status:    open

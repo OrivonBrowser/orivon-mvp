@@ -8,6 +8,7 @@ import { startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.
 import { MAX_ADD_BYTES } from '../protocol.js'
 import type { CodeReply, FromHost, HostConfig, IpfsPin } from '../protocol.js'
 import { partitionStoreKey } from '../partition-key.js'
+import { PinTurns } from '../ipfs-keep.js'
 import { startHost } from '../service.js'
 import type { HostDeps, RunningHost } from '../service.js'
 import { IPFS_NOT_TUNNELLED } from '../tunnel-protocols.js'
@@ -191,7 +192,7 @@ describe('a node that is full', () => {
     expect(failure(await add(host, bytes('some bytes')))).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('the space this computer keeps for sites is full') })
   })
 
-  it('keeps a 507 whose page says nothing about the budget a limit, as before', async () => {
+  it('keeps a 507 whose page does not name the shared budget a limit', async () => {
     const { host } = await started({ features: 'add,pin', intercept: answering(507, 'no room', /^\/orivon\/pin\//) })
     expect(failure(await pin(host, await added(host)))).toMatchObject({ failure: 'limit' })
   })
@@ -251,22 +252,22 @@ describe('pins take their turns', () => {
   })
 
   it('gives the sites that wait their turns in the order they asked', async () => {
-    const slot = oneSlot()
-    const { host } = await started({ features: 'add,pin', intercept: slot.intercept })
-    const cids = [await added(host, 'one'), await added(host, 'two'), await added(host, 'three')]
-    const runs = [pin(host, cids[0] ?? '', false, 'code:a.example')]
-    await vi.waitFor(() => { expect(slot.running).toBe(1) })
-    runs.push(pin(host, cids[1] ?? '', false, 'code:b.example'))
-    await new Promise((resolve) => setTimeout(resolve, 10))
-    runs.push(pin(host, cids[2] ?? '', false, 'code:c.example'))
-    await new Promise((resolve) => setTimeout(resolve, 10))
-    for (let turn = 1; turn <= 3; turn++) {
-      await vi.waitFor(() => { expect(slot.reached).toHaveLength(turn) })
-      slot.letGo()
+    const turns = new PinTurns()
+    const signal = new AbortController().signal
+    const ran: string[] = []
+    const gates = new Map<string, () => void>()
+    const turn = async (partition: string): Promise<Response | undefined> => await turns.run(partition, async () => {
+      ran.push(partition)
+      await new Promise<void>((resolve) => { gates.set(partition, resolve) })
+      return new Response('ok')
+    }, signal)
+    const runs = ['p0', 'p1', 'p2'].map(turn)
+    for (const partition of ['p0', 'p1', 'p2']) {
+      await vi.waitFor(() => { expect(ran).toHaveLength(['p0', 'p1', 'p2'].indexOf(partition) + 1) })
+      gates.get(partition)?.()
     }
-    expect((await Promise.all(runs)).every((reply) => reply.ok)).toBe(true)
-    expect(slot.reached).toEqual(cids)
-    expect(slot.refused).toBe(0)
+    expect((await Promise.all(runs)).every((reply) => reply?.ok === true)).toBe(true)
+    expect(ran).toEqual(['p0', 'p1', 'p2'])
   })
 
   it('lets a site wait for one pin, and refuses its next while that one is running or waiting', async () => {
@@ -328,4 +329,25 @@ describe('pins take their turns', () => {
     slot.letGo()
     await hog
   })
+})
+
+describe('reads of the code of one site', () => {
+  it('leave another site\'s read an answer well inside one mount timeout while the first asks for CIDs nobody has', async () => {
+    const dead = new Set<string>()
+    const hang: Intercept = async (url, init) => {
+      if (init?.signal === undefined || ![...dead].some((cid) => url.pathname.includes(cid))) return undefined
+      return await new Promise<Response>((_resolve, reject) => { init.signal?.addEventListener('abort', () => { reject(init.signal?.reason as Error) }, { once: true }) })
+    }
+    const { host } = await started({ features: 'add,pin', intercept: hang })
+    const served = await added(host, 'content a victim reads')
+    for (let i = 0; i < 8; i++) dead.add(CID.createV1(0x55, await sha256.digest(bytes(`nobody has ${String(i)}`))).toString())
+    const evil = [...dead].map(async (cid) => await host.answer({ kind: 'ipfs-get', cid, partition: 'code:evil.example', maxBytes: 1024 }))
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    const began = Date.now()
+    const read = await host.answer({ kind: 'ipfs-get', cid: served, partition: 'code:victim.example', maxBytes: 1024 })
+    expect(read.ok).toBe(true)
+    expect(Date.now() - began).toBeLessThan(5_000)
+    host.server.close()
+    void Promise.allSettled(evil)
+  }, 20_000)
 })

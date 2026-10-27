@@ -51,7 +51,7 @@ to count, so there is nothing to wait for beyond that.
 
 **What it opens.** Outbound TCP only (peers, the lookup services, DNS-over-HTTPS), one TCP listener on its
 loopback address, no UDP in practice (WASI has no QUIC), and in its data directory only `blocks.db` with its
-`-wal` and `-shm` files (SQLite, its cache capped at 256 MB inside the node; a node that can pin is given a store of 1 GiB). The rules in
+`-wal` and `-shm` files (SQLite, the block store capped inside the node: 1 GiB for a node that can pin, which is the one Orivon ships, and the node's 256 MiB default otherwise). The rules in
 [`../local-node/node-net.ts`](../local-node/node-net.ts) suffice as they are. SQLite also locks the database with a directory
 `blocks.db.lock` beside it, and a node killed in the middle of a write leaves that directory, after which every start fails with
 "database is locked"; `prepareDataDir` takes it away at each start, which is safe because the supervisor starts the next

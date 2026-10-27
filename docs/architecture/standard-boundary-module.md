@@ -326,7 +326,7 @@ that tunnel.
   not to. `feeHistory` is `unavailable` because the light client has no case for it.
 - **`IPFS_0_1`** and **`SWARM_0_1`** read a file up to 4 MiB with every block checked. `stat` measures a file by
   reading it, so a folder, and a file past the read limit, are `unavailable` here, so a provider after this one in the person's order may measure them. `add`, `pin`, `unpin` and `pins` are
-  `unavailable` wherever the node does not keep files.
+  `unavailable` wherever the node does not keep files. A site has one pin running or waiting at a time: a second is `limit`; a pin or add the space shared by every site cannot hold is `unavailable`, so a provider after this one may take it.
 
 The browser rates the connection of the three nodes itself, and `connectionLine` words it "Connection L2 - Orivon"
 for the view that lists providers: the light client 2, the IPFS node 3, the Swarm node 3. The Web3 Score provider has no built-in rating.

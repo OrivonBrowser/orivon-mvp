@@ -579,6 +579,12 @@ describe('Sites, when each partition has a share of the proofs', () => {
     for (const name of names) expect(await sites.current(name, EVIL)).toBeDefined()
   })
 
+  it('holds a partition to a share above one while a mount of it is still running', async () => {
+    const { sites, state } = world({ delayMs: 10, perPartition: 2 })
+    await Promise.all(Array.from({ length: 6 }, async (_, i) => await sites.get(`evil${String(i)}.eth`, EVIL)))
+    expect(state.peak).toBe(2)
+  })
+
   it('lets several partitions prove at once, each within its share', async () => {
     const { sites, state } = world({ delayMs: 20 })
     const partitions = Array.from({ length: MAX_CONCURRENT_MOUNTS + 2 }, (_, i) => `code:p${String(i)}.example`)
@@ -593,7 +599,7 @@ describe('Sites, when each partition has a share of the proofs', () => {
     expect((sites as unknown as { turns: Map<string, unknown> }).turns.size).toBe(0)
   })
 
-  it('leaves a mount kept in no partition, and a table made without a share, as they were', async () => {
+  it('lets a mount kept in no partition, and a table made without a share, fill the shared slots', async () => {
     const shared = world({ delayMs: 10, perPartition: undefined })
     await Promise.all(Array.from({ length: 6 }, async (_, i) => await shared.sites.get(`evil${String(i)}.eth`, EVIL)))
     expect(shared.state.peak).toBe(MAX_CONCURRENT_MOUNTS)
