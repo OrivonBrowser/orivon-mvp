@@ -391,20 +391,20 @@ describe('ProtocolRegistry.walk', () => {
   })
 
   it.each([
-    ['a different value follows the first value on both rows, and nothing follows the last', ['a', 'b'], ['a:true', 'b:false']],
-    ['only the same value follows, on another row', ['a'], ['a:false']]
-  ] as const)('tells a source that a different value follows only then (%s)', async (_case, targets, expected) => {
-    const values = targets.map((cid, index) => typed(index === 0 ? 'contenthash' : 'ipfs', { kind: 'dnslink', domain: 'docs.example', target: `/ipfs/${cid}` }))
+    ['a different value follows the first value on both rows, and nothing follows the last', ['a', 'b'], ['a:true', 'b:true'], ['a:true', 'b:false']],
+    ['only the same value follows, on another row', ['a'], ['a:false'], ['a:false']]
+  ] as const)('tells a source that a different value follows only then (%s)', async (_case, targets, expectedNode, expectedGateways) => {
+    const values = targets.map((cid, index) => ({ type: index === 0 ? 'contenthash' : 'ipfs', key: 'dnslink', pointer: { kind: 'dnslink', domain: 'docs.example', target: `/ipfs/${cid}` }, provenance: { via: 'address' } } as NameRecord))
     const node = source('ipfs-node', fails('unavailable'))
     const gateways = source('ipfs-gateways', fails('unavailable'))
     await registryOf({ 'ipfs-node': node, 'ipfs-gateways': gateways }).walk('docs.example', values, request({ order: GATEWAYS_ON })).catch(() => undefined)
     const told = (row: Source): string[] => row.calls.map((call) => `${(call.records[0]?.pointer as { target: string }).target.slice('/ipfs/'.length)}:${String(call.hints?.fallback)}`)
-    expect(told(node)).toEqual(expected)
-    expect(told(gateways)).toEqual(expected)
+    expect(told(node)).toEqual(expectedNode)
+    expect(told(gateways)).toEqual(expectedGateways)
   })
 
   it('does not count a value already proved absent as one that follows', async () => {
-    const values = ['a', 'b'].map((cid, index) => typed(index === 0 ? 'contenthash' : 'ipfs', { kind: 'dnslink', domain: 'docs.example', target: `/ipfs/${cid}` }))
+    const values = ['a', 'b'].map((cid, index) => ({ type: index === 0 ? 'contenthash' : 'ipfs', key: 'dnslink', pointer: { kind: 'dnslink', domain: 'docs.example', target: `/ipfs/${cid}` }, provenance: { via: 'address' } } as NameRecord))
     const node = source('ipfs-node', async (records) => {
       if ((records[0]?.pointer as { target: string }).target === '/ipfs/a') throw new ResolutionError('not-found', 'no such thing')
       throw new ResolutionError('unavailable', 'silent')
@@ -415,11 +415,11 @@ describe('ProtocolRegistry.walk', () => {
     expect(gateways.calls.map((call) => (call.records[0]?.pointer as { target: string }).target)).toEqual(['/ipfs/b'])
   })
 
-  it('tells no hint to a row the person said yes to: it has the whole remainder, and nothing after it could run in time', async () => {
-    const values = ['a', 'b'].map((cid, index) => typed(index === 0 ? 'contenthash' : 'ipfs', { kind: 'dnslink', domain: 'docs.example', target: `/ipfs/${cid}` }))
+  it('tells a row the person said yes to that a different value follows, as it does any row', async () => {
+    const values = ['a', 'b'].map((cid, index) => ({ type: index === 0 ? 'contenthash' : 'ipfs', key: 'dnslink', pointer: { kind: 'dnslink', domain: 'docs.example', target: `/ipfs/${cid}` }, provenance: { via: 'address' } } as NameRecord))
     const gateways = source('ipfs-gateways', fails('unavailable'))
     await registryOf({ 'ipfs-gateways': gateways }).walk('docs.example', values, request({ consent: () => true, order: setMode(DEFAULT_LOAD_ORDER, 'ipfs-gateways', 'ask') })).catch(() => undefined)
-    expect(gateways.calls.map((call) => call.hints?.fallback)).toEqual([false, false])
+    expect(gateways.calls.map((call) => call.hints?.fallback)).toEqual([true, false])
   })
 
   it('says not-found, never unsupported, for a name whose only record is a link to follow', async () => {

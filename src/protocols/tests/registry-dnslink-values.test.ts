@@ -76,4 +76,14 @@ describe('a DNS name whose DNSLink lists several /ipfs/ values', () => {
     expect(await text(walked.site)).toContain('served')
     expect(asked(gw, unserved.root.toString())).toBe(0)
   })
+
+  it('checks the root of a value on a row the person said yes to, and goes on to the next value', async () => {
+    const { registry } = walkOf()
+    const ask = { ...request(), order: setMode(DEFAULT_LOAD_ORDER, 'ipfs-gateways', 'ask'), consent: () => true }
+    const walked = await registry.walk('one.example', valuesOf(unserved.root.toString(), served.root.toString()), ask)
+    expect(await text(walked.site)).toContain('served')
+    expect(walked.site.servedFrom?.failed).toEqual([expect.objectContaining({
+      message: expect.stringContaining(`its DNSLink value ${shortDnslinkValue(`/ipfs/${unserved.root.toString()}`)}`) as string
+    })])
+  })
 })

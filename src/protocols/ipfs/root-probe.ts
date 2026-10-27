@@ -11,7 +11,7 @@ import type { BlockSource } from './blockstore.js'
 /**
  * Reads the root block through `source`, which verifies it. Throws a ResolutionError: `unavailable` in words that name the
  * value when no source served it in time (the walk's sub-deadline aborts `signal`, and the walk then says so itself), and
- * whatever the read threw otherwise, since a lie or a broken limit means the same for the value everywhere.
+ * rethrows whatever else the read threw unchanged, so the walk weighs it as it does any mount: a lie counts against this row only, a broken limit ends the load.
  */
 export async function probeRoot (source: BlockSource, root: CID, value: string, signal: AbortSignal, onRefusal: (refusal: Refusal) => void): Promise<Uint8Array> {
   try {

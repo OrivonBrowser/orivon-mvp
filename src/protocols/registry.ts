@@ -201,7 +201,7 @@ export class ProtocolRegistry {
       const attemptsLeft = consented.has(step.row) ? 1 : plan.steps.slice(index).filter((later) => later.kind === 'try' && !dropped.has(pointerKey(later.record.pointer))).length
       const budget = subDeadlineMs(deadlineAt - Date.now(), attemptsLeft)
       // A different value later in the plan is what makes this one worth checking before it is taken. The same value on a later row is not: that row would load what this one failed to.
-      const fallback = !consented.has(step.row) && plan.steps.slice(index + 1).some((later) => later.kind === 'try' && pointerKey(later.record.pointer) !== key && !dropped.has(pointerKey(later.record.pointer)))
+      const fallback = plan.steps.slice(index + 1).some((later) => later.kind === 'try' && pointerKey(later.record.pointer) !== key && !dropped.has(pointerKey(later.record.pointer)))
       const gatherer = this.sourceByRow.get(step.row) as DataGatherer
       request.loading?.(step.row)
       const timed = deadlineSignal(signal, budget)
