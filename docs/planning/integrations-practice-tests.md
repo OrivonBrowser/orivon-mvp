@@ -596,6 +596,30 @@ PT-P2-15-1  A real name with both a contenthash and content.ipfs: moving only th
 
 ### P2-18b Hold an unchecked load of a site holding broad grants, and ask
 
+````
+PT-P2-18b-1  A real installed app whose name moves to its server: the question appears once, Not now leaves only the holding page, and the answer survives a restart
+  Added:     2026-10-27, P2-18b, branch wip/int-P2-18b
+  Check:     An app installed from its IPFS site and given a broad grant, then moved to the https row of its name, shows the holding page and the question, runs no script of the server's under the name until Load from the server is pressed, and is held again after a restart if the person said Not now
+  Why here:  The spec answers the question with a button press and reads the record servers' logs; only a real installed app, a real name and a real server show that no page script ran (DevTools' Sources and Network panels), that the question is one and not several, and that a restart finds the grants on disk before anything registers the app
+  Setup:     A test build with ORIVON_TEST_ETH_FIXTURES naming a test .eth name whose contenthash is a published Web3site asking to reach any server (net.tcp.connect "*:*"), and whose content.https is a real static site you control with an access log. Launch through node scripts/run-headless.mjs, a fresh profile
+  Steps:     1. Open the name and press Grant all. 2. Open the site info and choose Load from the https row. 3. Read the page and the question, open DevTools on the tab, and read the Network panel and the server's access log. 4. Press Not now and quit the browser. 5. Start it again on the same profile, open the name and choose the https row again. 6. This time switch the network grant off and press Load from the server. 7. Reload the tab and open the site info
+  Expected:  Step 3: the tab shows "Orivon is asking before this site loads from its server" and the question lists the network grant with its switch on; the Network panel holds no request to the server and the access log is empty. Step 4: the holding page stays. Step 5: the question appears once more, which proves the grant was found on disk. Step 6: the page loads from the server, the site info lists no network permission, and the access log shows the page's GET. Step 7: nothing is asked
+  Failure:   A request in the access log before step 6 means the hold did not reach the host: the stamp lacked the grant. No question in step 5 means the grant was read only when it became live. A question again in step 7 means the answer was not kept. The network grant still listed after step 6 means the switch did not revoke it
+  Evidence:  The holding page and the question as screenshots, the Network panel and the server's access log from step 3, and the site info before and after step 6
+  Status:    open
+
+PT-P2-18b-2  A background update check with no tab open on a held origin does nothing until the site is opened
+  Added:     2026-10-27, P2-18b, branch wip/int-P2-18b
+  Check:     While no tab shows a site that holds a broad grant not yet confirmed for a server, a background check of that site asks nothing and changes no grant; opening the site afterwards asks once
+  Why here:  The unit test hands the question a list of tabs; only a real profile with a real update check shows that nothing opens a panel in another site's tab or in a window the person has not got
+  Setup:     The profile of PT-P2-18b-1 after step 4, with the name's page closed and the https row chosen for it. A second site open in another tab, so the window has a tab to ask in
+  Steps:     1. Wait for the app's next update check (or restart and wait for the first), without opening the name. 2. Read every tab for a question and the permissions page for the name's grants. 3. Open the name
+  Expected:  Steps 1 and 2: no question in any tab, and the name's network grant is still listed. Step 3: the holding page and the question, once
+  Failure:   A question in the other site's tab means the ask went to a tab that does not show the site. A grant gone or changed in step 2 means a check acted without an answer
+  Evidence:  A screenshot of every tab after step 1, and the permissions page before and after
+  Status:    open
+````
+
 ### P2-19 Features, roadmap, glossary, decision log and the journey
 
 ### P2-20 DNSLink with several values, and the DDOC= record: each a record of an ipns:// DNS
