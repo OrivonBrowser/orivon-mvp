@@ -30,8 +30,6 @@ function fakeTab (): Tab {
   return new EventEmitter() as Tab
 }
 
-const settle = async (): Promise<void> => { await new Promise<void>((resolve) => { setImmediate(resolve) }) }
-
 /** What Electron does with the handler's answer: an allowed open is made by `createWindow`, with the guest webContents Chromium built if it built one. */
 function open (handle: Handle, request: Details, guest?: Tab): ReturnType<Handle> {
   const response = handle(request)
@@ -274,7 +272,7 @@ describe('what the person opens', () => {
     const handle = windowOpenHandler(host, () => ({ url: 'https://routed.example/app', partition: 'persist:app-routed' }))
     for (let n = 0; n < MAX_PAGE_OPENED_TABS_PER_ORIGIN + 5; n++) {
       handle(details('https://news.example/story'))
-      await settle()
+      await vi.advanceTimersByTimeAsync(0)
     }
     expect(opensOf(host)).toBe(MAX_PAGE_OPENED_TABS_PER_ORIGIN + 5)
   })

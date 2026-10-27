@@ -346,19 +346,19 @@ it('a page that shift-clicks itself in every window and tab it opens stops at wh
     await clickAddressBarRetrying(chrome, `${ORIGIN_A}${SELF_REPLICATE_PATH}`)
     expect((await waitForTab(chrome, { address: `${ORIGIN_A}${SELF_REPLICATE_PATH}` })).ok).toBe(true)
 
-    // The first refusal is the bound reached; it is said once, not once per refused open.
+    // The first refusal is the bound reached. Every tab the page opened shows in a strip a moment later (each
+    // window's chrome is a renderer of its own, on a machine that is busy), so the count is read once it settles.
     expect(await waitFor(() => mainOutput(app).includes(SELF_REPLICATE_REFUSAL), 30_000), 'the page was never refused').toBe(true)
-    await new Promise((resolve) => setTimeout(resolve, 1500))
+    const bound = MAX_PAGE_OPENED_TABS_PER_ORIGIN + 1 // +1: the page the person opened
+    expect(await waitFor(async () => (await tabsInAllWindows(app)) >= bound, 30_000), 'the page never reached the bound').toBe(true)
+    await new Promise((resolve) => setTimeout(resolve, 3000))
 
     const windowCount = chromePages(app).length
-    const tabCount = await tabsInAllWindows(app)
+    expect(await tabsInAllWindows(app), 'the count passed the bound, or kept growing after it').toBe(bound)
     expect(windowCount).toBeGreaterThan(1) // some replication genuinely happened
     expect(windowCount).toBeLessThanOrEqual(MAX_NEW_WINDOWS_PER_MINUTE_PROCESS + 1) // never past the window budget (+1: the original window)
-    expect(tabCount).toBeGreaterThan(windowCount) // and some of it fell back to tabs
-    expect(tabCount).toBeLessThanOrEqual(MAX_PAGE_OPENED_TABS_PER_ORIGIN + 1) // +1: the page the person opened
-    await new Promise((resolve) => setTimeout(resolve, 3000))
-    expect(await tabsInAllWindows(app), 'the count kept growing after the first refusal').toBe(tabCount)
-    expect(mainOutput(app).split(SELF_REPLICATE_REFUSAL).length - 1).toBe(1)
+    expect(bound).toBeGreaterThan(windowCount) // and some of it fell back to tabs
+    expect(mainOutput(app).split(SELF_REPLICATE_REFUSAL).length - 1, 'the refusal is said once, not once per refused open').toBe(1)
 
     // The bound is on what a page opens by itself: the + button and a middle click are the person's, even
     // on the origin that has used up its share.
