@@ -223,7 +223,7 @@ describe('the .eth loopback server', () => {
     })
     try {
       const partition = { 'x-orivon-partition': 'https://held.eth' }
-      await sites.get('held.eth', 'https://held.eth', undefined, false, false, { crossCheck: false, only: 'ipfs' })
+      await sites.get('held.eth', 'https://held.eth', false, false, { crossCheck: false, only: 'ipfs' })
       expect(await ask({ ...partition, 'x-orivon-content-root': ROOT })).toBe(200)
       expect(await ask({ ...partition, 'x-orivon-content-root': other })).toBe(200)
       expect(await ask({ 'x-orivon-partition': 'https://elsewhere.example', 'x-orivon-content-root': other })).toBe(409)
