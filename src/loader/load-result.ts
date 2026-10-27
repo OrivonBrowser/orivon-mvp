@@ -9,22 +9,32 @@ import type { PatternSet } from '../broker/policy/update.js'
 import type { DdocDeclaration } from './ddoc-declaration.js'
 import type { StagedAsset } from './fetch/bundle.js'
 
-/** One integration, in both manifests, whose new declaration asks for more than the pinned one. */
+/** One integration, in both declarations, whose newer one asks for more than the older. */
 export interface IntegrationWidening {
   readonly id: string
   /** It now asks to keep running with no tab of the site open. */
   readonly background?: true
-  /** It names another hosting than before. */
+  /** It now runs another way: its effective hosting differs, which is not the same as its `hosting` member differing. */
   readonly hosting?: true
   /** The codes it newly uses, or that were optional and are now mandatory. */
   readonly uses?: readonly string[]
   /** An account now lists a device filter it did not. */
   readonly hid?: true
+  /** What it newly supplies: a code, namespace, scheme, tunnel kind, payment leg, record type or score output it did not list, or the code a standard now defines. */
+  readonly provides?: readonly string[]
+  /** It now reaches somewhere it did not: another endpoint, search or suggest address, score address or feed. */
+  readonly reach?: true
+  /** An account now has a descriptor that no earlier descriptor covered: a key path, capability, holder or transport it did not have. */
+  readonly keys?: true
+  /** It now has a panel the browser draws inside a confirmation, or another one. */
+  readonly panel?: true
 }
 
 /**
  * What an update changes in the integrations a site declares, against the manifest that was pinned. Only on
  * a result whose manifest differs from the pinned one in a declaration; a first install carries none.
+ * What a person installed is measured by `integrationWideningFrom` against the declaration they saw, never
+ * by this: the pinned manifest moves with the site, the installed declaration only when they say yes.
  */
 export interface IntegrationsChanged {
   /** Integrations under an id the pinned manifest did not declare. */
@@ -32,6 +42,8 @@ export interface IntegrationsChanged {
   readonly widened: readonly IntegrationWidening[]
   /** Every integration in both manifests whose declaration hash differs, the widened ones included. */
   readonly hashChanged: readonly string[]
+  /** The pinned manifest could not be read back, so nothing was compared: the lists above are empty because of that, not because nothing changed. */
+  readonly unreadable?: true
 }
 
 export interface LoadInstalled {

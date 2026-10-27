@@ -299,7 +299,7 @@ export async function resolveVerifiedBundle (storage: LoaderStorage, origin: str
   const manifestBytes = await storage.readAsset(origin, MANIFEST_PATH)
   const manifestResult = manifestBytes === undefined
     ? null
-    : parseManifest(new TextDecoder().decode(manifestBytes))
+    : parseManifest(new TextDecoder().decode(manifestBytes), { pinned: true })
   if (manifestResult === null || !manifestResult.ok) {
     return { ok: false, reason: 'the cached manifest could not be read back' }
   }
