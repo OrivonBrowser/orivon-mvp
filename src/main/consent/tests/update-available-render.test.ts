@@ -28,6 +28,23 @@ describe('describeVerifiedUpdate', () => {
   })
 })
 
+describe('an update from a text record of the name', () => {
+  const line = 'This version comes from its content.ipfs record.'
+
+  it('names the record in every question about the offered version, after its versions', () => {
+    const fromRecord = offer({ record: 'ipfs' })
+    expect(describeVerifiedUpdate(fromRecord).detail).toContain(`Version 0.25.3 to 0.25.3.1.\n${line}`)
+    expect(describeUnverifiedUpdate({ ...fromRecord, verified: false, reasons: ['no-score'] }).detail).toContain(line)
+    expect(describeForceUpdate({ ...fromRecord, verified: false, reasons: ['no-score'] }, []).detail).toContain(line)
+    expect(describeVerifiedUpdate(offer({ record: 'bzz' })).detail).toContain('This version comes from its content.bzz record.')
+  })
+
+  it('says nothing of a record for the owner\'s contenthash, and not in the failed question', () => {
+    expect(describeVerifiedUpdate(offer()).detail).not.toContain('record')
+    expect(describeFailedUpdate(offer({ record: 'ipfs' }), 'the gateway did not answer').detail).not.toContain(line)
+  })
+})
+
 describe('describeUnverifiedUpdate', () => {
   it('says the score is not verified, points at the key icon and gives each reason', () => {
     const content = describeUnverifiedUpdate(offer({ verified: false, level: undefined, reasons: ['no-score', 'other-home'], newDomain: 'other.eth' }))
