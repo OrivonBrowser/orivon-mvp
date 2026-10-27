@@ -3,6 +3,7 @@
 import type { IncomingMessage } from 'node:http'
 import { CROSS_CHECK_HEADER, LOAD_FROM_HEADER } from '../../../loader/fetch/content-root.js'
 import { BUILTIN_ROW_IDS } from '../../resolution/load-order.js'
+import { RECORD_TYPES } from '../../resolution/records.js'
 import type { RecordType } from '../../resolution/records.js'
 import type { HostLoadChoice, LoadChoice } from '../protocol.js'
 
@@ -19,9 +20,6 @@ export function loadChoiceOf (req: IncomingMessage): LoadChoice {
   const from = rowOf(req.headers[LOAD_FROM_HEADER])
   return { ...(from !== undefined && { from }), crossCheck: req.headers[CROSS_CHECK_HEADER] === '1' }
 }
-
-/** The record types a mount may be held to: every type a name's record can have. */
-const RECORD_TYPES: readonly RecordType[] = ['contenthash', 'ipfs', 'bzz', 'arw', 'magnet', 'https', 'http', 'ddoc', 'link']
 
 const onlyOf = (value: unknown): RecordType | undefined => RECORD_TYPES.find((type) => type === value)
 

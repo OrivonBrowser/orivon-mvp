@@ -124,6 +124,14 @@ export function pinOf (app: ElectronApplication, origin: string): { content?: { 
   return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) as { content?: { cid: string, via: string, record?: string, pointersVerified: boolean }, version: string } : undefined
 }
 
+/** When the last update check of `origin` finished (its record's `checkedAt`), or undefined while none is saved. */
+export function checkedAtOf (app: ElectronApplication, origin: string): number | undefined {
+  const file = join(profileOf(app), 'apps', originHash(origin), 'update-check.json')
+  if (!existsSync(file)) return undefined
+  const { checkedAt } = JSON.parse(readFileSync(file, 'utf8')) as { checkedAt?: unknown }
+  return typeof checkedAt === 'number' ? checkedAt : undefined
+}
+
 export function quietOf (app: ElectronApplication, origin: string): unknown {
   const file = join(profileOf(app), 'apps', originHash(origin), 'update-offer.json')
   return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : undefined

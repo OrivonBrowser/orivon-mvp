@@ -53,6 +53,18 @@ describe('verifierContentAddress', () => {
     expect(request).toHaveBeenLastCalledWith({ kind: 'mount', host: 'other.eth', partition: 'https://app.example' }, expect.any(Number))
   })
 
+  it("holds the loader's own mount to the pinned record, and no caller's lookup in its own partition", async () => {
+    const gate = new ListeningGate(10_000)
+    gate.starting()
+    gate.listening()
+    const request = vi.fn(async () => { throw new Error('stop here') })
+    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, routeOf: () => ({}), choiceOf: () => ({}), throughTunnel: () => false, pinnedRecordOf: async () => 'ipfs' })
+    await expect(requests.verifierContentAddress('https://app.eth')).rejects.toThrow('stop here')
+    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'mount', only: 'ipfs' }), expect.any(Number))
+    await expect(requests.verifierContentAddress('https://app.eth', 'https://page.example')).rejects.toThrow('stop here')
+    expect(request).toHaveBeenLastCalledWith(expect.not.objectContaining({ only: expect.anything() }), expect.any(Number))
+  })
+
   it('asks nothing of the host for an origin no protocol serves', async () => {
     const { request, requests } = setup()
     expect(await requests.verifierContentAddress('https://example.com')).toBeUndefined()

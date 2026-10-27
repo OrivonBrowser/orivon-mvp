@@ -62,14 +62,14 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
    *
    * Mounted in `partition` when given, the origin's own otherwise (the one a tab
    * opening it uses). A caller that is not that origin passes a partition of its
-   * own, so what it asks never warms a name for anyone else (A256). An origin whose pin names a record is mounted from that record only.
+   * own, so what it asks never warms a name for anyone else (A256). An origin whose pin names a record is mounted from that record only, and only for the loader's own calls (no `partition`): a caller's lookup never follows the person's pin.
    */
   async function verifierContentAddress (origin: string, partition?: string): Promise<ContentAddress | undefined> {
     if (!servedByVerifier(origin)) return undefined
     // The route and the tunnel flag are read once the host is up: the host sets the flag when it starts, and the ceiling must match the one the host itself waits for.
     const supervisor = await readySupervisor()
     const routed = inputs.routeOf(origin)
-    const only = await inputs.pinnedRecordOf?.(origin)
+    const only = partition === undefined ? await inputs.pinnedRecordOf?.(origin) : undefined
     const ceilingMs = mountCeilingMs(inputs.throughTunnel() || routed.route !== undefined) + MOUNT_GRACE_MS
     return contentAddressOf(await supervisor.request({ kind: 'mount', host: new URL(origin).hostname, partition: partition ?? new URL(origin).origin, ...routed, ...inputs.choiceOf(origin), ...(only !== undefined && { only }) }, ceilingMs))
   }
