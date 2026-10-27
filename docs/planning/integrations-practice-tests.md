@@ -466,6 +466,19 @@ PT-P2-14-1  A choice made in one window applies to a tab of the same site in ano
 
 ### P2-15 Keep offline and update consent under several records
 
+````
+PT-P2-15-1  A real name with both a contenthash and content.ipfs: moving only the contenthash offers no update to an app installed from content.ipfs; moving content.ipfs does, worded with the record
+  Added:     2026-10-27, P2-15, branch wip/int-P2-15
+  Check:     An app installed from a name's content.ipfs record is offered an update when that record moves and not when only the name's contenthash moves, and the offer says which record it comes from
+  Why here:  The e2e spec moves fixture names between relaunches; only a real name, resolved by the real light client at a proven block, shows that the two records are read at the same block and that a real contenthash edit does not reach the pinned record
+  Setup:     A build that reaches the network, ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_SECURE_DNS=on, a fresh profile, and an ENS name the tester owns that can be edited: a contenthash set to one published Web3site and content.ipfs set to another (both judged by the Web3 Score provider, the second also listing the name). The owner's contenthash must not load the second site
+  Steps:     1. Launch through node scripts/run-headless.mjs with the load order's Site Owner Default row Off. Open the name and allow the first visit: the Web3site from content.ipfs is installed. 2. Turn the Site Owner Default row On and quit. 3. Change only the contenthash to a third published Web3site, wait for the transaction to be final, relaunch and open the name. 4. Quit, change content.ipfs to the third site (or a fourth), relaunch and open the name. 5. Read the question and press Yes
+  Expected:  Step 3 asks nothing and the installed Web3site keeps running. Step 4 asks "Do you want to switch to the new version?" and its detail holds "This version comes from its content.ipfs record." Yes switches every tab of the name to the new version
+  Failure:   A question in step 3 means the update check followed the contenthash that the Web3site was not installed from. No record line in step 4, or a question that names the contenthash, means the offer lost the record it came from
+  Evidence:  The question's panel in step 4 as a screenshot, and the pin.json of the Web3site before and after, showing content.record
+  Status:    open
+````
+
 ### P2-16 Site info: the 'Loaded from' row and a 'Load from' page
 
 ### P2-17 Cross-check two sources by SHA-256
