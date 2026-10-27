@@ -10,10 +10,16 @@ const DAY_MS = 24 * 60 * 60 * 1000
 
 const electron = vi.hoisted(() => ({ userData: '' }))
 const stamps = vi.hoisted(() => ({ run: [] as Array<(details: unknown, current: { requestHeaders: Record<string, string> }) => { requestHeaders: Record<string, string> }> }))
+const workers = vi.hoisted(() => ({ cleared: [] as unknown[], release: undefined as (() => void) | undefined }))
 
 vi.mock('electron', () => ({
   app: { on: vi.fn(), getPath: () => electron.userData, resolveProxy: async () => 'DIRECT', commandLine: { getSwitchValue: () => '', appendSwitch: vi.fn() } },
-  session: { defaultSession: { setCertificateVerifyProc: vi.fn() } },
+  session: {
+    defaultSession: {
+      setCertificateVerifyProc: vi.fn(),
+      clearStorageData: async (options: unknown) => { workers.cleared.push(options); await new Promise<void>((resolve) => { workers.release = resolve }) }
+    }
+  },
   utilityProcess: { fork: vi.fn() }
 }))
 
@@ -43,6 +49,7 @@ describe("the verifier subsystem and the person's choice of where each site load
   beforeEach(() => {
     electron.userData = mkdtempSync(join(tmpdir(), 'orivon-verifier-choices-'))
     stamps.run.length = 0
+    workers.cleared.length = 0
   })
   afterEach(() => { vi.useRealTimers() })
 
@@ -62,6 +69,26 @@ describe("the verifier subsystem and the person's choice of where each site load
     for (const headers of stamped('https://plain.eth/', { top: { url: 'https://pick.eth/' } })) {
       expect(Object.keys(headers).filter((name) => /load-from|cross-check/i.test(name))).toEqual([])
     }
+  })
+
+  it('takes the site\'s service workers and their caches off at every stored change, and lets a caller wait for that', async () => {
+    const { loadChoices, siteWorkersDropped } = await launch()
+    await siteWorkersDropped('https://pick.eth')
+    loadChoices().setFrom('https://pick.eth', 'swarm-node')
+    expect(workers.cleared).toEqual([{ origin: 'https://pick.eth', storages: ['serviceworkers', 'cachestorage'] }])
+    let settled = false
+    const waiting = siteWorkersDropped('https://pick.eth').then(() => { settled = true })
+    await Promise.resolve()
+    expect(settled).toBe(false)
+    workers.release?.()
+    await waiting
+    loadChoices().setCrossCheck('https://pick.eth', true)
+    workers.release?.()
+    expect(workers.cleared).toHaveLength(2)
+    // Nothing changed, so nothing is taken off; and a reset of every choice names no site to clear.
+    loadChoices().setFrom('https://pick.eth', 'swarm-node')
+    loadChoices().forgetAll()
+    expect(workers.cleared).toHaveLength(2)
   })
 
   it('keeps no file in a private session, and keeps the choice in memory', async () => {
