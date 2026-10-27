@@ -55,9 +55,9 @@ describe('a DNS name whose DNSLink lists several /ipfs/ values', () => {
     expect(gw.requests.findIndex((url) => url.includes(unserved.root.toString()))).toBeLessThan(gw.requests.findIndex((url) => url.includes(served.root.toString())))
   })
 
-  it.each([undefined, 'partition-one'])('reads the root of the value that loads once, whether the mount keeps blocks or not (partition %s)', async (partition) => {
+  it.each([undefined, 'partition-one'])('reads the root of the value it checked and took once, whether the mount keeps blocks or not (partition %s)', async (partition) => {
     const { registry, gw } = walkOf()
-    const walked = await registry.walk('one.example', valuesOf(unserved.root.toString(), served.root.toString()), request(partition))
+    const walked = await registry.walk('one.example', valuesOf(served.root.toString(), unserved.root.toString()), request(partition))
     await text(walked.site)
     await text(walked.site)
     expect(asked(gw, served.root.toString())).toBe(1)

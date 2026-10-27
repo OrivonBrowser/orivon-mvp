@@ -391,14 +391,16 @@ describe('ProtocolRegistry.walk', () => {
   })
 
   it.each([
-    ['a different value follows on every row but the last', ['a', 'b'], [true, true, true, false]],
-    ['only the same value follows, on another row', ['a'], [false, false]]
+    ['a different value follows the first value on both rows, and nothing follows the last', ['a', 'b'], ['a:true', 'b:false']],
+    ['only the same value follows, on another row', ['a'], ['a:false']]
   ] as const)('tells a source that a different value follows only then (%s)', async (_case, targets, expected) => {
     const values = targets.map((cid, index) => typed(index === 0 ? 'contenthash' : 'ipfs', { kind: 'dnslink', domain: 'docs.example', target: `/ipfs/${cid}` }))
     const node = source('ipfs-node', fails('unavailable'))
     const gateways = source('ipfs-gateways', fails('unavailable'))
     await registryOf({ 'ipfs-node': node, 'ipfs-gateways': gateways }).walk('docs.example', values, request({ order: GATEWAYS_ON })).catch(() => undefined)
-    expect([...node.calls, ...gateways.calls].map((call) => call.hints?.fallback)).toEqual(expected)
+    const told = (row: Source): string[] => row.calls.map((call) => `${(call.records[0]?.pointer as { target: string }).target.slice('/ipfs/'.length)}:${String(call.hints?.fallback)}`)
+    expect(told(node)).toEqual(expected)
+    expect(told(gateways)).toEqual(expected)
   })
 
   it('does not count a value already proved absent as one that follows', async () => {
