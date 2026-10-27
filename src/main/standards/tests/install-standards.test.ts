@@ -78,7 +78,7 @@ describe('installing the standards', () => {
   it('serves a read of Ethereum through the profile a page asks for, as the site that asked', async () => {
     const { standards, verifier } = setup()
     expect(await standards.useRouter.call(call('ETH_NET_0_1_READONLY', 'chainId'), never)).toBe(1)
-    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_chainId', [], expect.any(Number), undefined)
+    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_chainId', [], expect.any(Number), undefined, expect.any(AbortSignal))
   })
 
   it('answers a read of Ethereum, IPFS or Swarm for an installed app on a tunnel as unavailable, and reaches the host for no one else', async () => {

@@ -601,14 +601,14 @@ PT-P2-15-1  A real name with both a contenthash and content.ipfs: moving only th
 ### P2-20 DNSLink with several values, and the DDOC= record: each a record of an ipns:// DNS
 
 ````
-PT-P2-20-1  A real name with two DNSLink values loads from the second when the first cannot be named
+PT-P2-20-1  A real name with two /ipfs/ DNSLink values loads from the second when nobody serves the first
   Added:     2026-10-27, P2-20, branch wip/int-P2-20
-  Check:     An ipns:// ICANN name with two dnslink= TXT values, the first in sort order an IPNS name that no gateway or service has a record for, loads the second within the mount deadline, and the site info names that value.
-  Why here:  The e2e spec answers the TXT records from a loopback responder and its gateway fixture answers a missing record at once; only a real name, the real DNS-over-HTTPS servers and the public gateways show how long a name nobody serves costs before the second value starts, and that the cut falls inside the mount deadline.
-  Setup:     A domain the tester controls with two TXT records at _dnslink.<domain>: dnslink=/ipns/<K1>, a key whose record nobody has ever published, and dnslink=/ipns/<K2>, a key whose record names a small site B reachable on the public gateways. Pick K1 so that /ipns/<K1> sorts before /ipns/<K2>. A build with ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_SECURE_DNS=on, the production DNS-over-HTTPS endpoints (no ORIVON_TEST_DOH), a fresh profile, and the load order set so the public gateways row is On.
-  Steps:     1. Open ipns://<domain> in a tab and note the time. 2. When a page replaces the loading screen, note the time again. 3. Open the site info and read "Loaded from" and the record line. 4. Read the main-process log for the two attempts.
-  Expected:  The site B loads within the mount deadline, the address bar reads ipns://<domain>, the record line reads "its DNSLink value /ipns/" followed by K2 shortened to its first 12 and last 4 characters, and the log shows the attempt for K1 ended at its share of the time, or earlier when every source answers that it has no record, before the attempt for K2 starts.
-  Failure:   A loading screen that never ends or a "could not be verified within N s" page means the first name took the whole time and the second was never tried. A record line of "Site Owner Default record (the first DNSLink value)" means K2 sorted first and the setup is wrong. A value /ipfs/<cid> that nobody holds is not this case: its name resolves at once, the walk hands the site over, and the page ends in an error page about its blocks.
+  Check:     An ipns:// ICANN name with two dnslink= TXT values, the first in sort order an /ipfs/ CID that is pinned nowhere, loads the second within the mount deadline, and the site info names that value.
+  Why here:  The unit tests and the spec answer the first value's block from a fixture that says no at once; only a real name, the real DNS-over-HTTPS servers and the public gateways show how long a CID nobody holds costs before the second value starts, and that the cut falls inside the mount deadline.
+  Setup:     A domain the tester controls with two TXT records at _dnslink.<domain>: dnslink=/ipfs/<A>, a CID of a block that no gateway or node has (a fresh random hash), and dnslink=/ipfs/<B>, the root of a small site B reachable on the public gateways. Pick A so that /ipfs/<A> sorts before /ipfs/<B>. A build with ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_SECURE_DNS=on, the production DNS-over-HTTPS endpoints (no ORIVON_TEST_DOH), a fresh profile, and the load order set so the public gateways row is On.
+  Steps:     1. Open ipns://<domain> in a tab and note the time. 2. When a page replaces the loading screen, note the time again. 3. Open the site info and read "Loaded from", the record line and "Tried first". 4. Read the main-process log for the two attempts.
+  Expected:  The site B loads within the mount deadline, the address bar reads ipns://<domain>, the record line reads "its DNSLink value /ipfs/" followed by B shortened to its first 12 and last 4 characters, "Tried first" reads that the public gateways could not load it because no source served the root of the DNSLink value /ipfs/ followed by A shortened the same way, and the log shows the attempt for A ended at its share of the time, or earlier when every source answers that it lacks the block, before the attempt for B starts.
+  Failure:   An error page about blocks nobody serves means the first value was handed to the page without its root being asked for. A loading screen that never ends or a "could not be verified within N s" page means the first value took the whole time and the second was never tried. A record line of "Site Owner Default record (the first DNSLink value)" means B sorted first and the setup is wrong.
   Evidence:  The time taken, a screenshot of the site info, and the log lines of both attempts.
   Status:    open
 
@@ -1284,9 +1284,9 @@ PT-FX-03-1  A page that cancels every IPFS read at once cannot keep more than 16
   Check:     A page holding the IPFS read grant that calls get on a CID nobody serves and abandons each call at once is refused with limit from the 17th call on, and a .eth load in another tab stays responsive
   Why here:  The unit tests give the router a provider that never ends; only the real verifier host shows that an abandoned read keeps running there until its own deadline, and that the cap, not the cancel, is what keeps the browser's own loads fast
   Setup:     A test build with the IPFS node on. ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_SECURE_DNS=on. A fixture page on a loopback origin that has been granted the IPFS_0_1 read group, and a second tab on a published .eth site. A CID that no peer serves
-  Steps:     1. In the fixture page, call get on the CID and abandon the call in the same tick, 40 times in a loop, and record how each call ends. 2. Straight away, load the .eth site in the second tab and time it. 3. Wait 35 seconds and repeat step 1 once
-  Expected:  Step 1: the first 16 calls end closed and the rest limit. Step 2: the .eth site loads in the time it takes with the page idle, give or take a second. Step 3: as in step 1, the first 16 calls end closed and the rest limit, because the reads of step 1 have ended by their deadline
-  Failure:   Calls 17 to 40 end closed: the router counts a call only while the page waits, and a looping page can start unbounded reads in the node. The .eth site loads slowly during step 2: the reads of the page still crowd the verifier host, and the cap or the host's capacity needs a look. Every call of step 3 ends limit: the router never counts an ended read out
+  Steps:     1. In the fixture page, call get on the CID and abandon the call in the same tick, 40 times in a loop, and record how each call ends. 2. Straight away, load the .eth site in the second tab and time it. 3. Wait 35 seconds and repeat step 1 once. 4. Wait one second, then call get on the CID and cancel it once more
+  Expected:  Step 1: the first 16 calls end closed; later ones may end closed or limit while the cancels are in transit. Step 2: the .eth site loads in the time it takes with the page idle, give or take a second. Step 3: as in step 1. Step 4: the call ends closed
+  Failure:   Step 4 ends limit: a cancelled read is still running in the host (the cancel did not reach it), so its place is still held. The .eth site loads slowly during step 2: the reads of the page still crowd the verifier host, and the cap or the host's capacity needs a look. Every call of step 3 ends limit: the router never counts an ended read out
   Evidence:  The list of how each call ended, and the two load times
   Status:    open
 ````
@@ -1301,6 +1301,34 @@ PT-FX-03-2  A decoder whose table is typed and has no maximum is refused, and th
   Expected:  Steps 2 and 4 print ok false for the first two modules, naming the table, and ok true for the third. Step 3 prints a size above 1,000,000, which shows the engine accepts what the checker refuses
   Failure:   ok true for the first or second module: the checker reads the table's element type wrongly again, and a hostile decoder grows its table without the declared bound. Step 3 throwing: the engine no longer runs typed tables, and the checker still refuses them, which is harmless but should be noted
   Evidence:  The printed lines of the script
+  Status:    open
+````
+
+### FX-12 A cancelled or timed-out code call stops its work in the verifier host, and the browser's own calls count toward the in-flight limit
+
+````
+PT-FX-12-1  A read of IPFS that the page cancels stops asking the node at once, and its place is free again
+  Added:     2026-10-27, FX-12, branch wip/int-FX-12
+  Check:     A page that calls get on a CID nobody serves and cancels the call sees the node's block requests for that CID stop within a second of the cancel, and, a second after the last cancel, one more call ends closed, not limit
+  Why here:  The unit tests give the supervisor a fake utility process and the host a fake fetch; only the real host shows that the cancel message crosses the parent port and that the abort reaches the request to the node
+  Setup:     A test build with the IPFS node on, and the node's log open. A fixture page on a loopback origin granted the IPFS_0_1 read group. A CID that no peer serves
+  Steps:     1. In the fixture page, call get on the CID and note the block requests the node's log shows for it over the next two seconds. 2. Cancel the call, wait one second and note the log again two seconds later. 3. Repeat steps 1 and 2 forty times in a loop and record how each call ends; wait one second and call and cancel once more
+  Expected:  Step 1: block requests for the CID appear. Step 2: no new block request appears after the first second past the cancel. Step 3: the first 16 calls end closed, later ones closed or limit while cancels are in transit, and the final call ends closed
+  Failure:   Requests keep arriving for a cancelled read: the host did not stop it (the cancel message is not handled, or the signal does not reach the fetch). The final call ends limit: the cancelled reads still hold their places
+  Evidence:  The node's log lines for the CID with their times, and the list of how each call ended
+  Status:    open
+````
+
+````
+PT-FX-12-2  The browser's own calls on one code are held to the same in-flight limit as a page's
+  Added:     2026-10-27, FX-12, branch wip/int-FX-12
+  Check:     The 17th call by one internal principal on one code is refused limit while 16 are in flight, whatever request each serves, and a page's calls on the same code are unaffected
+  Why here:  The unit tests use a fake clock and a hand-made provider; a real service with its real timers shows the count is released by the provider's own end and by the backstop, and that a page and the browser do not share a count
+  Setup:     A script that creates a standards service with createStandardsService, adds a provider for ETH_NET_0_1 whose call returns a promise that never settles, and calls blockNumber through callInternal as internal:verifier with a different onBehalfOf each time and a signal it aborts at once
+  Steps:     1. Make 17 such calls and print how each ends. 2. Make a call as internal:browser and a call through the page-facing door as a site, and print how each ends. 3. Print the elapsed time until the first call of a new batch is no longer refused limit
+  Expected:  Step 1: the first 16 end closed, the 17th ends limit. Step 2: both end closed. Step 3: no later than twice USE_LIMITS.maxCallMs after the first batch, when the backstop lets the places of a provider that never ends go
+  Failure:   The 17th call ends closed: the browser's own calls are not counted, and a page that drives an internal caller starts unbounded work. The call of step 2 ends limit: the count is shared between principals or with the page
+  Evidence:  The script's printed lines
   Status:    open
 ````
 
