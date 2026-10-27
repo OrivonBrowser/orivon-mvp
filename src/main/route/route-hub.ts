@@ -13,6 +13,7 @@ import type { RouteFront } from './front.js'
 import type { RouteStore } from './route-store.js'
 import { tunnelStateOf } from './route-state.js'
 import type { TunnelKind } from './route-state.js'
+import { integrationIdentityKey, integrationOf } from './integration-identity.js'
 import { profileOf } from './site-partition.js'
 import type { Profile } from './site-partition.js'
 
@@ -58,6 +59,12 @@ export interface RouteHubOptions {
   readonly isolationSecret?: Uint8Array
   /** Builds the provider for one app and proxy where the proxy is not a SOCKS5 address (Nym); undefined falls back to SOCKS5 with a distinct username and password per app. */
   readonly providerFor?: (key: string, target: RouteTarget) => RouteProvider | undefined
+  /**
+   * The integration (`integration:<origin>#<declarationId>`) that provides the tunnel `kind` now, or undefined. An integration
+   * whose own route is that tunnel leaves directly: it is the tunnel, and a route through itself would loop. Matched against the
+   * exact principal, so a sibling declaration or an integration active for another site is never exempt. Left out, no integration is.
+   */
+  readonly activeTunnelPrincipal?: (kind: TunnelKind) => string | undefined
 }
 
 export interface RouteHub {
@@ -166,7 +173,33 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
     targetFor,
     providerFor: (key, target) => tracked(key, build(key, target))
   })
-  const routeFor: RouteFor = (key) => routed(key) ? table(identityOf(key)) ?? REFUSING_ROUTE : undefined
+  /**
+   * An integration goes where its offering origin goes (whether it is routed, and through which tunnel), but signs in as itself,
+   * so its connections never share a circuit or a log line with its site's tabs, the shared identity or another declaration.
+   * It is keyed by the principal, never read as an origin: `identityOf` would file it under the shared identity or its site's.
+   */
+  const integrationTable = createRouteFor({
+    targetFor: (principal) => {
+      const integration = integrationOf(principal)
+      return integration === undefined ? undefined : targetFor(integration.origin)
+    },
+    providerFor: (principal, target) => {
+      const integration = integrationOf(principal)
+      if (integration === undefined) return REFUSING_PROVIDER
+      const identity = integrationIdentityKey(integration)
+      return tracked(identity, build(identity, target))
+    }
+  })
+  const integrationRoute = (principal: string, offering: string): Route | undefined => {
+    const kind = kindOf(offering)
+    if (kind === undefined || options.activeTunnelPrincipal?.(kind) === principal) return undefined
+    return integrationTable(principal) ?? REFUSING_ROUTE
+  }
+  const routeFor: RouteFor = (key) => {
+    const integration = integrationOf(key)
+    if (integration !== undefined) return integrationRoute(key, integration.origin)
+    return routed(key) ? table(identityOf(key)) ?? REFUSING_ROUTE : undefined
+  }
 
   const stopFront = (origin: string): void => {
     const running = fronts.get(origin)

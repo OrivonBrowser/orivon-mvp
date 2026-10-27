@@ -24,6 +24,8 @@ that is tied to the running browser: which origins (apps and websites) the perso
 | `nym-status.ts`, `nym-test-seam.ts` | What Nym is doing, as plain data; and, in a test build only, a stand-in module run in place of the pinned one |
 | `isolation-secret.ts` | The secret the SOCKS5 user names are made under: the profile's own, kept with the one the verifier keeps for the IPFS node's store keys (`../verifier/verifier-store.ts`) so a new profile has its own and clearing browsing data replaces it; the names last for the run only if it cannot be kept |
 | `forget-watch.ts` | Clears the route of an app the broker no longer knows, and lets go of its front and sessions |
+| `integration-identity.ts` | Pure: an integration principal taken apart, and the key its route is made under (`integration:` and a digest of the offering origin and declaration id) |
+| `integration-test-seam.ts` | In a test build only: whether `ORIVON_TEST_INTEGRATION_LOOPBACK=1` lets an integration reach this machine |
 | `route-domain.ts` | What the Settings page may ask: whether the proxy answers (never from a window held to Nym) |
 | `lookup-session.ts` | The session the browser's own lookups about a routed app, a tunnelled website, or a site a temporary routed tab shows, go through (a tab icon from another host, the Web3 Score provider), the session a lookup about a website set to off uses while the whole browser is on the tunnel, and the answer to the front's proxy challenge for a request made from main |
 | `routed-fetch.ts` | A GET made by main through that session, as a `Response`, by `net.request` so that it can answer the challenge itself (`../../loader/electron/request-fetch.ts`) |
@@ -143,3 +145,19 @@ or the site goes back to the default with nothing stored. Setting the entry agai
 `NYM_SWITCHED_OFF`, so a route to Nym fails closed like any other unavailable Nym: an app, a website or the whole browser set to
 use the tunnel is stopped, never sent direct. Switching it on clears that refusal at once. The subsystem also keeps the last
 `instances` report (`tunnels()`: connecting and open) and names its process (`processInfo()`) for the Available networks popup.
+
+**An integration has a route identity of its own, and the site that offers it decides whether it is routed.** `route-hub.ts`'s
+`routeFor` takes an `integration:` principal before it looks for a site: whether it goes through a tunnel, and which one,
+follows the entry (or the default) of the origin that offers it, but the route is built under the integration's own key. On
+SOCKS5 and on Nym that key gives it its own user name, so the tunnel's exit and circuits are not the offering site's, and
+two integrations of one site are not each other's either. A tunnel that has no address yet is a refusing route, never a
+direct one. The one exemption is the integration that provides a tunnel: `activeTunnelPrincipal(kind)` names it, and it
+alone leaves directly, because it cannot be carried by the tunnel it is. Nothing provides a tunnel yet, so the seam
+answers nobody.
+
+**A socket an integration holds ends when its route moves.** The controller drops handles of installed apps and reloads the
+tabs of apps and of the shared identity, but a socket opened direct would otherwise outlive the whole browser going on a
+tunnel. `route-service.ts` listens to the hub's changes and asks the broker to end the sockets of the integrations the
+change reaches: those offered by the origin whose route moved, and, for a change of the browser-wide route, those offered by
+an origin that follows it (no entry of its own, or an entry list that cannot be read). The sockets end with `revoked`, and
+the next connect is made on the new route.
