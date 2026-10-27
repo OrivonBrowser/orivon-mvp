@@ -61,17 +61,34 @@ const PAGE_B = '<!doctype html><meta charset="utf-8"><title>link-open fixture B<
 // script, so a per-opener-tab budget alone lets it grow geometrically (each new window is a brand
 // new opener, with its own fresh budget) -- only a process-wide budget bounds the total.
 const SELF_REPLICATE_PATH = '/self-replicate'
-const SELF_REPLICATE_PAGE = `<!doctype html><meta charset="utf-8"><title>self-replicate fixture</title><body>
+/** What an opener's own budget lets a page open as windows in a minute (popups.ts): a page asks for no more. */
+const SELF_REPLICATE_ATTEMPTS_PER_PAGE = 5
+/**
+ * The opens the fixture makes in all, handed to the pages five apiece in the order they load: the
+ * first page, then the five windows it opens, and no page after them. An open past the process
+ * budget falls back to a tab that loads the same page, so with no total every such tab would
+ * replicate in turn and the browser would hold hundreds of renderers within seconds. Even so the
+ * windows would reach 1 + 5 + 25 = 31 with no process-wide budget, which is what the test reads.
+ */
+const SELF_REPLICATE_TOTAL_OPENS = SELF_REPLICATE_ATTEMPTS_PER_PAGE * (1 + SELF_REPLICATE_ATTEMPTS_PER_PAGE)
+const selfReplicate = { loads: 0, opensLeft: SELF_REPLICATE_TOTAL_OPENS }
+
+function selfReplicatePage (): string {
+  selfReplicate.loads += 1
+  const attempts = Math.min(SELF_REPLICATE_ATTEMPTS_PER_PAGE, selfReplicate.opensLeft)
+  selfReplicate.opensLeft -= attempts
+  return `<!doctype html><meta charset="utf-8"><title>self-replicate fixture</title><body>
 <a id="self-link" href="${ORIGIN_A}${SELF_REPLICATE_PATH}">self</a>
 <script>
   let attempts = 0
   const id = setInterval(() => {
     attempts += 1
-    if (attempts > 8) { clearInterval(id); return }
+    if (attempts > ${attempts}) { clearInterval(id); return }
     document.getElementById('self-link').dispatchEvent(new MouseEvent('click', { shiftKey: true, bubbles: true, cancelable: true }))
   }, 1100)
 </script>
 </body>`
+}
 
 interface ReceivedRequest { method: string, url: string, body: string, contentType: string | undefined, referer: string | undefined }
 let receivedByB: ReceivedRequest[] = []
@@ -79,7 +96,7 @@ let receivedByB: ReceivedRequest[] = []
 beforeAll(async () => {
   serverA = createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/html' })
-    res.end(req.url === '/other' ? OTHER_A : req.url === SELF_REPLICATE_PATH ? SELF_REPLICATE_PAGE : PAGE_A)
+    res.end(req.url === '/other' ? OTHER_A : req.url === SELF_REPLICATE_PATH ? selfReplicatePage() : PAGE_A)
   })
   serverB = createServer((req, res) => {
     const chunks: Buffer[] = []
@@ -331,16 +348,22 @@ for (const { label, modifiers } of POST_MODIFIERS) {
 }
 
 it('a page that shift-clicks itself in every new window is bounded process-wide, not geometrically (5, 25, ...)', async () => {
+  // A per-opener budget alone would let the fixture open this many windows (each new window is a
+  // fresh opener with 5 of its own, every 60s: 1 -> 5 -> 25 in two generations), so the bound
+  // below is only met if the process budget held them back.
+  expect(1 + SELF_REPLICATE_ATTEMPTS_PER_PAGE + SELF_REPLICATE_ATTEMPTS_PER_PAGE ** 2).toBeGreaterThan(MAX_NEW_WINDOWS_PER_MINUTE_PROCESS + 1)
+  selfReplicate.loads = 0
+  selfReplicate.opensLeft = SELF_REPLICATE_TOTAL_OPENS
   const { app, chrome } = await launched([], true)
   try {
     await clickAddressBarRetrying(chrome, `${ORIGIN_A}${SELF_REPLICATE_PATH}`)
     expect((await waitForTab(chrome, { address: `${ORIGIN_A}${SELF_REPLICATE_PATH}` })).ok).toBe(true)
 
-    // Long enough for several generations to attempt replication (each window's own copy of the
-    // page retries every 1.1s, up to 8 times) -- a per-opener-only budget would already be well
-    // past it (each new window is a fresh opener with 5 of its own, every 60s: 1 -> 5 -> 25 in two
-    // generations alone). Settle, then read once: window count never grows past the process budget.
-    await new Promise((resolve) => setTimeout(resolve, 12_000))
+    // Every open the fixture makes loads its page once, a window or the tab it falls back to, so
+    // all of them are made when the loads reach the first page plus the opens. Settle, then read
+    // once: the window count never grows past the process budget.
+    expect(await waitFor(() => selfReplicate.loads >= 1 + SELF_REPLICATE_TOTAL_OPENS, 30_000)).toBe(true)
+    await new Promise((resolve) => setTimeout(resolve, 1500))
 
     const windowCount = chromePages(app).length
     expect(windowCount).toBeGreaterThan(2) // some replication genuinely happened
