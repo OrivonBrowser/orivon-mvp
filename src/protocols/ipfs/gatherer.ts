@@ -50,6 +50,13 @@ export interface IpfsGathererOptions {
 
 /** What the one endpoint of a local node takes at once: what three gateways would, since each block it lacks is a lookup of its own. */
 export const LOCAL_NODE_CONCURRENCY = 12
+/**
+ * What one partition's block fetches hold of the node's slots at once: a third, so a site whose lookups hang (a block nobody
+ * serves is asked for up to `LOCAL_NODE_BLOCK_TIMEOUT_MS`) leaves the other two thirds to the rest, and three partitions
+ * must each hang to fill them. A share is a fixed bound, not a loan: a slot lent while nobody else asked is held by a hung
+ * lookup when someone does, and nothing takes it back. A partition reading alone is held to it too.
+ */
+export const LOCAL_NODE_PARTITION_CONCURRENCY = LOCAL_NODE_CONCURRENCY / 3
 /** How long a local node that sent a bad block is not asked again. */
 export const LOCAL_NODE_QUARANTINE_MS = 30_000
 /**
@@ -85,8 +92,8 @@ function loadable (records: readonly NameRecord[]): NameRecord | undefined {
 
 export function createIpfsGatherer (options: IpfsGathererOptions): DataGatherer {
   const local = options.localNode === true
-  const limits: IpfsLimits = { ...DEFAULT_LIMITS, ...(local && { perGatewayConcurrency: LOCAL_NODE_CONCURRENCY, blockTimeoutMs: LOCAL_NODE_BLOCK_TIMEOUT_MS, recordTimeoutMs: LOCAL_NODE_RECORD_TIMEOUT_MS, blockRetry: LOCAL_NODE_BLOCK_RETRY }), ...options.limits }
-  const pool = new GatewayPool(options.gateways, limits.perGatewayConcurrency, Date.now, { ...(local && { lieQuarantineMs: LOCAL_NODE_QUARANTINE_MS, serverErrorsAreAnswers: true }), ...(options.route !== undefined && { route: options.route }) })
+  const limits: IpfsLimits = { ...DEFAULT_LIMITS, ...(local && { perGatewayConcurrency: LOCAL_NODE_CONCURRENCY, perPartitionConcurrency: LOCAL_NODE_PARTITION_CONCURRENCY, blockTimeoutMs: LOCAL_NODE_BLOCK_TIMEOUT_MS, recordTimeoutMs: LOCAL_NODE_RECORD_TIMEOUT_MS, blockRetry: LOCAL_NODE_BLOCK_RETRY }), ...options.limits }
+  const pool = new GatewayPool(options.gateways, limits.perGatewayConcurrency, Date.now, { ...(local && { lieQuarantineMs: LOCAL_NODE_QUARANTINE_MS, serverErrorsAreAnswers: true }), ...(limits.perPartitionConcurrency !== undefined && { partitionShare: limits.perPartitionConcurrency }), ...(options.route !== undefined && { route: options.route }) })
   const cache = new BlockCache()
   const nodeOrigins = new Set(options.gateways.map((gateway) => new URL(gateway).origin))
 

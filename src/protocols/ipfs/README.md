@@ -59,7 +59,7 @@ is cured by another source, so the walk (`../registry.ts`) moves on, and with th
 `GatewaysOffered` (`../resolution/records.ts`), which the host's error page turns into the offer. Nothing is sent to a gateway before
 the person says yes. The walk, not a gatherer, says which row served (`servedFrom`). The node's gatherer is the same one, built with `localNode`, with limits from what the real
 node measured (`gatherer.ts` has the figures: blocks with a provider in 0.3 to 2.3 s, a lookup that finds
-nothing in 25 to 93 s): 12 concurrent block reads, a 45 s block timeout, a 15 s IPNS record timeout so a name
+nothing in 25 to 93 s): 12 concurrent block reads, of which one partition (a site's reads, a website) holds at most a third (`LOCAL_NODE_PARTITION_CONCURRENCY`; the pool queues the rest of its fetches in a line of its own, [`../gateways/partition-slots.ts`](../gateways/partition-slots.ts), so lookups that hang in one partition leave the other slots to the rest), a 45 s block timeout, a 15 s IPNS record timeout so a name
 service is asked inside a mount, a 5xx taken as the node's answer that it found nothing (so no retry passes and no
 cooldown), and a block that fails its hash sits the node out for 30 seconds instead of dropping it for the
 session. The hedge delay (2 s) is unchanged: a hedge has no second endpoint to ask here.

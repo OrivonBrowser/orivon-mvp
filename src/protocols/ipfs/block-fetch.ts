@@ -18,6 +18,8 @@ export interface FetchDeps {
   readonly fetch: Fetch
   readonly pool: GatewayPool
   readonly limits: IpfsLimits
+  /** The partition the fetch is made for, whose share of the pool's slots it takes. */
+  readonly partition?: string
 }
 
 /** A block that hashed correctly but breaks a limit or a format: no other
@@ -34,7 +36,7 @@ async function attemptGateway (gateway: string, cid: CID, key: string, deps: Fet
   try {
     bytes = await askGateway(
       deps.pool, deps.fetch, gateway,
-      { url: `${gateway}/ipfs/${key}?format=raw`, accept: 'application/vnd.ipld.raw', timeoutMs: deps.limits.blockTimeoutMs, maxBytes: deps.limits.maxBlockBytes },
+      { url: `${gateway}/ipfs/${key}?format=raw`, accept: 'application/vnd.ipld.raw', timeoutMs: deps.limits.blockTimeoutMs, maxBytes: deps.limits.maxBlockBytes, ...(deps.partition !== undefined && { partition: deps.partition }) },
       async (response, progress) => await readCapped(response, deps.limits.maxBlockBytes, progress),
       signal
     )
