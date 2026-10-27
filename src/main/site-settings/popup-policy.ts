@@ -19,11 +19,16 @@ export interface PopupFacts {
 
 export type PopupVerdict = 'allow' | 'block'
 
+/** Whether the last click or key press is still the person's to spend: made in the last `POPUP_INPUT_WINDOW_MS` and not yet opened a window. */
+export function inputIsFresh (facts: Pick<PopupFacts, 'lastInteractionAt' | 'now' | 'consumed'>): boolean {
+  const { lastInteractionAt } = facts
+  if (lastInteractionAt === null || facts.consumed) return false
+  const age = facts.now - lastInteractionAt
+  return age >= 0 && age <= POPUP_INPUT_WINDOW_MS
+}
+
 /** `block` is the rule for a site with no gesture to show, not a ban: a person who clicked a link still gets the window they asked for. */
 export function decidePopup (facts: PopupFacts): PopupVerdict {
   if (facts.value === 'allow') return 'allow'
-  const { lastInteractionAt } = facts
-  if (lastInteractionAt === null || facts.consumed) return 'block'
-  const age = facts.now - lastInteractionAt
-  return age >= 0 && age <= POPUP_INPUT_WINDOW_MS ? 'allow' : 'block'
+  return inputIsFresh(facts) ? 'allow' : 'block'
 }

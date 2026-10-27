@@ -4,7 +4,7 @@
 // site's pages opened is cold for every other site, so timing a request
 // tells a page nothing about where the person has been (A256).
 
-import { ResolutionError, SourceOffered } from '../../resolution/records.js'
+import { ResolutionError, rootId, SourceOffered } from '../../resolution/records.js'
 import type { NameRecord, RecordType } from '../../resolution/records.js'
 import type { MountedSite } from '../../resolution/providers.js'
 import { DEFAULT_LOAD_ORDER } from '../../resolution/load-order.js'
@@ -94,6 +94,8 @@ interface Entry {
   /** Paces a FAILED revalidation's retry; checked only once nothing is
    * currently revalidating. */
   retryAt: number | undefined
+  /** Present on a mount held to one record (`LoadChoice.only`), which is what `held` looks for. */
+  readonly held?: { readonly host: string, readonly partition: string }
 }
 
 export class Sites {
@@ -163,7 +165,7 @@ export class Sites {
       return current.good
     }
 
-    const entry: Entry = { settled: this.mount(host, partition, choice), expires: now + SITE_TTL_MS, failed: false, good: current?.good, revalidating: undefined, retryAt: undefined }
+    const entry: Entry = { settled: this.mount(host, partition, choice), expires: now + SITE_TTL_MS, failed: false, good: current?.good, revalidating: undefined, retryAt: undefined, ...(choice.only !== undefined && { held: { host, partition } }) }
     this.use(key, entry)
     entry.settled.then(
       (record) => { entry.good = record },
@@ -220,15 +222,33 @@ export class Sites {
    * nothing `get` would refuse to serve. */
   async current (host: string, partition: string, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord | undefined> {
     const entry = this.entries.get(this.keyOf(partition, host, choice))
-    if (entry === undefined) return undefined
-    const servable = (record: SiteRecord | undefined): SiteRecord | undefined =>
+    return entry === undefined ? undefined : await this.servable(entry)
+  }
+
+  /** What `entry` answers with now: its last good record, or the one it is still mounting, and nothing `get` would refuse to serve. */
+  private async servable (entry: Entry): Promise<SiteRecord | undefined> {
+    const fresh = (record: SiteRecord | undefined): SiteRecord | undefined =>
       record !== undefined && this.now() - record.mountedAt <= STALE_SERVE_MS ? record : undefined
-    if (servable(entry.good) !== undefined) return entry.good
+    if (fresh(entry.good) !== undefined) return entry.good
     try {
-      return servable(await entry.settled)
+      return fresh(await entry.settled)
     } catch {
       return undefined
     }
+  }
+
+  /**
+   * The mount of `host` in `partition` that was held to one record (`LoadChoice.only`) and serves `root`, under no other condition than
+   * that: a request that names a root is for the release an update check read, which the name's walk without the hold may not lead to.
+   * Only the shell's own requests to the host make such a mount, so a request cannot reach one it did not already have in its partition.
+   */
+  async held (host: string, partition: string, root: string): Promise<SiteRecord | undefined> {
+    for (const entry of this.entries.values()) {
+      if (entry.held?.host !== host || entry.held.partition !== partition) continue
+      const record = await this.servable(entry)
+      if (record?.site.root !== undefined && rootId(record.site.root) === root) return record
+    }
+    return undefined
   }
 
   /** Moves `key` to the newest end, and drops expired failures and the oldest names past the cap. */
@@ -265,6 +285,7 @@ export class Sites {
         signal: controller.signal,
         deadlineAt,
         ...(choice.from !== undefined && { prefer: choice.from }),
+        ...(choice.only !== undefined && { only: choice.only }),
         ...(partition !== undefined && { partition, consent: (row: string) => this.takeConsent(partition, row) }),
         loading: (row) => {
           if (!controller.signal.aborted) this.tellRow(host, row)
@@ -291,6 +312,8 @@ export class Sites {
 /** What the server asks to mount a site: by the route its fetches take. */
 export interface SiteSource {
   get: (host: string, partition: string | undefined, route?: FetchRoute, retry?: boolean, fresh?: boolean, choice?: LoadChoice) => Promise<SiteRecord>
+  /** The mount held to one record that serves `root`, when there is one (`Sites.held`). */
+  held?: (host: string, partition: string, route: FetchRoute | undefined, root: string) => Promise<SiteRecord | undefined>
 }
 
 /**
@@ -319,5 +342,9 @@ export class RoutedSites implements SiteSource {
 
   async current (host: string, partition: string, route?: FetchRoute, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord | undefined> {
     return await this.for(route).current(host, partition, choice)
+  }
+
+  async held (host: string, partition: string, route: FetchRoute | undefined, root: string): Promise<SiteRecord | undefined> {
+    return await this.for(route).held(host, partition, root)
   }
 }
