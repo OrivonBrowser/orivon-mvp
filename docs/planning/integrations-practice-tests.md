@@ -1188,3 +1188,31 @@ PT-S4-01-1  A real component builds against the integration WIT world and transp
 ### S10-03 Built-in new tab widget area, fixture widget Web3site, e2e
 
 ### S10-04 Step 10 close-out: merge gate, docs, practice-test re-read, ledger, merge to main
+
+### FX-03 Standards: a cancelled call keeps its in-flight place until the provider ends; a table with no maximum is refused
+
+````
+PT-FX-03-1  A page that cancels every IPFS read at once cannot keep more than 16 reads running in the node
+  Added:     2026-10-27, FX-03, branch wip/int-FX-03
+  Check:     A page holding the IPFS read grant that calls get on a CID nobody serves and abandons each call at once is refused with limit from the 17th call on, and a .eth load in another tab stays responsive
+  Why here:  The unit tests give the router a provider that never ends; only the real verifier host shows that an abandoned read keeps running there until its own deadline, and that the cap, not the cancel, is what keeps the browser's own loads fast
+  Setup:     A test build with the IPFS node on. ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_SECURE_DNS=on. A fixture page on a loopback origin that has been granted the IPFS_0_1 read group, and a second tab on a published .eth site. A CID that no peer serves
+  Steps:     1. In the fixture page, call get on the CID and abandon the call in the same tick, 40 times in a loop, and record how each call ends. 2. Straight away, load the .eth site in the second tab and time it. 3. Wait 35 seconds and repeat step 1 once
+  Expected:  Step 1: the first 16 calls end closed and the rest limit. Step 2: the .eth site loads in the time it takes with the page idle, give or take a second. Step 3: as in step 1, the first 16 calls end closed and the rest limit, because the reads of step 1 have ended by their deadline
+  Failure:   Calls 17 to 40 end closed: the router counts a call only while the page waits, and a looping page can start unbounded reads in the node. The .eth site loads slowly during step 2: the reads of the page still crowd the verifier host, and the cap or the host's capacity needs a look. Every call of step 3 ends limit: the router never counts an ended read out
+  Evidence:  The list of how each call ended, and the two load times
+  Status:    open
+````
+
+````
+PT-FX-03-2  A decoder whose table is typed and has no maximum is refused, and the Electron engine would have run it
+  Added:     2026-10-27, FX-03, branch wip/int-FX-03
+  Check:     The limits checker refuses a module with a typed-reference table that declares no maximum or one above 10,000, while the engine the host runs on still compiles and grows such a table
+  Why here:  The unit test feeds the checker bytes; only the shipped Electron engine shows that the module it refuses really is one the engine would run, so the checker is the one bound on the table
+  Setup:     A test build. A scratch script, kept outside the repository, that builds the modules of the steps by hand: a type section of two function types, a table section holding one table of (ref null 1) with the bytes 63 01 00 05 (no maximum) and one memory with a maximum of 2 pages exported with the table
+  Steps:     1. Run the script through node scripts/run-headless.mjs so it runs on Electron's own Node. 2. Pass the bytes to checkWasmLimits from src/standards/wasm-limits.ts and print the result. 3. Compile and instantiate the same bytes with WebAssembly with an empty import object, then grow the exported table by 1,000,000 and print the new size. 4. Repeat step 2 with the table bytes 63 01 01 05 c0 84 3d (a maximum of 1,000,000) and with 63 01 01 05 08 (a maximum of 8)
+  Expected:  Steps 2 and 4 print ok false for the first two modules, naming the table, and ok true for the third. Step 3 prints a size above 1,000,000, which shows the engine accepts what the checker refuses
+  Failure:   ok true for the first or second module: the checker reads the table's element type wrongly again, and a hostile decoder grows its table without the declared bound. Step 3 throwing: the engine no longer runs typed tables, and the checker still refuses them, which is harmless but should be noted
+  Evidence:  The printed lines of the script
+  Status:    open
+````
