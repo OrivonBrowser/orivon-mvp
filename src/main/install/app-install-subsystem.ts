@@ -43,7 +43,7 @@ import { RUN_LAST, webRequestOwnerFor } from '../sessions/web-request-owner.js'
 import { forEachWebsiteSession } from '../sessions/website-sessions.js'
 import { devModeEnabled } from '../dev/dev-mode.js'
 import { scoreLevelOverrideFor } from '../dev/score-levels.js'
-import { softeningFromContext } from '../consent/score-softening.js'
+import { softeningFromContext, softeningLookupFromContext } from '../consent/score-softening.js'
 import { extensionNamesForOrigin } from '../extensions/site-reach-runner.js'
 import { isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
 import { outsideOriginQueue, withOriginQueue } from './origin-queue.js'
@@ -124,7 +124,7 @@ export const appInstallSubsystem: Subsystem = {
       return extensions === undefined ? [] : await extensionNamesForOrigin(extensions, origin, isOriginServedFromCacheSync)
     }
     installFirstPromptNote(new FirstPromptNote(ctx.privateSession ? null : join(ctx.app.getPath('userData'), 'consent-notes.json')))
-    const consent = createInstallConsentPrompt(softeningFromContext(ctx, scoreLevelOverrideFor), extensionsOnSite, takeFirstPromptNote, (origin) => !grantableWithoutInstall(origin, devModeEnabled()))
+    const consent = createInstallConsentPrompt(softeningLookupFromContext(ctx, scoreLevelOverrideFor), extensionsOnSite, takeFirstPromptNote, (origin) => !grantableWithoutInstall(origin, devModeEnabled()))
     const reconsentPrompt = createReconsentPrompt()
     const capabilityPrompt = createCapabilityPrompt(softeningFromContext(ctx, scoreLevelOverrideFor))
     const rollbackChoicePrompt = createRollbackChoicePrompt()

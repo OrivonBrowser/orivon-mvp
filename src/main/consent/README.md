@@ -58,7 +58,10 @@ the setting `consent.softenForLevel4` is on, the first Web3 Score provider rates
 that judgement, and no provider warns. Severe never softens, and a lookup that is pending, failed or slower than
 `score-softening.ts` waits never softens. Every surface asks one function, `ctx.scoreSofteningFor` (published by
 `../shell/shell-softening.ts`), and draws the rows at the Website level it answers, so the dialogs, the site-info
-rows and the Settings rows cannot disagree. Nothing in the broker reads it. The wording still decides which row carries
+rows and the Settings rows cannot disagree. The published function answers a `SofteningLookup`: the level to soften at
+and, when the caller asks for it, the badge the question panel draws beside the origin, both from one read of the shield
+(`softeningFromContext` is the narrow projection the surfaces that need only the level use). `grant-level.ts`'s
+`shownGrantRisk` is the risk a row is drawn with, and the chip and the double press of a question read it. Nothing in the broker reads it. The wording still decides which row carries
 the alarm marker; `tests/risk-table-agreement.test.ts` fails when that and the table call a grant different things.
 
 **[`grant-prompt-extensions.ts`](grant-prompt-extensions.ts)'s extensions-on-site line is words
