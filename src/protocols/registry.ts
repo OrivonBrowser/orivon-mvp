@@ -160,9 +160,9 @@ export class ProtocolRegistry {
     const stop = plan.steps.at(-1)
     const consented = new Set<string>()
     const keepsData = (step: WalkStep): step is Extract<WalkStep, { kind: 'try' }> => step.kind === 'try' && isDataStep(step, request.holdsSiteData)
-    // The row the walk would stop to offer: the Ask row it ends at, or a plain http row held back for the data the site keeps.
-    const offered = stop?.kind === 'ask' ? stop.row : plan.steps.find(keepsData)?.row
-    if (offered !== undefined && request.prefer !== offered && request.consent?.(offered) === true) {
+    // The row the walk would stop to offer: the Ask row it ends at, or a plain http row held back for the data the site keeps, unless the person chose it for the site.
+    const offered = stop?.kind === 'ask' ? stop.row : plan.steps.find((step) => keepsData(step) && request.prefer !== step.row)?.row
+    if (offered !== undefined && request.consent?.(offered) === true) {
       consented.add(offered)
       plan = planWalk(records, request.order, { ...options, consented })
     }
