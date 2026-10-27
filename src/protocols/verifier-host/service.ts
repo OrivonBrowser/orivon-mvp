@@ -77,7 +77,8 @@ export interface RunningHost {
   readonly server: Server
   readonly port: number
   readonly fingerprint: string
-  answer: (request: HostRequest) => Promise<HostReplies[HostRequest['kind']]>
+  /** Answers `request`. When `cancelled` fires the work is stopped as far as it can be (the fetches of a read end), and the answer is whatever the stopped work ends with; one already cancelled is not begun. */
+  answer: (request: HostRequest, cancelled?: AbortSignal) => Promise<HostReplies[HostRequest['kind']]>
   /** What main says a local node is doing. */
   node: (notice: NodeNotice) => void
   /** Whether a name service may be asked for an IPNS record after the IPFS node, from the next lookup. */
@@ -148,15 +149,16 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
 
   const keep = keepDepsOf(config, deps.fetch, nodes.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS), codeSites)
 
-  const answer = async (request: HostRequest): Promise<HostReplies[HostRequest['kind']]> => {
+  const answer = async (request: HostRequest, cancelled?: AbortSignal): Promise<HostReplies[HostRequest['kind']]> => {
+    cancelled?.throwIfAborted()
     switch (request.kind) {
       case 'status': return lightClient?.status() ?? { state: 'off' }
-      case 'eth-rpc': return await answerEthRpc(request, ethSourceOf(request.route))
-      case 'ipfs-get': return await ipfsGet(request, codeSites)
-      case 'swarm-get': return await swarmGet(request, codeSites)
-      case 'ipfs-add': return await ipfsAdd(request, keep)
-      case 'ipfs-pin': return await ipfsPin(request, keep)
-      case 'ipfs-pins': return await ipfsPins(request, keep)
+      case 'eth-rpc': return await answerEthRpc(request, ethSourceOf(request.route), cancelled)
+      case 'ipfs-get': return await ipfsGet(request, codeSites, cancelled)
+      case 'swarm-get': return await swarmGet(request, codeSites, cancelled)
+      case 'ipfs-add': return await ipfsAdd(request, keep, cancelled)
+      case 'ipfs-pin': return await ipfsPin(request, keep, cancelled)
+      case 'ipfs-pins': return await ipfsPins(request, keep, cancelled)
       case 'mount': return provenanceOf(request.host, await sites.get(request.host, request.partition, request.route, false, false, choiceOfRequest(request)))
       case 'provenance': {
         const current = await sites.current(request.host, request.partition, request.route, choiceOfRequest(request))

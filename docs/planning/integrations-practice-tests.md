@@ -1284,9 +1284,9 @@ PT-FX-03-1  A page that cancels every IPFS read at once cannot keep more than 16
   Check:     A page holding the IPFS read grant that calls get on a CID nobody serves and abandons each call at once is refused with limit from the 17th call on, and a .eth load in another tab stays responsive
   Why here:  The unit tests give the router a provider that never ends; only the real verifier host shows that an abandoned read keeps running there until its own deadline, and that the cap, not the cancel, is what keeps the browser's own loads fast
   Setup:     A test build with the IPFS node on. ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_SECURE_DNS=on. A fixture page on a loopback origin that has been granted the IPFS_0_1 read group, and a second tab on a published .eth site. A CID that no peer serves
-  Steps:     1. In the fixture page, call get on the CID and abandon the call in the same tick, 40 times in a loop, and record how each call ends. 2. Straight away, load the .eth site in the second tab and time it. 3. Wait 35 seconds and repeat step 1 once
-  Expected:  Step 1: the first 16 calls end closed and the rest limit. Step 2: the .eth site loads in the time it takes with the page idle, give or take a second. Step 3: as in step 1, the first 16 calls end closed and the rest limit, because the reads of step 1 have ended by their deadline
-  Failure:   Calls 17 to 40 end closed: the router counts a call only while the page waits, and a looping page can start unbounded reads in the node. The .eth site loads slowly during step 2: the reads of the page still crowd the verifier host, and the cap or the host's capacity needs a look. Every call of step 3 ends limit: the router never counts an ended read out
+  Steps:     1. In the fixture page, call get on the CID and abandon the call in the same tick, 40 times in a loop, and record how each call ends. 2. Straight away, load the .eth site in the second tab and time it. 3. Wait 35 seconds and repeat step 1 once. 4. Wait one second, then call get on the CID and cancel it once more
+  Expected:  Step 1: the first 16 calls end closed; later ones may end closed or limit while the cancels are in transit. Step 2: the .eth site loads in the time it takes with the page idle, give or take a second. Step 3: as in step 1. Step 4: the call ends closed
+  Failure:   Step 4 ends limit: a cancelled read is still running in the host (the cancel did not reach it), so its place is still held. The .eth site loads slowly during step 2: the reads of the page still crowd the verifier host, and the cap or the host's capacity needs a look. Every call of step 3 ends limit: the router never counts an ended read out
   Evidence:  The list of how each call ended, and the two load times
   Status:    open
 ````
@@ -1301,6 +1301,34 @@ PT-FX-03-2  A decoder whose table is typed and has no maximum is refused, and th
   Expected:  Steps 2 and 4 print ok false for the first two modules, naming the table, and ok true for the third. Step 3 prints a size above 1,000,000, which shows the engine accepts what the checker refuses
   Failure:   ok true for the first or second module: the checker reads the table's element type wrongly again, and a hostile decoder grows its table without the declared bound. Step 3 throwing: the engine no longer runs typed tables, and the checker still refuses them, which is harmless but should be noted
   Evidence:  The printed lines of the script
+  Status:    open
+````
+
+### FX-12 A cancelled or timed-out code call stops its work in the verifier host, and the browser's own calls count toward the in-flight limit
+
+````
+PT-FX-12-1  A read of IPFS that the page cancels stops asking the node at once, and its place is free again
+  Added:     2026-10-27, FX-12, branch wip/int-FX-12
+  Check:     A page that calls get on a CID nobody serves and cancels the call sees the node's block requests for that CID stop within a second of the cancel, and, a second after the last cancel, one more call ends closed, not limit
+  Why here:  The unit tests give the supervisor a fake utility process and the host a fake fetch; only the real host shows that the cancel message crosses the parent port and that the abort reaches the request to the node
+  Setup:     A test build with the IPFS node on, and the node's log open. A fixture page on a loopback origin granted the IPFS_0_1 read group. A CID that no peer serves
+  Steps:     1. In the fixture page, call get on the CID and note the block requests the node's log shows for it over the next two seconds. 2. Cancel the call, wait one second and note the log again two seconds later. 3. Repeat steps 1 and 2 forty times in a loop and record how each call ends; wait one second and call and cancel once more
+  Expected:  Step 1: block requests for the CID appear. Step 2: no new block request appears after the first second past the cancel. Step 3: the first 16 calls end closed, later ones closed or limit while cancels are in transit, and the final call ends closed
+  Failure:   Requests keep arriving for a cancelled read: the host did not stop it (the cancel message is not handled, or the signal does not reach the fetch). The final call ends limit: the cancelled reads still hold their places
+  Evidence:  The node's log lines for the CID with their times, and the list of how each call ended
+  Status:    open
+````
+
+````
+PT-FX-12-2  The browser's own calls on one code are held to the same in-flight limit as a page's
+  Added:     2026-10-27, FX-12, branch wip/int-FX-12
+  Check:     The 17th call by one internal principal on one code is refused limit while 16 are in flight, whatever request each serves, and a page's calls on the same code are unaffected
+  Why here:  The unit tests use a fake clock and a hand-made provider; a real service with its real timers shows the count is released by the provider's own end and by the backstop, and that a page and the browser do not share a count
+  Setup:     A script that creates a standards service with createStandardsService, adds a provider for ETH_NET_0_1 whose call returns a promise that never settles, and calls blockNumber through callInternal as internal:verifier with a different onBehalfOf each time and a signal it aborts at once
+  Steps:     1. Make 17 such calls and print how each ends. 2. Make a call as internal:browser and a call through the page-facing door as a site, and print how each ends. 3. Print the elapsed time until the first call of a new batch is no longer refused limit
+  Expected:  Step 1: the first 16 end closed, the 17th ends limit. Step 2: both end closed. Step 3: no later than twice USE_LIMITS.maxCallMs after the first batch, when the backstop lets the places of a provider that never ends go
+  Failure:   The 17th call ends closed: the browser's own calls are not counted, and a page that drives an internal caller starts unbounded work. The call of step 2 ends limit: the count is shared between principals or with the page
+  Evidence:  The script's printed lines
   Status:    open
 ````
 

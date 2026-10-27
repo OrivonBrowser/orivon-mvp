@@ -654,17 +654,77 @@ describe('work that outlives the page\'s interest', () => {
     expect(only.calls).toHaveLength(40)
   })
 
-  it('does not cap the browser\'s own calls', async () => {
-    const stuck = provider('stuck', () => new Promise(() => {}))
-    const { router } = build(table({ [NET]: [stuck] }))
-    const serve = (): Promise<string> => {
+  describe('the browser\'s own calls', () => {
+    /** An internal call the browser stops waiting for at once, which the provider's work does not notice. */
+    function serve (router: ReturnType<typeof build>['router'], principal = 'internal:verifier', onBehalfOf?: string): Promise<string> {
       const left = new AbortController()
-      const settled = code(router.callInternal('internal:verifier', NET, 'getBlockHeight', [], { onBehalfOf: 'the load of bisq.eth', signal: left.signal }))
+      const settled = code(router.callInternal(principal, NET, 'getBlockHeight', [], { ...(onBehalfOf !== undefined && { onBehalfOf }), signal: left.signal }))
       left.abort()
       return settled
     }
-    for (let index = 0; index < USE_LIMITS.inFlightPerCode + 4; index++) expect(await serve()).toBe('closed')
-    expect(stuck.calls).toHaveLength(USE_LIMITS.inFlightPerCode + 4)
+
+    it('are counted in flight per internal principal and code until the provider\'s work ends, whatever request each one serves', async () => {
+      const stuck = provider('stuck', () => new Promise(() => {}))
+      const { router } = build(table({ [NET]: [stuck] }))
+      for (let index = 0; index < USE_LIMITS.inFlightPerCode; index++) expect(await serve(router, 'internal:verifier', `the load of ${String(index)}.eth`)).toBe('closed')
+      expect(await serve(router, 'internal:verifier', 'the load of another.eth')).toBe('limit')
+      expect(stuck.calls).toHaveLength(USE_LIMITS.inFlightPerCode)
+    })
+
+    it('count a call that serves no request as well', async () => {
+      const stuck = provider('stuck', () => new Promise(() => {}))
+      const { router } = build(table({ [NET]: [stuck] }))
+      for (let index = 0; index < USE_LIMITS.inFlightPerCode; index++) expect(await serve(router)).toBe('closed')
+      expect(await serve(router)).toBe('limit')
+      expect(await serve(router, 'internal:verifier', 'the load of bisq.eth')).toBe('limit')
+    })
+
+    it('are counted apart from another internal principal\'s, another code\'s and the page\'s', async () => {
+      const stuck = provider('stuck', () => new Promise(() => {}))
+      const names = provider('names', () => null, { codes: [NAMES] })
+      const { router } = build(table({ [NET]: [stuck], [NAMES]: [names] }))
+      for (let index = 0; index < USE_LIMITS.inFlightPerCode; index++) await serve(router)
+      expect(await serve(router)).toBe('limit')
+      expect(await serve(router, BROWSER)).toBe('closed')
+      expect(await abandon(router)).toBe('closed')
+      expect(await code(router.callInternal('internal:verifier', NAMES, 'resolve', ['a.eth'], {}))).toBe('resolved')
+    })
+
+    it('are not used up by a page that fills its own count', async () => {
+      const stuck = provider('stuck', () => new Promise(() => {}))
+      const { router } = build(table({ [NET]: [stuck] }))
+      for (let index = 0; index < USE_LIMITS.inFlightPerCode; index++) await abandon(router)
+      expect(await abandon(router)).toBe('limit')
+      expect(await serve(router)).toBe('closed')
+    })
+
+    it('free the slot when the provider\'s work ends', async () => {
+      const ends: Array<(value: unknown) => void> = []
+      const slow = provider('slow', () => new Promise((resolve) => { ends.push(resolve) }))
+      const { router } = build(table({ [NET]: [slow] }))
+      for (let index = 0; index < USE_LIMITS.inFlightPerCode; index++) await serve(router)
+      expect(await serve(router)).toBe('limit')
+      ends[0]?.(7)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(await serve(router)).toBe('closed')
+      expect(await serve(router)).toBe('limit')
+    })
+
+    it('free the slot of a provider that never ends one max call length after the call\'s deadline', async () => {
+      const stuck = provider('stuck', () => new Promise(() => {}))
+      const { router } = build(table({ [NET]: [stuck] }))
+      for (let index = 0; index < USE_LIMITS.inFlightPerCode; index++) await serve(router)
+      expect(await serve(router)).toBe('limit')
+      await vi.advanceTimersByTimeAsync(USE_LIMITS.maxCallMs * 2 + 1)
+      expect(await serve(router)).toBe('closed')
+    })
+
+    it('do not hold a slot for calls that finished: far more than the limit may run one after another', async () => {
+      const only = provider('only', () => 7)
+      const { router } = build(table({ [NET]: [only] }))
+      for (let index = 0; index < 40; index++) await router.callInternal('internal:verifier', NET, 'getBlockHeight', [], { onBehalfOf: `the load of ${String(index)}.eth` })
+      expect(only.calls).toHaveLength(40)
+    })
   })
 })
 

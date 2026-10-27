@@ -99,7 +99,7 @@ describe('ETH_NET_0_1 over the light client', () => {
     const value = await provider.call('ETH_NET_0_1', fn, args, ctx)
     expect(value).toEqual(answer)
     expect(declaredShape(fn, value)).toBe(true)
-    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, method, params, 20_000, undefined)
+    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, method, params, 20_000, undefined, ctx.signal)
   })
 
   it('answers every read function of the module, and no broadcast', () => {
@@ -126,14 +126,14 @@ describe('ETH_NET_0_1 over the light client', () => {
     const followed = await provider.call('ETH_NET_0_1', 'call', [{ to: ADDRESS }, 'latest', { ccipRead: false }], ctx)
     expect(followed).toEqual({ data: null, revert: null, offchainLookup: new Uint8Array([0x55, 0x6f, 0x18, 0x30]) })
     expect(declaredShape('call', followed)).toBe(true)
-    expect(verifier.verifierEthRpc).toHaveBeenLastCalledWith(SITE, 'eth_call', [{ to: ADDRESS }, 'latest'], 20_000, false)
+    expect(verifier.verifierEthRpc).toHaveBeenLastCalledWith(SITE, 'eth_call', [{ to: ADDRESS }, 'latest'], 20_000, false, ctx.signal)
   })
 
   it('gives the call the time left of the context, never more', async () => {
     const verifier = verifierOf({ verifierEthRpc: vi.fn(async () => ok('0x1')) })
     const provider = createEthNetProvider(verifier, { ...env, now: () => NOW + 15_000 })
     await provider.call('ETH_NET_0_1', 'chainId', [], ctx)
-    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_chainId', [], 5_000, undefined)
+    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_chainId', [], 5_000, undefined, ctx.signal)
   })
 
   it('maps the host\'s refusals and failures to the codes a page can be told', async () => {
@@ -173,7 +173,7 @@ describe('IPFS_0_1 over the built-in node', () => {
     const verifier = verifierOf({ verifierIpfsGet: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([1, 2, 3]) })) })
     const provider = createIpfsProvider(verifier, env)
     expect(await provider.call('IPFS_0_1', 'get', [CID, '/a.txt'], ctx)).toEqual(new Uint8Array([1, 2, 3]))
-    expect(verifier.verifierIpfsGet).toHaveBeenCalledWith(SITE, CID, '/a.txt', 4 * 1024 * 1024, 20_000, SITE)
+    expect(verifier.verifierIpfsGet).toHaveBeenCalledWith(SITE, CID, '/a.txt', 4 * 1024 * 1024, 20_000, SITE, ctx.signal)
     expect(await provider.call('IPFS_0_1', 'stat', [CID], ctx)).toEqual({ size: 3, kind: 'file' })
   })
 
@@ -198,11 +198,11 @@ describe('IPFS_0_1 over the built-in node', () => {
     })
     const provider = createIpfsProvider(verifier, env)
     expect(await provider.call('IPFS_0_1', 'add', [new Uint8Array([9]), 'a.txt'], ctx)).toEqual({ cid: CID })
-    expect(verifier.verifierIpfsAdd).toHaveBeenCalledWith(SITE, new Uint8Array([9]), 20_000, SITE)
+    expect(verifier.verifierIpfsAdd).toHaveBeenCalledWith(SITE, new Uint8Array([9]), 20_000, SITE, ctx.signal)
     expect(await provider.call('IPFS_0_1', 'pin', [CID], ctx)).toEqual({ cid: CID, bytes: 12 })
-    expect(verifier.verifierIpfsPin).toHaveBeenLastCalledWith(SITE, CID, false, 20_000, SITE)
+    expect(verifier.verifierIpfsPin).toHaveBeenLastCalledWith(SITE, CID, false, 20_000, SITE, ctx.signal)
     expect(await provider.call('IPFS_0_1', 'unpin', [CID], ctx)).toBe(true)
-    expect(verifier.verifierIpfsPin).toHaveBeenLastCalledWith(SITE, CID, true, 20_000, SITE)
+    expect(verifier.verifierIpfsPin).toHaveBeenLastCalledWith(SITE, CID, true, 20_000, SITE, ctx.signal)
     expect(await provider.call('IPFS_0_1', 'pins', [], ctx)).toEqual([CID, 'bafy2'])
   })
 
@@ -237,7 +237,7 @@ describe('SWARM_0_1 over the built-in node', () => {
     const verifier = verifierOf({ verifierSwarmGet: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([7]) })) })
     const provider = createSwarmProvider(verifier, env)
     expect(await provider.call('SWARM_0_1', 'get', [reference, 'index.html'], ctx)).toEqual(new Uint8Array([7]))
-    expect(verifier.verifierSwarmGet).toHaveBeenCalledWith(SITE, reference, 'index.html', 4 * 1024 * 1024, 20_000, SITE)
+    expect(verifier.verifierSwarmGet).toHaveBeenCalledWith(SITE, reference, 'index.html', 4 * 1024 * 1024, 20_000, SITE, ctx.signal)
   })
 
   it('answers unavailable for a function it does not have', async () => {
@@ -322,5 +322,38 @@ describe('the connection levels Orivon gives what it ships', () => {
     rateBuiltins(levels)
     expect(connectionLine(levels.levelOf(ETH_NET_PROVIDER_ID))).toBe('Connection L2 · Orivon')
     expect(connectionLine(levels.levelOf('someone-else'))).toBe('Connection not rated')
+  })
+})
+
+describe('a call nobody waits for any more', () => {
+  const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+  const signalOf = (fn: ReturnType<typeof vi.fn>): unknown => fn.mock.calls.at(-1)?.at(-1)
+
+  it('hands the signal of its context to every host request, so the host can stop the work', async () => {
+    const verifier = verifierOf({
+      verifierEthRpc: vi.fn(async () => ok('0x1')),
+      verifierIpfsGet: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([1]) })),
+      verifierIpfsAdd: vi.fn(async () => ({ ok: true as const, cid: CID })),
+      verifierIpfsPin: vi.fn(async () => ({ ok: true as const, pin: { cid: CID } })),
+      verifierIpfsPins: vi.fn(async () => ({ ok: true as const, pins: [] })),
+      verifierSwarmGet: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([1]) }))
+    })
+    const eth = createEthNetProvider(verifier, env)
+    const ipfs = createIpfsProvider(verifier, env)
+    await eth.call('ETH_NET_0_1', 'chainId', [], ctx)
+    expect(signalOf(verifier.verifierEthRpc)).toBe(ctx.signal)
+    for (const [fn, args, asked] of [
+      ['get', [CID], verifier.verifierIpfsGet],
+      ['stat', [CID], verifier.verifierIpfsGet],
+      ['add', [new Uint8Array([9])], verifier.verifierIpfsAdd],
+      ['pin', [CID], verifier.verifierIpfsPin],
+      ['unpin', [CID], verifier.verifierIpfsPin],
+      ['pins', [], verifier.verifierIpfsPins]
+    ] as const) {
+      await ipfs.call('IPFS_0_1', fn, args, ctx)
+      expect(signalOf(asked), fn).toBe(ctx.signal)
+    }
+    await createSwarmProvider(verifier, env).call('SWARM_0_1', 'get', ['ab'.repeat(32)], ctx)
+    expect(signalOf(verifier.verifierSwarmGet)).toBe(ctx.signal)
   })
 })
