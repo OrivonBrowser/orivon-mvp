@@ -4,7 +4,7 @@
 // site's pages opened is cold for every other site, so timing a request
 // tells a page nothing about where the person has been (A256).
 
-import { ResolutionError, SourceOffered } from '../../resolution/records.js'
+import { ResolutionError, rootId, SourceOffered } from '../../resolution/records.js'
 import type { NameRecord, RecordType } from '../../resolution/records.js'
 import type { MountedSite } from '../../resolution/providers.js'
 import { DEFAULT_LOAD_ORDER } from '../../resolution/load-order.js'
@@ -53,6 +53,12 @@ function loadableTypes (records: readonly NameRecord[]): RecordType[] {
   return [...types]
 }
 
+/** What a page's bytes were served from: the root, the row and what stands behind them, and the web server a root-less mount read. */
+function servedAs ({ site }: SiteRecord): string {
+  const server = site.pointers.find((step) => step.step === 'contenthash' && step.pointer.kind === 'url')
+  return JSON.stringify([site.root === undefined ? null : rootId(site.root), site.servedFrom?.source, site.servedFrom?.checks, server?.step === 'contenthash' && server.pointer.kind === 'url' ? server.pointer.url : null])
+}
+
 export interface SiteRecord {
   readonly site: MountedSite
   readonly resolver: string
@@ -83,6 +89,11 @@ interface Entry {
    * distinguishes "absent" from "present and undefined", and this entry
    * always assigns one or the other rather than omitting the key. */
   good: SiteRecord | undefined
+  /**
+   * A background re-prove that landed on other bytes than `good` was served from (another root, row or check), kept
+   * apart: `good` goes on describing what the open document runs until the person loads the page again.
+   */
+  moved: SiteRecord | undefined
   /** A background re-prove already running -- kept separate from `expires`
    * so a stale request is served the same fast, non-blocking way whether
    * or not one happens to already be in flight; `expires` alone conflating
@@ -139,7 +150,7 @@ export class Sites {
     if (partition === undefined) return await this.mount(host, undefined, choice)
     const key = this.keyOf(partition, host, choice)
     let current = this.entries.get(key)
-    if (fresh && current?.good !== undefined && this.remount(current.good.site, partition)) {
+    if (fresh && current?.good !== undefined && (current.moved !== undefined || this.remount(current.good.site, partition))) {
       this.entries.delete(key)
       current = undefined
     }
@@ -163,7 +174,7 @@ export class Sites {
       return current.good
     }
 
-    const entry: Entry = { settled: this.mount(host, partition, choice), expires: now + SITE_TTL_MS, failed: false, good: current?.good, revalidating: undefined, retryAt: undefined }
+    const entry: Entry = { settled: this.mount(host, partition, choice), expires: now + SITE_TTL_MS, failed: false, good: current?.good, moved: undefined, revalidating: undefined, retryAt: undefined }
     this.use(key, entry)
     entry.settled.then(
       (record) => { entry.good = record },
@@ -195,16 +206,26 @@ export class Sites {
 
   /** Starts a background re-prove for `key`, unless one is already running
    * or a previous failure's retry delay has not yet passed. On success,
-   * `good` and `settled` both move to the fresh record and the TTL resets;
-   * on failure, `good` is untouched and a short retry delay is set so a
-   * burst of stale requests paces to one re-prove, not one each. */
+   * `good` and `settled` both move to the fresh record and the TTL resets,
+   * when it is the same bytes (root, row, checks); a re-prove that landed
+   * elsewhere is kept as `moved`, and the next page load the person starts
+   * takes it. On failure, `good` is untouched and a short retry delay is set
+   * so a burst of stale requests paces to one re-prove, not one each. */
   private revalidate (key: string, entry: Entry, host: string, partition: string, choice: LoadChoice): void {
     if (entry.revalidating !== undefined) return
     if (entry.retryAt !== undefined && entry.retryAt > this.now()) return
     const attempt = this.mount(host, partition, choice)
     entry.revalidating = attempt.then(
       (record) => {
+        if (entry.good !== undefined && servedAs(record) !== servedAs(entry.good)) {
+          // Stale, so no request is served as fresh from `settled`; the next re-prove waits a TTL instead of running on every request.
+          entry.moved = record
+          entry.expires = 0
+          entry.retryAt = this.now() + SITE_TTL_MS
+          return
+        }
         entry.good = record
+        entry.moved = undefined
         entry.settled = Promise.resolve(record)
         entry.expires = this.now() + SITE_TTL_MS
         entry.retryAt = undefined
