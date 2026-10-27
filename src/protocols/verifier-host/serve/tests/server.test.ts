@@ -206,6 +206,18 @@ describe('the .eth loopback server', () => {
     expect(reply.headers['cache-control']).toBe('no-store')
   })
 
+  it('refuses a service worker script from a mount nothing checked, and serves one from a mount a check covered', async () => {
+    const worker = { 'service-worker': 'script' }
+    const refused = await get('/app.js', { host: 'rootless.eth', headers: worker })
+    expect(refused.status).toBe(403)
+    expect(refused.headers['cache-control']).toBe('no-store')
+    expect(refused.body.toString()).toContain('cannot install a service worker')
+    expect((await get('/app.js', { headers: worker })).status).toBe(200)
+    expect((await get('/app.js', { host: 'ddoc.eth', headers: worker })).status).toBe(200)
+    // The same file asked for as a page's own subresource is served: only a worker's script is held back.
+    expect((await get('/app.js', { host: 'rootless.eth' })).status).toBe(200)
+  })
+
   it('validates a site anchored by a DDOC tree by the tree\'s hash', async () => {
     const reply = await get('/app.js', { host: 'ddoc.eth' })
     expect(reply.headers.etag).toBe(`"${BUNDLE}"`)

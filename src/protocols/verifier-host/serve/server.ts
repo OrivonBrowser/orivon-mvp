@@ -199,6 +199,12 @@ async function handle (registry: ProtocolRegistry, sites: SiteSource, routes: Se
     const { site } = named ?? await sites.get(host, partition, routeOf(req), isNavigation(req), isDocumentLoad(req), loadChoiceOf(req))
     root = site.root === undefined ? undefined : rootId(site.root)
     servedByNode = site.servedFrom?.source === 'ipfs-node'
+    // A worker outlives the load that registered it and answers later loads, checked ones included: only bytes a check covered may become one.
+    const checks = site.servedFrom?.checks
+    if (req.headers['service-worker'] === 'script' && (checks === 'unchecked' || checks === 'unprotected')) {
+      res.writeHead(403, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end('a page Orivon could not check cannot install a service worker')
+      return
+    }
     const etag = root === undefined ? undefined : `"${root}"`
     if (typeof expected === 'string' && expected !== root) {
       res.writeHead(409, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(root === undefined ? `${host} now loads from a source that names no content root, not ${expected}` : `${host} now points to ${root}, not ${expected}`)

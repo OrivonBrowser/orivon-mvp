@@ -87,9 +87,9 @@ export type SiteInfoCommand =
   | { type: 'removeCookie'; key: string }
   | { type: 'clearCookies' }
   | { type: 'reload' }
-  /** Loads this site from `row` (a row of the load order) before the others, or by the person's order again (null); main stores it, then reloads the tab. Answers whether it was stored. */
+  /** Loads this site from `row` (a row of the load order) before the others, or by the person's order again (null); main stores it, takes the site's service workers off, then reloads every tab on the site. Answers whether it was stored. */
   | { type: 'setLoadFrom'; row: string | null }
-  /** Compares two sources for this site, or stops; main stores it, then reloads the tab. Answers whether it was stored. */
+  /** Compares two sources for this site, or stops; main stores it, takes the site's service workers off, then reloads every tab on the site. Answers whether it was stored. */
   | { type: 'setCrossCheck'; on: boolean }
   /** The "Change the order for every site" link: opens Settings at the load order. No argument: this handler is the only place that names where the table is. */
   | { type: 'openLoadOrder' }
@@ -172,6 +172,17 @@ export function registerSiteInfoIpc (
 ): void {
   // A website the person opened through their proxy from a routed app says so, in the tab the popover is about.
   const withRoute = (info: SiteInfo): SiteInfo => controller.inSession(info, activeWebContents()?.session)
+  // After the site's service workers are gone, and on every tab of the site: a worker the old source registered would answer a reload sent sooner from its own cache, and a tab left alone would go on showing the old source's page.
+  const reloadForChoice = async (): Promise<void> => {
+    try {
+      await controller.afterLoadChoice(origin, activeWebContents())
+    } finally {
+      reloadActiveTab()
+    }
+  }
+  const showChoice = (): void => {
+    reloadForChoice().catch((error: unknown) => { console.error('[site-info] could not reload the site after its source changed', origin, error) })
+  }
   // On the popup's own webContents: the handler goes with it, and two windows
   // can each have one open.
   siteInfoWebContents.ipc.handle(SITE_INFO_COMMAND_CHANNEL, async (
@@ -266,13 +277,13 @@ export function registerSiteInfoIpc (
         if (command.row !== null && typeof command.row !== 'string') return false
         const stored = controller.setLoadFrom(origin, command.row)
         // After the reply: the reload closes this popup, which would drop the invoke still waiting.
-        if (stored) setImmediate(reloadActiveTab)
+        if (stored) setImmediate(showChoice)
         return stored
       }
       case 'setCrossCheck': {
         if (typeof command.on !== 'boolean') return false
         const stored = controller.setCrossCheck(origin, command.on)
-        if (stored) setImmediate(reloadActiveTab)
+        if (stored) setImmediate(showChoice)
         return stored
       }
       case 'reviewPermissions':

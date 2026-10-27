@@ -13,6 +13,7 @@
 import { net } from 'electron'
 import { createRequestFetch } from '../../loader/electron/request-fetch.js'
 import { createDirectFetch } from './direct-fetch.js'
+import { RECORD_FETCH_OPTIONS } from './record-fetch-options.js'
 import { lookup } from 'node:dns/promises'
 import { createOutsideFetch } from './outside-fetch.js'
 import { createRoutedFetch } from './routed-fetch.js'
@@ -62,7 +63,7 @@ function main (): void {
         fixturesAllowed: FIXTURES_ALLOWED,
         directFetch: createDirectFetch(),
         ccipFetch: createDirectFetch({ allowPost: true, allowRedirect: true }),
-        recordFetch: createDirectFetch({ allowHttp: true, allowRedirect: true }),
+        recordFetch: createDirectFetch(RECORD_FETCH_OPTIONS),
         // A tunnel profile's website's only way to the network: Node sockets to that profile's front, never `net`. A test build's fixture gateways are plain HTTP.
         routedFetch: (tunnel) => createRoutedFetch({ front: () => message.config.profileFronts?.[tunnel], allowHttp: FIXTURES_ALLOWED }),
         // What the person asked to run outside the tunnel leaves on Node's own sockets, to addresses this process resolves and checks.

@@ -99,6 +99,8 @@ export interface LoadChoiceAccess {
   readonly setCrossCheck: (origin: string, on: boolean) => boolean
   /** The order the verifier loads by now. */
   readonly order: () => readonly LoadRow[]
+  /** Resolves once the service workers a change of the site's choice took off are gone. */
+  readonly workersDropped?: (origin: string) => Promise<void>
 }
 
 /** How long the popover and shield wait on a provider before showing the lookup as under way. */
@@ -151,6 +153,8 @@ export interface SiteInfoController {
   setLoadFrom: (origin: string, row: string | null) => boolean
   /** Compares two sources for the site, or stops. False for an origin the verifier does not serve. */
   setCrossCheck: (origin: string, on: boolean) => boolean
+  /** After a stored change of where `origin` loads from: waits until the site's service workers are gone, then reloads every tab on it but `front`, which the caller reloads itself. */
+  afterLoadChoice: (origin: string, front: object | undefined) => Promise<void>
 }
 
 type Routes = NonNullable<SubsystemContext['routes']>
@@ -412,6 +416,13 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
 
     setCrossCheck (origin, on) {
       return servedByVerifier(origin) && trustSources.loadChoices?.setCrossCheck(origin, on) === true
+    },
+
+    async afterLoadChoice (origin, front) {
+      await trustSources.loadChoices?.workersDropped?.(origin)
+      for (const tab of ctx.openTabs?.on(origin) ?? []) {
+        if (tab !== front && !tab.isDestroyed()) tab.reload()
+      }
     }
   }
 }
