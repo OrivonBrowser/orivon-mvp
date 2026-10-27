@@ -1320,3 +1320,16 @@ PT-FX-14-3  A routed app's reads of Ethereum, IPFS and Swarm are refused, and a 
   Evidence:  The tunnel's log, the capture's destination list, and how each call ended
   Status:    open
 ````
+
+````
+PT-FX-14-1  The HTTP row follows a proxy that applies to plain HTTP alone, and dials nothing around it
+  Added:     2026-10-27, FX-14, branch wip/int-FX-14
+  Check:     With a system proxy set for http: only, a .eth name whose record is content.http is fetched through that proxy by name, and the web server never sees this computer's own address
+  Why here:  The unit tests give the host a recordHttpDirect flag; only a real system proxy setting shows that app.resolveProxy answers differently for http:// and https:// and that main reads the right one
+  Setup:     An ordinary build (no test seam) on a machine whose only proxy setting is for HTTP (macOS: Web Proxy (HTTP); Linux: an http-only PAC file), pointing at a logging proxy you run. A published .eth name you control whose content.http record names a plain-HTTP web server you control and that logs the address of every connection. Settings under Web3, Load sites from: the HTTP row On
+  Steps:     1. Start the browser and open the .eth name. 2. Read the logging proxy's log and the web server's log. 3. Turn the system proxy off, restart the browser, and open the name again
+  Expected:  Step 2: the proxy log holds a GET for the server's address and the server's log shows the proxy's address, not this computer's. Step 3: the server's log shows this computer's address, from a dial that the fence checked
+  Failure:   The server's log shows this computer's address in step 2 and the proxy log is empty: the HTTP row dialled around the proxy that applies to plain HTTP, because the host took the answer for https:// as the answer for both
+  Evidence:  The two logs, with the browser's address bar after step 1
+  Status:    open
+````

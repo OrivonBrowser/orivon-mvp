@@ -90,6 +90,11 @@ export interface HostConfig {
    * resolving, never be silently gone around for one kind of request (T20). */
   readonly ccipDirect: boolean
   /**
+   * The same snapshot for plain `http://`, which a system can proxy without proxying `https://`: only this makes the `http` record row
+   * dial the address it checked, and the row goes through whatever proxy applies to `http:` otherwise (T20). Absent counts as false.
+   */
+  readonly recordHttpDirect?: boolean
+  /**
    * Present while the whole browser is on the tunnel: the front the host's requests go through (main points the process's own
    * network context at it with `app.setProxy`), and the sign-in it expects. `net.fetch` in a utility process cannot answer the
    * front's challenge, so the host fetches with `net.request` and answers it itself, for this port alone. Absent, the host

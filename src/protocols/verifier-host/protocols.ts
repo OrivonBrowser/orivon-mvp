@@ -239,7 +239,9 @@ function startEns (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { pro
 
 /** The `.eth` protocol with the rows `https` and `http`: a website's own server, reached as CCIP-Read's is (the person's proxy if there is one, else the address the fence checked), and through the tunnel while the whole browser is on it. Never outside it. */
 function withRecords (config: HostConfig, deps: HostDeps, protocol: Protocol): Protocol {
-  return withRecordSources(protocol, { directFetch: deps.recordFetch, fetch: deps.fetch, resolveHost: deps.resolveHost, direct: config.ccipDirect, farEnd: config.front !== undefined }, loopbackAllowed(config, deps))
+  const transport = { directFetch: deps.recordFetch, fetch: deps.fetch, resolveHost: deps.resolveHost, direct: config.ccipDirect, farEnd: config.front !== undefined }
+  // A proxy for plain HTTP is its own question: one that applies to `http:` alone is not gone around because none applies to `https:`.
+  return withRecordSources(protocol, transport, loopbackAllowed(config, deps), { ...transport, direct: config.recordHttpDirect === true })
 }
 
 export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: NodeLinks, controls: HostControls = { lookupService: config.ipfsNode?.lookupService !== false }): RunningProtocols {
