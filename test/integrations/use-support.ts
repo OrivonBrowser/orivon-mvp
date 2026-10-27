@@ -110,9 +110,9 @@ export async function openSiteInfo (app: ElectronApplication, chrome: Page): Pro
   return popup
 }
 
-/** Closes the popover with Escape and waits until it is gone. */
+/** Closes the popover with Escape and waits until it is gone. The page closes on the key going down, so the press itself may not finish. */
 export async function closeSiteInfo (app: ElectronApplication, popup: Page): Promise<void> {
-  await popup.keyboard.press('Escape')
+  await popup.keyboard.press('Escape').catch(() => {})
   if (!await waitFor(async () => !(await popoverShown(app, '/site-info/')))) throw new Error('the site info popover did not close')
 }
 
