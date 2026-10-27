@@ -243,6 +243,8 @@ export interface HostReplies {
 export type ToHost =
   | { readonly type: 'start', readonly config: HostConfig }
   | { readonly type: 'request', readonly id: number, readonly request: HostRequest }
+  /** The shell no longer waits for the answer to request `id` (its caller gave up, or its deadline passed): the host stops that request's work and answers nothing. A request that has already ended is not found, and the message does nothing. */
+  | { readonly type: 'cancel', readonly id: number }
   | NodeNotice
   /** The person changed whether IPFS may ask a lookup service: from the next IPNS lookup, a name service is asked or not. */
   | { readonly type: 'ipfs-lookup', readonly allowed: boolean }

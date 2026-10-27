@@ -71,7 +71,7 @@ describe('installing the standards', () => {
   it('serves a read of Ethereum through the profile a page asks for, as the site that asked', async () => {
     const { standards, verifier } = setup()
     expect(await standards.useRouter.call(call('ETH_NET_0_1_READONLY', 'chainId'), never)).toBe(1)
-    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_chainId', [], expect.any(Number), undefined)
+    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_chainId', [], expect.any(Number), undefined, expect.any(AbortSignal))
   })
 
   it('tells a page that keeping files is unavailable where the node lacks it, and refuses a broadcast the same way', async () => {
