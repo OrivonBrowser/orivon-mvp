@@ -29,7 +29,7 @@ function stubUse (calls: BrokerCall[], overrides: Partial<BrokerUseMethods>): Br
     return implementation(origin, ...args)
   }) as BrokerUseMethods[K]
   return {
-    plan: member('plan'), grant: member('grant'), revoke: member('revoke'), granted: member('granted'),
+    plan: member('plan'), grant: member('grant'), revoke: member('revoke'), granted: member('granted'), hasGrantsSync: member('hasGrantsSync'),
     declineFor: member('declineFor'), handleFor: member('handleFor'), authorize: member('authorize'),
     checkResult: ((code: string, fn: string, value: unknown) => {
       calls.push({ method: 'use.checkResult', origin: '', args: [code, fn, value] })
