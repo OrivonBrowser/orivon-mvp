@@ -2,9 +2,12 @@
 // folder (its files only). Every dependency is a parameter; the real ones are built in web3site-data-runner.ts.
 import { basename } from 'node:path'
 import type { CapabilityKind } from '../../contracts/manifest.js'
+import type { CodeGrantPlan } from '../../broker/use-contracts.js'
+import type { FactsOf } from '../consent/code-grant-words.js'
+import { MAX_CHOICES } from '../shell/question/question-spec.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
 import type { StorageSource } from '../site-storage/site-storage-runner.js'
-import { archiveReplaceQuestion, folderReplaceQuestion, importChoiceQuestion, permissionsQuestion } from './import-questions.js'
+import { archiveReplaceQuestion, archivedCodeOffer, folderReplaceQuestion, importChoiceQuestion, permissionsQuestion } from './import-questions.js'
 import type { ImportFolder, ImportWalk } from './import-folder.js'
 import type { SwapOptions, SwapResult } from './files-swap.js'
 import type { ReadSiteArchive, SiteArchive } from './site-archive-reader.js'
@@ -80,6 +83,11 @@ export interface ImportDeps<C> {
   /** Switches one permission on through the path the Settings switch takes; true when it was given. */
   readonly givePermission: (origin: string, row: PermissionRow) => Promise<boolean>
   readonly recordDeclined: (origin: string, capabilities: readonly CapabilityKind[]) => Promise<void>
+  /** What the registry says of these codes for the site (`broker.use.plan`): which it defines, with which groups, and which the site holds. */
+  readonly codeGrantPlan: (origin: string, codes: readonly string[]) => CodeGrantPlan
+  readonly codeFactsOf: FactsOf
+  /** Remembers `groups` of `code` for the site, as the Allow button of the code prompt does; false when the broker refused. */
+  readonly giveCodeGrant: (origin: string, code: string, groups: readonly string[]) => boolean
   /** Whether Orivon holds an offline copy of the site now. */
   readonly keptOffline: (origin: string) => Promise<boolean>
   /** Tells the Settings page the site's numbers moved. */
@@ -209,22 +217,28 @@ function usableSchemes (schemes: readonly string[]): readonly string[] {
   return schemes.filter((scheme) => SCHEME_SHAPE.test(scheme)).slice(0, MAX_SCHEMES_NAMED)
 }
 
-/** Puts the archived permissions to the person again, bounded by what the site's current version still asks for. */
+/** Puts the archived permissions and code grants to the person again, bounded by what the site's current version still asks for and the registry still describes. */
 async function restorePermissions<C> (deps: ImportDeps<C>, origin: string, archive: SiteArchive, caller: C): Promise<{ count: number, notRegistered: boolean }> {
   const archived = archive.manifest.permissions
-  if (archived.capabilities.length === 0 && archived.declined.length === 0) return { count: 0, notRegistered: false }
+  const archivedCodes = archived.codeGrants ?? []
+  if (archived.capabilities.length === 0 && archived.declined.length === 0 && archivedCodes.length === 0) return { count: 0, notRegistered: false }
   const rows = await deps.permissionRows(origin)
-  if (rows === undefined) return { count: 0, notRegistered: archived.capabilities.length > 0 }
+  if (rows === undefined) return { count: 0, notRegistered: archived.capabilities.length > 0 || archivedCodes.length > 0 }
 
   const held = new Set(archived.capabilities.map((entry) => entry.capability))
   const offered = rows.filter((row) => held.has(row.capability) && (row.canTurnOn || row.on))
-  if (offered.length === 0) {
+  const codes = archivedCodes.length === 0
+    ? { choices: [], rows: [], undescribed: [] }
+    : archivedCodeOffer(archivedCodes, deps.codeGrantPlan(origin, archivedCodes.map((entry) => entry.code)), deps.codeFactsOf, MAX_CHOICES - offered.length)
+  if (offered.length === 0 && codes.choices.length === 0) {
     return { count: 0, notRegistered: false }
   }
   const answer = await deps.ask(permissionsQuestion(deps.display(origin), {
     rows: offered.map((row) => ({ capability: row.capability, message: row.message, warning: row.warning })),
     notOffered: held.size - offered.length,
-    linkSchemes: usableSchemes(archived.linkSchemes)
+    linkSchemes: usableSchemes(archived.linkSchemes),
+    codeChoices: codes.choices,
+    undescribedCodes: codes.undescribed
   }), caller)
   if (answer.response !== 0 || answer.clicked !== true) return { count: 0, notRegistered: false }
 
@@ -232,5 +246,14 @@ async function restorePermissions<C> (deps: ImportDeps<C>, origin: string, archi
   const chosen = new Set(answer.chosen ?? [])
   let count = 0
   for (const row of offered) if (chosen.has(row.capability) && await deps.givePermission(origin, row)) count += 1
-  return { count, notRegistered: false }
+  return { count: count + giveCodeGroups(deps, origin, codes.choices.flatMap((choice, index) => chosen.has(choice.id) ? [codes.rows[index]] : [])), notRegistered: false }
+}
+
+/** Gives the chosen groups, one grant per code, and counts the groups the broker took. */
+function giveCodeGroups<C> (deps: ImportDeps<C>, origin: string, chosen: ReadonlyArray<{ readonly code: string, readonly group: string | undefined } | undefined>): number {
+  const byCode = new Map<string, string[]>()
+  for (const row of chosen) if (row?.group !== undefined) byCode.set(row.code, [...byCode.get(row.code) ?? [], row.group])
+  let count = 0
+  for (const [code, groups] of byCode) if (deps.giveCodeGrant(origin, code, groups)) count += groups.length
+  return count
 }
