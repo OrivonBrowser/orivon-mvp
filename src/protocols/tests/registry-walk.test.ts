@@ -343,6 +343,29 @@ describe('ProtocolRegistry.walk', () => {
     expect((error as RecordsNotLoaded).records).toEqual([arweave])
   })
 
+  it('says unsupported for a DNS name whose DNSLink values are all Arweave or torrent, naming them to the page', async () => {
+    const values = [
+      typed('arw', { kind: 'dnslink', domain: 'docs.example', target: `/arw/${'a'.repeat(43)}` }),
+      typed('magnet', { kind: 'dnslink', domain: 'docs.example', target: `/magnet/urn:btih:${'0a'.repeat(20)}` })
+    ]
+    const node = source('ipfs-node')
+    const error = await registryOf({ 'ipfs-node': node }).walk('docs.example', values, request()).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(RecordsNotLoaded)
+    expect(error).toMatchObject({ failure: 'unsupported', records: values })
+    expect(node.calls).toEqual([])
+  })
+
+  it('tries each value of a DNS name in turn until one loads, the second after the first cannot serve', async () => {
+    const values = ['a', 'b'].map((cid) => typed(cid === 'a' ? 'contenthash' : 'ipfs', { kind: 'dnslink', domain: 'docs.example', target: `/ipfs/${cid}` }))
+    const node = source('ipfs-node', async (records) => {
+      if ((records[0]?.pointer as { target: string }).target === '/ipfs/a') throw new ResolutionError('unavailable', 'nobody has it')
+      return mounted('ipfs-node')
+    })
+    const walked = await registryOf({ 'ipfs-node': node }).walk('docs.example', values, request())
+    expect(node.calls.map((call) => (call.records[0]?.pointer as { target: string }).target)).toEqual(['/ipfs/a', '/ipfs/b'])
+    expect(walked.site.servedFrom).toMatchObject({ source: 'ipfs-node', record: 'ipfs' })
+  })
+
   it('says not-found, never unsupported, for a name whose only record is a link to follow', async () => {
     const link = typed('link', { kind: 'link', url: 'https://bisq.network/' })
     const error = await registryOf({ 'ipfs-node': source('ipfs-node') }).walk('a.eth', [link], request()).catch((e: unknown) => e)

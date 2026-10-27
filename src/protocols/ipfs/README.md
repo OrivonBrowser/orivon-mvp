@@ -64,6 +64,25 @@ service is asked inside a mount, a 5xx taken as the node's answer that it found 
 cooldown), and a block that fails its hash sits the node out for 30 seconds instead of dropping it for the
 session. The hedge delay (2 s) is unchanged: a hedge has no second endpoint to ask here.
 
+**A DNS name's DNSLink values are its records.** [`address-resolver.ts`](address-resolver.ts) answers `ipns://<dns name>` with one record per
+usable value of `_dnslink.<name>` ([`dnslink.ts`](dnslink.ts)'s `dnslinkValues`: trimmed, deduplicated and sorted, at most 8, each
+visible ASCII of at most 2048 characters), so the walk (`../resolution/walk.ts`) tries them in the person's order instead of the
+gatherer taking one. DNSLink gives a sort and no priority, so the first `/ipfs/` or `/ipns/` value is the Site Owner Default
+(`contenthash`), every other one an `ipfs` record, and a `/arw/` or `/magnet/` value an `arw` or `magnet` record that no row loads
+yet; any other namespace is ignored. Each record's pointer carries its value (`target`), and [`pointers.ts`](pointers.ts) follows
+it without a second TXT lookup, so the evidence chain, the pin and the update check are those of a name with one value. A pointer
+hop (an ENS contenthash naming `ipns://<dns name>`, or `/ipns/<dns name>` inside a DNSLink) still takes the first IPFS value and
+reads nothing else. The name is resolved before any row starts, so a DNS failure fails the load before a row is tried, inside the
+mount deadline.
+
+**A `DDOC=<version>/<hash>` record on the domain itself is read into a `ddoc` record, and anchors nothing under `ipns://` in this build.**
+Native DDOC publishes it at the domain, not at `_dnslink.<name>`, so `ddocTxtOf` asks for `<name>` in parallel with the DNSLink
+values, through the same resolver and route. The highest version wins. The lookup never fails or holds a name: an error, an error
+status or no valid value gives no record, and the name goes on without it once `DDOC_TXT_GRACE_MS` has passed after the DNSLink
+answer. A DNSLink names no server, so in this build nothing under `ipns://` is checked against the record. It is the same anchor
+`content.ddoc` gives an ENS name, read whenever a name also has a server record, so a name that gains one is checked against it
+by the check that already exists.
+
 **A block the node could not give is asked for again, patiently.** The node remembers an empty lookup for
 about 30 s, and a handshake a peer cut makes it answer a misleading instant 404 for as long. A page's files hit
 that window together, and Chromium never asks again for a stylesheet, script or image that got an error page. So

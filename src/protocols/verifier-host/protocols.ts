@@ -131,7 +131,7 @@ function startIpfs (config: HostConfig, deps: HostDeps, node: NodeLink | undefin
   return ipfsProtocolOf({
     node: ipfsNodeSource({ config, ipfsNode: config.ipfsNode, node, nodeFetch: allowlisted([config.ipfsNode.endpoint], deps.fetch, 'the IPFS node'), nameServiceFetch, common, controls, nodeRoute: nodeRouteOf(config, route) }),
     gateways: createIpfsGatherer(viaGateways)
-  })
+  }, common.resolveTxt)
 }
 
 /** The route a local node's reads wait for: the host's route when the node runs through the tunnel, a direct connection's otherwise. */

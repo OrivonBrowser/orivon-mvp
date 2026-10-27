@@ -113,7 +113,7 @@ function startIpfs (config: HostConfig, deps: HostDeps, fetch: HostDeps['fetch']
     nodeRoute: nodeRouteOf(config, route),
     refusal: () => readsNodes ? undefined : IPFS_NOT_TUNNELLED
   })
-  return ipfsProtocolOf({ node: nodeRow, gateways: createIpfsGatherer(viaGateways) })
+  return ipfsProtocolOf({ node: nodeRow, gateways: createIpfsGatherer(viaGateways) }, common.resolveTxt)
 }
 
 function startSwarm (config: HostConfig, deps: HostDeps, node: NodeLink | undefined, stores: SharedStores, route: RoutePace, readsNodes: boolean): Protocol {
