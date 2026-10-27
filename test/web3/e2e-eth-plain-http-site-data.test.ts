@@ -1,7 +1,8 @@
 // A .eth name that keeps data in this browser is offered its plain-HTTP server, not loaded from it, when its IPFS files cannot be had: the
 // origin's storage is the same whichever record loaded the name, and a page anyone on the network can change would read it.
-//   - `kept.eth` loads from IPFS and writes to its local storage; on the next run the gateway behind IPFS is down, and with the HTTP row
-//     On the tab shows the page that offers the server, the server is asked nothing, and pressing the offer loads the server's page;
+//   - `kept.eth` loads from IPFS and writes to its local storage; on the next run its owner has removed the contenthash and only the
+//     http record is left, and with the HTTP row On the tab shows the page that offers the server, the server is asked nothing, and
+//     pressing the offer loads the server's page;
 //   - `fresh.eth`, never opened, has the same records and keeps nothing: it loads from the HTTP server with no offer.
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -42,9 +43,11 @@ it('[app:plain-http-offered-for-a-site-that-keeps-data] offers the plain-HTTP se
       'kept.eth': { contenthash: `ipfs://${gateway.roots['kept']!}`, 'content.http': keptServer.url },
       'fresh.eth': { contenthash: `ipfs://${gateway.roots['fresh']!}`, 'content.http': freshServer.url }
     })
+    /** The names once their owners have removed the IPFS record. */
+    const httpOnly = JSON.stringify({ 'kept.eth': { 'content.http': keptServer.url }, 'fresh.eth': { 'content.http': freshServer.url } })
     const order = encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'http', 'on'))
     let app: ElectronApplication | undefined
-    const launch = async (reuse?: string): Promise<{ app: ElectronApplication, chrome: ReturnType<typeof findChrome> }> => {
+    const launch = async (fixturesJson: string, reuse?: string): Promise<{ app: ElectronApplication, chrome: ReturnType<typeof findChrome> }> => {
       const started = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER],
@@ -53,7 +56,7 @@ it('[app:plain-http-offered-for-a-site-that-keeps-data] offers the plain-HTTP se
           await writeFile(join(profile, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.loadOrder': order } }))
         },
         env: {
-          ORIVON_TEST_ETH_FIXTURES: fixtures,
+          ORIVON_TEST_ETH_FIXTURES: fixturesJson,
           ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '1',
           ORIVON_TEST_IPFS_GATEWAYS: gateway.url,
           ORIVON_TEST_DOH: `${gateway.url}/dns-query`,
@@ -68,21 +71,20 @@ it('[app:plain-http-offered-for-a-site-that-keeps-data] offers the plain-HTTP se
       return { app: started, chrome }
     }
     try {
-      const first = await launch()
+      const first = await launch(fixtures)
       app = first.app
       const userData = profileDirOf(app) as string
       await clickAddressBarRetrying(first.chrome, 'kept.eth')
       check('kept.eth loads from IPFS', (await waitForTab(first.chrome, { title: 'kept from ipfs' }, LOAD_TIMEOUT_MS)).ok)
       check('and its page wrote to local storage', await waitFor(async () => await pageValue(app as ElectronApplication, 'https://kept.eth/', 'localStorage.getItem("seen")') === 'yes', 20_000))
       await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
-      await gateway.close()
 
-      const second = await launch(userData)
+      const second = await launch(httpOnly, userData)
       app = second.app
       // A page the first run never opened, since the one it did is in the browser's own cache and is not asked of the verifier again.
       await clickAddressBarRetrying(second.chrome, 'kept.eth/more.html')
       const offered = await waitForTab(second.chrome, { title: OFFER_TITLE }, LOAD_TIMEOUT_MS)
-      check(`with IPFS unreachable, the tab shows the page that offers the server (${JSON.stringify(offered.info)})`, offered.ok)
+      check(`with only the http record left, the tab shows the page that offers the server (${JSON.stringify(offered.info)})`, offered.ok)
       const offerView = findViewShowing(app, second.chrome, 'https://kept.eth/more.html')
       const button = offerView?.locator('#load-through-http')
       const label = await button?.textContent({ timeout: 10_000 }).catch(() => null)
