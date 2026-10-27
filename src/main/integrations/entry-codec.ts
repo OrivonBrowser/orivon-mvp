@@ -1,8 +1,7 @@
 // How the registry's rows are written to disk and read back. Both files are untrusted on the way in: a row survives only
 // if every field has the type and the value it must have, and an installed row is rebuilt from its pinned declaration,
 // which is read again by the loader's own reader and must hash to the hash the row carries.
-import { INTEGRATION_TYPES } from '../../contracts/index.js'
-import type { Integration, IntegrationType } from '../../contracts/index.js'
+import type { Integration } from '../../contracts/index.js'
 import { isolationKeyFromUrl } from '../../broker/policy/origin.js'
 import { integrationPrincipal } from '../../broker/policy/principal.js'
 import { BROWSER_SCOPE, ENTRY_STATES, GROUP_BY_TYPE, KEY_KIND_BY_TYPE, STATES_BY_GROUP, keysOf, scopeOfKey } from '../../integrations/registry-model.js'
@@ -106,8 +105,8 @@ export function installedEntryOf (item: unknown): IntegrationEntry | null {
   if (pinned === undefined || declarationHashOf(pinned) !== declarationHash) return null
   const expected = integrationPrincipal(origin, pinned.id)
   if (expected === null || principal !== expected || id !== `${origin}#${pinned.id}`) return null
-  if (type !== pinned.type || !(INTEGRATION_TYPES as readonly string[]).includes(type) || !keyFits(pinned, key)) return null
-  if (!isState(state) || !STATES_BY_GROUP[GROUP_BY_TYPE[pinned.type as IntegrationType]].includes(state) || !isOrder(order)) return null
+  if (type !== pinned.type || !keyFits(pinned, key)) return null
+  if (!isState(state) || !STATES_BY_GROUP[GROUP_BY_TYPE[pinned.type]].includes(state) || !isOrder(order)) return null
   if ((isDefault !== undefined && typeof isDefault !== 'boolean') || (privateWindows !== undefined && typeof privateWindows !== 'boolean')) return null
   if (typeof installedAt !== 'number' || !Number.isFinite(installedAt)) return null
   return {

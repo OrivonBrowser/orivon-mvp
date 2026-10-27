@@ -58,7 +58,8 @@ choices copied with the preferences, and the installed rows, records and code gr
 carried over for the integrations the person allowed), runs the built-ins whose own switch is on, and holds every change
 in memory. It refuses what would make it another registry: `install`, `uninstall` and `setPrivateWindows` answer
 `private-session`, and so does a `change` that adds or drops a row or touches the switch. The switch is the person's, set
-in a normal window.
+in a normal window. An exclusive group whose active row was not let in is served there by the built-in that sat idle
+beside it, as it is after that row is removed; a group whose built-ins are all off has nothing active.
 
 **The namespaces before Electron is ready.** `readInstalledNamespacesBeforeReady` reads `installed.json` synchronously, by the
 same checks as the service, and answers the keys of the name-resolution rows that are not off. It does not check them

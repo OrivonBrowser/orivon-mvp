@@ -1117,6 +1117,19 @@ PT-S2-03b-2  The order and state of the built-ins carry into a private window, a
   Status:    open
 ```
 
+```
+PT-S2-03b-3  An active installed row that is not allowed in private windows leaves its code to the built-in there
+  Added:     2026-10-27, S2-03b, branch wip/int-S2-03b
+  Check:     With an installed wallet active for a currency and the built-in wallet idle beside it, a private window answers a call for that currency with the built-in wallet, and with the installed one only once its 'Allow in private windows' switch is on.
+  Why here:  The unit tests cover the registry over temporary folders; only a real page calling the code in a real private window shows which provider answered, and that the choice does not depend on the order the files were read.
+  Setup:     The e2e build; a profile with the built-in wallet idle and one installed wallet active for the same code, offered from an https fixture origin, its switch off.
+  Steps:     1. Open a private window and call the code from a fixture page. 2. In a normal window turn the installed wallet's switch on, open a new private window and call it again.
+  Expected:  Step 1: the built-in answers and the installed wallet is never asked. Step 2: the installed wallet answers.
+  Failure:   The call finds no provider in step 1 (the idle built-in was not handed the group), or the installed wallet answers in step 1 (the switch was ignored).
+  Evidence:  The provider that answered in each step
+  Status:    open
+```
+
 
 ### S2-04 Built-ins registered; router reads the registry; health incl. unmet uses
 

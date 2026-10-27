@@ -72,9 +72,21 @@ export function repaired (entries: readonly IntegrationEntry[]): IntegrationEntr
   return entries.map((entry) => fixed.get(entry) ?? entry)
 }
 
-/** What a private session runs: the rows the person let in. */
+/**
+ * What a private session runs: the rows the person let in. An exclusive group whose active row was left out is served by
+ * the built-in that sat idle beside it, as it is when that row is removed; without that, the code has nothing behind it there.
+ */
 export function privateView (entries: readonly IntegrationEntry[]): IntegrationEntry[] {
-  return entries.filter(allowedInPrivateWindows)
+  const allowed = entries.filter(allowedInPrivateWindows)
+  const promoted = new Map<IntegrationEntry, IntegrationEntry>()
+  for (const group of new Set(allowed.map((entry) => `${entry.type}\n${entry.key}`))) {
+    const [type, key] = group.split('\n') as [IntegrationEntry['type'], string]
+    if (GROUP_BY_TYPE[type] !== 'exclusive') continue
+    const members = entriesOf(allowed, type, key)
+    const standby = members.some((member) => member.state === 'on') ? undefined : members.find((member) => member.builtIn && member.state === 'idle')
+    if (standby !== undefined) promoted.set(standby, { ...standby, state: 'on' })
+  }
+  return allowed.map((entry) => promoted.get(entry) ?? entry)
 }
 
 /**

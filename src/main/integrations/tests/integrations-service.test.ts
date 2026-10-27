@@ -299,6 +299,35 @@ describe('a private session', () => {
     expect(ids(session.entries())).toEqual(['builtin:ipfs-node|IPFS_0_1'])
   })
 
+  it('hands an exclusive group back to the built-in that sat idle beside its active row when that row is not let in', () => {
+    const userData = profile()
+    const normal = open(userData)
+    normal.seedBuiltIns([BTC])
+    const wallet = cryptoDeclaration('wallet', ['BTC_0_1'])
+    normal.install(installed(wallet, 'BTC_0_1'))
+    normal.change((entries) => replaceActive(entries, { id: 'https://site.example#wallet', key: 'BTC_0_1' }))
+    expect(order(normal, 'crypto', 'BTC_0_1')).toEqual(['https://site.example#wallet'])
+    const session = open(userData, true)
+    session.seedBuiltIns([BTC])
+    expect(order(session, 'crypto', 'BTC_0_1')).toEqual(['builtin:btc'])
+    normal.setPrivateWindows('https://site.example#wallet', true)
+    const allowed = open(userData, true)
+    allowed.seedBuiltIns([BTC])
+    expect(order(allowed, 'crypto', 'BTC_0_1')).toEqual(['https://site.example#wallet'])
+  })
+
+  it('leaves an exclusive group with nothing active when the built-in beside it is off', () => {
+    const userData = profile()
+    const normal = open(userData)
+    normal.seedBuiltIns([BTC])
+    normal.install(installed(cryptoDeclaration('wallet', ['BTC_0_1']), 'BTC_0_1'))
+    normal.change((entries) => replaceActive(entries, { id: 'https://site.example#wallet', key: 'BTC_0_1' }))
+    normal.change((entries) => setState(entries, { id: 'builtin:btc', key: 'BTC_0_1' }, 'off'))
+    const session = open(userData, true)
+    session.seedBuiltIns([BTC])
+    expect(order(session, 'crypto', 'BTC_0_1')).toEqual([])
+  })
+
   it('writes nothing, whatever is changed in it', () => {
     const userData = copied(true)
     const files = (): string => readdirSync(join(userData, 'integrations')).sort().map((name) => `${name}:${readFileSync(join(userData, 'integrations', name), 'utf8')}`).join('\n')
