@@ -96,7 +96,7 @@ const ADDRESS_SHAPED = /^[a-z][a-z0-9+.-]*:\/\/|^\S+\.\S+$/i
 const ADDRESS_INSIDE = /[a-z][a-z0-9+.-]*:\/\/|[\p{L}\p{N}-]\.\p{L}/iu
 
 /** The name as an address is read: look-alike dots (U+FF0E, U+2024) folded to the dot, and the ideographic full stops (U+3002, U+FF61) written as one. */
-const foldedName = (name: string): string => name.normalize('NFKC').replace(/[。｡]/g, '.')
+const foldedName = (name: string): string => name.normalize('NFKC').replace(/[。｡]/g, '.').replace(/[\p{Default_Ignorable_Code_Point}\p{M}]/gu, '')
 
 /** The name the site gives itself, or its domain when it gives none or gives one with an address in it. */
 export function nameOf (site: Pick<SiteRow, 'appName' | 'origin' | 'display'>): string {

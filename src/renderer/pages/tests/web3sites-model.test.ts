@@ -108,6 +108,8 @@ describe('the name and the domain of a row', () => {
 
   it.each([
     'uniswap.eth (official)',
+    'uniswap.­eth (official)',
+    'uniswap.️eth (official)',
     'app.uniswap.org ✓',
     'vitalik.eth - verified',
     'uniswap．eth',

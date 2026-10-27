@@ -31,7 +31,7 @@ export const bucketFile = (id: string, level: number, names?: readonly string[])
   standard: 'orivon-web3-score/1', subject: 'website', bucket: bucketOf(id), entries: [{ id, name: 'App', evaluated: '2026-10-03', trustlessity: { level }, ...(names === undefined ? {} : { names }) }]
 })
 
-function findPopup (app: ElectronApplication): Page | undefined {
+export function findPopup (app: ElectronApplication): Page | undefined {
   return app.windows().find((w) => w.url().includes('/site-info/'))
 }
 
