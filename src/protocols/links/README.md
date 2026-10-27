@@ -5,7 +5,7 @@ and nothing in between: a link that is not exactly the grammar is refused whole,
 
 | File | Holds |
 |---|---|
-| [`bip321.ts`](bip321.ts) | `parseBitcoinUri`: BIP-321 `bitcoin:` links. Case-insensitive scheme and parameter names; an address that is a base58check P2PKH/P2SH or a segwit address with its bech32 or bech32m checksum; `amount` as a decimal of at most eight places up to the supply; `lightning` (BOLT 11 checksum), `lno`, `sp` and `bc`/`tb` parameters; every `req-` parameter refused; a repeated parameter, a fragment, a control or bidi character, and parts that disagree on the network refused; at least one payment instruction |
+| [`bip321.ts`](bip321.ts) | `parseBitcoinUri`: BIP-321 `bitcoin:` links. Case-insensitive scheme and parameter names; an address that is a base58check P2PKH/P2SH or a segwit address with its bech32 or bech32m checksum; `amount` as a decimal of at most eight places up to the supply; `lightning` (BOLT 11 checksum), `lno`, `sp`, `pay` and `bc`/`tb` parameters, where `bc`/`tb` and unknown keys may repeat and the first `lightning`, `lno`, `sp` or `pay` is the one read; every `req-` parameter refused; a repeated `amount`, `label` or `message`, a fragment, a control or bidi character, and parts that disagree on the network refused; at least one payment instruction |
 | [`nip21.ts`](nip21.ts) | `parseNostrUri`: NIP-21 `nostr:` links carrying one NIP-19 `npub`, `note`, `nprofile`, `nevent` or `naddr`, decoded with its TLV entries. `nsec` and `nrelay` are refused, as is anything after the identifier |
 | [`bech32.ts`](bech32.ts) | bech32 and bech32m decoding with the mixed-case, charset, length and checksum checks both parsers rely on |
 | [`result.ts`](result.ts) | The `ParseResult` shape and the longest link read |

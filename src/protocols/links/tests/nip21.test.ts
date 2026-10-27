@@ -50,6 +50,11 @@ describe('parseNostrUri: what it accepts', () => {
     expect(parseNostrUri(`nostr:${NPUB_A.toUpperCase()}`)).toMatchObject({ ok: true, value: { data: { pubkey: PUBKEY_A } } })
   })
 
+  it('reads an nprofile that also carries an author or a kind entry, as NIP-19 defines those for other kinds', () => {
+    expect(parseNostrUri(`nostr:${nip19('nprofile', [...special(PUBKEY_A), ...author(PUBKEY_B)])}`)).toMatchObject({ ok: true, value: { kind: 'nprofile', data: { pubkey: PUBKEY_A } } })
+    expect(parseNostrUri(`nostr:${nip19('nprofile', [...special(PUBKEY_A), ...kind(1), ...tlv(3, [1])])}`).ok).toBe(true)
+  })
+
   it('ignores an entry type it does not know, as NIP-19 asks', () => {
     expect(parseNostrUri(`nostr:${nip19('nprofile', [...special(PUBKEY_B), ...tlv(9, [1, 2, 3])])}`).ok).toBe(true)
   })
@@ -88,8 +93,6 @@ describe('parseNostrUri: what it refuses', () => {
     ['an nprofile with no special entry', tlvOnly('nprofile', relay(RELAY))],
     ['an nprofile with two special entries', tlvOnly('nprofile', special(PUBKEY_A), special(PUBKEY_B))],
     ['an nprofile whose key is 31 bytes', tlvOnly('nprofile', tlv(0, hexBytes(PUBKEY_A).slice(1)))],
-    ['an nprofile with an author entry', tlvOnly('nprofile', special(PUBKEY_A), author(PUBKEY_B))],
-    ['an nprofile with a kind entry', tlvOnly('nprofile', special(PUBKEY_A), kind(1))],
     ['an entry cut short', `nostr:${nip19('nprofile', [...special(PUBKEY_A), 1, 9, 65])}`],
     ['a length byte with no value', `nostr:${nip19('nprofile', [...special(PUBKEY_A), 1])}`],
     ['a relay that is a web address', tlvOnly('nprofile', special(PUBKEY_A), relay('https://relay.example'))],

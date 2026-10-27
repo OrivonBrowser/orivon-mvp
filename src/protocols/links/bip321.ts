@@ -18,16 +18,18 @@ export interface BitcoinUri {
   readonly amountSats?: number
   readonly label?: string
   readonly message?: string
-  /** A BOLT 11 invoice. */
+  /** A BOLT 11 invoice; when `lightning`, `lno` or `sp` repeats, every one is checked and the first is kept. */
   readonly lightning?: string
   /** A BOLT 12 offer. */
   readonly lno?: string
   /** A silent payment address. */
   readonly sp?: string
+  /** A BIP-351 private payment address, checked only as bech32 or bech32m text. */
+  readonly pay?: string
   /** Segwit addresses given as `bc=` and `tb=` parameters. */
   readonly segwit: readonly string[]
-  /** Parameters this parser does not know and that do not start with `req-`, names lower-cased, values decoded. */
-  readonly other: Readonly<Record<string, string>>
+  /** Parameters this parser does not know and that do not start with `req-`, names lower-cased, every value decoded in order. */
+  readonly other: Readonly<Record<string, readonly string[]>>
   /** The network every part that names one agrees on, absent when none does. */
   readonly network?: BitcoinNetwork
 }
@@ -36,6 +38,7 @@ const SCHEME = /^bitcoin:/i
 const PRINTABLE_ASCII = /^[\x21-\x7e]+$/
 const KEY = /^[a-z0-9][a-z0-9._-]*$/
 const AMOUNT = /^(0|[1-9]\d{0,7})(\.\d{1,8})?$/
+const SINGLE = new Set(['amount', 'label', 'message', 'pop'])
 const MAX_SATS = 21_000_000 * 100_000_000
 const UNSAFE_TEXT = /[\p{Cc}\u202a-\u202e\u2066-\u2069\u2028\u2029]/u
 const LNO = /^lno1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{20,2000}$/
@@ -128,7 +131,7 @@ export function parseBitcoinUri (uri: string): ParseResult<BitcoinUri> {
   const networks = new Set<BitcoinNetwork>()
   const out: { -readonly [K in keyof BitcoinUri]: BitcoinUri[K] } = { segwit: [], other: {} }
   const segwit: string[] = []
-  const other: Record<string, string> = {}
+  const other: Record<string, string[]> = {}
 
   if (path !== '') {
     const parsed = address(path)
@@ -149,8 +152,10 @@ export function parseBitcoinUri (uri: string): ParseResult<BitcoinUri> {
       if (rawKey === undefined || value === undefined) return refuse('bad escape or character')
       const key = rawKey.toLowerCase()
       if (!KEY.test(key)) return refuse('bad parameter name')
-      if (seen.has(key)) return refuse('repeated parameter')
-      seen.add(key)
+      if (SINGLE.has(key)) {
+        if (seen.has(key)) return refuse('repeated amount, label or message')
+        seen.add(key)
+      }
       if (key.startsWith('req-')) return refuse('required parameter not understood')
       switch (key) {
         case 'amount': {
@@ -167,18 +172,18 @@ export function parseBitcoinUri (uri: string): ParseResult<BitcoinUri> {
         case 'lightning': {
           const parsed = bolt11(value)
           if (parsed === undefined) return refuse('bad lightning invoice')
-          out.lightning = parsed.invoice
+          out.lightning ??= parsed.invoice
           networks.add(parsed.network)
           break
         }
         case 'lno':
           if (!isBech32Data(value.slice(4)) || !LNO.test(value.toLowerCase())) return refuse('bad offer')
-          out.lno = value.toLowerCase()
+          out.lno ??= value.toLowerCase()
           break
         case 'sp': {
           const parsed = silentPayment(value)
           if (parsed === undefined) return refuse('bad silent payment address')
-          out.sp = parsed.sp
+          out.sp ??= parsed.sp
           networks.add(parsed.network)
           break
         }
@@ -190,12 +195,18 @@ export function parseBitcoinUri (uri: string): ParseResult<BitcoinUri> {
           networks.add(parsed.network)
           break
         }
-        default: other[key] = value
+        case 'pay': {
+          const decoded = bech32Decode(value, 1023)
+          if (decoded === undefined) return refuse('bad private payment address')
+          out.pay ??= value.toLowerCase()
+          break
+        }
+        default: (other[key] ??= []).push(value)
       }
     }
   }
 
-  if (out.address === undefined && out.lightning === undefined && out.lno === undefined && out.sp === undefined && segwit.length === 0) return refuse('no payment instruction')
+  if (out.address === undefined && out.lightning === undefined && out.lno === undefined && out.sp === undefined && out.pay === undefined && segwit.length === 0) return refuse('no payment instruction')
   if (networks.size > 1) return refuse('parts disagree on the network')
   const [network] = networks
   return accept({ ...out, segwit, other, ...(network === undefined ? {} : { network }) })

@@ -58,8 +58,24 @@ describe('parseBitcoinUri: what it accepts', () => {
 
   it('keeps a parameter it does not know, and decodes values as UTF-8', () => {
     expect(parseBitcoinUri(`bitcoin:${P2PKH}?pj=https%3A%2F%2Fpay.example%2Fpj&label=Caf%C3%A9%2B%20x`)).toMatchObject({
-      ok: true, value: { label: `Caf${E_ACUTE}+ x`, other: { pj: 'https://pay.example/pj' } }
+      ok: true, value: { label: `Caf${E_ACUTE}+ x`, other: { pj: ['https://pay.example/pj'] } }
     })
+  })
+
+  it('lets bc= repeat, upper-case QR form included, and keeps every repeat of an unknown key', () => {
+    expect(parseBitcoinUri(`bitcoin:?bc=${BECH32_V0}&bc=${TAPROOT}`)).toMatchObject({ ok: true, value: { segwit: [BECH32_V0, TAPROOT], network: 'mainnet' } })
+    expect(parseBitcoinUri(`BITCOIN:?BC=${BECH32_V0.toUpperCase()}&BC=${TAPROOT.toUpperCase()}`)).toMatchObject({ ok: true, value: { segwit: [BECH32_V0, TAPROOT] } })
+    expect(parseBitcoinUri(`bitcoin:${P2PKH}?x=1&x=2`)).toMatchObject({ ok: true, value: { other: { x: ['1', '2'] } } })
+  })
+
+  it('reads a pay= private payment address as the only payment instruction', () => {
+    const pay = bech32Of('pay', [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], 'bech32m')
+    expect(parseBitcoinUri(`bitcoin:?pay=${pay}`)).toMatchObject({ ok: true, value: { pay } })
+  })
+
+  it('reads the first of a repeated lightning invoice', () => {
+    expect(parseBitcoinUri(`bitcoin:?lightning=${INVOICE}&lightning=${TESTNET_INVOICE}`).ok).toBe(false)
+    expect(parseBitcoinUri(`bitcoin:?lightning=${INVOICE}&lightning=${INVOICE}`)).toMatchObject({ ok: true, value: { lightning: INVOICE } })
   })
 
   it.each(['0', '0.00000001', '21000000', '20999999.99999999', '1.5', '100'])('accepts the amount %s', (amount) => {
@@ -116,6 +132,7 @@ describe('parseBitcoinUri: what it refuses', () => {
     ['a required parameter named like a known one', `bitcoin:${P2PKH}?req-amount=1`],
     ['a required parameter in another case', `bitcoin:${P2PKH}?REQ-foo=1`],
     ['a repeated amount', `bitcoin:${P2PKH}?amount=1&amount=2`],
+    ['a pay parameter with a bad checksum', `bitcoin:?pay=${flip(bech32Of('pay', [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], 'bech32m'), 10)}`],
     ['a repeated parameter in another case', `bitcoin:${P2PKH}?label=a&LABEL=b`],
     ['a parameter with no value separator', `bitcoin:${P2PKH}?label`],
     ['a parameter with no name', `bitcoin:${P2PKH}?=x`],

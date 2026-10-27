@@ -106,16 +106,14 @@ export function parseNostrUri (uri: string): ParseResult<NostrUri> {
   if (relays === undefined) return refuse('bad relay')
   const special = only(entries, 0)
   if (special === undefined || special === null) return refuse('special entry missing or repeated')
-  const author = key32(only(entries, 2))
-  const eventKind = kindOf(only(entries, 3))
-  if (author === undefined || eventKind === undefined) return refuse('bad author or kind')
-
   if (decoded.hrp === 'nprofile') {
     const pubkey = key32(special)
     if (pubkey === undefined || pubkey === null) return refuse('public key is not 32 bytes')
-    if (author !== null || eventKind !== null) return refuse('entry not part of an nprofile')
     return accept({ kind: 'nprofile', data: { pubkey, relays } })
   }
+  const author = key32(only(entries, 2))
+  const eventKind = kindOf(only(entries, 3))
+  if (author === undefined || eventKind === undefined) return refuse('bad author or kind')
   if (decoded.hrp === 'nevent') {
     const id = key32(special)
     if (id === undefined || id === null) return refuse('event id is not 32 bytes')
