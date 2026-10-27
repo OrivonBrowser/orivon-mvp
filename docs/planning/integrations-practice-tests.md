@@ -513,6 +513,19 @@ PT-FX-07-2  Site info for a page that came over plain HTTP says so, offers no Ce
   Status:    open
 ````
 
+````
+PT-FX-07-3  The Web3 Score page of a name the provider does not list shows nothing of the provider's account of other files
+  Added:     2026-10-27, FX-07, branch wip/int-FX-07
+  Check:     A provider has judged a website at Level 2, listing one name, with a summary and Operations and Connections rows. At a second name that points at the same content, the Web3 Score page shows the observed level, says the provider judged the content for other names, and prints no summary, Operations or Connections.
+  Why here:  The unit tests check the flag the page reads; only the real popover shows that the summary and the two lists are gone from the page, not only dimmed.
+  Setup:     A fixture score provider serving an evaluation at Level 2 with names ["listed.eth"], a summary, and one operation and one connection; two fixture names, listed.eth and other.eth, with the same contenthash. A fresh profile with the provider setting pointed at the fixture.
+  Steps:     1. Open https://listed.eth, press the shield, open the Web3 Score page and read it. 2. Do the same for https://other.eth.
+  Expected:  Step 1: Website level 2 with the provider's summary, an Operations block and a Connections block, each judged by the provider. Step 2: Website level 2 with the line naming listed.eth as the name the provider judged, and none of the summary, Operations or Connections. The toolbar mark reads Web2.5 at both.
+  Failure:   The summary or either block at other.eth: the provider's account of listed.eth was shown at a name it does not list.
+  Evidence:  A screenshot of the Web3 Score page for each name.
+  Status:    open
+````
+
 ### P2-17 Cross-check two sources by SHA-256
 
 ### P2-18a Broad grants, the question and confirmed grants

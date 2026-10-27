@@ -39,7 +39,7 @@ describe('buildSiteTrust -- connection', () => {
 
 describe('buildSiteTrust -- connection of a page the verifier fetched over plain HTTP', () => {
   const TREE = 'sha256:' + 'e'.repeat(64)
-  const base: NameEvidence = { loadedFrom: undefined, nameProven: true, line: 'n', rows: [] }
+  const base: Omit<NameEvidence, 'content'> = { loadedFrom: undefined, nameProven: true, line: 'n', rows: [] }
   const trustOf = (name: NameEvidence, servedFromCache = false): ReturnType<typeof buildSiteTrust> => buildSiteTrust('https://shop.eth', null, servedFromCache, undefined, undefined, 2_000, name)
 
   it('is not secure under an https name: the bytes crossed the network in clear text', () => {

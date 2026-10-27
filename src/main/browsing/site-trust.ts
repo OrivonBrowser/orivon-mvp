@@ -61,7 +61,7 @@ export interface SiteTrust {
   readonly binding: DomainBinding
   /** The `domain` that manifest names, when it names one. */
   readonly homeDomain: string | undefined
-  /** A provider judged this content Level 3 or 4, but not at this address, so the level is not counted here. */
+  /** A provider judged this content, but not at this address, so none of its account (level, summary, operations, connections) is shown here. */
   readonly judgedElsewhere: boolean
   /** The manifest of this page's content was still being read; asking again soon gets the answer. */
   readonly homePending: boolean
@@ -245,13 +245,12 @@ export function withProviderVerdict (trust: SiteTrust, judged: ProviderVerdict, 
   const counted = bound !== undefined ? judgedLevelCountsAt(bound) : placement.rule === 'home' && judgedLevelCounts(placement.home.binding)
   const shown = displayedLevel(trust.level.level, trust.levelOverride, counted ? judgedLevel : undefined)
   const observedOrOverride = displayedLevel(trust.level.level, trust.levelOverride)
-  const wouldShow = displayedLevel(trust.level.level, trust.levelOverride, judgedLevel) !== observedOrOverride
   const home = placement.rule === 'home' ? placement.home : undefined
   return {
     ...trust,
     judged,
     judgedShown: shown !== observedOrOverride,
-    judgedElsewhere: !counted && wouldShow,
+    judgedElsewhere: judged.status === 'judged' && !counted,
     nameBinding: judged.status === 'judged' ? bound : undefined,
     binding: home?.binding ?? 'not-applicable',
     homeDomain: home?.domain,

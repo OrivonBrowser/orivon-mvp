@@ -235,7 +235,8 @@ What follows bounds this build of Orivon, not the standard.
   `names` counts only where the page is shown at one of them, or at the content's own address,
   `ipfs://<cid>` or `bzz://<reference>`. Wherever else the same files are served, the level shown is
   the one this browser observed, and the Web3 Score page says which names the provider judged them for
-  (`ADR-TBD-a-web3-score-counts-only-at-the-names-its-evaluation-lists`). The same holds for `orivon.trust.websiteScore`. A name that points at the
+  and shows nothing else of the evaluation: not its summary, its operations or its connections, at any
+  level (`ADR-TBD-a-web3-score-counts-only-at-the-names-its-evaluation-lists`). The same holds for `orivon.trust.websiteScore`. A name that points at the
   judged files without being listed, and a name the content is moved to later, count nothing. **A local
   origin in developer mode** is exempt, so a person building a site sees its judged level before any name
   lists it; the page says it is developer mode.

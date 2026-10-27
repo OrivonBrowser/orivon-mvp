@@ -82,6 +82,16 @@ describe('an evaluation that lists names', () => {
   })
 })
 
+describe('an evaluation of Level 1 or 2 that lists names', () => {
+  it.each([1, 2])('is this page\'s own account at a listed name, and another page\'s at an unlisted one (Level %i)', async (level) => {
+    const verdict = judged(level, ['listed.eth'])
+    expect((await trustAt('https://listed.eth', LISTED, verdict)).trust).toMatchObject({ displayedLevel: 2, judgedShown: false, judgedElsewhere: false, nameBinding: 'listed' })
+    const elsewhere = (await trustAt('https://other.eth', OTHER, verdict)).trust
+    expect(elsewhere).toMatchObject({ displayedLevel: 2, judgedShown: false, judgedElsewhere: true, nameBinding: 'unlisted' })
+    expect(web3Score(elsewhere)).toMatchObject({ level: 2, judgedBy: undefined, unscored: false })
+  })
+})
+
 describe('an evaluation that lists names this client cannot use', () => {
   const unusable = (): ProviderVerdict => {
     const verdict = judged(4, [])
