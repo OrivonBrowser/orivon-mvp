@@ -12,7 +12,7 @@ import { ENS } from '../ens/descriptor.js'
 import { createEnsResolver } from '../ens/resolver.js'
 import { heliosOnly } from '../ens/eth-net-selection.js'
 import { reportingEthWait } from './eth-wait.js'
-import type { CcipRequest, Eip1193Provider } from '../ens/resolver.js'
+import type { CcipRequest } from '../ens/resolver.js'
 import { ipfsProtocol, ipfsProtocolOf } from '../ipfs/protocol.js'
 import { createIpfsGatherer } from '../ipfs/gatherer.js'
 import { swarmProtocol, swarmProtocolOf } from '../swarm/protocol.js'
@@ -20,6 +20,7 @@ import { dohTxtResolver } from './doh.js'
 import { allowlisted, DEFAULT_CCIP_LIMITS, guardedCcipRequest } from './egress.js'
 import type { CcipDeps } from './egress.js'
 import { createFixtureResolver } from './fixture-resolver.js'
+import { lazyLightClient } from './lazy-light-client.js'
 import { loopbackAllowed, withRecordSources } from './record-source.js'
 import type { HostConfig, TunnelRoute } from './protocol.js'
 import { ipfsNodeSource, nodeRouteOf, offResolver } from './protocols.js'
@@ -27,7 +28,7 @@ import type { HostControls, SharedStores } from './protocols.js'
 import type { NodeLink, NodeLinks } from './node-link.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS } from '../ipfs-node/protocol.js'
 import { SWARM_NODE_IDENTITY, SWARM_NODE_WORDS } from '../swarm-node/protocol.js'
-import type { HostDeps, LightClient } from './service.js'
+import type { HostDeps } from './service.js'
 import type { Fetch } from '../gateways/gateways.js'
 import { paceOn, routeFor } from './pace.js'
 import type { RoutePace } from '../route-pace.js'
@@ -44,7 +45,7 @@ export interface TunnelProtocols {
   readonly protocols: readonly Protocol[]
   /** The tunnel route these protocols' requests travel, with what it has measured. */
   readonly route: RoutePace
-  /** What answers a page's read of Ethereum for a website of this tunnel: its light client, started at the first read or `.eth` name, or the shared one when the light client runs outside the tunnel. */
+  /** What answers a page's read of Ethereum for a website of this tunnel: its light client, started at the first read or `.eth` name, whatever the setting for the light client says. */
   readonly eth: EthSource
 }
 
@@ -56,12 +57,6 @@ function refusedSwarm (): Protocol {
     mount: async () => { throw new ResolutionError('unavailable', SWARM_NOT_TUNNELLED) }
   }
   return swarmProtocolOf(gatherer)
-}
-
-/** A light client that starts at its first request, so a host that serves no tunnel-profile `.eth` name or read never syncs a second one. */
-function lazyLightClient (start: () => LightClient): { readonly provider: Eip1193Provider, readonly status: LightClient['status'] } {
-  let client: LightClient | undefined
-  return { provider: { request: async (args) => await (client ??= start()).provider.request(args) }, status: () => client?.status() ?? { state: 'starting' } }
 }
 
 /** A CCIP-Read request of a tunnel-profile website: the same fence as any other, sent through `fetch`, with no name resolved here and no pinned dial. */
@@ -129,15 +124,16 @@ function startSwarm (config: HostConfig, deps: HostDeps, node: NodeLink | undefi
   })
 }
 
-/** `shared` is the `.eth` protocol and the Ethereum source every other website uses, which a website in a tunnel's profile uses when the light client runs outside the tunnel: its name is then proved, and its reads answered, by the same client every other website's are. `tunnel` is the tunnel these protocols are for. */
+/** `shared` is the `.eth` protocol and the Ethereum source every other website uses. A website in a tunnel's profile has its name proved by that client when the light client runs outside the tunnel, as every other website's is; its reads are answered by the tunnel's own client whatever the setting says, since a read names addresses the person's own address must not be linked to. `tunnel` is the tunnel these protocols are for. */
 export function startTunnelProtocols (config: HostConfig, deps: HostDeps, stores: SharedStores, nodes: NodeLinks, controls: HostControls, shared: { readonly protocol: Protocol, readonly eth: EthSource }, tunnel: TunnelRoute): TunnelProtocols {
   const fetch = deps.routedFetch(tunnel)
   const route = routeFor(true)
   const ipfsNode = nodes.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS)
   const swarmNode = nodes.to(SWARM_NODE_IDENTITY, SWARM_NODE_WORDS)
   const readsNodes = config.tunnelSitesReadNodes?.[tunnel] === true
-  const ens = config.ethereumOutside === true ? shared : startEns(config, deps, fetch, route, tunnel)
+  const own = startEns(config, deps, fetch, route, tunnel)
+  const ens = config.ethereumOutside === true ? shared : own
   // A website in a tunnel's profile reads its records through that tunnel alone.
   const names = withRecordSources(ens.protocol, tunnelCcipDeps(fetch), loopbackAllowed(config, deps))
-  return { protocols: [names, startIpfs(config, deps, fetch, stores, ipfsNode, controls, route, readsNodes), startSwarm(config, deps, swarmNode, stores, route, readsNodes)], route, eth: ens.eth }
+  return { protocols: [names, startIpfs(config, deps, fetch, stores, ipfsNode, controls, route, readsNodes), startSwarm(config, deps, swarmNode, stores, route, readsNodes)], route, eth: own.eth }
 }

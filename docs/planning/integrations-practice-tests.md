@@ -1357,6 +1357,47 @@ PT-FX-17-3  An export whose manifest understates its storage is asked about with
   Expected:  The line reads "Browser storage: 2 cookies, 1 database, 3 items", and the site holds 2 cookies, 3 items and the database with 5 records
   Failure:   The line reads zeros: the question is built from the manifest again and an export can hide what it plants. A line that matches the zip but a site that holds something else: the copy written differs from the copy checked
   Evidence:  A screenshot of the question and the storage read in step 3
+### FX-14 A site or app on a tunnel has every code call and record fetch on that tunnel, and the inventory lists what goes out
+
+````
+PT-FX-14-3  A routed app's reads of Ethereum, IPFS and Swarm are refused, and a tunnel-profile website's reads leave by its tunnel
+  Added:     2026-10-27, FX-14, branch wip/int-FX-14
+  Check:     An installed app routed through a SOCKS5 tunnel that calls ETH_NET_0_1_READONLY, IPFS_0_1 and SWARM_0_1 gets unavailable and the Ethereum RPCs see no request from this computer's address, and a website in the tunnel's profile that reads Ethereum shows the request in the tunnel's log and not on the direct route
+  Why here:  The unit tests fake the route hub and the host; only a real tunnel with a log shows where the verifier's requests leave. The path from a page to the code needs the browser to ask the person for a code grant (S1-14a); until that exists the call answers that the browser cannot ask for a standard, and this entry stays open
+  Setup:     An ordinary build with a logging SOCKS5 server as the tunnel, web3.lightClient on, "Use tunnel to run network nodes" off (the default), and S1-14a merged. An installed fixture app that holds ETH_NET_0_1_READONLY, IPFS_0_1 and SWARM_0_1, routed through the tunnel in its card. A fixture website on a loopback-served name that reads getBalance through ETH_NET_0_1_READONLY, put in the tunnel's profile
+  Steps:     1. In the app, call getBalance, get and Swarm get once each and record how each ends. 2. Read the tunnel's log and capture the traffic of this computer for the Ethereum RPC hosts. 3. In the website, call getBalance and read the same two records. 4. Turn the whole browser onto the tunnel and repeat step 3 in a website with no entry of its own
+  Expected:  Step 1: each ends unavailable. Step 2: no connection to an RPC host from this computer's address, and none through the tunnel for the app. Step 3: the tunnel's log shows the RPC hosts, and the capture shows no connection to them from this computer's address. Step 4: the same
+  Failure:   A call in step 1 answers: the verifier host served an app's read on the direct route. An RPC host in the capture in step 3 or 4: the tunnel's own light client is not the one answering, and the setting for the nodes decides where a page's read leaves
+  Evidence:  The tunnel's log, the capture's destination list, and how each call ended
+  Status:    open
+````
+
+````
+PT-FX-14-1  The HTTP row follows a proxy that applies to plain HTTP alone, and dials nothing around it
+  Added:     2026-10-27, FX-14, branch wip/int-FX-14
+  Check:     With a system proxy set for http: only, a .eth name whose record is content.http is fetched through that proxy by name, and the web server never sees this computer's own address
+  Why here:  The unit tests give the host a recordHttpDirect flag; only a real system proxy setting shows that app.resolveProxy answers differently for http:// and https:// and that main reads the right one
+  Setup:     An ordinary build (no test seam) on a machine whose only proxy setting is for HTTP (macOS: Web Proxy (HTTP); Linux: an http-only PAC file), pointing at a logging proxy you run. A published .eth name you control whose content.http record names a plain-HTTP web server you control and that logs the address of every connection. Settings under Web3, Load sites from: the HTTP row On
+  Steps:     1. Start the browser and open the .eth name. 2. Read the logging proxy's log and the web server's log. 3. Turn the system proxy off, restart the browser, and open the name again
+  Expected:  Step 2: the proxy log holds a GET for the server's address and the server's log shows the proxy's address, not this computer's. Step 3: the server's log shows this computer's address, from a dial that the fence checked
+  Failure:   The server's log shows this computer's address in step 2 and the proxy log is empty: the HTTP row dialled around the proxy that applies to plain HTTP, because the host took the answer for https:// as the answer for both
+  Evidence:  The two logs, with the browser's address bar after step 1
+  Status:    open
+````
+
+````
+PT-FX-14-2  What the Swarm node sends matches its row in the inventory, and a site's Swarm read is among it
+  Added:     2026-10-27, FX-14, branch wip/int-FX-14
+  Check:     Opening a bzz:// address makes the Swarm node ask its peers for chunks of that reference and nothing else leaves for Swarm, and with web3.swarmNode off nothing is asked
+  Why here:  The inventory row is prose; only a capture of a real node shows that the destinations and the moment match what the row says, and that the switch stops them
+  Setup:     An ordinary build with web3.swarmNode on (the default), on a network where you can capture traffic on this computer. A published Swarm reference of a small site
+  Steps:     1. Start a capture. Open bzz://<reference> in a tab. 2. Stop the capture and list the destinations. 3. Turn the Swarm switch off in Available networks, capture again, and open the address
+  Expected:  Step 2: connections to Swarm peers, started after the address was opened, and none to a public gateway; the row 21 of docs/privacy/outbound-requests.md names these. Step 3: no connection to a peer and the page says Swarm is switched off
+  Failure:   Connections to a host the row does not name (a gateway, a telemetry host) mean the row is incomplete or the node leaks. Connections in step 3 mean the switch does not stop the node
+  Evidence:  The two destination lists
+  Status:    open
+````
+
 ### FX-13 A page cannot fan out tabs without bound once new windows are refused
 
 ````

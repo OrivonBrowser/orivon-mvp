@@ -18,12 +18,25 @@ export interface BuiltinEnvironment {
   readonly now: () => number
   /** The router's answer for a context it handed out, `StandardRouter.partiesOf`. */
   readonly partiesOf: (context: ProviderContext) => ServedParties | undefined
+  /** Whether `origin` is an installed app the person routed through a tunnel. The verifier host carries no app's route, so a read made for it would leave from this computer's own address. */
+  readonly routedApp: (origin: string) => boolean
 }
 
 /** Whom the call serves; a context the router did not hand out serves no one, and the call is `unavailable`. */
 export function servedBy (env: BuiltinEnvironment, context: ProviderContext): ServedParties {
   const parties = env.partiesOf(context)
   if (parties === undefined) throw fail('unavailable', 'no provider can answer this call now')
+  return parties
+}
+
+/**
+ * Whom the call serves, for a provider that asks the verifier host: a routed app's call is `unavailable`, since the host would
+ * answer it on the direct route, and an offchain lookup or a peer it reaches would see the address the tunnel hides.
+ */
+export function servedForHost (env: BuiltinEnvironment, context: ProviderContext): ServedParties {
+  const parties = servedBy(env, context)
+  const origin = originOf(parties.caller)
+  if (origin !== undefined && env.routedApp(origin)) throw fail('unavailable', 'no provider can answer this call now')
   return parties
 }
 

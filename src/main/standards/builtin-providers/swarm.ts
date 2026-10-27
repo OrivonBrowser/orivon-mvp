@@ -2,7 +2,7 @@
 
 import { fail } from '../../../broker/errors.js'
 import type { CodeProvider } from '../standard-router.js'
-import { MAX_READ_BYTES, codeFailureCode, failedWith, msLeft, originOf, servedBy, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
+import { MAX_READ_BYTES, codeFailureCode, failedWith, msLeft, originOf, servedForHost, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
 
 export const SWARM_PROVIDER_ID = 'builtin-swarm'
 
@@ -14,7 +14,7 @@ export function createSwarmProvider (verifier: BuiltinVerifier, env: BuiltinEnvi
     codes: ['SWARM_0_1'],
     async call (_code, fn, args, context) {
       if (fn !== 'get') throw fail('unavailable', 'no provider can answer this call now')
-      const { caller } = servedBy(env, context)
+      const { caller } = servedForHost(env, context)
       const reply = await verifier.verifierSwarmGet(caller, args[0] as string, args[1] as string | undefined, MAX_READ_BYTES, msLeft(env, context), originOf(caller))
       return reply.ok ? reply.bytes : failedWith(codeFailureCode(reply.failure))
     }
