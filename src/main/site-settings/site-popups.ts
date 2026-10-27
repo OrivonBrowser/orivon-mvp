@@ -20,5 +20,8 @@ export const sitePopups = {
   check (tab: WebContents, openerUrl: string, targetUrl: string): boolean {
     return blocker?.check(tab, openerUrl, targetUrl, () => openerUrlOf(tab)) ?? false
   },
-  watch (tab: WebContents): void { blocker?.watch(tab) }
+  watch (tab: WebContents): void { blocker?.watch(tab) },
+  /** True when the person's own click or key press in `tab` is recent and unspent; false before the installer ran. */
+  personInput (tab: WebContents): boolean { return blocker?.personInput(tab) ?? false },
+  spendInput (tab: WebContents): void { blocker?.spendInput(tab) }
 }
