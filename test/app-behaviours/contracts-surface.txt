@@ -838,7 +838,7 @@ export interface UseOptions {
 export type CodeHandle = { readonly code: StandardCode } &
 Readonly<Record<string, (...args: unknown[]) => Promise<unknown>>>
 export type UseResult<Codes extends readonly StandardCode[]> = {
-  -readonly [Index in keyof Codes]: CodeHandle | null
+  readonly [Index in keyof Codes]: CodeHandle | null
 }
 export interface OrivonUse {
   (code: StandardCode, options?: UseOptions): Promise<CodeHandle | null>
