@@ -73,6 +73,14 @@ describe('withLoadChoice', () => {
   })
 })
 
+describe('withLoadChoice, for a site that keeps data', () => {
+  it('stamps the mark, and strips one a page set when the store has none', () => {
+    expect(withLoadChoice({ Accept: '*/*' }, { crossCheck: false, holdsSiteData: true })).toEqual({ Accept: '*/*', 'x-orivon-site-data': '1' })
+    expect(withLoadChoice({ Accept: '*/*', 'X-Orivon-Site-Data': '1' }, { crossCheck: false })).toEqual({ Accept: '*/*' })
+    expect(withLoadChoice({}, { crossCheck: false, holdUnchecked: ['http'], holdsSiteData: true })).toEqual({ 'x-orivon-hold-unchecked': 'http', 'x-orivon-site-data': '1' })
+  })
+})
+
 describe('originOf', () => {
   it('is the origin of the URL a request is for, so a framed name follows its own choice and not its page\'s', () => {
     expect(originOf('https://framed.eth/a/b?c=1')).toBe('https://framed.eth')

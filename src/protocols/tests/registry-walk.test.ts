@@ -489,6 +489,76 @@ describe('ProtocolRegistry.walk', () => {
     })
   })
 
+  describe('a site that keeps data in this browser', () => {
+    const anchor = typed('ddoc', { kind: 'ddoc-root', bundleHash: `sha256:${'a'.repeat(64)}` })
+    const order = setMode(DEFAULT_LOAD_ORDER, 'http', 'on')
+    const keeps = (overrides: Partial<WalkRequest> = {}): WalkRequest => request({ order, holdsSiteData: true, ...overrides })
+
+    it('offers the http row instead of fetching from it, once the rows before it failed', async () => {
+      const node = source('ipfs-node', fails('unavailable'))
+      const http = source('http', async () => mounted('http', null))
+      const error = await registryOf({ 'ipfs-node': node, http }).walk('a.eth', [contenthash(), server('http')], keeps()).catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(SourceOffered)
+      expect(error).toMatchObject({ row: 'http', server: 'example.com' })
+      expect((error as SourceOffered).message).toContain('data')
+      expect(node.calls).toHaveLength(1)
+      expect(http.calls).toEqual([])
+      expect(events).toEqual(['loading ipfs-node', 'mount ipfs-node'])
+    })
+
+    it('offers it for a name whose only content is its http server', async () => {
+      const http = source('http', async () => mounted('http', null))
+      expect(await registryOf({ http }).walk('a.eth', [server('http')], keeps()).catch((e: unknown) => e)).toBeInstanceOf(SourceOffered)
+      expect(http.calls).toEqual([])
+    })
+
+    it('loads a source that is checked, and an http row the name has a DDOC record for', async () => {
+      const node = source('ipfs-node')
+      expect((await registryOf({ 'ipfs-node': node }).walk('a.eth', [contenthash()], keeps())).site.servedFrom?.source).toBe('ipfs-node')
+      const http = source('http', async () => mounted('http', null))
+      expect((await registryOf({ http }).walk('a.eth', [server('http'), anchor], keeps())).site.servedFrom?.source).toBe('http')
+    })
+
+    it('loads the http row first, with its reason, when the person said yes to it for this load', async () => {
+      const node = source('ipfs-node')
+      const http = source('http', async () => mounted('http', null))
+      const walked = await registryOf({ 'ipfs-node': node, http }).walk('a.eth', [contenthash(), server('http')], keeps({ consent: (row) => row === 'http' }))
+      expect(walked.site.servedFrom).toMatchObject({ source: 'http', reason: ROW_WORDS.http.yes })
+      expect(node.calls).toEqual([])
+    })
+
+    it('does not use a yes given for another row', async () => {
+      const node = source('ipfs-node', fails('unavailable'))
+      const http = source('http', async () => mounted('http', null))
+      const error = await registryOf({ 'ipfs-node': node, http }).walk('a.eth', [contenthash(), server('http')], keeps({ consent: (row) => row === 'ipfs-gateways' })).catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(SourceOffered)
+      expect(http.calls).toEqual([])
+    })
+
+    it('loads the http row the person chose for the site', async () => {
+      const http = source('http', async () => mounted('http', null))
+      expect((await registryOf({ http }).walk('a.eth', [server('http')], keeps({ prefer: 'http' }))).site.servedFrom?.source).toBe('http')
+    })
+
+    it('loads an https row, which a server vouches for with its certificate', async () => {
+      const https = source('https', async () => mounted('https', null))
+      expect((await registryOf({ https }).walk('a.eth', [server('https')], keeps())).site.servedFrom?.source).toBe('https')
+    })
+
+    it('loads the http row of a site that keeps nothing, as before', async () => {
+      const http = source('http', async () => mounted('http', null))
+      expect((await registryOf({ http }).walk('a.eth', [server('http')], request({ order }))).site.servedFrom?.checks).toBe('unprotected')
+      expect((await registryOf({ http: source('http', async () => mounted('http', null)) }).walk('a.eth', [server('http')], request({ order, holdsSiteData: false }))).site.servedFrom?.source).toBe('http')
+    })
+
+    it('answers a hold on its broad grants first, and holds nothing back from a source it can check', async () => {
+      const http = source('http', async () => mounted('http', null))
+      const error = await registryOf({ http }).walk('a.eth', [server('http')], keeps({ holdUnchecked: ['http'] })).catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(SourceHeld)
+      expect(http.calls).toEqual([])
+    })
+  })
+
   it('refuses two protocols declaring one row', () => {
     const declare = (id: string): ReturnType<typeof defineProtocol> => defineProtocol({ id, schemes: [], topLevelDomains: [id] }, { sources: [{ row: 'https', gatherer: source('https') }] })
     expect(() => new ProtocolRegistry([declare('one'), declare('two')])).toThrow(/two protocols declare the row https/)

@@ -68,6 +68,12 @@ export interface LightClientConfig {
  */
 export const HOLD_UNCHECKED_HEADER = 'x-orivon-hold-unchecked'
 
+/**
+ * The header the shell stamps on a request of a site that keeps data in this browser (cookies, local storage, IndexedDB, caches), with the
+ * value `1`: the host then offers a plain `http` row nothing can check instead of fetching from it. Set or stripped on every request.
+ */
+export const SITE_DATA_HEADER = 'x-orivon-site-data'
+
 /** The longest web server (`host:port`) a held-source notice may name. */
 export const MAX_HELD_SERVER = 261
 
@@ -212,15 +218,17 @@ export interface IpfsPin {
 /**
  * How one site is mounted: what the person chose for it about where it loads from (the row to load through before the others, `from`,
  * and whether a second source is compared), `only`, the one record, by its own type, that an update check of an installed
- * app holds the load to, and `holdUnchecked`, the transports over which the site holds a broad grant not yet confirmed for a source
- * nothing checks, which the walk then refuses to fetch from. A mount held to a record or held back from unchecked sources is kept
- * apart from the same site mounted without it.
+ * app holds the load to, `holdUnchecked`, the transports over which the site holds a broad grant not yet confirmed for a source
+ * nothing checks, which the walk then refuses to fetch from, and `holdsSiteData`, that the site keeps data a plain http server's files
+ * would read, which the walk offers that row for instead of fetching from it. A mount held to a record or held back from unchecked
+ * sources is kept apart from the same site mounted without it.
  */
 export interface LoadChoice {
   readonly from?: string
   readonly crossCheck: boolean
   readonly only?: RecordType
   readonly holdUnchecked?: readonly HeldTransport[]
+  readonly holdsSiteData?: true
 }
 
 /** A `LoadChoice` as a request to the host carries it, each field present only when set. */
@@ -228,6 +236,7 @@ export interface HostLoadChoice {
   readonly loadFrom?: string
   readonly crossCheck?: true
   readonly holdUnchecked?: readonly HeldTransport[]
+  readonly holdsSiteData?: true
 }
 
 export type HostRequest =

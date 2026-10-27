@@ -155,6 +155,11 @@ describe('hostFieldsOf', () => {
     expect(hostFieldsOf({ from: 'https', crossCheck: true })).toEqual({ loadFrom: 'https', crossCheck: true })
     expect(hostFieldsOf({ crossCheck: true })).toEqual({ crossCheck: true })
   })
+
+  it('says that a site keeps data only when it does', () => {
+    expect(hostFieldsOf({ crossCheck: false, holdsSiteData: true })).toEqual({ holdsSiteData: true })
+    expect(hostFieldsOf({ from: 'https', crossCheck: false })).toEqual({ loadFrom: 'https' })
+  })
 })
 
 describe('the grants a person confirmed for a site', () => {

@@ -7,7 +7,7 @@ import { RECORD_TYPES } from '../../resolution/records.js'
 import type { RecordType } from '../../resolution/records.js'
 import { HELD_TRANSPORTS } from '../../resolution/walk.js'
 import type { HeldTransport } from '../../resolution/walk.js'
-import { HOLD_UNCHECKED_HEADER } from '../protocol.js'
+import { HOLD_UNCHECKED_HEADER, SITE_DATA_HEADER } from '../protocol.js'
 import type { HostLoadChoice, LoadChoice } from '../protocol.js'
 
 export const NO_CHOICE: LoadChoice = { crossCheck: false }
@@ -34,7 +34,7 @@ function heldOfHeader (value: unknown): readonly HeldTransport[] | undefined {
 export function loadChoiceOf (req: IncomingMessage): LoadChoice {
   const from = rowOf(req.headers[LOAD_FROM_HEADER])
   const held = heldOfHeader(req.headers[HOLD_UNCHECKED_HEADER])
-  return { ...(from !== undefined && { from }), crossCheck: req.headers[CROSS_CHECK_HEADER] === '1', ...(held !== undefined && { holdUnchecked: held }) }
+  return { ...(from !== undefined && { from }), crossCheck: req.headers[CROSS_CHECK_HEADER] === '1', ...(held !== undefined && { holdUnchecked: held }), ...(req.headers[SITE_DATA_HEADER] === '1' && { holdsSiteData: true as const }) }
 }
 
 const onlyOf = (value: unknown): RecordType | undefined => RECORD_TYPES.find((type) => type === value)
@@ -44,8 +44,8 @@ export function choiceOfRequest (request: HostLoadChoice & { readonly only?: unk
   const from = rowOf(request.loadFrom)
   const only = onlyOf(request.only)
   const held = Array.isArray(request.holdUnchecked) ? transportsAmong(request.holdUnchecked) : undefined
-  return { ...(from !== undefined && { from }), crossCheck: request.crossCheck === true, ...(only !== undefined && { only }), ...(held !== undefined && { holdUnchecked: held }) }
+  return { ...(from !== undefined && { from }), crossCheck: request.crossCheck === true, ...(only !== undefined && { only }), ...(held !== undefined && { holdUnchecked: held }), ...(request.holdsSiteData === true && { holdsSiteData: true as const }) }
 }
 
 /** What names a mount besides its host and partition: the same site mounted under another choice, held to a record, or held back from unchecked sources, is another mount. */
-export const choiceKey = (choice: LoadChoice): string => `${choice.from ?? 'auto'}${choice.crossCheck ? '+x' : ''}${choice.holdUnchecked === undefined ? '' : `+hold:${choice.holdUnchecked.join(',')}`}${choice.only === undefined ? '' : `@${choice.only}`}`
+export const choiceKey = (choice: LoadChoice): string => `${choice.from ?? 'auto'}${choice.crossCheck ? '+x' : ''}${choice.holdUnchecked === undefined ? '' : `+hold:${choice.holdUnchecked.join(',')}`}${choice.holdsSiteData === true ? '+data' : ''}${choice.only === undefined ? '' : `@${choice.only}`}`

@@ -72,7 +72,7 @@ function isOrigin (value: string): boolean {
 
 /** What a request to the verifier host says of `choice`: nothing for a site with none. */
 export function hostFieldsOf (choice: LoadChoice): HostLoadChoice {
-  return { ...(choice.from !== undefined && { loadFrom: choice.from }), ...(choice.crossCheck && { crossCheck: true as const }), ...(choice.holdUnchecked !== undefined && { holdUnchecked: choice.holdUnchecked }) }
+  return { ...(choice.from !== undefined && { loadFrom: choice.from }), ...(choice.crossCheck && { crossCheck: true as const }), ...(choice.holdUnchecked !== undefined && { holdUnchecked: choice.holdUnchecked }), ...(choice.holdsSiteData === true && { holdsSiteData: true as const }) }
 }
 
 export class LoadChoicesStore {
