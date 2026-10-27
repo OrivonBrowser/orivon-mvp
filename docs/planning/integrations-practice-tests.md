@@ -1284,9 +1284,9 @@ PT-FX-03-1  A page that cancels every IPFS read at once cannot keep more than 16
   Check:     A page holding the IPFS read grant that calls get on a CID nobody serves and abandons each call at once is refused with limit from the 17th call on, and a .eth load in another tab stays responsive
   Why here:  The unit tests give the router a provider that never ends; only the real verifier host shows that an abandoned read keeps running there until its own deadline, and that the cap, not the cancel, is what keeps the browser's own loads fast
   Setup:     A test build with the IPFS node on. ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_SECURE_DNS=on. A fixture page on a loopback origin that has been granted the IPFS_0_1 read group, and a second tab on a published .eth site. A CID that no peer serves
-  Steps:     1. In the fixture page, call get on the CID and abandon the call in the same tick, 40 times in a loop, and record how each call ends. 2. Straight away, load the .eth site in the second tab and time it. 3. Wait 35 seconds and repeat step 1 once
-  Expected:  Step 1: every call ends closed, because the built-in provider stops the read in the host when the page cancels it (PT-FX-12-1), so the 16-call limit is never reached by a provider that honours the cancel. Step 2: the .eth site loads in the time it takes with the page idle, give or take a second. Step 3: as in step 1
-  Failure:   Calls from the 17th on end limit: a cancelled read is still running in the host, so it still holds its place (the cancel did not reach the host). The .eth site loads slowly during step 2: the reads of the page still crowd the verifier host, and the cap or the host's capacity needs a look. Every call of step 3 ends limit: the router never counts an ended read out
+  Steps:     1. In the fixture page, call get on the CID and abandon the call in the same tick, 40 times in a loop, and record how each call ends. 2. Straight away, load the .eth site in the second tab and time it. 3. Wait 35 seconds and repeat step 1 once. 4. Wait one second, then call get on the CID and cancel it once more
+  Expected:  Step 1: the first 16 calls end closed; later ones may end closed or limit while the cancels are in transit. Step 2: the .eth site loads in the time it takes with the page idle, give or take a second. Step 3: as in step 1. Step 4: the call ends closed
+  Failure:   Step 4 ends limit: a cancelled read is still running in the host (the cancel did not reach it), so its place is still held. The .eth site loads slowly during step 2: the reads of the page still crowd the verifier host, and the cap or the host's capacity needs a look. Every call of step 3 ends limit: the router never counts an ended read out
   Evidence:  The list of how each call ended, and the two load times
   Status:    open
 ````
@@ -1309,12 +1309,12 @@ PT-FX-03-2  A decoder whose table is typed and has no maximum is refused, and th
 ````
 PT-FX-12-1  A read of IPFS that the page cancels stops asking the node at once, and its place is free again
   Added:     2026-10-27, FX-12, branch wip/int-FX-12
-  Check:     A page that calls get on a CID nobody serves and cancels the call sees the node's block requests for that CID stop within a second of the cancel, and 40 such calls in a row all end closed, none limit
+  Check:     A page that calls get on a CID nobody serves and cancels the call sees the node's block requests for that CID stop within a second of the cancel, and, a second after the last cancel, one more call ends closed, not limit
   Why here:  The unit tests give the supervisor a fake utility process and the host a fake fetch; only the real host shows that the cancel message crosses the parent port and that the abort reaches the request to the node
   Setup:     A test build with the IPFS node on, and the node's log open. A fixture page on a loopback origin granted the IPFS_0_1 read group. A CID that no peer serves
-  Steps:     1. In the fixture page, call get on the CID and note the block requests the node's log shows for it over the next two seconds. 2. Cancel the call, wait one second and note the log again two seconds later. 3. Repeat steps 1 and 2 forty times in a loop and record how each call ends
-  Expected:  Step 1: block requests for the CID appear. Step 2: no new block request appears after the first second past the cancel. Step 3: every call ends closed
-  Failure:   Requests keep arriving for a cancelled read: the host did not stop it (the cancel message is not handled, or the signal does not reach the fetch). Calls from the 17th on end limit: the cancelled reads still hold their places
+  Steps:     1. In the fixture page, call get on the CID and note the block requests the node's log shows for it over the next two seconds. 2. Cancel the call, wait one second and note the log again two seconds later. 3. Repeat steps 1 and 2 forty times in a loop and record how each call ends; wait one second and call and cancel once more
+  Expected:  Step 1: block requests for the CID appear. Step 2: no new block request appears after the first second past the cancel. Step 3: the first 16 calls end closed, later ones closed or limit while cancels are in transit, and the final call ends closed
+  Failure:   Requests keep arriving for a cancelled read: the host did not stop it (the cancel message is not handled, or the signal does not reach the fetch). The final call ends limit: the cancelled reads still hold their places
   Evidence:  The node's log lines for the CID with their times, and the list of how each call ended
   Status:    open
 ````

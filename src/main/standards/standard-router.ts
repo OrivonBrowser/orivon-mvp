@@ -233,7 +233,7 @@ export function createStandardRouter ({ registry, providers, now, tracker }: Sta
     if (!shape.ok) throw fail('invalid', `${fn}: ${shape.reason}`)
     if (!internal && registry.isBrowserOnly(code, found.group)) throw fail('denied', wordsFor('denied'))
     // A page is metered by who it is; the browser's own call by the request it serves, so one page cannot drive unmetered work
-    // to the person's node and the browser's other work is not throttled with it. A call that serves no request is not metered.
+    // to the person's node and the browser's other work does not share its bucket. A call that serves no request is not metered.
     const meter = internal ? (context.onBehalfOf === undefined ? null : `internal\n${principal}\n${context.onBehalfOf}\n${found.moduleCode}`) : `page\n${principal}\n${found.moduleCode}`
     if (meter !== null && !take(meter, found.moduleCode)) throw fail('limit', wordsFor('limit'))
     const list = candidates(code, fn, args, found.moduleCode, found.group, found.keyed, only)

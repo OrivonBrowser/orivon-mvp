@@ -45,7 +45,7 @@ export interface VerifierRequests {
   requestHost: <K extends HostRequest['kind']>(request: Extract<HostRequest, { kind: K }>, timeoutMs: number) => Promise<HostReplies[K]>
   verifierContentAddress: (origin: string, partition?: string) => Promise<ContentAddress | undefined>
   verifierEthContentCid: (host: string, partition: string) => Promise<string | undefined>
-  /** Each request below takes a `signal` last: when it fires the host is told to stop the work, and the request rejects. */
+  /** Each request below takes a `signal` last: when it fires the host is told to stop the work, and the request settles with the host's answer once the work has stopped (a failure reply, as a rule), or rejects at its deadline. */
   verifierIpfsGet: (principal: string, cid: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal) => Promise<HostReplies['ipfs-get']>
   verifierIpfsAdd: (principal: string, bytes: Uint8Array, deadlineMs: number, origin?: string, signal?: AbortSignal) => Promise<HostReplies['ipfs-add']>
   verifierIpfsPin: (principal: string, cid: string, unpin: boolean, deadlineMs: number, origin?: string, signal?: AbortSignal) => Promise<HostReplies['ipfs-pin']>
