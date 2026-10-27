@@ -8,7 +8,7 @@
 (`ask-caller.ts` is what they share). `orivon.use` has the same layers in four files: `code-grant-words.ts` is a row per code and
 group, `code-grant-prompt.ts` the question, `code-grant-request.ts` the asker (one question per site at a time, looked at again at its
 turn, ended when its page leaves) and `code-grant-subsystem.ts` the wiring that publishes it as `ctx.askCodeGrant`; `code-grant-facts.ts`
-reads the module, provider and connection level each row names from the standards. `risk-scale.ts` is the four levels a risk is shown at and the one rule that
+reads the module, provider and connection level each row names from the standards. The first visit's question (`install-consent-panel.ts`, `install-consent-prompt.ts`) also draws a row, off, for each group of each code a manifest declares in `standards`, built by `code-grant-words.ts`'s `describeDeclaredCodes`; `install-consent-codes.ts` plans those codes, bounds the answer to the plan and grants it remembered. `risk-scale.ts` is the four levels a risk is shown at and the one rule that
 shows a high one as medium; `score-softening.ts` answers, per site, whether that rule applies (the setting, the first
 Web3 Score provider's Level 4, no provider warning, or a developer override), and `grant-level.ts` is the one place a
 softened site's summary loses its warning (`ADR-TBD-four-risk-levels-and-softening-by-web3-score`). `local-file-consent.ts` is the question for a file on this computer: warning style, the file's path, what Orivon cannot
