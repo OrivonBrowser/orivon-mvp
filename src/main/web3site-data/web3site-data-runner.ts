@@ -33,7 +33,7 @@ import { createFolderImporter } from './import-site.js'
 import { createBusy } from './site-busy.js'
 import type { IgnoredView } from './site-busy.js'
 import { writeArchive, readSiteFiles } from './site-archive-runner.js'
-import { ensureFilesFolder, filesFolderFor, filesFolderState } from './site-files.js'
+import { declaredQuota, ensureFilesFolder, filesFolderFor, filesFolderState } from './site-files.js'
 import { web3siteDataDomain } from './web3site-data-domain.js'
 
 /** Why a delete is refused while the site is in use, in words that follow "Orivon did not delete anything:". */
@@ -134,7 +134,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
     pickFolder: async (title, caller) => await pickFolder(services.windows.findOwner(caller.contents)?.window, { title }),
     walk: async (folder) => await walkImportFolder(folder),
     ask: async (spec, caller) => await askQuestion({ contents: caller.contents }, spec),
-    quotaBytes: async (origin) => (await manifestOf(origin))?.capabilities.fs?.quotaBytes,
+    quotaBytes: async (origin) => await declaredQuota(manifestOf(origin), async () => await ctx.loader?.manifestFor(origin)),
     replaceFiles: async (origin, source, folder, quotaBytes) => await replaceFilesFolder({ files }, origin, async (staged) => await copyImportFolder(source, folder, staged), { quotaBytes }),
     changed: () => { services.internalPages.publish('apps.changed', undefined, ['settings']) }
   })

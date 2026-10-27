@@ -95,3 +95,7 @@ folder that opening it made and renaming `files.replaced-*` to `files` brings th
 is read again after the question, so a tab opened while the person was reading it stops the swap. The broker measures a
 site's files once per run, so the quota it enforces keeps counting the files that were there before the swap until the next
 start, the same as for files changed through **Open folder**.
+
+**The declared quota is checked against the manifest the broker knows, else the pinned one.** A site not registered this run
+has no broker manifest, so `quotaBytes` falls back to the manifest of the kept copy (`loader.manifestFor`); where neither
+knows one, the quota is not checked for that import.
