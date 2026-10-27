@@ -1,14 +1,15 @@
 // An ipns:// DNS name whose DNSLink lists several values loads from the first of them, in DNSLink's sort order, that serves it, and is
-// always at its ipns:// address. The values are the name's records: one the gateway does not hold sorts first, so the walk asks for
-// it, then loads the second. A value of a kind this version cannot load (Arweave) is skipped, and a name with only such values says
-// so. The domain's own DDOC= records are read beside the values and change nothing about the load. Driven through the test seam: a
+// always at its ipns:// address. The values are the name's records: an IPNS name nobody publishes a record for sorts first, so the walk
+// asks for its record, fails to mount it, and loads the second. A value of a kind this version cannot load (Arweave) is skipped, and a
+// name with only such values says so. The domain's own DDOC= records are read beside the values and change nothing about the load. Driven through the test seam: a
 // gateway fixture for the blocks and a DNS-over-HTTPS responder (dnslink-doh-support.ts) for the TXT answers, so nothing leaves the machine.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-ipns-dnslink-records.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
+import { generateKeyPair } from '@libp2p/crypto/keys'
+import { base36 } from 'multiformats/bases/base36'
 import { CID } from 'multiformats/cid'
-import { sha256 } from 'multiformats/hashes/sha2'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { activeTabInfo, evaluateRetrying, findChrome, HERMETIC_RESOLVER, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
@@ -28,13 +29,14 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-/** A CID of a block nobody holds that sorts before `root`, as DNSLink's sort would put it first. */
-async function unheldCidBefore (root: string): Promise<string> {
-  for (let n = 0; n < 1000; n++) {
-    const cid = CID.createV1(0x55, await sha256.digest(new TextEncoder().encode(`nobody holds this ${String(n)}`))).toString()
-    if (`/ipfs/${cid}` < `/ipfs/${root}`) return cid
+/** An IPNS key whose record nobody publishes and whose `/ipns/` value sorts before `published`'s, as DNSLink's sort would put it first. */
+async function unpublishedKeyBefore (published: string): Promise<string> {
+  for (let n = 0; n < 200; n++) {
+    const key = await generateKeyPair('Ed25519')
+    const name = CID.createV1(0x72, key.publicKey.toMultihash()).toString(base36)
+    if (`/ipns/${name}` < `/ipns/${published}`) return name
   }
-  throw new Error('no CID sorts before the root')
+  throw new Error('no key sorts before the published one')
 }
 
 /** The Web3 Score page's text, where the site info says which row loaded the page, which record, and which were tried first. */
@@ -57,13 +59,13 @@ it('[app:ipns-dnslink-loads-from-its-values] loads an ipns:// DNS name from the 
       console.log(`[ipns-dnslink-records] ${pass ? 'ok  ' : 'FAIL'} ${name}${detail === undefined ? '' : ` -- ${detail}`}`)
       record(name, pass, detail)
     }
-    const gateway = await startFixtureGateway({ multi: page('multi fixture'), single: page('single fixture') })
-    const multiRoot = gateway.roots['multi']!
+    const gateway = await startFixtureGateway({ multi: page('multi fixture'), single: page('single fixture') }, { ipnsKeys: ['multi'] })
+    const multiKey = gateway.keys['multi']!
     const singleRoot = gateway.roots['single']!
-    const missingRoot = await unheldCidBefore(multiRoot)
+    const missingKey = await unpublishedKeyBefore(multiKey)
     const arweaveId = 'AbCdEfGh'.repeat(5) + 'xyz'
     const dns = await startDohResponder({
-      '_dnslink.multi.example': [`dnslink=/ipfs/${multiRoot}`, `dnslink=/ipfs/${missingRoot}`, 'v=spf1 -all'],
+      '_dnslink.multi.example': [`dnslink=/ipns/${multiKey}`, `dnslink=/ipns/${missingKey}`, 'v=spf1 -all'],
       'multi.example': ['v=spf1 -all', `DDOC=0/${HEX_A}`, `DDOC=3/${HEX_B}`, 'DDOC=x/zz'],
       '_dnslink.one.example': [`dnslink=/ipfs/${singleRoot}`],
       '_dnslink.arw.example': [`dnslink=/arw/${arweaveId}`],
@@ -95,13 +97,13 @@ it('[app:ipns-dnslink-loads-from-its-values] loads an ipns:// DNS name from the 
         return view === undefined ? '' : await evaluateRetrying(view, () => document.body.innerText)
       }
 
-      // (a) and (d): two values, the first in sort order unheld, and DDOC= records at the apex that change nothing.
+      // (a) and (d): two values, the first in sort order an IPNS name with no record, and DDOC= records at the apex that change nothing.
       const multi = await open('multi.example', { title: 'multi fixture' })
       check(`the second value loads at ipns://multi.example within the mount deadline (${String(multi.ms)} ms; ${JSON.stringify(multi.info)})`, multi.ok && multi.ms < MOUNT_TIMEOUT_MS)
-      const asked = (root: string): number => gateway.requests.findIndex((request) => request.startsWith(`/ipfs/${root}?`))
-      check(`the gateway was asked for the unheld first root (${String(asked(missingRoot))}) before the served second (${String(asked(multiRoot))})`, asked(missingRoot) >= 0 && asked(missingRoot) < asked(multiRoot))
+      const asked = (key: string): number => gateway.requests.indexOf(`/ipns/${key}?format=ipns-record`)
+      check(`the gateway was asked for the record of the first name (${String(asked(missingKey))}) before the second's (${String(asked(multiKey))})`, asked(missingKey) >= 0 && asked(missingKey) < asked(multiKey))
       const info = await siteInfoText(running, chrome)
-      const words = `its DNSLink value ${shortDnslinkValue(`/ipfs/${multiRoot}`)}`
+      const words = `its DNSLink value ${shortDnslinkValue(`/ipns/${multiKey}`)}`
       check(`the site info names the DNSLink value that loaded (${info.slice(0, 400).replaceAll('\n', ' | ')})`, info.includes(words))
       check(`only the two TXT names were asked of DNS (${dns.queries.join(', ')})`, [...new Set(dns.queries)].sort().join(',') === 'TXT _dnslink.multi.example,TXT multi.example')
 
