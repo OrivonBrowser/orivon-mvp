@@ -29,6 +29,14 @@ describe('contentAddressOf', () => {
     expect(contentAddressOf({ ...provenance([url('http')]), root: { kind: 'ddoc', bundleHash: `sha256:${'ab'.repeat(32)}` } })).toBeUndefined()
   })
 
+  it('refuses a site loaded over plain HTTP that no hash tree anchors, since nothing could detect a swapped bundle', () => {
+    const http = { step: 'contenthash' as const, name: 'site.eth', pointer: { kind: 'url' as const, scheme: 'http' as const, url: 'http://site.example/' }, provenance: { via: 'fixture' as const }, record: 'http' as const }
+    const { root: _root, ...rootless } = provenance([http])
+    expect(() => contentAddressOf({ ...rootless, ddoc: { status: 'unchecked', refusals: [] } })).toThrow(/plain HTTP/)
+    expect(() => contentAddressOf({ ...provenance([http]), root: { identity: `btih:${'0a'.repeat(20)}` } })).toThrow(/plain HTTP/)
+    expect(() => contentAddressOf({ ...provenance([http]), root: { kind: 'ipfs', cid: CID } })).toThrow(/plain HTTP/)
+  })
+
   it('records a DNSLink hop as unverified, and a fixture name with no block', () => {
     expect(contentAddressOf(provenance([
       { step: 'contenthash', name: 'site.eth', pointer: { kind: 'dnslink', domain: 'a.example' }, provenance: { via: 'fixture' } },

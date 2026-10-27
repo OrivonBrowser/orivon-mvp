@@ -1,0 +1,93 @@
+// The parts of the question panel that are not its words or buttons: the chip that says a row's risk, the asker's
+// score badge, the fact lines and the pick-one list. Everything here is drawn from what main sent; none of it can be
+// set by the page being asked about.
+import { h } from '../../pages/shared/dom.js'
+import { stopIcon } from '../../pages/shared/icons.js'
+import { paintShield, web3Shield } from '../../web3-shield.js'
+import type { QuestionBadge, QuestionOption, RiskLevel } from '../../../main/shell/question/question-rows.js'
+
+const RISK_WORD: Readonly<Record<RiskLevel, string>> = { low: 'Low', medium: 'Medium', high: 'High', severe: 'Severe' }
+
+/** The chip at a row's right edge. Four levels, none of them green; severe wears a stop icon so it is not told from high by colour alone. */
+export function riskChip (risk: RiskLevel): HTMLElement {
+  const chip = h('span', { className: 'q-chip', title: `${RISK_WORD[risk]} risk` }, risk === 'severe' ? stopIcon() : null, RISK_WORD[risk])
+  chip.dataset['risk'] = risk
+  chip.setAttribute('aria-label', `${RISK_WORD[risk]} risk`)
+  return chip
+}
+
+/** What the badge says: `L4 · Attila`, `L2` for a level nobody judged, `Not rated`. */
+export function badgeText (badge: QuestionBadge): string {
+  if (badge.level === null) return 'Not rated'
+  return badge.by === undefined ? `L${String(badge.level)}` : `L${String(badge.level)} · ${badge.by}`
+}
+
+/** The asker's Web3 Score beside the origin: the shield in its level's colour, then the words. */
+export function scoreBadge (badge: QuestionBadge): HTMLElement {
+  const shield = web3Shield()
+  paintShield(shield, badge.level)
+  const element = h('span', { className: 'q-badge' }, shield, h('span', { className: 'q-badge-text' }, badgeText(badge)))
+  element.setAttribute('aria-label', badge.level === null ? 'Web3 Score: not rated' : `Web3 Score level ${String(badge.level)}${badge.by === undefined ? '' : `, judged by ${badge.by}`}`)
+  return element
+}
+
+/** Short lines under the message, written `Label: value`: the label is the dim part. */
+export function factLines (facts: readonly string[]): HTMLElement | undefined {
+  if (facts.length === 0) return undefined
+  return h('ul', { className: 'q-facts' }, ...facts.map((fact) => {
+    const cut = fact.indexOf(': ')
+    return cut < 1 ? h('li', { className: 'q-fact' }, fact) : h('li', { className: 'q-fact' }, h('span', { className: 'q-fact-label' }, `${fact.slice(0, cut)}: `), fact.slice(cut + 2))
+  }))
+}
+
+export interface OptionList {
+  readonly element: HTMLElement
+  /** The id of the entry now selected. */
+  readonly selected: () => string
+}
+
+/**
+ * Radio rows with exactly one selected, which Space, Enter or a click moves and the arrow keys walk. `picked` hears each
+ * new choice, `locked` says a stray click should not count (the panel's first half second).
+ */
+export function optionList (options: readonly QuestionOption[], picked: (id: string) => void, locked: () => boolean): OptionList {
+  let current = options.find((option) => option.selected === true)?.id ?? options[0]?.id ?? ''
+  const rows = options.map((option) => {
+    const row = h('button', { type: 'button', className: 'q-option' },
+      h('span', { className: 'q-radio' }),
+      h('span', { className: 'q-option-text' }, h('span', { className: 'q-option-message' }, option.message), option.detail === undefined ? null : h('span', { className: 'q-option-detail' }, option.detail)),
+      option.tag === undefined ? null : h('span', { className: 'q-option-tag' }, option.tag))
+    row.setAttribute('role', 'radio')
+    row.dataset['option'] = option.id
+    return row
+  })
+  const element = h('div', { className: 'q-options' }, ...rows)
+  element.setAttribute('role', 'radiogroup')
+  const paint = (): void => {
+    for (const row of rows) {
+      const on = row.dataset['option'] === current
+      row.classList.toggle('on', on)
+      row.setAttribute('aria-checked', String(on))
+      row.tabIndex = on ? 0 : -1
+    }
+  }
+  const choose = (id: string, focus: boolean): void => {
+    if (locked() || id === current) { if (focus) rows.find((row) => row.dataset['option'] === id)?.focus(); return }
+    current = id
+    paint()
+    if (focus) rows.find((row) => row.dataset['option'] === id)?.focus()
+    picked(id)
+  }
+  rows.forEach((row, index) => {
+    row.addEventListener('click', () => { choose(row.dataset['option'] ?? current, false) })
+    row.addEventListener('keydown', (event) => {
+      const step = event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : 0
+      if (step === 0) return
+      event.preventDefault()
+      const next = rows[(index + step + rows.length) % rows.length]
+      if (next !== undefined) choose(next.dataset['option'] ?? current, true)
+    })
+  })
+  paint()
+  return { element, selected: () => current }
+}
