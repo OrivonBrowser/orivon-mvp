@@ -192,6 +192,23 @@ describe('byte limits', () => {
     expect(checkArgs(two, [new Uint8Array(half + 1), new Uint8Array(half)]).ok).toBe(false)
   })
 
+  it('counts the buffer behind a view, since a structured clone carries all of it, and each buffer once', () => {
+    const one = fn([['x', { kind: 'bytes', maxBytes: 8 }]], { kind: 'boolean' })
+    expect(checkArgs(one, [new Uint8Array(new ArrayBuffer(USE_LIMITS.callPayloadBytes + 1), 0, 1)]).ok).toBe(false)
+    expect(checkArgs(one, [new Uint8Array(new ArrayBuffer(100), 4, 2)])).toEqual({ ok: true, bytes: 100 })
+    const two = fn([['a', { kind: 'bytes', maxBytes: 8 }], ['b', { kind: 'bytes', maxBytes: 8 }]], { kind: 'boolean' })
+    const shared = new ArrayBuffer(USE_LIMITS.callPayloadBytes)
+    expect(checkArgs(two, [new Uint8Array(shared, 0, 4), new Uint8Array(shared, 4, 4)])).toEqual({ ok: true, bytes: USE_LIMITS.callPayloadBytes })
+    expect(checkArgs(two, [new Uint8Array(shared, 0, 4), new Uint8Array(new ArrayBuffer(1), 0, 1)]).ok).toBe(false)
+    expect(checkResult(fn([], { kind: 'bytes', maxBytes: 8 }), new Uint8Array(new ArrayBuffer(USE_LIMITS.resultBytes + 1), 0, 1)).ok).toBe(false)
+  })
+
+  it('still holds the view itself to the bound the module declared', () => {
+    const one = fn([['x', { kind: 'bytes', maxBytes: 4 }]], { kind: 'boolean' })
+    expect(checkArgs(one, [new Uint8Array(new ArrayBuffer(100), 0, 5)]).ok).toBe(false)
+    expect(checkArgs(one, [new Uint8Array(new ArrayBuffer(100), 0, 4)]).ok).toBe(true)
+  })
+
   it('holds a result to its own, larger limit', () => {
     const big = fn([], { kind: 'bytes', maxBytes: USE_LIMITS.resultBytes })
     expect(checkResult(big, new Uint8Array(USE_LIMITS.resultBytes)).ok).toBe(true)

@@ -31,23 +31,26 @@ export function createUseCapability ({ ledger, standards, now, canonical }: UseC
     return standards.groupsFor(code).filter((group) => !standards.isBrowserOnly(code, group) && (wanted === undefined || wanted.includes(group)))
   }
 
-  function planCode (principal: Principal, code: string, wanted: readonly string[] | undefined): PlanCode {
+  /** After a Not now the whole visit is declined, so every row not granted in full is, known or unknown alike: the plan says nothing about what this browser supports. */
+  function planCode (principal: Principal, code: string, wanted: readonly string[] | undefined, visitDeclined: boolean): PlanCode {
     const declined = ledger.isDeclined(principal, code)
     const ids = standards === undefined ? [] : pageGroups(code, wanted)
     const view = ids.length === 0 ? null : standards?.describe(code)
-    if (view === null || view === undefined) return { code, known: false, groups: [], declined }
+    if (view === null || view === undefined) return { code, known: false, groups: [], declined: declined || visitDeclined }
     const groups = ids.flatMap((id): PlanGroup[] => {
       const group = view.groups.find((candidate) => candidate.id === id)
       if (group === undefined) return []
       return [{ id, words: group.words, risk: group.risk, section: group.section, alreadyGranted: ledger.has(principal, code, id) }]
     })
-    return { code, known: groups.length > 0, groups, declined }
+    const grantedInFull = groups.length > 0 && groups.every((group) => group.alreadyGranted)
+    return { code, known: groups.length > 0, groups, declined: declined || (visitDeclined && !grantedInFull) }
   }
 
   const methods: BrokerUseMethods = {
     plan (origin, codes, groups) {
       const principal = canonical(origin)
-      const rows = [...new Set(codes)].map((code) => planCode(principal, code, groups))
+      const visitDeclined = ledger.isVisitDeclined(principal)
+      const rows = [...new Set(codes)].map((code) => planCode(principal, code, groups, visitDeclined))
       const unasked = rows.some((row) => !row.declined && (!row.known || row.groups.some((group) => !group.alreadyGranted)))
       return { origin: principal, codes: rows, unasked } satisfies CodeGrantPlan
     },
@@ -56,6 +59,7 @@ export function createUseCapability ({ ledger, standards, now, canonical }: UseC
       const principal = canonical(origin)
       if (answer.decision === 'not-now') {
         for (const { code } of plan.codes) ledger.declineFor(principal, code)
+        ledger.declineVisit(principal)
         return
       }
       for (const { code, groups: left } of answer.groups) {

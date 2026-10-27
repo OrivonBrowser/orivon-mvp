@@ -185,6 +185,71 @@ describe('use.grant', () => {
   })
 })
 
+describe('use.plan after a Not now', () => {
+  function declined () {
+    const world = build()
+    world.use.grant(SITE, world.use.plan(SITE, [NET]), allow('not-now'))
+    return world
+  }
+
+  it('asks nothing more of the visit under an alias, a profile, an unknown code or a lower minor', () => {
+    const { use } = declined()
+    const asked = [READONLY, 'ZZZ_0_1', 'ZZZ_0_2', 'XMR_1_3', NAMES, 'BTC_NET_0_0']
+    const plan = use.plan(SITE, asked)
+    expect(plan.unasked).toBe(false)
+    expect(plan.codes.every((row) => row.declined)).toBe(true)
+    for (const code of asked) expect(use.plan(SITE, [code]).unasked).toBe(false)
+  })
+
+  it('marks a known code and an unknown one alike, so the plan does not say what this browser supports', () => {
+    const { use } = declined()
+    const known = use.plan(SITE, [READONLY]).codes[0]
+    const unknown = use.plan(SITE, ['ZZZ_0_1']).codes[0]
+    expect(known).toMatchObject({ known: true, declined: true })
+    expect(unknown).toEqual({ code: 'ZZZ_0_1', known: false, groups: [], declined: true })
+  })
+
+  it('leaves a row alone that is granted in full, and still reports one granted in part as declined', () => {
+    const { use, ledger } = build()
+    ledger.grant(SITE, NAMES, ['resolve'], { duration: 'remembered' })
+    ledger.grant(SITE, NET, ['read'], { duration: 'remembered' })
+    use.grant(SITE, use.plan(SITE, ['ZZZ_0_1']), allow('not-now'))
+    const [names, net] = use.plan(SITE, [NAMES, NET]).codes
+    expect(names).toMatchObject({ declined: false })
+    expect(names?.groups.every((group) => group.alreadyGranted)).toBe(true)
+    expect(net).toMatchObject({ declined: true })
+    expect(use.plan(SITE, [NAMES, NET]).unasked).toBe(false)
+  })
+
+  it('answers a code granted before the Not now with its handle and a new one with null', () => {
+    const { use, ledger } = build()
+    ledger.grant(SITE, NAMES, ['resolve'], { duration: 'remembered' })
+    use.grant(SITE, use.plan(SITE, [NET]), allow('not-now'))
+    expect(use.handleFor(SITE, NAMES, { provided: true })).not.toBeNull()
+    expect(use.handleFor(SITE, READONLY, { provided: true })).toBeNull()
+  })
+
+  it('is the visit of one site only, not of another site or of its integration', () => {
+    const { use } = declined()
+    expect(use.plan('https://other.example', [READONLY]).unasked).toBe(true)
+    expect(use.plan(integrationPrincipal(SITE, 'wallet') ?? '', [READONLY]).unasked).toBe(true)
+  })
+
+  it('asks again once the visit ends', () => {
+    const { use, ledger } = declined()
+    ledger.dropOrigin(SITE)
+    expect(use.plan(SITE, [READONLY, 'ZZZ_0_1']).unasked).toBe(true)
+    expect(use.plan(SITE, [READONLY]).codes[0]?.declined).toBe(false)
+  })
+
+  it('is not set by an Allow, nor by an Allow that leaves an unknown code declined', () => {
+    const { use, ledger } = build()
+    use.grant(SITE, use.plan(SITE, ['XMR_0_1']), allow('remembered', ['XMR_0_1', ['send']]))
+    expect(ledger.isVisitDeclined(SITE)).toBe(false)
+    expect(use.plan(SITE, [NET]).unasked).toBe(true)
+  })
+})
+
 describe('use.handleFor', () => {
   it('builds the handle from the functions of the granted groups only', () => {
     const { use } = build()
