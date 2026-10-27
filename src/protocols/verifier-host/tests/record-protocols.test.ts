@@ -97,6 +97,18 @@ describe('a website whose record names a server', () => {
     expect(dialled).toEqual([`http://site.example/ ${PUBLIC}`])
   })
 
+  it('does not load an http record by name while a proxy applies or the whole browser is on the tunnel, and loads one that is an address', async () => {
+    const front = { port: 9, username: 'u', password: 'p' }
+    for (const overrides of [{}, { front }] as const) {
+      const spied = deps()
+      const host = await started({ 'plain.eth': { 'content.http': 'http://site.example/' }, 'rebind.eth': { 'content.http': 'http://192-168-1-1.nip.io/' }, 'bare.eth': { 'content.http': `http://${PUBLIC}/` } }, spied, { ccipDirect: false, ...overrides })
+      for (const name of ['plain.eth', 'rebind.eth']) expect((await get(host.port, name)).status, name).toBeGreaterThanOrEqual(400)
+      expect(spied.via.fetch, 'nothing was asked by name').toEqual([])
+      expect(await get(host.port, 'bare.eth')).toEqual({ status: 200, body: '<h1>by name</h1>' })
+      expect(spied.via.fetch).toEqual([`http://${PUBLIC}/`])
+    }
+  })
+
   it('cannot be turned on a loopback or LAN address by a name that resolves there, or by one whose answer mixes in such an address', async () => {
     for (const answer of [['127.0.0.1'], ['10.1.2.3'], ['192.168.0.9'], ['169.254.1.1'], ['::1'], [PUBLIC, '10.0.0.1']]) {
       const spied = deps({}, () => answer)
@@ -153,10 +165,10 @@ describe('a website in a tunnel profile whose record names a server', () => {
     expect([...spied.via.fetch, ...spied.via.record]).toEqual([])
   }, 40_000)
 
-  it('does not load an http record through a tunnel in a build whose routed fetch takes https alone', async () => {
-    const spied = deps({ routedFetch: () => async (url) => { throw new Error(`a routed fetch only reaches https, not ${new URL(url).protocol}`) } })
+  it('does not load an http record by name through a tunnel, whatever its routed fetch takes', async () => {
+    const spied = deps()
     const host = await started({ 'plain.eth': { 'content.http': 'http://site.example/' } }, spied)
     expect((await get(host.port, 'plain.eth', 'nym')).status).toBeGreaterThanOrEqual(400)
-    expect([...spied.via.fetch, ...spied.via.record]).toEqual([])
-  }, 40_000)
+    expect([...spied.via.fetch, ...spied.via.record, ...spied.via.routed.nym, ...spied.via.routed.socks5]).toEqual([])
+  })
 })
