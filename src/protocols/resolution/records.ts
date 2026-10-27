@@ -171,6 +171,17 @@ export class SourceOffered extends ResolutionError {
   }
 }
 
+/**
+ * The walk reached a source nothing can check (the row `row`, the web server `server`) for a site the shell holds back from one while it
+ * holds permissions the person has not confirmed for it: nothing was fetched, and the page says the person is being asked. Never a
+ * `SourceOffered`, whose link would put an offer of that very source on the page.
+ */
+export class SourceHeld extends ResolutionError {
+  constructor (readonly row: string, message: string, readonly server?: string) {
+    super('unavailable', message)
+  }
+}
+
 /** `SourceOffered` for the public IPFS gateways, the row `ipfs-gateways`. */
 export class GatewaysOffered extends SourceOffered {
   readonly offersGateways = true

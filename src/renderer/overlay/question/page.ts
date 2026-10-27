@@ -8,6 +8,7 @@ import { grantIcon, isGrantIconKind } from '../../grant-icons.js'
 import type { Overlay, OverlayPage } from '../kit.js'
 import type { QuestionView } from '../../../main/shell/question/question-spec.js'
 import { createArrival } from './arrival.js'
+import { factLines, optionList, riskChip, scoreBadge, type OptionList } from './rows.js'
 import { displayOrder, isPageQuestion, isQuestionView, primaryIndex } from './view.js'
 import './question.css'
 
@@ -46,6 +47,9 @@ export const questionPage: OverlayPage = {
     }
 
     let showing: QuestionView | undefined
+    /** The buttons that are, or may become, double-press ones: each is watched for the pointer and the focus arriving on it. */
+    let watched: readonly number[] = []
+    let options: OptionList | undefined
     /** The ids of the rows switched on, in the order main offered them. */
     const switchedOn = new Set<string>()
     let pressedTimer: ReturnType<typeof setTimeout> | undefined
@@ -65,7 +69,16 @@ export const questionPage: OverlayPage = {
       if (kind === 'arm') {
         arm()
         showHint('')
-        for (const index of showing?.doublePress ?? []) restoreLabel(index)
+        for (const index of watched) restoreLabel(index)
+      }
+      if (kind === 'double') {
+        const { buttons, note } = event as { buttons?: unknown, note?: unknown }
+        if (showing === undefined || !Array.isArray(buttons) || !buttons.every((index) => typeof index === 'number') || typeof note !== 'string') return
+        // A switch moved: a button that is not a double-press one now shows its own label, and the line says which are.
+        showing = { ...showing, doublePress: buttons as number[], doubleNote: note }
+        for (const index of watched) if (!buttons.includes(index)) restoreLabel(index)
+        showHint('')
+        showDoubleNote(note)
       }
       if (kind === 'hint') showHint(HINT)
       if (kind === 'pressed') {
@@ -78,6 +91,12 @@ export const questionPage: OverlayPage = {
         pressedTimer = setTimeout(() => { restoreLabel(index) }, ms)
       }
     })
+
+    /** The line above the buttons that says which of them need two presses and why; an empty text clears it. */
+    function showDoubleNote (text: string): void {
+      const line = root.querySelector('.q-double')
+      if (line !== null) line.textContent = text
+    }
 
     /** The line under the buttons that says why a press did nothing; an empty text clears it. */
     function showHint (text: string): void {
@@ -104,30 +123,36 @@ export const questionPage: OverlayPage = {
       button.addEventListener('blur', arrival.leave)
     }
 
-    /** One row per thing the question asks for: its icon, its words, and a switch. Switching grants nothing by itself; a button does. */
+    /** The switch of one row. A click or key meant for the page, landing as the panel appears, must not decide anything. */
+    function switchControl (view: QuestionView, id: string, label: string, changed: () => void): HTMLElement {
+      const control = h('button', { type: 'button', className: `q-switch${switchedOn.has(id) ? ' on' : ''}` }, h('span', { className: 'q-switch-thumb' }))
+      control.setAttribute('role', 'switch')
+      control.setAttribute('aria-checked', String(switchedOn.has(id)))
+      control.setAttribute('aria-label', label)
+      control.dataset['choice'] = id
+      control.addEventListener('click', () => {
+        if (root.classList.contains('arming')) return
+        if (switchedOn.has(id)) switchedOn.delete(id)
+        else switchedOn.add(id)
+        const on = switchedOn.has(id)
+        control.classList.toggle('on', on)
+        control.setAttribute('aria-checked', String(on))
+        changed()
+        void overlay.request({ type: 'switched', id: view.id, chosen: [...switchedOn] })
+      })
+      return control
+    }
+
+    /** One row per thing the question asks for: its icon, its words, its risk, and a switch. Switching grants nothing by itself; a button does. */
     function choiceRows (view: QuestionView): HTMLElement | undefined {
       if (view.choices === undefined) return undefined
       const note = view.choicesNote === undefined ? undefined : h('p', { className: 'q-note' }, view.choicesNote)
       const showNote = (): void => { if (note !== undefined) note.hidden = (view.choices ?? []).every((choice) => switchedOn.has(choice.id)) }
       const items = view.choices.map((choice) => {
-        const control = h('button', { type: 'button', className: `q-switch${switchedOn.has(choice.id) ? ' on' : ''}` }, h('span', { className: 'q-switch-thumb' }))
-        control.setAttribute('role', 'switch')
-        control.setAttribute('aria-checked', String(switchedOn.has(choice.id)))
-        control.setAttribute('aria-label', choice.message)
-        control.dataset['choice'] = choice.id
-        control.addEventListener('click', () => {
-          // A click or key meant for the page, landing as the panel appears, must not decide anything.
-          if (root.classList.contains('arming')) return
-          if (switchedOn.has(choice.id)) switchedOn.delete(choice.id)
-          else switchedOn.add(choice.id)
-          const on = switchedOn.has(choice.id)
-          control.classList.toggle('on', on)
-          control.setAttribute('aria-checked', String(on))
-          showNote()
-          void overlay.request({ type: 'switched', id: view.id, chosen: [...switchedOn] })
-        })
+        const control = choice.fixed === true ? undefined : switchControl(view, choice.id, choice.message, showNote)
         const icon = isGrantIconKind(choice.icon) ? grantIcon(choice.icon) : undefined
-        return h('li', { className: `q-choice${choice.warning === true ? ' warning' : ''}` }, icon, h('span', { className: 'q-choice-text' }, h('span', { className: 'q-choice-message' }, choice.message), choice.detail === undefined ? undefined : h('span', { className: 'q-choice-detail' }, choice.detail)), control)
+        const text = h('span', { className: 'q-choice-text' }, h('span', { className: 'q-choice-message' }, choice.message), choice.tag === undefined ? undefined : h('span', { className: 'q-choice-tag' }, choice.tag), choice.detail === undefined ? undefined : h('span', { className: 'q-choice-detail' }, choice.detail))
+        return h('li', { className: `q-choice${choice.warning === true ? ' warning' : ''}${choice.fixed === true ? ' fixed' : ''}` }, icon, text, choice.risk === undefined ? undefined : riskChip(choice.risk), control)
       })
       if (note !== undefined) showNote()
       return h('div', { className: 'q-choices' }, h('ul', { className: 'q-choice-list' }, ...items), note)
@@ -137,7 +162,9 @@ export const questionPage: OverlayPage = {
       // The panel is built afresh at every show, so main holds the switches and hands them back as each row's `on`.
       showing = view
       switchedOn.clear()
-      for (const choice of view.choices ?? []) if (choice.on === true) switchedOn.add(choice.id)
+      for (const choice of view.choices ?? []) if (choice.on === true || choice.fixed === true) switchedOn.add(choice.id)
+      watched = [...new Set([...view.doublePress, ...view.doublePressWhenRisky])]
+      options = view.options === undefined ? undefined : optionList(view.options, (id) => { void overlay.request({ type: 'picked', id: view.id, option: id }) }, () => root.classList.contains('arming'))
       arrivals = []
       clearTimeout(pressedTimer)
       const page = isPageQuestion(view.kind)
@@ -150,7 +177,8 @@ export const questionPage: OverlayPage = {
           button,
           ...(text === undefined ? {} : { text: text.value }),
           ...(tick === undefined ? {} : { checkbox: tick.checked }),
-          ...(view.choices === undefined ? {} : { chosen: (view.choices ?? []).filter((choice) => switchedOn.has(choice.id)).map((choice) => choice.id) })
+          ...(view.choices === undefined ? {} : { chosen: (view.choices ?? []).filter((choice) => switchedOn.has(choice.id)).map((choice) => choice.id) }),
+          ...(options === undefined ? {} : { option: options.selected() })
         })
       }
       if (view.input !== undefined) {
@@ -171,7 +199,7 @@ export const questionPage: OverlayPage = {
           onclick: () => { answer(index) }
         }, view.buttons[index] ?? '')
         button.dataset['button'] = String(index)
-        if (view.doublePress.includes(index)) watchArrival(view.id, index, button)
+        if (watched.includes(index)) watchArrival(view.id, index, button)
         return button
       })
       root.className = `q ${page ? 'q-page' : 'q-browser'}${view.warning ? ' q-warning' : ''}${view.choices === undefined ? '' : ' q-with-choices'}`
@@ -179,16 +207,20 @@ export const questionPage: OverlayPage = {
       root.setAttribute('aria-labelledby', 'q-message')
       root.setAttribute('aria-describedby', 'q-detail')
       replaceChildren(root,
-        h('p', { className: 'origin q-origin' }, page ? `${view.origin ?? 'This page'} says` : view.origin ?? ''),
+        h('div', { className: 'q-head' }, h('p', { className: 'origin q-origin' }, page ? `${view.origin ?? 'This page'} says` : view.origin ?? ''), view.badge === undefined || page ? undefined : scoreBadge(view.badge)),
         view.title !== undefined && h('h1', { className: 'sheet-title q-title' }, view.title),
-        h('p', { className: 'q-message', id: 'q-message' }, view.message),
+        view.risk === undefined ? h('p', { className: 'q-message', id: 'q-message' }, view.message) : h('div', { className: 'q-message-row' }, h('p', { className: 'q-message', id: 'q-message' }, view.message), riskChip(view.risk)),
+        factLines(view.facts),
         choiceRows(view),
+        options?.element,
         view.detail !== undefined && h('p', { className: 'q-detail', id: 'q-detail' }, view.detail),
         text,
         tick !== undefined && h('label', { className: 'check q-check' }, tick, h('span', null, view.checkboxLabel ?? '')),
+        watched.length > 0 && h('p', { className: 'q-double', role: 'status' }, view.doubleNote),
         h('div', { className: 'btn-row' }, ...buttons),
-        view.doublePress.length > 0 && h('p', { className: 'q-detail q-hint', role: 'status' }))
+        watched.length > 0 && h('p', { className: 'q-detail q-hint', role: 'status' }))
       if (!page && view.origin === undefined) root.querySelector('.q-origin')?.remove()
+      if (root.querySelector('.q-head')?.childElementCount === 0) root.querySelector('.q-head')?.remove()
       guardMs = view.guarded.length > 0 ? view.guardMs : 0
       reportDrawn(view.id)
       if (view.focus === 'dialog') root.focus()

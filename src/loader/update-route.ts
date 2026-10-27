@@ -195,6 +195,11 @@ function supplied (declaration: Integration): readonly string[] | typeof EVERY {
   }
 }
 
+/** A standard whose module hash differs, whether or not its code moved: under the same code, a grant on one of its groups takes on whatever the new module puts there. */
+function definitionChanged (installed: Integration, next: Integration): boolean {
+  return installed.type === 'standard' && next.type === 'standard' && installed.hash !== next.hash
+}
+
 /** Each address a declaration names beyond its own bundle, labelled by the member that holds it. */
 function reaches (declaration: Integration): readonly string[] {
   switch (declaration.type) {
@@ -228,7 +233,8 @@ function newKeys (old: Integration, declaration: Integration): boolean {
 /**
  * What `next` asks for that `installed`, the declaration the person was asked about, did not: a background
  * run, another way of running, a code newly used or made mandatory, a device filter, a code, namespace,
- * scheme, tunnel kind, leg, record type or output newly supplied, a new address to reach, new keys, a panel.
+ * scheme, tunnel kind, leg, record type or output newly supplied, a new address to reach, new keys, a panel,
+ * a standard whose definition changed.
  * `null` when it asks for nothing more, a rename or a narrowing included. `'removed'` and `'type-changed'`
  * are named, never compared: an entry that is gone has nothing to ask, and one under another type is a new
  * integration. Compare against the declaration that was installed, not against an earlier manifest of the
@@ -256,7 +262,8 @@ export function integrationWideningFrom (installed: Integration, next: Integrati
     ...(provides.length > 0 && { provides }),
     ...(reaches(next).some((address) => !reachedBefore.has(address)) && { reach: true as const }),
     ...(newKeys(installed, next) && { keys: true as const }),
-    ...(next.panel !== undefined && next.panel !== installed.panel && { panel: true as const })
+    ...(next.panel !== undefined && next.panel !== installed.panel && { panel: true as const }),
+    ...(definitionChanged(installed, next) && { definition: true as const })
   }
   return Object.keys(widening).length > 1 ? widening : null
 }

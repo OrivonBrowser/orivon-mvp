@@ -100,6 +100,14 @@ call it began, and the two kinds never reach each other.
 `isControlMethod`). `control-ctx.ts` is what the channel reads, live, from the subsystem context
 (`ControlCtx`). Both are re-exported by `ipc-validation.ts`, which keeps the payload shapes and their validators.
 
+### [`sender-caller.ts`](sender-caller.ts): the page that asked
+
+`senderCaller` builds, from the sending WebContents and never from a payload, what a question about a request needs to
+know: the window holding the tab, whether the tab is still on the origin that asked, an identity to compare, and the
+contents the question is drawn in. `app.requestGrant` and `use.request` both take it. `use.request` records an answer only
+while `stillOn` holds when the answer arrives, so a person who answered looking at another page granted nothing, and a
+tab that closed leaves no this-time row behind.
+
 ### [`picker-dialog.ts`](picker-dialog.ts): the OS picker's wording
 
 **The folder wording is the owner-approved one** (`d-0032`, 2026-09-16; "This Web3site" stands where it said "This app", under the site wording rule): three drafts were proposed,

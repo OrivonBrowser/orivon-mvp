@@ -125,7 +125,7 @@ PT-P1-06b-1  A real Web3site kept offline shows its remembered icon, its manifes
   Why here:  The e2e fixtures use loopback apps with no favicon and no kept bundle; only a real published site, a real history database and a real kept bundle show whether the icon, the name and the shown address agree with what the person saw in the tab
   Setup:     A test build with network access and history on. A fresh profile. A published Web3site with a manifest name and a favicon, for example webtorrent.orivonstack.eth, opened once and allowed on its first visit so it is kept offline, then given one permission
   Steps:     1. Open the site in a tab and note its icon and the address bar text. 2. Open orivon://settings/apps. 3. Screenshot the Kept offline list closed, then open the row and screenshot it again. 4. Switch the permission off in the panel and screenshot. 5. Press Tab from the list heading and use Enter and Space on the toggle
-  Expected:  One row in Kept offline with the tab's icon, the manifest name over the address as the address bar shows it, "Version <v> · 1 permission" (then "No permissions" after step 4), and an open panel with the permissions, the tunnel row, a "Keeps ... of files" line and "Kept offline since <date>, version <v>." The row stays open when the switch is moved and when the site grants something from another tab. Tab reaches each toggle and Enter and Space open and close it
+  Expected:  One row in Kept offline with the tab's icon, the manifest name over the address as the address bar shows it, "1 permission · Version <v>" (then "No permissions · Version <v>" after step 4), and an open panel with the permissions, the tunnel row, a "Keeps ... of files" line and "Kept offline since <date>, version <v>." The row stays open when the switch is moved and when the site grants something from another tab. Tab reaches each toggle and Enter and Space open and close it
   Failure:   A letter mark although the tab had an icon: the icon was looked up under another address than history keeps it under. The address instead of the name: the kept manifest was not read. A row closing on a redraw: the open set is not kept
   Evidence:  Four screenshots and the address bar text
   Status:    open
@@ -612,19 +612,54 @@ PT-P2-16-1  The Load from page fits the 380 px popover with a long server host n
 
 ### P2-18b Hold an unchecked load of a site holding broad grants, and ask
 
+````
+PT-P2-18b-1  A real installed app whose name moves to its server: the question appears once, Not now leaves only the holding page, and the answer survives a restart
+  Added:     2026-10-27, P2-18b, branch wip/int-P2-18b
+  Check:     An app installed from its IPFS site and given a broad grant, then moved to the https row of its name, shows the holding page and the question, runs no script of the server's under the name until Load from the server is pressed, and is held again after a restart if the person said Not now
+  Why here:  The spec answers the question with a button press and reads the record servers' logs; only a real installed app, a real name and a real server show that no page script ran (DevTools' Sources and Network panels), that the question is one and not several, and that a restart finds the grants on disk before anything registers the app
+  Setup:     A test build with ORIVON_TEST_ETH_FIXTURES naming a test .eth name whose contenthash is a published Web3site asking to reach any server (net.tcp.connect "*:*"), and whose content.https is a real static site you control with an access log. Launch through node scripts/run-headless.mjs, a fresh profile
+  Steps:     1. Open the name and press Grant all. 2. Open the site info and choose Load from the https row. 3. Read the page and the question, open DevTools on the tab, and read the Network panel and the server's access log. 4. Press Not now and quit the browser. 5. Start it again on the same profile, open the name and choose the https row again. 6. This time switch the network grant off and press Load from the server. 7. Open the site info, then open the name again
+  Expected:  Step 3: the tab shows "Orivon is asking before this site loads from its server" and the question lists the network grant with its switch on; the Network panel holds no request to the server and the access log is empty. Step 4: the holding page stays. Step 5: the question appears once more, which proves the grant was found on disk. Step 6: the holding page goes, and the site info lists no network permission. Step 7: nothing is asked. The tab then shows a failed load, because an app installed from IPFS is served from the verifier only against the content root it was installed from and a server record has none; that is not the hold
+  Failure:   A request in the access log before step 6 means the hold did not reach the host: the stamp lacked the grant. No question in step 5 means the grant was read only when it became live. A question again in step 7 means the answer was not kept. The network grant still listed after step 6 means the switch did not revoke it
+  Evidence:  The holding page and the question as screenshots, the Network panel and the server's access log from step 3, and the site info before and after step 6
+  Status:    open
+
+PT-P2-18b-2  A real name with only a server record, given a broad grant on its first visit, is asked once more and then loads from its server
+  Added:     2026-10-27, P2-18b, branch wip/int-P2-18b
+  Check:     A name whose only record is content.https shows its first-visit question as any other; once Grant all is pressed, the question about loading from the server follows at once, and Load from the server shows the server's page with the grant kept
+  Why here:  The spec serves the name from a test server with a made-up certificate; only a real name and a real server show that the over-asking right after the first grant is one question, readable as such, and that the page then runs from the server with the permission
+  Setup:     A test build with ORIVON_TEST_ETH_FIXTURES naming a test .eth name that has a content.https record and nothing else, whose server serves a Web3site asking to reach any server (net.tcp.connect "*:*") and its .well-known/orivon.json. Launch through node scripts/run-headless.mjs, a fresh profile
+  Steps:     1. Open the name and press Grant all on the first-visit question. 2. Read the question that follows. 3. Press Load from the server. 4. Open the name again
+  Expected:  Step 2: the question says the name now loads from its server and lists the network grant with its switch on. Step 3: the server's page shows, with the network grant still listed in the site info. Step 4: nothing is asked
+  Failure:   No question after step 1 means the grant reached the stamp too late. The server's page missing after step 3 means the answer did not load the tab again. A question in step 4 means the answer was not kept
+  Evidence:  Both questions as screenshots, the site info after step 3, and the server's access log
+  Status:    open
+
+PT-P2-18b-3  A background update check with no tab open on a held origin does nothing until the site is opened
+  Added:     2026-10-27, P2-18b, branch wip/int-P2-18b
+  Check:     While no tab shows a site that holds a broad grant not yet confirmed for a server, a background check of that site asks nothing and changes no grant; opening the site afterwards asks once
+  Why here:  The unit test hands the question a list of tabs; only a real profile with a real update check shows that nothing opens a panel in another site's tab or in a window the person has not got
+  Setup:     The profile of PT-P2-18b-1 after step 4, with the name's page closed and the https row chosen for it. A second site open in another tab, so the window has a tab to ask in
+  Steps:     1. Wait for the app's next update check (or restart and wait for the first), without opening the name. 2. Read every tab for a question and the permissions page for the name's grants. 3. Open the name
+  Expected:  Steps 1 and 2: no question in any tab, and the name's network grant is still listed. Step 3: the holding page and the question, once
+  Failure:   A question in the other site's tab means the ask went to a tab that does not show the site. A grant gone or changed in step 2 means a check acted without an answer
+  Evidence:  A screenshot of every tab after step 1, and the permissions page before and after
+  Status:    open
+````
+
 ### P2-19 Features, roadmap, glossary, decision log and the journey
 
 ### P2-20 DNSLink with several values, and the DDOC= record: each a record of an ipns:// DNS
 
 ````
-PT-P2-20-1  A real name with two DNSLink values loads from the second when the first cannot be named
+PT-P2-20-1  A real name with two /ipfs/ DNSLink values loads from the second when nobody serves the first
   Added:     2026-10-27, P2-20, branch wip/int-P2-20
-  Check:     An ipns:// ICANN name with two dnslink= TXT values, the first in sort order an IPNS name that no gateway or service has a record for, loads the second within the mount deadline, and the site info names that value.
-  Why here:  The e2e spec answers the TXT records from a loopback responder and its gateway fixture answers a missing record at once; only a real name, the real DNS-over-HTTPS servers and the public gateways show how long a name nobody serves costs before the second value starts, and that the cut falls inside the mount deadline.
-  Setup:     A domain the tester controls with two TXT records at _dnslink.<domain>: dnslink=/ipns/<K1>, a key whose record nobody has ever published, and dnslink=/ipns/<K2>, a key whose record names a small site B reachable on the public gateways. Pick K1 so that /ipns/<K1> sorts before /ipns/<K2>. A build with ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_SECURE_DNS=on, the production DNS-over-HTTPS endpoints (no ORIVON_TEST_DOH), a fresh profile, and the load order set so the public gateways row is On.
-  Steps:     1. Open ipns://<domain> in a tab and note the time. 2. When a page replaces the loading screen, note the time again. 3. Open the site info and read "Loaded from" and the record line. 4. Read the main-process log for the two attempts.
-  Expected:  The site B loads within the mount deadline, the address bar reads ipns://<domain>, the record line reads "its DNSLink value /ipns/" followed by K2 shortened to its first 12 and last 4 characters, and the log shows the attempt for K1 ended at its share of the time, or earlier when every source answers that it has no record, before the attempt for K2 starts.
-  Failure:   A loading screen that never ends or a "could not be verified within N s" page means the first name took the whole time and the second was never tried. A record line of "Site Owner Default record (the first DNSLink value)" means K2 sorted first and the setup is wrong. A value /ipfs/<cid> that nobody holds is not this case: its name resolves at once, the walk hands the site over, and the page ends in an error page about its blocks.
+  Check:     An ipns:// ICANN name with two dnslink= TXT values, the first in sort order an /ipfs/ CID that is pinned nowhere, loads the second within the mount deadline, and the site info names that value.
+  Why here:  The unit tests and the spec answer the first value's block from a fixture that says no at once; only a real name, the real DNS-over-HTTPS servers and the public gateways show how long a CID nobody holds costs before the second value starts, and that the cut falls inside the mount deadline.
+  Setup:     A domain the tester controls with two TXT records at _dnslink.<domain>: dnslink=/ipfs/<A>, a CID of a block that no gateway or node has (a fresh random hash), and dnslink=/ipfs/<B>, the root of a small site B reachable on the public gateways. Pick A so that /ipfs/<A> sorts before /ipfs/<B>. A build with ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_SECURE_DNS=on, the production DNS-over-HTTPS endpoints (no ORIVON_TEST_DOH), a fresh profile, and the load order set so the public gateways row is On.
+  Steps:     1. Open ipns://<domain> in a tab and note the time. 2. When a page replaces the loading screen, note the time again. 3. Open the site info and read "Loaded from", the record line and "Tried first". 4. Read the main-process log for the two attempts.
+  Expected:  The site B loads within the mount deadline, the address bar reads ipns://<domain>, the record line reads "its DNSLink value /ipfs/" followed by B shortened to its first 12 and last 4 characters, "Tried first" reads that the public gateways could not load it because no source served the root of the DNSLink value /ipfs/ followed by A shortened the same way, and the log shows the attempt for A ended at its share of the time, or earlier when every source answers that it lacks the block, before the attempt for B starts.
+  Failure:   An error page about blocks nobody serves means the first value was handed to the page without its root being asked for. A loading screen that never ends or a "could not be verified within N s" page means the first value took the whole time and the second was never tried. A record line of "Site Owner Default record (the first DNSLink value)" means B sorted first and the setup is wrong.
   Evidence:  The time taken, a screenshot of the site info, and the log lines of both attempts.
   Status:    open
 
@@ -807,12 +842,12 @@ PT-S1-08b-1  A fixture page adds 1 MiB through IPFS_0_1.add, pins it, and reads 
   Evidence:  The CID, the two byte hashes, the connection log
   Status:    open
 
-PT-S1-08b-2  Pinned blocks survive 300 MB of other reads
+PT-S1-08b-2  Pinned blocks survive 1.2 GB of other reads
   Added:     2026-10-26, S1-08b, branch wip/int-S1-08b
-  Check:     A pinned file (1 MiB per add, the verifier host's MAX_ADD_BYTES) is still read from the store after the node has cached 300 MB of other blocks, which is more than the 256 MiB store
+  Check:     A pinned file (1 MiB per add, the verifier host's MAX_ADD_BYTES) is still read from the store after the node has cached 1.2 GB of other blocks, which is more than the 1 GiB store
   Why here:  Eviction is a property of the whole store under load; a unit test uses a small cap and a fake clock, and a 300 MB run needs the network and minutes
-  Setup:     ORIVON_IPFS_NODE_DIR=<the rebuilt dist>; the live spec's setup (ORIVON_IPFS_NODE_LIVE=1) or a build with the page path wired in; a list of public CIDs of large files that add up to more than 300 MB
-  Steps:     1. Add and pin 1 MiB through the page as in PT-S1-08b-1, or 2 MB through the node's POST /orivon/add as the live spec does. 2. In another partition, read the large files block by block until the node's database file passes 256 MiB and has stopped growing. 3. Cut the network. 4. Read the pinned file back
+  Setup:     ORIVON_IPFS_NODE_DIR=<the rebuilt dist>; the live spec's setup (ORIVON_IPFS_NODE_LIVE=1) or a build with the page path wired in; a list of public CIDs of large files that add up to more than 1.2 GB
+  Steps:     1. Add and pin 1 MiB through the page as in PT-S1-08b-1, or 2 MB through the node's POST /orivon/add as the live spec does. 2. In another partition, read the large files block by block until the node's database file passes 1 GiB and has stopped growing. 3. Cut the network. 4. Read the pinned file back
   Expected:  The database stops near its cap; the pinned file reads back whole with no network; the blocks of the other partition's reads are partly gone
   Failure:   A missing block of the pinned file: eviction took a pinned block. A database far over the cap: the pin budget or the cap is not enforced
   Evidence:  The database size over time, the byte hash of the pinned file
@@ -846,6 +881,31 @@ PT-S1-09a-2  A slow or unreachable provider never softens a prompt
 ````
 
 ### S1-09b Question panel: risk chips, live double press, score badge, fact lines, single-choice
+
+```
+PT-S1-09b-1  The risk chips and the stop icon read clearly in light and in dark, next to a red and a green score shield
+  Added:     2026-10-27, S1-09b, branch wip/int-S1-09b
+  Check:     A person tells Low, Medium, High and Severe apart at a glance in both colour schemes, nobody takes the chip for the site's score, and nothing in the panel is green except a Level 4 shield
+  Why here:  The visual spec proves the audit and the pixels; only a person looking decides whether four greys, ambers and reds read as a scale and not as the score beside them
+  Setup:     A test build launched sandboxed, once with the system in light and once in dark. The build's test hook asks a question with one row of each level and the asker's badge at Level 4, then again with the badge at Level 1
+  Steps:     1. Read the panel with the Level 4 badge. 2. Read it with the Level 1 badge. 3. Switch the colour scheme and repeat 1 and 2
+  Expected:  The four chips are Low (grey), Medium (amber), High (red) and Severe (black on red, with an octagon stop icon); the only green is the Level 4 shield, the only red shield is Level 1; asked what the "High" chip means, a newcomer answers a risk and not a score
+  Failure:   A newcomer reading a chip as the score, a chip that melts into the card in one scheme, or Severe told from High by colour alone
+  Evidence:  Four screenshots, light and dark at each badge level
+  Status:    open
+
+PT-S1-09b-2  With the keyboard alone, the double press arms when a red row is on and disarms when it is off
+  Added:     2026-10-27, S1-09b, branch wip/int-S1-09b
+  Check:     Tab, Space and Enter only: the guarded button answers on a second Enter while a high or severe row is switched on, and on the first once the row is off again
+  Why here:  The e2e spec presses with a scripted focus; only a person's hands show that focus lands on the right button, that the line above the buttons is read and that no stray Enter answers
+  Setup:     The same test build and question, with the Severe row off at the start
+  Steps:     1. Tab to the Allow button and press Enter. 2. Tab to the Severe row's switch, press Space, Tab to Allow and press Enter once, then Enter again. 3. Repeat from a new question, switch Severe on and off again, then press Enter on Allow
+  Expected:  Step 1 answers at once. Step 2: the line "Press Only this time or Allow on this site twice: a high-risk row is on." appears, the first Enter on either button turns it to "Press again" and answers nothing, the second answers. Step 3 answers at once and the line is gone
+  Failure:   An answer on the first Enter at step 2 (the rule did not read the row), or a button still asking for two presses at step 3 (the rule did not drop it)
+  Evidence:  A screen recording of the key presses and the line
+  Status:    open
+```
+
 
 ### S1-10a Preload: orivon.use with guarded, frozen, null-prototype handles; boundary e2e and
 
@@ -972,6 +1032,30 @@ PT-S1-13-1  The site info of vitalik.eth reads 'Proven by Helios at block N' wit
 ````
 
 ### S1-14a Code-grant prompt, fingerprint-safe asks, ctx.askCodeGrant; new test/integrations area
+
+````
+PT-S1-14a-1  A code nothing provides and a code something provides answer in the same time after Allow
+  Added:     2026-10-27, S1-14a, branch wip/int-S1-14a
+  Check:     Over 20 runs, a page's use(['BTC_NET_0_1']) (no provider) and use(['WEB3_SCORE_0_1']) (the built-in provider) resolve within the same 50 ms window after the person presses Allow on this site, so the page cannot tell from the time which code the browser supports
+  Why here:  The unit tests prove no provider is consulted before the answer; only a real page timing a real answer shows that the broker's work after the click does not differ, on this machine's clock, between a provided and an unprovided code
+  Setup:     The e2e build (node scripts/build-e2e.mjs) and a throwaway script beside test/integrations/e2e-use-grant-prompt.test.ts that uses its use-support.ts: a bare Web3site, and for each of 20 rounds and each of the two codes a fresh visit, an askUse whose page script records Date.now() when the promise settles, and answerQuestion(app, 'Allow on this site') whose caller records Date.now() just before the press
+  Steps:     1. Run the script with node scripts/run-headless.mjs. 2. Read the table of settle time minus press time, per code and round. 3. Run it again with the Web3 Score provider switched off in the profile
+  Expected:  The medians of the two codes differ by less than 50 ms and so do their slowest rounds; with the provider off, the score code's column does not move
+  Failure:   A column slower by more than 50 ms means the answer waits on a provider or a lookup after the click, so a page could tell what is installed by timing the answer
+  Evidence:  The table and the machine it ran on, saved with the run
+  Status:    open
+
+PT-S1-14a-2  Six rows from three codes stay readable and scroll inside the panel, and the buttons never scroll off
+  Added:     2026-10-27, S1-14a, branch wip/int-S1-14a
+  Check:     A page that asks for three codes of two groups each gets one question with six rows that is no taller than the 460 px panel, scrolls its rows, and keeps the three buttons in view whatever the window size
+  Why here:  The visual states draw one and two rows; only a real window at the smallest size the shell allows shows that six rows do not push the buttons out, and that a row wraps its provider line instead of widening the panel
+  Setup:     A real build, a loopback page registered as a Web3site, a profile with a provider added for ETH_NET_0_1 whose name is 60 characters long, and the window at its minimum size
+  Steps:     1. From the page's script call orivon.use(['ETH_NET_0_1', 'BTC_NET_0_1', 'IPFS_0_1']). 2. Look at the question. 3. Scroll the rows with the wheel and with the keyboard. 4. Switch the last row off and press Allow on this site
+  Expected:  The panel is the same width as for one row and no taller than 460 px; the rows scroll and the buttons stay below them in view; the long provider name wraps; the last row's switch can be reached with the keyboard; the answer leaves that group out
+  Failure:   A button below the fold, a horizontal scroll, text over a chip or a switch that cannot be reached by the keyboard
+  Evidence:  A screenshot of the panel at the top and at the bottom of its rows, in light and in dark
+  Status:    open
+````
 
 ### S1-14b Missing-provider sheet
 
@@ -1292,6 +1376,34 @@ PT-S4-01-1  A real component builds against the integration WIT world and transp
 
 ### S10-04 Step 10 close-out: merge gate, docs, practice-test re-read, ledger, merge to main
 
+### FX-08a IPFS keep budgets are per site: a pin cap, a pin slot and code-read mount slots one site cannot take from the rest
+
+````
+PT-FX-08a-1  The shipped node starts with the larger store and the smaller pin cap, and a full budget reads as full
+  Added:     2026-10-27, FX-08a, branch wip/int-FX-08a
+  Check:     the node Orivon ships starts when given --store-cap-bytes 1073741824 and --pin-cap-bytes 33554432, and a pin that passes the budget all sites share is told to the page as the space being full, not as the content being too large
+  Why here:  the unit tests answer 507 from a stand-in node with the wording the real node uses; only the shipped node shows that it accepts both flags together and words its 507 pages the way the host reads them
+  Setup:     an ordinary build on a profile with IPFS read from the node, a test page holding the IPFS_0_1 store grant, a content tree of about 40 MiB (over one site cap) that the node can fetch
+  Steps:     1. Start the build headless with node scripts/run-headless.mjs and wait for the IPFS node to report ready. 2. From the page, add 1 MiB and pin it, then pin the 40 MiB tree. 3. From a second page with the same grant, pin the same 1 MiB CID. 4. Read the page results. 5. Run the shipped node directly with --store-cap-bytes 8388608 --pin-cap-bytes 4194304, pin more than 4 MiB across two partitions, and read the 507 page of the last pin
+  Expected:  step 1 reaches ready; step 2 pins the 1 MiB CID and answers limit for the tree with the words about what the node keeps for one site; step 3 pins at once; step 5 answers 507 with a page that says the budget is across all partitions
+  Failure:   a node that exits at start or never reports ready refuses a flag (the build ships a node older than the pinning one: fix the pin of the node); a limit answer on step 3 means the cap is counted across sites
+  Evidence:  the main log lines about the node's start, and the three results as text
+  Status:    open
+````
+
+````
+PT-FX-08a-2  A pin the caller gave up on frees the node's one pin slot
+  Added:     2026-10-27, FX-08a, branch wip/int-FX-08a
+  Check:     after a pin ends at its caller's deadline, a pin by another site is run by the node at once, so the node does not go on holding its pin slot for a request nobody waits for
+  Why here:  the unit tests end the request from the host's side with a stand-in node that lets go of its slot when the request is dropped; only the shipped node shows whether it does, since a node that went on pinning would answer 429 to the next site until its own ten-minute pin limit
+  Setup:     an ordinary build with the IPFS node ready, two test pages holding the IPFS_0_1 store grant, a CID no peer serves, and content the node holds
+  Steps:     1. From the first page, pin the CID nobody serves with the real 60 second pin deadline (src/standards/official/ipfs-0-1.json pin.deadlineMs). 2. When it answers (after about 60 seconds), at once pin the held content from the second page. 3. Read both results.
+  Expected:  step 1 answers unavailable after about 60 seconds; step 2 pins the held content without a 429 (an unavailable answer that quotes status 429 is the failure)
+  Failure:   step 2 answers unavailable with the node's 429: the node keeps pinning after the request is dropped, so the host's turn is free while the node's slot is not (the host must wait for the node's slot to open, or the node must stop the pin when its request ends)
+  Evidence:  the two results as text
+  Status:    open
+````
+
 ### FX-03 Standards: a cancelled call keeps its in-flight place until the provider ends; a table with no maximum is refused
 
 ````
@@ -1300,9 +1412,9 @@ PT-FX-03-1  A page that cancels every IPFS read at once cannot keep more than 16
   Check:     A page holding the IPFS read grant that calls get on a CID nobody serves and abandons each call at once is refused with limit from the 17th call on, and a .eth load in another tab stays responsive
   Why here:  The unit tests give the router a provider that never ends; only the real verifier host shows that an abandoned read keeps running there until its own deadline, and that the cap, not the cancel, is what keeps the browser's own loads fast
   Setup:     A test build with the IPFS node on. ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_SECURE_DNS=on. A fixture page on a loopback origin that has been granted the IPFS_0_1 read group, and a second tab on a published .eth site. A CID that no peer serves
-  Steps:     1. In the fixture page, call get on the CID and abandon the call in the same tick, 40 times in a loop, and record how each call ends. 2. Straight away, load the .eth site in the second tab and time it. 3. Wait 35 seconds and repeat step 1 once
-  Expected:  Step 1: the first 16 calls end closed and the rest limit. Step 2: the .eth site loads in the time it takes with the page idle, give or take a second. Step 3: as in step 1, the first 16 calls end closed and the rest limit, because the reads of step 1 have ended by their deadline
-  Failure:   Calls 17 to 40 end closed: the router counts a call only while the page waits, and a looping page can start unbounded reads in the node. The .eth site loads slowly during step 2: the reads of the page still crowd the verifier host, and the cap or the host's capacity needs a look. Every call of step 3 ends limit: the router never counts an ended read out
+  Steps:     1. In the fixture page, call get on the CID and abandon the call in the same tick, 40 times in a loop, and record how each call ends. 2. Straight away, load the .eth site in the second tab and time it. 3. Wait 35 seconds and repeat step 1 once. 4. Wait one second, then call get on the CID and cancel it once more
+  Expected:  Step 1: the first 16 calls end closed; later ones may end closed or limit while the cancels are in transit. Step 2: the .eth site loads in the time it takes with the page idle, give or take a second. Step 3: as in step 1. Step 4: the call ends closed
+  Failure:   Step 4 ends limit: a cancelled read is still running in the host (the cancel did not reach it), so its place is still held. The .eth site loads slowly during step 2: the reads of the page still crowd the verifier host, and the cap or the host's capacity needs a look. Every call of step 3 ends limit: the router never counts an ended read out
   Evidence:  The list of how each call ended, and the two load times
   Status:    open
 ````
@@ -1317,6 +1429,34 @@ PT-FX-03-2  A decoder whose table is typed and has no maximum is refused, and th
   Expected:  Steps 2 and 4 print ok false for the first two modules, naming the table, and ok true for the third. Step 3 prints a size above 1,000,000, which shows the engine accepts what the checker refuses
   Failure:   ok true for the first or second module: the checker reads the table's element type wrongly again, and a hostile decoder grows its table without the declared bound. Step 3 throwing: the engine no longer runs typed tables, and the checker still refuses them, which is harmless but should be noted
   Evidence:  The printed lines of the script
+  Status:    open
+````
+
+### FX-12 A cancelled or timed-out code call stops its work in the verifier host, and the browser's own calls count toward the in-flight limit
+
+````
+PT-FX-12-1  A read of IPFS that the page cancels stops asking the node at once, and its place is free again
+  Added:     2026-10-27, FX-12, branch wip/int-FX-12
+  Check:     A page that calls get on a CID nobody serves and cancels the call sees the node's block requests for that CID stop within a second of the cancel, and, a second after the last cancel, one more call ends closed, not limit
+  Why here:  The unit tests give the supervisor a fake utility process and the host a fake fetch; only the real host shows that the cancel message crosses the parent port and that the abort reaches the request to the node
+  Setup:     A test build with the IPFS node on, and the node's log open. A fixture page on a loopback origin granted the IPFS_0_1 read group. A CID that no peer serves
+  Steps:     1. In the fixture page, call get on the CID and note the block requests the node's log shows for it over the next two seconds. 2. Cancel the call, wait one second and note the log again two seconds later. 3. Repeat steps 1 and 2 forty times in a loop and record how each call ends; wait one second and call and cancel once more
+  Expected:  Step 1: block requests for the CID appear. Step 2: no new block request appears after the first second past the cancel. Step 3: the first 16 calls end closed, later ones closed or limit while cancels are in transit, and the final call ends closed
+  Failure:   Requests keep arriving for a cancelled read: the host did not stop it (the cancel message is not handled, or the signal does not reach the fetch). The final call ends limit: the cancelled reads still hold their places
+  Evidence:  The node's log lines for the CID with their times, and the list of how each call ended
+  Status:    open
+````
+
+````
+PT-FX-12-2  The browser's own calls on one code are held to the same in-flight limit as a page's
+  Added:     2026-10-27, FX-12, branch wip/int-FX-12
+  Check:     The 17th call by one internal principal on one code is refused limit while 16 are in flight, whatever request each serves, and a page's calls on the same code are unaffected
+  Why here:  The unit tests use a fake clock and a hand-made provider; a real service with its real timers shows the count is released by the provider's own end and by the backstop, and that a page and the browser do not share a count
+  Setup:     A script that creates a standards service with createStandardsService, adds a provider for ETH_NET_0_1 whose call returns a promise that never settles, and calls blockNumber through callInternal as internal:verifier with a different onBehalfOf each time and a signal it aborts at once
+  Steps:     1. Make 17 such calls and print how each ends. 2. Make a call as internal:browser and a call through the page-facing door as a site, and print how each ends. 3. Print the elapsed time until the first call of a new batch is no longer refused limit
+  Expected:  Step 1: the first 16 end closed, the 17th ends limit. Step 2: both end closed. Step 3: no later than twice USE_LIMITS.maxCallMs after the first batch, when the backstop lets the places of a provider that never ends go
+  Failure:   The 17th call ends closed: the browser's own calls are not counted, and a page that drives an internal caller starts unbounded work. The call of step 2 ends limit: the count is shared between principals or with the page
+  Evidence:  The script's printed lines
   Status:    open
 ````
 
@@ -1335,6 +1475,146 @@ PT-FX-10-1  An app pinned with a field this build refuses still opens, and a wid
   Status:    open
 ```
 
+### FX-04 Verifier host: CCIP reads and http records stay inside the tunnel and the fence, record files are read within the buffer budget, a DDOC file is typed by the tree
+
+````
+PT-FX-04-1  The offchain lookup of a tunnelled website's eth_call leaves through its tunnel, not from the person's address
+  Added:     2026-10-27, FX-04, branch wip/int-FX-04
+  Check:     A website that has the Nym tunnel on, while "Use tunnel to run network nodes" is off, calls ETH_NET_0_1_READONLY on a contract that reverts with an OffchainLookup naming a server the tester runs, and that server sees the tunnel's exit address and never the tester's
+  Why here:  The unit tests give the host fake fetches and say which one a lookup reached; only a real tunnel and a real server show the address a lookup arrives from
+  Setup:     A test build with the Ethereum light client on (ORIVON_ETH_LIGHT_CLIENT=on) and Nym installed. A contract on mainnet or a devnet whose call reverts OffchainLookup with a URL on a server the tester controls, logging the address of every request. "Use tunnel to run network nodes" off in Settings under Tunnels. A page of a website with the Nym tunnel turned on in its site-info popover that holds the ETH_NET_0_1_READONLY grant and calls it. The same again with the whole browser on the tunnel
+  Steps:     1. From the page, eth_call the contract and note the answer. 2. Read the lookup server's log. 3. Repeat with the whole browser on the tunnel
+  Expected:  The call returns the gateway's answer; the log shows one request per call, from an address that is not the tester's own, in both runs
+  Failure:   A request from the tester's own address: the lookup left outside the tunnel again, and the page's server can link the tunnelled visitor to the person
+  Evidence:  The server's log with the tester's own address beside it, for both runs
+  Status:    open
+````
+
+````
+PT-FX-04-2  A page that embeds many subnames of a name whose records declare large files cannot grow the verifier host's memory past its budget
+  Added:     2026-10-27, FX-04, branch wip/int-FX-04
+  Check:     A page embedding images from 64 wildcard subnames, each of which declares a 16 MiB file in its DDOC tree and serves it slowly, keeps the verifier host's resident memory within a few hundred megabytes, and the other tab's .eth load stays responsive
+  Why here:  The unit tests count what the budget is asked for; only a real host process shows its resident memory, and only real wildcard resolution gives 64 mounts
+  Setup:     A test build with ORIVON_TEST_ETH_FIXTURES naming 64 subnames, each with content.https and content.ddoc records for a local server (recordUrlsOnLoopback on) that holds a 16 MiB file and answers it a megabyte a second. Another tab with a small published .eth site. A way to read the resident memory of the verifier host's process (its pid from the process list)
+  Steps:     1. Note the host's memory. 2. Open a page that embeds <img src="https://sN.test.eth/big.bin"> for the 64 names and never reads them. 3. After a minute note the host's memory again. 4. Load the small site in the other tab and time it. 5. Close the first page and wait twenty seconds
+  Expected:  Step 3 shows a rise of no more than about 200 MB; many of the images fail with a page that says the verifier is holding too many files, and step 4 loads in its usual time. Step 5 brings the memory back down
+  Failure:   A rise of several gigabytes or the host exiting: a read is held outside the budget again, and every .eth, ipfs:// and bzz:// tab goes with it
+  Evidence:  The memory figures of steps 1, 3 and 5 and the time of step 4
+  Status:    open
+````
+
+````
+PT-FX-04-3  A page that embeds another .eth site cannot tell from how it loads which source the person chose for that site
+  Added:     2026-10-27, FX-04, branch wip/int-FX-04
+  Check:     With "Load from" set to a source for good.eth, a page of evil.eth that embeds an image of good.eth loads it as it would with no choice, and the person's choice shows only when good.eth is opened itself
+  Why here:  The unit test of the stamp fakes Chromium's request owner; only a real session shows which frame a request came from and what headers the verifier received
+  Setup:     A test build with two test .eth names: good.eth serving a favicon from IPFS and from a content.https server on a loopback origin (recordUrlsOnLoopback on), and evil.eth whose page has <img src="https://good.eth/favicon.ico"> with onload and onerror handlers that record which fired and when. In Settings under Web3 the https row Off. In good.eth's site-info popover, Load from the https server
+  Steps:     1. Open good.eth and confirm in the site info that it loaded from the https server. 2. Open evil.eth and read what the handlers recorded. 3. Clear the choice for good.eth and open evil.eth again
+  Expected:  Step 2 and step 3 record the same thing: the image loads from the source the person's order gives it (IPFS here), the https server's log shows no request during evil.eth's load, and the timing does not differ between the two
+  Failure:   The https server was asked while evil.eth loaded, or step 2 differs from step 3: the choice for good.eth reached a request made under evil.eth's partition
+  Evidence:  The handlers' records for steps 2 and 3 and the https server's log
+### FX-17 Import checks what it shows and swaps only what no tab holds, and refuses every Windows device name
+
+````
+PT-FX-17-1  On Windows, a folder or an export that names a console or printer device with a superscript digit is refused
+  Added:     2026-10-27, FX-17, branch wip/int-FX-17
+  Check:     Import of a folder holding LPT2 (with the superscript two) and of an export holding files/sub/COM1 (with the superscript one) is refused with the name before any question, on the Windows runner, and both import on Linux and macOS
+  Why here:  The unit tests pass the platform in; only a Windows machine shows that the same names are what its file system treats as devices, and that the refusal comes before a write
+  Setup:     Windows runner with the e2e build. A folder with ok.txt and LPT followed by the superscript two; an export of a fixture Web3site that keeps files, with the entry files/sub/COM followed by the superscript one added by hand
+  Steps:     1. Import the folder into the fixture's row. 2. Import the export into the same row. 3. Repeat both on macOS and Linux
+  Expected:  On Windows both end with a notice naming the file and nothing is replaced; on macOS and Linux both import and the site reads the file
+  Failure:   A question appears on Windows, or an error with no name: the name check was skipped, or the write reached the device
+  Evidence:  The two notices on Windows and the file list on macOS or Linux
+  Status:    open
+````
+
+````
+PT-FX-17-2  A tab opened while a large import stages its files stops the swap and keeps the site's files
+  Added:     2026-10-27, FX-17, branch wip/int-FX-17
+  Check:     Opening the site while an import of a large export (about 500 MB of files) is still writing its staged folder ends the import with the site named as open, the old files still in the site's folder, no files.replaced-* or files.importing-* folder left beside it, and nothing of the browser storage touched
+  Why here:  The unit test stands a busy answer in for the second check; only a real disk makes the staging take long enough to open a tab in the window, and only the real folder shows nothing is left behind
+  Setup:     The e2e build or a packaged build on a slow disk. A fixture Web3site that keeps files and storage, exported with a 500 MB file added to its files folder first; every tab of the site closed
+  Steps:     1. Press Import... in its row, choose Export file..., pick the zip and press Replace. 2. At once, open the site's address in a new tab. 3. When the import ends, list the parent of the site's files folder and read a file of the old files
+  Expected:  The import ends with the site named as in use and nothing imported; the old file reads as before; the parent of the files folder holds only files/
+  Failure:   The import reports success and the open tab then reads files it did not write: the second check was skipped. A files.importing-* folder is left: the staged folder was not removed on the busy path
+  Evidence:  The import's notice, and the folder listing
+  Status:    open
+````
+
+````
+PT-FX-17-3  An export whose manifest understates its storage is asked about with the storage it really holds
+  Added:     2026-10-27, FX-17, branch wip/int-FX-17
+  Check:     Importing an export whose orivon-export.json lists storage as 0 cookies, 0 databases and 0 items, while its storage/ files hold cookies, local storage and an IndexedDB database, shows the real counts in the Replace question, and the site reads exactly those after Replace
+  Why here:  The unit tests give the importer a storage check that answers the counts; only a real export file read by the real storage copy shows that the numbers on the question are the ones written into the site's session
+  Setup:     The e2e build. A fixture Web3site that keeps 2 cookies, 3 local storage items and one IndexedDB database with 5 records; export it from its row, close its tab, then edit orivon-export.json in the zip so its storage inventory reads all zeros, and keep the zip
+  Steps:     1. In Settings, Web3sites, open the row of the fixture and press Import..., choose Export file..., pick the edited zip. 2. Read the Browser storage line of the question. 3. Press Replace, open the site and read its storage
+  Expected:  The line reads "Browser storage: 2 cookies, 1 database, 3 items", and the site holds 2 cookies, 3 items and the database with 5 records
+  Failure:   The line reads zeros: the question is built from the manifest again and an export can hide what it plants. A line that matches the zip but a site that holds something else: the copy written differs from the copy checked
+  Evidence:  A screenshot of the question and the storage read in step 3
+### FX-14 A site or app on a tunnel has every code call and record fetch on that tunnel, and the inventory lists what goes out
+
+````
+PT-FX-14-3  A routed app's reads of Ethereum, IPFS and Swarm are refused, and a tunnel-profile website's reads leave by its tunnel
+  Added:     2026-10-27, FX-14, branch wip/int-FX-14
+  Check:     An installed app routed through a SOCKS5 tunnel that calls ETH_NET_0_1_READONLY, IPFS_0_1 and SWARM_0_1 gets unavailable and the Ethereum RPCs see no request from this computer's address, and a website in the tunnel's profile that reads Ethereum shows the request in the tunnel's log and not on the direct route
+  Why here:  The unit tests fake the route hub and the host; only a real tunnel with a log shows where the verifier's requests leave. The path from a page to the code needs the browser to ask the person for a code grant (S1-14a); until that exists the call answers that the browser cannot ask for a standard, and this entry stays open
+  Setup:     An ordinary build with a logging SOCKS5 server as the tunnel, web3.lightClient on, "Use tunnel to run network nodes" off (the default), and S1-14a merged. An installed fixture app that holds ETH_NET_0_1_READONLY, IPFS_0_1 and SWARM_0_1, routed through the tunnel in its card. A fixture website on a loopback-served name that reads getBalance through ETH_NET_0_1_READONLY, put in the tunnel's profile
+  Steps:     1. In the app, call getBalance, get and Swarm get once each and record how each ends. 2. Read the tunnel's log and capture the traffic of this computer for the Ethereum RPC hosts. 3. In the website, call getBalance and read the same two records. 4. Turn the whole browser onto the tunnel and repeat step 3 in a website with no entry of its own
+  Expected:  Step 1: each ends unavailable. Step 2: no connection to an RPC host from this computer's address, and none through the tunnel for the app. Step 3: the tunnel's log shows the RPC hosts, and the capture shows no connection to them from this computer's address. Step 4: the same
+  Failure:   A call in step 1 answers: the verifier host served an app's read on the direct route. An RPC host in the capture in step 3 or 4: the tunnel's own light client is not the one answering, and the setting for the nodes decides where a page's read leaves
+  Evidence:  The tunnel's log, the capture's destination list, and how each call ended
+  Status:    open
+````
+
+````
+PT-FX-14-1  The HTTP row follows a proxy that applies to plain HTTP alone, and dials nothing around it
+  Added:     2026-10-27, FX-14, branch wip/int-FX-14
+  Check:     With a system proxy set for http: only, a .eth name whose record is content.http is fetched through that proxy by name, and the web server never sees this computer's own address
+  Why here:  The unit tests give the host a recordHttpDirect flag; only a real system proxy setting shows that app.resolveProxy answers differently for http:// and https:// and that main reads the right one
+  Setup:     An ordinary build (no test seam) on a machine whose only proxy setting is for HTTP (macOS: Web Proxy (HTTP); Linux: an http-only PAC file), pointing at a logging proxy you run. A published .eth name you control whose content.http record names a plain-HTTP web server you control and that logs the address of every connection. Settings under Web3, Load sites from: the HTTP row On
+  Steps:     1. Start the browser and open the .eth name. 2. Read the logging proxy's log and the web server's log. 3. Turn the system proxy off, restart the browser, and open the name again
+  Expected:  Step 2: the proxy log holds a GET for the server's address and the server's log shows the proxy's address, not this computer's. Step 3: the server's log shows this computer's address, from a dial that the fence checked
+  Failure:   The server's log shows this computer's address in step 2 and the proxy log is empty: the HTTP row dialled around the proxy that applies to plain HTTP, because the host took the answer for https:// as the answer for both
+  Evidence:  The two logs, with the browser's address bar after step 1
+  Status:    open
+````
+
+````
+PT-FX-14-2  What the Swarm node sends matches its row in the inventory, and a site's Swarm read is among it
+  Added:     2026-10-27, FX-14, branch wip/int-FX-14
+  Check:     Opening a bzz:// address makes the Swarm node ask its peers for chunks of that reference and nothing else leaves for Swarm, and with web3.swarmNode off nothing is asked
+  Why here:  The inventory row is prose; only a capture of a real node shows that the destinations and the moment match what the row says, and that the switch stops them
+  Setup:     An ordinary build with web3.swarmNode on (the default), on a network where you can capture traffic on this computer. A published Swarm reference of a small site
+  Steps:     1. Start a capture. Open bzz://<reference> in a tab. 2. Stop the capture and list the destinations. 3. Turn the Swarm switch off in Available networks, capture again, and open the address
+  Expected:  Step 2: connections to Swarm peers, started after the address was opened, and none to a public gateway; the row 21 of docs/privacy/outbound-requests.md names these. Step 3: no connection to a peer and the page says Swarm is switched off
+  Failure:   Connections to a host the row does not name (a gateway, a telemetry host) mean the row is incomplete or the node leaks. Connections in step 3 mean the switch does not stop the node
+  Evidence:  The two destination lists
+### FX-15 Bytes no check covered never install, never register a service worker, and never outlive the choice of a checked source
+
+````
+PT-FX-15-1  A service worker an earlier build registered from an unchecked server is gone once the person chooses another source
+  Added:     2026-10-27, FX-15, branch wip/int-FX-15
+  Check:     In a profile that already holds a service worker registered by a page loaded from a content.https record, choosing Orivon's IPFS node for the name takes the worker off and the next load comes from IPFS
+  Why here:  The e2e spec registers its worker under a checked source, since this build refuses a worker script from an unchecked one; only a profile written by a build without that refusal holds the other kind
+  Setup:     A profile from the build before this change, with a name that has a content.https record and an IPFS contenthash, loaded once from the https row so its page registered a worker that answers every navigation from its own cache; then this build started on that profile
+  Steps:     1. Open the name: the worker still answers. 2. Open the site info, Where this site loads from, choose Orivon's IPFS node. 3. Open a second tab on the name before step 2 and keep it open
+  Expected:  Both tabs reload and show the IPFS page, the site info reads the IPFS node as the source, and DevTools Application, Service workers lists none for the origin
+  Failure:   A tab still showing the server's page, or a worker still listed: the clear missed that session (a tunnel profile's session is the likely one)
+  Evidence:  The Application, Service workers panel before and after, and the site info
+  Status:    open
+
+PT-FX-15-2  A page holding slow reads from a record server does not stop another name on the same server from loading
+  Added:     2026-10-27, FX-15, branch wip/int-FX-15
+  Check:     While one tab holds eight slow streams from a server a name's record names, a second name whose record names the same server still loads
+  Why here:  The unit test shares a loopback fixture between two fetches; the real shared servers (a gateway-style host many names point at), Chromium's own per-host limit and the record source's 30 s deadline together are what a person meets
+  Setup:     A test build with two .eth names whose content.https records name one slow local server, a page of the first name that opens eight fetches of a large file and reads a chunk every 20 s
+  Steps:     1. Open the first name and let its page start the reads. 2. In a second tab open the second name
+  Expected:  The second name loads within a few seconds
+  Failure:   The second tab ends in "did not answer in time" after about 30 s: the record fetch still shares a pool with the first page's streams
+  Evidence:  The second tab's load time and the local server's connection count
+  Status:    open
+````
+
 ### FX-13 A page cannot fan out tabs without bound once new windows are refused
 
 ````
@@ -1347,5 +1627,17 @@ PT-FX-13-1  A page that replicates itself into every window and tab it opens sto
   Expected:  Step 2: no more than 21 tabs and windows in all, some of them tabs of the first window, and exactly one log line beginning "refused a tab or window a page opened by itself". Step 3: the same count and still one line. Step 4: a tab for each, 23 in all. Step 5: the page opens new copies of itself until the count is back to what step 4 left, and the log gets a second line the next time it is refused
   Failure:   The count keeps growing in step 3: a tab or a window is not counted when it opens, or a destroyed tab is freed twice. A tab opened in step 4 is refused: the person's input is not read before the blocker spends it, or the + button reaches the page path. More than one log line before step 5: the line is not once per origin, and a flood fills the report's log
   Evidence:  The two counts, the log line, and the task manager showing the renderer count
+### FX-11 The Web3sites page and the load-order table cannot be spoofed by a site's name or version, and say truly what the IPFS node reveals
+
+````
+PT-FX-11-1  A site kept offline at a version the manifest check now refuses is not served from its pin and says why
+  Added:     2026-10-27, FX-11, branch wip/int-FX-11
+  Check:     A bundle kept offline by an earlier build at a version whose build part is free text (for example "1+ · No permissions") stops being served from its pin after the upgrade, and the person is told rather than shown a blank page
+  Why here:  The specs write a version the check refuses and read the refusal; only a real profile that holds such a pin from before shows what the person sees at the next visit, in Settings > Web3sites and in the site's own tab
+  Setup:     A build from before this change and one from after it, sharing one profile folder. A Web3site published to the fixture gateway whose manifest version is "1+ · No permissions", kept offline with the earlier build and visited once so its permission is granted
+  Steps:     1. Quit the earlier build. 2. Start the later build on the same profile. 3. Open orivon://settings/apps. 4. Open the site's address. 5. Open orivon://settings/apps again
+  Expected:  The site is still listed, its summary reads the permission count first and no version text from the site. Opening its address does not serve the kept copy: the page loads as an ordinary website or is refused with a sentence, and a visit does not loop between reinstalling and refusing
+  Failure:   A blank tab or a request denied with no sentence means the refusal has no wording yet. A row that shows "No permissions" first means the count is not leading. A site still served from the pin means the pinned manifest is read without the stricter check
+  Evidence:  A screenshot of the row, of the tab and the main log lines for the site
   Status:    open
 ````

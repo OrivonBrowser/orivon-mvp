@@ -1,0 +1,144 @@
+// What the code-grant question says (`orivon.use`): a row per code and group, the words of each, who answers it,
+// how risky it is at the level the person sees it, and what the answering side learns. Pure: what the registry and
+// the providers know of a code is handed in, so the same plan reads the same whatever is installed, and the page
+// that asked never sees any of it.
+import type { CodeGrantPlan, PlanCode } from '../../broker/use-contracts.js'
+import type { ConnectionRating } from '../standards/connection-levels.js'
+import type { QuestionChoice, QuestionSpec } from '../shell/question/question-spec.js'
+import { softenedLine } from './grant-level.js'
+import { extensionsOnSiteLine } from './grant-prompt-extensions.js'
+import { riskLevelOf, shownRisk } from './risk-scale.js'
+import type { RiskLevel, SofteningFacts } from './risk-scale.js'
+import type { SofteningAnswer } from './score-softening.js'
+
+/** The icon a row wears: the network a code reads, the score it asks, or the storage it reaches. */
+export type CodeIcon = 'code-network' | 'code-score' | 'code-storage'
+
+/** The provider that would answer a group now, with how well connected it is (`../standards/connection-levels.ts`). */
+export interface ProviderLine {
+  readonly name: string
+  /** Where it runs, as a bare phrase ("this computer"). */
+  readonly where: string
+  readonly connection: ConnectionRating | 'not rated'
+}
+
+/** What the registry and the provider table say of one code, as far as the question needs it. */
+export interface CodeFacts {
+  /** The module's title ("Ethereum network"). */
+  readonly title: string
+  readonly icon: CodeIcon
+  /** What the answering side learns from a call, per group. */
+  readonly learns: Readonly<Record<string, string | undefined>>
+  /** Who answers each group now, in the person's order; a group nothing answers has no entry. */
+  readonly answeredBy: Readonly<Record<string, ProviderLine | undefined>>
+}
+
+/** Facts of a code a page may use, or undefined for one no module defines. */
+export type FactsOf = (code: string) => CodeFacts | undefined
+
+/** The code and group a row stands for; an unknown code has one row and no group. */
+export interface CodeGrantRow {
+  readonly code: string
+  readonly group: string | undefined
+}
+
+export interface CodeGrantContent {
+  readonly title: string
+  readonly message: string
+  readonly choices: readonly QuestionChoice[]
+  /** The code and group of each choice, by position: `choices[n]` is `rows[n]`, and the choice id is `r<n>`. */
+  readonly rows: readonly CodeGrantRow[]
+  /** Some row is shown lower than its table level because the asker's score allows it. */
+  readonly softened: boolean
+}
+
+const UNKNOWN_DETAIL = 'Nothing answers it yet.'
+const NO_PROVIDER_DETAIL = 'No provider yet. You can choose one after allowing.'
+/** A code no module describes is drawn as a middling risk: nothing about it is known, and the same for every such code. */
+const UNKNOWN_RISK: RiskLevel = 'medium'
+const MESSAGE = 'Switch off anything you do not want it to use.'
+
+const providerDetail = (line: ProviderLine | undefined): string => {
+  if (line === undefined) return NO_PROVIDER_DETAIL
+  const connection = line.connection === 'not rated' ? 'Connection not rated' : `Connection L${String(line.connection.level)} · ${line.connection.by}`
+  return `Answered by ${line.name} (${line.where}) · ${connection}`
+}
+
+/** Past this a code is cut when drawn as a row's tag, so the whole code is written at the head of the row's detail instead. */
+const TAG_FITS = 40
+
+const learnsLine = (learns: string | undefined): string => learns === undefined ? '' : `\nWhat it learns: ${learns}`
+const codeLine = (code: string): string => [...code].length > TAG_FITS ? `${code}\n` : ''
+
+/** The rows of one code still to be asked: its groups not yet granted, or the one generic row when no module describes it. */
+function rowsOf (entry: PlanCode, facts: CodeFacts | undefined, softening: SofteningFacts): Array<{ row: CodeGrantRow, choice: Omit<QuestionChoice, 'id'>, softened: boolean }> {
+  const groups = entry.groups.filter((candidate) => !candidate.alreadyGranted)
+  if (!entry.known || facts === undefined) {
+    return [{
+      row: { code: entry.code, group: undefined },
+      choice: { icon: 'code-network', message: `Use ${entry.code}, a standard this browser does not describe`, detail: `${codeLine(entry.code)}${UNKNOWN_DETAIL}`, risk: UNKNOWN_RISK, tag: entry.code, on: true },
+      softened: false
+    }]
+  }
+  return groups.map((group) => {
+    const base = riskLevelOf(group.risk)
+    const risk = shownRisk(base, softening)
+    return {
+      row: { code: entry.code, group: group.id },
+      choice: { icon: facts.icon, message: group.words, detail: `${codeLine(entry.code)}${providerDetail(facts.answeredBy[group.id])}${learnsLine(facts.learns[group.id])}`, risk, tag: entry.code, on: true },
+      softened: risk !== base
+    }
+  })
+}
+
+/**
+ * The question for a plan: only what is still to be asked (a code declined, a group already granted and a code with nothing
+ * left have no row), each row on to start with. `softening` is the asker's facts, as `./grant-level.ts` reads them.
+ */
+export function describeCodeGrant (site: string, plan: CodeGrantPlan, factsOf: FactsOf, softening: SofteningFacts): CodeGrantContent {
+  const entries = plan.codes.filter((entry) => !entry.declined).map((entry) => ({ entry, facts: entry.known ? factsOf(entry.code) : undefined }))
+  const built = entries.flatMap(({ entry, facts }) => rowsOf(entry, facts, softening).map((item) => ({ ...item, entry, facts })))
+  const asked = new Set(built.map((item) => item.entry.code))
+  const titles = new Set(built.flatMap((item) => item.facts === undefined ? [] : [item.facts.title]))
+  const one = asked.size === 1
+  const title = one
+    ? `${site} wants to use ${titles.size === 1 ? `your ${[...titles][0] ?? ''}` : 'something from your browser'}`
+    : `${site} wants to use things from your browser`
+  return {
+    title,
+    message: MESSAGE,
+    choices: built.map((item, index) => ({ id: `r${String(index)}`, ...item.choice })),
+    rows: built.map((item) => item.row),
+    softened: built.some((item) => item.softened)
+  }
+}
+
+/** The buttons, by index: the answer a press stands for is `./code-grant-prompt.ts`'s. */
+export const NOT_NOW = 0
+export const ONLY_THIS_TIME = 1
+export const ALLOW_ON_THIS_SITE = 2
+
+/**
+ * The question as the panel is asked it: the origin and the asker's score beside it, the rows, the lines under the message and the three
+ * buttons. `display` is the origin as `./grant-prompt-origin.ts` formats it, and `extensions` the enabled extensions that reach the site.
+ */
+export function codeGrantQuestion (display: string, content: CodeGrantContent, softening: SofteningAnswer, extensions: readonly string[]): QuestionSpec {
+  const detail = extensionsOnSiteLine(extensions)
+  const facts = content.softened ? [softenedLine(display, softening.badge)] : []
+  return {
+    kind: 'consent',
+    origin: display,
+    title: content.title,
+    message: content.message,
+    ...(detail === undefined ? {} : { detail }),
+    choices: content.choices,
+    ...(facts.length === 0 ? {} : { facts }),
+    ...(softening.badge === undefined ? {} : { badge: softening.badge }),
+    buttons: ['Not now', 'Only this time', 'Allow on this site'],
+    cancelId: NOT_NOW,
+    guarded: [ONLY_THIS_TIME, ALLOW_ON_THIS_SITE],
+    // Both granting buttons need a second press while a High or Severe row is on.
+    doublePressWhenRisky: [ONLY_THIS_TIME, ALLOW_ON_THIS_SITE],
+    focus: 'dialog'
+  }
+}

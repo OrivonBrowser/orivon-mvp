@@ -256,9 +256,12 @@ manifest with a reason naming `support.issues`; absence is allowed, and a key of
 
 ### `version`: semver, ordering, and what an unparseable one costs
 
-`Manifest.version` is a **semver core plus optional prerelease**, build metadata stripped and
-ignored (per semver, `1.2.3+a` and `1.2.3+b` are the same version and neither is a rollback of the
-other). Two versions compare by release components in order (missing trailing components are
+`Manifest.version` is a **semver core plus optional prerelease**, build metadata ignored by the
+ordering (per semver, `1.2.3+a` and `1.2.3+b` are the same version and neither is a rollback of the
+other). A build part must still be dot-separated `[0-9A-Za-z-]` identifiers, as semver writes it:
+`1.2.3+build.7` and `1.2.3-rc.1+sha.abc-1` parse, while `1.2.3+`, `1.2.3+a..b`, `1.2.3+a b` and a
+second `+` do not, so the build part cannot carry free text onto a page that prints the version.
+Two versions compare by release components in order (missing trailing components are
 zero, so `1.2` and `1.2.0` are equal), then by prerelease per semver section 11.3-11.4 (a prerelease
 sorts below its release; numeric identifiers sort below alphanumeric ones).
 
@@ -499,14 +502,18 @@ if (net) {
   call; a name a code does not define is ignored for that code.
 - The browser asks the person once for every code in the call, then resolves every entry. An entry is `null`
   when the person granted no group of that code, or when nothing provides it. **The page learns that only
-  after the answer**, and a code nobody provides shows the same prompt as one somebody does: which codes a
-  browser supports would otherwise identify its owner. A well-formed code no module defines is answered like
-  one nobody provides: the same prompt, then `null`.
+  after the answer**: the question is drawn for every well-formed code the site has not been answered about,
+  whether or not anything provides it, and the call settles on the person's answer alone, so neither the
+  question's appearance nor the time to the answer says which codes a browser supports. What a row tells the
+  person (who would answer it, or that nothing does yet) is drawn in the browser's panel and never reaches the
+  page. A well-formed code no module defines is answered like one nobody provides: a generic row, then `null`.
 - A handle is frozen, has no prototype and carries `code` plus one function per name in the groups the
   person granted, and nothing else. A function of a group the person did not grant is absent, not refused.
-- Rejects `'denied'` when the person answers Not now, and when the caller is not the page's own script (a
-  frame or script of another origin never reaches the prompt). Rejects `'invalid'` for a malformed code
-  or more than 8 codes.
+- Rejects `'denied'` when the person answers Not now, and when the caller is an extension's script (a frame
+  of another origin has no `orivon`; a script the page itself loads acts as the page, whatever its origin).
+  Rejects `'closed'` when the question ends with no answer (Escape, the tab closing, the page leaving). Rejects
+  `'invalid'` for a malformed code or more than 8 codes.
+- From the load after a site first holds a code grant, its documents are served a `script-src` with no `unsafe-inline` and no `blob:`: inline scripts, inline event handlers and `javascript:` addresses stop running. Workers keep running, a `blob:` or `data:` one too.
 - A Not now ends all asking until the page's last document closes: a later `orivon.use` resolves `null` for
   every code not already granted, whatever its spelling, with no question. One frame has one question open at
   a time, so an `orivon.use` that would ask while the frame's earlier question is unanswered rejects `'limit'`.

@@ -94,3 +94,12 @@ last among that session's `onHeadersReceived` handlers so Orivon's own policy is
 anything else. A cache-served origin's network-delivered document, committed in the default session
 before its tab moves to the app's partition, gets this policy too; its pinned copy, served through
 `protocol.handle`, never reaches this handler and carries its CSP from `csp.ts` (A110).
+
+**A site that holds only a code grant gets a script policy, not the app policy.** The caller filter of `orivon.use`
+counts a script of any web address as the page's, so an extension's isolated content script that writes an inline
+`<script>` would pass it. `CODE_GRANT_SCRIPT_CSP` is appended for such a site: `script-src` with no inline script and no
+`blob:`, and a `worker-src` that keeps `blob:` and `data:` workers running (only page code starts a worker, and the inline
+block already covers that code), nothing else, because the app policy would cut an ordinary site off its own CDN, API and images. The check is
+`broker.use.hasGrantsSync`, which keeps no state for a site that holds nothing and finds a remembered grant on disk at the first
+load after a restart. The site's own inline scripts, handlers and `javascript:` addresses stop running from its next load, and an extension can still add a
+`<script src>` from a host the policy allows.

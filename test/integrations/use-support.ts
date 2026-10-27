@@ -1,0 +1,65 @@
+// What a spec of `orivon.use` from a real page needs beyond the app-behaviour plumbing it reuses: a loopback origin the browser
+// treats as a Web3site that holds no grant of any kind yet, and a page call that reports what `orivon.use` came to as plain data.
+import type { ElectronApplication, Page } from 'playwright'
+import { appManifest, pageCall } from '../app-behaviours/app-behaviour-support.js'
+import type { AppServer } from '../app-behaviours/app-behaviour-support.js'
+
+export { startAppServer } from '../app-behaviours/app-behaviour-support.js'
+export type { AppServer } from '../app-behaviours/app-behaviour-support.js'
+
+/** What a page saw of one code: the names of the functions of its handle, or `null` for no handle. */
+export type SeenHandle = { readonly code: string, readonly functions: readonly string[] } | null
+
+/** What `orivon.use` came to for the page: one entry per code asked, or the code of the error it rejected with. */
+export type UseOutcome = { readonly handles: readonly SeenHandle[] } | { readonly error: string }
+
+/**
+ * Registers `origin` as a Web3site through the developer-only hook and leaves it holding nothing: the hook grants one
+ * capability with every registration, and that grant is taken off again. Registered before the tab navigates, because
+ * whether a tab carries `window.orivon` is fixed when its view is built.
+ */
+export async function registerBareSite (app: ElectronApplication, origin: string, id: string): Promise<void> {
+  const registered = await app.evaluate(async (_electron, request) => {
+    const hooks = globalThis as unknown as {
+      __orivonDevGrant?: (r: unknown) => Promise<{ id: string }>
+      __orivonDevRevoke?: (origin: string, grantId: string) => Promise<void>
+    }
+    if (typeof hooks.__orivonDevGrant !== 'function' || typeof hooks.__orivonDevRevoke !== 'function') return false
+    const grant = await hooks.__orivonDevGrant({ origin: request.origin, manifest: request.manifest, capability: 'id', patterns: [] })
+    await hooks.__orivonDevRevoke(request.origin, grant.id)
+    return true
+  }, { origin, manifest: appManifest(id, {}) })
+  if (!registered) throw new Error('globalThis.__orivonDevGrant is missing: run this against the e2e build (node scripts/build-e2e.mjs)')
+}
+
+/** The page's own `orivon.use(codes)`, started now and settled when the person has answered. */
+export async function askUse (server: AppServer, view: Page, codes: readonly string[]): Promise<UseOutcome> {
+  return await pageCall(server, view, async (asked: string[]) => {
+    const orivon = (window as unknown as { orivon: { use: (codes: string[]) => Promise<Array<Record<string, unknown> | null>> } }).orivon
+    try {
+      const handles = await orivon.use(asked)
+      return { handles: handles.map((handle) => handle === null ? null : { code: String(handle['code']), functions: Object.keys(handle).filter((name) => name !== 'code') }) }
+    } catch (error) {
+      return { error: (error as { code?: string }).code ?? String(error) }
+    }
+  }, codes)
+}
+
+/** `askUse`, with a record of whether it has settled yet, for a spec that must see the page still waiting while the question is on screen. */
+export function askUseTracked (server: AppServer, view: Page, codes: readonly string[]): { readonly outcome: Promise<UseOutcome>, readonly settled: () => boolean } {
+  let done = false
+  const outcome = askUse(server, view, codes).finally(() => { done = true })
+  return { outcome, settled: () => done }
+}
+
+/** The rows of the question on screen as the person reads them: words, the code under them, the line about who answers, the risk chip and whether the switch is on. */
+export async function readRows (panel: Page): Promise<Array<{ id: string, words: string, tag: string, detail: string, risk: string, on: boolean }>> {
+  return await panel.evaluate(() => Array.from(document.querySelectorAll('.q .q-choice')).map((row) => ({
+    id: (row.querySelector('.q-switch') as HTMLElement | null)?.dataset['choice'] ?? '',
+    words: row.querySelector('.q-choice-message')?.textContent ?? '',
+    tag: row.querySelector('.q-choice-tag')?.textContent ?? '',
+    detail: row.querySelector('.q-choice-detail')?.textContent ?? '',
+    risk: row.querySelector('.q-chip')?.textContent ?? '',
+    on: row.querySelector('.q-switch')?.getAttribute('aria-checked') === 'true'
+  })))
+}

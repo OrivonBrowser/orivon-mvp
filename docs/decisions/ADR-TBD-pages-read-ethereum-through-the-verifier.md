@@ -24,8 +24,11 @@ already runs. Nothing in a page reaches an RPC, a gateway or the light client it
   answers it. The rest of the list is read from the light client's own method table.
 - **The route decides the client.** A read for a website in a tunnel's profile is answered by that tunnel's light
   client (the one that proves its names), started at its first use, and leaves through that tunnel. Any other read is
-  answered by the shared client. When the person runs the light client outside the tunnel, the shared client answers
-  both, as it does for names.
+  answered by the shared client. When the person runs the light client outside the tunnel, the shared client still
+  proves names there, but a page's read never leaves from this computer's address: a tunnel-profile website's is
+  answered by its tunnel's client, and with the whole browser on the tunnel every other website's by a client of its
+  own that leaves by the tunnel, because the addresses and contracts a read names would otherwise be linked to the
+  person's real address.
 - **The answer says how it is known.** Each answer names who gave it, whether the light client checked it against the
   consensus it follows (`proven`), and the block it was read at when that is known. Only the methods whose answer the
   client checks are reported proven: a fee estimate, a log query and a proof are reported unproven.

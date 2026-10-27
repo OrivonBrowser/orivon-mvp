@@ -22,6 +22,7 @@
 // functions below unit testable without launching Electron.
 import type { App, BaseWindow, WebContents } from 'electron'
 import type { Broker } from '../broker/broker-contracts.js'
+import type { CodeGrantAsker } from '../broker/use-contracts.js'
 import type { Loader, LoadResult } from '../loader/index.js'
 import type { GrantedWithoutInstall } from './install/grant-without-install.js'
 import type { DialogCaller } from './consent/request-grant.js'
@@ -30,7 +31,7 @@ import type { CapabilityRequest, WebsiteScore } from '../contracts/index.js'
 import type { ExtensionsApi } from './extensions/extensions-subsystem.js'
 import type { AppUpdates } from './install/app-updates.js'
 import type { ProviderVerdict } from '../trust/score-provider.js'
-import type { SofteningFor } from './consent/score-softening.js'
+import type { SofteningLookup } from './consent/score-softening.js'
 import type { PrivateTunnel } from './launch/launch-context.js'
 import type { RouteService } from './route/route-service.js'
 import type { StandardsService } from './standards/standards-service.js'
@@ -162,6 +163,13 @@ export interface SubsystemContext {
    */
   readonly standards: StandardsService | undefined
   /**
+   * The question `orivon.use` puts to the person before a site may use a standard (`./consent/code-grant-subsystem.ts`): drawn in
+   * the asking tab's panel, one per site at a time, and answered with the groups left on. Published by `codeGrantSubsystem`, which
+   * is listed after the broker; `../broker/transport/ipc.ts` reads it live on every `use.request`, so a request that arrives
+   * before it exists is answered `unavailable`.
+   */
+  readonly askCodeGrant: CodeGrantAsker | undefined
+  /**
    * Whether the WebContents making a call is attributed to the origin it
    * claims -- `isAttributedSession`'s (`../broker/policy/origin.js`)
    * injected other half. Every renderer-reachable broker channel
@@ -205,8 +213,8 @@ export interface SubsystemContext {
   readonly openTabs: OpenTabs | undefined
   /** The chosen Web3 Score provider's verdict on a page identifier (`./browsing/score-provider-client.ts`), published with `openTabs`. */
   readonly scoreVerdictFor: ((id: string | undefined, waitMs?: number) => Promise<ProviderVerdict>) | undefined
-  /** Whether an origin's high-risk rows are shown softened (`./consent/score-softening.ts`), published with `openTabs`. */
-  readonly scoreSofteningFor: SofteningFor | undefined
+  /** Whether an origin's high-risk rows are shown softened, and the score badge a question draws for it, from one read of the shield (`./consent/score-softening.ts`), published with `openTabs`. */
+  readonly scoreSofteningFor: SofteningLookup | undefined
 }
 
 export interface OpenTabs {
@@ -218,6 +226,7 @@ export interface OpenTabs {
 
 const brokerSlot = createPublishedSlot<Broker>('broker', 'a second Broker would create two disagreeing grant ledgers for one running app')
 const loaderSlot = createPublishedSlot<Loader>('loader', 'a second Loader would create two disagreeing ideas of what is installed for one running app')
+const askCodeGrantSlot = createPublishedSlot<CodeGrantAsker>('askCodeGrant', 'a second one could draw a question the first does not know is open, and a site could be asked twice at once')
 const requestGrantSlot = createPublishedSlot<(origin: string, request: CapabilityRequest, caller?: DialogCaller, abandoned?: AbortSignal) => Promise<boolean>>('requestGrant', 'a second one could close over a different Broker instance than the one every other subsystem reads')
 const installAppSlot = createPublishedSlot<(hintingOrigin: string, hintedUrl: string, caller?: DialogCaller) => Promise<LoadResult | GrantedWithoutInstall>>('installApp', 'a second one could close over a different Broker or Loader instance than the one every other subsystem reads')
 const senderAttributedSlot = createPublishedSlot<(sender: unknown, origin: string) => boolean>('senderAttributed', 'a second one could disagree with the first about which sender is attributed to which origin, and every broker channel must apply the same answer')
@@ -228,7 +237,7 @@ const appUpdatesSlot = createPublishedSlot<AppUpdates>('appUpdates', 'a second o
 const openTabsSlot = createPublishedSlot<OpenTabs>('openTabs', 'a second one could disagree about which tabs are open')
 const scoreVerdictForSlot = createPublishedSlot<(id: string | undefined, waitMs?: number) => Promise<ProviderVerdict>>('scoreVerdictFor', 'a second one could ask a different provider than the one the person chose')
 
-const scoreSofteningForSlot = createPublishedSlot<SofteningFor>('scoreSofteningFor', 'a second one could soften a prompt on the word of a different provider than the one the person chose')
+const scoreSofteningForSlot = createPublishedSlot<SofteningLookup>('scoreSofteningFor', 'a second one could soften a prompt on the word of a different provider than the one the person chose')
 const websiteScoreSlot = createPublishedSlot<(origin: string, address: string) => Promise<WebsiteScore>>('websiteScore', 'a second one would keep a second set of per-caller caches, and a page could tell them apart')
 const schemeHostSlot = createPublishedSlot<SchemeHost>('schemeHost', 'a second one would keep a second queue of links, and an app would hear each link from only one of them')
 const routesSlot = createPublishedSlot<RouteService>('routes', 'a second one would keep a second set of fronts, and a session could be pointed at one the broker does not know')
@@ -256,6 +265,10 @@ class SubsystemContextImpl implements SubsystemContext {
 
   get requestGrant (): ((origin: string, request: CapabilityRequest, caller?: DialogCaller, abandoned?: AbortSignal) => Promise<boolean>) | undefined {
     return requestGrantSlot.get(this)
+  }
+
+  get askCodeGrant (): CodeGrantAsker | undefined {
+    return askCodeGrantSlot.get(this)
   }
 
   get installApp (): ((hintingOrigin: string, hintedUrl: string, caller?: DialogCaller) => Promise<LoadResult | GrantedWithoutInstall>) | undefined {
@@ -286,7 +299,7 @@ class SubsystemContextImpl implements SubsystemContext {
     return scoreVerdictForSlot.get(this)
   }
 
-  get scoreSofteningFor (): SofteningFor | undefined {
+  get scoreSofteningFor (): SofteningLookup | undefined {
     return scoreSofteningForSlot.get(this)
   }
 
@@ -342,6 +355,11 @@ export function publishRequestGrant (ctx: SubsystemContext, requestGrant: (origi
   requestGrantSlot.publish(ctx, requestGrant)
 }
 
+/** The one sanctioned way to set `ctx.askCodeGrant` -- see `publishBroker`'s own doc; same guarantee, same reason. */
+export function publishAskCodeGrant (ctx: SubsystemContext, askCodeGrant: CodeGrantAsker): void {
+  askCodeGrantSlot.publish(ctx, askCodeGrant)
+}
+
 /** The one sanctioned way to set `ctx.installApp` -- see `publishBroker`'s own doc; same guarantee, same reason. */
 export function publishInstallApp (ctx: SubsystemContext, installApp: (hintingOrigin: string, hintedUrl: string, caller?: DialogCaller) => Promise<LoadResult | GrantedWithoutInstall>): void {
   installAppSlot.publish(ctx, installApp)
@@ -378,7 +396,7 @@ export function publishScoreVerdictFor (ctx: SubsystemContext, verdictFor: (id: 
 }
 
 /** The one sanctioned way to set `ctx.scoreSofteningFor` -- see `publishBroker`'s own doc; same guarantee, same reason. */
-export function publishScoreSofteningFor (ctx: SubsystemContext, softeningFor: SofteningFor): void {
+export function publishScoreSofteningFor (ctx: SubsystemContext, softeningFor: SofteningLookup): void {
   scoreSofteningForSlot.publish(ctx, softeningFor)
 }
 

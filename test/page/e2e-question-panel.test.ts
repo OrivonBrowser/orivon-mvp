@@ -1,13 +1,15 @@
 // The panel every question to the person is drawn in, in the running shell: it opens inside the window, across the
 // toolbar line and above the chrome, a click that lands in its first half second and a key typed at the page answer
 // nothing, Escape is a refusal, a question for a tab that is not in front waits for it, and no native box opens.
-// The question here is "Email link", which the shell asks itself. Set ORIVON_UI_SHOTS_DIR to also write
+// The question here is "Email link", which the shell asks itself; the rows, the risk chips, the double press and the
+// pick-one list are asked through the e2e build's test hook (`question-test-hook.ts`). Set ORIVON_UI_SHOTS_DIR to also write
 // screenshots of the panel in both colour schemes.
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { runCommand, safely, shoot } from '../support/auth-support.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
-import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { answerQuestion, askDevQuestion, devQuestionResults, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, switchRow, waitDoubleNote, waitQuestion } from '../support/question-support.js'
+import type { QuestionSpec } from '../../src/main/shell/question/question-spec.js'
 import { html, launchShell, startServer, visit } from '../support/qa-helpers.js'
 import type { FixtureServer } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, delay, waitFor } from '../support/smoke-helpers.mjs'
@@ -137,6 +139,139 @@ it('keeps a question for a tab that is not in front until its tab comes back', a
     expect(await waitFor(async () => await questionGone(app))).toBe(true)
     await delay(ABSENCE_SETTLE_MS)
     expect(await opened(app)).toEqual([])
+    expect(await noNativeDialogs(app)).toEqual([])
+  } finally {
+    await closeElectron(app)
+  }
+}, E2E_TIMEOUT_MS)
+
+const RISK_ROWS: QuestionSpec = {
+  kind: 'consent',
+  origin: 'bisq.eth',
+  badge: { level: 4, by: 'Attila' },
+  message: 'bisq.eth wants to use things from your browser',
+  choices: [
+    { id: 'read', icon: 'fs', message: 'Read your Ethereum balances and contract state', tag: 'ETH_NET_0_1_READONLY', detail: 'Answered by Helios (on this computer) \u00b7 Connection L2 \u00b7 Orivon', risk: 'low', on: true },
+    { id: 'send', icon: 'fs', message: 'Send transactions you have signed', risk: 'high' },
+    { id: 'wipe', icon: 'fs', message: 'Erase everything this site keeps', risk: 'severe' }
+  ],
+  facts: ['What it learns: the addresses and contracts this site asks about'],
+  buttons: ['Not now', 'Only this time', 'Allow on this site'],
+  cancelId: 0,
+  guarded: [1, 2],
+  doublePressWhenRisky: [1, 2],
+  focus: 'dialog'
+}
+
+const ALLOW_SITE = '.q .btn-row .btn[data-button="2"]'
+
+it('shows each row\'s risk and the asker\'s score, and turns Allow into a double press while a high-risk row is on and back when it is off', async () => {
+  const origin = await serve('Risk rows fixture')
+  const { app, chrome } = await launchShell()
+  try {
+    await stubNativeDialogs(app)
+    await visit(app, chrome, `${origin}/`)
+    await askDevQuestion(app, RISK_ROWS)
+    const panel = await waitQuestion(app)
+    await panel.waitForSelector('.q:not(.arming)')
+
+    const said = await readQuestion(panel)
+    expect(said.risks).toEqual(['Low', 'High', 'Severe'])
+    expect(said.badge).toBe('L4 \u00b7 Attila')
+    expect(said.facts).toEqual(['What it learns: the addresses and contracts this site asks about'])
+    expect(said.doubleNote).toBe('')
+    expect(await panel.locator('.q-chip[data-risk="severe"] .icon').count()).toBe(1)
+
+    // A high-risk row on: the buttons that grant say they need two presses, and the first press only waits for the second.
+    await switchRow(panel, 'send')
+    expect(await waitDoubleNote(panel, 'Press Only this time or Allow on this site twice: a high-risk row is on.')).toBe('Press Only this time or Allow on this site twice: a high-risk row is on.')
+    const allow = panel.locator(ALLOW_SITE)
+    await panel.locator('.q-message').hover()
+    await allow.hover()
+    await allow.click()
+    expect(await waitFor(async () => (await allow.textContent()) === 'Press again')).toBe(true)
+    expect(await devQuestionResults(app)).toEqual([])
+
+    // Switching the row off puts the buttons back to one press, with their own words.
+    await switchRow(panel, 'send', false)
+    expect(await waitFor(async () => (await allow.textContent()) === 'Allow on this site')).toBe(true)
+    expect(await waitDoubleNote(panel, '')).toBe('')
+
+    await answerQuestion(app, 'Allow on this site')
+    expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
+    expect((await devQuestionResults(app))[0]).toMatchObject({ response: 2, clicked: true, chosen: ['read'] })
+    expect(await noNativeDialogs(app)).toEqual([])
+  } finally {
+    await closeElectron(app)
+  }
+}, E2E_TIMEOUT_MS)
+
+it('answers a double press made with the keyboard alone: Tab onto the button, then Enter twice', async () => {
+  const origin = await serve('Risk keyboard fixture')
+  const { app, chrome } = await launchShell()
+  try {
+    await stubNativeDialogs(app)
+    await visit(app, chrome, `${origin}/`)
+    await askDevQuestion(app, { ...RISK_ROWS, choices: (RISK_ROWS.choices ?? []).map((row) => row.id === 'send' ? { ...row, on: true } : row) })
+    const panel = await waitQuestion(app)
+    await panel.waitForSelector('.q:not(.arming)')
+    expect(await waitDoubleNote(panel, 'Press Only this time or Allow on this site twice: a high-risk row is on.')).toContain('twice')
+
+    // The panel starts on itself; Tab walks the switches, then Not now, Only this time and Allow on this site.
+    for (let step = 0; step < 6; step += 1) {
+      await panel.keyboard.press('Tab')
+      if (await panel.evaluate(() => document.activeElement?.getAttribute('data-button') === '2')) break
+    }
+    expect(await panel.evaluate(() => document.activeElement?.getAttribute('data-button'))).toBe('2')
+    // The keyboard has to be quiet for the guard before a press counts.
+    await delay(700)
+    await panel.keyboard.press('Enter')
+    expect(await waitFor(async () => (await panel.locator(ALLOW_SITE).textContent()) === 'Press again')).toBe(true)
+    expect(await devQuestionResults(app)).toEqual([])
+    await panel.keyboard.press('Enter').catch(() => undefined)
+    expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
+    expect((await devQuestionResults(app))[0]).toMatchObject({ response: 2, chosen: ['read', 'send'] })
+  } finally {
+    await closeElectron(app)
+  }
+}, E2E_TIMEOUT_MS)
+
+it('draws a pick-one list with exactly one selected, moves it with the arrow keys and answers with the pick', async () => {
+  const origin = await serve('Options fixture')
+  const { app, chrome } = await launchShell()
+  try {
+    await stubNativeDialogs(app)
+    await visit(app, chrome, `${origin}/`)
+    await askDevQuestion(app, {
+      kind: 'consent',
+      origin: 'bisq.eth',
+      message: 'bisq.eth needs Monero support (XMR_0_1). Your browser has none yet.',
+      options: [
+        { id: 'own', message: 'Use the site\'s own', detail: 'Runs only inside bisq.eth', tag: 'Score L3' },
+        { id: 'xmr', message: 'Monero by xmr.eth', detail: 'Added to the browser from Explore', tag: 'Score L4' },
+        { id: 'cake', message: 'Cake by cake.eth', detail: 'Added to the browser from Explore', tag: 'Score L3' }
+      ],
+      buttons: ['Not now', 'Use'],
+      cancelId: 0,
+      guarded: [1],
+      focus: 'dialog'
+    })
+    const panel = await waitQuestion(app)
+    await panel.waitForSelector('.q:not(.arming)')
+    const said = await readQuestion(panel)
+    expect(said.options).toEqual(['Use the site\'s own', 'Monero by xmr.eth', 'Cake by cake.eth'])
+    expect(said.picked).toBe('Use the site\'s own')
+    expect(await panel.locator('.q-option[aria-checked="true"]').count()).toBe(1)
+
+    await panel.locator('.q-option[data-option="xmr"]').click()
+    expect((await readQuestion(panel)).picked).toBe('Monero by xmr.eth')
+    await panel.locator('.q-option[data-option="xmr"]').press('ArrowDown')
+    expect((await readQuestion(panel)).picked).toBe('Cake by cake.eth')
+    expect(await panel.locator('.q-option[aria-checked="true"]').count()).toBe(1)
+
+    await answerQuestion(app, 'Use')
+    expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
+    expect((await devQuestionResults(app))[0]).toMatchObject({ response: 1, clicked: true, option: 'cake' })
     expect(await noNativeDialogs(app)).toEqual([])
   } finally {
     await closeElectron(app)

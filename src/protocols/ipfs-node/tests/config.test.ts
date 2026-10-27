@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { DATABASE_FILE, LOCK_DIRECTORY, PIN_CAP_BYTES, nodeArguments, prepareDataDir, routingModeOf } from '../config.js'
+import { DATABASE_FILE, LOCK_DIRECTORY, PIN_CAP_BYTES, STORE_CAP_BYTES, nodeArguments, prepareDataDir, routingModeOf } from '../config.js'
 import { IPFS_NODE } from '../kind.js'
 import { featureOptions, routingOptions } from '../protocol.js'
 
@@ -40,15 +40,21 @@ describe('nodeArguments', () => {
     ])
   })
 
-  it('passes the pin cap only when the node it starts advertises pinning, so a node without the flag never sees it', () => {
+  it('passes the store size and the pin cap only when the node it starts advertises pinning, so a node without the flags never sees them', () => {
     const base = ['ipfs-node', '--addr', '127.0.0.1:24242', '--online', '--routing-mode', 'light-dht']
     const tail = ['--db', '/data/blocks.db', '--trace-filter', 'warn']
-    const pins = [...base, '--pin-cap-bytes', String(PIN_CAP_BYTES), ...tail]
+    const pins = [...base, '--store-cap-bytes', String(STORE_CAP_BYTES), '--pin-cap-bytes', String(PIN_CAP_BYTES), ...tail]
     expect(nodeArguments({ apiPort: 24_242, options: { ...routingOptions(false), ...featureOptions(['add', 'pin']) } })).toEqual(pins)
     expect(nodeArguments({ apiPort: 24_242, options: { ...routingOptions(false), ...featureOptions(['pin']) } })).toEqual(pins)
     expect(nodeArguments({ apiPort: 24_242, options: { ...routingOptions(false), ...featureOptions(['add']) } })).toEqual([...base, ...tail])
     expect(nodeArguments({ apiPort: 24_242, options: { ...routingOptions(false), ...featureOptions(undefined) } })).toEqual([...base, ...tail])
     expect(nodeArguments({ apiPort: 24_242, options: routingOptions(false) })).toEqual([...base, ...tail])
+  })
+
+  it('sizes one site\'s pin cap as a share of the budget all sites\' pins draw on, so one site cannot take the whole of it', () => {
+    // The node keeps half its store for pins, whatever the partition: the budget is STORE_CAP_BYTES / 2.
+    expect(PIN_CAP_BYTES * 8).toBeLessThanOrEqual(STORE_CAP_BYTES / 2)
+    expect(PIN_CAP_BYTES).toBeLessThan(STORE_CAP_BYTES / 2)
   })
 
   it('hands the features the manifest names on as one option, and none when it names none', () => {

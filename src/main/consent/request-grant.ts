@@ -135,19 +135,39 @@ export type PendingGrantPrompts = Map<string, Promise<void>>
  * `withOriginQueue` does. `task`'s own success or failure never affects the
  * next caller's turn: the queued promise resolves once `task` SETTLES,
  * whichever way, so one dialog erroring never wedges the next one.
+ *
+ * `signal` ends the wait: a call whose caller stopped waiting while it sat
+ * queued rejects with the signal's reason at once, without running `task`, and
+ * the turns behind it still follow the turns ahead.
  */
-async function withOriginTurn<T> (origin: string, turns: PendingGrantPrompts, task: () => Promise<T>): Promise<T> {
+export async function withOriginTurn<T> (origin: string, turns: PendingGrantPrompts, task: () => Promise<T>, signal?: AbortSignal): Promise<T> {
   const ahead = turns.get(origin) ?? Promise.resolve()
   let release: () => void = () => {}
   const mine = new Promise<void>((resolve) => { release = resolve })
   const settled = ahead.then(() => mine)
   turns.set(origin, settled)
-  await ahead
   try {
+    if (signal === undefined) await ahead
+    else await untilAborted(ahead, signal)
     return await task()
   } finally {
     release()
     void settled.then(() => { if (turns.get(origin) === settled) turns.delete(origin) }).catch((error: unknown) => { console.error('[consent] clearing a finished consent turn failed:', error) })
+  }
+}
+
+/** Settles when `work` does, or rejects with the reason of `signal` the moment it aborts (at once when it already has). */
+async function untilAborted (work: Promise<void>, signal: AbortSignal): Promise<void> {
+  signal.throwIfAborted()
+  let onAbort: (() => void) | undefined
+  const aborted = new Promise<never>((_resolve, reject) => {
+    onAbort = () => { reject(signal.reason) }
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+  try {
+    await Promise.race([work, aborted])
+  } finally {
+    if (onAbort !== undefined) signal.removeEventListener('abort', onAbort)
   }
 }
 
