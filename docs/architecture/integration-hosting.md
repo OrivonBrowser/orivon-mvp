@@ -76,7 +76,9 @@ of a connection.
 A component exports the reactor `orivon:integration/provider`: `call(code, function, args, context)`
 returns a `value` or a `failure`. Values are the module's bounded type language as a table of nodes, because WIT has no
 recursive types. The one import is `orivon:integration/uses`, the component's `use`, on the integration's own
-grants. The world imports no `wasi:sockets`: a component has no way out but codes.
+grants. The world imports no `wasi:sockets`: a component of a logic type has no way out but codes. A component of
+an egress type that holds its grant is given sockets that run through the browser's socket path, as `net` does for a
+page, and never ones of its own.
 
 ## Errors
 
