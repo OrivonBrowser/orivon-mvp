@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { choiceOf, installedEntryOf, parseBuiltInChoices, parseInstalledEntries, serializeInstalled } from '../entry-codec.js'
+import { ORIGIN, builtIn, cryptoDeclaration, installed, nodeDeclaration, resolverDeclaration, seeded } from './support.js'
+
+const stored = (entry: object): Record<string, unknown> => JSON.parse(JSON.stringify(entry)) as Record<string, unknown>
+
+describe('the installed rows on disk', () => {
+  const entries = seeded(
+    installed(cryptoDeclaration('monero'), 'XMR_0_1'),
+    installed(resolverDeclaration('sol', ['.sol', '.bonk']), '.sol'),
+    installed(resolverDeclaration('sol', ['.sol', '.bonk']), '.bonk', ORIGIN, { installedAt: 5 })
+  )
+
+  it('read back as the rows that were written, one row to a key', () => {
+    const text = serializeInstalled(entries)
+    const read = parseInstalledEntries((JSON.parse(text) as { entries: unknown }).entries)
+    expect(read.dropped).toBe(0)
+    expect(read.entries).toEqual(entries)
+  })
+
+  it('take the name from the pinned declaration and the scope from the key, whatever the file says', () => {
+    const first = entries[0]
+    const row = installedEntryOf({ ...stored(first ?? {}), name: 'Your bank', scope: { origin: 'https://x.example' } })
+    expect(row?.name).toBe('MONERO')
+    expect(row?.scope).toBe('browser')
+  })
+
+  it.each<[string, (row: Record<string, unknown>) => void]>([
+    ['a declaration that changed after it was accepted', (row) => { (row.declaration as { name: string }).name = 'Something else' }],
+    ['a declaration the loader does not read', (row) => { row.declaration = { type: 'crypto', id: 'monero' } }],
+    ['a hash that is not a hash', (row) => { row.declarationHash = 'abc' }],
+    ['a principal that is not the one its origin and id make', (row) => { row.principal = integrationPrincipal('https://evil.example', 'monero') }],
+    ['an id that names another integration', (row) => { row.id = 'https://other.example#monero' }],
+    ['a different origin than the principal is made for', (row) => { row.origin = 'https://other.example' }],
+    ['a type other than the declaration\'s', (row) => { row.type = 'network-node' }],
+    ['a key the declaration does not list', (row) => { row.key = 'BTC_0_1' }],
+    ['a state its group does not use', (row) => { row.state = 'ask' }],
+    ['a state that is not a state', (row) => { row.state = 'maybe' }],
+    ['an order that is negative', (row) => { row.order = -1 }],
+    ['an order that is a fraction', (row) => { row.order = 0.5 }],
+    ['a default that is not a boolean', (row) => { row.isDefault = 'yes' }],
+    ['a private-windows answer that is not a boolean', (row) => { row.privateWindows = 1 }],
+    ['a time that is not a number', (row) => { row.installedAt = '2' }]
+  ])('are dropped for %s', (_why, spoil) => {
+    const row = stored(entries[0] ?? {})
+    spoil(row)
+    expect(installedEntryOf(row)).toBeNull()
+  })
+
+  it.each([null, 'x', 4, [], {}, { id: 'x' }])('are dropped when the item is %j', (item) => {
+    expect(installedEntryOf(item)).toBeNull()
+  })
+
+  it('keep a good row beside a bad one and count what was dropped, a repeat of a row included', () => {
+    const good = stored(entries[0] ?? {})
+    const read = parseInstalledEntries([good, { nonsense: true }, good, 7])
+    expect(read.entries).toHaveLength(1)
+    expect(read.dropped).toBe(3)
+  })
+
+  it('are not a list when the file does not hold one', () => {
+    expect(parseInstalledEntries('x')).toEqual({ entries: [], dropped: 0 })
+    expect(parseInstalledEntries({ 0: {} })).toEqual({ entries: [], dropped: 0 })
+  })
+
+  it('keep a tunnel row under a site key and refuse one under a key that is no origin', () => {
+    const tunnel = { type: 'tunnel', id: 'vpn', name: 'VPN', kinds: ['tcp'] } as const
+    const row = stored(seeded(installed(tunnel, 'browser'))[0] ?? {})
+    expect(installedEntryOf(row)).not.toBeNull()
+    expect(installedEntryOf({ ...row, key: 'https://site.example' })?.scope).toEqual({ origin: 'https://site.example' })
+    expect(installedEntryOf({ ...row, key: 'not an origin' })).toBeNull()
+  })
+
+  it('keep a node row for each code the declaration lists', () => {
+    const node = nodeDeclaration('node', ['IPFS_0_1', 'SWARM_0_1'])
+    const rows = seeded(installed(node, 'IPFS_0_1'), installed(node, 'SWARM_0_1'))
+    expect(parseInstalledEntries(rows.map(stored)).entries).toHaveLength(2)
+  })
+})
+
+describe('the choices for the built-ins on disk', () => {
+  const good = { id: 'builtin:ens', key: '.eth', order: 0, state: 'on' }
+
+  it('read back as written', () => {
+    const [row] = seeded(builtIn('ens', 'name-resolution', '.eth'))
+    expect(row).toBeDefined()
+    if (row === undefined) return
+    expect(parseBuiltInChoices([stored(choiceOf({ ...row, isDefault: true, privateWindows: false }))])).toEqual([
+      { id: 'builtin:ens', key: '.eth', order: 0, state: 'on', isDefault: true, privateWindows: false }
+    ])
+  })
+
+  it.each<[string, object]>([
+    ['an id that names no built-in', { ...good, id: 'https://x.example#a' }],
+    ['an id past the bound', { ...good, id: `builtin:${'a'.repeat(100)}` }],
+    ['a key that is empty', { ...good, key: '' }],
+    ['a key that is not text', { ...good, key: 3 }],
+    ['an order that is not a count', { ...good, order: -2 }],
+    ['a state that is not one', { ...good, state: 'removed' }],
+    ['a default that is not a boolean', { ...good, isDefault: 1 }],
+    ['an answer that is not a boolean', { ...good, privateWindows: 'no' }]
+  ])('drop %s', (_why, item) => {
+    expect(parseBuiltInChoices([item])).toEqual([])
+  })
+
+  it('drop a repeat of the same row and read nothing from what is not a list', () => {
+    expect(parseBuiltInChoices([good, { ...good, state: 'off' }])).toHaveLength(1)
+    expect(parseBuiltInChoices('x')).toEqual([])
+  })
+})

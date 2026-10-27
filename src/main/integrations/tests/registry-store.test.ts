@@ -1,0 +1,161 @@
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { choiceOf } from '../entry-codec.js'
+import { RegistryStore, RegistryStoreError, readInstalledEntries, readInstalledNamespacesBeforeReady } from '../registry-store.js'
+import { LOOPBACK, builtIn, cryptoDeclaration, installed, profile, resolverDeclaration, seeded } from './support.js'
+
+const quiet = (): void => {}
+const filesIn = (userData: string): string[] => existsSync(join(userData, 'integrations')) ? readdirSync(join(userData, 'integrations')).sort() : []
+
+function entriesFor () {
+  const entries = seeded(
+    builtIn('ens', 'name-resolution', '.eth'),
+    installed(cryptoDeclaration('monero'), 'XMR_0_1'),
+    installed(resolverDeclaration('sol', ['.sol']), '.sol')
+  )
+  return { entries, choices: entries.filter((entry) => entry.builtIn).map(choiceOf), installed: entries.filter((entry) => !entry.builtIn) }
+}
+
+describe('the registry files', () => {
+  it('read as nothing when the profile has none', () => {
+    expect(new RegistryStore(profile(), { writable: true, log: quiet }).load()).toEqual({ choices: [], installed: [] })
+  })
+
+  it('round-trip the choices for the built-ins and the installed rows, as two version 1 files', () => {
+    const userData = profile()
+    const { entries, choices, installed: rows } = entriesFor()
+    new RegistryStore(userData, { writable: true, log: quiet }).save(choices, entries)
+    expect(filesIn(userData)).toEqual(['builtins.json', 'installed.json'])
+    expect(JSON.parse(readFileSync(join(userData, 'integrations', 'builtins.json'), 'utf8'))).toMatchObject({ version: 1 })
+    expect(JSON.parse(readFileSync(join(userData, 'integrations', 'installed.json'), 'utf8'))).toMatchObject({ version: 1 })
+    expect(new RegistryStore(userData, { writable: true, log: quiet }).load()).toEqual({ choices, installed: rows })
+  })
+
+  it('leave no temp file beside them', () => {
+    const userData = profile()
+    const { entries, choices } = entriesFor()
+    new RegistryStore(userData, { writable: true, log: quiet }).save(choices, entries)
+    expect(filesIn(userData).filter((name) => name.endsWith('.tmp'))).toEqual([])
+  })
+
+  it('are not written for a row offered from a loopback or plain-http origin, which holds until the browser quits', () => {
+    const userData = profile()
+    const entries = seeded(installed(cryptoDeclaration('local'), 'XMR_0_1', LOOPBACK), installed(cryptoDeclaration('plain'), 'XMR_0_1', 'http://plain.example'), installed(cryptoDeclaration('kept'), 'XMR_0_1'))
+    new RegistryStore(userData, { writable: true, log: quiet }).save([], entries)
+    expect(readInstalledEntries(userData).map((entry) => entry.id)).toEqual(['https://site.example#kept'])
+  })
+
+  it('write a file only when it changed', () => {
+    const userData = profile()
+    const store = new RegistryStore(userData, { writable: true, log: quiet })
+    const { entries, choices } = entriesFor()
+    store.save(choices, entries)
+    writeFileSync(join(userData, 'integrations', 'installed.json'), 'marker')
+    store.save(choices, entries)
+    expect(readFileSync(join(userData, 'integrations', 'installed.json'), 'utf8')).toBe('marker')
+    store.save(choices, entries.slice(0, 2))
+    expect(readFileSync(join(userData, 'integrations', 'installed.json'), 'utf8')).not.toBe('marker')
+  })
+
+  it('write nothing, not even a folder, when they are empty and were never there', () => {
+    const userData = profile()
+    const store = new RegistryStore(userData, { writable: true, log: quiet })
+    store.load()
+    store.save([], [])
+    expect(filesIn(userData)).toEqual([])
+  })
+
+  it('are only read by a private session, which writes nothing whatever it is given', () => {
+    const userData = profile()
+    const { entries, choices } = entriesFor()
+    new RegistryStore(userData, { writable: false, log: quiet }).save(choices, entries)
+    expect(filesIn(userData)).toEqual([])
+    new RegistryStore(userData, { writable: true, log: quiet }).save(choices, entries)
+    const session = new RegistryStore(userData, { writable: false, log: quiet })
+    expect(session.load().installed).toHaveLength(2)
+    session.save([], [])
+    expect(new RegistryStore(userData, { writable: true, log: quiet }).load().installed).toHaveLength(2)
+  })
+
+  it.each([
+    ['text that is not JSON', '{not json'],
+    ['a list', '[]'],
+    ['a file of another version', JSON.stringify({ version: 2, entries: [] })],
+    ['no version', JSON.stringify({ entries: [] })]
+  ])('read as empty for %s, keep a copy of it, and are then written over', (_why, text) => {
+    const userData = profile()
+    mkdirSync(join(userData, 'integrations'), { recursive: true })
+    writeFileSync(join(userData, 'integrations', 'installed.json'), text)
+    const messages: string[] = []
+    const store = new RegistryStore(userData, { writable: true, log: (message) => messages.push(message) })
+    expect(store.load().installed).toEqual([])
+    expect(readFileSync(join(userData, 'integrations', 'installed.json.corrupt'), 'utf8')).toBe(text)
+    expect(messages.join('\n')).toContain('installed.json')
+    const { entries, choices } = entriesFor()
+    store.save(choices, entries)
+    expect(new RegistryStore(userData, { writable: true, log: quiet }).load().installed).toHaveLength(2)
+    expect(readFileSync(join(userData, 'integrations', 'installed.json.corrupt'), 'utf8')).toBe(text)
+  })
+
+  it('drop a row that does not hold and keep the rest, saying how many', () => {
+    const userData = profile()
+    const { entries, choices } = entriesFor()
+    new RegistryStore(userData, { writable: true, log: quiet }).save(choices, entries)
+    const path = join(userData, 'integrations', 'installed.json')
+    const file = JSON.parse(readFileSync(path, 'utf8')) as { entries: unknown[] }
+    writeFileSync(path, JSON.stringify({ ...file, entries: [...file.entries, { id: 'nonsense' }] }))
+    const messages: string[] = []
+    expect(new RegistryStore(userData, { writable: true, log: (message) => messages.push(message) }).load().installed).toHaveLength(2)
+    expect(messages).toEqual(['[integrations] 1 installed rows did not hold and were left out'])
+  })
+
+  it('refuse a change, naming the store, when the disk refuses it', () => {
+    const userData = profile()
+    writeFileSync(join(userData, 'integrations'), 'a file where the folder goes')
+    const { entries, choices } = entriesFor()
+    expect(() => { new RegistryStore(userData, { writable: true, log: quiet }).save(choices, entries) }).toThrow(RegistryStoreError)
+  })
+
+  it('are not written over when they are there and cannot be read', () => {
+    const userData = profile()
+    mkdirSync(join(userData, 'integrations', 'installed.json'), { recursive: true })
+    const store = new RegistryStore(userData, { writable: true, log: quiet })
+    expect(store.load().installed).toEqual([])
+    const { entries, choices } = entriesFor()
+    expect(() => { store.save(choices, entries) }).toThrow(RegistryStoreError)
+  })
+})
+
+describe('the namespaces read before Electron is ready', () => {
+  const save = (userData: string, ...rows: Array<Parameters<typeof installed>>): void => {
+    const entries = seeded(...rows.map((row) => installed(...row)))
+    new RegistryStore(userData, { writable: true, log: quiet }).save([], entries)
+  }
+
+  it('are the keys of the name-resolution rows that are not off, each once', () => {
+    const userData = profile()
+    save(userData, [resolverDeclaration('sol', ['.sol', '.bonk']), '.sol'], [resolverDeclaration('sol', ['.sol', '.bonk']), '.bonk'], [cryptoDeclaration('monero'), 'XMR_0_1'], [resolverDeclaration('other', ['.sol']), '.sol', 'https://other.example'])
+    expect([...readInstalledNamespacesBeforeReady(userData)].sort()).toEqual(['.bonk', '.sol'])
+  })
+
+  it('leave out a row that is off', () => {
+    const userData = profile()
+    const entries = seeded(installed(resolverDeclaration('sol', ['.sol']), '.sol')).map((entry) => ({ ...entry, state: 'off' as const }))
+    new RegistryStore(userData, { writable: true, log: quiet }).save([], entries)
+    expect(readInstalledNamespacesBeforeReady(userData)).toEqual([])
+  })
+
+  it('leave out a row whose declaration was changed on disk, and read nothing from a file that is not usable', () => {
+    const userData = profile()
+    save(userData, [resolverDeclaration('sol', ['.sol']), '.sol'])
+    const path = join(userData, 'integrations', 'installed.json')
+    const file = JSON.parse(readFileSync(path, 'utf8')) as { entries: Array<{ declaration: { namespaces: string[] } }> }
+    file.entries.forEach((row) => { row.declaration.namespaces = ['.sol', '.com'] })
+    writeFileSync(path, JSON.stringify(file))
+    expect(readInstalledNamespacesBeforeReady(userData)).toEqual([])
+    writeFileSync(path, 'junk')
+    expect(readInstalledNamespacesBeforeReady(userData)).toEqual([])
+    expect(readInstalledNamespacesBeforeReady(join(userData, 'nowhere'))).toEqual([])
+  })
+})

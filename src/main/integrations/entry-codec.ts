@@ -1,0 +1,145 @@
+// How the registry's rows are written to disk and read back. Both files are untrusted on the way in: a row survives only
+// if every field has the type and the value it must have, and an installed row is rebuilt from its pinned declaration,
+// which is read again by the loader's own reader and must hash to the hash the row carries.
+import { INTEGRATION_TYPES } from '../../contracts/index.js'
+import type { Integration, IntegrationType } from '../../contracts/index.js'
+import { isolationKeyFromUrl } from '../../broker/policy/origin.js'
+import { integrationPrincipal } from '../../broker/policy/principal.js'
+import { BROWSER_SCOPE, ENTRY_STATES, GROUP_BY_TYPE, KEY_KIND_BY_TYPE, STATES_BY_GROUP, keysOf, scopeOfKey } from '../../integrations/registry-model.js'
+import type { EntryState, IntegrationEntry } from '../../integrations/registry-model.js'
+import { declarationHashOf, readIntegrations } from '../../loader/manifest/integrations.js'
+import { isRecord } from './stored-file.js'
+
+/** Rows a file may hold. Provisional: far more than a person installs. */
+export const MAX_ROWS = 1024
+const MAX_KEY_LENGTH = 128
+const MAX_ID_LENGTH = 80
+const BUILT_IN_PREFIX = 'builtin:'
+const SHA256 = /^[0-9a-f]{64}$/
+
+/** What the person chose for a built-in row. The row itself, and what it provides and uses, come from the browser. */
+export interface BuiltInChoice {
+  readonly id: string
+  readonly key: string
+  readonly order: number
+  readonly state: EntryState
+  readonly isDefault?: true
+  readonly privateWindows?: boolean
+}
+
+export function choiceOf (entry: IntegrationEntry): BuiltInChoice {
+  return {
+    id: entry.id,
+    key: entry.key,
+    order: entry.order,
+    state: entry.state,
+    ...(entry.isDefault === true ? { isDefault: true as const } : {}),
+    ...(entry.privateWindows === undefined ? {} : { privateWindows: entry.privateWindows })
+  }
+}
+
+const isOrder = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+const isState = (value: unknown): value is EntryState => typeof value === 'string' && (ENTRY_STATES as readonly string[]).includes(value)
+
+/** The choices a file lists, in file order; a row that is not a choice, or repeats an earlier one, is dropped. */
+export function parseBuiltInChoices (list: unknown): BuiltInChoice[] {
+  if (!Array.isArray(list)) return []
+  const choices: BuiltInChoice[] = []
+  const seen = new Set<string>()
+  for (const item of list.slice(0, MAX_ROWS) as unknown[]) {
+    if (!isRecord(item)) continue
+    const { id, key, order, state, isDefault, privateWindows } = item
+    if (typeof id !== 'string' || !id.startsWith(BUILT_IN_PREFIX) || id.length > MAX_ID_LENGTH || typeof key !== 'string' || key.length === 0 || key.length > MAX_KEY_LENGTH) continue
+    if (!isOrder(order) || !isState(state)) continue
+    if ((isDefault !== undefined && typeof isDefault !== 'boolean') || (privateWindows !== undefined && typeof privateWindows !== 'boolean')) continue
+    if (seen.has(`${id}\n${key}`)) continue
+    seen.add(`${id}\n${key}`)
+    choices.push({ id, key, order, state, ...(isDefault === true ? { isDefault: true as const } : {}), ...(privateWindows === undefined ? {} : { privateWindows }) })
+  }
+  return choices
+}
+
+/** What an installed row writes: everything the row holds that the declaration does not already say. */
+function storedInstalled (entry: IntegrationEntry): Record<string, unknown> {
+  return {
+    id: entry.id,
+    principal: entry.principal,
+    type: entry.type,
+    key: entry.key,
+    origin: entry.origin,
+    state: entry.state,
+    order: entry.order,
+    ...(entry.isDefault === true ? { isDefault: true } : {}),
+    ...(entry.privateWindows === undefined ? {} : { privateWindows: entry.privateWindows }),
+    declarationHash: entry.declarationHash,
+    declaration: entry.declaration,
+    installedAt: entry.installedAt
+  }
+}
+
+export const serializeBuiltInChoices = (choices: readonly BuiltInChoice[]): string => JSON.stringify({ version: 1, entries: choices })
+
+export const serializeInstalled = (entries: readonly IntegrationEntry[]): string => JSON.stringify({ version: 1, entries: entries.map(storedInstalled) })
+
+function keyFits (declaration: Integration, key: string): boolean {
+  if (key.length === 0 || key.length > MAX_KEY_LENGTH) return false
+  if (KEY_KIND_BY_TYPE[declaration.type] === 'scope') return key === BROWSER_SCOPE || isolationKeyFromUrl(key) === key
+  return keysOf(declaration).includes(key)
+}
+
+/** The declaration as the loader reads a pinned one; undefined when it does not read as exactly one integration. */
+function pinnedDeclaration (raw: unknown): Integration | undefined {
+  try {
+    const read = readIntegrations({ integrations: [raw] }, true)
+    return read.integrations?.length === 1 ? read.integrations[0] : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** One stored installed row, or null. The name and the scope come from the declaration and the key, never from the file. */
+export function installedEntryOf (item: unknown): IntegrationEntry | null {
+  if (!isRecord(item)) return null
+  const { id, principal, type, key, origin, state, order, isDefault, privateWindows, declarationHash, declaration, installedAt } = item
+  if (typeof origin !== 'string' || typeof key !== 'string' || typeof declarationHash !== 'string' || !SHA256.test(declarationHash)) return null
+  const pinned = pinnedDeclaration(declaration)
+  if (pinned === undefined || declarationHashOf(pinned) !== declarationHash) return null
+  const expected = integrationPrincipal(origin, pinned.id)
+  if (expected === null || principal !== expected || id !== `${origin}#${pinned.id}`) return null
+  if (type !== pinned.type || !(INTEGRATION_TYPES as readonly string[]).includes(type) || !keyFits(pinned, key)) return null
+  if (!isState(state) || !STATES_BY_GROUP[GROUP_BY_TYPE[pinned.type as IntegrationType]].includes(state) || !isOrder(order)) return null
+  if ((isDefault !== undefined && typeof isDefault !== 'boolean') || (privateWindows !== undefined && typeof privateWindows !== 'boolean')) return null
+  if (typeof installedAt !== 'number' || !Number.isFinite(installedAt)) return null
+  return {
+    id: `${origin}#${pinned.id}`,
+    principal: expected,
+    type: pinned.type,
+    key,
+    origin,
+    builtIn: false,
+    name: pinned.name,
+    scope: pinned.type === 'tunnel' ? scopeOfKey(key) : BROWSER_SCOPE,
+    state,
+    order,
+    ...(isDefault === true ? { isDefault: true } : {}),
+    ...(privateWindows === undefined ? {} : { privateWindows }),
+    declarationHash,
+    declaration: pinned,
+    installedAt
+  }
+}
+
+/** The installed rows a file lists, in file order; a row that does not hold, or repeats an earlier one, is dropped and counted. */
+export function parseInstalledEntries (list: unknown): { readonly entries: IntegrationEntry[], readonly dropped: number } {
+  if (!Array.isArray(list)) return { entries: [], dropped: 0 }
+  const entries: IntegrationEntry[] = []
+  const seen = new Set<string>()
+  let dropped = Math.max(0, list.length - MAX_ROWS)
+  for (const item of list.slice(0, MAX_ROWS) as unknown[]) {
+    const entry = installedEntryOf(item)
+    if (entry === null || seen.has(`${entry.id}\n${entry.key}`)) { dropped += 1; continue }
+    seen.add(`${entry.id}\n${entry.key}`)
+    entries.push(entry)
+  }
+  return { entries, dropped }
+}
