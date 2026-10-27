@@ -45,15 +45,17 @@ export async function dispatchUse (
   }
 }
 
-/** The frames with a question open, so a page cannot queue questions behind the person's answer. */
-const asking = new WeakSet<object>()
+/** The principals each frame has a question open for, so a page cannot queue questions behind the person's answer. A frame can outlive its document, so the place belongs to a frame and the principal that asked. */
+const asking = new WeakMap<object, Set<string>>()
 
-/** Takes the one place a frame has for an open question; `limit` while it holds it. The release frees it once the asker has settled. */
-function openQuestion (frame: object | null): () => void {
+/** Takes the one place a frame has for a principal's open question; `limit` while it holds it. The release frees it once the asker has settled. */
+function openQuestion (frame: object | null, principal: string): () => void {
   if (frame === null) throw fail('denied', 'no authenticated origin for this frame')
-  if (asking.has(frame)) throw fail('limit', 'a question is already open for this page')
-  asking.add(frame)
-  return () => { asking.delete(frame) }
+  const held = asking.get(frame) ?? new Set<string>()
+  if (held.has(principal)) throw fail('limit', 'a question is already open for this page')
+  held.add(principal)
+  asking.set(frame, held)
+  return () => { held.delete(principal) }
 }
 
 /**
@@ -68,7 +70,7 @@ async function request (broker: Broker, origin: string, params: UseRequestParams
   if (plan.unasked) {
     const ask = ctx?.askCodeGrant
     if (ask === undefined) throw fail('unavailable', 'this browser cannot ask for a standard right now')
-    const release = openQuestion(frame)
+    const release = openQuestion(frame, plan.origin)
     let answer: CodeGrantAnswer
     try {
       answer = await ask(origin, plan, abandoned)

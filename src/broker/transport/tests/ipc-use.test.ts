@@ -244,6 +244,27 @@ describe('use.request after a Not now, and while a question is open', () => {
     open.resolve({ decision: 'not-now', groups: [] })
     await Promise.all([first, otherFrame, sameOriginOtherFrame])
   })
+
+  it('does not carry a frame\'s open question over to the next origin loaded in it', async () => {
+    const w = world()
+    const frame = frameFor(APP)
+    const open = deferred<CodeGrantAnswer>()
+    let asked = 0
+    const ctx = ctxWith({ askCodeGrant: async () => { asked += 1; return await open.promise }, standards: providers })
+    const first = handleControlRequest(w.broker, frame, envelope('use.request', { codes: ['ZZZ_0_1'] }), w.transport, undefined, ctx)
+    await tick()
+
+    const next = 'https://next.app.example'
+    const moved = frame.senderFrame as { origin: string, url: string }
+    moved.origin = next
+    moved.url = `${next}/index.html`
+    const second = handleControlRequest(w.broker, frame, envelope('use.request', { codes: ['ZZZ_0_2'] }), w.transport, undefined, ctx)
+    await tick()
+    expect(asked).toBe(2)
+
+    open.resolve({ decision: 'this-time', groups: [] })
+    await Promise.all([first, second])
+  })
 })
 
 describe('use.call', () => {

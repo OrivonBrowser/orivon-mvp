@@ -51,7 +51,12 @@ export interface CodeGrantAnswer {
   readonly groups: ReadonlyArray<{ readonly code: string, readonly groups: readonly string[] }>
 }
 
-/** Main's prompt. Resolves the answer; rejects when the person never answers (`abandoned` aborts when the page left). */
+/**
+ * Main's prompt. Resolves the answer; rejects when the person never answers. `abandoned` aborts at the request's own budget,
+ * and the asker must settle then, because the frame's question place is held until it does. When a queued question's turn
+ * comes, re-run `broker.use.plan` and show nothing when it is no longer `unasked` (an Allow or a Not now answered it meanwhile);
+ * the dispatcher then answers each code from what is granted.
+ */
 export type CodeGrantAsker = (origin: string, plan: CodeGrantPlan, abandoned: AbortSignal) => Promise<CodeGrantAnswer>
 
 /** Where grants came from, recorded with each row. */
