@@ -94,8 +94,13 @@ it('installs a .eth app from verified IPFS content, pins its CID, and opens it f
 
       // The Web3 Score page lists the pinned bundle's version without its build part.
       await chrome.click('#web3-score-btn')
-      const opened = await waitFor(() => findPopup(running) !== undefined, 5_000)
-      const versionRow = opened ? await findPopup(running)!.evaluate(() => Array.from(document.querySelectorAll('.evidence-list dt')).find((dt) => dt.textContent === 'Version')?.nextElementSibling?.textContent ?? null) : null
+      let versionRow: string | null = null
+      await waitFor(async () => {
+        const popup = findPopup(running)
+        if (popup === undefined) return false
+        versionRow = await popup.evaluate(() => Array.from(document.querySelectorAll('.evidence-list dt')).find((dt) => dt.textContent === 'Version')?.nextElementSibling?.textContent ?? null).catch(() => null)
+        return versionRow !== null
+      }, 10_000)
       check(`the Web3 Score page reads the pinned version without its build part (${String(versionRow)})`, versionRow === '1.0.0')
       expect(versionRow).toBe('1.0.0')
 
