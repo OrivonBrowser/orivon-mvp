@@ -96,15 +96,15 @@ export type ContentRoot =
 
 /**
  * What a source that is neither IPFS, Swarm nor DDOC says its bytes are: a score identifier, `<type>:<value>`
- * (`arw:<transaction id>`, `btmh:<multihash>`, `btih:<info-hash>`). Unchecked text here, like a CID: the
- * score client parses it and fails closed.
+ * (`arw:<transaction id>`, `btmh:<multihash>`, `btih:<info-hash>`). Unchecked text here, like a CID: a
+ * later check parses it and refuses what does not fit its type.
  */
 export interface ContentIdentity {
   readonly identity: string
 }
 
-/** The longest `ContentIdentity.identity` a message from the verifier host may carry: the longest form is 73 characters. */
-export const MAX_IDENTITY = 128
+/** The form of `ContentIdentity.identity` a message from the verifier host may carry: printable ASCII with no whitespace, at most 128 characters (the longest form is 73). */
+export const IDENTITY_TEXT = /^[\x21-\x7e]{1,128}$/
 
 /** The one string that stands for a root: its CID, its bundle hash, or the identity a source reported. */
 export function rootId (root: ContentRoot | ContentIdentity): string {

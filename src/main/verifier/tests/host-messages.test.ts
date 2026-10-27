@@ -132,6 +132,7 @@ describe('isHostReplyValue, for the widened record model', () => {
     expect(mount({ root: { identity: '' } })).toBe(false)
     expect(mount({ root: { identity: 'a'.repeat(129) } })).toBe(false)
     expect(mount({ root: { identity: 7 } })).toBe(false)
+    for (const bad of ['btih: x', 'btih:a\nb', 'btih:\u00e9', 'btih:a\u0007b', 'btih:a\rb']) expect(mount({ root: { identity: bad } })).toBe(false)
     expect(mount({ root: { identity: `btih:${'0a'.repeat(20)}`, kind: 'ipfs', cid: 'bafy' } })).toBe(false)
   })
 

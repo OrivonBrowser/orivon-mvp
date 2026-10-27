@@ -69,7 +69,8 @@ export interface WalkedSite {
 
 function checksOf (root: ContentRoot | ContentIdentity | undefined, record: RecordType): SourceChecks {
   if (root === undefined) return record === 'http' ? 'unprotected' : 'unchecked'
-  return 'kind' in root && root.kind === 'ddoc' ? 'ddoc' : 'verified'
+  if ('identity' in root) return 'unchecked'
+  return root.kind === 'ddoc' ? 'ddoc' : 'verified'
 }
 
 export class ProtocolRegistry {

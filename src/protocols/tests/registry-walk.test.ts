@@ -287,7 +287,7 @@ describe('ProtocolRegistry.walk', () => {
     expect(await checksOf('ipfs-node', ipfsRecord(), { kind: 'ipfs', cid: CID })).toBe('verified')
     expect(await checksOf('swarm-node', typed('bzz', { kind: 'swarm', cid: CID }), { kind: 'swarm', cid: CID })).toBe('verified')
     expect(await checksOf('https', server('https'), { kind: 'ddoc', bundleHash: `sha256:${'a'.repeat(64)}` })).toBe('ddoc')
-    expect(await checksOf('https', server('https'), { identity: `btih:${'0a'.repeat(20)}` })).toBe('verified')
+    expect(await checksOf('https', server('https'), { identity: `btih:${'0a'.repeat(20)}` })).toBe('unchecked')
     expect(await checksOf('https', server('https'), null)).toBe('unchecked')
     expect(await checksOf('http', server('http'), null)).toBe('unprotected')
   })
