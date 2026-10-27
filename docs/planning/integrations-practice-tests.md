@@ -1217,6 +1217,21 @@ PT-FX-08a-2  A pin the caller gave up on frees the node's one pin slot
   Status:    open
 ````
 
+### FX-08b A site's IPFS reads and its add read-back stay on its own node row, and its code partition is per profile
+
+````
+PT-FX-08b-1  Adding bytes with the gateways row above the node sends the CID of the bytes to no public gateway
+  Added:     2026-10-27, FX-08b, branch wip/int-FX-08b
+  Check:     with the person's node and the public gateways both On and the gateways placed above the node in the load order, a page's IPFS_0_1 add and the read of what it added send nothing to a public gateway
+  Why here:  the unit tests record the requests that reach a gateway the test configured; only a run of the shipped node behind a logging proxy shows that no request for the new CID leaves the computer by any route
+  Setup:     an ordinary build with the IPFS node ready, a logging HTTP proxy configured as the browser's proxy for the run (or a packet capture of the run), a test page holding the IPFS_0_1 store and read grants, Settings under Web3 (Load sites from): Public gateways On and moved above Orivon's IPFS node
+  Steps:     1. From the page, add 40 bytes nobody else has (a random string). 2. From the page, get the returned CID. 3. Read the proxy log for the CID.
+  Expected:  steps 1 and 2 answer with the CID and the bytes; the log holds no request that names the CID, to any host
+  Failure:   a GET of /ipfs/<cid> to a public gateway: the add or the read still walks the person's order
+  Evidence:  the two results as text and the proxy log
+  Status:    open
+````
+
 ### FX-03 Standards: a cancelled call keeps its in-flight place until the provider ends; a table with no maximum is refused
 
 ````

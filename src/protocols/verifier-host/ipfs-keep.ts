@@ -1,18 +1,18 @@
 // What a page's code asks Orivon's own IPFS node to keep (`IPFS_0_1.add`, `pin`, `unpin`, `pins`): bytes added to the node, a CID
 // fetched and held, in the partition of the asking principal and nowhere else. The node announces nothing. The host trusts it for
-// storing and for nothing else: an added CID is read back through the verifying gatherer and its bytes compared with what was sent
-// before the CID is handed to anyone, and a node that does not advertise `add` or `pin` in `x-orivon-node-features` answers `unavailable`.
+// storing and for nothing else: an added CID is read back from the node alone, through the verifying gatherer, and its bytes compared with
+// what was sent before the CID is handed to anyone, and a node that does not advertise `add` or `pin` in `x-orivon-node-features` answers `unavailable`.
 
 import { createHash } from 'node:crypto'
 import { readCapped } from '../gateways/gateways.js'
 import { PARTITION_HEADER } from '../ipfs-node/protocol.js'
 import { Slots } from '../resolution/slots.js'
-import { CODE_PARTITION, canonicalCid, codeFailure, readCodeFile } from './code-reads.js'
+import { CODE_PARTITION, canonicalCid, codeFailure, readSiteFile } from './code-reads.js'
+import type { DataGatherer } from '../resolution/providers.js'
 import type { NodeLink } from './node-link.js'
 import { partitionStoreKey } from './partition-key.js'
 import { MAX_ADD_BYTES, MAX_PINS, clipMessage } from './protocol.js'
 import type { CodeFailure, CodeReply, HostConfig, HostRequest, IpfsPin, TunnelRoute } from './protocol.js'
-import type { SiteSource } from './serve/sites.js'
 import { allowlisted } from './egress.js'
 import type { WebFetch } from './egress.js'
 import { IPFS_NOT_TUNNELLED } from './tunnel-protocols.js'
@@ -52,22 +52,24 @@ export interface KeepDeps {
   readonly link: NodeLink
   /** Reaches the node's endpoint and nothing else. */
   readonly send: WebFetch
-  /** Where the read-back after an add is made. */
-  readonly sites: SiteSource
+  /** The node's row alone, which the read-back after an add is made through: never the person's load order, which can put a public gateway before the node. */
+  readonly readBack: DataGatherer
   /** Which partition's pin the node runs next. */
   readonly pinTurns: PinTurns
   /** Why the node may not serve a website of this tunnel (its traffic would show the site), or undefined. */
   readonly routeRefusal: (route: TunnelRoute | undefined) => string | undefined
 }
 
+const noNodeToReadFrom: DataGatherer = { id: 'ipfs-node', supports: () => false, mount: async () => { throw new Error('there is no IPFS node to reach') } }
+
 /** What keeping needs, from the host's configuration: the node only when the person reads IPFS from it, and a website of a tunnel only when the node would not show it. */
-export function keepDepsOf (config: HostConfig, fetch: WebFetch, link: NodeLink, sites: SiteSource): KeepDeps {
+export function keepDepsOf (config: HostConfig, fetch: WebFetch, link: NodeLink, readBack: DataGatherer | undefined): KeepDeps {
   const { ipfsNode } = config
   return {
     node: ipfsNode,
     link,
     send: ipfsNode === undefined ? async () => { throw new Error('there is no IPFS node to reach') } : allowlisted([ipfsNode.endpoint], fetch, 'the IPFS node'),
-    sites,
+    readBack: readBack ?? noNodeToReadFrom,
     pinTurns: new PinTurns(),
     routeRefusal: (route) => route === undefined || config.tunnelSitesReadNodes?.[route] === true ? undefined : IPFS_NOT_TUNNELLED
   }
@@ -152,8 +154,10 @@ export async function ipfsAdd (request: Extract<HostRequest, { kind: 'ipfs-add' 
     if (!response.ok) return await statusFailure(response, 'the content')
     const cid = canonicalCid(String((await jsonOf(response) as { cid?: unknown } | null)?.cid))
     if (cid === undefined) return fail('unverifiable', 'the node answered an add with something that is not a CID')
-    // The node is trusted to store, not to name: read the bytes back through the path that checks every block, and compare.
-    const back = await readCodeFile(deps.sites, `${cid}.ipfs.orivon`, partition, route, undefined, MAX_ADD_BYTES, ready.signal)
+    // The node is trusted to store, not to name: read the bytes back from the node alone, through the path that checks every block, and compare.
+    const pointer = { kind: 'ipfs', cid } as const
+    const mounted = await deps.readBack.mount(cid, [{ type: 'contenthash', pointer, provenance: { via: 'address' } }], ready.signal, partition)
+    const back = await readSiteFile(mounted, undefined, MAX_ADD_BYTES, ready.signal)
     if (!back.ok) return back
     if (sha256(back.bytes) !== sha256(bytes)) return fail('unverifiable', 'the CID the node returned names other bytes than were added')
     return { ok: true, cid }

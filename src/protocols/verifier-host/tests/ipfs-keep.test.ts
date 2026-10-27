@@ -6,8 +6,10 @@ import { CID } from 'multiformats/cid'
 import { sha256 } from 'multiformats/hashes/sha2'
 import { startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
 import { MAX_ADD_BYTES } from '../protocol.js'
+import { PARTITION_HEADER } from '../../ipfs-node/protocol.js'
 import type { CodeReply, FromHost, HostConfig, IpfsPin } from '../protocol.js'
 import { partitionStoreKey } from '../partition-key.js'
+import { DEFAULT_LOAD_ORDER, moveRow, setMode } from '../../resolution/load-order.js'
 import { startHost } from '../service.js'
 import type { HostDeps, RunningHost } from '../service.js'
 import { IPFS_NOT_TUNNELLED } from '../tunnel-protocols.js'
@@ -125,6 +127,61 @@ describe('adding bytes to the node', () => {
     host.node({ type: 'node', node: 'ipfs-node', state: 'off', reason: 'a proxy is configured' })
     expect(failure(await asked)).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('a proxy is configured') })
     expect(node.requests).toEqual([])
+  })
+})
+
+describe('the read-back after an add goes to the node alone', () => {
+  /** Answers every request to the public gateway of the test configuration with a 404 of its own, and keeps what was asked, so nothing leaves the test. */
+  function watchedGateway (): { intercept: Intercept, readonly asked: string[] } {
+    const asked: string[] = []
+    return {
+      asked,
+      intercept: async (url) => {
+        if (url.origin !== 'https://a.gateway') return undefined
+        asked.push(url.pathname)
+        return new Response('not here', { status: 404 })
+      }
+    }
+  }
+  const gatewaysAboveNode = moveRow(setMode(DEFAULT_LOAD_ORDER, 'ipfs-gateways', 'on'), 'ipfs-gateways', 1)
+  const nodeAsksAboveGateways = setMode(setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', 'ask'), 'ipfs-gateways', 'on')
+
+  it('does not send the CID of what was added to a public gateway, though the person put the gateways above the node', async () => {
+    const gateway = watchedGateway()
+    const { host } = await started({ features: 'add,pin', intercept: gateway.intercept, config: { loadOrder: gatewaysAboveNode } })
+    const added = await add(host, bytes('a note that is nobody else\'s'))
+    expect(added.ok).toBe(true)
+    expect(gateway.asked).toEqual([])
+  })
+
+  it('adds and reads back through the node when its row is set to ask and the gateways are on, which the load order alone would stop at', async () => {
+    const gateway = watchedGateway()
+    const { host, node } = await started({ features: 'add,pin', intercept: gateway.intercept, config: { loadOrder: nodeAsksAboveGateways } })
+    const added = await add(host, bytes('a note kept while the node row asks'))
+    expect(added.ok).toBe(true)
+    const cid = added.ok ? added.cid : ''
+    expect(node.requests.some((request) => request.startsWith(`/ipfs/${cid}`))).toBe(true)
+    expect(gateway.asked).toEqual([])
+  })
+
+  it('still compares what the node returns with what was sent', async () => {
+    const gateway = watchedGateway()
+    const { host, node } = await started({ features: 'add,pin', intercept: gateway.intercept, config: { loadOrder: gatewaysAboveNode } })
+    node.lieOnNextAdd(node.roots['other'])
+    expect(failure(await add(host, bytes('what the page sent')))).toMatchObject({ failure: 'unverifiable', reason: expect.stringContaining('other bytes') })
+  })
+
+  it('reads the bytes back in the partition of the principal that added them', async () => {
+    const keys = new Set<string>()
+    const { host } = await started({
+      features: 'add,pin',
+      intercept: async (url, init) => {
+        if (url.pathname.startsWith('/ipfs/')) keys.add(new Headers(init?.headers).get(PARTITION_HEADER) ?? '')
+        return undefined
+      }
+    })
+    expect((await add(host, bytes('kept in its own partition'))).ok).toBe(true)
+    expect([...keys]).toEqual([partitionStoreKey(SALT, PARTITION)])
   })
 })
 
