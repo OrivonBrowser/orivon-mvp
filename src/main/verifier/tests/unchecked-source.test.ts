@@ -1,10 +1,15 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CapabilityKind, Grant, Pattern } from '../../../contracts/index.js'
 import { grantKey } from '../../consent/broad-grants.js'
 import type { DialogCaller } from '../../consent/request-grant.js'
+import type { UncheckedSourceAnswer, UncheckedSourceFacts } from '../../consent/unchecked-source-prompt.js'
 import { LoadChoicesStore } from '../load-choices.js'
 
-import { createUncheckedSource } from '../unchecked-source.js'
+// The question itself is P2-18a's and tested there; this suite is what decides who is asked, about what, and what each answer does.
+const askAbout = vi.fn<(caller: DialogCaller | undefined, facts: UncheckedSourceFacts) => Promise<UncheckedSourceAnswer>>()
+vi.mock('../../consent/unchecked-source-prompt.js', () => ({ askAboutUncheckedSource: askAbout }))
+
+const { createUncheckedSource } = await import('../unchecked-source.js')
 
 const ORIGIN = 'https://pick.eth'
 const OTHER = 'https://other.eth'
@@ -39,6 +44,7 @@ function fakeBroker (initial: Record<string, readonly Held[]> = {}, live: Record
   }
 }
 
+const NOTICE = { host: 'pick.eth', row: 'https', server: 'pick.example.org', navigation: true }
 const connectAll: Held = { capability: 'tcp.connect', patterns: ['*:*'] }
 const secrets: Held = { capability: 'secrets', patterns: [] }
 const storage: Held = { capability: 'fs', patterns: [] }
@@ -51,6 +57,8 @@ function setup (initial: Record<string, readonly Held[]> = { [ORIGIN]: [connectA
   const source = createUncheckedSource({ broker: rig.broker, choices, tabsOn: tabsOf, callerFor: () => ({ id: 'tab' }) as unknown as DialogCaller })
   return { ...rig, choices, reloads, source }
 }
+
+beforeEach(() => { askAbout.mockReset() })
 
 describe('the held set', () => {
   it('holds a site that holds a broad grant not yet confirmed, and no other', () => {
@@ -161,5 +169,168 @@ describe('a confirmation and the grant it was given for', () => {
     rig.notify(ORIGIN, 'code')
     await Promise.resolve()
     expect(rig.choices.confirmedGrants(ORIGIN, 'https')).toEqual([CONNECT_ALL])
+  })
+})
+
+describe('the question', () => {
+  const answer = (over: Partial<UncheckedSourceAnswer>): UncheckedSourceAnswer => ({ load: true, kept: [], dropped: [], ...over })
+
+  it('names the site, its server and the unconfirmed broad grants, with the row\'s scheme', async () => {
+    const { source } = setup()
+    askAbout.mockResolvedValue(answer({ load: false }))
+    await source.held(NOTICE)
+    expect(askAbout).toHaveBeenCalledTimes(1)
+    const facts = askAbout.mock.calls[0]?.[1]
+    expect(facts).toMatchObject({ origin: ORIGIN, name: 'pick.eth', server: 'pick.example.org', scheme: 'https' })
+    expect(facts?.grants.map(({ key, capability }) => [key, capability])).toEqual([[CONNECT_ALL, 'tcp.connect'], [SECRETS, 'secrets']])
+    askAbout.mockClear()
+    await source.held({ ...NOTICE, row: 'http', navigation: true })
+    expect(askAbout.mock.calls[0]?.[1].scheme).toBe('http')
+  })
+
+  it('leaves out a grant already confirmed', async () => {
+    const { source, choices } = setup()
+    choices.confirmGrants(ORIGIN, [SECRETS])
+    askAbout.mockResolvedValue(answer({ load: false }))
+    await source.held(NOTICE)
+    expect(askAbout.mock.calls[0]?.[1].grants.map(({ key }) => key)).toEqual([CONNECT_ALL])
+  })
+
+  it('on Load revokes the grants switched off, confirms the rest, and loads every tab on the site again', async () => {
+    const rig = setup(undefined, { [ORIGIN]: 2 })
+    askAbout.mockResolvedValue(answer({ kept: [SECRETS], dropped: [CONNECT_ALL] }))
+    await rig.source.held(NOTICE)
+    expect(rig.revoked).toEqual([[ORIGIN, 'tcp.connect']])
+    expect(rig.choices.confirmedGrants(ORIGIN)).toEqual([SECRETS])
+    expect(rig.source.holds(ORIGIN)).toBe(false)
+    expect(rig.reloads).toEqual([ORIGIN, ORIGIN])
+  })
+
+  it('on Load with every switch on revokes nothing and confirms every grant', async () => {
+    const rig = setup()
+    askAbout.mockResolvedValue(answer({ kept: [CONNECT_ALL, SECRETS] }))
+    await rig.source.held(NOTICE)
+    expect(rig.revoked).toEqual([])
+    expect(rig.choices.confirmedGrants(ORIGIN)).toEqual([CONNECT_ALL, SECRETS])
+    expect(rig.reloads).toEqual([ORIGIN])
+  })
+
+  it('ignores a key it did not offer', async () => {
+    const rig = setup()
+    askAbout.mockResolvedValue(answer({ kept: [CONNECT_ALL], dropped: ['fs:[]'] }))
+    await rig.source.held(NOTICE)
+    expect(rig.revoked).toEqual([])
+  })
+
+  it('on Not now changes nothing: no grant, no confirmation, no reload', async () => {
+    const rig = setup()
+    askAbout.mockResolvedValue(answer({ load: false }))
+    await rig.source.held(NOTICE)
+    expect(rig.revoked).toEqual([])
+    expect(rig.choices.confirmedGrants(ORIGIN)).toEqual([])
+    expect(rig.reloads).toEqual([])
+    expect(rig.source.holds(ORIGIN)).toBe(true)
+  })
+
+  it('asks one question per site at a time', async () => {
+    const rig = setup()
+    let release: (value: UncheckedSourceAnswer) => void = () => {}
+    askAbout.mockImplementation(async () => await new Promise<UncheckedSourceAnswer>((resolve) => { release = resolve }))
+    const first = rig.source.held(NOTICE)
+    await vi.waitFor(() => { expect(askAbout).toHaveBeenCalledTimes(1) })
+    await rig.source.held({ ...NOTICE, navigation: false })
+    await rig.source.held({ ...NOTICE, navigation: false })
+    expect(askAbout).toHaveBeenCalledTimes(1)
+    release(answer({ load: false }))
+    await first
+  })
+
+  it('asks about a page load that started under the open question once that one is closed', async () => {
+    const rig = setup()
+    let release: (value: UncheckedSourceAnswer) => void = () => {}
+    askAbout.mockImplementationOnce(async () => await new Promise<UncheckedSourceAnswer>((resolve) => { release = resolve }))
+    askAbout.mockResolvedValue(answer({ load: false }))
+    const first = rig.source.held(NOTICE)
+    await vi.waitFor(() => { expect(askAbout).toHaveBeenCalledTimes(1) })
+    await rig.source.held({ ...NOTICE, row: 'http' })
+    expect(askAbout).toHaveBeenCalledTimes(1)
+    release(answer({ load: false }))
+    await first
+    expect(askAbout).toHaveBeenCalledTimes(2)
+    expect(askAbout.mock.calls[1]?.[1].scheme).toBe('http')
+  })
+
+  it('asks about two sites at once, each in its own', async () => {
+    const rig = setup({ [ORIGIN]: [connectAll], [OTHER]: [secrets] }, { [ORIGIN]: 1, [OTHER]: 1 })
+    askAbout.mockImplementation(async () => await new Promise<UncheckedSourceAnswer>(() => {}))
+    void rig.source.held(NOTICE)
+    void rig.source.held({ ...NOTICE, host: 'other.eth' })
+    await vi.waitFor(() => { expect(askAbout).toHaveBeenCalledTimes(2) })
+  })
+
+  it('asks again for a page load after Not now, and not for a file asked for after it', async () => {
+    const rig = setup()
+    askAbout.mockResolvedValue(answer({ load: false }))
+    await rig.source.held(NOTICE)
+    await rig.source.held({ ...NOTICE, navigation: false })
+    expect(askAbout).toHaveBeenCalledTimes(1)
+    await rig.source.held(NOTICE)
+    expect(askAbout).toHaveBeenCalledTimes(2)
+  })
+
+  it('asks nothing when no tab shows the site: a background check waits until the site is opened', async () => {
+    const rig = setup(undefined, {})
+    await rig.source.held({ ...NOTICE, navigation: false })
+    expect(askAbout).not.toHaveBeenCalled()
+    expect(rig.source.holds(ORIGIN)).toBe(true)
+  })
+
+  describe('a page load whose tab does not show the site yet', () => {
+    beforeEach(() => { vi.useFakeTimers() })
+    afterEach(() => { vi.useRealTimers() })
+
+    it('waits for the tab to show it, then asks', async () => {
+      const rig = setup(undefined, {})
+      let shown = false
+      const choices = rig.choices
+      const source = createUncheckedSource({ broker: rig.broker, choices, tabsOn: () => shown ? [{ reload: () => {} }] : [], callerFor: () => ({ id: 'tab' }) as unknown as DialogCaller })
+      askAbout.mockResolvedValue(answer({ load: false }))
+      const asked = source.held(NOTICE)
+      await vi.advanceTimersByTimeAsync(300)
+      expect(askAbout).not.toHaveBeenCalled()
+      shown = true
+      await vi.advanceTimersByTimeAsync(200)
+      await asked
+      expect(askAbout).toHaveBeenCalledTimes(1)
+    })
+
+    it('gives up after a few seconds when no tab ever shows it', async () => {
+      const rig = setup(undefined, {})
+      const asked = rig.source.held(NOTICE)
+      await vi.advanceTimersByTimeAsync(6_000)
+      await asked
+      expect(askAbout).not.toHaveBeenCalled()
+    })
+  })
+
+  it('asks nothing, and loads the page, when the grants it was held for are gone', async () => {
+    const rig = setup()
+    rig.persisted.set(ORIGIN, [])
+    await rig.source.held(NOTICE)
+    expect(askAbout).not.toHaveBeenCalled()
+    expect(rig.reloads).toEqual([ORIGIN])
+  })
+
+  it('asks again after Load for a broad grant given since', async () => {
+    const rig = setup({ [ORIGIN]: [connectAll] })
+    askAbout.mockResolvedValueOnce(answer({ kept: [CONNECT_ALL] }))
+    await rig.source.held(NOTICE)
+    expect(rig.source.holds(ORIGIN)).toBe(false)
+    rig.persisted.set(ORIGIN, [connectAll, secrets])
+    rig.notify(ORIGIN)
+    await vi.waitFor(() => { expect(rig.source.holds(ORIGIN)).toBe(true) })
+    askAbout.mockResolvedValueOnce(answer({ load: false }))
+    await rig.source.held(NOTICE)
+    expect(askAbout.mock.calls[1]?.[1].grants.map(({ key }) => key)).toEqual([SECRETS])
   })
 })

@@ -15,7 +15,7 @@ import type { ProtocolAddresses } from '../../address.js'
 import type { ProtocolRegistry } from '../../registry.js'
 import { contentTypeFor } from '../../../loader/serve/content-type.js'
 import { parseRange } from '../../../loader/serve/range.js'
-import { CONTENT_ROOT_HEADER, FAILURE_HEADER, PARTITION_HEADER } from '../../../loader/fetch/content-root.js'
+import { CONTENT_ROOT_HEADER, FAILURE_HEADER, HELD_FAILURE, NAVIGATION_HEADER, PARTITION_HEADER } from '../../../loader/fetch/content-root.js'
 import type { RunCertificate } from './certificate.js'
 import { ERROR_PAGE_CSP, renderErrorPage } from './error-pages.js'
 import type { ErrorPage, SourceOffer } from './error-pages.js'
@@ -75,6 +75,11 @@ function isNavigation (req: IncomingMessage): boolean {
   return req.headers['sec-fetch-mode'] === 'navigate' && (dest === 'document' || dest === 'iframe' || dest === 'frame')
 }
 
+/** A page the person asked to open: a navigation the browser marked, or the request an app's loader makes for it and marks itself. */
+function asksForPage (req: IncomingMessage): boolean {
+  return isNavigation(req) || req.headers[NAVIGATION_HEADER] === '1'
+}
+
 /** The path of an origin-form request target. `//x/y` would read as an authority, so it is refused, not reinterpreted. */
 function pathOf (target: string | undefined, host: string): URL | undefined {
   if (target === undefined || !target.startsWith('/') || target.startsWith('//')) return undefined
@@ -103,6 +108,8 @@ function sendError (res: ServerResponse, shown: string, error: unknown, servedRo
   if (failure === 'not-synced') headers['retry-after'] = '10'
   // Only content that is itself wrong: a source that lied while none delivered the real bytes is a source problem, and says so only in the page.
   if (failure === 'unverifiable' && !(error instanceof ResolutionError && error.sourceFault)) headers[FAILURE_HEADER] = failure
+  // Tells an app's loader to show this page, which says the person is being asked, instead of failing the load.
+  if (page === 'held') headers[FAILURE_HEADER] = HELD_FAILURE
   if (servedRoot !== undefined) headers[CONTENT_ROOT_HEADER] = servedRoot
   res.writeHead(status, headers).end(html)
 }
@@ -260,7 +267,7 @@ async function handle (registry: ProtocolRegistry, sites: SiteSource, routes: Se
     if (res.headersSent) res.destroy()
     else {
       // Told to the shell before the page is sent, so the question is on its way as the holding page arrives.
-      if (error instanceof SourceHeld) onHeld({ host, row: error.row, ...(error.server !== undefined && { server: error.server }), navigation: isNavigation(req) })
+      if (error instanceof SourceHeld) onHeld({ host, row: error.row, ...(error.server !== undefined && { server: error.server }), navigation: asksForPage(req) })
       sendError(res, shown, error, root, gatewayOffer(consent, req.headers, url, partition, error, servedByNode, routeOf(req) !== 'direct'))
     }
   }

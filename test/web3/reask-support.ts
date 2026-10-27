@@ -43,6 +43,8 @@ export interface ReaskRig {
   readonly plain: RecordServer
   /** `worker.eth`: a site whose service worker answers from its cache, and a TLS server of its own. */
   readonly worker: RecordServer
+  /** `hosted.eth`: no contenthash, a TLS server that serves the app itself. */
+  readonly hosted: RecordServer
   /** The names' records, as the verifier's fixtures hold them. */
   readonly fixtures: string
   readonly spki: string
@@ -50,7 +52,7 @@ export interface ReaskRig {
   close: () => Promise<void>
 }
 
-export const SERVER_TITLES = { https: 'reask from https', http: 'reask from http', plain: 'plain from http', worker: 'worker from https' } as const
+export const SERVER_TITLES = { https: 'reask from https', http: 'reask from http', plain: 'plain from http', worker: 'worker from https', hosted: 'hosted from https' } as const
 
 /** The sites, their record servers and the gateway behind them, for one spec. Close it in `finally`. */
 export async function startReaskRig (): Promise<ReaskRig> {
@@ -65,13 +67,16 @@ export async function startReaskRig (): Promise<ReaskRig> {
   const http = await startRecordServer({ files: { '/': page(SERVER_TITLES.http) } })
   const plain = await startRecordServer({ files: { '/': page(SERVER_TITLES.plain) } })
   const worker = await startRecordServer({ files: { '/': page(SERVER_TITLES.worker), '/app.js': 'document.body.dataset.ran = "server"' }, tls })
+  const hostedFiles = reaskSite(SERVER_TITLES.hosted, 'eth.orivon.reask.hosted')
+  const hosted = await startRecordServer({ files: { '/': hostedFiles['index.html']!, '/index.html': hostedFiles['index.html']!, '/app.js': hostedFiles['app.js']!, '/.well-known/orivon.json': hostedFiles['.well-known/orivon.json']! }, tls })
   const fixtures = JSON.stringify({
     'reask.eth': { contenthash: `ipfs://${gateway.roots['reask']!}`, 'content.https': https.url, 'content.http': http.url },
     'plain.eth': { contenthash: `ipfs://${gateway.roots['plain']!}`, 'content.http': plain.url },
-    'worker.eth': { contenthash: `ipfs://${gateway.roots['worker']!}`, 'content.https': worker.url }
+    'worker.eth': { contenthash: `ipfs://${gateway.roots['worker']!}`, 'content.https': worker.url },
+    'hosted.eth': { 'content.https': hosted.url }
   })
   return {
-    https, http, plain, worker, fixtures, spki: tls.spki,
+    https, http, plain, worker, hosted, fixtures, spki: tls.spki,
     launch: async ({ httpRowOn = false, reuse, scheme } = {}) => {
       const order = httpRowOn ? encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'http', 'on')) : undefined
       const app = await launchElectron({
@@ -100,7 +105,7 @@ export async function startReaskRig (): Promise<ReaskRig> {
       return { app, chrome }
     },
     close: async () => {
-      await Promise.all([https.close(), http.close(), plain.close(), worker.close()])
+      await Promise.all([https.close(), http.close(), plain.close(), worker.close(), hosted.close()])
       await gateway.close()
       rmSync(dir, { recursive: true, force: true })
     }
@@ -111,6 +116,33 @@ interface LoadingView { choice: string | null }
 interface SiteInfoBridge { trust: () => Promise<{ loading?: LoadingView } | null>, setLoadFrom: (row: string | null) => Promise<boolean> }
 
 const findPopup = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().includes('/site-info/'))
+
+/** The question about `name` loading from its server, once it is on screen: the panel whose title says so, never the first visit's or another site's. */
+export async function heldQuestion (app: ElectronApplication, name: string, timeoutMs = 30_000): Promise<Page | undefined> {
+  const title = `${name} now loads from its server`
+  let found: Page | undefined
+  await waitFor(async () => {
+    for (const candidate of app.windows().filter((w) => w.url().includes('overlay=question') && !w.isClosed())) {
+      try {
+        if ((await candidate.locator('.q-title').textContent({ timeout: 1_000 })) === title) { found = candidate; return true }
+      } catch {
+        // A panel closing under the read is not the one.
+      }
+    }
+    return false
+  }, timeoutMs)
+  return found
+}
+
+/** Waits out the guard of the panel and presses the button with this label. The panel may close under the click. */
+export async function pressHeld (panel: Page, label: string): Promise<void> {
+  try {
+    await panel.waitForSelector('.q:not(.arming)', { timeout: 10_000 })
+    await panel.click(`.q .btn-row .btn:text-is("${label}")`, { timeout: 10_000 })
+  } catch (error) {
+    if (!/closed|destroyed/.test(String(error))) throw error
+  }
+}
 
 /** `check` that also prints each result as it is made, so a phase that throws part-way still shows what held before it. */
 export function tracing (check: (name: string, pass: boolean, detail?: string) => void): (name: string, pass: boolean, detail?: string) => void {

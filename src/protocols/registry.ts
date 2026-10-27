@@ -201,7 +201,7 @@ export class ProtocolRegistry {
       }
       // Before the row is announced or fetched from, and outside the try below, which would count the hold as a failure and go on to the next row.
       if (isHeldStep(step, request.holdUnchecked)) {
-        throw new SourceHeld(step.row, `${what}: ${rowNameOf(step.row)} is a source Orivon cannot check, and ${name} holds permissions given while its files were checked`, serverOf([step.record]))
+        throw new SourceHeld(step.row, `${name} holds permissions it was given while its files were checked, so a source Orivon cannot check is held back until the person answers`, serverOf([step.record]))
       }
       // A row the person said yes to gets the whole remainder: the rows after it run only if it fails in time.
       const attemptsLeft = consented.has(step.row) ? 1 : plan.steps.slice(index).filter((later) => later.kind === 'try' && !dropped.has(pointerKey(later.record.pointer))).length

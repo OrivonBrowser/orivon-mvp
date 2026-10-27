@@ -11,6 +11,12 @@ export const CONTENT_ROOT_HEADER = 'x-orivon-content-root'
 /** Set by the verifier on an answer that proves the content is not what its name or address names (`unverifiable`), and on no other: a gateway's outage reads as `unavailable`. */
 export const FAILURE_HEADER = 'x-orivon-failure'
 
+/** `FAILURE_HEADER`'s value on the verifier's page for a site it holds back from a source it cannot check until the person has answered: an app shows that page as it came. */
+export const HELD_FAILURE = 'held'
+
+/** Set to `1` by the loader on its request for a page the person asked to open, which the verifier cannot tell from a file the page asked for. */
+export const NAVIGATION_HEADER = 'x-orivon-navigation'
+
 /** The failure a request fails with when the file it named is not the file the app's declared tree says it is (`EXPECT_LEAF_HEADER`). */
 export const DDOC_MISMATCH = 'ddoc-mismatch'
 

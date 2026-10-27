@@ -671,6 +671,20 @@ describe('the loopback server, for a site held back from a source nothing can ch
     expect(mounted.map((each) => each.hold)).toEqual([['http'], ['https'], ['https', 'http']])
   })
 
+  it('marks the holding page so an app\'s loader shows it as it came, and no other error page', async () => {
+    const reply = await getHeld({ ...HOLD, ...NAVIGATE })
+    expect(reply.headers['x-orivon-failure']).toBe('held')
+    expect(reply.headers['content-security-policy']).toContain("default-src 'none'")
+  })
+
+  it('reads the page load an app\'s loader marks for itself, since that request carries no fetch metadata', async () => {
+    notices.length = 0
+    await getHeld({ ...HOLD, 'x-orivon-navigation': '1' })
+    await getHeld({ ...HOLD, 'x-orivon-navigation': 'true' })
+    await getHeld({ ...HOLD })
+    expect(notices.map((notice) => notice.navigation)).toEqual([true, false, false])
+  })
+
   it('offers no source on the holding page', async () => {
     const reply = await getHeld({ ...HOLD, ...NAVIGATE })
     expect(reply.text).not.toContain('load-through')
