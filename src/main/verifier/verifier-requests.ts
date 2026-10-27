@@ -3,6 +3,7 @@
 
 import type { ContentAddress } from '../../broker/policy/pin.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
+import type { RecordType } from '../../protocols/resolution/records.js'
 import type { EthRpcReply, HostLoadChoice, HostReplies, HostRequest, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import { mountCeilingMs } from '../../protocols/verifier-host/pace.js'
 import { contentAddressOf } from './content-address.js'
@@ -19,6 +20,11 @@ export interface VerifierRequestInputs {
   readonly routeOf: (origin: string) => { readonly route?: TunnelRoute }
   /** What the person chose for the site at `origin` about where it loads from: a mount follows it, so an install or an update check reads the source the tab does. */
   readonly choiceOf: (origin: string) => HostLoadChoice
+  /**
+   * The record an installed app at `origin` was installed from (`contenthash` for the owner's), or undefined for an origin with no
+   * pin of that kind: a mount for such an origin follows that record and no other, so an update check compares like with like.
+   */
+  readonly pinnedRecordOf?: (origin: string) => Promise<RecordType | undefined>
   readonly throughTunnel: () => boolean
   /** How many times the principal's code partition has been retired (see `codePartition`). */
   readonly generationOf: (principal: string) => number
@@ -70,15 +76,16 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
    *
    * Mounted in `partition` when given, the origin's own otherwise (the one a tab
    * opening it uses). A caller that is not that origin passes a partition of its
-   * own, so what it asks never warms a name for anyone else (A256).
+   * own, so what it asks never warms a name for anyone else (A256). An origin whose pin names a record is mounted from that record only, and only for the loader's own calls (no `partition`): a caller's lookup never follows the person's pin.
    */
   async function verifierContentAddress (origin: string, partition?: string): Promise<ContentAddress | undefined> {
     if (!servedByVerifier(origin)) return undefined
     // The route and the tunnel flag are read once the host is up: the host sets the flag when it starts, and the ceiling must match the one the host itself waits for.
     const supervisor = await readySupervisor()
     const routed = inputs.routeOf(origin)
+    const only = partition === undefined ? await inputs.pinnedRecordOf?.(origin) : undefined
     const ceilingMs = mountCeilingMs(inputs.throughTunnel() || routed.route !== undefined) + MOUNT_GRACE_MS
-    return contentAddressOf(await supervisor.request({ kind: 'mount', host: new URL(origin).hostname, partition: partition ?? new URL(origin).origin, ...routed, ...inputs.choiceOf(origin) }, ceilingMs))
+    return contentAddressOf(await supervisor.request({ kind: 'mount', host: new URL(origin).hostname, partition: partition ?? new URL(origin).origin, ...routed, ...inputs.choiceOf(origin), ...(only !== undefined && { only }) }, ceilingMs))
   }
 
   /** The content CID a `.eth` host names, proven now in `partition`; undefined when it does not resolve. Never throws. */
