@@ -57,8 +57,12 @@ export type UseResult<Codes extends readonly StandardCode[]> = {
  * an extension's script (a frame of another origin has no `orivon`, and a script
  * the page itself loads acts as the page, whatever its origin); `'invalid'` for a malformed code or more than
  * `USE_LIMITS.codesPerCall` codes; `'limit'` while this page's earlier
- * question is still unanswered. After a Not now, every code not already
+ * question is still unanswered; `'closed'` when the question ends with no answer
+ * (Escape, the tab closing, the page leaving). After a Not now, every code not already
  * granted is `null`, with no question, until the page's last document closes.
+ * From the load after a site first holds a code grant, its documents are served a
+ * `script-src` with no `unsafe-inline` and no `blob:`: inline scripts and handlers, and `blob:` or
+ * `data:` workers, stop running.
  * Works in a Worker as in a page.
  */
 export interface OrivonUse {
