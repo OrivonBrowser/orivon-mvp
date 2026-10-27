@@ -2,7 +2,7 @@
 // cannot serve says so as `unavailable`, in the words the error page shows, so the walk can offer the next row (the public gateways, when
 // the person has them set to Ask) and nothing is sent to it before they say so.
 
-import type { DataGatherer, MountedSite } from '../resolution/providers.js'
+import type { DataGatherer, MountHints, MountedSite } from '../resolution/providers.js'
 import { ResolutionError } from '../resolution/records.js'
 import type { NameRecord } from '../resolution/records.js'
 
@@ -21,7 +21,7 @@ export function nodeSource (parts: NodeSource): DataGatherer {
   return {
     id: 'ipfs-node',
     supports: (records) => parts.gatherer.supports(records),
-    async mount (name: string, records: readonly NameRecord[], signal = new AbortController().signal, partition?: string): Promise<MountedSite> {
+    async mount (name: string, records: readonly NameRecord[], signal = new AbortController().signal, partition?: string, hints?: MountHints): Promise<MountedSite> {
       try {
         await parts.ready(signal)
       } catch (error) {
@@ -29,7 +29,7 @@ export function nodeSource (parts: NodeSource): DataGatherer {
         throw new ResolutionError('unavailable', `Orivon's IPFS node cannot load this site: ${reasonOf(error)}`)
       }
       try {
-        return await parts.gatherer.mount(name, records, signal, partition)
+        return await parts.gatherer.mount(name, records, signal, partition, hints)
       } catch (error) {
         // The time ran out while the node searched: that is "could not get it" too.
         if (signal.aborted) throw new ResolutionError('unavailable', "Orivon's IPFS node did not find this site in time")

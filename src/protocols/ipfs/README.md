@@ -72,8 +72,12 @@ gatherer taking one. DNSLink gives a sort and no priority, so the first `/ipfs/`
 yet; any other namespace is ignored. Each record's pointer carries its value (`target`), and [`pointers.ts`](pointers.ts) follows
 it without a second TXT lookup, so the evidence chain, the pin and the update check are those of a name with one value. A pointer
 hop (an ENS contenthash naming `ipns://<dns name>`, or `/ipns/<dns name>` inside a DNSLink) still takes the first IPFS value and
-reads nothing else. A row is handed a value once naming its content succeeds, so the walk moves on from a value only when that
-fails (an IPNS record nobody serves, a CID this build cannot load), never because a plain `/ipfs/<cid>` value's blocks are missing. The name is resolved before any row starts, so a DNS failure fails the load before a row is tried, inside the
+reads nothing else. A name loads from the first value that serves it. When a different value follows in the walk, the gatherer reads this value's root
+block before taking it ([`root-probe.ts`](root-probe.ts)), so a value whose IPNS record nobody serves, whose CID this build cannot load,
+or whose root no source serves in the walk's share of the time is passed over for the next one, and recorded as a failed step whose words
+name the value. The probe has no timer of its own (the walk's sub-deadline is the only one), and the root it read is the root the first
+open uses, so it is not fetched twice. The last value, and a name with a single value, is taken without the check: its missing blocks end
+in the page that names them. Only a DNS name's DNSLink values are checked this way. The name is resolved before any row starts, so a DNS failure fails the load before a row is tried, inside the
 mount deadline.
 
 **A `DDOC=<version>/<hash>` record on the domain itself is read into a `ddoc` record, and anchors nothing under `ipns://` in this build.**
