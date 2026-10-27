@@ -28,6 +28,7 @@
     { "prefix": "src/standards", "run": ["@core"] },
     { "prefix": "src/protocols", "run": ["web3"] },
     { "prefix": "src/protocols/nym-tunnel", "run": ["app-behaviours"] },
+    { "prefix": "src/protocols/links", "run": ["app-behaviours", "window"] },
     { "prefix": "src/trust", "run": ["web3", "shell-pages"] },
     { "prefix": "src/telemetry", "run": ["telemetry", "shell-pages", "window"] },
     { "prefix": "src/renderer", "run": ["shell-pages", "window", "qa"] },

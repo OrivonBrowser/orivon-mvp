@@ -34,7 +34,7 @@ describe('windowOpenHandler and an address another program handles', () => {
   it.each([
     ['mailto:someone@example.com', 'noopener,noreferrer'],
     ['magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567', ''],
-    ['bitcoin:bc1qexample?amount=1', 'noopener']
+    ['bitcoin:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4?amount=1', 'noopener']
   ])('hands %s to the external-link question and opens no tab', (url, features) => {
     processWindowBudget.reset()
     const { host, openTab, openExternal } = hostWith()
