@@ -195,7 +195,7 @@ function supplied (declaration: Integration): readonly string[] | typeof EVERY {
   }
 }
 
-/** A standard whose module hash differs: the code is the same, so a grant on one of its groups takes on whatever the new module puts there. */
+/** A standard whose module hash differs, whether or not its code moved: under the same code, a grant on one of its groups takes on whatever the new module puts there. */
 function definitionChanged (installed: Integration, next: Integration): boolean {
   return installed.type === 'standard' && next.type === 'standard' && installed.hash !== next.hash
 }
