@@ -224,6 +224,17 @@ capability set, under an already-forgiven version number with no prompt at all. 
 only ever rises (`GrantLedger.versionFloor`, persisted, A57). See `ADR-0013` for the full
 reasoning and the mechanics `src/broker/policy/update.ts`'s `decideUpdate()` implements.
 
+**T19, a version whose build part is not semver's.** A version is orderable only when its build
+part, if it has one, is dot-separated `[0-9A-Za-z-]` identifiers; anything else is free text that
+would reach the pages that print a version (the Web3sites row, the site-information Web3 Score
+page), so the manifest parser, which asks `compareVersions` rather than keeping a second parser,
+refuses it. Two things already on disk can carry such a version, and both fail closed. A site kept
+offline at it can no longer have its pinned manifest read back, so it is not served from its pin:
+an origin that holds live authority has every request denied, and any other loads as an ordinary
+website whose next visit tries to reinstall it, which refuses the same version. A stored version
+floor with such a build part cannot be ordered, so it is applied as stored and every update for
+that origin is then refused as below the floor.
+
 **T19, at a name the floor is only one of the checks.** An installed app at a name is not offered a
 new version until the name's manifest passes the same decision: a version at or below the floor is
 never a verified update (the floor passes equal versions, so the update rule compares strictly), and

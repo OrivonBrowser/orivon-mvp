@@ -1188,3 +1188,18 @@ PT-S4-01-1  A real component builds against the integration WIT world and transp
 ### S10-03 Built-in new tab widget area, fixture widget Web3site, e2e
 
 ### S10-04 Step 10 close-out: merge gate, docs, practice-test re-read, ledger, merge to main
+
+### FX-11 The Web3sites page and the load-order table cannot be spoofed by a site's name or version, and say truly what the IPFS node reveals
+
+````
+PT-FX-11-1  A site kept offline at a version the manifest check now refuses is not served from its pin and says why
+  Added:     2026-10-27, FX-11, branch wip/int-FX-11
+  Check:     A bundle kept offline by an earlier build at a version whose build part is free text (for example "1+ · No permissions") stops being served from its pin after the upgrade, and the person is told rather than shown a blank page
+  Why here:  The specs write a version the check refuses and read the refusal; only a real profile that holds such a pin from before shows what the person sees at the next visit, in Settings > Web3sites and in the site's own tab
+  Setup:     A build from before this change and one from after it, sharing one profile folder. A Web3site published to the fixture gateway whose manifest version is "1+ · No permissions", kept offline with the earlier build and visited once so its permission is granted
+  Steps:     1. Quit the earlier build. 2. Start the later build on the same profile. 3. Open orivon://settings/apps. 4. Open the site's address. 5. Open orivon://settings/apps again
+  Expected:  The site is still listed, its summary reads the permission count first and no version text from the site. Opening its address does not serve the kept copy: the page loads as an ordinary website or is refused with a sentence, and a visit does not loop between reinstalling and refusing
+  Failure:   A blank tab or a request denied with no sentence means the refusal has no wording yet. A row that shows "No permissions" first means the count is not leading. A site still served from the pin means the pinned manifest is read without the stricter check
+  Evidence:  A screenshot of the row, of the tab and the main log lines for the site
+  Status:    open
+````
