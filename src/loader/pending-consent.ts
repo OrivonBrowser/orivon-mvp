@@ -36,7 +36,7 @@ export function parsePending (raw: unknown): PendingConsent | undefined {
   const encoded = ownProperty(raw, 'manifestBytes', isString)
   if (origin === undefined || encoded === undefined || originFromUrl(origin) !== origin) return undefined
   const bytes = new Uint8Array(Buffer.from(encoded, 'base64'))
-  const parsed = parseManifest(new TextDecoder('utf-8', { fatal: false }).decode(bytes))
+  const parsed = parseManifest(new TextDecoder('utf-8', { fatal: false }).decode(bytes), { pinned: true })
   if (!parsed.ok) return undefined
   let content: ContentAddress | undefined
   if (Object.hasOwn(raw, 'content')) {

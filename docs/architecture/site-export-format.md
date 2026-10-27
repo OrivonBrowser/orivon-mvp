@@ -83,6 +83,41 @@ The major version is part of `format`. These rules let a writer add things witho
 Orivon reads a capability name it does not know as one that is not understood: it is left out and reported, and the
 site is not given the permission by an upgrade of the reader.
 
+### Importing an archive
+
+What a reader of this version does, in order, with an archive a person chose for the row of one site. Nothing of the site
+changes before the last check passes.
+
+1. **The file and its entries.** A file longer than the archive limit, a file that is not a zip, an archive with more than
+   `MAX_EXPORT_ENTRIES` entries (the files an export may list, the manifest and the most storage pages), or one whose declared sizes break the unpacking bounds (the
+   total, the total against the file's own length, a ratio per entry, a stored entry whose two sizes differ, two entries
+   sharing a header) is refused. Every entry name passes the name rules above and the check a zip entry passes when an
+   extension is unpacked; a link entry and a name that appears twice are refused. A file name this computer cannot hold
+   (on Windows, a reserved or forbidden name) is refused with the name.
+2. **The manifest.** `orivon-export.json` is at most 1 MiB and is parsed as data. A `format` of another major version is
+   refused as made by a newer version, a file with no manifest or no `format` as not an export. The `origin` must be the
+   origin of the row the import was started from; an export of another site is refused with that site's address. The
+   manifest's count of files must be the number of `files/` entries.
+3. **What it does not know.** Top-level members, lists inside `permissions`, capabilities and top-level folders this
+   reader does not know are reported to the person as parts that need a newer version, and are not applied.
+4. **The storage.** A manifest that lists browser storage must have `storage/indexeddb/index.json`; the storage files are then
+   read whole and checked by the storage format below, and nothing is asked until they pass. A manifest that says the
+   storage was left out is imported without it, whatever else the archive holds under `storage/`.
+5. **The question.** The person is told the file's name, the files, the storage and the date, and answers Replace or Cancel.
+6. **The files.** They are written into a folder beside the site's own, which is swapped for it only once whole; a failure
+   keeps the files the site had. The site must still be closed.
+7. **The storage.** Written only if no tab or worker of the site is running right before the old storage is emptied.
+8. **The permissions.** Asked about only for a site that has been opened since Orivon started, so its current manifest is
+   known. One switch is offered for each permission in the archive that the current manifest still declares, with the
+   words of the key popup; the person's answer grants those left on, through the same path as the switch in Settings, and
+   never more than the current manifest allows. Declines in the archive are recorded as declines only after the person pressed Give; when no switch is offered, nothing is recorded. The kinds of link a site
+   opened are not restored.
+9. **The offline copy.** The reference is read for one thing: whether to tell the person the site was kept offline where it
+   was exported and is not here. Nothing is fetched.
+
+A plain folder is not an archive: it fills the site's files folder with its regular files and nothing else. A link, a
+device, a pipe, a socket, a name the computer cannot hold, more than 50000 entries or more than 1 GiB refuses it.
+
 ## The storage format
 
 This part describes the files that carry a site's browser storage (its cookies, local storage and IndexedDB), and

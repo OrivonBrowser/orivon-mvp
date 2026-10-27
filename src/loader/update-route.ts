@@ -2,7 +2,7 @@
 // for, and which of the outcomes in ./load-result.ts follows. `index.ts` calls it from `load()`,
 // `reconsider` and a moved name's `applyUpdate`, so a fetched bundle is never decided twice by two copies of it.
 
-import type { Integration, Manifest } from '../contracts/index.js'
+import type { AccountDescriptor, Integration, Manifest } from '../contracts/index.js'
 import type { BundleTree } from '../broker/policy/bundle-hash.js'
 import { MANIFEST_PATH } from '../broker/policy/canonical-path.js'
 import { hidFilterToPattern } from '../broker/policy/hid-pattern.js'
@@ -17,7 +17,7 @@ import type { DdocDeclaration } from './ddoc-declaration.js'
 import type { CreateLoaderOptions, LoadContext } from './index.js'
 import { leafOf } from './leaf-hash.js'
 import type { IntegrationsChanged, IntegrationWidening, LoadResult } from './load-result.js'
-import { declarationHashOf } from './manifest/integrations.js'
+import { declarationHashOf, effectiveHosting } from './manifest/integrations.js'
 import { parseManifest } from './manifest/manifest.js'
 
 /**
@@ -27,14 +27,15 @@ import { parseManifest } from './manifest/manifest.js'
  * `id.curves`/`fs.quotaBytes`/`net.concurrentSockets` fields that
  * conversion cannot represent as a `Pattern`. Read back only if its bytes
  * still hash to the pin's own manifest leaf; undefined otherwise (never
- * installed, or the leaf no longer matches).
+ * installed, or the leaf no longer matches). Read leniently, because an
+ * earlier build pinned it and ignored fields this one refuses at install.
  */
 export async function pinnedManifest (storage: LoaderStorage, origin: string, pin: PinRecord | null): Promise<Manifest | undefined> {
   const leaf = pin?.assets.find((asset) => asset.path === MANIFEST_PATH)?.leaf
   if (leaf === undefined) return undefined
   const bytes = await storage.readAsset(origin, MANIFEST_PATH)
   if (bytes === undefined || await leafOf(MANIFEST_PATH, bytes.length, [bytes]) !== leaf) return undefined
-  const parsed = parseManifest(new TextDecoder().decode(bytes))
+  const parsed = parseManifest(new TextDecoder().decode(bytes), { pinned: true })
   return parsed.ok ? parsed.manifest : undefined
 }
 
@@ -98,7 +99,7 @@ export async function decideAndRoute (
   // not read as newly requested on every later visit while it stays off.
   const declaredPatterns = patternSetFromCapabilities(manifest.capabilities)
   const previousManifest = await pinnedManifest(options.storage, canonicalOrigin, existingPin)
-  const facts = previousManifest === undefined ? undefined : integrationsChangedBetween(previousManifest, manifest)
+  const facts = integrationFactsAgainst(previousManifest, manifest)
   const decision = decideUpdate({
     pinnedHash,
     newHash: tree.root,
@@ -123,8 +124,11 @@ export async function decideAndRoute (
   // widening one of these three actually calls for, matching the "ordered
   // by severity" rule decideUpdate's own doc states -- 'capability-prompt'
   // and 'rollback-choice' already outrank every case this can raise.
+  // A pin whose manifest cannot be read back hides those limits altogether, so a changed bundle over it is
+  // asked about too; an unchanged one ('silent', 'rollback-notice') is the manifest already pinned.
+  const unreadablePin = previousManifest === undefined && existingPin?.assets.some((asset) => asset.path === MANIFEST_PATH) === true
   const decisionSeenLive = (decision === 'silent' || decision === 'reconsent' || decision === 'rollback-notice') &&
-    widensInvisibleLimits(previousManifest?.capabilities, manifest.capabilities)
+    (widensInvisibleLimits(previousManifest?.capabilities, manifest.capabilities) || (decision === 'reconsent' && unreadablePin))
     ? 'capability-prompt'
     : decision
 
@@ -173,11 +177,102 @@ function newDeviceFilter (old: Integration, declaration: Integration): boolean {
   return declaration.hid.some((filter) => !was.has(hidFilterToPattern(filter)))
 }
 
+/** Stands for a score provider that omits `outputs`, which the format reads as every kind it defines. */
+const EVERY = 'every'
+
+/** What a declaration lists that it supplies: its codes, namespaces, schemes, tunnel kinds, payment legs, record types or score outputs, and the code a standard defines. */
+function supplied (declaration: Integration): readonly string[] | typeof EVERY {
+  switch (declaration.type) {
+    case 'crypto': case 'address-list': case 'network-node': return declaration.codes
+    case 'name-resolution': return declaration.namespaces
+    case 'link-scheme': return declaration.schemes
+    case 'tunnel': return declaration.kinds
+    case 'payment': return declaration.legs
+    case 'data-gathering': return declaration.records
+    case 'web3-score': return declaration.outputs ?? EVERY
+    case 'standard': return [declaration.code]
+    default: return []
+  }
+}
+
+/** Each address a declaration names beyond its own bundle, labelled by the member that holds it. */
+function reaches (declaration: Integration): readonly string[] {
+  switch (declaration.type) {
+    case 'data-gathering': return declaration.endpoint === undefined ? [] : [`endpoint ${declaration.endpoint}`]
+    case 'search': return [`url ${declaration.url}`, ...(declaration.suggest === undefined ? [] : [`suggest ${declaration.suggest}`])]
+    case 'web3-score': return [`address ${declaration.address}`]
+    case 'catalogue': return [`feed ${declaration.feed}`]
+    default: return []
+  }
+}
+
+/** True when `descriptor` asks for no key path, capability, holder, transport, algorithm or chain that `prior` did not have. */
+function coveredBy (prior: AccountDescriptor, descriptor: AccountDescriptor): boolean {
+  return descriptor.key.keyList.every((path) => prior.key.keyList.includes(path)) &&
+    descriptor.algorithm.capabilities.every((capability) => prior.algorithm.capabilities.includes(capability)) &&
+    descriptor.key.held === prior.key.held &&
+    descriptor.key.transport === prior.key.transport &&
+    descriptor.algorithm.mode === prior.algorithm.mode &&
+    descriptor.algorithm.scheme === prior.algorithm.scheme &&
+    descriptor.context.chain === prior.context.chain &&
+    descriptor.context.network === prior.context.network
+}
+
+/** An account with a descriptor that no descriptor of the old declaration covers. */
+function newKeys (old: Integration, declaration: Integration): boolean {
+  if (declaration.type !== 'account') return false
+  const was = old.type === 'account' ? old.descriptors : []
+  return declaration.descriptors.some((descriptor) => !was.some((prior) => coveredBy(prior, descriptor)))
+}
+
 /**
- * What the new manifest declares that the pinned one did not ask for, or undefined when nothing: an
- * integration under a new id, a declaration that now asks to run in the background, uses a code it did not
- * use or makes one mandatory, or names another hosting, and any declaration whose hash differs.
- * Declaring grants nothing, so none of this stops an update; it tells the install step what to ask again.
+ * What `next` asks for that `installed`, the declaration the person was asked about, did not: a background
+ * run, another way of running, a code newly used or made mandatory, a device filter, a code, namespace,
+ * scheme, tunnel kind, leg, record type or output newly supplied, a new address to reach, new keys, a panel.
+ * `null` when it asks for nothing more, a rename or a narrowing included. `'removed'` and `'type-changed'`
+ * are named, never compared: an entry that is gone has nothing to ask, and one under another type is a new
+ * integration. Compare against the declaration that was installed, not against an earlier manifest of the
+ * site: the site's pin moves with every version it accepts, the installed declaration only when the person
+ * says yes to it.
+ */
+export function integrationWideningFrom (installed: Integration, next: Integration | undefined): IntegrationWidening | 'removed' | 'type-changed' | null {
+  if (next === undefined) return 'removed'
+  if (installed.type !== next.type) return 'type-changed'
+  const newCodes = (next.uses ?? []).filter((use) => {
+    const was = installed.uses?.find((prior) => prior.code === use.code)
+    return was === undefined || (was.optional === true && use.optional !== true)
+  }).map((use) => use.code)
+  const suppliedBefore = supplied(installed)
+  const suppliedNow = supplied(next)
+  const was = new Set(suppliedBefore === EVERY ? [] : suppliedBefore)
+  const provides = suppliedNow === EVERY ? (suppliedBefore === EVERY ? [] : ['every output']) : suppliedBefore === EVERY ? [] : suppliedNow.filter((item) => !was.has(item))
+  const reachedBefore = new Set(reaches(installed))
+  const widening: IntegrationWidening = {
+    id: next.id,
+    ...(next.background === true && installed.background !== true && { background: true as const }),
+    ...(effectiveHosting(next) !== effectiveHosting(installed) && { hosting: true as const }),
+    ...(newCodes.length > 0 && { uses: newCodes }),
+    ...(newDeviceFilter(installed, next) && { hid: true as const }),
+    ...(provides.length > 0 && { provides }),
+    ...(reaches(next).some((address) => !reachedBefore.has(address)) && { reach: true as const }),
+    ...(newKeys(installed, next) && { keys: true as const }),
+    ...(next.panel !== undefined && next.panel !== installed.panel && { panel: true as const })
+  }
+  return Object.keys(widening).length > 1 ? widening : null
+}
+
+/** The facts of an update against the pinned manifest, or `unreadable` when there was none to compare with: a pin whose manifest cannot be read back is never the same as one that changed nothing. */
+export function integrationFactsAgainst (previous: Manifest | undefined, next: Manifest): IntegrationsChanged | undefined {
+  return previous === undefined ? { added: [], widened: [], hashChanged: [], unreadable: true } : integrationsChangedBetween(previous, next)
+}
+
+/**
+ * What the new manifest declares that the pinned one did not: an integration under a new id, one now under
+ * another type, and any declaration whose hash differs, with what each asks for beyond the pinned
+ * declaration (`integrationWideningFrom`), or undefined when nothing differs. This offers new ids and says
+ * what moved since the site's last version; what the person has installed is measured by
+ * `integrationWideningFrom` against the installed declaration, not by this. Declaring grants nothing, so none
+ * of this stops an update; it tells the install step what to ask again.
  */
 export function integrationsChangedBetween (previous: Manifest, next: Manifest): IntegrationsChanged | undefined {
   const before = new Map((previous.integrations ?? []).map((declaration) => [declaration.id, declaration]))
@@ -190,25 +285,15 @@ export function integrationsChangedBetween (previous: Manifest, next: Manifest):
       added.push({ id: declaration.id, type: declaration.type })
       continue
     }
-    if (old.type !== declaration.type) {
+    const widening = integrationWideningFrom(old, declaration)
+    if (widening === 'type-changed') {
       added.push({ id: declaration.id, type: declaration.type })
       hashChanged.push(declaration.id)
       continue
     }
     if (declarationHashOf(old) === declarationHashOf(declaration)) continue
     hashChanged.push(declaration.id)
-    const newCodes = (declaration.uses ?? []).filter((use) => {
-      const was = old.uses?.find((prior) => prior.code === use.code)
-      return was === undefined || (was.optional === true && use.optional !== true)
-    }).map((use) => use.code)
-    const widening: IntegrationWidening = {
-      id: declaration.id,
-      ...(declaration.background === true && old.background !== true && { background: true as const }),
-      ...(declaration.hosting !== old.hosting && { hosting: true as const }),
-      ...(newCodes.length > 0 && { uses: newCodes }),
-      ...(newDeviceFilter(old, declaration) && { hid: true as const })
-    }
-    if (Object.keys(widening).length > 1) widened.push(widening)
+    if (widening !== null && typeof widening === 'object') widened.push(widening)
   }
   return added.length === 0 && widened.length === 0 && hashChanged.length === 0 ? undefined : { added, widened, hashChanged }
 }

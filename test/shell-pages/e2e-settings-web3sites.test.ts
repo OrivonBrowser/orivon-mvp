@@ -118,6 +118,8 @@ it('cuts a long name with an ellipsis inside its row, leaves a short name whole,
       const page = await openSettings(app, chrome, '/apps')
       const row = page.locator(`li.w3s-site[data-origin="${origin}"]`)
       await row.waitFor()
+      // A row that is in the page may not have been laid out yet on a loaded machine; its width is measured once it has one.
+      check('the row has been laid out', await waitFor(async () => await row.locator('.w3s-toggle').evaluate((toggle) => toggle.getBoundingClientRect().width > 0)))
       const fit = await row.locator('.w3s-toggle').evaluate((toggle) => {
         const box = toggle.getBoundingClientRect()
         const inside = (selector: string): boolean => { const r = (toggle.querySelector(selector) as HTMLElement).getBoundingClientRect(); return r.left >= box.left - 0.5 && r.right <= box.right + 0.5 }

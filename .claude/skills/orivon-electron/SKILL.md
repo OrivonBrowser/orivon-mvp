@@ -482,6 +482,16 @@ What `test/support/qa-evidence.mjs` and `test/support/qa-visual.ts` rely on, eac
   headless run, so no spec provokes an uncaught exception.
 - **Playwright's mouse stays where the last click left it**, so the button it clicked keeps its
   hover look in every later screenshot. Park the pointer in empty tab-strip space before a capture.
+- **Every test passes, then vitest lists `Unhandled Rejection: Error: Assertion error` from
+  `_CRSession._onMessage` and the file exits 1.** Playwright asserts that a reply has a caller waiting,
+  and a renderer that crashed (`Inspector.targetCrashed`) has had its callers rejected, so a reply
+  still in flight finds none. The cause is why the renderers died, which is resource exhaustion: the
+  heavy runner holds a run to 2048 tasks and 4 GB (`pids.events` in the run's cgroup counts the
+  refusals; the main log says `pthread_create: Resource temporarily unavailable` and `Zygote could
+  not fork`). `DEBUG=pw:protocol` names the session and the command whose reply came late. A fixture
+  that opens windows or tabs carries its own total: with none, a page that replicates into the tabs
+  an over-budget window falls back to hit 2048 tasks in 27 seconds, because Orivon bounds new
+  windows per process but not those tabs.
 
 ## A main-process SIGSEGV has no names until the release's symbols are matched to the core
 

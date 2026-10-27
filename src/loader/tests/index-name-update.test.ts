@@ -59,6 +59,14 @@ describe('createLoader: an installed app at a name that moves', () => {
     expect(result).toMatchObject({ outcome: 'update-available', integrationsChanged: { added: [{ id: 'home', type: 'dashboard' }], widened: [], hashChanged: [] } })
   })
 
+  it('says the facts could not be compared when the pinned manifest cannot be read back, never that nothing changed', async () => {
+    const storage = memoryStorage()
+    await installedV1(storage)
+    await storage.writeAsset(ORIGIN, '/.well-known/orivon.json', utf8('{"changed":"after it was pinned"}'))
+    const result = await loaderOver(storage, site('<!doctype html>v2', { version: '1.0.1' }).fetch, () => ({ ...CONTENT, cid: NEXT_CID })).load(ORIGIN, NO_GRANTS)
+    expect(result).toMatchObject({ outcome: 'update-available', integrationsChanged: { added: [], widened: [], hashChanged: [], unreadable: true } })
+  })
+
   it('carries a DNSLink name\'s unproven pointers into the offer', async () => {
     const storage = memoryStorage()
     await installedV1(storage)
