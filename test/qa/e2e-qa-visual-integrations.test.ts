@@ -2,18 +2,20 @@
 // High red, Severe black on red with a stop icon, never green), the asker's score beside the origin, short fact lines, the
 // line that says a high-risk row makes a button need two presses, and a pick-one list. Each state is reached by asking the
 // panel a question through the e2e build's test hook, in light and in dark, audited, compared with a machine-local pixel
-// baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them).
+// baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them). The address pill's
+// status chip is drawn while a .eth name's resolution is held.
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
 import type { Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { runPhase } from '../support/e2e-helpers.js'
+import { clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, askDevQuestion, devQuestionResults, noNativeDialogs, readQuestion, stubNativeDialogs, switchRow, waitDoubleNote, waitQuestion } from '../support/question-support.js'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit, type FixtureServer } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
+import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import type { QuestionSpec } from '../../src/main/shell/question/question-spec.js'
 import type { CodeGrantPlan } from '../../src/broker/use-contracts.js'
 import { codeGrantQuestion, describeCodeGrant } from '../../src/main/consent/code-grant-words.js'
@@ -263,4 +265,46 @@ for (const scheme of SCHEMES) {
       await closeElectron(app)
     }
   }, QA_TEST_TIMEOUT_MS * 2)
+
+  it(`the address pill shows the status chip while a name is slow to resolve (${scheme})`, async () => {
+    const gateway = await startFixtureGateway({ slow: { 'index.html': '<!doctype html><meta charset="utf-8"><title>slow name fixture</title><body>slow name</body>' } })
+    const { app, chrome } = await launchShell({
+      scheme,
+      env: {
+        ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'slow.eth': { contenthash: `ipfs://${gateway.roots['slow']!}`, delayMs: '25000' } }),
+        ORIVON_TEST_IPFS_GATEWAYS: gateway.url
+      }
+    })
+    try {
+      await runPhase('visual state of the address pill with the integration chip', async (check) => {
+        const listening = await waitFor(async () => await app.evaluate(() => {
+          const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures
+          seam?.start?.()
+          return seam?.listening === true
+        }), 20_000)
+        check('the verifier host is listening', listening)
+        await clickAddressBarRetrying(chrome, 'https://slow.eth/')
+        const shown = await waitFor(async () => await chrome.evaluate(() => {
+          const button = document.querySelector<HTMLButtonElement>('#integration-chip button')
+          return button !== null && !button.hidden && button.textContent === 'Asking your Ethereum node...'
+        }), 8_000)
+        check('the chip reads "Asking your Ethereum node..." after half a second', shown)
+        const live = await chrome.evaluate(() => {
+          const region = document.getElementById('integration-chip')
+          const text = document.querySelector<HTMLElement>('#integration-chip .integration-chip-text')
+          return { role: region?.getAttribute('role'), live: region?.getAttribute('aria-live'), clipped: text !== null && text.scrollWidth > text.clientWidth }
+        })
+        check('it is a polite status region and its words are not cut', live.role === 'status' && live.live === 'polite' && !live.clipped, JSON.stringify(live))
+        // The spinner and the tab's loading ring would differ in every capture.
+        await chrome.emulateMedia({ reducedMotion: 'reduce' })
+        await state(check, app, `toolbar-integration-chip-${scheme}`, {
+          expected: 'The window shows one tab, loading, and its address bar reading "https://slow.eth/" (the tab still has no page). At the right end of the address pill, after the Web3 mark if there is one and before the tunnel button, sits a small rounded chip in the pill\'s dim text colour on a faint grey plate: a 12 px ring (a spinner, held still) on its left and the words "Asking your Ethereum node..." beside it, in the same small bold type as the Web3 mark. The chip is level with the other marks of the pill, its words are whole with no ellipsis, and nothing in the pill overlaps or is cut. The words are readable in this colour scheme.',
+          action: 'Typed a .eth name whose resolution the test holds for 25 seconds, and waited for the chip.'
+        })
+      })
+    } finally {
+      await closeElectron(app)
+      await gateway.close()
+    }
+  }, QA_TEST_TIMEOUT_MS)
 }

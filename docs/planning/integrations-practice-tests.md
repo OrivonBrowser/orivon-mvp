@@ -1047,6 +1047,19 @@ PT-S1-14a-2  Six rows from three codes stay readable and scroll inside the panel
 
 ### S1-16 Toolbar status chip for outstanding integration calls, including ENS loads
 
+````
+PT-S1-16-1  Opening a .eth name through the real light client shows 'Asking your Ethereum node...' on that tab only, and it goes within 100 ms of the answer
+  Added:     2026-10-27, S1-16, branch wip/int-S1-16
+  Check:     With a real, syncing light client, a .eth name that takes more than half a second to resolve shows the chip in the address pill of the tab loading it and of no other tab, and the chip is gone within 100 ms of the name resolving
+  Why here:  The e2e uses a fixture name held by a timer; only the real light client against mainnet takes an unpredictable time and reports its wait through the host's own messages, so only it shows that the chip rides the real wait, not the fixture's
+  Setup:     A real build (npm run build) on a machine with internet, the light client switched on in Settings, and an ordinary profile; two tabs, the first on any website
+  Steps:     1. In the second tab type a .eth name never opened on this profile and press Enter. 2. Watch the address pill until the page appears, noting when the chip shows and goes. 3. While it shows, switch to the first tab and back. 4. Screen-record the pill if possible
+  Expected:  The chip reads 'Asking your Ethereum node...' about half a second after Enter, only on the second tab (the first shows none), and is gone the moment the name resolves, within 100 ms in the recording; a name that resolves in under half a second shows no chip at all
+  Failure:   The chip shows on the first tab too (the match is by window, not by tab), stays after the page appears (the wait is not ended on a failed or cancelled resolution), or never shows for a slow name (the wait is not reported by the real resolver path)
+  Evidence:  A screen recording of the address pill, or two screenshots (chip shown, chip gone) with the times
+  Status:    open
+````
+
 ### S1-17a Standard code coverage guard and catalogue section; dev code-grant hook
 
 ### S1-17b Code e2e specs: Web3 Score, IPFS, Swarm, ETH_NET read-only, call shape; their catalogue
