@@ -42,6 +42,7 @@ export function siteFolders (userData: string, origin: string): { appData: boole
 /** The panel's buttons, in the row of one site. */
 export const folderButton = (row: Locator): Locator => row.locator('.w3s-actions [data-action="open-folder"]')
 export const exportButton = (row: Locator): Locator => row.locator('.w3s-actions [data-action="export"]')
+export const importButton = (row: Locator): Locator => row.locator('.w3s-actions [data-action="import"]')
 export const deleteButton = (row: Locator): Locator => row.locator('.w3s-actions .btn.danger')
 
 /** Replaces the system file manager with a recorder: nothing may open on the screen. */

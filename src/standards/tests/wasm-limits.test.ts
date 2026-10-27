@@ -57,6 +57,43 @@ describe('checkWasmLimits', () => {
     expect(checkWasmLimits(module(section(4, [1, 0x70, 1, 1, 0x91, 0x4e]), memory(1, 1, 2))).ok).toBe(false)
   })
 
+  describe('a table of a typed reference', () => {
+    const withTable = (...content: number[]): Uint8Array => module(section(4, [1, ...content]), memory(1, 1, 2))
+
+    it('refuses one that declares no maximum, though its heap type index looks like a flags byte', () => {
+      expect(checkWasmLimits(withTable(0x63, 0x01, 0x00, 0x05)).ok).toBe(false)
+      expect(checkWasmLimits(withTable(0x64, 0x01, 0x00, 0x05)).ok).toBe(false)
+    })
+
+    it('refuses one whose maximum is above 10,000, though the bytes after a misread flags would pass', () => {
+      expect(checkWasmLimits(withTable(0x63, 0x01, 0x01, 0x05, 0xc0, 0x84, 0x3d)).ok).toBe(false)
+    })
+
+    it('accepts one with a bounded maximum, whether its heap type is an index, a multi-byte index or an abstract type', () => {
+      expect(checkWasmLimits(withTable(0x63, 0x00, 0x01, 0x05, 0x08)).ok).toBe(true)
+      expect(checkWasmLimits(withTable(0x63, 0x80, 0x01, 0x01, 0x05, 0x08)).ok).toBe(true)
+      expect(checkWasmLimits(withTable(0x63, 0x70, 0x01, 0x05, 0x08)).ok).toBe(true)
+      expect(checkWasmLimits(withTable(0x64, 0x00, 0x01, 0x05, 0x08)).ok).toBe(true)
+    })
+
+    it('refuses a heap type that never ends', () => {
+      expect(checkWasmLimits(withTable(0x63, 0x80, 0x80, 0x80, 0x80, 0x80, 0x01, 0x05, 0x08)).ok).toBe(false)
+    })
+  })
+
+  it('accepts a table of externref with a bounded maximum', () => {
+    expect(checkWasmLimits(module(section(4, [1, 0x6f, 1, 1, 8]), memory(1, 1, 2))).ok).toBe(true)
+  })
+
+  it('refuses a table with an initialiser and a table of a type that is not a reference', () => {
+    expect(checkWasmLimits(module(section(4, [1, 0x40, 0x00, 0x70, 1, 1, 8, 0x41, 0x00, 0x0b]), memory(1, 1, 2))).ok).toBe(false)
+    expect(checkWasmLimits(module(section(4, [1, 0x7f, 1, 1, 8]), memory(1, 1, 2))).ok).toBe(false)
+  })
+
+  it('refuses a table section with bytes left after its tables', () => {
+    expect(checkWasmLimits(module(section(4, [1, 0x70, 1, 1, 8, 0x70, 0, 5]), memory(1, 1, 2))).ok).toBe(false)
+  })
+
   it('refuses bytes that are not a module, a truncated section and an oversized file', () => {
     expect(checkWasmLimits(Uint8Array.from([1, 2, 3])).ok).toBe(false)
     expect(checkWasmLimits(Uint8Array.from([...HEADER, 5, 9, 1])).ok).toBe(false)

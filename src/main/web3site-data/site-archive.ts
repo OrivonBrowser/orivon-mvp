@@ -2,7 +2,7 @@
 // bytes are written by site-archive-runner.ts. The format is specified in docs/architecture/site-export-format.md.
 import type { CapabilityKind } from '../../contracts/manifest.js'
 import type { PinRecord } from '../../broker/policy/pin.js'
-import { isStorageOrigin, isStoragePath } from '../site-storage/site-storage-format.js'
+import { MAX_PAGES_PER_STORE, MAX_STORES, isStorageOrigin, isStoragePath } from '../site-storage/site-storage-format.js'
 import type { StorageInventory } from '../site-storage/site-storage-format.js'
 
 /** The major version is part of the name: a reader refuses any other `orivon-site-export/<n>`. */
@@ -19,6 +19,9 @@ export const MANIFEST_RESERVE_BYTES = 1024 * 1024
 
 /** The most files an archive lists. */
 export const MAX_EXPORT_FILES = 100_000
+
+/** The most entries an archive Export makes: the files, the manifest, the three fixed storage documents and every page of every store. */
+export const MAX_EXPORT_ENTRIES = MAX_EXPORT_FILES + 1 + 3 + MAX_STORES * MAX_PAGES_PER_STORE
 
 const MAX_ENTRY_NAME_BYTES = 1024
 const MAX_SITE_NAME_CHARS = 200
