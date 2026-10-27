@@ -75,6 +75,24 @@ it('lists the six rows in the default order, each with its mode, the HTTP row ma
   }
 }, QA_TEST_TIMEOUT_MS)
 
+it('tells who learns what the IPFS node fetches: the lookup services too while they are asked, the peers alone once the setting is off', async () => {
+  const { app, page } = await openTable()
+  try {
+    const note = page.locator(`${ROWS}[data-id="ipfs-node"] .lo-note`)
+    const withServices = 'Verified. Runs on this computer; the IPFS peers and the lookup services delegated-ipfs.dev and cid.contact see which content you open'
+    expect(await note.locator('.lo-note-text').textContent()).toBe(withServices)
+    expect(await note.getAttribute('title')).toBe(withServices)
+    await page.evaluate(async () => await (window as unknown as { orivonInternal: { request: (d: string, c: unknown) => Promise<unknown> } }).orivonInternal.request('settings', { type: 'set', key: 'web3.ipfsLookupService', value: false }))
+    const peersOnly = 'Verified. Runs on this computer; the IPFS peers it asks see which content you open'
+    expect(await waitFor(async () => (await note.locator('.lo-note-text').textContent()) === peersOnly)).toBe(true)
+    expect(await note.getAttribute('title')).toBe(peersOnly)
+    expect(await page.locator(`${ROWS}[data-id="swarm-node"] .lo-note-text`).textContent()).toBe('Verified. Runs on this computer')
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
 it('moves a row by a pointer drag of its grip and saves the new order at once, then offers to restore the recommended sequence', async () => {
   const { app, page } = await openTable()
   try {

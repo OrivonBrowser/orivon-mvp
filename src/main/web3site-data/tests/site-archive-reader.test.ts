@@ -158,6 +158,13 @@ describe('readSiteArchive', () => {
     expect((await readSiteArchive(path, ORIGIN, { platform: 'linux' })).ok).toBe(true)
   })
 
+  it('refuses a superscript device name as a file name on Windows', async () => {
+    const parts = [{ name: 'files/ok.txt', data: 'a' }, { name: 'files/sub/COM\u00b9.txt', data: 'a' }]
+    const path = zipOf(parts, manifestJson({ files: { count: 2, bytes: 2 }, storage: { leftOut: 'open' } }))
+    expect(await readSiteArchive(path, ORIGIN, { platform: 'win32' })).toEqual({ ok: false, reason: 'name', detail: 'sub/COM\u00b9.txt' })
+    expect((await readSiteArchive(path, ORIGIN, { platform: 'linux' })).ok).toBe(true)
+  })
+
   it('ignores what it does not know and reports it: members, permission lists, capabilities and folders', async () => {
     const manifest = JSON.parse(manifestJson()) as Record<string, unknown>
     manifest['future'] = { x: 1 }

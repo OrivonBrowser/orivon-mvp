@@ -7,14 +7,14 @@ that site's own tab runs in (`storageSessionFor(origin)`). `site-storage-test-se
 `import`): an ordinary build contains none of it (`npm run check:dev-grant-absent`).
 
 `site-storage-runner.ts` copies a site's cookies, local storage and IndexedDB out to a `StorageSink` and back from a
-`StorageSource` (`exportSiteStorage`, `importSiteStorage`); `site-storage-format.ts` is the pure part of it: the file
+`StorageSource` (`exportSiteStorage`, `importSiteStorage`), and checks a copy without writing it (`checkSiteStorage`); `site-storage-format.ts` is the pure part of it: the file
 names, the limits and the checks that decide whether files read back are a copy. The format is specified in
 [`docs/architecture/site-export-format.md`](../../../docs/architecture/site-export-format.md).
 
-`structured-codec.ts` and `storage-agent.ts` are the two functions that run inside that document: the first is the
+`storage-kept.ts` is a third that runs there, the one question "does this origin keep anything" (a cookie, a local storage key, a database or a cache), and `storage-kept-runner.ts` asks it with the cookies of the session (`siteKeepsData`), which the verifier's hold on a site that keeps data reads. `structured-codec.ts` and `storage-agent.ts` are the two functions that run inside that document: the first is the
 lossless encoding of structured-clone data, the second reads and writes the origin's IndexedDB and local storage with it.
 
-**Tied to Electron**, except `structured-codec.ts` and `storage-agent.ts`, which are durable: plain JavaScript for any web context. An offscreen `WebContentsView` and Electron sessions. Owner stream: `shell`.
+**Tied to Electron**, except `structured-codec.ts`, `storage-agent.ts` and `storage-kept.ts`, which are durable: plain JavaScript for any web context. An offscreen `WebContentsView` and Electron sessions. Owner stream: `shell`.
 
 **What it depends on.** `electron`, `node:fs/promises` (the test seam only), [`../shell/lock-navigation.ts`](../shell/lock-navigation.ts),
 [`../shell/tab-partition.ts`](../shell/tab-partition.ts), [`../route/site-routes.ts`](../route/site-routes.ts), [`../../broker/grants/origin-hash.ts`](../../broker/grants/origin-hash.ts),

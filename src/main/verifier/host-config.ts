@@ -9,7 +9,7 @@ import type { HostConfig } from '../../protocols/verifier-host/protocol.js'
 import type { RouteService } from '../route/route-service.js'
 import type { CheckpointRenewal } from './checkpoint-renewal.js'
 import { DEFAULT_ENDPOINTS } from './endpoints.js'
-import { ccipDirectFor, tunnelFront, tunnelProfileFronts, unproxiedGatewaysFor } from './host-proxy.js'
+import { ccipDirectFor, recordHttpDirectFor, tunnelFront, tunnelProfileFronts, unproxiedGatewaysFor } from './host-proxy.js'
 import { ipfsNodeEndpoint } from './ipfs-node-subsystem.js'
 import type { ListeningGate } from './listening-gate.js'
 import { loopbackPort } from './loopback-port.js'
@@ -80,6 +80,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     // Through the tunnel nothing is reached around it, whatever the proxy check answers.
     unproxiedGateways: front === undefined ? await unproxiedGatewaysFor(gateways, seam !== undefined) : [],
     ccipDirect: front === undefined && await ccipDirectFor(seam !== undefined),
+    ...(front === undefined && await recordHttpDirectFor(seam !== undefined) && { recordHttpDirect: true }),
     ...(front === undefined ? {} : { front }),
     profileFronts: await tunnelProfileFronts(routesOf()),
     ipnsNameServices: seam === undefined ? DEFAULT_ENDPOINTS.ipnsNameServices : [],

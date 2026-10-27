@@ -3,6 +3,7 @@ import { app, BaseWindow, dialog, nativeTheme, screen, session } from 'electron'
 import { createShellWindow, resolveDashboardUrl } from './shell/window.js'
 import { fileProtocolFuse } from './local-files/file-fuse.js'
 import { answerLaunch } from './shell/opener.js'
+import { openBeside } from './shell/open-beside.js'
 import { createShellServices } from './shell/shell-services.js'
 import { createShellSoftening } from './shell/shell-softening.js'
 import { runShellInstallers } from './shell/shell-installers.js'
@@ -47,7 +48,8 @@ import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
 import { runUpdateCheck } from './self-update/update-check-runner.js'
 import { scheduleUpdateChecks, updateChecksEnabled, updateChecksForcedOff } from './self-update/update-schedule.js'
 import { isStoreInstall } from './os/windows-store.js'
-import { configureVerifier, ipfsSettingsChanged, lightClientSettingChanged, loadOrderSettingChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsAdd, verifierIpfsGet, verifierIpfsPin, verifierIpfsPins, verifierSwarmGet } from './verifier/verifier-subsystem.js'
+import { configureUncheckedSource, configureVerifier, ipfsSettingsChanged, lightClientSettingChanged, loadOrderSettingChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsAdd, verifierIpfsGet, verifierIpfsPin, verifierIpfsPins, verifierSwarmGet } from './verifier/verifier-subsystem.js'
+import { dialogCallerFor } from './install/dialog-caller.js'
 import { DEFAULT_LOAD_ORDER, parseLoadOrder } from '../protocols/resolution/load-order.js'
 import { createPageScoreLookup } from './browsing/page-score-lookup.js'
 import { installStandards } from './standards/install-standards.js'
@@ -55,6 +57,7 @@ import { installSchemeRouting } from './scheme-routing/install-scheme-routing.js
 import { netFetchJson } from './browsing/score-provider-client.js'
 import { isDevEthName } from './dev/eth-resolver.js'
 import { isOriginPinnedSync } from '../loader/electron/serve.js'
+import { siteKeepsData } from './site-storage/storage-kept-runner.js'
 import type { Runtime } from './launch/start-launch.js'
 import { decideDefaultProfile } from './default-profile/profile-start.js'
 import { recordFatal as recordFatalCrash, setPageClassifier, startDiagnostics } from './diagnostics/diagnostics-runner.js'
@@ -215,7 +218,11 @@ export function boot (runtime: Runtime): void {
     // is about to show one.
     publishWindowForSender(ctx, (sender) => shell.windows.findTab(sender)?.window.window)
     // The same lateness: the app-update offers look at open tabs and ask the chosen Web3 Score provider.
-    publishOpenTabs(ctx, { on: (origin) => shell.windows.liveTabsOn(origin), origins: () => shell.windows.liveTabOrigins() })
+    publishOpenTabs(ctx, {
+      on: (origin) => shell.windows.liveTabsOn(origin),
+      origins: () => shell.windows.liveTabOrigins(),
+      open: (url, from) => { openBeside(shell.windows, url, from) }
+    })
     publishScoreVerdictFor(ctx, shell.scoreProvider.verdictFor)
     // Asked by every consent surface, long after this line: whether a site's high-risk rows are shown softened.
     publishScoreSofteningFor(ctx, createShellSoftening({ siteTrustFor: (origin) => shell.windows.liveTabsOn(origin).length === 0 ? undefined : shell.windows.focused()?.siteTrustFor?.(origin), enabled: () => shell.settings.get('consent.softenForLevel4') }))
@@ -253,11 +260,14 @@ export function boot (runtime: Runtime): void {
       lightClientEnabled: () => shell.settings.get('web3.lightClient'),
       windows: () => shell.windows.all(),
       servedFromCache: isOriginPinnedSync,
+      siteKeepsData,
       loadOrder: () => parseLoadOrder(shell.settings.get('web3.loadOrder')) ?? DEFAULT_LOAD_ORDER,
       ipfsLookupService: () => shell.settings.get('web3.ipfsLookupService'),
       swarmNodeEnabled: () => shell.settings.get('web3.swarmNode'),
       nodesFollowTunnel: () => shell.settings.get('network.tunnel.nodes')
     })
+    // A site holding a broad grant it was not asked about for a server's files is held back from one, and asked about when it is opened: the broker exists now.
+    if (ctx.broker !== undefined) configureUncheckedSource({ broker: ctx.broker, tabsOn: (origin) => shell.windows.liveTabsOn(origin), callerFor: (tab) => dialogCallerFor(tab, (sender) => ctx.windowForSender?.(sender as never)) })
     // Where IPFS is read from, and whether the light client runs, apply at once: the node and the verifier host start again from the new choice.
     shell.settings.onChange(({ key }) => {
       if (key === 'web3.loadOrder') loadOrderSettingChanged()

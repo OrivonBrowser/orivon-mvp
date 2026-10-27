@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MANIFEST_PATH } from '../../../broker/policy/canonical-path.js'
-import { CONTENT_ROOT_HEADER, DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER } from '../../fetch/content-root.js'
+import { CONTENT_ROOT_HEADER, DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER, HELD_FAILURE, NAVIGATION_HEADER, NAVIGATION_SECRET } from '../../fetch/content-root.js'
 import { leafOf } from '../../leaf-hash.js'
 import { parseManifest } from '../../manifest/manifest.js'
 import { createLiveRequestHandler } from '../live-serve.js'
@@ -159,6 +159,41 @@ describe('the handler an app runs on before its files are pinned', () => {
     const { handle, badData } = await handlerOver({}, refusing)
     expect((await handle('/app.js')).type).toBe('error')
     expect(badData).not.toHaveBeenCalled()
+  })
+
+  describe('when the verifier holds the site back from its server while the person is asked', () => {
+    const HELD_PAGE = '<h1>Orivon is asking</h1>'
+    const heldAnswer = (): Response => new Response(HELD_PAGE, { status: 503, headers: { [FAILURE_HEADER]: HELD_FAILURE, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'", 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'set-cookie': 'a=b', 'x-orivon-content-root': CID } })
+
+    it('shows the verifier\'s page as it came, under its own policy and nothing else of its headers', async () => {
+      const { fetchVerified, seen } = verifier(heldAnswer)
+      const { handle, badData } = await handlerOver({}, { fetchVerified, seen })
+      const response = await handle('/', { headers: { 'sec-fetch-mode': 'navigate' } })
+      expect(response.status).toBe(503)
+      expect(await response.text()).toBe(HELD_PAGE)
+      expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8')
+      expect(response.headers.get('content-security-policy')).toBe("default-src 'none'")
+      expect(response.headers.get('cache-control')).toBe('no-store')
+      for (const name of ['set-cookie', FAILURE_HEADER, CONTENT_ROOT_HEADER]) expect(response.headers.get(name), name).toBeNull()
+      expect(badData).not.toHaveBeenCalled()
+    })
+
+    it('answers a HEAD with no body, and a file the page asked for with the same page', async () => {
+      const { fetchVerified, seen } = verifier(heldAnswer)
+      const { handle } = await handlerOver({}, { fetchVerified, seen })
+      const head = await handle('/index.html', { method: 'HEAD' })
+      expect(head.status).toBe(503)
+      expect(await head.text()).toBe('')
+      expect(await handle('/app.js').then(async (response) => await response.text())).toBe(HELD_PAGE)
+    })
+
+    it('marks the request for the page the person opened, and not the files the page asks for', async () => {
+      const { fetchVerified, seen } = verifier()
+      const { handle } = await handlerOver({}, { fetchVerified, seen })
+      await handle('/', { headers: { 'sec-fetch-mode': 'navigate' } })
+      await handle('/app.js', { headers: { 'sec-fetch-mode': 'no-cors' } })
+      expect(seen.map((each) => each.headers[NAVIGATION_HEADER])).toEqual([NAVIGATION_SECRET, undefined])
+    })
   })
 
   describe('when the name leads to another root than the one asked for', () => {

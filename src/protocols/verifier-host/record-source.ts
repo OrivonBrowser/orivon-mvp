@@ -16,10 +16,12 @@ import { ResolutionError } from '../resolution/records.js'
 import type { NameRecord, PointerStep } from '../resolution/records.js'
 import type { DataGatherer, DdocReport, GatherRange, GatheredFile, MountedSite, Refusal } from '../resolution/providers.js'
 import type { CcipDeps } from './egress.js'
+import { declaredLength, joinChunks } from './record-body.js'
 import { clipMessage } from './protocol.js'
 import type { HostConfig } from './protocol.js'
 import type { HostDeps } from './service.js'
-import { checkUrl } from './url-fence.js'
+import { BufferBudget, MAX_BUFFERED_BYTES } from './serve/send-body.js'
+import { checkUrl, namesItsAddress } from './url-fence.js'
 
 /** How the host reaches a web server: the routes of a CCIP-Read request, which the same fence guards. */
 export type RecordTransport = CcipDeps
@@ -40,7 +42,12 @@ export interface RecordSourceOptions {
   readonly limits?: RecordSourceLimits
   /** Test builds only, from `loopbackAllowed`. */
   readonly allowLoopback?: boolean
+  /** What every file read whole is held against, by the partition that mounted the site; one for all the sources of a host, so no number of mounts adds up to more than it. */
+  readonly budget?: ByteBudget
 }
+
+/** The part of `BufferBudget` a source needs: room taken in bytes under a partition, waited for, and given back. */
+export type ByteBudget = Pick<BufferBudget, 'reserveWithin' | 'release'>
 
 /** A record naming a server on this computer is honoured only in a test build: both the setting and the build's permission are needed. */
 export function loopbackAllowed (config: Pick<HostConfig, 'recordUrlsOnLoopback'>, deps: Pick<HostDeps, 'fixturesAllowed'>): boolean {
@@ -56,6 +63,8 @@ const RECENT_MS = 10_000
 const RECENT_MAX_BYTES = 8 * 1024 * 1024
 /** How long a file of any size waits for the one open that follows the open that read it. */
 const HANDOFF_MS = 1000
+/** How long a read waits for room in the budget before the file is answered `unavailable`, which the server reads again. */
+const BUDGET_WAIT_MS = 10_000
 
 const unavailable = (message: string): ResolutionError => new ResolutionError('unavailable', clipMessage(message))
 const unverifiable = (message: string): ResolutionError => new ResolutionError('unverifiable', clipMessage(message), true)
@@ -67,6 +76,18 @@ export function servedContentType (header: string | null): string {
   if (!SERVED_TYPES.test(type)) return UNKNOWN_TYPE
   const charset = parameters.map((p) => /^\s*charset\s*=\s*"?([a-z0-9._-]{1,40})"?\s*$/i.exec(p)?.[1]).find((c) => c !== undefined)
   return charset === undefined ? type : `${type}; charset=${charset.toLowerCase()}`
+}
+
+/** A type that runs script when it is opened as a document. */
+const ACTIVE_TYPE = /^(?:text\/(?:html|javascript)|application\/javascript|image\/svg\+xml)(?:;|$)/
+
+/**
+ * The type to serve a checked path with no extension as. The tree commits to the bytes and not to the server's header, so a type that runs script is never taken from
+ * it: whoever can change the header could make a leaf's bytes a page of the name's origin.
+ */
+export function inertContentType (header: string | null): string {
+  const type = servedContentType(header)
+  return ACTIVE_TYPE.test(type) ? UNKNOWN_TYPE : type
 }
 
 const hasExtension = (path: string): boolean => (path.split('/').pop() ?? '').includes('.')
@@ -129,9 +150,12 @@ function contentRange (header: string | null): { start: number, end: number, tot
 export function createRecordSource (options: RecordSourceOptions): DataGatherer {
   const { row, transport } = options
   const limits = options.limits ?? DEFAULT_RECORD_LIMITS
+  const budget = options.budget ?? new BufferBudget()
+  /** A file read whole is held in memory, so it is held to what the server buffers for one response and not to what one file may weigh. */
+  const wholeMax = Math.min(limits.maxFileBytes, MAX_BUFFERED_BYTES)
   const policy = { scheme: row, ports: [row === 'https' ? '443' : '80'], ...(options.allowLoopback === true && { allowLoopback: true }) } as const
   const { fetch, directFetch } = transport
-  // Both rows dial the address the fence checked while no proxy applies; only a proxy, which must keep doing the resolving, makes a request go by name.
+  // An https request goes by name only under a proxy, which must keep doing the resolving; a plain-HTTP request is never sent by name.
   const pinned = transport.direct
 
   const fenced = async (url: string): Promise<readonly string[]> => {
@@ -180,15 +204,62 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
     return { signal: signal === undefined ? own.signal : AbortSignal.any([signal, own.signal]), release: () => { clearTimeout(timer) } }
   }
 
+  const tooLarge = (max: number, what: string): ResolutionError => unavailable(`${what} is larger than the ${String(max)} bytes read of one file`)
+
+  const readFailure = (error: unknown, max: number, what: string): ResolutionError => {
+    if (error instanceof ResolutionError) return error
+    if (error instanceof Error && error.name === 'TooLarge') return tooLarge(max, what)
+    if (error instanceof Error && error.name === 'TimeoutError') return unavailable(`${what}: did not arrive in time`)
+    return unavailable(`${what}: ${error instanceof Error ? error.message : String(error)}`)
+  }
+
   const readWhole = async (answer: Answer, max: number, what: string): Promise<Uint8Array> => {
     try {
       return await readCapped(answer.response, max)
     } catch (error) {
-      if (error instanceof ResolutionError) throw error
-      if (error instanceof Error && error.name === 'TooLarge') throw unavailable(`${what} is larger than the ${String(max)} bytes read of one file`)
-      if (error instanceof Error && error.name === 'TimeoutError') throw unavailable(`${what}: did not arrive in time`)
-      throw unavailable(`${what}: ${error instanceof Error ? error.message : String(error)}`)
+      throw readFailure(error, max, what)
     }
+  }
+
+  /** A body read whole against `partition`'s room: a declared length is reserved once, twice over (chunks and the joined copy), else per chunk; `release` gives back what stays held. */
+  const readHeld = async (answer: Answer, what: string, partition: string | undefined): Promise<{ readonly bytes: Uint8Array, readonly release: () => void }> => {
+    const { response } = answer
+    const declared = Number(response.headers.get('content-length'))
+    if (Number.isFinite(declared) && declared > wholeMax) {
+      await response.body?.cancel()
+      throw tooLarge(wholeMax, what)
+    }
+    const upFront = declaredLength(response)
+    const chunks: Uint8Array[] = []
+    let total = 0
+    let reserved = 0
+    const noRoom = (): ResolutionError => unavailable(`${what}: the verifier is holding too many files right now`)
+    const reader = response.body?.getReader()
+    try {
+      if (upFront !== undefined) {
+        if (!await budget.reserveWithin(partition, 2 * upFront, BUDGET_WAIT_MS)) throw noRoom()
+        reserved = 2 * upFront
+      }
+      while (reader !== undefined) {
+        const { done, value } = await reader.read()
+        if (done) break
+        total += value.length
+        if (total > wholeMax || (upFront !== undefined && total > upFront)) throw tooLarge(wholeMax, what)
+        if (upFront === undefined) {
+          if (!await budget.reserveWithin(partition, 2 * value.length, BUDGET_WAIT_MS)) throw noRoom()
+          reserved += 2 * value.length
+        }
+        chunks.push(value)
+      }
+    } catch (error) {
+      await reader?.cancel().catch(() => undefined)
+      budget.release(partition, reserved)
+      throw readFailure(error, wholeMax, what)
+    }
+    const bytes = joinChunks(chunks, total)
+    budget.release(partition, reserved - total)
+    let held = true
+    return { bytes, release: () => { if (held) budget.release(partition, total); held = false } }
   }
 
   const fetchDeclaration = async (base: string, signal: AbortSignal | undefined): Promise<{ declaration: DdocDeclaration, bytes: Uint8Array }> => {
@@ -218,7 +289,7 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
   return {
     id: row,
     supports: (records) => records.some((r) => r.pointer.kind === 'url' && r.pointer.scheme === row),
-    async mount (name, records, signal): Promise<MountedSite> {
+    async mount (name, records, signal, partition): Promise<MountedSite> {
       const record: NameRecord | undefined = records.find((r) => r.pointer.kind === 'url' && r.pointer.scheme === row)
       if (record === undefined || record.pointer.kind !== 'url') throw new ResolutionError('unsupported', `no record of ${name} names an ${row} server`)
       let parsed: URL
@@ -234,6 +305,8 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
       } catch (error) {
         throw unavailable(error instanceof EgressRefused ? `refused: ${error.message}` : error instanceof Error ? error.message : String(error))
       }
+      // A plain-HTTP reply proves nothing about who sent it, and a name dialled by whatever carries the request (a proxy, the tunnel's far end) can be answered with a LAN address after the fence looked: only the address the fence checked, or one the URL itself names, is dialled.
+      if (row === 'http' && !pinned && !namesItsAddress(base, policy)) throw unavailable('a plain-HTTP server is reached only at the address Orivon checked, and a proxy or the tunnel is in the way')
 
       const anchor = records.find((r) => r.pointer.kind === 'ddoc-root')
       let declared: Map<string, string> | undefined
@@ -275,27 +348,35 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
       /**
        * The last file checked, in two holds. The hand-off keeps it whatever its size for the open that follows straight away (a ranged request is one open for the
        * size and another for the range), is used up by that open and expires after a second. The retention keeps one of at most 8 MiB for ten seconds, for a player's next range.
+       * A file is held against the budget for as long as a hold keeps it, and a hand-off longer: the open that was given its bytes may still be taking them.
        */
-      type Checked = { readonly canonical: string, readonly bytes: Uint8Array, readonly contentType: string | null }
+      type Checked = { readonly canonical: string, readonly bytes: Uint8Array, readonly contentType: string | null, readonly release: () => void }
       let recent: Checked | undefined
       let handoff: Checked | undefined
       let forgetRecent: ReturnType<typeof setTimeout> | undefined
       let forgetHandoff: ReturnType<typeof setTimeout> | undefined
+      const leave = (entry: Checked | undefined): void => {
+        if (entry === undefined) return
+        setTimeout(() => { if (entry !== recent && entry !== handoff) entry.release() }, HANDOFF_MS).unref()
+      }
       const remember = (entry: Checked): void => {
         clearTimeout(forgetRecent)
         clearTimeout(forgetHandoff)
+        const replaced = [recent, handoff]
         recent = entry.bytes.length <= RECENT_MAX_BYTES ? entry : undefined
         handoff = entry
-        forgetRecent = setTimeout(() => { recent = undefined }, RECENT_MS)
-        forgetHandoff = setTimeout(() => { handoff = undefined }, HANDOFF_MS)
+        forgetRecent = setTimeout(() => { leave(recent); recent = undefined }, RECENT_MS)
+        forgetHandoff = setTimeout(() => { leave(handoff); handoff = undefined }, HANDOFF_MS)
         forgetRecent.unref()
         forgetHandoff.unref()
+        replaced.forEach(leave)
       }
       const takeKept = (canonical: string): Checked | undefined => {
         if (handoff?.canonical === canonical) {
           const kept = handoff
           handoff = undefined
           clearTimeout(forgetHandoff)
+          leave(kept)
           return kept
         }
         return recent?.canonical === canonical ? recent : undefined
@@ -305,7 +386,7 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
       const download = async (found: { served: string, canonical: string, asked: string }, openSignal: AbortSignal | undefined): Promise<Checked> => {
         const { served, canonical, asked } = found
         const { signal: limited, release } = deadline(openSignal)
-        let bytes: Uint8Array
+        let held: Awaited<ReturnType<typeof readHeld>>
         let contentType: string | null
         try {
           const answer = await get(`${base}${asked}`, {}, limited)
@@ -315,16 +396,17 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
             throw failure
           }
           contentType = answer.response.headers.get('content-type')
-          bytes = await readWhole(answer, limits.maxFileBytes, served)
+          held = await readHeld(answer, served, partition)
         } finally {
           release()
         }
-        if (await leafOf(canonical, bytes.length, [bytes]) !== declared?.get(canonical)) {
+        if (await leafOf(canonical, held.bytes.length, [held.bytes]) !== declared?.get(canonical)) {
+          held.release()
           failedResource ??= served
           refusals.push({ source: row, resource: served })
           throw unverifiable(`${served} is not the file the site's hash tree names`)
         }
-        const checked = { canonical, bytes, contentType }
+        const checked = { canonical, bytes: held.bytes, contentType, release: held.release }
         remember(checked)
         return checked
       }
@@ -340,7 +422,7 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
         const { bytes, contentType } = takeKept(found.canonical) ?? await download(found, openSignal)
         const end = range === undefined ? bytes.length : Math.min(range.end + 1, bytes.length)
         const part = range === undefined ? bytes : bytes.subarray(Math.min(range.start, bytes.length), end)
-        const typed = hasExtension(found.served) ? {} : { contentType: servedContentType(contentType) }
+        const typed = hasExtension(found.served) ? {} : { contentType: inertContentType(contentType) }
         return { servedPath: found.served, size: bytes.length, ...typed, body: (async function * () { if (part.length > 0) yield part })() }
       }
 
@@ -385,7 +467,9 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
             release()
             return { servedPath: served, size: declaredLength, ...typed, body: sliceOf(response.body, range?.start ?? 0, range?.end ?? declaredLength - 1, declaredLength, served) }
           }
-          const bytes = await readWhole(answer, limits.maxFileBytes, served)
+          const { bytes, release: giveBack } = await readHeld(answer, served, partition)
+          // Nothing keeps these bytes but the open they are given to, which takes them straight away.
+          setTimeout(giveBack, HANDOFF_MS).unref()
           const part = range === undefined ? bytes : bytes.subarray(Math.min(range.start, bytes.length), Math.min(range.end + 1, bytes.length))
           return { servedPath: served, size: bytes.length, ...typed, body: (async function * () { if (part.length > 0) yield part })() }
         } finally {
@@ -409,8 +493,8 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
   }
 }
 
-/** `protocol` with the `https` and the `http` rows added. A record comes from a name, so its sources join the protocol that resolves names and are no protocol of their own. */
-export function withRecordSources (protocol: Protocol, transport: RecordTransport, allowLoopback: boolean): Protocol {
-  const sources = (['https', 'http'] as const).map((row) => ({ row, gatherer: createRecordSource({ row, transport, allowLoopback }) }))
+/** `protocol` with the `https` and the `http` rows added, the second reached by `httpTransport` when it differs. A record comes from a name, so its sources join the protocol that resolves names and are no protocol of their own. */
+export function withRecordSources (protocol: Protocol, transport: RecordTransport, allowLoopback: boolean, budget: ByteBudget = new BufferBudget(), httpTransport: RecordTransport = transport): Protocol {
+  const sources = (['https', 'http'] as const).map((row) => ({ row, gatherer: createRecordSource({ row, transport: row === 'http' ? httpTransport : transport, allowLoopback, budget }) }))
   return defineProtocol(protocol.descriptor, { resolvers: protocol.resolvers, sources: [...protocol.sources, ...sources] })
 }

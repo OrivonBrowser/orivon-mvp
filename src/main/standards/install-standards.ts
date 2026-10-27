@@ -25,7 +25,12 @@ const NO_SCORE: WebsiteScore = { provider: null, level: null }
 export function installStandards (ctx: SubsystemContext, { websiteScore, verifier, now = Date.now }: InstallStandardsInputs): void {
   const standards = ctx.standards
   if (standards === undefined) throw new Error('the standards have not started')
-  const env: BuiltinEnvironment = { now, partiesOf: (context) => standards.router.partiesOf(context) }
+  // Read at each call: the routes may be published after the standards.
+  const env: BuiltinEnvironment = {
+    now,
+    partiesOf: (context) => standards.router.partiesOf(context),
+    routedApp: (origin) => ctx.routes?.hub.isApp(origin) === true && ctx.routes.hub.isRouted(origin)
+  }
   for (const provider of [createWeb3ScoreProvider(websiteScore, env), createEthNetProvider(verifier, env), createIpfsProvider(verifier, env), createSwarmProvider(verifier, env)]) {
     standards.providers.add(provider)
   }

@@ -4,6 +4,9 @@
 // Every block is checked against its CID or chunk address before a byte of it is used, and a file past the limit is refused.
 
 import { CID } from 'multiformats/cid'
+import { ipfsSourceOf } from '../resolution/load-order.js'
+import type { LoadRow } from '../resolution/load-order.js'
+import type { MountedSite } from '../resolution/providers.js'
 import { GatewaysOffered, ResolutionError } from '../resolution/records.js'
 import { parseReference, referenceCid } from '../swarm/reference.js'
 import type { SiteSource } from './serve/sites.js'
@@ -16,8 +19,8 @@ type SwarmGet = Extract<HostRequest, { kind: 'swarm-get' }>
 /** How long a read, its mount included, may take in all. */
 export const CODE_READ_DEADLINE_MS = 60_000
 export const MAX_CODE_PATH = 1024
-/** A principal's partition: its own, and printable. The host never reads for a partition a website could be in. */
-export const CODE_PARTITION = /^code:[\x21-\x7e]{1,200}$/
+/** A principal's partition: its own, and printable. The host never reads for a partition a website could be in. A principal is at most 200 characters, behind a profile's name (`socks5:`, `direct:`) of at most 7. */
+export const CODE_PARTITION = /^code:[\x21-\x7e]{1,207}$/
 
 const refuse = (reason: string): CodeReply<never> => ({ ok: false, failure: 'refused', reason: clipMessage(reason) })
 
@@ -57,33 +60,49 @@ async function release (body: AsyncIterable<Uint8Array>): Promise<void> {
   await body[Symbol.asyncIterator]().return?.()
 }
 
+/**
+ * The load order the reads of a principal's code walk. While the person's node is their IPFS source, the gateways are Off: a read for code
+ * never reaches a public gateway then, whatever the node does and wherever the person placed the gateways row. Otherwise the order is theirs.
+ */
+export function codeOrderOf (order: readonly LoadRow[]): readonly LoadRow[] {
+  if (ipfsSourceOf(order) !== 'node') return order
+  return order.map((row) => row.id === 'ipfs-gateways' ? { id: row.id, mode: 'off' as const } : row)
+}
+
+/** The file at `path` (the content's root when there is none) of the site `site`, held to `maxBytes`. Throws a ResolutionError when the path cannot be opened. */
+export async function readSiteFile (site: MountedSite, path: string | undefined, maxBytes: number, signal: AbortSignal): Promise<CodeReply<{ bytes: Uint8Array }>> {
+  const relative = withoutLeadingSlash(path ?? '')
+  const target = relative === '' ? '/' : `/${relative.split('/').map(encodeURIComponent).join('/')}`
+  const file = await site.open(target, undefined, signal)
+  if (file.listing === true) {
+    await release(file.body)
+    return refuse('that names a folder, not a file')
+  }
+  if (file.size > maxBytes) {
+    await release(file.body)
+    return { ok: false, failure: 'limit', reason: `the file is ${String(file.size)} bytes, over the limit of ${String(maxBytes)}` }
+  }
+  const chunks: Uint8Array[] = []
+  let total = 0
+  for await (const chunk of file.body) {
+    total += chunk.length
+    if (total > maxBytes) return { ok: false, failure: 'limit', reason: `the file is longer than the limit of ${String(maxBytes)} bytes` }
+    chunks.push(chunk)
+  }
+  const bytes = new Uint8Array(total)
+  let at = 0
+  for (const chunk of chunks) { bytes.set(chunk, at); at += chunk.length }
+  return { ok: true, bytes }
+}
+
 /** The file at `path` (the content's root when there is none) of the site `host` names, read in `partition` and held to `maxBytes`. */
 export async function readCodeFile (sites: SiteSource, host: string, partition: string, route: FetchRoute | undefined, path: string | undefined, maxBytes: number, signal = AbortSignal.timeout(CODE_READ_DEADLINE_MS)): Promise<CodeReply<{ bytes: Uint8Array }>> {
   try {
     const { site } = await sites.get(host, partition, route)
-    const relative = withoutLeadingSlash(path ?? '')
-    const target = relative === '' ? '/' : `/${relative.split('/').map(encodeURIComponent).join('/')}`
-    const file = await site.open(target, undefined, signal)
-    if (file.listing === true) {
-      await release(file.body)
-      return refuse('that names a folder, not a file')
-    }
-    if (file.size > maxBytes) {
-      await release(file.body)
-      return { ok: false, failure: 'limit', reason: `the file is ${String(file.size)} bytes, over the limit of ${String(maxBytes)}` }
-    }
-    const chunks: Uint8Array[] = []
-    let total = 0
-    for await (const chunk of file.body) {
-      total += chunk.length
-      if (total > maxBytes) return { ok: false, failure: 'limit', reason: `the file is longer than the limit of ${String(maxBytes)} bytes` }
-      chunks.push(chunk)
-    }
-    const bytes = new Uint8Array(total)
-    let at = 0
-    for (const chunk of chunks) { bytes.set(chunk, at); at += chunk.length }
-    return { ok: true, bytes }
+    return await readSiteFile(site, path, maxBytes, signal)
   } catch (error) {
+    // What comes after the read was stopped (cancelled, or out of time) says only that: the libraries wrap an abort in whatever they know. A lie found meanwhile still says so.
+    if (signal.aborted && !(error instanceof ResolutionError && error.failure === 'unverifiable')) return { ok: false, failure: 'unavailable', reason: 'the read was stopped before it finished' }
     return codeFailure(error)
   }
 }
@@ -98,18 +117,22 @@ export function canonicalCid (text: string): string | undefined {
   }
 }
 
-export async function ipfsGet (request: IpfsGet, sites: SiteSource): Promise<CodeReply<{ bytes: Uint8Array }>> {
+/** The read's own deadline, and the end of the shell's interest when it is given: a read nobody waits for fetches nothing more. */
+const readSignal = (cancelled: AbortSignal | undefined): AbortSignal =>
+  cancelled === undefined ? AbortSignal.timeout(CODE_READ_DEADLINE_MS) : AbortSignal.any([cancelled, AbortSignal.timeout(CODE_READ_DEADLINE_MS)])
+
+export async function ipfsGet (request: IpfsGet, sites: SiteSource, cancelled?: AbortSignal): Promise<CodeReply<{ bytes: Uint8Array }>> {
   const refusal = codeReadRefusal(request.partition, request.maxBytes) ?? pathRefusal(request.path)
   if (refusal !== undefined) return refuse(refusal)
   const cid = canonicalCid(request.cid)
   if (cid === undefined) return refuse('the CID is not a base32 CIDv1')
-  return await readCodeFile(sites, `${cid}.ipfs.orivon`, request.partition, request.route, request.path, request.maxBytes)
+  return await readCodeFile(sites, `${cid}.ipfs.orivon`, request.partition, request.route, request.path, request.maxBytes, readSignal(cancelled))
 }
 
-export async function swarmGet (request: SwarmGet, sites: SiteSource): Promise<CodeReply<{ bytes: Uint8Array }>> {
+export async function swarmGet (request: SwarmGet, sites: SiteSource, cancelled?: AbortSignal): Promise<CodeReply<{ bytes: Uint8Array }>> {
   const refusal = codeReadRefusal(request.partition, request.maxBytes) ?? pathRefusal(request.path)
   if (refusal !== undefined) return refuse(refusal)
   const reference = parseReference(request.reference)
   if (reference === undefined) return refuse('the reference is not a Swarm reference')
-  return await readCodeFile(sites, `${referenceCid(reference)}.bzz.orivon`, request.partition, request.route, request.path, request.maxBytes)
+  return await readCodeFile(sites, `${referenceCid(reference)}.bzz.orivon`, request.partition, request.route, request.path, request.maxBytes, readSignal(cancelled))
 }

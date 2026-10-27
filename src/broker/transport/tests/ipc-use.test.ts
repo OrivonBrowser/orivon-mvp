@@ -12,7 +12,7 @@ import { moduleJson } from '../../../standards/tests/module-fixture.js'
 import { fail } from '../../errors.js'
 import { createUseCapability } from '../../capabilities/use.js'
 import { CodeGrantLedger } from '../../grants/code-grant-ledger.js'
-import type { CodeGrantAnswer, CodeGrantPlan, UseCall, UseCtx, UseRouter } from '../../use-contracts.js'
+import type { CodeGrantAnswer, CodeGrantCaller, CodeGrantPlan, UseCall, UseCtx, UseRouter } from '../../use-contracts.js'
 import { handleControlRequest } from '../ipc.js'
 import { createControlLimiter } from '../control-limiter.js'
 import { APP, OTHER, envelope, fakePortPair, fakeTransport, frameFor, stubBroker } from './ipc.test-helpers.js'
@@ -264,6 +264,74 @@ describe('use.request after a Not now, and while a question is open', () => {
 
     open.resolve({ decision: 'this-time', groups: [] })
     await Promise.all([first, second])
+  })
+})
+
+describe('use.request and the page that asked', () => {
+  const providers = { hasProvider: () => true, call: async () => 1 }
+  const leave = (event: ReturnType<typeof frameFor>, to: string): void => {
+    const frame = event.senderFrame as { origin: string, url: string }
+    frame.origin = to
+    frame.url = `${to}/index.html`
+  }
+
+  it('hands the asker the page that asked, built from the sending frame and never from the payload', async () => {
+    const w = world()
+    const event = frameFor(APP)
+    const seen: CodeGrantCaller[] = []
+    const senders: unknown[] = []
+    const ctx = ctxWith({ askCodeGrant: async (_origin, _plan, caller) => { seen.push(caller); return allow(NET, ['read']) }, standards: providers })
+    await handleControlRequest(w.broker, event, envelope('use.request', { codes: [NET] }), w.transport, undefined, ctx, undefined, undefined, (sender) => { senders.push(sender); return 'the window' })
+
+    expect(seen).toHaveLength(1)
+    expect(seen[0]?.id).toBe(event.sender)
+    expect(seen[0]?.contents?.()).toBe(event.sender)
+    expect(seen[0]?.window()).toBe('the window')
+    expect(senders).toEqual([event.sender])
+    expect(seen[0]?.stillOn(APP)).toBe(true)
+    expect(seen[0]?.stillOn(OTHER)).toBe(false)
+  })
+
+  it('records no grant when the page went to another site while the question was open, and answers closed', async () => {
+    const w = world()
+    const event = frameFor(APP)
+    const ctx = ctxWith({ askCodeGrant: async () => { leave(event, OTHER); return allow(NET, ['read'], 'remembered') }, standards: providers })
+    const response = await handleControlRequest(w.broker, event, envelope('use.request', { codes: [NET] }), w.transport, undefined, ctx)
+
+    expect(response).toMatchObject({ ok: false, code: 'closed' })
+    expect(w.ledger.granted(APP)).toEqual([])
+    expect(w.ledger.has(APP, NET, 'read')).toBe(false)
+  })
+
+  it('records no this-time row for a tab that closed before the answer, so a later visit holds nothing', async () => {
+    const w = world()
+    const event = frameFor(APP)
+    let closed = false
+    const sender = { ...event.sender, isDestroyed: () => closed }
+    const ctx = ctxWith({ askCodeGrant: async () => { closed = true; return allow(NET, ['read'], 'this-time') }, standards: providers })
+    const response = await handleControlRequest(w.broker, { ...event, sender }, envelope('use.request', { codes: [NET] }), w.transport, undefined, ctx)
+
+    expect(response).toMatchObject({ ok: false, code: 'closed' })
+    expect(w.ledger.has(APP, NET, 'read')).toBe(false)
+  })
+
+  it('records no Not now for a page that left, so the next page of the site is asked', async () => {
+    const w = world()
+    const event = frameFor(APP)
+    const ctx = ctxWith({ askCodeGrant: async () => { leave(event, OTHER); return { decision: 'not-now' as const, groups: [] } }, standards: providers })
+    await handleControlRequest(w.broker, event, envelope('use.request', { codes: [NET] }), w.transport, undefined, ctx)
+
+    expect(w.real.plan(APP, [NET]).unasked).toBe(true)
+    expect(w.real.plan(APP, [NET]).codes[0]?.declined).toBe(false)
+  })
+
+  it('still grants when the page is where it was when the person answered', async () => {
+    const w = world()
+    const ctx = ctxWith({ askCodeGrant: async () => allow(NET, ['read']), standards: providers })
+    const response = await handleControlRequest(w.broker, frameFor(APP), envelope('use.request', { codes: [NET] }), w.transport, undefined, ctx)
+
+    expect(response).toMatchObject({ ok: true, result: [{ code: NET }] })
+    expect(w.ledger.has(APP, NET, 'read')).toBe(true)
   })
 })
 

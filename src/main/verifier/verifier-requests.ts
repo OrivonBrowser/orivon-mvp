@@ -6,6 +6,7 @@ import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import type { RecordType } from '../../protocols/resolution/records.js'
 import type { EthRpcReply, HostLoadChoice, HostReplies, HostRequest, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import { mountCeilingMs } from '../../protocols/verifier-host/pace.js'
+import type { Profile } from '../route/site-partition.js'
 import { contentAddressOf } from './content-address.js'
 import type { HostSupervisor } from './host-supervisor.js'
 import type { ListeningGate } from './listening-gate.js'
@@ -20,6 +21,8 @@ export interface VerifierRequestInputs {
   readonly routeOf: (origin: string) => { readonly route?: TunnelRoute }
   /** What the person chose for the site at `origin` about where it loads from: a mount follows it, so an install or an update check reads the source the tab does. */
   readonly choiceOf: (origin: string) => HostLoadChoice
+  /** The profile (session) the website at `origin` runs in, or undefined for one that follows the default session. */
+  readonly profileOf: (origin: string) => Profile | undefined
   /**
    * The record an installed app at `origin` was installed from (`contenthash` for the owner's), or undefined for an origin with no
    * pin of that kind: a mount for such an origin follows that record and no other, so an update check compares like with like.
@@ -33,24 +36,29 @@ export interface VerifierRequestInputs {
 }
 
 /**
- * The partition a principal's code reads and keeps in. Generation 0 is `code:<principal>`; each retirement (a Delete of the site)
- * appends `#<generation>`, which no principal holds, so a name is never another principal's, and what the node cached under the
- * old name can no longer be asked for.
+ * The partition a principal's code reads and keeps in. A website in a profile has the profile's own, `code:<profile>:<principal>`,
+ * so what the same principal stored outside the profile is not what it finds inside it (the storage it is promised there is apart
+ * from the rest of browsing); one that follows the default session has `code:<principal>`. Generation 0 is that name; each retirement
+ * (a Delete of the site) appends `#<generation>`, which no principal holds, so a name is never another principal's, and what the node
+ * cached under the old name can no longer be asked for. The generation belongs to the principal, so a retirement renames each of its
+ * profiles' partitions with the shared one.
  */
-export function codePartition (principal: string, generation: number): string {
-  return generation === 0 ? `code:${principal}` : `code:${principal}#${String(generation)}`
+export function codePartition (principal: string, generation: number, profile?: Profile): string {
+  const named = profile === undefined ? `code:${principal}` : `code:${profile}:${principal}`
+  return generation === 0 ? named : `${named}#${String(generation)}`
 }
 
 export interface VerifierRequests {
   requestHost: <K extends HostRequest['kind']>(request: Extract<HostRequest, { kind: K }>, timeoutMs: number) => Promise<HostReplies[K]>
   verifierContentAddress: (origin: string, partition?: string) => Promise<ContentAddress | undefined>
   verifierEthContentCid: (host: string, partition: string) => Promise<string | undefined>
-  verifierIpfsGet: (principal: string, cid: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string) => Promise<HostReplies['ipfs-get']>
-  verifierIpfsAdd: (principal: string, bytes: Uint8Array, deadlineMs: number, origin?: string) => Promise<HostReplies['ipfs-add']>
-  verifierIpfsPin: (principal: string, cid: string, unpin: boolean, deadlineMs: number, origin?: string) => Promise<HostReplies['ipfs-pin']>
-  verifierIpfsPins: (principal: string, deadlineMs: number, origin?: string) => Promise<HostReplies['ipfs-pins']>
-  verifierSwarmGet: (principal: string, reference: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string) => Promise<HostReplies['swarm-get']>
-  verifierEthRpc: (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean) => Promise<EthRpcReply>
+  /** Each request below takes a `signal` last: when it fires the host is told to stop the work, and the request settles with the host's answer once the work has stopped (a failure reply, as a rule), or rejects at its deadline. */
+  verifierIpfsGet: (principal: string, cid: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal) => Promise<HostReplies['ipfs-get']>
+  verifierIpfsAdd: (principal: string, bytes: Uint8Array, deadlineMs: number, origin?: string, signal?: AbortSignal) => Promise<HostReplies['ipfs-add']>
+  verifierIpfsPin: (principal: string, cid: string, unpin: boolean, deadlineMs: number, origin?: string, signal?: AbortSignal) => Promise<HostReplies['ipfs-pin']>
+  verifierIpfsPins: (principal: string, deadlineMs: number, origin?: string, signal?: AbortSignal) => Promise<HostReplies['ipfs-pins']>
+  verifierSwarmGet: (principal: string, reference: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal) => Promise<HostReplies['swarm-get']>
+  verifierEthRpc: (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean, signal?: AbortSignal) => Promise<EthRpcReply>
 }
 
 export function createVerifierRequests (inputs: VerifierRequestInputs): VerifierRequests {
@@ -103,46 +111,46 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
    * up. `deadlineMs` bounds the whole wait, a first sync included. Rejects when the host is down or does not answer in time;
    * a refusal or a failure of the read itself is the reply.
    */
-  async function verifierEthRpc (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean): Promise<EthRpcReply> {
+  async function verifierEthRpc (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean, signal?: AbortSignal): Promise<EthRpcReply> {
     const supervisor = await readySupervisor()
-    return await supervisor.request({ kind: 'eth-rpc', method, params, ...inputs.routeOf(origin), ...(ccipRead === false && { ccipRead }) }, deadlineMs)
+    return await supervisor.request({ kind: 'eth-rpc', method, params, ...inputs.routeOf(origin), ...(ccipRead === false && { ccipRead }) }, deadlineMs, signal)
   }
 
-  /** What a request for a principal's code names besides the request itself: its partition, which is its own and no website's, and the route of the origin it runs for, when it runs for one. */
+  /** What a request for a principal's code names besides the request itself: its partition, which is its own (in the profile of the origin it runs for, when it runs for one) and no website's, and that origin's route. */
   async function forCode (principal: string, origin: string | undefined): Promise<{ readonly supervisor: HostSupervisor, readonly partition: string, readonly route: { readonly route?: TunnelRoute } }> {
     // Named before the wait: a call keeps the partition it had when it started, even if Delete retires it meanwhile.
-    const partition = codePartition(principal, inputs.generationOf(principal))
+    const partition = codePartition(principal, inputs.generationOf(principal), origin === undefined ? undefined : inputs.profileOf(origin))
     const supervisor = await readySupervisor()
     return { supervisor, partition, route: origin === undefined ? {} : inputs.routeOf(origin) }
   }
 
   /** One file of IPFS content, every block checked, for the code of `principal` (running for `origin`, whose tunnel the read follows). A failure of the read is the reply; a host that is down or silent rejects. */
-  async function verifierIpfsGet (principal: string, cid: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string): Promise<HostReplies['ipfs-get']> {
+  async function verifierIpfsGet (principal: string, cid: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal): Promise<HostReplies['ipfs-get']> {
     const { supervisor, partition, route } = await forCode(principal, origin)
-    return await supervisor.request({ kind: 'ipfs-get', cid, ...(path !== undefined && { path }), partition, maxBytes, ...route }, deadlineMs)
+    return await supervisor.request({ kind: 'ipfs-get', cid, ...(path !== undefined && { path }), partition, maxBytes, ...route }, deadlineMs, signal)
   }
 
-  async function verifierSwarmGet (principal: string, reference: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string): Promise<HostReplies['swarm-get']> {
+  async function verifierSwarmGet (principal: string, reference: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal): Promise<HostReplies['swarm-get']> {
     const { supervisor, partition, route } = await forCode(principal, origin)
-    return await supervisor.request({ kind: 'swarm-get', reference, ...(path !== undefined && { path }), partition, maxBytes, ...route }, deadlineMs)
+    return await supervisor.request({ kind: 'swarm-get', reference, ...(path !== undefined && { path }), partition, maxBytes, ...route }, deadlineMs, signal)
   }
 
-  async function verifierIpfsAdd (principal: string, bytes: Uint8Array, deadlineMs: number, origin?: string): Promise<HostReplies['ipfs-add']> {
+  async function verifierIpfsAdd (principal: string, bytes: Uint8Array, deadlineMs: number, origin?: string, signal?: AbortSignal): Promise<HostReplies['ipfs-add']> {
     // Recorded before the ask goes out: one that times out here can still land in the node.
     inputs.noteKept(principal)
     const { supervisor, partition, route } = await forCode(principal, origin)
-    return await supervisor.request({ kind: 'ipfs-add', partition, bytes, ...route }, deadlineMs)
+    return await supervisor.request({ kind: 'ipfs-add', partition, bytes, ...route }, deadlineMs, signal)
   }
 
-  async function verifierIpfsPin (principal: string, cid: string, unpin: boolean, deadlineMs: number, origin?: string): Promise<HostReplies['ipfs-pin']> {
+  async function verifierIpfsPin (principal: string, cid: string, unpin: boolean, deadlineMs: number, origin?: string, signal?: AbortSignal): Promise<HostReplies['ipfs-pin']> {
     if (!unpin) inputs.noteKept(principal)
     const { supervisor, partition, route } = await forCode(principal, origin)
-    return await supervisor.request({ kind: 'ipfs-pin', cid, partition, ...(unpin && { unpin }), ...route }, deadlineMs)
+    return await supervisor.request({ kind: 'ipfs-pin', cid, partition, ...(unpin && { unpin }), deadlineMs, ...route }, deadlineMs, signal)
   }
 
-  async function verifierIpfsPins (principal: string, deadlineMs: number, origin?: string): Promise<HostReplies['ipfs-pins']> {
+  async function verifierIpfsPins (principal: string, deadlineMs: number, origin?: string, signal?: AbortSignal): Promise<HostReplies['ipfs-pins']> {
     const { supervisor, partition, route } = await forCode(principal, origin)
-    return await supervisor.request({ kind: 'ipfs-pins', partition, ...route }, deadlineMs)
+    return await supervisor.request({ kind: 'ipfs-pins', partition, ...route }, deadlineMs, signal)
   }
 
   return { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierSwarmGet }

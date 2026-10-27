@@ -350,3 +350,52 @@ describe('CodeGrantLedger persistence', () => {
     expect(reads).toBe(1)
   })
 })
+
+describe('CodeGrantLedger holdsAny', () => {
+  it('finds a remembered row that is only on disk, before anything has touched the ledger', () => {
+    const storage = memoryStorage()
+    storage.files.set(SITE, [{ code: SCORE, group: 'read', grantedAt: 1, askedAtInstall: false }])
+    const ledger = ledgerWith(storage)
+    expect(ledger.holdsAny(SITE)).toBe(true)
+    expect(ledger.holdsAny(OTHER)).toBe(false)
+  })
+
+  it('keeps no entry for an origin that holds nothing: it neither reads its file nor lists the disk again', () => {
+    const storage = memoryStorage()
+    let reads = 0
+    let lists = 0
+    const counting: CodeGrantStorage = { ...storage, read: (principal) => { reads += 1; return storage.read(principal) }, listPrincipals: () => { lists += 1; return storage.listPrincipals() } }
+    const ledger = ledgerWith(counting)
+    for (const origin of ['https://a.example', 'https://b.example', 'https://c.example', 'https://a.example']) expect(ledger.holdsAny(origin)).toBe(false)
+    expect(reads).toBe(0)
+    expect(lists).toBe(1)
+  })
+
+  it('counts a this-time row, and stops counting once the last row is revoked', () => {
+    const ledger = ledgerWith()
+    expect(ledger.holdsAny(SITE)).toBe(false)
+    ledger.grant(SITE, BTC, ['read'], { duration: 'this-time' })
+    expect(ledger.holdsAny(SITE)).toBe(true)
+    ledger.revoke(SITE, BTC, 'read')
+    expect(ledger.holdsAny(SITE)).toBe(false)
+  })
+
+  it('stops counting a site whose stored file was forgotten, and one whose visit ended with only this-time rows', () => {
+    const storage = memoryStorage()
+    storage.files.set(SITE, [{ code: SCORE, group: 'read', grantedAt: 1, askedAtInstall: false }])
+    const ledger = ledgerWith(storage)
+    expect(ledger.holdsAny(SITE)).toBe(true)
+    ledger.forgetPrincipal(SITE)
+    expect(ledger.holdsAny(SITE)).toBe(false)
+
+    ledger.grant(OTHER, BTC, ['read'], { duration: 'this-time' })
+    ledger.dropOrigin(OTHER)
+    expect(ledger.holdsAny(OTHER)).toBe(false)
+  })
+
+  it('answers false for a string that names nobody and for the internal principal', () => {
+    const ledger = ledgerWith()
+    expect(ledger.holdsAny('nobody')).toBe(false)
+    expect(ledger.holdsAny('internal:browser')).toBe(false)
+  })
+})

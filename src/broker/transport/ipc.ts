@@ -35,6 +35,7 @@ import { dispatchWeb } from './dispatch/web.js'
 import { dispatchSecrets } from './dispatch/secrets.js'
 import { dispatchTrust } from './dispatch/trust.js'
 import { dispatchUse } from './dispatch/use.js'
+import { senderCaller } from './sender-caller.js'
 import { envelopeId, isControlMethod, isRequestEnvelope, type ControlCtx } from './ipc-validation.js'
 import type { ControlEvent, PortTransport } from './relay/port-transport.js'
 import type { RequestEnvelope, ResponseEnvelope } from '../../contracts/index.js'
@@ -84,17 +85,8 @@ async function dispatch (
     case 'app.nextOpenUrl':
     case 'app.requestSchemeHandler':
     case 'app.isSchemeHandler':
-      // Both closures re-read `event.sender` LIVE, whenever the dialog
-      // actually calls them (A153), never a value captured here. `id` is
-      // `event.sender` itself: a stable per-tab identity for
-      // PendingGrantRequests, distinct from the fresh closures above, which
-      // this same tab gets a new pair of on every call.
-      return await dispatchApp(broker, origin, method, payload, requestGrantCtx, {
-        window: () => windowForSender?.(event.sender),
-        stillOn: (checkedOrigin) => !event.sender.isDestroyed() && callerKeyFromSenderFrame(event.sender.mainFrame) === checkedOrigin,
-        id: event.sender,
-        contents: () => event.sender
-      }, abandoned)
+      // The caller re-reads `event.sender` live, whenever the dialog calls it (./sender-caller.ts).
+      return await dispatchApp(broker, origin, method, payload, requestGrantCtx, senderCaller(event, windowForSender), abandoned)
     case 'fs.readFile':
     case 'fs.writeFile':
     case 'fs.mkdir':
@@ -147,7 +139,7 @@ async function dispatch (
     case 'use.request':
     case 'use.call':
     case 'use.cancel':
-      return await dispatchUse(broker, origin, method, payload, requestGrantCtx, event, transport, abandoned, cancelled)
+      return await dispatchUse(broker, origin, method, payload, requestGrantCtx, event, transport, abandoned, cancelled, windowForSender)
     default: {
       // Exhaustiveness check: if ControlMethod (control-methods.ts) ever
       // gains a member no case above names, `method` is not assignable to

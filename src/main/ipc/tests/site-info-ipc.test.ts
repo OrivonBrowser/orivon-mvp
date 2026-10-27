@@ -64,6 +64,7 @@ function fakeController (overrides: Partial<SiteInfoController> = {}): SiteInfoC
     reviewPermissions: vi.fn(async () => true),
     setLoadFrom: vi.fn(() => true),
     setCrossCheck: vi.fn(() => true),
+    afterLoadChoice: vi.fn(async () => {}),
     ...overrides
   }
 }
@@ -441,6 +442,34 @@ describe('registerSiteInfoIpc -- revokePickedPath / reload / openSiteSettings', 
       expect(controller.setLoadFrom).toHaveBeenLastCalledWith(ORIGIN, null)
       await afterReply()
       expect(reloadActiveTab).toHaveBeenCalledTimes(2)
+    })
+
+    it('reloads the tab in front only once the site\'s service workers are gone, and every other tab of the site with it', async () => {
+      const order: string[] = []
+      let dropped = (): void => {}
+      const controller = fakeController({
+        afterLoadChoice: vi.fn(async () => { await new Promise<void>((resolve) => { dropped = resolve }); order.push('workers gone, other tabs reloaded') })
+      })
+      const front = { id: 'front' } as unknown as import('electron').WebContents
+      const { reloadActiveTab } = register(controller, { activeWebContents: () => front, reloadActiveTab: () => { order.push('front reloaded') } })
+      expect(await dispatch({ type: 'setLoadFrom', row: 'ipfs-node' })).toBe(true)
+      await afterReply()
+      expect(controller.afterLoadChoice).toHaveBeenCalledWith(ORIGIN, front)
+      expect(order, 'the worker of the old source would answer a reload sent before it is gone').toEqual([])
+      dropped()
+      await afterReply()
+      expect(order).toEqual(['workers gone, other tabs reloaded', 'front reloaded'])
+      expect(reloadActiveTab).not.toHaveBeenCalled()
+    })
+
+    it('still reloads the tab in front when taking the workers off or reloading the other tabs fails', async () => {
+      const failing = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const controller = fakeController({ afterLoadChoice: vi.fn(async () => { throw new Error('a tab went away') }) })
+      const { reloadActiveTab } = register(controller)
+      await dispatch({ type: 'setCrossCheck', on: true })
+      await afterReply()
+      expect(reloadActiveTab).toHaveBeenCalledOnce()
+      failing.mockRestore()
     })
 
     it('setLoadFrom reloads nothing when the choice was not stored, and refuses a row that is not text', async () => {

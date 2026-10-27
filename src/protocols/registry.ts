@@ -8,12 +8,12 @@ import { ProtocolAddresses } from './address.js'
 import type { Protocol } from './protocol.js'
 import { GENERIC_YES, rowNameOf, rowWordsOf } from './resolution/load-order.js'
 import type { LoadRow } from './resolution/load-order.js'
-import { GatewaysOffered, RecordsNotLoaded, ResolutionError, mostSpecificFailure, sourceOffered } from './resolution/records.js'
+import { GatewaysOffered, RecordsNotLoaded, ResolutionError, SourceHeld, mostSpecificFailure, sourceOffered } from './resolution/records.js'
 import type { ContentIdentity, ContentRoot, NameRecord, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from './resolution/records.js'
 import type { DataGatherer, MountedSite, NameResolver, Namespace, ServedFrom } from './resolution/providers.js'
 import { deadlineSignal, unlessAborted } from './resolution/timing.js'
-import { planWalk, pointerKey, recordTypeOf, subDeadlineMs } from './resolution/walk.js'
-import type { WalkPlan, WalkStep } from './resolution/walk.js'
+import { isDataStep, isHeldStep, planWalk, pointerKey, recordTypeOf, subDeadlineMs } from './resolution/walk.js'
+import type { HeldTransport, WalkPlan, WalkStep } from './resolution/walk.js'
 
 export interface ResolvedName {
   readonly name: string
@@ -66,6 +66,10 @@ export interface WalkRequest {
   readonly consent?: (row: string) => boolean
   readonly prefer?: string
   readonly only?: RecordType
+  /** The transports over which the site holds permissions the person has not confirmed for a source nothing can check: an unchecked row of such a transport is not fetched from, and the walk ends in a `SourceHeld` at it. */
+  readonly holdUnchecked?: readonly HeldTransport[]
+  /** The site keeps data in this browser (cookies, local storage, IndexedDB, caches): its plain `http` row nothing can check is offered, not fetched from, unless the person said yes to it or chose it for the site. */
+  readonly holdsSiteData?: boolean
   /** Told each row just before it is tried. */
   readonly loading?: (row: string) => void
 }
@@ -155,8 +159,11 @@ export class ProtocolRegistry {
     let plan = planWalk(records, request.order, options)
     const stop = plan.steps.at(-1)
     const consented = new Set<string>()
-    if (stop?.kind === 'ask' && request.consent?.(stop.row) === true) {
-      consented.add(stop.row)
+    const keepsData = (step: WalkStep): step is Extract<WalkStep, { kind: 'try' }> => step.kind === 'try' && isDataStep(step, request.holdsSiteData)
+    // The row the walk would stop to offer: the Ask row it ends at, or a plain http row held back for the data the site keeps, unless the person chose it for the site.
+    const offered = stop?.kind === 'ask' ? stop.row : plan.steps.find((step) => keepsData(step) && request.prefer !== step.row)?.row
+    if (offered !== undefined && request.consent?.(offered) === true) {
+      consented.add(offered)
       plan = planWalk(records, request.order, { ...options, consented })
     }
     if (plan.steps.length === 0) {
@@ -197,14 +204,27 @@ export class ProtocolRegistry {
         record(step.row, type, key, { provider: step.row, failure: 'unavailable', message: 'the time for this load ran out', sourceFault: false })
         throw ranOut()
       }
+      // Before the row is announced or fetched from, and outside the try below, which would count the hold as a failure and go on to the next row.
+      if (isHeldStep(step, request.holdUnchecked)) {
+        throw new SourceHeld(step.row, `${name} holds permissions it was given while its files were checked, so a source Orivon cannot check is held back until the person answers`, serverOf([step.record]))
+      }
+      // A site that keeps data is offered a plain http row nothing can check, as it is offered a row set to Ask: one yes lets it load once.
+      if (keepsData(step) && request.prefer !== step.row && !consented.has(step.row)) {
+        if (request.consent?.(step.row) !== true) {
+          throw sourceOffered(step.row, `${name} keeps data in this browser, and a plain HTTP server is a source Orivon cannot check: anyone on the network can change its files, and they would read that data`, serverOf([step.record]))
+        }
+        consented.add(step.row)
+      }
       // A row the person said yes to gets the whole remainder: the rows after it run only if it fails in time.
       const attemptsLeft = consented.has(step.row) ? 1 : plan.steps.slice(index).filter((later) => later.kind === 'try' && !dropped.has(pointerKey(later.record.pointer))).length
       const budget = subDeadlineMs(deadlineAt - Date.now(), attemptsLeft)
+      // A different value later in the plan is what makes this one worth checking before it is taken. The same value on a later row is not: that row would load what this one failed to.
+      const fallback = plan.steps.slice(index + 1).some((later) => later.kind === 'try' && pointerKey(later.record.pointer) !== key && !dropped.has(pointerKey(later.record.pointer)))
       const gatherer = this.sourceByRow.get(step.row) as DataGatherer
       request.loading?.(step.row)
       const timed = deadlineSignal(signal, budget)
       try {
-        const mounted = await unlessAborted(gatherer.mount(name, [step.record, ...anchorsFor(step.row)], timed.signal, partition), timed.timeout)
+        const mounted = await unlessAborted(gatherer.mount(name, [step.record, ...anchorsFor(step.row)], timed.signal, partition, { fallback }), timed.timeout)
         const reason = consented.has(step.row) ? mounted.servedFrom?.reason ?? rowWordsOf(step.row)?.yes ?? GENERIC_YES : mounted.servedFrom?.reason
         const servedFrom: ServedFrom = { ...mounted.servedFrom, source: step.row, record: type, checks: checksOf(mounted.root, type), ...(reason !== undefined && { reason }), failed }
         return { site: { ...mounted, servedFrom }, candidates: plan.candidates }

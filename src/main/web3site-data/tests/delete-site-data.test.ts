@@ -115,20 +115,20 @@ describe('the step that forgets the grants a site confirmed for loading from its
   it('leaves the site no confirmed grant, and no other site loses one', async () => {
     const choices = new LoadChoicesStore(null)
     choices.setFrom(ORIGIN, 'swarm-node')
-    choices.confirmGrants(ORIGIN, [KEY])
-    choices.confirmGrants('https://other.example', [KEY])
+    choices.confirmGrants(ORIGIN, [KEY], 'https')
+    choices.confirmGrants('https://other.example', [KEY], 'https')
     const report = await deleteSiteData({ refusals: [], steps: stepsFor(choices) }, ORIGIN)
     expect(report).toEqual({ ok: true, failed: [] })
     expect(choices.get(ORIGIN)).toEqual({ crossCheck: false })
-    expect(choices.confirmedGrants(ORIGIN)).toEqual([])
-    expect(choices.confirmedGrants('https://other.example')).toEqual([KEY])
+    expect(choices.confirmedGrants(ORIGIN, 'https')).toEqual([])
+    expect(choices.confirmedGrants('https://other.example', 'https')).toEqual([KEY])
   })
 
   it('forgets the grants of a site that chose no source', async () => {
     const choices = new LoadChoicesStore(null)
-    choices.confirmGrants(ORIGIN, [KEY])
+    choices.confirmGrants(ORIGIN, [KEY], 'https')
     await deleteSiteData({ refusals: [], steps: stepsFor(choices) }, ORIGIN)
-    expect(choices.confirmedGrants(ORIGIN)).toEqual([])
+    expect(choices.confirmedGrants(ORIGIN, 'https')).toEqual([])
   })
 
   it('is its own step, named apart from the choice of where the site loads from', () => {
@@ -146,20 +146,20 @@ describe('the step that forgets the grants a site confirmed for loading from its
 
   it('names the choice step alone when only that one fails, and still forgets the grants', async () => {
     const choices = new LoadChoicesStore(null)
-    choices.confirmGrants(ORIGIN, [KEY])
+    choices.confirmGrants(ORIGIN, [KEY], 'https')
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     const report = await deleteSiteData({ refusals: [], steps: [loadChoicesStep(() => { throw new Error('read-only profile') }), confirmedGrantsStep((origin) => { choices.forgetConfirmedGrants(origin) })] }, ORIGIN)
     error.mockRestore()
     expect(report).toEqual({ ok: false, failed: [loadChoicesStep(() => {}).name] })
-    expect(choices.confirmedGrants(ORIGIN)).toEqual([])
+    expect(choices.confirmedGrants(ORIGIN, 'https')).toEqual([])
   })
 
   it('is refused with the rest when the site is in use, and forgets nothing', async () => {
     const choices = new LoadChoicesStore(null)
-    choices.confirmGrants(ORIGIN, [KEY])
+    choices.confirmGrants(ORIGIN, [KEY], 'https')
     const report = await deleteSiteData({ refusals: [() => 'a tab of this site is open'], steps: stepsFor(choices) }, ORIGIN)
     expect(report.ok).toBe(false)
-    expect(choices.confirmedGrants(ORIGIN)).toEqual([KEY])
+    expect(choices.confirmedGrants(ORIGIN, 'https')).toEqual([KEY])
   })
 })
 

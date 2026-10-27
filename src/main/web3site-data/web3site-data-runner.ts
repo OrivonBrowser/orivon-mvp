@@ -15,7 +15,7 @@ import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import { firstVisitNow } from '../app-setup/tab-setup-ref.js'
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
 import type { SubsystemContext } from '../registry.js'
-import { forgetCodeFiles, loadChoices, principalsKeepingFor } from '../verifier/verifier-subsystem.js'
+import { forgetCodeFiles, loadChoices, principalsKeepingFor, siteDataForgotten } from '../verifier/verifier-subsystem.js'
 import { madeSiteSessions } from '../route/site-routes.js'
 import { PROFILES, profilePartitionsToClear } from '../route/site-partition.js'
 import type { ShellServices } from '../shell/shell-services.js'
@@ -24,7 +24,7 @@ import { askQuestion } from '../shell/question/ask-question.js'
 import type { AppSwitches } from '../permissions/app-switches.js'
 import { addDeclinedCapability } from '../consent/request-grant.js'
 import { siteSettingsControllerFor } from '../site-settings/site-settings-runner.js'
-import { exportSiteStorage, importSiteStorage, removeHostCookies } from '../site-storage/site-storage-runner.js'
+import { checkSiteStorage, exportSiteStorage, importSiteStorage, removeHostCookies } from '../site-storage/site-storage-runner.js'
 import { isStorageDocument, storageDocumentOpen } from '../site-storage/storage-document.js'
 import { storageSessionFor } from '../site-storage/storage-session.js'
 import { browserStorageStep, confirmedGrantsStep, deleteSiteData, keptFilesStep, loadChoicesStep } from './delete-site-data.js'
@@ -89,7 +89,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       }
     },
     loadChoicesStep((origin) => { loadChoices().forget(origin) }),
-    confirmedGrantsStep((origin) => { loadChoices().forgetConfirmedGrants(origin) }),
+    confirmedGrantsStep((origin) => { loadChoices().forgetConfirmedGrants(origin); siteDataForgotten() }),
     browserStorageStep({
       // Only an origin that has a partition: asking for any other would make an empty one.
       ownSession: async (origin) => servedBefore.delete(origin) || (await nodeLoaderStorage(userDataPath).listPinnedOrigins()).includes(origin) ? session.fromPartition(partitionFor(origin)) : undefined,
@@ -141,15 +141,14 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
     walk: async (folder) => await walkImportFolder(folder),
     copyFolder: async (source, folder, staged) => await copyImportFolder(source, folder, staged),
     readArchive: async (path, origin) => await readSiteArchive(path, origin),
-    // Reading the whole copy and refusing to write is how a copy is checked: the runner stops with `busy` once it is found sound.
     checkStorage: async (origin, source) => {
-      const result = await importSiteStorage(origin, source, { mayWrite: async () => await Promise.resolve(false) })
-      return result.ok || result.reason === 'busy' ? { ok: true } : { ok: false, detail: result.detail ?? result.reason }
+      const result = await checkSiteStorage(origin, source)
+      return result.ok ? { ok: true, counts: result.inventory } : { ok: false, detail: result.detail ?? result.reason }
     },
     importStorage: async (origin, source, mayWrite) => await importSiteStorage(origin, source, { mayWrite }),
     ask: async (spec, caller) => await askQuestion({ contents: caller.contents }, spec),
     quotaBytes: async (origin) => await declaredQuota(manifestOf(origin), async () => await ctx.loader?.manifestFor(origin)),
-    replaceFiles: async (origin, write, quotaBytes) => await replaceFilesFolder({ files }, origin, write, { quotaBytes }),
+    replaceFiles: async (origin, write, options) => await replaceFilesFolder({ files }, origin, write, options),
     permissionRows: async (origin) => {
       if (ctx.broker?.app.isRegisteredSync(origin) !== true || await manifestOf(origin) === undefined) return undefined
       return (await switches.rowsFor(origin)).map((row): PermissionRow => ({ capability: row.capability, on: row.on, canTurnOn: row.canTurnOn, warning: row.warning, message: row.message, patterns: row.patterns }))

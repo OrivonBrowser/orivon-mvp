@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
-  createSubsystemContext, criticalFailureMessage, publishBroker, publishInstallApp, publishLoader, publishRequestGrant, runAfterReady, runBeforeQuit, runBeforeReady,
+  createSubsystemContext, criticalFailureMessage, publishBroker, publishInstallApp, publishAskCodeGrant, publishLoader, publishRequestGrant, runAfterReady, runBeforeQuit, runBeforeReady,
   type Subsystem
 } from '../registry.js'
 import type { App } from 'electron'
@@ -243,6 +243,24 @@ describe('publishRequestGrant', () => {
     expect(fresh.broker).toBe(fakeBroker)
     expect(fresh.loader).toBe(fakeLoader)
     expect(fresh.requestGrant).toBe(fakeRequestGrant)
+  })
+})
+
+describe('publishAskCodeGrant', () => {
+  const ask = async (): Promise<never> => { throw new Error('unused') }
+
+  it('sets ctx.askCodeGrant so a later reader sees it, and leaves it undefined when nothing publishes', () => {
+    const fresh = createSubsystemContext(fakeApp)
+    expect(fresh.askCodeGrant).toBeUndefined()
+    publishAskCodeGrant(fresh, ask)
+    expect(fresh.askCodeGrant).toBe(ask)
+  })
+
+  it('throws if an asker was already published, so a site is never asked twice at once', () => {
+    const fresh = createSubsystemContext(fakeApp)
+    publishAskCodeGrant(fresh, ask)
+    expect(() => publishAskCodeGrant(fresh, async () => { throw new Error('other') })).toThrow(/asked twice/)
+    expect(fresh.askCodeGrant).toBe(ask)
   })
 })
 

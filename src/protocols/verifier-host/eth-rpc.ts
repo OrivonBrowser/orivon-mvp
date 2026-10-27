@@ -160,8 +160,8 @@ function answeredBy (request: EthRpcRequest, source: EthSource): EthAnsweredBy {
 }
 
 /** `eth_call`, following an offchain lookup the way viem does, every call of it pinned to one block (`pinnedTo`). */
-async function followedCall (params: readonly unknown[], source: EthSource): Promise<unknown> {
-  const signal = AbortSignal.timeout(CALL_DEADLINE_MS)
+async function followedCall (params: readonly unknown[], source: EthSource, cancelled: AbortSignal | undefined): Promise<unknown> {
+  const signal = cancelled === undefined ? AbortSignal.timeout(CALL_DEADLINE_MS) : AbortSignal.any([cancelled, AbortSignal.timeout(CALL_DEADLINE_MS)])
   const block = await blockNumber(params[1], source.provider)
   let lookups = 0
   const client = createPublicClient({
@@ -193,8 +193,8 @@ async function followedCall (params: readonly unknown[], source: EthSource): Pro
   return data ?? '0x'
 }
 
-/** Answers a page's read of Ethereum from `source`; never throws, a refusal and a failure being replies. */
-export async function answerEthRpc (request: EthRpcRequest, source: EthSource): Promise<EthRpcReply> {
+/** Answers a page's read of Ethereum from `source`; never throws, a refusal and a failure being replies. The offchain lookups of a call end when `cancelled` fires; the light client's own request cannot be taken back. */
+export async function answerEthRpc (request: EthRpcRequest, source: EthSource, cancelled?: AbortSignal): Promise<EthRpcReply> {
   let result: unknown
   let by: EthAnsweredBy
   try {
@@ -219,7 +219,7 @@ export async function answerEthRpc (request: EthRpcRequest, source: EthSource): 
         return { ok: true, result: null, offchainLookup: data, answeredBy: by }
       }
     } else {
-      result = await followedCall(params, source)
+      result = await followedCall(params, source, cancelled)
     }
   } catch (error) {
     return failed(error)

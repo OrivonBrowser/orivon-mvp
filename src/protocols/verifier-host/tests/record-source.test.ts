@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MANIFEST_PATH } from '../../../broker/policy/canonical-path.js'
 import { bundleTreeFromLeaves } from '../../../broker/policy/bundle-hash.js'
 import { DDOC_PATH } from '../../../loader/ddoc-declaration.js'
@@ -7,8 +7,9 @@ import { ResolutionError } from '../../resolution/records.js'
 import type { NameRecord } from '../../resolution/records.js'
 import type { GatheredFile, MountedSite } from '../../resolution/providers.js'
 import { MAX_SOURCE_MESSAGE } from '../protocol.js'
-import { createRecordSource, loopbackAllowed } from '../record-source.js'
-import type { RecordSourceLimits, RecordTransport } from '../record-source.js'
+import { MAX_BUFFERED_BYTES } from '../serve/send-body.js'
+import { createRecordSource, inertContentType, loopbackAllowed } from '../record-source.js'
+import type { ByteBudget, RecordSourceLimits, RecordTransport } from '../record-source.js'
 import type { DirectFetch } from '../direct-fetch.js'
 import type { WebFetch } from '../egress.js'
 
@@ -38,6 +39,7 @@ function server (answers: Record<string, Reply>): WebFetch & { calls: Call[] } {
 }
 
 const NO_DIRECT: DirectFetch = async () => { throw new Error('directFetch must not be called') }
+const NO_FETCH: WebFetch = async () => { throw new Error('fetch must not be called') }
 const DNS = { 'site.example': ['93.184.216.34'] }
 
 function transport (fetch: WebFetch, extra: Partial<RecordTransport> = {}): RecordTransport {
@@ -58,7 +60,7 @@ async function publish (files: Record<string, string>): Promise<{ declaration: {
 const json = (value: unknown): Response => new Response(JSON.stringify(value), { headers: { 'content-type': 'application/json' } })
 const withLength = (text: string, headers: Record<string, string> = {}): Response => new Response(text, { headers: { 'content-length': String(bytesOf(text).length), ...headers } })
 
-async function mountChecked (files: Record<string, string>, served: Record<string, Reply> = {}, options: { limits?: RecordSourceLimits } = {}): Promise<{ site: MountedSite, fetch: ReturnType<typeof server>, root: string }> {
+async function mountChecked (files: Record<string, string>, served: Record<string, Reply> = {}, options: { limits?: RecordSourceLimits, budget?: ByteBudget, partition?: string } = {}): Promise<{ site: MountedSite, fetch: ReturnType<typeof server>, root: string }> {
   const { declaration, root } = await publish(files)
   const fetch = server({
     [`https://site.example${DDOC_PATH}`]: json(declaration),
@@ -67,8 +69,9 @@ async function mountChecked (files: Record<string, string>, served: Record<strin
     ...Object.fromEntries(Object.entries(files).filter(([path]) => path.endsWith('/index.html')).map(([path, text]) => [`https://site.example${path.slice(0, -'index.html'.length)}`, new Response(text)])),
     ...served
   })
-  const source = createRecordSource({ row: 'https', transport: transport(fetch), ...options })
-  return { site: await source.mount('site.eth', [urlRecord('https://site.example'), anchor(root)]), fetch, root }
+  const { partition, ...sourceOptions } = options
+  const source = createRecordSource({ row: 'https', transport: transport(fetch), ...sourceOptions })
+  return { site: await source.mount('site.eth', [urlRecord('https://site.example'), anchor(root)], undefined, partition), fetch, root }
 }
 
 async function rejection (promise: Promise<unknown>): Promise<ResolutionError> {
@@ -335,7 +338,7 @@ describe('the fence around a record source', () => {
     expect(loopbackAllowed({}, { fixturesAllowed: true })).toBe(false)
   })
 
-  it('dials both rows at the address it checked when no proxy applies, and by name only while a proxy applies', async () => {
+  it('dials both rows at the address it checked when no proxy applies, and the https row by name while a proxy applies', async () => {
     const dialled: Array<{ url: string, addresses: readonly string[] }> = []
     const directFetch: DirectFetch = async (url, _init, addresses) => { dialled.push({ url, addresses }); return withLength('pinned') }
     for (const row of ['https', 'http'] as const) {
@@ -346,9 +349,30 @@ describe('the fence around a record source', () => {
       { url: 'https://site.example/x', addresses: ['93.184.216.34'] },
       { url: 'http://site.example/x', addresses: ['93.184.216.34'] }
     ])
-    const named = server({ 'http://site.example/x': withLength('named') })
-    const proxied = createRecordSource({ row: 'http', transport: transport(named, { directFetch: NO_DIRECT, direct: false }) })
-    expect(await textOf(await (await proxied.mount('site.eth', [urlRecord('http://site.example', 'http')])).open('/x'))).toBe('named')
+    const named = server({ 'https://site.example/x': withLength('named') })
+    const proxied = createRecordSource({ row: 'https', transport: transport(named, { directFetch: NO_DIRECT, direct: false }) })
+    expect(await textOf(await (await proxied.mount('site.eth', [urlRecord('https://site.example')])).open('/x'))).toBe('named')
+  })
+
+  it('never reaches an http server by name: a proxy in the way, or the tunnel\'s far end resolving it, would let a rebinding name answer with a LAN address after the fence looked', async () => {
+    const lan = server({ 'http://rb.attacker.example/': withLength('router'), 'http://192-168-1-1.nip.io/': withLength('router') })
+    const routes: Array<Partial<RecordTransport>> = [{ direct: false }, { farEnd: true }, { direct: false, farEnd: true }]
+    for (const route of routes) {
+      const http = createRecordSource({ row: 'http', transport: transport(lan, { directFetch: NO_DIRECT, resolveHost: async () => ['93.184.216.34'], ...route }) })
+      for (const url of ['http://rb.attacker.example/', 'http://192-168-1-1.nip.io/']) {
+        expect(await rejection(http.mount('site.eth', [urlRecord(url, 'http')])), `${url} ${JSON.stringify(route)}`).toMatchObject({ failure: 'unavailable', message: expect.stringContaining('address Orivon checked') })
+      }
+    }
+    expect(lan.calls).toEqual([])
+  })
+
+  it('reaches an http server that is an IP address the fence accepted, whatever carries the request, since no resolver can answer for it', async () => {
+    const fetch = server({ 'http://93.184.216.34/x': withLength('by address') })
+    for (const route of [{ direct: false }, { farEnd: true }] as const) {
+      const http = createRecordSource({ row: 'http', transport: transport(fetch, route) })
+      expect(await textOf(await (await http.mount('site.eth', [urlRecord('http://93.184.216.34/', 'http')])).open('/x'))).toBe('by address')
+    }
+    expect(await rejection(createRecordSource({ row: 'http', transport: transport(fetch, { farEnd: true }) }).mount('site.eth', [urlRecord('http://192.168.1.1/', 'http')]))).toMatchObject({ failure: 'unavailable', message: expect.stringContaining('refused') })
   })
 })
 
@@ -380,12 +404,33 @@ describe('a record source with a DDOC record', () => {
     expect(await textOf(await site.open('/'))).toBe('<h1>ok</h1>')
   })
 
-  it('serves an extensionless leaf with the server\'s type when it is an allowed one, and as a download otherwise', async () => {
-    const { site } = await mountChecked(files, { 'https://site.example/about': new Response('<p>about', { headers: { 'content-type': 'text/html; charset=UTF-8' } }), 'https://site.example/LICENSE': new Response('MIT', { headers: { 'content-type': 'application/x-msdownload' } }) })
-    expect((await site.open('/about')).contentType).toBe('text/html; charset=utf-8')
-    expect((await site.open('/LICENSE')).contentType).toBe('application/octet-stream')
+  it('serves an extensionless leaf with the server\'s type only when it is a type that runs no script, and as a download otherwise', async () => {
+    const typed = (type: string): Response => new Response('x', { headers: { 'content-type': type } })
+    const { site } = await mountChecked({ ...files, '/feed': 'x', '/data': 'x', '/logo': 'x', '/note': 'x', '/photo': 'x', '/code': 'x' }, {
+      'https://site.example/about': new Response('<p>about', { headers: { 'content-type': 'text/html; charset=UTF-8' } }),
+      'https://site.example/feed': typed('Text/HTML'),
+      'https://site.example/data': typed('application/json'),
+      'https://site.example/logo': typed('image/svg+xml'),
+      'https://site.example/note': typed('text/plain; charset=UTF-8'),
+      'https://site.example/photo': typed('image/png'),
+      'https://site.example/code': typed('text/javascript; charset=utf-8'),
+      'https://site.example/LICENSE': new Response('MIT', { headers: { 'content-type': 'application/x-msdownload' } })
+    })
+    // The tree commits to a leaf's bytes and not to the server's header, so a page, a script and an SVG document are never made by it.
+    for (const path of ['/about', '/feed', '/logo', '/code', '/LICENSE']) expect((await site.open(path)).contentType, path).toBe('application/octet-stream')
+    expect((await site.open('/data')).contentType).toBe('application/json')
+    expect((await site.open('/note')).contentType).toBe('text/plain; charset=utf-8')
+    expect((await site.open('/photo')).contentType).toBe('image/png')
     expect((await site.open('/app.js')).contentType).toBeUndefined()
     expect((await site.open('/')).contentType).toBeUndefined()
+  })
+
+  it('names the types a checked leaf may be served as, from the server\'s header', () => {
+    expect(inertContentType('text/html')).toBe('application/octet-stream')
+    expect(inertContentType('application/javascript')).toBe('application/octet-stream')
+    expect(inertContentType('IMAGE/SVG+XML; charset=utf-8')).toBe('application/octet-stream')
+    expect(inertContentType('text/css')).toBe('text/css')
+    expect(inertContentType(null)).toBe('application/octet-stream')
   })
 
   it('turns a body that fails while it is read into unavailable, and fails nothing of DDOC', async () => {
@@ -493,8 +538,126 @@ describe('a record source with a DDOC record', () => {
   it('checks the http row the same way', async () => {
     const { declaration, root } = await publish(files)
     const fetch = server({ [`http://site.example${DDOC_PATH}`]: json(declaration), 'http://site.example/app.js': new Response('run()') })
-    const site = await createRecordSource({ row: 'http', transport: transport(fetch) }).mount('site.eth', [urlRecord('http://site.example', 'http'), anchor(root)])
+    const site = await createRecordSource({ row: 'http', transport: transport(NO_FETCH, { direct: true, directFetch: async (url, init) => await fetch(url, init) }) }).mount('site.eth', [urlRecord('http://site.example', 'http'), anchor(root)])
     expect(site.root).toEqual({ kind: 'ddoc', bundleHash: root })
     expect(await textOf(await site.open('/app.js'))).toBe('run()')
+  })
+})
+
+describe('the files a record source reads whole', () => {
+  const PARTITION = 'https://page.example'
+  const files = { '/index.html': '<h1>ok</h1>', '/blob.bin': 'x'.repeat(1024) }
+  afterEach(() => { vi.useRealTimers() })
+
+  /** A budget that counts what is held, remembers whose room it was asked for, and refuses once `room` bytes are taken. */
+  function counted (room = Number.POSITIVE_INFINITY): ByteBudget & { readonly held: () => number, readonly asked: Array<string | undefined> } {
+    let held = 0
+    const asked: Array<string | undefined> = []
+    return {
+      asked,
+      held: () => held,
+      reserveWithin: async (partition, length) => {
+        asked.push(partition)
+        if (held + length > room) return false
+        held += length
+        return true
+      },
+      release: (_partition, length) => { held -= length }
+    }
+  }
+  const timersOnly = (): void => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }) }
+
+  it('reserves a file of declared length once and whole, so reads that arrive together do not each hold part of the room', async () => {
+    timersOnly()
+    const budget = counted()
+    const pieces = [0, 1, 2, 3].map(() => new TextEncoder().encode('x'.repeat(256)))
+    const streamed = new Response(new ReadableStream({ start (controller) { for (const piece of pieces) controller.enqueue(piece); controller.close() } }), { headers: { 'content-length': '1024' } })
+    const { site } = await mountChecked(files, { 'https://site.example/blob.bin': streamed }, { budget, partition: PARTITION })
+    await site.open('/blob.bin')
+    expect(budget.asked.length).toBe(1)
+  })
+
+  it('holds a checked file against the budget of the partition that mounted it, for as long as the file is kept, and gives it all back after', async () => {
+    timersOnly()
+    const budget = counted()
+    const { site } = await mountChecked(files, {}, { budget, partition: PARTITION })
+    await site.open('/blob.bin')
+    expect(budget.held()).toBe(1024)
+    expect([...new Set(budget.asked)]).toEqual([PARTITION])
+    await vi.advanceTimersByTimeAsync(9_000)
+    expect(budget.held(), 'still kept for a player\'s next range').toBe(1024)
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(budget.held()).toBe(0)
+  })
+
+  it('holds a file too large to retain only for the hand-off', async () => {
+    timersOnly()
+    const budget = counted()
+    const { site } = await mountChecked({ ...files, '/blob.bin': 'x'.repeat(9 * 1024 * 1024) }, {}, { budget, partition: PARTITION })
+    await site.open('/blob.bin')
+    expect(budget.held()).toBe(9 * 1024 * 1024)
+    await vi.advanceTimersByTimeAsync(2_100)
+    expect(budget.held()).toBe(0)
+  })
+
+  it('asks for no partition\'s room for a mount that has none', async () => {
+    const budget = counted()
+    const { site } = await mountChecked(files, {}, { budget })
+    await site.open('/blob.bin')
+    expect([...new Set(budget.asked)]).toEqual([undefined])
+  })
+
+  it('answers unavailable when the partition has no room, and holds none of what it read', async () => {
+    const budget = counted(1500)
+    const { site } = await mountChecked(files, {}, { budget, partition: PARTITION })
+    expect(await rejection(site.open('/blob.bin'))).toMatchObject({ failure: 'unavailable', message: expect.stringContaining('too many files') })
+    expect(budget.held()).toBe(0)
+    expect(site.ddoc().status, 'a file nobody had room for is not a file that failed its check').toBe('met')
+  })
+
+  it('gives a file back at once when it is not its leaf', async () => {
+    const budget = counted()
+    const { site } = await mountChecked(files, { 'https://site.example/blob.bin': new Response('y'.repeat(1024)) }, { budget, partition: PARTITION })
+    await rejection(site.open('/blob.bin'))
+    expect(budget.held()).toBe(0)
+  })
+
+  it('refuses a checked file over the most a response is buffered for, from its declared length, without reading it', async () => {
+    const budget = counted()
+    const huge = new Response('x', { headers: { 'content-length': String(MAX_BUFFERED_BYTES + 1) } })
+    const { site } = await mountChecked(files, { 'https://site.example/blob.bin': huge }, { budget, partition: PARTITION })
+    expect(await rejection(site.open('/blob.bin'))).toMatchObject({ failure: 'unavailable', message: expect.stringContaining(String(MAX_BUFFERED_BYTES)) })
+    expect(budget.held()).toBe(0)
+    expect(budget.asked).toEqual([])
+  })
+
+  /** A reply that declares no length and sends 1 MiB at a time for ever, counting what was asked of it. */
+  function endless (): { response: Response, pulled: () => number } {
+    let pulled = 0
+    const body = new ReadableStream<Uint8Array>({ pull (controller) { pulled++; controller.enqueue(new Uint8Array(1024 * 1024)) } })
+    return { response: new Response(body), pulled: () => pulled }
+  }
+
+  it('stops reading a reply with no length at the same limit, and an unchecked read is held and given back too', async () => {
+    timersOnly()
+    const budget = counted()
+    const { response, pulled } = endless()
+    const open = createRecordSource({ row: 'https', transport: transport(server({ 'https://site.example/stream': () => response, 'https://site.example/small': new Response('abc') })), budget })
+    const site = await open.mount('site.eth', [urlRecord('https://site.example')], undefined, PARTITION)
+    expect(await rejection(site.open('/stream'))).toMatchObject({ failure: 'unavailable', message: expect.stringContaining('larger than') })
+    expect(pulled()).toBeLessThan(MAX_BUFFERED_BYTES / (1024 * 1024) + 4)
+    expect(budget.held()).toBe(0)
+    expect(await textOf(await site.open('/small'))).toBe('abc')
+    expect(budget.held()).toBe(3)
+    await vi.advanceTimersByTimeAsync(1_100)
+    expect(budget.held()).toBe(0)
+  })
+
+  it('keeps a file that streams from the server out of the budget, as the server\'s own response is', async () => {
+    const budget = counted()
+    const open = createRecordSource({ row: 'https', transport: transport(server({ 'https://site.example/big': withLength('x'.repeat(2048)) })), budget })
+    const site = await open.mount('site.eth', [urlRecord('https://site.example')], undefined, PARTITION)
+    expect(await textOf(await site.open('/big'))).toHaveLength(2048)
+    expect(budget.asked).toEqual([])
   })
 })

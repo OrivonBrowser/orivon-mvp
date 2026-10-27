@@ -96,14 +96,15 @@ before the second rename removes the staged copy and keeps the live folder; a fa
 back. A crash between the two renames is the one case that leaves the site without a `files` folder: its files are then in
 the `files.replaced-*` folder beside it (one level above the folder **Open folder** shows); deleting the empty `files`
 folder that opening it made and renaming `files.replaced-*` to `files` brings them back. Nothing sweeps those leftovers at start; a delete of the site removes them with the rest. The busy answer
-is read again after the question, so a tab opened while the person was reading it stops the swap. The broker measures a
+is read again after the question, so a tab opened while the person was reading it stops the swap, and once more after the copy is
+staged, right before the first rename (`SwapOptions.busy`), so a tab opened while a large copy was written stops it too and the staged copy is removed. The broker measures a
 site's files once per run, so the quota it enforces keeps counting the files that were there before the swap until the next
 start, the same as for files changed through **Open folder**.
 
 **Import asks what the person holds first.** One button, and a question that offers an export made by Orivon, a folder or
 a way out. An export is read whole by `readSiteArchive`, which refuses anything unsound before the person is asked, and the
-browser storage in it is checked whole before the question too, by asking the storage copy to read it and stop at the
-moment it would empty the site (`mayWrite` answering no). The order after the question is files, storage, then
+browser storage in it is checked whole before the question too (`checkSiteStorage`), and the question states the counts that check read from
+the index, never the manifest's own. The order after the question is files, storage, then
 permissions, with the busy answer read again before the files are swapped and right before the storage is emptied. A step
 that fails after the files were swapped is reported by the reply (`storage: 'busy'` or `'failed'`), never as a failed
 import: the files are in.
