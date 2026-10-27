@@ -37,11 +37,11 @@ stays 1. The record is plain data and crosses the `MessagePort`; the receiving s
 **A name may carry several records, and a root may be absent.** A [`NameRecord`](records.ts) has a
 `RecordType`: `contenthash`, the Site Owner Default, or one of the others a name can carry
 (`ipfs`, `bzz`, `arw`, `magnet`, `https`, `http`, `ddoc`, `link`), with the text `key` it was read
-from. A [`MountedSite`](providers.ts)'s `root` is a CID, a DDOC bundle's hash, a `ContentIdentity` (the
-score identifier an Arweave or torrent source reports, `arw:`, `btmh:` or `btih:`, unchecked text that the score client parses and fails closed on)
-(`rootId` gives the string in each case), or undefined: a source that vouches for no identity of the content reports
-none, and nothing makes one up. A caller that needs a CID checks the kind. The order in which
-sources are tried for these records is typed in [`load-order.ts`](load-order.ts), and planned in [`walk.ts`](walk.ts).
+from. A [`MountedSite`](providers.ts)'s `root` is a CID, a DDOC bundle's hash, a `ContentIdentity` (the score
+identifier an Arweave or torrent source reports: `arw:`, `btmh:` or `btih:`, kept as unchecked text for the
+score client to parse and fail closed on), or undefined (`rootId` gives the string for the first three): a
+source that vouches for no identity of the content reports none, and nothing makes one up. A caller that
+needs a CID checks the kind. The order in which sources are tried for these records is typed in [`load-order.ts`](load-order.ts), and planned in [`walk.ts`](walk.ts).
 
 **The walk is a plan, made before anything is fetched.** [`planWalk`](walk.ts) gives the steps a load takes and the
 (row, record) pairs it could take, from the name's records, the order and the rows that have a source. A row gathers the records

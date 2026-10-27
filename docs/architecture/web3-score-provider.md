@@ -81,6 +81,9 @@ provider cannot be asked; only an answer the provider gives replaces it.
 | `sha256:26054c511f3394b66c6a022a48d82e559d637ac4b111657482ec6b7a7447fbcf` | `4c965259` | `4c` |
 | `sha256:b6761c9738dab8dae6c3ac00c9d048e26992ebbd5f095601f1b8e4782ee24cb2` | `daf1e649` | `da` |
 | `cid:bafybeieqer67ojhi6q3eiatmrcu3r3mqjehn7hwit2satqjfnljo65fb4q` | `c6256e78` | `c6` |
+| `arw:7hY2dQxLwq0tZ5Nf_3vKpB8mR1cJ4sEoUaGiTkWnXyA` | `68d3be4e` | `68` |
+| `btmh:12200123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef` | `26e6b79d` | `26` |
+| `btih:0123456789abcdef0123456789abcdef01234567` | `4f44e2c6` | `4f` |
 
 ## Identifiers
 
@@ -98,10 +101,10 @@ An identifier is `<type>:<value>`, ASCII with no whitespace.
 | `origin` | An `https://host[:port]` origin: a service a connection reaches | `connection` | no |
 
 An identifier is written exactly as its row says: another case, length, padding or a second colon is not
-that type. Orivon files a page under one of these only when the data source that loaded it reported the
-identity and the core checked it against the form above; a value that breaks its form is not looked up. A
-provider that does not know a type simply has no entry for it, and a client that does not know a type never
-asks for it, so a provider may add types without breaking an older client.
+that type, and a value that breaks its form is not looked up. Orivon files a page under `arw`, `btmh` or
+`btih` only on the identity the data source that loaded it reported, after checking that identity against
+its row. A provider that does not know a type simply has no entry for it, and a client that does not know a
+type never asks for it, so a provider may add types without breaking an older client.
 
 A provider may publish operation and connection subjects now; this build of Orivon reads only
 `website` buckets, and reads a website's operations and connections from inside its evaluation.
@@ -217,7 +220,8 @@ What follows bounds this build of Orivon, not the standard.
 - **Orivon's own provider until changed.** Settings, Web3, "Web3 Score provider" holds the official provider's address, `ipfs://attila.orivonstack.eth/score`, in a profile with none saved; a person who clears it saves the empty value and asks nothing of anyone, and one who types another address asks that one (`ADR-0056`).
 - **Only over DDOC.** A site is looked up only when its observed Website level is 2, so the files
   shown are the files the identifier names: an installed app's bundle hash, or the CID a `.eth`
-  name or an `ipfs://` address resolved to, or the `arw`, `btmh` or `btih` identity a data source reported for the content it loaded. On a local origin in developer mode, the bundle hash
+  name or an `ipfs://` address resolved to, or the `arw`, `btmh` or `btih` identity a data source
+  reported for the content it loaded. On a local origin in developer mode, the bundle hash
   in the tree that origin serves stands in, and the page says it is developer mode.
 - **Named, never merged into what was observed.** The shield and the Web3 Score page show a
   judged Level 3 or 4 with the provider's name; the page keeps what Orivon itself observed beside

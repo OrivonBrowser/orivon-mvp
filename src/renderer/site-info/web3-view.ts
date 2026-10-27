@@ -23,7 +23,7 @@ import { developerModeNote, hasListedNames, judgedElsewhereNote } from '../../tr
 // still-unwired per-app axis (the "Connections: Not observed yet" row
 // below) -- see that module's own header.
 
-/** The level meanings, summarised from the scale in the root README.md. */
+/** How the page shows the kind of identifier a provider would assess. */
 const ASSESSABLE_LABELS: Readonly<Record<AssessableKind, string>> = {
   cid: 'CID',
   'bundle-hash': 'Bundle hash',
@@ -32,6 +32,7 @@ const ASSESSABLE_LABELS: Readonly<Record<AssessableKind, string>> = {
   btih: 'Torrent info-hash (SHA-1, an older hash)'
 }
 
+/** The level meanings, summarised from the scale in the root README.md. */
 const LEVEL_LABELS = [
   'Standard website (Web2)',
   'DDOC: its files match what its owner published',

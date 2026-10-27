@@ -38,6 +38,7 @@ describe('scoreIdOf, widened identifiers', () => {
     ['arw', ARW.slice(1) + '+'],
     ['arw', ARW.slice(1) + '='],
     ['arw', `arw:${ARW}`],
+    ['arw', ARW.slice(1) + '\n'],
     ['btmh', BTMH.toUpperCase()],
     ['btmh', 'ab'.repeat(32)],
     ['btmh', '1114' + 'ab'.repeat(32)],
@@ -47,7 +48,8 @@ describe('scoreIdOf, widened identifiers', () => {
     ['btih', BTIH.slice(1)],
     ['btih', BTIH + '0'],
     ['btih', 'g'.repeat(40)],
-    ['btih', ' ' + BTIH.slice(1)]
+    ['btih', ' ' + BTIH.slice(1)],
+    ['btih', BTIH.slice(1) + '\n']
   ] as const)('refuses a %s value of the wrong shape (%s)', (kind, value) => {
     expect(scoreIdOf({ kind, value })).toBeUndefined()
   })
