@@ -3,13 +3,14 @@
 - **Status:** proposed
 - **Date:** 2026-10-27
 - **Type:** security
-- **Decided by:** AI recommendation accepted by default
+- **Decided by:** AI recommendation, provisional: the owner decides whether stopping a site's inline scripts and `blob:` workers is an acceptable trade for closing the extension route
 
 ## Decision
 
 A site that holds any code grant now (this-time or remembered) and no app grant is served one more policy beside its
 own: `script-src` with the document, any http(s) host, `unsafe-eval` and `wasm-unsafe-eval`, and no inline script and
-no `blob:`. Nothing else is restricted. A site with an app grant keeps the full app policy it already had.
+no `blob:`. What that stops: inline scripts, inline event handlers and `javascript:` addresses, and `blob:` and
+`data:` workers (a worker's script policy falls back to `script-src`). Nothing else is restricted. A site with an app grant keeps the full app policy it already had.
 
 ## Context
 
@@ -36,10 +37,12 @@ must find a grant stored on disk at the first load after a restart; `hasGrantsSy
 
 ## Consequences
 
-- The site's own inline scripts stop running from the load after the person first lets it use a standard.
+- The site's own inline scripts and handlers, and its `blob:` and `data:` workers, stop running from the load after the
+  person first lets it use a standard. A site that builds a worker from a `blob:` must serve the worker as a file.
 - An extension can still add a `<script src>` from a host the policy allows, which the filter counts as page code.
-- The first question on a page that still allows inline scripts and holds no grant can be opened by inline extension
-  code. The question names the asking site and the extensions that reach it.
+- Inline extension code on a document of the site loaded before its first code grant can open that first question, and
+  until the document reloads it gets, with no question, whatever the site was granted. The first question names the
+  asking site and the extensions that reach it.
 
 ## Reversibility
 

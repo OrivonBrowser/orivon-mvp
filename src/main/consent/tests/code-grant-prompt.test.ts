@@ -43,8 +43,7 @@ describe('createCodeGrantPrompt: the question', () => {
       cancelId: 0,
       guarded: [1, 2],
       doublePressWhenRisky: [1, 2],
-      focus: 'dialog',
-      facts: ['What it learns: the addresses you ask about']
+      focus: 'dialog'
     })
     expect(specOf().choices?.map((choice) => [choice.id, choice.on, choice.risk])).toEqual([['r0', true, 'low'], ['r1', true, 'medium']])
   })
@@ -67,7 +66,8 @@ describe('createCodeGrantPrompt: the question', () => {
 
     expect(lookup).toHaveBeenCalledWith(ORIGIN, true)
     expect(specOf().choices?.[0]?.risk).toBe('high')
-    expect(specOf().facts).toEqual(['What it learns: the addresses you ask about'])
+    expect(specOf().facts).toBeUndefined()
+    expect(specOf().choices?.[0]?.detail).toContain('What it learns: the addresses you ask about')
   })
 
   it('shows a high row as medium for a Level 4 site, and says which provider\'s word that rests on', async () => {

@@ -70,12 +70,11 @@ it('[app:use-asks-before-answering] the first orivon.use opens a question in the
   expect(rows.map((row) => row.on)).toEqual([true, true, true])
   expect(rows.map((row) => row.id)).toEqual(['r0', 'r1', 'r2'])
   // A code nothing answers shows the same kind of row, and says so to the person; the page is told nothing of it.
-  expect(rows[0]?.detail).toBe(NO_PROVIDER)
-  expect(rows[1]?.detail).toBe(NO_PROVIDER)
+  expect(rows[0]?.detail?.startsWith(`${NO_PROVIDER}\nWhat it learns: `)).toBe(true)
+  expect(rows[1]?.detail?.startsWith(NO_PROVIDER)).toBe(true)
   expect(rows[2]?.detail).toMatch(/^Answered by Your Web3 Score provider \(the provider you chose\) · Connection /)
   for (const row of rows) expect(row.risk).toMatch(/^(Low|Medium|High|Severe)$/)
-  expect(said.facts.length).toBeGreaterThan(0)
-  expect(said.facts.every((fact) => fact.startsWith('What it learns: '))).toBe(true)
+  expect(rows.every((row) => row.detail?.includes('\nWhat it learns: '))).toBe(true)
 
   await switchRow(panel, 'r1', false)
   await answerQuestion(app, 'Allow on this site')
@@ -141,8 +140,7 @@ it('[app:use-refused-after-not-now] Not now rejects denied once and then asks no
   await panel.waitForSelector('.q:not(.arming)')
   await panel.keyboard.press('Escape').catch(() => undefined)
   const outcome = await escaped.outcome
-  expect(outcome).toHaveProperty('error')
-  expect(outcome).not.toEqual({ error: 'denied' })
+  expect(outcome).toEqual({ error: 'closed' })
   expect(await waitFor(async () => await questionGone(app))).toBe(true)
 
   const retried = askUseTracked(site, next, ['BTC_NET_0_1'])

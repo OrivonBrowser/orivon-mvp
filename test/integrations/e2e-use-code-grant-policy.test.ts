@@ -61,6 +61,7 @@ it('[app:code-grant-site-runs-no-inline-script] a site holding only a code grant
   // and neither does the one the extension writes, so that script never reached orivon.use.
   const next = await visit(app, chrome, `${site.origin}/inline`)
   expect(await inlineRan(next)).toBeUndefined()
+  expect(await waitFor(async () => await marker(next, 'data-orivon-isolated-ran') === 'yes')).toBe(true)
   await delay(ABSENCE_SETTLE_MS)
   expect(await marker(next, 'data-orivon-inline-ran')).toBeNull()
   expect(await marker(next, 'data-orivon-inline-use')).toBeNull()

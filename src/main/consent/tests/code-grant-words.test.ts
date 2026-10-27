@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { CodeGrantPlan, PlanCode, PlanGroup } from '../../../broker/use-contracts.js'
-import { describeCodeGrant } from '../code-grant-words.js'
+import { codeGrantQuestion, describeCodeGrant } from '../code-grant-words.js'
 import type { CodeFacts, FactsOf } from '../code-grant-words.js'
+import { normaliseSpec } from '../../shell/question/question-spec.js'
 
 const group = (id: string, risk: number, extra: Partial<PlanGroup> = {}): PlanGroup => ({ id, words: `words of ${id}`, risk, section: 'read', alreadyGranted: false, ...extra })
 const code = (name: string, groups: PlanGroup[], extra: Partial<PlanCode> = {}): PlanCode => ({ code: name, known: groups.length > 0, groups, declined: false, ...extra })
@@ -43,13 +44,13 @@ describe('describeCodeGrant rows', () => {
 
   it('says who answers, how well connected it is and who rated it, in the person\'s words', () => {
     const content = describe_(plan(code('ETH_NET_0_1', [group('read', 2), group('broadcast', 4)])))
-    expect(content.choices[0]?.detail).toBe('Answered by Helios (this computer) · Connection L2 · Orivon')
-    expect(content.choices[1]?.detail).toBe('Answered by dRPC (a hosted service) · Connection not rated')
+    expect(content.choices[0]?.detail).toBe('Answered by Helios (this computer) · Connection L2 · Orivon\nWhat it learns: the addresses and contracts this site asks about')
+    expect(content.choices[1]?.detail).toBe('Answered by dRPC (a hosted service) · Connection not rated\nWhat it learns: the transactions you send')
   })
 
   it('says a provider can be chosen after allowing, when no provider is added yet', () => {
     const content = describe_(plan(code('IPFS_0_1', [group('read', 2)])))
-    expect(content.choices[0]?.detail).toBe('No provider yet. You can choose one after allowing.')
+    expect(content.choices[0]?.detail).toBe('No provider yet. You can choose one after allowing.\nWhat it learns: the content you ask for')
     expect(content.choices[0]?.icon).toBe('code-storage')
   })
 
@@ -122,12 +123,31 @@ describe('describeCodeGrant words', () => {
     expect(content.title).toBe('bisq.eth wants to use your Ethereum network')
   })
 
-  it('states what each module learns, once each, and nothing for a code no module describes', () => {
-    const content = describe_(plan(code('ETH_NET_0_1', [group('read', 2), group('broadcast', 4)]), code('ETH_NET_0_1_READONLY', [group('read', 2)]), code('XMR_0_1', [])))
-    expect(content.facts).toEqual([
-      'What it learns: the addresses and contracts this site asks about',
-      'What it learns: the transactions you send'
+  it('writes what each group learns in its own row, never among the lines under the message, and nothing for a code no module describes', () => {
+    const content = describe_(plan(code('ETH_NET_0_1', [group('read', 2), group('broadcast', 4)]), code('XMR_0_1', [])))
+    expect(content.choices.map((choice) => choice.detail)).toEqual([
+      expect.stringContaining('\nWhat it learns: the addresses and contracts this site asks about'),
+      expect.stringContaining('\nWhat it learns: the transactions you send'),
+      'Nothing answers it yet.'
     ])
+  })
+
+  it('keeps every group\'s learns text in the drawn spec of a three-code ask with softening on', () => {
+    const three = plan(
+      code('ETH_NET_0_1', [group('read', 2), group('broadcast', 8)]),
+      code('BTC_NET_0_1', [group('read', 2)]),
+      code('IPFS_0_1', [group('read', 2)])
+    )
+    const spec = normaliseSpec(codeGrantQuestion('bisq.eth', describe_(three, level4), { level: 4, badge: { level: 4, by: 'Attila' } }, []))
+    const drawn = (spec.choices ?? []).map((choice) => choice.detail ?? '').join('\n')
+    for (const line of ['the addresses and contracts this site asks about', 'the transactions you send', 'the content you ask for']) expect(drawn).toContain(line)
+    expect(spec.facts).toHaveLength(1)
+  })
+
+  it('keeps the whole of a long definer code through the tag cut, at the head of the row\'s detail', () => {
+    const long = `ETH_NET_0_1@${'definitely-not-uniswap'.padEnd(60, 'x')}.eth`
+    const spec = normaliseSpec(codeGrantQuestion('bisq.eth', describe_(plan(code(long, [group('read', 2)]))), { level: undefined, badge: undefined }, []))
+    expect(spec.choices?.[0]?.detail?.startsWith(`${long}\n`)).toBe(true)
   })
 
   it('has no rows and no title claim when nothing is left to ask', () => {

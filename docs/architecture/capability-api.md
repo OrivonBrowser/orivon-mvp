@@ -510,6 +510,7 @@ if (net) {
   of another origin has no `orivon`; a script the page itself loads acts as the page, whatever its origin).
   Rejects `'closed'` when the question ends with no answer (Escape, the tab closing, the page leaving). Rejects
   `'invalid'` for a malformed code or more than 8 codes.
+- From the load after a site first holds a code grant, its documents are served a `script-src` with no `unsafe-inline` and no `blob:`: inline scripts, inline event handlers and `javascript:` addresses stop running, and so do `blob:` and `data:` workers.
 - A Not now ends all asking until the page's last document closes: a later `orivon.use` resolves `null` for
   every code not already granted, whatever its spelling, with no question. One frame has one question open at
   a time, so an `orivon.use` that would ask while the frame's earlier question is unanswered rejects `'limit'`.

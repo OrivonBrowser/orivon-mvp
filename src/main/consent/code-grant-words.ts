@@ -48,7 +48,6 @@ export interface CodeGrantContent {
   readonly choices: readonly QuestionChoice[]
   /** The code and group of each choice, by position: `choices[n]` is `rows[n]`, and the choice id is `r<n>`. */
   readonly rows: readonly CodeGrantRow[]
-  readonly facts: readonly string[]
   /** Some row is shown lower than its table level because the asker's score allows it. */
   readonly softened: boolean
 }
@@ -65,14 +64,19 @@ const providerDetail = (line: ProviderLine | undefined): string => {
   return `Answered by ${line.name} (${line.where}) · ${connection}`
 }
 
+/** Past this a code is cut when drawn as a row's tag, so the whole code is written at the head of the row's detail instead. */
+const TAG_FITS = 40
+
+const learnsLine = (learns: string | undefined): string => learns === undefined ? '' : `\nWhat it learns: ${learns}`
+const codeLine = (code: string): string => [...code].length > TAG_FITS ? `${code}\n` : ''
+
 /** The rows of one code still to be asked: its groups not yet granted, or the one generic row when no module describes it. */
-function rowsOf (entry: PlanCode, facts: CodeFacts | undefined, softening: SofteningFacts): Array<{ row: CodeGrantRow, choice: Omit<QuestionChoice, 'id'>, learns: string | undefined, softened: boolean }> {
+function rowsOf (entry: PlanCode, facts: CodeFacts | undefined, softening: SofteningFacts): Array<{ row: CodeGrantRow, choice: Omit<QuestionChoice, 'id'>, softened: boolean }> {
   const groups = entry.groups.filter((candidate) => !candidate.alreadyGranted)
   if (!entry.known || facts === undefined) {
     return [{
       row: { code: entry.code, group: undefined },
-      choice: { icon: 'code-network', message: `Use ${entry.code}, a standard this browser does not describe`, detail: UNKNOWN_DETAIL, risk: UNKNOWN_RISK, tag: entry.code, on: true },
-      learns: undefined,
+      choice: { icon: 'code-network', message: `Use ${entry.code}, a standard this browser does not describe`, detail: `${codeLine(entry.code)}${UNKNOWN_DETAIL}`, risk: UNKNOWN_RISK, tag: entry.code, on: true },
       softened: false
     }]
   }
@@ -81,8 +85,7 @@ function rowsOf (entry: PlanCode, facts: CodeFacts | undefined, softening: Softe
     const risk = shownRisk(base, softening)
     return {
       row: { code: entry.code, group: group.id },
-      choice: { icon: facts.icon, message: group.words, detail: providerDetail(facts.answeredBy[group.id]), risk, tag: entry.code, on: true },
-      learns: facts.learns[group.id],
+      choice: { icon: facts.icon, message: group.words, detail: `${codeLine(entry.code)}${providerDetail(facts.answeredBy[group.id])}${learnsLine(facts.learns[group.id])}`, risk, tag: entry.code, on: true },
       softened: risk !== base
     }
   })
@@ -101,13 +104,11 @@ export function describeCodeGrant (site: string, plan: CodeGrantPlan, factsOf: F
   const title = one
     ? `${site} wants to use ${titles.size === 1 ? `your ${[...titles][0] ?? ''}` : 'something from your browser'}`
     : `${site} wants to use things from your browser`
-  const learns = [...new Set(built.flatMap((item) => item.learns === undefined ? [] : [item.learns]))]
   return {
     title,
     message: MESSAGE,
     choices: built.map((item, index) => ({ id: `r${String(index)}`, ...item.choice })),
     rows: built.map((item) => item.row),
-    facts: learns.map((line) => `What it learns: ${line}`),
     softened: built.some((item) => item.softened)
   }
 }
@@ -123,7 +124,7 @@ export const ALLOW_ON_THIS_SITE = 2
  */
 export function codeGrantQuestion (display: string, content: CodeGrantContent, softening: SofteningAnswer, extensions: readonly string[]): QuestionSpec {
   const detail = extensionsOnSiteLine(extensions)
-  const facts = [...(content.softened ? [softenedLine(display, softening.badge)] : []), ...content.facts]
+  const facts = content.softened ? [softenedLine(display, softening.badge)] : []
   return {
     kind: 'consent',
     origin: display,
