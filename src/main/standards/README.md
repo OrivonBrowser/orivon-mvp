@@ -12,8 +12,8 @@ the subsystem that starts them:
 | `connection-levels.ts` | how well connected a provider is, rated by the browser (never by the provider), or "not rated" |
 | `standards-service.ts` | the registry, router, tracker, provider book and connection levels together: `ctx.standards` |
 | `standards-subsystem.ts` | creates the service at start-up and publishes it; critical |
-| `builtin-providers/` | the providers the browser ships: the Web3 Score provider (the page-score lookup), the Ethereum light client (reads only), the IPFS node and the Swarm node, each over the verifier host's requests, and the curated connection level of the three nodes |
-| `install-standards.ts` | adds those providers to the service, rates them, and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`, so trust and use share one path |
+| `builtin-providers/` | the providers the browser ships: the Web3 Score provider (the page-score lookup), the Ethereum light client (reads only), the ENS resolver for `NAMES_0_1`, the IPFS node and the Swarm node, each over the verifier host's requests, the core provider of `CRYPTO_ACCESS_0_1`, and the curated connection level of what is shipped |
+| `install-standards.ts` | adds those providers to the service (the crypto-access one as a core provider), rates them, and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`, so trust and use share one path |
 | `builtin-decoders.ts` | the decoders compiled into the browser, registered by id; `decodeFacts` answers the facts of a payload under a module's decoder, and `unavailable` for a WebAssembly one |
 | `decoder-runner.ts` | runs a module's decoder: a built-in one here, a WebAssembly one through the decoder host after its hash and limits are checked; also runs a module's decoder vectors |
 | `decoder-host/` | the utility process that runs WebAssembly decoders, and its supervisor ([README](decoder-host/README.md)) |

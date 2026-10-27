@@ -7,8 +7,10 @@ import type { PageScoreLookup } from '../browsing/page-score-lookup.js'
 import { publishWebsiteScore, type SubsystemContext } from '../registry.js'
 import { rateBuiltins } from './builtin-providers/builtin-connection.js'
 import type { BuiltinEnvironment, BuiltinVerifier } from './builtin-providers/environment.js'
+import { createCryptoAccessProvider } from './builtin-providers/crypto-access.js'
 import { createEthNetProvider } from './builtin-providers/eth-net.js'
 import { createIpfsProvider } from './builtin-providers/ipfs.js'
+import { createEnsNamesProvider } from './builtin-providers/names.js'
 import { createSwarmProvider } from './builtin-providers/swarm.js'
 import { createWeb3ScoreProvider } from './builtin-providers/web3-score.js'
 
@@ -31,9 +33,11 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, verifie
     partiesOf: (context) => standards.router.partiesOf(context),
     routedApp: (origin) => ctx.routes?.hub.isApp(origin) === true && ctx.routes.hub.isRouted(origin)
   }
-  for (const provider of [createWeb3ScoreProvider(websiteScore, env), createEthNetProvider(verifier, env), createIpfsProvider(verifier, env), createSwarmProvider(verifier, env)]) {
+  for (const provider of [createWeb3ScoreProvider(websiteScore, env), createEthNetProvider(verifier, env), createEnsNamesProvider(verifier, env), createIpfsProvider(verifier, env), createSwarmProvider(verifier, env)]) {
     standards.providers.add(provider)
   }
+  // The code of the cryptocurrencies this browser supports is answered by the browser and by no provider an integration adds.
+  standards.providers.add(createCryptoAccessProvider(), { core: true })
   rateBuiltins(standards.connectionLevels)
 
   // The grant is the broker's check (`trust.score`); this is the same path a page's `use` reaches, so a score is one answer however it is asked.

@@ -315,9 +315,10 @@ key of an ENS name and the `DDOC=` TXT value of a DNS name.
 
 ## Built-in providers
 
-The browser ships four providers, all ordinary (the person orders them like any other): the chosen Web3 Score
-provider for `WEB3_SCORE_0_1`, the Ethereum light client for `ETH_NET_0_1`, the IPFS node for `IPFS_0_1` and the
-Swarm node for `SWARM_0_1`. Each asks the verifier host, in the space of the caller that asked: an IPFS file a site
+The browser ships five ordinary providers (the person orders them like any other): the chosen Web3 Score
+provider for `WEB3_SCORE_0_1`, the Ethereum light client for `ETH_NET_0_1`, the ENS resolver for `NAMES_0_1`, the
+IPFS node for `IPFS_0_1` and the Swarm node for `SWARM_0_1`. It also answers `CRYPTO_ACCESS_0_1` itself, with a core
+provider no integration can stand in for. Each ordinary one asks the verifier host, in the space of the caller that asked: an IPFS file a site
 adds is held in that site's own space, and a read of Ethereum from a website in a tunnel's profile leaves through
 that tunnel.
 
@@ -328,12 +329,25 @@ that tunnel.
   amounts as hexadecimal strings and counts as integers. It has no `sendRawTransaction`: a broadcast is
   `unavailable` from it, left to a provider with a node to send it to. `call` follows an offchain lookup unless told
   not to. `feeHistory` is `unavailable` because the light client has no case for it.
+- **`NAMES_0_1`** serves the `.eth` namespace: `resolve` asks the verifier host for the name's records, read as a load of
+  the name reads them, so they come through the person's Ethereum nodes with the same CCIP-Read fence, and it answers
+  records only: no Ethereum call a page chooses passes through it. The contenthash is `ownerDefault`, with the protocol it
+  names (`ipfs`, `ipns`, `bzz` or `arw`); `records` holds the text records that name content (`ipfs`, `bzz`, `arw`,
+  `magnet`, `https`, `http`, `ddoc`), each value written as an address (`ipfs://<cid>`, `bzz://<reference>`,
+  `ar://<id>`, `magnet:?xt=urn:btih:<hash>`, the URL, `sha256:<hash>`). A record this build cannot read, and the `url` link a
+  name offers, are left out. `provenance` names the node that answered and whether it proved the answer, at the oldest block
+  any record was read at; a name with no record answers none, from `Orivon`, unproven, and a name that cannot be one is
+  `invalid`. A test build's fixture names say `fixture` and are never proven.
+- **`CRYPTO_ACCESS_0_1.supported`** lists the codes of the cryptocurrencies the browser has an active integration for,
+  and is empty while it has none. The provider is a core one, so a provider an integration adds under the code is
+  never asked, whatever order the person chose.
 - **`IPFS_0_1`** and **`SWARM_0_1`** read a file up to 4 MiB with every block checked. `stat` measures a file by
   reading it, so a folder, and a file past the read limit, are `unavailable` here, so a provider after this one in the person's order may measure them. `add`, `pin`, `unpin` and `pins` are
   `unavailable` wherever the node does not keep files. A site has one pin running or waiting at a time: a second is `limit`; a pin or add the space shared by every site cannot hold is `unavailable`, so a provider after this one may take it.
 
-The browser rates the connection of the three nodes itself, and `connectionLine` words it "Connection L2 - Orivon"
-for the view that lists providers: the light client 2, the IPFS node 3, the Swarm node 3. The Web3 Score provider has no built-in rating.
+The browser rates the connection of what it ships itself, and `connectionLine` words it "Connection L2 - Orivon"
+for the view that lists providers: the light client 2, the ENS resolver that reads through it 2, the IPFS node 3, the
+Swarm node 3. The core provider of `CRYPTO_ACCESS_0_1` connects to nothing and is not rated. The Web3 Score provider has no built-in rating.
 
 ## CCIP-Read in `ETH_NET_0_1.call`
 
