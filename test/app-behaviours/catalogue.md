@@ -306,11 +306,11 @@ and the spec replaces the line.
 
 | Code | Proven by rows |
 |---|---|
-| `BTC_NET_0_1` | not covered: no spec asks for this code from a page |
-| `BTC_PRICE_0_1` | not covered: no spec asks for this code from a page |
+| `BTC_NET_0_1` | `use-null-without-provider` |
+| `BTC_PRICE_0_1` | `use-null-without-provider` |
 | `CRYPTO_ACCESS_0_1` | not covered: no spec asks for this code from a page |
 | `ETH_NET_0_1` | not covered: no spec asks for this code from a page |
-| `ETH_PRICE_0_1` | not covered: no spec asks for this code from a page |
+| `ETH_PRICE_0_1` | `use-null-without-provider` |
 | `IPFS_0_1` | not covered: no spec asks for this code from a page |
 | `NAMES_0_1` | not covered: no spec asks for this code from a page |
 | `SWARM_0_1` | not covered: no spec asks for this code from a page |
