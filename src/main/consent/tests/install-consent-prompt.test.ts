@@ -11,6 +11,11 @@ const askQuestion = vi.fn()
 vi.mock('../../shell/question/ask-question.js', () => ({ askQuestion }))
 const holdNavigation = vi.fn()
 vi.mock('../../shell/navigation-hold.js', () => ({ holdNavigation }))
+const severeCapabilities = new Set<string>()
+vi.mock('../grant-level.js', async (importActual) => {
+  const actual = await importActual<typeof import('../grant-level.js')>()
+  return { ...actual, shownGrantRisk: (capability: string, ...rest: unknown[]) => severeCapabilities.has(capability) ? { risk: 'severe', softened: false } : (actual.shownGrantRisk as (...args: unknown[]) => unknown)(capability, ...rest) }
+})
 const specOf = (call = 0): Record<string, unknown> | undefined => askQuestion.mock.calls[call]?.[1] as Record<string, unknown> | undefined
 
 const { createInstallConsentPrompt } = await import('../install-consent-prompt.js')
@@ -23,7 +28,7 @@ const closeWith = (chosen?: string[]): Record<string, unknown> => ({ response: 1
 const TWO = manifestWith({ fs: {}, net: { https: { connect: ['a.example:443'] } } })
 
 describe('createInstallConsentPrompt', () => {
-  beforeEach(() => { askQuestion.mockReset(); holdNavigation.mockReset().mockReturnValue(() => {}) })
+  beforeEach(() => { severeCapabilities.clear(); askQuestion.mockReset(); holdNavigation.mockReset().mockReturnValue(() => {}) })
 
   it('answers every row on Grant all', async () => {
     askQuestion.mockResolvedValueOnce(GRANT_ALL)
@@ -207,6 +212,11 @@ describe('createInstallConsentPrompt', () => {
 
     it('makes Grant all a double press when any row is high, whatever the switches say, and names it by its label', async () => {
       expect(await asked()).toMatchObject({ doublePress: [0], doublePressNote: 'Press Grant all twice: it grants every row, and one is high risk.', doublePressWhenRisky: [1], guarded: [0, 1] })
+    })
+
+    it('names a severe row as severe in the Grant all note, not as high', async () => {
+      severeCapabilities.add('fs')
+      expect(await asked()).toMatchObject({ doublePress: [0], doublePressNote: 'Press Grant all twice: it grants every row, and one is severe risk.' })
     })
 
     it('keeps Grant all single-press when every row is low, and still lets Close turn double with a risky row', async () => {

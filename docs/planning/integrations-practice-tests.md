@@ -849,7 +849,7 @@ PT-S1-09b-2  With the keyboard alone, the double press arms when a red row is on
   Why here:  The e2e spec presses with a scripted focus; only a person's hands show that focus lands on the right button, that the line above the buttons is read and that no stray Enter answers
   Setup:     The same test build and question, with the Severe row off at the start
   Steps:     1. Tab to the Allow button and press Enter. 2. Tab to the Severe row's switch, press Space, Tab to Allow and press Enter once, then Enter again. 3. Repeat from a new question, switch Severe on and off again, then press Enter on Allow
-  Expected:  Step 1 answers at once. Step 2: the line "Press Allow twice: a high-risk row is on." appears, the first Enter turns the button to "Press again" and answers nothing, the second answers. Step 3 answers at once and the line is gone
+  Expected:  Step 1 answers at once. Step 2: the line "Press Only this time or Allow on this site twice: a high-risk row is on." appears, the first Enter on either button turns it to "Press again" and answers nothing, the second answers. Step 3 answers at once and the line is gone
   Failure:   An answer on the first Enter at step 2 (the rule did not read the row), or a button still asking for two presses at step 3 (the rule did not drop it)
   Evidence:  A screen recording of the key presses and the line
   Status:    open
