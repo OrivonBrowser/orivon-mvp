@@ -58,6 +58,9 @@ export interface HostDeps {
    * above, allows the POST form and follows a redirect (the caller decides
    * whether to, per hop). */
   readonly ccipFetch: DirectFetch
+  /** The `https` and `http` record sources' own egress (record-source.ts): a pinned dial like `ccipFetch`, but one that reaches plain HTTP on port 80 too and
+   * hands a redirect back to the source, which follows it within the record's origin. A separate instance, since the CCIP-Read and gateway ones refuse `http`. */
+  readonly recordFetch: DirectFetch
   /** Everything a website in a tunnel's profile needs from the network goes through this and nothing else: that profile's front (`routed-fetch.ts`). */
   readonly routedFetch: (route: TunnelRoute) => WebFetch
   /**
