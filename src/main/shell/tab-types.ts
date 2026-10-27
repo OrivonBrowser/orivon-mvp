@@ -134,6 +134,8 @@ export interface ShellState extends TabsSnapshot {
   downloads: DownloadsButtonState
   /** Whether the toolbar shows the Home button (`toolbar.home`). */
   homeButton: boolean
+  /** What the active page has waited on for half a second or more, for the address bar's status chip (`state/integration-wait.ts`). Absent or null when it waits on nothing. */
+  integrationWait?: { readonly text: string } | null
   /** Whether the address bar shows the literal address when it is not being edited (`addressBar.showFullUrl`). */
   showFullUrl: boolean
   /** Which list an address-bar search goes to (`search.mode`), and the name of each list's engine, so the control can say what a switch does; the Web2 name is empty for an address of the person's own that is none of the engines. */

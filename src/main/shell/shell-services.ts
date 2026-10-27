@@ -61,6 +61,7 @@ import { tunnelLookFor } from '../route/tunnel-mark.js'
 import type { TunnelLook } from '../route/tunnel-mark.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import type { SubsystemContext } from '../registry.js'
+import type { CallTracker } from '../standards/call-tracker.js'
 import { scoreAnswerKeptMs } from '../verifier/test-seam.js'
 import { TabLifecycle } from './tab-lifecycle.js'
 import { createNetworks } from '../networks/networks-runner.js'
@@ -112,6 +113,8 @@ export interface ShellServices {
     readonly lookOf: (url: string, partition: string | undefined) => TunnelLook
     readonly onChange: (listener: () => void) => () => void
   }
+  /** The calls to a standard code that are waiting now, and when that changes; empty until the standards exist. */
+  readonly callWaits: Pick<CallTracker, 'list' | 'onChange'>
   /** The nodes Orivon runs on this computer, for the Available networks popup and the dot on its button. */
   readonly networks: NetworksSource
   /** What the person told each site it may do; a private session keeps it in memory. */
@@ -208,6 +211,10 @@ export function createShellServices (userDataPath: string, runtime: Runtime, ctx
         return tunnelLookFor({ state: routes.hub.state(origin), temporary: isTemporaryRoutePartition(partition), own: routes.hub.kindOf(origin), session: routes.controller.tunnelOf(holder) })
       },
       onChange: (listener) => ctx.routes?.hub.onChange(() => { listener() }) ?? (() => {})
+    },
+    callWaits: {
+      list: () => ctx.standards?.tracker.list() ?? [],
+      onChange: (listener) => ctx.standards?.tracker.onChange(listener) ?? (() => {})
     },
     networks: createNetworks(settings, ctx),
     siteSettings: new SiteSettingsStore(runtime.isPrivate ? null : join(userDataPath, 'site-settings.json')),
