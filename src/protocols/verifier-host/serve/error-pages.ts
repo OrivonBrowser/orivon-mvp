@@ -9,12 +9,13 @@ import type { RowWords } from '../../resolution/load-order.js'
 import { shortDnslinkValue } from '../../resolution/pointer-text.js'
 import { recordTypeOf } from '../../resolution/walk.js'
 
-export type ErrorPage = ResolutionFailure
+/** `held`: the site is held back from a source Orivon cannot check until the person has answered a question about it. */
+export type ErrorPage = ResolutionFailure | 'held'
 
 export const ERROR_PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'"
 
 /** The failures a later attempt may pass: the page offers to make one. */
-const MAY_PASS: ReadonlySet<ErrorPage> = new Set<ErrorPage>(['not-synced', 'unavailable'])
+const MAY_PASS: ReadonlySet<ErrorPage> = new Set<ErrorPage>(['not-synced', 'unavailable', 'held'])
 
 const PAGES: Readonly<Record<ErrorPage, { status: number, title: string, lead: string }>> = {
   'not-synced': {
@@ -41,6 +42,11 @@ const PAGES: Readonly<Record<ErrorPage, { status: number, title: string, lead: s
     status: 400,
     title: 'Not a name or address Orivon can look up',
     lead: 'This is not written in the one form its protocol uses, or is written in a form this version of Orivon refuses. Nothing was looked up.'
+  },
+  held: {
+    status: 503,
+    title: 'Orivon is asking before this site loads from its server',
+    lead: "This name's next source is its server, which Orivon cannot check. Answer the question above, or choose another source under Load from in the site panel."
   },
   unsupported: {
     status: 501,

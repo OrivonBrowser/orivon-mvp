@@ -4,6 +4,7 @@
 // `.eth` request to learn where the person has been (A256).
 
 import { CROSS_CHECK_HEADER, LOAD_FROM_HEADER } from '../../loader/fetch/content-root.js'
+import { HOLD_UNCHECKED_HEADER } from '../../protocols/verifier-host/protocol.js'
 import type { LoadChoice, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 
 /** A request as the shell sees it: its URL, its kind, and the URL of the top-level page it came from, if any. */
@@ -54,9 +55,11 @@ export function withRoute (headers: Readonly<Record<string, string>>, header: st
 }
 
 /**
- * `headers` with the person's choice for the site the request names: the row it loads from, and whether two sources are
- * compared. A site with no choice has neither header, whatever the page put there.
+ * `headers` with the person's choice for the site the request names: the row it loads from, whether two sources are
+ * compared, and whether the site is held back from a source nothing can check. A site with no choice has none of the
+ * headers, whatever the page put there.
  */
 export function withLoadChoice (headers: Readonly<Record<string, string>>, choice: LoadChoice): Record<string, string> {
-  return withHeader(withHeader(headers, LOAD_FROM_HEADER, choice.from), CROSS_CHECK_HEADER, choice.crossCheck ? '1' : undefined)
+  const choiceHeaders = withHeader(withHeader(headers, LOAD_FROM_HEADER, choice.from), CROSS_CHECK_HEADER, choice.crossCheck ? '1' : undefined)
+  return withHeader(choiceHeaders, HOLD_UNCHECKED_HEADER, choice.holdUnchecked === true ? '1' : undefined)
 }

@@ -47,7 +47,8 @@ import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
 import { runUpdateCheck } from './self-update/update-check-runner.js'
 import { scheduleUpdateChecks, updateChecksEnabled, updateChecksForcedOff } from './self-update/update-schedule.js'
 import { isStoreInstall } from './os/windows-store.js'
-import { configureVerifier, ipfsSettingsChanged, lightClientSettingChanged, loadOrderSettingChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsAdd, verifierIpfsGet, verifierIpfsPin, verifierIpfsPins, verifierSwarmGet } from './verifier/verifier-subsystem.js'
+import { configureUncheckedSource, configureVerifier, ipfsSettingsChanged, lightClientSettingChanged, loadOrderSettingChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsAdd, verifierIpfsGet, verifierIpfsPin, verifierIpfsPins, verifierSwarmGet } from './verifier/verifier-subsystem.js'
+import { dialogCallerFor } from './install/dialog-caller.js'
 import { DEFAULT_LOAD_ORDER, parseLoadOrder } from '../protocols/resolution/load-order.js'
 import { createPageScoreLookup } from './browsing/page-score-lookup.js'
 import { installStandards } from './standards/install-standards.js'
@@ -258,6 +259,8 @@ export function boot (runtime: Runtime): void {
       swarmNodeEnabled: () => shell.settings.get('web3.swarmNode'),
       nodesFollowTunnel: () => shell.settings.get('network.tunnel.nodes')
     })
+    // A site holding a broad grant it was not asked about for a server's files is held back from one, and asked about when it is opened: the broker exists now.
+    if (ctx.broker !== undefined) configureUncheckedSource({ broker: ctx.broker, tabsOn: (origin) => shell.windows.liveTabsOn(origin), callerFor: (tab) => dialogCallerFor(tab, (sender) => ctx.windowForSender?.(sender as never)) })
     // Where IPFS is read from, and whether the light client runs, apply at once: the node and the verifier host start again from the new choice.
     shell.settings.onChange(({ key }) => {
       if (key === 'web3.loadOrder') loadOrderSettingChanged()

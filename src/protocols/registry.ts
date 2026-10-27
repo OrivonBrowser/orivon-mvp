@@ -8,11 +8,11 @@ import { ProtocolAddresses } from './address.js'
 import type { Protocol } from './protocol.js'
 import { GENERIC_YES, rowNameOf, rowWordsOf } from './resolution/load-order.js'
 import type { LoadRow } from './resolution/load-order.js'
-import { GatewaysOffered, RecordsNotLoaded, ResolutionError, mostSpecificFailure, sourceOffered } from './resolution/records.js'
+import { GatewaysOffered, RecordsNotLoaded, ResolutionError, SourceHeld, mostSpecificFailure, sourceOffered } from './resolution/records.js'
 import type { ContentIdentity, ContentRoot, NameRecord, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from './resolution/records.js'
 import type { DataGatherer, MountedSite, NameResolver, Namespace, ServedFrom } from './resolution/providers.js'
 import { deadlineSignal, unlessAborted } from './resolution/timing.js'
-import { planWalk, pointerKey, recordTypeOf, subDeadlineMs } from './resolution/walk.js'
+import { isUncheckedStep, planWalk, pointerKey, recordTypeOf, subDeadlineMs } from './resolution/walk.js'
 import type { WalkPlan, WalkStep } from './resolution/walk.js'
 
 export interface ResolvedName {
@@ -66,6 +66,8 @@ export interface WalkRequest {
   readonly consent?: (row: string) => boolean
   readonly prefer?: string
   readonly only?: RecordType
+  /** The site holds permissions the person has not confirmed for a source nothing can check: such a row is not fetched from, and the walk ends in a `SourceHeld` at it. */
+  readonly holdUnchecked?: boolean
   /** Told each row just before it is tried. */
   readonly loading?: (row: string) => void
 }
@@ -196,6 +198,10 @@ export class ProtocolRegistry {
       if (signal.aborted) {
         record(step.row, type, key, { provider: step.row, failure: 'unavailable', message: 'the time for this load ran out', sourceFault: false })
         throw ranOut()
+      }
+      // Before the row is announced or fetched from, and outside the try below, which would count the hold as a failure and go on to the next row.
+      if (request.holdUnchecked === true && isUncheckedStep(step)) {
+        throw new SourceHeld(step.row, `${what}: ${rowNameOf(step.row)} is a source Orivon cannot check, and ${name} holds permissions given while its files were checked`, serverOf([step.record]))
       }
       // A row the person said yes to gets the whole remainder: the rows after it run only if it fails in time.
       const attemptsLeft = consented.has(step.row) ? 1 : plan.steps.slice(index).filter((later) => later.kind === 'try' && !dropped.has(pointerKey(later.record.pointer))).length

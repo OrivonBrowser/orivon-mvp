@@ -65,6 +65,12 @@ describe('withLoadChoice', () => {
   it('stamps the cross-check alone when only that was chosen', () => {
     expect(withLoadChoice({}, { crossCheck: true })).toEqual({ 'x-orivon-cross-check': '1' })
   })
+
+  it('stamps the hold from the store, and strips one a page set when the store has none', () => {
+    expect(withLoadChoice({ Accept: '*/*' }, { crossCheck: false, holdUnchecked: true })).toEqual({ Accept: '*/*', 'x-orivon-hold-unchecked': '1' })
+    expect(withLoadChoice({ Accept: '*/*', 'X-Orivon-Hold-Unchecked': '1' }, { crossCheck: false })).toEqual({ Accept: '*/*' })
+    expect(withLoadChoice({ 'x-orivon-hold-unchecked': '1' }, { from: 'https', crossCheck: true, holdUnchecked: true })).toEqual({ 'x-orivon-load-from': 'https', 'x-orivon-cross-check': '1', 'x-orivon-hold-unchecked': '1' })
+  })
 })
 
 describe('originOf', () => {

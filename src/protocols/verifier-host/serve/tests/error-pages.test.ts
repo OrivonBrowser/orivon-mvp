@@ -57,6 +57,17 @@ describe('the error page', () => {
   })
 })
 
+describe('the holding page', () => {
+  it('says the person is being asked before the site loads from its server, offers Try again, and offers no source', () => {
+    const { status, html } = renderErrorPage('held', 'pick.eth', 'held')
+    expect(status).toBe(503)
+    expect(html).toContain('<title>Orivon is asking before this site loads from its server</title>')
+    expect(html).toContain(escaped("This name's next source is its server, which Orivon cannot check. Answer the question above, or choose another source under Load from in the site panel."))
+    expect(html).toContain('<a class="retry" href="">Try again</a>')
+    expect(html).not.toContain('load-through')
+  })
+})
+
 describe('the not-found page', () => {
   const link = (url: string): NameRecord => record('link', { kind: 'link', url }, 'url')
 
