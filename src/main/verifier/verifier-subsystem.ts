@@ -235,6 +235,7 @@ const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthR
   supervisor: () => supervisor,
   routeOf: (origin) => routeOf(origin),
   choiceOf: choiceFieldsOf,
+  profileOf: (origin) => routesOf()?.hub.profileFor(origin),
   throughTunnel: () => hostThroughTunnel
 })
 export { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierSwarmGet }

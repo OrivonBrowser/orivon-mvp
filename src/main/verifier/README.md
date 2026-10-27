@@ -70,6 +70,8 @@ permissions pages run their own copy of the address module, which learns nothing
 waits on the listening gate and sends the request; `verifierContentAddress` and `verifierEthContentCid` are built on it,
 and `verifier-subsystem.ts` re-exports all three.
 
+The requests for a principal's code (`verifierIpfsGet`, `verifierSwarmGet`, `verifierIpfsAdd`, `verifierIpfsPin`, `verifierIpfsPins`) name its partition with `codePartitionOf`: `code:<principal>` for a website that follows the default session, and `code:<profile>:<principal>` for one in the profile `nym`, `socks5` or `direct` (`RouteHub.profileFor`). A site the person moves into a profile with storage of its own thus finds none of what the same principal kept outside it, and none of what it keeps there is found outside. Delete and Remove its separate storage do not reach a profile's partition.
+
 Each file's own header covers its rule (one owner of `--host-resolver-rules`, the synchronous
 port probe, `.localhost` names to IPv4 loopback so a local-pattern page cannot reach a server on `[::1]`, fingerprint-only certificates, request deadlines and backoff, the checkpoint's age).
 What is here has no other home.

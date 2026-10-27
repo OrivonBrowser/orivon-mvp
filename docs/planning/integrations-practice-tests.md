@@ -1232,6 +1232,19 @@ PT-FX-08b-1  Adding bytes with the gateways row above the node sends the CID of 
   Status:    open
 ````
 
+````
+PT-FX-08b-2  A site moved into a tunnel's profile does not find the IPFS content it kept before the move
+  Added:     2026-10-27, FX-08b, branch wip/int-FX-08b
+  Check:     the same site, on the same grant, lists no pins in a tunnel's profile that it pinned outside it, and lists them again when moved back
+  Why here:  the unit tests show the partition name each profile gets; only the browser shows the route switch moving a real tab into a real profile session and the grant being remembered across it
+  Setup:     an ordinary build with the IPFS node ready, Settings: Use tunnel to run network nodes off, a SOCKS5 proxy the build can use (a local one will do), a test page at an http origin holding the IPFS_0_1 store grant, remembered for the site
+  Steps:     1. On a direct visit, add 40 bytes and pin the CID, then list pins: one. 2. In the site info popover, turn on Use the tunnel for this site and choose the proxy; wait for the tab to reload. 3. From the page, list pins. 4. Pin another 40 bytes there and list pins. 5. Turn the tunnel off for the site and list pins.
+  Expected:  step 3 lists none and asks no question; step 4 lists one pin, the new one; step 5 lists the first pin only, not the second
+  Failure:   step 3 lists the first pin: the code partition is still keyed by the principal alone, and the tunnelled visit links to the direct identity
+  Evidence:  the lists as text at each step
+  Status:    open
+````
+
 ### FX-03 Standards: a cancelled call keeps its in-flight place until the provider ends; a table with no maximum is refused
 
 ````

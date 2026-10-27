@@ -5,6 +5,7 @@ import type { ContentAddress } from '../../broker/policy/pin.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import type { EthRpcReply, HostLoadChoice, HostReplies, HostRequest, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import { mountCeilingMs } from '../../protocols/verifier-host/pace.js'
+import type { Profile } from '../route/site-partition.js'
 import { contentAddressOf } from './content-address.js'
 import type { HostSupervisor } from './host-supervisor.js'
 import type { ListeningGate } from './listening-gate.js'
@@ -19,6 +20,8 @@ export interface VerifierRequestInputs {
   readonly routeOf: (origin: string) => { readonly route?: TunnelRoute }
   /** What the person chose for the site at `origin` about where it loads from: a mount follows it, so an install or an update check reads the source the tab does. */
   readonly choiceOf: (origin: string) => HostLoadChoice
+  /** The profile (session) the website at `origin` runs in, or undefined for one that follows the default session. */
+  readonly profileOf: (origin: string) => Profile | undefined
   readonly throughTunnel: () => boolean
 }
 
@@ -32,6 +35,15 @@ export interface VerifierRequests {
   verifierIpfsPins: (principal: string, deadlineMs: number, origin?: string) => Promise<HostReplies['ipfs-pins']>
   verifierSwarmGet: (principal: string, reference: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string) => Promise<HostReplies['swarm-get']>
   verifierEthRpc: (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean) => Promise<EthRpcReply>
+}
+
+/**
+ * The partition a principal's code keeps and reads in. A website in a profile has the profile's own, so what the same principal stored
+ * outside the profile is not what it finds inside it (the storage it is promised there is apart from the rest of browsing); one that
+ * follows the default session has the principal's alone. Whatever forgets a principal's content forgets each profile's partition too.
+ */
+export function codePartitionOf (principal: string, profile: Profile | undefined): string {
+  return profile === undefined ? `code:${principal}` : `code:${profile}:${principal}`
 }
 
 export function createVerifierRequests (inputs: VerifierRequestInputs): VerifierRequests {
@@ -88,10 +100,10 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return await supervisor.request({ kind: 'eth-rpc', method, params, ...inputs.routeOf(origin), ...(ccipRead === false && { ccipRead }) }, deadlineMs)
   }
 
-  /** What a request for a principal's code names besides the request itself: its partition, which is its own and no website's, and the route of the origin it runs for, when it runs for one. */
+  /** What a request for a principal's code names besides the request itself: its partition, which is its own (in the profile of the origin it runs for, when it runs for one) and no website's, and that origin's route. */
   async function forCode (principal: string, origin: string | undefined): Promise<{ readonly supervisor: HostSupervisor, readonly partition: string, readonly route: { readonly route?: TunnelRoute } }> {
     const supervisor = await readySupervisor()
-    return { supervisor, partition: `code:${principal}`, route: origin === undefined ? {} : inputs.routeOf(origin) }
+    return { supervisor, partition: codePartitionOf(principal, origin === undefined ? undefined : inputs.profileOf(origin)), route: origin === undefined ? {} : inputs.routeOf(origin) }
   }
 
   /** One file of IPFS content, every block checked, for the code of `principal` (running for `origin`, whose tunnel the read follows). A failure of the read is the reply; a host that is down or silent rejects. */

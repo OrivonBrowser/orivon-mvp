@@ -104,6 +104,14 @@ describe('an IPFS read for a principal\'s code', () => {
     expect(await host.answer({ kind: 'provenance', host: name, partition: PARTITION })).toBeNull()
   })
 
+  it('reads in the partition of a profile, for a principal of any length it allows', async () => {
+    const { host } = await started()
+    for (const partition of ['code:nym:app.example', 'code:direct:app.example', `code:socks5:${'x'.repeat(200)}`]) {
+      const read = await get(host, { path: 'docs/b.txt', partition })
+      expect(read.ok && text(read.bytes)).toBe('bee')
+    }
+  })
+
   it('takes a path spelled from the root, and refuses one with an empty segment', async () => {
     const { host } = await started()
     expect(await get(host, { path: '/docs/b.txt' })).toEqual(await get(host, { path: 'docs/b.txt' }))
@@ -115,6 +123,7 @@ describe('an IPFS read for a principal\'s code', () => {
   it.each([
     ['a partition a website could be in', { partition: 'https://app.example' }],
     ['a partition that is not a principal\'s', { partition: 'code:' }],
+    ['a partition longer than a principal of 200 characters behind the longest profile name', { partition: `code:${'x'.repeat(208)}` }],
     ['a CID that is not base32 CIDv1', { cid: 'QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG' }],
     ['a CID in upper case', { cid: folder.root.toString().toUpperCase() }],
     ['a dot segment', { path: 'docs/../a.txt' }],

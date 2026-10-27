@@ -19,8 +19,8 @@ type SwarmGet = Extract<HostRequest, { kind: 'swarm-get' }>
 /** How long a read, its mount included, may take in all. */
 export const CODE_READ_DEADLINE_MS = 60_000
 export const MAX_CODE_PATH = 1024
-/** A principal's partition: its own, and printable. The host never reads for a partition a website could be in. */
-export const CODE_PARTITION = /^code:[\x21-\x7e]{1,200}$/
+/** A principal's partition: its own, and printable. The host never reads for a partition a website could be in. A principal is at most 200 characters, behind a profile's name (`socks5:`, `direct:`) of at most 7. */
+export const CODE_PARTITION = /^code:[\x21-\x7e]{1,207}$/
 
 const refuse = (reason: string): CodeReply<never> => ({ ok: false, failure: 'refused', reason: clipMessage(reason) })
 
