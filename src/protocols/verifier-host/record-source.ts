@@ -16,6 +16,7 @@ import { ResolutionError } from '../resolution/records.js'
 import type { NameRecord, PointerStep } from '../resolution/records.js'
 import type { DataGatherer, DdocReport, GatherRange, GatheredFile, MountedSite, Refusal } from '../resolution/providers.js'
 import type { CcipDeps } from './egress.js'
+import { declaredLength, joinChunks } from './record-body.js'
 import { clipMessage } from './protocol.js'
 import type { HostConfig } from './protocol.js'
 import type { HostDeps } from './service.js'
@@ -220,10 +221,7 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
     }
   }
 
-  /**
-   * A body read whole, against `partition`'s room in the budget: twice what has arrived while it is read (the chunks, and the copy they are joined into), and what the
-   * copy weighs after. `release` gives that back, once.
-   */
+  /** A body read whole against `partition`'s room: a declared length is reserved once, twice over (chunks and the joined copy), else per chunk; `release` gives back what stays held. */
   const readHeld = async (answer: Answer, what: string, partition: string | undefined): Promise<{ readonly bytes: Uint8Array, readonly release: () => void }> => {
     const { response } = answer
     const declared = Number(response.headers.get('content-length'))
@@ -231,28 +229,24 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
       await response.body?.cancel()
       throw tooLarge(wholeMax, what)
     }
-    // A length the server declared, with nothing to decode, is reserved once and whole, so reads that arrive together do not each hold part of the room and wait on one another.
-    const identity = (response.headers.get('content-encoding') ?? 'identity').toLowerCase() === 'identity'
-    const upFront = identity && Number.isFinite(declared) && response.headers.has('content-length') ? declared : undefined
+    const upFront = declaredLength(response)
     const chunks: Uint8Array[] = []
     let total = 0
     let reserved = 0
-    if (upFront !== undefined) {
-      if (!await budget.reserveWithin(partition, 2 * upFront, BUDGET_WAIT_MS)) {
-        await response.body?.cancel()
-        throw unavailable(`${what}: the verifier is holding too many files right now`)
-      }
-      reserved = 2 * upFront
-    }
+    const noRoom = (): ResolutionError => unavailable(`${what}: the verifier is holding too many files right now`)
     const reader = response.body?.getReader()
     try {
+      if (upFront !== undefined) {
+        if (!await budget.reserveWithin(partition, 2 * upFront, BUDGET_WAIT_MS)) throw noRoom()
+        reserved = 2 * upFront
+      }
       while (reader !== undefined) {
         const { done, value } = await reader.read()
         if (done) break
         total += value.length
         if (total > wholeMax || (upFront !== undefined && total > upFront)) throw tooLarge(wholeMax, what)
         if (upFront === undefined) {
-          if (!await budget.reserveWithin(partition, 2 * value.length, BUDGET_WAIT_MS)) throw unavailable(`${what}: the verifier is holding too many files right now`)
+          if (!await budget.reserveWithin(partition, 2 * value.length, BUDGET_WAIT_MS)) throw noRoom()
           reserved += 2 * value.length
         }
         chunks.push(value)
@@ -262,12 +256,7 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
       budget.release(partition, reserved)
       throw readFailure(error, wholeMax, what)
     }
-    const bytes = new Uint8Array(total)
-    let offset = 0
-    for (const chunk of chunks) {
-      bytes.set(chunk, offset)
-      offset += chunk.length
-    }
+    const bytes = joinChunks(chunks, total)
     budget.release(partition, reserved - total)
     let held = true
     return { bytes, release: () => { if (held) budget.release(partition, total); held = false } }
