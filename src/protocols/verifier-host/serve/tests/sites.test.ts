@@ -423,6 +423,34 @@ describe('Sites -- stale-while-revalidate', () => {
       await expect(sites.get('a.eth', P, false, false, { crossCheck: false, only: 'bzz' })).rejects.toMatchObject({ failure: 'not-found' })
     })
 
+    describe('found by the root it serves', () => {
+      const mounted = (cid: string): MountedSite => ({ ...site, root: { kind: 'ipfs', cid } })
+      function held () {
+        const textRecord: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: 'bafkqaaa' }, provenance: { via: 'fixture' } }
+        const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [{ ...record, pointer: { kind: 'ipfs', cid: 'bafkqaab' } }, textRecord] }
+        const node: DataGatherer = { id: 'node', supports: () => true, mount: async (_name, records) => mounted(records[0]?.pointer.kind === 'ipfs' ? records[0].pointer.cid : '') }
+        const clock = { now: 0 }
+        return { sites: new Sites(new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(node)] })]), () => clock.now, 50), clock }
+      }
+
+      it('is the mount held to a record, in the partition that made it, and no mount made without one', async () => {
+        const { sites } = held()
+        await sites.get('a.eth', P)
+        await sites.get('a.eth', P, false, false, { crossCheck: false, only: 'ipfs' })
+        expect((await sites.held('a.eth', P, 'bafkqaaa'))?.site.root).toEqual({ kind: 'ipfs', cid: 'bafkqaaa' })
+        expect(await sites.held('a.eth', P, 'bafkqaab')).toBeUndefined()
+        expect(await sites.held('a.eth', 'https://other.example', 'bafkqaaa')).toBeUndefined()
+        expect(await sites.held('b.eth', P, 'bafkqaaa')).toBeUndefined()
+      })
+
+      it('is nothing once the mount is older than a stale one is served', async () => {
+        const { sites, clock } = held()
+        await sites.get('a.eth', P, false, false, { crossCheck: false, only: 'ipfs' })
+        clock.now = STALE_SERVE_MS + 1
+        expect(await sites.held('a.eth', P, 'bafkqaaa')).toBeUndefined()
+      })
+    })
+
     it('is followed by a load kept in no partition too', async () => {
       const { sites, mounted } = twoRows()
       await sites.get('a.eth', undefined, false, false, { from: 'ipfs-gateways', crossCheck: false })
