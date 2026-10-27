@@ -7,7 +7,7 @@ import type { SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 export function contentAddressOf (provenance: SiteProvenance): ContentAddress {
   const first = provenance.pointers[0]
   const root = provenance.root
-  if (first?.step !== 'contenthash' || root === undefined || root.kind === 'ddoc') throw new Error(`${provenance.host} was not mounted from a contenthash naming IPFS or Swarm content`)
+  if (first?.step !== 'contenthash' || root === undefined || 'identity' in root || root.kind === 'ddoc') throw new Error(`${provenance.host} was not mounted from a contenthash naming IPFS or Swarm content`)
   const via = first.pointer.kind
   if (via !== 'ipfs' && via !== 'ipns-key' && via !== 'dnslink' && via !== 'swarm') throw new Error(`${provenance.host} was not mounted from a contenthash naming IPFS or Swarm content`)
   const chain = first.provenance.via === 'chain' ? first.provenance : undefined

@@ -1,6 +1,6 @@
 # ADR-0054: A Web3 Score provider is any address, asked by hash bucket
 
-- **Status:** accepted. Amended by [`ADR-TBD`](ADR-TBD-a-web3-score-counts-only-at-the-names-its-evaluation-lists.md): a judged level counts only at the names its evaluation lists.
+- **Status:** accepted. Amended by [`ADR-TBD`](ADR-TBD-a-web3-score-counts-only-at-the-names-its-evaluation-lists.md): a judged level counts only at the names its evaluation lists. Amended by [`ADR-TBD`](ADR-TBD-score-identifiers-are-widened.md): identifiers also come in the types `arw`, `btmh` and `btih`.
 - **Date:** 2026-10-03
 - **Type:** product
 - **Decided by:** owner (provider chosen in Settings, any protocol, a static manager tool, hash

@@ -126,10 +126,10 @@ function unprovenNode (provenance: SiteProvenance): string | undefined {
   return first?.step === 'contenthash' && first.provenance.via === 'chain' && !first.provenance.answeredBy.proven ? first.provenance.answeredBy.provider : undefined
 }
 
-/** A CID, a DDOC hash tree that was checked, or only the web server the record named. A root-less mount of anything else is not content evidence. */
+/** A CID, a DDOC hash tree that was checked, or only the web server the record named. A root-less mount, and one whose source reported only an identity (`arw:`, `btmh:`, `btih:`), is not content evidence of anything else. */
 function contentOf (provenance: SiteProvenance, pointersVerified: boolean): ContentEvidence | undefined {
   const root = provenance.root
-  if (root === undefined) return serverEvidence(provenance)
+  if (root === undefined || 'identity' in root) return serverEvidence(provenance)
   if (root.kind === 'ddoc' && provenance.ddoc.status === 'unchecked') return serverEvidence(provenance)
   const unprovenBy = unprovenNode(provenance)
   const evidence = root.kind === 'ddoc'

@@ -81,6 +81,9 @@ provider cannot be asked; only an answer the provider gives replaces it.
 | `sha256:26054c511f3394b66c6a022a48d82e559d637ac4b111657482ec6b7a7447fbcf` | `4c965259` | `4c` |
 | `sha256:b6761c9738dab8dae6c3ac00c9d048e26992ebbd5f095601f1b8e4782ee24cb2` | `daf1e649` | `da` |
 | `cid:bafybeieqer67ojhi6q3eiatmrcu3r3mqjehn7hwit2satqjfnljo65fb4q` | `c6256e78` | `c6` |
+| `arw:7hY2dQxLwq0tZ5Nf_3vKpB8mR1cJ4sEoUaGiTkWnXyA` | `68d3be4e` | `68` |
+| `btmh:12200123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef` | `26e6b79d` | `26` |
+| `btih:0123456789abcdef0123456789abcdef01234567` | `4f44e2c6` | `4f` |
 
 ## Identifiers
 
@@ -90,9 +93,16 @@ An identifier is `<type>:<value>`, ASCII with no whitespace.
 |---|---|---|---|
 | `sha256` | 64 lowercase hex: an Orivon bundle hash ([bundle-hash.md](bundle-hash.md)) | `website` | yes |
 | `cid` | A CIDv1 in lowercase base32: the root of IPFS content | `website` | yes |
+| `arw` | An Arweave transaction id: 43 characters of base64url, exactly | `website` | no |
+| `btmh` | A torrent's SHA-256 multihash in lowercase hex: `1220` and 64 hex characters, 68 in all | `website` | no |
+| `btih` | A torrent's SHA-1 info-hash in lowercase hex: 40 characters. An older, weaker hash than `btmh` | `website` | no |
 | `caip10` | A CAIP-10 account, such as `eip155:1:0xab…`: the contract an operation calls | `operation` | no |
 | `caip2` | A CAIP-2 chain, such as `eip155:1`: a network a connection reaches | `connection` | no |
 | `origin` | An `https://host[:port]` origin: a service a connection reaches | `connection` | no |
+
+An identifier is written exactly as its row says: another case, length, padding or a second colon is not
+that type, and a value that breaks its form is not looked up. A provider that does not know a type simply has no entry for it, and a client that does not
+know a type never asks for it, so a provider may add types without breaking an older client.
 
 A provider may publish operation and connection subjects now; this build of Orivon reads only
 `website` buckets, and reads a website's operations and connections from inside its evaluation.

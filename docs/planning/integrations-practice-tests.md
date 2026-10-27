@@ -867,6 +867,19 @@ PT-S2-16-1  A confirmation shows a third party's plain facts, and a looping deco
 
 ### S3-03 Widened score identifiers in Orivon
 
+````
+PT-S3-03-1  A real Arweave transaction and a real torrent are asked of the provider under their widened identifiers
+  Added:     2026-10-26, S3-03, branch wip/int-S3-03
+  Check:     The identifier Orivon builds for a real Arweave transaction id, a real torrent's v2 info-hash and a real v1 info-hash is the one a provider publishing those types lists
+  Why here:  The unit tables use made-up values; only real ids from the live networks, against a provider's real bucket file, show that the forms match what the networks and the provider actually write (case, padding, the 1220 prefix)
+  Setup:     A real Arweave transaction id, the magnet link of a real v2 torrent and of a real v1 torrent, and a provider bucket file with an entry for each (S3-04 once Attila accepts them)
+  Steps:     1. Build each identifier with scoreIdOf from the id as the network spells it. 2. Take the first hex characters of the SHA-256 of each identifier and fetch that bucket from the provider. 3. Find the entry by its id
+  Expected:  Every identifier is found in its bucket; the v1 entry is marked as the older hash by the provider's own text
+  Failure:   An id refused by scoreIdOf, or built in a case or prefix the provider does not list
+  Evidence:  The three identifiers and the bucket files they were found in
+  Status:    open
+````
+
 ### S3-04 Attila accepts the widened identifiers
 
 ### S3-05 Step 3 close-out: gate, adversarial review of the verifier and loader diff

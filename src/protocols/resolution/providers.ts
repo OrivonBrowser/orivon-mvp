@@ -2,7 +2,7 @@
 // pages, as internal interfaces. Built in, not yet open to Apps; a protocol
 // (../protocol.ts) groups them under the namespaces it serves.
 
-import type { ContentRoot, NameRecord, PointerStep, RecordType, SourceChecks, SourceFailure } from './records.js'
+import type { ContentIdentity, ContentRoot, NameRecord, PointerStep, RecordType, SourceChecks, SourceFailure } from './records.js'
 
 /**
  * Where a name lives: a top-level domain, `.eth`, whose names are hosts; or
@@ -83,7 +83,7 @@ export interface MountedSite {
   /** Set by the registry's walk, never by a gatherer: the walk knows the row that loaded it. */
   readonly servedFrom?: ServedFrom
   /** Undefined when the source vouches for no identity of the content: never a made-up CID. */
-  readonly root: ContentRoot | undefined
+  readonly root: ContentRoot | ContentIdentity | undefined
   readonly pointers: readonly PointerStep[]
   /** `/` and a directory serve its `index.html` (a protocol may list a directory that has none). Throws a ResolutionError; `not-found` for a missing path. */
   open: (path: string, range?: GatherRange, signal?: AbortSignal) => Promise<GatheredFile>

@@ -52,6 +52,11 @@ describe('contentAddressOf', () => {
     expect(() => contentAddressOf({ ...provenance(hop), root: { kind: 'ddoc', bundleHash: `sha256:${'ab'.repeat(32)}` } })).toThrow(/IPFS or Swarm/)
   })
 
+  it('refuses a site whose source reported only an identity', () => {
+    const hop = [{ step: 'contenthash' as const, name: 'site.eth', pointer: { kind: 'ipfs' as const, cid: CID }, provenance: { via: 'fixture' as const } }]
+    expect(() => contentAddressOf({ ...provenance(hop), root: { identity: `btih:${'0a'.repeat(20)}` } })).toThrow(/IPFS or Swarm/)
+  })
+
   it('refuses a site with no contenthash hop', () => {
     expect(() => contentAddressOf(provenance([]))).toThrow(/contenthash/)
   })

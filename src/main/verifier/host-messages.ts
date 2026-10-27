@@ -9,8 +9,8 @@
 import { BLOCK_ROOT_PATTERN, ETH_READONLY_CODE, MAX_CODE_READ_BYTES, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, MAX_LOAD_ROWS, MAX_ON_BEHALF_OF, MAX_PINS, MAX_POINTER_URL, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE } from '../../protocols/verifier-host/protocol.js'
 import { BUNDLE_HASH_PATTERN } from '../../broker/policy/pin.js'
 import type { EthRpcReply, FromHost, HostReplies, HostRequest, LightClientState, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
-import { MAX_NODE_NAME, MAX_RECORD_KEY } from '../../protocols/resolution/records.js'
-import type { AnsweredBy, ContentPointer, ContentRoot, NameRecord, PointerStep, Provenance, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from '../../protocols/resolution/records.js'
+import { IDENTITY_TEXT, MAX_NODE_NAME, MAX_RECORD_KEY } from '../../protocols/resolution/records.js'
+import type { AnsweredBy, ContentIdentity, ContentPointer, ContentRoot, NameRecord, PointerStep, Provenance, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from '../../protocols/resolution/records.js'
 import type { DdocReport, Refusal, ServedFrom } from '../../protocols/resolution/providers.js'
 import { MAX_FAILURE_MESSAGE } from '../../protocols/local-node/protocol.js'
 import type { FromNode } from '../../protocols/local-node/protocol.js'
@@ -88,8 +88,9 @@ function isProvenance (value: unknown): value is Provenance {
   }
 }
 
-function isContentRoot (value: unknown): value is ContentRoot {
+function isContentRoot (value: unknown): value is ContentRoot | ContentIdentity {
   if (!isRecord(value)) return false
+  if ('identity' in value) return value.kind === undefined && typeof value['identity'] === 'string' && IDENTITY_TEXT.test(value['identity'])
   if (value.kind === 'ddoc') return typeof value['bundleHash'] === 'string' && BUNDLE_HASH_PATTERN.test(value['bundleHash'])
   return (value.kind === 'ipfs' || value.kind === 'swarm') && typeof value['cid'] === 'string'
 }

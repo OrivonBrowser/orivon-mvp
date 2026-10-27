@@ -1,6 +1,7 @@
 import type { SiteTrust } from '../../main/browsing/site-trust.js'
 import type { DdocVerdict } from '../../trust/ddoc.js'
 import type { ProviderVerdict, ScorePart } from '../../trust/score-provider.js'
+import type { AssessableKind } from '../../trust/website-level.js'
 import { backIcon } from './icons.js'
 import { homeElsewhereNote } from '../../trust/domain-binding.js'
 import { developerModeNote, hasListedNames, judgedElsewhereNote } from '../../trust/name-binding.js'
@@ -21,6 +22,15 @@ import { developerModeNote, hasListedNames, judgedElsewhereNote } from '../../tr
 // `../../trust/connection-ladder.ts` already owns for a different,
 // still-unwired per-app axis (the "Connections: Not observed yet" row
 // below) -- see that module's own header.
+
+/** How the page shows the kind of identifier a provider would assess. */
+const ASSESSABLE_LABELS: Readonly<Record<AssessableKind, string>> = {
+  cid: 'CID',
+  'bundle-hash': 'Bundle hash',
+  arw: 'Arweave transaction',
+  btmh: 'Torrent multihash',
+  btih: 'Torrent info-hash (SHA-1, an older hash)'
+}
 
 /** The level meanings, summarised from the scale in the root README.md. */
 const LEVEL_LABELS = [
@@ -149,7 +159,7 @@ function levelSection (trust: SiteTrust, onHelp: OnHelp): HTMLElement[] {
   })
   const assessed = assessable === undefined
     ? 'Nothing: this page has neither a CID nor a bundle hash.'
-    : `${assessable.kind === 'cid' ? 'CID' : 'Bundle hash'} ${assessable.value}`
+    : `${ASSESSABLE_LABELS[assessable.kind]} ${assessable.value}`
   const becauseText = overridden || judged !== undefined ? `Observed by this browser: Level ${String(level)}. ${because}` : because
   const disclaimer = overridden
     ? `Level ${String(displayed)} is a developer override (ORIVON_SCORE_LEVELS_FILE): not observed, and no provider judged it.`
