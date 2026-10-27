@@ -42,6 +42,11 @@ export const MAX_CODE_READ_BYTES = 4 * 1024 * 1024
 export const MAX_ADD_BYTES = 1024 * 1024
 /** The most pins one listing holds. */
 export const MAX_PINS = 1000
+/** What a name's records answer may hold: the records, the longest value and protocol, and the longest name of the node that answered. */
+export const MAX_NAME_RECORDS = 16
+export const MAX_NAME_RECORD_VALUE = 2048
+export const MAX_NAME_PROTOCOL = 32
+export const MAX_ANSWERED_BY = 80
 
 /** The tunnels a website can have: Nym, or the person's own SOCKS5 proxy. */
 export type TunnelRoute = 'nym' | 'socks5'
@@ -221,6 +226,19 @@ export interface IpfsPin {
   readonly bytes?: number
 }
 
+/** The record types a name lists beside its owner's default: the text records that name content. `link` is only shown, and the contenthash is the default. */
+export const LISTED_RECORD_TYPES = ['ipfs', 'bzz', 'arw', 'magnet', 'https', 'http', 'ddoc'] as const
+export type ListedRecordType = typeof LISTED_RECORD_TYPES[number]
+
+/** A name's records as `NAMES_0_1` answers them: values are written as an address is (`ipfs://<cid>`), and a record this build cannot read is left out. */
+export interface NameRecordsAnswer {
+  /** The contenthash, with the protocol it names (`ipfs`, `ipns`, `bzz`, `arw`); null when the name has none this build can read. */
+  readonly ownerDefault: { readonly type: string, readonly value: string } | null
+  readonly records: readonly { readonly type: ListedRecordType, readonly value: string }[]
+  /** Who answered and whether it checked its answer; the weakest of the records', and unproven for a name with none. */
+  readonly provenance: { readonly by: string, readonly proven: boolean, readonly block?: number }
+}
+
 /**
  * How one site is mounted: what the person chose for it about where it loads from (the row to load through before the others, `from`,
  * and whether a second source is compared), `only`, the one record, by its own type, that an update check of an installed
@@ -262,6 +280,8 @@ export type HostRequest =
   | { readonly kind: 'swarm-get', readonly reference: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute, readonly maxBytes: number }
   /** A read of Ethereum a page asked for, answered by the light client of the route (never a broadcast). `ccipRead` false: an `eth_call` that needs an offchain lookup answers its revert data instead of following it. */
   | { readonly kind: 'eth-rpc', readonly method: string, readonly params: readonly unknown[], readonly route?: TunnelRoute, readonly ccipRead?: boolean }
+  /** The records of a top-level-domain name (`vitalik.eth`) a page asked for, read the way a load of the name reads them and never more: a name's resolver and its records, not an Ethereum call a page chooses. */
+  | { readonly kind: 'name-records', readonly name: string, readonly route?: TunnelRoute }
 
 export interface HostReplies {
   provenance: SiteProvenance | null
@@ -273,6 +293,7 @@ export interface HostReplies {
   'ipfs-pin': CodeReply<{ readonly pin: IpfsPin }>
   'ipfs-pins': CodeReply<{ readonly pins: readonly IpfsPin[] }>
   'swarm-get': CodeReply<{ readonly bytes: Uint8Array }>
+  'name-records': CodeReply<NameRecordsAnswer>
 }
 
 export type ToHost =

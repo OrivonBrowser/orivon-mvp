@@ -103,6 +103,25 @@ describe('verifierEthRpc', () => {
   })
 })
 
+describe('verifierNameRecords', () => {
+  it('asks the host for the name on the route of the origin, once the host is up, and hands the cancel signal on', async () => {
+    const gate = new ListeningGate(10_000)
+    gate.starting()
+    const answer = { ok: true, ownerDefault: null, records: [], provenance: { by: 'Helios', proven: true, block: 5 } }
+    const request = vi.fn(async () => answer)
+    const routeOf = vi.fn((origin: string) => origin === 'https://tunnelled.eth' ? { route: 'nym' as const } : {})
+    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, routeOf, choiceOf: () => ({}), profileOf: () => undefined, throughTunnel: () => false, generationOf: () => 0, noteKept: () => {} })
+    const left = new AbortController()
+    const asked = requests.verifierNameRecords('https://tunnelled.eth', 'vitalik.eth', 12_000, left.signal)
+    expect(routeOf).not.toHaveBeenCalled()
+    gate.listening()
+    expect(await asked).toBe(answer)
+    expect(request).toHaveBeenCalledWith({ kind: 'name-records', name: 'vitalik.eth', route: 'nym' }, 12_000, left.signal)
+    await requests.verifierNameRecords('https://example.org', 'vitalik.eth', 5_000)
+    expect(request).toHaveBeenLastCalledWith({ kind: 'name-records', name: 'vitalik.eth' }, 5_000, undefined)
+  })
+})
+
 describe('the reads and keeps for a principal\'s code', () => {
   function up (routeOf: (origin: string) => { route?: 'nym' } = () => ({}), profileOf: (origin: string) => Profile | undefined = () => undefined) {
     const gate = new ListeningGate(10_000)
