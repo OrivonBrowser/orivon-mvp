@@ -106,6 +106,7 @@ function aboutDomain (): InternalDomain {
 export function startInternalPages (services: ShellServices, ctx: SubsystemContext): void {
   const permissions = createPermissionsController(ctx)
   const siteSettings = siteSettingsControllerFor(services, ctx)
+  const appSwitches = createAppSwitches(ctx, scoreLevelOverrideFor, announceEntryChange)
   // An app's devices are listed under Settings, Web3sites; a website's are under Sites; the origin decides which (ADR-0068).
   // An app not opened this session is still an app: its record on disk says so.
   const deviceRows = createDeviceRows(services.hidDevices, (origin) =>
@@ -221,8 +222,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       deleteFile: async (key) => await deleteLocalFileData({ broker: ctx.broker, userDataPath: app.getPath('userData'), clearPartition: async (partition) => { await session.fromPartition(partition).clearData() } }, key),
       clearShared: async () => { await session.fromPartition(LOCAL_FILES_PARTITION).clearData() }
     }),
-    apps: appsDomain({ permissions, switches: createAppSwitches(ctx, scoreLevelOverrideFor, announceEntryChange), devices: deviceRows, links: services.schemeChoices, userDataPath: app.getPath('userData'), identity: identityKeyStorage, routes: appRoutes, keptOffline: async (origin) => { const pin = await ctx.loader?.pinFor(origin); return pin === null || pin === undefined ? null : { version: pin.version, pinnedAt: pin.pinnedAt } }, iconFor: (address) => services.history.remembering ? knownIcon(services.history, address) : null, keptName: async (origin) => displayableName((await ctx.loader?.manifestFor(origin))?.name) ?? null, pinnedOrigins: async () => await nodeLoaderStorage(app.getPath('userData')).listPinnedOrigins(), changed: announceEntryChange }),
-    web3siteData: web3siteDataDomainFor(services, ctx),
+    apps: appsDomain({ permissions, switches: appSwitches, devices: deviceRows, links: services.schemeChoices, userDataPath: app.getPath('userData'), identity: identityKeyStorage, routes: appRoutes, keptOffline: async (origin) => { const pin = await ctx.loader?.pinFor(origin); return pin === null || pin === undefined ? null : { version: pin.version, pinnedAt: pin.pinnedAt } }, iconFor: (address) => services.history.remembering ? knownIcon(services.history, address) : null, keptName: async (origin) => displayableName((await ctx.loader?.manifestFor(origin))?.name) ?? null, pinnedOrigins: async () => await nodeLoaderStorage(app.getPath('userData')).listPinnedOrigins(), changed: announceEntryChange }),
+    web3siteData: web3siteDataDomainFor(services, ctx, appSwitches),
     route: routeDomain({ proxy: () => services.settings.get('network.route.proxy'), kind: () => services.settings.get('network.route.kind'), probe: probeSocks5, nym: routes.nym, routeSwitch: routes.routeSwitch, settingsUnreadable: () => services.settings.fileUnreadable(), heldToNym: () => ctx.privateTunnel === 'nym' }),
     web3: web3Domain({
       view: verifierView,

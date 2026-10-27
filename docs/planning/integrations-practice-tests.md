@@ -275,7 +275,55 @@ PT-P1-09-1  An export of a real ported app opens in each system's archive tool a
 
 ### P1-10a Web3site data actions 3: Import a plain files folder
 
+````
+PT-P1-10a-1  A folder copied from The Lounge's server install fills the port's files, and its user and networks are there after a reload
+  Added:     2026-10-26, P1-10a, branch wip/int-P1-10a
+  Check:     Import with Folder... and a copy of a real The Lounge home folder (config.js and users/<name>.json) restores the user and its networks in the ported app
+  Why here:  The specs import a small made-up folder; only the real app shows that a real home folder's shape, sizes and file modes are accepted and that the app reads it
+  Setup:     The Lounge ported to Orivon and run once so its row exists. A copy of a The Lounge server install's ~/.thelounge, taken while that server is stopped, in a folder named lounge-home. Do not use a Chromium-database app such as Element: its state is browser storage, which a folder import does not bring
+  Steps:     1. Close every tab of the port. 2. Open Settings, Web3sites, open the port's row, press Import... and choose Folder... 3. Choose lounge-home and press Replace. 4. Open the port and reload it. 5. Sign in as the user from the copy
+  Expected:  The status line reads "Imported N files (size) from lounge-home. Browser storage from another app is not imported." After the reload the user signs in and its networks and channels are listed
+  Failure:   The status line names a link or a name the computer cannot keep: a real home folder holds something the walk refuses and the words must say which. Files import but the app starts empty: the app reads its folder from another place than the files folder, which is a port fault
+  Evidence:  A screenshot of the status line and a screenshot of the app after the reload
+  Status:    open
+
+PT-P1-10a-2  On the Windows runner a folder with non-ASCII names and paths over 200 characters imports and the site reads every file
+  Added:     2026-10-26, P1-10a, branch wip/int-P1-10a
+  Check:     The swap's directory renames and the copy work on Windows with long paths and non-ASCII names, and the site reads each file through orivon.fs afterwards
+  Why here:  Windows holds renames and long paths differently from Linux, and the specs run on Linux; only the Windows runner shows a refused rename or a path the copy cannot make
+  Setup:     The cross-os runner on Windows. A folder holding a file named with accented and Japanese letters, and a chain of nested folders with a file at a path longer than 200 characters, under a site that declares fs
+  Steps:     1. Close every tab of the site. 2. Press Import... in its row, choose Folder... and then the folder. 3. Answer Replace. 4. Open the site and read each file back through orivon.fs
+  Expected:  The import reports every file, and the site reads each one with the bytes that were in the folder. No files.importing-* or files.replaced-* folder is left beside files
+  Failure:   A status line of "Orivon could not import this folder": the copy or a rename failed on the long path or on a file held open, which the main log names. A leftover files.replaced-* folder means the old folder could not be removed after the swap
+  Evidence:  The runner's log of the spec and a listing of the site's app-data folder
+  Status:    open
+````
+
 ### P1-10b Web3site data actions 4: Import an Orivon export
+
+````
+PT-P1-10b-1  An export made on Linux imports on Windows and macOS, and the site reads its IndexedDB back
+  Added:     2026-10-26, P1-10b, branch wip/int-P1-10b
+  Check:     An export written on Linux is accepted by the reader on Windows and macOS, its files and browser storage come back, and the site reads its IndexedDB
+  Why here:  The specs write and read the archive on one system; only the other systems show a file name they cannot hold, a path separator that slips through, or a zip flag that their reader or file system treats differently
+  Setup:     The cross-os runner on Windows and macOS. A zip made by Export on Linux for a site that wrote files with non-ASCII names, local storage, a cookie and an IndexedDB store, copied to each runner
+  Steps:     1. On each system keep the same site (same address) and close every tab. 2. Press Import... in its row, choose Export file... and the zip. 3. Answer Replace and then Give. 4. Open the site and read its IndexedDB, local storage and cookie
+  Expected:  The status line reads "Imported its files, browser storage and N permissions from <file>." and the site reads every value it wrote on Linux
+  Failure:   "This export holds a name this computer cannot keep (...)": the exporter wrote a name the other system refuses, which belongs in the export and not the import. "This export is damaged": an entry flag or size the reader rejects on that system
+  Evidence:  The runner's log of the steps and a screenshot of the status line on each system
+  Status:    open
+
+PT-P1-10b-2  A real FreeTube port: Export, Delete, Import with every permission given, and its subscriptions and history are back
+  Added:     2026-10-26, P1-10b, branch wip/int-P1-10b
+  Check:     A real ported app's browser storage and files round-trip through Export, Delete and Import
+  Why here:  The specs use a fixture site; a real port keeps its subscriptions and history in IndexedDB and local storage in shapes the fixture does not have
+  Setup:     The FreeTube port kept offline and used so that it holds subscriptions and a watch history; every tab of it closed
+  Steps:     1. Export from its row and keep the zip. 2. Delete it from its row. 3. Open the port once so it is registered, and close its tab. 4. Press Import... in its row, choose Export file..., pick the zip, answer Replace and Give with every switch on. 5. Open the port and reload it
+  Expected:  The subscriptions and history are listed as before the delete, and the permissions it had are held again
+  Failure:   Subscriptions missing but files present: a storage shape the copy drops, which the status line names when the storage import fails. Permissions missing: the site was not opened once before the import (the status line says so)
+  Evidence:  A screenshot of the app before the export and one after the reload
+  Status:    open
+````
 
 ### P2-01 Keep a source fault through the protocol registry
 
@@ -1140,6 +1188,34 @@ PT-S4-01-1  A real component builds against the integration WIT world and transp
 ### S10-03 Built-in new tab widget area, fixture widget Web3site, e2e
 
 ### S10-04 Step 10 close-out: merge gate, docs, practice-test re-read, ledger, merge to main
+
+### FX-03 Standards: a cancelled call keeps its in-flight place until the provider ends; a table with no maximum is refused
+
+````
+PT-FX-03-1  A page that cancels every IPFS read at once cannot keep more than 16 reads running in the node
+  Added:     2026-10-27, FX-03, branch wip/int-FX-03
+  Check:     A page holding the IPFS read grant that calls get on a CID nobody serves and abandons each call at once is refused with limit from the 17th call on, and a .eth load in another tab stays responsive
+  Why here:  The unit tests give the router a provider that never ends; only the real verifier host shows that an abandoned read keeps running there until its own deadline, and that the cap, not the cancel, is what keeps the browser's own loads fast
+  Setup:     A test build with the IPFS node on. ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_SECURE_DNS=on. A fixture page on a loopback origin that has been granted the IPFS_0_1 read group, and a second tab on a published .eth site. A CID that no peer serves
+  Steps:     1. In the fixture page, call get on the CID and abandon the call in the same tick, 40 times in a loop, and record how each call ends. 2. Straight away, load the .eth site in the second tab and time it. 3. Wait 35 seconds and repeat step 1 once
+  Expected:  Step 1: the first 16 calls end closed and the rest limit. Step 2: the .eth site loads in the time it takes with the page idle, give or take a second. Step 3: as in step 1, the first 16 calls end closed and the rest limit, because the reads of step 1 have ended by their deadline
+  Failure:   Calls 17 to 40 end closed: the router counts a call only while the page waits, and a looping page can start unbounded reads in the node. The .eth site loads slowly during step 2: the reads of the page still crowd the verifier host, and the cap or the host's capacity needs a look. Every call of step 3 ends limit: the router never counts an ended read out
+  Evidence:  The list of how each call ended, and the two load times
+  Status:    open
+````
+
+````
+PT-FX-03-2  A decoder whose table is typed and has no maximum is refused, and the Electron engine would have run it
+  Added:     2026-10-27, FX-03, branch wip/int-FX-03
+  Check:     The limits checker refuses a module with a typed-reference table that declares no maximum or one above 10,000, while the engine the host runs on still compiles and grows such a table
+  Why here:  The unit test feeds the checker bytes; only the shipped Electron engine shows that the module it refuses really is one the engine would run, so the checker is the one bound on the table
+  Setup:     A test build. A scratch script, kept outside the repository, that builds the modules of the steps by hand: a type section of two function types, a table section holding one table of (ref null 1) with the bytes 63 01 00 05 (no maximum) and one memory with a maximum of 2 pages exported with the table
+  Steps:     1. Run the script through node scripts/run-headless.mjs so it runs on Electron's own Node. 2. Pass the bytes to checkWasmLimits from src/standards/wasm-limits.ts and print the result. 3. Compile and instantiate the same bytes with WebAssembly with an empty import object, then grow the exported table by 1,000,000 and print the new size. 4. Repeat step 2 with the table bytes 63 01 01 05 c0 84 3d (a maximum of 1,000,000) and with 63 01 01 05 08 (a maximum of 8)
+  Expected:  Steps 2 and 4 print ok false for the first two modules, naming the table, and ok true for the third. Step 3 prints a size above 1,000,000, which shows the engine accepts what the checker refuses
+  Failure:   ok true for the first or second module: the checker reads the table's element type wrongly again, and a hostile decoder grows its table without the declared bound. Step 3 throwing: the engine no longer runs typed tables, and the checker still refuses them, which is harmless but should be noted
+  Evidence:  The printed lines of the script
+  Status:    open
+````
 
 ### FX-10 Integration update facts: measured against what the person installed, with facets for what an integration supplies and reaches
 

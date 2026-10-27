@@ -10,7 +10,9 @@ function deps (): { [K in keyof Web3siteDataDeps]: ReturnType<typeof vi.fn> } {
     status: vi.fn(async () => ({ busy: null, filesFolder: 'none', private: false })),
     openFolder: vi.fn(async () => ({ ok: true })),
     deleteData: vi.fn(async () => ({ ok: true, failed: [] })),
-    exportData: vi.fn(async () => ({ ok: true, fileName: 'a.zip', included: { files: 0, storage: true } }))
+    exportData: vi.fn(async () => ({ ok: true, fileName: 'a.zip', included: { files: 0, storage: true } })),
+    importData: vi.fn(async () => ({ ok: true, kind: 'folder', imported: { files: 2, bytes: 9 }, source: 'folder' })),
+    openSite: vi.fn(() => true)
   }
 }
 
@@ -26,6 +28,10 @@ describe('the web3siteData domain', () => {
     expect(await domain.handle({ type: 'openFolder', origin: ORIGIN }, caller)).toEqual({ ok: true })
     expect(await domain.handle({ type: 'delete', origin: ORIGIN }, caller)).toEqual({ ok: true, failed: [] })
     expect(await domain.handle({ type: 'export', origin: ORIGIN }, caller)).toEqual({ ok: true, fileName: 'a.zip', included: { files: 0, storage: true } })
+    expect(await domain.handle({ type: 'import', origin: ORIGIN }, caller)).toEqual({ ok: true, kind: 'folder', imported: { files: 2, bytes: 9 }, source: 'folder' })
+    expect(d.importData).toHaveBeenCalledWith(ORIGIN, caller)
+    expect(await domain.handle({ type: 'openSite', origin: ORIGIN }, caller)).toEqual({ ok: true })
+    expect(d.openSite).toHaveBeenCalledWith(ORIGIN, caller)
     expect(d.status).toHaveBeenCalledWith(ORIGIN)
     expect(d.deleteData).toHaveBeenCalledWith(ORIGIN)
     expect(d.exportData).toHaveBeenCalledWith(ORIGIN, caller)
@@ -38,10 +44,14 @@ describe('the web3siteData domain', () => {
     expect(await domain.handle({ type: 'openFolder', origin }, caller)).toMatchObject({ ok: false })
     expect(await domain.handle({ type: 'delete', origin }, caller)).toMatchObject({ ok: false })
     expect(await domain.handle({ type: 'export', origin }, caller)).toMatchObject({ ok: false })
+    expect(await domain.handle({ type: 'import', origin }, caller)).toMatchObject({ ok: false })
+    expect(await domain.handle({ type: 'openSite', origin }, caller)).toEqual({ ok: false })
     expect(d.status).not.toHaveBeenCalled()
     expect(d.openFolder).not.toHaveBeenCalled()
     expect(d.deleteData).not.toHaveBeenCalled()
     expect(d.exportData).not.toHaveBeenCalled()
+    expect(d.importData).not.toHaveBeenCalled()
+    expect(d.openSite).not.toHaveBeenCalled()
   })
 
   it.each([undefined, null, 'delete', 7, { type: 'wipe', origin: ORIGIN }, { type: 5 }, {}])('answers nothing to the unknown command %j', async (command) => {
