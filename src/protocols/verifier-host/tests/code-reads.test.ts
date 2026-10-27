@@ -10,7 +10,9 @@ import { MAX_CODE_READ_BYTES } from '../protocol.js'
 import type { CodeReply, FromHost, HostConfig } from '../protocol.js'
 import { startHost } from '../service.js'
 import type { HostDeps, RunningHost } from '../service.js'
-import { canonicalCid, pathRefusal } from '../code-reads.js'
+import { canonicalCid, codeOrderOf, pathRefusal } from '../code-reads.js'
+import { DEFAULT_LOAD_ORDER, ipfsSourceOf, moveRow, setMode, withIpfsSource } from '../../resolution/load-order.js'
+import { IPFS_NOT_TUNNELLED } from '../tunnel-protocols.js'
 
 const GATEWAY = 'https://a.gateway'
 const ENDPOINT = 'https://swarm.endpoint'
@@ -107,6 +109,14 @@ describe('an IPFS read for a principal\'s code', () => {
     expect(await host.answer({ kind: 'provenance', host: name, partition: PARTITION })).toBeNull()
   })
 
+  it('reads in the partition of a profile, for a principal of any length it allows', async () => {
+    const { host } = await started()
+    for (const partition of ['code:nym:app.example', 'code:direct:app.example', `code:socks5:${'x'.repeat(200)}`]) {
+      const read = await get(host, { path: 'docs/b.txt', partition })
+      expect(read.ok && text(read.bytes)).toBe('bee')
+    }
+  })
+
   it('takes a path spelled from the root, and refuses one with an empty segment', async () => {
     const { host } = await started()
     expect(await get(host, { path: '/docs/b.txt' })).toEqual(await get(host, { path: 'docs/b.txt' }))
@@ -118,6 +128,7 @@ describe('an IPFS read for a principal\'s code', () => {
   it.each([
     ['a partition a website could be in', { partition: 'https://app.example' }],
     ['a partition that is not a principal\'s', { partition: 'code:' }],
+    ['a partition longer than a principal of 200 characters behind the longest profile name', { partition: `code:${'x'.repeat(208)}` }],
     ['a CID that is not base32 CIDv1', { cid: 'QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG' }],
     ['a CID in upper case', { cid: folder.root.toString().toUpperCase() }],
     ['a dot segment', { path: 'docs/../a.txt' }],
@@ -138,6 +149,54 @@ describe('an IPFS read for a principal\'s code', () => {
     host.node({ type: 'node', node: 'ipfs-node', state: 'off', reason: 'a proxy is configured' })
     expect(failure(await read)).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('a proxy is configured') })
     expect(gw.requests).toEqual([])
+  })
+})
+
+describe('an IPFS read for a principal\'s code, with the person\'s node chosen', () => {
+  const NODE = { endpoint: 'http://127.0.0.1:20123', partitionSalt: 'ab'.repeat(32), lookupService: true }
+  const gatewaysOn = setMode(DEFAULT_LOAD_ORDER, 'ipfs-gateways', 'on')
+
+  /** Starts a read and says the node is off while it waits for it, as a node that stopped would. */
+  async function readWithNodeOff (host: RunningHost, posted: FromHost[], fields: Parameters<typeof get>[1] = { path: 'docs/b.txt' }): Promise<Bytes> {
+    const read = get(host, fields)
+    await vi.waitFor(() => { expect(posted).toContainEqual({ type: 'node-wanted', node: 'ipfs-node' }) })
+    host.node({ type: 'node', node: 'ipfs-node', state: 'off', reason: 'a proxy is configured' })
+    return await read
+  }
+
+  it('never reads a public gateway when the person also set the gateways On, whatever the node does', async () => {
+    const { host, gw, posted } = await started({ ipfsNode: NODE, loadOrder: gatewaysOn })
+    expect(failure(await readWithNodeOff(host, posted))).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('a proxy is configured') })
+    expect(gw.requests).toEqual([])
+  })
+
+  it('never reads one when the person moved the gateways above the node', async () => {
+    const { host, gw, posted } = await started({ ipfsNode: NODE, loadOrder: moveRow(gatewaysOn, 'ipfs-gateways', 1) })
+    expect(failure(await readWithNodeOff(host, posted))).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('a proxy is configured') })
+    expect(gw.requests).toEqual([])
+  })
+
+  it('keeps that when the person changes the load order while the host runs', async () => {
+    const { host, gw, posted } = await started({ ipfsNode: NODE })
+    host.loadOrder(moveRow(gatewaysOn, 'ipfs-gateways', 1))
+    expect(failure(await readWithNodeOff(host, posted))).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('a proxy is configured') })
+    expect(gw.requests).toEqual([])
+  })
+
+  it('never reads one through a tunnel either, for a website in a tunnel\'s profile the node may not serve', async () => {
+    const asked: string[] = []
+    const { host, gw } = await started({ ipfsNode: NODE, loadOrder: gatewaysOn }, { routedFetch: () => async (url, init) => { asked.push(url); return await gw.fetch(url, { headers: {}, signal: init?.signal ?? new AbortController().signal }) } })
+    const reply = await host.answer({ kind: 'ipfs-get', cid: folder.root.toString(), path: 'docs/b.txt', partition: PARTITION, maxBytes: 1024, route: 'nym' }) as Bytes
+    expect(failure(reply)).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining(IPFS_NOT_TUNNELLED) })
+    expect(asked).toEqual([])
+    expect(gw.requests).toEqual([])
+  })
+
+  it('reads the gateways as the person chose when the node row is Off', async () => {
+    const { host, gw } = await started({ ipfsNode: NODE, loadOrder: withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways') })
+    const read = await get(host, { path: 'docs/b.txt' })
+    expect(read.ok && text(read.bytes)).toBe('bee')
+    expect(gw.requests.length).toBeGreaterThan(0)
   })
 })
 
@@ -219,5 +278,17 @@ describe('the checks a read makes before it asks anyone', () => {
     expect(pathRefusal('a\u0000b')).toMatch(/character/)
     expect(pathRefusal('a#b')).toMatch(/character/)
     expect(pathRefusal('x'.repeat(1025))).toMatch(/longer/)
+  })
+
+  it('turns the gateways Off in the order code is read in only while the node is the IPFS source', () => {
+    const gatewaysOn = setMode(DEFAULT_LOAD_ORDER, 'ipfs-gateways', 'on')
+    expect(codeOrderOf(gatewaysOn).find((row) => row.id === 'ipfs-gateways')?.mode).toBe('off')
+    expect(codeOrderOf(DEFAULT_LOAD_ORDER).find((row) => row.id === 'ipfs-gateways')?.mode).toBe('off')
+    expect(codeOrderOf(gatewaysOn).map((row) => row.id)).toEqual(gatewaysOn.map((row) => row.id))
+    const chosen = withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways')
+    expect(ipfsSourceOf(chosen)).toBe('gateways')
+    expect(codeOrderOf(chosen)).toBe(chosen)
+    const asking = setMode(gatewaysOn, 'ipfs-node', 'ask')
+    expect(codeOrderOf(asking)).toBe(asking)
   })
 })

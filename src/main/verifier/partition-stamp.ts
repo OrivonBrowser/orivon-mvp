@@ -49,9 +49,11 @@ export function verifiedHostFilter (): WebRequestFilter {
  * The person's choice of where a site loads from is stamped by the origin of the request's own URL, and only on a request of
  * that site's own page or one no page started (a worker's, the loader's own fetch of the site): the verifier honours a choice in the
  * site's own partition alone, so a frame of another site's page follows the person's order.
+ * `choiceOf` may wait, for what a site keeps in this browser to be read, on a page load only: every other request is stamped from the
+ * last answer, so the key an open page mounts under does not move when the answer goes stale. The handler is one the owner already awaits.
  */
-export function installPartitionStamp (target: Session, tunnel: TunnelRoute | undefined, choiceOf: (origin: string) => LoadChoice): void {
-  webRequestOwnerFor(target).onBeforeSendHeaders(RUN_LAST, verifiedHostFilter(), targetsVerifiedHost, (details, current) => {
+export function installPartitionStamp (target: Session, tunnel: TunnelRoute | undefined, choiceOf: (origin: string, pageLoad: boolean) => LoadChoice | Promise<LoadChoice>): void {
+  webRequestOwnerFor(target).onBeforeSendHeaders(RUN_LAST, verifiedHostFilter(), targetsVerifiedHost, async (details, current) => {
     let frame: WebFrameMain | null | undefined
     try {
       frame = details.frame
@@ -62,7 +64,7 @@ export function installPartitionStamp (target: Session, tunnel: TunnelRoute | un
     const stamped = withNavigation(withRoute(withPartition(current.requestHeaders, PARTITION_HEADER, partition), ROUTE_HEADER, tunnel), NAVIGATION_HEADER, NAVIGATION_SECRET)
     const origin = originOf(details.url)
     const own = origin !== undefined && (partition === undefined || partition === origin)
-    return { ...current, requestHeaders: withLoadChoice(stamped, own ? choiceOf(origin) : { crossCheck: false }) }
+    return { ...current, requestHeaders: withLoadChoice(stamped, own ? await choiceOf(origin, details.resourceType === 'mainFrame' || details.resourceType === 'subFrame') : { crossCheck: false }) }
   })
 }
 

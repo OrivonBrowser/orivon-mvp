@@ -659,10 +659,10 @@ describe('the loopback server, for a file whose leaf the caller expects', () => 
 
 describe('the loopback server, for a site held back from a source nothing can check', () => {
   const notices: Array<Omit<SourceHeldNotice, 'type'>> = []
-  const mounted: Array<{ host: string, hold: boolean | undefined }> = []
+  const mounted: Array<{ host: string, hold: readonly string[] | undefined }> = []
   const mount = async (host: string, choice: LoadChoice | undefined): Promise<SiteRecord> => {
     mounted.push({ host, hold: choice?.holdUnchecked })
-    if (choice?.holdUnchecked === true) throw new SourceHeld('https', 'the https row is a source Orivon cannot check', 'pick.example.org')
+    if (choice?.holdUnchecked !== undefined) throw new SourceHeld('https', 'the https row is a source Orivon cannot check', 'pick.example.org')
     return { site, resolver: 'stub', mountedAt: Date.now(), candidates: [], recordTypes: [] }
   }
   const sites: ServedSites = {
@@ -690,7 +690,7 @@ describe('the loopback server, for a site held back from a source nothing can ch
     })
   }
 
-  const HOLD = { 'x-orivon-hold-unchecked': '1' }
+  const HOLD = { 'x-orivon-hold-unchecked': 'https,http' }
   const NAVIGATE = { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }
   /** What the shell's own loader fetch (`net.fetch` in main) carries: Chromium marks a request no page started `none`, and calls it no navigation. */
   const LOADER = { 'sec-fetch-site': 'none', 'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'empty' }
@@ -703,6 +703,14 @@ describe('the loopback server, for a site held back from a source nothing can ch
     expect(reply.text).toContain('Orivon is asking before this site loads from its server')
     expect(reply.text).toContain('<a class="retry" href="">Try again</a>')
     expect(notices).toEqual([{ host: 'site.eth', row: 'https', server: 'pick.example.org', navigation: true }])
+  })
+
+  it('mounts the site under the transports the shell stamped, so a hold over http alone is not a hold over https', async () => {
+    mounted.length = 0
+    await getHeld({ 'x-orivon-hold-unchecked': 'http', ...NAVIGATE })
+    await getHeld({ 'x-orivon-hold-unchecked': 'https', ...NAVIGATE })
+    await getHeld({ ...HOLD, ...NAVIGATE })
+    expect(mounted.map((each) => each.hold)).toEqual([['http'], ['https'], ['https', 'http']])
   })
 
   it('marks the holding page so an app\'s loader shows it as it came, and no other error page', async () => {
@@ -724,7 +732,7 @@ describe('the loopback server, for a site held back from a source nothing can ch
     const own: Array<Record<string, string>> = [LOADER, { 'sec-fetch-site': 'same-origin', 'sec-fetch-dest': 'worker' }, { 'x-orivon-partition': 'https://site.eth' }]
     const foreign: Array<Record<string, string>> = [{ 'x-orivon-partition': 'https://elsewhere.example' }, { 'sec-fetch-site': 'cross-site' }, { 'sec-fetch-site': 'same-site' }, {}]
     for (const headers of own) expect((await getHeld({ ...HOLD, ...headers })).status, JSON.stringify(headers)).toBe(503)
-    expect(mounted.map((each) => each.hold)).toEqual(own.map(() => true))
+    expect(mounted.map((each) => each.hold)).toEqual(own.map(() => ['https', 'http']))
     mounted.length = 0
     for (const headers of foreign) expect((await getHeld({ ...HOLD, ...headers })).status, JSON.stringify(headers)).toBe(200)
     expect(mounted.map((each) => each.hold)).toEqual(foreign.map(() => undefined))
@@ -744,7 +752,7 @@ describe('the loopback server, for a site held back from a source nothing can ch
   it('holds only a request that carries the stamp exactly, and tells the shell nothing otherwise', async () => {
     notices.length = 0
     mounted.length = 0
-    for (const forged of ['true', '0', '']) expect((await getHeld({ 'x-orivon-hold-unchecked': forged })).status, forged).toBe(200)
+    for (const forged of ['true', '0', '', '1']) expect((await getHeld({ 'x-orivon-hold-unchecked': forged })).status, forged).toBe(200)
     expect((await getHeld({})).status).toBe(200)
     expect(mounted.every((each) => each.hold === undefined)).toBe(true)
     expect(notices).toEqual([])

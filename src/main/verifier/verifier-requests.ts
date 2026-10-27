@@ -6,6 +6,7 @@ import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import type { RecordType } from '../../protocols/resolution/records.js'
 import type { EthRpcReply, HostLoadChoice, HostReplies, HostRequest, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import { mountCeilingMs } from '../../protocols/verifier-host/pace.js'
+import type { Profile } from '../route/site-partition.js'
 import { contentAddressOf } from './content-address.js'
 import type { HostSupervisor } from './host-supervisor.js'
 import type { ListeningGate } from './listening-gate.js'
@@ -20,6 +21,8 @@ export interface VerifierRequestInputs {
   readonly routeOf: (origin: string) => { readonly route?: TunnelRoute }
   /** What the person chose for the site at `origin` about where it loads from: a mount follows it, so an install or an update check reads the source the tab does. */
   readonly choiceOf: (origin: string) => HostLoadChoice
+  /** The profile (session) the website at `origin` runs in, or undefined for one that follows the default session. */
+  readonly profileOf: (origin: string) => Profile | undefined
   /**
    * The record an installed app at `origin` was installed from (`contenthash` for the owner's), or undefined for an origin with no
    * pin of that kind: a mount for such an origin follows that record and no other, so an update check compares like with like.
@@ -33,12 +36,16 @@ export interface VerifierRequestInputs {
 }
 
 /**
- * The partition a principal's code reads and keeps in. Generation 0 is `code:<principal>`; each retirement (a Delete of the site)
- * appends `#<generation>`, which no principal holds, so a name is never another principal's, and what the node cached under the
- * old name can no longer be asked for.
+ * The partition a principal's code reads and keeps in. A website in a profile has the profile's own, `code:<profile>:<principal>`,
+ * so what the same principal stored outside the profile is not what it finds inside it (the storage it is promised there is apart
+ * from the rest of browsing); one that follows the default session has `code:<principal>`. Generation 0 is that name; each retirement
+ * (a Delete of the site) appends `#<generation>`, which no principal holds, so a name is never another principal's, and what the node
+ * cached under the old name can no longer be asked for. The generation belongs to the principal, so a retirement renames each of its
+ * profiles' partitions with the shared one.
  */
-export function codePartition (principal: string, generation: number): string {
-  return generation === 0 ? `code:${principal}` : `code:${principal}#${String(generation)}`
+export function codePartition (principal: string, generation: number, profile?: Profile): string {
+  const named = profile === undefined ? `code:${principal}` : `code:${profile}:${principal}`
+  return generation === 0 ? named : `${named}#${String(generation)}`
 }
 
 export interface VerifierRequests {
@@ -109,10 +116,10 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return await supervisor.request({ kind: 'eth-rpc', method, params, ...inputs.routeOf(origin), ...(ccipRead === false && { ccipRead }) }, deadlineMs, signal)
   }
 
-  /** What a request for a principal's code names besides the request itself: its partition, which is its own and no website's, and the route of the origin it runs for, when it runs for one. */
+  /** What a request for a principal's code names besides the request itself: its partition, which is its own (in the profile of the origin it runs for, when it runs for one) and no website's, and that origin's route. */
   async function forCode (principal: string, origin: string | undefined): Promise<{ readonly supervisor: HostSupervisor, readonly partition: string, readonly route: { readonly route?: TunnelRoute } }> {
     // Named before the wait: a call keeps the partition it had when it started, even if Delete retires it meanwhile.
-    const partition = codePartition(principal, inputs.generationOf(principal))
+    const partition = codePartition(principal, inputs.generationOf(principal), origin === undefined ? undefined : inputs.profileOf(origin))
     const supervisor = await readySupervisor()
     return { supervisor, partition, route: origin === undefined ? {} : inputs.routeOf(origin) }
   }
