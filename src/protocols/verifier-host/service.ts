@@ -21,7 +21,7 @@ import { paceOn } from './pace.js'
 import { clampRows, clampServedFrom } from './provenance-limits.js'
 import type { RoutePace } from '../route-pace.js'
 import { choiceOfRequest } from './serve/load-choice-of.js'
-import { mustRemount, RoutedSites, Sites } from './serve/sites.js'
+import { MAX_MOUNTS_PER_PRINCIPAL, mustRemount, RoutedSites, Sites } from './serve/sites.js'
 import { BUILTIN_ROWS, DEFAULT_LOAD_ORDER, withIpfsSource } from '../resolution/load-order.js'
 import type { LoadRow } from '../resolution/load-order.js'
 import { recordTypeOf } from '../resolution/walk.js'
@@ -32,7 +32,7 @@ import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS } from '../ipfs-node/protocol.js'
 import { answerEthRpc, fixtureEthSource } from './eth-rpc.js'
 import type { EthSource } from './eth-rpc.js'
 
-/** What a tunnel's websites are served from. `codeSites` is the table the reads of a principal's code mount in, with a cap of its own, so a principal that reads many CIDs evicts no website's proven mount. */
+/** What a tunnel's websites are served from. `codeSites` is the table the reads of a principal's code mount in, with a cap of its own, so a principal that reads many CIDs evicts no website's proven mount, and a share of the proofs for each principal, so one that asks for names nobody serves holds one proof and not all four. */
 interface TunnelSet { readonly sites: Sites, readonly codeSites: Sites, readonly route: RoutePace, readonly eth: EthSource }
 
 export interface LightClient {
@@ -106,12 +106,12 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   // The protocols of a tunnel are started at the first request of a website in its profile: a person who uses one tunnel never pays for the other's.
   const tunnelSets = new Map<TunnelRoute, TunnelSet>()
   // A top-level-domain name is shown by where its content lives, which is known once a row is chosen for its records.
-  const sitesOf = (of: ProtocolRegistry, via: RoutePace): Sites => {
+  const sitesOf = (of: ProtocolRegistry, via: RoutePace, mountsPerPartition?: number): Sites => {
     const made = new Sites(of, Date.now, () => paceOn(via).mountTimeoutMs, (host, row) => {
       const served = of.addresses.servedName(host)
       const scheme = schemeOfRow(row)
       if (served?.namespace.startsWith('.') === true && scheme !== undefined) deps.post({ type: 'name-scheme', host: served.name, scheme })
-    }, (site, partition) => mustRemount(site, consent.pending(partition)), (partition, row) => consent.take(partition, row), order)
+    }, (site, partition) => mustRemount(site, consent.pending(partition)), (partition, row) => consent.take(partition, row), order, mountsPerPartition)
     everySites.push(made)
     return made
   }
@@ -120,13 +120,13 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     if (set === undefined) {
       const protocolsOf = startTunnelProtocols(config, deps, stores, nodes, controls, { protocol: ens, eth }, tunnel)
       const tunnelRegistry = new ProtocolRegistry(protocolsOf.protocols)
-      set = { sites: sitesOf(tunnelRegistry, protocolsOf.route), codeSites: sitesOf(tunnelRegistry, protocolsOf.route), route: protocolsOf.route, eth: protocolsOf.eth }
+      set = { sites: sitesOf(tunnelRegistry, protocolsOf.route), codeSites: sitesOf(tunnelRegistry, protocolsOf.route, MAX_MOUNTS_PER_PRINCIPAL), route: protocolsOf.route, eth: protocolsOf.eth }
       tunnelSets.set(tunnel, set)
     }
     return set
   }
   const sites = new RoutedSites(sitesOf(registry, route), (tunnel) => tunnelSet(tunnel).sites)
-  const codeSites = new RoutedSites(sitesOf(registry, route), (tunnel) => tunnelSet(tunnel).codeSites)
+  const codeSites = new RoutedSites(sitesOf(registry, route, MAX_MOUNTS_PER_PRINCIPAL), (tunnel) => tunnelSet(tunnel).codeSites)
   const certificate = createRunCertificate()
   const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route }, consent)
   await new Promise<void>((resolve, reject) => {
