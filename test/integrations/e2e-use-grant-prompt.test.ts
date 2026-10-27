@@ -10,7 +10,7 @@ import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, switchRow, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
-import { askUse, askUseTracked, readRows, registerBareSite, startAppServer } from './use-support.js'
+import { askUse, askUseTracked, readRows, registerBareSite, startAppServer, waitMissingProviderSheet } from './use-support.js'
 import type { AppServer } from './use-support.js'
 
 const NO_PROVIDER = 'No provider yet. You can choose one after allowing.'
@@ -80,6 +80,10 @@ it('[app:use-asks-before-answering] the first orivon.use opens a question in the
   await answerQuestion(app, 'Allow on this site')
   const outcome = await asked.outcome
   expect(outcome).toMatchObject({ handles: [null, { code: 'WEB3_SCORE_0_1', functions: ['websiteScore'] }] })
+  // The Bitcoin read group was left on and nothing provides it, so the sheet for it follows the answer; it is put away here (its own spec is e2e-use-missing-provider).
+  await waitMissingProviderSheet(app)
+  await answerQuestion(app, 'Cancel')
+  expect(await waitFor(async () => await questionGone(app))).toBe(true)
 
   // What was left on is granted and remembered: the same ask is answered without a question.
   const again = await askUse(site, view, ['WEB3_SCORE_0_1'])

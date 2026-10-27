@@ -3,6 +3,7 @@
 // handing it to another process (./peer-spawn.ts), so what this holds is the
 // data and the request, never a second browser inside this one.
 import { copyPrivateExtensions, hasPrivateExtensions } from './private-extensions.js'
+import { copyPrivateIntegrations } from './private-integrations.js'
 import { copyPrivatePicture, hasPrivatePicture } from './private-picture.js'
 import { removePrivateDir, createPrivateDir } from './private-session.js'
 import { flagsFor, urlsFromArgv, DEFAULT_PROFILE_ID } from './launch-context.js'
@@ -115,6 +116,7 @@ export class ProfilesService {
     try {
       const made = createPrivateDir(this.runtime.dir, this.runtime.launch.home, undefined, tunnel)
       dir = made
+      copyPrivateIntegrations(this.runtime.dir, made)
       const address = url === undefined ? [] : urlsFromArgv(typeof url === 'string' ? [url] : url)
       const start = (): void => {
         const child = this.spawn(this.runtime.source, [...this.runtime.inherit, ...flagsFor({ kind: 'private', dir: made, ...(tunnel === undefined ? {} : { tunnel }) }), ...address])

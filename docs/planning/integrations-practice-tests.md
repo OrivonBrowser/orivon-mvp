@@ -1104,6 +1104,46 @@ PT-S2-03a-1  Each integration type's row in the install prompt reads in its word
 
 ### S2-03b Registry stores, service, ctx.integrations; private windows: built-ins plus the copies
 
+```
+PT-S2-03b-1  A private window runs the integrations the person allowed, with their grants, and leaves the profile's files as they were
+  Added:     2026-10-27, S2-03b, branch wip/int-S2-03b
+  Check:     A private window opened from a profile with two installed integrations, one with 'Allow in private windows' on and one off, runs the first with its accepted record and code grants and has no trace of the second, and nothing done in the window changes a file of the profile.
+  Why here:  The unit tests cover the copier, the stores and the private storage one at a time over temporary folders; only a real private process, started by the real opener, shows that the folder it was given is the one the registry reads and that nothing it does reaches the profile. The install flow and the integrations page that set the switch are built later, so until they land the profile's files are written by hand.
+  Setup:     The e2e build; a profile folder whose integrations/installed.json, grants.json and grants/<principal hash>/codes.json hold two integrations offered from https fixture origins (the files S2-05b writes, or ones written with the service), only the first with "privateWindows": true; a copy of the profile folder kept to compare with afterwards.
+  Steps:     1. Launch the profile through node scripts/run-headless.mjs and open a private window. 2. In the private session's folder, read integrations/installed.json, grants.json and the grants folder. 3. In the private window use the Integrations page (S2-06) to reorder a built-in and to try to turn the first integration off, and open a fixture site that asks for a code, answering Always. 4. Close the private window, and compare the profile folder with the copy.
+  Expected:  Step 2: only the first integration's rows, its record and its principal's codes.json are in the private folder, and no code grants file of any site. In step 3 the reorder holds in the window, turning the integration off is refused with the private-window words, and no file in the private folder is written. Step 4: the profile folder is byte-identical, and the private folder is gone after the process ends.
+  Failure:   The second integration or a site's code grants are in the private folder (the copier ignored the switch or the principal kind), a file in the private folder changes after step 2 (a store wrote in a private session), or the profile folder differs (the private session wrote to the profile).
+  Evidence:  The listing of the private folder after step 2 and step 3, and the diff of the profile folder
+  Status:    open
+```
+
+```
+PT-S2-03b-2  The order and state of the built-ins carry into a private window, and a change made there does not come back
+  Added:     2026-10-27, S2-03b, branch wip/int-S2-03b
+  Check:     A built-in node reordered below an installed one and a built-in resolver turned off in a normal window are in that order and state in a new private window, and a change made in the private window is gone from the next normal window.
+  Why here:  The unit tests prove builtins.json is copied with the preferences and that the service keeps the person's place; only the real shell, restarted, shows that the place survives a restart next to an installed row and that the private window's memory-only changes do not leak back through the shared folder.
+  Setup:     The e2e build; a profile with one installed network node for IPFS_0_1 and the built-in IPFS node, the Integrations page (S2-06) or the service used to put the built-in below it and to turn the built-in Ethereum name resolver off.
+  Steps:     1. In a normal window make the two changes. 2. Quit and start again, and read the order and state. 3. Open a private window and read the same. 4. In the private window turn the resolver on. 5. Close the private window and read the normal window's state.
+  Expected:  Step 2 and step 3: the installed node first and the built-in below it, the resolver off. Step 5: the resolver is still off.
+  Failure:   The built-in is back above the installed node after the restart (builtins.json was not written with installed.json), the private window shows the defaults (builtins.json is not in the snapshot), or the resolver is on in the normal window (the private session wrote the profile).
+  Evidence:  The two lists read at step 2 and step 3, and builtins.json before and after
+  Status:    open
+```
+
+```
+PT-S2-03b-3  An active installed row that is not allowed in private windows leaves its code to the built-in there
+  Added:     2026-10-27, S2-03b, branch wip/int-S2-03b
+  Check:     With an installed wallet active for a currency and the built-in wallet idle beside it, a private window answers a call for that currency with the built-in wallet, and with the installed one only once its 'Allow in private windows' switch is on.
+  Why here:  The unit tests cover the registry over temporary folders; only a real page calling the code in a real private window shows which provider answered, and that the choice does not depend on the order the files were read.
+  Setup:     The e2e build; a profile with the built-in wallet idle and one installed wallet active for the same code, offered from an https fixture origin, its switch off.
+  Steps:     1. Open a private window and call the code from a fixture page. 2. In a normal window turn the installed wallet's switch on, open a new private window and call it again.
+  Expected:  Step 1: the built-in answers and the installed wallet is never asked. Step 2: the installed wallet answers.
+  Failure:   The call finds no provider in step 1 (the idle built-in was not handed the group), or the installed wallet answers in step 1 (the switch was ignored).
+  Evidence:  The provider that answered in each step
+  Status:    open
+```
+
+
 ### S2-04 Built-ins registered; router reads the registry; health incl. unmet uses
 
 ### S2-05a Install plan and its checks: reach class, governance, runnable gate, cycles, private
@@ -1762,6 +1802,40 @@ PT-FX-20-1  A site with sixteen reads of CIDs nobody serves does not keep anothe
   Expected:  Every read of step 2 and 3 is ok in under 3 seconds. Step 4: each of the first page's calls ends unavailable (a lookup that finds nothing ends in 25 to 93 s, and the host asks again within about two minutes), none ok
   Failure:   A read of step 2 or 3 takes about 45 s or ends unavailable: the second page's fetch waited for a slot the first page's lookups held, so the partition does not reach the pool's share (`LOCAL_NODE_PARTITION_CONCURRENCY`, `partition-slots.ts`) or the node lets four hung lookups slow every other request
   Evidence:  The timings of the second page's reads and the node's request log, which shows at most four open requests carrying the first page's partition key at a time
+### S1-14b Missing-provider sheet, after Allow and never delaying the answer
+
+````
+PT-S1-14b-1  In a real private window the sheet says integrations cannot be added and offers no search
+  Added:     2026-10-27, S1-14b, branch wip/int-S1-14b
+  Check:     A site allowed a standard nothing provides, in a private window, is answered null and then shown a notice with the words "Integrations cannot be added in a private window.", with no Explore entry anywhere
+  Why here:  The e2e launcher cannot start the separate private process a private window is; the unit tests build the question from a flag and the visual spec draws it through the test hook, so only a real private window shows the sheet reaching a real tab
+  Setup:     A test build. A fixture Web3site on a loopback origin whose page calls orivon.use(['BTC_NET_0_1']) on a button. Start the browser with the new-private-window launch switch
+  Steps:     1. In the private window open the fixture site. 2. Press its button and answer Allow on this site. 3. Read what the page printed. 4. Read the panel that follows. 5. Press OK
+  Expected:  The page prints [null] without waiting for step 4. The panel's heading reads "<site> needs Bitcoin network (BTC_NET_0_1). Your browser has none yet." with the line "Integrations cannot be added in a private window." under it, one button OK, no radio rows. No new tab opens
+  Failure:   A radio row "Look for one in Explore" means the private flag did not reach the sheet. No panel at all means the sheet was dropped with the asking tab (check the tab did not navigate). The page waiting on step 4 means the sheet runs before the answer is returned
+  Evidence:  A screenshot of the panel and the page's printed value
+  Status:    open
+
+PT-S1-14b-2  The published Explore accepts the code in the address the sheet opens
+  Added:     2026-10-27, S1-14b, branch wip/int-S1-14b
+  Check:     The new tab "Look for one in Explore" opens, on the real explore.orivonstack.eth, shows its search view with the code in the search box and a result list or an empty-result message
+  Why here:  The e2e proves the tab is sent to https://explore.orivonstack.eth/#/search?q=BTC_NET_0_1; the page itself needs the real ENS name, the IPFS route and the published Explore, which the e2e build does not reach. The parameter was checked against the source of Explore in the ports checkout, not against what is published
+  Setup:     A normal profile with the light client and secure DNS on (ORIVON_ETH_LIGHT_CLIENT=on, ORIVON_SECURE_DNS=on) and network access
+  Steps:     1. Open a fixture Web3site that calls orivon.use(['BTC_NET_0_1']), allow it. 2. In the sheet pick Look for one in Explore and press Continue. 3. Wait for the new tab to load
+  Expected:  The new tab is in front, its address reads ipfs://explore.orivonstack.eth/#/search?q=BTC_NET_0_1, and Explore's search box holds BTC_NET_0_1 with its results (or its empty-result message) under it. The fixture site's tab is still open behind it
+  Failure:   Explore's start page with an empty box means the published Explore does not read q from the hash (the template in the browser's Web3 search engines is wrong for it too). An error page means the name or the route failed, which is not this sheet
+  Evidence:  A screenshot of the new tab and its address
+  Status:    open
+
+PT-S1-14b-3  A sheet for a tab the person has left waits for the tab and is shown when they come back
+  Added:     2026-10-27, S1-14b, branch wip/int-S1-14b
+  Check:     After Allow, switching to another tab before the sheet opens leaves the sheet waiting for its own tab, and it is drawn when the person returns to that tab; it is never drawn over the other tab
+  Why here:  The e2e answers the sheet in the tab it was asked in; the wait for a background tab is the question panel's, and only a real switch shows it holds for a sheet that arrives after the answer
+  Setup:     A test build and a fixture Web3site whose page calls orivon.use(['BTC_NET_0_1']) on a button, open in two tabs of the window: the site, and a second tab on any page
+  Steps:     1. In the site's tab press the button and press Allow on this site. 2. At once press Ctrl+Tab to the second tab and wait three seconds. 3. Return to the site's tab
+  Expected:  Step 2: no panel over the second tab. Step 3: the sheet for BTC_NET_0_1 appears in the site's tab. The page's printed value is [null] from step 1 on
+  Failure:   A panel over the second tab names the wrong tab as its asker. No sheet on return means the wait for the tab ended it. A page still waiting means the sheet is held to the answer
+  Evidence:  Screenshots of the second tab at step 2 and of the site's tab at step 3
   Status:    open
 ````
 
