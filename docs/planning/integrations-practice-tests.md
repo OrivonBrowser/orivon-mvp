@@ -1155,3 +1155,16 @@ PT-FX-08a-1  The shipped node starts with the larger store and the smaller pin c
   Evidence:  the main log lines about the node's start, and the three results as text
   Status:    open
 ````
+
+````
+PT-FX-08a-2  A pin the caller gave up on frees the node's one pin slot
+  Added:     2026-10-27, FX-08a, branch wip/int-FX-08a
+  Check:     after a pin ends at its caller's deadline, a pin by another site is run by the node at once, so the node does not go on holding its pin slot for a request nobody waits for
+  Why here:  the unit tests end the request from the host's side with a stand-in node that lets go of its slot when the request is dropped; only the shipped node shows whether it does, since a node that went on pinning would answer 429 to the next site until its own ten-minute pin limit
+  Setup:     an ordinary build with the IPFS node ready, two test pages holding the IPFS_0_1 store grant, a CID no peer serves, and content the node holds
+  Steps:     1. From the first page, pin the CID nobody serves with a call deadline of 5 seconds. 2. When it answers, at once pin the held content from the second page. 3. Read both results.
+  Expected:  step 1 answers unavailable after about 5 seconds; step 2 pins the held content without a 429 (an unavailable answer that quotes status 429 is the failure)
+  Failure:   step 2 answers unavailable with the node's 429: the node keeps pinning after the request is dropped, so the host's turn is free while the node's slot is not (the host must wait for the node's slot to open, or the node must stop the pin when its request ends)
+  Evidence:  the two results as text
+  Status:    open
+````
