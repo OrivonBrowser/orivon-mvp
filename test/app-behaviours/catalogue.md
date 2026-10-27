@@ -269,6 +269,8 @@ Ports are named only where the compatibility pages already name them.
 | `use-refused-after-not-now` | Not now rejects that `orivon.use` with `denied`, and for the rest of the visit every later `orivon.use` of any code draws no question and rejects nothing: a code not granted is `null`; Escape or any other way out of the question records nothing and the page may ask again | sites and apps that ask for a standard | none | [`e2e-use-grant-prompt`](../integrations/e2e-use-grant-prompt.test.ts) |
 | `code-grant-site-runs-no-inline-script` | A site that was let use a standard is served a page policy with no inline script, even when it holds no other grant: its own inline script does not run, nor does one an extension's content script writes into the page, so an inline script an extension writes into the page cannot call `orivon.use` as the page, while a script it adds by `<script src>` still can (security-model T52); the page's own external script still uses what it was let use, and a `blob:` or `data:` worker it starts still runs | sites and apps that ask for a standard, with an extension installed | none | [`e2e-use-code-grant-policy`](../integrations/e2e-use-code-grant-policy.test.ts) |
 | `use-null-without-provider` | After the person allows a site a standard that nothing in the browser provides, `orivon.use` resolves for that code with `null`, as it does for a code no module describes, and is not held up by what follows: the browser then offers the person a sheet that names the site, the module and the code and can open an Explore search for the code in a new tab, and the page learns nothing of the sheet or of the choice made in it | sites and apps that ask for a standard whose provider the person has not added | none | [`e2e-use-missing-provider`](../integrations/e2e-use-missing-provider.test.ts) |
+| `names-code-resolves` | After the person allows a site `NAMES_0_1`, `orivon.use` hands it a `resolve` that answers the records of a `.eth` name as `{ ownerDefault, records, provenance }`: the contenthash as `ownerDefault` with its protocol, the text records that name content as `records`, each written as an address (`ipfs://`, `bzz://`, `https://`), and `provenance` says which source answered and whether it proved the answer (a test build's fixture names say `fixture` and are never proven); the page is told nothing before the person answers, a name nobody holds and a namespace nothing serves are `unavailable`, and the answer is records only, never an Ethereum call the page chooses | sites and apps that look up what a name points to | none | [`e2e-use-names`](../integrations/e2e-use-names.test.ts) |
+| `crypto-access-code-answers` | After the person allows a site `CRYPTO_ACCESS_0_1`, `orivon.use` hands it a `supported` that lists the standard codes of the cryptocurrencies the browser has an integration for, answered by the browser itself (the list is empty while it has none); the page is told nothing about the list, or whether the browser has one, before the person answers, and a site the person turned away is denied every later call | sites and apps that ask which cryptocurrencies a browser supports | none | [`e2e-use-crypto-access`](../integrations/e2e-use-crypto-access.test.ts) |
 
 ## Capability coverage
 
@@ -309,10 +311,10 @@ and the spec replaces the line.
 |---|---|
 | `BTC_NET_0_1` | `use-null-without-provider` |
 | `BTC_PRICE_0_1` | `use-null-without-provider` |
-| `CRYPTO_ACCESS_0_1` | not covered: no spec asks for this code from a page |
+| `CRYPTO_ACCESS_0_1` | `crypto-access-code-answers` |
 | `ETH_NET_0_1` | not covered: no spec asks for this code from a page |
 | `ETH_PRICE_0_1` | `use-null-without-provider` |
 | `IPFS_0_1` | not covered: no spec asks for this code from a page |
-| `NAMES_0_1` | not covered: no spec asks for this code from a page |
+| `NAMES_0_1` | `names-code-resolves` |
 | `SWARM_0_1` | not covered: no spec asks for this code from a page |
 | `WEB3_SCORE_0_1` | not covered: no spec asks for this code from a page |
