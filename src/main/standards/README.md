@@ -74,6 +74,12 @@ the space of the caller, and the score lookup because its caches and its rate ar
 and not on `forBroker`, and only `install-standards.ts` builds providers with it: a provider the browser does not
 ship receives the context alone.
 
+**A routed app's reads of Ethereum, IPFS and Swarm are `unavailable`.** The verifier host carries no installed app's
+route, so it would answer them on the direct route and an offchain lookup or a peer would see the address the
+tunnel hides. `builtin-providers/environment.ts` (`servedForHost`) refuses them before the host is asked, as the loader
+pauses an app's update checks, and `install-standards.ts` says which origins are routed apps. A website in a tunnel's
+profile is not refused: its reads travel its tunnel.
+
 **A refusal of the host is the request's fault or the source's.** `builtin-providers/environment.ts` maps a
 refusal to `invalid` (except a log query over its range, which is `limit`, and `feeHistory`, which a light client
 cannot answer and a provider with a node can), and a source that could not serve, lied or has no node for the

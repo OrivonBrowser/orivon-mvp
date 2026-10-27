@@ -493,8 +493,8 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
   }
 }
 
-/** `protocol` with the `https` and the `http` rows added. A record comes from a name, so its sources join the protocol that resolves names and are no protocol of their own. */
-export function withRecordSources (protocol: Protocol, transport: RecordTransport, allowLoopback: boolean, budget: ByteBudget = new BufferBudget()): Protocol {
-  const sources = (['https', 'http'] as const).map((row) => ({ row, gatherer: createRecordSource({ row, transport, allowLoopback, budget }) }))
+/** `protocol` with the `https` and the `http` rows added, the second reached by `httpTransport` when it differs. A record comes from a name, so its sources join the protocol that resolves names and are no protocol of their own. */
+export function withRecordSources (protocol: Protocol, transport: RecordTransport, allowLoopback: boolean, budget: ByteBudget = new BufferBudget(), httpTransport: RecordTransport = transport): Protocol {
+  const sources = (['https', 'http'] as const).map((row) => ({ row, gatherer: createRecordSource({ row, transport: row === 'http' ? httpTransport : transport, allowLoopback, budget }) }))
   return defineProtocol(protocol.descriptor, { resolvers: protocol.resolvers, sources: [...protocol.sources, ...sources] })
 }

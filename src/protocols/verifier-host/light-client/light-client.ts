@@ -79,12 +79,15 @@ interface Dispatcher {
   lanes: Lane[]
 }
 
+/** The lane of a client that is not the shared one: a tunnel's profile, or the front of the whole browser's tunnel, which answers a page's reads while the shared client proves names outside it. */
+export type ClientLane = TunnelRoute | 'front'
+
 /**
  * The names a client that runs for the websites of a tunnel's profile gives Helios for its two servers. They resolve nowhere:
  * the dispatcher below maps them back to the real servers and sends the request on that client's own fetch, so one process
  * can run a client for each route, though Helios reaches the network only through a global.
  */
-const tunnelNames = (route: TunnelRoute): { readonly execution: string, readonly consensus: string } => ({ execution: `https://${route}-execution.orivon.invalid`, consensus: `https://${route}-consensus.orivon.invalid` })
+const tunnelNames = (route: ClientLane): { readonly execution: string, readonly consensus: string } => ({ execution: `https://${route}-execution.orivon.invalid`, consensus: `https://${route}-consensus.orivon.invalid` })
 
 function dispatcher (): Dispatcher {
   const existing = globalThis.fetch as Partial<Dispatcher>
@@ -120,7 +123,7 @@ export interface LightClientPace {
   readonly startAfterMs: number
 }
 
-export function startHeliosLightClient (config: LightClientConfig, fetch: WebFetch, report: (message: FromHost) => void, route: 'direct' | TunnelRoute = 'direct', pace: LightClientPace = { syncWaitMs: SYNC_WAIT_MS, startAfterMs: 0 }): LightClient {
+export function startHeliosLightClient (config: LightClientConfig, fetch: WebFetch, report: (message: FromHost) => void, route: 'direct' | ClientLane = 'direct', pace: LightClientPace = { syncWaitMs: SYNC_WAIT_MS, startAfterMs: 0 }): LightClient {
   if (!BLOCK_ROOT_PATTERN.test(config.checkpoint)) throw new Error(`not a checkpoint: ${config.checkpoint}`)
   const primary = config.executionRpcs[0]
   if (primary === undefined) throw new Error('no execution RPC configured')

@@ -23,11 +23,12 @@ import { dohAddressResolver, dohTxtResolver } from './doh.js'
 import { allowlisted, DEFAULT_CCIP_LIMITS, guardedCcipRequest } from './egress.js'
 import type { CcipDeps } from './egress.js'
 import { withDnsFallback } from './dns-fallback.js'
+import { lazyLightClient } from './lazy-light-client.js'
 import { createFixtureResolver } from './fixture-resolver.js'
 import { loopbackAllowed, withRecordSources } from './record-source.js'
 import type { ByteBudget } from './record-source.js'
 import { BufferBudget } from './serve/send-body.js'
-import type { HostConfig } from './protocol.js'
+import type { HostConfig, LightClientConfig } from './protocol.js'
 import { NodeUnavailable } from './node-link.js'
 import type { NodeLink, NodeLinks } from './node-link.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS, PARTITION_HEADER } from '../ipfs-node/protocol.js'
@@ -47,7 +48,7 @@ export interface RunningProtocols {
   /** The `.eth` protocol among them, which a tunnel-profile website shares when the light client runs outside the tunnel. */
   readonly ens: Protocol
   readonly lightClient: LightClient | undefined
-  /** What answers a page's read of Ethereum on the direct route: the same light client and the same CCIP-Read fence as a `.eth` name's. */
+  /** What answers a page's read of Ethereum on the direct route: the same light client and the same CCIP-Read fence as a `.eth` name's, unless that client leaves outside the whole browser's tunnel, when a client of its own that leaves by the tunnel answers. */
   readonly eth: EthSource
   readonly stores: SharedStores
   /** The route the host's own requests travel: slower than a direct connection when the whole browser is on a tunnel. */
@@ -206,10 +207,10 @@ function startSwarm (config: HostConfig, deps: HostDeps, node: NodeLink | undefi
  * Where the light client and CCIP-Read leave: through the tunnel's front while the whole browser is on it, unless the person asked them to run
  * outside the tunnel and this host has the path for it. `pace` is the route their waits are stretched for.
  */
-function ethereumRoute (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { readonly web: HostDeps['fetch'], readonly ccip: CcipDeps, readonly pace: RoutePace } {
+function ethereumRoute (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { readonly web: HostDeps['fetch'], readonly ccip: CcipDeps, readonly pace: RoutePace, readonly outside: boolean } {
   const outside = config.ethereumOutside === true && config.front !== undefined ? deps.outside : undefined
-  if (outside !== undefined) return { web: outside.send, ccip: { directFetch: deps.ccipFetch, fetch: outside.send, resolveHost: outside.resolveHost, direct: true }, pace: DIRECT_ROUTE }
-  return { web: deps.fetch, ccip: pageCcipDeps(config, deps), pace: tunnel }
+  if (outside !== undefined) return { web: outside.send, ccip: { directFetch: deps.ccipFetch, fetch: outside.send, resolveHost: outside.resolveHost, direct: true }, pace: DIRECT_ROUTE, outside: true }
+  return { web: deps.fetch, ccip: pageCcipDeps(config, deps), pace: tunnel, outside: false }
 }
 
 /**
@@ -218,6 +219,17 @@ function ethereumRoute (config: HostConfig, deps: HostDeps, tunnel: RoutePace): 
  */
 function pageCcipDeps (config: HostConfig, deps: HostDeps): CcipDeps {
   return { directFetch: deps.ccipFetch, fetch: deps.fetch, resolveHost: deps.resolveHost, direct: config.ccipDirect, farEnd: config.front !== undefined }
+}
+
+/**
+ * What answers a page's read while the shared client proves names outside the tunnel: a client of its own, started at the first read,
+ * whose requests leave by the front like any other of the whole browser's. A name's proof may show this computer's address (the setting
+ * says so); the addresses and contracts a page asks about must not, and nor must the URLs its calls' offchain lookups name.
+ */
+function readsThroughFront (config: HostConfig, light: LightClientConfig, deps: HostDeps, tunnel: RoutePace): EthSource {
+  const { provider, status } = lazyLightClient(() => deps.startLightClient(light, allowlisted([...light.executionRpcs, light.consensusRpc], deps.fetch, 'the light client'), () => {}, 'front', { syncWaitMs: paceOn(tunnel).syncWaitMs, startAfterMs: 0 }))
+  const ccip = pageCcipDeps(config, deps)
+  return { provider, status, ccipRequest: async (parameters, signal) => await guardedCcipRequest(parameters, ccip, DEFAULT_CCIP_LIMITS, signal), by: 'helios' }
 }
 
 function startEns (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { protocol: Protocol, lightClient: LightClient | undefined, eth: EthSource } {
@@ -230,15 +242,18 @@ function startEns (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { pro
   const route = ethereumRoute(config, deps, tunnel)
   const lightClient = deps.startLightClient(config.lightClient, allowlisted([...config.lightClient.executionRpcs, config.lightClient.consensusRpc], route.web, 'the light client'), deps.post, undefined, lightClientPace(paceOn(route.pace)))
   const ccipRequest: CcipRequest = async (parameters, signal) => await guardedCcipRequest(parameters, route.ccip, DEFAULT_CCIP_LIMITS, signal)
-  const pageCcipRequest: CcipRequest = async (parameters, signal) => await guardedCcipRequest(parameters, pageCcipDeps(config, deps), DEFAULT_CCIP_LIMITS, signal)
   // Helios runs in this process and is the person's only Ethereum node here, so the resolver asks it directly; the wait is still reported, as a call of the code would be.
   resolvers.push(reportingEthWait(createEnsResolver({ ethNet: heliosOnly(lightClient.provider), ccipRequest, log: (line) => { console.error(`[verifier] ${line}`) } }), deps.post))
-  return { protocol: defineProtocol(ENS, { resolvers }), lightClient, eth: { provider: lightClient.provider, status: lightClient.status, ccipRequest: pageCcipRequest, by: 'helios' } }
+  // `route.ccip` is the outside path only when the light client runs outside, and then the page's reads are answered by a client that leaves by the front (`pageCcipDeps`), never by this one.
+  const eth: EthSource = route.outside ? readsThroughFront(config, config.lightClient, deps, tunnel) : { provider: lightClient.provider, status: lightClient.status, ccipRequest, by: 'helios' }
+  return { protocol: defineProtocol(ENS, { resolvers }), lightClient, eth }
 }
 
 /** The `.eth` protocol with the rows `https` and `http`: a website's own server, dialled at the address the fence checked. Under a proxy or the tunnel an `https` server goes by name and an `http` one only when it is an IP literal. Never outside the tunnel. */
 function withRecords (config: HostConfig, deps: HostDeps, protocol: Protocol, stores: SharedStores): Protocol {
-  return withRecordSources(protocol, { directFetch: deps.recordFetch, fetch: deps.fetch, resolveHost: deps.resolveHost, direct: config.ccipDirect, farEnd: config.front !== undefined }, loopbackAllowed(config, deps), stores.recordBytes)
+  const transport = { directFetch: deps.recordFetch, fetch: deps.fetch, resolveHost: deps.resolveHost, direct: config.ccipDirect, farEnd: config.front !== undefined }
+  // A proxy for plain HTTP is its own question: one that applies to `http:` alone is not gone around because none applies to `https:`.
+  return withRecordSources(protocol, transport, loopbackAllowed(config, deps), stores.recordBytes, { ...transport, direct: config.recordHttpDirect === true })
 }
 
 export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: NodeLinks, controls: HostControls = { lookupService: config.ipfsNode?.lookupService !== false }): RunningProtocols {

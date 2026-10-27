@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest'
 import type { WebsiteScore } from '../../../contracts/index.js'
 import { topLevel } from '../../../standards/call-context.js'
 import type { PageScoreLookup } from '../../browsing/page-score-lookup.js'
-import { createSubsystemContext, publishStandards, type SubsystemContext } from '../../registry.js'
+import { createSubsystemContext, publishRoutes, publishStandards, type SubsystemContext } from '../../registry.js'
+import type { RouteService } from '../../route/route-service.js'
 import type { BuiltinVerifier } from '../builtin-providers/environment.js'
 import { installStandards } from '../install-standards.js'
 import { createStandardsService } from '../standards-service.js'
@@ -12,10 +13,16 @@ const SITE = 'https://bisq.eth'
 const never = new AbortController().signal
 const unavailable = { ok: false as const, failure: 'unavailable' as const, reason: 'this node does not keep files' }
 
-function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider: 'Web3 Score', level: 3 })) {
+/** The two answers of the route hub that decide whether an origin is a routed app. */
+function routesOf (apps: readonly string[], routed: readonly string[]): RouteService {
+  return { hub: { isApp: (origin: string) => apps.includes(origin), isRouted: (origin: string) => routed.includes(origin) } } as unknown as RouteService
+}
+
+function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider: 'Web3 Score', level: 3 }), routes?: RouteService) {
   const ctx: SubsystemContext = createSubsystemContext({} as unknown as App)
   const standards = createStandardsService()
   publishStandards(ctx, standards)
+  if (routes !== undefined) publishRoutes(ctx, routes)
   const verifier: BuiltinVerifier = {
     verifierEthRpc: vi.fn(async () => ({ ok: true as const, result: '0x1', answeredBy: { provider: 'helios' as const, proven: true } })),
     verifierIpfsGet: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([1]) })),
@@ -72,6 +79,23 @@ describe('installing the standards', () => {
     const { standards, verifier } = setup()
     expect(await standards.useRouter.call(call('ETH_NET_0_1_READONLY', 'chainId'), never)).toBe(1)
     expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_chainId', [], expect.any(Number), undefined)
+  })
+
+  it('answers a read of Ethereum, IPFS or Swarm for an installed app on a tunnel as unavailable, and reaches the host for no one else', async () => {
+    const APP = 'https://app.example'
+    const code = async (promise: Promise<unknown>): Promise<string> => await promise.then(() => 'resolved', (error: { code?: string }) => error.code ?? 'other')
+    const routed = setup(undefined, routesOf([APP], [APP]))
+    expect(await code(routed.standards.useRouter.call(call('ETH_NET_0_1_READONLY', 'chainId', [], APP), never))).toBe('unavailable')
+    expect(await code(routed.standards.useRouter.call(call('IPFS_0_1', 'get', ['bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'], APP), never))).toBe('unavailable')
+    expect(await code(routed.standards.useRouter.call(call('SWARM_0_1', 'get', ['ab'.repeat(32)], APP), never))).toBe('unavailable')
+    expect(routed.verifier.verifierEthRpc).not.toHaveBeenCalled()
+    expect(routed.verifier.verifierIpfsGet).not.toHaveBeenCalled()
+    expect(routed.verifier.verifierSwarmGet).not.toHaveBeenCalled()
+    const direct = setup(undefined, routesOf([APP], []))
+    expect(await direct.standards.useRouter.call(call('ETH_NET_0_1_READONLY', 'chainId', [], APP), never)).toBe(1)
+    const website = setup(undefined, routesOf([], [SITE]))
+    expect(await website.standards.useRouter.call(call('ETH_NET_0_1_READONLY', 'chainId'), never)).toBe(1)
+    expect(website.verifier.verifierEthRpc).toHaveBeenCalledOnce()
   })
 
   it('tells a page that keeping files is unavailable where the node lacks it, and refuses a broadcast the same way', async () => {

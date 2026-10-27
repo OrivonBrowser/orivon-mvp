@@ -5,7 +5,7 @@
 import { fail } from '../../../broker/errors.js'
 import { canonicalCid } from '../../../protocols/ipfs/names.js'
 import type { CodeProvider } from '../standard-router.js'
-import { MAX_READ_BYTES, codeFailureCode, failedWith, msLeft, originOf, servedBy, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
+import { MAX_READ_BYTES, codeFailureCode, failedWith, msLeft, originOf, servedForHost, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
 
 export const IPFS_PROVIDER_ID = 'builtin-ipfs'
 
@@ -21,7 +21,7 @@ export function createIpfsProvider (verifier: BuiltinVerifier, env: BuiltinEnvir
     where: 'this computer',
     codes: ['IPFS_0_1'],
     async call (_code, fn, args, context) {
-      const { caller } = servedBy(env, context)
+      const { caller } = servedForHost(env, context)
       const ms = msLeft(env, context)
       const origin = originOf(caller)
       switch (fn) {
