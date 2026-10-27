@@ -3,7 +3,7 @@ import { DEFAULT_LOAD_ORDER, GENERIC_YES, ROW_WORDS, setMode } from '../resoluti
 import type { LoadRow } from '../resolution/load-order.js'
 import { GatewaysOffered, RecordsNotLoaded, ResolutionError, SourceOffered } from '../resolution/records.js'
 import type { ContentPointer, NameRecord, RecordType, ResolutionFailure } from '../resolution/records.js'
-import type { DataGatherer, MountedSite } from '../resolution/providers.js'
+import type { DataGatherer, MountHints, MountedSite } from '../resolution/providers.js'
 import { defineProtocol } from '../protocol.js'
 import { ProtocolRegistry } from '../registry.js'
 import type { WalkRequest } from '../registry.js'
@@ -28,7 +28,7 @@ function mounted (row: string, root: MountedSite['root'] | null = { kind: 'ipfs'
 
 type Behaviour = (records: readonly NameRecord[], signal: AbortSignal | undefined) => Promise<MountedSite>
 
-interface Source extends DataGatherer { readonly calls: { readonly records: readonly NameRecord[], readonly signal: AbortSignal | undefined }[] }
+interface Source extends DataGatherer { readonly calls: { readonly records: readonly NameRecord[], readonly signal: AbortSignal | undefined, readonly hints: MountHints | undefined }[] }
 
 const events: string[] = []
 
@@ -38,8 +38,8 @@ function source (row: string, behaviour: Behaviour = async () => mounted(row)): 
     id: row,
     calls,
     supports: () => true,
-    async mount (_name, records, signal) {
-      calls.push({ records, signal })
+    async mount (_name, records, signal, _partition, hints) {
+      calls.push({ records, signal, hints })
       events.push(`mount ${row}`)
       return await behaviour(records, signal)
     }
@@ -377,6 +377,36 @@ describe('ProtocolRegistry.walk', () => {
     const walked = await registryOf({ 'ipfs-node': node }).walk('docs.example', values, request())
     expect(node.calls.map((call) => (call.records[0]?.pointer as { target: string }).target)).toEqual(['/ipfs/a', '/ipfs/b'])
     expect(walked.site.servedFrom).toMatchObject({ source: 'ipfs-node', record: 'ipfs' })
+  })
+
+  it.each([
+    ['a different value follows on every row but the last', ['a', 'b'], [true, true, true, false]],
+    ['only the same value follows, on another row', ['a'], [false, false]]
+  ] as const)('tells a source that a different value follows only then (%s)', async (_case, targets, expected) => {
+    const values = targets.map((cid, index) => typed(index === 0 ? 'contenthash' : 'ipfs', { kind: 'dnslink', domain: 'docs.example', target: `/ipfs/${cid}` }))
+    const node = source('ipfs-node', fails('unavailable'))
+    const gateways = source('ipfs-gateways', fails('unavailable'))
+    await registryOf({ 'ipfs-node': node, 'ipfs-gateways': gateways }).walk('docs.example', values, request({ order: GATEWAYS_ON })).catch(() => undefined)
+    expect([...node.calls, ...gateways.calls].map((call) => call.hints?.fallback)).toEqual(expected)
+  })
+
+  it('does not count a value already proved absent as one that follows', async () => {
+    const values = ['a', 'b'].map((cid, index) => typed(index === 0 ? 'contenthash' : 'ipfs', { kind: 'dnslink', domain: 'docs.example', target: `/ipfs/${cid}` }))
+    const node = source('ipfs-node', async (records) => {
+      if ((records[0]?.pointer as { target: string }).target === '/ipfs/a') throw new ResolutionError('not-found', 'no such thing')
+      throw new ResolutionError('unavailable', 'silent')
+    })
+    const gateways = source('ipfs-gateways', fails('unavailable'))
+    await registryOf({ 'ipfs-node': node, 'ipfs-gateways': gateways }).walk('docs.example', values, request({ order: GATEWAYS_ON })).catch(() => undefined)
+    expect(node.calls.map((call) => call.hints?.fallback)).toEqual([true, false])
+    expect(gateways.calls.map((call) => (call.records[0]?.pointer as { target: string }).target)).toEqual(['/ipfs/b'])
+  })
+
+  it('tells no hint to a row the person said yes to: it has the whole remainder, and nothing after it could run in time', async () => {
+    const values = ['a', 'b'].map((cid, index) => typed(index === 0 ? 'contenthash' : 'ipfs', { kind: 'dnslink', domain: 'docs.example', target: `/ipfs/${cid}` }))
+    const gateways = source('ipfs-gateways', fails('unavailable'))
+    await registryOf({ 'ipfs-gateways': gateways }).walk('docs.example', values, request({ consent: () => true, order: setMode(DEFAULT_LOAD_ORDER, 'ipfs-gateways', 'ask') })).catch(() => undefined)
+    expect(gateways.calls.map((call) => call.hints?.fallback)).toEqual([false, false])
   })
 
   it('says not-found, never unsupported, for a name whose only record is a link to follow', async () => {
