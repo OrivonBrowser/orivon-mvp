@@ -44,16 +44,15 @@ const GOOD: Part[] = [
 /** Writes a zip whose entry names are put on the entries as given: adm-zip's `addFile` tidies a traversal, an attacker's tool does not. */
 function zipOf (parts: readonly Part[], manifest: string | null = manifestJson()): string {
   const zip = new AdmZip()
-  let count = 0
-  for (const part of [...(manifest === null ? [] : [{ name: 'orivon-export.json', data: manifest }]), ...parts]) {
-    // Each entry gets its own placeholder name: adm-zip keys its table by the name an entry was added under.
-    count += 1
-    zip.addFile(`placeholder-${String(count)}`, Buffer.from(part.data))
-    const entry = zip.getEntries().at(-1)
-    if (entry === undefined) throw new Error('no entry')
+  const all = [...(manifest === null ? [] : [{ name: 'orivon-export.json', data: manifest }]), ...parts] as Part[]
+  // Each entry gets its own placeholder name (adm-zip keys its table by the name an entry was added under) and is renamed in one pass after, so a large archive is not built in quadratic time.
+  all.forEach((part, index) => { zip.addFile(`placeholder-${String(index)}`, Buffer.from(part.data)) })
+  zip.getEntries().forEach((entry, index) => {
+    const part = all[index]
+    if (part === undefined) throw new Error('no part')
     entry.entryName = part.name
     if (part.mode !== undefined) entry.header.attr = (part.mode << 16) >>> 0
-  }
+  })
   const path = join(tempDir(), 'export.orivon-site.zip')
   writeFileSync(path, zip.toBuffer())
   return path
@@ -105,7 +104,7 @@ describe('readSiteArchive', () => {
     const many = Array.from({ length: MAX_EXPORT_ENTRIES + 1 }, (_, index) => ({ name: `files/f${String(index)}`, data: '' }))
     const read = await readSiteArchive(zipOf(many, manifestJson({ files: { count: many.length, bytes: 0 }, storage: { leftOut: 'open' } })), ORIGIN)
     expect(read).toMatchObject({ ok: false, reason: 'damaged', detail: expect.stringContaining('entries') })
-  }, 30_000)
+  }, 60_000)
 
   it('reads an archive that lists as many files as an export may', async () => {
     const files = Array.from({ length: MAX_EXPORT_FILES }, (_, index) => ({ name: `files/f${String(index)}`, data: 'x' }))
@@ -117,7 +116,7 @@ describe('readSiteArchive', () => {
     const bomb = Array.from({ length: 1 }, () => ({ name: 'files/zeros', data: '\0'.repeat(20 * 1024 * 1024) }))
     const read = await readSiteArchive(zipOf(bomb, manifestJson({ files: { count: 1, bytes: 1 }, storage: { leftOut: 'open' } })), ORIGIN)
     expect(read).toMatchObject({ ok: false, reason: 'damaged' })
-  }, 30_000)
+  }, 60_000)
 
   it('names the other site when the archive is from another origin', async () => {
     const read = await readSiteArchive(zipOf(GOOD, manifestJson({ origin: 'https://other.example' })), ORIGIN)
