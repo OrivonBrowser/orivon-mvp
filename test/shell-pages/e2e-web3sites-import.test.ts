@@ -70,7 +70,7 @@ it('brings back what an export held: files, browser storage and the permissions 
   const { app, chrome } = await launchShell()
   try {
     await stubNativeDialogs(app)
-    const manifest = appManifest('import-round', { fs: { quotaBytes: 1_048_576 }, secrets: {}, clipboard: { read: true } })
+    const manifest = appManifest('import-round', { fs: { quotaBytes: 1_048_576 }, secrets: {}, net: { tcp: { connect: ['127.0.0.1:9'] } } })
     await grantApp(app, server.origin, manifest, [{ capability: 'fs', patterns: [] }, { capability: 'secrets', patterns: [] }])
     const site = await visitInNewTab(app, chrome, `${server.origin}/`)
     await pageCall(server, site.view, async () => {
@@ -115,7 +115,7 @@ it('brings back what an export held: files, browser storage and the permissions 
     expect(existsSync(files)).toBe(false)
 
     // The site is registered again (the one grant it keeps shows its row), so its permissions can be asked about.
-    await grantApp(app, server.origin, manifest, [{ capability: 'clipboard.read', patterns: [] }])
+    await grantApp(app, server.origin, manifest, [{ capability: 'tcp.connect', patterns: ['127.0.0.1:9'] }])
     // A grant made through the test hook publishes nothing, so the page reads the list again.
     await page.reload()
     await page.waitForSelector('.layout')

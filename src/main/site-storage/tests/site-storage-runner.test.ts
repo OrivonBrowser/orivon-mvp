@@ -31,26 +31,24 @@ function fakeDocument (): StorageDocument & { closed: boolean } {
   return document as StorageDocument & { closed: boolean }
 }
 
-interface Fakes { events: string[], jar: Cookie[], deps: StorageCopyDeps, clearData: ReturnType<typeof vi.fn>, remove: ReturnType<typeof vi.fn>, set: ReturnType<typeof vi.fn> }
+interface Fakes { events: string[], jar: Cookie[], deps: StorageCopyDeps, clearData: ReturnType<typeof vi.fn>, set: ReturnType<typeof vi.fn> }
 
 function fakes (): Fakes {
   const events: string[] = []
   const jar: Cookie[] = []
   const set = vi.fn(async (details: CookiesSetDetails) => {
-    events.push('cookie')
     if (details.name === 'refused') throw new Error('the session refused it')
+    if (details.expirationDate !== undefined && details.expirationDate <= 1) {
+      // As the session does: an expired cookie removes the one it equals in name, domain and path, and nothing else.
+      events.push('expire')
+      const host = new URL(details.url).hostname
+      const same = (cookie: Cookie): boolean => cookie.name === details.name && (cookie.path ?? '/') === (details.path ?? '/') &&
+        (details.domain === undefined ? cookie.hostOnly === true && cookie.domain === host : cookie.hostOnly !== true && (cookie.domain ?? '').replace(/^\./, '') === details.domain.replace(/^\./, ''))
+      for (let at = jar.length - 1; at >= 0; at--) if (same(jar[at] as Cookie)) jar.splice(at, 1)
+      return
+    }
+    events.push('cookie')
     jar.push({ name: details.name ?? '', value: details.value ?? '', domain: details.domain ?? HOST, hostOnly: details.domain === undefined, path: details.path, secure: details.secure, httpOnly: details.httpOnly, sameSite: details.sameSite ?? 'unspecified', expirationDate: details.expirationDate, session: false } as Cookie)
-  })
-  // As the session does: by the address a cookie would be sent to, so a cookie of a parent domain with the same name goes too.
-  const sentTo = (cookie: Cookie, url: string): boolean => {
-    const { hostname, pathname } = new URL(url)
-    const domain = (cookie.domain ?? '').replace(/^\./, '')
-    const hostMatch = cookie.hostOnly === true ? hostname === domain : hostname === domain || hostname.endsWith(`.${domain}`)
-    return hostMatch && pathname.startsWith(cookie.path ?? '/')
-  }
-  const remove = vi.fn(async (url: string, name: string) => {
-    events.push('remove')
-    for (let at = jar.length - 1; at >= 0; at--) if (jar[at]?.name === name && sentTo(jar[at] as Cookie, url)) jar.splice(at, 1)
   })
   const clearData = vi.fn(async () => {
     events.push('clearData')
@@ -59,14 +57,12 @@ function fakes (): Fakes {
     await new Promise((resolve) => setTimeout(resolve, 0))
   })
   // The session's filter returns the cookies whose domain is the host or one of its subdomains.
-  const get = async (filter: { domain?: string, url?: string, name?: string }): Promise<Cookie[]> => jar.filter((cookie) => {
+  const get = async (filter: { domain?: string }): Promise<Cookie[]> => jar.filter((cookie) => {
     const domain = (cookie.domain ?? '').replace(/^\./, '')
-    if (filter.name !== undefined && cookie.name !== filter.name) return false
-    if (filter.url !== undefined && !sentTo(cookie, filter.url)) return false
     return filter.domain === undefined || domain === filter.domain || domain.endsWith(`.${filter.domain}`)
   })
-  const session: CopySession = { cookies: { get, set, remove }, clearData }
-  return { events, jar, set, clearData, remove, deps: { sessionFor: async () => session, openDocument: async () => { events.push('document'); return fakeDocument() } } }
+  const session: CopySession = { cookies: { get, set }, clearData }
+  return { events, jar, set, clearData, deps: { sessionFor: async () => session, openDocument: async () => { events.push('document'); return fakeDocument() } } }
 }
 
 const request = async <T>(r: IDBRequest<T>): Promise<T> => await new Promise((resolve, reject) => { r.onsuccess = () => { resolve(r.result) }; r.onerror = () => { reject(r.error as Error) } })
@@ -209,13 +205,14 @@ describe('importSiteStorage', () => {
     local.set('stale', 'x')
     const result = await importSiteStorage(ORIGIN, copy.source, {}, world.deps)
     expect(result).toMatchObject({ ok: true, skippedCookies: 0, inventory: { cookies: 2, localStorageItems: 1, databases: 1, records: 3 } })
-    expect(world.events.slice(0, 3)).toEqual(['clearData', 'remove', 'document'])
+    expect(world.events.slice(0, 3)).toEqual(['clearData', 'expire', 'document'])
     expect(world.events.slice(3)).toEqual(['cookie', 'cookie'])
     expect(world.clearData).toHaveBeenCalledExactlyOnceWith({ origins: [ORIGIN], dataTypes: ['localStorage', 'indexedDB'] })
     expect(world.jar.map((c) => [c.name, c.hostOnly])).toEqual([['sc', true], ['domain', false]])
-    expect(world.set.mock.calls[0]?.[0]).toMatchObject({ url: ORIGIN, name: 'sc', value: '1', path: '/', secure: true, httpOnly: true, expirationDate: 4_000_000_000 })
-    expect(world.set.mock.calls[0]?.[0]).not.toHaveProperty('domain')
-    expect(world.set.mock.calls[1]?.[0]).toMatchObject({ domain: HOST })
+    const written = world.set.mock.calls.map((call) => call[0] as CookiesSetDetails).filter((details) => details.expirationDate !== 1)
+    expect(written[0]).toMatchObject({ url: ORIGIN, name: 'sc', value: '1', path: '/', secure: true, httpOnly: true, expirationDate: 4_000_000_000 })
+    expect(written[0]).not.toHaveProperty('domain')
+    expect(written[1]).toMatchObject({ domain: HOST })
     expect(await snapshot()).toEqual(before)
   })
 
@@ -232,12 +229,13 @@ describe('importSiteStorage', () => {
     )
     expect(await importSiteStorage(ORIGIN, copy.source, {}, world.deps)).toMatchObject({ ok: true })
     expect(world.clearData.mock.calls[0]?.[0].dataTypes).not.toContain('cookies')
-    expect(world.remove.mock.calls.map((call) => call[1]).sort()).toEqual(['session-only', 'stale', 'stale-domain'])
-    expect(world.remove.mock.calls.every((call) => (call[0] as string).startsWith(`https://${HOST}/`))).toBe(true)
+    const expired = world.set.mock.calls.map((call) => call[0] as CookiesSetDetails).filter((details) => details.expirationDate === 1)
+    expect(expired.map((details) => details.name).sort()).toEqual(['session-only', 'stale', 'stale-domain'])
+    expect(expired.every((details) => (details.url).startsWith(`https://${HOST}/`))).toBe(true)
     expect(world.jar.map((c) => c.name).sort()).toEqual(['child', 'domain', 'other', 'parent', 'sc'])
   })
 
-  it('puts back a cookie of a parent domain that shares a name with one it removes, and leaves a sibling host\'s alone', async () => {
+  it('leaves a cookie of a parent domain and a sibling host that share a name with one it removes', async () => {
     const copy = await makeCopy()
     const world = fakes()
     world.jar.push(
@@ -247,16 +245,10 @@ describe('importSiteStorage', () => {
     )
     expect(await importSiteStorage(ORIGIN, copy.source, {}, world.deps)).toMatchObject({ ok: true })
     expect(world.jar.filter((c) => c.name === 'dup').map((c) => `${c.domain ?? ''}=${c.value}`).sort()).toEqual(['.ipfs.orivon=parent', 'other.ipfs.orivon=sibling'])
-    const back = world.set.mock.calls.map((call) => call[0]).find((details) => details.value === 'parent')
-    expect(back).toMatchObject({ name: 'dup', domain: '.ipfs.orivon', path: '/' })
-  })
-
-  it('keeps going when a cookie taken along cannot be put back', async () => {
-    const copy = await makeCopy()
-    const world = fakes()
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    world.jar.push(liveCookie({ name: 'refused', value: 'host' }), liveCookie({ name: 'refused', value: 'parent', domain: '.ipfs.orivon', hostOnly: false }))
-    expect(await importSiteStorage(ORIGIN, copy.source, {}, world.deps)).toMatchObject({ ok: true })
+    const removed = world.set.mock.calls.map((call) => call[0] as CookiesSetDetails).filter((details) => details.expirationDate === 1)
+    expect(removed).toHaveLength(1)
+    expect(removed[0]).toMatchObject({ name: 'dup', path: '/' })
+    expect(removed[0]).not.toHaveProperty('domain')
   })
 
   it('leaves the site alone when a tab opened since the caller looked', async () => {

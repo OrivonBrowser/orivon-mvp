@@ -53,7 +53,6 @@ export interface StorageImportOptions extends StorageCopyOptions {
 export interface CookieJar {
   get: (filter: CookiesGetFilter) => Promise<Cookie[]>
   set: (details: CookiesSetDetails) => Promise<void>
-  remove: (url: string, name: string) => Promise<void>
 }
 
 /** The part of a session the copy uses. */
@@ -229,43 +228,30 @@ const cookieDetails = (origin: string, cookie: StoredCookie): CookiesSetDetails 
   expirationDate: cookie.expirationDate
 })
 
-/** What a jar's cookie needs to be put back as it was: a host-only cookie carries no domain, a session cookie no expiry. */
-const setAgain = (cookie: Cookie): CookiesSetDetails => {
-  const host = (cookie.domain ?? '').replace(/^\./, '')
-  return {
-    url: `${cookie.secure === true ? 'https:' : 'http:'}//${host}${cookie.path ?? '/'}`,
-    name: cookie.name,
-    value: cookie.value,
-    ...(cookie.hostOnly === true ? {} : { domain: cookie.domain }),
-    path: cookie.path,
-    secure: cookie.secure,
-    httpOnly: cookie.httpOnly,
-    sameSite: cookie.sameSite,
-    ...(cookie.session === true || cookie.expirationDate === undefined ? {} : { expirationDate: cookie.expirationDate })
-  }
-}
-
 const hostOfCookie = (cookie: Cookie): string => (cookie.domain ?? '').replace(/^\./, '').toLowerCase()
+
+/** The cookie as an expired one of the same name, domain and path: the session takes that for the removal of exactly that cookie. */
+const expiredCookie = (cookie: Cookie, protocol: string, host: string): CookiesSetDetails => ({
+  url: `${cookie.secure === true ? 'https:' : protocol}//${host}${cookie.path ?? '/'}`,
+  name: cookie.name,
+  value: '',
+  ...(cookie.hostOnly === true ? {} : { domain: cookie.domain }),
+  path: cookie.path,
+  secure: cookie.secure,
+  httpOnly: cookie.httpOnly,
+  sameSite: cookie.sameSite,
+  expirationDate: 1
+})
 
 /**
  * Removes the cookies of exactly the origin's host, session cookies included, and none of its parent domains or subdomains. Sites on other ports of the host share them.
- * The session removes a cookie by the address it would be sent to, which also takes a cookie of the same name that a parent domain set for the address:
- * those are put back as they were.
+ * `cookies.remove` is not used: it removes by the address a cookie would be sent to, so it also takes a cookie of the same name that a parent domain set for that address.
  */
 async function removeHostCookies (session: CopySession, origin: string): Promise<void> {
   const { hostname: host, protocol } = new URL(origin)
   for (const cookie of await session.cookies.get({ domain: host })) {
     if (hostOfCookie(cookie) !== host) continue
-    const url = `${cookie.secure === true ? 'https:' : protocol}//${host}${cookie.path ?? '/'}`
-    const takenAlong = (await session.cookies.get({ url, name: cookie.name })).filter((other) => hostOfCookie(other) !== host)
-    await session.cookies.remove(url, cookie.name)
-    for (const other of takenAlong) {
-      try {
-        await session.cookies.set(setAgain(other))
-      } catch (error) {
-        console.error(`[site-storage] could not put back the cookie ${other.name} of ${other.domain ?? ''}`, error)
-      }
-    }
+    await session.cookies.set(expiredCookie(cookie, protocol, host))
   }
 }
 
