@@ -47,7 +47,7 @@ describe('the site-info controller and where a site loads from', () => {
     expect(trust?.loading).toEqual({
       choice: 'swarm-node',
       crossCheck: true,
-      candidates: [{ row: 'ipfs-node', record: 'ipfs', checks: 'verified', off: false }, { row: 'swarm-node', record: 'bzz', checks: 'verified', off: false }]
+      candidates: [{ row: 'ipfs-node', record: 'ipfs', checks: 'verified', off: false }, { row: 'swarm-node', record: 'bzz', checks: 'verified', off: false }, { row: 'ipfs-gateways', record: 'ipfs', checks: 'verified', off: false }]
     })
     expect(controller.setLoadFrom(SITE, null)).toBe(true)
     expect((await controller.siteTrustFor(SITE))?.loading?.choice).toBeNull()
