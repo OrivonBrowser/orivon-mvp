@@ -14,6 +14,7 @@ import { recordTypeOf } from '../../resolution/walk.js'
 import { Slots } from '../../resolution/slots.js'
 import type { FetchRoute, LoadChoice, TunnelRoute } from '../protocol.js'
 import { choiceKey, NO_CHOICE } from './load-choice-of.js'
+import { CrossCheck, secondCandidateOf } from './cross-check.js'
 
 /** How long a proven name stays fresh -- served with no re-check at all. */
 export const SITE_TTL_MS = 2 * 60_000
@@ -67,6 +68,8 @@ export interface SiteRecord {
   readonly candidates: WalkedSite['candidates']
   /** The types of the name's records some row could load, loaded or not: the rows a person may choose for this site. */
   readonly recordTypes: readonly RecordType[]
+  /** Present when the person has the cross-check on for the site: compares the files it serves with a second source's. */
+  readonly crossCheck?: CrossCheck
 }
 
 interface Entry {
@@ -226,9 +229,11 @@ export class Sites {
           entry.retryAt = this.now() + SITE_TTL_MS
           return
         }
-        entry.good = record
+        // The same bytes: what the cross-check has found so far about them stays with the site.
+        const kept = entry.good?.crossCheck === undefined ? record : { ...record, crossCheck: entry.good.crossCheck }
+        entry.good = kept
         entry.moved = undefined
-        entry.settled = Promise.resolve(record)
+        entry.settled = Promise.resolve(kept)
         entry.expires = this.now() + SITE_TTL_MS
         entry.retryAt = undefined
       },
@@ -301,6 +306,13 @@ export class Sites {
     this.entries.clear()
   }
 
+  /** The cross-check of a mounted site: its second source is mounted by itself when the first file is compared, under the partition the site was mounted in. */
+  private crossCheckOf (name: string, records: readonly NameRecord[], site: MountedSite, candidates: WalkedSite['candidates'], order: readonly LoadRow[], partition: string, holdUnchecked: boolean): CrossCheck {
+    const second = secondCandidateOf(site.servedFrom?.source, candidates, order)
+    const source = second === undefined ? undefined : { row: second.row, mount: async (signal: AbortSignal) => await this.registry.mountCandidate(name, second, records, { signal, partition, holdUnchecked }) }
+    return new CrossCheck(source, () => typeof this.timeoutMs === 'function' ? this.timeoutMs() : this.timeoutMs, this.now)
+  }
+
   private async mount (host: string, partition: string | undefined, choice: LoadChoice): Promise<SiteRecord> {
     const controller = new AbortController()
     const timeoutMs = typeof this.timeoutMs === 'function' ? this.timeoutMs() : this.timeoutMs
@@ -323,7 +335,9 @@ export class Sites {
           if (!controller.signal.aborted) this.tellRow(host, row)
         }
       })
-      return { site, resolver: resolved.resolver, mountedAt: this.now(), candidates, recordTypes: loadableTypes(resolved.records) }
+      // A mount with no partition is served once and never kept, so nothing would ever read what its comparisons found.
+      const crossCheck = choice.crossCheck && partition !== undefined ? this.crossCheckOf(resolved.name, resolved.records, site, candidates, order, partition, choice.holdUnchecked === true) : undefined
+      return { site, resolver: resolved.resolver, mountedAt: this.now(), candidates, recordTypes: loadableTypes(resolved.records), ...(crossCheck !== undefined && { crossCheck }) }
     })
     const deadline = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => {

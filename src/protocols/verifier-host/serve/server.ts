@@ -29,7 +29,7 @@ import type { ServeRoutes } from './route-of.js'
 import { FILE_RETRIES, readWithRetries } from './retry.js'
 import { DIRECT_ROUTE } from '../../route-pace.js'
 import type { SourceHeldNotice } from '../protocol.js'
-import { BUFFERED_RESPONSE_DEADLINE_MS, BufferBudget, FRAME_ANCESTORS_SELF_CSP, PUBLIC_ADDRESS_CSP, SERVED_CONTENT_CSP, sendBody, sendChecked } from './send-body.js'
+import { BUFFERED_RESPONSE_DEADLINE_MS, BufferBudget, FRAME_ANCESTORS_SELF_CSP, MAX_BUFFERED_BYTES, PUBLIC_ADDRESS_CSP, SERVED_CONTENT_CSP, sendBody, sendChecked } from './send-body.js'
 import type { ReadPlan } from './send-body.js'
 
 export { BUFFERED_RESPONSE_DEADLINE_MS, MAX_BUFFERED_BYTES } from './send-body.js'
@@ -206,7 +206,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     const expected = req.headers[CONTENT_ROOT_HEADER]
     // An update check of an installed app held its mount to the record the app came from, and the reads of that release name its root.
     const named = typeof expected === 'string' && partition !== undefined ? await sites.held?.(host, partition, routeOf(req), expected) : undefined
-    const { site } = named ?? (typeof expected === 'string'
+    const { site, crossCheck } = named ?? (typeof expected === 'string'
       ? await sites.latest(host, partition, routeOf(req), isNavigation(req), loadChoiceOf(req))
       : await sites.get(host, partition, routeOf(req), isNavigation(req), isDocumentLoad(req), loadChoiceOf(req)))
     root = site.root === undefined ? undefined : rootId(site.root)
@@ -223,7 +223,10 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
       return
     }
     // Before any file is opened: an unchanged root answers with no gateway asked.
-    if (etag !== undefined && req.headers['if-none-match'] === etag) {
+    const unchanged = etag !== undefined && req.headers['if-none-match'] === etag
+    // A site being compared with a second source is sent a file whole the first time, even to a browser that has it, since only a file sent is compared.
+    const forComparison = unchanged && crossCheck?.wants(url.pathname) === true && req.method === 'GET' && req.headers.range === undefined && expectedLeaf === undefined && typeof expected !== 'string'
+    if (unchanged && !forComparison) {
       res.writeHead(304, { etag, 'cache-control': 'no-cache', 'content-security-policy': SERVED_CONTENT_CSP }).end()
       return
     }
@@ -234,6 +237,13 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     if (!url.pathname.endsWith('/') && ((file.servedPath.length > 1 && file.servedPath.endsWith('/')) || (file.servedPath.endsWith('/index.html') && !url.pathname.endsWith('/index.html')))) {
       await release(file)
       res.writeHead(301, { location: `${url.pathname}/${url.search}`, 'cache-control': 'no-cache' }).end()
+      return
+    }
+    // A file that cannot be compared (a listing, or one streamed because it is too large to hold) is not sent again for the comparison's sake.
+    if (forComparison && (file.listing === true || file.size > MAX_BUFFERED_BYTES)) {
+      crossCheck?.passOver(url.pathname)
+      await release(file)
+      res.writeHead(304, { etag, 'cache-control': 'no-cache', 'content-security-policy': SERVED_CONTENT_CSP }).end()
       return
     }
     const common: Record<string, string> = {
@@ -271,7 +281,9 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
       res.writeHead(status, headers).end()
       return
     }
-    await sendBody(res, status, headers, file, reopen, length, budget, partition, bufferedResponseDeadlineMs, typeof expected === 'string', plan)
+    // Only a file sent whole is compared with a second source: the hash of a range, or of a listing the protocol made, is of no file.
+    const whole = crossCheck === undefined || range.kind === 'satisfiable' || file.listing === true ? undefined : (digest: string): void => { crossCheck.compare(url.pathname, digest) }
+    await sendBody(res, status, headers, file, reopen, length, budget, partition, bufferedResponseDeadlineMs, typeof expected === 'string', plan, whole)
   } catch (error) {
     if (res.headersSent) res.destroy()
     else {
