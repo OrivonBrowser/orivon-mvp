@@ -100,9 +100,16 @@ describe('createInstallConsentPrompt', () => {
     expect(specOf(1)).toMatchObject({ warning: true, choices: [{ warning: true }] })
   })
 
-  it('ADR-0037: an injected levelOverrideFor returning 4 for this origin drops the warning style and the warning mark', async () => {
+  it('a softening of 4 for this origin drops the warning style and the warning mark', async () => {
     askQuestion.mockResolvedValueOnce(closeWith([]))
     await createInstallConsentPrompt((origin) => origin === ORIGIN ? 4 : undefined)(ORIGIN, manifestWith({ net: { https: { connect: ['*:*'] } } }), ['https.connect'])
+    expect(specOf()).toMatchObject({ warning: false })
+    expect(JSON.stringify(specOf()?.['choices'])).not.toContain('⚠')
+  })
+
+  it('waits for a softening that answers later, and draws the question with its answer', async () => {
+    askQuestion.mockResolvedValueOnce(closeWith([]))
+    await createInstallConsentPrompt(async (origin) => await Promise.resolve(origin === ORIGIN ? 4 : undefined))(ORIGIN, manifestWith({ net: { https: { connect: ['*:*'] } } }), ['https.connect'])
     expect(specOf()).toMatchObject({ warning: false })
     expect(JSON.stringify(specOf()?.['choices'])).not.toContain('⚠')
   })

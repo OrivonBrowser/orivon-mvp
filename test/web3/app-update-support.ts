@@ -80,8 +80,8 @@ export async function startRig (sites: Record<string, Record<string, string>>, j
 }
 
 export interface PhaseOptions {
-  /** Name -> where it points: a site of the rig, or `dnslink://<domain>`. */
-  readonly names: Record<string, string>
+  /** Name -> where it points: a site of the rig, or `dnslink://<domain>`; or the name's records, each key (`contenthash`, `content.ipfs`) with the same. */
+  readonly names: Record<string, string | Record<string, string>>
   /** The profile a former phase kept; absent for the first launch. */
   readonly reuse?: string
   readonly env?: Record<string, string>
@@ -89,7 +89,8 @@ export interface PhaseOptions {
 
 /** One run of the shell on the rig, with the verifier host listening. */
 export async function launchPhase (rig: Rig, { names, reuse, env = {} }: PhaseOptions): Promise<ElectronApplication> {
-  const fixtures = Object.fromEntries(Object.entries(names).map(([name, target]) => [name, target.startsWith('dnslink://') ? target : `ipfs://${rig.gateway.roots[target]!}`]))
+  const pointerTo = (target: string): string => target.startsWith('dnslink://') ? target : `ipfs://${rig.gateway.roots[target]!}`
+  const fixtures = Object.fromEntries(Object.entries(names).map(([name, to]) => [name, typeof to === 'string' ? pointerTo(to) : Object.fromEntries(Object.entries(to).map(([key, target]) => [key, pointerTo(target)]))]))
   const app = await launchElectron({
     appPath: '.',
     args: [HERMETIC_RESOLVER],
@@ -118,9 +119,17 @@ export const profileOf = (app: ElectronApplication): string => {
 }
 
 /** What the pin of `origin` records, or undefined while there is none. */
-export function pinOf (app: ElectronApplication, origin: string): { content?: { cid: string, via: string, pointersVerified: boolean }, version: string } | undefined {
+export function pinOf (app: ElectronApplication, origin: string): { content?: { cid: string, via: string, record?: string, pointersVerified: boolean }, version: string } | undefined {
   const file = join(profileOf(app), 'apps', originHash(origin), 'pin.json')
-  return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) as { content?: { cid: string, via: string, pointersVerified: boolean }, version: string } : undefined
+  return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) as { content?: { cid: string, via: string, record?: string, pointersVerified: boolean }, version: string } : undefined
+}
+
+/** When the last update check of `origin` finished (its record's `checkedAt`), or undefined while none is saved. */
+export function checkedAtOf (app: ElectronApplication, origin: string): number | undefined {
+  const file = join(profileOf(app), 'apps', originHash(origin), 'update-check.json')
+  if (!existsSync(file)) return undefined
+  const { checkedAt } = JSON.parse(readFileSync(file, 'utf8')) as { checkedAt?: unknown }
+  return typeof checkedAt === 'number' ? checkedAt : undefined
 }
 
 export function quietOf (app: ElectronApplication, origin: string): unknown {

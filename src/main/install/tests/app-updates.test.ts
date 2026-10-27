@@ -112,6 +112,15 @@ describe('a verified update', () => {
     expect(r.updates.pending(APP)).toMatchObject({ toCid: TO, fromVersion: '1.0.0', toVersion: '1.0.1', verified: true, level: 3 })
   })
 
+  it('carries the text record the name was installed from into the offer, and none for the owner\'s contenthash', async () => {
+    const r = rig({ verified: { yes: true } })
+    await r.updates.offered(available({ record: 'ipfs' }))
+    expect(r.prompts.verified).toHaveBeenCalledWith(expect.objectContaining({ record: 'ipfs' }), undefined)
+    const owner = rig()
+    await owner.updates.offered(available())
+    expect(owner.updates.pending(APP)).not.toHaveProperty('record')
+  })
+
   it('Not now keeps the offer, applies nothing, and is not asked again this run', async () => {
     const r = rig({ verified: { yes: false } })
     await r.updates.offered(available())

@@ -100,3 +100,49 @@ export function isAbsoluteUrlOf (text: string, scheme: 'https' | 'http'): boolea
     return false
   }
 }
+
+/** The record type a DNSLink value stands for, by its namespace. */
+export type DnslinkRecordType = 'ipfs' | 'arw' | 'magnet'
+
+/** The bare forms a `/magnet/` value may take besides a whole `urn:btih:` or `urn:btmh:`: a v1 hash, and a v2 multihash of SHA-256. */
+const BARE_MULTIHASH = /^1220[0-9a-fA-F]{64}$/
+
+function magnetOfDnslink (rest: string): ReturnType<typeof parseMagnet> {
+  if (!/^[A-Za-z0-9:]+$/.test(rest)) return undefined
+  const urn = rest.toLowerCase().startsWith('urn:') ? rest : BARE_MULTIHASH.test(rest) ? `urn:btmh:${rest}` : `urn:btih:${rest}`
+  return parseMagnet(`magnet:?xt=${urn}`)
+}
+
+/**
+ * What a DNSLink value names, by namespace: `/ipfs/` and `/ipns/` are IPFS content, `/arw/<id>` an Arweave transaction and
+ * `/magnet/<hash>` a torrent (a `urn:btih:` or `urn:btmh:` hash, or the bare hash). A value of another namespace, or one
+ * whose id does not parse, is nothing: it is ignored and never repaired. The IPFS forms are only told apart by namespace here;
+ * `dnslinkValues` checks that one can be followed.
+ */
+export function dnslinkRecordType (value: string): DnslinkRecordType | undefined {
+  if (value.startsWith('/ipfs/') || value.startsWith('/ipns/')) return 'ipfs'
+  if (value.startsWith('/arw/')) return parseArweaveId(value.slice('/arw/'.length)) === undefined ? undefined : 'arw'
+  if (value.startsWith('/magnet/')) return magnetOfDnslink(value.slice('/magnet/'.length)) === undefined ? undefined : 'magnet'
+  return undefined
+}
+
+/** The most a `DDOC=` version may be: a signed 32-bit integer. */
+const MAX_DDOC_VERSION = 2_147_483_647
+const DDOC_TXT = /^DDOC=(0|[1-9][0-9]{0,9})\/([0-9a-fA-F]{64})$/
+
+/**
+ * Native DDOC's `DDOC=<version>/<hash>` TXT record: the exact prefix, a decimal version with no sign and no leading zero, a
+ * slash and the 64 hex digits of the bundle's SHA-256, with surrounding whitespace allowed and nothing else. The hash comes
+ * back as ADR-0029's bundle hash, `sha256:<lowercase hex>`.
+ */
+export function parseDdocTxt (text: string): { readonly version: number, readonly bundleHash: string } | undefined {
+  const match = DDOC_TXT.exec(text.trim())
+  if (match === null) return undefined
+  const version = Number(match[1])
+  return version > MAX_DDOC_VERSION ? undefined : { version, bundleHash: `sha256:${(match[2] as string).toLowerCase()}` }
+}
+
+/** A DNSLink value as a person is shown it: the first 12 and the last 4 characters of one too long to read whole. */
+export function shortDnslinkValue (value: string): string {
+  return value.length > 16 ? `${value.slice(0, 12)}\u2026${value.slice(-4)}` : value
+}

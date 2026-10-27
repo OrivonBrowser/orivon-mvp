@@ -27,7 +27,7 @@ export function pointerKey (pointer: ContentPointer): string {
   switch (pointer.kind) {
     case 'ipfs': case 'swarm': return `${pointer.kind}:${pointer.cid}`
     case 'ipns-key': return `ipns-key:${pointer.key}`
-    case 'dnslink': return 'target' in pointer && typeof pointer.target === 'string' ? `dnslink:${pointer.domain}\n${pointer.target}` : `dnslink:${pointer.domain}`
+    case 'dnslink': return pointer.target === undefined ? `dnslink:${pointer.domain}` : `dnslink:${pointer.domain}\n${pointer.target}`
     case 'url': return `url:${pointer.url}`
     case 'arweave': return `arweave:${pointer.id}`
     case 'magnet': return `magnet:${String(pointer.version)}:${pointer.infohash}`
@@ -56,7 +56,7 @@ export interface WalkOptions {
   readonly consented?: ReadonlySet<string>
   /** The row a site's own choice puts first, as On even when the table has it Off. */
   readonly prefer?: string
-  /** Keeps the first record of this type only, so an update check compares like with like. */
+  /** Keeps the first record whose own type this is (`contenthash` is the owner's), so an update check compares like with like. */
   readonly only?: RecordType
 }
 
@@ -71,7 +71,7 @@ export function planWalk (records: readonly NameRecord[], order: readonly LoadRo
     return type !== undefined && type !== 'ddoc' && type !== 'link' && (ownerOn || !isOwnerRecord(record))
   })
   if (options.only !== undefined) {
-    const first = usable.find((record) => recordTypeOf(record) === options.only)
+    const first = usable.find((record) => record.type === options.only)
     usable = first === undefined ? [] : [first]
   }
 

@@ -194,11 +194,12 @@ you disagree with one, the ADR is where the objections are already answered.
   check, a moved name or a provider's lower answer, lowers it. Level 3 and above are the judgement of the provider the
   person chose (any address Orivon opens, asked by hash bucket so a request never names the site),
   named, shown grey `?` when it has not judged, and kept apart from what was observed; a
-  developer-only override can preview one, always named as an override. Only that override's
-  Level 4 makes a site's own grants read without warnings. The evidence sits under the level,
+  developer-only override can preview one, always named as an override. That override's Level 4,
+  or the first provider's Level 4 with no provider warning, shows a site's high-risk requests softer (amber,
+  no double press), never what the broker allows. The evidence sits under the level,
   never behind it
   ([`ADR-0006`](docs/decisions/ADR-0006-trust-indicator-from-observed-behaviour.md),
-  [`ADR-0037`](docs/decisions/ADR-0037-a-level-4-site-s-grants-are-shown-without-warnings.md),
+  [`ADR-TBD`](docs/decisions/ADR-TBD-four-risk-levels-and-softening-by-web3-score.md),
   [`ADR-0054`](docs/decisions/ADR-0054-a-web3-score-provider-is-any-address-asked-by-hash-bucket.md)).
 
 **How the API behaves**

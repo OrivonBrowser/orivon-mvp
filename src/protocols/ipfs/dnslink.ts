@@ -1,33 +1,77 @@
-// DNSLink: `_dnslink.<domain>` TXT records naming `/ipfs/...` or `/ipns/...`.
+// DNSLink: `_dnslink.<domain>` TXT records naming content by namespace (`/ipfs/...`, `/ipns/...`, `/arw/...`, `/magnet/...`).
 // DNS is unauthenticated here, so whatever this returns is only ever a
 // pointer "via DNS", never a verified one.
 
-import { ResolutionError } from '../resolution/records.js'
+import { DNSLINK_VALUE_TEXT, MAX_DNSLINK_VALUE, ResolutionError } from '../resolution/records.js'
+import { dnslinkRecordType, parseDdocTxt } from '../resolution/pointer-text.js'
+import { parseContentPath } from './names.js'
 
 /** Answers a TXT query: each record is the list of its strings. */
 export type ResolveTxt = (name: string, signal: AbortSignal) => Promise<string[][]>
 
 const PREFIX = 'dnslink='
 
+/** The most DNSLink values, or `DDOC=` records, one name is read for. */
+export const MAX_DNSLINK_VALUES = 8
+
+/** The text of each TXT record of an answer: its strings joined, which is how DNSLink and DDOC read a record split in 255-byte pieces. */
+const textsOf = (records: readonly (readonly string[])[]): string[] => records.map((strings) => strings.join('').trim())
+
 /**
- * The DNSLink value for `domain`. When a name carries several, the
- * lexicographically first `/ipfs/` or `/ipns/` value is used, so every
- * resolver of the same answer picks the same one.
+ * Every DNSLink value of `domain`, trimmed, deduplicated and sorted: the one order every resolver of the same answer agrees on,
+ * which is a sort and not a priority. At most `MAX_DNSLINK_VALUES` of them, each of the form `DNSLINK_VALUE_TEXT` and of a
+ * namespace `dnslinkRecordType` knows; an IPFS value counts only when `parseContentPath` follows it (a subpath, a bad CID or a bad
+ * name is no value). A value of another form or namespace is no value either, and none counts toward the cap.
+ * Throws `unavailable` when DNS fails and `not-found` when no value is left.
  */
-export async function resolveDnslink (domain: string, resolveTxt: ResolveTxt, signal: AbortSignal): Promise<string> {
+export async function dnslinkValues (domain: string, resolveTxt: ResolveTxt, signal: AbortSignal): Promise<string[]> {
   let records: string[][]
   try {
     records = await resolveTxt(`_dnslink.${domain}`, signal)
   } catch (error) {
     throw new ResolutionError('unavailable', `DNSLink for ${domain}: ${error instanceof Error ? error.message : String(error)}`)
   }
-  const values = records
-    .map((strings) => strings.join(''))
+  const sorted = [...new Set(textsOf(records)
     .filter((text) => text.startsWith(PREFIX))
     .map((text) => text.slice(PREFIX.length).trim())
-    .filter((value) => value.startsWith('/ipfs/') || value.startsWith('/ipns/'))
+    .filter((value) => DNSLINK_VALUE_TEXT.test(value)))]
     .sort()
-  const first = values[0]
+  const values: string[] = []
+  for (const value of sorted) {
+    const type = dnslinkRecordType(value)
+    if (type === undefined || (type === 'ipfs' && parseContentPath(value) === undefined)) continue
+    values.push(value)
+    if (values.length === MAX_DNSLINK_VALUES) break
+  }
+  if (values.length === 0) throw new ResolutionError('not-found', `${domain} publishes no DNSLink`)
+  return values
+}
+
+/**
+ * The DNSLink value a pointer hop follows: the first `/ipfs/` or `/ipns/` value of `dnslinkValues`, so every
+ * resolver of the same answer picks the same one.
+ */
+export async function resolveDnslink (domain: string, resolveTxt: ResolveTxt, signal: AbortSignal): Promise<string> {
+  const first = (await dnslinkValues(domain, resolveTxt, signal)).find((value) => dnslinkRecordType(value) === 'ipfs')
   if (first === undefined) throw new ResolutionError('not-found', `${domain} publishes no DNSLink`)
   return first
+}
+
+/**
+ * The `DDOC=<version>/<hash>` record on the domain itself, where Native DDOC publishes it (not at `_dnslink.<domain>`): the
+ * one with the highest version, the first in sort order on a tie. Nothing is ever thrown: a failed lookup, an error status, an
+ * empty answer and no valid value all give undefined, because a check that cannot be made must not stop a name from loading.
+ */
+export async function ddocTxtOf (domain: string, resolveTxt: ResolveTxt, signal: AbortSignal): Promise<{ readonly version: number, readonly bundleHash: string } | undefined> {
+  let records: string[][]
+  try {
+    records = await resolveTxt(domain, signal)
+  } catch {
+    return undefined
+  }
+  const found = [...new Set(textsOf(records).filter((text) => text.length <= MAX_DNSLINK_VALUE))]
+    .sort()
+    .flatMap((text) => parseDdocTxt(text) ?? [])
+    .slice(0, MAX_DNSLINK_VALUES)
+  return found.reduce<(typeof found)[number] | undefined>((best, next) => best === undefined || next.version > best.version ? next : best, undefined)
 }
