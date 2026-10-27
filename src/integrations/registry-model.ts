@@ -141,8 +141,9 @@ export function defaultFor (entries: readonly IntegrationEntry[], type: Integrat
   return entriesOf(entries, type, key).find((entry) => entry.isDefault === true && entry.state === 'on')
 }
 
-/** Whether a private window runs the row: the person's answer, else the default (a built-in does, apart from an Account, and an installed row does not). */
+/** Whether a private window runs the row: the person's answer, else the default (a built-in does, apart from an Account, and an installed row does not; a payment never does). */
 export function allowedInPrivateWindows (entry: IntegrationEntry): boolean {
+  if (entry.type === 'payment') return false
   return entry.privateWindows ?? (entry.builtIn && entry.type !== 'account')
 }
 

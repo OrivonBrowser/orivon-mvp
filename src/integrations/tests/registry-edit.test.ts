@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../broker/policy/principal.js'
 import type { Integration } from '../../contracts/index.js'
+import { OFFICIAL_MODULES } from '../../standards/official/index.js'
 import { add, backToBuiltIn, makeDefault, move, remove, removeIntegration, replaceActive, setPrivateWindows, setState } from '../registry-edit.js'
 import { activeFor, defaultFor, entriesOf } from '../registry-model.js'
 import type { IntegrationEntry } from '../registry-model.js'
@@ -87,6 +88,22 @@ describe('add', () => {
     expect(add([], builtIn('x', 'network-node', 'not a code'))).toEqual({ ok: false, reason: 'invalid-entry' })
     expect(add([], builtIn('x', 'crypto', 'BTC_0_1', { installedAt: Number.NaN }))).toEqual({ ok: false, reason: 'invalid-entry' })
     expect(add([], builtIn('x', 'dashboard', 'newtab'))).toEqual({ ok: false, reason: 'invalid-entry' })
+  })
+
+  it('accepts the built-in id of every official module, whose codes are upper case', () => {
+    for (const module of OFFICIAL_MODULES) {
+      const edit = add([], builtIn('x', 'standard', 'standard', { id: `builtin:std-${module.code}` }))
+      expect(edit.ok, module.code).toBe(true)
+    }
+  })
+
+  it('refuses one id under two types, or under one type twice for the same key', () => {
+    const before = seeded(builtIn('btc', 'crypto', 'BTC_0_1'))
+    expect(add(before, builtIn('btc', 'address-list', 'BTC_0_1'))).toEqual({ ok: false, reason: 'duplicate' })
+    expect(add(before, builtIn('btc', 'address-list', 'ETH_0_1'))).toEqual({ ok: false, reason: 'duplicate' })
+    const two = seeded(installed(nodeDeclaration('drpc', [ETH, 'BTC_NET_0_1']), ETH))
+    expect(add(two, installed(nodeDeclaration('drpc', [ETH, 'BTC_NET_0_1']), 'BTC_NET_0_1')).ok).toBe(true)
+    expect(add(two, installed(cryptoDeclaration('drpc', ['BTC_0_1']), 'BTC_0_1'))).toEqual({ ok: false, reason: 'duplicate' })
   })
 
   it('gives a tunnel the scope its key names', () => {
@@ -399,6 +416,11 @@ describe('setPrivateWindows', () => {
     const allowed = accepted(setPrivateWindows(entries, installedId('drpc'), true))
     expect(allowed.map((entry) => entry.privateWindows)).toEqual([undefined, true, true])
     expect(setPrivateWindows(entries, installedId('nope'), true)).toEqual({ ok: false, reason: 'unknown-entry' })
+  })
+
+  it('refuses a payment, which is never available in a private window', () => {
+    const entries = seeded(builtIn('direct', 'payment', 'payment'))
+    expect(setPrivateWindows(entries, 'builtin:direct', true)).toEqual({ ok: false, reason: 'not-switchable' })
   })
 
   it('can be given to a built-in, which the person may keep out of a private window', () => {

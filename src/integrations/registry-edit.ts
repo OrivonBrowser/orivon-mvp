@@ -52,7 +52,8 @@ export interface NewInstalled {
 
 export type NewEntry = NewBuiltIn | NewInstalled
 
-const BUILT_IN_ID = /^builtin:[a-z0-9][a-z0-9-]{0,63}$/
+/** `builtin:<name>`, or `builtin:std-<CODE>` for the module a standard code is defined by, whose codes are upper case. */
+const BUILT_IN_ID = /^builtin:[a-z0-9][a-z0-9-]{0,63}$|^builtin:std-[A-Z0-9_]{1,96}$/
 const SHA256 = /^[0-9a-f]{64}$/
 const MAX_KEY_LENGTH = 128
 
@@ -127,7 +128,7 @@ function identityOf (input: NewEntry, type: IntegrationType): Identity | Registr
 }
 
 /**
- * Adds a row. It lands below the last row of its key and never moves one above it. An exclusive group's new row is
+ * Adds a row. An id is one integration of one type, so a row whose id another type already uses is refused. It lands below the last row of its key and never moves one above it. An exclusive group's new row is
  * idle unless none is active, an ordered or additive group's is on, and the first row of a key that keeps a default
  * becomes it. An installed row's principal is built here, and the add is refused when the origin or the id cannot
  * make one, or when the key is not one the declaration lists.
@@ -138,7 +139,7 @@ export function add (entries: readonly IntegrationEntry[], input: NewEntry): Reg
   const identity = identityOf(input, type)
   if (typeof identity === 'string') return refuse(identity)
   const members = entriesOf(entries, type, input.key)
-  if (members.some((member) => member.id === identity.id)) return refuse('duplicate')
+  if (entries.some((entry) => entry.id === identity.id && (entry.key === input.key || entry.type !== type))) return refuse('duplicate')
   const row: IntegrationEntry = {
     ...identity,
     type,
@@ -257,8 +258,9 @@ export function removeIntegration (entries: readonly IntegrationEntry[], id: str
   return done(rows.reduce<readonly IntegrationEntry[]>((current, row) => withoutRow(current, row), entries))
 }
 
-/** The person's answer to 'Allow in private windows', for every row of one integration. */
+/** The person's answer to 'Allow in private windows', for every row of one integration. A payment has none: it is never available in a private window. */
 export function setPrivateWindows (entries: readonly IntegrationEntry[], id: string, allowed: boolean): RegistryEdit {
   if (!entries.some((entry) => entry.id === id)) return refuse('unknown-entry')
+  if (entries.some((entry) => entry.id === id && entry.type === 'payment')) return refuse('not-switchable')
   return done(entries.map((entry) => entry.id === id && entry.privateWindows !== allowed ? { ...entry, privateWindows: allowed } : entry))
 }
