@@ -1257,3 +1257,18 @@ PT-FX-10-1  An app pinned with a field this build refuses still opens, and a wid
   Evidence:  A screenshot of the app and of the prompt.
   Status:    open
 ```
+
+### FX-17 Import checks what it shows and swaps only what no tab holds, and refuses every Windows device name
+
+````
+PT-FX-17-1  On Windows, a folder or an export that names a console or printer device with a superscript digit is refused
+  Added:     2026-10-27, FX-17, branch wip/int-FX-17
+  Check:     Import of a folder holding LPT2 (with the superscript two) and of an export holding files/sub/COM1 (with the superscript one) is refused with the name before any question, on the Windows runner, and both import on Linux and macOS
+  Why here:  The unit tests pass the platform in; only a Windows machine shows that the same names are what its file system treats as devices, and that the refusal comes before a write
+  Setup:     Windows runner with the e2e build. A folder with ok.txt and LPT followed by the superscript two; an export of a fixture Web3site that keeps files, with the entry files/sub/COM followed by the superscript one added by hand
+  Steps:     1. Import the folder into the fixture's row. 2. Import the export into the same row. 3. Repeat both on macOS and Linux
+  Expected:  On Windows both end with a notice naming the file and nothing is replaced; on macOS and Linux both import and the site reads the file
+  Failure:   A question appears on Windows, or an error with no name: the name check was skipped, or the write reached the device
+  Evidence:  The two notices on Windows and the file list on macOS or Linux
+  Status:    open
+````

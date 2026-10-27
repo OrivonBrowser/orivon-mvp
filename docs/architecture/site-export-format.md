@@ -93,7 +93,7 @@ changes before the last check passes.
    total, the total against the file's own length, a ratio per entry, a stored entry whose two sizes differ, two entries
    sharing a header) is refused. Every entry name passes the name rules above and the check a zip entry passes when an
    extension is unpacked; a link entry and a name that appears twice are refused. A file name this computer cannot hold
-   (on Windows, a reserved or forbidden name) is refused with the name.
+   (on Windows, a reserved or forbidden name, a device name among them: `CON`, `PRN`, `AUX`, `NUL`, `CONIN$`, `CONOUT$`, and `COM` or `LPT` followed by a digit 1 to 9 or a superscript 1, 2 or 3, with or without an extension) is refused with the name.
 2. **The manifest.** `orivon-export.json` is at most 1 MiB and is parsed as data. A `format` of another major version is
    refused as made by a newer version, a file with no manifest or no `format` as not an export. The `origin` must be the
    origin of the row the import was started from; an export of another site is refused with that site's address. The
