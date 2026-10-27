@@ -115,7 +115,14 @@ async function call (
     const routed: UseCall = {
       caller: authorization.caller, depth: 1, deadlineAt: authorization.deadlineAt, code: params.code, fn: params.fn, args: [...params.args]
     }
-    const value = await untilEnded(authorization.deadlineAt - Date.now(), [abandoned, cancelled], async (stop) => await router.call(routed, stop))
+    let value: unknown
+    try {
+      value = await untilEnded(authorization.deadlineAt - Date.now(), [abandoned, cancelled, authorization.signal], async (stop) => await router.call(routed, stop))
+    } catch (error) {
+      // A call withdrawn because its group was taken away is refused as every call of that group now is, not as one the page gave up.
+      if (!authorization.stillGranted()) throw fail('denied', 'this code is not granted to this caller')
+      throw error
+    }
     if (!authorization.stillGranted()) throw fail('denied', 'this code is not granted to this caller')
     if (!broker.use.checkResult(params.code, params.fn, value)) throw fail('unavailable', `${params.fn}: the answer did not have the shape the standard defines`)
     if (answerRuleBroken(params.code, params.fn, value)) throw fail('invalid', `${params.fn}: the answer must set exactly one of its fields`)

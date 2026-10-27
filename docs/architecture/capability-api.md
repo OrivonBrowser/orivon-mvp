@@ -535,7 +535,9 @@ if (net) {
 
 More codes than the first row rejects `'invalid'`; arguments or a result past their byte limit reject
 `'invalid'`; a call past its time rejects `'timeout'`; a call while 16 are in flight on that code rejects
-`'limit'`.
+`'limit'`. A call still in flight when its group stops being granted (the person switched it off, an Only this
+time grant ended with the visit, or the site was forgotten) is withdrawn: the provider's signal fires and the call
+rejects `'denied'`, as every later call of that group does.
 
 **Scores.** `orivon.trust.websiteScore` keeps working as it is. The browser routes it as the Web3 Score code
 `WEB3_SCORE_0_1`, so the person's chosen provider answers whichever name the page uses.
