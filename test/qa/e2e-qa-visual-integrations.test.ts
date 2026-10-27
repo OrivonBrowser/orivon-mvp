@@ -125,7 +125,7 @@ function firstVisitCodeQuestion (): QuestionSpec {
   }
   const score: CodeFacts = { title: 'Web3 Score', icon: 'code-score', learns: { read: 'the sites you ask about' }, answeredBy: { read: { name: 'Attila', where: 'the provider you chose', connection: { level: 3, by: 'Attila' } } } }
   const content = describeInstallPanel('https://bisq.eth', { ...manifestWith({ fs: {} }), name: 'Bisq' }, ['fs'], undefined, [], true, { plan, factsOf: (code) => code === 'ETH_NET_0_1' ? network : score })
-  return installConsentQuestion('bisq.eth', content, content.detail, { level: undefined, badge: { level: 4, by: 'Attila' } })
+  return installConsentQuestion(content.title, content, content.detail, { level: undefined, badge: { level: 4, by: 'Attila' } })
 }
 
 const OPTIONS_QUESTION: QuestionSpec = {
@@ -300,7 +300,7 @@ for (const scheme of SCHEMES) {
         const panel = await waitQuestion(app)
         await panel.waitForSelector('.q:not(.arming)')
         const said = await readQuestion(panel)
-        check('the message asks what the site wants, and the origin is named once', said.message === 'This Web3site wants to:' && said.origin === 'bisq.eth', JSON.stringify(said))
+        check('the message asks what the site wants, and the origin is named once', said.message === 'This Web3site wants to:' && said.origin === 'https://bisq.eth', JSON.stringify(said))
         check('four rows: a permission, then the two groups of the network code and the score group', said.choices.length === 4 && said.risks.join('|') === 'Low|Low|Medium|Low', JSON.stringify(said))
         check('every switch starts off', (await readSwitches(panel)).every((row) => !row.on), JSON.stringify(await readSwitches(panel)))
         check('each code row says who would answer it and what it learns', (await panel.locator('.q-choice-detail').allTextContents()).slice(-3).every((line) => line.startsWith('Answered by ') && line.includes('\nWhat it learns: ')))
@@ -308,8 +308,17 @@ for (const scheme of SCHEMES) {
         const fit = await panelFits(panel)
         check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
         await state(check, app, `first-visit-code-rows-${scheme}`, {
-          expected: 'PLACEHOLDER',
+          expected: 'A question panel floats under the address pill, its top edge crossing into the toolbar. Its header names "https://bisq.eth" and, at the right end of the same line, a small green shield with "L4 · Attila". Under it, in bold, "This Web3site wants to:", then a list of rows that scrolls (a thin scrollbar at its right edge). Each row has a round icon, its words, and at the right end a rounded chip and a switch that is off. The first row is "Store files in a private folder for this site on this device" with a grey "Low" chip. The second, "Read your Ethereum balances and contract state", has a network icon, the code "ETH_NET_0_1" in small grey type under its words, two dim lines "Answered by Helios (this computer) · Connection L2 · Orivon" and "What it learns: the addresses and contracts this site asks about", and a grey "Low" chip. The third row, "Send transactions you have signed" with the same code, is cut off by the bottom of the list. Below the list a dim line "This Web3site asked for these together; turning one off may break it.", then the dim lines \'Claims to be "Bisq".\' and "If you allow anything, Orivon keeps it offline: its checked files stay on this computer." (wrapping to two lines). At the bottom right two buttons: Close as plain text and Grant all filled. Both buttons sit inside the card with room below them; nothing at the card\'s lower edge is cut. There is no line about pressing twice, and no chip, switch or row is green.',
           action: 'Asked the panel the question a first visit draws for a site that asks for one permission and declares two codes, through the test hook.',
+          ignore: [FIXTURE_ADDRESS]
+        })
+        await panel.locator('.q-choice-list').evaluate((list) => { list.scrollTop = list.scrollHeight })
+        const bottom = await panel.evaluate(() => { const list = document.querySelector('.q-choice-list') as HTMLElement; return list.scrollTop + list.clientHeight >= list.scrollHeight - 1 })
+        check('scrolling the rows to the end shows the last row, and the buttons stay in view', bottom && (await panelFits(panel)).fits)
+        await state(check, app, `first-visit-code-rows-scrolled-${scheme}`, {
+          expected: 'The same panel with its list of rows scrolled to the end. The rows now in view are "Send transactions you have signed" (network icon, the code "ETH_NET_0_1", the dim line "Answered by Helios (this computer) · Connection L2 · Orivon" and "What it learns: the transactions you send", an amber "Medium" chip) and "See what your Web3 Score provider says about sites" (a score icon, the code "WEB3_SCORE_0_1", the dim lines "Answered by Attila (the provider you chose) · Connection L3 · Attila" and "What it learns: the sites you ask about", a grey "Low" chip). Every switch is off. The lines below the list and the Close and Grant all buttons are in the same place as before, inside the card.',
+          action: 'Scrolled the rows of the same question to the end.',
+          pointer: 'keep',
           ignore: [FIXTURE_ADDRESS]
         })
         await switchRow(panel, 'use1')
