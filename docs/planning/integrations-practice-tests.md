@@ -1141,6 +1141,19 @@ PT-S2-03b-3  An active installed row that is not allowed in private windows leav
 
 ### S2-06 orivon://integrations page: types sidebar, per-type lists with drag order, back to
 
+````
+PT-S2-06-1  Dragging a row, and Alt+Up / Alt+Down, feel right in a list of six, in both themes
+  Added:     2026-10-28, S2-06, branch wip/int-S2-06
+  Check:     in a group of six rows a drag by the grip follows the pointer, the drop line shows the gap the row would land in, the row lands there, a drop line and a lifted row read in the light and the dark theme, and Escape puts everything back
+  Why here:  the specs prove that the order changes and persists; whether the gesture feels right (a threshold that is too small, a line hard to see, a lifted row that hides what is under it, a list that scrolls the wrong way) is only seen by a person using a pointer
+  Setup:     the e2e build; a profile whose built-ins include six network nodes for one code (describe them through the dev hook `__orivonDevIntegrations.seedBuiltIns` before opening the page), the system theme set to light and then to dark
+  Steps:     1. Open orivon://integrations and choose Network nodes. 2. Press on the grip of the fourth row, move up slowly and watch the drop line, then release over the gap above the second row. 3. Press on the grip of the first row and press Escape before releasing. 4. Focus the grip of the last row and press Alt+Up four times, then Alt+Down once, reading the page's announcements. 5. Reload the page. 6. Repeat 2 to 4 in the other theme
+  Expected:  the line appears only between rows and follows the pointer without lag; the fourth row ends second and the rows renumber 1 to 6; Escape leaves the order as it was and no row stays lifted; each Alt+Up moves the row one place and keeps the keyboard on its grip, and the announcement says where it went ("X moved to 5 of 6"); after the reload the order is the one last made; the line and the lifted row are clearly visible in both themes
+  Failure:   a row drops in the wrong place (the position is counted before the row is lifted out), a drag starts from a click or from a press on the name (the grip is the only handle), the keyboard is lost after a move (a control without its `data-focus` key), the page redraws under the pointer mid-drag (the redraw gate), or the line is invisible in one theme
+  Evidence:  a screenshot of the drag in each theme with the line showing, and one of the list after the drop
+  Status:    open
+````
+
 ### S2-07a Integration detail page with provider overrides, verified badge, connection level
 
 ### S2-07b Health view, Loading view moved, Settings 'Integrations' entry

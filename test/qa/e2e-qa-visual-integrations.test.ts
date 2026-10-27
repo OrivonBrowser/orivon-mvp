@@ -1,8 +1,10 @@
 // Visual QA of what the Integrations work adds to the question panel: a risk chip on every row (Low grey, Medium amber,
 // High red, Severe black on red with a stop icon, never green), the asker's score beside the origin, short fact lines, the
-// line that says a high-risk row makes a button need two presses, and a pick-one list. Each state is reached by asking the
-// panel a question through the e2e build's test hook, in light and in dark, audited, compared with a machine-local pixel
-// baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them).
+// line that says a high-risk row makes a button need two presses, and a pick-one list; and of orivon://integrations with
+// the network nodes (an ordered list under a code, a row switched off, a code nobody answers) and the link schemes
+// (a built-in and an installed integration for one scheme, and what going back looks like). A question is asked through
+// the e2e build's test hook and the page's rows are described through its own, in light and in dark, audited, compared
+// with a machine-local pixel baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them).
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
@@ -19,6 +21,8 @@ import type { CodeGrantPlan } from '../../src/broker/use-contracts.js'
 import { codeGrantQuestion, describeCodeGrant } from '../../src/main/consent/code-grant-words.js'
 import type { CodeFacts } from '../../src/main/consent/code-grant-words.js'
 import type { ElectronApplication } from 'playwright'
+import type { Integration } from '../../src/contracts/index.js'
+import { ALL_BUILT_INS, MINE, CODE, FEEDS, builtIn, describeBuiltIns, installedRow, namesUnder, openIntegrations, seedInstalled } from '../support/integrations-page-support.js'
 
 /** The address text of a fixture page: its port changes on every run. */
 const FIXTURE_ADDRESS: Rect = { x: 240, y: 44, width: 260, height: 24 }
@@ -39,6 +43,8 @@ afterAll(async () => {
   await server.close()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
+
+const row = (page: Page, name: string) => page.locator('.irow', { hasText: name })
 
 async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec): Promise<void> {
   await prepareWindow(app)
@@ -263,4 +269,48 @@ for (const scheme of SCHEMES) {
       await closeElectron(app)
     }
   }, QA_TEST_TIMEOUT_MS * 2)
+
+  it(`orivon://integrations lists the network nodes in their order, with one switched off and a code nobody answers (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme, seedProfile: (dir: string) => { seedInstalled(dir, [installedRow(MINE, CODE)]) } })
+    try {
+      await runPhase('visual state of the network nodes on the Integrations page', async (check) => {
+        await describeBuiltIns(app, ALL_BUILT_INS)
+        const page = await openIntegrations(app, chrome)
+        await row(page, 'Beta feed').locator('.switch').click()
+        check('the second row reads Off', await waitFor(async () => (await row(page, 'Beta feed').locator('.row-health').textContent()) === 'Off'))
+        check('the four rows are in order under the code', (await namesUnder(page, FEEDS)).join() === 'Alpha feed,Beta feed,Gamma feed,My feed', (await namesUnder(page, FEEDS)).join())
+        await state(check, app, `integrations-network-nodes-${scheme}`, {
+          expected: 'orivon://integrations is open on "Network nodes". At the top a "Integrations" heading with the line "What your browser uses for each job. Sites ask for these; you choose who answers." under it. Down the left a column of types, each with a small count at its right end: "Network nodes" selected (highlighted, count 4) then Name resolution, Loading, Scores, Tunnel, Catalogue, Search, Dashboard, Link schemes, Standards, Extensions, a hairline, and Health. The pane shows the title "Network nodes" and one dim sentence, then groups, each under a small heading. The heading "Bitcoin price · BTC_PRICE_0_1" holds four rows one under another: each has a grip of six dots at its left, the number 1 to 4, a round coloured letter tile, the name ("Alpha feed", "Beta feed", "Gamma feed", "My feed") over a small grey line ("Built in" for the first three, "site.example" for the last), a status ("Working", "Off", "Working", "Working") with a small coloured dot, a switch (on and filled, except the second, which is off) and a round "more" button with three dots at the right end. The second row is drawn dimmer than the others. Other headings, such as "Bitcoin network · BTC_NET_0_1_READONLY", have the grey words "Nobody provides this yet" in place of rows. There is no "Back to built-in" link and no "Add from a site" button. Rows share the same left and right edges, nothing overlaps and nothing is cut.',
+          action: 'Described three built-ins for one code, started with an installed integration for it, opened orivon://integrations and switched the second built-in off.'
+        })
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
+  it(`orivon://integrations lists the link schemes with the active one marked and what going back says (${scheme})`, async () => {
+    const seedbox: Integration = { type: 'link-scheme', id: 'seedbox', name: 'Seedbox', schemes: ['magnet'] }
+    const relay: Integration = { type: 'link-scheme', id: 'relay-client', name: 'Relay client', schemes: ['nostr'] }
+    const { app, chrome } = await launchShell({
+      scheme,
+      seedProfile: (dir: string) => { seedInstalled(dir, [installedRow(seedbox, 'magnet'), installedRow(relay, 'nostr', 'https://relay.example')], [], [builtIn('Torrents in Orivon', 'link-scheme', 'magnet')]) }
+    })
+    try {
+      await runPhase('visual state of the link schemes on the Integrations page', async (check) => {
+        await describeBuiltIns(app, [builtIn('Torrents in Orivon', 'link-scheme', 'magnet')])
+        const page = await openIntegrations(app, chrome, '/type/link-scheme')
+        await row(page, 'Seedbox').getByRole('button', { name: 'Make Seedbox the default' }).click()
+        check('Seedbox reads Default', await waitFor(async () => (await row(page, 'Seedbox').locator('.default-badge').count()) === 1))
+        check('Relay client, the only one for its scheme, reads Default from the start', await row(page, 'Relay client').locator('.default-badge').count() === 1)
+        check('each group offers its way back: the built-in, and asking each time', (await page.locator('.back-to').allTextContents()).join('|') === 'Back to built-in|Ask each time', (await page.locator('.back-to').allTextContents()).join('|'))
+        await state(check, app, `integrations-link-schemes-${scheme}`, {
+          expected: 'orivon://integrations is open on "Link schemes", selected in the column at the left (count 3). The pane shows the title "Link schemes" and the sentence "Links such as mailto: and magnet: open in the one you choose here, or the browser asks each time." Two groups, each under a small heading. "magnet: links" holds two rows: "Seedbox" (small grey "site.example", status "Working") with a green "Default" badge where a button would be, and "Torrents in Orivon" (small grey "Built in") with a small outlined button "Make default"; each row ends with a round "more" button. Under that group a small link "Back to built-in" at the left. "nostr: links" holds one row, "Relay client" ("relay.example"), with the green "Default" badge, and under it a small link "Ask each time". There is no grip and no number on the rows (the choice is one, not an order) and no switch. Nothing overlaps and nothing is cut.',
+          action: 'Described one built-in for the magnet scheme, started with an installed integration for magnet and one for nostr, opened the Link schemes list and pressed Make default on the one for magnet.'
+        })
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
 }
