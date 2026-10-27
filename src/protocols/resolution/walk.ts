@@ -27,7 +27,7 @@ export function pointerKey (pointer: ContentPointer): string {
   switch (pointer.kind) {
     case 'ipfs': case 'swarm': return `${pointer.kind}:${pointer.cid}`
     case 'ipns-key': return `ipns-key:${pointer.key}`
-    case 'dnslink': return 'target' in pointer && typeof pointer.target === 'string' ? `dnslink:${pointer.domain}\n${pointer.target}` : `dnslink:${pointer.domain}`
+    case 'dnslink': return pointer.target === undefined ? `dnslink:${pointer.domain}` : `dnslink:${pointer.domain}\n${pointer.target}`
     case 'url': return `url:${pointer.url}`
     case 'arweave': return `arweave:${pointer.id}`
     case 'magnet': return `magnet:${String(pointer.version)}:${pointer.infohash}`
