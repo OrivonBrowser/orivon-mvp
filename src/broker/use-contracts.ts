@@ -52,12 +52,30 @@ export interface CodeGrantAnswer {
 }
 
 /**
- * Main's prompt. Resolves the answer; rejects when the person never answers. `abandoned` aborts at the request's own budget,
- * and the asker must settle then, because the frame's question place is held until it does. When a queued question's turn
- * comes, re-run `broker.use.plan` and show nothing when it is no longer `unasked` (an Allow or a Not now answered it meanwhile);
- * the dispatcher then answers each code from what is granted.
+ * The page that asked, as the transport builds it from the sending WebContents and never from a payload: what main needs to
+ * draw the question in that page's tab and to know the page is still there. The same fields as the caller of
+ * `app.requestGrant`, declared here because that one lives in a file that imports this one.
  */
-export type CodeGrantAsker = (origin: string, plan: CodeGrantPlan, abandoned: AbortSignal) => Promise<CodeGrantAnswer>
+export interface CodeGrantCaller {
+  /** The window holding the asking tab now, or undefined when it cannot be resolved. */
+  readonly window: () => unknown
+  /** True while the tab's top frame is still on `origin` and the tab has not been closed. */
+  readonly stillOn: (origin: string) => boolean
+  /** An opaque identity for the tab, compared only by `===`. */
+  readonly id?: unknown
+  /** The asking tab's `WebContents`, opaque here: the question is drawn in its panel. */
+  readonly contents?: () => unknown
+}
+
+/**
+ * Main's prompt. Resolves the answer; rejects when the person never answers. `caller` is the page that asked: the question is
+ * drawn in its tab, and the dispatcher records an answer only if `caller.stillOn(origin)` holds when it arrives. `abandoned`
+ * aborts at the request's own budget, and the asker must settle then, because the frame's question place is held until it does;
+ * it settles when the page leaves too, as that page no longer wants an answer. When a queued question's turn comes, re-run
+ * `broker.use.plan` and show nothing when it is no longer `unasked` (an Allow or a Not now answered it meanwhile); the
+ * dispatcher then answers each code from what is granted.
+ */
+export type CodeGrantAsker = (origin: string, plan: CodeGrantPlan, caller: CodeGrantCaller, abandoned: AbortSignal) => Promise<CodeGrantAnswer>
 
 /** Where grants came from, recorded with each row. */
 export interface GrantContext {

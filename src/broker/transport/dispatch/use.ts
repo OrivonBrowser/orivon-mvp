@@ -1,13 +1,14 @@
 // use.request / use.call / use.cancel, split out of ../ipc.ts's dispatch() switch -- see ./id.ts's header for the seam this
 // and its siblings share. The rules these three enforce are in ../README.md section Design notes.
 
-import type { CodeGrantAnswer, UseCall, UseCtx } from '../../use-contracts.js'
+import type { CodeGrantAnswer, CodeGrantCaller, UseCall, UseCtx } from '../../use-contracts.js'
 import { fail, isOrivonErrorLike } from '../../errors.js'
 import type { Broker } from '../../broker-contracts.js'
 import { isUseCallParams, isUseCancelParams, isUseRequestParams, answerRuleBroken } from '../use-validation.js'
 import type { UseCallParams, UseRequestParams } from '../use-validation.js'
 import type { ControlMethod } from '../ipc-validation.js'
 import type { ControlEvent, PortTransport } from '../relay/port-transport.js'
+import { senderCaller } from '../sender-caller.js'
 
 /** The `use.*` slice of `ControlMethod` -- see ./app.ts's own `AppControlMethod` for why this is derived rather than retyped. */
 export type UseControlMethod = Extract<ControlMethod, `use.${string}`>
@@ -21,12 +22,15 @@ export async function dispatchUse (
   event: ControlEvent,
   transport: PortTransport | undefined,
   abandoned: AbortSignal,
-  cancelled: AbortSignal | undefined
+  cancelled: AbortSignal | undefined,
+  windowForSender?: (sender: unknown) => unknown
 ): Promise<unknown> {
+  // Built once, from the sending WebContents: the question is drawn in this page's tab, and an answer is recorded only while the page is still there.
+  const caller = senderCaller(event, windowForSender)
   switch (method) {
     case 'use.request': {
       if (!isUseRequestParams(payload)) throw fail('invalid', 'use.request requires { codes: string[], groups?: string[] }')
-      return await request(broker, origin, payload, ctx, event.senderFrame, abandoned)
+      return await request(broker, origin, payload, ctx, event.senderFrame, caller, abandoned)
     }
     case 'use.call': {
       if (!isUseCallParams(payload)) throw fail('invalid', 'use.call requires { code: string, fn: string, args: unknown[] }')
@@ -63,9 +67,10 @@ function openQuestion (frame: object | null, principal: string): () => void {
  * provider before the person answers, and a code that has no handle for any reason is `null` (the same for a code nobody
  * defines, a code nobody provides and a code the person already declined): only a fresh Not now is `denied`, and after it
  * nothing more is asked of the visit. One frame has one question open at a time, and holds its place until the asker settles
- * even when the request's own budget has run out, so the asker must settle when `abandoned` aborts.
+ * even when the request's own budget has run out, so the asker must settle when `abandoned` aborts. An answer is recorded only
+ * if the page that asked is still on its origin when it arrives: a person who answered looking at another page granted nothing.
  */
-async function request (broker: Broker, origin: string, params: UseRequestParams, ctx: UseCtx | undefined, frame: object | null, abandoned: AbortSignal): Promise<unknown> {
+async function request (broker: Broker, origin: string, params: UseRequestParams, ctx: UseCtx | undefined, frame: object | null, caller: CodeGrantCaller, abandoned: AbortSignal): Promise<unknown> {
   const plan = broker.use.plan(origin, params.codes, params.groups)
   if (plan.unasked) {
     const ask = ctx?.askCodeGrant
@@ -73,12 +78,13 @@ async function request (broker: Broker, origin: string, params: UseRequestParams
     const release = openQuestion(frame, plan.origin)
     let answer: CodeGrantAnswer
     try {
-      answer = await ask(origin, plan, abandoned)
+      answer = await ask(origin, plan, caller, abandoned)
     } catch (error) {
       throw isOrivonErrorLike(error) ? error : fail('unavailable', 'the question was not answered')
     } finally {
       release()
     }
+    if (!caller.stillOn(origin)) throw fail('closed', 'the page that asked has left')
     broker.use.grant(origin, plan, answer)
     if (answer.decision === 'not-now') throw fail('denied', 'the request was declined')
   }
