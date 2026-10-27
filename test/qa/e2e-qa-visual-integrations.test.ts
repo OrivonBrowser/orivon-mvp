@@ -24,6 +24,9 @@ import type { ElectronApplication } from 'playwright'
 
 /** The address text of a fixture page: its port changes on every run. */
 const FIXTURE_ADDRESS: Rect = { x: 240, y: 44, width: 260, height: 24 }
+/** The loading screen's progress bar moves, and the tab's loading ring turns. */
+const LOADING_BAR: Rect = { x: 540, y: 430, width: 200, height: 24 }
+const TAB_ICON: Rect = { x: 10, y: 8, width: 30, height: 26 }
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
@@ -271,7 +274,7 @@ for (const scheme of SCHEMES) {
     const { app, chrome } = await launchShell({
       scheme,
       env: {
-        ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'slow.eth': { contenthash: `ipfs://${gateway.roots['slow']!}`, delayMs: '25000' } }),
+        ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'slow.eth': { contenthash: `ipfs://${gateway.roots['slow']!}`, delayMs: '30000' } }),
         ORIVON_TEST_IPFS_GATEWAYS: gateway.url
       }
     })
@@ -299,10 +302,19 @@ for (const scheme of SCHEMES) {
         // The spinner and the tab's loading ring would differ in every capture.
         await chrome.emulateMedia({ reducedMotion: 'reduce' })
         await state(check, app, `toolbar-integration-chip-${scheme}`, {
-          expected: 'The window shows one tab, loading, still titled "Fixture page", and its address bar reading "https://slow.eth/" over the page the tab still holds. At the right end of the address pill, after the Web3 mark if there is one and before the tunnel button, sits a small rounded chip in the pill\'s dim text colour on a faint grey plate: a 12 px ring (a spinner, held still) on its left and the words "Asking your Ethereum node..." beside it, in the same small bold type as the Web3 mark. The chip is level with the other marks of the pill, its words are whole with no ellipsis, and nothing in the pill overlaps or is cut. The words are readable in this colour scheme.',
-          action: 'Typed a .eth name whose resolution the test holds for 25 seconds, and waited for the chip.',
-          audit: { pages: [chrome] }
+          expected: 'The window shows one tab, loading (a ring where its icon is), still titled "Fixture page", with the address bar still reading the loopback address of that page. The page area shows the browser\'s loading screen: "Loading", the address "https://slow.eth/", a thin progress bar and one dim line of text. At the right end of the address pill, after the orange "Web2" mark and before the tunnel button, sits a small rounded chip in the pill\'s dim text colour on a faint grey plate: a 12 px ring (a spinner, held still) on its left and the words "Asking your Ethereum node..." beside it, in the same small bold type as the Web2 mark. The chip is level with the other marks of the pill, its words are whole with no ellipsis and no letter cut at the bottom, and nothing in the pill overlaps or is cut. The words are readable in this colour scheme.',
+          action: 'Typed a .eth name whose resolution the test holds for 30 seconds, and waited for the chip.',
+          audit: { pages: [chrome] },
+          ignore: [FIXTURE_ADDRESS, LOADING_BAR, TAB_ICON]
         })
+        // The least room a window has: the words give way before the address does.
+        await prepareWindow(app, { width: 500, height: 400 })
+        checkState(check, await captureState(app, `toolbar-integration-chip-narrow-${scheme}`, {
+          expected: 'At 500 by 400 the toolbar is still one row, and the address pill still shows its address and its marks. The chip is there with its ring and its words cut short with an ellipsis ("Asking your...") so that it takes little room; it sits inside the pill after the "Web2" mark, level with it, with nothing overlapping, cut or pushed out of the pill, and the address field keeps room to read an address in. The loading screen fills the page area.',
+          action: 'Shrank the window to its smallest size, 500 by 400, while the chip showed.',
+          audit: { pages: [chrome] },
+          ignore: [FIXTURE_ADDRESS, TAB_ICON, { x: 160, y: 230, width: 180, height: 24 }]
+        }))
       })
     } finally {
       await closeElectron(app)
