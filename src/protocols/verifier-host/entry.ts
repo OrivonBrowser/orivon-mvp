@@ -5,7 +5,8 @@
 // dns-fallback.ts's direct connection to a gateway `config.unproxiedGateways`
 // already found to have no proxy in front of it, taken only once `net`
 // itself has failed that gateway and a DNS-over-HTTPS answer disagreed with
-// the system resolver's (A251, docs/open-questions.md). A tunnel-profile
+// the system resolver's (A251, docs/open-questions.md), and the pinned dials of CCIP-Read and
+// of a record's web server while no proxy applies. A tunnel-profile
 // website's fetches leave through routed-fetch.ts instead, never through net.
 // It is started and restarted by src/main/verifier/.
 
@@ -61,6 +62,7 @@ function main (): void {
         fixturesAllowed: FIXTURES_ALLOWED,
         directFetch: createDirectFetch(),
         ccipFetch: createDirectFetch({ allowPost: true, allowRedirect: true }),
+        recordFetch: createDirectFetch({ allowHttp: true, allowRedirect: true }),
         // A tunnel profile's website's only way to the network: Node sockets to that profile's front, never `net`. A test build's fixture gateways are plain HTTP.
         routedFetch: (tunnel) => createRoutedFetch({ front: () => message.config.profileFronts?.[tunnel], allowHttp: FIXTURES_ALLOWED }),
         // What the person asked to run outside the tunnel leaves on Node's own sockets, to addresses this process resolves and checks.

@@ -59,8 +59,8 @@ or not at all, and the 1 GiB cap keeps a machine that crashes under load from ru
 - Restoring a site takes the install question again for its permissions. A person who declined something at install sees
   it declined in the file, and the question still offers it.
 - An older reader meets a newer archive of the same major version without harm: it reports what it skipped.
-- Import is built by later changes that implement the rules above; until each lands, that rule is a requirement of this
-  decision, not behaviour.
+- Import is one button in the panel of a row. It first asks whether the person holds an export or a folder; the rules
+  above are what `src/main/web3site-data/` does with each.
 
 ## Reversibility
 

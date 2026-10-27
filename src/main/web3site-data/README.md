@@ -1,16 +1,19 @@
 # `src/main/web3site-data/`: acting on what a Web3site keeps on this computer
 
-**What lives here.** The three actions of the panel of a row in Settings, Web3sites, that touch a site's data.
+**What lives here.** The actions of the panel of a row in Settings, Web3sites, that touch a site's data.
 `site-files.ts` names the folder `orivon.fs` confines the site to (`filesFolderFor`), says whether it exists
 (`filesFolderState`) and makes it through the broker's own file system (`ensureFilesFolder`), so a folder in the older
 layout is moved first. `site-busy.ts` says what keeps a site in use (`busy`: `open` for a page of it, shown or in a sleeping tab, `copying` for a
 copy of its storage, `background` for a worker alone, or none). `delete-site-data.ts` runs an ordered list of named
 steps behind a list of refusals. `site-archive.ts` is the pure half of an export (the format name, the manifest and its reader, the rules for entry names),
 `site-archive-runner.ts` reads a site's files folder and writes the zip, and `export-site.ts` runs one export from injected
-dependencies. `web3site-data-domain.ts` is the `web3siteData` channel of the Settings page
-(`status`, `openFolder`, `export`, `delete`), and `web3site-data-runner.ts` builds the lists on the real machine.
+dependencies. `import-folder.ts` lists a folder to import and copies it, `files-swap.ts` replaces the files folder in two renames,
+`site-archive-reader.ts` opens and proves an export before anything changes, `import-questions.ts` words the questions, and
+`import-site.ts` runs one import (the choice, a folder or an export) from injected dependencies.
+`web3site-data-domain.ts` is the `web3siteData` channel of the Settings page
+(`status`, `openFolder`, `export`, `import`, `openSite`, `delete`), and `web3site-data-runner.ts` builds the lists on the real machine.
 
-**Tied to Electron**, except `site-files.ts`, `site-busy.ts`, `delete-site-data.ts`, `web3site-data-domain.ts`, `site-archive.ts`, `site-archive-runner.ts` and `export-site.ts`, which
+**Tied to Electron**, except `site-files.ts`, `site-busy.ts`, `delete-site-data.ts`, `web3site-data-domain.ts`, `site-archive.ts`, `site-archive-runner.ts`, `site-archive-reader.ts`, `export-site.ts`, `import-folder.ts`, `files-swap.ts`, `import-questions.ts` and `import-site.ts`, which
 take every dependency as a parameter and run under plain vitest. The runner is the only file that imports `electron`.
 Owner stream: `shell`.
 
@@ -18,7 +21,7 @@ Owner stream: `shell`.
 storage is in, and whether a hidden copy of it is open), [`../permissions/apps-domain.ts`](../permissions/apps-domain.ts)
 (`originOf`, the check every domain makes of an origin), [`../route/`](../route/), [`../site-settings/`](../site-settings/), [`../verifier/`](../verifier/) (`loadChoices()`, the runner only),
 [`../../broker/`](../../broker/) (the origin hash, the file system adapter) and [`../../loader/`](../../loader/) (the pin, and
-`forgetServingFor`), [`../site-storage/`](../site-storage/) (the copy of a site's storage an export carries) and `adm-zip`.
+`forgetServingFor`), [`../site-storage/`](../site-storage/) (the copy of a site's storage an export carries), [`../extensions/unpack-runner.ts`](../extensions/unpack-runner.ts) (the bounds and the entry check an archive passes), [`../permissions/app-switches.ts`](../permissions/app-switches.ts) (the path a permission is switched on through) and `adm-zip`.
 
 **What it must never import.** [`src/renderer/`](../../renderer/) code.
 
@@ -33,7 +36,7 @@ and named in the reply, and the steps after it still run: a site half-deleted mu
 builds the plan in one place, in this order: stop its offline download, stop serving the site (its handler is retired even when its pin answered
 for it, because the pin is going), forget its grants (`Broker.forgetOrigin`: grants, picked paths, registration, version
 floor, remembered refusal and the site's own code grants), forget what other stores keep per site (the kinds of link
-it opens, approved devices, its tunnel, its site settings), forget where the person chose it loads from (`loadChoicesStep`), clear its browser storage, remove its files and kept copy
+it opens, approved devices, its tunnel, its site settings), forget where the person chose it loads from (`loadChoicesStep`) and the broad grants it may keep when it loads from a server (`confirmedGrantsStep`), clear its browser storage, remove its files and kept copy
 from disk, and tell the Settings page.
 
 **Three places a later store, view or reason plugs in, each by adding one entry.**
@@ -71,3 +74,53 @@ are in [`docs/architecture/site-export-format.md`](../../../docs/architecture/si
 
 **A store that keeps something per site adds it to an export in one place**: a field of `permissions` in `site-archive.ts`
 (a list the reader ignores when it does not know it), and its collection in the dependencies of `createExporter`.
+
+**A folder import fills the files folder and nothing else.** It is for a person bringing the data folder of a site's original
+desktop app (a chat client's home folder, for one). A desktop app's own browser database (the IndexedDB or LevelDB of a
+Chromium app, such as Element's) is not read: the question and the status line say so, and neither the site's browser
+storage nor its permissions are touched.
+
+**What a folder import refuses is decided before it asks.** `walkImportFolder` looks at every entry without following a
+link and stops at the first thing it will not take: a symbolic link or junction, a device, a pipe or a socket, a name the
+computer cannot hold (a reserved or forbidden name on Windows), more than 50 000 entries, or more than 1 GiB of files. A
+site that declared `fs.quotaBytes` refuses a larger folder too. Each file is looked at again just before it is copied, so
+one that became a link after the walk stops the copy.
+
+**The files folder is replaced by two renames, never emptied first.** `replaceFilesFolder` makes the live folder through
+the broker's own file system (so an older layout is moved first), stages the copy in `files.importing-<random>` beside it,
+and only then renames `files` to `files.replaced-<random>`, the staged folder to `files`, and removes the old one. A failure
+before the second rename removes the staged copy and keeps the live folder; a failure on the second renames the old folder
+back. A crash between the two renames is the one case that leaves the site without a `files` folder: its files are then in
+the `files.replaced-*` folder beside it (one level above the folder **Open folder** shows); deleting the empty `files`
+folder that opening it made and renaming `files.replaced-*` to `files` brings them back. Nothing sweeps those leftovers at start; a delete of the site removes them with the rest. The busy answer
+is read again after the question, so a tab opened while the person was reading it stops the swap. The broker measures a
+site's files once per run, so the quota it enforces keeps counting the files that were there before the swap until the next
+start, the same as for files changed through **Open folder**.
+
+**Import asks what the person holds first.** One button, and a question that offers an export made by Orivon, a folder or
+a way out. An export is read whole by `readSiteArchive`, which refuses anything unsound before the person is asked, and the
+browser storage in it is checked whole before the question too, by asking the storage copy to read it and stop at the
+moment it would empty the site (`mayWrite` answering no). The order after the question is files, storage, then
+permissions, with the busy answer read again before the files are swapped and right before the storage is emptied. A step
+that fails after the files were swapped is reported by the reply (`storage: 'busy'` or `'failed'`), never as a failed
+import: the files are in.
+
+**An export brings no permission by itself.** `restorePermissions` offers one switch for each archived permission that a
+row of the site's current manifest can turn on, and gives the ones left on through `AppSwitches.set`, the path the
+Settings switch takes, which refuses what the manifest does not declare. A site Orivon has not registered since it started
+has no manifest to bound a grant, so nothing is asked and the status line says to open the site once and import again. The
+archived declines are recorded with the broker's union (`addDeclinedCapability`), only after the person pressed Give. The
+question's detail, not its note under the switches, names the permissions not offered and the kinds of link not restored,
+because the note shows only while a switch is off.
+
+**The declared quota is checked against the manifest the broker knows, else the pinned one.** A site not registered this run
+has no broker manifest, so `quotaBytes` falls back to the manifest of the kept copy (`loader.manifestFor`); where neither
+knows one, the quota is not checked for that import.
+
+**The reader accepts what Export writes.** It refuses more than `MAX_EXPORT_ENTRIES` entries (the most files an export
+lists, the manifest, the three fixed storage documents and every page of every store), not the 10000 of the extension
+unpacker. The byte and ratio bounds are the unpacker's: an export whose files compress more than 100 times over its own
+length (for instance a site holding large, mostly empty files) is refused as damaged, and such a site is moved with Open folder.
+
+**Cookies are removed by exact host.** An import replaces the cookies of the site's host and no others: those of a parent
+domain and of a sibling host that share a name are left alone (`removeHostCookies` in `../site-storage/`).

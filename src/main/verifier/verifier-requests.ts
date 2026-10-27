@@ -51,8 +51,9 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
 
   /**
    * Where an origin's bundle is served from, for the loader: undefined for
-   * any origin no protocol serves, and a throw when its name cannot be
-   * verified now.
+   * any origin no protocol serves and for a name loaded from a web server its
+   * record names (no content address, so a hosted site), and a throw when its
+   * name cannot be verified now.
    *
    * Mounted in `partition` when given, the origin's own otherwise (the one a tab
    * opening it uses). A caller that is not that origin passes a partition of its

@@ -22,6 +22,12 @@ describe('contentAddressOf', () => {
     expect(contentAddressOf(answered({ id: 'other-node', provider: 'Helios', proven: true }))).toHaveProperty('answeredBy', { id: 'other-node', provider: 'Helios', proven: true })
   })
 
+  it('records nothing for a site loaded from a record that names a web server, which is not content-addressed', () => {
+    const url = (scheme: 'https' | 'http') => ({ step: 'contenthash' as const, name: 'site.eth', pointer: { kind: 'url' as const, scheme, url: `${scheme}://site.example/` }, provenance: { via: 'fixture' as const }, record: scheme })
+    expect(contentAddressOf({ host: 'site.eth', resolver: 'ens', pointers: [url('https')], ddoc: { status: 'unchecked', refusals: [] }, mountedAt: 1 })).toBeUndefined()
+    expect(contentAddressOf({ ...provenance([url('http')]), root: { kind: 'ddoc', bundleHash: `sha256:${'ab'.repeat(32)}` } })).toBeUndefined()
+  })
+
   it('records a DNSLink hop as unverified, and a fixture name with no block', () => {
     expect(contentAddressOf(provenance([
       { step: 'contenthash', name: 'site.eth', pointer: { kind: 'dnslink', domain: 'a.example' }, provenance: { via: 'fixture' } },
@@ -38,7 +44,6 @@ describe('contentAddressOf', () => {
   })
 
   it.each([
-    ['an https record', { kind: 'url' as const, scheme: 'https' as const, url: 'https://example.com/' }],
     ['an Arweave record', { kind: 'arweave' as const, id: 'a'.repeat(43) }],
     ['a torrent', { kind: 'magnet' as const, infohash: 'a'.repeat(40), version: 1 as const }]
   ])('refuses a site mounted from %s', (_what, pointer) => {

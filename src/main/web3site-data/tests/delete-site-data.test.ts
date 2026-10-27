@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { LoadChoicesStore } from '../../verifier/load-choices.js'
-import { deleteSiteData, loadChoicesStep } from '../delete-site-data.js'
+import { confirmedGrantsStep, deleteSiteData, loadChoicesStep } from '../delete-site-data.js'
 import type { DeleteStep } from '../delete-site-data.js'
 
 const ORIGIN = 'https://site.example'
@@ -96,5 +96,63 @@ describe('the step that forgets where a site loads from', () => {
     const report = await deleteSiteData({ refusals: [() => 'a tab of this site is open'], steps: [loadChoicesStep((origin) => { choices.forget(origin) })] }, ORIGIN)
     expect(report.ok).toBe(false)
     expect(choices.get(ORIGIN).from).toBe('swarm-node')
+  })
+})
+
+describe('the step that forgets the grants a site confirmed for loading from its server', () => {
+  const KEY = 'https.connect:["*"]'
+  const stepsFor = (choices: LoadChoicesStore): DeleteStep[] => [
+    loadChoicesStep((origin) => { choices.forget(origin) }),
+    confirmedGrantsStep((origin) => { choices.forgetConfirmedGrants(origin) })
+  ]
+
+  it('leaves the site no confirmed grant, and no other site loses one', async () => {
+    const choices = new LoadChoicesStore(null)
+    choices.setFrom(ORIGIN, 'swarm-node')
+    choices.confirmGrants(ORIGIN, [KEY])
+    choices.confirmGrants('https://other.example', [KEY])
+    const report = await deleteSiteData({ refusals: [], steps: stepsFor(choices) }, ORIGIN)
+    expect(report).toEqual({ ok: true, failed: [] })
+    expect(choices.get(ORIGIN)).toEqual({ crossCheck: false })
+    expect(choices.confirmedGrants(ORIGIN)).toEqual([])
+    expect(choices.confirmedGrants('https://other.example')).toEqual([KEY])
+  })
+
+  it('forgets the grants of a site that chose no source', async () => {
+    const choices = new LoadChoicesStore(null)
+    choices.confirmGrants(ORIGIN, [KEY])
+    await deleteSiteData({ refusals: [], steps: stepsFor(choices) }, ORIGIN)
+    expect(choices.confirmedGrants(ORIGIN)).toEqual([])
+  })
+
+  it('is its own step, named apart from the choice of where the site loads from', () => {
+    expect(confirmedGrantsStep(() => {}).name).not.toBe(loadChoicesStep(() => {}).name)
+  })
+
+  it('is named in the report when it fails, and the steps around it still run', async () => {
+    const { ran, step } = recorder()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const report = await deleteSiteData({ refusals: [], steps: [step('before'), confirmedGrantsStep(() => { throw new Error('read-only profile') }), step('after')] }, ORIGIN)
+    error.mockRestore()
+    expect(report).toEqual({ ok: false, failed: [confirmedGrantsStep(() => {}).name] })
+    expect(ran).toEqual([`before:${ORIGIN}`, `after:${ORIGIN}`])
+  })
+
+  it('names the choice step alone when only that one fails, and still forgets the grants', async () => {
+    const choices = new LoadChoicesStore(null)
+    choices.confirmGrants(ORIGIN, [KEY])
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const report = await deleteSiteData({ refusals: [], steps: [loadChoicesStep(() => { throw new Error('read-only profile') }), confirmedGrantsStep((origin) => { choices.forgetConfirmedGrants(origin) })] }, ORIGIN)
+    error.mockRestore()
+    expect(report).toEqual({ ok: false, failed: [loadChoicesStep(() => {}).name] })
+    expect(choices.confirmedGrants(ORIGIN)).toEqual([])
+  })
+
+  it('is refused with the rest when the site is in use, and forgets nothing', async () => {
+    const choices = new LoadChoicesStore(null)
+    choices.confirmGrants(ORIGIN, [KEY])
+    const report = await deleteSiteData({ refusals: [() => 'a tab of this site is open'], steps: stepsFor(choices) }, ORIGIN)
+    expect(report.ok).toBe(false)
+    expect(choices.confirmedGrants(ORIGIN)).toEqual([KEY])
   })
 })
