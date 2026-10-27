@@ -125,7 +125,7 @@ PT-P1-06b-1  A real Web3site kept offline shows its remembered icon, its manifes
   Why here:  The e2e fixtures use loopback apps with no favicon and no kept bundle; only a real published site, a real history database and a real kept bundle show whether the icon, the name and the shown address agree with what the person saw in the tab
   Setup:     A test build with network access and history on. A fresh profile. A published Web3site with a manifest name and a favicon, for example webtorrent.orivonstack.eth, opened once and allowed on its first visit so it is kept offline, then given one permission
   Steps:     1. Open the site in a tab and note its icon and the address bar text. 2. Open orivon://settings/apps. 3. Screenshot the Kept offline list closed, then open the row and screenshot it again. 4. Switch the permission off in the panel and screenshot. 5. Press Tab from the list heading and use Enter and Space on the toggle
-  Expected:  One row in Kept offline with the tab's icon, the manifest name over the address as the address bar shows it, "Version <v> · 1 permission" (then "No permissions" after step 4), and an open panel with the permissions, the tunnel row, a "Keeps ... of files" line and "Kept offline since <date>, version <v>." The row stays open when the switch is moved and when the site grants something from another tab. Tab reaches each toggle and Enter and Space open and close it
+  Expected:  One row in Kept offline with the tab's icon, the manifest name over the address as the address bar shows it, "1 permission · Version <v>" (then "No permissions · Version <v>" after step 4), and an open panel with the permissions, the tunnel row, a "Keeps ... of files" line and "Kept offline since <date>, version <v>." The row stays open when the switch is moved and when the site grants something from another tab. Tab reaches each toggle and Enter and Space open and close it
   Failure:   A letter mark although the tab had an icon: the icon was looked up under another address than history keeps it under. The address instead of the name: the kept manifest was not read. A row closing on a redraw: the open set is not kept
   Evidence:  Four screenshots and the address bar text
   Status:    open
@@ -1559,5 +1559,17 @@ PT-FX-13-1  A page that replicates itself into every window and tab it opens sto
   Expected:  Step 2: no more than 21 tabs and windows in all, some of them tabs of the first window, and exactly one log line beginning "refused a tab or window a page opened by itself". Step 3: the same count and still one line. Step 4: a tab for each, 23 in all. Step 5: the page opens new copies of itself until the count is back to what step 4 left, and the log gets a second line the next time it is refused
   Failure:   The count keeps growing in step 3: a tab or a window is not counted when it opens, or a destroyed tab is freed twice. A tab opened in step 4 is refused: the person's input is not read before the blocker spends it, or the + button reaches the page path. More than one log line before step 5: the line is not once per origin, and a flood fills the report's log
   Evidence:  The two counts, the log line, and the task manager showing the renderer count
+### FX-11 The Web3sites page and the load-order table cannot be spoofed by a site's name or version, and say truly what the IPFS node reveals
+
+````
+PT-FX-11-1  A site kept offline at a version the manifest check now refuses is not served from its pin and says why
+  Added:     2026-10-27, FX-11, branch wip/int-FX-11
+  Check:     A bundle kept offline by an earlier build at a version whose build part is free text (for example "1+ · No permissions") stops being served from its pin after the upgrade, and the person is told rather than shown a blank page
+  Why here:  The specs write a version the check refuses and read the refusal; only a real profile that holds such a pin from before shows what the person sees at the next visit, in Settings > Web3sites and in the site's own tab
+  Setup:     A build from before this change and one from after it, sharing one profile folder. A Web3site published to the fixture gateway whose manifest version is "1+ · No permissions", kept offline with the earlier build and visited once so its permission is granted
+  Steps:     1. Quit the earlier build. 2. Start the later build on the same profile. 3. Open orivon://settings/apps. 4. Open the site's address. 5. Open orivon://settings/apps again
+  Expected:  The site is still listed, its summary reads the permission count first and no version text from the site. Opening its address does not serve the kept copy: the page loads as an ordinary website or is refused with a sentence, and a visit does not loop between reinstalling and refusing
+  Failure:   A blank tab or a request denied with no sentence means the refusal has no wording yet. A row that shows "No permissions" first means the count is not leading. A site still served from the pin means the pinned manifest is read without the stricter check
+  Evidence:  A screenshot of the row, of the tab and the main log lines for the site
   Status:    open
 ````

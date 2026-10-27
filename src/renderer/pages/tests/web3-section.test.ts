@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { web3 } from '../settings/sections/web3.js'
 import { SettingsState } from '../settings/state.js'
-import { loadOrderOf } from '../settings/load-order-view.js'
+import { ipfsNodeNote, loadOrderOf } from '../settings/load-order-view.js'
 import { DEFAULT_LOAD_ORDER, encodeLoadOrder, setMode, withIpfsSource } from '../../../protocols/resolution/load-order.js'
 import type { OrivonInternal } from '../shared/bridge.js'
 import type { Row } from '../settings/model.js'
@@ -138,6 +138,19 @@ describe('the IPFS rows', () => {
 
   it('says in a sentence what the lookup service learns', () => {
     expect(row('web3-ipfs-lookup').help).toMatch(/learn which sites you look up/)
+  })
+
+  it('never tells the person that nobody else learns which sites the node opens', () => {
+    for (const lookupOn of [true, false]) {
+      expect(ipfsNodeNote(lookupOn)).toMatch(/^Verified\. Runs on this computer/)
+      expect(ipfsNodeNote(lookupOn)).not.toMatch(/nobody/i)
+      expect(ipfsNodeNote(lookupOn)).toMatch(/IPFS peers/)
+    }
+  })
+
+  it('names the lookup services in the node\'s note while they are asked, and only the peers once they are switched off', () => {
+    expect(ipfsNodeNote(true)).toMatch(/delegated-ipfs\.dev and cid\.contact/)
+    expect(ipfsNodeNote(false)).not.toMatch(/delegated-ipfs|cid\.contact|lookup service/)
   })
 
   it('shows the node\'s state only when main reports one, in the sentence main gives', () => {
