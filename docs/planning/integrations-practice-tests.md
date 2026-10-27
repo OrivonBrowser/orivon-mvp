@@ -1061,6 +1061,19 @@ PT-S1-14a-2  Six rows from three codes stay readable and scroll inside the panel
 
 ### S1-15 Site info 'Uses from your browser' page and summary row
 
+````
+PT-S1-15-1  Five rows with long provider names fit the 380 px popover in both themes
+  Added:     2026-10-27, S1-15, branch wip/int-S1-15
+  Check:     The Uses page of the site info popover, with five rows whose provider names are about 60 characters long, one of them Only this time, keeps every row inside the 380 px popover, wraps the provider line instead of widening the page, scrolls inside the 460 px cap and keeps the Tunnel row and its Change reachable, in light and in dark
+  Why here:  The visual state draws three rows with the shortest provider names the browser ships; only a real window with long names from a provider the person added shows the wrap, the cap and the scroll, and the dim text on both backgrounds
+  Setup:     A real build, a website on a name mapped to this computer, and a profile with a provider added for ETH_NET_0_1 and for IPFS_0_1 whose names are 60 characters long; the site holds five groups (ETH_NET_0_1 read and broadcast, IPFS_0_1 read and store, WEB3_SCORE_0_1 read), IPFS store as Only this time
+  Steps:     1. Open the site info popover with the key button and press the Uses row. 2. Look at the five rows and scroll the page with the wheel and with the keyboard. 3. Tab to the last switch and to Change. 4. Repeat in the other theme
+  Expected:  No horizontal scroll; each row shows its words, then its code and provider in dim type that wraps to a second line; the Only this time tag sits beside the words of the IPFS store row; the page scrolls inside the popover and the Tunnel row at the bottom is reachable by the keyboard; the dim lines read against the surface in both themes
+  Failure:   Text running out of a row or over its switch, a page wider than the popover, a Change button that cannot be reached, or dim text that is hard to read in one theme
+  Evidence:  A screenshot of the top and the bottom of the page in each theme
+  Status:    open
+````
+
 ### S1-16 Toolbar status chip for outstanding integration calls, including ENS loads
 
 ### S1-17a Standard code coverage guard and catalogue section; dev code-grant hook

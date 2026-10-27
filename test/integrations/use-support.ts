@@ -3,6 +3,7 @@
 import type { ElectronApplication, Page } from 'playwright'
 import { appManifest, pageCall } from '../app-behaviours/app-behaviour-support.js'
 import type { AppServer } from '../app-behaviours/app-behaviour-support.js'
+import { popoverShown, waitFor } from '../support/smoke-helpers.mjs'
 
 export { startAppServer } from '../app-behaviours/app-behaviour-support.js'
 export type { AppServer } from '../app-behaviours/app-behaviour-support.js'
@@ -61,5 +62,69 @@ export async function readRows (panel: Page): Promise<Array<{ id: string, words:
     detail: row.querySelector('.q-choice-detail')?.textContent ?? '',
     risk: row.querySelector('.q-chip')?.textContent ?? '',
     on: row.querySelector('.q-switch')?.getAttribute('aria-checked') === 'true'
+  })))
+}
+
+/** A name the browser maps to loopback, so a site on it is a website that can go through a tunnel (a loopback address never can). */
+export const NAMED_HOST = 'uses.test'
+
+/** The launch argument that maps `NAMED_HOST` to this computer and leaves every other name unresolvable. */
+export const NAMED_HOST_RULES = `--host-resolver-rules=MAP ${NAMED_HOST} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`
+
+/** The same server as the site on `NAMED_HOST`, which serves the same port under that name. */
+export function underName (server: AppServer): AppServer {
+  return { ...server, origin: `http://${NAMED_HOST}:${new URL(server.origin).port}` }
+}
+
+/** Takes the handle `orivon.use` gave for `code` and keeps it on the page, so a later call goes through a handle obtained before a switch moved. */
+export async function holdHandle (server: AppServer, view: Page, code: string): Promise<void> {
+  await pageCall(server, view, async (asked: string) => {
+    const w = window as unknown as { orivon: { use: (codes: string[]) => Promise<Array<Record<string, unknown> | null>> }, __held?: Record<string, unknown> }
+    const [handle] = await w.orivon.use([asked])
+    w.__held = handle ?? undefined
+  }, code)
+}
+
+/** What a call of the held handle came to: `ok`, or the code of the error it rejected with. */
+export async function callHeld (server: AppServer, view: Page, fn: string, args: readonly unknown[]): Promise<string> {
+  return await pageCall(server, view, async (name: string, given: unknown[]) => {
+    const held = (window as unknown as { __held?: Record<string, (...rest: unknown[]) => Promise<unknown>> }).__held
+    try {
+      await held?.[name]?.(...given)
+      return 'ok'
+    } catch (error) {
+      return (error as { code?: string }).code ?? String(error)
+    }
+  }, fn, [...args])
+}
+
+const findSiteInfo = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().includes('/site-info/') && !w.isClosed())
+
+/** Opens the site info popover with the key button and waits until its main page has the Uses row (or, with `bare`, is drawn at all). */
+export async function openSiteInfo (app: ElectronApplication, chrome: Page): Promise<Page> {
+  await chrome.waitForSelector('#site-permissions-btn:not([hidden])')
+  await chrome.click('#site-permissions-btn')
+  if (!await waitFor(async () => await popoverShown(app, '/site-info/'))) throw new Error('the site info popover did not open')
+  const popup = findSiteInfo(app) as Page
+  await popup.waitForSelector('#main-page .site-header')
+  return popup
+}
+
+/** Closes the popover with Escape and waits until it is gone. */
+export async function closeSiteInfo (app: ElectronApplication, popup: Page): Promise<void> {
+  await popup.keyboard.press('Escape')
+  if (!await waitFor(async () => !(await popoverShown(app, '/site-info/')))) throw new Error('the site info popover did not close')
+}
+
+/** The rows of the Uses page as the person reads them. */
+export async function readUses (popup: Page): Promise<Array<{ code: string, group: string, words: string, tag: string, provider: string, once: boolean, on: boolean }>> {
+  return await popup.evaluate(() => Array.from(document.querySelectorAll('#uses-list .use-row')).map((row) => ({
+    code: (row as HTMLElement).dataset['code'] ?? '',
+    group: (row as HTMLElement).dataset['group'] ?? '',
+    words: row.querySelector('.use-words')?.textContent ?? '',
+    tag: row.querySelector('.use-tag')?.textContent ?? '',
+    provider: row.querySelector('.use-provider')?.textContent ?? '',
+    once: row.querySelector('.use-once')?.textContent === 'Only this time',
+    on: row.querySelector('.switch')?.getAttribute('aria-checked') === 'true'
   })))
 }
