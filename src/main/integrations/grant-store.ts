@@ -126,7 +126,7 @@ export function parseGrants (list: unknown): { readonly grants: IntegrationGrant
 
 /** The records of the profile folder `userData`, read without a store; the records a private session is copied from. */
 export function readStoredGrants (userData: string, log: Log = () => {}): readonly IntegrationGrant[] {
-  const read = readStoredFile(join(userData, INTEGRATIONS_DIR, GRANTS_FILE), FILE_VERSION, log)
+  const read = readStoredFile(join(userData, INTEGRATIONS_DIR, GRANTS_FILE), FILE_VERSION, log, { setAside: false })
   return read.kind === 'read' ? parseGrants(read.file.grants).grants : []
 }
 

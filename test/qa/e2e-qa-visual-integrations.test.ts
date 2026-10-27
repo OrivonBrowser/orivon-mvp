@@ -1,10 +1,11 @@
 // Visual QA of what the Integrations work adds to the question panel: a risk chip on every row (Low grey, Medium amber,
 // High red, Severe black on red with a stop icon, never green), the asker's score beside the origin, short fact lines, the
-// line that says a high-risk row makes a button need two presses, and a pick-one list; and of orivon://integrations with
-// the network nodes (an ordered list under a code, a row switched off, a code nobody answers) and the link schemes
-// (a built-in and an installed integration for one scheme, and what going back looks like). A question is asked through
-// the e2e build's test hook and the page's rows are described through its own, in light and in dark, audited, compared
-// with a machine-local pixel baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them).
+// line that says a high-risk row makes a button need two presses, a pick-one list, and the sheet for a code nothing provides;
+// and of orivon://integrations with the network nodes (an ordered list under a code, a row switched off, a code nobody
+// answers) and the link schemes (a built-in and an installed integration for one scheme, and what going back looks like).
+// A question is asked through the e2e build's test hook and the page's rows are described through its own, in light and in
+// dark, audited, compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/ for a reader
+// (npm run qa:report lists them).
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
@@ -20,6 +21,7 @@ import type { QuestionSpec } from '../../src/main/shell/question/question-spec.j
 import type { CodeGrantPlan } from '../../src/broker/use-contracts.js'
 import { codeGrantQuestion, describeCodeGrant } from '../../src/main/consent/code-grant-words.js'
 import type { CodeFacts } from '../../src/main/consent/code-grant-words.js'
+import { missingProviderQuestion } from '../../src/main/consent/missing-provider-sheet.js'
 import type { ElectronApplication } from 'playwright'
 import type { Integration } from '../../src/contracts/index.js'
 import { ALL_BUILT_INS, MINE, CODE, FEEDS, builtIn, describeBuiltIns, installedRow, namesUnder, openIntegrations, seedInstalled } from '../support/integrations-page-support.js'
@@ -313,4 +315,53 @@ for (const scheme of SCHEMES) {
       await closeElectron(app)
     }
   }, QA_TEST_TIMEOUT_MS)
+
+  it(`the missing-provider sheet offers Explore beside a selected Not now, and in a private window says nothing can be added (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme })
+    try {
+      await stubNativeDialogs(app)
+      await runPhase('visual states of the missing-provider sheet', async (check) => {
+        await visit(app, chrome, `${server.origin}/`)
+        const request = { code: 'BTC_NET_0_1', title: 'Bitcoin network', origin: 'https://bisq.eth', isPrivate: false }
+        await askDevQuestion(app, missingProviderQuestion(request, []))
+        const panel = await waitQuestion(app)
+        await panel.waitForSelector('.q:not(.arming)')
+        const said = await readQuestion(panel)
+        check('the title names the site, the module and the code', said.title === 'https://bisq.eth needs Bitcoin network (BTC_NET_0_1). Your browser has none yet.', said.title)
+        check('two entries with Not now selected, and Cancel and Continue', said.options.join('|') === 'Look for one in Explore|Not now' && said.picked === 'Not now' && said.buttons.join('|') === 'Cancel|Continue', JSON.stringify(said))
+        await panel.locator('.q-option[data-option="explore"]').click()
+        check('picking Explore moves the selection', await waitFor(async () => (await readQuestion(panel)).picked === 'Look for one in Explore'))
+        await panel.locator('.q-option[data-option="not-now"]').click()
+        check('picking Not now moves it back', await waitFor(async () => (await readQuestion(panel)).picked === 'Not now'))
+        const fit = await panelFits(panel)
+        check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
+        await state(check, app, `missing-provider-sheet-${scheme}`, {
+          expected: 'A question panel floats under the address pill. Its header names "https://bisq.eth" and there is no score badge. The heading reads "https://bisq.eth needs Bitcoin network (BTC_NET_0_1). Your browser has none yet." and under it the line "Choose what to do about it." Then two radio rows, one under another, each with a round radio button and its words: "Look for one in Explore" with the dim line "Opens Explore in a new tab, searching for BTC_NET_0_1." under it, and "Not now". Exactly one radio is filled and its row has an accent outline and a faint accent wash: "Not now", the second. No row has a chip or a badge. Below, two buttons, Cancel (outlined) and Continue (filled). There is no line about pressing twice. Nothing is cut or overlaps.',
+          action: 'Asked the panel the question the missing-provider sheet draws for a site that needs the Bitcoin network, through the test hook, picked Explore and then Not now again.',
+          pointer: 'keep',
+          ignore: [FIXTURE_ADDRESS]
+        })
+        await answerQuestion(app, 'Continue')
+        expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
+        check('Continue answers with the entry picked', (await devQuestionResults(app))[0]?.option === 'not-now')
+
+        await askDevQuestion(app, missingProviderQuestion({ ...request, isPrivate: true }, []))
+        const notice = await waitQuestion(app)
+        await notice.waitForSelector('.q:not(.arming)')
+        const told = await readQuestion(notice)
+        check('a private window says integrations cannot be added and has one button', told.message === 'Integrations cannot be added in a private window.' && told.buttons.join('|') === 'OK' && told.options.length === 0, JSON.stringify(told))
+        await state(check, app, `missing-provider-sheet-private-${scheme}`, {
+          expected: 'A small question panel under the address pill. Its header names "https://bisq.eth". The heading reads "https://bisq.eth needs Bitcoin network (BTC_NET_0_1). Your browser has none yet." and under it, in bold, "Integrations cannot be added in a private window." There are no radio rows, no switches and no chips. One button, OK, at the right end. Nothing is cut or overlaps.',
+          action: 'Asked the panel the question the missing-provider sheet draws in a private window, through the test hook.',
+          pointer: 'keep',
+          ignore: [FIXTURE_ADDRESS]
+        })
+        await answerQuestion(app, 'OK')
+        expect(await waitFor(async () => (await devQuestionResults(app)).length === 2)).toBe(true)
+        check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS * 2)
 }

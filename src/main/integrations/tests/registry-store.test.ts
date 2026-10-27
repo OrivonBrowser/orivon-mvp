@@ -98,6 +98,15 @@ describe('the registry files', () => {
     expect(readFileSync(join(userData, 'integrations', 'installed.json.corrupt'), 'utf8')).toBe(text)
   })
 
+  it('are read by a reader that only looks without leaving a copy beside an unusable file', () => {
+    const userData = profile()
+    mkdirSync(join(userData, 'integrations'), { recursive: true })
+    writeFileSync(join(userData, 'integrations', 'installed.json'), '{ not json')
+    expect(readInstalledEntries(userData)).toEqual([])
+    expect(readInstalledNamespacesBeforeReady(userData)).toEqual([])
+    expect(filesIn(userData)).toEqual(['installed.json'])
+  })
+
   it('drop a row that does not hold and keep the rest, saying how many', () => {
     const userData = profile()
     const { entries, choices } = entriesFor()

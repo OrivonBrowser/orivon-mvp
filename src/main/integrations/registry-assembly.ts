@@ -73,8 +73,8 @@ export function repaired (entries: readonly IntegrationEntry[]): IntegrationEntr
 }
 
 /**
- * What a private session runs: the rows the person let in. An exclusive group whose active row was left out is served by
- * the built-in that sat idle beside it, as it is when that row is removed; without that, the code has nothing behind it there.
+ * What a private session runs: the rows the person let in. An exclusive group with no active row among them is served by
+ * its idle built-in, including a group the person left with nothing active; without that, the code has nothing behind it there.
  */
 export function privateView (entries: readonly IntegrationEntry[]): IntegrationEntry[] {
   const allowed = entries.filter(allowedInPrivateWindows)

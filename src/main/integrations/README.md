@@ -7,7 +7,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 
 | File | What it is |
 |---|---|
-| `stored-file.ts` | reads a JSON file of the stores as untrusted text; a file that cannot be used is copied beside itself as `<name>.corrupt` |
+| `stored-file.ts` | reads a JSON file of the stores as untrusted text; a file that cannot be used is copied beside itself as `<name>.corrupt` when a store may write over it (the readers that only look never copy), and one over the size limit is left alone |
 | `entry-codec.ts` | how a built-in's choices and an installed row are written and read back; an installed row is rebuilt from its pinned declaration and must hash to the hash it carries |
 | `registry-store.ts` | `integrations/builtins.json` and `integrations/installed.json`; `readInstalledNamespacesBeforeReady` for the verifier's start |
 | `grant-store.ts` | `integrations/grants.json`, the record of what the person accepted, by principal |
@@ -61,8 +61,8 @@ choices copied with the preferences, and the installed rows, records and code gr
 carried over for the integrations the person allowed), runs the built-ins whose own switch is on, and holds every change
 in memory. It refuses what would make it another registry: `install`, `uninstall` and `setPrivateWindows` answer
 `private-session`, and so does a `change` that adds or drops a row or touches the switch. The switch is the person's, set
-in a normal window. An exclusive group whose active row was not let in is served there by the built-in that sat idle
-beside it, as it is after that row is removed; a group whose built-ins are all off has nothing active.
+in a normal window. An exclusive group with no active row among those let in is served there by its idle built-in, including
+one the person left with nothing active in a normal window; a group whose built-ins are all off has nothing active.
 
 **The namespaces before Electron is ready.** `readInstalledNamespacesBeforeReady` reads `installed.json` synchronously, by the
 same checks as the service, and answers the keys of the name-resolution rows that are not off. It does not check them
