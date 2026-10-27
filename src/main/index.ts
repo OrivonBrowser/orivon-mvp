@@ -3,6 +3,7 @@ import { app, BaseWindow, dialog, nativeTheme, screen, session } from 'electron'
 import { createShellWindow, resolveDashboardUrl } from './shell/window.js'
 import { fileProtocolFuse } from './local-files/file-fuse.js'
 import { answerLaunch } from './shell/opener.js'
+import { openBeside } from './shell/open-beside.js'
 import { createShellServices } from './shell/shell-services.js'
 import { createShellSoftening } from './shell/shell-softening.js'
 import { runShellInstallers } from './shell/shell-installers.js'
@@ -216,7 +217,11 @@ export function boot (runtime: Runtime): void {
     // is about to show one.
     publishWindowForSender(ctx, (sender) => shell.windows.findTab(sender)?.window.window)
     // The same lateness: the app-update offers look at open tabs and ask the chosen Web3 Score provider.
-    publishOpenTabs(ctx, { on: (origin) => shell.windows.liveTabsOn(origin), origins: () => shell.windows.liveTabOrigins() })
+    publishOpenTabs(ctx, {
+      on: (origin) => shell.windows.liveTabsOn(origin),
+      origins: () => shell.windows.liveTabOrigins(),
+      open: (url, from) => { openBeside(shell.windows, url, from) }
+    })
     publishScoreVerdictFor(ctx, shell.scoreProvider.verdictFor)
     // Asked by every consent surface, long after this line: whether a site's high-risk rows are shown softened.
     publishScoreSofteningFor(ctx, createShellSoftening({ siteTrustFor: (origin) => shell.windows.liveTabsOn(origin).length === 0 ? undefined : shell.windows.focused()?.siteTrustFor?.(origin), enabled: () => shell.settings.get('consent.softenForLevel4') }))
