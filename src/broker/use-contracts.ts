@@ -127,6 +127,11 @@ export interface BrokerUseMethods {
   /** One group, or every group of the code when `group` is absent; whether anything was removed. */
   revoke (origin: string, code: string, group?: string): boolean
   granted (origin: string): readonly CodeGrant[]
+  /**
+   * Whether the site holds any code grant now, this-time or remembered. Synchronous and free of side effects, for the check made on
+   * every document the site loads: it keeps no state for a site that holds nothing, and finds a grant stored on disk at the first load.
+   */
+  hasGrantsSync (origin: string): boolean
   declineFor (origin: string, code: string): void
   /**
    * The handle to build for a code, or null when no group of it is granted or nothing provides it. `provided`

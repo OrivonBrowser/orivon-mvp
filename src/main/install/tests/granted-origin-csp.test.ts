@@ -12,7 +12,7 @@ vi.mock('../../../loader/electron/serve.js', () => ({
   liveCspHeaderFor
 }))
 
-const { defaultSessionGrantedOriginCsp, documentOriginOf, GRANTED_ORIGIN_CSP_FILTER, withAppendedCsp } = await import('../granted-origin-csp.js')
+const { CODE_GRANT_SCRIPT_CSP, defaultSessionGrantedOriginCsp, documentOriginOf, GRANTED_ORIGIN_CSP_FILTER, withAppendedCsp } = await import('../granted-origin-csp.js')
 
 const ORIGIN = 'http://127.0.0.1:8874'
 const CSP = "default-src 'self'; script-src 'self'"
@@ -32,8 +32,9 @@ function details (overrides: Partial<OnHeadersReceivedListenerDetails>): OnHeade
   }
 }
 
-function brokerWith (opts: { hasGrant?: boolean, isolated?: boolean, manifestFails?: boolean } = {}): Broker {
+function brokerWith (opts: { hasGrant?: boolean, codeGrant?: boolean, isolated?: boolean, manifestFails?: boolean } = {}): Broker {
   return {
+    use: { hasGrantsSync: () => opts.codeGrant === true },
     app: {
       hasGrantsSync: () => opts.hasGrant === true,
       manifest: async () => {
@@ -232,5 +233,56 @@ describe('defaultSessionGrantedOriginCsp -- the default session\'s one handler f
     liveCspHeaderFor.mockRejectedValueOnce(new Error('broker gone'))
     const handler = defaultSessionGrantedOriginCsp(brokerWith({ hasGrant: true }))
     await expect(handler(details({}), SEED)).rejects.toThrow('broker gone')
+  })
+})
+
+describe('defaultSessionGrantedOriginCsp -- a site that holds only a code grant', () => {
+  const SEED: ResponseHeadersResult = { responseHeaders: {} }
+
+  it('gets a script policy with no inline script and no blob:, and not the app policy, which would cut a site off its own CDN and API', async () => {
+    served.clear()
+    liveCspHeaderFor.mockClear()
+    const handler = defaultSessionGrantedOriginCsp(brokerWith({ codeGrant: true }))
+    const result = await handler(details({}), SEED)
+
+    expect(result.responseHeaders['Content-Security-Policy']).toEqual([CODE_GRANT_SCRIPT_CSP])
+    expect(CODE_GRANT_SCRIPT_CSP).not.toMatch(/unsafe-inline|blob:|data:|default-src|connect-src/)
+    expect(CODE_GRANT_SCRIPT_CSP).toMatch(/^script-src /)
+    expect(liveCspHeaderFor).not.toHaveBeenCalled()
+  })
+
+  it('keeps the server\'s own policy beside it, so the browser enforces both', async () => {
+    served.clear()
+    const handler = defaultSessionGrantedOriginCsp(brokerWith({ codeGrant: true }))
+    const result = await handler(details({ responseHeaders: { 'Content-Security-Policy': ["img-src 'self'"] } }), { responseHeaders: { 'Content-Security-Policy': ["img-src 'self'"] } })
+    expect(result.responseHeaders['Content-Security-Policy']).toEqual(["img-src 'self'", CODE_GRANT_SCRIPT_CSP])
+  })
+
+  it('covers a worker script of that site, and adds no isolation header to anything', async () => {
+    served.clear()
+    const handler = defaultSessionGrantedOriginCsp(brokerWith({ codeGrant: true, isolated: true }))
+    const worker = await handler(details({ resourceType: 'script', url: `${ORIGIN}/worker.js` }), SEED)
+    const document = await handler(details({}), SEED)
+    expect(worker.responseHeaders['Content-Security-Policy']).toEqual([CODE_GRANT_SCRIPT_CSP])
+    expect(document.responseHeaders['cross-origin-opener-policy']).toBeUndefined()
+  })
+
+  it('gives a site that holds an app grant too the full app policy alone', async () => {
+    served.clear()
+    liveCspHeaderFor.mockResolvedValueOnce(CSP)
+    const handler = defaultSessionGrantedOriginCsp(brokerWith({ hasGrant: true, codeGrant: true }))
+    const result = await handler(details({}), SEED)
+    expect(result.responseHeaders['Content-Security-Policy']).toEqual([CSP])
+  })
+
+  it('leaves a site that holds neither untouched, and asks the code grants nothing for a response that is no document', async () => {
+    served.clear()
+    const asked = vi.fn(() => true)
+    const handler = defaultSessionGrantedOriginCsp({ app: { hasGrantsSync: () => false, manifest: vi.fn() }, use: { hasGrantsSync: asked } } as unknown as Broker)
+    expect(await handler(details({ resourceType: 'image' }), SEED)).toBe(SEED)
+    expect(asked).not.toHaveBeenCalled()
+    expect(await handler(details({}), SEED)).not.toBe(SEED)
+    asked.mockReturnValue(false)
+    expect(await handler(details({}), SEED)).toBe(SEED)
   })
 })

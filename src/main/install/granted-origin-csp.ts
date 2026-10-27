@@ -72,6 +72,16 @@ const WORKER_SCRIPT_TYPES: ReadonlySet<string> = new Set(['script', 'other'])
 export const GRANTED_ORIGIN_CSP_FILTER: WebRequestFilter = { urls: ['<all_urls>'], types: ['mainFrame', 'subFrame', 'object', 'script'] }
 
 /**
+ * What a site that holds only a code grant is served beside its own policy: scripts from the document or any web host, none inline and
+ * none from `blob:`. The caller filter of `orivon.use` counts a script of any http(s) address as the page's, and an extension's isolated
+ * content script can write an inline `<script>`, which that filter would count as the page too; with no inline script the route is shut.
+ * Only the script directive: the full app policy would also cut the site off its own CDN, API and images.
+ * What it costs: the site's own inline scripts stop running from the next load, and an extension can still add `<script src>` from a host the
+ * policy allows (`docs/architecture/security-model.md` T52).
+ */
+export const CODE_GRANT_SCRIPT_CSP = "script-src 'self' http: https: 'unsafe-eval' 'wasm-unsafe-eval'"
+
+/**
  * `headers` plus `csp` as one more Content-Security-Policy value. The
  * server's own policy stays: the browser enforces every policy it is sent,
  * so the result is their intersection, never a relaxation of either.
@@ -139,7 +149,10 @@ export function defaultSessionGrantedOriginCsp (broker: Broker): HeadersReceived
   return async (details, current) => {
     const documentOrigin = documentOriginOf(details)
     const origin = documentOrigin ?? workerScriptOriginOf(details)
-    if (origin === null || broker.app.hasGrantsSync(origin) !== true) return current
+    if (origin === null) return current
+    if (broker.app.hasGrantsSync(origin) !== true) {
+      return broker.use.hasGrantsSync(origin) ? { ...current, responseHeaders: withAppendedCsp(current.responseHeaders, CODE_GRANT_SCRIPT_CSP) } : current
+    }
     // A manifest that cannot be read means "not isolated", never a document
     // without its policy.
     const [csp, isolated] = await Promise.all([
