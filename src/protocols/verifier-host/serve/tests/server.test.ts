@@ -15,7 +15,7 @@ import { createRunCertificate } from '../certificate.js'
 import { DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER } from '../../../../loader/fetch/content-root.js'
 import { leafOf } from '../../../../loader/leaf-hash.js'
 import { MAX_BUFFERED_BYTES, createVerifierServer } from '../server.js'
-import { RoutedSites, Sites } from '../sites.js'
+import { RoutedSites, SITE_TTL_MS, Sites } from '../sites.js'
 import { BlockSource } from '../../../ipfs/blockstore.js'
 import { DEFAULT_LIMITS } from '../../../ipfs/limits.js'
 import { openPath } from '../../../ipfs/unixfs.js'
@@ -138,10 +138,10 @@ afterAll(() => { server.close() })
 
 interface Reply { status: number, headers: Record<string, string | string[] | undefined>, body: Buffer, error?: string }
 
-async function get (path: string, options: { host?: string, servername?: string, method?: string, headers?: Record<string, string> } = {}): Promise<Reply> {
+async function get (path: string, options: { host?: string, servername?: string, method?: string, headers?: Record<string, string>, port?: number } = {}): Promise<Reply> {
   const host = options.host ?? 'site.eth'
   return await new Promise((resolve) => {
-    const req = request({ host: '127.0.0.1', port, path, method: options.method ?? 'GET', servername: options.servername ?? host, rejectUnauthorized: false, headers: { host, ...options.headers } }, (res) => {
+    const req = request({ host: '127.0.0.1', port: options.port ?? port, path, method: options.method ?? 'GET', servername: options.servername ?? host, rejectUnauthorized: false, headers: { host, ...options.headers } }, (res) => {
       const chunks: Buffer[] = []
       res.on('data', (c: Buffer) => chunks.push(c))
       res.on('end', () => { resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) }) })
@@ -204,6 +204,32 @@ describe('the .eth loopback server', () => {
     const moved = await get('/app.js', { headers: { 'x-orivon-content-root': 'bafkqaaa' } })
     expect(moved.status).toBe(409)
     expect(moved.body.toString()).toContain(`now points to ${ROOT}`)
+  })
+
+  it("serves a page's own requests from the root its document came from after the name moved, and an install's read from where the name points now", async () => {
+    const NEXT = 'bafkqaab'
+    const clock = { now: 0 }
+    let points = ROOT
+    const moving: DataGatherer = { id: 'stub', supports: () => true, mount: async () => ({ ...site, root: { kind: 'ipfs', cid: points } }) }
+    const resolves: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [{ type: 'contenthash', pointer: { kind: 'ipfs', cid: points }, provenance: { via: 'fixture' } }] }
+    const movingRegistry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolves], sources: [{ row: 'ipfs-node', gatherer: moving }] }), defineProtocol(IPFS, { resolvers: createIpfsAddressResolvers() })])
+    const movingServer = createVerifierServer(movingRegistry, new RoutedSites(new Sites(movingRegistry, () => clock.now), () => new Sites(movingRegistry)), certificate)
+    await new Promise<void>((resolve) => movingServer.listen(0, '127.0.0.1', resolve))
+    try {
+      const at = (movingServer.address() as AddressInfo).port
+      const page = { 'sec-fetch-site': 'same-origin' }
+      expect((await get('/app.js', { port: at, headers: page })).headers.etag).toBe(`"${ROOT}"`)
+      points = NEXT
+      clock.now = SITE_TTL_MS + 1
+      await get('/app.js', { port: at, headers: page })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect((await get('/app.js', { port: at, headers: page })).headers.etag).toBe(`"${ROOT}"`)
+      const install = await get('/app.js', { port: at, headers: { ...page, 'x-orivon-content-root': NEXT } })
+      expect(install.status).toBe(200)
+      expect(install.headers.etag).toBe(`"${NEXT}"`)
+    } finally {
+      movingServer.close()
+    }
   })
 
   it('redirects a directory without its slash, as a gateway does', async () => {

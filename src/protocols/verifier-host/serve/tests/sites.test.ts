@@ -311,6 +311,24 @@ describe('Sites -- stale-while-revalidate', () => {
       expect((await sites.current('a.eth', P))?.site.servedFrom?.source).toBe('swarm-node')
     })
 
+    it('tells a reader that asks where the name points now, while the open document goes on describing what it runs', async () => {
+      const { clock, mounts, sites } = movable()
+      const first = await sites.get('a.eth', P, false, true)
+      clock.now = SITE_TTL_MS + 1
+      mounts.node = false
+      await revalidated(sites)
+      expect((await sites.latest('a.eth', P)).site.servedFrom?.source).toBe('swarm-node')
+      expect((await sites.get('a.eth', P))).toBe(first)
+      expect(await sites.current('a.eth', P)).toBe(first)
+    })
+
+    it('answers a reader that asks where the name points with what `get` gives, when nothing has moved', async () => {
+      const { sites } = movable()
+      const first = await sites.get('a.eth', P, false, true)
+      expect(await sites.latest('a.eth', P)).toBe(first)
+      expect((await sites.latest('a.eth', undefined)).site.servedFrom?.source).toBe('ipfs-node')
+    })
+
     it('does not re-prove on every request while it waits for that load', async () => {
       const { clock, mounts, sites } = movable()
       await sites.get('a.eth', P, false, true)

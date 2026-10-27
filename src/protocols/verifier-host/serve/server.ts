@@ -178,12 +178,15 @@ async function handle (registry: ProtocolRegistry, sites: SiteSource, routes: Se
   let servedByNode = false
   const partition = partitionOf(req, host)
   try {
-    const { site } = await sites.get(host, partition, routeOf(req), isNavigation(req), isDocumentLoad(req), loadChoiceOf(req))
+    // One install reads one root: a request naming another means the name moved on mid-load, so it reads where the name points now,
+    // while a page's own requests go on being served from the root its document came from.
+    const expected = req.headers[CONTENT_ROOT_HEADER]
+    const { site } = typeof expected === 'string'
+      ? await sites.latest(host, partition, routeOf(req), isNavigation(req), loadChoiceOf(req))
+      : await sites.get(host, partition, routeOf(req), isNavigation(req), isDocumentLoad(req), loadChoiceOf(req))
     root = site.root === undefined ? undefined : rootId(site.root)
     servedByNode = site.servedFrom?.source === 'ipfs-node'
     const etag = root === undefined ? undefined : `"${root}"`
-    // One install reads one root: a request naming another means the name moved on mid-load.
-    const expected = req.headers[CONTENT_ROOT_HEADER]
     if (typeof expected === 'string' && expected !== root) {
       res.writeHead(409, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(root === undefined ? `${host} now loads from a source that names no content root, not ${expected}` : `${host} now points to ${root}, not ${expected}`)
       return

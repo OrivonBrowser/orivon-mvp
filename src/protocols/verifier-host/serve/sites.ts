@@ -236,6 +236,16 @@ export class Sites {
     ).finally(() => { entry.revalidating = undefined })
   }
 
+  /**
+   * Where the name points now, for a reader that asks where the name is and not what the open document runs (the check that an app
+   * has a new version): `get`'s answer, or the record a background re-prove found on other bytes. The document's own files and its
+   * evidence stay with `get` and `current`.
+   */
+  async latest (host: string, partition: string | undefined, retry = false, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord> {
+    const record = await this.get(host, partition, retry, false, choice)
+    return partition === undefined ? record : this.entries.get(this.keyOf(partition, host, choice))?.moved ?? record
+  }
+
   /** The site currently mounted for `host` in `partition`, without
    * resolving anything. Serves a stale `good` the same way `get` does, and
    * nothing `get` would refuse to serve. */
@@ -312,6 +322,8 @@ export class Sites {
 /** What the server asks to mount a site: by the route its fetches take. */
 export interface SiteSource {
   get: (host: string, partition: string | undefined, route?: FetchRoute, retry?: boolean, fresh?: boolean, choice?: LoadChoice) => Promise<SiteRecord>
+  /** `get` for a reader that asks where the name points now (see `Sites.latest`). */
+  latest: (host: string, partition: string | undefined, route?: FetchRoute, retry?: boolean, choice?: LoadChoice) => Promise<SiteRecord>
 }
 
 /**
@@ -336,6 +348,10 @@ export class RoutedSites implements SiteSource {
 
   async get (host: string, partition: string | undefined, route?: FetchRoute, retry = false, fresh = false, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord> {
     return await this.for(route).get(host, partition, retry, fresh, choice)
+  }
+
+  async latest (host: string, partition: string | undefined, route?: FetchRoute, retry = false, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord> {
+    return await this.for(route).latest(host, partition, retry, choice)
   }
 
   async current (host: string, partition: string, route?: FetchRoute, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord | undefined> {
