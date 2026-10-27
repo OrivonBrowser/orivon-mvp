@@ -617,6 +617,15 @@ describe('work that outlives the page\'s interest', () => {
     expect(slow.calls).toHaveLength(USE_LIMITS.inFlightPerCode + 2)
   })
 
+  it('frees the slot of a provider that never ends one max call length after the call\'s deadline', async () => {
+    const stuck = provider('stuck', () => new Promise(() => {}))
+    const { router } = build(table({ [NET]: [stuck] }))
+    for (let index = 0; index < USE_LIMITS.inFlightPerCode; index++) await abandon(router)
+    expect(await abandon(router)).toBe('limit')
+    await vi.advanceTimersByTimeAsync(USE_LIMITS.maxCallMs * 2 + 1)
+    expect(await abandon(router)).toBe('closed')
+  })
+
   it('counts a call that timed out the same way', async () => {
     const stuck = provider('stuck', () => new Promise(() => {}))
     const { router } = build(table({ [NET]: [stuck] }))
