@@ -65,6 +65,18 @@ describe("a site's own choice of where it loads from", () => {
     expect(await host.answer({ kind: 'provenance', host: 'pick.eth', partition: PAGE })).not.toBeNull()
   })
 
+  it('honours a choice in the site\'s own partition only: a request of another site\'s page, or a shell request that names one, is mounted under none', async () => {
+    const OTHER = 'https://other.example'
+    const host = await startHost(config(), deps())
+    running.push(host)
+    expect(await get(host.port, { 'x-orivon-partition': OTHER, 'x-orivon-load-from': 'ipfs-gateways', 'x-orivon-cross-check': '1' })).toBe(200)
+    expect(await host.answer({ kind: 'provenance', host: 'pick.eth', partition: PAGE })).toBeNull()
+    expect(await host.answer({ kind: 'provenance', host: 'pick.eth', partition: OTHER }), 'the mount of the other page is kept under no choice').not.toBeNull()
+    expect(await host.answer({ kind: 'provenance', host: 'pick.eth', partition: OTHER, loadFrom: 'ipfs-gateways', crossCheck: true }), 'and asked for with one it is the same mount').not.toBeNull()
+    expect(await host.answer({ kind: 'mount', host: 'pick.eth', partition: 'https://third.example', loadFrom: 'ipfs-gateways', crossCheck: true })).toMatchObject({ host: 'pick.eth' })
+    expect(await host.answer({ kind: 'provenance', host: 'pick.eth', partition: 'https://third.example' })).not.toBeNull()
+  })
+
   it('takes a value that is not a row of the table for no choice', async () => {
     const host = await startHost(config(), deps())
     running.push(host)

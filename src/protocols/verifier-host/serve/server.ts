@@ -23,7 +23,7 @@ import { CONSENT_PATH, SourceConsent } from '../gateway-consent.js'
 import { answerConsent, gatewayOffer, isDocumentLoad } from './gateway-offer.js'
 import { expectedLeafOf } from './leaf-check.js'
 import type { SiteSource } from './sites.js'
-import { loadChoiceOf } from './load-choice-of.js'
+import { NO_CHOICE, loadChoiceOf } from './load-choice-of.js'
 import { paceOf, routeOf } from './route-of.js'
 import type { ServeRoutes } from './route-of.js'
 import { FILE_RETRIES, readWithRetries } from './retry.js'
@@ -191,8 +191,10 @@ async function handle (registry: ProtocolRegistry, sites: SiteSource, routes: Se
   let root: string | undefined
   let servedByNode = false
   const partition = partitionOf(req, host)
+  // The choice made for this site holds in its own partition only: another site's page that embeds it would otherwise load it through a source the person never agreed to there, and learn from the result that they chose one.
+  const choice = partition === `https://${host}` ? loadChoiceOf(req) : NO_CHOICE
   try {
-    const { site } = await sites.get(host, partition, routeOf(req), isNavigation(req), isDocumentLoad(req), loadChoiceOf(req))
+    const { site } = await sites.get(host, partition, routeOf(req), isNavigation(req), isDocumentLoad(req), choice)
     root = site.root === undefined ? undefined : rootId(site.root)
     servedByNode = site.servedFrom?.source === 'ipfs-node'
     const etag = root === undefined ? undefined : `"${root}"`
