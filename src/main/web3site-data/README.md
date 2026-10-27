@@ -33,7 +33,7 @@ and named in the reply, and the steps after it still run: a site half-deleted mu
 builds the plan in one place, in this order: stop its offline download, stop serving the site (its handler is retired even when its pin answered
 for it, because the pin is going), forget its grants (`Broker.forgetOrigin`: grants, picked paths, registration, version
 floor, remembered refusal and the site's own code grants), forget what other stores keep per site (the kinds of link
-it opens, approved devices, its tunnel, its site settings), forget where the person chose it loads from (`loadChoicesStep`), clear its browser storage, remove its files and kept copy
+it opens, approved devices, its tunnel, its site settings), forget where the person chose it loads from (`loadChoicesStep`) and the broad grants it may keep when it loads from a server (`confirmedGrantsStep`), clear its browser storage, remove its files and kept copy
 from disk, and tell the Settings page.
 
 **Three places a later store, view or reason plugs in, each by adding one entry.**

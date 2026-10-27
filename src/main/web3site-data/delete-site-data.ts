@@ -12,6 +12,11 @@ export function loadChoicesStep (forget: (origin: string) => void): DeleteStep {
   return { name: 'choice of where it loads from', run: forget }
 }
 
+/** The step that forgets the broad grants the person let the site keep when it loads from a server; `forget` is the store's own. A step apart from the choice, so a failure of either is named. */
+export function confirmedGrantsStep (forget: (origin: string) => void): DeleteStep {
+  return { name: 'permissions confirmed for loading from its server', run: forget }
+}
+
 /** The reason to keep a site's data, in words a person reads after "Orivon did not delete anything:", or null to let the delete go on. */
 export type DeleteRefusal = (origin: string) => Promise<string | null> | string | null
 
