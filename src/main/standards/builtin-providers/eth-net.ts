@@ -6,7 +6,7 @@ import { fail } from '../../../broker/errors.js'
 import { LIGHT_CLIENT_CANNOT_ANSWER, LOG_RANGE_TOO_WIDE } from '../../../protocols/verifier-host/eth-rpc-params.js'
 import type { EthRpcReply } from '../../../protocols/verifier-host/protocol.js'
 import type { CodeProvider } from '../standard-router.js'
-import { failedWith, msLeft, originOf, servedBy, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
+import { failedWith, msLeft, originOf, servedForHost, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
 import { array, bytes, integer, log, orNull, quantity, record, text, transactionHash, transactionParam } from './eth-values.js'
 
 export const ETH_NET_PROVIDER_ID = 'builtin-ethereum'
@@ -161,7 +161,7 @@ export function createEthNetProvider (verifier: BuiltinVerifier, env: BuiltinEnv
     async call (_code, fn, args, context) {
       const read = Object.hasOwn(reads, fn) ? reads[fn] : undefined
       if (read === undefined) throw fail('unavailable', 'no provider can answer this call now')
-      const { caller } = servedBy(env, context)
+      const { caller } = servedForHost(env, context)
       const { method, params, ccipRead } = read.request(args)
       const reply = await verifier.verifierEthRpc(originOf(caller) ?? caller, method, params, msLeft(env, context), ccipRead)
       if (fn === 'call') return callAnswer(reply)

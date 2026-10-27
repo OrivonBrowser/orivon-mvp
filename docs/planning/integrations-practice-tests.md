@@ -1305,3 +1305,18 @@ PT-FX-10-1  An app pinned with a field this build refuses still opens, and a wid
   Evidence:  A screenshot of the app and of the prompt.
   Status:    open
 ```
+
+### FX-14 A site or app on a tunnel has every code call and record fetch on that tunnel, and the inventory lists what goes out
+
+````
+PT-FX-14-3  A routed app's reads of Ethereum, IPFS and Swarm are refused, and a tunnel-profile website's reads leave by its tunnel
+  Added:     2026-10-27, FX-14, branch wip/int-FX-14
+  Check:     An installed app routed through a SOCKS5 tunnel that calls ETH_NET_0_1_READONLY, IPFS_0_1 and SWARM_0_1 gets unavailable and the Ethereum RPCs see no request from this computer's address, and a website in the tunnel's profile that reads Ethereum shows the request in the tunnel's log and not on the direct route
+  Why here:  The unit tests fake the route hub and the host; only a real tunnel with a log shows where the verifier's requests leave. The path from a page to the code needs the browser to ask the person for a code grant (S1-14a); until that exists the call answers that the browser cannot ask for a standard, and this entry stays open
+  Setup:     An ordinary build with a logging SOCKS5 server as the tunnel, web3.lightClient on, "Use tunnel to run network nodes" off (the default), and S1-14a merged. An installed fixture app that holds ETH_NET_0_1_READONLY, IPFS_0_1 and SWARM_0_1, routed through the tunnel in its card. A fixture website on a loopback-served name that reads getBalance through ETH_NET_0_1_READONLY, put in the tunnel's profile
+  Steps:     1. In the app, call getBalance, get and Swarm get once each and record how each ends. 2. Read the tunnel's log and capture the traffic of this computer for the Ethereum RPC hosts. 3. In the website, call getBalance and read the same two records. 4. Turn the whole browser onto the tunnel and repeat step 3 in a website with no entry of its own
+  Expected:  Step 1: each ends unavailable. Step 2: no connection to an RPC host from this computer's address, and none through the tunnel for the app. Step 3: the tunnel's log shows the RPC hosts, and the capture shows no connection to them from this computer's address. Step 4: the same
+  Failure:   A call in step 1 answers: the verifier host served an app's read on the direct route. An RPC host in the capture in step 3 or 4: the tunnel's own light client is not the one answering, and the setting for the nodes decides where a page's read leaves
+  Evidence:  The tunnel's log, the capture's destination list, and how each call ended
+  Status:    open
+````

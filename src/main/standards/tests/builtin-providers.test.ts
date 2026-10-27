@@ -16,7 +16,7 @@ import type { ProviderContext } from '../standard-router.js'
 const SITE = 'https://bisq.eth'
 const NOW = 1_000_000
 const ctx: ProviderContext = { depth: 1, deadlineAt: NOW + 20_000, signal: new AbortController().signal }
-const env: BuiltinEnvironment = { now: () => NOW, partiesOf: (context) => context === ctx ? { caller: SITE } : undefined }
+const env: BuiltinEnvironment = { now: () => NOW, partiesOf: (context) => context === ctx ? { caller: SITE } : undefined, routedApp: () => false }
 const registry = createStandardRegistry(OFFICIAL_MODULES)
 
 const ADDRESS = '0x00000000000000000000000000000000000000aa'
@@ -245,6 +245,34 @@ describe('SWARM_0_1 over the built-in node', () => {
   })
 })
 
+describe('an installed app on a tunnel', () => {
+  const APP = 'https://app.example'
+  const appCtx: ProviderContext = { depth: 1, deadlineAt: NOW + 20_000, signal: new AbortController().signal }
+  const routedEnv = (routed: (origin: string) => boolean): BuiltinEnvironment => ({ now: () => NOW, partiesOf: (context) => context === appCtx ? { caller: APP } : undefined, routedApp: routed })
+  const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+
+  it('has no Ethereum, IPFS or Swarm call answered from this computer\'s address, because the host carries no app\'s route', async () => {
+    const verifier = verifierOf()
+    const routed = routedEnv((origin) => origin === APP)
+    const calls: Array<[string, Promise<unknown>]> = [
+      ['getBalance', createEthNetProvider(verifier, routed).call('ETH_NET_0_1', 'getBalance', [ADDRESS], appCtx)],
+      ['call', createEthNetProvider(verifier, routed).call('ETH_NET_0_1', 'call', [{ to: ADDRESS }], appCtx)],
+      ...(['get', 'stat', 'add', 'pin', 'unpin', 'pins'] as const).map((fn): [string, Promise<unknown>] => [`ipfs ${fn}`, createIpfsProvider(verifier, routed).call('IPFS_0_1', fn, fn === 'add' ? [new Uint8Array([1])] : [CID], appCtx)]),
+      ['swarm get', createSwarmProvider(verifier, routed).call('SWARM_0_1', 'get', ['ab'.repeat(32)], appCtx)]
+    ]
+    for (const [name, pending] of calls) expect(await failure(pending), name).toBe('unavailable')
+    for (const request of Object.values(verifier)) expect(request).not.toHaveBeenCalled()
+  })
+
+  it('asks the environment about the origin the call runs for, and answers an app that is not routed', async () => {
+    const asked: string[] = []
+    const verifier = verifierOf({ verifierEthRpc: vi.fn(async () => ok('0x1')) })
+    const provider = createEthNetProvider(verifier, routedEnv((origin) => { asked.push(origin); return false }))
+    expect(await provider.call('ETH_NET_0_1', 'chainId', [], appCtx)).toBe(1)
+    expect(asked).toEqual([APP])
+  })
+})
+
 describe('WEB3_SCORE_0_1 over the chosen score provider', () => {
   const lookup = (answer: Awaited<ReturnType<PageScoreLookup['websiteScore']>>): PageScoreLookup & { calls: Array<[string, string]> } => {
     const calls: Array<[string, string]> = []
@@ -262,7 +290,7 @@ describe('WEB3_SCORE_0_1 over the chosen score provider', () => {
   it('asks as the site an integration came from, so the lookup follows that site\'s route', async () => {
     const asked = lookup({ provider: 'Web3 Score', level: 3 })
     const integration = { ...ctx }
-    const integrationEnv: BuiltinEnvironment = { now: () => NOW, partiesOf: (context) => context === integration ? { caller: `integration:${SITE}#score` } : undefined }
+    const integrationEnv: BuiltinEnvironment = { now: () => NOW, partiesOf: (context) => context === integration ? { caller: `integration:${SITE}#score` } : undefined, routedApp: () => false }
     await createWeb3ScoreProvider(asked, integrationEnv).call('WEB3_SCORE_0_1', 'websiteScore', ['ipfs://bafy'], integration)
     expect(asked.calls).toEqual([[SITE, 'ipfs://bafy']])
   })
