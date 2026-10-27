@@ -21,7 +21,18 @@ parent README says.
 Why a loopback server and not `protocol.handle`, why every cache is kept per partition, how long a
 name stays mounted, and why an install pins its root:
 [`ADR-0030`](../../../../docs/decisions/ADR-0030-a-eth-name-is-an-origin-served-by-a-verifier.md)
-section Alternatives considered and its two amendments. Each limit is explained where it is defined.
+section Alternatives considered and its amendments. Each limit is explained where it is defined.
+
+**Only `GET` and `HEAD` are served, and a request that asks to switch protocols is refused.** Node's
+HTTP server serves an `Upgrade` request as a plain `GET` when nothing listens for the upgrade, so
+[`server.ts`](server.ts) answers it `400` before any file is opened: a page cannot open a WebSocket to
+its name, and nothing of the request can reach a source that fetches from a web server.
+
+**A name whose mount names no content root is a hosted site.** The server sends it no validator and
+`cache-control: no-store`, and answers a request pinned to a root with `409`, since a pinned request to
+a site with no root means the name moved. A file the server opened for its size and then did not read is
+let go of at once ([`server.ts`](server.ts)'s `release`), so a source holding a connection per open does
+not hold a second one for a ranged read.
 
 **The certificate is DER-encoded here** ([`certificate.ts`](certificate.ts)), about sixty lines
 over `node:crypto`; Chromium accepts it by fingerprint alone. `@peculiar/x509` would need a

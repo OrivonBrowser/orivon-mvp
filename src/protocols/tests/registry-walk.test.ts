@@ -305,6 +305,19 @@ describe('ProtocolRegistry.walk', () => {
     expect(await checksOf('http', server('http'), null)).toBe('unprotected')
   })
 
+  it('hands a name\'s DDOC record to the https row, which checks against it, and to no other row', async () => {
+    const anchor = typed('ddoc', { kind: 'ddoc-root', bundleHash: `sha256:${'a'.repeat(64)}` })
+    const https = source('https', async () => mounted('https', null))
+    await registryOf({ https }).walk('a.eth', [server('https'), anchor], request())
+    expect(https.calls.map((call) => call.records)).toEqual([[server('https'), anchor]])
+    const node = source('ipfs-node')
+    await registryOf({ 'ipfs-node': node }).walk('a.eth', [contenthash(), anchor], request())
+    expect(node.calls.map((call) => call.records)).toEqual([[contenthash()]])
+    const http = source('http', async () => mounted('http', null))
+    await registryOf({ http }).walk('a.eth', [server('http'), anchor], request({ order: setMode(DEFAULT_LOAD_ORDER, 'http', 'on') }))
+    expect(http.calls.map((call) => call.records)).toEqual([[server('http'), anchor]])
+  })
+
   it('walks the owner record first: a Swarm contenthash with a content.ipfs record loads from Swarm, and the IPFS record only if Swarm fails', async () => {
     const swarmContenthash: NameRecord = { type: 'contenthash', key: 'contenthash', pointer: { kind: 'swarm', cid: CID }, provenance: chain }
     const records = [ipfsRecord(OTHER_CID), swarmContenthash]

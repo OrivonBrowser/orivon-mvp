@@ -446,6 +446,41 @@ PT-P2-12-1  Drag feel in Settings > Web3 > Load sites from
 
 ### P2-13 Serve https and http records under the name
 
+````
+PT-P2-13-1  A real static https site behind a test .eth name's content.https loads with relative links, images, fonts and a same-origin JSON GET
+  Added:     2026-10-27, P2-13, branch wip/int-P2-13
+  Check:     A real static site named by a content.https record loads under the name with every kind of file a static site holds, and a site that needs a cookie or a POST fails the way the documentation says
+  Why here:  The spec serves one small page from a loopback server; only a real host shows a real site's redirects, compression, caching headers, fonts and the way an application that expects cookies or POSTs breaks under a name that sends neither
+  Setup:     A test build with ORIVON_TEST_ETH_FIXTURES naming a test .eth name whose content.https is a real static site over https (a docs site, a blog on a static host) and no other record. The same again with a site that needs a login cookie, and with one that submits a form. Launch through node scripts/run-headless.mjs, fresh profile, the https row On (its default)
+  Steps:     1. Open the name. 2. Click a relative link into a folder written without its trailing slash, then back. 3. Scroll to an image and a web font. 4. Open a page whose script fetches a JSON file of the same site. 5. Read the site info. 6. Open the two other sites and use them
+  Expected:  Steps 1 to 4 load every file, in the right font and with the images; the address bar stays at the name; step 5 says the page came from the site's server and nothing vouches for its bytes, and the shield says Web2. The site that needs a cookie shows its signed-out state and the one that posts a form gets a 405 page
+  Failure:   A folder link that never loads: the host redirects it and the redirect was not followed within the origin. A font or script shown as a download: the host sent a type outside the allowed list for a path with no extension. A page that loads but its fetch fails: the script asked for another origin, which is the site's own limit, not this one's
+  Evidence:  The page and site info screenshots for each of the three sites
+  Status:    open
+
+PT-P2-13-2  A server that redirects to another host, or has an expired certificate, gives an error page and nothing else is loaded
+  Added:     2026-10-27, P2-13, branch wip/int-P2-13
+  Check:     A content.https record whose server answers with a redirect to another host, or presents an expired or wrong-name certificate, ends in an error page that says why, and no request goes to the other host
+  Why here:  The unit tests fake the fetch and the e2e server's certificate is trusted by key; only real hosts misbehave in the ways a real browser's TLS and redirect handling decide
+  Setup:     A test build with test .eth names for (a) a host that redirects every path to another domain, (b) badssl.com's expired.badssl.com, (c) wrong.host.badssl.com. A network that reaches them. Watch the connections with a packet log or the hosts' own logs
+  Steps:     1. Open each name. 2. Read the error page. 3. Check which hosts were contacted
+  Expected:  Each opens the error page for the name, which says the server could not be loaded and why (a redirect that leaves the record's origin is refused; the certificate is not accepted); only the record's own host was contacted
+  Failure:   The redirect target was contacted: the origin rule did not hold. A page showing the expired site: the certificate was not checked against the real name
+  Evidence:  The three error pages and the list of hosts contacted
+  Status:    open
+
+PT-P2-13-3  A real http record with HTTP On shows the red Unprotected mark and the Level 1 because-line
+  Added:     2026-10-27, P2-13, branch wip/int-P2-13
+  Check:     A name whose content.http record names a plain-HTTP site refuses to load with the HTTP row Off, and with it On loads, wears the red Unprotected mark and says why in the site info
+  Why here:  The e2e proves the mark's colour and the row's default on a loopback server; only a real plain-HTTP host on port 80 shows the pinned dial and what a person reads
+  Setup:     A test build with a test .eth name whose content.http is a real site served over plain HTTP on port 80, no other record. A fresh profile, once with the default order and once with the http row turned On in Settings under Web3
+  Steps:     1. Open the name with the default order. 2. Turn the http row On. 3. Open the name again. 4. Click the mark. 5. Open the site info
+  Expected:  Step 1 shows the page "This kind of site is not supported" and the site's server is not contacted (its access log is empty); after step 3 the page loads at the name, the mark is white on red and reads Unprotected, and step 5 says its server over HTTP and that anyone on the network could have changed it
+  Failure:   The page loads with the row Off, or the server's log shows a request from step 1: the default order was not applied. The mark reads Web2: the record's scheme did not reach the mark
+  Evidence:  Screenshots of the error page, the loaded page with its mark, and the site info
+  Status:    open
+````
+
 ### P2-14 Remember a source per site, stamped like the route header, and honoured by the verifier
 
 ````

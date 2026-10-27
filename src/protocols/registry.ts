@@ -182,6 +182,8 @@ export class ProtocolRegistry {
       const error = exhausted(what, relevant)
       return error.failure === 'unavailable' || (error.failure === 'unverifiable' && error.sourceFault) ? sourceOffered(step.row, error.message, serverOf(step.records)) : error
     }
+    /** A web server's files are checked against the DDOC record of the name, so its row is handed that record with the one it loads. */
+    const anchorsFor = (row: string): NameRecord[] => row === 'https' || row === 'http' ? records.filter((record) => record.type === 'ddoc') : []
     const last = plan.steps.at(-1)
     const ranOut = (): ResolutionError => last?.kind === 'ask' ? offerAt(last) : exhausted(what, attempts)
     for (const [index, step] of plan.steps.entries()) {
@@ -200,7 +202,7 @@ export class ProtocolRegistry {
       request.loading?.(step.row)
       const timed = deadlineSignal(signal, budget)
       try {
-        const mounted = await unlessAborted(gatherer.mount(name, [step.record], timed.signal, partition), timed.timeout)
+        const mounted = await unlessAborted(gatherer.mount(name, [step.record, ...anchorsFor(step.row)], timed.signal, partition), timed.timeout)
         const reason = consented.has(step.row) ? mounted.servedFrom?.reason ?? rowWordsOf(step.row)?.yes ?? GENERIC_YES : mounted.servedFrom?.reason
         const servedFrom: ServedFrom = { ...mounted.servedFrom, source: step.row, record: type, checks: checksOf(mounted.root, type), ...(reason !== undefined && { reason }), failed }
         return { site: { ...mounted, servedFrom }, candidates: plan.candidates }

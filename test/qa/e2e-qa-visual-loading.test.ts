@@ -1,17 +1,21 @@
 // Visual QA of Settings > Web3 > Load sites from: the table at its default order, with a row lifted mid-drag, and with
-// the HTTP row switched on, each in light and in dark, audited, compared with a machine-local pixel baseline and
+// the HTTP row switched on; and of a name loaded from its server record (the red Unprotected mark) and the page that offers a
+// server set to Ask, each in light and in dark, audited, compared with a machine-local pixel baseline and
 // written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them).
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
 
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
-import { runPhase } from '../support/e2e-helpers.js'
+import { DEFAULT_LOAD_ORDER, encodeLoadOrder, setMode } from '../../src/protocols/resolution/load-order.js'
+import { clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
-import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
-import { waitFor } from '../support/smoke-helpers.mjs'
+import { waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { openSettings } from '../support/web3sites-kept-support.js'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
@@ -79,6 +83,42 @@ for (const scheme of SCHEMES) {
       })
     } finally {
       await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS * 3)
+}
+
+for (const scheme of SCHEMES) {
+  it(`a name loaded from its server record wears the Unprotected mark, and a server set to Ask is offered (${scheme})`, async () => {
+    const server = await startServer((_req, res) => { html(res, '<!doctype html><meta charset="utf-8"><title>plain home</title><body><h1>A page from a plain HTTP server</h1><p>Nothing vouches for these bytes.</p></body>') })
+    const order = encodeLoadOrder(setMode(setMode(DEFAULT_LOAD_ORDER, 'http', 'on'), 'https', 'ask'))
+    const { app, chrome } = await launchShell({
+      scheme,
+      seedProfile: async (dir: string) => { await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.loadOrder': order } })) },
+      env: {
+        ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'plain.eth': { 'content.http': `${server.origin}/` }, 'ask.eth': { 'content.https': 'https://site.example/' } }),
+        ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '1'
+      }
+    })
+    try {
+      await runPhase('visual states of a name loaded from its server record', async (check) => {
+        await clickAddressBarRetrying(chrome, 'plain.eth')
+        check('plain.eth loads from the plain HTTP server', (await waitForTab(chrome, { title: 'plain home' }, 60_000)).ok)
+        check('the address bar wears the Unprotected mark', await waitFor(async () => await chrome.evaluate(() => document.querySelector('#web3-mark')?.getAttribute('data-mark') === 'Unprotected'), 8_000))
+        await state(check, app, `web3-mark-unprotected-${scheme}`, {
+          expected: 'A tab at https://plain.eth/ shows the heading "A page from a plain HTTP server" and the line "Nothing vouches for these bytes." in the page area. In the address bar the name "plain.eth" is followed, at the right end of the field, by a small solid red plate that reads "Unprotected" in white, with no orange "Web2" mark beside it; the Web3 Score shield at the left end of the field is drawn in red, as for any Level 1 page. Nothing else in the toolbar is red and nothing overlaps.',
+          action: 'Opened plain.eth, whose only record is a content.http record naming a plain HTTP server, with the HTTP row of the load order switched on.'
+        })
+
+        await clickAddressBarRetrying(chrome, 'ask.eth')
+        check('ask.eth stops at the error page', (await waitForTab(chrome, { title: 'Cannot check this site right now' }, 60_000)).ok)
+        await state(check, app, `error-page-ask-server-${scheme}`, {
+          expected: 'A tab at https://ask.eth/ shows the heading "Cannot check this site right now", the line that Orivon could not get what it needs to check this site, and the name ask.eth. Below it a paragraph reads "Its server, site.example, can serve this site instead. Orivon cannot check what a server sends, so it asks first. Nothing has been sent to the server." and a bordered button reads "Load from its server once", then a muted line saying how to load this way every time. The address bar shows the orange "Web2" mark, as for any page at a name that no checked content backs, no text wraps outside the page column and nothing overlaps.',
+          action: 'Opened ask.eth, whose only record is a content.https record, with the HTTPS row of the load order set to Ask.'
+        })
+      })
+    } finally {
+      await closeElectron(app)
+      await server.close()
     }
   }, QA_TEST_TIMEOUT_MS * 3)
 }
