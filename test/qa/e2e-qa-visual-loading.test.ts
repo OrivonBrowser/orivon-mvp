@@ -1,18 +1,25 @@
 // Visual QA of Settings > Web3 > Load sites from: the table at its default order, with a row lifted mid-drag, and with
-// the HTTP row switched on, each in light and in dark, audited, compared with a machine-local pixel baseline and
+// the HTTP row switched on; and of the site info popover's Loaded from block and Load from page on a name with two records,
+// each in light and in dark, audited, compared with a machine-local pixel baseline and
 // written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them).
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
 
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
-import { runPhase } from '../support/e2e-helpers.js'
+import { DEFAULT_LOAD_ORDER, encodeLoadOrder, setMode } from '../../src/protocols/resolution/load-order.js'
+import { clickAddressBarRetrying, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
-import { waitFor } from '../support/smoke-helpers.mjs'
+import { popoverShown, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { openSettings } from '../support/web3sites-kept-support.js'
+import { runCommand } from '../support/auth-support.js'
+import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
@@ -79,6 +86,88 @@ for (const scheme of SCHEMES) {
       })
     } finally {
       await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS * 3)
+}
+
+const page = (title: string): string => `<!doctype html><meta charset="utf-8"><title>${title}</title><body>${title}</body>`
+const findPopup = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().includes('/site-info/'))
+
+/** Opens the site info popover on its main page, with the Loaded from block drawn. */
+async function openLoadedFrom (app: ElectronApplication, chrome: Page): Promise<Page> {
+  await chrome.waitForTimeout(600)
+  await chrome.click('#web3-score-btn')
+  expect(await waitFor(async () => await popoverShown(app, '/site-info/'))).toBe(true)
+  const popup = findPopup(app) as Page
+  await popup.locator('#web3-page .back-row').click()
+  await popup.locator('#loaded-from').waitFor({ timeout: 15_000 })
+  return popup
+}
+
+async function closePopover (app: ElectronApplication, chrome: Page): Promise<void> {
+  await chrome.click('#web3-score-btn')
+  expect(await waitFor(async () => !(await popoverShown(app, '/site-info/')))).toBe(true)
+}
+
+for (const scheme of SCHEMES) {
+  it(`the site info popover shows where a name's page loaded from, what failed first, and the Load from page (${scheme})`, async () => {
+    const sites = { pick: { 'index.html': page('pick ipfs') }, broken: { 'index.html': page('broken ipfs') } }
+    const node = await startFixtureGateway(sites)
+    node.failRoot('broken', 503, 100_000)
+    const publicGateway = await startFixtureGateway(sites)
+    const swarm = await startSwarmFixture()
+    const pickSwarm = swarm.addSite({ 'index.html': page('pick swarm') })
+    const brokenSwarm = swarm.addSite({ 'index.html': page('broken swarm') })
+    const order = encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'ipfs-gateways', 'off'))
+    const { app, chrome } = await launchShell({
+      scheme,
+      seedProfile: async (dir: string) => { await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.loadOrder': order } })) },
+      env: {
+        ORIVON_TEST_ETH_FIXTURES: JSON.stringify({
+          'pick.eth': { contenthash: `ipfs://${node.roots['pick']!}`, 'content.bzz': `bzz://${pickSwarm}` },
+          'broken.eth': { contenthash: `ipfs://${node.roots['broken']!}`, 'content.bzz': `bzz://${brokenSwarm}` }
+        }),
+        ORIVON_TEST_IPFS_GATEWAYS: publicGateway.url,
+        ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
+        ORIVON_TEST_IPFS_NODE: node.url,
+        ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '1000',
+        ORIVON_TEST_SWARM_ENDPOINTS: swarm.url
+      }
+    })
+    try {
+      await runPhase('visual states of the site info Loaded from block', async (check) => {
+        await waitForAddressBarStable(chrome)
+        await clickAddressBarRetrying(chrome, 'pick.eth')
+        expect((await waitForTab(chrome, { address: 'ipfs://pick.eth/', title: 'pick ipfs' }, 90_000)).ok).toBe(true)
+        const popup = await openLoadedFrom(app, chrome)
+        await state(check, app, `site-info-loaded-from-${scheme}`, {
+          expected: 'The site info popup under the key or shield button is open on its main page for pick.eth. Under the site name and the connection row (a shield, "Connection is secure" and a Web3 Score line) a framed block reads "Loaded from" in grey followed by "Orivon\'s IPFS node · verified" in green, with a "Load from" link and a small down chevron at the right end of the same line. Under it a small grey line "Site Owner Default record". No warning line and no "You chose this source" line. The rows below follow (Cookies and site data, Site settings). Nothing is cut or overlapping, the popup is inside the window.',
+          action: 'Opened pick.eth, clicked the shield and its back arrow.'
+        })
+
+        await popup.locator('#load-from-open').click()
+        await popup.locator('#loading-page .radio-group').waitFor()
+        await popup.mouse.move(1, 1)
+        await state(check, app, `site-info-load-from-page-${scheme}`, {
+          expected: 'The popup shows the Load from page: a back arrow and the title "Load from", the sentence "Where Orivon loads pick.eth from. Only this site changes; the order for every site is in Settings.", then four radio rows. The first, "Your order in Settings", is lit (a filled accent dot, a framed row). Then "IPFS · Orivon\'s IPFS node", "Swarm · Orivon\'s Swarm node" and "IPFS · Public gateways (off in your order)", each with a small grey second line "its IPFS record · verified" (or Swarm) where "verified" is green. A line separates them from "Check with a second source" with an off switch at the right end, and a grey help text under it. A line, then the link "Change the order for every site". Text wraps inside the popup, nothing is cut or overlapping.',
+          action: 'Pressed "Load from" on the Loaded from block.'
+        })
+        await closePopover(app, chrome)
+
+        await runCommand(chrome, 'tab.new')
+        await clickAddressBarRetrying(chrome, 'broken.eth')
+        expect((await waitForTab(chrome, { address: 'bzz://broken.eth/', title: 'broken swarm' }, 90_000)).ok).toBe(true)
+        await openLoadedFrom(app, chrome)
+        await state(check, app, `site-info-loaded-from-failed-first-${scheme}`, {
+          expected: 'The popup is open on its main page for broken.eth. The framed block reads "Loaded from" then "Orivon\'s Swarm node · verified" in green with "Load from" and a chevron at the right end, a grey line "its content.bzz record", and under it a line in orange with a small warning triangle: "Orivon\'s IPFS node could not load it: ..." giving the reason. The text wraps inside the popup, nothing is cut or overlapping.',
+          action: 'Opened broken.eth, whose IPFS root the node cannot give, clicked the shield and its back arrow.'
+        })
+      })
+    } finally {
+      await closeElectron(app)
+      await node.close()
+      await publicGateway.close()
+      await swarm.close()
     }
   }, QA_TEST_TIMEOUT_MS * 3)
 }

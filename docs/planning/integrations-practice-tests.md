@@ -468,6 +468,22 @@ PT-P2-14-1  A choice made in one window applies to a tab of the same site in ano
 
 ### P2-16 Site info: the 'Loaded from' row and a 'Load from' page
 
+````
+PT-P2-16-1  The Load from page fits the 380 px popover with a long server host name and five candidates, works by keyboard alone (Tab, arrows, Space), and the tab reloads once per choice
+  Added:     2026-10-27, P2-16, branch wip/int-P2-16
+  Check:     A name whose server has a very long host name is loaded from that server, and its site info shows the Loaded from block and a Load from page with five radios, all readable inside the popover's width. The page is used with the keyboard alone, and each choice reloads the tab once.
+  Why here:  The automated specs run at one window size on short fixture names; only a real popover with a long host name, five rows and real key presses shows wrapping, clipping, a lost Tab stop, or a second reload from arrowing past a radio.
+  Setup:     A build with the test seam's fixture names: one name with a content.https record whose host is about 60 characters long (a fixture server on a loopback alias), an IPFS contenthash, a Swarm record and a content.http record, so the page lists five rows with the Gateways and HTTP rows Off in the order. A fresh profile, light and then dark.
+  Steps:     1. Open the name (it loads from IPFS), press the key button and read the Loaded from block.
+             2. Press Load from. Read every radio's two lines and look for text cut at the edge or running under the scroll bar.
+             3. Using only the keyboard, press Tab until a radio holds the keyboard (one Tab stop for the group), press Down and Up through all five radios, then Space on the Swarm one. Count the reloads of the tab.
+             4. Open the popover again and press Use my order with the keyboard. Switch Check with a second source on with Space, then open the popover again.
+  Expected:  Step 1: the block reads Loaded from, the source in its tone, the record on a muted line. Step 2: every line wraps inside the popover, the long host name breaks instead of widening it, and the five radios and the intro fit with the page scrolling inside the popover only if it must. Step 3: the arrows move the keyboard without choosing or reloading, Space chooses and the tab reloads exactly once, from Swarm. Step 4: Use my order reloads once, from IPFS; the switch stays on after the popover is opened again.
+  Failure:   Text cut at the popover's edge, a horizontal scroll bar, the keyboard lost after a redraw, more than one reload for a choice, a radio chosen by passing over it, or a switch that comes back off.
+  Evidence:  A screenshot of the popover in each scheme at step 2, and the count of reloads (the tab's loading indicator, or the fixture servers' request logs) after step 3.
+  Status:    open
+````
+
 ### P2-17 Cross-check two sources by SHA-256
 
 ### P2-18a Broad grants, the question and confirmed grants
