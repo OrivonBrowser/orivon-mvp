@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nodeSwapFs, replaceFilesFolder } from '../files-swap.js'
 import type { SwapFs } from '../files-swap.js'
+import type { SiteBusy } from '../site-busy.js'
 
 const made: string[] = []
 afterEach(() => { for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true }) })
@@ -63,6 +64,51 @@ describe('replaceFilesFolder', () => {
     expect(readdirSync(live)).toEqual(['old.txt'])
     expect(readdirSync(parent)).toEqual(['files'])
     expect(await replaceFilesFolder(deps, ORIGIN, writeNew('new.txt', 'twelve bytes'), { quotaBytes: 12 })).toEqual({ ok: true, bytes: 12 })
+  })
+
+  it('asks again after the files are staged, and moves nothing when a tab opened meanwhile', async () => {
+    const { live, parent, deps } = rig()
+    let state: SiteBusy = null
+    const renames: string[] = []
+    const fs: SwapFs = { ...nodeSwapFs, rename: async (from, to) => { renames.push(`${from} ${to}`); await nodeSwapFs.rename(from, to) } }
+    const slow = async (staged: string): Promise<number> => {
+      const bytes = await writeNew()(staged)
+      state = 'open'
+      return bytes
+    }
+    expect(await replaceFilesFolder({ ...deps, fs }, ORIGIN, slow, { busy: async () => state })).toEqual({ ok: false, reason: 'busy', busy: 'open' })
+    expect(renames).toEqual([])
+    expect(readFileSync(join(live, 'old.txt'), 'utf8')).toBe('old')
+    expect(readdirSync(parent)).toEqual(['files'])
+  })
+
+  it.each(['background', 'copying'] as const)('names %s when that is what holds the site', async (kind) => {
+    const { parent, deps } = rig()
+    expect(await replaceFilesFolder(deps, ORIGIN, writeNew(), { busy: async () => kind })).toEqual({ ok: false, reason: 'busy', busy: kind })
+    expect(readdirSync(parent)).toEqual(['files'])
+  })
+
+  it('swaps when nothing uses the site right before, and asks only after staging', async () => {
+    const { live, deps } = rig()
+    const order: string[] = []
+    const write = async (staged: string): Promise<number> => { order.push('stage'); return await writeNew()(staged) }
+    expect(await replaceFilesFolder(deps, ORIGIN, write, { busy: async () => { order.push('busy'); return null } })).toEqual({ ok: true, bytes: 3 })
+    expect(order).toEqual(['stage', 'busy'])
+    expect(readdirSync(live)).toEqual(['new.txt'])
+  })
+
+  it('keeps the live folder and removes the stage when the busy check cannot be made', async () => {
+    const { live, parent, deps } = rig()
+    expect(await replaceFilesFolder(deps, ORIGIN, writeNew(), { busy: async () => { throw new Error('no answer') } })).toEqual({ ok: false, reason: 'failed' })
+    expect(readdirSync(live)).toEqual(['old.txt'])
+    expect(readdirSync(parent)).toEqual(['files'])
+  })
+
+  it('does not ask whether the site is in use when the stage is over its quota', async () => {
+    const { deps } = rig()
+    const busy = vi.fn(async (): Promise<SiteBusy> => null)
+    expect(await replaceFilesFolder(deps, ORIGIN, writeNew('new.txt', 'twelve bytes'), { quotaBytes: 11, busy })).toEqual({ ok: false, reason: 'quota', bytes: 12 })
+    expect(busy).not.toHaveBeenCalled()
   })
 
   it('keeps the live folder and removes the stage when the first rename fails', async () => {

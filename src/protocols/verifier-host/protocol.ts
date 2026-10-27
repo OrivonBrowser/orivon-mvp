@@ -99,6 +99,11 @@ export interface HostConfig {
    * resolving, never be silently gone around for one kind of request (T20). */
   readonly ccipDirect: boolean
   /**
+   * The same snapshot for plain `http://`, which a system can proxy without proxying `https://`: only this makes the `http` record row
+   * dial the address it checked, and the row goes through whatever proxy applies to `http:` otherwise (T20). Absent counts as false.
+   */
+  readonly recordHttpDirect?: boolean
+  /**
    * Present while the whole browser is on the tunnel: the front the host's requests go through (main points the process's own
    * network context at it with `app.setProxy`), and the sign-in it expects. `net.fetch` in a utility process cannot answer the
    * front's challenge, so the host fetches with `net.request` and answers it itself, for this port alone. Absent, the host
@@ -141,9 +146,10 @@ export interface HostConfig {
   /** The local nodes run through the tunnel (the whole browser is on it and "Use tunnel to run network nodes" is on): their reads wait as long as the tunnel does. Absent: they are direct, and wait as a direct connection does. */
   readonly nodesRouted?: boolean
   /**
-   * The Ethereum light client and CCIP-Read run outside the tunnel ("Use tunnel to run network nodes" is off): a website in the tunnel
-   * profile is proved by the shared light client and not by a tunnelled one of its own, and while the whole browser is on the tunnel
-   * (`front`) the shared client's requests leave through `HostDeps.outside`. Absent: they follow the tunnel as before.
+   * The Ethereum light client and CCIP-Read run outside the tunnel ("Use tunnel to run network nodes" is off): a tunnel-profile
+   * website's name is proved by the shared client, while its page reads go to its tunnel's own client, and while the whole browser
+   * is on the tunnel (`front`) the shared client's requests leave through `HostDeps.outside` and every other website's reads go to
+   * a client that leaves by the front. Absent: they follow the tunnel.
    */
   readonly ethereumOutside?: boolean
   /** Test builds only: `.eth` names mapped to content with no light client: a contenthash, or an object of the name's records. */
@@ -261,6 +267,8 @@ export interface HostReplies {
 export type ToHost =
   | { readonly type: 'start', readonly config: HostConfig }
   | { readonly type: 'request', readonly id: number, readonly request: HostRequest }
+  /** The shell no longer waits for the answer to request `id` (its caller gave up, or its deadline passed): the host stops that request's work as far as it can and still answers it, with whatever the stopped work ended in; the shell keeps the request open until that reply or its deadline. A request that has already ended is not found, and the message does nothing. */
+  | { readonly type: 'cancel', readonly id: number }
   | NodeNotice
   /** The person changed whether IPFS may ask a lookup service: from the next IPNS lookup, a name service is asked or not. */
   | { readonly type: 'ipfs-lookup', readonly allowed: boolean }

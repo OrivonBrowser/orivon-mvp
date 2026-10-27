@@ -72,6 +72,14 @@ describe('walkImportFolder', () => {
     expect((await walkImportFolder(root, { platform: 'linux' })).ok).toBe(true)
   })
 
+  it('refuses a superscript device name inside the folder', async () => {
+    const root = tempDir()
+    mkdirSync(join(root, 'sub'))
+    writeFileSync(join(root, 'sub', 'LPT\u00b2.txt'), '')
+    expect(await walkImportFolder(root, { platform: 'win32' })).toEqual({ ok: false, reason: 'name', name: 'sub/LPT\u00b2.txt' })
+    expect((await walkImportFolder(root, { platform: 'linux' })).ok).toBe(true)
+  })
+
   it('says unreadable for a folder that is not there', async () => {
     expect(await walkImportFolder(join(tempDir(), 'missing'))).toEqual({ ok: false, reason: 'unreadable' })
   })
@@ -84,6 +92,13 @@ describe('nameProblem', () => {
   it.each(['CON', 'nul.txt', 'a:b', 'a?b', 'a|b', 'trailing.', 'trailing '])('refuses %j on Windows only', (name) => {
     expect(nameProblem(name, 'win32')).toBe(true)
     expect(nameProblem(name, 'linux')).toBe(false)
+  })
+  it.each(['COM\u00b9', 'com\u00b2.txt', 'LPT\u00b3', 'lpt\u00b9.log', 'CONIN$', 'conout$.txt'])('refuses the device name %j on Windows only', (name) => {
+    expect(nameProblem(name, 'win32')).toBe(true)
+    expect(nameProblem(name, 'linux')).toBe(false)
+  })
+  it.each(['COM0', 'COM\u2074', 'COM\u00b9a', 'LPT', 'CONIN', 'conin$x', 'CONSOLE'])('keeps %j, which is no device', (name) => {
+    expect(nameProblem(name, 'win32')).toBe(false)
   })
   it('keeps non-ASCII names', () => {
     expect(nameProblem('résumé-日本語.txt', 'win32')).toBe(false)

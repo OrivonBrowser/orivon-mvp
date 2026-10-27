@@ -56,17 +56,44 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
     }
   }
 
-  /** Rejects when the host is down, exits first, or does not answer in time: a reply that never comes is the failure to expect. */
-  async request<K extends HostRequest['kind']> (request: Extract<HostRequest, { kind: K }>, timeoutMs = REQUEST_TIMEOUT_MS): Promise<HostReplies[K]> {
+  /**
+   * Rejects when the host is down, exits first, or does not answer in time: a reply that never comes is the failure to expect.
+   * When the caller gives up (`signal`) or the deadline passes, the host is told to stop the request's work. A request the caller
+   * gave up on stays open until the host answers, which it does as soon as the work has stopped, or until the deadline: the
+   * caller's count of work in flight then stays true. A reply that comes after the deadline is dropped.
+   */
+  async request<K extends HostRequest['kind']> (request: Extract<HostRequest, { kind: K }>, timeoutMs = REQUEST_TIMEOUT_MS, signal?: AbortSignal): Promise<HostReplies[K]> {
+    signal?.throwIfAborted()
     if (this.starting !== undefined) await this.starting
+    signal?.throwIfAborted()
     const child = this.child
     if (child === undefined) throw new Error('the verifier host is not running')
     const id = this.nextId++
     return await new Promise<HostReplies[K]>((resolve, reject) => {
-      this.pending.set(id, { kind: request.kind, resolve: resolve as (value: unknown) => void, reject })
+      let told = false
+      const stopAtHost = (): void => {
+        if (told || !this.pending.has(id)) return
+        told = true
+        try {
+          child.postMessage({ type: 'cancel', id })
+        } catch {
+          // A host that is gone has nothing left to stop.
+        }
+      }
+      const finished = (): void => { signal?.removeEventListener('abort', stopAtHost) }
+      this.pending.set(id, {
+        kind: request.kind,
+        resolve: (value) => { finished(); resolve(value as HostReplies[K]) },
+        reject: (error) => { finished(); reject(error) }
+      })
       this.setTimer(() => {
-        if (this.pending.delete(id)) reject(new Error(`the verifier host did not answer ${request.kind} within ${String(timeoutMs)} ms`))
+        if (!this.pending.has(id)) return
+        stopAtHost()
+        this.pending.delete(id)
+        finished()
+        reject(new Error(`the verifier host did not answer ${request.kind} within ${String(timeoutMs)} ms`))
       }, timeoutMs)
+      signal?.addEventListener('abort', stopAtHost, { once: true })
       child.postMessage({ type: 'request', id, request })
     })
   }

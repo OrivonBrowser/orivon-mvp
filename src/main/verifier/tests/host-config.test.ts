@@ -5,14 +5,16 @@ import { buildHostConfig, effectiveLoadOrder, ipfsNodeRowUsed, swarmEndpoints } 
 import type { HostConfigInputs } from '../host-config.js'
 import { ListeningGate } from '../listening-gate.js'
 import { swarmNodeEndpoint } from '../swarm-node-subsystem.js'
+import { recordHttpDirectFor, tunnelFront } from '../host-proxy.js'
 import { ethTestSeam } from '../test-seam.js'
 import type { EthTestSeam } from '../test-seam.js'
 import type { VerifierStore } from '../verifier-store.js'
 
 vi.mock('../host-proxy.js', () => ({
-  tunnelFront: async () => undefined,
+  tunnelFront: vi.fn(async (): Promise<{ port: number, username: string, password: string } | undefined> => undefined),
   unproxiedGatewaysFor: async () => [],
   ccipDirectFor: async () => false,
+  recordHttpDirectFor: vi.fn(async () => false),
   tunnelProfileFronts: async () => ({})
 }))
 vi.mock('../test-seam.js', () => ({ ethTestSeam: vi.fn(() => undefined) }))
@@ -71,7 +73,24 @@ describe('buildHostConfig', () => {
     throughTunnel: () => {}
   })
 
-  beforeEach(() => { vi.mocked(ethTestSeam).mockReturnValue(undefined) })
+  beforeEach(() => {
+    vi.mocked(ethTestSeam).mockReturnValue(undefined)
+    vi.mocked(recordHttpDirectFor).mockResolvedValue(false)
+    vi.mocked(tunnelFront).mockResolvedValue(undefined)
+  })
+
+  it('tells the host plain HTTP is unproxied only when the check says so, and never while the whole browser is on the tunnel', async () => {
+    expect((await buildHostConfig(inputs('node'))).recordHttpDirect, 'a proxy applies to plain HTTP').toBeUndefined()
+    vi.mocked(recordHttpDirectFor).mockResolvedValue(true)
+    expect((await buildHostConfig(inputs('node'))).recordHttpDirect).toBe(true)
+    expect(recordHttpDirectFor).toHaveBeenLastCalledWith(false)
+    vi.mocked(tunnelFront).mockResolvedValue({ port: 1, username: 'u', password: 'p' })
+    expect((await buildHostConfig(inputs('node'))).recordHttpDirect, 'through the tunnel nothing is dialled around it').toBeUndefined()
+    vi.mocked(tunnelFront).mockResolvedValue(undefined)
+    vi.mocked(ethTestSeam).mockReturnValue(seam())
+    await buildHostConfig(inputs('node'))
+    expect(recordHttpDirectFor, 'a test build asks with its seam').toHaveBeenLastCalledWith(true)
+  })
 
   it('gives the node its endpoint in an ordinary build that reads IPFS from it', async () => {
     const config = await buildHostConfig(inputs('node'))

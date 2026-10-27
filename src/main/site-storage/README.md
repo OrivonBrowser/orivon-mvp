@@ -7,7 +7,7 @@ that site's own tab runs in (`storageSessionFor(origin)`). `site-storage-test-se
 `import`): an ordinary build contains none of it (`npm run check:dev-grant-absent`).
 
 `site-storage-runner.ts` copies a site's cookies, local storage and IndexedDB out to a `StorageSink` and back from a
-`StorageSource` (`exportSiteStorage`, `importSiteStorage`); `site-storage-format.ts` is the pure part of it: the file
+`StorageSource` (`exportSiteStorage`, `importSiteStorage`), and checks a copy without writing it (`checkSiteStorage`); `site-storage-format.ts` is the pure part of it: the file
 names, the limits and the checks that decide whether files read back are a copy. The format is specified in
 [`docs/architecture/site-export-format.md`](../../../docs/architecture/site-export-format.md).
 
