@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { mountCeilingMs } from '../../../protocols/verifier-host/pace.js'
 import type { HostSupervisor } from '../host-supervisor.js'
 import { ListeningGate } from '../listening-gate.js'
-import { createVerifierRequests } from '../verifier-requests.js'
+import { codePartition, createVerifierRequests } from '../verifier-requests.js'
 
 const MOUNT_GRACE_MS = 5_000
 
@@ -17,7 +17,9 @@ function setup (route: { route?: never } = {}) {
     supervisor: () => ({ request }) as unknown as HostSupervisor,
     routeOf: () => route,
     choiceOf: () => ({}),
-    throughTunnel: () => tunnelled
+    throughTunnel: () => tunnelled,
+    generationOf: () => 0,
+    noteKept: () => {}
   })
   return { gate, request, requests, tunnel: () => { tunnelled = true } }
 }
@@ -46,11 +48,23 @@ describe('verifierContentAddress', () => {
     gate.listening()
     const request = vi.fn(async () => { throw new Error('stop here') })
     const choiceOf = vi.fn((origin: string) => origin === 'https://pick.eth' ? { loadFrom: 'swarm-node', crossCheck: true as const } : {})
-    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, routeOf: () => ({}), choiceOf, throughTunnel: () => false })
+    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, routeOf: () => ({}), choiceOf, throughTunnel: () => false, generationOf: () => 0, noteKept: () => {} })
     await expect(requests.verifierContentAddress('https://pick.eth')).rejects.toThrow('stop here')
     expect(request).toHaveBeenLastCalledWith({ kind: 'mount', host: 'pick.eth', partition: 'https://pick.eth', loadFrom: 'swarm-node', crossCheck: true }, expect.any(Number))
     await expect(requests.verifierContentAddress('https://other.eth', 'https://app.example')).rejects.toThrow('stop here')
     expect(request).toHaveBeenLastCalledWith({ kind: 'mount', host: 'other.eth', partition: 'https://app.example' }, expect.any(Number))
+  })
+
+  it("holds the loader's own mount to the pinned record, and no caller's lookup in its own partition", async () => {
+    const gate = new ListeningGate(10_000)
+    gate.starting()
+    gate.listening()
+    const request = vi.fn(async () => { throw new Error('stop here') })
+    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, routeOf: () => ({}), choiceOf: () => ({}), throughTunnel: () => false, generationOf: () => 0, noteKept: () => {}, pinnedRecordOf: async () => 'ipfs' })
+    await expect(requests.verifierContentAddress('https://app.eth')).rejects.toThrow('stop here')
+    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'mount', only: 'ipfs' }), expect.any(Number))
+    await expect(requests.verifierContentAddress('https://app.eth', 'https://page.example')).rejects.toThrow('stop here')
+    expect(request).toHaveBeenLastCalledWith(expect.not.objectContaining({ only: expect.anything() }), expect.any(Number))
   })
 
   it('asks nothing of the host for an origin no protocol serves', async () => {
@@ -66,12 +80,12 @@ describe('verifierEthRpc', () => {
     gate.starting()
     const request = vi.fn(async () => ({ ok: true, result: '0x1', answeredBy: { provider: 'helios', proven: true } }))
     const routeOf = vi.fn((origin: string) => origin === 'https://tunnelled.eth' ? { route: 'nym' as const } : {})
-    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, routeOf, choiceOf: () => ({}), throughTunnel: () => false })
+    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, routeOf, choiceOf: () => ({}), throughTunnel: () => false, generationOf: () => 0, noteKept: () => {} })
     const asked = requests.verifierEthRpc('https://tunnelled.eth', 'eth_getBalance', ['0xa1'], 12_000)
     expect(routeOf).not.toHaveBeenCalled()
     gate.listening()
     expect(await asked).toMatchObject({ ok: true, result: '0x1' })
-    expect(request).toHaveBeenCalledWith({ kind: 'eth-rpc', method: 'eth_getBalance', params: ['0xa1'], route: 'nym' }, 12_000)
+    expect(request).toHaveBeenCalledWith({ kind: 'eth-rpc', method: 'eth_getBalance', params: ['0xa1'], route: 'nym' }, 12_000, undefined)
   })
 
   it('names no route for a direct origin, and passes on a call told not to follow an offchain lookup', async () => {
@@ -79,11 +93,11 @@ describe('verifierEthRpc', () => {
     gate.starting()
     gate.listening()
     const request = vi.fn(async () => ({ ok: true, result: null, answeredBy: { provider: 'helios', proven: true } }))
-    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, routeOf: () => ({}), choiceOf: () => ({}), throughTunnel: () => false })
+    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, routeOf: () => ({}), choiceOf: () => ({}), throughTunnel: () => false, generationOf: () => 0, noteKept: () => {} })
     await requests.verifierEthRpc('https://example.eth', 'eth_call', [{ to: '0xa1' }], 5_000, false)
-    expect(request).toHaveBeenCalledWith({ kind: 'eth-rpc', method: 'eth_call', params: [{ to: '0xa1' }], ccipRead: false }, 5_000)
+    expect(request).toHaveBeenCalledWith({ kind: 'eth-rpc', method: 'eth_call', params: [{ to: '0xa1' }], ccipRead: false }, 5_000, undefined)
     await requests.verifierEthRpc('https://example.eth', 'eth_chainId', [], 5_000)
-    expect(request).toHaveBeenLastCalledWith({ kind: 'eth-rpc', method: 'eth_chainId', params: [] }, 5_000)
+    expect(request).toHaveBeenLastCalledWith({ kind: 'eth-rpc', method: 'eth_chainId', params: [] }, 5_000, undefined)
   })
 })
 
@@ -93,28 +107,133 @@ describe('the reads and keeps for a principal\'s code', () => {
     gate.starting()
     gate.listening()
     const request = vi.fn(async () => ({ ok: true }))
-    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, routeOf, choiceOf: () => ({}), throughTunnel: () => false })
+    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, routeOf, choiceOf: () => ({}), throughTunnel: () => false, generationOf: () => 0, noteKept: () => {} })
     return { request, requests }
   }
 
   it('reads in the partition of the principal and no other, on the route of the origin it runs for', async () => {
     const { request, requests } = up((origin) => origin === 'https://tunnelled.eth' ? { route: 'nym' } : {})
     await requests.verifierIpfsGet('app.example', 'bafy', 'docs/b.txt', 1000, 9_000, 'https://tunnelled.eth')
-    expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-get', cid: 'bafy', path: 'docs/b.txt', partition: 'code:app.example', maxBytes: 1000, route: 'nym' }, 9_000)
+    expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-get', cid: 'bafy', path: 'docs/b.txt', partition: 'code:app.example', maxBytes: 1000, route: 'nym' }, 9_000, undefined)
     await requests.verifierSwarmGet('app.example', 'ab'.repeat(32), undefined, 500, 8_000)
-    expect(request).toHaveBeenLastCalledWith({ kind: 'swarm-get', reference: 'ab'.repeat(32), partition: 'code:app.example', maxBytes: 500 }, 8_000)
+    expect(request).toHaveBeenLastCalledWith({ kind: 'swarm-get', reference: 'ab'.repeat(32), partition: 'code:app.example', maxBytes: 500 }, 8_000, undefined)
   })
 
   it('adds, pins, lets go and lists in the same partition', async () => {
     const { request, requests } = up()
     const bytes = new Uint8Array([1, 2])
     await requests.verifierIpfsAdd('app.example', bytes, 7_000)
-    expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-add', partition: 'code:app.example', bytes }, 7_000)
+    expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-add', partition: 'code:app.example', bytes }, 7_000, undefined)
     await requests.verifierIpfsPin('app.example', 'bafy', false, 7_000)
-    expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-pin', cid: 'bafy', partition: 'code:app.example', deadlineMs: 7_000 }, 7_000)
+    expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-pin', cid: 'bafy', partition: 'code:app.example', deadlineMs: 7_000 }, 7_000, undefined)
     await requests.verifierIpfsPin('app.example', 'bafy', true, 7_000)
-    expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-pin', cid: 'bafy', partition: 'code:app.example', unpin: true, deadlineMs: 7_000 }, 7_000)
+    expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-pin', cid: 'bafy', partition: 'code:app.example', unpin: true, deadlineMs: 7_000 }, 7_000, undefined)
     await requests.verifierIpfsPins('app.example', 6_000)
-    expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-pins', partition: 'code:app.example' }, 6_000)
+    expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-pins', partition: 'code:app.example' }, 6_000, undefined)
+  })
+})
+
+describe('the partition of a principal\'s code, and the record of what it asked the node to keep', () => {
+  function upWith (generationOf: (principal: string) => number, noteKept: (principal: string) => void = () => {}) {
+    const gate = new ListeningGate(10_000)
+    gate.starting()
+    gate.listening()
+    const request = vi.fn(async () => ({ ok: true }))
+    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, routeOf: () => ({}), choiceOf: () => ({}), throughTunnel: () => false, generationOf, noteKept })
+    return { request, requests }
+  }
+
+  it('names generation 0 `code:<principal>`, and a later one apart from every other principal\'s', () => {
+    expect(codePartition('https://app.example', 0)).toBe('code:https://app.example')
+    const names = new Set<string>()
+    for (const principal of ['https://app.example', 'integration:https://app.example#feed', 'https://other.example']) {
+      for (const generation of [0, 1, 2, 10]) names.add(codePartition(principal, generation))
+    }
+    expect(names.size).toBe(12)
+  })
+
+  it('keeps the partition a call named when it started, though the principal is retired while the call waits for the host', async () => {
+    const gate = new ListeningGate(10_000)
+    gate.starting()
+    const request = vi.fn(async () => ({ ok: true }))
+    let generation = 0
+    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, routeOf: () => ({}), choiceOf: () => ({}), throughTunnel: () => false, generationOf: () => generation, noteKept: () => {} })
+    const asked = requests.verifierIpfsGet('https://app.example', 'bafy', undefined, 10, 1_000)
+    generation = 1
+    gate.listening()
+    await asked
+    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'ipfs-get', partition: 'code:https://app.example' }), 1_000, undefined)
+  })
+
+  it('reads, adds, pins, lets go and lists in the generation the principal has reached, and in no other', async () => {
+    const generations = new Map([['https://app.example', 3]])
+    const { request, requests } = upWith((principal) => generations.get(principal) ?? 0)
+    const bytes = new Uint8Array([1])
+    await requests.verifierIpfsGet('https://app.example', 'bafy', undefined, 10, 1_000)
+    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'ipfs-get', partition: 'code:https://app.example#3' }), 1_000, undefined)
+    await requests.verifierSwarmGet('https://app.example', 'ab'.repeat(32), undefined, 10, 1_000)
+    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'swarm-get', partition: 'code:https://app.example#3' }), 1_000, undefined)
+    await requests.verifierIpfsAdd('https://app.example', bytes, 1_000)
+    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'ipfs-add', partition: 'code:https://app.example#3' }), 1_000, undefined)
+    await requests.verifierIpfsPin('https://app.example', 'bafy', true, 1_000)
+    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'ipfs-pin', partition: 'code:https://app.example#3' }), 1_000, undefined)
+    await requests.verifierIpfsPins('https://app.example', 1_000)
+    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'ipfs-pins', partition: 'code:https://app.example#3' }), 1_000, undefined)
+    await requests.verifierIpfsPins('https://other.example', 1_000)
+    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'ipfs-pins', partition: 'code:https://other.example' }), 1_000, undefined)
+  })
+
+  it('records an add and a pin before it is sent, and no read, list or let-go', async () => {
+    const events: string[] = []
+    const { request, requests } = upWith(() => 0, (principal) => { events.push(`kept:${principal}`) })
+    request.mockImplementation(async () => { events.push('sent'); return { ok: true } })
+    await requests.verifierIpfsAdd('https://app.example', new Uint8Array([1]), 1_000)
+    await requests.verifierIpfsPin('https://app.example', 'bafy', false, 1_000)
+    expect(events).toEqual(['kept:https://app.example', 'sent', 'kept:https://app.example', 'sent'])
+    events.length = 0
+    await requests.verifierIpfsPin('https://app.example', 'bafy', true, 1_000)
+    await requests.verifierIpfsPins('https://app.example', 1_000)
+    await requests.verifierIpfsGet('https://app.example', 'bafy', undefined, 10, 1_000)
+    await requests.verifierSwarmGet('https://app.example', 'ab'.repeat(32), undefined, 10, 1_000)
+    expect(events).toEqual(['sent', 'sent', 'sent', 'sent'])
+  })
+
+  it('records an add that never gets an answer: it can still land in the node', async () => {
+    const kept: string[] = []
+    const { request, requests } = upWith(() => 0, (principal) => { kept.push(principal) })
+    request.mockRejectedValue(new Error('timed out'))
+    await expect(requests.verifierIpfsAdd('https://app.example', new Uint8Array([1]), 1_000)).rejects.toThrow('timed out')
+    expect(kept).toEqual(['https://app.example'])
+  })
+
+  it('sends no keep that it could not record', async () => {
+    const { request, requests } = upWith(() => 0, () => { throw new Error('the profile is read-only') })
+    await expect(requests.verifierIpfsAdd('https://app.example', new Uint8Array([1]), 1_000)).rejects.toThrow('read-only')
+    await expect(requests.verifierIpfsPin('https://app.example', 'bafy', false, 1_000)).rejects.toThrow('read-only')
+    expect(request).not.toHaveBeenCalled()
+  })
+})
+
+describe('a request nobody waits for any more', () => {
+  it('gives the host\'s supervisor the signal of the call, for every request a principal\'s code makes and for a read of Ethereum', async () => {
+    const gate = new ListeningGate(10_000)
+    gate.starting()
+    gate.listening()
+    const request = vi.fn(async () => ({ ok: true }))
+    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, routeOf: () => ({}), choiceOf: () => ({}), throughTunnel: () => false, generationOf: () => 0, noteKept: () => {} })
+    const left = new AbortController()
+    const lastSignal = (): unknown => request.mock.calls.at(-1)?.at(2)
+    await requests.verifierEthRpc('https://example.eth', 'eth_chainId', [], 1_000, undefined, left.signal)
+    expect(lastSignal()).toBe(left.signal)
+    await requests.verifierIpfsGet('app.example', 'bafy', undefined, 10, 1_000, undefined, left.signal)
+    expect(lastSignal()).toBe(left.signal)
+    await requests.verifierSwarmGet('app.example', 'ab'.repeat(32), undefined, 10, 1_000, undefined, left.signal)
+    expect(lastSignal()).toBe(left.signal)
+    await requests.verifierIpfsAdd('app.example', new Uint8Array([1]), 1_000, undefined, left.signal)
+    expect(lastSignal()).toBe(left.signal)
+    await requests.verifierIpfsPin('app.example', 'bafy', false, 1_000, undefined, left.signal)
+    expect(lastSignal()).toBe(left.signal)
+    await requests.verifierIpfsPins('app.example', 1_000, undefined, left.signal)
+    expect(lastSignal()).toBe(left.signal)
   })
 })

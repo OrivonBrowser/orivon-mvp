@@ -5,13 +5,13 @@
 import { fail } from '../../../broker/errors.js'
 import { canonicalCid } from '../../../protocols/ipfs/names.js'
 import type { CodeProvider } from '../standard-router.js'
-import { MAX_READ_BYTES, codeFailureCode, failedWith, msLeft, originOf, servedBy, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
+import { MAX_READ_BYTES, codeFailureCode, failedWith, msLeft, originOf, servedForHost, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
 
 export const IPFS_PROVIDER_ID = 'builtin-ipfs'
 
 export function createIpfsProvider (verifier: BuiltinVerifier, env: BuiltinEnvironment): CodeProvider {
-  async function read (args: readonly unknown[], caller: string, ms: number): Promise<Uint8Array> {
-    const reply = await verifier.verifierIpfsGet(caller, args[0] as string, args[1] as string | undefined, MAX_READ_BYTES, ms, originOf(caller))
+  async function read (args: readonly unknown[], caller: string, ms: number, signal: AbortSignal): Promise<Uint8Array> {
+    const reply = await verifier.verifierIpfsGet(caller, args[0] as string, args[1] as string | undefined, MAX_READ_BYTES, ms, originOf(caller), signal)
     return reply.ok ? reply.bytes : failedWith(codeFailureCode(reply.failure))
   }
 
@@ -21,33 +21,33 @@ export function createIpfsProvider (verifier: BuiltinVerifier, env: BuiltinEnvir
     where: 'this computer',
     codes: ['IPFS_0_1'],
     async call (_code, fn, args, context) {
-      const { caller } = servedBy(env, context)
+      const { caller } = servedForHost(env, context)
       const ms = msLeft(env, context)
       const origin = originOf(caller)
       switch (fn) {
-        case 'get': return await read(args, caller, ms)
+        case 'get': return await read(args, caller, ms, context.signal)
         // The host has no stat of its own: a file is measured by reading it. A folder, or a file past the read limit, this provider cannot measure, and the next provider in the person's order may.
         case 'stat': {
           if (typeof args[0] !== 'string' || canonicalCid(args[0]) === undefined) throw fail('invalid', 'the request was refused')
-          const reply = await verifier.verifierIpfsGet(caller, args[0], args[1] as string | undefined, MAX_READ_BYTES, ms, origin)
+          const reply = await verifier.verifierIpfsGet(caller, args[0], args[1] as string | undefined, MAX_READ_BYTES, ms, origin, context.signal)
           if (reply.ok) return { size: reply.bytes.byteLength, kind: 'file' }
           return failedWith(reply.failure === 'refused' || reply.failure === 'limit' ? 'unavailable' : codeFailureCode(reply.failure))
         }
         case 'add': {
-          const reply = await verifier.verifierIpfsAdd(caller, args[0] as Uint8Array, ms, origin)
+          const reply = await verifier.verifierIpfsAdd(caller, args[0] as Uint8Array, ms, origin, context.signal)
           return reply.ok ? { cid: reply.cid } : failedWith(codeFailureCode(reply.failure))
         }
         case 'pin': {
-          const reply = await verifier.verifierIpfsPin(caller, args[0] as string, false, ms, origin)
+          const reply = await verifier.verifierIpfsPin(caller, args[0] as string, false, ms, origin, context.signal)
           return reply.ok ? { cid: reply.pin.cid, bytes: reply.pin.bytes ?? 0 } : failedWith(codeFailureCode(reply.failure))
         }
         case 'unpin': {
-          const reply = await verifier.verifierIpfsPin(caller, args[0] as string, true, ms, origin)
+          const reply = await verifier.verifierIpfsPin(caller, args[0] as string, true, ms, origin, context.signal)
           if (!reply.ok && reply.failure === 'not-found') return false
           return reply.ok ? true : failedWith(codeFailureCode(reply.failure))
         }
         case 'pins': {
-          const reply = await verifier.verifierIpfsPins(caller, ms, origin)
+          const reply = await verifier.verifierIpfsPins(caller, ms, origin, context.signal)
           return reply.ok ? reply.pins.map((pin) => pin.cid) : failedWith(codeFailureCode(reply.failure))
         }
         default: throw fail('unavailable', 'no provider can answer this call now')

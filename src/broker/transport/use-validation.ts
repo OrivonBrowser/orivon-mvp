@@ -56,13 +56,15 @@ function isPlainObject (value: object): boolean {
 }
 
 /**
- * The bytes `value` carries, or null when it is more than a structured clone of plain data worth `budget` bytes: too big,
- * too many values, too deep, a cycle or a value reached twice (a shared structure would be walked once per path), or
- * anything the clone could not have produced. Iterative, with the node count and the length of an array charged before the
- * array is walked, so the walk costs no more than `MAX_NODES` steps whatever the page sent.
+ * The bytes `value` carries, or null when it is more than a structured clone of plain data worth `budget` bytes: too big
+ * (a byte view counts as the whole buffer behind it), too many values, too deep, a cycle or a value reached twice (a shared
+ * structure would be walked once per path), or anything the clone could not have produced. Iterative, with the node count
+ * and the length of an array charged before the array is walked, so the walk costs no more than `MAX_NODES` steps whatever
+ * the page sent.
  */
 export function measureClonedBytes (value: unknown, budget: number): number | null {
   const seen = new Set<object>()
+  const buffers = new Set<ArrayBufferLike>()
   const stack: Pending[] = [{ value, depth: 0 }]
   let bytes = 0
   let nodes = 0
@@ -81,8 +83,13 @@ export function measureClonedBytes (value: unknown, budget: number): number | nu
     } else if (typeof current === 'object') {
       if (depth > MAX_DEPTH || seen.has(current)) return null
       seen.add(current)
-      if (ArrayBuffer.isView(current)) bytes += current.byteLength
-      else if (Array.isArray(current)) {
+      if (ArrayBuffer.isView(current)) {
+        // A structured clone carries the whole buffer behind a view, not the window it shows: that is what counts, once however many views share it.
+        if (!buffers.has(current.buffer)) {
+          buffers.add(current.buffer)
+          bytes += current.buffer.byteLength
+        }
+      } else if (Array.isArray(current)) {
         nodes += current.length
         if (nodes > MAX_NODES) return null
         // A structured clone keeps named properties on an array; only the indices are walked, so one is refused here.

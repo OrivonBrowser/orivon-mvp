@@ -53,6 +53,30 @@ describe('the site-info controller and where a site loads from', () => {
     expect((await controller.siteTrustFor(SITE))?.loading?.choice).toBeNull()
   })
 
+  it('waits for the site\'s service workers to go, then reloads every tab on it but the one in front', async () => {
+    const store = new LoadChoicesStore(null)
+    const reloads: string[] = []
+    const tab = (name: string, destroyed = false): object => ({ isDestroyed: () => destroyed, reload: () => { reloads.push(name) } })
+    const front = tab('front')
+    const asked: string[] = []
+    let dropped = (): void => {}
+    const withTabs = { ...ctx, openTabs: { on: (origin: string) => { asked.push(origin); return [front, tab('second'), tab('gone', true), tab('third')] }, origins: () => [SITE] } } as unknown as SubsystemContext
+    const waiting = { ...sources(store, TWO_RECORDS), loadChoices: { ...sources(store, TWO_RECORDS).loadChoices!, workersDropped: async () => { await new Promise<void>((resolve) => { dropped = resolve }) } } }
+    const controller = createSiteInfoController(withTabs, waiting)
+    const done = controller.afterLoadChoice(SITE, front)
+    await Promise.resolve()
+    expect(reloads, 'no tab reloads while a worker may still answer it').toEqual([])
+    dropped()
+    await done
+    expect(asked).toEqual([SITE])
+    expect(reloads).toEqual(['second', 'third'])
+  })
+
+  it('has no other tab to reload when none is open, and no workers to wait for when nothing drops them', async () => {
+    const store = new LoadChoicesStore(null)
+    await expect(createSiteInfoController(ctx, sources(store, TWO_RECORDS)).afterLoadChoice(SITE, undefined)).resolves.toBeUndefined()
+  })
+
   it('refuses a row that is not one of the table, and a site no protocol serves', () => {
     const store = new LoadChoicesStore(null)
     const controller = createSiteInfoController(ctx, sources(store, TWO_RECORDS))

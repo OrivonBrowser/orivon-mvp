@@ -40,6 +40,14 @@ off in the site-info popover while unheld (`LoadContext.declinedCapabilities`), 
 pinned manifest already declared (`previouslyDeclaredPatterns`). A manifest widening a capability
 still held always prompts.
 
+**The integration facts an update carries are measured against two baselines, and only one is the person's.**
+`integrationsChanged` compares the new manifest with the site's pinned one, which moves with every version the
+site accepts: it offers new ids and says what changed since. What a person was asked about is the declaration
+they installed, so what an update asks for beyond it is `integrationWideningFrom(installed, offered)`, which a
+caller applies to every installed declaration of the origin. A pinned manifest that cannot be read back is never
+reported as one that changed nothing: the facts carry `unreadable`, and a changed bundle over it asks a capability
+question, because its quota and socket limits cannot be compared.
+
 ## Design notes
 
 Topics cited elsewhere as this page's Design notes live with the folder that owns them:

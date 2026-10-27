@@ -130,6 +130,14 @@ describe('planWalk', () => {
     expect(planWalk([record('bzz', swarm)], DEFAULT_LOAD_ORDER, { ...ALL_ROWS, only: 'ipfs' }).steps).toEqual([])
   })
 
+  it('keeps the owner\'s contenthash for contenthash and the text record for its own type, whatever each names', () => {
+    const records = [contenthash(ipfs(OTHER_CID)), record('ipfs', ipfs())]
+    const keptBy = (only: RecordType): string[] => planWalk(records, DEFAULT_LOAD_ORDER, { ...ALL_ROWS, only }).steps.map((step) => step.kind === 'try' ? pointerKey(step.record.pointer) : 'ask')
+    expect(keptBy('contenthash')).toEqual([`ipfs:${OTHER_CID}`, 'ask'])
+    expect(keptBy('ipfs')).toEqual([`ipfs:${CID}`, 'ask'])
+    expect(planWalk([record('ipfs', ipfs())], DEFAULT_LOAD_ORDER, { ...ALL_ROWS, only: 'contenthash' }).steps).toEqual([])
+  })
+
   it('walks two address records of one type in record order on each row', () => {
     const first = contenthash(ipfs(), { via: 'address' })
     const second: NameRecord = { type: 'ipfs', key: 'dnslink', pointer: ipfs(OTHER_CID), provenance: { via: 'address' } }
@@ -157,6 +165,53 @@ describe('planWalk', () => {
 
   it('leaves an Ask row with nothing to offer out of the plan', () => {
     expect(words([record('https', url('https'))])).toEqual(['try https'])
+  })
+})
+
+describe('planWalk, for the values of a DNS name\'s DNSLink', () => {
+  const dnslink = (type: RecordType, target: string): NameRecord => ({ type, key: 'dnslink', pointer: { kind: 'dnslink', domain: 'docs.example', target }, provenance: { via: 'address' } })
+  const A = dnslink('contenthash', `/ipfs/${CID}`)
+  const B = dnslink('ipfs', `/ipfs/${OTHER_CID}`)
+  const ARW = dnslink('arw', `/arw/${'a'.repeat(43)}`)
+  const MAGNET = dnslink('magnet', `/magnet/urn:btih:${'0a'.repeat(20)}`)
+  const ANCHOR: NameRecord = { type: 'ddoc', key: 'ddoc-txt', pointer: { kind: 'ddoc-root', bundleHash: `sha256:${'c'.repeat(64)}` }, provenance: { via: 'dns', domain: 'docs.example' } }
+  const targets = (records: readonly NameRecord[], order: readonly LoadRow[] = DEFAULT_LOAD_ORDER, options: WalkOptions = ALL_ROWS): string[] =>
+    planWalk(records, order, options).steps.map((step) => step.kind === 'try' ? `try ${step.row} ${(step.record.pointer as { target: string }).target.slice(-6)}` : `ask ${step.row}`)
+
+  it('tries each value on the node in order, then stops at the gateways, on the default order', () => {
+    expect(targets([A, B])).toEqual([`try ipfs-node ${CID.slice(-6)}`, `try ipfs-node ${OTHER_CID.slice(-6)}`, 'ask ipfs-gateways'])
+  })
+
+  it('tries each value on the gateways alone under the gateways-only order', () => {
+    expect(targets([A, B], withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))).toEqual([`try ipfs-gateways ${CID.slice(-6)}`, `try ipfs-gateways ${OTHER_CID.slice(-6)}`])
+  })
+
+  it('tries the IPFS values and skips an Arweave and a torrent value no row loads', () => {
+    expect(targets([ARW, A, MAGNET, B])).toEqual([`try ipfs-node ${CID.slice(-6)}`, `try ipfs-node ${OTHER_CID.slice(-6)}`, 'ask ipfs-gateways'])
+  })
+
+  it('plans nothing for a name with only Arweave and torrent values', () => {
+    const plan = planWalk([ARW, MAGNET], DEFAULT_LOAD_ORDER, ALL_ROWS)
+    expect(plan.steps).toEqual([])
+    expect(plan.candidates).toEqual([])
+  })
+
+  it('keeps the first value only when asked for the type of the Site Owner Default', () => {
+    expect(targets([A, B], DEFAULT_LOAD_ORDER, { ...ALL_ROWS, only: 'contenthash' })).toEqual([`try ipfs-node ${CID.slice(-6)}`, 'ask ipfs-gateways'])
+    expect(targets([A, B], DEFAULT_LOAD_ORDER, { ...ALL_ROWS, only: 'ipfs' })).toEqual([`try ipfs-node ${OTHER_CID.slice(-6)}`, 'ask ipfs-gateways'])
+  })
+
+  it('never tries a ddoc record from the domain, nor lists it as a candidate', () => {
+    const plan = planWalk([A, B, ANCHOR], DEFAULT_LOAD_ORDER, ALL_ROWS)
+    expect(plan.steps.some((step) => step.kind === 'try' && step.record.type === 'ddoc')).toBe(false)
+    expect(plan.candidates.some((candidate) => candidate.record.type === 'ddoc')).toBe(false)
+    expect(targets([A, B, ANCHOR])).toEqual(targets([A, B]))
+    expect(planWalk([ANCHOR], DEFAULT_LOAD_ORDER, ALL_ROWS).steps).toEqual([])
+  })
+
+  it('tries two values naming the same content once each, by their value', () => {
+    const same = dnslink('ipfs', `/ipns/docs.example`)
+    expect(planWalk([A, same, same], DEFAULT_LOAD_ORDER, ALL_ROWS).candidates.map((candidate) => candidate.row)).toEqual(['ipfs-node', 'ipfs-node'])
   })
 })
 

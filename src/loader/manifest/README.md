@@ -36,7 +36,17 @@ holds for a widget with a member this build lacks. The `hid` filters of an `acco
 `capabilities.devices`. A path is checked as `entry` is and must stay inside the bundle; that it is also listed in
 `assets` is not checked here, because membership is the fetch step's job.
 
+**A pinned manifest is read again leniently** (`parseManifest(text, { pinned: true })`, used for the pinned
+bundle at serve time, in the update decision and for a consent kept across a restart). An earlier build ignored
+`integrations`, `standards` and `widgets` it did not understand, so a site could have pinned a manifest this build
+refuses at install (`"widgets": []`, `"standards": "IPFS_0_1"`, a search engine over http). Refusing it would lose the
+pin: the app would stop being served and its quota and socket limits could not be compared with an update's. In this
+mode every `reject` inside those three fields drops the field, or the one integration entry, and lists a note in
+`ignoredIntegrations`; every other field stays strict. Install-time reading is unchanged.
+
 **`declarationHashOf` hashes the validated declaration, not the manifest text.** Its input is the canonical JSON
 (`../../standards/canonical-json.ts`) of what this parser returned, so key order and whitespace in the manifest do not
 change it, and a member this build drops cannot either. What an update changes in these hashes is
-`../update-route.ts`'s `integrationsChangedBetween`.
+`../update-route.ts`'s `integrationsChangedBetween`, and what a declaration asks for beyond the one the person
+installed is its `integrationWideningFrom`. `effectiveHosting` is how a declaration runs once the type's default
+is applied: two declarations differ in hosting only when it differs.

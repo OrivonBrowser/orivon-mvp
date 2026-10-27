@@ -507,6 +507,9 @@ if (net) {
 - Rejects `'denied'` when the person answers Not now, and when the caller is not the page's own script (a
   frame or script of another origin never reaches the prompt). Rejects `'invalid'` for a malformed code
   or more than 8 codes.
+- A Not now ends all asking until the page's last document closes: a later `orivon.use` resolves `null` for
+  every code not already granted, whatever its spelling, with no question. One frame has one question open at
+  a time, so an `orivon.use` that would ask while the frame's earlier question is unanswered rejects `'limit'`.
 - A call on a handle rejects `'invalid'` when its arguments or the integration's result break the shape the
   standard defines, `'denied'` after the person revoked the grant (the handle stays, its functions fail),
   `'unavailable'` when the integration that answered has gone or cannot answer now, and `'timeout'` when the

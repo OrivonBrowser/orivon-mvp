@@ -43,6 +43,7 @@ import { RUN_LAST, webRequestOwnerFor } from '../sessions/web-request-owner.js'
 import { forEachWebsiteSession } from '../sessions/website-sessions.js'
 import { devModeEnabled } from '../dev/dev-mode.js'
 import { scoreLevelOverrideFor } from '../dev/score-levels.js'
+import { softeningFromContext } from '../consent/score-softening.js'
 import { extensionNamesForOrigin } from '../extensions/site-reach-runner.js'
 import { isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
 import { outsideOriginQueue, withOriginQueue } from './origin-queue.js'
@@ -113,11 +114,9 @@ export const appInstallSubsystem: Subsystem = {
     // applied after anything else on this session).
     const grantedOriginCsp = defaultSessionGrantedOriginCsp(broker)
     forEachWebsiteSession((target) => { webRequestOwnerFor(target).onHeadersReceived(RUN_LAST, GRANTED_ORIGIN_CSP_FILTER, () => true, grantedOriginCsp) })
-    // ADR-0037: an L4 site's grants read without warnings on every one of
-    // these -- the developer-only override is the only source of L4 today
-    // (../dev/score-levels.ts), always named as an override, never as
-    // observed. reconsentPrompt/rollbackChoicePrompt take no level at all:
-    // neither is about a grant's breadth.
+    // A site whose high-risk rows are shown softened reads so on every one of these
+    // (../consent/score-softening.ts): a developer override, or what its Web3 Score allows.
+    // reconsentPrompt/rollbackChoicePrompt take no level at all: neither is about a grant's breadth.
     // The extensions disclosure (docs/planning/extensions-exploration.md), the same
     // shape ../consent/request-grant-subsystem.ts wires in.
     const extensionsOnSite = async (origin: string): Promise<readonly string[]> => {
@@ -125,9 +124,9 @@ export const appInstallSubsystem: Subsystem = {
       return extensions === undefined ? [] : await extensionNamesForOrigin(extensions, origin, isOriginServedFromCacheSync)
     }
     installFirstPromptNote(new FirstPromptNote(ctx.privateSession ? null : join(ctx.app.getPath('userData'), 'consent-notes.json')))
-    const consent = createInstallConsentPrompt(scoreLevelOverrideFor, extensionsOnSite, takeFirstPromptNote, (origin) => !grantableWithoutInstall(origin, devModeEnabled()))
+    const consent = createInstallConsentPrompt(softeningFromContext(ctx, scoreLevelOverrideFor), extensionsOnSite, takeFirstPromptNote, (origin) => !grantableWithoutInstall(origin, devModeEnabled()))
     const reconsentPrompt = createReconsentPrompt()
-    const capabilityPrompt = createCapabilityPrompt(scoreLevelOverrideFor)
+    const capabilityPrompt = createCapabilityPrompt(softeningFromContext(ctx, scoreLevelOverrideFor))
     const rollbackChoicePrompt = createRollbackChoicePrompt()
     const outcomeDeps: UpdateOutcomeDeps = { broker, loader, consent, reconsentPrompt, capabilityPrompt, rollbackChoicePrompt }
     // An installed app whose name moved is offered, never installed unasked (ADR-0056).

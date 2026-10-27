@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MANIFEST_PATH, MAX_BUNDLE_ENTRIES } from '../canonical-path.js'
-import { fromBundleTree, isPinnedPath, parsePinRecord, type PinRecord } from '../pin.js'
+import { fromBundleTree, isPinnedPath, parsePinRecord, recordOfPin, type PinRecord } from '../pin.js'
 
 const VALID_HASH = 'sha256:2ff5baaa794301118be4270755686fd1438501332ab3b1a199af90815ca4c4fd'
 const OTHER_HASH = 'sha256:d7cc8d092809e3f091d7f11a7dcccfceba519540a5f5730f80068b371b358e25'
@@ -381,10 +381,34 @@ describe('the content address of a bundle fetched from IPFS', () => {
     }
   })
 
+  it('keeps the text record a name was installed from, and reads an older pin as the owner\'s contenthash', () => {
+    const fromRecord = { ...content, record: 'ipfs' }
+    expect(parsePinRecord({ ...validRaw(), content: fromRecord })?.content).toEqual(fromRecord)
+    expect(parsePinRecord({ ...validRaw(), content: { cid: CID, via: 'swarm', pointersVerified: true, record: 'bzz' } })?.content).toEqual({ cid: CID, via: 'swarm', pointersVerified: true, record: 'bzz' })
+    expect(parsePinRecord({ ...validRaw(), content })?.content).not.toHaveProperty('record')
+  })
+
+  it('makes the whole record unreadable for a record that is not a text record a bundle comes from', () => {
+    for (const record of ['contenthash', 'https', 'arw', 'IPFS', '', 5, null, {}, ['ipfs']]) {
+      expect(parsePinRecord({ ...validRaw(), content: { ...content, record } }), String(record)).toBeNull()
+    }
+  })
+
+  it('names the record an update check reads again: the text record, the owner\'s contenthash for a pin with none, nothing for a pin with no name', () => {
+    const pinned = (content?: object): NonNullable<ReturnType<typeof parsePinRecord>> => parsePinRecord({ ...validRaw(), ...(content === undefined ? {} : { content }) })!
+    expect(recordOfPin(pinned({ ...content, record: 'ipfs' }))).toBe('ipfs')
+    expect(recordOfPin(pinned({ cid: CID, via: 'swarm', pointersVerified: true, record: 'bzz' }))).toBe('bzz')
+    expect(recordOfPin(pinned(content))).toBe('contenthash')
+    expect(recordOfPin(pinned())).toBeUndefined()
+    expect(recordOfPin(null)).toBeUndefined()
+  })
+
   it('is carried by fromBundleTree, checked the same way', () => {
     const assets = [MANIFEST_LEAF, { path: '/index.html', leaf: OTHER_HASH }]
     expect(fromBundleTree('https://site.eth', VALID_HASH, assets, '1.0.0', 1, { cid: CID, via: 'dnslink', pointersVerified: false }).content)
       .toEqual({ cid: CID, via: 'dnslink', pointersVerified: false })
     expect(() => fromBundleTree('https://site.eth', VALID_HASH, assets, '1.0.0', 1, { cid: 'nope', via: 'ipfs', pointersVerified: true })).toThrow()
+    expect(fromBundleTree('https://site.eth', VALID_HASH, assets, '1.0.0', 1, { cid: CID, via: 'ipfs', pointersVerified: true, record: 'ipfs' }).content).toHaveProperty('record', 'ipfs')
+    expect(() => fromBundleTree('https://site.eth', VALID_HASH, assets, '1.0.0', 1, { cid: CID, via: 'ipfs', pointersVerified: true, record: 'https' as 'ipfs' })).toThrow()
   })
 })

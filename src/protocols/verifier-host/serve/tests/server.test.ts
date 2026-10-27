@@ -136,7 +136,7 @@ const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async 
 
 const registry = new ProtocolRegistry([
   defineProtocol(ENS, { resolvers: [resolver], sources: [{ row: 'ipfs-node', gatherer }] }),
-  defineProtocol(IPFS, { resolvers: createIpfsAddressResolvers() })
+  defineProtocol(IPFS, { resolvers: createIpfsAddressResolvers({ resolveTxt: async () => { throw new Error('this test resolves no DNS name') } }) })
 ])
 const certificate = createRunCertificate()
 let server: Server
@@ -206,6 +206,18 @@ describe('the .eth loopback server', () => {
     expect(reply.headers['cache-control']).toBe('no-store')
   })
 
+  it('refuses a service worker script from a mount nothing checked, and serves one from a mount a check covered', async () => {
+    const worker = { 'service-worker': 'script' }
+    const refused = await get('/app.js', { host: 'rootless.eth', headers: worker })
+    expect(refused.status).toBe(403)
+    expect(refused.headers['cache-control']).toBe('no-store')
+    expect(refused.body.toString()).toContain('cannot install a service worker')
+    expect((await get('/app.js', { headers: worker })).status).toBe(200)
+    expect((await get('/app.js', { host: 'ddoc.eth', headers: worker })).status).toBe(200)
+    // The same file asked for as a page's own subresource is served: only a worker's script is held back.
+    expect((await get('/app.js', { host: 'rootless.eth' })).status).toBe(200)
+  })
+
   it('validates a site anchored by a DDOC tree by the tree\'s hash', async () => {
     const reply = await get('/app.js', { host: 'ddoc.eth' })
     expect(reply.headers.etag).toBe(`"${BUNDLE}"`)
@@ -224,6 +236,32 @@ describe('the .eth loopback server', () => {
     const moved = await get('/app.js', { headers: { 'x-orivon-content-root': 'bafkqaaa' } })
     expect(moved.status).toBe(409)
     expect(moved.body.toString()).toContain(`now points to ${ROOT}`)
+  })
+
+  it('serves a request pinned to a root from the mount held to the record that root came from', async () => {
+    const other = 'bafkqaaa'
+    const textRecord: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: other }, provenance: { via: 'fixture' } }
+    const twoRecords: NameResolver = { id: 'two', namespaces: ['.eth'], resolve: async (name) => name === 'held.eth' ? [record, textRecord] : [] }
+    const node: DataGatherer = { id: 'node', supports: () => true, mount: async (_name, records) => ({ ...site, root: records[0]?.pointer } as MountedSite) }
+    const own = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [twoRecords], sources: [{ row: 'ipfs-node', gatherer: node }] })])
+    const sites = new Sites(own)
+    const heldServer = createVerifierServer(own, new RoutedSites(sites, () => new Sites(own)), certificate)
+    await new Promise<void>((resolve) => heldServer.listen(0, '127.0.0.1', resolve))
+    const heldPort = (heldServer.address() as AddressInfo).port
+    const ask = async (headers: Record<string, string>): Promise<number> => await new Promise((resolve) => {
+      const req = request({ host: '127.0.0.1', port: heldPort, path: '/app.js', servername: 'held.eth', rejectUnauthorized: false, headers: { host: 'held.eth', ...headers } }, (res) => { res.resume(); res.on('end', () => { resolve(res.statusCode ?? 0) }) })
+      req.on('error', () => { resolve(0) })
+      req.end()
+    })
+    try {
+      const partition = { 'x-orivon-partition': 'https://held.eth' }
+      await sites.get('held.eth', 'https://held.eth', false, false, { crossCheck: false, only: 'ipfs' })
+      expect(await ask({ ...partition, 'x-orivon-content-root': ROOT })).toBe(200)
+      expect(await ask({ ...partition, 'x-orivon-content-root': other })).toBe(200)
+      expect(await ask({ 'x-orivon-partition': 'https://elsewhere.example', 'x-orivon-content-root': other })).toBe(409)
+    } finally {
+      heldServer.close()
+    }
   })
 
   it('redirects a directory without its slash, as a gateway does', async () => {

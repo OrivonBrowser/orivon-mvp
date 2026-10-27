@@ -5,7 +5,7 @@
 certificate check each session applies, starting and restarting the verifier host (and what a request waits for until it listens)
 ([`../../protocols/verifier-host/`](../../protocols/verifier-host/)), the light client's
 checkpoint ([`ADR-0031`](../../../docs/decisions/ADR-0031-helios-is-the-light-client.md)) and its renewal at run time from two beacon servers that agree ([`ADR-0092`](../../../docs/decisions/ADR-0092-when-no-checkpoint-is-recent-enough-two-beacon-servers-that-agree-supply-one.md)), what the
-host verified between runs (IPNS sequences, Swarm feed indexes, and the address scheme each `.eth` name's content was last found under), the per-site partition stamp and the person's choice of where each site loads from, the gateway proxy check, and the
+host verified between runs (IPNS sequences, Swarm feed indexes, and the address scheme each `.eth` name's content was last found under), the per-site partition stamp and the person's choice of where each site loads from, the partitions a site's code reads and keeps in ([`code-partitions.ts`](code-partitions.ts)), the gateway proxy check, and the
 wording of the status and a name's evidence for Settings and the site-info popover, and the light client's failures and syncs as lines of the main process's log, where a bug report finds them.
 The person can switch the light client off in Settings or from the Available networks popup (`web3.lightClient`, read at each
 start of the host through `configureVerifier` and applied at once: see below); the environment switch still forces it off
@@ -19,7 +19,7 @@ import `electron`; the rest are `<name>.ts` decisions ([`../README.md`](../READM
 **What it depends on.** [`../../protocols/`](../../protocols/) (`verifier-host/protocol.ts`,
 `builtin.ts`, `resolution/`, `ens/record-keys.ts`), [`../dev/eth-resolver.ts`](../dev/eth-resolver.ts),
 [`../../broker/`](../../broker/) (`grants/node-ledger-storage.ts`'s atomic write,
-`policy/pin.ts`), [`../../loader/fetch/`](../../loader/fetch/) (`verifier-origin.ts`,
+`policy/pin.ts`, `policy/principal.ts`), [`../../loader/fetch/`](../../loader/fetch/) (`verifier-origin.ts`,
 `content-root.ts`), [`../../trust/website-level.ts`](../../trust/website-level.ts),
 [`../sessions/web-request-owner.ts`](../sessions/web-request-owner.ts), [`../auth/note-certificate.ts`](../auth/note-certificate.ts) (told which certificate each connection presented, from the verify proc), the top-level
 `registry.ts`, `node:fs`, `node:fs/promises`, `node:net`, `node:path`, and `multiformats` (`cid`,
@@ -68,7 +68,9 @@ permissions pages run their own copy of the address module, which learns nothing
 
 [`verifier-requests.ts`](verifier-requests.ts) is how the loader and the shell ask the host: `requestHost` starts it,
 waits on the listening gate and sends the request; `verifierContentAddress` and `verifierEthContentCid` are built on it,
-and `verifier-subsystem.ts` re-exports all three.
+and `verifier-subsystem.ts` re-exports all three. The reads and keeps for a principal's code (`verifierIpfsGet` and its
+siblings) and `verifierEthRpc` take the signal of the call that asked: when it fires, or the request's deadline passes,
+`host-supervisor.ts` sends the host a `cancel` for that request. The request stays open until the host answers that the work has stopped, or until its deadline, when a reply that comes later is dropped.
 
 Each file's own header covers its rule (one owner of `--host-resolver-rules`, the synchronous
 port probe, `.localhost` names to IPv4 loopback so a local-pattern page cannot reach a server on `[::1]`, fingerprint-only certificates, request deadlines and backoff, the checkpoint's age).
@@ -92,7 +94,9 @@ document over Chromium's ordinary networking, so it reaches the verifier exactly
 and `src/main/embed/embed-host.ts`'s `configureEmbedSession` installs the identical stamp there,
 reusing `partition.ts` rather than copying it.
 
-**What the person chose for a site about where it loads from is read synchronously, and stamped like the route.** [`load-choices.ts`](load-choices.ts) keeps one row of the load order and one cross-check switch per origin (`verifier/load-choices.json`, at most 5000 origins, a row that is not one of the table refused, a private session in memory only). It is read with no wait for the same reason `site-settings-store.ts` is: the stamp is a request handler and cannot wait on disk. The same handler that sets the partition and the route sets `x-orivon-load-from` and `x-orivon-cross-check` from the origin of the request's own URL (`withLoadChoice` in [`partition.ts`](partition.ts)) and strips what a page set, so the verifier takes the choice only from the shell. An embed guest's stamp strips both and sets neither. The shell's own requests carry the choice too (`verifierContentAddress`, and the provenance request of the site-info popover), so an install and an update check read the source the tab does. The subsystem owns the store and exports `loadChoices()`; the site-info popover stores a choice through the controller, and Delete in Settings > Web3sites and Clear browsing data (with site settings, or all history) forget it, since the choices name sites visited.
+**What the person chose for a site about where it loads from is read synchronously, and stamped like the route.** [`load-choices.ts`](load-choices.ts) keeps one row of the load order and one cross-check switch per origin (`verifier/load-choices.json`, at most 5000 origins, a row that is not one of the table refused, a private session in memory only). It is read with no wait for the same reason `site-settings-store.ts` is: the stamp is a request handler and cannot wait on disk. The same handler that sets the partition and the route sets `x-orivon-load-from` and `x-orivon-cross-check` from the origin of the request's own URL (`withLoadChoice` in [`partition.ts`](partition.ts)) and strips what a page set, so the verifier takes the choice only from the shell. An embed guest's stamp strips both and sets neither. The shell's own requests carry the choice too (`verifierContentAddress`, and the provenance request of the site-info popover), so an install and an update check read the source the tab does. The subsystem owns the store and exports `loadChoices()`; a change of a site's choice, from wherever it is stored, takes the site's service workers and their caches off every website session ([`choice-workers.ts`](choice-workers.ts)), since a worker registered under the old source would answer the reload from its own cache, and `siteWorkersDropped(origin)` resolves once that is done: the popover reloads every tab of the site only then. The site-info popover stores a choice through the controller, and Delete in Settings > Web3sites and Clear browsing data (with site settings, or all history) forget it, since the choices name sites visited. The same file keeps, per origin, the names of the broad grants the person confirmed the site may keep when it loads from a server (`confirmGrants`, at most 256 per origin, the oldest forgotten past that, in memory only in a private session). They are not a choice of source: `forget` leaves them, a listener is not told of them, and Delete forgets them in a step of its own (`forgetConfirmedGrants`) so that a failure of either is named. Clear browsing data's `forgetAll` clears both.
+
+**An installed app is mounted again from the record it was installed from.** The pin of an app installed at a name records the text record its bundle came from (`ContentAddress.record`, set by [`content-address.ts`](content-address.ts) from the first pointer step), and none for the owner's contenthash. `verifierContentAddress` asks the loader's pins through `configurePinnedRecord` (set by the loader's subsystem, which owns the pins) and mounts an origin that has a pin of that kind with `only` set to that record, `contenthash` when the pin names none, (only for the loader's own calls, which pass no partition: a caller's lookup, such as a website's score, never follows the person's pin) so an update check compares like with like: another record of the name moving, or the person's choice of source for the site changing, offers nothing. A name that no longer has the record is not found, and the installed version keeps running.
 
 **The same handler marks the requests of a website in a tunnel's profile.** `installPartitionStamp` is told by `website-sessions.ts` which tunnel a session is the profile of, if any, and sets `x-orivon-route: nym` or `socks5` on every request that session makes to the verifier, or strips the header on every other session (the embed's included), so a page cannot choose a route. The host serves a marked request from protocols that fetch only through that tunnel's profile front (`protocols/verifier-host/README.md`). Main asks the host about a website in a profile with the same mark in its mount and provenance requests (`routeOf`, in [`site-evidence.ts`](site-evidence.ts), which also builds the site-info popover's provenance and name evidence), and hands it the front of each tunnel's profile when it starts (`host-proxy.ts`).
 
@@ -190,6 +194,18 @@ is built at all. The lookup service does not restart the
 host: the running host is sent `ipfs-lookup` and asks a name service for an IPNS record only while it is allowed.
 `forgetIpfsNodeData` (clearing cached data or all history) stops the node, deletes its database once the process has
 exited, and replaces the partition salt (`verifier-store.ts`).
+
+**A principal's code reads and keeps in a partition named with a generation.** `codePartition(principal, generation)`
+(`verifier-requests.ts`) names it: `code:<principal>` at generation 0, `code:<principal>#<generation>` after. A site principal
+holds no `#` and an integration's declaration id cannot, so no name is another principal's. Delete raises a site's generation
+(`CodePartitions.retire`, kept in `verifier/code-partitions.json`, keyed by a salted hash so the file names no site), so
+what the IPFS node cached for the code under the old name can no longer be asked for; the node has no call that drops a partition,
+and an unpin leaves its blocks as cache. The same file records each principal that asked the node to keep something, before the ask is sent (an
+ask that times out can still land), because those are the only ones whose pins Delete has to let go of, and the node is not
+started for any other. `createCodeFilesForgetter` is the per-principal forget (unpin every pin, then retire), called by the Delete of a site for each
+principal of it. Both records are emptied with the salt. The name is built in main, so the host
+needs no restart. The partition of the website itself (its mounts, `<origin>`) is named in five places, one of them in the host,
+and is not retired.
 
 **The light client, the Swarm node and the process facts apply at once or are read live.** `lightClientSettingChanged` puts the
 verifier host to sleep when `web3.lightClient` changes, so its next start builds the config from the new choice; the person's

@@ -5,6 +5,7 @@
 
 import type { ContentAddress } from '../../broker/policy/pin.js'
 import { pointerChainVerdict } from '../../protocols/resolution/pointer-chain.js'
+import { shortDnslinkValue } from '../../protocols/resolution/pointer-text.js'
 import { HELIOS, rootId } from '../../protocols/resolution/records.js'
 import type { AnsweredBy, ContentPointer, PointerStep, Provenance, RecordType, SourceChecks, SourceFailure } from '../../protocols/resolution/records.js'
 import { rowNameOf } from '../../protocols/resolution/load-order.js'
@@ -160,10 +161,13 @@ function failureLine (failure: SourceFailure): string {
   return failure.sourceFault ? `${label} sent data that failed its check` : `${label} could not load it: ${failure.message}`
 }
 
-/** The record a mount loaded: the owner's own, or one of the name's text records by its key. */
+/** The record a mount loaded: the owner's own, one of the name's text records by its key, or one value of a DNS name's DNSLink. */
 function recordWords (provenance: SiteProvenance, record: RecordType | undefined): string {
   const named = provenance.pointers.find((step) => step.step === 'contenthash')
   if (named?.step === 'contenthash') {
+    if (named.pointer.kind === 'dnslink' && named.pointer.target !== undefined) {
+      return named.record === undefined ? 'Site Owner Default record (the first DNSLink value)' : `its DNSLink value ${shortDnslinkValue(named.pointer.target)}`
+    }
     if (named.provenance.via === 'address') return 'the address itself'
     if (named.record === undefined) return 'Site Owner Default record'
   }

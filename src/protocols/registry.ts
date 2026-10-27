@@ -162,7 +162,9 @@ export class ProtocolRegistry {
     if (plan.steps.length === 0) {
       // Records that are only links to follow (or checks) leave nothing to load: that is an empty name, not a kind of site Orivon cannot load.
       const nothing = records.length > 0 && records.every((record) => ['link', 'ddoc'].includes(recordTypeOf(record) ?? ''))
-      throw new RecordsNotLoaded(nothing ? 'not-found' : 'unsupported', nothing ? `${name} has no content to load` : `no source can load ${name}'s records`, records)
+      // A walk held to one record (an update check) whose record the name no longer has finds nothing, not a kind of content it cannot load.
+      const gone = request.only !== undefined && !records.some((record) => record.type === request.only)
+      throw new RecordsNotLoaded(nothing || gone ? 'not-found' : 'unsupported', gone ? `${name} no longer has the record this was loaded from` : nothing ? `${name} has no content to load` : `no source can load ${name}'s records`, records)
     }
     const what = `${name} could not be loaded`
     const attempts: Attempt[] = []
@@ -198,11 +200,13 @@ export class ProtocolRegistry {
       // A row the person said yes to gets the whole remainder: the rows after it run only if it fails in time.
       const attemptsLeft = consented.has(step.row) ? 1 : plan.steps.slice(index).filter((later) => later.kind === 'try' && !dropped.has(pointerKey(later.record.pointer))).length
       const budget = subDeadlineMs(deadlineAt - Date.now(), attemptsLeft)
+      // A different value later in the plan is what makes this one worth checking before it is taken. The same value on a later row is not: that row would load what this one failed to.
+      const fallback = plan.steps.slice(index + 1).some((later) => later.kind === 'try' && pointerKey(later.record.pointer) !== key && !dropped.has(pointerKey(later.record.pointer)))
       const gatherer = this.sourceByRow.get(step.row) as DataGatherer
       request.loading?.(step.row)
       const timed = deadlineSignal(signal, budget)
       try {
-        const mounted = await unlessAborted(gatherer.mount(name, [step.record, ...anchorsFor(step.row)], timed.signal, partition), timed.timeout)
+        const mounted = await unlessAborted(gatherer.mount(name, [step.record, ...anchorsFor(step.row)], timed.signal, partition, { fallback }), timed.timeout)
         const reason = consented.has(step.row) ? mounted.servedFrom?.reason ?? rowWordsOf(step.row)?.yes ?? GENERIC_YES : mounted.servedFrom?.reason
         const servedFrom: ServedFrom = { ...mounted.servedFrom, source: step.row, record: type, checks: checksOf(mounted.root, type), ...(reason !== undefined && { reason }), failed }
         return { site: { ...mounted, servedFrom }, candidates: plan.candidates }

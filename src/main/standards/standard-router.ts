@@ -127,7 +127,7 @@ export function createStandardRouter ({ registry, providers, now, tracker }: Sta
   const buckets = new Map<string, Bucket>()
   /** The full context of each one handed to a provider, so a nested call finds the caller and the party the provider never saw. */
   const parents = new WeakMap<ProviderContext, CallContext>()
-  /** Provider calls of a page whose work has not ended, per bucket key: a page that stops waiting does not stop the work. */
+  /** Provider calls whose work has not ended, per principal and code: a caller that stops waiting does not always stop the work. */
   const running = new Map<string, number>()
 
   function take (key: string, moduleCode: string): boolean {
@@ -233,14 +233,16 @@ export function createStandardRouter ({ registry, providers, now, tracker }: Sta
     if (!shape.ok) throw fail('invalid', `${fn}: ${shape.reason}`)
     if (!internal && registry.isBrowserOnly(code, found.group)) throw fail('denied', wordsFor('denied'))
     // A page is metered by who it is; the browser's own call by the request it serves, so one page cannot drive unmetered work
-    // to the person's node and the browser's other work is not throttled with it. A call that serves no request is not metered.
+    // to the person's node and the browser's other work does not share its bucket. A call that serves no request is not metered.
     const meter = internal ? (context.onBehalfOf === undefined ? null : `internal\n${principal}\n${context.onBehalfOf}\n${found.moduleCode}`) : `page\n${principal}\n${found.moduleCode}`
     if (meter !== null && !take(meter, found.moduleCode)) throw fail('limit', wordsFor('limit'))
     const list = candidates(code, fn, args, found.moduleCode, found.group, found.keyed, only)
     if (list.length === 0) throw fail('unavailable', wordsFor('unavailable'))
-    // A page's cancel and a timeout end the wait, not the provider's work, so the work is counted until it ends: the limit on
-    // calls in flight then bounds the work a page can start, not only the calls it is waiting for.
-    const heldKey = internal ? null : meter
+    // A cancel and a timeout end the wait, not necessarily the provider's work, so the work is counted until it ends: the limit on
+    // calls in flight then bounds the work that can be started, not only the calls being waited for. The browser's own calls are
+    // counted by principal and code, whatever request each serves, because a page can drive an internal caller (a payment or a
+    // signing sheet) and the requests are as many as the page makes them.
+    const heldKey = internal ? `internal\n${principal}\n${found.moduleCode}` : `page\n${principal}\n${found.moduleCode}`
 
     const ticket = tracker?.start({
       caller: context.caller,
@@ -251,14 +253,14 @@ export function createStandardRouter ({ registry, providers, now, tracker }: Sta
     try {
       for (const provider of list) {
         if (context.deadlineAt <= now()) throw fail('timeout', wordsFor('timeout'))
-        if (heldKey !== null && (running.get(heldKey) ?? 0) >= USE_LIMITS.inFlightPerCode) throw fail('limit', wordsFor('limit'))
+        if ((running.get(heldKey) ?? 0) >= USE_LIMITS.inFlightPerCode) throw fail('limit', wordsFor('limit'))
         const controller = new AbortController()
         const handed: ProviderContext = { depth: context.depth, deadlineAt: context.deadlineAt, signal: controller.signal }
         parents.set(handed, context)
         const work = new Promise<unknown>((resolve) => {
           resolve(provider.call(found.moduleCode, fn, args, handed))
         })
-        if (heldKey !== null) hold(heldKey, work, context.deadlineAt)
+        hold(heldKey, work, context.deadlineAt)
         let value: unknown
         try {
           value = await settle(work, context, controller, abandoned)

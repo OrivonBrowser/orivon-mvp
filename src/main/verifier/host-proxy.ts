@@ -33,6 +33,17 @@ export async function ccipDirectFor (seamActive: boolean): Promise<boolean> {
 }
 
 /**
+ * Whether no proxy applies to plain `http://` either, which the check above does not say: a system can proxy `http:` alone (macOS's
+ * Web Proxy (HTTP), a PAC file), and the `http` record row must then go through it. Fails closed and is `false` under the test seam,
+ * as `ccipDirectFor` is.
+ */
+export async function recordHttpDirectFor (seamActive: boolean): Promise<boolean> {
+  if (seamActive) return false
+  const unproxied = await unproxiedGateways(['http://example.com/'], async (url) => await app.resolveProxy(url))
+  return unproxied.length > 0
+}
+
+/**
  * The tunnel's front the host fetches through while the whole browser is on the tunnel, once the requests made with no session
  * have been pointed at it (`app.setProxy`, which the host's checks of whether a proxy applies read); undefined otherwise.
  */

@@ -13,6 +13,13 @@ export const web3: Section = {
       control: { type: 'text', key: 'web3.scoreProvider', placeholder: 'None', problem: 'Enter an address, like https://example.com/score' }
     },
     {
+      id: 'web3-soften-level-4',
+      label: 'Soften high-risk colours for Level 4 sites',
+      help: 'When your first Web3 Score provider rates a site Level 4 and no provider warns about it, its high-risk requests show in amber instead of red. Severe requests never change. What the site may do does not change.',
+      keywords: ['soften', 'risk', 'red', 'amber', 'colour', 'color', 'level 4', 'score', 'warning', 'permission', 'prompt'],
+      control: { type: 'toggle', key: 'consent.softenForLevel4' }
+    },
+    {
       id: 'web3-light-client',
       label: 'Verify .eth names on this computer',
       help: 'A light client proves what a .eth name points to before its page loads, so nobody has to be trusted to say. Turn it off and no .eth name loads. A change applies at once.',

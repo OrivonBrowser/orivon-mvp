@@ -90,6 +90,11 @@ export interface HostConfig {
    * resolving, never be silently gone around for one kind of request (T20). */
   readonly ccipDirect: boolean
   /**
+   * The same snapshot for plain `http://`, which a system can proxy without proxying `https://`: only this makes the `http` record row
+   * dial the address it checked, and the row goes through whatever proxy applies to `http:` otherwise (T20). Absent counts as false.
+   */
+  readonly recordHttpDirect?: boolean
+  /**
    * Present while the whole browser is on the tunnel: the front the host's requests go through (main points the process's own
    * network context at it with `app.setProxy`), and the sign-in it expects. `net.fetch` in a utility process cannot answer the
    * front's challenge, so the host fetches with `net.request` and answers it itself, for this port alone. Absent, the host
@@ -132,9 +137,10 @@ export interface HostConfig {
   /** The local nodes run through the tunnel (the whole browser is on it and "Use tunnel to run network nodes" is on): their reads wait as long as the tunnel does. Absent: they are direct, and wait as a direct connection does. */
   readonly nodesRouted?: boolean
   /**
-   * The Ethereum light client and CCIP-Read run outside the tunnel ("Use tunnel to run network nodes" is off): a website in the tunnel
-   * profile is proved by the shared light client and not by a tunnelled one of its own, and while the whole browser is on the tunnel
-   * (`front`) the shared client's requests leave through `HostDeps.outside`. Absent: they follow the tunnel as before.
+   * The Ethereum light client and CCIP-Read run outside the tunnel ("Use tunnel to run network nodes" is off): a tunnel-profile
+   * website's name is proved by the shared client, while its page reads go to its tunnel's own client, and while the whole browser
+   * is on the tunnel (`front`) the shared client's requests leave through `HostDeps.outside` and every other website's reads go to
+   * a client that leaves by the front. Absent: they follow the tunnel.
    */
   readonly ethereumOutside?: boolean
   /** Test builds only: `.eth` names mapped to content with no light client: a contenthash, or an object of the name's records. */
@@ -198,10 +204,15 @@ export interface IpfsPin {
   readonly bytes?: number
 }
 
-/** What the person chose for one site about where it loads from: the row to load through before the others (`from`), and whether a second source is compared. */
+/**
+ * How one site is mounted: what the person chose for it about where it loads from (the row to load through before the others, `from`,
+ * and whether a second source is compared), and `only`, the one record, by its own type, that an update check of an installed
+ * app holds the load to. A mount held to a record is kept apart from the same site mounted without it.
+ */
 export interface LoadChoice {
   readonly from?: string
   readonly crossCheck: boolean
+  readonly only?: RecordType
 }
 
 /** A `LoadChoice` as a request to the host carries it, each field present only when set. */
@@ -213,8 +224,8 @@ export interface HostLoadChoice {
 export type HostRequest =
   /** What is mounted for a host in a partition now, or null; never resolves anything. A site's own choice is part of what names a mount. */
   | ({ readonly kind: 'provenance', readonly host: string, readonly partition: string, readonly route?: TunnelRoute } & HostLoadChoice)
-  /** Resolves and mounts the host in the partition if it is not mounted there, then answers as `provenance` does. */
-  | ({ readonly kind: 'mount', readonly host: string, readonly partition: string, readonly route?: TunnelRoute } & HostLoadChoice)
+  /** Resolves and mounts the host in the partition if it is not mounted there, then answers as `provenance` does. `only`: the walk keeps the first record of that type and no other. */
+  | ({ readonly kind: 'mount', readonly host: string, readonly partition: string, readonly route?: TunnelRoute, readonly only?: RecordType } & HostLoadChoice)
   | { readonly kind: 'status' }
   /** One file of IPFS content, every block checked, read in `partition` (a principal's own, `code:<principal>`): `maxBytes` at most `MAX_CODE_READ_BYTES`. */
   | { readonly kind: 'ipfs-get', readonly cid: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute, readonly maxBytes: number }
@@ -243,6 +254,8 @@ export interface HostReplies {
 export type ToHost =
   | { readonly type: 'start', readonly config: HostConfig }
   | { readonly type: 'request', readonly id: number, readonly request: HostRequest }
+  /** The shell no longer waits for the answer to request `id` (its caller gave up, or its deadline passed): the host stops that request's work as far as it can and still answers it, with whatever the stopped work ended in; the shell keeps the request open until that reply or its deadline. A request that has already ended is not found, and the message does nothing. */
+  | { readonly type: 'cancel', readonly id: number }
   | NodeNotice
   /** The person changed whether IPFS may ask a lookup service: from the next IPNS lookup, a name service is asked or not. */
   | { readonly type: 'ipfs-lookup', readonly allowed: boolean }

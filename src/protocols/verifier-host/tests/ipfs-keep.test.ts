@@ -28,12 +28,21 @@ type Gateway = Awaited<ReturnType<typeof startFixtureGateway>>
 /** Answers a request to the node in place of the fixture, or lets it through by answering nothing. */
 type Intercept = (url: URL, init: RequestInit | undefined) => Promise<Response | undefined>
 
-async function started (options: { features?: string, config?: Partial<HostConfig>, noNode?: boolean, notReady?: boolean, intercept?: Intercept } = {}): Promise<{ host: RunningHost, node: Gateway, posted: FromHost[] }> {
+async function started (options: { features?: string, config?: Partial<HostConfig>, noNode?: boolean, notReady?: boolean, intercept?: Intercept, hangOn?: string } = {}): Promise<{ host: RunningHost, node: Gateway, posted: FromHost[], hung: AbortSignal[] }> {
   const node = await startFixtureGateway({ other: 'some other content' }, options.features === undefined ? {} : { features: options.features })
   nodes.push(node)
   const posted: FromHost[] = []
+  /** The signals of the requests that hang: a request to a path that starts with `hangOn` never answers, and ends only when its caller gives up. */
+  const hung: AbortSignal[] = []
   const deps: HostDeps = {
-    fetch: async (url, init) => await options.intercept?.(new URL(String(url)), init) ?? await fetch(url, init),
+    fetch: async (url, init) => {
+      const answered = await options.intercept?.(new URL(String(url)), init)
+      if (answered !== undefined) return answered
+      if (options.hangOn === undefined || !new URL(String(url)).pathname.startsWith(options.hangOn)) return await fetch(url, init)
+      const signal = init?.signal ?? new AbortController().signal
+      hung.push(signal)
+      return await new Promise<Response>((_resolve, reject) => { signal.addEventListener('abort', () => { reject(new Error('aborted')) }, { once: true }) })
+    },
     resolveHost: async () => ['93.184.216.34'],
     post: (message) => { posted.push(message) },
     startLightClient: () => { throw new Error('no light client in this test') },
@@ -47,7 +56,7 @@ async function started (options: { features?: string, config?: Partial<HostConfi
   const host = await startHost(base, deps)
   running.push(host)
   if (options.notReady !== true) host.node({ type: 'node', node: 'ipfs-node', state: 'ready' })
-  return { host, node, posted }
+  return { host, node, posted, hung }
 }
 
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text)
@@ -56,14 +65,39 @@ type Pinned = CodeReply<{ readonly pin: IpfsPin }>
 type Listed = CodeReply<{ readonly pins: readonly IpfsPin[] }>
 const add = async (host: RunningHost, data: Uint8Array, partition = PARTITION, route?: 'nym'): Promise<Added> =>
   await host.answer({ kind: 'ipfs-add', partition, bytes: data, ...(route !== undefined && { route }) }) as Added
-const pin = async (host: RunningHost, cid: string, unpin = false, partition = PARTITION, deadlineMs?: number): Promise<Pinned> =>
-  await host.answer({ kind: 'ipfs-pin', cid, partition, ...(unpin && { unpin }), ...(deadlineMs !== undefined && { deadlineMs }) }) as Pinned
+const pin = async (host: RunningHost, cid: string, unpin = false, partition = PARTITION, deadlineMs?: number, cancelled?: AbortSignal): Promise<Pinned> =>
+  await host.answer({ kind: 'ipfs-pin', cid, partition, ...(unpin && { unpin }), ...(deadlineMs !== undefined && { deadlineMs }) }, cancelled) as Pinned
 const pins = async (host: RunningHost, partition = PARTITION): Promise<Listed> => await host.answer({ kind: 'ipfs-pins', partition }) as Listed
 
 function failure (reply: CodeReply<object>): { failure: string, reason: string } {
   if (reply.ok) throw new Error('expected a failure')
   return reply
 }
+
+describe('a keep the shell cancels', () => {
+  it.each([
+    ['an add', '/orivon/add', (host: RunningHost, shell: AbortSignal) => host.answer({ kind: 'ipfs-add', partition: PARTITION, bytes: bytes('a page keeps this') }, shell)],
+    ['a pin', '/orivon/pin', async (host: RunningHost, shell: AbortSignal) => await host.answer({ kind: 'ipfs-pin', cid: CID.createV1(0x55, await sha256.digest(bytes('a page pins this'))).toString(), partition: PARTITION }, shell)],
+    ['a listing of pins', '/orivon/pins', (host: RunningHost, shell: AbortSignal) => host.answer({ kind: 'ipfs-pins', partition: PARTITION }, shell)]
+  ])('ends the request %s made to the node, and ends with a failure', async (_what, path, ask) => {
+    const { host, hung } = await started({ features: 'add,pin', hangOn: path })
+    const shell = new AbortController()
+    const asked = ask(host, shell.signal)
+    await vi.waitFor(() => { expect(hung).toHaveLength(1) })
+    expect(hung[0]?.aborted).toBe(false)
+    shell.abort()
+    expect(hung[0]?.aborted).toBe(true)
+    expect(failure(await asked as CodeReply<object>)).toMatchObject({ failure: 'unavailable' })
+  })
+
+  it('does not reach the node for a keep cancelled before it began', async () => {
+    const { host, node } = await started({ features: 'add,pin' })
+    const shell = new AbortController()
+    shell.abort()
+    await expect(host.answer({ kind: 'ipfs-add', partition: PARTITION, bytes: bytes('x') }, shell.signal)).rejects.toThrow()
+    expect(node.requests).toEqual([])
+  })
+})
 
 describe('adding bytes to the node', () => {
   it('answers the CID of the bytes once they were read back through the checked path', async () => {
@@ -303,6 +337,44 @@ describe('pins take their turns', () => {
     await vi.waitFor(() => { expect(slot.reached).toEqual([first, second]) })
     slot.letGo()
     expect((await retry).ok).toBe(true)
+  })
+
+  it('takes a pin the shell cancelled out of the queue at once, and its site is not left counted as waiting', async () => {
+    const slot = oneSlot()
+    const { host } = await started({ features: 'add,pin', intercept: slot.intercept })
+    const [first, second] = [await added(host, 'first'), await added(host, 'second')]
+    const hog = pin(host, first, false, OTHER)
+    await vi.waitFor(() => { expect(slot.running).toBe(1) })
+    const shell = new AbortController()
+    const waiting = pin(host, second, false, PARTITION, undefined, shell.signal)
+    await new Promise((resolve) => setTimeout(resolve, 40))
+    shell.abort()
+    expect(failure(await waiting)).toMatchObject({ failure: 'unavailable' })
+    expect(slot.reached).toEqual([first])
+    slot.letGo()
+    expect((await hog).ok).toBe(true)
+    // It left the queue without ever taking the turn: the next pin of its site is neither refused nor held behind it.
+    const retry = pin(host, second)
+    await vi.waitFor(() => { expect(slot.reached).toEqual([first, second]) })
+    slot.letGo()
+    expect((await retry).ok).toBe(true)
+    expect(slot.refused).toBe(0)
+  })
+
+  it('ends a pin the shell cancelled while it runs, and frees the turn for the next site', async () => {
+    const slot = oneSlot()
+    const { host } = await started({ features: 'add,pin', intercept: slot.intercept })
+    const [first, second] = [await added(host, 'first'), await added(host, 'second')]
+    const shell = new AbortController()
+    const running = pin(host, first, false, PARTITION, undefined, shell.signal)
+    await vi.waitFor(() => { expect(slot.running).toBe(1) })
+    const next = pin(host, second, false, OTHER)
+    shell.abort()
+    expect(failure(await running)).toMatchObject({ failure: 'unavailable' })
+    await vi.waitFor(() => { expect(slot.reached).toEqual([first, second]) })
+    slot.letGo()
+    expect((await next).ok).toBe(true)
+    expect(slot.refused).toBe(0)
   })
 
   it('ends a running pin when the time the caller was given runs out, and frees the turn', async () => {
