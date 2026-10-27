@@ -13,12 +13,14 @@ import { startProtocols } from './protocols.js'
 import { startTunnelProtocols } from './tunnel-protocols.js'
 import { NodeLinks } from './node-link.js'
 import { SourceConsent } from './gateway-consent.js'
+import { MAX_LOAD_ROWS } from './protocol.js'
 import type { FromHost, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, SiteProvenance, TunnelRoute } from './protocol.js'
 import { createVerifierServer } from './serve/server.js'
 import type { LightClientPace } from './light-client/light-client.js'
 import { paceOn } from './pace.js'
 import { clampRows, clampServedFrom } from './provenance-limits.js'
 import type { RoutePace } from '../route-pace.js'
+import { choiceOfRequest } from './serve/load-choice-of.js'
 import { mustRemount, RoutedSites, Sites } from './serve/sites.js'
 import { BUILTIN_ROWS, DEFAULT_LOAD_ORDER, withIpfsSource } from '../resolution/load-order.js'
 import type { LoadRow } from '../resolution/load-order.js'
@@ -132,8 +134,8 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     })
   })
 
-  const provenanceOf = (host: string, { site, resolver, mountedAt, candidates }: SiteRecord): SiteProvenance =>
-    ({ host, resolver, ...(site.root !== undefined && { root: site.root }), pointers: site.pointers, ddoc: site.ddoc(), mountedAt, ...(site.servedFrom !== undefined && { servedFrom: clampServedFrom(site.servedFrom) }), rows: clampRows(candidates.map((candidate) => ({ row: candidate.row, record: recordTypeOf(candidate.record) ?? candidate.record.type }))) })
+  const provenanceOf = (host: string, { site, resolver, mountedAt, candidates, recordTypes }: SiteRecord): SiteProvenance =>
+    ({ host, resolver, ...(site.root !== undefined && { root: site.root }), pointers: site.pointers, ddoc: site.ddoc(), mountedAt, ...(site.servedFrom !== undefined && { servedFrom: clampServedFrom(site.servedFrom) }), rows: clampRows(candidates.map((candidate) => ({ row: candidate.row, record: recordTypeOf(candidate.record) ?? candidate.record.type }))), recordTypes: recordTypes.slice(0, MAX_LOAD_ROWS) })
 
   /** What answers a page's read of Ethereum on a route: a test build's endpoint when it names one, else the light client of that route. */
   const ethSourceOf = (tunnel: TunnelRoute | undefined): EthSource => {
@@ -152,9 +154,9 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       case 'ipfs-add': return await ipfsAdd(request, keep)
       case 'ipfs-pin': return await ipfsPin(request, keep)
       case 'ipfs-pins': return await ipfsPins(request, keep)
-      case 'mount': return provenanceOf(request.host, await sites.get(request.host, request.partition, request.route))
+      case 'mount': return provenanceOf(request.host, await sites.get(request.host, request.partition, request.route, false, false, choiceOfRequest(request)))
       case 'provenance': {
-        const current = await sites.current(request.host, request.partition, request.route)
+        const current = await sites.current(request.host, request.partition, request.route, choiceOfRequest(request))
         return current === undefined ? null : provenanceOf(request.host, current)
       }
     }

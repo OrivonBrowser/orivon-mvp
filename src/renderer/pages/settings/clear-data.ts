@@ -30,6 +30,7 @@ const FAILED_WORDS: Readonly<Record<string, string>> = {
   nameSchemes: 'which network each .eth name was found on',
   zoomLevels: 'saved zoom levels',
   siteSettings: 'site settings',
+  loadChoices: 'where each site loads from',
   appData: 'data of Web3sites kept offline'
 }
 

@@ -3,7 +3,7 @@
 
 import type { ContentAddress } from '../../broker/policy/pin.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
-import type { EthRpcReply, HostReplies, HostRequest, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
+import type { EthRpcReply, HostLoadChoice, HostReplies, HostRequest, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import { mountCeilingMs } from '../../protocols/verifier-host/pace.js'
 import { contentAddressOf } from './content-address.js'
 import type { HostSupervisor } from './host-supervisor.js'
@@ -17,6 +17,8 @@ export interface VerifierRequestInputs {
   readonly listeningGate: ListeningGate
   readonly supervisor: () => HostSupervisor | undefined
   readonly routeOf: (origin: string) => { readonly route?: TunnelRoute }
+  /** What the person chose for the site at `origin` about where it loads from: a mount follows it, so an install or an update check reads the source the tab does. */
+  readonly choiceOf: (origin: string) => HostLoadChoice
   readonly throughTunnel: () => boolean
 }
 
@@ -62,7 +64,7 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     const supervisor = await readySupervisor()
     const routed = inputs.routeOf(origin)
     const ceilingMs = mountCeilingMs(inputs.throughTunnel() || routed.route !== undefined) + MOUNT_GRACE_MS
-    return contentAddressOf(await supervisor.request({ kind: 'mount', host: new URL(origin).hostname, partition: partition ?? new URL(origin).origin, ...routed }, ceilingMs))
+    return contentAddressOf(await supervisor.request({ kind: 'mount', host: new URL(origin).hostname, partition: partition ?? new URL(origin).origin, ...routed, ...inputs.choiceOf(origin) }, ceilingMs))
   }
 
   /** The content CID a `.eth` host names, proven now in `partition`; undefined when it does not resolve. Never throws. */

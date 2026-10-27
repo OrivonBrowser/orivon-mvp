@@ -16,7 +16,7 @@ Owner stream: `shell`.
 
 **What it depends on.** `electron` (the runner only), [`../site-storage/`](../site-storage/) (the session a site's
 storage is in, and whether a hidden copy of it is open), [`../permissions/apps-domain.ts`](../permissions/apps-domain.ts)
-(`originOf`, the check every domain makes of an origin), [`../route/`](../route/), [`../site-settings/`](../site-settings/),
+(`originOf`, the check every domain makes of an origin), [`../route/`](../route/), [`../site-settings/`](../site-settings/), [`../verifier/`](../verifier/) (`loadChoices()`, the runner only),
 [`../../broker/`](../../broker/) (the origin hash, the file system adapter) and [`../../loader/`](../../loader/) (the pin, and
 `forgetServingFor`), [`../site-storage/`](../site-storage/) (the copy of a site's storage an export carries) and `adm-zip`.
 
@@ -33,7 +33,7 @@ and named in the reply, and the steps after it still run: a site half-deleted mu
 builds the plan in one place, in this order: stop its offline download, stop serving the site (its handler is retired even when its pin answered
 for it, because the pin is going), forget its grants (`Broker.forgetOrigin`: grants, picked paths, registration, version
 floor, remembered refusal and the site's own code grants), forget what other stores keep per site (the kinds of link
-it opens, approved devices, its tunnel, its site settings), clear its browser storage, remove its files and kept copy
+it opens, approved devices, its tunnel, its site settings), forget where the person chose it loads from (`loadChoicesStep`), clear its browser storage, remove its files and kept copy
 from disk, and tell the Settings page.
 
 **Three places a later store, view or reason plugs in, each by adding one entry.**

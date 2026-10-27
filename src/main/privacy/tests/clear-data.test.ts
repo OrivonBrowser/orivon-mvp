@@ -71,6 +71,26 @@ describe('clearing browsing data', () => {
     expect(forgetNodeData).toHaveBeenCalledTimes(2)
   })
 
+  it("forgets what the person chose for each site about where it loads from with site settings and with all history, and not with the cache or a part of history", async () => {
+    const forgetLoadChoices = vi.fn()
+    const { deps } = setup()
+    const withChoices = { ...deps, forgetLoadChoices }
+    await clearBrowsingData({ ...NOTHING, cache: true, siteData: true, zoomLevels: true, appData: true, history: 'week' }, withChoices)
+    expect(forgetLoadChoices).not.toHaveBeenCalled()
+    await clearBrowsingData({ ...NOTHING, siteSettings: true }, withChoices)
+    expect(forgetLoadChoices).toHaveBeenCalledTimes(1)
+    await clearBrowsingData({ ...NOTHING, history: 'all' }, withChoices)
+    expect(forgetLoadChoices).toHaveBeenCalledTimes(2)
+  })
+
+  it('reports the load choices when forgetting them fails, and still clears the rest', async () => {
+    const { deps, siteSettings } = setup()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const forgetLoadChoices = vi.fn(() => { throw new Error('locked') })
+    expect(await clearBrowsingData({ ...NOTHING, siteSettings: true }, { ...deps, forgetLoadChoices })).toEqual({ ok: false, failed: ['loadChoices'] })
+    expect(siteSettings.resetAll).toHaveBeenCalledTimes(1)
+  })
+
   it('reports the node\'s data when forgetting it fails, and still clears the rest', async () => {
     const { deps, history } = setup()
     vi.spyOn(console, 'error').mockImplementation(() => {})

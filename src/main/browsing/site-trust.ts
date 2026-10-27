@@ -25,6 +25,7 @@ import { canonicalCid } from '../../protocols/ipfs/names.js'
 import type { ProviderVerdict } from '../../trust/score-provider.js'
 import type { PinRecord } from '../../broker/policy/pin.js'
 import type { EvidenceRow, LoadedFrom, NameEvidence } from '../verifier/name-evidence.js'
+import type { SiteLoading } from './site-loading.js'
 
 export type ConnectionState = 'secure' | 'insecure' | 'cached'
 
@@ -38,6 +39,8 @@ export interface SiteTrust {
   readonly ddoc: DdocVerdict
   /** How a `.eth` name led to this page's content; `undefined` for any other origin. */
   readonly name: { readonly line: string, readonly rows: readonly EvidenceRow[], readonly loadedFrom: LoadedFrom | undefined } | undefined
+  /** What the person may choose about where this page loads from, and what they chose; present for a page the verifier serves. */
+  readonly loading?: SiteLoading
   /** The web server a name's record sent this page from, when nothing but that server stands behind it. */
   readonly server: { readonly host: string, readonly protected: boolean } | undefined
   /** A developer-only override of the Website level (`../dev/score-levels.ts`), for previewing

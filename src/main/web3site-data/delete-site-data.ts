@@ -7,6 +7,11 @@ export interface DeleteStep {
   readonly run: (origin: string) => Promise<void> | void
 }
 
+/** The step that forgets where the person chose the site loads from; `forget` is the store's own. */
+export function loadChoicesStep (forget: (origin: string) => void): DeleteStep {
+  return { name: 'choice of where it loads from', run: forget }
+}
+
 /** The reason to keep a site's data, in words a person reads after "Orivon did not delete anything:", or null to let the delete go on. */
 export type DeleteRefusal = (origin: string) => Promise<string | null> | string | null
 

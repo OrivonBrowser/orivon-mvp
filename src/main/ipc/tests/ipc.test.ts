@@ -44,6 +44,8 @@ function fakeSiteInfo (overrides: Partial<SiteInfoController> = {}): SiteInfoCon
     revokePickedPath: vi.fn(async () => {}),
     deleteLocalFileData: vi.fn(async () => false),
     applyUpdate: vi.fn(async () => ({ ok: false as const, reason: 'no such offer' })),
+    setLoadFrom: vi.fn(() => false),
+    setCrossCheck: vi.fn(() => false),
     ...overrides
   }
 }

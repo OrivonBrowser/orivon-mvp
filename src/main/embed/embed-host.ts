@@ -15,7 +15,7 @@ import { join } from 'node:path'
 import type { Broker } from '../../broker/broker-contracts.js'
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
-import { requestPartition, withPartition, withRoute } from '../verifier/partition.js'
+import { requestPartition, withLoadChoice, withPartition, withRoute } from '../verifier/partition.js'
 import { holdForVerifier } from '../verifier/verifier-access.js'
 import { EMBED_EVENT_CHANNEL } from '../channels.js'
 import type { EmbedDownload, EmbedPopup } from '../../contracts/index.js'
@@ -127,8 +127,9 @@ function configureEmbedSession (embedSession: Session, appOrigin: string, broker
       frame = undefined
     }
     const partition = requestPartition({ url: details.url, resourceType: details.resourceType, topUrl: frame?.top?.url })
-    // An embed is never in a tunnel profile: a route mark a page set is stripped.
-    callback({ requestHeaders: withRoute(withPartition(details.requestHeaders, PARTITION_HEADER, partition), ROUTE_HEADER, undefined) })
+    // An embed is never in a tunnel profile: a route mark a page set is stripped. Nor does it follow the person's choice of where
+    // a site loads from, which a page could otherwise make for itself: both headers of that choice are stripped.
+    callback({ requestHeaders: withLoadChoice(withRoute(withPartition(details.requestHeaders, PARTITION_HEADER, partition), ROUTE_HEADER, undefined), { crossCheck: false }) })
   })
 }
 

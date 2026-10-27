@@ -338,6 +338,19 @@ describe('configureEmbedSession -- the verifier partition header is stripped and
     expect(callback).toHaveBeenCalledWith({ requestHeaders: {} })
   })
 
+  it("strips the headers that carry the person's choice of where a site loads from, so a shown page cannot choose for itself", () => {
+    const session = attachAndGetSession(ORIGIN_A)
+    const onBeforeSendHeaders = session.webRequest.onBeforeSendHeaders.mock.calls[0]?.[1] as Listener
+    const callback = vi.fn()
+    onBeforeSendHeaders({
+      url: 'https://shown.eth/',
+      resourceType: 'mainFrame',
+      requestHeaders: { 'X-Orivon-Load-From': 'http', 'x-orivon-cross-check': '1', accept: '*/*' },
+      frame: { top: { url: 'https://shown.eth/' } }
+    }, callback)
+    expect(callback).toHaveBeenCalledWith({ requestHeaders: { accept: '*/*', 'x-orivon-partition': 'https://shown.eth' } })
+  })
+
   it('is scoped to the verifier-routed hosts, the same way the default session is', () => {
     const session = attachAndGetSession(ORIGIN_A)
     const [filter] = session.webRequest.onBeforeSendHeaders.mock.calls[0] as [{ urls: string[] }]
