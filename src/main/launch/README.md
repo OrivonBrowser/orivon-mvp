@@ -7,7 +7,8 @@ on a request that arrives from another process; `local-operand.ts` reads an oper
 `file:` URI, or an existing path read against the directory the start was made in); `start-launch.ts` runs first of all, gives a run from source a name and data directory of its own (ADR-0057; the names are in `program-names.ts`), points the data directory at the
 right place and steps aside if that profile is already open; `profile-store.ts` is the profiles (one directory each, with a `profile.json`);
 `private-session.ts` makes, marks, removes and sweeps the directories of private sessions, and
-`private-extensions.ts` gives a new one the extensions its opener allows in private windows, with a copy of their data;
+`private-extensions.ts` gives a new one the extensions its opener allows in private windows, with a copy of their data, and
+`private-integrations.ts` the installed integrations its opener allows there, with their records and code grants;
 `pid-liveness.ts` is the one check both it and `profile-store.ts` use to tell a marker's process from one
 the OS has since reused its pid for;
 `private-picture.ts` gives a new private session the new tab's picture of the profile that opened it, copied asynchronously because it can be 20 MB;
@@ -20,7 +21,7 @@ Private and Settings pages may ask of it.
 [`../../broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts) (`profile-store.ts`'s
 own writes); [`../../protocols/builtin.ts`](../../protocols/builtin.ts) (`orivon-link.ts` serves an `ipfs://` address as the address bar does); [`../browsing/local-file-input.ts`](../browsing/local-file-input.ts) (which text names a local file:
 `launch-request.ts` and `local-operand.ts`); [`../settings/settings-file.ts`](../settings/settings-file.ts) (the settings a private session held to a tunnel is written with: `private-session.ts` and `start-launch.ts`); [`../newtab/background-image.ts`](../newtab/background-image.ts) (the file name of the new tab's picture, which `private-picture.ts` copies into a private session);
-[`../extensions/registry.ts`](../extensions/registry.ts), [`../extensions/extension-prefs.ts`](../extensions/extension-prefs.ts) and [`../route/site-partition.ts`](../route/site-partition.ts) (the pure parts `private-extensions.ts` reads the opener's extensions with); `electron` only as a type (`start-launch.ts` is handed the `app`).
+[`../extensions/registry.ts`](../extensions/registry.ts), [`../extensions/extension-prefs.ts`](../extensions/extension-prefs.ts) and [`../route/site-partition.ts`](../route/site-partition.ts) (the pure parts `private-extensions.ts` reads the opener's extensions with); [`../integrations/`](../integrations/) (the readers of the installed rows and records, and the file names, which `private-integrations.ts` and `private-session.ts` use; none reads a folder until it is handed one); [`../../broker/grants/origin-hash.ts`](../../broker/grants/origin-hash.ts) (the folder a principal's code grants are in); `electron` only as a type (`start-launch.ts` is handed the `app`).
 [`../shell/`](../shell/) is never imported.
 
 **What it must never import.** [`../shell/tabs.ts`](../shell/tabs.ts) or any store that reads the data
@@ -55,6 +56,18 @@ any subsystem reads the folder. Every file is copied on its own, because Windows
 that cannot be copied whole is dropped, so the extension starts blank there, rather than corrupt; an extension whose own
 files fail is left out; nothing stops the window from opening. Opened from a private window, the copy is made from that
 window's directory in the same way.
+
+**A private session may carry an integration, as a copy.** `private-integrations.ts` runs where the extensions are copied (in
+`ProfilesService` before the process starts, in `index.ts` once Electron is ready for a session that made its own directory),
+and does so synchronously, because it copies a few small files. For each installed integration that is not off and has its
+'Allow in private windows' switch on in the opening profile, it copies the integration's rows into a new `installed.json`,
+its record into a new `grants.json`, and the `codes.json` of its own principal (`grants/<principal hash>/`). Never a
+site's code grants, not even the offering site's, and never an integration whose switch is off, whose answer is not given,
+or all of whose rows are off. The order and state of the built-ins travel with the preferences (`integrations/builtins.json`,
+in `SNAPSHOT_FILES`), with each built-in's own answer to the same switch. Every integration is copied on its own: one whose
+code grants cannot be copied is left out and logged, and when the files that list the rest cannot be written none is carried over;
+nothing stops the window from opening. The session reads those copies once and keeps every change in memory
+(`../integrations/README.md`). Opened from a private window, the copy is made from that window's folder in the same way.
 
 **It runs before the data directory is read.** A store that had read the default directory could not be moved,
 so `start-launch.ts` is called before the subsystems' `beforeReady`. No module reads the directory when it is
@@ -99,7 +112,7 @@ it ends, so `start-launch.ts` refuses one that is not directly under the temp di
 system names a new one, and present.
 
 **What a private session starts with is a short list** (`private-session.ts`, `public-seed.ts`): the settings,
-keyboard shortcuts and search engines (`search-engines.json`, read and never written there) of the profile that opened it -- all preferences -- and the light client's checkpoint file,
+keyboard shortcuts, search engines (`search-engines.json`, read and never written there) and the built-in integrations' order and state (`integrations/builtins.json`, the same) of the profile that opened it -- all preferences -- and the light client's checkpoint file,
 which is public and without which a `.eth` name would fail once the shipped one is old. Zoom levels, a list of
 sites, are never copied, and neither is the list of IPNS names visited that sits beside the checkpoint: it says
 what the person has browsed. A new profile gets the same seed. Adding to the list is a change

@@ -1,7 +1,7 @@
 // A private session's directory: made fresh, holding a copy of the preferences (settings,
-// keyboard shortcuts, search engines) it began with and nothing else, and removed when the session is over. The
-// extensions the opening profile allows in private windows are copied in after it is made, asynchronously
-// (./private-extensions.ts), before anything starts in it. Deleting it
+// keyboard shortcuts, search engines, the order and state of the built-in integrations) it began with and nothing else, and
+// removed when the session is over. The extensions the opening profile allows in private windows are copied in after it is made,
+// asynchronously (./private-extensions.ts), and the integrations it allows (./private-integrations.ts), before anything starts in it. Deleting it
 // is never claimed to happen inside the dying process: Chromium writes after quit
 // and Windows will not delete a file that is open. The browser that opened the
 // session removes it when the process exits; a session that made its own directory
@@ -11,6 +11,7 @@ import { spawn as nodeSpawn } from 'node:child_process'
 import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir, uptime } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
+import { BUILTINS_FILE, INTEGRATIONS_DIR } from '../integrations/stored-file.js'
 import { NYM_HELD_SETTINGS, forceSettingsFile } from '../settings/settings-file.js'
 import { copyPublicSeed } from './public-seed.js'
 import type { PrivateTunnel } from './launch-context.js'
@@ -25,11 +26,12 @@ const NAME = new RegExp(`^${PRIVATE_PREFIX}[A-Za-z0-9]{6}$`)
 export const GRACE_MS = 10 * 60 * 1000
 
 /** What a private session starts with, copied from the profile that opened it: its settings,
- * keyboard shortcuts and search engines -- all preferences -- plus the public seed (./public-seed.ts); the extensions the
- * profile allows in private windows and the new tab's picture come after, asynchronously, from ./private-extensions.ts and ./private-picture.ts. Never
+ * keyboard shortcuts, search engines and the order and state of the built-in integrations -- all preferences -- plus the public seed (./public-seed.ts); the extensions the
+ * profile allows in private windows and the new tab's picture come after, asynchronously, from ./private-extensions.ts and ./private-picture.ts, and the
+ * integrations it allows from ./private-integrations.ts. Never
  * history, bookmarks, grants, apps, identity, site data, or zoom.json: a list of sites visited,
  * not a preference. */
-export const SNAPSHOT_FILES = ['settings.json', 'shortcuts.json', 'search-engines.json'] as const
+export const SNAPSHOT_FILES = ['settings.json', 'shortcuts.json', 'search-engines.json', join(INTEGRATIONS_DIR, BUILTINS_FILE)] as const
 
 /**
  * Makes the directory. `from` is the opening profile's directory, `home` the default profile's. With a `tunnel`, the copy of
@@ -41,7 +43,9 @@ export function createPrivateDir (from: string, home: string, tmp = tmpdir(), tu
   try {
     chmodSync(dir, 0o700)
     for (const file of SNAPSHOT_FILES) {
-      if (existsSync(join(from, file))) cpSync(join(from, file), join(dir, file))
+      if (!existsSync(join(from, file))) continue
+      mkdirSync(dirname(join(dir, file)), { recursive: true, mode: 0o700 })
+      cpSync(join(from, file), join(dir, file))
     }
     copyPublicSeed(home, dir)
     if (tunnel === 'nym') forceSettingsFile(join(dir, 'settings.json'), NYM_HELD_SETTINGS)
