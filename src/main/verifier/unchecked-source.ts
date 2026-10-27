@@ -54,7 +54,8 @@ export function createUncheckedSource<Tab extends Reloadable> (deps: UncheckedSo
   const { broker, choices } = deps
   /** The broad grants each site holds, from the grants on disk and the live ones: the stamp cannot wait on either. The confirmed ones are read fresh, since confirming and forgetting tell no listener. */
   const broad = new Map<string, readonly BroadGrant[]>()
-  const asking = new Set<string>()
+  /** The sites whose question is open, each with what closes it: a page load starting under it. */
+  const asking = new Map<string, AbortController>()
   /** Sites the person said Not now to, until a page load of one starts: its files, asked for after, do not ask again. */
   const declined = new Set<string>()
   /** The page load that started while the site's question was open, to be asked about when that one is answered. */
@@ -101,7 +102,7 @@ export function createUncheckedSource<Tab extends Reloadable> (deps: UncheckedSo
     }
   }
 
-  async function ask (origin: string, notice: Omit<SourceHeldNotice, 'type'>): Promise<void> {
+  async function ask (origin: string, notice: Omit<SourceHeldNotice, 'type'>, signal: AbortSignal): Promise<void> {
     const tab = await tabShowing(origin, notice.navigation)
     if (tab === undefined) {
       console.log(`[verifier] ${origin} is held back from its ${notice.row} source, and no tab shows it to ask in`)
@@ -117,7 +118,7 @@ export function createUncheckedSource<Tab extends Reloadable> (deps: UncheckedSo
     }
     console.log(`[verifier] ${origin} holds permissions given while its files were checked, so its ${notice.row} source is held back until the person answers`)
     const facts: UncheckedSourceFacts = { origin, name: new URL(origin).host, server: notice.server ?? 'its server', scheme: transport, grants }
-    const answer = await askAboutUncheckedSource(deps.callerFor(tab), facts)
+    const answer = await askAboutUncheckedSource(deps.callerFor(tab), facts, signal)
     if (!answer.load) {
       declined.add(origin)
       return
@@ -136,15 +137,20 @@ export function createUncheckedSource<Tab extends Reloadable> (deps: UncheckedSo
     held: async function held (notice) {
       const origin = `https://${notice.host}`
       if (notice.navigation) declined.delete(origin)
-      if (asking.has(origin)) {
+      const open = asking.get(origin)
+      if (open !== undefined) {
         // A page load starting under an open question closes it as Not now: the new page is asked about once that is done.
-        if (notice.navigation) renewed.set(origin, notice)
+        if (notice.navigation) {
+          renewed.set(origin, notice)
+          open.abort()
+        }
         return
       }
       if (declined.has(origin)) return
-      asking.add(origin)
+      const controller = new AbortController()
+      asking.set(origin, controller)
       try {
-        await ask(origin, notice)
+        await ask(origin, notice, controller.signal)
       } finally {
         asking.delete(origin)
       }

@@ -1,7 +1,9 @@
 // A site's own choice of where it loads from. `pick.eth` has two records, an IPFS contenthash and a Swarm text record. The
 // site-info popover's bridge (window.orivonSiteInfo) chooses Swarm for it and the tab reloads from Swarm; a page cannot
 // choose for itself by setting the header the shell stamps; the choice survives a relaunch; Clear browsing data with
-// "Site settings and permissions" forgets it; and so does Delete in Settings > Web3sites, with the site's tab closed.
+// "Site settings and permissions" forgets it; and so does Delete in Settings > Web3sites, with the site's tab closed. A second
+// spec: a service worker the site registered answers its tabs until the person chooses another source, which takes the worker
+// off and reloads every tab of the site from the source chosen.
 // Driven through the test seam's gateway and Swarm node, so nothing leaves the machine.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/sites/e2e-site-load-from.test.ts
@@ -144,6 +146,70 @@ it('loads a site from the source the person chose for it, which a page cannot ch
       check(`Delete in Settings > Web3sites goes through (${JSON.stringify(reply)})`, (reply as { ok?: boolean }).ok === true)
       check('and forgets the choice', await waitFor(() => choiceIn(userData) === undefined))
       check('the file holds no site', !existsSync(join(userData, 'verifier', 'load-choices.json')) || Object.keys((JSON.parse(readFileSync(join(userData, 'verifier', 'load-choices.json'), 'utf8')) as { sites: object }).sites).length === 0)
+    } finally {
+      if (app !== undefined) await closeElectronApp(app)
+      await node.close()
+      await ipfsGateway.close()
+    }
+  })
+}, TEST_TIMEOUT_MS)
+
+const WORKER_SITE = 'https://worker.eth'
+const WORKER_ANSWER = '<!doctype html><meta charset="utf-8"><title>worker answer</title><body>worker answer</body>'
+
+const WORKER_FILES: Record<string, string> = {
+  'index.html': '<!doctype html><meta charset="utf-8"><title>worker ipfs</title><body>worker ipfs<script src="reg.js"></script></body>',
+  'reg.js': 'navigator.serviceWorker.register("/sw.js").then(() => navigator.serviceWorker.ready).then(() => { document.body.dataset.sw = "ready" }, (error) => { document.body.dataset.sw = "failed: " + error })',
+  'sw.js': `self.addEventListener("install", () => { self.skipWaiting() })
+self.addEventListener("activate", (event) => { event.waitUntil(self.clients.claim()) })
+self.addEventListener("fetch", (event) => { if (event.request.mode === "navigate") event.respondWith(new Response(${JSON.stringify(WORKER_ANSWER)}, { headers: { "content-type": "text/html; charset=utf-8" } })) })`
+}
+
+/** The titles of the pages every tab on the worker site shows, read in main. */
+async function workerSiteTitles (app: ElectronApplication): Promise<string[]> {
+  return await app.evaluate(({ webContents }, prefix) => webContents.getAllWebContents().filter((contents) => !contents.isDestroyed() && contents.getURL().startsWith(prefix)).map((contents) => contents.getTitle()), `${WORKER_SITE}/`)
+}
+
+it('takes the service workers a site registered off when the person chooses another source, and reloads every tab of the site from it', async () => {
+  await runPhase('site-load-from-workers', async (check) => {
+    const ipfsGateway = await startFixtureGateway({ worker: WORKER_FILES })
+    const node = await startSwarmFixture()
+    const swarmSite = node.addSite({ 'index.html': page('worker swarm') })
+    const env = {
+      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'worker.eth': { contenthash: `ipfs://${ipfsGateway.roots['worker']!}`, 'content.bzz': `bzz://${swarmSite}` } }),
+      ORIVON_TEST_IPFS_GATEWAYS: ipfsGateway.url,
+      ORIVON_TEST_SWARM_ENDPOINTS: node.url
+    }
+    let app: ElectronApplication | undefined
+    try {
+      const launched = await launchWith(env)
+      app = launched.app
+      const open = async (title: string): Promise<boolean> => {
+        await clickAddressBarRetrying(launched.chrome, 'worker.eth')
+        return (await waitForTab(launched.chrome, { title })).ok
+      }
+      const registrations = async (): Promise<number | undefined> => {
+        const view = findViewShowing(launched.app, launched.chrome, `${WORKER_SITE}/`)
+        return await view?.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length).catch(() => undefined)
+      }
+
+      check('the site loads from IPFS and registers its worker', await open('worker ipfs'))
+      check('the worker is registered', await waitFor(async () => (await registrations()) === 1, 30_000))
+      const view = findViewShowing(launched.app, launched.chrome, `${WORKER_SITE}/`)
+      if (view === undefined) throw new Error('no view shows worker.eth')
+      check('and takes control of the page', await waitFor(async () => await view.evaluate(() => document.body.dataset['sw'] === 'ready').catch(() => false), 30_000))
+      await view.evaluate(() => { location.reload() }).catch(() => {})
+      check('a reload is answered by the worker, so no request reaches the verifier', (await waitForTab(launched.chrome, { title: 'worker answer' })).ok)
+
+      await runCommand(launched.chrome, 'tab.new')
+      check('a second tab of the site is answered by the worker too', await open('worker answer'))
+      check('both tabs show the worker\'s page', await waitFor(async () => (await workerSiteTitles(launched.app)).filter((title) => title === 'worker answer').length === 2))
+
+      const { result: stored } = await inPopup(launched.app, launched.chrome, chooseSwarm)
+      check('the popover stores the choice', stored === true)
+      check('the tab in front loads from Swarm, which the worker no longer answers for', (await waitForTab(launched.chrome, { address: 'bzz://worker.eth/', title: 'worker swarm' }, 30_000)).ok)
+      check(`the other tab of the site reloads from Swarm too (${JSON.stringify(await workerSiteTitles(launched.app))})`, await waitFor(async () => (await workerSiteTitles(launched.app)).every((title) => title === 'worker swarm'), 30_000))
+      check('and no worker is left registered for the site', await waitFor(async () => (await registrations()) === 0, 30_000))
     } finally {
       if (app !== undefined) await closeElectronApp(app)
       await node.close()

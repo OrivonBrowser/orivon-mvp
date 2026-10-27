@@ -33,9 +33,14 @@ function world (extra: Partial<HostDeps> = {}) {
   const chunks = new Map<string, Uint8Array>()
   const swarm = fakeSwarm(chunks)
   const posted: FromHost[] = []
+  const signals: AbortSignal[] = []
+  const hanging = new Set<string>()
   const deps: HostDeps = {
     fetch: async (url, init) => {
       const rest = { headers: (init?.headers ?? {}) as Record<string, string>, signal: init?.signal ?? new AbortController().signal }
+      signals.push(rest.signal)
+      // A server that never answers: the fetch ends only when its caller gives up.
+      if (hanging.has(new URL(url).origin)) return await new Promise<Response>((_resolve, reject) => { rest.signal.addEventListener('abort', () => { reject(new Error('aborted')) }, { once: true }) })
       return url.startsWith(ENDPOINT) ? await swarm.fetch(url, rest) : await gw.fetch(url, rest)
     },
     resolveHost: async () => ['93.184.216.34'],
@@ -48,7 +53,7 @@ function world (extra: Partial<HostDeps> = {}) {
     routedFetch: () => async () => { throw new Error('no routed fetch in this test') },
     ...extra
   }
-  return { gw, chunks, swarm, posted, deps }
+  return { gw, chunks, swarm, posted, signals, hanging, deps }
 }
 
 async function started (overrides: Partial<HostConfig> = {}, extra: Partial<HostDeps> = {}) {
@@ -133,6 +138,52 @@ describe('an IPFS read for a principal\'s code', () => {
     host.node({ type: 'node', node: 'ipfs-node', state: 'off', reason: 'a proxy is configured' })
     expect(failure(await read)).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('a proxy is configured') })
     expect(gw.requests).toEqual([])
+  })
+})
+
+describe('a read the shell cancels', () => {
+  it('stops its gateway fetches at once, and ends with a failure the shell reads as the work having stopped', async () => {
+    const { host, hanging, signals } = await started()
+    hanging.add(GATEWAY)
+    const shell = new AbortController()
+    const read = host.answer({ kind: 'ipfs-get', cid: folder.root.toString(), path: 'docs/b.txt', partition: PARTITION, maxBytes: 1024 }, shell.signal)
+    await vi.waitFor(() => { expect(signals.length).toBeGreaterThan(0) })
+    expect(signals.some((signal) => signal.aborted)).toBe(false)
+    shell.abort()
+    await vi.waitFor(() => { expect(signals.every((signal) => signal.aborted)).toBe(true) })
+    expect(failure(await read as Bytes)).toMatchObject({ failure: 'unavailable' })
+  })
+
+  it('does nothing for a read cancelled before it began', async () => {
+    const { host, gw } = await started()
+    const shell = new AbortController()
+    shell.abort()
+    await expect(host.answer({ kind: 'ipfs-get', cid: folder.root.toString(), partition: PARTITION, maxBytes: 1024 }, shell.signal)).rejects.toThrow()
+    expect(gw.requests).toEqual([])
+  })
+
+  it('answers a read that finishes before the cancel, and ignores a cancel that comes after', async () => {
+    const { host } = await started()
+    const shell = new AbortController()
+    const read = await host.answer({ kind: 'ipfs-get', cid: folder.root.toString(), path: 'docs/b.txt', partition: PARTITION, maxBytes: 1024 }, shell.signal) as Bytes
+    shell.abort()
+    expect(read.ok && text(read.bytes)).toBe('bee')
+  })
+
+  it('stops a Swarm read\'s chunk fetches the same way, once its name is mounted', async () => {
+    const { host, chunks, hanging, signals } = await started()
+    const reference = buildSite({ 'a.txt': 'swarm', 'b.txt': 'other' }, chunks)
+    const swarm = (path: string) => ({ kind: 'swarm-get' as const, reference, path, partition: PARTITION, maxBytes: 1024 })
+    expect((await host.answer(swarm('a.txt')) as Bytes).ok).toBe(true)
+    hanging.add(ENDPOINT)
+    signals.length = 0
+    const shell = new AbortController()
+    const read = host.answer(swarm('b.txt'), shell.signal)
+    await vi.waitFor(() => { expect(signals.length).toBeGreaterThan(0) })
+    expect(signals.some((signal) => signal.aborted)).toBe(false)
+    shell.abort()
+    await vi.waitFor(() => { expect(signals.every((signal) => signal.aborted)).toBe(true) })
+    expect(failure(await read as Bytes)).toMatchObject({ failure: 'unavailable' })
   })
 })
 

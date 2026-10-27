@@ -33,7 +33,8 @@ export type ImportWalk =
   | { readonly ok: false, readonly reason: 'link' | 'special' | 'name', readonly name: string }
   | { readonly ok: false, readonly reason: 'too-many' | 'too-large' | 'unreadable' }
 
-const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i
+// The superscript digits are device names too (Microsoft's naming rules), as are the console handles.
+const WINDOWS_RESERVED = /^(con|prn|aux|nul|conin\$|conout\$|com[1-9\u00b9\u00b2\u00b3]|lpt[1-9\u00b9\u00b2\u00b3])(\..*)?$/i
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f]/
 const WINDOWS_FORBIDDEN = /[<>:"|?*\\]/

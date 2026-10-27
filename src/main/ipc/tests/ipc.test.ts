@@ -46,6 +46,7 @@ function fakeSiteInfo (overrides: Partial<SiteInfoController> = {}): SiteInfoCon
     applyUpdate: vi.fn(async () => ({ ok: false as const, reason: 'no such offer' })),
     setLoadFrom: vi.fn(() => false),
     setCrossCheck: vi.fn(() => false),
+    afterLoadChoice: vi.fn(async () => {}),
     ...overrides
   }
 }

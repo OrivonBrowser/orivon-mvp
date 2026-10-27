@@ -44,6 +44,15 @@ export function withHeader (headers: Readonly<Record<string, string>>, header: s
   return out
 }
 
+/**
+ * `headers` with `header` set to `1` when it carries `secret` (only the shell's own loader knows it) and removed otherwise,
+ * so a page or worker cannot claim its request is a page load.
+ */
+export function withNavigation (headers: Readonly<Record<string, string>>, header: string, secret: string): Record<string, string> {
+  const named = Object.entries(headers).find(([name]) => name.toLowerCase() === header)?.[1]
+  return withHeader(headers, header, named === secret ? '1' : undefined)
+}
+
 /** `headers` with the partition header set to `partition`, or removed when there is none. */
 export function withPartition (headers: Readonly<Record<string, string>>, header: string, partition: string | undefined): Record<string, string> {
   return withHeader(headers, header, partition)

@@ -28,6 +28,8 @@ export interface IntegrationWidening {
   readonly keys?: true
   /** It now has a panel the browser draws inside a confirmation, or another one. */
   readonly panel?: true
+  /** A standard now defines its code by another module (its hash differs), so a group already granted can mean something else. */
+  readonly definition?: true
 }
 
 /**

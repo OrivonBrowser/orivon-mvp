@@ -191,6 +191,81 @@ describe('HostSupervisor', () => {
     await expect(reply).rejects.toThrow(/did not answer status within 100 ms/)
   })
 
+  describe('a request nobody waits for any more', () => {
+    const cancelsSent = (host: FakeHost | undefined): unknown[] => (host?.sent ?? []).filter((message) => (message as { type?: string }).type === 'cancel')
+
+    it('tells the host to stop it when its caller gives up, and stays open until the host says the work has ended', async () => {
+      const { supervisor, hosts } = harness()
+      supervisor.start()
+      const left = new AbortController()
+      const reply = supervisor.request({ kind: 'status' }, 60_000, left.signal)
+      const settled = vi.fn()
+      reply.then(settled, settled)
+      const sent = hosts[0]?.sent[1] as { id: number }
+      expect(cancelsSent(hosts[0])).toEqual([])
+      left.abort()
+      expect(cancelsSent(hosts[0])).toEqual([{ type: 'cancel', id: sent.id }])
+      await Promise.resolve()
+      expect(settled).not.toHaveBeenCalled()
+      hosts[0]?.answer({ type: 'reply', id: sent.id, ok: false, message: 'the request was cancelled' })
+      await expect(reply).rejects.toThrow('the request was cancelled')
+    })
+
+    it('tells the host once, however many times the caller gives up and the deadline passes', async () => {
+      const { supervisor, hosts, timers } = harness()
+      supervisor.start()
+      const left = new AbortController()
+      const reply = supervisor.request({ kind: 'status' }, 100, left.signal)
+      left.abort()
+      timers.find((t) => t.ms === 100)?.run()
+      await expect(reply).rejects.toThrow(/did not answer/)
+      expect(cancelsSent(hosts[0])).toHaveLength(1)
+    })
+
+    it('sends nothing for a caller that had already given up before the request was made', async () => {
+      const { supervisor, hosts } = harness()
+      supervisor.start()
+      const left = new AbortController()
+      left.abort()
+      await expect(supervisor.request({ kind: 'status' }, 60_000, left.signal)).rejects.toThrow()
+      expect(hosts[0]?.sent).toEqual([{ type: 'start', config: CONFIG }])
+    })
+
+    it('tells the host to stop a request whose deadline passed, and drops the reply that comes after', async () => {
+      const { supervisor, hosts, timers } = harness()
+      supervisor.start()
+      const reply = supervisor.request({ kind: 'status' }, 100)
+      const sent = hosts[0]?.sent[1] as { id: number }
+      timers.find((t) => t.ms === 100)?.run()
+      await expect(reply).rejects.toThrow(/did not answer/)
+      expect(cancelsSent(hosts[0])).toEqual([{ type: 'cancel', id: sent.id }])
+      expect(() => { hosts[0]?.answer({ type: 'reply', id: sent.id, ok: true, value: { state: 'off' } }) }).not.toThrow()
+    })
+
+    it('sends no cancel for a caller that gives up after the answer', async () => {
+      const { supervisor, hosts } = harness()
+      supervisor.start()
+      const left = new AbortController()
+      const reply = supervisor.request({ kind: 'status' }, 60_000, left.signal)
+      const sent = hosts[0]?.sent[1] as { id: number }
+      hosts[0]?.answer({ type: 'reply', id: sent.id, ok: true, value: { state: 'off' } })
+      expect(await reply).toEqual({ state: 'off' })
+      left.abort()
+      expect(cancelsSent(hosts[0])).toEqual([])
+    })
+
+    it('sends nothing to a host that exited before the caller gave up', async () => {
+      const { supervisor, hosts } = harness()
+      supervisor.start()
+      const left = new AbortController()
+      const reply = supervisor.request({ kind: 'status' }, 60_000, left.signal)
+      hosts[0]?.crash(9)
+      await expect(reply).rejects.toThrow(/exited with code 9/)
+      left.abort()
+      expect(cancelsSent(hosts[0])).toEqual([])
+    })
+  })
+
   it('rejects a request while the host is down, and every pending one when it exits', async () => {
     const { supervisor, hosts } = harness()
     await expect(supervisor.request({ kind: 'status' })).rejects.toThrow(/not running/)

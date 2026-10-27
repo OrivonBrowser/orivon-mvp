@@ -3,7 +3,7 @@
 
 import { ResolutionError } from '../resolution/records.js'
 import type { NameRecord, PointerStep } from '../resolution/records.js'
-import type { DataGatherer, DdocReport, MountedSite, Refusal } from '../resolution/providers.js'
+import type { DataGatherer, DdocReport, MountHints, MountedSite, Refusal } from '../resolution/providers.js'
 import { BlockSource } from './blockstore.js'
 import { BlockCache, NO_BLOCK_MEMORY } from '../gateways/cache.js'
 import type { ResolveTxt } from './dnslink.js'
@@ -20,6 +20,7 @@ import type { RoutePace } from '../route-pace.js'
 import { followPointer } from './pointers.js'
 import { firstStep } from '../resolution/pointer-chain.js'
 import type { PointerResolvers } from './pointers.js'
+import { holdingBlock, probeRoot } from './root-probe.js'
 import { openPath } from './unixfs.js'
 import { checkCidAccepted } from './verify-block.js'
 
@@ -111,9 +112,9 @@ export function createIpfsGatherer (options: IpfsGathererOptions): DataGatherer 
   return {
     id: 'ipfs',
     supports: (records) => loadable(records) !== undefined,
-    async mount (name, records, signal = new AbortController().signal, partition?: string): Promise<MountedSite> {
+    async mount (name, records, signal = new AbortController().signal, partition?: string, hints?: MountHints): Promise<MountedSite> {
       const fetch = fetchFor(partition)
-      const source = partition === undefined ? new BlockSource(fetch, pool, limits, NO_BLOCK_MEMORY) : new BlockSource(fetch, pool, limits, cache, partition)
+      let source = partition === undefined ? new BlockSource(fetch, pool, limits, NO_BLOCK_MEMORY) : new BlockSource(fetch, pool, limits, cache, partition)
       const record = loadable(records)
       if (record === undefined) throw new ResolutionError('unsupported', `no record of ${name} names IPFS content`)
       const refusals: Refusal[] = []
@@ -123,6 +124,11 @@ export function createIpfsGatherer (options: IpfsGathererOptions): DataGatherer 
         checkCidAccepted(root)
       } catch (error) {
         throw new ResolutionError('unsupported', (error as Error).message)
+      }
+      // With another value to fall back on, a DNSLink value is taken only once its root is served: the walk moves on only from a mount that fails.
+      if (hints?.fallback === true && record.pointer.kind === 'dnslink' && record.pointer.target !== undefined) {
+        const held = await probeRoot(source, root, record.pointer.target, signal, onRefusal)
+        if (partition === undefined) source = new BlockSource(fetch, pool, limits, holdingBlock(root.toString(), held))
       }
       const pointers: PointerStep[] = [firstStep(name, record), ...steps]
       let failedResource: string | undefined

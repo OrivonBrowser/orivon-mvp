@@ -40,7 +40,7 @@ function rig (answers: Answers = {}, over: Partial<ImportDeps<null>> = {}): { de
     walk: async () => { log.push('walk'); return { ok: true, folder: FOLDER } },
     copyFolder: async () => 4,
     readArchive: async () => { log.push('readArchive'); return { ok: true, archive: archive() } },
-    checkStorage: async () => { log.push('checkStorage'); return { ok: true } },
+    checkStorage: async () => { log.push('checkStorage'); return { ok: true, counts: { cookies: 1, databases: 3, localStorageItems: 2 } } },
     importStorage: async (_origin, _source, mayWrite) => { log.push('importStorage'); return await mayWrite() ? { ok: true } : { ok: false, reason: 'busy' } },
     ask: async (spec) => {
       const title = spec.title ?? ''
@@ -161,6 +161,21 @@ describe('createImporter: a folder', () => {
     expect(log).not.toContain('changed')
   })
 
+  it('hands the swap a check that asks again, so a tab opened while the files were staged stops it', async () => {
+    let state: SiteBusy = null
+    const { deps, log } = rig(folderChoice, {
+      busy: async () => state,
+      replaceFiles: async (_origin, write, options) => {
+        await write('/staged')
+        state = 'open'
+        const busy = await options.busy?.() ?? null
+        return busy === null ? { ok: true, bytes: 4 } : { ok: false, reason: 'busy', busy }
+      }
+    })
+    expect(await createImporter(deps)(ORIGIN, null)).toEqual({ ok: false, reason: 'open' })
+    expect(log).not.toContain('changed')
+  })
+
   it('reports a failed swap without telling the page, and a quota refusal of the swap with the quota', async () => {
     const failed = rig(folderChoice, { replaceFiles: async () => ({ ok: false, reason: 'failed' }) })
     expect(await createImporter(failed.deps)(ORIGIN, null)).toEqual({ ok: false, reason: 'failed' })
@@ -264,6 +279,34 @@ describe('createImporter: an export', () => {
   it.each(['other-origin', 'not-export', 'newer', 'name'] as const)('passes the refusal %s on with its detail', async (reason) => {
     const { deps } = rig(exportChoice, { readArchive: async () => ({ ok: false, reason, detail: 'x' }) })
     expect(await createImporter(deps)(ORIGIN, null)).toEqual({ ok: false, reason, detail: 'x' })
+  })
+
+  it('words the question with the storage it checked, not the counts the manifest claims', async () => {
+    const understated = { cookies: 0, localStorageItems: 0, databases: 0, records: 0, bytes: 0 }
+    const { deps, asked } = rig(exportChoice, {
+      readArchive: async () => ({ ok: true, archive: archive({ storage: understated }, { storage: understated }) }),
+      checkStorage: async () => ({ ok: true, counts: { cookies: 4, databases: 2, localStorageItems: 9 } })
+    })
+    await createImporter(deps)(ORIGIN, null)
+    const detail = asked.find((entry) => entry.title === 'Replace what site.example keeps?')?.spec.detail
+    expect(detail).toContain('Browser storage: 4 cookies, 2 databases, 9 items')
+    expect(detail).not.toContain('0 cookies')
+  })
+
+  it('hands the swap a check that asks again, and reports what held the site', async () => {
+    let state: SiteBusy = null
+    const { deps, log } = rig(exportChoice, {
+      busy: async () => state,
+      replaceFiles: async (_origin, write, options) => {
+        await write('/staged')
+        state = 'background'
+        const busy = await options.busy?.() ?? null
+        return busy === null ? { ok: true, bytes: 8 } : { ok: false, reason: 'busy', busy }
+      }
+    })
+    expect(await createImporter(deps)(ORIGIN, null)).toEqual({ ok: false, reason: 'background' })
+    expect(log).not.toContain('importStorage')
+    expect(log).not.toContain('changed')
   })
 
   it('refuses a storage copy that does not check out, before asking', async () => {

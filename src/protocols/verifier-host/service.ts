@@ -16,7 +16,7 @@ import { SourceConsent } from './gateway-consent.js'
 import { MAX_LOAD_ROWS } from './protocol.js'
 import type { FromHost, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, SiteProvenance, TunnelRoute } from './protocol.js'
 import { createVerifierServer } from './serve/server.js'
-import type { LightClientPace } from './light-client/light-client.js'
+import type { ClientLane, LightClientPace } from './light-client/light-client.js'
 import { paceOn } from './pace.js'
 import { clampRows, clampServedFrom } from './provenance-limits.js'
 import type { RoutePace } from '../route-pace.js'
@@ -45,8 +45,8 @@ export interface HostDeps {
   readonly fetch: WebFetch
   readonly resolveHost: (host: string) => Promise<readonly string[]>
   readonly post: (message: FromHost) => void
-  /** `route` a tunnel: the client that proves the names of the websites in that tunnel's profile, which reports nothing and has requests of its own. */
-  readonly startLightClient: (config: LightClientConfig, fetch: WebFetch, report: (message: FromHost) => void, route?: TunnelRoute, pace?: LightClientPace) => LightClient
+  /** `route` a lane other than the shared client's: a tunnel, for the client that proves the names of the websites in that tunnel's profile, or the front, for the one that answers a page's reads while the shared client runs outside the tunnel; either reports nothing and has requests of its own. */
+  readonly startLightClient: (config: LightClientConfig, fetch: WebFetch, report: (message: FromHost) => void, route?: ClientLane, pace?: LightClientPace) => LightClient
   /** True only in a test build; fixture names are refused otherwise, whatever the config says. */
   readonly fixturesAllowed: boolean
   /** The DNS-tamper fallback's own egress (dns-fallback.ts), reached only
@@ -77,7 +77,8 @@ export interface RunningHost {
   readonly server: Server
   readonly port: number
   readonly fingerprint: string
-  answer: (request: HostRequest) => Promise<HostReplies[HostRequest['kind']]>
+  /** Answers `request`. When `cancelled` fires the work is stopped as far as it can be (the fetches of a read end), and the answer is whatever the stopped work ends with; one already cancelled is not begun. */
+  answer: (request: HostRequest, cancelled?: AbortSignal) => Promise<HostReplies[HostRequest['kind']]>
   /** What main says a local node is doing. */
   node: (notice: NodeNotice) => void
   /** Whether a name service may be asked for an IPNS record after the IPFS node, from the next lookup. */
@@ -148,15 +149,16 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
 
   const keep = keepDepsOf(config, deps.fetch, nodes.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS), codeSites)
 
-  const answer = async (request: HostRequest): Promise<HostReplies[HostRequest['kind']]> => {
+  const answer = async (request: HostRequest, cancelled?: AbortSignal): Promise<HostReplies[HostRequest['kind']]> => {
+    cancelled?.throwIfAborted()
     switch (request.kind) {
       case 'status': return lightClient?.status() ?? { state: 'off' }
-      case 'eth-rpc': return await answerEthRpc(request, ethSourceOf(request.route))
-      case 'ipfs-get': return await ipfsGet(request, codeSites)
-      case 'swarm-get': return await swarmGet(request, codeSites)
-      case 'ipfs-add': return await ipfsAdd(request, keep)
-      case 'ipfs-pin': return await ipfsPin(request, keep)
-      case 'ipfs-pins': return await ipfsPins(request, keep)
+      case 'eth-rpc': return await answerEthRpc(request, ethSourceOf(request.route), cancelled)
+      case 'ipfs-get': return await ipfsGet(request, codeSites, cancelled)
+      case 'swarm-get': return await swarmGet(request, codeSites, cancelled)
+      case 'ipfs-add': return await ipfsAdd(request, keep, cancelled)
+      case 'ipfs-pin': return await ipfsPin(request, keep, cancelled)
+      case 'ipfs-pins': return await ipfsPins(request, keep, cancelled)
       case 'mount': return provenanceOf(request.host, await sites.get(request.host, request.partition, request.route, false, false, choiceOfRequest(request)))
       case 'provenance': {
         const current = await sites.current(request.host, request.partition, request.route, choiceOfRequest(request))

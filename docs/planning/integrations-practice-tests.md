@@ -636,14 +636,14 @@ PT-P2-18b-3  A background update check with no tab open on a held origin does no
 ### P2-20 DNSLink with several values, and the DDOC= record: each a record of an ipns:// DNS
 
 ````
-PT-P2-20-1  A real name with two DNSLink values loads from the second when the first cannot be named
+PT-P2-20-1  A real name with two /ipfs/ DNSLink values loads from the second when nobody serves the first
   Added:     2026-10-27, P2-20, branch wip/int-P2-20
-  Check:     An ipns:// ICANN name with two dnslink= TXT values, the first in sort order an IPNS name that no gateway or service has a record for, loads the second within the mount deadline, and the site info names that value.
-  Why here:  The e2e spec answers the TXT records from a loopback responder and its gateway fixture answers a missing record at once; only a real name, the real DNS-over-HTTPS servers and the public gateways show how long a name nobody serves costs before the second value starts, and that the cut falls inside the mount deadline.
-  Setup:     A domain the tester controls with two TXT records at _dnslink.<domain>: dnslink=/ipns/<K1>, a key whose record nobody has ever published, and dnslink=/ipns/<K2>, a key whose record names a small site B reachable on the public gateways. Pick K1 so that /ipns/<K1> sorts before /ipns/<K2>. A build with ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_SECURE_DNS=on, the production DNS-over-HTTPS endpoints (no ORIVON_TEST_DOH), a fresh profile, and the load order set so the public gateways row is On.
-  Steps:     1. Open ipns://<domain> in a tab and note the time. 2. When a page replaces the loading screen, note the time again. 3. Open the site info and read "Loaded from" and the record line. 4. Read the main-process log for the two attempts.
-  Expected:  The site B loads within the mount deadline, the address bar reads ipns://<domain>, the record line reads "its DNSLink value /ipns/" followed by K2 shortened to its first 12 and last 4 characters, and the log shows the attempt for K1 ended at its share of the time, or earlier when every source answers that it has no record, before the attempt for K2 starts.
-  Failure:   A loading screen that never ends or a "could not be verified within N s" page means the first name took the whole time and the second was never tried. A record line of "Site Owner Default record (the first DNSLink value)" means K2 sorted first and the setup is wrong. A value /ipfs/<cid> that nobody holds is not this case: its name resolves at once, the walk hands the site over, and the page ends in an error page about its blocks.
+  Check:     An ipns:// ICANN name with two dnslink= TXT values, the first in sort order an /ipfs/ CID that is pinned nowhere, loads the second within the mount deadline, and the site info names that value.
+  Why here:  The unit tests and the spec answer the first value's block from a fixture that says no at once; only a real name, the real DNS-over-HTTPS servers and the public gateways show how long a CID nobody holds costs before the second value starts, and that the cut falls inside the mount deadline.
+  Setup:     A domain the tester controls with two TXT records at _dnslink.<domain>: dnslink=/ipfs/<A>, a CID of a block that no gateway or node has (a fresh random hash), and dnslink=/ipfs/<B>, the root of a small site B reachable on the public gateways. Pick A so that /ipfs/<A> sorts before /ipfs/<B>. A build with ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_SECURE_DNS=on, the production DNS-over-HTTPS endpoints (no ORIVON_TEST_DOH), a fresh profile, and the load order set so the public gateways row is On.
+  Steps:     1. Open ipns://<domain> in a tab and note the time. 2. When a page replaces the loading screen, note the time again. 3. Open the site info and read "Loaded from", the record line and "Tried first". 4. Read the main-process log for the two attempts.
+  Expected:  The site B loads within the mount deadline, the address bar reads ipns://<domain>, the record line reads "its DNSLink value /ipfs/" followed by B shortened to its first 12 and last 4 characters, "Tried first" reads that the public gateways could not load it because no source served the root of the DNSLink value /ipfs/ followed by A shortened the same way, and the log shows the attempt for A ended at its share of the time, or earlier when every source answers that it lacks the block, before the attempt for B starts.
+  Failure:   An error page about blocks nobody serves means the first value was handed to the page without its root being asked for. A loading screen that never ends or a "could not be verified within N s" page means the first value took the whole time and the second was never tried. A record line of "Site Owner Default record (the first DNSLink value)" means B sorted first and the setup is wrong.
   Evidence:  The time taken, a screenshot of the site info, and the log lines of both attempts.
   Status:    open
 
@@ -1319,9 +1319,9 @@ PT-FX-03-1  A page that cancels every IPFS read at once cannot keep more than 16
   Check:     A page holding the IPFS read grant that calls get on a CID nobody serves and abandons each call at once is refused with limit from the 17th call on, and a .eth load in another tab stays responsive
   Why here:  The unit tests give the router a provider that never ends; only the real verifier host shows that an abandoned read keeps running there until its own deadline, and that the cap, not the cancel, is what keeps the browser's own loads fast
   Setup:     A test build with the IPFS node on. ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_SECURE_DNS=on. A fixture page on a loopback origin that has been granted the IPFS_0_1 read group, and a second tab on a published .eth site. A CID that no peer serves
-  Steps:     1. In the fixture page, call get on the CID and abandon the call in the same tick, 40 times in a loop, and record how each call ends. 2. Straight away, load the .eth site in the second tab and time it. 3. Wait 35 seconds and repeat step 1 once
-  Expected:  Step 1: the first 16 calls end closed and the rest limit. Step 2: the .eth site loads in the time it takes with the page idle, give or take a second. Step 3: as in step 1, the first 16 calls end closed and the rest limit, because the reads of step 1 have ended by their deadline
-  Failure:   Calls 17 to 40 end closed: the router counts a call only while the page waits, and a looping page can start unbounded reads in the node. The .eth site loads slowly during step 2: the reads of the page still crowd the verifier host, and the cap or the host's capacity needs a look. Every call of step 3 ends limit: the router never counts an ended read out
+  Steps:     1. In the fixture page, call get on the CID and abandon the call in the same tick, 40 times in a loop, and record how each call ends. 2. Straight away, load the .eth site in the second tab and time it. 3. Wait 35 seconds and repeat step 1 once. 4. Wait one second, then call get on the CID and cancel it once more
+  Expected:  Step 1: the first 16 calls end closed; later ones may end closed or limit while the cancels are in transit. Step 2: the .eth site loads in the time it takes with the page idle, give or take a second. Step 3: as in step 1. Step 4: the call ends closed
+  Failure:   Step 4 ends limit: a cancelled read is still running in the host (the cancel did not reach it), so its place is still held. The .eth site loads slowly during step 2: the reads of the page still crowd the verifier host, and the cap or the host's capacity needs a look. Every call of step 3 ends limit: the router never counts an ended read out
   Evidence:  The list of how each call ended, and the two load times
   Status:    open
 ````
@@ -1336,6 +1336,34 @@ PT-FX-03-2  A decoder whose table is typed and has no maximum is refused, and th
   Expected:  Steps 2 and 4 print ok false for the first two modules, naming the table, and ok true for the third. Step 3 prints a size above 1,000,000, which shows the engine accepts what the checker refuses
   Failure:   ok true for the first or second module: the checker reads the table's element type wrongly again, and a hostile decoder grows its table without the declared bound. Step 3 throwing: the engine no longer runs typed tables, and the checker still refuses them, which is harmless but should be noted
   Evidence:  The printed lines of the script
+  Status:    open
+````
+
+### FX-12 A cancelled or timed-out code call stops its work in the verifier host, and the browser's own calls count toward the in-flight limit
+
+````
+PT-FX-12-1  A read of IPFS that the page cancels stops asking the node at once, and its place is free again
+  Added:     2026-10-27, FX-12, branch wip/int-FX-12
+  Check:     A page that calls get on a CID nobody serves and cancels the call sees the node's block requests for that CID stop within a second of the cancel, and, a second after the last cancel, one more call ends closed, not limit
+  Why here:  The unit tests give the supervisor a fake utility process and the host a fake fetch; only the real host shows that the cancel message crosses the parent port and that the abort reaches the request to the node
+  Setup:     A test build with the IPFS node on, and the node's log open. A fixture page on a loopback origin granted the IPFS_0_1 read group. A CID that no peer serves
+  Steps:     1. In the fixture page, call get on the CID and note the block requests the node's log shows for it over the next two seconds. 2. Cancel the call, wait one second and note the log again two seconds later. 3. Repeat steps 1 and 2 forty times in a loop and record how each call ends; wait one second and call and cancel once more
+  Expected:  Step 1: block requests for the CID appear. Step 2: no new block request appears after the first second past the cancel. Step 3: the first 16 calls end closed, later ones closed or limit while cancels are in transit, and the final call ends closed
+  Failure:   Requests keep arriving for a cancelled read: the host did not stop it (the cancel message is not handled, or the signal does not reach the fetch). The final call ends limit: the cancelled reads still hold their places
+  Evidence:  The node's log lines for the CID with their times, and the list of how each call ended
+  Status:    open
+````
+
+````
+PT-FX-12-2  The browser's own calls on one code are held to the same in-flight limit as a page's
+  Added:     2026-10-27, FX-12, branch wip/int-FX-12
+  Check:     The 17th call by one internal principal on one code is refused limit while 16 are in flight, whatever request each serves, and a page's calls on the same code are unaffected
+  Why here:  The unit tests use a fake clock and a hand-made provider; a real service with its real timers shows the count is released by the provider's own end and by the backstop, and that a page and the browser do not share a count
+  Setup:     A script that creates a standards service with createStandardsService, adds a provider for ETH_NET_0_1 whose call returns a promise that never settles, and calls blockNumber through callInternal as internal:verifier with a different onBehalfOf each time and a signal it aborts at once
+  Steps:     1. Make 17 such calls and print how each ends. 2. Make a call as internal:browser and a call through the page-facing door as a site, and print how each ends. 3. Print the elapsed time until the first call of a new batch is no longer refused limit
+  Expected:  Step 1: the first 16 end closed, the 17th ends limit. Step 2: both end closed. Step 3: no later than twice USE_LIMITS.maxCallMs after the first batch, when the backstop lets the places of a provider that never ends go
+  Failure:   The 17th call ends closed: the browser's own calls are not counted, and a page that drives an internal caller starts unbounded work. The call of step 2 ends limit: the count is shared between principals or with the page
+  Evidence:  The script's printed lines
   Status:    open
 ````
 
@@ -1390,6 +1418,108 @@ PT-FX-16-3  A site that kept data while it loaded from IPFS is offered its plain
   Evidence:  A screenshot of the offer page and the two servers' request logs.
   Status:    open
 ```
+### FX-17 Import checks what it shows and swaps only what no tab holds, and refuses every Windows device name
+
+````
+PT-FX-17-1  On Windows, a folder or an export that names a console or printer device with a superscript digit is refused
+  Added:     2026-10-27, FX-17, branch wip/int-FX-17
+  Check:     Import of a folder holding LPT2 (with the superscript two) and of an export holding files/sub/COM1 (with the superscript one) is refused with the name before any question, on the Windows runner, and both import on Linux and macOS
+  Why here:  The unit tests pass the platform in; only a Windows machine shows that the same names are what its file system treats as devices, and that the refusal comes before a write
+  Setup:     Windows runner with the e2e build. A folder with ok.txt and LPT followed by the superscript two; an export of a fixture Web3site that keeps files, with the entry files/sub/COM followed by the superscript one added by hand
+  Steps:     1. Import the folder into the fixture's row. 2. Import the export into the same row. 3. Repeat both on macOS and Linux
+  Expected:  On Windows both end with a notice naming the file and nothing is replaced; on macOS and Linux both import and the site reads the file
+  Failure:   A question appears on Windows, or an error with no name: the name check was skipped, or the write reached the device
+  Evidence:  The two notices on Windows and the file list on macOS or Linux
+  Status:    open
+````
+
+````
+PT-FX-17-2  A tab opened while a large import stages its files stops the swap and keeps the site's files
+  Added:     2026-10-27, FX-17, branch wip/int-FX-17
+  Check:     Opening the site while an import of a large export (about 500 MB of files) is still writing its staged folder ends the import with the site named as open, the old files still in the site's folder, no files.replaced-* or files.importing-* folder left beside it, and nothing of the browser storage touched
+  Why here:  The unit test stands a busy answer in for the second check; only a real disk makes the staging take long enough to open a tab in the window, and only the real folder shows nothing is left behind
+  Setup:     The e2e build or a packaged build on a slow disk. A fixture Web3site that keeps files and storage, exported with a 500 MB file added to its files folder first; every tab of the site closed
+  Steps:     1. Press Import... in its row, choose Export file..., pick the zip and press Replace. 2. At once, open the site's address in a new tab. 3. When the import ends, list the parent of the site's files folder and read a file of the old files
+  Expected:  The import ends with the site named as in use and nothing imported; the old file reads as before; the parent of the files folder holds only files/
+  Failure:   The import reports success and the open tab then reads files it did not write: the second check was skipped. A files.importing-* folder is left: the staged folder was not removed on the busy path
+  Evidence:  The import's notice, and the folder listing
+  Status:    open
+````
+
+````
+PT-FX-17-3  An export whose manifest understates its storage is asked about with the storage it really holds
+  Added:     2026-10-27, FX-17, branch wip/int-FX-17
+  Check:     Importing an export whose orivon-export.json lists storage as 0 cookies, 0 databases and 0 items, while its storage/ files hold cookies, local storage and an IndexedDB database, shows the real counts in the Replace question, and the site reads exactly those after Replace
+  Why here:  The unit tests give the importer a storage check that answers the counts; only a real export file read by the real storage copy shows that the numbers on the question are the ones written into the site's session
+  Setup:     The e2e build. A fixture Web3site that keeps 2 cookies, 3 local storage items and one IndexedDB database with 5 records; export it from its row, close its tab, then edit orivon-export.json in the zip so its storage inventory reads all zeros, and keep the zip
+  Steps:     1. In Settings, Web3sites, open the row of the fixture and press Import..., choose Export file..., pick the edited zip. 2. Read the Browser storage line of the question. 3. Press Replace, open the site and read its storage
+  Expected:  The line reads "Browser storage: 2 cookies, 1 database, 3 items", and the site holds 2 cookies, 3 items and the database with 5 records
+  Failure:   The line reads zeros: the question is built from the manifest again and an export can hide what it plants. A line that matches the zip but a site that holds something else: the copy written differs from the copy checked
+  Evidence:  A screenshot of the question and the storage read in step 3
+### FX-14 A site or app on a tunnel has every code call and record fetch on that tunnel, and the inventory lists what goes out
+
+````
+PT-FX-14-3  A routed app's reads of Ethereum, IPFS and Swarm are refused, and a tunnel-profile website's reads leave by its tunnel
+  Added:     2026-10-27, FX-14, branch wip/int-FX-14
+  Check:     An installed app routed through a SOCKS5 tunnel that calls ETH_NET_0_1_READONLY, IPFS_0_1 and SWARM_0_1 gets unavailable and the Ethereum RPCs see no request from this computer's address, and a website in the tunnel's profile that reads Ethereum shows the request in the tunnel's log and not on the direct route
+  Why here:  The unit tests fake the route hub and the host; only a real tunnel with a log shows where the verifier's requests leave. The path from a page to the code needs the browser to ask the person for a code grant (S1-14a); until that exists the call answers that the browser cannot ask for a standard, and this entry stays open
+  Setup:     An ordinary build with a logging SOCKS5 server as the tunnel, web3.lightClient on, "Use tunnel to run network nodes" off (the default), and S1-14a merged. An installed fixture app that holds ETH_NET_0_1_READONLY, IPFS_0_1 and SWARM_0_1, routed through the tunnel in its card. A fixture website on a loopback-served name that reads getBalance through ETH_NET_0_1_READONLY, put in the tunnel's profile
+  Steps:     1. In the app, call getBalance, get and Swarm get once each and record how each ends. 2. Read the tunnel's log and capture the traffic of this computer for the Ethereum RPC hosts. 3. In the website, call getBalance and read the same two records. 4. Turn the whole browser onto the tunnel and repeat step 3 in a website with no entry of its own
+  Expected:  Step 1: each ends unavailable. Step 2: no connection to an RPC host from this computer's address, and none through the tunnel for the app. Step 3: the tunnel's log shows the RPC hosts, and the capture shows no connection to them from this computer's address. Step 4: the same
+  Failure:   A call in step 1 answers: the verifier host served an app's read on the direct route. An RPC host in the capture in step 3 or 4: the tunnel's own light client is not the one answering, and the setting for the nodes decides where a page's read leaves
+  Evidence:  The tunnel's log, the capture's destination list, and how each call ended
+  Status:    open
+````
+
+````
+PT-FX-14-1  The HTTP row follows a proxy that applies to plain HTTP alone, and dials nothing around it
+  Added:     2026-10-27, FX-14, branch wip/int-FX-14
+  Check:     With a system proxy set for http: only, a .eth name whose record is content.http is fetched through that proxy by name, and the web server never sees this computer's own address
+  Why here:  The unit tests give the host a recordHttpDirect flag; only a real system proxy setting shows that app.resolveProxy answers differently for http:// and https:// and that main reads the right one
+  Setup:     An ordinary build (no test seam) on a machine whose only proxy setting is for HTTP (macOS: Web Proxy (HTTP); Linux: an http-only PAC file), pointing at a logging proxy you run. A published .eth name you control whose content.http record names a plain-HTTP web server you control and that logs the address of every connection. Settings under Web3, Load sites from: the HTTP row On
+  Steps:     1. Start the browser and open the .eth name. 2. Read the logging proxy's log and the web server's log. 3. Turn the system proxy off, restart the browser, and open the name again
+  Expected:  Step 2: the proxy log holds a GET for the server's address and the server's log shows the proxy's address, not this computer's. Step 3: the server's log shows this computer's address, from a dial that the fence checked
+  Failure:   The server's log shows this computer's address in step 2 and the proxy log is empty: the HTTP row dialled around the proxy that applies to plain HTTP, because the host took the answer for https:// as the answer for both
+  Evidence:  The two logs, with the browser's address bar after step 1
+  Status:    open
+````
+
+````
+PT-FX-14-2  What the Swarm node sends matches its row in the inventory, and a site's Swarm read is among it
+  Added:     2026-10-27, FX-14, branch wip/int-FX-14
+  Check:     Opening a bzz:// address makes the Swarm node ask its peers for chunks of that reference and nothing else leaves for Swarm, and with web3.swarmNode off nothing is asked
+  Why here:  The inventory row is prose; only a capture of a real node shows that the destinations and the moment match what the row says, and that the switch stops them
+  Setup:     An ordinary build with web3.swarmNode on (the default), on a network where you can capture traffic on this computer. A published Swarm reference of a small site
+  Steps:     1. Start a capture. Open bzz://<reference> in a tab. 2. Stop the capture and list the destinations. 3. Turn the Swarm switch off in Available networks, capture again, and open the address
+  Expected:  Step 2: connections to Swarm peers, started after the address was opened, and none to a public gateway; the row 21 of docs/privacy/outbound-requests.md names these. Step 3: no connection to a peer and the page says Swarm is switched off
+  Failure:   Connections to a host the row does not name (a gateway, a telemetry host) mean the row is incomplete or the node leaks. Connections in step 3 mean the switch does not stop the node
+  Evidence:  The two destination lists
+### FX-15 Bytes no check covered never install, never register a service worker, and never outlive the choice of a checked source
+
+````
+PT-FX-15-1  A service worker an earlier build registered from an unchecked server is gone once the person chooses another source
+  Added:     2026-10-27, FX-15, branch wip/int-FX-15
+  Check:     In a profile that already holds a service worker registered by a page loaded from a content.https record, choosing Orivon's IPFS node for the name takes the worker off and the next load comes from IPFS
+  Why here:  The e2e spec registers its worker under a checked source, since this build refuses a worker script from an unchecked one; only a profile written by a build without that refusal holds the other kind
+  Setup:     A profile from the build before this change, with a name that has a content.https record and an IPFS contenthash, loaded once from the https row so its page registered a worker that answers every navigation from its own cache; then this build started on that profile
+  Steps:     1. Open the name: the worker still answers. 2. Open the site info, Where this site loads from, choose Orivon's IPFS node. 3. Open a second tab on the name before step 2 and keep it open
+  Expected:  Both tabs reload and show the IPFS page, the site info reads the IPFS node as the source, and DevTools Application, Service workers lists none for the origin
+  Failure:   A tab still showing the server's page, or a worker still listed: the clear missed that session (a tunnel profile's session is the likely one)
+  Evidence:  The Application, Service workers panel before and after, and the site info
+  Status:    open
+
+PT-FX-15-2  A page holding slow reads from a record server does not stop another name on the same server from loading
+  Added:     2026-10-27, FX-15, branch wip/int-FX-15
+  Check:     While one tab holds eight slow streams from a server a name's record names, a second name whose record names the same server still loads
+  Why here:  The unit test shares a loopback fixture between two fetches; the real shared servers (a gateway-style host many names point at), Chromium's own per-host limit and the record source's 30 s deadline together are what a person meets
+  Setup:     A test build with two .eth names whose content.https records name one slow local server, a page of the first name that opens eight fetches of a large file and reads a chunk every 20 s
+  Steps:     1. Open the first name and let its page start the reads. 2. In a second tab open the second name
+  Expected:  The second name loads within a few seconds
+  Failure:   The second tab ends in "did not answer in time" after about 30 s: the record fetch still shares a pool with the first page's streams
+  Evidence:  The second tab's load time and the local server's connection count
+  Status:    open
+````
+
 ### FX-13 A page cannot fan out tabs without bound once new windows are refused
 
 ````

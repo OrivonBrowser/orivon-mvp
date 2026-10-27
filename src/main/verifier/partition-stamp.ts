@@ -4,13 +4,13 @@
 
 import { webContents } from 'electron'
 import type { Session, WebFrameMain, WebRequestFilter } from 'electron'
-import { PARTITION_HEADER, ROUTE_HEADER } from '../../loader/fetch/content-root.js'
+import { NAVIGATION_HEADER, NAVIGATION_SECRET, PARTITION_HEADER, ROUTE_HEADER } from '../../loader/fetch/content-root.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { RUN_LAST, webRequestOwnerFor } from '../sessions/web-request-owner.js'
 import type { LoadChoice, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import { failedFiles } from './failed-files-store.js'
 import { noteCompletedFile } from './failed-files.js'
-import { originOf, requestPartition, withLoadChoice, withPartition, withRoute } from './partition.js'
+import { originOf, requestPartition, withLoadChoice, withNavigation, withPartition, withRoute } from './partition.js'
 
 /** Only a request whose host a protocol actually routes to the verifier --
  * `verifiedHostFilter` below builds Electron's own coarse `{ urls }` filter
@@ -42,6 +42,7 @@ export function verifiedHostFilter (): WebRequestFilter {
  * session and on each website's session of its own (see README.md's Design notes for why no other), LAST among
  * `onBeforeSendHeaders` handlers there, so nothing that runs before it --
  * including a future extension rule -- can set or remove this header.
+ * The navigation mark is kept only when it carries the run's secret, which the shell's own loader alone knows, and then reads `1`.
  * The same handler marks every request of a tunnel profile's session with that tunnel, whatever frame it
  * came from or whether it has one, and strips the mark from every other session's: the verifier fetches for it only
  * through that tunnel.
@@ -58,7 +59,7 @@ export function installPartitionStamp (target: Session, tunnel: TunnelRoute | un
       frame = undefined
     }
     const partition = requestPartition({ url: details.url, resourceType: details.resourceType, topUrl: frame?.top?.url })
-    const stamped = withRoute(withPartition(current.requestHeaders, PARTITION_HEADER, partition), ROUTE_HEADER, tunnel)
+    const stamped = withNavigation(withRoute(withPartition(current.requestHeaders, PARTITION_HEADER, partition), ROUTE_HEADER, tunnel), NAVIGATION_HEADER, NAVIGATION_SECRET)
     const origin = originOf(details.url)
     return { ...current, requestHeaders: withLoadChoice(stamped, origin === undefined ? { crossCheck: false } : await choiceOf(origin)) }
   })
