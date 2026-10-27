@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_LOAD_ORDER, setMode } from '../../../protocols/resolution/load-order.js'
+import type { NameRecord } from '../../../protocols/resolution/records.js'
+import { planWalk, recordTypeOf } from '../../../protocols/resolution/walk.js'
 import type { NameEvidence } from '../../verifier/name-evidence.js'
 import { buildSiteLoading } from '../site-loading.js'
 
@@ -24,7 +26,8 @@ describe('buildSiteLoading', () => {
       { row: 'ipfs-node', record: 'ipfs', checks: 'verified', off: false },
       { row: 'swarm-node', record: 'bzz', checks: 'verified', off: false },
       { row: 'https', record: 'https', checks: 'unchecked', off: false },
-      { row: 'http', record: 'http', checks: 'unprotected', off: true }
+      { row: 'http', record: 'http', checks: 'unprotected', off: true },
+      { row: 'ipfs-gateways', record: 'ipfs', checks: 'verified', off: false }
     ])
   })
 
@@ -37,5 +40,16 @@ describe('buildSiteLoading', () => {
   it('checks a web server against the DDOC tree when the live mount is rooted in one', () => {
     const { candidates } = buildSiteLoading({ crossCheck: false }, DEFAULT_LOAD_ORDER, evidence([{ row: 'https', record: 'https' }, { row: 'http', record: 'http' }], { source: 'live', tree: 'a'.repeat(64), pointersVerified: true }))
     expect(candidates.map((candidate) => candidate.checks)).toEqual(['ddoc', 'ddoc'])
+  })
+
+  it('offers the Ask row of a record the walk loads, and an Off row of a type only that row loads', () => {
+    const chain = { via: 'chain', block: 1, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } as const
+    const records: NameRecord[] = [{ type: 'contenthash', key: 'contenthash', pointer: { kind: 'ipfs', cid: 'bafy' }, provenance: chain }]
+    const walked = planWalk(records, DEFAULT_LOAD_ORDER, { gathered: new Set(['ipfs-node', 'swarm-node', 'ipfs-gateways', 'https', 'http']) }).candidates
+    expect(walked.map((candidate) => candidate.row)).toEqual(['ipfs-node'])
+    const { candidates } = buildSiteLoading({ crossCheck: false }, DEFAULT_LOAD_ORDER, evidence(walked.map(({ row, record }) => ({ row, record: recordTypeOf(record) ?? record.type }))))
+    expect(candidates.map(({ row, off }) => ({ row, off }))).toEqual([{ row: 'ipfs-node', off: false }, { row: 'ipfs-gateways', off: false }])
+    const httpOnly = buildSiteLoading({ crossCheck: false }, DEFAULT_LOAD_ORDER, { ...evidence([]), recordTypes: ['http'] })
+    expect(httpOnly.candidates).toEqual([{ row: 'http', record: 'http', checks: 'unprotected', off: true }])
   })
 })

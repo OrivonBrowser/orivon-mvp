@@ -5,10 +5,12 @@
 // tells a page nothing about where the person has been (A256).
 
 import { ResolutionError, SourceOffered } from '../../resolution/records.js'
+import type { NameRecord, RecordType } from '../../resolution/records.js'
 import type { MountedSite } from '../../resolution/providers.js'
 import { DEFAULT_LOAD_ORDER } from '../../resolution/load-order.js'
 import type { LoadRow } from '../../resolution/load-order.js'
 import type { ProtocolRegistry, WalkedSite } from '../../registry.js'
+import { recordTypeOf } from '../../resolution/walk.js'
 import { Slots } from '../../resolution/slots.js'
 import type { FetchRoute, LoadChoice, TunnelRoute } from '../protocol.js'
 import { choiceKey, NO_CHOICE } from './load-choice-of.js'
@@ -41,12 +43,24 @@ export const MAX_CONCURRENT_MOUNTS = 4
 export const mustRemount = (site: MountedSite, consented: string | undefined): boolean =>
   site.servedFrom?.reason !== undefined || (consented !== undefined && consented !== site.servedFrom?.source)
 
+/** The distinct types of `records` that a row could load. */
+function loadableTypes (records: readonly NameRecord[]): RecordType[] {
+  const types = new Set<RecordType>()
+  for (const record of records) {
+    const type = recordTypeOf(record)
+    if (type !== undefined && type !== 'ddoc' && type !== 'link') types.add(type)
+  }
+  return [...types]
+}
+
 export interface SiteRecord {
   readonly site: MountedSite
   readonly resolver: string
   readonly mountedAt: number
   /** Every (row, record) pair the order could load for this mount. */
   readonly candidates: WalkedSite['candidates']
+  /** The types of the name's records some row could load, loaded or not: the rows a person may choose for this site. */
+  readonly recordTypes: readonly RecordType[]
 }
 
 interface Entry {
@@ -256,7 +270,7 @@ export class Sites {
           if (!controller.signal.aborted) this.tellRow(host, row)
         }
       })
-      return { site, resolver: resolved.resolver, mountedAt: this.now(), candidates }
+      return { site, resolver: resolved.resolver, mountedAt: this.now(), candidates, recordTypes: loadableTypes(resolved.records) }
     })
     const deadline = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => {

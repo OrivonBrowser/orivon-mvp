@@ -164,6 +164,8 @@ export interface SiteProvenance {
   readonly mountedAt: number
   /** The rows tried for this mount, with the record each one loaded or failed on. */
   readonly rows?: readonly { readonly row: string, readonly record: RecordType }[]
+  /** The types of the name's records some row could load, whether or not a row did: what the rows a person may choose for the site are matched against. */
+  readonly recordTypes?: readonly RecordType[]
   /** Where the bytes came from, for a protocol that reads from sources the person can choose between. */
   readonly servedFrom?: ServedFrom
 }

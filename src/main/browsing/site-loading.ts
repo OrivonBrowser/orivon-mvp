@@ -2,6 +2,7 @@
 // compared, and the rows that could load it. Pure; the controller reads the store, the order and the evidence and hands them here.
 
 import type { RecordType, SourceChecks } from '../../protocols/resolution/records.js'
+import { BUILTIN_ROWS } from '../../protocols/resolution/load-order.js'
 import type { LoadRow } from '../../protocols/resolution/load-order.js'
 import type { LoadChoice } from '../../protocols/verifier-host/protocol.js'
 import type { NameEvidence } from '../verifier/name-evidence.js'
@@ -37,12 +38,21 @@ function checksOf (record: RecordType, treeRooted: boolean): SourceChecks {
 
 export function buildSiteLoading (choice: LoadChoice, order: readonly LoadRow[], evidence: NameEvidence): SiteLoading {
   const treeRooted = evidence.content !== undefined && 'tree' in evidence.content
+  const modeOf = (row: string): string | undefined => order.find((listed) => listed.id === row)?.mode
   const seen = new Set<string>()
   const candidates: LoadingCandidate[] = []
   for (const { row, record } of evidence.candidates ?? []) {
     if (seen.has(row)) continue
     seen.add(row)
-    candidates.push({ row, record, checks: checksOf(record, treeRooted), off: order.find((listed) => listed.id === row)?.mode === 'off' })
+    candidates.push({ row, record, checks: checksOf(record, treeRooted), off: modeOf(row) === 'off' })
+  }
+  // The walk lists only the rows it would try: an Ask or Off row that could load a record of the name is still a row to choose for this site.
+  const types = new Set<RecordType>([...(evidence.candidates ?? []).map((candidate) => candidate.record), ...(evidence.recordTypes ?? [])])
+  for (const { id } of order) {
+    const type = BUILTIN_ROWS.find((builtin) => builtin.id === id)?.type
+    if (id === 'owner' || type === undefined || seen.has(id) || !types.has(type)) continue
+    seen.add(id)
+    candidates.push({ row: id, record: type, checks: checksOf(type, treeRooted), off: modeOf(id) === 'off' })
   }
   return { choice: choice.from ?? null, crossCheck: choice.crossCheck, candidates }
 }

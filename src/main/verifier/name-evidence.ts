@@ -42,6 +42,8 @@ export interface NameEvidence {
   readonly loadedFrom: LoadedFrom | undefined
   /** The rows that could load this name, each with the record it would load, in the order the walk tries them: what a person may choose between. Empty when the evidence is not a live mount's. */
   readonly candidates?: readonly { readonly row: string, readonly record: RecordType }[]
+  /** The types of the name's records some row could load: a row of one of them is a candidate even when the walk did not reach it. */
+  readonly recordTypes?: readonly RecordType[]
   /** Whether every hop from the name to the content was verified: the Delivery level's D2, when the content is also content-addressed. */
   readonly nameProven: boolean
   /** The popover's one line about the name. */
@@ -238,6 +240,7 @@ export function liveNameEvidence (provenance: SiteProvenance, now: number, endpo
     content: contentOf(provenance, nameProven),
     loadedFrom: loaded,
     candidates: provenance.rows ?? [],
+    ...(provenance.recordTypes !== undefined && { recordTypes: provenance.recordTypes }),
     nameProven,
     line: liveLine(provenance, now),
     rows
