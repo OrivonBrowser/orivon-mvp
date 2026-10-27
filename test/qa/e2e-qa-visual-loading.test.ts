@@ -105,14 +105,14 @@ for (const scheme of SCHEMES) {
         check('plain.eth loads from the plain HTTP server', (await waitForTab(chrome, { title: 'plain home' }, 60_000)).ok)
         check('the address bar wears the Unprotected mark', await waitFor(async () => await chrome.evaluate(() => document.querySelector('#web3-mark')?.getAttribute('data-mark') === 'Unprotected'), 8_000))
         await state(check, app, `web3-mark-unprotected-${scheme}`, {
-          expected: 'A tab at https://plain.eth/ shows the heading "A page from a plain HTTP server" and the line "Nothing vouches for these bytes." in the page area. In the address bar, after the name, a small solid red plate reads "Unprotected" in white, with no orange "Web2" beside it, and the Web3 Score shield beside it is at level 1. No other part of the toolbar is red, and nothing overlaps.',
+          expected: 'A tab at https://plain.eth/ shows the heading "A page from a plain HTTP server" and the line "Nothing vouches for these bytes." in the page area. In the address bar the name "plain.eth" is followed, at the right end of the field, by a small solid red plate that reads "Unprotected" in white, with no orange "Web2" mark beside it; the Web3 Score shield at the left end of the field is drawn in red, as for any Level 1 page. Nothing else in the toolbar is red and nothing overlaps.',
           action: 'Opened plain.eth, whose only record is a content.http record naming a plain HTTP server, with the HTTP row of the load order switched on.'
         })
 
         await clickAddressBarRetrying(chrome, 'ask.eth')
         check('ask.eth stops at the error page', (await waitForTab(chrome, { title: 'Cannot check this site right now' }, 60_000)).ok)
         await state(check, app, `error-page-ask-server-${scheme}`, {
-          expected: 'A tab at https://ask.eth/ shows the heading "Cannot check this site right now", the line that Orivon could not get what it needs to check this site, and the name ask.eth. Below it a paragraph reads "Its server, site.example, can serve this site instead. Orivon cannot check what a server sends, so it asks first. Nothing has been sent to the server." and a bordered button reads "Load from its server once", then a muted line saying how to load this way every time. The address bar carries no mark, no text wraps outside the page column and nothing overlaps.',
+          expected: 'A tab at https://ask.eth/ shows the heading "Cannot check this site right now", the line that Orivon could not get what it needs to check this site, and the name ask.eth. Below it a paragraph reads "Its server, site.example, can serve this site instead. Orivon cannot check what a server sends, so it asks first. Nothing has been sent to the server." and a bordered button reads "Load from its server once", then a muted line saying how to load this way every time. The address bar shows the orange "Web2" mark, as for any page at a name that no checked content backs, no text wraps outside the page column and nothing overlaps.',
           action: 'Opened ask.eth, whose only record is a content.https record, with the HTTPS row of the load order set to Ask.'
         })
       })
