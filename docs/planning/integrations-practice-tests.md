@@ -1318,3 +1318,29 @@ PT-FX-10-1  An app pinned with a field this build refuses still opens, and a wid
   Evidence:  A screenshot of the app and of the prompt.
   Status:    open
 ```
+
+### FX-16 The re-ask holds what unchecked bytes could misuse: camera and microphone, stored data, and confirmations per scheme and per grant
+
+```
+PT-FX-16-1  A name that holds a camera grant and moves to its server is asked about before the server's page runs
+  Added:     2026-10-27, FX-16, branch wip/int-FX-16
+  Check:     A real installed Web3site that was allowed the camera and the microphone at its first visit from IPFS lists both in the question when its name next loads from its server, and its server's page cannot open either before the answer.
+  Why here:  The unit tests prove the camera and the microphone are in the re-ask set; only a real camera prompt, a real moved name and a page that calls getUserMedia show that the held grant is not used before the question is answered.
+  Setup:     The ordinary build on a machine with a camera; a call-style Web3site published to IPFS and with a content.https record to a server the tester controls, its page calling getUserMedia on load. Open it from IPFS and allow the camera and the microphone.
+  Steps:     1. Make the IPFS rows fail (the CID unpinned and the gateways Off), so the name loads from the server. 2. Read the question, press Not now, and look at the DevTools console of the page. 3. Reload, switch the microphone off in the question and press Load from the server.
+  Expected:  1. The holding page shows with a question. 2. The question has a row for the camera and one for the microphone, both on; after Not now the server's log shows no request and no page script ran. 3. The page loads from the server with the camera open and the microphone refused.
+  Failure:   The camera light turning on before the answer means the held grant was used with no question. A question with no media row means the re-ask set misses the kind.
+  Evidence:  A screenshot of the question and of the holding page, and the server's request log.
+  Status:    open
+
+PT-FX-16-2  An answer given for the https server does not cover plain http, and a grant given again is asked about again
+  Added:     2026-10-27, FX-16, branch wip/int-FX-16
+  Check:     After the person keeps a broad grant for a name's https server, the same name loaded from its http record is asked about again, and so is a grant that was revoked and given back.
+  Why here:  The unit tests prove the store keeps a transport with each answer and forgets an answer with its grant; only a name with both records, the http row On and a revoke made through site info show the person is asked at the moment an attacker on the path could change the page.
+  Setup:     The ordinary build; a Web3site holding the secrets permission, given while it loaded from IPFS, with a content.https and a content.http record to servers the tester controls; the http row On in Settings, Web3, Load sites from.
+  Steps:     1. Load it from the https server and press Load from the server. 2. Stop the https server, so the walk moves to the http record, and reload. 3. Press Load from the server, then switch the permission off in site info and back on while the site loads from IPFS, and move the name to the https server again.
+  Expected:  1. The question appears once, with no plain-HTTP sentence. 2. A second question appears and says the page loads over plain HTTP; the http server's log shows no request until it is answered. 3. After the switch off and on, the question appears again for the https server.
+  Failure:   No question at step 2 means the answer for https covered http. No question at step 3 means the answer outlived the permission.
+  Evidence:  Screenshots of the three questions and the http server's request log.
+  Status:    open
+```

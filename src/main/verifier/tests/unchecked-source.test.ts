@@ -55,43 +55,55 @@ function setup (initial: Record<string, readonly Held[]> = { [ORIGIN]: [connectA
 describe('the held set', () => {
   it('holds a site that holds a broad grant not yet confirmed, and no other', () => {
     const { source } = setup({ [ORIGIN]: [connectAll], [OTHER]: [storage] })
-    expect(source.holds(ORIGIN)).toBe(true)
-    expect(source.holds(OTHER)).toBe(false)
-    expect(source.holds('https://nothing.eth')).toBe(false)
+    expect(source.holds(ORIGIN)).toEqual(['https', 'http'])
+    expect(source.holds(OTHER)).toEqual([])
+    expect(source.holds('https://nothing.eth')).toEqual([])
   })
 
   it('stops holding once every broad grant is confirmed, and holds again for one that is not', () => {
     const { source, choices } = setup()
-    choices.confirmGrants(ORIGIN, [CONNECT_ALL])
-    expect(source.holds(ORIGIN)).toBe(true)
-    choices.confirmGrants(ORIGIN, [SECRETS])
-    expect(source.holds(ORIGIN)).toBe(false)
+    choices.confirmGrants(ORIGIN, [CONNECT_ALL], 'https')
+    expect(source.holds(ORIGIN)).toEqual(['https', 'http'])
+    choices.confirmGrants(ORIGIN, [SECRETS], 'https')
+    expect(source.holds(ORIGIN)).toEqual(['http'])
+    choices.confirmGrants(ORIGIN, [CONNECT_ALL, SECRETS], 'http')
+    expect(source.holds(ORIGIN)).toEqual([])
+  })
+
+  it('does not let a confirmation over https cover a load over http, nor the other way round', () => {
+    const { source, choices } = setup({ [ORIGIN]: [connectAll, secrets] })
+    choices.confirmGrants(ORIGIN, [CONNECT_ALL, SECRETS], 'https')
+    expect(source.holds(ORIGIN)).toEqual(['http'])
+    choices.forgetConfirmedGrants(ORIGIN)
+    choices.confirmGrants(ORIGIN, [CONNECT_ALL, SECRETS], 'http')
+    expect(source.holds(ORIGIN)).toEqual(['https'])
   })
 
   it('reads the confirmed grants afresh, so forgetting them holds the site again', () => {
     const { source, choices } = setup({ [ORIGIN]: [connectAll] })
-    choices.confirmGrants(ORIGIN, [CONNECT_ALL])
-    expect(source.holds(ORIGIN)).toBe(false)
+    choices.confirmGrants(ORIGIN, [CONNECT_ALL], 'https')
+    choices.confirmGrants(ORIGIN, [CONNECT_ALL], 'http')
+    expect(source.holds(ORIGIN)).toEqual([])
     choices.forgetConfirmedGrants(ORIGIN)
-    expect(source.holds(ORIGIN)).toBe(true)
+    expect(source.holds(ORIGIN)).toEqual(['https', 'http'])
   })
 
   it('knows the grants on disk before anything registers the site, and ignores a kind it does not know', () => {
     const { source } = setup({ [ORIGIN]: [{ capability: 'a.kind.nobody.has' as CapabilityKind, patterns: [] }], [OTHER]: [secrets] })
-    expect(source.holds(ORIGIN)).toBe(false)
-    expect(source.holds(OTHER)).toBe(true)
+    expect(source.holds(ORIGIN)).toEqual([])
+    expect(source.holds(OTHER)).toEqual(['https', 'http'])
   })
 
   it('follows a grant given or revoked, from the live grants and not only from disk', async () => {
     const rig = setup({})
-    expect(rig.source.holds(ORIGIN)).toBe(false)
+    expect(rig.source.holds(ORIGIN)).toEqual([])
     rig.liveGrants.set(ORIGIN, [connectAll])
     rig.notify(ORIGIN)
-    await vi.waitFor(() => { expect(rig.source.holds(ORIGIN)).toBe(true) })
+    await vi.waitFor(() => { expect(rig.source.holds(ORIGIN)).toEqual(['https', 'http']) })
     rig.liveGrants.set(ORIGIN, [storage])
     rig.persisted.set(ORIGIN, [])
     rig.notify(ORIGIN)
-    await vi.waitFor(() => { expect(rig.source.holds(ORIGIN)).toBe(false) })
+    await vi.waitFor(() => { expect(rig.source.holds(ORIGIN)).toEqual([]) })
   })
 
   it('does not read a change to a standard-code grant as a change to the site\'s own', async () => {
@@ -99,6 +111,55 @@ describe('the held set', () => {
     rig.liveGrants.set(ORIGIN, [connectAll])
     rig.notify(ORIGIN, 'code')
     await Promise.resolve()
-    expect(rig.source.holds(ORIGIN)).toBe(false)
+    expect(rig.source.holds(ORIGIN)).toEqual([])
+  })
+})
+
+describe('a confirmation and the grant it was given for', () => {
+  const confirmBoth = (choices: LoadChoicesStore, keys: string[]): void => {
+    choices.confirmGrants(ORIGIN, keys, 'https')
+    choices.confirmGrants(ORIGIN, keys, 'http')
+  }
+
+  it('ends with the grant: given again after a revoke, it is held again', async () => {
+    const rig = setup({ [ORIGIN]: [connectAll] })
+    confirmBoth(rig.choices, [CONNECT_ALL])
+    expect(rig.source.holds(ORIGIN)).toEqual([])
+    rig.persisted.set(ORIGIN, [])
+    rig.liveGrants.set(ORIGIN, [])
+    rig.notify(ORIGIN)
+    await vi.waitFor(() => { expect(rig.choices.confirmedGrants(ORIGIN, 'https')).toEqual([]) })
+    expect(rig.choices.confirmedGrants(ORIGIN, 'http')).toEqual([])
+    rig.liveGrants.set(ORIGIN, [connectAll])
+    rig.notify(ORIGIN)
+    await vi.waitFor(() => { expect(rig.source.holds(ORIGIN)).toEqual(['https', 'http']) })
+  })
+
+  it('ends with a grant revoked while the site is not loaded, which only the grants on disk show', async () => {
+    const rig = setup({ [ORIGIN]: [connectAll, secrets] })
+    confirmBoth(rig.choices, [CONNECT_ALL, SECRETS])
+    await rig.broker.revokePersisted(ORIGIN, 'secrets')
+    rig.notify(ORIGIN)
+    await vi.waitFor(() => { expect(rig.choices.confirmedGrants(ORIGIN, 'https')).toEqual([CONNECT_ALL]) })
+    expect(rig.choices.confirmedGrants(ORIGIN, 'http')).toEqual([CONNECT_ALL])
+    expect(rig.source.holds(ORIGIN)).toEqual([])
+  })
+
+  it('stays for a grant still held when another is taken away', async () => {
+    const rig = setup({ [ORIGIN]: [connectAll, secrets] })
+    confirmBoth(rig.choices, [CONNECT_ALL, SECRETS])
+    rig.liveGrants.set(ORIGIN, [connectAll, storage])
+    rig.persisted.set(ORIGIN, [connectAll])
+    rig.notify(ORIGIN)
+    await vi.waitFor(() => { expect(rig.choices.confirmedGrants(ORIGIN, 'https')).toEqual([CONNECT_ALL]) })
+  })
+
+  it('is not pruned by a change to a standard-code grant', async () => {
+    const rig = setup({ [ORIGIN]: [connectAll] })
+    confirmBoth(rig.choices, [CONNECT_ALL])
+    rig.persisted.set(ORIGIN, [])
+    rig.notify(ORIGIN, 'code')
+    await Promise.resolve()
+    expect(rig.choices.confirmedGrants(ORIGIN, 'https')).toEqual([CONNECT_ALL])
   })
 })

@@ -61,5 +61,5 @@ export function withRoute (headers: Readonly<Record<string, string>>, header: st
  */
 export function withLoadChoice (headers: Readonly<Record<string, string>>, choice: LoadChoice): Record<string, string> {
   const choiceHeaders = withHeader(withHeader(headers, LOAD_FROM_HEADER, choice.from), CROSS_CHECK_HEADER, choice.crossCheck ? '1' : undefined)
-  return withHeader(choiceHeaders, HOLD_UNCHECKED_HEADER, choice.holdUnchecked === true ? '1' : undefined)
+  return withHeader(choiceHeaders, HOLD_UNCHECKED_HEADER, choice.holdUnchecked === undefined || choice.holdUnchecked.length === 0 ? undefined : choice.holdUnchecked.join(','))
 }

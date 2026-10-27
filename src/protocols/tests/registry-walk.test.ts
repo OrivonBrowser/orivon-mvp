@@ -415,7 +415,7 @@ describe('ProtocolRegistry.walk', () => {
 
   describe('a hold on sources nothing can check', () => {
     const anchor = typed('ddoc', { kind: 'ddoc-root', bundleHash: `sha256:${'a'.repeat(64)}` })
-    const held = request({ holdUnchecked: true })
+    const held = request({ holdUnchecked: ['https', 'http'] })
 
     it('ends in SourceHeld at an https row with no DDOC record, and fetches nothing from it', async () => {
       const https = source('https', async () => mounted('https', null))
@@ -434,10 +434,10 @@ describe('ProtocolRegistry.walk', () => {
     it('holds the http row the same way, and a row set to prefer it', async () => {
       const http = source('http', async () => mounted('http', null))
       const order = setMode(DEFAULT_LOAD_ORDER, 'http', 'on')
-      const error = await registryOf({ http }).walk('a.eth', [server('http')], request({ order, holdUnchecked: true })).catch((e: unknown) => e)
+      const error = await registryOf({ http }).walk('a.eth', [server('http')], request({ order, holdUnchecked: ['https', 'http'] })).catch((e: unknown) => e)
       expect(error).toMatchObject({ row: 'http' })
       expect(http.calls).toEqual([])
-      const preferred = await registryOf({ 'ipfs-node': source('ipfs-node'), https: source('https') }).walk('a.eth', [contenthash(), server('https')], request({ prefer: 'https', holdUnchecked: true })).catch((e: unknown) => e)
+      const preferred = await registryOf({ 'ipfs-node': source('ipfs-node'), https: source('https') }).walk('a.eth', [contenthash(), server('https')], request({ prefer: 'https', holdUnchecked: ['https', 'http'] })).catch((e: unknown) => e)
       expect(preferred).toBeInstanceOf(SourceHeld)
     })
 
@@ -457,6 +457,30 @@ describe('ProtocolRegistry.walk', () => {
       expect(error).toBeInstanceOf(SourceHeld)
       expect(events).toEqual(['loading ipfs-node', 'mount ipfs-node'])
       expect(https.calls).toEqual([])
+    })
+
+    it('holds only the transports listed: an https server that fails as unavailable lets the walk reach an http row, which is held', async () => {
+      const https = source('https', fails('unavailable'))
+      const http = source('http', async () => mounted('http', null))
+      const order = setMode(DEFAULT_LOAD_ORDER, 'http', 'on')
+      const error = await registryOf({ https, http }).walk('a.eth', [server('https'), server('http')], request({ order, holdUnchecked: ['http'] })).catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(SourceHeld)
+      expect(error).toMatchObject({ row: 'http' })
+      expect(https.calls).toHaveLength(1)
+      expect(http.calls).toEqual([])
+    })
+
+    it('loads an http row when only https is held, and an https row when only http is held', async () => {
+      const order = setMode(DEFAULT_LOAD_ORDER, 'http', 'on')
+      const http = source('http', async () => mounted('http', null))
+      expect((await registryOf({ http }).walk('a.eth', [server('http')], request({ order, holdUnchecked: ['https'] }))).site.servedFrom?.source).toBe('http')
+      const https = source('https', async () => mounted('https', null))
+      expect((await registryOf({ https }).walk('a.eth', [server('https')], request({ order, holdUnchecked: ['http'] }))).site.servedFrom?.source).toBe('https')
+    })
+
+    it('holds nothing for an empty list of transports', async () => {
+      const https = source('https', async () => mounted('https', null))
+      expect((await registryOf({ https }).walk('a.eth', [server('https')], request({ holdUnchecked: [] }))).site.servedFrom?.source).toBe('https')
     })
 
     it('holds nothing when the site is not held', async () => {

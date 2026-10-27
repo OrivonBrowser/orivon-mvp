@@ -162,96 +162,96 @@ describe('the grants a person confirmed for a site', () => {
   const OTHER = 'secrets:[]'
 
   it('has none for a site that confirmed none', () => {
-    expect(new LoadChoicesStore(null).confirmedGrants(SITE)).toEqual([])
+    expect(new LoadChoicesStore(null).confirmedGrants(SITE, 'https')).toEqual([])
   })
 
   it('remembers the keys per site, each once, in the order they were confirmed', () => {
     const store = new LoadChoicesStore(null)
-    store.confirmGrants(SITE, [KEY, OTHER])
-    store.confirmGrants(SITE, [KEY])
-    store.confirmGrants('https://other.eth', [OTHER])
-    expect(store.confirmedGrants(SITE)).toEqual([KEY, OTHER])
-    expect(store.confirmedGrants('https://other.eth')).toEqual([OTHER])
+    store.confirmGrants(SITE, [KEY, OTHER], 'https')
+    store.confirmGrants(SITE, [KEY], 'https')
+    store.confirmGrants('https://other.eth', [OTHER], 'https')
+    expect(store.confirmedGrants(SITE, 'https')).toEqual([KEY, OTHER])
+    expect(store.confirmedGrants('https://other.eth', 'https')).toEqual([OTHER])
   })
 
   it('keeps them apart from the source and the cross-check', () => {
     const store = new LoadChoicesStore(null)
-    store.confirmGrants(SITE, [KEY])
+    store.confirmGrants(SITE, [KEY], 'https')
     expect(store.get(SITE)).toEqual({ crossCheck: false })
     store.setFrom(SITE, 'swarm-node')
     store.setCrossCheck(SITE, true)
     store.setFrom(SITE, undefined)
     store.setCrossCheck(SITE, false)
-    expect(store.confirmedGrants(SITE)).toEqual([KEY])
+    expect(store.confirmedGrants(SITE, 'https')).toEqual([KEY])
     store.forget(SITE)
-    expect(store.confirmedGrants(SITE)).toEqual([KEY])
+    expect(store.confirmedGrants(SITE, 'https')).toEqual([KEY])
   })
 
   it('does not tell a listener, because where the site loads from did not change', () => {
     const store = new LoadChoicesStore(null)
     const heard = vi.fn()
     store.onChange(heard)
-    store.confirmGrants(SITE, [KEY])
+    store.confirmGrants(SITE, [KEY], 'https')
     store.forgetConfirmedGrants(SITE)
     expect(heard).not.toHaveBeenCalled()
   })
 
   it('refuses a key that is not text, is empty or is longer than a grant\'s name can be, and an origin that is not one', () => {
     const store = new LoadChoicesStore(null)
-    store.confirmGrants(SITE, ['', 'x'.repeat(2000), 7 as unknown as string, KEY])
-    store.confirmGrants('pick.eth', [KEY])
-    store.confirmGrants('https://pick.eth/page', [KEY])
-    expect(store.confirmedGrants(SITE)).toEqual([KEY])
-    expect(store.confirmedGrants('pick.eth')).toEqual([])
-    expect(store.confirmedGrants('https://pick.eth/page')).toEqual([])
+    store.confirmGrants(SITE, ['', 'x'.repeat(2000), 7 as unknown as string, KEY], 'https')
+    store.confirmGrants('pick.eth', [KEY], 'https')
+    store.confirmGrants('https://pick.eth/page', [KEY], 'https')
+    expect(store.confirmedGrants(SITE, 'https')).toEqual([KEY])
+    expect(store.confirmedGrants('pick.eth', 'https')).toEqual([])
+    expect(store.confirmedGrants('https://pick.eth/page', 'https')).toEqual([])
   })
 
   it('keeps the newest keys past the cap', () => {
     const store = new LoadChoicesStore(null)
     const keys = Array.from({ length: MAX_CONFIRMED_GRANTS + 3 }, (_, index) => `fs:["${String(index)}"]`)
-    store.confirmGrants(SITE, keys)
-    const kept = store.confirmedGrants(SITE)
+    store.confirmGrants(SITE, keys, 'https')
+    const kept = store.confirmedGrants(SITE, 'https')
     expect(kept).toHaveLength(MAX_CONFIRMED_GRANTS)
     expect(kept[0]).toBe(keys[3])
     expect(kept[kept.length - 1]).toBe(keys[keys.length - 1])
-    store.confirmGrants(SITE, ['fs:["later"]'])
-    expect(store.confirmedGrants(SITE)).toHaveLength(MAX_CONFIRMED_GRANTS)
-    expect(store.confirmedGrants(SITE)).not.toContain(keys[3])
+    store.confirmGrants(SITE, ['fs:["later"]'], 'https')
+    expect(store.confirmedGrants(SITE, 'https')).toHaveLength(MAX_CONFIRMED_GRANTS)
+    expect(store.confirmedGrants(SITE, 'https')).not.toContain(keys[3])
   })
 
   it('forgets one site, and no other', () => {
     const store = new LoadChoicesStore(null)
-    store.confirmGrants(SITE, [KEY])
-    store.confirmGrants('https://other.eth', [KEY])
+    store.confirmGrants(SITE, [KEY], 'https')
+    store.confirmGrants('https://other.eth', [KEY], 'https')
     store.setFrom(SITE, 'swarm-node')
     store.forgetConfirmedGrants(SITE)
-    expect(store.confirmedGrants(SITE)).toEqual([])
+    expect(store.confirmedGrants(SITE, 'https')).toEqual([])
     expect(store.get(SITE).from).toBe('swarm-node')
-    expect(store.confirmedGrants('https://other.eth')).toEqual([KEY])
+    expect(store.confirmedGrants('https://other.eth', 'https')).toEqual([KEY])
   })
 
   it('is forgotten with everything else by forgetAll, a site that chose no source included', () => {
     const store = new LoadChoicesStore(null)
-    store.confirmGrants(SITE, [KEY])
+    store.confirmGrants(SITE, [KEY], 'https')
     store.setFrom('https://other.eth', 'https')
     store.forgetAll()
-    expect(store.confirmedGrants(SITE)).toEqual([])
+    expect(store.confirmedGrants(SITE, 'https')).toEqual([])
   })
 
   it('survives a restart in the file, which names a site with only keys', async () => {
     const file = tempFile()
     const store = new LoadChoicesStore(file)
-    store.confirmGrants(SITE, [KEY, OTHER])
+    store.confirmGrants(SITE, [KEY, OTHER], 'https')
     store.setFrom('https://other.eth', 'https')
     await store.flush()
-    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ version: 1, sites: { [SITE]: { confirmedGrants: [KEY, OTHER] }, 'https://other.eth': { from: 'https' } } })
-    expect(new LoadChoicesStore(file).confirmedGrants(SITE)).toEqual([KEY, OTHER])
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ version: 1, sites: { [SITE]: { confirmedGrants: [`https ${KEY}`, `https ${OTHER}`] }, 'https://other.eth': { from: 'https' } } })
+    expect(new LoadChoicesStore(file).confirmedGrants(SITE, 'https')).toEqual([KEY, OTHER])
   })
 
   it('writes the forgetting, so a forgotten site stays forgotten', async () => {
     const file = tempFile()
     const store = new LoadChoicesStore(file)
-    store.confirmGrants(SITE, [KEY])
+    store.confirmGrants(SITE, [KEY], 'https')
     store.setFrom(SITE, 'swarm-node')
     await store.flush()
     store.forgetConfirmedGrants(SITE)
@@ -259,13 +259,13 @@ describe('the grants a person confirmed for a site', () => {
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ version: 1, sites: { [SITE]: { from: 'swarm-node' } } })
     store.forgetAll()
     await store.flush()
-    expect(new LoadChoicesStore(file).confirmedGrants(SITE)).toEqual([])
+    expect(new LoadChoicesStore(file).confirmedGrants(SITE, 'https')).toEqual([])
   })
 
   it('reads a file from before keys were kept as none', () => {
     const file = tempFile(JSON.stringify({ version: 1, sites: { [SITE]: { from: 'swarm-node' } } }))
     const store = new LoadChoicesStore(file)
-    expect(store.confirmedGrants(SITE)).toEqual([])
+    expect(store.confirmedGrants(SITE, 'https')).toEqual([])
     expect(store.get(SITE).from).toBe('swarm-node')
   })
 
@@ -273,38 +273,125 @@ describe('the grants a person confirmed for a site', () => {
     const file = tempFile(JSON.stringify({
       version: 1,
       sites: {
-        [SITE]: { confirmedGrants: [KEY, KEY, 7, '', 'x'.repeat(2000), OTHER] },
+        [SITE]: { confirmedGrants: [`https ${KEY}`, `https ${KEY}`, 7, '', 'x'.repeat(2000), `https ${'x'.repeat(2000)}`, `ftp ${KEY}`, KEY, `http ${OTHER}`] },
         'https://notalist.eth': { from: 'https', confirmedGrants: 'secrets:[]' },
         'https://empty.eth': { confirmedGrants: [] },
-        'not an origin': { confirmedGrants: [KEY] }
+        'not an origin': { confirmedGrants: [`https ${KEY}`] }
       }
     }))
     const store = new LoadChoicesStore(file)
-    expect(store.confirmedGrants(SITE)).toEqual([KEY, OTHER])
-    expect(store.confirmedGrants('https://notalist.eth')).toEqual([])
+    expect(store.confirmedGrants(SITE, 'https')).toEqual([KEY])
+    expect(store.confirmedGrants(SITE, 'http')).toEqual([OTHER])
+    expect(store.confirmedGrants('https://notalist.eth', 'https')).toEqual([])
     expect(store.get('https://notalist.eth').from).toBe('https')
-    expect(store.confirmedGrants('https://empty.eth')).toEqual([])
-    expect(store.confirmedGrants('not an origin')).toEqual([])
+    expect(store.confirmedGrants('https://empty.eth', 'https')).toEqual([])
+    expect(store.confirmedGrants('not an origin', 'https')).toEqual([])
   })
 
   it('cuts a file that holds more than the cap to the newest', () => {
     const keys = Array.from({ length: MAX_CONFIRMED_GRANTS + 2 }, (_, index) => `fs:["${String(index)}"]`)
-    const store = new LoadChoicesStore(tempFile(JSON.stringify({ version: 1, sites: { [SITE]: { confirmedGrants: keys } } })))
-    expect(store.confirmedGrants(SITE)).toEqual(keys.slice(2))
+    const store = new LoadChoicesStore(tempFile(JSON.stringify({ version: 1, sites: { [SITE]: { confirmedGrants: keys.map((key) => `https ${key}`) } } })))
+    expect(store.confirmedGrants(SITE, 'https')).toEqual(keys.slice(2))
   })
 
   it('keeps them in memory only, and writes no file, in a private session', async () => {
     const store = new LoadChoicesStore(null)
-    store.confirmGrants(SITE, [KEY])
+    store.confirmGrants(SITE, [KEY], 'https')
     await store.flush()
     expect(store.persistent).toBe(false)
-    expect(store.confirmedGrants(SITE)).toEqual([KEY])
+    expect(store.confirmedGrants(SITE, 'https')).toEqual([KEY])
+  })
+
+  it('keeps a confirmation for the transport it was given over, and none covers the other', () => {
+    const store = new LoadChoicesStore(null)
+    store.confirmGrants(SITE, [KEY, OTHER], 'https')
+    store.confirmGrants(SITE, [OTHER], 'http')
+    expect(store.confirmedGrants(SITE, 'https')).toEqual([KEY, OTHER])
+    expect(store.confirmedGrants(SITE, 'http')).toEqual([OTHER])
+    store.confirmGrants('https://other.eth', [KEY], 'http')
+    expect(store.confirmedGrants('https://other.eth', 'https')).toEqual([])
+    expect(store.confirmedGrants('https://other.eth', 'http')).toEqual([KEY])
+  })
+
+  it('refuses a transport that is neither https nor http', () => {
+    const store = new LoadChoicesStore(null)
+    store.confirmGrants(SITE, [KEY], 'ftp' as never)
+    expect(store.confirmedGrants(SITE, 'https')).toEqual([])
+    expect(store.confirmedGrants(SITE, 'http')).toEqual([])
+  })
+
+  it('writes each key with its transport, and reads both back', async () => {
+    const file = tempFile()
+    const store = new LoadChoicesStore(file)
+    store.confirmGrants(SITE, [KEY], 'http')
+    store.confirmGrants(SITE, [KEY], 'https')
+    await store.flush()
+    expect(JSON.parse(readFileSync(file, 'utf8')).sites[SITE].confirmedGrants).toEqual([`http ${KEY}`, `https ${KEY}`])
+    const reopened = new LoadChoicesStore(file)
+    expect(reopened.confirmedGrants(SITE, 'http')).toEqual([KEY])
+    expect(reopened.confirmedGrants(SITE, 'https')).toEqual([KEY])
+  })
+
+  it('reads a key written without a transport as none, so it is asked about again', () => {
+    const store = new LoadChoicesStore(tempFile(JSON.stringify({ version: 1, sites: { [SITE]: { from: 'https', confirmedGrants: [KEY, OTHER] } } })))
+    expect(store.confirmedGrants(SITE, 'https')).toEqual([])
+    expect(store.confirmedGrants(SITE, 'http')).toEqual([])
+    expect(store.get(SITE).from).toBe('https')
+  })
+
+  describe('keeping only the confirmations whose grant is still held', () => {
+    it('forgets a confirmation whose grant is no longer held, over every transport, and keeps the rest', () => {
+      const store = new LoadChoicesStore(null)
+      store.confirmGrants(SITE, [KEY, OTHER], 'https')
+      store.confirmGrants(SITE, [KEY], 'http')
+      store.retainConfirmedGrants(SITE, [OTHER])
+      expect(store.confirmedGrants(SITE, 'https')).toEqual([OTHER])
+      expect(store.confirmedGrants(SITE, 'http')).toEqual([])
+    })
+
+    it('leaves the source and the cross-check, forgets the entry when nothing is held, and touches no other site', () => {
+      const store = new LoadChoicesStore(null)
+      store.confirmGrants(SITE, [KEY], 'https')
+      store.confirmGrants('https://other.eth', [KEY], 'https')
+      store.setFrom(SITE, 'swarm-node')
+      store.retainConfirmedGrants(SITE, [])
+      expect(store.confirmedGrants(SITE, 'https')).toEqual([])
+      expect(store.get(SITE).from).toBe('swarm-node')
+      expect(store.confirmedGrants('https://other.eth', 'https')).toEqual([KEY])
+    })
+
+    it('changes nothing for a site that confirmed nothing, tells no listener and writes nothing when nothing was dropped', async () => {
+      const file = tempFile()
+      const store = new LoadChoicesStore(file)
+      const heard = vi.fn()
+      store.onChange(heard)
+      store.retainConfirmedGrants(SITE, [])
+      store.confirmGrants(SITE, [KEY], 'https')
+      await store.flush()
+      rmSync(file)
+      store.retainConfirmedGrants(SITE, [KEY, OTHER])
+      await store.flush()
+      expect(existsSync(file)).toBe(false)
+      expect(store.confirmedGrants(SITE, 'https')).toEqual([KEY])
+      expect(heard).not.toHaveBeenCalled()
+    })
+
+    it('writes what it dropped, so the grant given again is asked about after a restart', async () => {
+      const file = tempFile()
+      const store = new LoadChoicesStore(file)
+      store.confirmGrants(SITE, [KEY], 'https')
+      store.setFrom('https://other.eth', 'https')
+      await store.flush()
+      store.retainConfirmedGrants(SITE, [])
+      await store.flush()
+      expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ version: 1, sites: { 'https://other.eth': { from: 'https' } } })
+    })
   })
 
   it('forgets the origin written longest ago past the cap of origins, one with only keys included', () => {
     const store = new LoadChoicesStore(null)
-    for (let index = 0; index <= MAX_CHOICE_ORIGINS; index++) store.confirmGrants(`https://s${String(index)}.eth`, [KEY])
-    expect(store.confirmedGrants('https://s0.eth')).toEqual([])
-    expect(store.confirmedGrants('https://s1.eth')).toEqual([KEY])
+    for (let index = 0; index <= MAX_CHOICE_ORIGINS; index++) store.confirmGrants(`https://s${String(index)}.eth`, [KEY], 'https')
+    expect(store.confirmedGrants('https://s0.eth', 'https')).toEqual([])
+    expect(store.confirmedGrants('https://s1.eth', 'https')).toEqual([KEY])
   })
 })

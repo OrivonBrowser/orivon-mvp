@@ -1,18 +1,20 @@
 // What the person chose for each site about where it loads from: one source of its records, and whether two sources are
 // compared; and the names of the broad grants (../consent/broad-grants.ts) they confirmed it may keep when it loads from a
-// server. Read synchronously, because the partition stamp (./partition-stamp.ts) cannot wait on a disk read.
+// server, each for the transport (https or http) they confirmed it over. Read synchronously, because the partition stamp (./partition-stamp.ts) cannot wait on a disk read.
 // Built over a path, or over `null` for a private session, which keeps everything in memory and writes no file.
 import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { BUILTIN_ROW_IDS } from '../../protocols/resolution/load-order.js'
+import { HELD_TRANSPORTS } from '../../protocols/resolution/walk.js'
+import type { HeldTransport } from '../../protocols/resolution/walk.js'
 import type { HostLoadChoice, LoadChoice } from '../../protocols/verifier-host/protocol.js'
 import { DebouncedWriter } from '../storage/debounced-writer.js'
 
 /** The most origins remembered; past it the one written longest ago is forgotten. */
 export const MAX_CHOICE_ORIGINS = 5000
 
-/** The most grants remembered as confirmed for one site; past it the one confirmed longest ago is forgotten, and asked about again. */
+/** The most confirmations remembered for one site, a grant confirmed over both transports counting twice; past it the one confirmed longest ago is forgotten, and asked about again. */
 export const MAX_CONFIRMED_GRANTS = 256
 
 /** The longest name of a grant kept; `grantKey` never makes a longer one. */
@@ -30,7 +32,7 @@ export type LoadChoiceListener = (origin: string | null) => void
 interface Stored {
   from?: string
   crossCheck?: true
-  /** `grantKey`s, oldest first, each once; absent when none. */
+  /** `<transport> <grantKey>`, oldest first, each once; absent when none. */
   confirmedGrants?: string[]
 }
 
@@ -38,8 +40,21 @@ const isRow = (value: unknown): value is string => typeof value === 'string' && 
 
 const isGrantKey = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= MAX_GRANT_KEY
 
-/** The keys of a stored list worth keeping: each once, the newest up to the cap. */
-const keptKeys = (value: unknown): string[] => Array.isArray(value) ? [...new Set(value.filter(isGrantKey))].slice(-MAX_CONFIRMED_GRANTS) : []
+const isTransport = (value: unknown): value is HeldTransport => (HELD_TRANSPORTS as readonly unknown[]).includes(value)
+
+const confirmationOf = (transport: HeldTransport, key: string): string => `${transport} ${key}`
+
+/** The transport and the `grantKey` a stored confirmation names, or undefined when it is neither. */
+function parseConfirmation (value: unknown): { transport: HeldTransport, key: string } | undefined {
+  if (typeof value !== 'string') return undefined
+  const space = value.indexOf(' ')
+  const transport = value.slice(0, space)
+  const key = value.slice(space + 1)
+  return space > 0 && isTransport(transport) && isGrantKey(key) ? { transport, key } : undefined
+}
+
+/** The confirmations of a stored list worth keeping: each once, the newest up to the cap. */
+const keptConfirmations = (value: unknown): string[] => Array.isArray(value) ? [...new Set(value.filter((each) => parseConfirmation(each) !== undefined) as string[])].slice(-MAX_CONFIRMED_GRANTS) : []
 
 const hasChoice = (stored: Stored): boolean => stored.from !== undefined || stored.crossCheck === true
 
@@ -57,7 +72,7 @@ function isOrigin (value: string): boolean {
 
 /** What a request to the verifier host says of `choice`: nothing for a site with none. */
 export function hostFieldsOf (choice: LoadChoice): HostLoadChoice {
-  return { ...(choice.from !== undefined && { loadFrom: choice.from }), ...(choice.crossCheck && { crossCheck: true as const }), ...(choice.holdUnchecked === true && { holdUnchecked: true as const }) }
+  return { ...(choice.from !== undefined && { loadFrom: choice.from }), ...(choice.crossCheck && { crossCheck: true as const }), ...(choice.holdUnchecked !== undefined && { holdUnchecked: choice.holdUnchecked }) }
 }
 
 export class LoadChoicesStore {
@@ -103,19 +118,21 @@ export class LoadChoicesStore {
     return true
   }
 
-  /** The grants the person let the site keep when it loads from a server, by `grantKey`, oldest first. */
-  confirmedGrants (origin: string): readonly string[] {
+  /** The grants the person let the site keep when it loads from a server over `transport`, by `grantKey`, oldest first. A confirmation over https never covers a load over http. */
+  confirmedGrants (origin: string, transport: HeldTransport): readonly string[] {
     this.load()
-    return this.sites.get(origin)?.confirmedGrants ?? NO_GRANTS
+    const confirmed = this.sites.get(origin)?.confirmedGrants
+    if (confirmed === undefined) return NO_GRANTS
+    return confirmed.flatMap((each) => { const parsed = parseConfirmation(each); return parsed?.transport === transport ? [parsed.key] : [] })
   }
 
-  /** Adds the keys to what the site may keep. A listener is not told: where the site loads from did not change. */
-  confirmGrants (origin: string, keys: readonly string[]): void {
-    if (!isOrigin(origin)) return
+  /** Adds the keys to what the site may keep when it loads over `transport`. A listener is not told: where the site loads from did not change. */
+  confirmGrants (origin: string, keys: readonly string[], transport: HeldTransport): void {
+    if (!isOrigin(origin) || !isTransport(transport)) return
     this.load()
     const stored = this.sites.get(origin) ?? {}
     const known = stored.confirmedGrants ?? []
-    const added = [...new Set(keys.filter(isGrantKey))].filter((key) => !known.includes(key))
+    const added = [...new Set(keys.filter(isGrantKey))].map((key) => confirmationOf(transport, key)).filter((confirmation) => !known.includes(confirmation))
     if (added.length === 0) return
     this.keep(origin, { ...stored, confirmedGrants: [...known, ...added].slice(-MAX_CONFIRMED_GRANTS) }, false)
   }
@@ -134,6 +151,17 @@ export class LoadChoicesStore {
     const stored = this.sites.get(origin)
     if (stored?.confirmedGrants === undefined) return
     this.replace(origin, withoutGrants(stored))
+    this.writer?.schedule()
+  }
+
+  /** Forgets the confirmations, over every transport, of grants the site no longer holds: `held` is the `grantKey`s of the broad grants it holds now. A grant given again is then asked about again. */
+  retainConfirmedGrants (origin: string, held: readonly string[]): void {
+    this.load()
+    const stored = this.sites.get(origin)
+    if (stored?.confirmedGrants === undefined) return
+    const kept = stored.confirmedGrants.filter((each) => held.includes(parseConfirmation(each)?.key ?? ''))
+    if (kept.length === stored.confirmedGrants.length) return
+    this.replace(origin, kept.length > 0 ? { ...stored, confirmedGrants: kept } : withoutGrants(stored))
     this.writer?.schedule()
   }
 
@@ -192,8 +220,8 @@ export class LoadChoicesStore {
     for (const [origin, entry] of Object.entries(stored)) {
       if (!isOrigin(origin) || typeof entry !== 'object' || entry === null || Array.isArray(entry)) continue
       const { from, crossCheck, confirmedGrants } = entry as { from?: unknown, crossCheck?: unknown, confirmedGrants?: unknown }
-      const keys = keptKeys(confirmedGrants)
-      const kept: Stored = { ...(isRow(from) && { from }), ...(crossCheck === true && { crossCheck: true as const }), ...(keys.length > 0 && { confirmedGrants: keys }) }
+      const confirmations = keptConfirmations(confirmedGrants)
+      const kept: Stored = { ...(isRow(from) && { from }), ...(crossCheck === true && { crossCheck: true as const }), ...(confirmations.length > 0 && { confirmedGrants: confirmations }) }
       if (!isEmpty(kept)) this.sites.set(origin, kept)
     }
     this.trim()

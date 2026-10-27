@@ -286,7 +286,7 @@ export class Sites {
         deadlineAt,
         ...(choice.from !== undefined && { prefer: choice.from }),
         ...(choice.only !== undefined && { only: choice.only }),
-        ...(choice.holdUnchecked === true && { holdUnchecked: true }),
+        ...(choice.holdUnchecked !== undefined && { holdUnchecked: choice.holdUnchecked }),
         ...(partition !== undefined && { partition, consent: (row: string) => this.takeConsent(partition, row) }),
         loading: (row) => {
           if (!controller.signal.aborted) this.tellRow(host, row)

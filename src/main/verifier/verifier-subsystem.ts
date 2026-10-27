@@ -229,10 +229,11 @@ export function configureUncheckedSource<Tab extends Reloadable> (deps: Omit<Unc
   uncheckedSource = createUncheckedSource({ ...deps, choices: loadChoices() })
 }
 
-/** What the site at `origin` is loaded under: the person's choice for it, and the hold when it has one. */
+/** What the site at `origin` is loaded under: the person's choice for it, and the hold, over the transports it has one for. */
 const choiceOf = (origin: string): LoadChoice => {
   const choice = loadChoices().get(origin)
-  return uncheckedSource?.holds(origin) === true ? { ...choice, holdUnchecked: true } : choice
+  const held = uncheckedSource?.holds(origin) ?? []
+  return held.length > 0 ? { ...choice, holdUnchecked: held } : choice
 }
 
 /** The choice of the site at `origin`, as a request to the host carries it; none before the store exists. */

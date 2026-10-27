@@ -12,8 +12,8 @@ import { GatewaysOffered, RecordsNotLoaded, ResolutionError, SourceHeld, mostSpe
 import type { ContentIdentity, ContentRoot, NameRecord, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from './resolution/records.js'
 import type { DataGatherer, MountedSite, NameResolver, Namespace, ServedFrom } from './resolution/providers.js'
 import { deadlineSignal, unlessAborted } from './resolution/timing.js'
-import { isUncheckedStep, planWalk, pointerKey, recordTypeOf, subDeadlineMs } from './resolution/walk.js'
-import type { WalkPlan, WalkStep } from './resolution/walk.js'
+import { isHeldStep, planWalk, pointerKey, recordTypeOf, subDeadlineMs } from './resolution/walk.js'
+import type { HeldTransport, WalkPlan, WalkStep } from './resolution/walk.js'
 
 export interface ResolvedName {
   readonly name: string
@@ -66,8 +66,8 @@ export interface WalkRequest {
   readonly consent?: (row: string) => boolean
   readonly prefer?: string
   readonly only?: RecordType
-  /** The site holds permissions the person has not confirmed for a source nothing can check: such a row is not fetched from, and the walk ends in a `SourceHeld` at it. */
-  readonly holdUnchecked?: boolean
+  /** The transports over which the site holds permissions the person has not confirmed for a source nothing can check: an unchecked row of such a transport is not fetched from, and the walk ends in a `SourceHeld` at it. */
+  readonly holdUnchecked?: readonly HeldTransport[]
   /** Told each row just before it is tried. */
   readonly loading?: (row: string) => void
 }
@@ -200,7 +200,7 @@ export class ProtocolRegistry {
         throw ranOut()
       }
       // Before the row is announced or fetched from, and outside the try below, which would count the hold as a failure and go on to the next row.
-      if (request.holdUnchecked === true && isUncheckedStep(step)) {
+      if (isHeldStep(step, request.holdUnchecked)) {
         throw new SourceHeld(step.row, `${what}: ${rowNameOf(step.row)} is a source Orivon cannot check, and ${name} holds permissions given while its files were checked`, serverOf([step.record]))
       }
       // A row the person said yes to gets the whole remainder: the rows after it run only if it fails in time.
