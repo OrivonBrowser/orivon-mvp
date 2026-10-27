@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest'
+import { shownAt } from '../shown-name.js'
+import { referenceCid } from '../../../protocols/swarm/reference.js'
+import { canonicalCid, canonicalKey } from '../../../protocols/ipfs/names.js'
+import { CID as Cid } from 'multiformats/cid'
+import { base36 } from 'multiformats/bases/base36'
+import * as Digest from 'multiformats/hashes/digest'
+import { canonicalScoreName } from '../../../trust/name-binding.js'
+
+const CID = 'bafybeieqer67ojhi6q3eiatmrcu3r3mqjehn7hwit2satqjfnljo65fb4q'
+const CID_V0 = 'QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'
+const PEER_ID = '12D3KooWD3bfmNbuuuVCYwZjnqcSUvkgu4KmtXu8X3Go5GULdqMj'
+const REFERENCE = 'ab'.repeat(32)
+
+describe('shownAt', () => {
+  it('names a top-level-domain name as itself', () => {
+    expect(shownAt('https://bisq.eth', undefined, false)).toEqual({ kind: 'name', name: 'bisq.eth' })
+    expect(shownAt('https://Sub.Bisq.ETH', undefined, false)).toEqual({ kind: 'name', name: 'sub.bisq.eth' })
+  })
+
+  it('names an ipns origin by the ipns:// form a provider lists', () => {
+    const key = canonicalKey(PEER_ID)!
+    expect(shownAt(`https://${key}.ipns.orivon`, undefined, false)).toEqual({ kind: 'name', name: `ipns://${key}` })
+    expect(shownAt('https://docs-ipfs-tech.ipns.orivon', undefined, false)).toEqual({ kind: 'name', name: 'ipns://docs.ipfs.tech' })
+  })
+
+  it('names a key in the k51 form, and a key of another shape in a form no provider lists', () => {
+    const rsa = Cid.createV1(0x72, Digest.create(0x12, new Uint8Array(32).fill(7))).toString(base36)
+    expect(rsa.startsWith('k51')).toBe(false)
+    const at = shownAt(`https://${rsa}.ipns.orivon`, undefined, false)
+    expect(at).toEqual({ kind: 'name', name: `ipns://${rsa}` })
+    expect(at.kind === 'name' ? canonicalScoreName(at.name) : 'x').toBeUndefined()
+  })
+
+  it('is unnamed for an ipns origin whose name is neither a key nor a host', () => {
+    expect(shownAt('https://notakey.ipns.orivon', undefined, false)).toEqual({ kind: 'unnamed' })
+  })
+
+  it('is the own address for an ipfs origin whose cid is the one judged', () => {
+    expect(shownAt(`https://${CID}.ipfs.orivon`, `cid:${CID}`, false)).toEqual({ kind: 'own-address' })
+  })
+
+  it('is unnamed for an ipfs origin when the judged id is another content, or none', () => {
+    expect(shownAt(`https://${CID}.ipfs.orivon`, 'cid:bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi', false)).toEqual({ kind: 'unnamed' })
+    expect(shownAt(`https://${CID}.ipfs.orivon`, undefined, false)).toEqual({ kind: 'unnamed' })
+    expect(shownAt(`https://${CID}.ipfs.orivon`, `sha256:${'a'.repeat(64)}`, false)).toEqual({ kind: 'unnamed' })
+  })
+
+  it('compares a CIDv0 by its CIDv1 form', () => {
+    const v1 = canonicalCid(CID_V0)!
+    expect(shownAt(`https://${v1}.ipfs.orivon`, `cid:${v1}`, false)).toEqual({ kind: 'own-address' })
+  })
+
+  it('is the own address for a swarm origin whose reference is the one judged', () => {
+    const cid = referenceCid(REFERENCE)
+    expect(shownAt(`https://${cid}.bzz.orivon`, `cid:${cid}`, false)).toEqual({ kind: 'own-address' })
+    expect(shownAt(`https://${cid}.bzz.orivon`, `cid:${CID}`, false)).toEqual({ kind: 'unnamed' })
+  })
+
+  it('names a plain https host as itself', () => {
+    expect(shownAt('https://Example.com', undefined, false)).toEqual({ kind: 'name', name: 'example.com' })
+  })
+
+  it('is unnamed for a plain http origin, a port, and anything that is no origin', () => {
+    expect(shownAt('http://example.com', undefined, false)).toEqual({ kind: 'unnamed' })
+    expect(shownAt('https://example.com:8443', undefined, false)).toEqual({ kind: 'unnamed' })
+    expect(shownAt('not an origin', undefined, false)).toEqual({ kind: 'unnamed' })
+    expect(shownAt('https://something.arweave.orivon', undefined, false)).toEqual({ kind: 'unnamed' })
+  })
+
+  it('is developer mode for any origin a local developer hash is set for', () => {
+    expect(shownAt('http://127.0.0.1:8875', 'sha256:x', true)).toEqual({ kind: 'developer-mode' })
+    expect(shownAt('http://127.0.0.1:8875', 'sha256:x', false)).toEqual({ kind: 'unnamed' })
+  })
+})

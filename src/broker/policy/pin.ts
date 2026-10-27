@@ -50,7 +50,7 @@ export const BUNDLE_HASH_PATTERN = /^sha256:[0-9a-f]{64}$/
 export type PinnedAsset = PathLeaf
 
 /** A CIDv1 in its default base32 string form. */
-const CID_PATTERN = /^b[a-z2-7]{20,200}$/
+export const CID_PATTERN = /^b[a-z2-7]{20,200}$/
 const CONTENT_VIA: ReadonlySet<string> = new Set(['ipfs', 'ipns-key', 'dnslink', 'swarm'])
 
 /**

@@ -16,8 +16,11 @@ import type { DdocVerdict, PublishedTree } from '../../trust/ddoc.js'
 import { displayedLevel, isContentAddressed, websiteLevel } from '../../trust/website-level.js'
 import type { ScoreLevel, WebsiteLevel } from '../../trust/website-level.js'
 import { scoreIdOf } from '../../trust/score-provider.js'
-import { domainBinding, judgedLevelCounts, originHost } from '../../trust/domain-binding.js'
+import { domainBinding, judgedLevelCounts } from '../../trust/domain-binding.js'
 import type { DomainBinding, HomeFacts } from '../../trust/domain-binding.js'
+import { judgedLevelCountsAt, nameBinding } from '../../trust/name-binding.js'
+import type { NameBinding, ShownAt } from '../../trust/name-binding.js'
+import { originHost } from '../../trust/home-line.js'
 import { canonicalCid } from '../../protocols/ipfs/names.js'
 import type { ProviderVerdict } from '../../trust/score-provider.js'
 import type { PinRecord } from '../../broker/policy/pin.js'
@@ -49,7 +52,12 @@ export interface SiteTrust {
   readonly judged: ProviderVerdict
   /** `displayedLevel` is that provider's judged Level 3 or 4, not what this browser observed. */
   readonly judgedShown: boolean
-  /** Whether the manifest of this page's content names this address as its home (`../../trust/domain-binding.ts`). */
+  /**
+   * Where the evaluation counts this page, when it lists names (`../../trust/name-binding.ts`); `undefined`
+   * when it lists none and the manifest decides (`binding` below), or when nothing was judged.
+   */
+  readonly nameBinding: NameBinding | undefined
+  /** For an evaluation that lists no names: whether the manifest of this page's content names this address as its home (`../../trust/domain-binding.ts`). */
   readonly binding: DomainBinding
   /** The `domain` that manifest names, when it names one. */
   readonly homeDomain: string | undefined
@@ -181,6 +189,7 @@ export function buildSiteTrust (
     levelOverride,
     judged: { status: 'off' },
     judgedShown: false,
+    nameBinding: undefined,
     binding: 'not-applicable',
     homeDomain: undefined,
     judgedElsewhere: false,
@@ -214,24 +223,42 @@ export function homeAt (origin: string, facts: HomeFacts, pending = false): Home
 }
 
 /**
- * A judged level counts only where `home` binds it (ADR-0056). Where it does not, the
- * verdict stays on the trust for the page to explain, and the displayed level is what this
- * browser observed.
+ * What decides whether a judged level counts at this page. An evaluation that lists names counts
+ * at those names and at the content's own address, and a local origin in developer mode counts
+ * under either rule: `names`, with where the page is shown. An evaluation that lists none keeps
+ * the manifest's `domain` (ADR-0056): `home`.
  */
-export function withProviderVerdict (trust: SiteTrust, judged: ProviderVerdict, home: Home): SiteTrust {
+export type Placement =
+  | { readonly rule: 'names', readonly at: ShownAt }
+  | { readonly rule: 'home', readonly home: Home }
+
+/** Whether `verdict` is a judged evaluation that lists names. */
+export function listsNames (verdict: ProviderVerdict): boolean {
+  return verdict.status === 'judged' && verdict.evaluation.names.length > 0
+}
+
+/**
+ * A judged level counts only where `placement` allows it. Where it does not, the verdict stays
+ * on the trust for the page to explain, and the displayed level is what this browser observed.
+ */
+export function withProviderVerdict (trust: SiteTrust, judged: ProviderVerdict, placement: Placement): SiteTrust {
   const judgedLevel = judged.status === 'judged' ? judged.evaluation.trustlessity.level : undefined
-  const counted = judgedLevelCounts(home.binding)
+  const names = judged.status === 'judged' ? judged.evaluation.names : []
+  const bound = placement.rule === 'names' ? nameBinding(names, placement.at) : undefined
+  const counted = bound !== undefined ? judgedLevelCountsAt(bound) : placement.rule === 'home' && judgedLevelCounts(placement.home.binding)
   const shown = displayedLevel(trust.level.level, trust.levelOverride, counted ? judgedLevel : undefined)
   const observedOrOverride = displayedLevel(trust.level.level, trust.levelOverride)
   const wouldShow = displayedLevel(trust.level.level, trust.levelOverride, judgedLevel) !== observedOrOverride
+  const home = placement.rule === 'home' ? placement.home : undefined
   return {
     ...trust,
     judged,
     judgedShown: shown !== observedOrOverride,
     judgedElsewhere: !counted && wouldShow,
-    binding: home.binding,
-    homeDomain: home.domain,
-    homePending: home.pending === true,
+    nameBinding: judged.status === 'judged' ? bound : undefined,
+    binding: home?.binding ?? 'not-applicable',
+    homeDomain: home?.domain,
+    homePending: home?.pending === true,
     displayedLevel: shown
   }
 }

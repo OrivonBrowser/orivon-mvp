@@ -23,6 +23,8 @@ export interface LocalNodeManifest {
   /** The component's name: its glue is `<name>.js`. */
   readonly name: string
   readonly files: readonly PinnedFile[]
+  /** What the pinned build can do beyond its kind's baseline, by name; absent for a build that does only that. */
+  readonly features?: readonly string[]
 }
 
 export type ArtifactStatus =

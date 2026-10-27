@@ -185,6 +185,8 @@ async function start (): Promise<void> {
   // `reloadPending`/`reloadUnlessBusy` already use for the identical hazard.
   function midInteraction (): boolean {
     const active = document.activeElement
+    // A row being dragged would be rebuilt under the pointer; the end of the drag runs the redraw held back.
+    if (document.body.classList.contains('dragging')) return true
     if (!(content.contains(active))) return false
     // A control that has taken its value and needs the page drawn again says so; a half-typed one does not.
     if ((active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement || active instanceof HTMLSelectElement) && active.dataset['settled'] !== 'true') return true

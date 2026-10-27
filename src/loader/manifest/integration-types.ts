@@ -1,0 +1,70 @@
+// The members each integration type adds to the common ones (contracts/integrations.ts), read
+// and checked. `integrations.ts` owns the key lists the parity guard reads, the common members
+// and the Account type; this file holds the other fifteen, each returning only its own members.
+
+import type { IntegrationType } from '../../contracts/index.js'
+import { recordTypeDefinition } from '../../standards/record-types/index.js'
+import { validateSchemeName } from './capabilities.js'
+import { address, bundlePath, checkStandardCode, compact, httpsUrl, present, sha256, skip, standardCode, stringList } from './integration-values.js'
+import type { Fields } from './integration-values.js'
+import { describeValue, reject } from './manifest.js'
+
+const NAMESPACE = /^\.[a-z0-9-]{1,63}$/
+const LEG = /^[a-z][a-z0-9-]{0,31}:[A-Za-z0-9_.>-]{1,64}$/
+const LIBRARY_ID = /^lib\.[a-z][a-z0-9-]{0,39}@(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$/
+const OUTPUT_KIND = /^[a-z][a-z0-9-]{0,31}$/
+const MAX_OUTPUTS = 16
+
+function booleanFlag (raw: Fields, path: string, key: string): boolean | undefined {
+  const value = present(raw, key)
+  if (value === undefined) return undefined
+  if (typeof value !== 'boolean') reject(`${path}.${key} must be true or false, got ${describeValue(value)}`)
+  return value
+}
+
+function codes (raw: Fields, path: string): Fields {
+  return { codes: stringList(raw, path, 'codes', checkStandardCode, true) }
+}
+
+function libraryId (raw: Fields, path: string): string {
+  const value = present(raw, 'library')
+  if (typeof value !== 'string' || !LIBRARY_ID.test(value)) reject(`${path}.library must be lib.<name>@<semver>, got ${describeValue(value)}`)
+  return value
+}
+
+function searchUrl (raw: Fields, path: string): string {
+  const url = httpsUrl(raw, path, 'url', true) as string
+  if (url.split('%s').length !== 2) reject(`${path}.url must carry the query exactly once, as %s: ${describeValue(url)}`)
+  return url
+}
+
+/** Readers for every type but `account`, keyed by `type`. */
+export const TYPE_READERS: Readonly<Record<Exclude<IntegrationType, 'account'>, (raw: Fields, path: string) => Fields>> = {
+  crypto: codes,
+  'address-list': codes,
+  payment: (raw, path) => ({
+    legs: stringList(raw, path, 'legs', (leg, at) => { if (!LEG.test(leg)) reject(`${at} must look like atomic-swap:BTC>XMR, got ${describeValue(leg)}`) }, true)
+  }),
+  'network-node': (raw, path) => compact({ ...codes(raw, path), local: booleanFlag(raw, path, 'local'), runner: bundlePath(raw, path, 'runner') }),
+  tunnel: (raw, path) => ({
+    kinds: stringList(raw, path, 'kinds', (kind, at) => { if (kind !== 'tcp' && kind !== 'udp') skip(`${at} must be "tcp" or "udp", got ${describeValue(kind)}`) }, true)
+  }),
+  'name-resolution': (raw, path) => ({
+    namespaces: stringList(raw, path, 'namespaces', (item, at) => { if (!NAMESPACE.test(item)) reject(`${at} must be a dot and a lower-case label such as ".sol", got ${describeValue(item)}`) }, true)
+  }),
+  'data-gathering': (raw, path) => compact({
+    records: stringList(raw, path, 'records', (item, at) => { if (recordTypeDefinition(item) === undefined) skip(`${at} is not a record type this Orivon defines: ${describeValue(item)}`) }, true),
+    endpoint: httpsUrl(raw, path, 'endpoint')
+  }),
+  'web3-score': (raw, path) => compact({
+    address: address(raw, path, 'address'),
+    outputs: stringList(raw, path, 'outputs', (item, at) => { if (!OUTPUT_KIND.test(item)) reject(`${at} must be a lower-case word, got ${describeValue(item)}`) }, false, MAX_OUTPUTS)
+  }),
+  extension: (raw, path) => ({ crx: bundlePath(raw, path, 'crx', true), hash: sha256(raw, path, 'hash', true) }),
+  library: (raw, path) => ({ library: libraryId(raw, path), module: bundlePath(raw, path, 'module', true), hash: sha256(raw, path, 'hash', true) }),
+  standard: (raw, path) => ({ code: standardCode(raw, path, 'code', true), module: bundlePath(raw, path, 'module', true), hash: sha256(raw, path, 'hash', true) }),
+  catalogue: (raw, path) => ({ feed: address(raw, path, 'feed') }),
+  dashboard: () => ({}),
+  search: (raw, path) => compact({ url: searchUrl(raw, path), suggest: httpsUrl(raw, path, 'suggest') }),
+  'link-scheme': (raw, path) => ({ schemes: stringList(raw, path, 'schemes', (scheme, at) => { validateSchemeName(scheme, at) }, true) })
+}

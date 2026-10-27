@@ -223,7 +223,7 @@ What follows bounds this build of Orivon, not the standard.
   `names` counts only where the page is shown at one of them, or at the content's own address,
   `ipfs://<cid>` or `bzz://<reference>`. Wherever else the same files are served, the level shown is
   the one this browser observed, and the Web3 Score page says which names the provider judged them for
-  (`ADR-0056`, amended). The same holds for `orivon.trust.websiteScore`. A name that points at the
+  (`ADR-TBD-a-web3-score-counts-only-at-the-names-its-evaluation-lists`). The same holds for `orivon.trust.websiteScore`. A name that points at the
   judged files without being listed, and a name the content is moved to later, count nothing. **A local
   origin in developer mode** is exempt, so a person building a site sees its judged level before any name
   lists it; the page says it is developer mode.
@@ -253,7 +253,7 @@ What follows bounds this build of Orivon, not the standard.
   `denied`. The level is the provider's raw judgement for that content, 1 to 4, with none of the shield's
   display rules applied: the page applies those itself, except the one that decides whether a judged
   level belongs to the address at all. A Level 3 or 4 is answered only where the shield would count it
-  (`ADR-0056`, amended): the evaluation lists the name asked about, or the address is the content's own
+  (`ADR-TBD-a-web3-score-counts-only-at-the-names-its-evaluation-lists`): the evaluation lists the name asked about, or the address is the content's own
   `ipfs://` or `bzz://` address; for an evaluation that lists no names, the content's manifest names the host
   asked about, or the content has no manifest (a website). A name that points at judged content without
   being listed, and, for an evaluation that lists no names, a manifest that names no home or cannot be

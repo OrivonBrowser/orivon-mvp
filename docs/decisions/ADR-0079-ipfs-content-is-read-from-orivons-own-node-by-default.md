@@ -125,6 +125,10 @@ measured figures.
 
 The one-choice IPFS source setting is now two rows of the person's load order (`web3.loadOrder`, ADR-TBD-a-name-loads-from-several-records-in-the-order-the-person-sets). Your own IPFS node is the node row On and the gateways row Ask; public gateways is the node row Off and the gateways row On. Nothing changes for the person: the node stays the default, the Available networks switch moves the node row and the gateways row together and leaves the other rows alone, and Settings keeps its "Load IPFS sites from" choice until the table replaces it. A profile from before this change that chose public gateways reads as the gateways order, once, when its file is read; a profile that chose the node reads as the default order. A build from before this change does not know `web3.loadOrder` and drops it, so a downgrade returns to the node default whatever order was chosen.
 
+## Amendment: the node keeps what a site asks it to keep
+
+The first Consequences line, which says the node only reads and does not pin, no longer holds (ADR-TBD-the-ipfs-node-keeps-what-a-site-asks-it-to-keep). The node reads, and keeps what a site asks it to keep, in that site's partition, never announced: it adds bytes and pins a DAG when a site asks through `IPFS_0_1`, and still serves no peer, provides nothing to the DHT and listens on loopback only. The manifest names the build's `features` (`add`, `pin`), the node advertises them in `x-orivon-node-features`, and the verifier host answers an add or a pin with `unavailable` when the running node does not advertise it. Provisional on the pin budgets: 128 MiB per partition and half the 256 MiB store across all of them.
+
 ## Reversibility
 
 - **Cost to reverse:** low. Changing the default is a schema line; removing the node is one kind, one manifest

@@ -34,8 +34,8 @@ const launched = new WeakMap<Rig, ElectronApplication[]>()
 
 const bucketOf = (id: string): string => createHash('sha256').update(id, 'utf8').digest('hex').slice(0, 2)
 
-function evaluation (id: string, level: number): Record<string, unknown> {
-  return { id, name: 'Update fixture', evaluated: '2026-10-05', trustlessity: { level, privacy: level === 4 } }
+function evaluation (id: string, level: number, names: readonly string[]): Record<string, unknown> {
+  return { id, name: 'Update fixture', evaluated: '2026-10-05', trustlessity: { level, privacy: level === 4 }, ...(names.length === 0 ? {} : { names }) }
 }
 
 async function listen (server: Server): Promise<number> {
@@ -45,15 +45,16 @@ async function listen (server: Server): Promise<number> {
 
 /**
  * The sites a spec builds, a gateway serving them, and a provider that judges `judged` (site name -> level)
- * at the CID each root has. A static server, as a built provider is.
+ * at the CID each root has. A static server, as a built provider is. `listed` (site name -> names) is what a
+ * site's evaluation lists: a site with no entry lists none, so only its manifest's `domain` binds it.
  */
-export async function startRig (sites: Record<string, Record<string, string>>, judged: Record<string, number>): Promise<Rig> {
+export async function startRig (sites: Record<string, Record<string, string>>, judged: Record<string, number>, listed: Record<string, readonly string[]> = {}): Promise<Rig> {
   const dnslinks: Record<string, string> = {}
   const gateway = await startFixtureGateway(sites, { dnslinks })
   const byBucket = new Map<string, Array<Record<string, unknown>>>()
   for (const [site, level] of Object.entries(judged)) {
     const id = `cid:${gateway.roots[site]!}`
-    byBucket.set(bucketOf(id), [...(byBucket.get(bucketOf(id)) ?? []), evaluation(id, level)])
+    byBucket.set(bucketOf(id), [...(byBucket.get(bucketOf(id)) ?? []), evaluation(id, level, listed[site] ?? [])])
   }
   const files = new Map<string, string>([['/score/provider.json', JSON.stringify({ standard: 'orivon-web3-score/1', name: PROVIDER_NAME, bucketHexChars: 2 })]])
   for (const [bucket, entries] of byBucket) files.set(`/score/website/${bucket}.json`, JSON.stringify({ standard: 'orivon-web3-score/1', subject: 'website', bucket, entries }))

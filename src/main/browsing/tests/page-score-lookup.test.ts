@@ -16,8 +16,8 @@ const CALLER_B = 'http://127.0.0.1:5002'
 
 const ok = (body: unknown): FetchedJson => ({ kind: 'ok', body })
 const descriptor = { standard: SCORE_STANDARD, name: 'Test provider', bucketHexChars: 2 }
-const bucketFile = (id: string, level: number): FetchedJson => ok({
-  standard: SCORE_STANDARD, subject: 'website', bucket: bucketOf(id, 2), entries: [{ id, name: 'Site', evaluated: '2026-10-03', trustlessity: { level } }]
+const bucketFile = (id: string, level: number, names?: readonly string[]): FetchedJson => ok({
+  standard: SCORE_STANDARD, subject: 'website', bucket: bucketOf(id, 2), entries: [{ id, name: 'Site', evaluated: '2026-10-03', trustlessity: { level }, ...(names === undefined ? {} : { names }) }]
 })
 
 interface Harness {
@@ -47,9 +47,9 @@ function harness (files: Record<string, FetchedJson>, over: Partial<PageScoreDep
   return { lookup, asked, resolved, clock, manifestReads }
 }
 
-const provided = (id: string, level: number): Record<string, FetchedJson> => ({
+const provided = (id: string, level: number, names?: readonly string[]): Record<string, FetchedJson> => ({
   [`${BASE}/provider.json`]: ok(descriptor),
-  [`${BASE}/website/${bucketOf(id, 2)}.json`]: bucketFile(id, level)
+  [`${BASE}/website/${bucketOf(id, 2)}.json`]: bucketFile(id, level, names)
 })
 
 describe('createPageScoreLookup -- for a routed app', () => {
@@ -178,6 +178,51 @@ describe('createPageScoreLookup', () => {
       expect(website.manifestReads).toEqual([{ origin: `https://${CID}.ipfs.orivon`, cid: CID }])
       const app = harness(provided(`cid:${CID}`, 3), { manifestAt: async () => appNaming('app.eth') })
       expect(await app.lookup.websiteScore(CALLER_A, `ipfs://${CID}`)).toEqual({ provider: 'Test provider', level: null })
+    })
+  })
+
+  describe('an evaluation that lists names counts only at those names and at the content\'s own address', () => {
+    const resolvesBoth = async (host: string): Promise<string | undefined> => host === 'scored.eth' || host === 'copy.eth' ? ETH_CID : undefined
+
+    it('gives the level to a listed .eth name and none to another name resolving to the same content', async () => {
+      const h = harness(provided(`cid:${ETH_CID}`, 4, ['scored.eth']), { resolveEthContent: resolvesBoth })
+      expect(await h.lookup.websiteScore(CALLER_A, 'https://scored.eth/page')).toEqual({ provider: 'Test provider', level: 4 })
+      expect(await h.lookup.websiteScore(CALLER_A, 'copy.eth')).toEqual({ provider: 'Test provider', level: null })
+    })
+
+    it('compares a name as the provider lists it: the capitals of the address do not matter', async () => {
+      const h = harness(provided(`cid:${ETH_CID}`, 3, ['Scored.ETH']), { resolveEthContent: resolvesBoth })
+      expect(await h.lookup.websiteScore(CALLER_A, 'SCORED.eth')).toEqual({ provider: 'Test provider', level: 3 })
+    })
+
+    it('reads no manifest: a manifest naming another home changes nothing', async () => {
+      const h = harness(provided(`cid:${ETH_CID}`, 4, ['scored.eth']), { manifestAt: async () => appNaming('other.eth') })
+      expect(await h.lookup.websiteScore(CALLER_A, 'scored.eth')).toEqual({ provider: 'Test provider', level: 4 })
+      expect(h.manifestReads).toEqual([])
+    })
+
+    it('gives an ipfs:// or bzz:// address its judged level, listed or not, because the address is the content\'s own', async () => {
+      const ipfs = harness(provided(`cid:${CID}`, 3, ['someone.eth']), { manifestAt: async () => appNaming('app.eth') })
+      expect(await ipfs.lookup.websiteScore(CALLER_A, `ipfs://${CID}`)).toEqual({ provider: 'Test provider', level: 3 })
+      expect(ipfs.manifestReads).toEqual([])
+      const swarmCid = referenceCid('cd'.repeat(32))
+      const swarm = harness(provided(`cid:${swarmCid}`, 4, ['someone.eth']))
+      expect(await swarm.lookup.websiteScore(CALLER_A, `bzz://${'cd'.repeat(32)}`)).toEqual({ provider: 'Test provider', level: 4 })
+    })
+
+    it('answers a routed app the level of an ipfs:// address, and still resolves no name for it', async () => {
+      const h = harness({ ...provided(`cid:${CID}`, 3, ['someone.eth']), ...provided(`cid:${ETH_CID}`, 4, ['scored.eth']) }, { routedCaller: () => true })
+      expect(await h.lookup.websiteScore(CALLER_A, `ipfs://${CID}`)).toEqual({ provider: 'Test provider', level: 3 })
+      expect(await h.lookup.websiteScore(CALLER_A, 'scored.eth')).toEqual({ provider: 'Test provider', level: null })
+      expect(h.resolved).toEqual([])
+      expect(h.manifestReads).toEqual([])
+    })
+
+    it('ignores a name in a form this client does not know, which then lists none and keeps the manifest rule', async () => {
+      let reads = 0
+      const h = harness(provided(`cid:${ETH_CID}`, 4, ['https://scored.eth', 'ipfs://scored.eth']), { manifestAt: async () => { reads += 1; return appNaming('other.eth') } })
+      expect(await h.lookup.websiteScore(CALLER_A, 'scored.eth')).toEqual({ provider: 'Test provider', level: null })
+      expect(reads).toBe(1)
     })
   })
 

@@ -260,6 +260,19 @@ PT-P1-08-2  Delete of a real port that registers a service worker leaves no work
 
 ### P1-09 Web3site data actions 2: Export as one versioned archive
 
+````
+PT-P1-09-1  An export of a real ported app opens in each system's archive tool and lists its three parts
+  Added:     2026-10-26, P1-09, branch wip/int-P1-09
+  Check:     The zip that Export writes for a real ported app with history and subscriptions opens in the operating system's own archive tool on Linux, Windows and macOS, and lists orivon-export.json, files/ and storage/
+  Why here:  The specs read the zip with adm-zip, which accepts what a system tool may refuse (non-ASCII names, entry flags, a name Windows cannot hold); only the three systems' own tools show whether a person can open the file they were given
+  Setup:     A test build on each system. A real ported app (FreeTube) kept offline, used so that it holds history and subscriptions in IndexedDB and local storage and a few files in its folder, then every tab of it closed
+  Steps:     1. Open Settings, Web3sites, open the row of the app and press Export. 2. Save to the Downloads folder under the proposed name. 3. Open the zip with the system's archive tool (the file manager on Linux, Explorer on Windows, Archive Utility on macOS). 4. Read the listing and open orivon-export.json
+  Expected:  The zip opens without a warning and lists orivon-export.json, a files folder and a storage folder holding cookies.json, local-storage.json and indexeddb; the manifest names the app's address, a storage inventory with the history and subscriptions counted, its permissions and the offline copy's version
+  Failure:   A tool that refuses the file or shows garbled names: an entry flag or name the writer should not produce. No storage folder: the site was still counted as open or running in the background when the tabs were closed
+  Evidence:  The listing from each system (a screenshot of the tool) and the manifest text
+  Status:    open
+````
+
 ### P1-10a Web3site data actions 3: Import a plain files folder
 
 ### P1-10b Web3site data actions 4: Import an Orivon export
@@ -324,7 +337,7 @@ PT-P2-07-1  A profile that chose public gateways loads from the gateways after t
   Why here:  The unit tests read a parsed file and the e2e specs start from the default order; only a real profile directory shows the migration end to end, through the store, the verifier host and both doors
   Setup:     A profile directory whose settings.json holds {"version":2,"values":{"web3.ipfsSource":"gateways"}}, a build that reaches the network, and an ipfs:// page that public gateways serve
   Steps:     1. Launch through node scripts/run-headless.mjs with that profile. 2. Open the ipfs:// page and note that no IPFS node process starts. 3. Open the Available networks popup. 4. Open Settings under Web3. 5. Switch the IPFS card on and off again, then read settings.json
-  Expected:  The page loads from a gateway; the IPFS card reads Off with "ipfs:// pages load through public gateways"; Settings reads "Public IPFS gateways" in Load IPFS sites from, a plain select with no Changed pill or Reset link beside it (it is a custom control; the load-order table replaces it, so that is not a regression); after step 5 settings.json holds web3.loadOrder with ipfs-node:off and ipfs-gateways:on and no web3.ipfsSource
+  Expected:  The page loads from a gateway; the IPFS card reads Off with "ipfs:// pages load through public gateways"; Settings shows the IPFS node row Off and the Public gateways row On in Load sites from; after step 5 settings.json holds web3.loadOrder with ipfs-node:off and ipfs-gateways:on and no web3.ipfsSource
   Failure:   The page starts the node: the migration did not run, so look for web3.loadOrder after the first start. The key still in the file after step 5: the retired key is being written back, which would revert the choice at the next start once the order returns to the default
   Evidence:  The settings.json before and after, a screenshot of the card and of the Settings row
   Status:    open
@@ -403,6 +416,19 @@ PT-P2-11a-1  A stalled node on a tunnel route still reaches the gateways offer b
 
 ### P2-12 Settings > Web3: the 'Load sites from' drag table
 
+````
+PT-P2-12-1  Drag feel in Settings > Web3 > Load sites from
+  Added:     2026-10-26, P2-12, branch wip/int-P2-12
+  Check:     Moving the rows of the load order by the grip feels right with a mouse and a touchpad, and a keyboard move is spoken.
+  Why here:  Feel (the threshold, where the drop line lands against the pointer, a touchpad) and a screen reader cannot be judged by a spec that only asserts where rows end up.
+  Setup:     Run by a person on a real display, with a screen reader on for step 6. A profile with the load order at its default, Settings open under Web3.
+  Steps:     1. Press the grip of the HTTPS row and move less than 5 px: nothing starts. Move further: the row lifts with a shadow and the cursor shows a grab. 2. Move up over the list: a line shows the gap the row would land in, on the edge nearest the pointer. Release over the gap above Swarm: the row lands there and the order is saved at once. 3. Start another drag and press Escape: the row sets down where it was and nothing is saved. 4. Start a drag, then change a setting from another window (the Swarm switch in a second Settings tab) and finish the drag: it is not broken by the change, and the page shows the change afterwards. 5. Repeat steps 1 and 2 with a touchpad. 6. Focus a grip and press Alt+Up and Alt+Down.
+  Expected:  Every step behaves as written, with no jump when a drag starts. The grip keeps the keyboard after each Alt move, and a screen reader says, for example, "IPFS Public gateways moved to 3 of 6".
+  Failure:   A line that lands a row away from the pointer, a row left lifted after Escape or a drop, a page that redraws under the pointer and drops the drag, a grip that loses focus after Alt+Up, or a move nobody hears means the table fails people who move it.
+  Evidence:  A short screen capture of steps 2 to 4, and the screen reader's output for step 6.
+  Status:    open
+````
+
 ### P2-13 Serve https and http records under the name
 
 ### P2-14 Remember a source per site, stamped like the route header, and honoured by the verifier
@@ -449,7 +475,59 @@ PT-P2-14-1  A choice made in one window applies to a tab of the same site in ano
 
 ### P3-06a Client wiring 1: scores count only at listed names; move homeLine out of
 
+````
+PT-P3-06a-1  Two .eth names on one CID: the shield shows the judged level at the listed one only
+  Added:     2026-10-26, P3-06a, branch wip/int-P3-06a
+  Check:     With the light client and secure DNS on, the official provider's judged level shows at webtorrent.orivonstack.eth, and a second .eth name pointed at the same CID shows the observed level with a note naming the listed name
+  Why here:  The e2e specs resolve names through a fixture gateway and a local provider; only the real chain, the real provider and its published evaluation prove that the names it lists are the ones this client compares
+  Setup:     A build that reaches the network, ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_SECURE_DNS=on, the default Web3 Score provider, and a second ENS name the tester owns whose contenthash holds WebTorrent's CID. The provider's evaluation of that CID must list webtorrent.orivonstack.eth (the provider's names publication)
+  Steps:     1. Launch through node scripts/run-headless.mjs. 2. Open webtorrent.orivonstack.eth, click the shield, screenshot the Web3 Score page. 3. Open the second name, click the shield, screenshot the page
+  Expected:  Step 2 shows the provider's judged level on the shield and its page leads with it. Step 3 shows the observed Level 2 marked "Web?" and a line reading "<Provider> judged these files for webtorrent.orivonstack.eth, not for this address, so the judged level is not counted here and the level shown is what this browser observed."
+  Failure:   The judged level at the second name: the name was compared loosely or the manifest rule is still applied to an evaluation that lists names. No judged level at the first: the provider's evaluation lists no name this client recognises, or the shown name was built in another form than the one listed
+  Evidence:  Two screenshots of the Web3 Score page, one per name
+  Status:    open
+````
+
+````
+PT-P3-06a-2  A gateway fetch of the provider's bucket for WebTorrent's CID lists its name  (checks P3-01, whose repository keeps no list)
+  Added:     2026-10-26, P3-06a, branch wip/int-P3-06a
+  Check:     After the provider publishes names, its bucket file for WebTorrent's CID holds an evaluation whose names are ['webtorrent.orivonstack.eth']
+  Why here:  The provider's repository holds no practice-test list and no spec of ours can read what it has actually published
+  Setup:     The provider's published tree, after its names publication; any IPFS gateway
+  Steps:     1. Compute the bucket: the first two hex characters of the SHA-256 of cid:<WebTorrent's CID>. 2. Fetch ipfs://attila.orivonstack.eth/score/website/<bucket>.json through a gateway. 3. Find the entry whose id is cid:<WebTorrent's CID>
+  Expected:  The entry carries "names": ["webtorrent.orivonstack.eth"]
+  Failure:   No names field: the publication did not include them, and every level of that provider falls back to the manifest rule. A different name: the provider judged another address than the one people open
+  Evidence:  The fetched entry
+  Status:    open
+````
+
+````
+PT-P3-06a-3  Explore marks the same sites as the address bar, including one whose .eth name is not listed  (checks P3-03, whose repository keeps no list)
+  Added:     2026-10-26, P3-06a, branch wip/int-P3-06a
+  Check:     Explore at explore.orivonstack.eth, with the light client on, shows the same mark for five sites as the shield shows when each is opened, one of them a site whose .eth name its evaluation does not list
+  Why here:  Explore's marks come from its own build and snapshot; only the real app next to the real shield shows whether the two agree
+  Setup:     A build that reaches the network, ORIVON_ETH_LIGHT_CLIENT=on, the default provider, and Explore published with names (the provider's judgement of the republished build)
+  Steps:     1. Open explore.orivonstack.eth and screenshot five sites' marks, one of them listed under a name its evaluation does not list. 2. Open each of the five sites in a tab and read the shield
+  Expected:  Each mark equals its shield; the unlisted name shows the observed level on both
+  Failure:   A mark higher than the shield: Explore counts a level at a name the client does not. A shield higher than the mark: the snapshot was built before the names were published
+  Evidence:  The screenshot of Explore and one shield screenshot per site
+  Status:    open
+````
+
 ### P3-06b Client wiring 2: update consent requires the new CID's evaluation to list the name
+
+````
+PT-P3-06b-1  A real republish at a .eth name is verified only once the provider lists the name for the new CID
+  Added:     2026-10-26, P3-06b, branch wip/int-P3-06b
+  Check:     A kept-offline port republished at its .eth name shows its update as not verified, with the reason that the evaluation does not list the name, until the official provider lists that name for the new CID, and as verified after
+  Why here:  The e2e specs serve the evaluation from a local provider; only a real republish, the real chain and the provider's published names show that the name the update is offered at is the form the provider lists
+  Setup:     A build that reaches the network, ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_SECURE_DNS=on, the default Web3 Score provider, a port installed at its .eth name (an earlier version kept offline), and a republish of that port with a newer version whose CID the provider has evaluated but not yet listed the name for
+  Steps:     1. Launch through node scripts/run-headless.mjs and open the name. 2. Screenshot the update question. 3. After the provider publishes the name for the new CID, relaunch, open the name again and screenshot the question
+  Expected:  Step 2 is a notice with no Yes, whose detail reads "The Web3 Score provider's evaluation of this version does not list <name>." Step 3 asks "Do you want to switch to the new version?" with Yes and Not now
+  Failure:   A Yes at step 2: the evaluation's names are not read, or the manifest's domain still decides. A notice at step 3: the provider lists the name in another form than the one this client builds from the address
+  Evidence:  The two screenshots of the update question
+  Status:    open
+````
 
 ### S1-00 Branch bootstrap: practice-test list, one heading per package, hot-file measurements
 
@@ -539,6 +617,30 @@ PT-S1-07b-1  A page looping IPFS_0_1.get as fast as it can is held to 16 in flig
 ### S1-08a IPFS node component rebuilt with add and local pin, built in
 
 ### S1-08b Rebuilt IPFS node wired here; ADR-0079 amendment
+
+```
+PT-S1-08b-1  A fixture page adds 1 MiB through IPFS_0_1.add, pins it, and reads it back after a restart with the network off
+  Added:     2026-10-26, S1-08b, branch wip/int-S1-08b
+  Check:     With the rebuilt node, bytes a page adds and pins are read back byte for byte after the node restarts with no network, and the node never provides them; a site adds at most 1 MiB per call (the verifier host's MAX_ADD_BYTES)
+  Why here:  The live spec starts the node by itself and cannot cut the network or see what the node does on the wire; the page path (IPFS_0_1 through the verifier host) arrives in later packages
+  Setup:     ORIVON_IPFS_NODE_DIR=<the rebuilt dist>; a build with the page path wired in (preload, router, IPFS provider); a local fixture site granted IPFS_0_1; the IPFS source on the node row; a way to drop the machine's network (a network namespace or the interface down) and to log the node's connections
+  Steps:     1. Open the fixture site and add exactly 1 MiB (MAX_ADD_BYTES) of random bytes through IPFS_0_1 add, then pin the CID it answers and note the CID. 2. Quit Orivon. 3. Drop the network. 4. Start Orivon, open the fixture site, read the CID back through get, and compare the bytes. 5. Open a second site that has no grant on that CID and ask it for the same CID
+  Expected:  The pin answers with 5 blocks (4 leaves and the root); the bytes read back are the 1 MiB; the node's connection log has no inbound connection and no provider record sent at any point; the second site's get is unavailable or not found, never the bytes
+  Failure:   Bytes missing after the restart: the pin did not survive (the store dropped it or the pin was never written). The second site reads the bytes: the partition is not isolating pins. Any provide or inbound connection: the node announces
+  Evidence:  The CID, the two byte hashes, the connection log
+  Status:    open
+
+PT-S1-08b-2  Pinned blocks survive 300 MB of other reads
+  Added:     2026-10-26, S1-08b, branch wip/int-S1-08b
+  Check:     A pinned file (1 MiB per add, the verifier host's MAX_ADD_BYTES) is still read from the store after the node has cached 300 MB of other blocks, which is more than the 256 MiB store
+  Why here:  Eviction is a property of the whole store under load; a unit test uses a small cap and a fake clock, and a 300 MB run needs the network and minutes
+  Setup:     ORIVON_IPFS_NODE_DIR=<the rebuilt dist>; the live spec's setup (ORIVON_IPFS_NODE_LIVE=1) or a build with the page path wired in; a list of public CIDs of large files that add up to more than 300 MB
+  Steps:     1. Add and pin 1 MiB through the page as in PT-S1-08b-1, or 2 MB through the node's POST /orivon/add as the live spec does. 2. In another partition, read the large files block by block until the node's database file passes 256 MiB and has stopped growing. 3. Cut the network. 4. Read the pinned file back
+  Expected:  The database stops near its cap; the pinned file reads back whole with no network; the blocks of the other partition's reads are partly gone
+  Failure:   A missing block of the pinned file: eviction took a pinned block. A database far over the cap: the pin budget or the cap is not enforced
+  Evidence:  The database size over time, the byte hash of the pinned file
+  Status:    open
+```
 
 ### S1-09a One risk table, four-level scale, softening by Web3 Score
 
@@ -689,6 +791,19 @@ PT-S1-13-1  The site info of vitalik.eth reads 'Proven by Helios at block N' wit
 ### S2-01 Contracts: integrations declaration, pre-declared standards
 
 ### S2-02 Loader: validate integrations, standards and widgets; declaration hashes; update facts
+
+```
+PT-S2-02-1  A real site's manifest with a skipped entry loads, and the log names what was skipped
+  Added:     2026-10-26, S2-02, branch wip/int-S2-02
+  Check:     A site whose manifest declares one integration of a type this build does not know, one whose id is 41 characters, and one valid dashboard installs and opens, and the shell's log names the two skipped entries.
+  Why here:  The unit tests call the parser and the loader with stub fetches; only a real fetch through the served origin shows that the warning reaches the shell's log and that the page still opens.
+  Setup:     The e2e build; a fixture app served over loopback whose /.well-known/orivon.json has, besides the common fields, "integrations": [{"type":"teleporter","id":"a","name":"A"}, {"type":"dashboard","id":"<41 letters a>","name":"B"}, {"type":"dashboard","id":"home","name":"Home","entry":"index.html"}], "standards": ["BTC_NET_0_1"] and "widgets": [{"id":"w","name":"W","entry":"index.html"}].
+  Steps:     1. Launch through node scripts/run-headless.mjs and open the fixture's address. 2. Read the main process log.
+  Expected:  The page opens with no error. The log carries two lines starting "[loader] <origin>'s manifest:", one naming integrations[0] and "teleporter", one naming integrations[1] and "id is 41 characters". No line names "standards" or "widgets".
+  Failure:   The site is rejected (a skipped entry is treated as an error), or a line is missing (the note never reaches bundle.ts), or "standards" is reported as an unknown top-level field (MANIFEST_KEYS lost it).
+  Evidence:  The two log lines and a screenshot of the opened page.
+  Status:    open
+```
 
 ### S2-03a Integration registry model: group kinds, defaults, private-window switch, triage
 

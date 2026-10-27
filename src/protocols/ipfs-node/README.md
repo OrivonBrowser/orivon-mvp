@@ -22,9 +22,17 @@ in ([`../local-node/`](../local-node/)) is the part tied to Electron. The main p
 
 ## Design notes
 
-**It only reads.** The node serves what it has found and keeps the blocks it fetched in one SQLite database
-in its data directory. It does not serve other peers, provide content to the network, or pin: it opens
-connections out and listens only on loopback ([`../local-node/node-net.ts`](../local-node/node-net.ts)).
+**It reads, and keeps what a site asks it to keep, in that site's partition, never announced.** The node serves what it has
+found and keeps the blocks it fetched in one SQLite database in its data directory. When a site asks (`IPFS_0_1`
+`add` and `pin`, through the verifier host), it also adds bytes as a UnixFS file and pins a DAG against eviction, in that
+site's partition only. It does not serve other peers or provide content to the network, and an added or pinned block is
+announced to no one: it opens connections out and listens only on loopback ([`../local-node/node-net.ts`](../local-node/node-net.ts)).
+
+**Add and pin are a feature of the build, not of the source.** The manifest names what the pinned build can do
+(`features`, `add` and `pin`), and `featureOptions` hands that to the kind, which passes `--pin-cap-bytes`
+(`PIN_CAP_BYTES`) only when `pin` is named: a node built without pinning refuses a flag it does not know. The verifier
+host does not trust the manifest for this. It reads `x-orivon-node-features` on the node's `/health` before each add or
+pin and answers `unavailable` when the running node does not advertise it ([`../verifier-host/ipfs-keep.ts`](../verifier-host/ipfs-keep.ts)).
 
 **The person's choice is an argument.** `web3.ipfsLookupService` decides the routing mode, which main hands
 the kind in the config's `options` (`routingOptions`). `auto` asks two delegated lookup services
@@ -59,5 +67,5 @@ network and kept nowhere. Clearing cached data or all history stops the node, de
 it. What stays shared is the node's short-lived provider and peer caches and its in-flight lookups, across sites,
 for minutes, as a gateway's edge cache is.
 
-**Test seams.** `ORIVON_IPFS_NODE_LIVE=1` runs the real node
+**Test seams.** `ORIVON_IPFS_NODE_LIVE=1` runs the real node, including an add, a pin and a read-back after a restart
 ([`test/web3/e2e-ipfs-node-live.test.ts`](../../../test/web3/e2e-ipfs-node-live.test.ts), never in CI).

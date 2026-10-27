@@ -1,5 +1,5 @@
 import type { Section } from '../model.js'
-import { ipfsNodeInUse, renderIpfsSource } from './ipfs-source-row.js'
+import { ipfsNodeInUse, renderLoadOrder } from '../load-order-view.js'
 
 export const web3: Section = {
   id: 'web3',
@@ -41,11 +41,11 @@ export const web3: Section = {
       control: { type: 'info', text: (state) => state.web3.status === null ? '' : state.web3.status.view.summary }
     },
     {
-      id: 'web3-ipfs-source',
-      label: 'Load IPFS sites from',
-      help: 'Your own IPFS node runs on this computer: it starts when an IPFS address is opened and finds the content on the IPFS network. Public gateways are servers that fetch it for you, so they learn which sites you open. Either way, every block is checked before it is shown. With your own node, a page that the node cannot load says so and offers to load that site through gateways, once; nothing goes to a gateway unless you choose it here or press that button. A change applies at once.',
-      keywords: ['ipfs', 'node', 'gateway', 'gateways', 'source', 'privacy', 'ipns'],
-      control: { type: 'custom', render: renderIpfsSource }
+      id: 'web3-load-order',
+      label: 'Load sites from',
+      help: "Orivon tries these in order and loads a site from the first that has it. A name can carry several records: its owner's default (contenthash) and content.ipfs, content.bzz, content.https or content.http. Each row is one kind of record through one source. Ask: Orivon uses that row only after you say yes on the page, for that one load. A change applies to the next page you open.",
+      keywords: ['ipfs', 'swarm', 'https', 'http', 'gateways', 'order', 'source', 'record', 'contenthash', 'site owner default', 'priority', 'node', 'privacy', 'ipns'],
+      control: { type: 'custom', wide: true, render: renderLoadOrder }
     },
     {
       id: 'web3-ipfs-lookup',

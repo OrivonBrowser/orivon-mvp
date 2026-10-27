@@ -22,9 +22,10 @@ entirely.
 `src/preload/internal.ts`'s one `request` and `onEvent` and holds no capability of its own: it is
 served with a CSP that allows no network. `intro/` has no preload: it reports "Enter Orivon"
 through its URL hash, which `intro-view.ts` watches. `pages/settings/web3sites/web3sites-model.ts` imports [`src/protocols/builtin.ts`](../protocols/builtin.ts)
-for pure string work (showing `ipfs://<cid>` as an address), and `pages/settings/sections/ipfs-source-row.ts` imports
+for pure string work (showing `ipfs://<cid>` as an address), and `pages/settings/load-order-view.ts` imports
 [`src/protocols/resolution/load-order.ts`](../protocols/resolution/load-order.ts), plain data, to read and edit the load order. `site-info/` imports
-[`src/trust/domain-binding.ts`](../trust/domain-binding.ts) for the same, naming the home an app declares.
+[`src/trust/home-line.ts`](../trust/home-line.ts), [`name-binding.ts`](../trust/name-binding.ts) and [`domain-binding.ts`](../trust/domain-binding.ts)
+for the same kind of string work, naming the home a Web3site declares and saying why a judged level does not count at an address.
 
 **What it must never import.** `electron`, `node:*`, or anything under [`src/main/`](../main/).
 This is a sandboxed renderer with no Node; reaching for it means the logic belongs in main.

@@ -10,21 +10,26 @@ import { appDataRoot, partitionFor } from '../../broker/grants/origin-hash.js'
 import { appRootDirectoryName } from '../../loader/index.js'
 import { nodeLoaderStorage } from '../../loader/cache/node-storage.js'
 import { forgetServingFor, holdsFsGrant, isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
+import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import { firstVisitNow } from '../app-setup/tab-setup-ref.js'
-import type { InternalDomain } from '../pages/internal-ipc.js'
+import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
 import type { SubsystemContext } from '../registry.js'
 import { loadChoices } from '../verifier/verifier-subsystem.js'
 import { madeSiteSessions } from '../route/site-routes.js'
 import { PROFILES, profilePartitionsToClear } from '../route/site-partition.js'
 import type { ShellServices } from '../shell/shell-services.js'
+import { pickSaveFile } from '../shell/file-dialogs.js'
 import { siteSettingsControllerFor } from '../site-settings/site-settings-runner.js'
+import { exportSiteStorage } from '../site-storage/site-storage-runner.js'
 import { isStorageDocument, storageDocumentOpen } from '../site-storage/storage-document.js'
 import { storageSessionFor } from '../site-storage/storage-session.js'
 import { deleteSiteData, loadChoicesStep } from './delete-site-data.js'
 import type { DeletePlan, DeleteRefusal, DeleteStep } from './delete-site-data.js'
+import { createExporter } from './export-site.js'
 import { createBusy } from './site-busy.js'
 import type { IgnoredView } from './site-busy.js'
-import { ensureFilesFolder, filesFolderState } from './site-files.js'
+import { writeArchive, readSiteFiles } from './site-archive-runner.js'
+import { ensureFilesFolder, filesFolderFor, filesFolderState } from './site-files.js'
 import { web3siteDataDomain } from './web3site-data-domain.js'
 
 /** Why a delete is refused while the site is in use, in words that follow "Orivon did not delete anything:". */
@@ -99,6 +104,23 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
   ]
   const plan: DeletePlan = { refusals, steps: deleteSteps }
 
+  const exportSite = createExporter<InternalCaller>({
+    isPrivate: services.isPrivate,
+    pickSave: async (defaultName, caller) => await pickSaveFile(services.windows.findOwner(caller.contents)?.window, { title: 'Export site', defaultPath: join(app.getPath('downloads'), defaultName), filters: [{ name: 'Orivon site export', extensions: ['zip'] }] }),
+    busy,
+    readFiles: async (origin, maxBytes, exclude) => await readSiteFiles(filesFolderFor(userDataPath, origin), maxBytes, exclude),
+    exportStorage: async (origin, sink, options) => await exportSiteStorage(origin, sink, options),
+    writeArchive,
+    grants: async (origin) => await ctx.broker?.app.grants(origin) ?? [],
+    declined: async (origin) => await ctx.broker?.declinedCapabilitiesFor(origin),
+    linkSchemes: (origin) => services.schemeChoices.schemesOf(origin),
+    pin: async (origin) => await ctx.loader?.pinFor(origin) ?? null,
+    siteName: async (origin) => await ctx.broker?.app.manifest(origin).then((manifest) => manifest.name, () => undefined),
+    display: formatOriginForDisplay,
+    now: () => new Date(),
+    orivonVersion: app.getVersion()
+  })
+
   return web3siteDataDomain({
     status: async (origin) => ({ busy: await busy(origin), filesFolder: filesFolderState(userDataPath, origin), private: services.isPrivate }),
     openFolder: async (origin) => {
@@ -108,6 +130,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       const failure = await shell.openPath(ensureFilesFolder(files, origin))
       return failure === '' ? { ok: true } : { ok: false, reason: failure }
     },
-    deleteData: async (origin) => await deleteSiteData(plan, origin)
+    deleteData: async (origin) => await deleteSiteData(plan, origin),
+    exportData: exportSite
   })
 }

@@ -18,7 +18,8 @@ import { buildSiteLoading } from '../browsing/site-loading.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import type { LoadRow } from '../../protocols/resolution/load-order.js'
 import type { LoadChoice } from '../../protocols/verifier-host/protocol.js'
-import { readHome } from '../browsing/site-home.js'
+import { placementOf } from '../browsing/site-home.js'
+import { shownAt } from '../browsing/shown-name.js'
 import { reasonText } from '../../trust/app-update-trust.js'
 import type { ApplyOutcome } from '../install/app-updates.js'
 import type { DialogCaller } from '../consent/request-grant.js'
@@ -178,7 +179,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
   function updateFor (origin: string): SiteUpdate | undefined {
     const offer = ctx.appUpdates?.pending(origin)
     if (offer === undefined) return undefined
-    return { toCid: offer.toCid, toVersion: offer.toVersion, fromVersion: offer.fromVersion, verified: offer.verified, level: offer.level, reasons: offer.reasons.map((reason) => reasonText(reason, offer.newDomain, offer.unprovenBy)) }
+    return { toCid: offer.toCid, toVersion: offer.toVersion, fromVersion: offer.fromVersion, verified: offer.verified, level: offer.level, reasons: offer.reasons.map((reason) => reasonText(reason, offer)) }
   }
 
   async function siteInfoFor (url: string): Promise<SiteInfo> {
@@ -318,9 +319,11 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
       )
       const choices = trustSources.loadChoices
       const loading = name === undefined || choices === undefined ? undefined : buildSiteLoading(choices.get(origin), choices.order(), name)
-      const verdict = await trustSources.providerVerdictFor(providerIdFor(trust), PROVIDER_WAIT_MS, origin)
-      const home = await readHome(loader, origin, pin, trust.level.assessable?.kind === 'cid' && name?.content !== undefined && 'cid' in name.content ? name.content.cid : undefined, verdict, PROVIDER_WAIT_MS)
-      return withProviderVerdict(loading === undefined ? trust : { ...trust, loading }, verdict, home)
+      const judgedId = providerIdFor(trust)
+      const verdict = await trustSources.providerVerdictFor(judgedId, PROVIDER_WAIT_MS, origin)
+      const liveCid = trust.level.assessable?.kind === 'cid' && name?.content !== undefined && 'cid' in name.content ? name.content.cid : undefined
+      const at = shownAt(origin, judgedId, localDevHash !== undefined)
+      return withProviderVerdict(loading === undefined ? trust : { ...trust, loading }, verdict, await placementOf(loader, origin, pin, liveCid, verdict, at, PROVIDER_WAIT_MS))
     },
 
     async storageDeclarationFor (url) {

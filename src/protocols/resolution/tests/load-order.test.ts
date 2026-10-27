@@ -111,6 +111,8 @@ describe('the one name of the table', () => {
   it.each(BUILTIN_ROW_IDS)('words the row %s, with a hint that names the table', (id) => {
     const words = ROW_WORDS[id]
     expect(words.hint).toContain(LOAD_ORDER_PLACE.words)
+    expect(words.hint).toContain(`"${words.name}"`)
+    expect(words.name.endsWith(words.source)).toBe(true)
     for (const text of Object.values(words)) expect(text.length).toBeGreaterThan(0)
   })
 })

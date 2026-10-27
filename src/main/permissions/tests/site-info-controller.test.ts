@@ -407,6 +407,24 @@ describe('createSiteInfoController -- siteTrustFor', () => {
     expect(evil).toMatchObject({ binding: 'other-home', homeDomain: 'app.eth', judgedElsewhere: true })
   })
 
+  it('shows a provider\'s Level 4 only at the names its evaluation lists, reading no manifest, and at the content\'s own address', async () => {
+    const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
+    let manifestReads = 0
+    const sourcesFor = (cid: string): SiteTrustSources => ({
+      ...NO_TRUST,
+      nameEvidenceFor: async () => ({ content: { source: 'live', cid, pointersVerified: true }, nameProven: true, line: 'n', rows: [], loadedFrom: undefined }),
+      providerVerdictFor: async (id) => ({ status: 'judged', provider: { name: 'P', address: 'x' }, evaluation: { id: id ?? '', name: 'App', version: undefined, evaluated: '2026-10-05', trustlessity: { level: 4, privacy: true }, summary: undefined, operations: [], connections: [], evidence: [], names: ['listed.eth'] } })
+    })
+    const loader = fakeLoader({ manifestAt: async () => { manifestReads += 1; return { kind: 'app', manifest: { ...manifestWith({}), domain: 'other.eth' }, bytes: new Uint8Array() } } })
+    const controller = createSiteInfoController(ctxWith(createBroker(baseDeps()), loader), sourcesFor(CID))
+
+    expect((await controller.siteTrustFor('https://listed.eth'))?.displayedLevel).toBe(4)
+    const unlisted = await controller.siteTrustFor('https://other.eth')
+    expect(unlisted).toMatchObject({ displayedLevel: 2, nameBinding: 'unlisted', judgedElsewhere: true })
+    expect((await controller.siteTrustFor(`https://${CID}.ipfs.orivon`))).toMatchObject({ displayedLevel: 4, nameBinding: 'own-address' })
+    expect(manifestReads).toBe(0)
+  })
+
   it('never asks the local-DDOC source for a pinned origin: its pin is compared instead', async () => {
     const asked: string[] = []
     const loader = fakeLoader({ pinFor: async () => ({ schema: 1, origin: APP, bundleHash: 'a'.repeat(64), assets: [], version: '1.0.0', pinnedAt: 10 }) })
