@@ -2,6 +2,7 @@
 // many tabs ask; a question that waited its turn is looked at again before it is shown, because an Allow or a Not now in
 // another tab may have answered it; and a question ends when the page that asked leaves or stops waiting. What is shown,
 // and how the answer is read, is `./code-grant-prompt.ts`; what is recorded, and when, is the broker's (`dispatch/use.ts`).
+// After an answer that allowed something, a hook is run once the answer has been returned, never before and never awaited.
 import { fail, isOrivonErrorLike } from '../../broker/errors.js'
 import type { CodeGrantAnswer, CodeGrantAsker, CodeGrantCaller, CodeGrantPlan } from '../../broker/use-contracts.js'
 import type { CallerWatch } from './ask-caller.js'
@@ -11,6 +12,9 @@ import type { PendingGrantPrompts } from './request-grant.js'
 /** Puts a plan to the person. Resolves what they answered; rejects `closed` when they gave none (Escape, a closed tab, a page that left). */
 export type CodeGrantShow = (origin: string, plan: CodeGrantPlan, caller: CodeGrantCaller, signal: AbortSignal) => Promise<CodeGrantAnswer>
 
+/** Told which codes an answer allowed, after the page has its answer. A failure of its own is not the page's. */
+export type AfterAllow = (origin: string, codes: readonly string[], caller: CodeGrantCaller) => void | Promise<void>
+
 export interface CodeGrantAskerDeps {
   /** `broker.use.plan`, read live. */
   readonly plan: (origin: string, codes: readonly string[], groups: readonly string[]) => CodeGrantPlan
@@ -19,6 +23,10 @@ export interface CodeGrantAskerDeps {
   readonly watch?: ((caller: CodeGrantCaller) => CallerWatch) | undefined
   /** One map for the whole running app, so two tabs of one site share a queue. */
   readonly turns?: PendingGrantPrompts
+  /** Run for the codes an answer left a group on for (`./missing-provider-sheet.ts`). */
+  readonly afterAllow?: AfterAllow | undefined
+  /** Runs `run` after everything already queued, so the reply to the page is on its way first. */
+  readonly defer?: ((run: () => void) => void) | undefined
 }
 
 /** What a question answers when its turn comes and nothing is left to ask: nothing is granted, nothing is declined, and no question is shown. */
@@ -27,18 +35,29 @@ const NOTHING_LEFT: CodeGrantAnswer = { decision: 'this-time', groups: [] }
 /** The group ids the page was offered, across its codes. Re-planning with exactly these asks for nothing the page did not ask for. */
 const offeredGroups = (plan: CodeGrantPlan): readonly string[] => [...new Set(plan.codes.flatMap((entry) => entry.groups.map((group) => group.id)))]
 
-export function createCodeGrantAsker ({ plan, show, watch, turns = new Map() }: CodeGrantAskerDeps): CodeGrantAsker {
+/** The codes an answer allowed at least one group of. */
+const allowedCodes = (answer: CodeGrantAnswer): readonly string[] =>
+  answer.decision === 'not-now' ? [] : answer.groups.filter((entry) => entry.groups.length > 0).map((entry) => entry.code)
+
+const afterThisTurn = (run: () => void): void => { setTimeout(run, 0) }
+
+export function createCodeGrantAsker ({ plan, show, watch, turns = new Map(), afterAllow, defer = afterThisTurn }: CodeGrantAskerDeps): CodeGrantAsker {
   return async (origin, asked, caller, abandoned) => {
     const left = watch?.(caller)
     const stop = left === undefined ? abandoned : AbortSignal.any([abandoned, left.signal])
     try {
-      return await withOriginTurn(origin, turns, async () => {
+      const answer = await withOriginTurn(origin, turns, async () => {
         // The turn came: the answer may have been given meanwhile, by another tab, and the page may have gone.
         stop.throwIfAborted()
         const current = plan(origin, asked.codes.map((entry) => entry.code), offeredGroups(asked))
         if (!current.unasked) return NOTHING_LEFT
         return await show(origin, current, caller, stop)
       }, stop)
+      const allowed = allowedCodes(answer)
+      if (afterAllow !== undefined && allowed.length > 0) {
+        defer(() => { void (async () => { await afterAllow(origin, allowed, caller) })().catch((error: unknown) => { console.error('[consent] after an allow:', error) }) })
+      }
+      return answer
     } catch (error) {
       if (stop.aborted) throw fail('closed', 'the question was withdrawn')
       throw isOrivonErrorLike(error) ? error : fail('unavailable', 'the question was not answered')
