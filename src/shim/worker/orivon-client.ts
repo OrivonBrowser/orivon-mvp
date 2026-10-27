@@ -9,6 +9,9 @@ import type { CallBody, HandleDescriptor, Request, ServerMessage } from './orivo
 import type { WireError } from './protocol.js'
 import { SPAWN_SYNC, SYNCHRONOUS, awaitReply, createChannelBuffer, decodeReply, hasSharedMemory } from './sync-channel.js'
 
+/** Top-level members of `orivon` that are calls themselves, not namespaces of calls. */
+const TOP_LEVEL_CALLABLE: readonly string[] = ['use']
+
 interface Pending { resolve: (value: unknown) => void, reject: (error: unknown) => void }
 
 function isDescriptor (value: unknown): value is HandleDescriptor {
@@ -76,7 +79,15 @@ export function createOrivonClient (port: MessagePort, activity?: ClientActivity
     cancel: () => { streams.delete(id); send({ cancel: id }) }
   }, { highWaterMark: 0 })
 
+  /** A code handle as the page builds it: frozen, no prototype, `code` and its functions. It holds nothing open, so it neither closes nor keeps a child alive. */
+  const codeHandleOf = (descriptor: HandleDescriptor): Record<string, unknown> => {
+    const handle = Object.assign(Object.create(null) as Record<string, unknown>, decode(descriptor.data))
+    for (const method of descriptor.methods) handle[method] = async (...args: unknown[]) => await call({ handle: descriptor.__orivonHandle, method, args })
+    return Object.freeze(handle)
+  }
+
   const handleOf = (descriptor: HandleDescriptor): Record<string, unknown> => {
+    if (descriptor.code === true) return codeHandleOf(descriptor)
     const handle: Record<string, unknown> = { ...(decode(descriptor.data) as Record<string, unknown>) }
     for (const method of descriptor.methods) {
       handle[method] = async (...args: unknown[]) => await call({ handle: descriptor.__orivonHandle, method, args })
@@ -145,11 +156,13 @@ export function createOrivonClient (port: MessagePort, activity?: ClientActivity
   /** Set only where a Worker can block (hasSharedMemory()): child_process.spawnSync's own route, over the same channel, never an orivon.* path. */
   const spawnSync = hasSharedMemory() ? (payload: unknown) => callSync({ spawnSync: payload }) : undefined
 
+  const callables = new Map<string, unknown>(TOP_LEVEL_CALLABLE.map((name) => [name, async (...args: unknown[]) => await call({ path: [name], args })]))
+
   return namespaces((name, member) => {
     if (name === 'fs' && member === 'readFileSync') return synchronous === undefined ? syncUnavailable : (path: string) => callSync({ path: ['fs', 'readFile'], args: [path] })
     if (name === 'net' && (member === 'connect' || member === 'connectSecure')) return async (opts: unknown) => await callAbandonable([name, member], opts)
     return async (...args: unknown[]) => await call({ path: [name, member], args })
-  }, synchronous, spawnSync)
+  }, synchronous, spawnSync, (name) => callables.get(name))
 }
 
 /**
@@ -168,7 +181,7 @@ function ownFromGet (read: (key: string) => unknown): Pick<ProxyHandler<object>,
 }
 
 /** An orivon-shaped object whose every `orivon.<name>.<member>` is `method(name, member)`. */
-function namespaces (method: (name: string, member: string) => unknown, synchronous?: object, spawnSync?: (payload: unknown) => unknown): Record<string, unknown> {
+function namespaces (method: (name: string, member: string) => unknown, synchronous?: object, spawnSync?: (payload: unknown) => unknown, callable?: (name: string) => unknown): Record<string, unknown> {
   const namespace = (name: string): object => {
     // Never a thenable, a primitive or anything awaited by accident.
     const member = (key: string | symbol): unknown => typeof key !== 'string' || key === 'then' ? undefined : method(name, key)
@@ -179,6 +192,7 @@ function namespaces (method: (name: string, member: string) => unknown, synchron
     if (name === SPAWN_SYNC) return spawnSync
     if (typeof name !== 'string' || name === 'then') return undefined
     if (name === 'version') return 0
+    if (TOP_LEVEL_CALLABLE.includes(name)) return callable?.(name)
     return namespace(name)
   }
   return new Proxy({}, { get: (_target, name) => top(name), ...ownFromGet(top) }) as Record<string, unknown>
