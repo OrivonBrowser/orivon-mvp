@@ -63,8 +63,12 @@ describe("the verifier subsystem and the person's choice of where each site load
     const forged = { 'X-Orivon-Load-From': 'http', 'X-Orivon-Cross-Check': '0', accept: '*/*' }
     const stamped = (url: string, frame?: unknown): Array<Record<string, string>> => stamps.run.map((stamp) => stamp({ url, resourceType: 'subFrame', frame }, { requestHeaders: forged }).requestHeaders)
     for (const headers of stamped('https://pick.eth/app.js')) expect(headers).toMatchObject({ 'x-orivon-load-from': 'swarm-node', 'x-orivon-cross-check': '1' })
-    // A frame of another site's page follows the choice made for its own origin, not its page's.
-    for (const headers of stamped('https://pick.eth/frame.html', { top: { url: 'https://other.example/' } })) expect(headers).toMatchObject({ 'x-orivon-load-from': 'swarm-node', 'x-orivon-cross-check': '1' })
+    // A page of the site itself, and a frame in it, are in its own partition.
+    for (const headers of stamped('https://pick.eth/frame.html', { top: { url: 'https://pick.eth/' } })) expect(headers).toMatchObject({ 'x-orivon-load-from': 'swarm-node', 'x-orivon-cross-check': '1' })
+    // A frame of another site's page follows the person's order, so that page learns nothing of what the person chose for this site.
+    for (const headers of stamped('https://pick.eth/frame.html', { top: { url: 'https://other.example/' } })) {
+      expect(Object.keys(headers).filter((name) => /load-from|cross-check/i.test(name))).toEqual([])
+    }
     // And a site with no choice carries neither header, though its page is on a site that has one.
     for (const headers of stamped('https://plain.eth/', { top: { url: 'https://pick.eth/' } })) {
       expect(Object.keys(headers).filter((name) => /load-from|cross-check/i.test(name))).toEqual([])

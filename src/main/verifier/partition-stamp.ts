@@ -46,8 +46,9 @@ export function verifiedHostFilter (): WebRequestFilter {
  * The same handler marks every request of a tunnel profile's session with that tunnel, whatever frame it
  * came from or whether it has one, and strips the mark from every other session's: the verifier fetches for it only
  * through that tunnel.
- * The person's choice of where a site loads from is stamped by the origin of the request's own URL, never by the page it
- * came from, so a frame follows the choice made for its own site and the loader's own fetch of a site follows it too.
+ * The person's choice of where a site loads from is stamped by the origin of the request's own URL, and only on a request of
+ * that site's own page or one no page started (a worker's, the loader's own fetch of the site): the verifier honours a choice in the
+ * site's own partition alone, so a frame of another site's page follows the person's order.
  */
 export function installPartitionStamp (target: Session, tunnel: TunnelRoute | undefined, choiceOf: (origin: string) => LoadChoice): void {
   webRequestOwnerFor(target).onBeforeSendHeaders(RUN_LAST, verifiedHostFilter(), targetsVerifiedHost, (details, current) => {
@@ -60,7 +61,8 @@ export function installPartitionStamp (target: Session, tunnel: TunnelRoute | un
     const partition = requestPartition({ url: details.url, resourceType: details.resourceType, topUrl: frame?.top?.url })
     const stamped = withNavigation(withRoute(withPartition(current.requestHeaders, PARTITION_HEADER, partition), ROUTE_HEADER, tunnel), NAVIGATION_HEADER, NAVIGATION_SECRET)
     const origin = originOf(details.url)
-    return { ...current, requestHeaders: withLoadChoice(stamped, origin === undefined ? { crossCheck: false } : choiceOf(origin)) }
+    const own = origin !== undefined && (partition === undefined || partition === origin)
+    return { ...current, requestHeaders: withLoadChoice(stamped, own ? choiceOf(origin) : { crossCheck: false }) }
   })
 }
 

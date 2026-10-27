@@ -1407,6 +1407,44 @@ PT-FX-10-1  An app pinned with a field this build refuses still opens, and a wid
   Status:    open
 ```
 
+### FX-04 Verifier host: CCIP reads and http records stay inside the tunnel and the fence, record files are read within the buffer budget, a DDOC file is typed by the tree
+
+````
+PT-FX-04-1  The offchain lookup of a tunnelled website's eth_call leaves through its tunnel, not from the person's address
+  Added:     2026-10-27, FX-04, branch wip/int-FX-04
+  Check:     A website that has the Nym tunnel on, while "Use tunnel to run network nodes" is off, calls ETH_NET_0_1_READONLY on a contract that reverts with an OffchainLookup naming a server the tester runs, and that server sees the tunnel's exit address and never the tester's
+  Why here:  The unit tests give the host fake fetches and say which one a lookup reached; only a real tunnel and a real server show the address a lookup arrives from
+  Setup:     A test build with the Ethereum light client on (ORIVON_ETH_LIGHT_CLIENT=on) and Nym installed. A contract on mainnet or a devnet whose call reverts OffchainLookup with a URL on a server the tester controls, logging the address of every request. "Use tunnel to run network nodes" off in Settings under Tunnels. A page of a website with the Nym tunnel turned on in its site-info popover that holds the ETH_NET_0_1_READONLY grant and calls it. The same again with the whole browser on the tunnel
+  Steps:     1. From the page, eth_call the contract and note the answer. 2. Read the lookup server's log. 3. Repeat with the whole browser on the tunnel
+  Expected:  The call returns the gateway's answer; the log shows one request per call, from an address that is not the tester's own, in both runs
+  Failure:   A request from the tester's own address: the lookup left outside the tunnel again, and the page's server can link the tunnelled visitor to the person
+  Evidence:  The server's log with the tester's own address beside it, for both runs
+  Status:    open
+````
+
+````
+PT-FX-04-2  A page that embeds many subnames of a name whose records declare large files cannot grow the verifier host's memory past its budget
+  Added:     2026-10-27, FX-04, branch wip/int-FX-04
+  Check:     A page embedding images from 64 wildcard subnames, each of which declares a 16 MiB file in its DDOC tree and serves it slowly, keeps the verifier host's resident memory within a few hundred megabytes, and the other tab's .eth load stays responsive
+  Why here:  The unit tests count what the budget is asked for; only a real host process shows its resident memory, and only real wildcard resolution gives 64 mounts
+  Setup:     A test build with ORIVON_TEST_ETH_FIXTURES naming 64 subnames, each with content.https and content.ddoc records for a local server (recordUrlsOnLoopback on) that holds a 16 MiB file and answers it a megabyte a second. Another tab with a small published .eth site. A way to read the resident memory of the verifier host's process (its pid from the process list)
+  Steps:     1. Note the host's memory. 2. Open a page that embeds <img src="https://sN.test.eth/big.bin"> for the 64 names and never reads them. 3. After a minute note the host's memory again. 4. Load the small site in the other tab and time it. 5. Close the first page and wait twenty seconds
+  Expected:  Step 3 shows a rise of no more than about 200 MB; many of the images fail with a page that says the verifier is holding too many files, and step 4 loads in its usual time. Step 5 brings the memory back down
+  Failure:   A rise of several gigabytes or the host exiting: a read is held outside the budget again, and every .eth, ipfs:// and bzz:// tab goes with it
+  Evidence:  The memory figures of steps 1, 3 and 5 and the time of step 4
+  Status:    open
+````
+
+````
+PT-FX-04-3  A page that embeds another .eth site cannot tell from how it loads which source the person chose for that site
+  Added:     2026-10-27, FX-04, branch wip/int-FX-04
+  Check:     With "Load from" set to a source for good.eth, a page of evil.eth that embeds an image of good.eth loads it as it would with no choice, and the person's choice shows only when good.eth is opened itself
+  Why here:  The unit test of the stamp fakes Chromium's request owner; only a real session shows which frame a request came from and what headers the verifier received
+  Setup:     A test build with two test .eth names: good.eth serving a favicon from IPFS and from a content.https server on a loopback origin (recordUrlsOnLoopback on), and evil.eth whose page has <img src="https://good.eth/favicon.ico"> with onload and onerror handlers that record which fired and when. In Settings under Web3 the https row Off. In good.eth's site-info popover, Load from the https server
+  Steps:     1. Open good.eth and confirm in the site info that it loaded from the https server. 2. Open evil.eth and read what the handlers recorded. 3. Clear the choice for good.eth and open evil.eth again
+  Expected:  Step 2 and step 3 record the same thing: the image loads from the source the person's order gives it (IPFS here), the https server's log shows no request during evil.eth's load, and the timing does not differ between the two
+  Failure:   The https server was asked while evil.eth loaded, or step 2 differs from step 3: the choice for good.eth reached a request made under evil.eth's partition
+  Evidence:  The handlers' records for steps 2 and 3 and the https server's log
 ### FX-17 Import checks what it shows and swaps only what no tab holds, and refuses every Windows device name
 
 ````

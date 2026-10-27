@@ -74,7 +74,7 @@ describe('withLoadChoice', () => {
 })
 
 describe('originOf', () => {
-  it('is the origin of the URL a request is for, so a framed name follows its own choice and not its page\'s', () => {
+  it('is the origin of the URL a request is for, or undefined for one that has none', () => {
     expect(originOf('https://framed.eth/a/b?c=1')).toBe('https://framed.eth')
     expect(originOf('not a url')).toBeUndefined()
     expect(originOf('data:text/html,x')).toBeUndefined()
