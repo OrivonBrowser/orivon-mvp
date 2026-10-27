@@ -1224,11 +1224,11 @@ PT-FX-08b-1  Adding bytes with the gateways row above the node sends the CID of 
   Added:     2026-10-27, FX-08b, branch wip/int-FX-08b
   Check:     with the person's node and the public gateways both On and the gateways placed above the node in the load order, a page's IPFS_0_1 add and the read of what it added send nothing to a public gateway
   Why here:  the unit tests record the requests that reach a gateway the test configured; only a run of the shipped node behind a logging proxy shows that no request for the new CID leaves the computer by any route
-  Setup:     an ordinary build with the IPFS node ready, a logging HTTP proxy configured as the browser's proxy for the run (or a packet capture of the run), a test page holding the IPFS_0_1 store and read grants, Settings under Web3 (Load sites from): Public gateways On and moved above Orivon's IPFS node
-  Steps:     1. From the page, add 40 bytes nobody else has (a random string). 2. From the page, get the returned CID. 3. Read the proxy log for the CID.
-  Expected:  steps 1 and 2 answer with the CID and the bytes; the log holds no request that names the CID, to any host
-  Failure:   a GET of /ipfs/<cid> to a public gateway: the add or the read still walks the person's order
-  Evidence:  the two results as text and the proxy log
+  Setup:     an ordinary build with the IPFS node ready, a logging proxy reached through a PAC file that sends only the configured gateway hosts to it and answers DIRECT for every other host (a proxy for all traffic makes the IPFS node refuse to start), or a packet capture with no proxy, a test page holding the IPFS_0_1 store and read grants, Settings under Web3 (Load sites from): Public gateways On and moved above Orivon's IPFS node
+  Steps:     1. From the page, add 40 bytes nobody else has (a random string). 2. From the page, get the returned CID. 3. Read the proxy log, or the capture, for connections to the gateway hosts.
+  Expected:  steps 1 and 2 answer with the CID and the bytes; the log shows no connection (CONNECT or TLS SNI) to any configured gateway host during steps 1 and 2
+  Failure:   a connection to a gateway host during the add or the read: the add or the read still walks the person's order
+  Evidence:  the two results as text and the proxy log or capture
   Status:    open
 ````
 
