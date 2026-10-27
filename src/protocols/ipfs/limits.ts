@@ -20,6 +20,8 @@ export interface IpfsLimits {
   /** Per gateway, not a total shared across all of them -- a hung gateway
    * must not be able to starve the others of their own slots. */
   readonly perGatewayConcurrency: number
+  /** The most of a gateway's slots one partition's block fetches hold at once; unset, a partition may hold them all. */
+  readonly perPartitionConcurrency?: number
   /** The longest wait for the first attempt before starting a second,
    * different gateway for the same block -- a hedge, not a replacement:
    * the first attempt keeps running, and whichever verifies first wins.

@@ -102,6 +102,42 @@ each device is still asked.
 A standard's kind in [`standard-boundary-module.md`](standard-boundary-module.md) is the type that
 implements its code: every kind except `core` is one of the types above.
 
+## Registry
+
+A profile keeps one registry of its integrations, built in or installed. A row has a type, a key, an
+origin, an order and a state (`on`, `off`, `ask` or `idle`). A declaration that lists several codes,
+namespaces, record types or schemes has one row for each, so a row is told apart by its id and its
+key. What an installed row provides, uses and is shown as comes from the declaration pinned when
+the person accepted it, never from the site's current manifest.
+
+| Group | Rows | Types, by what they are keyed on |
+|---|---|---|
+| Exclusive | One row is active; a row added beside an active one is idle | `crypto` per code, `tunnel` per scope, `dashboard`, `link-scheme` per scheme |
+| Ordered | Tried in the person's order; a new row lands below the last | `network-node` per code, `name-resolution` per namespace, `data-gathering` per record type, `web3-score` |
+| Additive | Every row that is on is available | `account`, `address-list` per code, `payment`, `extension`, `library`, `standard`, `catalogue`, `search` |
+
+An address list keeps one default per crypto code and search keeps one: the list a site gets unless
+the person picks another. Replacing the active row of an exclusive key leaves the old one installed
+and idle, one click back. 'Back to the built-in' makes an exclusive key's built-in active again, or
+leaves a key with none asking each time, and puts an ordered key's built-ins back on above every
+installed row.
+
+Every built-in is an integration like any other and can be replaced, reordered and switched. It can
+be turned off and is never removed. An installed integration runs in a private window only when its
+'Allow in private windows' switch is on; so does an Account, built in or not; any other built-in
+does unless the person turns it off.
+
+What a person accepted for an installed integration is its grant record, asked at install and at
+update only: the grants listed with their risk, the codes it uses and the groups granted, the
+providers chosen for those codes for it alone, the hash of the declaration and of the site's bundle
+pinned for it, and the conformance run made at install. The risk of each grant is a row of the one
+risk table by type. An integration reports `working`, `starting`, `needs setup`, `failing` or `off`.
+
+An install is refused when the codes the integration provides and uses close a cycle with those of
+the integrations already there, built-ins included. A node and a crypto integration provide the
+codes they list, a resolver provides `NAMES_0_1` and a score provider `WEB3_SCORE_0_1`; an address
+list and a standard provide none.
+
 ## Hosting shapes
 
 - **Page-hosted.** A hidden page at the integration's own origin, answering the browser through a
@@ -149,3 +185,4 @@ on the Electron shell.
 | The manifest fields | `src/contracts/manifest.ts` (`integrations`, `standards`, `widgets`) |
 | The grammar of a standard code | `src/broker/policy/standard-code.ts`; a code in `standards`, in `uses`, in `codes` and in `standard` is checked with it |
 | The loader | `src/loader/manifest/integrations.ts`, `standards.ts` and `widgets.ts` validate the three fields; `declarationHashOf` is the hash of one declaration's canonical JSON; `src/loader/update-route.ts` tells an update what changed in them |
+| The registry | `src/integrations/`: the entries and their changes, health, the grant record and the dependency graph; the risk of each grant is `integrationGrantRow` in `src/standards/risk-table.ts` |

@@ -31,13 +31,19 @@ describe('isBroadGrant', () => {
   })
 
   it.each([
+    ['media.camera', []],
+    ['media.microphone', []]
+  ] as const)('counts %s, which a held grant opens with no question although the risk table keeps it below broad', (capability, patterns) => {
+    expect(isBroadGrant(capability, patterns)).toBe(true)
+    expect(isBroadRisk(capabilityRisk(capability, patterns))).toBe(false)
+  })
+
+  it.each([
     ['tcp.connect', ['example.com:443']],
     ['https.connect', ['example.com']],
     ['udp.send', ['example.com:3478']],
     ['fs', []],
     ['trust.score', []],
-    ['media.camera', []],
-    ['media.microphone', []],
     ['media.screen', []]
   ] as const)('does not count the narrow grant %s %j', (capability, patterns) => {
     expect(isBroadGrant(capability, patterns)).toBe(false)
@@ -45,11 +51,12 @@ describe('isBroadGrant', () => {
 })
 
 describe('isBroadGrant reads the risk table', () => {
-  it('is the table\'s broad risk, for every kind and a spread of patterns', () => {
+  it('is the table\'s broad risk, for every kind and a spread of patterns, and also the two media kinds a held grant opens unasked', () => {
+    const openedUnasked = new Set<string>(['media.camera', 'media.microphone'])
     const kinds = ['tcp.connect', 'https.connect', 'udp.send', 'tcp.listen.local', 'tcp.listen.network', 'udp.bind.local', 'udp.bind.network', 'fs', 'id', 'web.context', 'web.embed', 'media.camera', 'media.microphone', 'media.screen', 'clipboard.read', 'secrets', 'trust.score', 'devices.hid'] as const
     for (const kind of kinds) {
       for (const patterns of [[], ['*:*'], ['example.com:443'], ['192.168.1.5:22'], ['8080'], ['vendor=2c97']]) {
-        expect(isBroadGrant(kind, patterns), `${kind} ${JSON.stringify(patterns)}`).toBe(isBroadRisk(capabilityRisk(kind, patterns)))
+        expect(isBroadGrant(kind, patterns), `${kind} ${JSON.stringify(patterns)}`).toBe(openedUnasked.has(kind) || isBroadRisk(capabilityRisk(kind, patterns)))
       }
     }
   })
