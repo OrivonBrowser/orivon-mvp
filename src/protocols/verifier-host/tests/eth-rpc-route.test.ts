@@ -2,6 +2,8 @@
 // that tunnel's own client, and every other website's through the shared one.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { WebFetch } from '../egress.js'
+import type { ClientLane } from '../light-client/light-client.js'
 import type { EthRpcReply, FromHost, HostConfig, LightClientConfig, TunnelRoute } from '../protocol.js'
 import { startHost } from '../service.js'
 import type { HostDeps, LightClient, RunningHost } from '../service.js'
@@ -15,21 +17,24 @@ function config (overrides: Partial<HostConfig> = {}): HostConfig {
   return { port: 0, lightClient: LIGHT, gateways: ['https://a.gateway'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {}, ...overrides }
 }
 
-interface Clients { readonly started: (TunnelRoute | undefined)[], readonly asked: Record<string, number> }
+interface Clients { readonly started: (ClientLane | undefined)[], readonly asked: Record<string, number>, readonly fetches: Record<string, WebFetch> }
+
+const ANSWERS: Readonly<Record<string, string>> = { direct: '0x1', nym: '0x2', socks5: '0x3', front: '0x4' }
 
 /** Each light client started answers a balance of its own route's name, so the answer says who gave it. */
 function world (overrides: Partial<HostDeps> = {}): { deps: HostDeps, clients: Clients, posted: FromHost[] } {
-  const clients: Clients = { started: [], asked: {} }
+  const clients: Clients = { started: [], asked: {}, fetches: {} }
   const posted: FromHost[] = []
   const deps: HostDeps = {
     fetch: async () => { throw new Error('no fetch in this test') },
     resolveHost: async () => ['93.184.216.34'],
     post: (message) => { posted.push(message) },
-    startLightClient: (_config, _fetch, _report, route): LightClient => {
+    startLightClient: (_config, fetch, _report, route): LightClient => {
       const name = route ?? 'direct'
       clients.started.push(route)
+      clients.fetches[name] = fetch
       return {
-        provider: { request: async () => { clients.asked[name] = (clients.asked[name] ?? 0) + 1; return `0x${name === 'nym' ? '2' : name === 'socks5' ? '3' : '1'}` } },
+        provider: { request: async () => { clients.asked[name] = (clients.asked[name] ?? 0) + 1; return ANSWERS[name] } },
         status: () => ({ state: 'synced', block: 256, at: 1 })
       }
     },
@@ -69,11 +74,34 @@ describe('the light client a read goes through', () => {
     expect(clients.started.filter((route) => route === 'nym')).toHaveLength(1)
   })
 
-  it('is the shared one for a tunnel-profile website while the light client runs outside the tunnel', async () => {
+  it('is the tunnel own client for a tunnel-profile website while the light client runs outside the tunnel: a read leaves by the tunnel, never from this computer\'s address', async () => {
     const { deps, clients } = world()
     const host = await startHost(config({ ethereumOutside: true }), deps)
     running.push(host)
-    expect(await balance(host, 'nym')).toBe('0x1')
+    expect(await balance(host, 'nym')).toBe('0x2')
+    expect(await balance(host, 'socks5')).toBe('0x3')
+    expect(clients.asked, 'the shared client answered no read of a tunnel-profile website').toEqual({ nym: 1, socks5: 1 })
+  })
+
+  it('is a client of its own, leaving by the front, for every other website while the shared one proves names outside the whole browser\'s tunnel', async () => {
+    const front = vi.fn(async () => new Response('{}'))
+    const outside = vi.fn(async () => new Response('{}'))
+    const { deps, clients } = world({ fetch: front, outside: { send: outside, resolveHost: async () => ['93.184.216.34'] } })
+    const host = await startHost(config({ front: { port: 1, username: 'u', password: 'p' }, ethereumOutside: true }), deps)
+    running.push(host)
+    expect(clients.started, 'the reads client waits for the first read').toEqual([undefined])
+    expect(await balance(host)).toBe('0x4')
+    expect(clients.asked, 'the shared client answered no read').toEqual({ front: 1 })
+    await clients.fetches['front']?.('https://rpc.example/', { method: 'POST', body: '{}' })
+    expect(front).toHaveBeenCalledTimes(1)
+    expect(outside, 'and nothing of a read left outside').not.toHaveBeenCalled()
+  })
+
+  it('stays the shared one for every other website where the host has no way outside the tunnel to begin with', async () => {
+    const { deps, clients } = world()
+    const host = await startHost(config({ front: { port: 1, username: 'u', password: 'p' }, ethereumOutside: true }), deps)
+    running.push(host)
+    expect(await balance(host)).toBe('0x1')
     expect(clients.asked).toEqual({ direct: 1 })
   })
 
