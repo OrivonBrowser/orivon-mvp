@@ -1512,6 +1512,42 @@ PT-FX-10-1  An app pinned with a field this build refuses still opens, and a wid
   Status:    open
 ```
 
+### FX-16 The re-ask holds what unchecked bytes could misuse: camera and microphone, stored data, and confirmations per scheme and per grant
+
+```
+PT-FX-16-1  A name that holds a camera grant and moves to its server is asked about before the server's page runs
+  Added:     2026-10-27, FX-16, branch wip/int-FX-16
+  Check:     A real installed Web3site that was allowed the camera and the microphone at its first visit from IPFS lists both in the question when its name next loads from its server, and its server's page cannot open either before the answer.
+  Why here:  The unit tests prove the camera and the microphone are in the re-ask set; only a real camera prompt, a real moved name and a page that calls getUserMedia show that the held grant is not used before the question is answered.
+  Setup:     The ordinary build on a machine with a camera; a call-style Web3site published to IPFS and with a content.https record to a server the tester controls, its page calling getUserMedia on load. Open it from IPFS and allow the camera and the microphone.
+  Steps:     1. Make the IPFS rows fail (the CID unpinned and the gateways Off), so the name loads from the server. 2. Read the question, press Not now, and look at the DevTools console of the page. 3. Reload, switch the microphone off in the question and press Load from the server.
+  Expected:  1. The holding page shows with a question. 2. The question has a row for the camera and one for the microphone, both on; after Not now the server's log shows no request and no page script ran. 3. The page loads from the server with the camera open and the microphone refused.
+  Failure:   The camera light turning on before the answer means the held grant was used with no question. A question with no media row means the re-ask set misses the kind.
+  Evidence:  A screenshot of the question and of the holding page, and the server's request log.
+  Status:    open
+
+PT-FX-16-2  An answer given for the https server does not cover plain http, and a grant given again is asked about again
+  Added:     2026-10-27, FX-16, branch wip/int-FX-16
+  Check:     After the person keeps a broad grant for a name's https server, the same name loaded from its http record is asked about again, and so is a grant that was revoked and given back.
+  Why here:  The unit tests prove the store keeps a transport with each answer and forgets an answer with its grant; only a name with both records, the http row On and a revoke made through site info show the person is asked at the moment an attacker on the path could change the page.
+  Setup:     The ordinary build; a Web3site holding the secrets permission, given while it loaded from IPFS, with a content.https and a content.http record to servers the tester controls; the http row On in Settings, Web3, Load sites from.
+  Steps:     1. Load it from the https server and press Load from the server. 2. Stop the https server, so the walk moves to the http record, and reload. 3. Press Load from the server, then switch the permission off in site info and back on while the site loads from IPFS, and move the name to the https server again.
+  Expected:  1. The question appears once, with no plain-HTTP sentence. 2. A second question appears and says the page loads over plain HTTP; the http server's log shows no request until it is answered. 3. After the switch off and on, the question appears again for the https server.
+  Failure:   No question at step 2 means the answer for https covered http. No question at step 3 means the answer outlived the permission.
+  Evidence:  Screenshots of the three questions and the http server's request log.
+  Status:    open
+
+PT-FX-16-3  A site that kept data while it loaded from IPFS is offered its plain-HTTP server, and a site that kept nothing is not
+  Added:     2026-10-27, FX-16, branch wip/int-FX-16
+  Check:     On a network where the IPFS rows fail, a name the person used from IPFS (and so has cookies, local storage or IndexedDB) shows the page that offers its content.http server instead of loading from it, and a name never opened loads from the same kind of server with no offer.
+  Why here:  The unit tests and the loopback spec prove the stamp, the walk and the offer; only a real network with the node's peers and the gateways blocked, a real IPFS site that writes IndexedDB and a plain server on a real address show that the reading of the site's storage and the wait for it are fast and right.
+  Setup:     The ordinary build; the http row On in Settings, Web3, Load sites from; two names with a contenthash and a content.http record to servers the tester controls, one opened from IPFS once and left (its page writing to IndexedDB and local storage), the other never opened.
+  Steps:     1. Block the IPFS node's peers and the gateways (a firewall rule, or an offline IPFS). 2. Open the first name. 3. Press the offer. 4. Open the second name. 5. Delete the first site's data in Settings, Web3sites, and open it again.
+  Expected:  1. Nothing reaches the servers. 2. The tab shows "Cannot check this site right now" with a button "Load from its server over HTTP once", and the server's log is empty. 3. The page loads from the server and wears the red Unprotected mark. 4. It loads from its server at once. 5. It loads from the server with no offer, since the site keeps nothing now.
+  Failure:   A page that loads at step 2 means the stored data was not read. An offer at step 4 or 5 means the read took an empty site for one that keeps data. A page load slower than a few seconds at step 2 means the read of the site's storage is slow.
+  Evidence:  A screenshot of the offer page and the two servers' request logs.
+  Status:    open
+```
 ### FX-04 Verifier host: CCIP reads and http records stay inside the tunnel and the fence, record files are read within the buffer budget, a DDOC file is typed by the tree
 
 ````
@@ -1676,5 +1712,54 @@ PT-FX-11-1  A site kept offline at a version the manifest check now refuses is n
   Expected:  The site is still listed, its summary reads the permission count first and no version text from the site. Opening its address does not serve the kept copy: the page loads as an ordinary website or is refused with a sentence, and a visit does not loop between reinstalling and refusing
   Failure:   A blank tab or a request denied with no sentence means the refusal has no wording yet. A row that shows "No permissions" first means the count is not leading. A site still served from the pin means the pinned manifest is read without the stricter check
   Evidence:  A screenshot of the row, of the tab and the main log lines for the site
+  Status:    open
+````
+
+### FX-19 The IPFS node with add and pin, rebuilt on the node's current public source
+
+````
+PT-FX-19-1  The rebuilt node looks up peers' names over TCP to 1.1.1.1 and 1.0.0.1 on port 53 on Windows and macOS
+  Added:     2026-10-27, FX-19, branch wip/int-FX-19
+  Check:     While the node with add and pin runs and an ipfs:// address loads, the node's process holds no UDP socket, and its port-53 connections are TCP to 1.1.1.1 and 1.0.0.1 only
+  Why here:  e2e-local-node-direct samples the node's sockets with ss on Linux only; Windows and macOS have no sampler in the specs
+  Setup:     Windows (netstat -ano, or Resource Monitor) and macOS (lsof -nP -i) with a test build of this branch with the node's files from the manifest; a fresh profile; the network up
+  Steps:     1. Launch through the system's headless launcher and open ipfs://bafybeifx7yeb55armcsxwwitkymga5xf53dxiarykms3ygqic223w5sk3m. 2. Get the node's process id from app.getAppMetrics(), the entry whose serviceName is 'Orivon IPFS node' (every utility process shows the same command line). 3. Every second for 60 seconds list that process id's UDP and TCP sockets. 4. Quit Orivon
+  Expected:  No UDP socket for the node's process id in any sample. TCP connections to peers and, when a peer was reached by a /dns or /dnsaddr name, short TCP connections to 1.1.1.1:53 or 1.0.0.1:53 and to no other port-53 address
+  Failure:   A UDP socket means the node resolves or dials over datagrams again, and the egress rules (docs/architecture/egress.md) no longer describe it. A connection to port 53 of this computer's own resolver means the node uses the system resolver
+  Evidence:  The kept socket lines and the process id
+  Status:    open
+
+PT-FX-19-2  The rebuilt node starts, answers /health with add and pin, and keeps a file across a restart on Windows and macOS
+  Added:     2026-10-27, FX-19, branch wip/int-FX-19
+  Check:     The node folder pinned in resources/ipfs-node/ipfs-node.json runs as a utility process on Windows and on macOS: /health answers with add and pin in x-orivon-node-features, and a 2 MB file added through POST /orivon/add and pinned reads back from the node's own store after a restart
+  Why here:  The files are WebAssembly run by the host's JSPI bridge, whose behaviour differs by system; CI cannot run this branch's node on those systems, and the branch is not pushed
+  Setup:     A Windows computer and a macOS computer with this branch checked out, npm install run, and the node's files in resources/ipfs-node (copy the rebuilt folder, or set ORIVON_IPFS_NODE_DIR)
+  Steps:     1. On each system run ORIVON_IPFS_NODE_LIVE=1 npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-ipfs-node-live.test.ts through the system's headless launcher. 2. Read the four results
+  Expected:  All four tests pass on both systems; the add, pin and read-back test needs no network
+  Failure:   The node never answers /health: the component does not instantiate on that system; read the utility process log. A missing pin after the restart: the store or its lock directory behaves differently there
+  Evidence:  The vitest output of each system
+  Status:    open
+
+PT-FX-19-3  A clean checkout fetches the pinned folder by its CID and every file matches the manifest
+  Added:     2026-10-27, FX-19, branch wip/int-FX-19
+  Check:     Once the folder is published at the CID in resources/ipfs-node/ipfs-node.json, node scripts/fetch-local-nodes.mjs --required in a clean checkout downloads seven files from the gateways and each matches its size and sha256
+  Why here:  The CID was computed with ipfs add --only-hash and nothing was published from this machine, so only the published folder shows that the CID, the chunker and the files agree
+  Setup:     The folder published and pinned under the owner's release call; a clean checkout with no resources/ipfs-node files; the network up
+  Steps:     1. Delete resources/ipfs-node/ipfs-node.js and the four ipfs-node.core*.wasm files and the two LICENSE files. 2. Run node scripts/fetch-local-nodes.mjs --required. 3. List the folder
+  Expected:  The command exits 0 and the folder holds the seven files with the sizes and hashes of the manifest
+  Failure:   A not-found from every gateway: the folder is not pinned where the gateways look. A size or hash mismatch with a found folder: the manifest and the published folder differ, usually a folder added with other chunker settings or from another build
+  Evidence:  The command's output
+### FX-20 One Web3site's code reads cannot starve another's: a per-partition share of the local node's block fetches
+
+````
+PT-FX-20-1  A site with sixteen reads of CIDs nobody serves does not keep another site's read waiting
+  Added:     2026-10-27, FX-20, branch wip/int-FX-20
+  Check:     While one page holding the IPFS read grant has sixteen reads of CIDs no peer serves open, a second page's read of content the node holds is answered within a few seconds, and the first page's own reads still end with an answer
+  Why here:  The unit and host tests stand in for the node with a request that never answers; only the shipped node shows how long its lookups for CIDs nobody serves really hold a request, and whether the third of its request slots one page may hold (four of twelve) is enough for an ordinary read to run beside them
+  Setup:     An ordinary build with the IPFS node ready and IPFS read from the node. Two test pages on different loopback origins, each holding the IPFS_0_1 read group. Sixteen raw CIDs of random bytes no peer has (sha2-256, codec 0x55), and a CID of content the node holds (added by the second page with the store group, or already in the node's store)
+  Steps:     1. From the first page call get on the sixteen CIDs without waiting for any of them. 2. One second later, from the second page, call get on the held CID and time it. 3. Repeat step 2 every 5 seconds while the first page's calls are open, about a minute. 4. Read how each of the first page's calls ended
+  Expected:  Every read of step 2 and 3 is ok in under 3 seconds. Step 4: each of the first page's calls ends unavailable (a lookup that finds nothing ends in 25 to 93 s, and the host asks again within about two minutes), none ok
+  Failure:   A read of step 2 or 3 takes about 45 s or ends unavailable: the second page's fetch waited for a slot the first page's lookups held, so the partition does not reach the pool's share (`LOCAL_NODE_PARTITION_CONCURRENCY`, `partition-slots.ts`) or the node lets four hung lookups slow every other request
+  Evidence:  The timings of the second page's reads and the node's request log, which shows at most four open requests carrying the first page's partition key at a time
   Status:    open
 ````

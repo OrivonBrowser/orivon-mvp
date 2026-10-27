@@ -57,6 +57,7 @@ import { installSchemeRouting } from './scheme-routing/install-scheme-routing.js
 import { netFetchJson } from './browsing/score-provider-client.js'
 import { isDevEthName } from './dev/eth-resolver.js'
 import { isOriginPinnedSync } from '../loader/electron/serve.js'
+import { siteKeepsData } from './site-storage/storage-kept-runner.js'
 import type { Runtime } from './launch/start-launch.js'
 import { decideDefaultProfile } from './default-profile/profile-start.js'
 import { recordFatal as recordFatalCrash, setPageClassifier, startDiagnostics } from './diagnostics/diagnostics-runner.js'
@@ -258,6 +259,7 @@ export function boot (runtime: Runtime): void {
       lightClientEnabled: () => shell.settings.get('web3.lightClient'),
       windows: () => shell.windows.all(),
       servedFromCache: isOriginPinnedSync,
+      siteKeepsData,
       loadOrder: () => parseLoadOrder(shell.settings.get('web3.loadOrder')) ?? DEFAULT_LOAD_ORDER,
       ipfsLookupService: () => shell.settings.get('web3.ipfsLookupService'),
       swarmNodeEnabled: () => shell.settings.get('web3.swarmNode'),
