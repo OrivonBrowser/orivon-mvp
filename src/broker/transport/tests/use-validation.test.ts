@@ -72,7 +72,7 @@ describe('isUseCallParams', () => {
   it('refuses a small view over a buffer past the budget, because a structured clone carries the whole buffer', () => {
     const buffer = new ArrayBuffer(USE_LIMITS.callPayloadBytes + 1)
     const views = [new Uint8Array(buffer, 0, 1), new Uint8Array(buffer, buffer.byteLength - 1, 1), new DataView(buffer, 4, 8), new Float64Array(buffer, 8, 1)]
-    expect(structuredClone(views[0]).buffer.byteLength).toBe(buffer.byteLength)
+    expect(structuredClone(new Uint8Array(buffer, 0, 1)).buffer.byteLength).toBe(buffer.byteLength)
     for (const view of views) expect(isUseCallParams({ ...call, args: [view] })).toBe(false)
     expect(isUseCallParams({ ...call, args: [{ nested: [new Uint8Array(buffer, 0, 1)] }] })).toBe(false)
   })
