@@ -42,6 +42,8 @@ export async function followPointer (pointer: ContentPointer, resolvers: Pointer
   let target = targetOf(pointer)
   if (target === undefined) throw new ResolutionError('unsupported', pointer.kind === 'unsupported' ? `${pointer.protocol} content is not supported` : pointer.kind === 'ipfs' || pointer.kind === 'ipns-key' || pointer.kind === 'dnslink' ? 'malformed contenthash' : `a record of kind ${pointer.kind} is not IPFS content`)
   const steps: PointerStep[] = []
+  // The DNSLink value a name's resolver already read and chose: followed as the first hop, with no second lookup.
+  let named = pointer.kind === 'dnslink' ? pointer.target : undefined
   for (let hops = 0; ; hops++) {
     if (target.kind === 'ipfs') return { root: target.cid, steps }
     if (hops >= resolvers.maxHops) throw new ResolutionError('unverifiable', `more than ${String(resolvers.maxHops)} IPNS or DNSLink hops`)
@@ -50,7 +52,8 @@ export async function followPointer (pointer: ContentPointer, resolvers: Pointer
       steps.push({ step: 'ipns-record', key: record.key, sequence: record.sequence, target: record.value })
       target = next(record.value, `IPNS name ${record.key}`)
     } else {
-      const value = await resolveDnslink(target.domain, resolvers.resolveTxt, signal)
+      const value = named ?? await resolveDnslink(target.domain, resolvers.resolveTxt, signal)
+      named = undefined
       steps.push({ step: 'dnslink', domain: target.domain, target: value })
       target = next(value, `the DNSLink of ${target.domain}`)
     }

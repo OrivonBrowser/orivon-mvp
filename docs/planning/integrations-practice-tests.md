@@ -587,6 +587,30 @@ PT-P2-14-1  A choice made in one window applies to a tab of the same site in ano
 
 ### P2-20 DNSLink with several values, and the DDOC= record: each a record of an ipns:// DNS
 
+````
+PT-P2-20-1  A real name with two DNSLink values loads from the second when the first cannot be named
+  Added:     2026-10-27, P2-20, branch wip/int-P2-20
+  Check:     An ipns:// ICANN name with two dnslink= TXT values, the first in sort order an IPNS name that no gateway or service has a record for, loads the second within the mount deadline, and the site info names that value.
+  Why here:  The e2e spec answers the TXT records from a loopback responder and its gateway fixture answers a missing record at once; only a real name, the real DNS-over-HTTPS servers and the public gateways show how long a name nobody serves costs before the second value starts, and that the cut falls inside the mount deadline.
+  Setup:     A domain the tester controls with two TXT records at _dnslink.<domain>: dnslink=/ipns/<K1>, a key whose record nobody has ever published, and dnslink=/ipns/<K2>, a key whose record names a small site B reachable on the public gateways. Pick K1 so that /ipns/<K1> sorts before /ipns/<K2>. A build with ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_SECURE_DNS=on, the production DNS-over-HTTPS endpoints (no ORIVON_TEST_DOH), a fresh profile, and the load order set so the public gateways row is On.
+  Steps:     1. Open ipns://<domain> in a tab and note the time. 2. When a page replaces the loading screen, note the time again. 3. Open the site info and read "Loaded from" and the record line. 4. Read the main-process log for the two attempts.
+  Expected:  The site B loads within the mount deadline, the address bar reads ipns://<domain>, the record line reads "its DNSLink value /ipns/" followed by K2 shortened to its first 12 and last 4 characters, and the log shows the attempt for K1 ended at its share of the time, or earlier when every source answers that it has no record, before the attempt for K2 starts.
+  Failure:   A loading screen that never ends or a "could not be verified within N s" page means the first name took the whole time and the second was never tried. A record line of "Site Owner Default record (the first DNSLink value)" means K2 sorted first and the setup is wrong. A value /ipfs/<cid> that nobody holds is not this case: its name resolves at once, the walk hands the site over, and the page ends in an error page about its blocks.
+  Evidence:  The time taken, a screenshot of the site info, and the log lines of both attempts.
+  Status:    open
+
+PT-P2-20-2  A DDOC= record at the apex changes nothing and asks only the DNS-over-HTTPS server
+  Added:     2026-10-27, P2-20, branch wip/int-P2-20
+  Check:     A real domain publishing a DDOC=0/<hash> TXT record at its apex beside its dnslink= values loads from its DNSLink value exactly as it does without that record, and no host but the DNS-over-HTTPS server is asked for the domain's records.
+  Why here:  The unit tests and the spec answer the apex query from a responder that always answers; only a real apex, with the resolvers' real caching and an unrelated TXT set beside the record, shows that the extra query never holds or fails a load, and the net log shows who was really asked.
+  Setup:     A domain the tester controls, with dnslink=/ipfs/<B> at _dnslink.<domain>, B being a small site reachable on the public gateways, and at the apex <domain> the TXT records DDOC=0/<64 hex digits> and any unrelated one (an SPF record). A build with ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_SECURE_DNS=on, the production DNS-over-HTTPS endpoints, a fresh profile, and the net log on.
+  Steps:     1. Open ipns://<domain> and note how long the page takes. 2. Remove the DDOC= record, wait out its TTL, and open the name again. 3. From the net log of step 1, list every host the verifier asked.
+  Expected:  The page loads from the DNSLink value in both runs, in about the same time (the apex query adds at most a second when its answer is slow, and nothing when it is quick). In step 3 the DNS-over-HTTPS server is the only host asked for the domain's records, with one TXT query for _dnslink.<domain> and one for <domain>, and the gateways are asked for blocks only. The DDOC record shows nowhere in the site info.
+  Failure:   A load that waits longer than a second for the apex, or fails when the apex fails, means the record was allowed to hold the name. A query for the domain sent to any host but the DNS-over-HTTPS server, or an A or AAAA query for it, means a lookup went outside the fence.
+  Evidence:  The net log of both runs, with the verifier's requests listed by host, and the times of both loads.
+  Status:    open
+````
+
 ### P3-01 Attila: publish `names`, let one name appear in several evaluations, union in `moved`
 
 ### P3-02 Client, pure layer: parse `names` and the name-binding rule in src/trust
