@@ -8,7 +8,9 @@
 (`ask-caller.ts` is what they share). `orivon.use` has the same layers in four files: `code-grant-words.ts` is a row per code and
 group, `code-grant-prompt.ts` the question, `code-grant-request.ts` the asker (one question per site at a time, looked at again at its
 turn, ended when its page leaves) and `code-grant-subsystem.ts` the wiring that publishes it as `ctx.askCodeGrant`; `code-grant-facts.ts`
-reads the module, provider and connection level each row names from the standards. `risk-scale.ts` is the four levels a risk is shown at and the one rule that
+reads the module, provider and connection level each row names from the standards. `missing-provider-sheet.ts` is what follows an Allow
+for a code nothing provides: the words of the sheet (`missingProviderQuestion`), the choice it puts to the person and what each choice does
+(Explore in a new tab, or an entry a source adds), run by `code-grant-request.ts` after the page has its answer. `risk-scale.ts` is the four levels a risk is shown at and the one rule that
 shows a high one as medium; `score-softening.ts` answers, per site, whether that rule applies (the setting, the first
 Web3 Score provider's Level 4, no provider warning, or a developer override), and `grant-level.ts` is the one place a
 softened site's summary loses its warning (`ADR-TBD-four-risk-levels-and-softening-by-web3-score`). `local-file-consent.ts` is the question for a file on this computer: warning style, the file's path, what Orivon cannot
@@ -39,7 +41,7 @@ an update offer names its record by), [`../dev/score-levels.ts`](../dev/score-le
 [`../extensions/site-reach-runner.ts`](../extensions/site-reach-runner.ts)'s
 `extensionNamesForOrigin` (the extensions disclosure, wired in at the same two places),
 [`../shell/question/`](../shell/question/)'s `askQuestion` and [`../shell/navigation-hold.ts`](../shell/navigation-hold.ts)'s
-`holdNavigation` (`./ask-caller.ts` only), [`../standards/`](../standards/)'s `StandardsService` and `ConnectionRating` (`./code-grant-facts.ts` and `./code-grant-words.ts`, types only), [`../../broker/use-contracts.ts`](../../broker/use-contracts.ts) (the plan, the answer and the caller of a code grant) and the top-level `registry.ts`.
+`holdNavigation` (`./ask-caller.ts` only), [`../standards/`](../standards/)'s `StandardsService` and `ConnectionRating` (`./code-grant-facts.ts` and `./code-grant-words.ts`, types only), [`../../broker/use-contracts.ts`](../../broker/use-contracts.ts) (the plan, the answer and the caller of a code grant) [`../browsing/search-engines.ts`](../browsing/search-engines.ts) (the Explore engine's template, `./missing-provider-sheet.ts` only) and the top-level `registry.ts`.
 
 **What it must never import.** `electron`, in any file. The three `*-prompt.ts` files reach the
 panel only through `./ask-caller.ts`, so every file here is unit-tested with `askQuestion`
@@ -218,3 +220,16 @@ recorded for them, so only a pressed Not now ends all asking for the visit. `cod
 turn comes, because an Allow or a Not now in another tab of the site may have answered it, and shows nothing when nothing is left; it
 settles at once when its page leaves or stops waiting, also while it waits for the turns ahead, because the frame's place for a question is
 held until it does. The broker, not this directory, records the answer (`../../broker/transport/dispatch/use.ts`).
+
+**The missing-provider sheet opens after the page has its answer, and a failure of it is never the page's.** `code-grant-request.ts` hands the answer back,
+frees the site's turn, and only then (a timer, after everything already queued) runs `afterAllow` for the codes the person left a group on;
+`../../broker/transport/dispatch/use.ts` has by then recorded the grant, built the handles and returned, so the page is told `null` for a
+code nothing provides at the same moment it would be with no sheet at all. `missing-provider-sheet.ts` asks the router again at its own
+turn (`hasProvider`, for the principal the grant was given to) and reads the grants again, so a provider added, a grant taken back or a
+page that left in the meantime ends in no sheet; it watches the asking tab, and the sheet ends with the page it was about. One sheet is
+asked for each such code, in turn: Cancel (or a way out) ends the rest, Continue with Not now goes on to the next. A code no module
+describes is not asked about (there is no module title to name, and the allow recorded nothing for it).
+A private window (a private session) lists no Explore entry, because nothing found there could be added; with nothing else to choose between,
+the sheet is a notice that says `Integrations cannot be added in a private window.` Other ways out arrive as `SheetEntrySource`s, which the
+sheet lists above Explore (the catalogue's candidates, a site's own copy): a source that throws offers nothing, an entry cannot take the
+place of Explore or Not now, and the list always leaves room for both. `open` is the same sheet for a code alone, asked in the tab in front.
