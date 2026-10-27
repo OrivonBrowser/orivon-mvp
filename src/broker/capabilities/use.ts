@@ -84,6 +84,8 @@ export function createUseCapability ({ ledger, standards, now, canonical }: UseC
 
     granted: (origin) => ledger.granted(canonical(origin)),
 
+    hasGrantsSync: (origin) => ledger.holdsAny(canonical(origin)),
+
     declineFor: (origin, code) => { ledger.declineFor(canonical(origin), code) },
 
     handleFor (origin, code, { provided, groups }) {

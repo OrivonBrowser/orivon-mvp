@@ -1,0 +1,157 @@
+import { describe, expect, it } from 'vitest'
+import type { CodeGrantPlan, PlanCode, PlanGroup } from '../../../broker/use-contracts.js'
+import { codeGrantQuestion, describeCodeGrant } from '../code-grant-words.js'
+import type { CodeFacts, FactsOf } from '../code-grant-words.js'
+import { normaliseSpec } from '../../shell/question/question-spec.js'
+
+const group = (id: string, risk: number, extra: Partial<PlanGroup> = {}): PlanGroup => ({ id, words: `words of ${id}`, risk, section: 'read', alreadyGranted: false, ...extra })
+const code = (name: string, groups: PlanGroup[], extra: Partial<PlanCode> = {}): PlanCode => ({ code: name, known: groups.length > 0, groups, declined: false, ...extra })
+const plan = (...codes: PlanCode[]): CodeGrantPlan => ({ origin: 'https://bisq.eth', codes, unasked: true })
+
+const NET: CodeFacts = {
+  title: 'Ethereum network',
+  icon: 'code-network',
+  learns: { read: 'the addresses and contracts this site asks about', broadcast: 'the transactions you send' },
+  answeredBy: {
+    read: { name: 'Helios', where: 'this computer', connection: { level: 2, by: 'Orivon' } },
+    broadcast: { name: 'dRPC', where: 'a hosted service', connection: 'not rated' }
+  }
+}
+const SCORE: CodeFacts = { title: 'Web3 Score', icon: 'code-score', learns: { read: 'the sites you ask about' }, answeredBy: { read: { name: 'Attila', where: 'the provider you chose', connection: { level: 3, by: 'Attila' } } } }
+const STORAGE: CodeFacts = { title: 'IPFS', icon: 'code-storage', learns: { read: 'the content you ask for' }, answeredBy: {} }
+const known: Record<string, CodeFacts> = { ETH_NET_0_1: NET, ETH_NET_0_1_READONLY: NET, WEB3_SCORE_0_1: SCORE, IPFS_0_1: STORAGE }
+const factsOf: FactsOf = (name) => known[name]
+const plain = { enabled: true, firstPriorityLevel4: false, anyWarning: false }
+const level4 = { enabled: true, firstPriorityLevel4: true, anyWarning: false }
+const describe_ = (p: CodeGrantPlan, facts = plain) => describeCodeGrant('bisq.eth', p, factsOf, facts)
+
+describe('describeCodeGrant rows', () => {
+  it('makes one row per code and group, in the order asked, each on, with its words, code and the level of its risk', () => {
+    const content = describe_(plan(code('ETH_NET_0_1', [group('read', 2), group('broadcast', 4)])))
+    expect(content.choices).toMatchObject([
+      { id: 'r0', icon: 'code-network', message: 'words of read', tag: 'ETH_NET_0_1', risk: 'low', on: true },
+      { id: 'r1', icon: 'code-network', message: 'words of broadcast', tag: 'ETH_NET_0_1', risk: 'medium', on: true }
+    ])
+    expect(content.rows).toEqual([{ code: 'ETH_NET_0_1', group: 'read' }, { code: 'ETH_NET_0_1', group: 'broadcast' }])
+  })
+
+  it('names a row by position and never by the code, which may be 96 characters long', () => {
+    const long = `TRADE_0_1@${'a'.repeat(60)}.eth`
+    const content = describe_(plan(code(long, [])))
+    expect(content.choices[0]?.id).toBe('r0')
+    expect(content.choices[0]?.message).toContain(long)
+  })
+
+  it('says who answers, how well connected it is and who rated it, in the person\'s words', () => {
+    const content = describe_(plan(code('ETH_NET_0_1', [group('read', 2), group('broadcast', 4)])))
+    expect(content.choices[0]?.detail).toBe('Answered by Helios (this computer) · Connection L2 · Orivon\nWhat it learns: the addresses and contracts this site asks about')
+    expect(content.choices[1]?.detail).toBe('Answered by dRPC (a hosted service) · Connection not rated\nWhat it learns: the transactions you send')
+  })
+
+  it('says a provider can be chosen after allowing, when no provider is added yet', () => {
+    const content = describe_(plan(code('IPFS_0_1', [group('read', 2)])))
+    expect(content.choices[0]?.detail).toBe('No provider yet. You can choose one after allowing.\nWhat it learns: the content you ask for')
+    expect(content.choices[0]?.icon).toBe('code-storage')
+  })
+
+  it('uses the icon of the module: the score and the network each their own', () => {
+    const content = describe_(plan(code('WEB3_SCORE_0_1', [group('read', 2)]), code('ETH_NET_0_1_READONLY', [group('read', 2)])))
+    expect(content.choices.map((choice) => choice.icon)).toEqual(['code-score', 'code-network'])
+  })
+
+  it('shows a code no module describes as a generic medium row that says nothing answers it, the same for every such code', () => {
+    const content = describe_(plan(code('XMR_0_1', []), code('ZZZ_9_9', [])))
+    expect(content.choices).toMatchObject([
+      { message: 'Use XMR_0_1, a standard this browser does not describe', risk: 'medium', detail: 'Nothing answers it yet.', on: true },
+      { message: 'Use ZZZ_9_9, a standard this browser does not describe', risk: 'medium', detail: 'Nothing answers it yet.', on: true }
+    ])
+    expect(content.rows).toEqual([{ code: 'XMR_0_1', group: undefined }, { code: 'ZZZ_9_9', group: undefined }])
+  })
+
+  it('treats a code the plan knows but the facts do not as an unknown one, not as a row with no words', () => {
+    const content = describe_(plan(code('GONE_0_1', [group('read', 2)])))
+    expect(content.choices).toHaveLength(1)
+    expect(content.choices[0]?.message).toContain('a standard this browser does not describe')
+  })
+
+  it('leaves out a declined code, a group already granted, and a code with nothing left to ask', () => {
+    const content = describe_(plan(
+      code('ETH_NET_0_1', [group('read', 2, { alreadyGranted: true }), group('broadcast', 4)]),
+      code('WEB3_SCORE_0_1', [group('read', 2)], { declined: true }),
+      code('IPFS_0_1', [group('read', 2, { alreadyGranted: true })])
+    ))
+    expect(content.rows).toEqual([{ code: 'ETH_NET_0_1', group: 'broadcast' }])
+  })
+})
+
+describe('describeCodeGrant levels', () => {
+  const hot = plan(code('ETH_NET_0_1', [group('read', 2), group('broadcast', 8), group('wipe', 10)]))
+  const hotFacts: CodeFacts = { ...NET, learns: { ...NET.learns, wipe: 'everything' }, answeredBy: {} }
+  const hotFactsOf: FactsOf = () => hotFacts
+
+  it('draws a risk from the table at its level: 0-3 low, 4-6 medium, 7-9 high, 10 severe', () => {
+    const content = describeCodeGrant('bisq.eth', hot, hotFactsOf, plain)
+    expect(content.choices.map((choice) => choice.risk)).toEqual(['low', 'high', 'severe'])
+    expect(content.softened).toBe(false)
+  })
+
+  it('shows a high row as medium for a Level 4 site and says so; a severe row never softens', () => {
+    const content = describeCodeGrant('bisq.eth', hot, hotFactsOf, level4)
+    expect(content.choices.map((choice) => choice.risk)).toEqual(['low', 'medium', 'severe'])
+    expect(content.softened).toBe(true)
+  })
+
+  it('does not soften when a provider warns, or the setting is off', () => {
+    expect(describeCodeGrant('bisq.eth', hot, hotFactsOf, { ...level4, anyWarning: true }).choices[1]?.risk).toBe('high')
+    expect(describeCodeGrant('bisq.eth', hot, hotFactsOf, { ...level4, enabled: false }).choices[1]?.risk).toBe('high')
+  })
+})
+
+describe('describeCodeGrant words', () => {
+  it('names the site and the module for one code', () => {
+    const content = describe_(plan(code('ETH_NET_0_1', [group('read', 2)])))
+    expect(content.title).toBe('bisq.eth wants to use your Ethereum network')
+  })
+
+  it('says things from your browser for several codes, and for one code nothing describes', () => {
+    expect(describe_(plan(code('ETH_NET_0_1', [group('read', 2)]), code('WEB3_SCORE_0_1', [group('read', 2)]))).title).toBe('bisq.eth wants to use things from your browser')
+    expect(describe_(plan(code('XMR_0_1', []))).title).toBe('bisq.eth wants to use something from your browser')
+  })
+
+  it('counts the codes still asked, not the ones declined or already granted', () => {
+    const content = describe_(plan(code('ETH_NET_0_1', [group('read', 2)]), code('WEB3_SCORE_0_1', [group('read', 2)], { declined: true })))
+    expect(content.title).toBe('bisq.eth wants to use your Ethereum network')
+  })
+
+  it('writes what each group learns in its own row, never among the lines under the message, and nothing for a code no module describes', () => {
+    const content = describe_(plan(code('ETH_NET_0_1', [group('read', 2), group('broadcast', 4)]), code('XMR_0_1', [])))
+    expect(content.choices.map((choice) => choice.detail)).toEqual([
+      expect.stringContaining('\nWhat it learns: the addresses and contracts this site asks about'),
+      expect.stringContaining('\nWhat it learns: the transactions you send'),
+      'Nothing answers it yet.'
+    ])
+  })
+
+  it('keeps every group\'s learns text in the drawn spec of a three-code ask with softening on', () => {
+    const three = plan(
+      code('ETH_NET_0_1', [group('read', 2), group('broadcast', 8)]),
+      code('BTC_NET_0_1', [group('read', 2)]),
+      code('IPFS_0_1', [group('read', 2)])
+    )
+    const spec = normaliseSpec(codeGrantQuestion('bisq.eth', describe_(three, level4), { level: 4, badge: { level: 4, by: 'Attila' } }, []))
+    const drawn = (spec.choices ?? []).map((choice) => choice.detail ?? '').join('\n')
+    for (const line of ['the addresses and contracts this site asks about', 'the transactions you send', 'the content you ask for']) expect(drawn).toContain(line)
+    expect(spec.facts).toHaveLength(1)
+  })
+
+  it('keeps the whole of a long definer code through the tag cut, at the head of the row\'s detail', () => {
+    const long = `ETH_NET_0_1@${'definitely-not-uniswap'.padEnd(60, 'x')}.eth`
+    const spec = normaliseSpec(codeGrantQuestion('bisq.eth', describe_(plan(code(long, [group('read', 2)]))), { level: undefined, badge: undefined }, []))
+    expect(spec.choices?.[0]?.detail?.startsWith(`${long}\n`)).toBe(true)
+  })
+
+  it('has no rows and no title claim when nothing is left to ask', () => {
+    const content = describe_(plan(code('ETH_NET_0_1', [group('read', 2, { alreadyGranted: true })])))
+    expect(content.rows).toEqual([])
+  })
+})
