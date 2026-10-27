@@ -113,6 +113,7 @@ export function createNameUpdates (
       canonicalOrigin: origin,
       fromCid: fromCid ?? '',
       toCid: content.cid,
+      ...(content.record === undefined ? {} : { record: content.record }),
       manifest: read.manifest,
       pointersVerified: content.pointersVerified,
       ...(content.answeredBy === undefined ? {} : { answeredBy: content.answeredBy }),

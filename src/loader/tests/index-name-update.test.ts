@@ -66,6 +66,27 @@ describe('createLoader: an installed app at a name that moves', () => {
     expect(result).toMatchObject({ outcome: 'update-available', pointersVerified: false })
   })
 
+  it('names the text record an offer comes from, and keeps it on the pin that records it', async () => {
+    const storage = memoryStorage()
+    const fromRecord: ContentAddress = { ...CONTENT, record: 'ipfs' }
+    expect((await loaderOver(storage, site('<!doctype html>v1').fetch, () => fromRecord).load(ORIGIN, NO_GRANTS)).outcome).toBe('installed')
+    expect((await loaderOver(storage, site('').fetch, () => fromRecord).pinFor(ORIGIN))?.content).toEqual(fromRecord)
+    const next = site('<!doctype html>v2', { version: '1.0.1' })
+    const result = await loaderOver(storage, next.fetch, () => ({ ...fromRecord, cid: NEXT_CID })).load(ORIGIN, NO_GRANTS)
+    expect(result).toMatchObject({ outcome: 'update-available', record: 'ipfs', toCid: NEXT_CID })
+    const owner = await loaderOver(memoryStorage(), next.fetch, () => CONTENT).load(ORIGIN, NO_GRANTS)
+    expect(owner).not.toHaveProperty('record')
+  })
+
+  it('moves a pin to the record the same files now come from, as it moves one to a new root', async () => {
+    const storage = memoryStorage()
+    await installedV1(storage)
+    const same = site('<!doctype html>v1')
+    const fromRecord: ContentAddress = { ...CONTENT, record: 'ipfs' }
+    await loaderOver(storage, same.fetch, () => ({ ...fromRecord, cid: NEXT_CID })).load(ORIGIN, NO_GRANTS)
+    expect((await loaderOver(storage, same.fetch, () => CONTENT).pinFor(ORIGIN))?.content).toEqual({ ...fromRecord, cid: NEXT_CID })
+  })
+
   it('makes zero requests for a name that has not moved', async () => {
     const storage = memoryStorage()
     await installedV1(storage)

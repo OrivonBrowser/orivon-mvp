@@ -168,6 +168,8 @@ export interface LoadUpdateAvailable {
   /** The root the pin holds, and the root the name points at now. */
   readonly fromCid: string
   readonly toCid: string
+  /** The text record of the name the offered version comes from, when it is not the owner's contenthash. */
+  readonly record?: ContentAddress['record']
   readonly manifest: Manifest
   /** Whether every pointer from the name to `toCid` was verified: false through a DNSLink, or when the node that answered cannot prove its answers. */
   readonly pointersVerified: boolean
