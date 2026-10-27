@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fail } from '../../../broker/errors.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { USE_LIMITS } from '../../../contracts/index.js'
 import { MAX_CALL_DEPTH, topLevel } from '../../../standards/call-context.js'
 import type { StandardModule } from '../../../standards/module-format.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
@@ -579,6 +580,82 @@ describe('the tracker', () => {
     tracker.onChange(heard)
     await code(router.call(useCall(NET, 'getUTXOs', ['not hex']), never))
     expect(heard).not.toHaveBeenCalled()
+  })
+})
+
+describe('work that outlives the page\'s interest', () => {
+  const height = (): ReturnType<typeof useCall> => useCall(NET, 'getBlockHeight', [])
+
+  /** A call the page gives up on at once, which the provider's work does not notice. */
+  async function abandon (router: ReturnType<typeof build>['router'], call = height()): Promise<string> {
+    const left = new AbortController()
+    const settled = code(router.call(call, left.signal))
+    left.abort()
+    return await settled
+  }
+
+  it('counts a call until the provider\'s work ends, so a page that cancels at once cannot hold more than the in-flight limit of provider calls', async () => {
+    const stuck = provider('stuck', () => new Promise(() => {}))
+    const { router } = build(table({ [NET]: [stuck] }))
+    for (let index = 0; index < USE_LIMITS.inFlightPerCode; index++) expect(await abandon(router)).toBe('closed')
+    expect(await abandon(router)).toBe('limit')
+    expect(stuck.calls).toHaveLength(USE_LIMITS.inFlightPerCode)
+  })
+
+  it('frees the slot when the provider\'s work ends, by an answer or by an error', async () => {
+    const ends: Array<{ resolve: (value: unknown) => void, reject: (error: unknown) => void }> = []
+    const slow = provider('slow', () => new Promise((resolve, reject) => { ends.push({ resolve, reject }) }))
+    const { router } = build(table({ [NET]: [slow] }))
+    for (let index = 0; index < USE_LIMITS.inFlightPerCode; index++) await abandon(router)
+    expect(await abandon(router)).toBe('limit')
+    ends[0]?.resolve(7)
+    ends[1]?.reject(new Error('late'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(await abandon(router)).toBe('closed')
+    expect(await abandon(router)).toBe('closed')
+    expect(await abandon(router)).toBe('limit')
+    expect(slow.calls).toHaveLength(USE_LIMITS.inFlightPerCode + 2)
+  })
+
+  it('counts a call that timed out the same way', async () => {
+    const stuck = provider('stuck', () => new Promise(() => {}))
+    const { router } = build(table({ [NET]: [stuck] }))
+    for (let index = 0; index < USE_LIMITS.inFlightPerCode; index++) {
+      const settled = code(router.call(useCall(NET, 'getBlockHeight', [], SITE, 1_000), never))
+      await vi.advanceTimersByTimeAsync(1_001)
+      expect(await settled).toBe('timeout')
+    }
+    expect(await code(router.call(useCall(NET, 'getBlockHeight', [], SITE, 1_000), never))).toBe('limit')
+  })
+
+  it('counts per principal and per code', async () => {
+    const stuck = provider('stuck', () => new Promise(() => {}))
+    const names = provider('names', () => null, { codes: [NAMES] })
+    const { router } = build(table({ [NET]: [stuck], [NAMES]: [names] }))
+    for (let index = 0; index < USE_LIMITS.inFlightPerCode; index++) await abandon(router)
+    expect(await abandon(router)).toBe('limit')
+    expect(await abandon(router, useCall(NET, 'getBlockHeight', [], 'https://other.example'))).toBe('closed')
+    expect(await code(router.call(useCall(NAMES, 'resolve', ['a.eth']), never))).toBe('resolved')
+  })
+
+  it('does not count calls that finished: far more than the limit may run one after another', async () => {
+    const only = provider('only', () => 7)
+    const { router } = build(table({ [NET]: [only] }))
+    for (let index = 0; index < 40; index++) await router.call(height(), never)
+    expect(only.calls).toHaveLength(40)
+  })
+
+  it('does not cap the browser\'s own calls', async () => {
+    const stuck = provider('stuck', () => new Promise(() => {}))
+    const { router } = build(table({ [NET]: [stuck] }))
+    const serve = (): Promise<string> => {
+      const left = new AbortController()
+      const settled = code(router.callInternal('internal:verifier', NET, 'getBlockHeight', [], { onBehalfOf: 'the load of bisq.eth', signal: left.signal }))
+      left.abort()
+      return settled
+    }
+    for (let index = 0; index < USE_LIMITS.inFlightPerCode + 4; index++) expect(await serve()).toBe('closed')
+    expect(stuck.calls).toHaveLength(USE_LIMITS.inFlightPerCode + 4)
   })
 })
 
