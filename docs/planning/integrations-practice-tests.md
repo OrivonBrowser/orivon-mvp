@@ -1319,6 +1319,44 @@ PT-FX-10-1  An app pinned with a field this build refuses still opens, and a wid
   Status:    open
 ```
 
+### FX-17 Import checks what it shows and swaps only what no tab holds, and refuses every Windows device name
+
+````
+PT-FX-17-1  On Windows, a folder or an export that names a console or printer device with a superscript digit is refused
+  Added:     2026-10-27, FX-17, branch wip/int-FX-17
+  Check:     Import of a folder holding LPT2 (with the superscript two) and of an export holding files/sub/COM1 (with the superscript one) is refused with the name before any question, on the Windows runner, and both import on Linux and macOS
+  Why here:  The unit tests pass the platform in; only a Windows machine shows that the same names are what its file system treats as devices, and that the refusal comes before a write
+  Setup:     Windows runner with the e2e build. A folder with ok.txt and LPT followed by the superscript two; an export of a fixture Web3site that keeps files, with the entry files/sub/COM followed by the superscript one added by hand
+  Steps:     1. Import the folder into the fixture's row. 2. Import the export into the same row. 3. Repeat both on macOS and Linux
+  Expected:  On Windows both end with a notice naming the file and nothing is replaced; on macOS and Linux both import and the site reads the file
+  Failure:   A question appears on Windows, or an error with no name: the name check was skipped, or the write reached the device
+  Evidence:  The two notices on Windows and the file list on macOS or Linux
+  Status:    open
+````
+
+````
+PT-FX-17-2  A tab opened while a large import stages its files stops the swap and keeps the site's files
+  Added:     2026-10-27, FX-17, branch wip/int-FX-17
+  Check:     Opening the site while an import of a large export (about 500 MB of files) is still writing its staged folder ends the import with the site named as open, the old files still in the site's folder, no files.replaced-* or files.importing-* folder left beside it, and nothing of the browser storage touched
+  Why here:  The unit test stands a busy answer in for the second check; only a real disk makes the staging take long enough to open a tab in the window, and only the real folder shows nothing is left behind
+  Setup:     The e2e build or a packaged build on a slow disk. A fixture Web3site that keeps files and storage, exported with a 500 MB file added to its files folder first; every tab of the site closed
+  Steps:     1. Press Import... in its row, choose Export file..., pick the zip and press Replace. 2. At once, open the site's address in a new tab. 3. When the import ends, list the parent of the site's files folder and read a file of the old files
+  Expected:  The import ends with the site named as in use and nothing imported; the old file reads as before; the parent of the files folder holds only files/
+  Failure:   The import reports success and the open tab then reads files it did not write: the second check was skipped. A files.importing-* folder is left: the staged folder was not removed on the busy path
+  Evidence:  The import's notice, and the folder listing
+  Status:    open
+````
+
+````
+PT-FX-17-3  An export whose manifest understates its storage is asked about with the storage it really holds
+  Added:     2026-10-27, FX-17, branch wip/int-FX-17
+  Check:     Importing an export whose orivon-export.json lists storage as 0 cookies, 0 databases and 0 items, while its storage/ files hold cookies, local storage and an IndexedDB database, shows the real counts in the Replace question, and the site reads exactly those after Replace
+  Why here:  The unit tests give the importer a storage check that answers the counts; only a real export file read by the real storage copy shows that the numbers on the question are the ones written into the site's session
+  Setup:     The e2e build. A fixture Web3site that keeps 2 cookies, 3 local storage items and one IndexedDB database with 5 records; export it from its row, close its tab, then edit orivon-export.json in the zip so its storage inventory reads all zeros, and keep the zip
+  Steps:     1. In Settings, Web3sites, open the row of the fixture and press Import..., choose Export file..., pick the edited zip. 2. Read the Browser storage line of the question. 3. Press Replace, open the site and read its storage
+  Expected:  The line reads "Browser storage: 2 cookies, 1 database, 3 items", and the site holds 2 cookies, 3 items and the database with 5 records
+  Failure:   The line reads zeros: the question is built from the manifest again and an export can hide what it plants. A line that matches the zip but a site that holds something else: the copy written differs from the copy checked
+  Evidence:  A screenshot of the question and the storage read in step 3
 ### FX-13 A page cannot fan out tabs without bound once new windows are refused
 
 ````
