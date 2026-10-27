@@ -256,7 +256,8 @@ describe('version -- must be orderable semver', () => {
     '0.1.0',
     '1.2.3',
     '1.2.3-beta.1',
-    '1.2.3+build.7', // build metadata stripped, not part of ordering
+    '1.2.3+build.7', // build metadata is not part of the ordering
+    '1.2.3-rc.1+sha.abc-1', // dot-separated [0-9A-Za-z-] identifiers
     '1.2' // trailing components default to zero; still orderable
   ])('accepts %s', (version) => {
     expect(parseManifest(minimal({ version })).ok).toBe(true)
@@ -266,7 +267,11 @@ describe('version -- must be orderable semver', () => {
     ['a bare "v" prefix', 'v1.2.3'],
     ['a non-numeric release component', '1.x.0'],
     ['an empty prerelease identifier', '1.2.3-'],
-    ['not a version at all', 'not-a-version']
+    ['not a version at all', 'not-a-version'],
+    ['build metadata that reads as another claim', '1+ · No permissions'],
+    ['build metadata of invisible characters', `1.2.3+${'⠀'.repeat(40)}`],
+    ['an empty build identifier', '1.2.3+'],
+    ['a build part with a space', '2.0.0+audited by Attila']
   ])('rejects a version that cannot be ordered (%s: %s)', (_label, version) => {
     const result = parseManifest(minimal({ version }))
     expect(result.ok).toBe(false)
@@ -286,8 +291,8 @@ describe('version -- must be orderable semver', () => {
   // trims before parsing, so '1.2.3\n' and '1.2.3' compare EQUAL despite
   // being different strings -- exactly the "two spellings of one thing"
   // ambiguity this file refuses everywhere else. Build metadata (after '+')
-  // is never examined by compareVersions, so it is unvalidated free text
-  // that reaches the grant prompt.
+  // is held to dot-separated [0-9A-Za-z-] identifiers, so it cannot carry
+  // free text into the grant prompt or the Web3sites row.
   it('rejects a trailing newline -- two spellings that compare equal must not both be accepted', () => {
     // '\n' is itself a C0 control character, so this trips the unsafe-char
     // check before the dedicated whitespace check ever runs -- both are

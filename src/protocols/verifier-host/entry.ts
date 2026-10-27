@@ -13,12 +13,14 @@
 import { net } from 'electron'
 import { createRequestFetch } from '../../loader/electron/request-fetch.js'
 import { createDirectFetch } from './direct-fetch.js'
+import { RECORD_FETCH_OPTIONS } from './record-fetch-options.js'
 import { lookup } from 'node:dns/promises'
 import { createOutsideFetch } from './outside-fetch.js'
 import { createRoutedFetch } from './routed-fetch.js'
 import { answerForFront } from './front-login.js'
 import { startHeliosLightClient } from './light-client/light-client.js'
 import type { FromHost, ToHost } from './protocol.js'
+import { RequestsInFlight, errorText } from './requests-in-flight.js'
 import { startHost } from './service.js'
 import type { RunningHost } from './service.js'
 
@@ -29,10 +31,6 @@ function post (message: FromHost): void {
   process.parentPort.postMessage(message)
 }
 
-function describe (error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 /** The names the person asked to resolve outside the tunnel: the system's own resolver, which neither the front nor the proxy setting of this process reaches. */
 const resolveOutside = async (name: string): Promise<readonly string[]> => (await lookup(name, { all: true })).map((entry) => entry.address)
 
@@ -40,6 +38,7 @@ function main (): void {
   // A rejection nothing observed would end this process, and every `.eth` page with it; each request's own handler catches what it expects.
   process.on('unhandledRejection', (reason) => { console.error('[verifier] unhandled rejection:', reason) })
   let host: Promise<RunningHost> | undefined
+  const requests = new RequestsInFlight()
   process.parentPort.on('message', (event) => {
     const message = event.data as ToHost
     if (message.type === 'start') {
@@ -62,7 +61,7 @@ function main (): void {
         fixturesAllowed: FIXTURES_ALLOWED,
         directFetch: createDirectFetch(),
         ccipFetch: createDirectFetch({ allowPost: true, allowRedirect: true }),
-        recordFetch: createDirectFetch({ allowHttp: true, allowRedirect: true }),
+        recordFetch: createDirectFetch(RECORD_FETCH_OPTIONS),
         // A tunnel profile's website's only way to the network: Node sockets to that profile's front, never `net`. A test build's fixture gateways are plain HTTP.
         routedFetch: (tunnel) => createRoutedFetch({ front: () => message.config.profileFronts?.[tunnel], allowHttp: FIXTURES_ALLOWED }),
         // What the person asked to run outside the tunnel leaves on Node's own sockets, to addresses this process resolves and checks.
@@ -70,7 +69,7 @@ function main (): void {
       })
       host.then(
         (running) => { post({ type: 'listening', fingerprint: running.fingerprint }) },
-        (error: unknown) => { post({ type: 'failed', stage: (error as { code?: unknown }).code === 'EADDRINUSE' ? 'listen' : 'start', message: describe(error) }) }
+        (error: unknown) => { post({ type: 'failed', stage: (error as { code?: unknown }).code === 'EADDRINUSE' ? 'listen' : 'start', message: errorText(error) }) }
       )
       return
     }
@@ -86,17 +85,17 @@ function main (): void {
       host?.then((running) => { running.loadOrder(message.order) }, () => {})
       return
     }
+    if (message.type === 'cancel') {
+      requests.cancel(message.id)
+      return
+    }
     const { id, request } = message
     if (host === undefined) {
       post({ type: 'reply', id, ok: false, message: 'the verifier host has not been started' })
       return
     }
-    host
-      .then(async (running) => await running.answer(request))
-      .then(
-        (value) => { post({ type: 'reply', id, ok: true, value }) },
-        (error: unknown) => { post({ type: 'reply', id, ok: false, message: describe(error) }) }
-      )
+    const started = host
+    requests.serve(id, async (signal) => await (await started).answer(request, signal), post)
   })
 }
 

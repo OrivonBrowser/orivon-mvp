@@ -168,6 +168,21 @@ describe('answerEthRpc', () => {
       expect(failure(await answerEthRpc(call(LOOKUP_CALL), light))).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('no offchain gateway answered') })
     })
 
+    it('ends the offchain lookup of a call the shell cancels', async () => {
+      const seen: AbortSignal[] = []
+      const light = source({ ccipRequest: async (_parameters, signal) => {
+        seen.push(signal)
+        return await new Promise<Hex>((_resolve, reject) => { signal.addEventListener('abort', () => { reject(new Error('aborted')) }, { once: true }) })
+      } })
+      const shell = new AbortController()
+      const answered = answerEthRpc(call(LOOKUP_CALL), light, shell.signal)
+      await vi.waitFor(() => { expect(seen).toHaveLength(1) })
+      expect(seen[0]?.aborted).toBe(false)
+      shell.abort()
+      expect(seen[0]?.aborted).toBe(true)
+      expect(failure(await answered)).toMatchObject({ failure: 'unavailable' })
+    })
+
     it('answers the revert data of a lookup when asked not to follow it, and follows nothing', async () => {
       const light = source()
       const reply = await answerEthRpc(call(LOOKUP_CALL, { ccipRead: false }), light)

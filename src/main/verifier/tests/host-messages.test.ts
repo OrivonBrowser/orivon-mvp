@@ -28,6 +28,35 @@ describe('isFromHost name-scheme', () => {
   })
 })
 
+describe('isFromHost source-held', () => {
+  const held = { type: 'source-held', host: 'server.eth', row: 'https', server: 'server.example.org:8443', navigation: true }
+
+  it.each([
+    ['a held https row', held],
+    ['a held http row, for a page load or a file', { ...held, row: 'http', navigation: false }],
+    ['no server named', { type: 'source-held', host: 'server.eth', row: 'https', navigation: true }]
+  ])('accepts %s', (_what, message) => {
+    expect(isFromHost(message)).toBe(true)
+  })
+
+  it.each([
+    ['a host that is not a name the host serves', { host: 'example.com' }],
+    ['an address host', { host: 'bafy.bzz.orivon' }],
+    ['a name spelled in capitals', { host: 'Server.eth' }],
+    ['a host that is not a string', { host: 5 }],
+    ['a row the table does not have', { row: 'elsewhere' }],
+    ['a row that is not a string', { row: 5 }],
+    ['a server with a control character in it', { server: 'a\u202eb.example' }],
+    ['a server that is empty', { server: '' }],
+    ['a server longer than a host and port can be', { server: 'a'.repeat(300) }],
+    ['a server that is not a string', { server: 5 }],
+    ['no word on whether it was a page load', { navigation: undefined }],
+    ['a page-load flag that is not a boolean', { navigation: 'yes' }]
+  ])('refuses %s', (_what, fields) => {
+    expect(isFromHost({ ...held, ...fields })).toBe(false)
+  })
+})
+
 describe('isFromHost code-wait', () => {
   const wait = { type: 'code-wait', id: 3, code: 'ETH_NET_0_1_READONLY', onBehalfOf: 'load of bisq.eth', state: 'start' }
 

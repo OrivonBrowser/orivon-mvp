@@ -7,6 +7,7 @@ import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
 import { referenceCid } from '../../swarm/reference.js'
 import { buildSite } from '../../../../test/apps/swarm-gateway/encode.mjs'
 import { EgressRefused, guardedCcipRequest } from '../egress.js'
+import type { ClientLane } from '../light-client/light-client.js'
 import type { FromHost, HostConfig, LightClientConfig, TunnelRoute } from '../protocol.js'
 import { DEFAULT_LOAD_ORDER, withIpfsSource } from '../../resolution/load-order.js'
 import { ResolutionError } from '../../resolution/records.js'
@@ -182,7 +183,7 @@ describe('two tunnels at once', () => {
 
   it('proves the names of each tunnel\'s websites with a light client of its own', async () => {
     const CONFIG: LightClientConfig = { executionRpcs: ['https://rpc.example'], consensusRpc: 'https://beacon.example', checkpoint: `0x${'ab'.repeat(32)}` }
-    const starts: Array<TunnelRoute | undefined> = []
+    const starts: Array<ClientLane | undefined> = []
     const quiet = (): LightClient => ({ status: () => ({ state: 'off' }), provider: { request: async () => { throw new ResolutionError('not-synced', 'x') } } })
     const host = await startHost(config({ lightClient: CONFIG }), deps({ startLightClient: (_config, _fetch, _report, route) => { starts.push(route); return quiet() } }))
     running.push(host)
@@ -314,7 +315,7 @@ describe('the light client of a tunnel-profile website', () => {
   const CONFIG: LightClientConfig = { executionRpcs: ['https://rpc.example'], consensusRpc: 'https://beacon.example', checkpoint: `0x${'ab'.repeat(32)}` }
 
   it('starts at the first tunnel-profile name that needs it, never before, and fetches through the routed fetch only', async () => {
-    const starts: Array<{ route: TunnelRoute | undefined, fetch: HostDeps['fetch'] }> = []
+    const starts: Array<{ route: ClientLane | undefined, fetch: HostDeps['fetch'] }> = []
     const lightClient = (): LightClient => ({ status: () => ({ state: 'off' }), provider: { request: async () => { throw new ResolutionError('not-synced', 'the light client is still syncing') } } })
     const spied = deps({ startLightClient: (_config, fetch, _report, route) => { starts.push({ route, fetch }); return lightClient() } })
     const host = await startHost(config({ lightClient: CONFIG }), spied)
@@ -335,9 +336,9 @@ describe('the light client of a tunnel-profile website', () => {
   })
 
   it('is told to wait the tunnel\'s time for a first sync, and the shared client is told the same, and to start late, only while the whole browser is on the tunnel', async () => {
-    const waits: Array<{ route: TunnelRoute | undefined, wait: number | undefined, startAfter: number | undefined }> = []
+    const waits: Array<{ route: ClientLane | undefined, wait: number | undefined, startAfter: number | undefined }> = []
     const lightClient = (): LightClient => ({ status: () => ({ state: 'off' }), provider: { request: async () => { throw new ResolutionError('not-synced', 'x') } } })
-    const record = (_config: LightClientConfig, _fetch: HostDeps['fetch'], _report: unknown, route?: TunnelRoute, pace?: { syncWaitMs: number, startAfterMs: number }): LightClient => { waits.push({ route, wait: pace?.syncWaitMs, startAfter: pace?.startAfterMs }); return lightClient() }
+    const record = (_config: LightClientConfig, _fetch: HostDeps['fetch'], _report: unknown, route?: ClientLane, pace?: { syncWaitMs: number, startAfterMs: number }): LightClient => { waits.push({ route, wait: pace?.syncWaitMs, startAfter: pace?.startAfterMs }); return lightClient() }
     const direct = await startHost(config({ lightClient: CONFIG }), deps({ startLightClient: record }))
     running.push(direct)
     await get(direct.port, 'unknown.eth', true)
@@ -370,7 +371,7 @@ describe('the light client of a tunnel-profile website', () => {
     })
 
     it('proves a tunnel-profile website\'s name with the shared client, and starts no client of its own', async () => {
-      const routes: Array<TunnelRoute | undefined> = []
+      const routes: Array<ClientLane | undefined> = []
       const spied = deps({ startLightClient: (_config, _fetch, _report, route) => { routes.push(route); return quiet() } })
       const host = await startHost(config({ lightClient: CONFIG, ethereumOutside: true }), spied)
       running.push(host)

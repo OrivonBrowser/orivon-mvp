@@ -256,9 +256,12 @@ manifest with a reason naming `support.issues`; absence is allowed, and a key of
 
 ### `version`: semver, ordering, and what an unparseable one costs
 
-`Manifest.version` is a **semver core plus optional prerelease**, build metadata stripped and
-ignored (per semver, `1.2.3+a` and `1.2.3+b` are the same version and neither is a rollback of the
-other). Two versions compare by release components in order (missing trailing components are
+`Manifest.version` is a **semver core plus optional prerelease**, build metadata ignored by the
+ordering (per semver, `1.2.3+a` and `1.2.3+b` are the same version and neither is a rollback of the
+other). A build part must still be dot-separated `[0-9A-Za-z-]` identifiers, as semver writes it:
+`1.2.3+build.7` and `1.2.3-rc.1+sha.abc-1` parse, while `1.2.3+`, `1.2.3+a..b`, `1.2.3+a b` and a
+second `+` do not, so the build part cannot carry free text onto a page that prints the version.
+Two versions compare by release components in order (missing trailing components are
 zero, so `1.2` and `1.2.0` are equal), then by prerelease per semver section 11.3-11.4 (a prerelease
 sorts below its release; numeric identifiers sort below alphanumeric ones).
 
