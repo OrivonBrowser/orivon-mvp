@@ -13,6 +13,7 @@ import type { HostLoadChoice, LightClientState, NodeNotice } from '../../protoco
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { DEFAULT_LOAD_ORDER } from '../../protocols/resolution/load-order.js'
 import type { LoadRow } from '../../protocols/resolution/load-order.js'
+import type { RecordType } from '../../protocols/resolution/records.js'
 import { PARTITION_HEADER, ROUTE_HEADER } from '../../loader/fetch/content-root.js'
 import { installFileFailureWatch, installPartitionStamp } from './partition-stamp.js'
 import { forEachWebsiteSession, websiteSessions } from '../sessions/website-sessions.js'
@@ -115,6 +116,17 @@ export function configureVerifier (options: { lightClientEnabled: () => boolean,
   if (options.swarmNodeEnabled !== undefined) configureSwarmNode({ enabled: options.swarmNodeEnabled })
   enabledByPerson = options.lightClientEnabled
   tabsOnVerifiedOrigin = () => anyTabOnVerifiedOrigin(options.windows(), options.servedFromCache)
+}
+
+/** The record an installed app was installed from, read from the loader's pins; none until the loader exists. */
+let pinnedRecordChoice: (origin: string) => Promise<RecordType | undefined> = async () => undefined
+
+/**
+ * Tells the verifier which record each installed app came from. A mount of the name of an app that has a pin (an update check, the
+ * apply of an offer) then follows that record and no other. Set once, by the loader's subsystem, which owns the pins.
+ */
+export function configurePinnedRecord (pinnedRecordOf: (origin: string) => Promise<RecordType | undefined>): void {
+  pinnedRecordChoice = pinnedRecordOf
 }
 
 /** The order the host loads by: the person's, with a test seam's conversion applied, so the config, a later message and the view read the same rows. */
@@ -244,6 +256,7 @@ const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthR
   supervisor: () => supervisor,
   routeOf: (origin) => routeOf(origin),
   choiceOf: choiceFieldsOf,
+  pinnedRecordOf: async (origin) => await pinnedRecordChoice(origin),
   throughTunnel: () => hostThroughTunnel,
   generationOf: (principal) => verifierStore().codePartitions.generationOf(principal),
   noteKept: (principal) => { verifierStore().codePartitions.noteKept(principal) }
