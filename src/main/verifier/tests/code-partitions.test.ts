@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import type { HostReplies } from '../../../protocols/verifier-host/protocol.js'
 import { PROFILES } from '../../route/site-partition.js'
 import type { Profile } from '../../route/site-partition.js'
-import { CodePartitions, MAX_KEEPING_PRINCIPALS, MAX_RETIRED_PARTITIONS, createCodeFilesForgetter, createProfileFilesForgetter } from '../code-partitions.js'
+import { CodePartitions, MAX_KEEPING_PRINCIPALS, MAX_RETIRED_PARTITIONS, createCodeFilesForgetter, createOriginProfileForgetter, createProfileFilesForgetter } from '../code-partitions.js'
 import { VerifierStore } from '../verifier-store.js'
 
 const SITE = 'https://tracker.example'
@@ -340,5 +340,36 @@ describe('forgetting what a principal kept inside one profile', () => {
     await expect(createProfileFilesForgetter({ partitions: () => parts, pins, unpin })(SITE, 'nym')).rejects.toThrow('the node answered 500')
     expect(parts.hasKept(SITE)).toBe(true)
     expect(parts.generationOf(SITE)).toBe(0)
+  })
+})
+
+describe('forgetting what a site and its integrations kept inside one profile', () => {
+  it('reaches the site\'s own principal and each integration of it that kept something, in that profile only', async () => {
+    const { parts } = fresh()
+    const held = new Map<string, Set<string>>()
+    const node = fakeNode(parts, held)
+    parts.noteKept(SITE)
+    parts.noteKept(INTEGRATION)
+    parts.noteKept('https://other.example')
+    held.set(node.nameOf(SITE, 'socks5'), new Set(['site-file']))
+    held.set(node.nameOf(INTEGRATION, 'socks5'), new Set(['integration-file']))
+    held.set(node.nameOf(INTEGRATION, 'nym'), new Set(['integration-in-nym']))
+    held.set(node.nameOf('https://other.example', 'socks5'), new Set(['theirs']))
+    await createOriginProfileForgetter({ partitions: () => parts, pins: node.pins, unpin: node.unpin })(SITE, 'socks5')
+    expect(held.get(`socks5:${SITE}@0`)?.size).toBe(0)
+    expect(held.get(`socks5:${INTEGRATION}@0`)?.size).toBe(0)
+    expect(held.get(`nym:${INTEGRATION}@0`)).toEqual(new Set(['integration-in-nym']))
+    expect(held.get('socks5:https://other.example@0')).toEqual(new Set(['theirs']))
+  })
+
+  it('tries every principal when one fails, and throws the first failure', async () => {
+    const { parts } = fresh()
+    parts.noteKept(SITE)
+    parts.noteKept(INTEGRATION)
+    const pins = vi.fn(async (principal: string): Promise<HostReplies['ipfs-pins']> => principal === SITE
+      ? { ok: false, failure: 'unavailable', reason: 'the IPFS node is off' }
+      : { ok: true, pins: [] })
+    await expect(createOriginProfileForgetter({ partitions: () => parts, pins, unpin: vi.fn() })(SITE, 'nym')).rejects.toThrow('the IPFS node is off')
+    expect(pins.mock.calls.map((call) => call[0])).toEqual([SITE, INTEGRATION])
   })
 })

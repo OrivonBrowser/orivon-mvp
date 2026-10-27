@@ -210,3 +210,19 @@ export function createProfileFilesForgetter (deps: CodeFilesDeps): (principal: s
     if (remains !== undefined) throw new Error(`the IPFS node may still hold files this site kept in its separate storage: ${remains}`)
   }
 }
+
+/** The forget of one profile for the site at `origin`: `createProfileFilesForgetter` for the site's own principal and each integration of it that kept something. Every principal is tried; the first failure is thrown. */
+export function createOriginProfileForgetter (deps: CodeFilesDeps): (origin: string, profile: Profile) => Promise<void> {
+  const forgetPrincipal = createProfileFilesForgetter(deps)
+  return async (origin, profile) => {
+    const failures: unknown[] = []
+    for (const principal of deps.partitions().principalsOf(origin)) {
+      try {
+        await forgetPrincipal(principal, profile)
+      } catch (error) {
+        failures.push(error)
+      }
+    }
+    if (failures.length > 0) throw failures[0]
+  }
+}

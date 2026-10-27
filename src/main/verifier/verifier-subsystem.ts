@@ -18,7 +18,7 @@ import { PARTITION_HEADER, ROUTE_HEADER } from '../../loader/fetch/content-root.
 import { installFileFailureWatch, installPartitionStamp } from './partition-stamp.js'
 import { forEachWebsiteSession, websiteSessions } from '../sessions/website-sessions.js'
 import { createVerifierRequests } from './verifier-requests.js'
-import { createCodeFilesForgetter, createProfileFilesForgetter } from './code-partitions.js'
+import { createCodeFilesForgetter, createOriginProfileForgetter } from './code-partitions.js'
 import { hostFieldsOf, LoadChoicesStore } from './load-choices.js'
 import { createChoiceWorkers } from './choice-workers.js'
 import type { ChoiceWorkers } from './choice-workers.js'
@@ -58,7 +58,6 @@ import { IPFS_NODE_IDENTITY } from '../../protocols/ipfs-node/protocol.js'
 import { SWARM_NODE_IDENTITY } from '../../protocols/swarm-node/protocol.js'
 import type { RouteService } from '../route/route-service.js'
 import { PROFILES } from '../route/site-partition.js'
-import type { Profile } from '../route/site-partition.js'
 import type { StandardsService } from '../standards/standards-service.js'
 import { configureNodeRoute } from './node-route.js'
 
@@ -298,25 +297,10 @@ export { requestHost, verifierContentAddress, verifierEthContentCid, verifierEth
 /** The principals of the site at `origin` whose files in the IPFS node Delete forgets: the site's own, and each integration of it that asked the node to keep something. */
 export const principalsKeepingFor = (origin: string): string[] => verifierStore().codePartitions.principalsOf(origin)
 
+/** What Delete and the removal of a profile's storage let go of in the IPFS node: every partition of a principal, and one profile of a site; each throws when something may remain. */
 const keptInTheNode = { partitions: () => verifierStore().codePartitions, pins: verifierIpfsPinsIn, unpin: verifierIpfsUnpinIn }
-
-/** Lets go of what one principal's code kept in the IPFS node, outside any profile and in each of them, and makes what the node cached for it unreachable; throws when something may remain. */
 export const forgetCodeFiles = createCodeFilesForgetter({ ...keptInTheNode, profiles: [undefined, ...PROFILES] })
-
-const forgetFilesInProfile = createProfileFilesForgetter(keptInTheNode)
-
-/** Lets go of the pins the site at `origin` and its integrations kept in `profile`, for the removal of the site's separate storage there; every principal is tried, and the first failure is thrown. */
-export async function forgetKeptFilesInProfile (origin: string, profile: Profile): Promise<void> {
-  const failures: unknown[] = []
-  for (const principal of principalsKeepingFor(origin)) {
-    try {
-      await forgetFilesInProfile(principal, profile)
-    } catch (error) {
-      failures.push(error)
-    }
-  }
-  if (failures.length > 0) throw failures[0]
-}
+export const forgetKeptFilesInProfile = createOriginProfileForgetter(keptInTheNode)
 
 /** What the verifier host has read from each local node this session (`traffic-ledger.ts`): reads in flight now, and bytes in all, those of earlier hosts included. */
 const ledger = new TrafficLedger(new Set(NODES.keys()))
