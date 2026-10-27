@@ -15,6 +15,8 @@ import { SITE_INFO_COMMAND_CHANNEL } from '../channels.js'
 import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
 import type { CapabilityKind, Pattern } from '../../contracts/index.js'
 import type { SiteInfo } from '../permissions/site-info.js'
+import { switchedOffUses } from '../permissions/site-uses.js'
+import { isGroupId, parseStandardCode } from '../../broker/policy/standard-code.js'
 import type { ProxyTestReply } from '../route/route-domain.js'
 import type { SiteInfoController } from '../permissions/site-info-controller.js'
 import type { SiteTrust } from '../browsing/site-trust.js'
@@ -51,6 +53,12 @@ export interface ProxyAddressResult {
   readonly info: SiteInfo
 }
 
+/** The answer to a switch of the Uses page: whether it was done, and the info the popup then draws. */
+export interface UseSwitchResult {
+  readonly ok: boolean
+  readonly info: SiteInfo
+}
+
 export interface ApplyResult {
   readonly info: SiteInfo
   /** Capabilities the person tried to turn on whose manifest had changed
@@ -76,6 +84,8 @@ export type SiteInfoCommand =
   /** One answer for one kind: `value` is `default`, `allow` or `block`; main refuses a kind that is not offered. */
   | { type: 'setSitePermission'; kind: string; value: string }
   | { type: 'revokePickedPath'; pickId: string }
+  /** One switch of the Uses page: a group of a standard code the site holds, taken back (off) or given back (on). On is accepted only for a row the person switched off in this popup. */
+  | { type: 'useSwitch'; code: string; group: string; on: boolean }
   /** Takes the update offered for this popup's origin: `cid` must name exactly the pending offer, and main refuses any other. */
   | { type: 'applyUpdate'; cid: string }
   /** "Open <home>": a new tab at the `domain` this origin's manifest names. No argument: main reads the name, the popup never supplies one. */
@@ -170,8 +180,14 @@ export function registerSiteInfoIpc (
   openScoreHelp: () => void = () => {},
   openSupport: (url: string) => void = () => {}
 ): void {
+  // Rows the person switched off here stay in the list, off, until this popup closes, so the switch can be put back; a new popup starts with none.
+  const switchedOff = switchedOffUses()
   // A website the person opened through their proxy from a routed app says so, in the tab the popover is about.
-  const withRoute = (info: SiteInfo): SiteInfo => controller.inSession(info, activeWebContents()?.session)
+  const withRoute = (info: SiteInfo): SiteInfo => {
+    const routed = controller.inSession(info, activeWebContents()?.session)
+    const uses = switchedOff.merge(routed.uses)
+    return uses === routed.uses ? routed : { ...routed, uses }
+  }
   // After the site's service workers are gone, and on every tab of the site: a worker the old source registered would answer a reload sent sooner from its own cache, and a tab left alone would go on showing the old source's page.
   const reloadForChoice = async (): Promise<void> => {
     try {
@@ -188,7 +204,7 @@ export function registerSiteInfoIpc (
   siteInfoWebContents.ipc.handle(SITE_INFO_COMMAND_CHANNEL, async (
     event: IpcMainInvokeEvent,
     command: SiteInfoCommand
-  ): Promise<void | boolean | SiteInfo | SiteTrust | null | SiteDataSnapshot | ApplyResult | TunnelResult | ProxyAddressResult | ProxyTestReply | SitePermissionsView | ApplyOutcome> => {
+  ): Promise<void | boolean | SiteInfo | SiteTrust | null | SiteDataSnapshot | ApplyResult | TunnelResult | ProxyAddressResult | UseSwitchResult | ProxyTestReply | SitePermissionsView | ApplyOutcome> => {
     if (!isFromSiteInfoWindow(event, siteInfoWebContents, popupUrl)) return
 
     switch (command.type) {
@@ -231,9 +247,21 @@ export function registerSiteInfoIpc (
         if (issues !== undefined && issues.startsWith('https://')) openSupport(issues)
         return
       }
+      case 'useSwitch': {
+        const { code, group, on } = command
+        const valid = typeof code === 'string' && typeof group === 'string' && typeof on === 'boolean' && parseStandardCode(code) !== null && isGroupId(group)
+        if (!valid) return { ok: false, info: withRoute(await controller.siteInfoFor(origin)) } satisfies UseSwitchResult
+        const row = controller.usesFor(origin).find((candidate) => candidate.code === code && candidate.group === group)
+        // Only a switch the person could see is moved: off a row the site holds, on a row they switched off here.
+        const allowed = on ? switchedOff.has(code, group) : row !== undefined
+        const ok = allowed && controller.useSwitch(origin, code, group, on) === 'ok'
+        if (ok && on) switchedOff.on(code, group)
+        else if (ok && row !== undefined) switchedOff.off(row)
+        return { ok, info: withRoute(await controller.siteInfoFor(origin)) } satisfies UseSwitchResult
+      }
       case 'revokePickedPath':
         await controller.revokePickedPath(origin, command.pickId)
-        return await controller.siteInfoFor(origin)
+        return withRoute(await controller.siteInfoFor(origin))
       case 'clearBrowserData': {
         const tab = activeWebContents()
         if (tab === undefined) return
