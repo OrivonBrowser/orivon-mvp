@@ -1,7 +1,10 @@
 // What a spec of `orivon.use` from a real page needs beyond the app-behaviour plumbing it reuses: a loopback origin the browser
 // treats as a Web3site that holds no grant of any kind yet, and a page call that reports what `orivon.use` came to as plain data.
+import { expect } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { appManifest, pageCall } from '../app-behaviours/app-behaviour-support.js'
+import { readQuestion, waitQuestion } from '../support/question-support.js'
+import { waitFor } from '../support/smoke-helpers.mjs'
 import type { AppServer } from '../app-behaviours/app-behaviour-support.js'
 
 export { startAppServer } from '../app-behaviours/app-behaviour-support.js'
@@ -62,4 +65,26 @@ export async function readRows (panel: Page): Promise<Array<{ id: string, words:
     risk: row.querySelector('.q-chip')?.textContent ?? '',
     on: row.querySelector('.q-switch')?.getAttribute('aria-checked') === 'true'
   })))
+}
+
+/** What a missing-provider sheet's title ends with. */
+const SHEET_END = 'Your browser has none yet.'
+
+/**
+ * The panel once it shows a missing-provider sheet (the one that follows an Allow for a code nothing provides), past its guard;
+ * never the question that came before it, which may still be on screen for a moment after it was answered.
+ */
+export async function waitMissingProviderSheet (app: ElectronApplication): Promise<Page> {
+  let panel: Page | undefined
+  const found = await waitFor(async () => {
+    try {
+      panel = await waitQuestion(app, 3_000)
+      return (await readQuestion(panel)).title.endsWith(SHEET_END)
+    } catch {
+      return false
+    }
+  })
+  expect(found, 'a missing-provider sheet is on screen').toBe(true)
+  await (panel as Page).waitForSelector('.q:not(.arming)')
+  return panel as Page
 }
