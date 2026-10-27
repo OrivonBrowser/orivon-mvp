@@ -29,7 +29,7 @@ runs a real upstream app.
 | `ported-apps/` | Real upstream apps running unchanged (the ones that need a ports checkout skip without it) |
 | `web3/` | `.eth` names, IPFS, Website level and Web3 Score |
 | `extensions/` | Chrome extensions: loading, permissions, popups, the store, `webRequest`, uninstall |
-| `integrations/` | `orivon.use` from a real page: the question a site's first ask draws, what each answer records, and what a site holding only a code grant is served |
+| `integrations/` | `orivon.use` from a real page and from its Workers: the question a site's first ask draws, what each answer records, and what a site holding only a code grant is served |
 | `tabs/` | The tab strip, groups, moves and drags, sleeping, crashes, split view, opening links |
 | `toolbar/` | The address bar, its dropdown, search engines and toolbar popups |
 | `library/` | Bookmarks, history, downloads, import and the side panel |

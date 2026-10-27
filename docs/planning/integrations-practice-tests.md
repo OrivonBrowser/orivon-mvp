@@ -908,6 +908,19 @@ PT-S1-10a-1  A page's own orivon.use prompts while uBlock Origin's main-world co
 
 ### S1-10b orivon.use from Workers: callable top-level member and code handles over the Worker port
 
+```
+PT-S1-10b-1  A real ported app's Worker calling IPFS_0_1.get through orivon.use reads verified bytes
+  Added:     2026-10-27, S1-10b, branch wip/int-S1-10b
+  Check:     a Worker of a real ported app that runs its logic off the page asks orivon.use(['IPFS_0_1']), calls get on the handle for a CID the app already knows, and receives the same bytes the IPFS gateway serves for that CID, verified against the CID
+  Why here:  the e2e spec drives a fixture Worker and the Web3 score code; only a real app's Worker, with its own bundler and its own message traffic around the call, shows that a handle crosses the Worker port intact and that a get with a body of real size comes back whole through it
+  Setup:     the IPFS_0_1 provider and its asker as built by the packages that follow this one; a ported app from the ports checkout whose Worker can be pointed at a code (any app that forks a module or starts a Worker with the shim's orivon); a profile with the IPFS node running; a CID of a few megabytes pinned on that node
+  Steps:     1. Open the app and let its Worker call orivon.use(['IPFS_0_1']). 2. Answer Allow on this site. 3. Have the Worker call get(cid) 50 times in a row and compare the bytes of the first and the last with the file the node holds, and watch the page's memory in the browser's task manager across the 50
+  Expected:  step 2 is the only question; every get answers the same bytes as the file, and the page's memory does not climb by a handle's worth per call
+  Failure:   a rejection invalid means the handle's arguments or result did not survive the port; denied means the Worker was not counted as the site; memory climbing per call means the page keeps a new handle for every ask
+  Evidence:  the digest of the bytes at the first and the last get, and the memory figure before and after
+  Status:    open
+```
+
 ### S1-11a Verifier eth-rpc: method allowlist, route, CCIP-Read per ETH_NET_0_1.call, test RPC seam
 
 PT-S1-11a-1  A real balance read through the light client
