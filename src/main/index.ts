@@ -218,7 +218,7 @@ export function boot (runtime: Runtime): void {
     publishOpenTabs(ctx, { on: (origin) => shell.windows.liveTabsOn(origin), origins: () => shell.windows.liveTabOrigins() })
     publishScoreVerdictFor(ctx, shell.scoreProvider.verdictFor)
     // Asked by every consent surface, long after this line: whether a site's high-risk rows are shown softened.
-    publishScoreSofteningFor(ctx, createShellSoftening({ siteTrustFor: (origin) => shell.windows.focused()?.siteTrustFor?.(origin), enabled: () => shell.settings.get('consent.softenForLevel4') }))
+    publishScoreSofteningFor(ctx, createShellSoftening({ siteTrustFor: (origin) => shell.windows.liveTabsOn(origin).length === 0 ? undefined : shell.windows.focused()?.siteTrustFor?.(origin), enabled: () => shell.settings.get('consent.softenForLevel4') }))
     // Read lazily by the control channel, which was wired before the settings it reads existed (ADR-0058). Published by the standards, so a score is asked the same way by trust and by use.
     const websiteScore = createPageScoreLookup({
       providerAddress: () => shell.settings.get('web3.scoreProvider'),

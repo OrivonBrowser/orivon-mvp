@@ -78,6 +78,15 @@ describe('the apps card switches for an app that is open', () => {
     expect((await createAppSwitches(ctxOf(broker), async () => await Promise.resolve(undefined)).rowsFor(APP))[0]).toMatchObject({ warning: true })
   })
 
+  it('asks for the softening only when a row warns, so listing apps looks no score up for one that cannot soften', async () => {
+    const broker = brokerOver()
+    await broker.registerApp(APP, MANIFEST)
+    await broker.grant(APP, 'tcp.connect', ['api.example.com:443'])
+    const asked = vi.fn(() => 4 as const)
+    await createAppSwitches(ctxOf(broker), asked).rowsFor(APP)
+    expect(asked).not.toHaveBeenCalled()
+  })
+
   it('refuses to turn on a capability the manifest does not declare', async () => {
     const broker = brokerOver()
     await broker.registerApp(APP, MANIFEST)

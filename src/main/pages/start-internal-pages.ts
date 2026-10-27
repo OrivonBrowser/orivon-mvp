@@ -105,9 +105,10 @@ function aboutDomain (): InternalDomain {
 
 /** Once per process. */
 export function startInternalPages (services: ShellServices, ctx: SubsystemContext): void {
-  const permissions = createPermissionsController(ctx)
+  const softeningFor = softeningFromContext(ctx, scoreLevelOverrideFor)
+  const permissions = createPermissionsController(ctx, softeningFor)
   const siteSettings = siteSettingsControllerFor(services, ctx)
-  const appSwitches = createAppSwitches(ctx, softeningFromContext(ctx, scoreLevelOverrideFor), announceEntryChange)
+  const appSwitches = createAppSwitches(ctx, softeningFor, announceEntryChange)
   // An app's devices are listed under Settings, Web3sites; a website's are under Sites; the origin decides which (ADR-0068).
   // An app not opened this session is still an app: its record on disk says so.
   const deviceRows = createDeviceRows(services.hidDevices, (origin) =>

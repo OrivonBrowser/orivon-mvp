@@ -4,6 +4,7 @@
 
 import type { CapabilityKind, Pattern } from '../../contracts/index.js'
 import type { SofteningFor } from '../consent/score-softening.js'
+import type { ScoreLevel } from '../../trust/website-level.js'
 import { isLocalFileKey } from '../../broker/policy/origin.js'
 import type { SubsystemContext } from '../registry.js'
 import { buildSiteInfo } from './site-info.js'
@@ -26,6 +27,14 @@ export interface AppSwitches {
   readonly set: (origin: string, capability: CapabilityKind, on: boolean, shown: readonly Pattern[]) => Promise<TurnOnResult>
 }
 
+/** Rows built with no softening; the Website level is asked, and the rows rebuilt, only when a row warns. */
+async function softenedRows (origin: string, build: (level?: ScoreLevel) => readonly SiteCapabilityRow[], softeningFor: SofteningFor): Promise<readonly SiteCapabilityRow[]> {
+  const plain = build()
+  if (!plain.some((row) => row.warning)) return plain
+  const level = await softeningFor(origin)
+  return level === undefined ? plain : build(level)
+}
+
 /** `changed` tells the chrome that what it knows of an app's permissions moved, so the key's dot follows a switch of this card at once (`../app-setup/entry-changes.ts`). */
 export function createAppSwitches (ctx: SubsystemContext, softeningFor: SofteningFor = () => undefined, changed: () => void = () => {}): AppSwitches {
   return {
@@ -34,14 +43,17 @@ export function createAppSwitches (ctx: SubsystemContext, softeningFor: Softenin
       if (broker === undefined) return []
       if (broker.app.isRegisteredSync(origin)) {
         try {
-          const [manifest, grants, pickedPaths, level] = await Promise.all([broker.app.manifest(origin), broker.app.grants(origin), broker.app.pickedPaths(origin), softeningFor(origin)])
-          return withUndeclaredHeld(buildSiteInfo(origin, manifest, grants, pickedPaths, true, level).capabilityRows, grants, level)
+          const [manifest, grants, pickedPaths] = await Promise.all([broker.app.manifest(origin), broker.app.grants(origin), broker.app.pickedPaths(origin)])
+          const build = (level?: ScoreLevel): readonly SiteCapabilityRow[] => withUndeclaredHeld(buildSiteInfo(origin, manifest, grants, pickedPaths, true, level).capabilityRows, grants, level)
+          return await softenedRows(origin, build, softeningFor)
         } catch {
           // A manifest that cannot be read this moment: the record on disk still says what is held.
         }
       }
       const persisted = broker.app.persistedAppsSync().find((app) => app.origin === origin)
-      return persisted === undefined ? [] : persistedCapabilityRows(persisted, (await broker.declinedCapabilitiesFor(origin)) ?? [], await softeningFor(origin))
+      if (persisted === undefined) return []
+      const declined = (await broker.declinedCapabilitiesFor(origin)) ?? []
+      return await softenedRows(origin, (level) => persistedCapabilityRows(persisted, declined, level), softeningFor)
     },
 
     async idleApps (listed) {

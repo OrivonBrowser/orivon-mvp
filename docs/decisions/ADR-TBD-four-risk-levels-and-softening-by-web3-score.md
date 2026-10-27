@@ -10,8 +10,8 @@
 
 Every request a person is asked to allow has a **risk from 0 to 10**, read from one table
 (`src/standards/risk-table.ts`): a capability kind with the patterns it names, and a group of a standard code raised to
-its section's floor (`src/standards/floors.ts`). The consent prompts, the site-info rows, the Settings rows and the
-re-ask of broad grants all read that table, so no two surfaces can disagree about which request is broad. A grant is
+its section's floor (`src/standards/floors.ts`). The re-ask of broad grants reads that table, and the wording's alarm marker is held to it by
+`tests/risk-table-agreement.test.ts` until the prompts draw levels, so no two surfaces can disagree about which request is broad. A grant is
 **broad** from risk 8: a connect kind that names any public address, an address that is not public or too many hosts to
 weigh, a kind that listens or binds, runs code as another site, shows another site's page, or reaches a key, an
 identity or a device.
@@ -39,8 +39,8 @@ showing a score is cheap and unlocking is where a dishonest provider does damage
 
 The old rule (`ADR-0037`) dropped every warning of a Level 4 site on every surface, and `ADR-0054` narrowed it to the
 developer override because one compromised provider could then remove every breadth warning from any site it named. The
-owner's spec for integrations (decision 19) keeps the softening, as presentation only, and asks for red with a
-double press, so the question became how a provider's score may soften without that danger.
+new rule keeps the softening, as presentation only, shows a high-risk request in red with a double press, turns the
+softening on by default and lets a person opt out, so the question became how a provider's score may soften without that danger.
 
 There were also two answers to "is this grant broad": the wording of each row, which carries the alarm marker, and the
 re-ask of broad grants, which needs the same answer in numbers. A third would have come with the prompts for code grants.
