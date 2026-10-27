@@ -15,12 +15,13 @@ import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } 
 import { findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, shownOnIpfs, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { findPopup } from './score-provider-support.js'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { answerEveryQuestion, noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 
 const ORIGIN = 'https://app.eth'
 const SHOWN = shownOnIpfs(`${ORIGIN}/`)
-const MANIFEST = { orivonApiVersion: 0, id: 'eth.orivon.fixture', name: 'Eth fixture', version: '1.0.0', entry: 'index.html', assets: ['app.js'], capabilities: {} }
+const MANIFEST = { orivonApiVersion: 0, id: 'eth.orivon.fixture', name: 'Eth fixture', version: '1.0.0+build.7', entry: 'index.html', assets: ['app.js'], capabilities: {} }
 const APP = {
   'index.html': '<!doctype html><meta charset="utf-8"><title>eth app</title><link rel="orivon-manifest" href="/.well-known/orivon.json"><body>eth app<script src="app.js"></script></body>',
   'app.js': 'document.body.dataset.app = "ran"',
@@ -90,6 +91,18 @@ it('installs a .eth app from verified IPFS content, pins its CID, and opens it f
         return ran === 'ran'
       }, 10_000)
       check(`with the gateway gone, it opens from its pin and its script runs (${String(ran)})`, reopened.ok && ran === 'ran')
+
+      // The Web3 Score page lists the pinned bundle's version without its build part.
+      await chrome.click('#web3-score-btn')
+      let versionRow: string | null = null
+      await waitFor(async () => {
+        const popup = findPopup(running)
+        if (popup === undefined) return false
+        versionRow = await popup.evaluate(() => Array.from(document.querySelectorAll('.evidence-list dt')).find((dt) => dt.textContent === 'Version')?.nextElementSibling?.textContent ?? null).catch(() => null)
+        return versionRow !== null
+      }, 10_000)
+      check(`the Web3 Score page reads the pinned version without its build part (${String(versionRow)})`, versionRow === '1.0.0')
+      expect(versionRow).toBe('1.0.0')
 
       expect(await noNativeDialogs(running)).toEqual([])
       expect(pin.content).toEqual({ cid: root, via: 'ipfs', pointersVerified: true })

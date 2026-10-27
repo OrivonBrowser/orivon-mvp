@@ -14,7 +14,7 @@ import { startTunnelProtocols } from './tunnel-protocols.js'
 import { NodeLinks } from './node-link.js'
 import { SourceConsent } from './gateway-consent.js'
 import { MAX_LOAD_ROWS } from './protocol.js'
-import type { FromHost, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, SiteProvenance, TunnelRoute } from './protocol.js'
+import type { FromHost, HostLoadChoice, LoadChoice, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, SiteProvenance, TunnelRoute } from './protocol.js'
 import { createVerifierServer } from './serve/server.js'
 import type { ClientLane, LightClientPace } from './light-client/light-client.js'
 import { paceOn } from './pace.js'
@@ -96,6 +96,12 @@ export function schemeOfRow (row: string): string | undefined {
   return type === 'ipfs' ? 'ipfs' : type === 'bzz' ? 'bzz' : type === 'https' || type === 'http' ? '' : undefined
 }
 
+/** The choice a request of the shell carries counts in the site's own partition only, as a page's request gets none outside it (`serve/server.ts`): a mount of a host that another site's page named would otherwise load it through a source the person chose for it elsewhere. */
+function choiceIn (request: HostLoadChoice & { readonly host: string, readonly partition: string, readonly only?: unknown }): LoadChoice {
+  if (request.partition === `https://${request.host}`) return choiceOfRequest(request)
+  return choiceOfRequest({})
+}
+
 export async function startHost (config: HostConfig, deps: HostDeps): Promise<RunningHost> {
   const nodes = new NodeLinks(deps.post)
   const consent = new SourceConsent()
@@ -129,7 +135,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const sites = new RoutedSites(sitesOf(registry, route), (tunnel) => tunnelSet(tunnel).sites)
   const codeSites = new RoutedSites(sitesOf(registry, route, MAX_MOUNTS_PER_PRINCIPAL), (tunnel) => tunnelSet(tunnel).codeSites)
   const certificate = createRunCertificate()
-  const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route }, consent)
+  const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route }, consent, (held) => { deps.post({ type: 'source-held', ...held }) })
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
     server.listen(config.port, '127.0.0.1', () => {
@@ -159,9 +165,9 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       case 'ipfs-add': return await ipfsAdd(request, keep, cancelled)
       case 'ipfs-pin': return await ipfsPin(request, keep, cancelled)
       case 'ipfs-pins': return await ipfsPins(request, keep, cancelled)
-      case 'mount': return provenanceOf(request.host, await sites.get(request.host, request.partition, request.route, false, false, choiceOfRequest(request)))
+      case 'mount': return provenanceOf(request.host, await sites.get(request.host, request.partition, request.route, false, false, choiceIn(request)))
       case 'provenance': {
-        const current = await sites.current(request.host, request.partition, request.route, choiceOfRequest(request))
+        const current = await sites.current(request.host, request.partition, request.route, choiceIn(request))
         return current === undefined ? null : provenanceOf(request.host, current)
       }
     }

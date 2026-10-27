@@ -60,6 +60,15 @@ export interface LightClientConfig {
   readonly checkpoint: string
 }
 
+/**
+ * The header the shell stamps on a request of a site that holds a broad grant the person has not confirmed for a server's files: the
+ * host then fetches nothing from a source it cannot check. Set or stripped on every request of a session, like the load-from header.
+ */
+export const HOLD_UNCHECKED_HEADER = 'x-orivon-hold-unchecked'
+
+/** The longest web server (`host:port`) a held-source notice may name. */
+export const MAX_HELD_SERVER = 261
+
 /** A mount needs the local node `node` (a kind's name): main starts it if it is not running. */
 export interface NodeWanted { readonly type: 'node-wanted', readonly node: string }
 /** What main says the local node `node` is doing, as its answer to `node-wanted` and whenever it changes. */
@@ -206,19 +215,23 @@ export interface IpfsPin {
 
 /**
  * How one site is mounted: what the person chose for it about where it loads from (the row to load through before the others, `from`,
- * and whether a second source is compared), and `only`, the one record, by its own type, that an update check of an installed
- * app holds the load to. A mount held to a record is kept apart from the same site mounted without it.
+ * and whether a second source is compared), `only`, the one record, by its own type, that an update check of an installed
+ * app holds the load to, and `holdUnchecked`, set while the site holds a broad grant not yet confirmed for a source nothing checks,
+ * which the walk then refuses to fetch from. A mount held to a record or held back from unchecked sources is kept apart from the same
+ * site mounted without it.
  */
 export interface LoadChoice {
   readonly from?: string
   readonly crossCheck: boolean
   readonly only?: RecordType
+  readonly holdUnchecked?: true
 }
 
 /** A `LoadChoice` as a request to the host carries it, each field present only when set. */
 export interface HostLoadChoice {
   readonly loadFrom?: string
   readonly crossCheck?: true
+  readonly holdUnchecked?: true
 }
 
 export type HostRequest =
@@ -262,6 +275,19 @@ export type ToHost =
   /** The person changed the load order: from the next mount, sources are tried in this order. */
   | { readonly type: 'load-order', readonly order: readonly LoadRow[] }
 
+/**
+ * A load of `host` reached a row nothing can check while the shell held the site back from one, and was answered with the holding page.
+ * `server`: the web server the row would load from. `navigation`: the request was a page load, not a file. Main asks about the site
+ * `host` names, in the tabs showing it, whatever page the request came from.
+ */
+export interface SourceHeldNotice {
+  readonly type: 'source-held'
+  readonly host: string
+  readonly row: string
+  readonly server?: string
+  readonly navigation: boolean
+}
+
 export type FromHost =
   | { readonly type: 'listening', readonly fingerprint: string }
   | { readonly type: 'failed', readonly stage: 'start' | 'listen', readonly message: string }
@@ -275,6 +301,7 @@ export type FromHost =
   | NodeWanted
   /** What the host has read from the local node `node` this session: reads in flight now, and bytes read in all. Sent at most once a second, and only while the node is read. */
   | { readonly type: 'node-traffic', readonly node: string, readonly active: number, readonly bytes: number }
+  | SourceHeldNotice
   /** A top-level-domain name was mounted from content of the protocol serving `scheme`, so the shell can show `<scheme>://<host>`. An empty `scheme` is a source with none (a web server's record): main forgets the name's scheme and the shell shows its plain origin. */
   | { readonly type: 'name-scheme', readonly host: string, readonly scheme: string }
   /**

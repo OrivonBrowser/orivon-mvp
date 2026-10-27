@@ -2,7 +2,7 @@
 // while it is down: a request is a message with an id, a reply the host's
 // answer to it.
 
-import type { FromHost, HostConfig, HostReplies, HostRequest, LightClientState } from '../../protocols/verifier-host/protocol.js'
+import type { FromHost, HostConfig, HostReplies, HostRequest, LightClientState, SourceHeldNotice } from '../../protocols/verifier-host/protocol.js'
 import { isFromHost, isHostReplyValue } from './host-messages.js'
 import { ProcessSupervisor } from './process-supervisor.js'
 import type { HostProcess, ProcessDeps, ProcessEvents } from './process-supervisor.js'
@@ -18,6 +18,8 @@ export interface SupervisorEvents extends ProcessEvents {
   /** A mount needs the local node of a kind, by its name. */
   nodeWanted?: (node: string) => void
   nameScheme: (host: string, scheme: string) => void
+  /** A load of a site was held back from a source nothing can check, and the person is to be asked (`source-held`). */
+  sourceHeld?: (notice: SourceHeldNotice) => void
   /** A resolution began or stopped waiting on a standard code (`code-wait`), whom it serves in the host's words. */
   codeWait?: (wait: { readonly id: number, readonly code: string, readonly onBehalfOf: string, readonly state: 'start' | 'end' }) => void
   /** What the host has read from a local node, by its name: reads in flight and bytes read this session. */
@@ -111,6 +113,7 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
       case 'node-traffic': events.nodeTraffic?.(message.node, message.active, message.bytes); break
       case 'swarm-feed-index': events.swarmFeedIndex(message.feed, message.index); break
       case 'name-scheme': events.nameScheme(message.host, message.scheme); break
+      case 'source-held': events.sourceHeld?.(message); break
       case 'code-wait': events.codeWait?.({ id: message.id, code: message.code, onBehalfOf: message.onBehalfOf, state: message.state }); break
       case 'reply': {
         const pending = this.pending.get(message.id)

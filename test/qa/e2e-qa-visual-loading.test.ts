@@ -1,6 +1,7 @@
 // Visual QA of Settings > Web3 > Load sites from: the table at its default order, with a row lifted mid-drag, and with
-// the HTTP row switched on; and of a name loaded from its server record (the red Unprotected mark) and the page that offers a
-// server set to Ask, each in light and in dark, audited, compared with a machine-local pixel baseline and
+// the HTTP row switched on; of a name loaded from its server record (the red Unprotected mark) and the page that offers a
+// server set to Ask; and of a site holding a broad grant held back from its server (the question and the holding page), each in
+// light and in dark, audited, compared with a machine-local pixel baseline and
 // written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them).
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
@@ -12,10 +13,13 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { DEFAULT_LOAD_ORDER, encodeLoadOrder, setMode } from '../../src/protocols/resolution/load-order.js'
 import { clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
-import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer } from '../support/qa-helpers.js'
-import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
+import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
+import { answerAccepting, questionGone, readQuestion, stubNativeDialogs } from '../support/question-support.js'
 import { waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { savedGrants } from '../web3/first-visit-support.js'
+import { chooseLoadFrom, heldQuestion, HOLDING_TITLE, pressHeld, startReaskRig } from '../web3/reask-support.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
@@ -119,6 +123,52 @@ for (const scheme of SCHEMES) {
     } finally {
       await closeElectron(app)
       await server.close()
+    }
+  }, QA_TEST_TIMEOUT_MS * 3)
+}
+
+/** The line of the question that names the server, whose port changes on every run. */
+const UNCHECKED_SERVER_LINE: Rect = { x: 188, y: 130, width: 420, height: 60 }
+
+for (const scheme of SCHEMES) {
+  it(`a site holding a broad grant is asked before it loads from its server, and holds a page meanwhile (${scheme})`, async () => {
+    const rig = await startReaskRig()
+    let app: ElectronApplication | undefined
+    try {
+      const started = await rig.launch({ scheme })
+      app = started.app
+      const running = app
+      const { chrome } = started
+      await stubNativeDialogs(running)
+      await runPhase('visual states of a site held back from its server', async (check) => {
+        const userData = profileDirOf(running) as string
+        await clickAddressBarRetrying(chrome, 'reask.eth')
+        await answerAccepting(running)
+        check('reask.eth loads from IPFS', (await waitForTab(chrome, { title: 'reask from ipfs' }, 60_000)).ok)
+        check('its broad grant is saved', await waitFor(() => savedGrants(userData, 'https://reask.eth').includes('tcp.connect'), 20_000))
+        check('the https row is chosen for it', await chooseLoadFrom(running, chrome, 'https'))
+        const panel = await heldQuestion(running, 'reask.eth')
+        if (panel === undefined) throw new Error('the question about loading from the server did not open')
+        await panel.waitForSelector('.q:not(.arming)')
+        const said = await readQuestion(panel)
+        check('the question offers the grant and the two answers', said.choices.length === 1 && said.buttons.join('|') === 'Not now|Load from the server', JSON.stringify(said))
+        check('the tab shows the holding page', (await waitForTab(chrome, { title: HOLDING_TITLE }, 60_000)).ok)
+        await state(check, running, `unchecked-source-question-${scheme}`, {
+          expected: 'A question panel floats over the page, directly under the address pill: a header naming reask.eth, the title "reask.eth now loads from its server", the message that Orivon cannot check what the server sends and that reask.eth holds permissions given while its files were checked, one switch row for the permission to reach any server, switched on and drawn as a warning, no note under it while the switch is on, and two readable buttons, Not now (focused) and Load from the server. Text and buttons are fully inside the panel in this colour scheme, nothing is cut, and the page behind shows the holding page.',
+          action: 'Granted reask.eth everything on its first visit from IPFS, chose its https row in the site panel and waited for the question to arm.',
+          ignore: [UNCHECKED_SERVER_LINE]
+        })
+        await pressHeld(panel, 'Not now')
+        check('the question is gone', await waitFor(async () => await questionGone(running), 20_000))
+        check('the holding page stays', (await waitForTab(chrome, { title: HOLDING_TITLE }, 20_000)).ok)
+        await state(check, running, `unchecked-source-holding-page-${scheme}`, {
+          expected: 'A tab at https://reask.eth/ shows the heading "Orivon is asking before this site loads from its server", under it the paragraph that the name\'s next source is its server, which Orivon cannot check, that the site holds permissions it was given while its files were checked so Orivon asks first, and to answer the question above, or Try again to be asked again, and that another source can be chosen under Load from in the site panel, then the address https://reask.eth, the detail line that a source Orivon cannot check is held back until the person answers, and a Try again button. No question panel is open, the address bar names reask.eth, and nothing overlaps or is cut.',
+          action: 'Pressed Not now on the question, so only the holding page is left.'
+        })
+      })
+    } finally {
+      if (app !== undefined) await closeElectron(app)
+      await rig.close()
     }
   }, QA_TEST_TIMEOUT_MS * 3)
 }

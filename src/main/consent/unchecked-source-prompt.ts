@@ -7,6 +7,8 @@ import { askCaller } from './ask-caller.js'
 import { describeCapabilityGrant } from './grant-prompt-capability.js'
 import { formatOriginForDisplay } from './grant-prompt-origin.js'
 import type { DialogCaller } from './request-grant.js'
+import { riskLevelOf } from './risk-scale.js'
+import { capabilityRisk } from '../../standards/risk-table.js'
 
 export interface UncheckedSourceFacts {
   /** The committed origin of the tab, shown as the panel's header line. */
@@ -40,12 +42,14 @@ export function uncheckedSourceQuestion (facts: UncheckedSourceFacts): QuestionS
     message: `Orivon cannot check what ${facts.server} sends, and the server can change it at any time. ${facts.name} holds permissions you gave it while its files were checked.${plainHttp}`,
     choices: facts.grants.map(({ capability, patterns }, index) => {
       const { message, explanation } = describeCapabilityGrant(capability, patterns)
-      return { id: String(index), icon: capability, message, ...(explanation === undefined ? {} : { detail: explanation }), warning: true, on: true }
+      return { id: String(index), icon: capability, message, ...(explanation === undefined ? {} : { detail: explanation }), warning: true, on: true, risk: riskLevelOf(capabilityRisk(capability, patterns)) }
     }),
     choicesNote: 'Switch off what it should not keep when it loads from the server.',
     buttons: ['Not now', 'Load from the server'],
     cancelId: NOT_NOW,
     guarded: [NOT_NOW, LOAD],
+    // Load keeps the grants still switched on, so it needs two presses while one of them is high or severe: every broad grant is.
+    doublePressWhenRisky: [LOAD],
     focus: NOT_NOW
   }
 }

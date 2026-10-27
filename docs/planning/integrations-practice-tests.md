@@ -125,7 +125,7 @@ PT-P1-06b-1  A real Web3site kept offline shows its remembered icon, its manifes
   Why here:  The e2e fixtures use loopback apps with no favicon and no kept bundle; only a real published site, a real history database and a real kept bundle show whether the icon, the name and the shown address agree with what the person saw in the tab
   Setup:     A test build with network access and history on. A fresh profile. A published Web3site with a manifest name and a favicon, for example webtorrent.orivonstack.eth, opened once and allowed on its first visit so it is kept offline, then given one permission
   Steps:     1. Open the site in a tab and note its icon and the address bar text. 2. Open orivon://settings/apps. 3. Screenshot the Kept offline list closed, then open the row and screenshot it again. 4. Switch the permission off in the panel and screenshot. 5. Press Tab from the list heading and use Enter and Space on the toggle
-  Expected:  One row in Kept offline with the tab's icon, the manifest name over the address as the address bar shows it, "Version <v> · 1 permission" (then "No permissions" after step 4), and an open panel with the permissions, the tunnel row, a "Keeps ... of files" line and "Kept offline since <date>, version <v>." The row stays open when the switch is moved and when the site grants something from another tab. Tab reaches each toggle and Enter and Space open and close it
+  Expected:  One row in Kept offline with the tab's icon, the manifest name over the address as the address bar shows it, "1 permission · Version <v>" (then "No permissions · Version <v>" after step 4), and an open panel with the permissions, the tunnel row, a "Keeps ... of files" line and "Kept offline since <date>, version <v>." The row stays open when the switch is moved and when the site grants something from another tab. Tab reaches each toggle and Enter and Space open and close it
   Failure:   A letter mark although the tab had an icon: the icon was looked up under another address than history keeps it under. The address instead of the name: the kept manifest was not read. A row closing on a redraw: the open set is not kept
   Evidence:  Four screenshots and the address bar text
   Status:    open
@@ -596,6 +596,41 @@ PT-P2-15-1  A real name with both a contenthash and content.ipfs: moving only th
 
 ### P2-18b Hold an unchecked load of a site holding broad grants, and ask
 
+````
+PT-P2-18b-1  A real installed app whose name moves to its server: the question appears once, Not now leaves only the holding page, and the answer survives a restart
+  Added:     2026-10-27, P2-18b, branch wip/int-P2-18b
+  Check:     An app installed from its IPFS site and given a broad grant, then moved to the https row of its name, shows the holding page and the question, runs no script of the server's under the name until Load from the server is pressed, and is held again after a restart if the person said Not now
+  Why here:  The spec answers the question with a button press and reads the record servers' logs; only a real installed app, a real name and a real server show that no page script ran (DevTools' Sources and Network panels), that the question is one and not several, and that a restart finds the grants on disk before anything registers the app
+  Setup:     A test build with ORIVON_TEST_ETH_FIXTURES naming a test .eth name whose contenthash is a published Web3site asking to reach any server (net.tcp.connect "*:*"), and whose content.https is a real static site you control with an access log. Launch through node scripts/run-headless.mjs, a fresh profile
+  Steps:     1. Open the name and press Grant all. 2. Open the site info and choose Load from the https row. 3. Read the page and the question, open DevTools on the tab, and read the Network panel and the server's access log. 4. Press Not now and quit the browser. 5. Start it again on the same profile, open the name and choose the https row again. 6. This time switch the network grant off and press Load from the server. 7. Open the site info, then open the name again
+  Expected:  Step 3: the tab shows "Orivon is asking before this site loads from its server" and the question lists the network grant with its switch on; the Network panel holds no request to the server and the access log is empty. Step 4: the holding page stays. Step 5: the question appears once more, which proves the grant was found on disk. Step 6: the holding page goes, and the site info lists no network permission. Step 7: nothing is asked. The tab then shows a failed load, because an app installed from IPFS is served from the verifier only against the content root it was installed from and a server record has none; that is not the hold
+  Failure:   A request in the access log before step 6 means the hold did not reach the host: the stamp lacked the grant. No question in step 5 means the grant was read only when it became live. A question again in step 7 means the answer was not kept. The network grant still listed after step 6 means the switch did not revoke it
+  Evidence:  The holding page and the question as screenshots, the Network panel and the server's access log from step 3, and the site info before and after step 6
+  Status:    open
+
+PT-P2-18b-2  A real name with only a server record, given a broad grant on its first visit, is asked once more and then loads from its server
+  Added:     2026-10-27, P2-18b, branch wip/int-P2-18b
+  Check:     A name whose only record is content.https shows its first-visit question as any other; once Grant all is pressed, the question about loading from the server follows at once, and Load from the server shows the server's page with the grant kept
+  Why here:  The spec serves the name from a test server with a made-up certificate; only a real name and a real server show that the over-asking right after the first grant is one question, readable as such, and that the page then runs from the server with the permission
+  Setup:     A test build with ORIVON_TEST_ETH_FIXTURES naming a test .eth name that has a content.https record and nothing else, whose server serves a Web3site asking to reach any server (net.tcp.connect "*:*") and its .well-known/orivon.json. Launch through node scripts/run-headless.mjs, a fresh profile
+  Steps:     1. Open the name and press Grant all on the first-visit question. 2. Read the question that follows. 3. Press Load from the server. 4. Open the name again
+  Expected:  Step 2: the question says the name now loads from its server and lists the network grant with its switch on. Step 3: the server's page shows, with the network grant still listed in the site info. Step 4: nothing is asked
+  Failure:   No question after step 1 means the grant reached the stamp too late. The server's page missing after step 3 means the answer did not load the tab again. A question in step 4 means the answer was not kept
+  Evidence:  Both questions as screenshots, the site info after step 3, and the server's access log
+  Status:    open
+
+PT-P2-18b-3  A background update check with no tab open on a held origin does nothing until the site is opened
+  Added:     2026-10-27, P2-18b, branch wip/int-P2-18b
+  Check:     While no tab shows a site that holds a broad grant not yet confirmed for a server, a background check of that site asks nothing and changes no grant; opening the site afterwards asks once
+  Why here:  The unit test hands the question a list of tabs; only a real profile with a real update check shows that nothing opens a panel in another site's tab or in a window the person has not got
+  Setup:     The profile of PT-P2-18b-1 after step 4, with the name's page closed and the https row chosen for it. A second site open in another tab, so the window has a tab to ask in
+  Steps:     1. Wait for the app's next update check (or restart and wait for the first), without opening the name. 2. Read every tab for a question and the permissions page for the name's grants. 3. Open the name
+  Expected:  Steps 1 and 2: no question in any tab, and the name's network grant is still listed. Step 3: the holding page and the question, once
+  Failure:   A question in the other site's tab means the ask went to a tab that does not show the site. A grant gone or changed in step 2 means a check acted without an answer
+  Evidence:  A screenshot of every tab after step 1, and the permissions page before and after
+  Status:    open
+````
+
 ### P2-19 Features, roadmap, glossary, decision log and the journey
 
 ### P2-20 DNSLink with several values, and the DDOC= record: each a record of an ipns:// DNS
@@ -831,6 +866,31 @@ PT-S1-09a-2  A slow or unreachable provider never softens a prompt
 
 ### S1-09b Question panel: risk chips, live double press, score badge, fact lines, single-choice
 
+```
+PT-S1-09b-1  The risk chips and the stop icon read clearly in light and in dark, next to a red and a green score shield
+  Added:     2026-10-27, S1-09b, branch wip/int-S1-09b
+  Check:     A person tells Low, Medium, High and Severe apart at a glance in both colour schemes, nobody takes the chip for the site's score, and nothing in the panel is green except a Level 4 shield
+  Why here:  The visual spec proves the audit and the pixels; only a person looking decides whether four greys, ambers and reds read as a scale and not as the score beside them
+  Setup:     A test build launched sandboxed, once with the system in light and once in dark. The build's test hook asks a question with one row of each level and the asker's badge at Level 4, then again with the badge at Level 1
+  Steps:     1. Read the panel with the Level 4 badge. 2. Read it with the Level 1 badge. 3. Switch the colour scheme and repeat 1 and 2
+  Expected:  The four chips are Low (grey), Medium (amber), High (red) and Severe (black on red, with an octagon stop icon); the only green is the Level 4 shield, the only red shield is Level 1; asked what the "High" chip means, a newcomer answers a risk and not a score
+  Failure:   A newcomer reading a chip as the score, a chip that melts into the card in one scheme, or Severe told from High by colour alone
+  Evidence:  Four screenshots, light and dark at each badge level
+  Status:    open
+
+PT-S1-09b-2  With the keyboard alone, the double press arms when a red row is on and disarms when it is off
+  Added:     2026-10-27, S1-09b, branch wip/int-S1-09b
+  Check:     Tab, Space and Enter only: the guarded button answers on a second Enter while a high or severe row is switched on, and on the first once the row is off again
+  Why here:  The e2e spec presses with a scripted focus; only a person's hands show that focus lands on the right button, that the line above the buttons is read and that no stray Enter answers
+  Setup:     The same test build and question, with the Severe row off at the start
+  Steps:     1. Tab to the Allow button and press Enter. 2. Tab to the Severe row's switch, press Space, Tab to Allow and press Enter once, then Enter again. 3. Repeat from a new question, switch Severe on and off again, then press Enter on Allow
+  Expected:  Step 1 answers at once. Step 2: the line "Press Only this time or Allow on this site twice: a high-risk row is on." appears, the first Enter on either button turns it to "Press again" and answers nothing, the second answers. Step 3 answers at once and the line is gone
+  Failure:   An answer on the first Enter at step 2 (the rule did not read the row), or a button still asking for two presses at step 3 (the rule did not drop it)
+  Evidence:  A screen recording of the key presses and the line
+  Status:    open
+```
+
+
 ### S1-10a Preload: orivon.use with guarded, frozen, null-prototype handles; boundary e2e and
 
 ```
@@ -956,6 +1016,30 @@ PT-S1-13-1  The site info of vitalik.eth reads 'Proven by Helios at block N' wit
 ````
 
 ### S1-14a Code-grant prompt, fingerprint-safe asks, ctx.askCodeGrant; new test/integrations area
+
+````
+PT-S1-14a-1  A code nothing provides and a code something provides answer in the same time after Allow
+  Added:     2026-10-27, S1-14a, branch wip/int-S1-14a
+  Check:     Over 20 runs, a page's use(['BTC_NET_0_1']) (no provider) and use(['WEB3_SCORE_0_1']) (the built-in provider) resolve within the same 50 ms window after the person presses Allow on this site, so the page cannot tell from the time which code the browser supports
+  Why here:  The unit tests prove no provider is consulted before the answer; only a real page timing a real answer shows that the broker's work after the click does not differ, on this machine's clock, between a provided and an unprovided code
+  Setup:     The e2e build (node scripts/build-e2e.mjs) and a throwaway script beside test/integrations/e2e-use-grant-prompt.test.ts that uses its use-support.ts: a bare Web3site, and for each of 20 rounds and each of the two codes a fresh visit, an askUse whose page script records Date.now() when the promise settles, and answerQuestion(app, 'Allow on this site') whose caller records Date.now() just before the press
+  Steps:     1. Run the script with node scripts/run-headless.mjs. 2. Read the table of settle time minus press time, per code and round. 3. Run it again with the Web3 Score provider switched off in the profile
+  Expected:  The medians of the two codes differ by less than 50 ms and so do their slowest rounds; with the provider off, the score code's column does not move
+  Failure:   A column slower by more than 50 ms means the answer waits on a provider or a lookup after the click, so a page could tell what is installed by timing the answer
+  Evidence:  The table and the machine it ran on, saved with the run
+  Status:    open
+
+PT-S1-14a-2  Six rows from three codes stay readable and scroll inside the panel, and the buttons never scroll off
+  Added:     2026-10-27, S1-14a, branch wip/int-S1-14a
+  Check:     A page that asks for three codes of two groups each gets one question with six rows that is no taller than the 460 px panel, scrolls its rows, and keeps the three buttons in view whatever the window size
+  Why here:  The visual states draw one and two rows; only a real window at the smallest size the shell allows shows that six rows do not push the buttons out, and that a row wraps its provider line instead of widening the panel
+  Setup:     A real build, a loopback page registered as a Web3site, a profile with a provider added for ETH_NET_0_1 whose name is 60 characters long, and the window at its minimum size
+  Steps:     1. From the page's script call orivon.use(['ETH_NET_0_1', 'BTC_NET_0_1', 'IPFS_0_1']). 2. Look at the question. 3. Scroll the rows with the wheel and with the keyboard. 4. Switch the last row off and press Allow on this site
+  Expected:  The panel is the same width as for one row and no taller than 460 px; the rows scroll and the buttons stay below them in view; the long provider name wraps; the last row's switch can be reached with the keyboard; the answer leaves that group out
+  Failure:   A button below the fold, a horizontal scroll, text over a chip or a switch that cannot be reached by the keyboard
+  Evidence:  A screenshot of the panel at the top and at the bottom of its rows, in light and in dark
+  Status:    open
+````
 
 ### S1-14b Missing-provider sheet
 
@@ -1375,6 +1459,44 @@ PT-FX-10-1  An app pinned with a field this build refuses still opens, and a wid
   Status:    open
 ```
 
+### FX-04 Verifier host: CCIP reads and http records stay inside the tunnel and the fence, record files are read within the buffer budget, a DDOC file is typed by the tree
+
+````
+PT-FX-04-1  The offchain lookup of a tunnelled website's eth_call leaves through its tunnel, not from the person's address
+  Added:     2026-10-27, FX-04, branch wip/int-FX-04
+  Check:     A website that has the Nym tunnel on, while "Use tunnel to run network nodes" is off, calls ETH_NET_0_1_READONLY on a contract that reverts with an OffchainLookup naming a server the tester runs, and that server sees the tunnel's exit address and never the tester's
+  Why here:  The unit tests give the host fake fetches and say which one a lookup reached; only a real tunnel and a real server show the address a lookup arrives from
+  Setup:     A test build with the Ethereum light client on (ORIVON_ETH_LIGHT_CLIENT=on) and Nym installed. A contract on mainnet or a devnet whose call reverts OffchainLookup with a URL on a server the tester controls, logging the address of every request. "Use tunnel to run network nodes" off in Settings under Tunnels. A page of a website with the Nym tunnel turned on in its site-info popover that holds the ETH_NET_0_1_READONLY grant and calls it. The same again with the whole browser on the tunnel
+  Steps:     1. From the page, eth_call the contract and note the answer. 2. Read the lookup server's log. 3. Repeat with the whole browser on the tunnel
+  Expected:  The call returns the gateway's answer; the log shows one request per call, from an address that is not the tester's own, in both runs
+  Failure:   A request from the tester's own address: the lookup left outside the tunnel again, and the page's server can link the tunnelled visitor to the person
+  Evidence:  The server's log with the tester's own address beside it, for both runs
+  Status:    open
+````
+
+````
+PT-FX-04-2  A page that embeds many subnames of a name whose records declare large files cannot grow the verifier host's memory past its budget
+  Added:     2026-10-27, FX-04, branch wip/int-FX-04
+  Check:     A page embedding images from 64 wildcard subnames, each of which declares a 16 MiB file in its DDOC tree and serves it slowly, keeps the verifier host's resident memory within a few hundred megabytes, and the other tab's .eth load stays responsive
+  Why here:  The unit tests count what the budget is asked for; only a real host process shows its resident memory, and only real wildcard resolution gives 64 mounts
+  Setup:     A test build with ORIVON_TEST_ETH_FIXTURES naming 64 subnames, each with content.https and content.ddoc records for a local server (recordUrlsOnLoopback on) that holds a 16 MiB file and answers it a megabyte a second. Another tab with a small published .eth site. A way to read the resident memory of the verifier host's process (its pid from the process list)
+  Steps:     1. Note the host's memory. 2. Open a page that embeds <img src="https://sN.test.eth/big.bin"> for the 64 names and never reads them. 3. After a minute note the host's memory again. 4. Load the small site in the other tab and time it. 5. Close the first page and wait twenty seconds
+  Expected:  Step 3 shows a rise of no more than about 200 MB; many of the images fail with a page that says the verifier is holding too many files, and step 4 loads in its usual time. Step 5 brings the memory back down
+  Failure:   A rise of several gigabytes or the host exiting: a read is held outside the budget again, and every .eth, ipfs:// and bzz:// tab goes with it
+  Evidence:  The memory figures of steps 1, 3 and 5 and the time of step 4
+  Status:    open
+````
+
+````
+PT-FX-04-3  A page that embeds another .eth site cannot tell from how it loads which source the person chose for that site
+  Added:     2026-10-27, FX-04, branch wip/int-FX-04
+  Check:     With "Load from" set to a source for good.eth, a page of evil.eth that embeds an image of good.eth loads it as it would with no choice, and the person's choice shows only when good.eth is opened itself
+  Why here:  The unit test of the stamp fakes Chromium's request owner; only a real session shows which frame a request came from and what headers the verifier received
+  Setup:     A test build with two test .eth names: good.eth serving a favicon from IPFS and from a content.https server on a loopback origin (recordUrlsOnLoopback on), and evil.eth whose page has <img src="https://good.eth/favicon.ico"> with onload and onerror handlers that record which fired and when. In Settings under Web3 the https row Off. In good.eth's site-info popover, Load from the https server
+  Steps:     1. Open good.eth and confirm in the site info that it loaded from the https server. 2. Open evil.eth and read what the handlers recorded. 3. Clear the choice for good.eth and open evil.eth again
+  Expected:  Step 2 and step 3 record the same thing: the image loads from the source the person's order gives it (IPFS here), the https server's log shows no request during evil.eth's load, and the timing does not differ between the two
+  Failure:   The https server was asked while evil.eth loaded, or step 2 differs from step 3: the choice for good.eth reached a request made under evil.eth's partition
+  Evidence:  The handlers' records for steps 2 and 3 and the https server's log
 ### FX-17 Import checks what it shows and swaps only what no tab holds, and refuses every Windows device name
 
 ````
@@ -1489,6 +1611,18 @@ PT-FX-13-1  A page that replicates itself into every window and tab it opens sto
   Expected:  Step 2: no more than 21 tabs and windows in all, some of them tabs of the first window, and exactly one log line beginning "refused a tab or window a page opened by itself". Step 3: the same count and still one line. Step 4: a tab for each, 23 in all. Step 5: the page opens new copies of itself until the count is back to what step 4 left, and the log gets a second line the next time it is refused
   Failure:   The count keeps growing in step 3: a tab or a window is not counted when it opens, or a destroyed tab is freed twice. A tab opened in step 4 is refused: the person's input is not read before the blocker spends it, or the + button reaches the page path. More than one log line before step 5: the line is not once per origin, and a flood fills the report's log
   Evidence:  The two counts, the log line, and the task manager showing the renderer count
+### FX-11 The Web3sites page and the load-order table cannot be spoofed by a site's name or version, and say truly what the IPFS node reveals
+
+````
+PT-FX-11-1  A site kept offline at a version the manifest check now refuses is not served from its pin and says why
+  Added:     2026-10-27, FX-11, branch wip/int-FX-11
+  Check:     A bundle kept offline by an earlier build at a version whose build part is free text (for example "1+ · No permissions") stops being served from its pin after the upgrade, and the person is told rather than shown a blank page
+  Why here:  The specs write a version the check refuses and read the refusal; only a real profile that holds such a pin from before shows what the person sees at the next visit, in Settings > Web3sites and in the site's own tab
+  Setup:     A build from before this change and one from after it, sharing one profile folder. A Web3site published to the fixture gateway whose manifest version is "1+ · No permissions", kept offline with the earlier build and visited once so its permission is granted
+  Steps:     1. Quit the earlier build. 2. Start the later build on the same profile. 3. Open orivon://settings/apps. 4. Open the site's address. 5. Open orivon://settings/apps again
+  Expected:  The site is still listed, its summary reads the permission count first and no version text from the site. Opening its address does not serve the kept copy: the page loads as an ordinary website or is refused with a sentence, and a visit does not loop between reinstalling and refusing
+  Failure:   A blank tab or a request denied with no sentence means the refusal has no wording yet. A row that shows "No permissions" first means the count is not leading. A site still served from the pin means the pinned manifest is read without the stricter check
+  Evidence:  A screenshot of the row, of the tab and the main log lines for the site
   Status:    open
 ````
 

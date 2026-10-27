@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { summaryAtLevel } from '../grant-level.js'
+import { shownGrantRisk, softenedLine, summaryAtLevel } from '../grant-level.js'
 import type { CapabilityGrantSummary } from '../grant-prompt-connect.js'
 
 // A softened (Level 4) site's high-risk grants carry no warnings, on every consent
@@ -54,5 +54,29 @@ describe('summaryAtLevel', () => {
       warning: false,
       message: 'Unlimited network access. It can also reach port 6697.'
     })
+  })
+})
+
+describe('shownGrantRisk', () => {
+  it('reads the level from the risk table for the kind and what it names', () => {
+    expect(shownGrantRisk('fs', [], undefined)).toEqual({ risk: 'low', softened: false })
+    expect(shownGrantRisk('media.camera', [], undefined)).toEqual({ risk: 'medium', softened: false })
+    expect(shownGrantRisk('https.connect', ['*:*'], undefined)).toEqual({ risk: 'high', softened: false })
+    expect(shownGrantRisk('https.connect', ['a.example:443'], undefined)).toEqual({ risk: 'low', softened: false })
+  })
+
+  it('shows a high grant as medium at Level 4 and says so, and never lowers the others', () => {
+    expect(shownGrantRisk('https.connect', ['*:*'], 4)).toEqual({ risk: 'medium', softened: true })
+    expect(shownGrantRisk('https.connect', ['*:*'], 3)).toEqual({ risk: 'high', softened: false })
+    expect(shownGrantRisk('fs', [], 4)).toEqual({ risk: 'low', softened: false })
+    expect(shownGrantRisk('media.camera', [], 4)).toEqual({ risk: 'medium', softened: false })
+  })
+})
+
+describe('softenedLine', () => {
+  it('names the provider that rates the site, or a developer setting when there is none', () => {
+    expect(softenedLine('bisq.eth', { level: 4, by: 'Attila' })).toBe('Shown as Medium because Attila rates bisq.eth Level 4.')
+    expect(softenedLine('bisq.eth', { level: 4 })).toBe('Shown as Medium because a developer setting rates bisq.eth Level 4.')
+    expect(softenedLine('bisq.eth', undefined)).toBe('Shown as Medium because a developer setting rates bisq.eth Level 4.')
   })
 })
