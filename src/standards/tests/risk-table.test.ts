@@ -50,7 +50,7 @@ describe('capabilityRisk', () => {
     expect(BROAD_RISK).toBe(8)
   })
 
-  it('keeps the kinds that ask again for each use, or reach only their own folder, below the broad risk', () => {
+  it('keeps media, the clipboard, the trust score and the app\'s own folder below the broad risk', () => {
     for (const kind of ['fs', 'trust.score', 'media.camera', 'media.microphone', 'media.screen', 'clipboard.read'] as const) {
       expect(capabilityRisk(kind, []), kind).toBeLessThan(BROAD_RISK)
     }
