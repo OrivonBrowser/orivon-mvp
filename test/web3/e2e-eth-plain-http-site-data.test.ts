@@ -1,7 +1,7 @@
 // A .eth name that keeps data in this browser is offered its plain-HTTP server, not loaded from it, when its IPFS files cannot be had: the
 // origin's storage is the same whichever record loaded the name, and a page anyone on the network can change would read it.
-//   - `kept.eth` loads from IPFS and writes to its local storage; on the next run its contenthash names files no one serves, and with the
-//     HTTP row On the tab shows the page that offers the server, the server is asked nothing, and pressing the offer loads the server's page;
+//   - `kept.eth` loads from IPFS and writes to its local storage; on the next run the gateway behind IPFS is down, and with the HTTP row
+//     On the tab shows the page that offers the server, the server is asked nothing, and pressing the offer loads the server's page;
 //   - `fresh.eth`, never opened, has the same records and keeps nothing: it loads from the HTTP server with no offer.
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -19,8 +19,6 @@ import { tracing } from './reask-support.js'
 const LOAD_TIMEOUT_MS = 60_000
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 16 + APP_CLOSE_RACE_MS * 2 + LOAD_TIMEOUT_MS * 6
 const OFFER_TITLE = 'Cannot check this site right now'
-/** A well-formed CID no gateway or node serves: where a name's contenthash points once its owner's files are gone. */
-const GONE_CID = 'bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354'
 
 const page = (title: string): string => `<!doctype html><meta charset="utf-8"><title>${title}</title><body>${title}</body>`
 
@@ -40,13 +38,13 @@ it('[app:plain-http-offered-for-a-site-that-keeps-data] offers the plain-HTTP se
     const gateway = await startFixtureGateway({ kept: ipfsSite('kept from ipfs'), fresh: ipfsSite('fresh from ipfs') })
     const keptServer = await startRecordServer({ files: { '/': page('kept from http'), '/more.html': page('kept more from http') } })
     const freshServer = await startRecordServer({ files: { '/': page('fresh from http') } })
-    const fixturesOf = (ipfs: { readonly kept: string, readonly fresh: string }): string => JSON.stringify({
-      'kept.eth': { contenthash: `ipfs://${ipfs.kept}`, 'content.http': keptServer.url },
-      'fresh.eth': { contenthash: `ipfs://${ipfs.fresh}`, 'content.http': freshServer.url }
+    const fixtures = JSON.stringify({
+      'kept.eth': { contenthash: `ipfs://${gateway.roots['kept']!}`, 'content.http': keptServer.url },
+      'fresh.eth': { contenthash: `ipfs://${gateway.roots['fresh']!}`, 'content.http': freshServer.url }
     })
     const order = encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'http', 'on'))
     let app: ElectronApplication | undefined
-    const launch = async (fixtures: string, reuse?: string): Promise<{ app: ElectronApplication, chrome: ReturnType<typeof findChrome> }> => {
+    const launch = async (reuse?: string): Promise<{ app: ElectronApplication, chrome: ReturnType<typeof findChrome> }> => {
       const started = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER],
@@ -70,20 +68,21 @@ it('[app:plain-http-offered-for-a-site-that-keeps-data] offers the plain-HTTP se
       return { app: started, chrome }
     }
     try {
-      const first = await launch(fixturesOf({ kept: gateway.roots['kept']!, fresh: gateway.roots['fresh']! }))
+      const first = await launch()
       app = first.app
       const userData = profileDirOf(app) as string
       await clickAddressBarRetrying(first.chrome, 'kept.eth')
       check('kept.eth loads from IPFS', (await waitForTab(first.chrome, { title: 'kept from ipfs' }, LOAD_TIMEOUT_MS)).ok)
       check('and its page wrote to local storage', await waitFor(async () => await pageValue(app as ElectronApplication, 'https://kept.eth/', 'localStorage.getItem("seen")') === 'yes', 20_000))
       await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
+      await gateway.close()
 
-      const second = await launch(fixturesOf({ kept: GONE_CID, fresh: GONE_CID }), userData)
+      const second = await launch(userData)
       app = second.app
       // A page the first run never opened, since the one it did is in the browser's own cache and is not asked of the verifier again.
       await clickAddressBarRetrying(second.chrome, 'kept.eth/more.html')
       const offered = await waitForTab(second.chrome, { title: OFFER_TITLE }, LOAD_TIMEOUT_MS)
-      check(`with its files gone from IPFS, the tab shows the page that offers the server (${JSON.stringify(offered.info)})`, offered.ok)
+      check(`with IPFS unreachable, the tab shows the page that offers the server (${JSON.stringify(offered.info)})`, offered.ok)
       const offerView = findViewShowing(app, second.chrome, 'https://kept.eth/more.html')
       const button = offerView?.locator('#load-through-http')
       const label = await button?.textContent({ timeout: 10_000 }).catch(() => null)
