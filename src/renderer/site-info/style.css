@@ -489,6 +489,11 @@ button.rung-help:hover { color: var(--wink); background: color-mix(in srgb, var(
 .loaded-failed .icon-warning { flex: none; width: 14px; height: 14px; margin-top: 1px; }
 .loaded-failed.warn { color: var(--wwarn); }
 .loaded-failed.danger { color: var(--wdanger); }
+.loaded-cross { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 12px; overflow-wrap: anywhere; }
+.loaded-cross .icon-warning { flex: none; width: 14px; height: 14px; margin-top: 1px; }
+.loaded-cross.ok { color: var(--wok); }
+.loaded-cross.muted { color: var(--wink-dim); }
+.loaded-cross.danger { color: var(--wdanger); }
 .loaded-choice { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 0; font-size: 12px; }
 
 .loading-intro { margin: 0; color: var(--wink-dim); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }

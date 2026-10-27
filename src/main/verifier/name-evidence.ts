@@ -11,7 +11,7 @@ import type { AnsweredBy, ContentPointer, PointerStep, Provenance, RecordType, S
 import { CHECK_WORDS, rowNameOf } from '../../protocols/resolution/load-order.js'
 import { RECORD_KEYS } from '../../protocols/ens/record-keys.js'
 import type { ContentEvidence } from '../../trust/website-level.js'
-import type { SiteProvenance } from '../../protocols/verifier-host/protocol.js'
+import type { CrossCheckReport, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 import { ago } from './status-view.js'
 
 /** Source addresses that have a name of their own, by address: the nodes Orivon runs, whose endpoints are known to main alone. */
@@ -20,6 +20,12 @@ export type EndpointNames = Readonly<Record<string, string>>
 export interface EvidenceRow {
   readonly term: string
   readonly value: string
+}
+
+/** What comparing a site's files with a second source found, in the words every surface uses. `muted`: nothing was found either way. */
+export interface CrossCheckWords {
+  readonly text: string
+  readonly tone: 'ok' | 'danger' | 'muted'
 }
 
 /** Which source loaded a page and what that proves, in the words every surface uses. */
@@ -38,6 +44,8 @@ export interface LoadedFrom {
   readonly faulty: readonly string[]
   /** Present when the person's own yes put the page on this source. */
   readonly choice?: 'chosen'
+  /** Present while the cross-check is on for the site. */
+  readonly crossCheck?: CrossCheckWords
 }
 
 export interface NameEvidence {
@@ -173,6 +181,23 @@ function recordWords (provenance: SiteProvenance, record: RecordType | undefined
   return key === undefined ? 'Site Owner Default record' : `its ${key} record`
 }
 
+/** The longest path the cross-check's words show whole. */
+const SHOWN_PATH = 60
+
+/** What the cross-check found, in words: a difference names the second source and the first path, and what could not be compared says why. */
+function crossCheckWords (report: CrossCheckReport | undefined): CrossCheckWords | undefined {
+  if (report === undefined) return undefined
+  if (report.with === undefined) return { text: 'No second source to compare with', tone: 'muted' }
+  const source = rowNameOf(report.with)
+  const [first, ...more] = report.differed
+  if (first !== undefined) {
+    const path = first.path.length > SHOWN_PATH ? `${first.path.slice(0, SHOWN_PATH - 1)}…` : first.path
+    return { text: `${source} sent different bytes for ${path}${more.length === 0 ? '' : ` and ${String(more.length)} more`}`, tone: 'danger' }
+  }
+  if (report.compared === 0) return { text: report.failed === undefined ? `Not checked against ${source} yet` : `Could not check against ${source}: ${report.failed}`, tone: 'muted' }
+  return { text: `Checked against ${source}: ${String(report.compared)} ${report.compared === 1 ? 'file' : 'files'} the same${report.failed === undefined ? '' : ` (${report.failed})`}`, tone: 'ok' }
+}
+
 /** Where a page came from, built from the row that served it; undefined when the mount names none. */
 function loadedFromOf (provenance: SiteProvenance): LoadedFrom | undefined {
   const served = provenance.servedFrom
@@ -181,6 +206,7 @@ function loadedFromOf (provenance: SiteProvenance): LoadedFrom | undefined {
   const label = rowLabel(served.source, serverOf(provenance)?.host)
   const because = served.reason === undefined ? '' : `, because ${served.reason}`
   const failures = served.failed ?? []
+  const crossChecked = crossCheckWords(provenance.crossCheck)
   return {
     row: served.source,
     text: `${label} · ${checks.words}${because}`,
@@ -188,7 +214,8 @@ function loadedFromOf (provenance: SiteProvenance): LoadedFrom | undefined {
     record: recordWords(provenance, served.record),
     failed: failures.map(failureLine),
     faulty: failures.filter((failure) => failure.sourceFault).map(failureLine),
-    ...(served.reason !== undefined && { choice: 'chosen' as const })
+    ...(served.reason !== undefined && { choice: 'chosen' as const }),
+    ...(crossChecked !== undefined && { crossCheck: crossChecked })
   }
 }
 
@@ -201,7 +228,8 @@ function loadedFromRows (loaded: LoadedFrom): EvidenceRow[] {
     { term: 'Loaded from', value: loaded.text },
     { term: 'Record', value: loaded.record },
     ...(first === undefined ? [] : [{ term: 'Tried first', value: first }]),
-    ...rest.slice(0, FAILURE_ROWS - 1).map((value) => ({ term: 'Then tried', value }))
+    ...rest.slice(0, FAILURE_ROWS - 1).map((value) => ({ term: 'Then tried', value })),
+    ...(loaded.crossCheck === undefined ? [] : [{ term: 'Cross-check', value: loaded.crossCheck.text }])
   ]
 }
 
