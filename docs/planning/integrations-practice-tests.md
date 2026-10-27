@@ -1673,5 +1673,17 @@ PT-FX-19-3  A clean checkout fetches the pinned folder by its CID and every file
   Expected:  The command exits 0 and the folder holds the seven files with the sizes and hashes of the manifest
   Failure:   A not-found from every gateway: the folder is not pinned where the gateways look. A size or hash mismatch with a found folder: the manifest and the published folder differ, usually a folder added with other chunker settings or from another build
   Evidence:  The command's output
+### FX-20 One Web3site's code reads cannot starve another's: a per-partition share of the local node's block fetches
+
+````
+PT-FX-20-1  A site with sixteen reads of CIDs nobody serves does not keep another site's read waiting
+  Added:     2026-10-27, FX-20, branch wip/int-FX-20
+  Check:     While one page holding the IPFS read grant has sixteen reads of CIDs no peer serves open, a second page's read of content the node holds is answered within a few seconds, and the first page's own reads still end with an answer
+  Why here:  The unit and host tests stand in for the node with a request that never answers; only the shipped node shows how long its lookups for CIDs nobody serves really hold a request, and whether the third of its request slots one page may hold (four of twelve) is enough for an ordinary read to run beside them
+  Setup:     An ordinary build with the IPFS node ready and IPFS read from the node. Two test pages on different loopback origins, each holding the IPFS_0_1 read group. Sixteen raw CIDs of random bytes no peer has (sha2-256, codec 0x55), and a CID of content the node holds (added by the second page with the store group, or already in the node's store)
+  Steps:     1. From the first page call get on the sixteen CIDs without waiting for any of them. 2. One second later, from the second page, call get on the held CID and time it. 3. Repeat step 2 every 5 seconds while the first page's calls are open, about a minute. 4. Read how each of the first page's calls ended
+  Expected:  Every read of step 2 and 3 is ok in under 3 seconds. Step 4: each of the first page's calls ends unavailable (a lookup that finds nothing ends in 25 to 93 s, and the host asks again within about two minutes), none ok
+  Failure:   A read of step 2 or 3 takes about 45 s or ends unavailable: the second page's fetch waited for a slot the first page's lookups held, so the partition does not reach the pool's share (`LOCAL_NODE_PARTITION_CONCURRENCY`, `partition-slots.ts`) or the node lets four hung lookups slow every other request
+  Evidence:  The timings of the second page's reads and the node's request log, which shows at most four open requests carrying the first page's partition key at a time
   Status:    open
 ````
