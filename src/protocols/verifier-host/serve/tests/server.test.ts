@@ -664,6 +664,8 @@ describe('the loopback server, for a site held back from a source nothing can ch
 
   const HOLD = { 'x-orivon-hold-unchecked': 'https,http' }
   const NAVIGATE = { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }
+  /** What the shell's own loader fetch (`net.fetch` in main) carries: Chromium marks a request no page started `none`, and calls it no navigation. */
+  const LOADER = { 'sec-fetch-site': 'none', 'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'empty' }
 
   it('serves the holding page, never cached, with Try again, and tells the shell which site, row and server it held', async () => {
     notices.length = 0
@@ -689,12 +691,23 @@ describe('the loopback server, for a site held back from a source nothing can ch
     expect(reply.headers['content-security-policy']).toContain("default-src 'none'")
   })
 
-  it('reads the page load an app\'s loader marks for itself, since that request carries no fetch metadata', async () => {
+  it('reads the page load an app\'s loader marks for itself, since the browser does not call that request a navigation', async () => {
     notices.length = 0
-    await getHeld({ ...HOLD, 'x-orivon-navigation': '1' })
-    await getHeld({ ...HOLD, 'x-orivon-navigation': 'true' })
-    await getHeld({ ...HOLD })
+    await getHeld({ ...HOLD, ...LOADER, 'x-orivon-navigation': '1' })
+    await getHeld({ ...HOLD, ...LOADER, 'x-orivon-navigation': 'true' })
+    await getHeld({ ...HOLD, ...LOADER })
     expect(notices.map((notice) => notice.navigation)).toEqual([true, false, false])
+  })
+
+  it('holds the site in its own partition alone: for its loader and its own worker, never for another site\'s frame or worker, or a request nothing marks', async () => {
+    mounted.length = 0
+    const own: Array<Record<string, string>> = [LOADER, { 'sec-fetch-site': 'same-origin', 'sec-fetch-dest': 'worker' }, { 'x-orivon-partition': 'https://site.eth' }]
+    const foreign: Array<Record<string, string>> = [{ 'x-orivon-partition': 'https://elsewhere.example' }, { 'sec-fetch-site': 'cross-site' }, { 'sec-fetch-site': 'same-site' }, {}]
+    for (const headers of own) expect((await getHeld({ ...HOLD, ...headers })).status, JSON.stringify(headers)).toBe(503)
+    expect(mounted.map((each) => each.hold)).toEqual(own.map(() => true))
+    mounted.length = 0
+    for (const headers of foreign) expect((await getHeld({ ...HOLD, ...headers })).status, JSON.stringify(headers)).toBe(200)
+    expect(mounted.map((each) => each.hold)).toEqual(foreign.map(() => undefined))
   })
 
   it('offers no source on the holding page', async () => {
