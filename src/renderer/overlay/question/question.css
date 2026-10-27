@@ -15,13 +15,12 @@ body[data-overlay^='question'] .btn-row { margin-top: 14px; flex-wrap: wrap; }
 body[data-overlay^='question'] .q-hint:empty { display: none; }
 body[data-overlay^='question'] .btn-row .btn { transition: opacity 0.12s, background-color 0.12s, border-color 0.12s; }
 
-/* The first half second: a guarded button is visibly not ready, so a press that does nothing is not a surprise. */
 /* The asker's Web3 Score: the shield in its level's colour, which is the same literal copy the score card keeps. */
 body[data-overlay^='question'] { --wlevel1: #b91c1c; --wlevel2: #ea580c; --wlevel3: #ca8a04; --wlevel4: #15803d; }
-body[data-overlay^='question'] .web3-shield[data-level='1'] { color: var(--wlevel1); }
-body[data-overlay^='question'] .web3-shield[data-level='2'] { color: var(--wlevel2); }
-body[data-overlay^='question'] .web3-shield[data-level='3'] { color: var(--wlevel3); }
-body[data-overlay^='question'] .web3-shield[data-level='4'] { color: var(--wlevel4); }
+body[data-overlay^='question'] .q-badge .web3-shield[data-level='1'] { color: var(--wlevel1); }
+body[data-overlay^='question'] .q-badge .web3-shield[data-level='2'] { color: var(--wlevel2); }
+body[data-overlay^='question'] .q-badge .web3-shield[data-level='3'] { color: var(--wlevel3); }
+body[data-overlay^='question'] .q-badge .web3-shield[data-level='4'] { color: var(--wlevel4); }
 body[data-overlay^='question'] .q-badge { flex: none; display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: 12px; font-weight: 600; color: var(--wink); white-space: nowrap; }
 body[data-overlay^='question'] .q-badge .web3-shield { width: 16px; height: 16px; flex: none; color: var(--wink-dim); }
 
@@ -43,6 +42,7 @@ body[data-overlay^='question'] .q-double { margin: 10px 0 0; font-size: 12.5px; 
 body[data-overlay^='question'] .q-double:empty { display: none; }
 body[data-overlay^='question'] .q-double:not(:empty) + .btn-row { margin-top: 8px; }
 
+/* The first half second: a guarded button is visibly not ready, so a press that does nothing is not a surprise. */
 body[data-overlay^='question'] .arming .btn.guarded { opacity: 0.6; }
 
 body[data-overlay^='question'] .q-browser .q-origin { color: var(--wink); font-weight: 600; }

@@ -831,6 +831,31 @@ PT-S1-09a-2  A slow or unreachable provider never softens a prompt
 
 ### S1-09b Question panel: risk chips, live double press, score badge, fact lines, single-choice
 
+```
+PT-S1-09b-1  The risk chips and the stop icon read clearly in light and in dark, next to a red and a green score shield
+  Added:     2026-10-27, S1-09b, branch wip/int-S1-09b
+  Check:     A person tells Low, Medium, High and Severe apart at a glance in both colour schemes, nobody takes the chip for the site's score, and nothing in the panel is green except a Level 4 shield
+  Why here:  The visual spec proves the audit and the pixels; only a person looking decides whether four greys, ambers and reds read as a scale and not as the score beside them
+  Setup:     A test build launched sandboxed, once with the system in light and once in dark. The build's test hook asks a question with one row of each level and the asker's badge at Level 4, then again with the badge at Level 1
+  Steps:     1. Read the panel with the Level 4 badge. 2. Read it with the Level 1 badge. 3. Switch the colour scheme and repeat 1 and 2
+  Expected:  The four chips are Low (grey), Medium (amber), High (red) and Severe (black on red, with an octagon stop icon); the only green is the Level 4 shield, the only red shield is Level 1; asked what the "High" chip means, a newcomer answers a risk and not a score
+  Failure:   A newcomer reading a chip as the score, a chip that melts into the card in one scheme, or Severe told from High by colour alone
+  Evidence:  Four screenshots, light and dark at each badge level
+  Status:    open
+
+PT-S1-09b-2  With the keyboard alone, the double press arms when a red row is on and disarms when it is off
+  Added:     2026-10-27, S1-09b, branch wip/int-S1-09b
+  Check:     Tab, Space and Enter only: the guarded button answers on a second Enter while a high or severe row is switched on, and on the first once the row is off again
+  Why here:  The e2e spec presses with a scripted focus; only a person's hands show that focus lands on the right button, that the line above the buttons is read and that no stray Enter answers
+  Setup:     The same test build and question, with the Severe row off at the start
+  Steps:     1. Tab to the Allow button and press Enter. 2. Tab to the Severe row's switch, press Space, Tab to Allow and press Enter once, then Enter again. 3. Repeat from a new question, switch Severe on and off again, then press Enter on Allow
+  Expected:  Step 1 answers at once. Step 2: the line "Press Allow twice: a high-risk row is on." appears, the first Enter turns the button to "Press again" and answers nothing, the second answers. Step 3 answers at once and the line is gone
+  Failure:   An answer on the first Enter at step 2 (the rule did not read the row), or a button still asking for two presses at step 3 (the rule did not drop it)
+  Evidence:  A screen recording of the key presses and the line
+  Status:    open
+```
+
+
 ### S1-10a Preload: orivon.use with guarded, frozen, null-prototype handles; boundary e2e and
 
 ```
