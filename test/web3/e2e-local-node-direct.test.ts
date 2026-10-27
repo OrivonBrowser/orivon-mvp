@@ -4,6 +4,7 @@
 // Skipped when the node's files were not fetched into resources/.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-local-node-direct.test.ts
+import { execFileSync } from 'node:child_process'
 import { existsSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -45,7 +46,19 @@ describe.skipIf(!fetched)('the IPFS node while the whole browser is on the tunne
     const nodePid = async (): Promise<number | undefined> => await app.evaluate(({ app: electronApp }) => electronApp.getAppMetrics().find((entry) => entry.name === 'Orivon IPFS node' || entry.serviceName === 'Orivon IPFS node')?.pid)
     expect(await waitFor(async () => await nodePid() !== undefined, 120_000), 'the node started although the whole browser is on the tunnel').toBe(true)
     // Long enough for a node that was going to dial through the tunnel to have done so.
-    await delay(20_000)
+    const pid = await nodePid()
+    const resolvers = new Set(['1.1.1.1', '1.0.0.1'])
+    const hostOf = (address: string): string => address.slice(0, address.lastIndexOf(':'))
+    const sampled: string[][] = []
+    for (let second = 0; second < 20; second += 1) {
+      if (process.platform === 'linux') {
+        const lines = execFileSync('ss', ['-tunapH'], { encoding: 'utf8' }).split('\n').filter((line) => line.includes(`pid=${String(pid)},`))
+        sampled.push(...lines.map((line) => line.trim().split(/\s+/)))
+      }
+      await delay(1000)
+    }
+    expect(sampled.filter((parts) => parts[0] === 'udp'), 'the node holds no datagram socket').toEqual([])
+    expect(sampled.filter((parts) => parts[5]?.endsWith(':53') === true && !resolvers.has(hostOf(parts[5] ?? ''))), 'its port-53 connections go only to 1.1.1.1 and 1.0.0.1').toEqual([])
     const own = signInOf(app, 'local-node:ipfs-node').userId
     expect(socks.requests.filter((request) => request.userId === own), 'the node did not use the tunnel').toEqual([])
   }, 240_000)

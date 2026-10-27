@@ -1638,3 +1638,40 @@ PT-FX-11-1  A site kept offline at a version the manifest check now refuses is n
   Evidence:  A screenshot of the row, of the tab and the main log lines for the site
   Status:    open
 ````
+
+### FX-19 The IPFS node with add and pin, rebuilt on the node's current public source
+
+````
+PT-FX-19-1  The rebuilt node looks up peers' names over TCP to 1.1.1.1 and 1.0.0.1 on port 53 on Windows and macOS
+  Added:     2026-10-27, FX-19, branch wip/int-FX-19
+  Check:     While the node with add and pin runs and an ipfs:// address loads, the node's process holds no UDP socket, and its port-53 connections are TCP to 1.1.1.1 and 1.0.0.1 only
+  Why here:  e2e-local-node-direct samples the node's sockets with ss on Linux only; Windows and macOS have no sampler in the specs
+  Setup:     Windows (netstat -ano, or Resource Monitor) and macOS (lsof -nP -i) with a test build of this branch with the node's files from the manifest; a fresh profile; the network up
+  Steps:     1. Launch through the system's headless launcher and open ipfs://bafybeifx7yeb55armcsxwwitkymga5xf53dxiarykms3ygqic223w5sk3m. 2. Get the node's process id from app.getAppMetrics(), the entry whose serviceName is 'Orivon IPFS node' (every utility process shows the same command line). 3. Every second for 60 seconds list that process id's UDP and TCP sockets. 4. Quit Orivon
+  Expected:  No UDP socket for the node's process id in any sample. TCP connections to peers and, when a peer was reached by a /dns or /dnsaddr name, short TCP connections to 1.1.1.1:53 or 1.0.0.1:53 and to no other port-53 address
+  Failure:   A UDP socket means the node resolves or dials over datagrams again, and the egress rules (docs/architecture/egress.md) no longer describe it. A connection to port 53 of this computer's own resolver means the node uses the system resolver
+  Evidence:  The kept socket lines and the process id
+  Status:    open
+
+PT-FX-19-2  The rebuilt node starts, answers /health with add and pin, and keeps a file across a restart on Windows and macOS
+  Added:     2026-10-27, FX-19, branch wip/int-FX-19
+  Check:     The node folder pinned in resources/ipfs-node/ipfs-node.json runs as a utility process on Windows and on macOS: /health answers with add and pin in x-orivon-node-features, and a 2 MB file added through POST /orivon/add and pinned reads back from the node's own store after a restart
+  Why here:  The files are WebAssembly run by the host's JSPI bridge, whose behaviour differs by system; CI cannot run this branch's node on those systems, and the branch is not pushed
+  Setup:     A Windows computer and a macOS computer with this branch checked out, npm install run, and the node's files in resources/ipfs-node (copy the rebuilt folder, or set ORIVON_IPFS_NODE_DIR)
+  Steps:     1. On each system run ORIVON_IPFS_NODE_LIVE=1 npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-ipfs-node-live.test.ts through the system's headless launcher. 2. Read the four results
+  Expected:  All four tests pass on both systems; the add, pin and read-back test needs no network
+  Failure:   The node never answers /health: the component does not instantiate on that system; read the utility process log. A missing pin after the restart: the store or its lock directory behaves differently there
+  Evidence:  The vitest output of each system
+  Status:    open
+
+PT-FX-19-3  A clean checkout fetches the pinned folder by its CID and every file matches the manifest
+  Added:     2026-10-27, FX-19, branch wip/int-FX-19
+  Check:     Once the folder is published at the CID in resources/ipfs-node/ipfs-node.json, node scripts/fetch-local-nodes.mjs --required in a clean checkout downloads seven files from the gateways and each matches its size and sha256
+  Why here:  The CID was computed with ipfs add --only-hash and nothing was published from this machine, so only the published folder shows that the CID, the chunker and the files agree
+  Setup:     The folder published and pinned under the owner's release call; a clean checkout with no resources/ipfs-node files; the network up
+  Steps:     1. Delete resources/ipfs-node/ipfs-node.js and the four ipfs-node.core*.wasm files and the two LICENSE files. 2. Run node scripts/fetch-local-nodes.mjs --required. 3. List the folder
+  Expected:  The command exits 0 and the folder holds the seven files with the sizes and hashes of the manifest
+  Failure:   A not-found from every gateway: the folder is not pinned where the gateways look. A size or hash mismatch with a found folder: the manifest and the published folder differ, usually a folder added with other chunker settings or from another build
+  Evidence:  The command's output
+  Status:    open
+````
