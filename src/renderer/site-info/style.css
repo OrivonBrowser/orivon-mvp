@@ -22,6 +22,7 @@
   --wwarn: #f97316;
   --wwarn-bg: color-mix(in srgb, var(--wwarn) 12%, transparent);
   --wok: #15803d;
+  --wlink: var(--waccent);
   --wlevel1: #b91c1c;
   --wlevel2: #ea580c;
   --wlevel3: #ca8a04;
@@ -73,6 +74,7 @@
     --wink: #e6e7e8;
     --wink-dim: #a4a5af;
     --wok: #4ade80;
+    --wlink: #a5b4fc;
   }
 }
 
@@ -482,6 +484,7 @@ button.rung-help:hover { color: var(--wink); background: color-mix(in srgb, var(
 .loaded-from.ok .loaded-source { color: var(--wok); }
 .loaded-from.warn .loaded-source { color: var(--wwarn); }
 .loaded-from.danger .loaded-source { color: var(--wdanger); }
+.loaded-from .link-button, #loading-page .link-button { color: var(--wlink); }
 .load-from-open { flex: none; display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; text-decoration: none; }
 .icon-chevron-down { width: 14px; height: 14px; flex: none; }
 .loaded-record { margin: 0; color: var(--wink-dim); font-size: 11px; overflow-wrap: anywhere; }
