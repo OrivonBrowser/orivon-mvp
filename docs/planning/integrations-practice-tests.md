@@ -1357,6 +1357,9 @@ PT-FX-14-2  What the Swarm node sends matches its row in the inventory, and a si
   Expected:  Step 2: connections to Swarm peers, started after the address was opened, and none to a public gateway; the row 21 of docs/privacy/outbound-requests.md names these. Step 3: no connection to a peer and the page says Swarm is switched off
   Failure:   Connections to a host the row does not name (a gateway, a telemetry host) mean the row is incomplete or the node leaks. Connections in step 3 mean the switch does not stop the node
   Evidence:  The two destination lists
+  Status:    open
+````
+
 ### FX-13 A page cannot fan out tabs without bound once new windows are refused
 
 ````

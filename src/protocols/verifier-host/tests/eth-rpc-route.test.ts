@@ -1,5 +1,6 @@
 // A page's read of Ethereum leaves by the light client of the route its origin travels: a tunnel-profile website's through
-// that tunnel's own client, and every other website's through the shared one.
+// that tunnel's own client, and every other website's through the shared one, or through a client that leaves by the front
+// while the shared one runs outside the whole browser's tunnel.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { WebFetch } from '../egress.js'

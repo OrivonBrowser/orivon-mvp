@@ -137,9 +137,10 @@ export interface HostConfig {
   /** The local nodes run through the tunnel (the whole browser is on it and "Use tunnel to run network nodes" is on): their reads wait as long as the tunnel does. Absent: they are direct, and wait as a direct connection does. */
   readonly nodesRouted?: boolean
   /**
-   * The Ethereum light client and CCIP-Read run outside the tunnel ("Use tunnel to run network nodes" is off): a website in the tunnel
-   * profile is proved by the shared light client and not by a tunnelled one of its own, and while the whole browser is on the tunnel
-   * (`front`) the shared client's requests leave through `HostDeps.outside`. Absent: they follow the tunnel as before.
+   * The Ethereum light client and CCIP-Read run outside the tunnel ("Use tunnel to run network nodes" is off): a tunnel-profile
+   * website's name is proved by the shared client, while its page reads go to its tunnel's own client, and while the whole browser
+   * is on the tunnel (`front`) the shared client's requests leave through `HostDeps.outside` and every other website's reads go to
+   * a client that leaves by the front. Absent: they follow the tunnel.
    */
   readonly ethereumOutside?: boolean
   /** Test builds only: `.eth` names mapped to content with no light client: a contenthash, or an object of the name's records. */
