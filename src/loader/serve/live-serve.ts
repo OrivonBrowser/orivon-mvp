@@ -17,7 +17,7 @@ import { originFromUrl } from '../../broker/policy/origin.js'
 import type { Manifest } from '../../contracts/index.js'
 import type { DdocDeclaration } from '../ddoc-declaration.js'
 import { entryCanonicalPath } from '../fetch/bundle.js'
-import { CONTENT_ROOT_HEADER, DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER, HELD_FAILURE, NAVIGATION_HEADER } from '../fetch/content-root.js'
+import { CONTENT_ROOT_HEADER, DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER, HELD_FAILURE, NAVIGATION_HEADER, NAVIGATION_SECRET } from '../fetch/content-root.js'
 import { leafOf } from '../leaf-hash.js'
 import { createRedirectChains } from '../reach/redirects.js'
 import type { ReleaseReachSlot, ReserveReachSlot } from '../reach/guard.js'
@@ -341,7 +341,7 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
     const headers: Record<string, string> = {}
     if (started.content !== undefined) headers[CONTENT_ROOT_HEADER] = started.content
     if (expected !== undefined) headers[EXPECT_LEAF_HEADER] = expected
-    if (isNavigationRequest(request)) headers[NAVIGATION_HEADER] = '1'
+    if (isNavigationRequest(request)) headers[NAVIGATION_HEADER] = NAVIGATION_SECRET
     return await passedOn(deps.fetchVerified, request, path, headers, true, started, async () => again ? failedLoad() : await serve(request, true))
   }
 

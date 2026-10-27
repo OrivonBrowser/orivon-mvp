@@ -5,8 +5,8 @@ import type { DialogCaller } from '../../consent/request-grant.js'
 import type { UncheckedSourceAnswer, UncheckedSourceFacts } from '../../consent/unchecked-source-prompt.js'
 import { LoadChoicesStore } from '../load-choices.js'
 
-// The question itself is P2-18a's and tested there; this suite is what decides who is asked, about what, and what each answer does.
-const askAbout = vi.fn<(caller: DialogCaller | undefined, facts: UncheckedSourceFacts) => Promise<UncheckedSourceAnswer>>()
+// The question itself is tested in ../../consent/tests/unchecked-source-prompt.test.ts; this suite is what decides who is asked, about what, and what each answer does.
+const askAbout = vi.fn<(caller: DialogCaller | undefined, facts: UncheckedSourceFacts, signal?: AbortSignal) => Promise<UncheckedSourceAnswer>>()
 vi.mock('../../consent/unchecked-source-prompt.js', () => ({ askAboutUncheckedSource: askAbout }))
 
 const { createUncheckedSource } = await import('../unchecked-source.js')
@@ -184,19 +184,24 @@ describe('the question', () => {
     await first
   })
 
-  it('asks about a page load that started under the open question once that one is closed', async () => {
+  it('closes the open question as Not now when a page load starts under it, and asks about that page load alone', async () => {
     const rig = setup()
-    let release: (value: UncheckedSourceAnswer) => void = () => {}
-    askAbout.mockImplementationOnce(async () => await new Promise<UncheckedSourceAnswer>((resolve) => { release = resolve }))
+    const signals: Array<AbortSignal | undefined> = []
+    askAbout.mockImplementationOnce(async (_caller, _facts, signal) => {
+      signals.push(signal)
+      return await new Promise<UncheckedSourceAnswer>((resolve) => { signal?.addEventListener('abort', () => { resolve(answer({ load: false })) }) })
+    })
     askAbout.mockResolvedValue(answer({ load: false }))
     const first = rig.source.held(NOTICE)
     await vi.waitFor(() => { expect(askAbout).toHaveBeenCalledTimes(1) })
+    await rig.source.held({ ...NOTICE, navigation: false })
+    expect(signals[0]?.aborted).toBe(false)
     await rig.source.held({ ...NOTICE, row: 'http' })
-    expect(askAbout).toHaveBeenCalledTimes(1)
-    release(answer({ load: false }))
+    expect(signals[0]?.aborted).toBe(true)
     await first
     expect(askAbout).toHaveBeenCalledTimes(2)
     expect(askAbout.mock.calls[1]?.[1].scheme).toBe('http')
+    expect(rig.reloads).toEqual([])
   })
 
   it('asks about two sites at once, each in its own', async () => {

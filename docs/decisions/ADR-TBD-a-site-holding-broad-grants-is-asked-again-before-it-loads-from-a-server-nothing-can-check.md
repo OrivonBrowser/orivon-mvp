@@ -27,9 +27,11 @@ cover scripts that only a server vouches for, and the server can change them at 
   names the site, the server and each broad grant, with a switch per grant, every one on.
   **Load from the server** revokes the grants whose switch is off, confirms the others for good (the per-origin set kept
   next to the person's choice of source) and loads the tab again; **Not now** changes nothing, is the focused button, and
-  is not asked again for that site until the person opens it again. A closed tab, Escape and a navigation away are Not now.
+  is not asked again for that site until the person opens it again. A closed tab, Escape and a page load starting under the question are Not now.
 - **Once per grant.** A grant the person confirmed is not asked about again, however often the site loads from a server.
-  A grant given since, or given again after it was switched off, is a new grant and is asked about when it is held.
+  A confirmation names a grant by its kind and patterns and lasts until Delete or Clear browsing data, even across a
+  revoke: a grant given since with other patterns or of another kind is new and is asked about when it is held, and one
+  revoked and given again with the same patterns is still confirmed.
 - **When it asks.** Only in a tab showing the site. A background check of a site with no tab asks nothing and changes no
   grant, and is asked when the site is opened. A question being answered is not asked twice; a page load that starts under
   an open question closes it as Not now and is asked about once that is done.
@@ -55,13 +57,7 @@ the site to a source whose bytes anyone on the path, or the server's owner, coul
   broker's reads are asynchronous, so the shell keeps the broad grants of each site in memory and updates them as the broker
   announces a change.
 - **Keep the confirmation in the grant ledger.** Rejected for now: it sits with the choice of source, where Delete and
-  Clear browsing data already forget it, and a grant revoked and given again reads as a new grant by its name.
-
-- **Over-asking is accepted.** A grant given while the site was loading from a server is asked about once more at the
-  next such load, since nothing records which source a grant was given under. One extra question per grant is the price of
-  not having to.
-- **Plain http leans on this.** A `content.http` record gives bytes anyone on the path can change a secure origin that holds
-  the name's grants. This hold and the red Unprotected mark are what stand against that; the hold runs the same for both rows.
+  Clear browsing data already forget it.
 
 ## Reasoning
 
@@ -74,17 +70,20 @@ else, and the grants stay exactly as they were.
 - A site that holds a broad grant and loads from a server record shows the holding page until the person answers, and its
   Sites entry is kept apart from the unheld one, so a site first loaded from IPFS and then granted something broad loads
   its files again from the verifier.
-- A new broad grant given later holds the site again: the confirmation names a grant by its kind and patterns.
+- A new broad grant given later (another kind, or other patterns) holds the site again.
 - A service worker the site registered earlier answers a navigation or a file from its own cache without the request
-  reaching the verifier, so the hold cannot stop what the worker already stores: it runs, whichever source filled the
-  cache. What the worker does not have goes through the verifier and is held, so the first file it lacks shows the
-  holding page and asks. A worker registered while a server was the source is not refused by this hold, and a worker
-  cache holding only checked bytes is not something this decision establishes. *Provisional:* refusing to register a
-  worker from bytes nothing can check would settle it, and is not built.
+  reaching the verifier, so the hold cannot stop what the worker already stores. That cache holds only bytes that were
+  checked, because the verifier refuses a worker's script from a mount that is unchecked or unprotected, and takes a
+  site's workers and their caches off whenever the person's choice of where it loads from changes. What the worker does
+  not have goes through the verifier and is held, so the first file it lacks shows the holding page and asks.
 - An installed app is served through the verifier until its own files are saved, and the loader passes the host's
   holding page through instead of failing the load, so the tab shows the page that says Orivon is asking. The loader
   serves an installed app from the verifier only against the content root it was installed from; a server record has
   none, so a site installed from IPFS or Swarm cannot be moved to its server by this answer alone.
+- Grants given while the site was loading from a server are asked about once more at the next such load, since nothing
+  records which source a grant was given under. One extra question per grant is the price of not having to.
+- A `content.http` record gives bytes anyone on the path can change a secure origin that holds the name's grants. This
+  hold and the red Unprotected mark are what stand against that; the hold runs the same for both rows.
 - The hold is a property of the load, not of the page: it holds the first step of the walk that cannot be checked, so a
   source added later that cannot be checked is held without a change here.
 

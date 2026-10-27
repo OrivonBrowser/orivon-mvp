@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { originOf, requestPartition, withHeader, withLoadChoice, withPartition, withRoute } from '../partition.js'
+import { originOf, requestPartition, withHeader, withLoadChoice, withNavigation, withPartition, withRoute } from '../partition.js'
 
 describe('requestPartition', () => {
   it('gives a top-level navigation the partition of the page it opens', () => {
@@ -78,5 +78,13 @@ describe('originOf', () => {
     expect(originOf('https://framed.eth/a/b?c=1')).toBe('https://framed.eth')
     expect(originOf('not a url')).toBeUndefined()
     expect(originOf('data:text/html,x')).toBeUndefined()
+  })
+})
+
+describe('withNavigation', () => {
+  it('reads the mark as a page load only when it carries the shell\'s secret, and strips any other value', () => {
+    expect(withNavigation({ Accept: '*/*', 'x-orivon-navigation': 'run-secret' }, 'x-orivon-navigation', 'run-secret')).toEqual({ Accept: '*/*', 'x-orivon-navigation': '1' })
+    expect(withNavigation({ Accept: '*/*', 'X-Orivon-Navigation': '1' }, 'x-orivon-navigation', 'run-secret')).toEqual({ Accept: '*/*' })
+    expect(withNavigation({ Accept: '*/*' }, 'x-orivon-navigation', 'run-secret')).toEqual({ Accept: '*/*' })
   })
 })

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MANIFEST_PATH } from '../../../broker/policy/canonical-path.js'
-import { CONTENT_ROOT_HEADER, DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER, HELD_FAILURE, NAVIGATION_HEADER } from '../../fetch/content-root.js'
+import { CONTENT_ROOT_HEADER, DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER, HELD_FAILURE, NAVIGATION_HEADER, NAVIGATION_SECRET } from '../../fetch/content-root.js'
 import { leafOf } from '../../leaf-hash.js'
 import { parseManifest } from '../../manifest/manifest.js'
 import { createLiveRequestHandler } from '../live-serve.js'
@@ -192,7 +192,7 @@ describe('the handler an app runs on before its files are pinned', () => {
       const { handle } = await handlerOver({}, { fetchVerified, seen })
       await handle('/', { headers: { 'sec-fetch-mode': 'navigate' } })
       await handle('/app.js', { headers: { 'sec-fetch-mode': 'no-cors' } })
-      expect(seen.map((each) => each.headers[NAVIGATION_HEADER])).toEqual(['1', undefined])
+      expect(seen.map((each) => each.headers[NAVIGATION_HEADER])).toEqual([NAVIGATION_SECRET, undefined])
     })
   })
 

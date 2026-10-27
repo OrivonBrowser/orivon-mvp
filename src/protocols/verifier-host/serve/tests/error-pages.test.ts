@@ -62,7 +62,7 @@ describe('the holding page', () => {
     const { status, html } = renderErrorPage('held', 'pick.eth', 'held')
     expect(status).toBe(503)
     expect(html).toContain('<title>Orivon is asking before this site loads from its server</title>')
-    expect(html).toContain(escaped("This name's next source is its server, which Orivon cannot check, and the site holds permissions it was given while its files were checked, so Orivon asks first. Try again to be asked, or choose another source under Load from in the site panel."))
+    expect(html).toContain(escaped("This name's next source is its server, which Orivon cannot check, and the site holds permissions it was given while its files were checked, so Orivon asks first. Answer the question above, or Try again to be asked again; you can also choose another source under Load from in the site panel."))
     expect(html).toContain('<a class="retry" href="">Try again</a>')
     expect(html).not.toContain('load-through')
   })

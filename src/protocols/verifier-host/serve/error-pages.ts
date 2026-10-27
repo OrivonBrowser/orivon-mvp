@@ -46,7 +46,7 @@ const PAGES: Readonly<Record<ErrorPage, { status: number, title: string, lead: s
   held: {
     status: 503,
     title: 'Orivon is asking before this site loads from its server',
-    lead: "This name's next source is its server, which Orivon cannot check, and the site holds permissions it was given while its files were checked, so Orivon asks first. Try again to be asked, or choose another source under Load from in the site panel."
+    lead: "This name's next source is its server, which Orivon cannot check, and the site holds permissions it was given while its files were checked, so Orivon asks first. Answer the question above, or Try again to be asked again; you can also choose another source under Load from in the site panel."
   },
   unsupported: {
     status: 501,
