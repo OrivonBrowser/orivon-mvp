@@ -7,7 +7,7 @@ import type { ContentAddress } from '../../broker/policy/pin.js'
 import { pointerChainVerdict } from '../../protocols/resolution/pointer-chain.js'
 import { HELIOS, rootId } from '../../protocols/resolution/records.js'
 import type { AnsweredBy, ContentPointer, PointerStep, Provenance, RecordType, SourceChecks, SourceFailure } from '../../protocols/resolution/records.js'
-import { ROW_WORDS } from '../../protocols/resolution/load-order.js'
+import { rowNameOf } from '../../protocols/resolution/load-order.js'
 import { RECORD_KEYS } from '../../protocols/ens/record-keys.js'
 import type { ContentEvidence } from '../../trust/website-level.js'
 import type { SiteProvenance } from '../../protocols/verifier-host/protocol.js'
@@ -145,13 +145,10 @@ const CHECK_WORDS: Readonly<Record<SourceChecks, { words: string, tone: LoadedFr
   unprotected: { words: 'unprotected', tone: 'danger' }
 }
 
-/** A source by name, and for a web server by the host its record gave. */
+/** A source by the name the Settings table gives its row, and for a web server also the host its record gave. */
 function rowLabel (row: string, host?: string): string {
-  if (row === 'https' || row === 'http') {
-    const over = row === 'http' ? ' over HTTP' : ''
-    return host === undefined ? `Its server${over}` : `Its server${over} (${host})`
-  }
-  return (ROW_WORDS as Readonly<Record<string, { label: string } | undefined>>)[row]?.label ?? row
+  const name = rowNameOf(row)
+  return (row === 'https' || row === 'http') && host !== undefined ? `${name} (${host})` : name
 }
 
 function failureLine (failure: SourceFailure): string {

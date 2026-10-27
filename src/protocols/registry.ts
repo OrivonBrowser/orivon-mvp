@@ -6,8 +6,9 @@
 
 import { ProtocolAddresses } from './address.js'
 import type { Protocol } from './protocol.js'
+import { GENERIC_YES, rowNameOf, rowWordsOf } from './resolution/load-order.js'
 import type { LoadRow } from './resolution/load-order.js'
-import { GatewaysOffered, ResolutionError, mostSpecificFailure, sourceOffered } from './resolution/records.js'
+import { GatewaysOffered, RecordsNotLoaded, ResolutionError, mostSpecificFailure, sourceOffered } from './resolution/records.js'
 import type { ContentIdentity, ContentRoot, NameRecord, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from './resolution/records.js'
 import type { DataGatherer, MountedSite, NameResolver, Namespace, ServedFrom } from './resolution/providers.js'
 import { deadlineSignal, unlessAborted } from './resolution/timing.js'
@@ -38,12 +39,20 @@ function attemptOf (provider: string, error: unknown): Attempt {
 }
 
 function exhausted (what: string, attempts: readonly Attempt[]): ResolutionError {
-  const reasons = attempts.map((a) => `${a.provider}: ${a.message}`).join('; ')
+  const reasons = attempts.map((a) => `${rowNameOf(a.provider)}: ${a.message}`).join('; ')
   const failure = mostSpecificFailure(attempts.map((a) => a.failure))
   // The offer survives only while nothing worse than "could not get it" was found: a lie or a missing name is not cured by asking a gateway. A source fault is kept only when every unverifiable attempt was one.
   if (failure === 'unavailable' && attempts.some((a) => a.offersGateways === true)) return new GatewaysOffered(`${what} (${reasons})`)
   const sourceFault = failure === 'unverifiable' && attempts.filter((a) => a.failure === 'unverifiable').every((a) => a.sourceFault)
   return new ResolutionError(failure, `${what} (${reasons})`, sourceFault)
+}
+
+/** The host of the first web server a record of `records` names, for the offer to load from it. */
+function serverOf (records: readonly NameRecord[]): string | undefined {
+  for (const record of records) {
+    if (record.pointer.kind === 'url' && URL.canParse(record.pointer.url)) return new URL(record.pointer.url).host
+  }
+  return undefined
 }
 
 export interface WalkRequest {
@@ -131,6 +140,16 @@ export class ProtocolRegistry {
    * "could not get it" happened before it.
    */
   async walk (name: string, records: readonly NameRecord[], request: WalkRequest): Promise<WalkedSite> {
+    try {
+      return await this.walkRecords(name, records, request)
+    } catch (error) {
+      // A name with nothing at all to load, or only content this build cannot load, is shown what its records do say.
+      if (error instanceof ResolutionError && !(error instanceof RecordsNotLoaded) && (error.failure === 'not-found' || error.failure === 'unsupported')) throw new RecordsNotLoaded(error.failure, error.message, records)
+      throw error
+    }
+  }
+
+  private async walkRecords (name: string, records: readonly NameRecord[], request: WalkRequest): Promise<WalkedSite> {
     const { signal, partition, deadlineAt } = request
     const options = { gathered: new Set(this.sourceByRow.keys()), ...(request.prefer !== undefined && { prefer: request.prefer }), ...(request.only !== undefined && { only: request.only }) }
     let plan = planWalk(records, request.order, options)
@@ -140,7 +159,11 @@ export class ProtocolRegistry {
       consented.add(stop.row)
       plan = planWalk(records, request.order, { ...options, consented })
     }
-    if (plan.steps.length === 0) throw new ResolutionError('unsupported', `no source can load ${name}'s records`)
+    if (plan.steps.length === 0) {
+      // Records that are only links to follow (or checks) leave nothing to load: that is an empty name, not a kind of site Orivon cannot load.
+      const nothing = records.length > 0 && records.every((record) => ['link', 'ddoc'].includes(recordTypeOf(record) ?? ''))
+      throw new RecordsNotLoaded(nothing ? 'not-found' : 'unsupported', nothing ? `${name} has no content to load` : `no source can load ${name}'s records`, records)
+    }
     const what = `${name} could not be loaded`
     const attempts: Attempt[] = []
     const failed: SourceFailure[] = []
@@ -155,9 +178,9 @@ export class ProtocolRegistry {
       const open = new Set(step.records.map((r) => pointerKey(r.pointer)).filter((key) => !dropped.has(key)))
       if (open.size === 0 && attempts.length > 0) return exhausted(what, attempts)
       const relevant = attempts.filter((attempt) => attempt.key !== undefined && open.has(attempt.key))
-      if (relevant.length === 0) return sourceOffered(step.row, `${what}: the row ${step.row} is set to ask`)
+      if (relevant.length === 0) return sourceOffered(step.row, `${what}: ${rowNameOf(step.row)} is set to ask`, serverOf(step.records))
       const error = exhausted(what, relevant)
-      return error.failure === 'unavailable' || (error.failure === 'unverifiable' && error.sourceFault) ? sourceOffered(step.row, error.message) : error
+      return error.failure === 'unavailable' || (error.failure === 'unverifiable' && error.sourceFault) ? sourceOffered(step.row, error.message, serverOf(step.records)) : error
     }
     const last = plan.steps.at(-1)
     const ranOut = (): ResolutionError => last?.kind === 'ask' ? offerAt(last) : exhausted(what, attempts)
@@ -178,7 +201,7 @@ export class ProtocolRegistry {
       const timed = deadlineSignal(signal, budget)
       try {
         const mounted = await unlessAborted(gatherer.mount(name, [step.record], timed.signal, partition), timed.timeout)
-        const reason = consented.has(step.row) ? mounted.servedFrom?.reason ?? 'you said yes to loading it this way, for this one load' : mounted.servedFrom?.reason
+        const reason = consented.has(step.row) ? mounted.servedFrom?.reason ?? rowWordsOf(step.row)?.yes ?? GENERIC_YES : mounted.servedFrom?.reason
         const servedFrom: ServedFrom = { ...mounted.servedFrom, source: step.row, record: type, checks: checksOf(mounted.root, type), ...(reason !== undefined && { reason }), failed }
         return { site: { ...mounted, servedFrom }, candidates: plan.candidates }
       } catch (error) {

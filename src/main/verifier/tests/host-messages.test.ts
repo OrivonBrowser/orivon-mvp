@@ -6,7 +6,8 @@ import { clampServedFrom } from '../../../protocols/verifier-host/provenance-lim
 describe('isFromHost name-scheme', () => {
   it.each([
     ['swarm.eth', 'bzz'],
-    ['sub.name.eth', 'ipfs']
+    ['sub.name.eth', 'ipfs'],
+    ['server.eth', '']
   ])('accepts %s under %s', (host, scheme) => {
     expect(isFromHost({ type: 'name-scheme', host, scheme })).toBe(true)
   })
@@ -19,6 +20,8 @@ describe('isFromHost name-scheme', () => {
     ['a scheme no protocol serves', { host: 'swarm.eth', scheme: 'gopher' }],
     ['a scheme with its separator', { host: 'swarm.eth', scheme: 'bzz://' }],
     ['no scheme', { host: 'swarm.eth' }],
+    ['an empty scheme for an address host', { host: 'bafy.bzz.orivon', scheme: '' }],
+    ['an empty scheme for a name that is not a .eth name', { host: 'example.com', scheme: '' }],
     ['a host that is not a string', { host: 5, scheme: 'bzz' }]
   ])('refuses %s', (_what, fields) => {
     expect(isFromHost({ type: 'name-scheme', ...fields })).toBe(false)

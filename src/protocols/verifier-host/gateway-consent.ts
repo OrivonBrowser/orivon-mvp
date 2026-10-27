@@ -5,10 +5,10 @@
 
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 
-/** Where the error page's button leads. A path under this prefix is never a site's own file. */
-export const CONSENT_PATH = '/.orivon/load-through-gateways'
+/** Where the error page's button leads, as `?source=<row>&token=<token>&to=<path>`. A path under this prefix is never a site's own file. */
+export const CONSENT_PATH = '/.orivon/load-through'
 
-/** The row `CONSENT_PATH` says yes to: the public IPFS gateways. */
+/** The row of the public IPFS gateways, which a failed read from the person's own node offers even though no walk stopped there. */
 export const GATEWAYS_ROW = 'ipfs-gateways'
 
 /** How long a yes waits for the load that follows the press: the redirect, the name's resolution and the node's own wait for peers fit within it. */

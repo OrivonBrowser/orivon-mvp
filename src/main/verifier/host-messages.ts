@@ -223,11 +223,11 @@ function isOnBehalfOfLoad (value: unknown): value is string {
   return typeof value === 'string' && value.length <= MAX_ON_BEHALF_OF && /^load of [a-z0-9.-]{1,253}$/.test(value)
 }
 
-/** A top-level-domain name in the spelling `servedName` reads it as, and a scheme some built-in protocol serves. */
+/** A top-level-domain name in the spelling `servedName` reads it as, and a scheme some built-in protocol serves, or none: the name loaded from a source with no scheme of its own. */
 function isNameScheme (host: unknown, scheme: unknown): boolean {
   if (typeof host !== 'string' || typeof scheme !== 'string') return false
   const served = BUILTIN_ADDRESSES.servedName(host)
-  return served !== undefined && served.namespace.startsWith('.') && served.name === host && BUILTIN_ADDRESSES.servesScheme(scheme)
+  return served !== undefined && served.namespace.startsWith('.') && served.name === host && (scheme === '' || BUILTIN_ADDRESSES.servesScheme(scheme))
 }
 
 /**

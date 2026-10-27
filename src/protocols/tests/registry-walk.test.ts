@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_LOAD_ORDER, setMode } from '../resolution/load-order.js'
+import { DEFAULT_LOAD_ORDER, GENERIC_YES, ROW_WORDS, setMode } from '../resolution/load-order.js'
 import type { LoadRow } from '../resolution/load-order.js'
-import { GatewaysOffered, ResolutionError, SourceOffered } from '../resolution/records.js'
+import { GatewaysOffered, RecordsNotLoaded, ResolutionError, SourceOffered } from '../resolution/records.js'
 import type { ContentPointer, NameRecord, RecordType, ResolutionFailure } from '../resolution/records.js'
 import type { DataGatherer, MountedSite } from '../resolution/providers.js'
 import { defineProtocol } from '../protocol.js'
@@ -129,9 +129,22 @@ describe('ProtocolRegistry.walk', () => {
     const consent = vi.fn((row: string) => row === 'ipfs-gateways')
     const walked = await registryOf({ 'ipfs-node': node, 'ipfs-gateways': gateways }).walk('a.eth', [contenthash()], request({ consent }))
     expect(walked.site.servedFrom).toMatchObject({ source: 'ipfs-gateways' })
-    expect(walked.site.servedFrom?.reason).toContain('you said yes')
+    expect(walked.site.servedFrom?.reason).toBe(ROW_WORDS['ipfs-gateways'].yes)
+    expect(walked.site.servedFrom?.reason).toContain('through public gateways after your node could not serve it')
     expect(node.calls).toEqual([])
     expect(consent).toHaveBeenCalledTimes(1)
+  })
+
+  it('gives a consented mount a reason even for a row with no words of its own', async () => {
+    const words = ROW_WORDS as Record<string, unknown>
+    const kept = words['ipfs-gateways']
+    delete words['ipfs-gateways']
+    try {
+      const walked = await registryOf({ 'ipfs-gateways': source('ipfs-gateways') }).walk('a.eth', [contenthash()], request({ consent: (row) => row === 'ipfs-gateways' }))
+      expect(walked.site.servedFrom?.reason).toBe(GENERIC_YES)
+    } finally {
+      words['ipfs-gateways'] = kept
+    }
   })
 
   it('gives a consented row the whole remaining time, not a share for the row after it', async () => {
@@ -317,12 +330,40 @@ describe('ProtocolRegistry.walk', () => {
     const gateways = source('ipfs-gateways', fails('unverifiable', true))
     const error = await registryOf({ 'ipfs-node': node, 'ipfs-gateways': gateways }).walk('a.eth', [contenthash()], request({ order: GATEWAYS_ON })).catch((e: unknown) => e) as ResolutionError
     expect(error).toMatchObject({ failure: 'unverifiable', sourceFault: true })
-    expect(error.message).toContain('ipfs-node: unverifiable here; ipfs-gateways: unverifiable here')
+    // A person reads the rows by the names the Settings table gives them, never by their ids.
+    expect(error.message).toContain(`${ROW_WORDS['ipfs-node'].name}: unverifiable here; ${ROW_WORDS['ipfs-gateways'].name}: unverifiable here`)
+    expect(error.message).not.toContain('ipfs-node')
   })
 
-  it('says unsupported when no row can load any record', async () => {
-    const error = await registryOf({ 'ipfs-node': source('ipfs-node') }).walk('a.eth', [typed('arw', { kind: 'arweave', id: 'a' })], request()).catch((e: unknown) => e)
+  it('says unsupported when no row can load any record, carrying the records so the page can say what they are', async () => {
+    const arweave = typed('arw', { kind: 'arweave', id: 'a' })
+    const error = await registryOf({ 'ipfs-node': source('ipfs-node') }).walk('a.eth', [arweave], request()).catch((e: unknown) => e)
     expect((error as ResolutionError).failure).toBe('unsupported')
+    expect(error).toBeInstanceOf(RecordsNotLoaded)
+    expect((error as RecordsNotLoaded).records).toEqual([arweave])
+  })
+
+  it('says not-found, never unsupported, for a name whose only record is a link to follow', async () => {
+    const link = typed('link', { kind: 'link', url: 'https://bisq.network/' })
+    const error = await registryOf({ 'ipfs-node': source('ipfs-node') }).walk('a.eth', [link], request()).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(RecordsNotLoaded)
+    expect(error).toMatchObject({ failure: 'not-found', records: [link] })
+  })
+
+  it('carries the records of a name whose sources all said not-found, so the page can show its link', async () => {
+    const link = typed('link', { kind: 'link', url: 'https://bisq.network/' })
+    const records = [contenthash(), link]
+    const error = await registryOf({ 'ipfs-node': source('ipfs-node', fails('not-found')) }).walk('a.eth', records, request()).catch((e: unknown) => e)
+    expect(error).toMatchObject({ failure: 'not-found', records })
+  })
+
+  it('offers an Ask row for any record type, naming the web server of an https row', async () => {
+    const order = setMode(DEFAULT_LOAD_ORDER, 'https', 'ask')
+    const error = await registryOf({ https: source('https', async () => mounted('https', null)) }).walk('a.eth', [server('https')], request({ order })).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(SourceOffered)
+    expect(error).toMatchObject({ row: 'https', server: 'example.com' })
+    expect((error as SourceOffered).message).toContain(ROW_WORDS.https.name)
+    expect((error as SourceOffered).message).not.toContain('row https')
   })
 
   it('refuses two protocols declaring one row', () => {

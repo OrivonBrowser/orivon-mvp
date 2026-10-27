@@ -81,10 +81,13 @@ export interface RunningHost {
   loadOrder: (order: readonly LoadRow[]) => void
 }
 
-/** The address scheme a row's content lives under, which is the shell's `<scheme>://<host>` for a name: the scheme of the record type it loads. */
-function schemeOfRow (row: string): string | undefined {
+/**
+ * The address scheme a row's content lives under, which is the shell's `<scheme>://<host>` for a name: the scheme of the record type it loads.
+ * The empty scheme is a row whose records have none (a web server's): the name is then its own plain origin. Undefined for a row that says nothing.
+ */
+export function schemeOfRow (row: string): string | undefined {
   const type = BUILTIN_ROWS.find((builtin) => builtin.id === row)?.type
-  return type === 'ipfs' ? 'ipfs' : type === 'bzz' ? 'bzz' : undefined
+  return type === 'ipfs' ? 'ipfs' : type === 'bzz' ? 'bzz' : type === 'https' || type === 'http' ? '' : undefined
 }
 
 export async function startHost (config: HostConfig, deps: HostDeps): Promise<RunningHost> {

@@ -151,10 +151,11 @@ export class ResolutionError extends Error {
 
 /**
  * Sources the person chose could not serve, and the source of the row `row` could: the error page offers to load the site through it
- * once, and nothing is sent to it until the person says so. Always an `unavailable` failure.
+ * once, and nothing is sent to it until the person says so. Always an `unavailable` failure. `server` is the host of the web server
+ * the row would load from, for a row that loads from one.
  */
 export class SourceOffered extends ResolutionError {
-  constructor (readonly row: string, message: string) {
+  constructor (readonly row: string, message: string, readonly server?: string) {
     super('unavailable', message)
   }
 }
@@ -168,8 +169,18 @@ export class GatewaysOffered extends SourceOffered {
 }
 
 /** The offer for `row`: a `GatewaysOffered` for the gateways row, so a consumer that tests for that class sees it. */
-export function sourceOffered (row: string, message: string): SourceOffered {
-  return row === 'ipfs-gateways' ? new GatewaysOffered(message) : new SourceOffered(row, message)
+export function sourceOffered (row: string, message: string, server?: string): SourceOffered {
+  return row === 'ipfs-gateways' ? new GatewaysOffered(message) : new SourceOffered(row, message, server)
+}
+
+/**
+ * A `not-found` or `unsupported` failure that carries the records the name has, so the page that explains it can say what the name does
+ * offer: the website its owner lists, or the kind of content this build cannot load.
+ */
+export class RecordsNotLoaded extends ResolutionError {
+  constructor (failure: 'not-found' | 'unsupported', message: string, readonly records: readonly NameRecord[]) {
+    super(failure, message)
+  }
 }
 
 /**

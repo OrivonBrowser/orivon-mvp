@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  BUILTIN_ROW_IDS, BUILTIN_ROWS, DEFAULT_LOAD_ORDER, LOAD_ORDER_PLACE, ROW_WORDS, encodeLoadOrder, ipfsSourceOf, isLoadOrderText,
+  BUILTIN_ROW_IDS, BUILTIN_ROWS, DEFAULT_LOAD_ORDER, LOAD_ORDER_PLACE, ROW_WORDS, encodeLoadOrder, ipfsSourceOf, isLoadOrderText, rowNameOf,
   moveRow, nudgeRow, parseLoadOrder, setMode, withIpfsSource
 } from '../load-order.js'
 
@@ -114,5 +114,21 @@ describe('the one name of the table', () => {
     expect(words.hint).toContain(`"${words.name}"`)
     expect(words.name.endsWith(words.source)).toBe(true)
     for (const text of Object.values(words)) expect(text.length).toBeGreaterThan(0)
+  })
+
+  it('names a row by the table\'s words and anything else by itself, including names an object has', () => {
+    expect(rowNameOf('swarm-node')).toBe(ROW_WORDS['swarm-node'].name)
+    expect(rowNameOf('ens')).toBe('ens')
+    expect(rowNameOf('constructor')).toBe('constructor')
+  })
+
+  it('gives the gateways row a reason of its own, and every other a general one', () => {
+    expect(ROW_WORDS['ipfs-gateways'].yes).toContain('through public gateways after your node could not serve it')
+    expect(ROW_WORDS['swarm-node'].yes).toContain('you said yes')
+  })
+
+  it('says Ask-row button text that stands alone and never repeats a badge in the row\'s name', () => {
+    for (const id of BUILTIN_ROW_IDS) expect(ROW_WORDS[id].offer.endsWith('once')).toBe(true)
+    expect(ROW_WORDS['ipfs-node'].name).toBe("Orivon's IPFS node")
   })
 })

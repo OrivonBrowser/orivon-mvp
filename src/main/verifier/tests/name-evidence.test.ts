@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { ROW_WORDS } from '../../../protocols/resolution/load-order.js'
 import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
 import type { SourceFailure } from '../../../protocols/resolution/records.js'
 import { buildSiteTrust } from '../../browsing/site-trust.js'
@@ -45,7 +46,7 @@ describe('liveNameEvidence, where the bytes came from', () => {
   })
 
   it('words the Loaded from row for a served-from that names a source and what stands behind it', () => {
-    expect(loadedFrom({ servedFrom: { source: 'https', record: 'https', checks: 'unchecked' } })).toBe('Its server · not checked')
+    expect(loadedFrom({ servedFrom: { source: 'https', record: 'https', checks: 'unchecked' } })).toBe(`${ROW_WORDS.https.name} · not checked`)
   })
 
   it('hides the Loaded from row for a served-from that names a source and nothing about its checks', () => {
@@ -294,28 +295,28 @@ describe('liveNameEvidence, which source loaded the page and what that proves', 
 
   it("names Orivon's IPFS node and what it proves", () => {
     const { loadedFrom } = liveNameEvidence(ipfs({ servedFrom: { source: 'ipfs-node', record: 'ipfs', checks: 'verified', failed: [] } }), NOW)
-    expect(loadedFrom).toEqual({ text: "Orivon's IPFS node · verified", tone: 'ok', record: 'Site Owner Default record', failed: [] })
+    expect(loadedFrom).toEqual({ text: `${ROW_WORDS['ipfs-node'].name} · verified`, tone: 'ok', record: 'Site Owner Default record', failed: [] })
   })
 
   it('says the person chose the gateways, why, and what failed first', () => {
     const { loadedFrom, rows } = liveNameEvidence(ipfs({
-      servedFrom: { reason: "you loaded it through them after Orivon's IPFS node could not", source: 'ipfs-gateways', record: 'ipfs', checks: 'verified', failed: [fail('ipfs-node', { message: 'no peer had it' })] }
+      servedFrom: { reason: ROW_WORDS['ipfs-gateways'].yes, source: 'ipfs-gateways', record: 'ipfs', checks: 'verified', failed: [fail('ipfs-node', { message: 'no peer had it' })] }
     }), NOW)
     expect(loadedFrom).toMatchObject({
-      text: "Public IPFS gateways · verified, because you loaded it through them after Orivon's IPFS node could not",
+      text: `${ROW_WORDS['ipfs-gateways'].name} · verified, because ${ROW_WORDS['ipfs-gateways'].yes}`,
       tone: 'ok',
       choice: 'chosen',
-      failed: ["Orivon's IPFS node could not load it: no peer had it"]
+      failed: [`${ROW_WORDS['ipfs-node'].name} could not load it: no peer had it`]
     })
     expect(rows.map((row) => row.term)).toEqual(expect.arrayContaining(['Loaded from', 'Record', 'Tried first']))
-    expect(rows.find((row) => row.term === 'Tried first')?.value).toBe("Orivon's IPFS node could not load it: no peer had it")
+    expect(rows.find((row) => row.term === 'Tried first')?.value).toBe(`${ROW_WORDS['ipfs-node'].name} could not load it: no peer had it`)
   })
 
   it('names a source that sent data failing its check, never as one that merely could not answer', () => {
     const { loadedFrom } = liveNameEvidence(ipfs({
       servedFrom: { source: 'ipfs-node', record: 'ipfs', checks: 'verified', failed: [fail('ipfs-gateways', { failure: 'unverifiable', sourceFault: true, message: 'a.gateway sent bytes that failed their hash' })] }
     }), NOW)
-    expect(loadedFrom?.failed).toEqual(['Public IPFS gateways sent data that failed its check'])
+    expect(loadedFrom?.failed).toEqual([`${ROW_WORDS['ipfs-gateways'].name} sent data that failed its check`])
   })
 
   it('lists later failures as further rows, after the first', () => {
@@ -327,19 +328,19 @@ describe('liveNameEvidence, which source loaded the page and what that proves', 
 
   it('checks a server\'s files against its DDOC tree when the name anchors one, and gives the tree as content', () => {
     const evidence = liveNameEvidence(web('https', { root: { kind: 'ddoc', bundleHash: TREE }, servedFrom: { source: 'https', record: 'https', checks: 'ddoc', failed: [] } }), NOW)
-    expect(evidence.loadedFrom).toMatchObject({ text: 'Its server (bisq.org) · checked against its DDOC tree', tone: 'ok', record: 'its content.https record' })
+    expect(evidence.loadedFrom).toMatchObject({ text: `${ROW_WORDS.https.name} (bisq.org) · checked against its DDOC tree`, tone: 'ok', record: 'its content.https record' })
     expect(evidence.content).toEqual({ source: 'live', tree: TREE, pointersVerified: true })
   })
 
   it('says a server nothing checks is not checked, and is warned about', () => {
     const evidence = liveNameEvidence(web('https', { servedFrom: { source: 'https', record: 'https', checks: 'unchecked', failed: [] } }), NOW)
-    expect(evidence.loadedFrom).toMatchObject({ text: 'Its server (bisq.org) · not checked', tone: 'warn' })
+    expect(evidence.loadedFrom).toMatchObject({ text: `${ROW_WORDS.https.name} (bisq.org) · not checked`, tone: 'warn' })
     expect(evidence.content).toEqual({ source: 'live', server: 'bisq.org', protected: true })
   })
 
   it('says plain HTTP is unprotected, in the danger tone, and marks the content unprotected', () => {
     const evidence = liveNameEvidence(web('http', { servedFrom: { source: 'http', record: 'http', checks: 'unprotected', failed: [] } }), NOW)
-    expect(evidence.loadedFrom).toMatchObject({ text: 'Its server over HTTP (bisq.org) · unprotected', tone: 'danger', record: 'its content.http record' })
+    expect(evidence.loadedFrom).toMatchObject({ text: `${ROW_WORDS.http.name} (bisq.org) · unprotected`, tone: 'danger', record: 'its content.http record' })
     expect(evidence.content).toEqual({ source: 'live', server: 'bisq.org', protected: false })
   })
 

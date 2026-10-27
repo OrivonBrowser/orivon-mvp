@@ -59,7 +59,7 @@ run starts from it.
 until then.** The host posts `name-scheme` as soon as a name's records are resolved and a gatherer is chosen
 for them, before any content is fetched, and again if a fallback gatherer of another protocol takes over;
 a name whose records no gatherer loads posts nothing. `VerifierStore` keeps the answer (`name-schemes.json`,
-4096 names, a new answer replacing the old, least recently touched dropped first), `verifier-subsystem.ts`
+4096 names, a new answer replacing the old; an empty answer removes the name (`forgetNameScheme`), so a name loaded from a server record is shown as its plain origin, least recently touched dropped first), `verifier-subsystem.ts`
 hands the lookup to `BUILTIN_ADDRESSES.learnSchemes` once at launch, and a changed answer is announced
 (`onNameSchemeChange`, in [`name-scheme-events.ts`](name-scheme-events.ts), apart from the subsystem so a
 screen can listen without importing Electron). Every window pushes its state again, and the loading screen

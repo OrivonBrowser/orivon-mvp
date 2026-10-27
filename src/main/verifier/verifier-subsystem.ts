@@ -347,7 +347,7 @@ export const verifierSubsystem: Subsystem = {
         ipnsSequence: (key, sequence) => { verifierStore().saveIpnsSequence(key, sequence) },
         swarmFeedIndex: (feed, index) => { verifierStore().saveSwarmFeedIndex(feed, index) },
         nameScheme: (name, scheme) => {
-          if (verifierStore().saveNameScheme(name, scheme)) announceNameSchemeChange()
+          if (verifierStore().recordNameScheme(name, scheme)) announceNameSchemeChange()
         },
         nodeTraffic: (name, active, bytes) => { ledger.record(name, active, bytes) },
         codeWait: (wait) => { codeWaits.note(wait) },

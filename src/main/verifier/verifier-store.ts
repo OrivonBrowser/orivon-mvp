@@ -146,6 +146,16 @@ export class VerifierStore {
     return this.nameSchemes.save(name, scheme)
   }
 
+  /** Records what a host reported for a name: an empty scheme forgets it, any other keeps it; whether the kept scheme changed. */
+  recordNameScheme (name: string, scheme: string): boolean {
+    return scheme === '' ? this.forgetNameScheme(name) : this.saveNameScheme(name, scheme)
+  }
+
+  /** Forgets the scheme kept for one name, so it shows as its plain origin; whether one was kept. The write to disk is debounced. */
+  forgetNameScheme (name: string): boolean {
+    return this.nameSchemes.delete(name)
+  }
+
   /**
    * The random bytes, in hex, that the IPFS node's store keys are made with (`verifier-host/partition-key.ts`): made
    * once per profile and kept here, and handed to the verifier host alone. Replaced by `rotatePartitionSalt`.
