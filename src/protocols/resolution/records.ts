@@ -63,6 +63,11 @@ export type Provenance =
  */
 export type RecordType = 'contenthash' | 'ipfs' | 'bzz' | 'arw' | 'magnet' | 'https' | 'http' | 'ddoc' | 'link'
 
+const RECORD_TYPE_SET = { contenthash: true, ipfs: true, bzz: true, arw: true, magnet: true, https: true, http: true, ddoc: true, link: true } satisfies Record<RecordType, true>
+
+/** Every record type, kept exhaustive by the compiler: a type added to the union and not to the set does not compile. */
+export const RECORD_TYPES = Object.keys(RECORD_TYPE_SET) as readonly RecordType[]
+
 /** The longest `NameRecord.key` a message from the verifier host may carry. */
 export const MAX_RECORD_KEY = 64
 

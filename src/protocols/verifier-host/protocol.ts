@@ -203,10 +203,15 @@ export interface IpfsPin {
   readonly bytes?: number
 }
 
-/** What the person chose for one site about where it loads from: the row to load through before the others (`from`), and whether a second source is compared. */
+/**
+ * How one site is mounted: what the person chose for it about where it loads from (the row to load through before the others, `from`,
+ * and whether a second source is compared), and `only`, the one record, by its own type, that an update check of an installed
+ * app holds the load to. A mount held to a record is kept apart from the same site mounted without it.
+ */
 export interface LoadChoice {
   readonly from?: string
   readonly crossCheck: boolean
+  readonly only?: RecordType
 }
 
 /** A `LoadChoice` as a request to the host carries it, each field present only when set. */
@@ -218,8 +223,8 @@ export interface HostLoadChoice {
 export type HostRequest =
   /** What is mounted for a host in a partition now, or null; never resolves anything. A site's own choice is part of what names a mount. */
   | ({ readonly kind: 'provenance', readonly host: string, readonly partition: string, readonly route?: TunnelRoute } & HostLoadChoice)
-  /** Resolves and mounts the host in the partition if it is not mounted there, then answers as `provenance` does. */
-  | ({ readonly kind: 'mount', readonly host: string, readonly partition: string, readonly route?: TunnelRoute } & HostLoadChoice)
+  /** Resolves and mounts the host in the partition if it is not mounted there, then answers as `provenance` does. `only`: the walk keeps the first record of that type and no other. */
+  | ({ readonly kind: 'mount', readonly host: string, readonly partition: string, readonly route?: TunnelRoute, readonly only?: RecordType } & HostLoadChoice)
   | { readonly kind: 'status' }
   /** One file of IPFS content, every block checked, read in `partition` (a principal's own, `code:<principal>`): `maxBytes` at most `MAX_CODE_READ_BYTES`. */
   | { readonly kind: 'ipfs-get', readonly cid: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute, readonly maxBytes: number }

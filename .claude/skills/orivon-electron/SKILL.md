@@ -489,9 +489,10 @@ What `test/support/qa-evidence.mjs` and `test/support/qa-visual.ts` rely on, eac
   heavy runner holds a run to 2048 tasks and 4 GB (`pids.events` in the run's cgroup counts the
   refusals; the main log says `pthread_create: Resource temporarily unavailable` and `Zygote could
   not fork`). `DEBUG=pw:protocol` names the session and the command whose reply came late. A fixture
-  that opens windows or tabs carries its own total: with none, a page that replicates into the tabs
-  an over-budget window falls back to hit 2048 tasks in 27 seconds, because Orivon bounds new
-  windows per process but not those tabs.
+  that opens windows or tabs by script, with no click of the person's, ends at the bound on what
+  pages open (`pageOpenedTabs` in `popups.ts`: 20 from one origin, 100 in all), so it needs no total
+  of its own. One that opens through the person's input (a driven click) is never counted and carries
+  its own: a page that replicates without a bound hit 2048 tasks in 27 seconds.
 
 ## A main-process SIGSEGV has no names until the release's symbols are matched to the core
 
