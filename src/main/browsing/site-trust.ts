@@ -124,13 +124,10 @@ export function web3Score (trust: SiteTrust | null): Web3Score | null {
 }
 
 /**
- * `origin` decides `connection`'s scheme half exactly the way the toolbar's
- * own dot does (`src/renderer/main.ts`'s `applyConnectionDot`: a plain
- * string-prefix check on the same canonical origin form
- * `originFromUrl` produces) -- so the two can never disagree about what an
- * ordinary `https://`/`http://` origin is. `cached` overrides both: a
- * cached app is neither claim, the same reasoning `updateAddressDot`'s own
- * `.cached` state already applies (ADR-0007).
+ * `connection` is `cached` for a cached app, which is neither claim (ADR-0007). Otherwise it is `insecure` for
+ * an origin that is not `https://`, and for a page the verifier fetched over plain HTTP under an `https://` name
+ * (`NameEvidence.plainHttp`), whatever checked its files afterwards: a DDOC tree vouches for the files, not for
+ * who could read or change them on the way. `origin` is the same canonical form `originFromUrl` produces.
  *
  * `currentFetchMatchesPin` is always `null`: this function runs against an
  * ALREADY-SERVED tab, with no live fetch in progress to compare against
@@ -159,7 +156,7 @@ export function buildSiteTrust (
   deliveryOverride?: DeliveryLevel,
   localDevHash?: string
 ): SiteTrust {
-  const connection: ConnectionState = servedFromCache ? 'cached' : origin.startsWith('https://') ? 'secure' : 'insecure'
+  const connection: ConnectionState = servedFromCache ? 'cached' : name?.plainHttp === true || !origin.startsWith('https://') ? 'insecure' : 'secure'
 
   const delivery = deliveryLadder({
     everPinned: pin !== null,

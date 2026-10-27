@@ -42,12 +42,18 @@ export interface MainPageCallbacks {
   readonly permissions: PermissionsCallbacks
 }
 
-function connectionLabel (connection: SiteTrust['connection']): string {
+/** `httpsOrigin`: an `insecure` connection under an https origin can only be a page the verifier fetched over plain HTTP. */
+export function connectionLabel (connection: SiteTrust['connection'], httpsOrigin: boolean): string {
   switch (connection) {
     case 'cached': return 'Running from local cache, pinned'
     case 'secure': return 'Connection is secure'
-    case 'insecure': return 'Connection is not secure'
+    case 'insecure': return httpsOrigin ? 'Connection is not secure: this page came over plain HTTP' : 'Connection is not secure'
   }
+}
+
+/** The certificate is Orivon's own for a name the verifier serves, so a page that came over plain HTTP has none to show. */
+export function showsCertificate (origin: string, trust: SiteTrust | null): boolean {
+  return origin.startsWith('https://') && trust?.connection !== 'insecure'
 }
 
 /** One short line naming the displayed Website level and Delivery level;
@@ -175,7 +181,7 @@ export function renderMainPage (
     connectionText.className = 'connection-text'
     const connectionLabelEl = document.createElement('span')
     connectionLabelEl.className = 'connection-label'
-    connectionLabelEl.textContent = trust === null ? 'Web3 Score' : connectionLabel(trust.connection)
+    connectionLabelEl.textContent = trust === null ? 'Web3 Score' : connectionLabel(trust.connection, info.origin.startsWith('https://'))
     const connectionGlanceEl = document.createElement('span')
     connectionGlanceEl.className = 'connection-glance'
     connectionGlanceEl.textContent = trustGlance(trust)
@@ -190,7 +196,7 @@ export function renderMainPage (
   if (loadedFrom !== undefined) container.append(loadedFrom)
 
   // The certificate only exists for a page that came over https.
-  if (info.origin.startsWith('https://')) {
+  if (showsCertificate(info.origin, trust)) {
     const certificateRow = document.createElement('button')
     certificateRow.type = 'button'
     certificateRow.className = 'nav-row certificate-row'

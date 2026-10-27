@@ -346,6 +346,14 @@ describe('liveNameEvidence, which source loaded the page and what that proves', 
     expect(evidence.content).toEqual({ source: 'live', server: 'bisq.org', protected: false })
   })
 
+  it('marks a page that came over plain HTTP, whether or not its files were checked afterwards, and no other', () => {
+    expect(liveNameEvidence(web('http', { servedFrom: { source: 'http', record: 'http', checks: 'unprotected', failed: [] } }), NOW).plainHttp).toBe(true)
+    expect(liveNameEvidence(web('http', { root: { kind: 'ddoc', bundleHash: TREE }, servedFrom: { source: 'http', record: 'http', checks: 'ddoc', failed: [] } }), NOW).plainHttp).toBe(true)
+    expect(liveNameEvidence(web('https', { servedFrom: { source: 'https', record: 'https', checks: 'unchecked', failed: [] } }), NOW).plainHttp).toBe(false)
+    expect(liveNameEvidence(web('https', { root: { kind: 'ddoc', bundleHash: TREE }, servedFrom: { source: 'https', record: 'https', checks: 'ddoc', failed: [] } }), NOW).plainHttp).toBe(false)
+    expect(liveNameEvidence(ipfs({ servedFrom: { source: 'ipfs-node', record: 'ipfs', checks: 'verified', failed: [] } }), NOW).plainHttp).toBe(false)
+  })
+
   it('names the owner\'s own record for a contenthash that points at a server', () => {
     const owned = web('https', { servedFrom: { source: 'https', record: 'https', checks: 'unchecked', failed: [] } })
     const [step] = owned.pointers

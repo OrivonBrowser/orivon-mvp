@@ -48,6 +48,8 @@ export interface NameEvidence {
   readonly candidates?: readonly { readonly row: string, readonly record: RecordType }[]
   /** The types of the name's records some row could load: a row of one of them is a candidate even when the walk did not reach it. */
   readonly recordTypes?: readonly RecordType[]
+  /** The page's bytes came over plain HTTP from the web server the name's record named, whatever checked them afterwards: set by a live mount only. */
+  readonly plainHttp?: boolean
   /** Whether every hop from the name to the content was verified: the Delivery level's D2, when the content is also content-addressed. */
   readonly nameProven: boolean
   /** The popover's one line about the name. */
@@ -236,6 +238,7 @@ export function liveNameEvidence (provenance: SiteProvenance, now: number, endpo
   return {
     content: contentOf(provenance, nameProven),
     loadedFrom: loaded,
+    plainHttp: serverOf(provenance)?.scheme === 'http',
     candidates: provenance.rows ?? [],
     ...(provenance.recordTypes !== undefined && { recordTypes: provenance.recordTypes }),
     nameProven,

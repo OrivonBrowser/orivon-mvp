@@ -37,6 +37,29 @@ describe('buildSiteTrust -- connection', () => {
   })
 })
 
+describe('buildSiteTrust -- connection of a page the verifier fetched over plain HTTP', () => {
+  const TREE = 'sha256:' + 'e'.repeat(64)
+  const base: NameEvidence = { loadedFrom: undefined, nameProven: true, line: 'n', rows: [] }
+  const trustOf = (name: NameEvidence, servedFromCache = false): ReturnType<typeof buildSiteTrust> => buildSiteTrust('https://shop.eth', null, servedFromCache, undefined, undefined, 2_000, name)
+
+  it('is not secure under an https name: the bytes crossed the network in clear text', () => {
+    expect(trustOf({ ...base, plainHttp: true, content: { source: 'live', server: 'shop-server', protected: false } }).connection).toBe('insecure')
+  })
+
+  it('is not secure either when the files were checked against a DDOC tree: a check does not hide them from the path', () => {
+    expect(trustOf({ ...base, plainHttp: true, content: { source: 'live', tree: TREE, pointersVerified: true } }).connection).toBe('insecure')
+  })
+
+  it('stays secure for a page that did not come over plain HTTP', () => {
+    expect(trustOf({ ...base, plainHttp: false, content: { source: 'live', server: 'shop-server', protected: true } }).connection).toBe('secure')
+    expect(trustOf({ ...base, content: { source: 'live', cid: 'bafy', pointersVerified: true } }).connection).toBe('secure')
+  })
+
+  it('reads as cached for an installed app, whatever its evidence says', () => {
+    expect(trustOf({ ...base, plainHttp: true, content: { source: 'live', tree: TREE, pointersVerified: true } }, true).connection).toBe('cached')
+  })
+})
+
 describe('buildSiteTrust -- delivery evidence, never overclaiming what was not observed', () => {
   it('never pinned: Level 1, no pin evidence', () => {
     const trust = buildSiteTrust(ORIGIN, null, false, undefined, undefined, 2_000)
