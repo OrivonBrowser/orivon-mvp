@@ -1,0 +1,124 @@
+import { describe, expect, it } from 'vitest'
+import type { Integration } from '../../contracts/index.js'
+import { OFFICIAL_MODULES } from '../../standards/official/index.js'
+import { NAMES_CODE, WEB3_SCORE_CODE, declarationNode, entryProvides, entryUses, findCycle, graphNodesOf, providesOf, usesOf } from '../dependency-graph.js'
+import type { GraphNode } from '../dependency-graph.js'
+import { addressListDeclaration, builtIn, cryptoDeclaration, installed, installedId, nodeDeclaration, seeded } from './fixtures.js'
+
+const SHA = 'c'.repeat(64)
+const node = (id: string, provides: string[], uses: string[]): GraphNode => ({ id, provides, uses })
+const withUses = (declaration: Integration, uses: Array<{ code: string, optional?: boolean }>): Integration =>
+  ({ ...declaration, uses: uses.map((use) => ({ ...use, why: 'Needed.' })) }) as Integration
+
+describe('providesOf', () => {
+  it('gives the codes a network node or a crypto integration lists', () => {
+    expect(providesOf(nodeDeclaration('n', ['BTC_NET_0_1', 'BTC_PRICE_0_1']))).toEqual(['BTC_NET_0_1', 'BTC_PRICE_0_1'])
+    expect(providesOf(cryptoDeclaration('c', ['XMR_0_1']))).toEqual(['XMR_0_1'])
+  })
+
+  it('gives a resolver the names code and a score provider the score code', () => {
+    expect(providesOf({ type: 'name-resolution', id: 'sol', name: 'Sol', namespaces: ['.sol'] })).toEqual([NAMES_CODE])
+    expect(providesOf({ type: 'web3-score', id: 's', name: 'S', address: 'ipfs://bafy' })).toEqual([WEB3_SCORE_CODE])
+  })
+
+  it('names the code of the one official module of each of those two kinds', () => {
+    const codeOf = (kind: string): string[] => OFFICIAL_MODULES.filter((module) => module.kind === kind).map((module) => module.code)
+    expect(codeOf('name-resolution')).toEqual([NAMES_CODE])
+    expect(codeOf('web3-score')).toEqual([WEB3_SCORE_CODE])
+  })
+
+  it('gives an address list, a standard, a data gatherer and every other type no code', () => {
+    const none: Integration[] = [
+      addressListDeclaration('a', ['BTC_0_1']),
+      { type: 'standard', id: 't', name: 'T', code: 'TRADE_0_1@bisq.eth', module: 't.json', hash: SHA },
+      { type: 'data-gathering', id: 'arw', name: 'Arweave', records: ['arw'] },
+      { type: 'account', id: 'l', name: 'L', descriptors: [] },
+      { type: 'payment', id: 'p', name: 'P', legs: ['atomic-swap:BTC>XMR'] },
+      { type: 'tunnel', id: 'r', name: 'R', kinds: ['tcp'] },
+      { type: 'extension', id: 'e', name: 'E', crx: 'e.crx', hash: SHA },
+      { type: 'library', id: 'lib', name: 'Lib', library: 'lib.a@1.0.0', module: 'a.wasm', hash: SHA },
+      { type: 'catalogue', id: 'c', name: 'C', feed: 'https://feed.example/a.json' },
+      { type: 'dashboard', id: 'd', name: 'D' },
+      { type: 'search', id: 's', name: 'S', url: 'https://s.example/?q=%s' },
+      { type: 'link-scheme', id: 'm', name: 'M', schemes: ['magnet'] }
+    ]
+    for (const declaration of none) expect(providesOf(declaration), declaration.type).toEqual([])
+  })
+})
+
+describe('usesOf', () => {
+  it('keeps each use\'s code and whether the integration can do without it', () => {
+    const declaration = withUses(nodeDeclaration('n', ['IPFS_0_1']), [{ code: 'ETH_NET_0_1_READONLY' }, { code: 'NAMES_0_1', optional: true }])
+    expect(usesOf(declaration)).toEqual([{ code: 'ETH_NET_0_1_READONLY' }, { code: 'NAMES_0_1', optional: true }])
+    expect(usesOf(nodeDeclaration('n', ['IPFS_0_1']))).toEqual([])
+  })
+})
+
+describe('findCycle', () => {
+  it('finds nothing in a graph with no cycle', () => {
+    expect(findCycle([])).toBeNull()
+    expect(findCycle([node('a', ['A_0_1'], ['B_0_1']), node('b', ['B_0_1'], ['C_0_1']), node('c', ['C_0_1'], [])])).toBeNull()
+    expect(findCycle([node('a', ['A_0_1'], ['X_0_1']), node('b', ['B_0_1'], ['X_0_1'])])).toBeNull()
+  })
+
+  it('names the ids along a cycle, the first repeated at the end', () => {
+    const cycle = findCycle([node('a', ['A_0_1'], ['B_0_1']), node('b', ['B_0_1'], ['C_0_1']), node('c', ['C_0_1'], ['A_0_1']), node('d', ['D_0_1'], ['A_0_1'])])
+    expect(cycle).toEqual(expect.arrayContaining(['a', 'b', 'c']))
+    expect(cycle).toHaveLength(4)
+    expect(cycle?.[0]).toBe(cycle?.[3])
+  })
+
+  it('finds a node that uses a code it provides itself', () => {
+    expect(findCycle([node('a', ['A_0_1'], ['A_0_1'])])).toEqual(['a', 'a'])
+  })
+
+  it('serves a use by the version rules of a code: a profile is served by its bare code, and not the other way', () => {
+    expect(findCycle([node('a', ['ETH_NET_0_1'], ['NAMES_0_1']), node('b', ['NAMES_0_1'], ['ETH_NET_0_1_READONLY'])])).not.toBeNull()
+    expect(findCycle([node('a', ['ETH_NET_0_1_READONLY'], ['NAMES_0_1']), node('b', ['NAMES_0_1'], ['ETH_NET_0_1'])])).toBeNull()
+    expect(findCycle([node('a', ['ETH_NET_0_2'], ['NAMES_0_1']), node('b', ['NAMES_0_1'], ['ETH_NET_0_1'])])).toBeNull()
+  })
+})
+
+describe('the nodes of the registry', () => {
+  it('count a built-in\'s own lists, a use the integration can do without, and the pinned declaration of an installed row', () => {
+    const entries = seeded(
+      builtIn('ens', 'name-resolution', '.eth', { provides: [NAMES_CODE], uses: [{ code: 'ETH_NET_0_1_READONLY' }] }),
+      builtIn('helios', 'network-node', 'ETH_NET_0_1_READONLY', { provides: ['ETH_NET_0_1_READONLY'] }),
+      installed(withUses(nodeDeclaration('drpc', ['ETH_NET_0_1_READONLY']), [{ code: 'NAMES_0_1', optional: true }]), 'ETH_NET_0_1_READONLY')
+    )
+    expect(graphNodesOf(entries)).toEqual([
+      { id: 'builtin:ens', provides: [NAMES_CODE], uses: ['ETH_NET_0_1_READONLY'] },
+      { id: 'builtin:helios', provides: ['ETH_NET_0_1_READONLY'], uses: [] },
+      { id: installedId('drpc'), provides: ['ETH_NET_0_1_READONLY'], uses: [NAMES_CODE] }
+    ])
+  })
+
+  it('make a cycle through a built-in: a node installed that calls the resolver, which calls the node', () => {
+    const entries = seeded(builtIn('ens', 'name-resolution', '.eth', { provides: [NAMES_CODE], uses: [{ code: 'ETH_NET_0_1_READONLY' }] }))
+    const candidate = declarationNode(installedId('drpc'), withUses(nodeDeclaration('drpc', ['ETH_NET_0_1_READONLY']), [{ code: NAMES_CODE }]))
+    expect(findCycle(graphNodesOf(entries))).toBeNull()
+    expect(findCycle([...graphNodesOf(entries), candidate])).toEqual(['builtin:ens', installedId('drpc'), 'builtin:ens'])
+  })
+
+  it('make one node of an integration installed under two keys', () => {
+    const declaration = nodeDeclaration('both', ['BTC_NET_0_1', 'ETH_NET_0_1'])
+    const entries = seeded(installed(declaration, 'BTC_NET_0_1'), installed(declaration, 'ETH_NET_0_1'))
+    expect(graphNodesOf(entries)).toHaveLength(1)
+  })
+
+  it('read the declaration of an installed row and not a list on the row', () => {
+    const [row] = seeded(installed(nodeDeclaration('n', ['IPFS_0_1']), 'IPFS_0_1'))
+    const tampered = { ...row!, provides: ['TAMPERED_0_1'], uses: [{ code: 'TAMPERED_0_1' }] }
+    expect(entryProvides(tampered)).toEqual(['IPFS_0_1'])
+    expect(entryUses(tampered)).toEqual([])
+  })
+
+  it('do not count an address list as the provider of a crypto code', () => {
+    const list = addressListDeclaration('vanity', ['BTC_0_1'])
+    const caller = withUses(nodeDeclaration('price', ['BTC_PRICE_0_1']), [{ code: 'BTC_0_1' }])
+    const asksNode = withUses(list, [{ code: 'BTC_PRICE_0_1' }])
+    const nodes = [declarationNode('list', asksNode), declarationNode('price', caller)]
+    expect(findCycle(nodes)).toBeNull()
+    expect(findCycle([...nodes, declarationNode('crypto', cryptoDeclaration('btc', ['BTC_0_1']))])).toBeNull()
+  })
+})

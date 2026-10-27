@@ -1,9 +1,9 @@
 // The one table from what a person is asked to allow to a risk from 0 to 10: a capability kind with the patterns
-// it names, and a group of a standard code with its section's floor. The consent prompts, the re-ask of broad
-// grants and every later surface that colours or counts a grant read this table, so no two of them can disagree
-// about which grant is broad. Whether a risk is shown softened is not decided here (`../main/consent/risk-scale.ts`).
+// it names, a group of a standard code with its section's floor, and the grant of an integration. The consent
+// prompts, the re-ask of broad grants and every later surface that colours or counts a grant read this table, so no
+// two of them can disagree about which grant is broad. Whether a risk is shown softened is not decided here (`../main/consent/risk-scale.ts`).
 
-import type { CapabilityKind, Pattern } from '../contracts/index.js'
+import type { CapabilityKind, IntegrationType, Pattern } from '../contracts/index.js'
 import { isNonPublicAddressLiteral } from '../broker/policy/address.js'
 import { normalizeHost } from '../broker/policy/canonical-host.js'
 import { MAX_PATTERNS } from '../broker/policy/connect-preflight.js'
@@ -112,4 +112,49 @@ export function isBroadRisk (risk: number): boolean {
 /** The risk a group of a standard code is shown and asked at: what its module says, raised to its section's floor. */
 export function codeGroupRisk (moduleRisk: number, section: Section): number {
   return effectiveRisk(moduleRisk, section)
+}
+
+/** How far an extension reaches: every site, or the sites it lists. */
+export type ExtensionReach = 'all-sites' | 'listed-sites'
+
+/** One integration grant as the install prompt and Settings show it: a risk, and the words for what it lets the integration do. */
+export interface IntegrationGrantRow {
+  readonly risk: number
+  readonly words: string
+}
+
+/** The id of the grant to keep running with no tab of the site open; the grant of the type itself carries the type's name. */
+export const BACKGROUND_GRANT_ID = 'background'
+
+export const BACKGROUND_EXECUTION: IntegrationGrantRow = { risk: 6, words: 'Runs while the browser runs' }
+
+/** Provisional until the first integration of each type is installed from a real site; the account, crypto, address-list and payment rows are refined here. */
+const TYPE_ROWS: Readonly<Record<IntegrationType, IntegrationGrantRow>> = {
+  account: { risk: 10, words: 'Holds your keys and signs for you' },
+  crypto: { risk: BROAD_RISK, words: 'Runs the rules of a coin for every site' },
+  'address-list': { risk: 5, words: 'Chooses the addresses your sites see' },
+  payment: { risk: 6, words: 'Carries out payments for you' },
+  'network-node': { risk: 5, words: 'Connects to the network on its own' },
+  tunnel: { risk: 9, words: 'Carries all of your browser\'s traffic' },
+  'name-resolution': { risk: 6, words: 'Looks up the records of names' },
+  'data-gathering': { risk: 5, words: 'Fetches the files of sites from the network on its own' },
+  'web3-score': { risk: 6, words: 'Judges every site you visit' },
+  extension: { risk: 9, words: 'Reads and changes every site you visit' },
+  library: { risk: 1, words: 'Shares code between sites and holds no data of its own' },
+  standard: { risk: 7, words: 'Defines what a standard code means' },
+  catalogue: { risk: 2, words: 'Suggests integrations to your browser' },
+  dashboard: { risk: 10, words: 'Replaces your new tab page' },
+  search: { risk: 4, words: 'Receives what you type in the address bar' },
+  'link-scheme': { risk: 4, words: 'Opens the links of the schemes it lists' }
+}
+
+const LISTED_EXTENSION_ROW: IntegrationGrantRow = { risk: 5, words: 'Reads and changes the sites it lists' }
+
+/** The grant of an integration type. `reach` matters only to an extension, and an unstated one reads as every site. */
+export function integrationGrantRow (type: IntegrationType, reach: ExtensionReach = 'all-sites'): IntegrationGrantRow {
+  return type === 'extension' && reach === 'listed-sites' ? LISTED_EXTENSION_ROW : TYPE_ROWS[type]
+}
+
+export function integrationGrantRisk (type: IntegrationType, reach: ExtensionReach = 'all-sites'): number {
+  return integrationGrantRow(type, reach).risk
 }
