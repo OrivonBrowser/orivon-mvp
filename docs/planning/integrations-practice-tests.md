@@ -1121,6 +1121,19 @@ PT-S2-12b-1  A real page's bitcoin: and nostr: links reach the question only whe
 
 ### S2-13 First-visit panel shows pre-declared codes
 
+````
+PT-S2-13-1  The first-visit question with declared codes reads well beside capability rows, in light and dark, at the smallest window
+  Added:     2026-10-27, S2-13, branch wip/int-S2-13
+  Check:     A published Web3site whose manifest declares one capability and two standard codes (BTC_NET_0_1, WEB3_SCORE_0_1) gets one first-visit panel whose code rows are as readable as the capability row, whichever scheme and window size
+  Why here:  The visual state draws the question built from fixture facts at the default window; only a real first visit at the smallest window the shell allows shows that three code rows with their provider lines stay inside the panel, scroll their rows rather than push Grant all and Close out of view, and keep the chip, the code and the switch apart
+  Setup:     A real build, a Web3site published to a fixture gateway (test/apps/ipfs-gateway) with `capabilities: { fs: {} }` and `standards: ["BTC_NET_0_1", "WEB3_SCORE_0_1"]`, a fresh profile, the window at its minimum size, once with the system in light and once in dark
+  Steps:     1. Visit the site's ipfs:// address. 2. Look at the panel. 3. Scroll the rows with the wheel and with the keyboard. 4. Switch the Web3 Score row on with the keyboard alone and press Close
+  Expected:  The first row is the capability, the next ones carry a grey code under their words and a chip; every switch is off; Grant all and Close stay in view; the row can be switched with the keyboard, and Close lets the site in holding the capability row left off and the score group on
+  Failure:   A button below the fold, a code or a chip drawn over a switch, a switch that is on at the start, or a row that cannot be reached with the keyboard
+  Evidence:  A screenshot of the panel at the top and at the bottom of its rows in each scheme
+  Status:    open
+````
+
 ### S2-14 Kill switch: revocation list of hashes, origins and codes; reserved namespaces
 
 ### S2-15a Web3 Score Warnings and Security: format note, parser, mixer, UI
