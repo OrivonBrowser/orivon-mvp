@@ -58,6 +58,12 @@ describe('a judged level at the domain the manifest names', () => {
     expect(trust).toMatchObject({ judgedShown: false, judgedElsewhere: true, homeDomain: 'app.eth' })
   })
 
+  it('keeps the provider\'s detail for a pinned app whose manifest has no domain, judged Level 2 with no names', async () => {
+    const lvl2 = judged(2)
+    const home = await readHome(source({ kind: 'app', bytes: new Uint8Array(), manifest: manifest(undefined) }, manifest(undefined)), 'https://app.eth', PIN('https://app.eth'), LIVE, lvl2, WAIT)
+    expect(withProviderVerdict(liveTrust('https://app.eth'), lvl2, { rule: 'home', home })).toMatchObject({ judgedElsewhere: false })
+  })
+
   it('hides it for a manifest with no domain', async () => {
     expect((await levelAt('https://app.eth', { kind: 'app', bytes: new Uint8Array(), manifest: manifest(undefined) })).displayed).toBe(2)
   })
