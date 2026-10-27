@@ -8,17 +8,24 @@ import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { isPersistableOrigin } from '../../broker/policy/origin.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
-import { parseBuiltInChoices, parseInstalledEntries, serializeBuiltInChoices, serializeInstalled } from './entry-codec.js'
-import type { BuiltInChoice } from './entry-codec.js'
+import { parseBuiltInChoices, parseHandBack, parseInstalledEntries, serializeBuiltInChoices, serializeInstalled } from './entry-codec.js'
+import type { BuiltInChoice, GroupRef } from './entry-codec.js'
 import { BUILTINS_FILE, INSTALLED_FILE, INTEGRATIONS_DIR, readStoredFile } from './stored-file.js'
 import type { Log, StoredFile } from './stored-file.js'
 
 const FILE_VERSION = 1
 
-/** What the files hold. */
+/** What the files hold. `handBack` is only ever in a private session's copy. */
 export interface StoredRegistry {
   readonly choices: readonly BuiltInChoice[]
   readonly installed: readonly IntegrationEntry[]
+  readonly handBack: readonly GroupRef[]
+}
+
+/** What `installed.json` of a folder holds: its rows, and the groups a private copy left without their active row. */
+export interface InstalledFile {
+  readonly entries: readonly IntegrationEntry[]
+  readonly handBack: readonly GroupRef[]
 }
 
 /** The change could not be kept. */
@@ -35,11 +42,14 @@ export function isKept (entry: IntegrationEntry): boolean {
   return !entry.builtIn && entry.origin !== undefined && isPersistableOrigin(entry.origin)
 }
 
-/** The rows of the profile folder `userData`, read without a store; the rows a private session was copied. */
-export function readInstalledEntries (userData: string, log: Log = () => {}): readonly IntegrationEntry[] {
+/** `installed.json` of the folder `userData`, read without a store; what a private session is copied from. */
+export function readInstalledFile (userData: string, log: Log = () => {}): InstalledFile {
   const read = readStoredFile(join(userData, INTEGRATIONS_DIR, INSTALLED_FILE), FILE_VERSION, log, { setAside: false })
-  return read.kind === 'read' ? parseInstalledEntries(read.file.entries).entries : []
+  return read.kind === 'read' ? { entries: parseInstalledEntries(read.file.entries).entries, handBack: parseHandBack(read.file.handBack) } : { entries: [], handBack: [] }
 }
+
+/** The rows of the profile folder `userData`, read without a store. */
+export const readInstalledEntries = (userData: string, log: Log = () => {}): readonly IntegrationEntry[] => readInstalledFile(userData, log).entries
 
 /**
  * The namespaces of the installed name-resolution rows that are not off, read straight from disk and synchronously, for
@@ -78,7 +88,7 @@ export class RegistryStore {
     if (parsed.dropped > 0) this.#log(`[integrations] ${String(parsed.dropped)} installed rows did not hold and were left out`)
     this.#held.set(BUILTINS_FILE, serializeBuiltInChoices(choices))
     this.#held.set(INSTALLED_FILE, serializeInstalled(parsed.entries))
-    return { choices, installed: parsed.entries }
+    return { choices, installed: parsed.entries, handBack: installed.kind === 'read' ? parseHandBack(installed.file.handBack) : [] }
   }
 
   /**

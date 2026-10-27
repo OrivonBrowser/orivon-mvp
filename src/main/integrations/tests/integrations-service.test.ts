@@ -299,21 +299,47 @@ describe('a private session', () => {
     expect(ids(session.entries())).toEqual(['builtin:ipfs-node|IPFS_0_1'])
   })
 
-  it('hands an exclusive group back to the built-in that sat idle beside its active row when that row is not let in', () => {
+  /** The folder as the copier leaves it for a person whose installed wallet was active: the installed file names the group. */
+  function walletActive (): string {
     const userData = profile()
     const normal = open(userData)
     normal.seedBuiltIns([BTC])
-    const wallet = cryptoDeclaration('wallet', ['BTC_0_1'])
-    normal.install(installed(wallet, 'BTC_0_1'))
+    normal.install(installed(cryptoDeclaration('wallet', ['BTC_0_1']), 'BTC_0_1'))
     normal.change((entries) => replaceActive(entries, { id: 'https://site.example#wallet', key: 'BTC_0_1' }))
-    expect(order(normal, 'crypto', 'BTC_0_1')).toEqual(['https://site.example#wallet'])
+    return userData
+  }
+  function nameGroup (userData: string, groups: unknown): void {
+    const path = join(userData, 'integrations', 'installed.json')
+    writeFileSync(path, JSON.stringify({ ...(JSON.parse(readFileSync(path, 'utf8')) as object), handBack: groups }))
+  }
+
+  it('hands an exclusive group back to the built-in that sat idle beside its active row when that row is not let in', () => {
+    const userData = walletActive()
+    nameGroup(userData, [{ type: 'crypto', key: 'BTC_0_1' }])
     const session = open(userData, true)
     session.seedBuiltIns([BTC])
     expect(order(session, 'crypto', 'BTC_0_1')).toEqual(['builtin:btc'])
-    normal.setPrivateWindows('https://site.example#wallet', true)
+    open(userData).setPrivateWindows('https://site.example#wallet', true)
     const allowed = open(userData, true)
     allowed.seedBuiltIns([BTC])
     expect(order(allowed, 'crypto', 'BTC_0_1')).toEqual(['https://site.example#wallet'])
+  })
+
+  it('hands nothing back from a file that names no group, which is what an older copy is', () => {
+    const session = open(walletActive(), true)
+    session.seedBuiltIns([BTC])
+    expect(order(session, 'crypto', 'BTC_0_1')).toEqual([])
+    expect(session.entries().map((entry) => entry.state)).toEqual(['idle'])
+  })
+
+  it('reads a list that is not one, or names a group that cannot be handed back, as naming none', () => {
+    for (const groups of ['crypto', [{ type: 'network-node', key: 'BTC_0_1' }], [{ type: 'crypto' }]]) {
+      const userData = walletActive()
+      nameGroup(userData, groups)
+      const session = open(userData, true)
+      session.seedBuiltIns([BTC])
+      expect(order(session, 'crypto', 'BTC_0_1')).toEqual([])
+    }
   })
 
   it('leaves an exclusive group with nothing active when the built-in beside it is off', () => {

@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { choiceOf } from '../entry-codec.js'
-import { RegistryStore, RegistryStoreError, readInstalledEntries, readInstalledNamespacesBeforeReady } from '../registry-store.js'
+import { RegistryStore, RegistryStoreError, readInstalledEntries, readInstalledFile, readInstalledNamespacesBeforeReady } from '../registry-store.js'
 import { LOOPBACK, builtIn, cryptoDeclaration, installed, profile, resolverDeclaration, seeded } from './support.js'
 
 const quiet = (): void => {}
@@ -19,7 +19,7 @@ function entriesFor () {
 
 describe('the registry files', () => {
   it('read as nothing when the profile has none', () => {
-    expect(new RegistryStore(profile(), { writable: true, log: quiet }).load()).toEqual({ choices: [], installed: [] })
+    expect(new RegistryStore(profile(), { writable: true, log: quiet }).load()).toEqual({ choices: [], installed: [], handBack: [] })
   })
 
   it('round-trip the choices for the built-ins and the installed rows, as two version 1 files', () => {
@@ -29,7 +29,7 @@ describe('the registry files', () => {
     expect(filesIn(userData)).toEqual(['builtins.json', 'installed.json'])
     expect(JSON.parse(readFileSync(join(userData, 'integrations', 'builtins.json'), 'utf8'))).toMatchObject({ version: 1 })
     expect(JSON.parse(readFileSync(join(userData, 'integrations', 'installed.json'), 'utf8'))).toMatchObject({ version: 1 })
-    expect(new RegistryStore(userData, { writable: true, log: quiet }).load()).toEqual({ choices, installed: rows })
+    expect(new RegistryStore(userData, { writable: true, log: quiet }).load()).toEqual({ choices, installed: rows, handBack: [] })
   })
 
   it('leave no temp file beside them', () => {
@@ -105,6 +105,22 @@ describe('the registry files', () => {
     expect(readInstalledEntries(userData)).toEqual([])
     expect(readInstalledNamespacesBeforeReady(userData)).toEqual([])
     expect(filesIn(userData)).toEqual(['installed.json'])
+  })
+
+  it('carry the groups a private copy hands back, which a store reads and a reader answers and nothing here writes', () => {
+    const userData = profile()
+    const { entries, choices } = entriesFor()
+    new RegistryStore(userData, { writable: true, log: quiet }).save(choices, entries)
+    const path = join(userData, 'integrations', 'installed.json')
+    const file = JSON.parse(readFileSync(path, 'utf8')) as object
+    const text = JSON.stringify({ ...file, handBack: [{ type: 'crypto', key: 'BTC_0_1' }, { type: 'name-resolution', key: '.eth' }] })
+    writeFileSync(path, text)
+    const store = new RegistryStore(userData, { writable: false, log: quiet })
+    expect(store.load().handBack).toEqual([{ type: 'crypto', key: 'BTC_0_1' }])
+    expect(readInstalledFile(userData).handBack).toEqual([{ type: 'crypto', key: 'BTC_0_1' }])
+    expect(readInstalledFile(userData).entries).toHaveLength(2)
+    expect(readFileSync(path, 'utf8')).toBe(text)
+    expect(readInstalledFile(profile())).toEqual({ entries: [], handBack: [] })
   })
 
   it('drop a row that does not hold and keep the rest, saying how many', () => {
