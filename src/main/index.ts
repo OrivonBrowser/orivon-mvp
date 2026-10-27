@@ -41,7 +41,6 @@ import { handleOpenUrl } from './os/open-url.js'
 import { handleOpenFile } from './os/open-file.js'
 import { removeAfterExit, removePrivateDir, sweepPrivateDirs } from './launch/private-session.js'
 import { copyPrivateExtensions } from './launch/private-extensions.js'
-import { copyPrivateIntegrations } from './launch/private-integrations.js'
 import { copyPrivatePicture } from './launch/private-picture.js'
 import { loadFetchStack } from './startup/fetch-stack.js'
 import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
@@ -185,9 +184,8 @@ export function boot (runtime: Runtime): void {
   })
 
   void app.whenReady().then(async () => {
-    // A private session this process made for itself gets its extensions and integrations now, before any subsystem reads its folder; no window exists to hold up.
+    // A private session this process made for itself gets its extensions now, before any subsystem reads its folder; no window exists to hold up.
     if (runtime.extensionsFrom !== undefined) {
-      copyPrivateIntegrations(runtime.extensionsFrom, runtime.dir)
       await Promise.all([copyPrivateExtensions(runtime.extensionsFrom, runtime.dir), copyPrivatePicture(runtime.extensionsFrom, runtime.dir)])
     }
     const ctx = createSubsystemContext(app, runtime.isPrivate, runtime.launch.kind === 'private' ? runtime.launch.tunnel ?? null : null)

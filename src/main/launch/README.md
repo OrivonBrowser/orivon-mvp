@@ -51,14 +51,14 @@ of today's fields, so a choice added later (a camera answer) stays in the profil
 shared with websites (`Local Storage`, cookies, history, caches, service worker registrations), a `LOCK` file or a link. The copy
 is asynchronous, six files at a time, because an extension can hold tens of megabytes (and Windows scans each file): the window
 that asked for the private one stays responsive, and `ProfilesService` starts the process only when the copy is done. A
-session that made its own directory (a start with `--orivon-private`) copies in `index.ts` once Electron is ready, before
+session that made its own directory (a start with `--orivon-private`) copies its extensions in `index.ts` once Electron is ready, before
 any subsystem reads the folder. Every file is copied on its own, because Windows may hold one open in the opener: a store
 that cannot be copied whole is dropped, so the extension starts blank there, rather than corrupt; an extension whose own
 files fail is left out; nothing stops the window from opening. Opened from a private window, the copy is made from that
 window's directory in the same way.
 
 **A private session may carry an integration, as a copy.** `private-integrations.ts` runs where the extensions are copied (in
-`ProfilesService` before the process starts, in `index.ts` once Electron is ready for a session that made its own directory),
+`ProfilesService` before the process starts, in `start-launch.ts` right after a session makes its own directory, so the verifier's before-ready reader finds the copy),
 and does so synchronously, because it copies a few small files. For each installed integration that is not off and has its
 'Allow in private windows' switch on in the opening profile, it copies the integration's rows into a new `installed.json`,
 its record into a new `grants.json`, and the `codes.json` of its own principal (`grants/<principal hash>/`). Never a

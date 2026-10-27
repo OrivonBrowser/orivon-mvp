@@ -1,7 +1,7 @@
 // A JSON file of the integrations stores, read as untrusted text: the person can edit it, a crash can cut it, a later
 // build can have written a newer version of it. A file that is there but cannot be used is copied beside itself, so
 // whatever the person could mend is not lost when the store writes the file again.
-import { copyFileSync, readFileSync } from 'node:fs'
+import { copyFileSync, readFileSync, statSync } from 'node:fs'
 
 export type Log = (message: string) => void
 
@@ -11,7 +11,7 @@ export const BUILTINS_FILE = 'builtins.json'
 export const INSTALLED_FILE = 'installed.json'
 export const GRANTS_FILE = 'grants.json'
 
-/** A file larger than this is not read: nothing the stores keep comes near it. */
+/** A file larger than this is neither read nor set aside: nothing the stores keep comes near it. */
 export const MAX_FILE_BYTES = 8 * 1024 * 1024
 
 export type StoredFile =
@@ -25,9 +25,14 @@ export function isRecord (value: unknown): value is Readonly<Record<string, unkn
 }
 
 /** The file at `path` as an object whose `version` is `version`. Never throws. */
-export function readStoredFile (path: string, version: number, log: Log): StoredFile {
+export function readStoredFile (path: string, version: number, log: Log, options: { readonly setAside?: boolean } = {}): StoredFile {
+  const keep = options.setAside !== false
   let text: string
   try {
+    if (statSync(path).size > MAX_FILE_BYTES) {
+      log(`[integrations] ${path} is too large to read`)
+      return { kind: 'unreadable', kept: false }
+    }
     text = readFileSync(path, 'utf8')
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { kind: 'absent' }
@@ -36,12 +41,11 @@ export function readStoredFile (path: string, version: number, log: Log): Stored
   }
   let parsed: unknown
   try {
-    if (text.length > MAX_FILE_BYTES) throw new Error('too large')
     parsed = JSON.parse(text)
   } catch (error) {
-    return setAside(path, `is not usable: ${String(error)}`, log)
+    return keep ? setAside(path, `is not usable: ${String(error)}`, log) : unkept(path, `is not usable: ${String(error)}`, log)
   }
-  if (!isRecord(parsed) || parsed.version !== version) return setAside(path, 'is not a file of a version this build reads', log)
+  if (!isRecord(parsed) || parsed.version !== version) return keep ? setAside(path, 'is not a file of a version this build reads', log) : unkept(path, 'is not a file of a version this build reads', log)
   return { kind: 'read', file: parsed }
 }
 
@@ -54,4 +58,9 @@ function setAside (path: string, why: string, log: Log): StoredFile {
     log(`[integrations] ${path} ${why}, and no copy could be kept: ${String(error)}`)
     return { kind: 'unreadable', kept: false }
   }
+}
+
+function unkept (path: string, why: string, log: Log): StoredFile {
+  log(`[integrations] ${path} ${why}`)
+  return { kind: 'unreadable', kept: false }
 }
