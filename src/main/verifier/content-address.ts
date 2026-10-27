@@ -5,11 +5,17 @@ import type { SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 
 /**
  * What a pin records of where a `.eth` bundle came from: undefined for a site loaded from a record that names a web server, which is not content-addressed
- * (the loader then treats the name as a hosted site). Throws for a site whose first hop is not a contenthash naming IPFS or Swarm content, or that has no CID root.
+ * (the loader then treats the name as a hosted site). Throws for a site whose first hop is not a contenthash naming IPFS or Swarm content, or that has no CID root,
+ * and for one loaded over plain HTTP that no hash tree anchors: anyone on the path can swap such a bundle, and nothing would detect it.
  */
 export function contentAddressOf (provenance: SiteProvenance): ContentAddress | undefined {
   const first = provenance.pointers[0]
-  if (first?.step === 'contenthash' && first.pointer.kind === 'url') return undefined
+  if (first?.step === 'contenthash' && first.pointer.kind === 'url') {
+    const root = provenance.root
+    const anchored = root !== undefined && !('identity' in root) && root.kind === 'ddoc'
+    if (first.pointer.scheme === 'http' && !anchored) throw new Error(`${provenance.host} came over plain HTTP, and a bundle that crossed the network in clear text is never installed`)
+    return undefined
+  }
   const root = provenance.root
   if (first?.step !== 'contenthash' || root === undefined || 'identity' in root || root.kind === 'ddoc') throw new Error(`${provenance.host} was not mounted from a contenthash naming IPFS or Swarm content`)
   const via = first.pointer.kind
