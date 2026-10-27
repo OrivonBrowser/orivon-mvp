@@ -1342,6 +1342,9 @@ PT-FX-15-2  A page holding slow reads from a record server does not stop another
   Expected:  The second name loads within a few seconds
   Failure:   The second tab ends in "did not answer in time" after about 30 s: the record fetch still shares a pool with the first page's streams
   Evidence:  The second tab's load time and the local server's connection count
+  Status:    open
+````
+
 ### FX-13 A page cannot fan out tabs without bound once new windows are refused
 
 ````
