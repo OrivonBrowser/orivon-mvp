@@ -14,9 +14,9 @@ import { startTunnelProtocols } from './tunnel-protocols.js'
 import { NodeLinks } from './node-link.js'
 import { SourceConsent } from './gateway-consent.js'
 import { MAX_LOAD_ROWS } from './protocol.js'
-import type { FromHost, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, SiteProvenance, TunnelRoute } from './protocol.js'
+import type { FromHost, HostLoadChoice, LoadChoice, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, SiteProvenance, TunnelRoute } from './protocol.js'
 import { createVerifierServer } from './serve/server.js'
-import type { LightClientPace } from './light-client/light-client.js'
+import type { ClientLane, LightClientPace } from './light-client/light-client.js'
 import { paceOn } from './pace.js'
 import { clampRows, clampServedFrom } from './provenance-limits.js'
 import type { RoutePace } from '../route-pace.js'
@@ -45,8 +45,8 @@ export interface HostDeps {
   readonly fetch: WebFetch
   readonly resolveHost: (host: string) => Promise<readonly string[]>
   readonly post: (message: FromHost) => void
-  /** `route` a tunnel: the client that proves the names of the websites in that tunnel's profile, which reports nothing and has requests of its own. */
-  readonly startLightClient: (config: LightClientConfig, fetch: WebFetch, report: (message: FromHost) => void, route?: TunnelRoute, pace?: LightClientPace) => LightClient
+  /** `route` a lane other than the shared client's: a tunnel, for the client that proves the names of the websites in that tunnel's profile, or the front, for the one that answers a page's reads while the shared client runs outside the tunnel; either reports nothing and has requests of its own. */
+  readonly startLightClient: (config: LightClientConfig, fetch: WebFetch, report: (message: FromHost) => void, route?: ClientLane, pace?: LightClientPace) => LightClient
   /** True only in a test build; fixture names are refused otherwise, whatever the config says. */
   readonly fixturesAllowed: boolean
   /** The DNS-tamper fallback's own egress (dns-fallback.ts), reached only
@@ -77,7 +77,8 @@ export interface RunningHost {
   readonly server: Server
   readonly port: number
   readonly fingerprint: string
-  answer: (request: HostRequest) => Promise<HostReplies[HostRequest['kind']]>
+  /** Answers `request`. When `cancelled` fires the work is stopped as far as it can be (the fetches of a read end), and the answer is whatever the stopped work ends with; one already cancelled is not begun. */
+  answer: (request: HostRequest, cancelled?: AbortSignal) => Promise<HostReplies[HostRequest['kind']]>
   /** What main says a local node is doing. */
   node: (notice: NodeNotice) => void
   /** Whether a name service may be asked for an IPNS record after the IPFS node, from the next lookup. */
@@ -93,6 +94,12 @@ export interface RunningHost {
 export function schemeOfRow (row: string): string | undefined {
   const type = BUILTIN_ROWS.find((builtin) => builtin.id === row)?.type
   return type === 'ipfs' ? 'ipfs' : type === 'bzz' ? 'bzz' : type === 'https' || type === 'http' ? '' : undefined
+}
+
+/** The choice a request of the shell carries counts in the site's own partition only, as a page's request gets none outside it (`serve/server.ts`): a mount of a host that another site's page named would otherwise load it through a source the person chose for it elsewhere. */
+function choiceIn (request: HostLoadChoice & { readonly host: string, readonly partition: string, readonly only?: unknown }): LoadChoice {
+  if (request.partition === `https://${request.host}`) return choiceOfRequest(request)
+  return choiceOfRequest({})
 }
 
 export async function startHost (config: HostConfig, deps: HostDeps): Promise<RunningHost> {
@@ -128,7 +135,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const sites = new RoutedSites(sitesOf(registry, route), (tunnel) => tunnelSet(tunnel).sites)
   const codeSites = new RoutedSites(sitesOf(registry, route), (tunnel) => tunnelSet(tunnel).codeSites)
   const certificate = createRunCertificate()
-  const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route }, consent)
+  const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route }, consent, (held) => { deps.post({ type: 'source-held', ...held }) })
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
     server.listen(config.port, '127.0.0.1', () => {
@@ -148,18 +155,19 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
 
   const keep = keepDepsOf(config, deps.fetch, nodes.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS), codeSites)
 
-  const answer = async (request: HostRequest): Promise<HostReplies[HostRequest['kind']]> => {
+  const answer = async (request: HostRequest, cancelled?: AbortSignal): Promise<HostReplies[HostRequest['kind']]> => {
+    cancelled?.throwIfAborted()
     switch (request.kind) {
       case 'status': return lightClient?.status() ?? { state: 'off' }
-      case 'eth-rpc': return await answerEthRpc(request, ethSourceOf(request.route))
-      case 'ipfs-get': return await ipfsGet(request, codeSites)
-      case 'swarm-get': return await swarmGet(request, codeSites)
-      case 'ipfs-add': return await ipfsAdd(request, keep)
-      case 'ipfs-pin': return await ipfsPin(request, keep)
-      case 'ipfs-pins': return await ipfsPins(request, keep)
-      case 'mount': return provenanceOf(request.host, await sites.get(request.host, request.partition, request.route, false, false, choiceOfRequest(request)))
+      case 'eth-rpc': return await answerEthRpc(request, ethSourceOf(request.route), cancelled)
+      case 'ipfs-get': return await ipfsGet(request, codeSites, cancelled)
+      case 'swarm-get': return await swarmGet(request, codeSites, cancelled)
+      case 'ipfs-add': return await ipfsAdd(request, keep, cancelled)
+      case 'ipfs-pin': return await ipfsPin(request, keep, cancelled)
+      case 'ipfs-pins': return await ipfsPins(request, keep, cancelled)
+      case 'mount': return provenanceOf(request.host, await sites.get(request.host, request.partition, request.route, false, false, choiceIn(request)))
       case 'provenance': {
-        const current = await sites.current(request.host, request.partition, request.route, choiceOfRequest(request))
+        const current = await sites.current(request.host, request.partition, request.route, choiceIn(request))
         return current === undefined ? null : provenanceOf(request.host, current)
       }
     }

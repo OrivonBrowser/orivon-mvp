@@ -97,6 +97,61 @@ describe('integrationWideningFrom: one declaration, measured against the one the
   })
 })
 
+describe('a standard whose definition changed under the same code', () => {
+  const sha = 'a'.repeat(64)
+  const redefined = 'b'.repeat(64)
+  const standard: Integration = { type: 'standard', id: 'trade', name: 'Trade', code: 'MYCOIN_0_1@x.eth', module: 'mycoin.json', hash: sha }
+  const widenedOf = (before: Integration, after: Integration) => integrationsChangedBetween(manifestWith([before]), manifestWith([after]))?.widened
+
+  it('is a widening the person is asked about, because a grant on its groups takes on the new meaning', () => {
+    expect(integrationWideningFrom(standard, { ...standard, hash: redefined })).toEqual({ id: 'trade', definition: true })
+  })
+
+  it('is one however the module path moved, and in either direction', () => {
+    expect(integrationWideningFrom(standard, { ...standard, module: 'v2/mycoin.json', hash: redefined })).toEqual({ id: 'trade', definition: true })
+    expect(integrationWideningFrom({ ...standard, hash: redefined }, standard)).toEqual({ id: 'trade', definition: true })
+  })
+
+  it('is carried by the facts of an update beside the hash change', () => {
+    const facts = integrationsChangedBetween(manifestWith([standard]), manifestWith([{ ...standard, hash: redefined }]))
+    expect(facts).toEqual({ added: [], widened: [{ id: 'trade', definition: true }], hashChanged: ['trade'] })
+  })
+
+  it('still shows against the installed declaration after the site moved on to a version that kept the new definition', () => {
+    const v2: Integration = { ...standard, hash: redefined }
+    expect(widenedOf(v2, { ...v2, name: 'Renamed' })).toEqual([])
+    expect(integrationWideningFrom(standard, { ...v2, name: 'Renamed' })).toEqual({ id: 'trade', definition: true })
+  })
+
+  it('names the new code beside the definition when both moved', () => {
+    expect(integrationWideningFrom(standard, { ...standard, code: 'MYCOIN_0_2@x.eth', hash: redefined })).toEqual({ id: 'trade', provides: ['MYCOIN_0_2@x.eth'], definition: true })
+  })
+
+  it('asks nothing for the same definition at another path, a rename, or a declaration written in another order', () => {
+    expect(integrationWideningFrom(standard, { ...standard, module: 'v2/mycoin.json' })).toBeNull()
+    expect(integrationWideningFrom(standard, { ...standard, name: 'Renamed' })).toBeNull()
+    expect(integrationWideningFrom(standard, { hash: sha, module: 'mycoin.json', code: 'MYCOIN_0_1@x.eth', name: 'Trade', id: 'trade', type: 'standard' } as Integration)).toBeNull()
+  })
+
+  it('is not read into another type that carries a hash', () => {
+    const library: Integration = { type: 'library', id: 'zk', name: 'Zk', library: 'lib.zk-groth16@1.2.0', module: 'zk.wasm', hash: sha }
+    expect(integrationWideningFrom(library, { ...library, hash: redefined })).toBeNull()
+  })
+
+  it('reaches the person through load(), parsed from the manifest the site served', async () => {
+    const declare = (hash: string): unknown => [{ type: 'standard', id: 'trade', name: 'Trade', code: 'MYCOIN_0_1@x.eth', module: 'mycoin.json', hash }]
+    const storage = memoryStorage()
+    const serve = async (hash: string): Promise<LoadResult> => {
+      const routes = { [MANIFEST_URL]: { body: utf8(manifestJson({ integrations: declare(hash) })) }, [`${ORIGIN}/index.html`]: { body: utf8('<!doctype html>') } }
+      return await createLoader({ fetch: stubFetch(routes), storage, now: () => 1, resolve: PUBLIC_RESOLVER }).load(ORIGIN, NO_GRANTS)
+    }
+    expect((await serve(sha)).outcome).toBe('installed')
+    const updated = await serve(redefined)
+    expect(updated.outcome).toBe('needs-reconsent')
+    expect(updated.outcome === 'needs-reconsent' && updated.integrationsChanged).toEqual({ added: [], widened: [{ id: 'trade', definition: true }], hashChanged: ['trade'] })
+  })
+})
+
 describe('integrationsChangedBetween: what an integration supplies and where it reaches', () => {
   const sha = 'a'.repeat(64)
   const descriptor = (over: { keyList?: string[], held?: 'here' | 'device' | 'elsewhere', transport?: string, capabilities?: string[], mode?: string, scheme?: string, chain?: string } = {}) => ({
@@ -134,8 +189,7 @@ describe('integrationsChangedBetween: what an integration supplies and where it 
   it.each([
     ['a namespace dropped', { type: 'name-resolution', id: 'sol', name: 'Sol', namespaces: ['.sol', '.com'] }, { type: 'name-resolution', id: 'sol', name: 'Sol', namespaces: ['.sol'] }],
     ['the namespaces reordered', { type: 'name-resolution', id: 'sol', name: 'Sol', namespaces: ['.sol', '.com'] }, { type: 'name-resolution', id: 'sol', name: 'Sol', namespaces: ['.com', '.sol'] }],
-    ['a network code dropped', { type: 'network-node', id: 'node', name: 'Node', codes: ['IPFS_0_1', 'ETH_NET_0_1'] }, { type: 'network-node', id: 'node', name: 'Node', codes: ['IPFS_0_1'] }],
-    ['a standard whose module changed under the same code', { type: 'standard', id: 'trade', name: 'Trade', code: 'FOO_0_1@x.eth', module: 'trade.json', hash: sha }, { type: 'standard', id: 'trade', name: 'Trade', code: 'FOO_0_1@x.eth', module: 'other.json', hash: 'b'.repeat(64) }]
+    ['a network code dropped', { type: 'network-node', id: 'node', name: 'Node', codes: ['IPFS_0_1', 'ETH_NET_0_1'] }, { type: 'network-node', id: 'node', name: 'Node', codes: ['IPFS_0_1'] }]
   ] as [string, Integration, Integration][])('lists nothing supplied for %s', (_label, before, after) => {
     expect(widenedOf(before, after)).toEqual([])
   })

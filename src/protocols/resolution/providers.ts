@@ -102,5 +102,14 @@ export interface DataGatherer {
    * share with earlier ones; mounts in different partitions share nothing a
    * page could time, and a mount with none keeps nothing it fetched.
    */
-  mount: (name: string, records: readonly NameRecord[], signal?: AbortSignal, partition?: string) => Promise<MountedSite>
+  mount: (name: string, records: readonly NameRecord[], signal?: AbortSignal, partition?: string, hints?: MountHints) => Promise<MountedSite>
+}
+
+/** What the walk knows about a load that a gatherer may act on. */
+export interface MountHints {
+  /**
+   * A different record of the same name follows this one. A gatherer may then check that this record's content is served
+   * before taking it, so that one nobody serves hands the walk on to the next instead of becoming a site whose files cannot be read.
+   */
+  readonly fallback?: boolean
 }

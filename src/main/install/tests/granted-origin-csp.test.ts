@@ -239,16 +239,31 @@ describe('defaultSessionGrantedOriginCsp -- the default session\'s one handler f
 describe('defaultSessionGrantedOriginCsp -- a site that holds only a code grant', () => {
   const SEED: ResponseHeadersResult = { responseHeaders: {} }
 
-  it('gets a script policy with no inline script and no blob:, and not the app policy, which would cut a site off its own CDN and API', async () => {
+  const directive = (policy: string, name: string): string[] | undefined => {
+    const found = policy.split(';').map((part) => part.trim().split(/\s+/)).find(([head]) => head === name)
+    return found?.slice(1)
+  }
+
+  it('gets a script policy that stops inline script but keeps workers, and not the app policy, which would cut a site off its own CDN and API', async () => {
     served.clear()
     liveCspHeaderFor.mockClear()
     const handler = defaultSessionGrantedOriginCsp(brokerWith({ codeGrant: true }))
     const result = await handler(details({}), SEED)
 
     expect(result.responseHeaders['Content-Security-Policy']).toEqual([CODE_GRANT_SCRIPT_CSP])
-    expect(CODE_GRANT_SCRIPT_CSP).not.toMatch(/unsafe-inline|blob:|data:|default-src|connect-src/)
-    expect(CODE_GRANT_SCRIPT_CSP).toMatch(/^script-src /)
+    expect(CODE_GRANT_SCRIPT_CSP).not.toMatch(/default-src|connect-src/)
     expect(liveCspHeaderFor).not.toHaveBeenCalled()
+
+    const scripts = directive(CODE_GRANT_SCRIPT_CSP, 'script-src')
+    expect(scripts).toBeDefined()
+    expect(scripts).toEqual(expect.arrayContaining(["'self'", 'http:', 'https:']))
+    expect(scripts).not.toContain("'unsafe-inline'")
+    expect(scripts).not.toContain('blob:')
+    expect(scripts).not.toContain('data:')
+
+    const workers = directive(CODE_GRANT_SCRIPT_CSP, 'worker-src')
+    expect(workers).toBeDefined()
+    expect([...(workers ?? [])].sort()).toEqual([...(scripts ?? []), 'blob:', 'data:'].sort())
   })
 
   it('keeps the server\'s own policy beside it, so the browser enforces both', async () => {

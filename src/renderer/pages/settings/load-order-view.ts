@@ -20,13 +20,20 @@ const HTTP_WARNING = 'HTTP sites load under their name in a secure tab, yet anyo
 /** What each row says about itself beside its source; the badge and the source come from ROW_WORDS. */
 const NOTES: Readonly<Record<typeof BUILTIN_ROW_IDS[number], string>> = {
   owner: "The record the name's owner set as its content, loaded through the rows of its type below",
-  'ipfs-node': 'Verified. Runs on this computer, so nobody else learns which sites you open',
+  'ipfs-node': ipfsNodeNote(true),
   'swarm-node': 'Verified. Runs on this computer',
   'ipfs-gateways': 'Verified. The gateways see which sites you open',
   https: 'Checked file by file when the name has a DDOC record; otherwise the server is trusted and the page is marked Web2',
   http: 'Anyone on the network can change what it sends'
 }
 const SWARM_OFF_NOTE = 'The Swarm node is switched off below, so this row loads nothing'
+
+/** What the IPFS node's row says about who learns what it fetches: its peers always, the two lookup services while the setting below asks them. */
+export function ipfsNodeNote (lookupOn: boolean): string {
+  return lookupOn
+    ? 'Verified. Runs on this computer; the IPFS peers and the lookup services delegated-ipfs.dev and cid.contact see which content you open'
+    : 'Verified. Runs on this computer; the IPFS peers it asks see which content you open'
+}
 
 /** The person's order as the page holds it; the default while the page has not read one. */
 export function loadOrderOf (state: SettingsState): readonly LoadRow[] {
@@ -140,6 +147,7 @@ function createView (): LoadOrderView {
 
   function paint (rows: readonly LoadRow[]): void {
     const swarmOff = state?.value('web3.swarmNode') === false
+    const lookupOn = state?.value('web3.ipfsLookupService') !== false
     const focused = root.contains(document.activeElement) ? document.activeElement as HTMLElement : null
     const shown = list.querySelectorAll(':scope > .lo-row')
     if (rows.some((row, index) => shown[index] !== entries.get(row.id)?.item)) {
@@ -160,6 +168,10 @@ function createView (): LoadOrderView {
       }
       if (row.id === 'swarm-node') {
         entry.noteText.textContent = swarmOff ? SWARM_OFF_NOTE : NOTES['swarm-node']
+        entry.note.title = entry.noteText.textContent
+      }
+      if (row.id === 'ipfs-node') {
+        entry.noteText.textContent = ipfsNodeNote(lookupOn)
         entry.note.title = entry.noteText.textContent
       }
     }

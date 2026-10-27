@@ -36,6 +36,7 @@ export function createInstallConsentPrompt (softeningFor: SofteningLookup = NO_S
     const display = formatOriginForDisplay(origin)
     // Grant all answers every row whatever the switches say, so it needs two presses whenever any row is high or severe. Close answers the rows switched on, so it does while one of those is.
     const grantsRisky = needsDoublePress(content.rows.map((row) => row.risk))
+    const worst = content.rows.some((row) => row.risk === 'severe') ? 'severe' : 'high'
     const detail = firstOfProfile() ? withFirstPromptLine(content.detail, formatOriginForDisplay(origin)) : content.detail
     const release = holdCaller(caller)
     try {
@@ -55,7 +56,7 @@ export function createInstallConsentPrompt (softeningFor: SofteningLookup = NO_S
         buttons: ['Grant all', 'Close'],
         cancelId: CLOSE,
         guarded: [GRANT_ALL, CLOSE],
-        ...(grantsRisky ? { doublePress: [GRANT_ALL], doublePressNote: 'Press Grant all twice: it grants every row, and one is high risk.' } : {}),
+        ...(grantsRisky ? { doublePress: [GRANT_ALL], doublePressNote: `Press Grant all twice: it grants every row, and one is ${worst} risk.` } : {}),
         doublePressWhenRisky: [CLOSE],
         focus: 'dialog'
       })

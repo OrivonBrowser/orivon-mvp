@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkUrl } from '../url-fence.js'
+import { checkUrl, namesItsAddress } from '../url-fence.js'
 import type { FenceHost } from '../url-fence.js'
 
 const HTTPS = { scheme: 'https', ports: ['443'] } as const
@@ -84,5 +84,18 @@ describe('checkUrl', () => {
     expect(await refusal('https://localhost./', h, HTTPS)).toMatch(/not a public name/)
     expect(await refusal('https://127.0.0.1/', h, HTTPS)).toMatch(/not a public address/)
     expect(h.asked).toEqual([])
+  })
+})
+
+describe('namesItsAddress', () => {
+  it('is true for an IP address, however it is written, and false for any name', () => {
+    for (const url of ['http://93.184.216.34/', 'http://[2606:2800:220:1::1]/', 'http://93.184.216.34./', 'http://0x5db8d822/']) expect(namesItsAddress(url, {}), url).toBe(true)
+    for (const url of ['http://site.example/', 'http://192-168-1-1.nip.io/', 'http://localhost/', 'http://a.localhost/', 'not a url']) expect(namesItsAddress(url, {}), url).toBe(false)
+  })
+
+  it('counts a host on this computer only where the policy allows one', () => {
+    expect(namesItsAddress('http://localhost:8080/', { allowLoopback: true })).toBe(true)
+    expect(namesItsAddress('http://app.localhost/', { allowLoopback: true })).toBe(true)
+    expect(namesItsAddress('http://site.example/', { allowLoopback: true })).toBe(false)
   })
 })

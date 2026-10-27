@@ -43,6 +43,9 @@ export type WalkStep =
   /** The row is set to Ask: the walk stops here, and the person is offered the row. */
   | { readonly kind: 'ask', readonly row: string, readonly records: readonly NameRecord[] }
 
+/** Whether nothing can check what the step's source serves: the one question a hold on unchecked sources asks of a step. */
+export const isUncheckedStep = (step: Extract<WalkStep, { kind: 'try' }>): boolean => !step.checked
+
 export interface WalkPlan {
   readonly steps: readonly WalkStep[]
   /** Every (row, record) pair the order could load, including those past an Ask row where the plan ends. */

@@ -55,6 +55,11 @@ describe('badgeOf', () => {
     expect(badgeOf({ ...SCORE, judgedBy: undefined, unscored: true, level: 2 })).toEqual({ level: null })
   })
 
+  it('draws the level the shield shows when nothing was judged and the score is not the unscored case', () => {
+    expect(badgeOf({ ...SCORE, judgedBy: undefined, unscored: false, level: 1 })).toEqual({ level: 1 })
+    expect(badgeOf({ ...SCORE, judgedBy: undefined, unscored: false, level: 2 })).toEqual({ level: 2 })
+  })
+
   it('draws no badge while the provider is still being asked, when it did not answer, or when none is chosen', () => {
     for (const score of [{ ...SCORE, judgedBy: undefined, pending: true }, { ...SCORE, judgedBy: undefined, unreachable: true }, { ...SCORE, judgedBy: undefined, noProvider: true }]) expect(badgeOf(score), JSON.stringify(score)).toBeUndefined()
   })
