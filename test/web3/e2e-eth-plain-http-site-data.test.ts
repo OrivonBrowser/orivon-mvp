@@ -52,7 +52,7 @@ it('[app:plain-http-offered-for-a-site-that-keeps-data] offers the plain-HTTP se
         args: [HERMETIC_RESOLVER],
         ...(reuse === undefined ? {} : { reuseProfile: reuse }),
         seedProfile: async (profile: string) => {
-          if (reuse === undefined) await writeFile(join(profile, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.loadOrder': order } }))
+          await writeFile(join(profile, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.loadOrder': order } }))
         },
         env: {
           ORIVON_TEST_ETH_FIXTURES: fixtures,
