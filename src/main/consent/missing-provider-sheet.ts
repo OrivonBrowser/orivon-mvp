@@ -16,6 +16,8 @@ const CANCEL = 0
 const CONTINUE = 1
 const PRIVATE_WORDS = 'Integrations cannot be added in a private window.'
 const CHOOSE_WORDS = 'Choose what to do about it.'
+/** How long the sheet waits for a source before it is asked without that source's entries. */
+const SOURCE_WAIT_MS = 3000
 
 /** What a source of entries is told about the code the sheet is for. */
 export interface SheetRequest {
@@ -104,22 +106,36 @@ export function missingProviderQuestion (request: SheetRequest, entries: readonl
 export function createMissingProviderSheet (deps: MissingProviderDeps): MissingProviderSheet {
   const { sources = [], report = () => {} } = deps
 
-  /** The entries of every source. A source that fails offers none; entries that would take the place of Explore or Not now are left out, and the list leaves room for both. */
-  async function entriesFor (request: SheetRequest): Promise<readonly SheetEntry[]> {
-    const offered = await Promise.all(sources.map(async (source) => {
-      try {
-        return await source(request)
-      } catch (error) {
-        report('a source of the missing-provider sheet failed', error)
-        return []
-      }
-    }))
+  /** One source's entries, or none when it fails, outlasts the deadline or the sheet is closed first: a source that never settles cannot hold the sheet. */
+  async function entriesOf (source: SheetEntrySource, request: SheetRequest, signal: AbortSignal): Promise<readonly SheetEntry[]> {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let onAbort: (() => void) | undefined
+    const lost = new Promise<readonly SheetEntry[]>((resolve) => {
+      onAbort = () => { resolve([]) }
+      if (signal.aborted) resolve([])
+      else signal.addEventListener('abort', onAbort, { once: true })
+      timer = setTimeout(() => { resolve([]) }, SOURCE_WAIT_MS)
+    })
+    try {
+      return await Promise.race([Promise.resolve().then(() => source(request)), lost])
+    } catch (error) {
+      report('a source of the missing-provider sheet failed', error)
+      return []
+    } finally {
+      clearTimeout(timer)
+      if (onAbort !== undefined) signal.removeEventListener('abort', onAbort)
+    }
+  }
+
+  /** The entries of every source. Entries that would take the place of Explore or Not now are left out, and the list leaves room for both. */
+  async function entriesFor (request: SheetRequest, signal: AbortSignal): Promise<readonly SheetEntry[]> {
+    const offered = await Promise.all(sources.map((source) => entriesOf(source, request, signal)))
     return offered.flat().filter((entry) => entry.option.id !== EXPLORE_ID && entry.option.id !== NOT_NOW_ID).slice(0, MAX_OPTIONS - 2)
   }
 
   /** Puts the sheet for one code and acts on the answer; true when the person went on, false when they cancelled or the sheet was closed. */
   async function sheetFor (request: SheetRequest, caller: CodeGrantCaller | undefined, signal: AbortSignal): Promise<boolean> {
-    const entries = await entriesFor(request)
+    const entries = await entriesFor(request, signal)
     if (signal.aborted) return false
     const result = await deps.ask(caller, missingProviderQuestion(request, entries), signal)
     if (result.clicked !== true || result.response !== CONTINUE) return false
