@@ -48,6 +48,19 @@ export function codePartition (principal: string, generation: number, profile?: 
   return generation === 0 ? named : `${named}#${String(generation)}`
 }
 
+export interface VerifierRequests {
+  requestHost: <K extends HostRequest['kind']>(request: Extract<HostRequest, { kind: K }>, timeoutMs: number) => Promise<HostReplies[K]>
+  verifierContentAddress: (origin: string, partition?: string) => Promise<ContentAddress | undefined>
+  verifierEthContentCid: (host: string, partition: string) => Promise<string | undefined>
+  /** Each request below takes a `signal` last: when it fires the host is told to stop the work, and the request settles with the host's answer once the work has stopped (a failure reply, as a rule), or rejects at its deadline. */
+  verifierIpfsGet: (principal: string, cid: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal) => Promise<HostReplies['ipfs-get']>
+  verifierIpfsAdd: (principal: string, bytes: Uint8Array, deadlineMs: number, origin?: string, signal?: AbortSignal) => Promise<HostReplies['ipfs-add']>
+  verifierIpfsPin: (principal: string, cid: string, unpin: boolean, deadlineMs: number, origin?: string, signal?: AbortSignal) => Promise<HostReplies['ipfs-pin']>
+  verifierIpfsPins: (principal: string, deadlineMs: number, origin?: string, signal?: AbortSignal) => Promise<HostReplies['ipfs-pins']>
+  verifierSwarmGet: (principal: string, reference: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal) => Promise<HostReplies['swarm-get']>
+  verifierEthRpc: (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean, signal?: AbortSignal) => Promise<EthRpcReply>
+}
+
 export function createVerifierRequests (inputs: VerifierRequestInputs): VerifierRequests {
   /** The host's supervisor, starting the host if it is not running and waiting until it listens; throws when it never started. */
   async function readySupervisor (): Promise<HostSupervisor> {
