@@ -22,6 +22,7 @@
 // functions below unit testable without launching Electron.
 import type { App, BaseWindow, WebContents } from 'electron'
 import type { Broker } from '../broker/broker-contracts.js'
+import type { CodeGrantAsker } from '../broker/use-contracts.js'
 import type { Loader, LoadResult } from '../loader/index.js'
 import type { GrantedWithoutInstall } from './install/grant-without-install.js'
 import type { DialogCaller } from './consent/request-grant.js'
@@ -162,6 +163,13 @@ export interface SubsystemContext {
    */
   readonly standards: StandardsService | undefined
   /**
+   * The question `orivon.use` puts to the person before a site may use a standard (`./consent/code-grant-subsystem.ts`): drawn in
+   * the asking tab's panel, one per site at a time, and answered with the groups left on. Published by `codeGrantSubsystem`, which
+   * is listed after the broker; `../broker/transport/ipc.ts` reads it live on every `use.request`, so a request that arrives
+   * before it exists is answered `unavailable`.
+   */
+  readonly askCodeGrant: CodeGrantAsker | undefined
+  /**
    * Whether the WebContents making a call is attributed to the origin it
    * claims -- `isAttributedSession`'s (`../broker/policy/origin.js`)
    * injected other half. Every renderer-reachable broker channel
@@ -218,6 +226,7 @@ export interface OpenTabs {
 
 const brokerSlot = createPublishedSlot<Broker>('broker', 'a second Broker would create two disagreeing grant ledgers for one running app')
 const loaderSlot = createPublishedSlot<Loader>('loader', 'a second Loader would create two disagreeing ideas of what is installed for one running app')
+const askCodeGrantSlot = createPublishedSlot<CodeGrantAsker>('askCodeGrant', 'a second one could draw a question the first does not know is open, and a site could be asked twice at once')
 const requestGrantSlot = createPublishedSlot<(origin: string, request: CapabilityRequest, caller?: DialogCaller, abandoned?: AbortSignal) => Promise<boolean>>('requestGrant', 'a second one could close over a different Broker instance than the one every other subsystem reads')
 const installAppSlot = createPublishedSlot<(hintingOrigin: string, hintedUrl: string, caller?: DialogCaller) => Promise<LoadResult | GrantedWithoutInstall>>('installApp', 'a second one could close over a different Broker or Loader instance than the one every other subsystem reads')
 const senderAttributedSlot = createPublishedSlot<(sender: unknown, origin: string) => boolean>('senderAttributed', 'a second one could disagree with the first about which sender is attributed to which origin, and every broker channel must apply the same answer')
@@ -256,6 +265,10 @@ class SubsystemContextImpl implements SubsystemContext {
 
   get requestGrant (): ((origin: string, request: CapabilityRequest, caller?: DialogCaller, abandoned?: AbortSignal) => Promise<boolean>) | undefined {
     return requestGrantSlot.get(this)
+  }
+
+  get askCodeGrant (): CodeGrantAsker | undefined {
+    return askCodeGrantSlot.get(this)
   }
 
   get installApp (): ((hintingOrigin: string, hintedUrl: string, caller?: DialogCaller) => Promise<LoadResult | GrantedWithoutInstall>) | undefined {
@@ -340,6 +353,11 @@ export function publishLoader (ctx: SubsystemContext, loader: Loader): void {
 /** The one sanctioned way to set `ctx.requestGrant` -- see `publishBroker`'s own doc; same guarantee, same reason. */
 export function publishRequestGrant (ctx: SubsystemContext, requestGrant: (origin: string, request: CapabilityRequest, caller?: DialogCaller, abandoned?: AbortSignal) => Promise<boolean>): void {
   requestGrantSlot.publish(ctx, requestGrant)
+}
+
+/** The one sanctioned way to set `ctx.askCodeGrant` -- see `publishBroker`'s own doc; same guarantee, same reason. */
+export function publishAskCodeGrant (ctx: SubsystemContext, askCodeGrant: CodeGrantAsker): void {
+  askCodeGrantSlot.publish(ctx, askCodeGrant)
 }
 
 /** The one sanctioned way to set `ctx.installApp` -- see `publishBroker`'s own doc; same guarantee, same reason. */

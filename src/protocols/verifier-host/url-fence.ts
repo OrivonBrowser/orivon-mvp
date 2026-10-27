@@ -27,6 +27,22 @@ const LOCAL_NAME = /\.(?:local|lan|internal|home\.arpa|corp|home|intranet|privat
 
 const isLocalhostName = (host: string): boolean => host === 'localhost' || host.endsWith('.localhost')
 
+/** The host of a URL as the checks below read it: no brackets round an IPv6 address, and a trailing dot, which names the same host and would slip past the suffix checks, dropped. */
+const hostNameOf = (url: URL): string => url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '')
+
+/**
+ * Whether a URL the fence accepted names the address a request goes to itself, so no resolver can answer with another: an IP literal (the fence let only a public
+ * one through), or a host on this computer where the policy allows one. Any other name is resolved, by this computer or by whatever carries the request.
+ */
+export function namesItsAddress (raw: string, policy: Pick<FencePolicy, 'allowLoopback'>): boolean {
+  try {
+    const name = hostNameOf(new URL(raw))
+    return classifyAddress(name) !== 'unparseable' || (policy.allowLoopback === true && isLocalhostName(name))
+  } catch {
+    return false
+  }
+}
+
 const portsText = (ports: readonly string[]): string => ports.length === 1 ? `port ${ports[0] ?? ''} is` : `ports ${ports.join(', ')} are`
 
 /** Whether a URL may be requested at all, and if so, the address(es) it must be dialled at -- resolved here, and nowhere else, so nothing later re-resolves the name at connect time. */
@@ -39,8 +55,7 @@ export async function checkUrl (raw: string, host: FenceHost, policy: FencePolic
   }
   if (url.protocol !== `${policy.scheme}:`) return { ok: false, refusal: `only ${policy.scheme} is allowed, not ${url.protocol}` }
   if (url.username !== '' || url.password !== '') return { ok: false, refusal: 'credentials in the URL' }
-  // A trailing dot names the same host, and would slip past the suffix checks below.
-  const name = url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '')
+  const name = hostNameOf(url)
   const literal = classifyAddress(name) !== 'unparseable'
   const onThisComputer = policy.allowLoopback === true && (literal ? classifyAddress(name) === 'loopback' : isLocalhostName(name))
   if (url.port !== '' && !policy.ports.includes(url.port) && !onThisComputer) return { ok: false, refusal: `only ${portsText(policy.ports)} allowed, not ${url.port}` }
