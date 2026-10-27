@@ -31,6 +31,8 @@ export interface UpdateOffer {
   /** The version in use, when its pin is readable. */
   readonly fromVersion: string | undefined
   readonly toVersion: string
+  /** The text record of the name this version comes from (`content.ipfs`, `content.bzz`); absent for the owner's contenthash. */
+  readonly record?: LoadUpdateAvailable['record']
   /** The name the new manifest claims for itself: shown as a claim, never as who it is. */
   readonly claimedName: string
   /** The provider's level for this exact version, when it has one. */
@@ -135,6 +137,7 @@ export function createAppUpdates (deps: AppUpdatesDeps): AppUpdates {
       toCid: result.toCid,
       fromVersion: pin?.version,
       toVersion: result.manifest.version,
+      ...(result.record === undefined ? {} : { record: result.record }),
       claimedName: result.manifest.name,
       level: verdict.status === 'judged' ? verdict.evaluation.trustlessity.level : undefined,
       verified: trust.verified,

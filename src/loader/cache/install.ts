@@ -88,7 +88,7 @@ async function install (
 }
 
 function sameContent (a: ContentAddress | undefined, b: ContentAddress): boolean {
-  return a !== undefined && a.cid === b.cid && a.via === b.via && a.block === b.block && a.pointersVerified === b.pointersVerified &&
+  return a !== undefined && a.cid === b.cid && a.via === b.via && a.record === b.record && a.block === b.block && a.pointersVerified === b.pointersVerified &&
     a.answeredBy?.id === b.answeredBy?.id && a.answeredBy?.provider === b.answeredBy?.provider && a.answeredBy?.proven === b.answeredBy?.proven
 }
 

@@ -194,12 +194,14 @@ async function handle (registry: ProtocolRegistry, sites: SiteSource, routes: Se
   // The choice made for this site holds in its own partition only: another site's page that embeds it would otherwise load it through a source the person never agreed to there, and learn from the result that they chose one.
   const choice = partition === `https://${host}` ? loadChoiceOf(req) : NO_CHOICE
   try {
-    const { site } = await sites.get(host, partition, routeOf(req), isNavigation(req), isDocumentLoad(req), choice)
+    // One install reads one root: a request naming another means the name moved on mid-load.
+    const expected = req.headers[CONTENT_ROOT_HEADER]
+    // An update check of an installed app held its mount to the record the app came from, and the reads of that release name its root.
+    const named = typeof expected === 'string' && partition !== undefined ? await sites.held?.(host, partition, routeOf(req), expected) : undefined
+    const { site } = named ?? await sites.get(host, partition, routeOf(req), isNavigation(req), isDocumentLoad(req), choice)
     root = site.root === undefined ? undefined : rootId(site.root)
     servedByNode = site.servedFrom?.source === 'ipfs-node'
     const etag = root === undefined ? undefined : `"${root}"`
-    // One install reads one root: a request naming another means the name moved on mid-load.
-    const expected = req.headers[CONTENT_ROOT_HEADER]
     if (typeof expected === 'string' && expected !== root) {
       res.writeHead(409, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(root === undefined ? `${host} now loads from a source that names no content root, not ${expected}` : `${host} now points to ${root}, not ${expected}`)
       return

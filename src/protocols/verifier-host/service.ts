@@ -96,10 +96,9 @@ export function schemeOfRow (row: string): string | undefined {
 }
 
 /** The choice a request of the shell carries counts in the site's own partition only, as a page's request gets none outside it (`serve/server.ts`): a mount of a host that another site's page named would otherwise load it through a source the person chose for it elsewhere. */
-function choiceIn (request: HostLoadChoice & { readonly host: string, readonly partition: string }): LoadChoice {
+function choiceIn (request: HostLoadChoice & { readonly host: string, readonly partition: string, readonly only?: unknown }): LoadChoice {
   if (request.partition === `https://${request.host}`) return choiceOfRequest(request)
-  const { loadFrom, crossCheck, ...unchosen } = request
-  return choiceOfRequest(unchosen)
+  return choiceOfRequest({})
 }
 
 export async function startHost (config: HostConfig, deps: HostDeps): Promise<RunningHost> {

@@ -75,6 +75,8 @@ describe("a site's own choice of where it loads from", () => {
     expect(await host.answer({ kind: 'provenance', host: 'pick.eth', partition: OTHER, loadFrom: 'ipfs-gateways', crossCheck: true }), 'and asked for with one it is the same mount').not.toBeNull()
     expect(await host.answer({ kind: 'mount', host: 'pick.eth', partition: 'https://third.example', loadFrom: 'ipfs-gateways', crossCheck: true })).toMatchObject({ host: 'pick.eth' })
     expect(await host.answer({ kind: 'provenance', host: 'pick.eth', partition: 'https://third.example' })).not.toBeNull()
+    expect(await host.answer({ kind: 'mount', host: 'pick.eth', partition: 'https://fourth.example', only: 'ipfs' } as never), 'a record restriction is a choice too').toMatchObject({ host: 'pick.eth' })
+    expect(await host.answer({ kind: 'provenance', host: 'pick.eth', partition: 'https://fourth.example' })).not.toBeNull()
   })
 
   it('takes a value that is not a row of the table for no choice', async () => {
