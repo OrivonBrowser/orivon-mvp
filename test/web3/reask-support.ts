@@ -13,6 +13,7 @@ import { launchElectron } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { selfSigned } from '../support/self-signed.js'
+import { pressLabelled } from '../support/question-support.js'
 import { startRecordServer } from './record-server-support.js'
 import type { RecordServer } from './record-server-support.js'
 
@@ -134,14 +135,15 @@ export async function heldQuestion (app: ElectronApplication, name: string, time
   return found
 }
 
-/** Waits out the guard of the panel and presses the button with this label. The panel may close under the click. */
+/** Waits out the guard of the panel and presses the button with this label, twice for the one that asks for a double press (Load from the server, while a grant is high or severe). The panel may close under the click. */
 export async function pressHeld (panel: Page, label: string): Promise<void> {
   try {
     await panel.waitForSelector('.q:not(.arming)', { timeout: 10_000 })
-    await panel.click(`.q .btn-row .btn:text-is("${label}")`, { timeout: 10_000 })
   } catch (error) {
     if (!/closed|destroyed/.test(String(error))) throw error
+    return
   }
+  await pressLabelled(panel, label)
 }
 
 /** `check` that also prints each result as it is made, so a phase that throws part-way still shows what held before it. */
