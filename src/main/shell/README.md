@@ -232,6 +232,17 @@ in [`../site-settings/`](../site-settings/) that `PopupHost.popupBlocked` asks. 
 another program handles (`mailto:`, `magnet:`) is never opened: `PopupHost.openExternal` puts the same
 question to the person that a click on a link to it raises, and a tab at that address would stay blank.
 
+**What pages open by themselves is bounded across the process, not only per window.**
+The window budget (20 a minute for the process, 5 a minute and a second apart for a tab) sends an
+over-budget `new-window` open to a tab of the opener's window, and a window holds `MAX_TABS`
+(`tab-limits.ts`), so a page that replicates into every window it is let open would otherwise reach
+`MAX_TABS` times the windows. `pageOpenedTabs` counts the tabs and windows pages opened and that are
+still open, in all (`MAX_PAGE_OPENED_TABS`, one window's worth) and per opener origin
+(`MAX_PAGE_OPENED_TABS_PER_ORIGIN`), and a count at either bound denies the open before any tab,
+window or question is made, as the pop-up blocker does. An open that follows the person's own click or
+key press (`PopupHost.personInput`, read before the blocker spends it) and the tab a person's answer to
+the leave question opens are never counted, nor is a tab the shell opens itself.
+
 **`routePopup`'s `isApp` catches a gap `targetPartition === opener.partition` alone cannot see.**
 A held grant alone puts no origin in its own partition (`ADR-0044`), so a granted,
 network-served app and an ordinary site both commonly carry `partition: undefined` -- the two

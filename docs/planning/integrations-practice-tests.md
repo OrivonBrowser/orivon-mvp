@@ -1216,3 +1216,18 @@ PT-FX-03-2  A decoder whose table is typed and has no maximum is refused, and th
   Evidence:  The printed lines of the script
   Status:    open
 ````
+
+### FX-13 A page cannot fan out tabs without bound once new windows are refused
+
+````
+PT-FX-13-1  A page that replicates itself into every window and tab it opens stops at the bound, the log says so once, and the person's tabs still open
+  Added:     2026-10-27, FX-13, branch wip/int-FX-13
+  Check:     A page that shift-clicks a link to itself every 250 ms, in a profile where its site may open pop-ups, ends with about 20 tabs and windows it opened and 100 at most across all sites, and the + button and a middle click open tabs past that
+  Why here:  The unit tests drive the open handler with fake windows; only a real run shows that the renderers stop being made, that the machine stays responsive, and that the page's own copies in the new tabs keep being refused without filling the log
+  Setup:     A test build on the machine the owner uses, not the CI runner. Settings: pop-ups allowed for the fixture site. A fixture page on a loopback origin that dispatches a synthetic shift-click on a link to its own address every 250 ms and never stops. A second fixture page with a plain link. The task manager (orivon://task-manager) open in a window of its own
+  Steps:     1. Open the replicating page from the address bar and wait 30 seconds. 2. Count the tabs and windows, and read the main log for the refusal line. 3. Wait another 30 seconds and count again. 4. Click the + button, load the second page in that tab and middle-click its link. 5. Close ten of the page's tabs and wait 10 seconds
+  Expected:  Step 2: no more than 21 tabs and windows in all, some of them tabs of the first window, and exactly one log line beginning "refused a tab or window a page opened by itself". Step 3: the same count and still one line. Step 4: a tab for each, 23 in all. Step 5: the page opens new copies of itself until the count is back to what step 4 left, and the log gets a second line the next time it is refused
+  Failure:   The count keeps growing in step 3: a tab or a window is not counted when it opens, or a destroyed tab is freed twice. A tab opened in step 4 is refused: the person's input is not read before the blocker spends it, or the + button reaches the page path. More than one log line before step 5: the line is not once per origin, and a flood fills the report's log
+  Evidence:  The two counts, the log line, and the task manager showing the renderer count
+  Status:    open
+````
