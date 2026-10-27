@@ -1,6 +1,7 @@
 // Visual QA of Settings > Web3 > Load sites from: the table at its default order, with a row lifted mid-drag, and with
 // the HTTP row switched on; of the site info popover's Loaded from block and Load from page on a name with two records; of a
-// name loaded from its server record (the red Unprotected mark) and the page that offers a server set to Ask; and of a site
+// name loaded from its server record (the red Unprotected mark) and the page that offers a server set to Ask; of the line that
+// names a second source that sent different bytes; and of a site
 // holding a broad grant held back from its server (the question and the holding page), each in light and in dark, audited,
 // compared with a machine-local pixel baseline and
 // written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them).
@@ -178,6 +179,58 @@ for (const scheme of SCHEMES) {
       await closeElectron(app)
       await node.close()
       await publicGateway.close()
+      await swarm.close()
+    }
+  }, QA_TEST_TIMEOUT_MS * 3)
+}
+
+const twinPage = (title: string): string => `<!doctype html><meta charset="utf-8"><title>${title} (loading)</title><body>${title}<script src="/app.js"></script></body>`
+
+/** The popover, opened again until the comparison with the second source has reached its Loaded from block: it runs after the page is sent. */
+async function openWhenCompared (app: ElectronApplication, chrome: Page): Promise<Page> {
+  for (let attempt = 0; attempt < 15; attempt++) {
+    if (await popoverShown(app, '/site-info/')) await closePopover(app, chrome)
+    const popup = await openLoadedFrom(app, chrome)
+    if (await popup.locator('#loaded-from .loaded-cross.danger').count() === 1) return popup
+    await closePopover(app, chrome)
+    await chrome.waitForTimeout(1_000)
+  }
+  throw new Error('the comparison with the second source did not reach the Loaded from block')
+}
+
+for (const scheme of SCHEMES) {
+  it(`the site info popover names the source that sent different bytes when the cross-check is on (${scheme})`, async () => {
+    const node = await startFixtureGateway({ twin: { 'index.html': twinPage('twin'), 'app.js': "document.title = 'twin ipfs'" } })
+    const swarm = await startSwarmFixture()
+    const twinSwarm = swarm.addSite({ 'index.html': twinPage('twin'), 'app.js': "document.title = 'twin swarm'" })
+    const order = encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'https', 'off'))
+    const { app, chrome } = await launchShell({
+      scheme,
+      seedProfile: async (dir: string) => { await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.loadOrder': order } })) },
+      env: {
+        ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'twin.eth': { contenthash: `ipfs://${node.roots['twin']!}`, 'content.bzz': `bzz://${twinSwarm}` } }),
+        ORIVON_TEST_IPFS_NODE: node.url,
+        ORIVON_TEST_SWARM_ENDPOINTS: swarm.url
+      }
+    })
+    try {
+      await runPhase('visual state of the cross-check line', async (check) => {
+        await waitForAddressBarStable(chrome)
+        await clickAddressBarRetrying(chrome, 'twin.eth')
+        expect((await waitForTab(chrome, { address: 'ipfs://twin.eth/', title: 'twin ipfs' }, 90_000)).ok).toBe(true)
+        const popup = await openLoadedFrom(app, chrome)
+        await popup.locator('#load-from-open').click()
+        await popup.locator('#cross-check-switch').click()
+        expect((await waitForTab(chrome, { address: 'ipfs://twin.eth/', title: 'twin ipfs' }, 90_000)).ok).toBe(true)
+        await openWhenCompared(app, chrome)
+        await state(check, app, `site-info-cross-check-differs-${scheme}`, {
+          expected: 'The site info popup under the key or shield button is open on its main page for twin.eth. The framed block reads "Loaded from" in grey followed by "Orivon\'s IPFS node · verified" in green, with a "Load from" link and a small down chevron at the right end of the same line. Under it a small grey line "Site Owner Default record". Under that a line in red with a small warning triangle before it: "Orivon\'s Swarm node sent different bytes for /app.js". The text wraps inside the popup, nothing is cut or overlapping, the popup is inside the window.',
+          action: 'Opened twin.eth, whose Swarm copy has another app.js than its IPFS copy, turned on "Check with a second source" on the Load from page, waited for the page to load again and opened the popup.'
+        })
+      })
+    } finally {
+      await closeElectron(app)
+      await node.close()
       await swarm.close()
     }
   }, QA_TEST_TIMEOUT_MS * 3)
