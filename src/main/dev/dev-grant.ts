@@ -16,6 +16,7 @@
 // rather than assuming it.
 
 import type { SubsystemContext, Subsystem } from '../registry.js'
+import { installDevCodeGrantHook } from './dev-code-grant.js'
 import type { Broker } from '../../broker/broker-contracts.js'
 import type { CapabilityKind, Grant, GrantId, Manifest, Pattern } from '../../contracts/index.js'
 
@@ -55,7 +56,7 @@ declare global {
 }
 
 /**
- * Installs both hooks on `globalThis`, reachable only by code with direct
+ * Installs the hooks on `globalThis` (the code-grant one from ./dev-code-grant.ts included), reachable only by code with direct
  * access to this Node process's global scope -- not by any IPC channel, not
  * by any preload, not by window.orivon. `registerApp` is safe to call again
  * for an origin already registered (GrantLedger.registerApp replaces the
@@ -70,6 +71,7 @@ export function installDevGrantHook (broker: Broker): void {
   globalThis.__orivonDevRevoke = async (origin, grantId) => {
     await broker.revoke(origin, grantId)
   }
+  installDevCodeGrantHook(broker)
 }
 
 /** Whether the hook should be installed, given the compiled-in flag. Split out so it is testable without faking a build-time define. */
