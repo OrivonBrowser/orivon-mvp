@@ -213,36 +213,53 @@ export const MAX_PAGE_OPENED_TABS = MAX_TABS
 export const MAX_PAGE_OPENED_TABS_PER_ORIGIN = MAX_NEW_WINDOWS_PER_MINUTE_PROCESS
 const NO_ORIGIN = 'no-origin'
 
+type HeldTab = Pick<WebContents, 'once'>
+
 interface PageTabLedger {
   room: (origin: string) => boolean
-  hold: (origin: string, tab: Pick<WebContents, 'once'> | undefined) => void
+  hold: (origin: string, tab: HeldTab | undefined) => void
+  /** The tab's view was swapped for another web contents (it moved to another session, or went to sleep): the slot follows it. */
+  moved: (old: HeldTab, next: HeldTab) => void
   refused: (origin: string) => void
   reset: () => void
 }
 
 /** The tabs and windows pages have opened by themselves and that are still open, in all and per opener
- * origin. A refused open leaves one line in the main log, which a report carries, once per origin until one
- * of its tabs closes: a flood cannot fill the log with it. */
+ * origin. A slot belongs to the tab, not to one web contents: a tab swaps its contents when it moves to
+ * another session, and `moved` carries the slot across. A refused open leaves one line in the main log,
+ * which a report carries, once per origin until any slot is freed: a flood cannot fill the log with it. */
 function newPageTabLedger (): PageTabLedger {
   let total = 0
   let byOrigin = new Map<string, number>()
   let told = new Set<string>()
-  let epoch = 0
+  let held = new WeakMap<HeldTab, string>()
+  const release = (tab: HeldTab): void => {
+    const origin = held.get(tab)
+    if (origin === undefined) return
+    held.delete(tab)
+    total -= 1
+    const left = (byOrigin.get(origin) ?? 1) - 1
+    if (left > 0) byOrigin.set(origin, left)
+    else byOrigin.delete(origin)
+    told.clear()
+  }
+  const watch = (origin: string, tab: HeldTab): void => {
+    held.set(tab, origin)
+    tab.once('destroyed', () => { release(tab) })
+  }
   return {
     room: (origin) => total < MAX_PAGE_OPENED_TABS && (byOrigin.get(origin) ?? 0) < MAX_PAGE_OPENED_TABS_PER_ORIGIN,
     hold: (origin, tab) => {
       if (tab === undefined) return
       total += 1
       byOrigin.set(origin, (byOrigin.get(origin) ?? 0) + 1)
-      const heldIn = epoch
-      tab.once('destroyed', () => {
-        if (heldIn !== epoch) return
-        total -= 1
-        const left = (byOrigin.get(origin) ?? 1) - 1
-        if (left > 0) byOrigin.set(origin, left)
-        else byOrigin.delete(origin)
-        told.delete(origin)
-      })
+      watch(origin, tab)
+    },
+    moved: (old, next) => {
+      const origin = held.get(old)
+      if (origin === undefined) return
+      held.delete(old)
+      watch(origin, next)
     },
     refused: (origin) => {
       if (told.has(origin)) return
@@ -250,10 +267,10 @@ function newPageTabLedger (): PageTabLedger {
       console.warn(`[shell] refused a tab or window a page opened by itself: ${origin} holds ${String(byOrigin.get(origin) ?? 0)} of ${String(MAX_PAGE_OPENED_TABS_PER_ORIGIN)}, all pages ${String(total)} of ${String(MAX_PAGE_OPENED_TABS)}`)
     },
     reset: () => {
-      epoch += 1
       total = 0
       byOrigin = new Map()
       told = new Set()
+      held = new WeakMap()
     }
   }
 }

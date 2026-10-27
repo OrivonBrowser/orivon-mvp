@@ -241,7 +241,9 @@ still open, in all (`MAX_PAGE_OPENED_TABS`, one window's worth) and per opener o
 (`MAX_PAGE_OPENED_TABS_PER_ORIGIN`), and a count at either bound denies the open before any tab,
 window or question is made, as the pop-up blocker does. An open that follows the person's own click or
 key press (`PopupHost.personInput`, read before the blocker spends it) and the tab a person's answer to
-the leave question opens are never counted, nor is a tab the shell opens itself.
+the leave question opens are never counted, nor is a tab the shell opens itself. A slot belongs to the
+tab: when the shell swaps a tab's web contents (a move to another session, sleep), `install-page-tabs.ts`
+carries the slot to the new one, so a page cannot free slots by navigating its tabs between sessions.
 
 **`routePopup`'s `isApp` catches a gap `targetPartition === opener.partition` alone cannot see.**
 A held grant alone puts no origin in its own partition (`ADR-0044`), so a granted,

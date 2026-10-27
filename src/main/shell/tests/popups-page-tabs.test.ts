@@ -156,6 +156,38 @@ describe('the tabs a page opens by itself', () => {
     expect(warn).toHaveBeenCalledTimes(2)
   })
 
+  it('say a refusal by the total again after any tab closes, though the origin holds none of its own', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { host, opened } = windowHost()
+    const origins = Math.ceil(MAX_PAGE_OPENED_TABS / MAX_PAGE_OPENED_TABS_PER_ORIGIN)
+    for (let o = 0; o < origins; o++) {
+      const handle = windowOpenHandler(host, openerAt(`https://site${String(o)}.example`))
+      for (let n = 0; n < MAX_PAGE_OPENED_TABS_PER_ORIGIN; n++) open(handle, details('https://t.example/'))
+    }
+    const fresh = windowOpenHandler(host, openerAt('https://fresh.example'))
+    open(fresh, details('https://t.example/'))
+    open(fresh, details('https://t.example/'))
+    expect(warn).toHaveBeenCalledTimes(1)
+    opened[0]?.emit('destroyed')
+    open(windowOpenHandler(host, openerAt('https://other.example')), details('https://t.example/'))
+    open(fresh, details('https://t.example/'))
+    expect(warn).toHaveBeenCalledTimes(2)
+  })
+
+  it('keep a slot when the tab swaps its web contents, and free it when the new one is destroyed', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { host, opened } = windowHost()
+    const handle = windowOpenHandler(host, openerAt(SPREAD))
+    for (let n = 0; n < MAX_PAGE_OPENED_TABS_PER_ORIGIN; n++) open(handle, details('https://t.example/'))
+    expect(pageOpenedTabs.room(SPREAD)).toBe(false)
+    const next = fakeTab()
+    pageOpenedTabs.moved(opened[0] as Tab, next)
+    opened[0]?.emit('destroyed')
+    expect(pageOpenedTabs.room(SPREAD)).toBe(false)
+    next.emit('destroyed')
+    expect(pageOpenedTabs.room(SPREAD)).toBe(true)
+  })
+
   it('count the tab an over-budget window falls back to', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     for (let n = 0; n < MAX_NEW_WINDOWS_PER_MINUTE_PROCESS; n++) processWindowBudget.allow()
