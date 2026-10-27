@@ -25,6 +25,8 @@ import type { CcipDeps } from './egress.js'
 import { withDnsFallback } from './dns-fallback.js'
 import { createFixtureResolver } from './fixture-resolver.js'
 import { loopbackAllowed, withRecordSources } from './record-source.js'
+import type { ByteBudget } from './record-source.js'
+import { BufferBudget } from './serve/send-body.js'
 import type { HostConfig } from './protocol.js'
 import { NodeUnavailable } from './node-link.js'
 import type { NodeLink, NodeLinks } from './node-link.js'
@@ -52,10 +54,11 @@ export interface RunningProtocols {
   readonly route: RoutePace
 }
 
-/** What both routes keep across the host's life: the newest IPNS record and feed update seen, which must only ever move forward whichever route saw it. */
+/** What both routes keep across the host's life: the newest IPNS record and feed update seen, which must only ever move forward whichever route saw it, and the room the files a record's server sent, read whole, may take together. */
 export interface SharedStores {
   readonly ipnsSequences: SequenceStore
   readonly swarmFeedIndexes: FeedIndexStore
+  readonly recordBytes: ByteBudget
 }
 
 export function sequenceStore (initial: Readonly<Record<string, string>>, post: HostDeps['post']): SequenceStore {
@@ -206,7 +209,15 @@ function startSwarm (config: HostConfig, deps: HostDeps, node: NodeLink | undefi
 function ethereumRoute (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { readonly web: HostDeps['fetch'], readonly ccip: CcipDeps, readonly pace: RoutePace } {
   const outside = config.ethereumOutside === true && config.front !== undefined ? deps.outside : undefined
   if (outside !== undefined) return { web: outside.send, ccip: { directFetch: deps.ccipFetch, fetch: outside.send, resolveHost: outside.resolveHost, direct: true }, pace: DIRECT_ROUTE }
-  return { web: deps.fetch, ccip: { directFetch: deps.ccipFetch, fetch: deps.fetch, resolveHost: deps.resolveHost, direct: config.ccipDirect, farEnd: config.front !== undefined }, pace: tunnel }
+  return { web: deps.fetch, ccip: pageCcipDeps(config, deps), pace: tunnel }
+}
+
+/**
+ * The route of a CCIP-Read request a website's page caused: the browser's, so through the tunnel while the whole browser is on it. The path outside the tunnel is
+ * for the light client and for the lookups of a name's own resolver; a URL a page's contract chose is fetched from where the page itself would be.
+ */
+function pageCcipDeps (config: HostConfig, deps: HostDeps): CcipDeps {
+  return { directFetch: deps.ccipFetch, fetch: deps.fetch, resolveHost: deps.resolveHost, direct: config.ccipDirect, farEnd: config.front !== undefined }
 }
 
 function startEns (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { protocol: Protocol, lightClient: LightClient | undefined, eth: EthSource } {
@@ -219,14 +230,15 @@ function startEns (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { pro
   const route = ethereumRoute(config, deps, tunnel)
   const lightClient = deps.startLightClient(config.lightClient, allowlisted([...config.lightClient.executionRpcs, config.lightClient.consensusRpc], route.web, 'the light client'), deps.post, undefined, lightClientPace(paceOn(route.pace)))
   const ccipRequest: CcipRequest = async (parameters, signal) => await guardedCcipRequest(parameters, route.ccip, DEFAULT_CCIP_LIMITS, signal)
+  const pageCcipRequest: CcipRequest = async (parameters, signal) => await guardedCcipRequest(parameters, pageCcipDeps(config, deps), DEFAULT_CCIP_LIMITS, signal)
   // Helios runs in this process and is the person's only Ethereum node here, so the resolver asks it directly; the wait is still reported, as a call of the code would be.
   resolvers.push(reportingEthWait(createEnsResolver({ ethNet: heliosOnly(lightClient.provider), ccipRequest, log: (line) => { console.error(`[verifier] ${line}`) } }), deps.post))
-  return { protocol: defineProtocol(ENS, { resolvers }), lightClient, eth: { provider: lightClient.provider, status: lightClient.status, ccipRequest, by: 'helios' } }
+  return { protocol: defineProtocol(ENS, { resolvers }), lightClient, eth: { provider: lightClient.provider, status: lightClient.status, ccipRequest: pageCcipRequest, by: 'helios' } }
 }
 
-/** The `.eth` protocol with the rows `https` and `http`: a website's own server, reached as CCIP-Read's is (the person's proxy if there is one, else the address the fence checked), and through the tunnel while the whole browser is on it. Never outside it. */
-function withRecords (config: HostConfig, deps: HostDeps, protocol: Protocol): Protocol {
-  return withRecordSources(protocol, { directFetch: deps.recordFetch, fetch: deps.fetch, resolveHost: deps.resolveHost, direct: config.ccipDirect, farEnd: config.front !== undefined }, loopbackAllowed(config, deps))
+/** The `.eth` protocol with the rows `https` and `http`: a website's own server, dialled at the address the fence checked. Under a proxy or the tunnel an `https` server goes by name and an `http` one only when it is an IP literal. Never outside the tunnel. */
+function withRecords (config: HostConfig, deps: HostDeps, protocol: Protocol, stores: SharedStores): Protocol {
+  return withRecordSources(protocol, { directFetch: deps.recordFetch, fetch: deps.fetch, resolveHost: deps.resolveHost, direct: config.ccipDirect, farEnd: config.front !== undefined }, loopbackAllowed(config, deps), stores.recordBytes)
 }
 
 export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: NodeLinks, controls: HostControls = { lookupService: config.ipfsNode?.lookupService !== false }): RunningProtocols {
@@ -234,9 +246,9 @@ export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: Node
   const ens = startEns(config, deps, route)
   const ipfsNode = nodes?.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS)
   const swarmNode = nodes?.to(SWARM_NODE_IDENTITY, SWARM_NODE_WORDS)
-  const stores: SharedStores = { ipnsSequences: sequenceStore(config.ipnsSequences, deps.post), swarmFeedIndexes: feedIndexStore(config.swarmFeedIndexes, deps.post) }
+  const stores: SharedStores = { ipnsSequences: sequenceStore(config.ipnsSequences, deps.post), swarmFeedIndexes: feedIndexStore(config.swarmFeedIndexes, deps.post), recordBytes: new BufferBudget() }
   return {
-    protocols: [withRecords(config, deps, ens.protocol), startIpfs(config, deps, ipfsNode, controls, stores, route), startSwarm(config, deps, swarmNode, stores, route)],
+    protocols: [withRecords(config, deps, ens.protocol, stores), startIpfs(config, deps, ipfsNode, controls, stores, route), startSwarm(config, deps, swarmNode, stores, route)],
     ens: ens.protocol,
     lightClient: ens.lightClient,
     eth: ens.eth,

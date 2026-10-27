@@ -137,7 +137,9 @@ export function startTunnelProtocols (config: HostConfig, deps: HostDeps, stores
   const swarmNode = nodes.to(SWARM_NODE_IDENTITY, SWARM_NODE_WORDS)
   const readsNodes = config.tunnelSitesReadNodes?.[tunnel] === true
   const ens = config.ethereumOutside === true ? shared : startEns(config, deps, fetch, route, tunnel)
+  // The shared client proves the website's reads, but the offchain lookups a page's call reverts with are the page's own requests, so they leave through this tunnel and not from the address the tunnel hides.
+  const eth: EthSource = config.ethereumOutside === true ? { ...shared.eth, ccipRequest: async (parameters, signal) => await guardedCcipRequest(parameters, tunnelCcipDeps(fetch), DEFAULT_CCIP_LIMITS, signal) } : ens.eth
   // A website in a tunnel's profile reads its records through that tunnel alone.
-  const names = withRecordSources(ens.protocol, tunnelCcipDeps(fetch), loopbackAllowed(config, deps))
-  return { protocols: [names, startIpfs(config, deps, fetch, stores, ipfsNode, controls, route, readsNodes), startSwarm(config, deps, swarmNode, stores, route, readsNodes)], route, eth: ens.eth }
+  const names = withRecordSources(ens.protocol, tunnelCcipDeps(fetch), loopbackAllowed(config, deps), stores.recordBytes)
+  return { protocols: [names, startIpfs(config, deps, fetch, stores, ipfsNode, controls, route, readsNodes), startSwarm(config, deps, swarmNode, stores, route, readsNodes)], route, eth }
 }
