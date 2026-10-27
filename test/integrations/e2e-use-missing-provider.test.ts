@@ -10,10 +10,9 @@ import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { tabIds, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { askUseTracked, registerBareSite, startAppServer } from './use-support.js'
+import { askUseTracked, registerBareSite, startAppServer, waitMissingProviderSheet } from './use-support.js'
 import type { AppServer } from './use-support.js'
 
-const SHEET_END = 'Your browser has none yet.'
 const EXPLORE_SEARCH = (code: string): string => `https://explore.orivonstack.eth/#/search?q=${code}`
 
 let app: ElectronApplication
@@ -44,22 +43,6 @@ async function newSite (id: string): Promise<{ site: AppServer, view: Page }> {
   return { site, view: await visit(app, chrome, `${site.origin}/`) }
 }
 
-/** The panel once it shows a missing-provider sheet, not the question that came before it. */
-async function waitSheet (): Promise<Page> {
-  let panel: Page | undefined
-  const found = await waitFor(async () => {
-    try {
-      panel = await waitQuestion(app, 3_000)
-      return (await readQuestion(panel)).title.endsWith(SHEET_END)
-    } catch {
-      return false
-    }
-  })
-  expect(found, 'a missing-provider sheet is on screen').toBe(true)
-  await (panel as Page).waitForSelector('.q:not(.arming)')
-  return panel as Page
-}
-
 const optionDetails = async (panel: Page): Promise<string[]> => await panel.locator('.q .q-option-detail').allTextContents()
 
 it('[app:use-null-without-provider] a code nothing provides is null for the page after Allow, and the sheet that follows never holds the answer back', async () => {
@@ -70,7 +53,7 @@ it('[app:use-null-without-provider] a code nothing provides is null for the page
 
   // The page has its answer while no sheet has been answered: the sheet cannot be what the answer waited for.
   expect(await asked.outcome).toMatchObject({ handles: [null, { code: 'WEB3_SCORE_0_1', functions: ['websiteScore'] }] })
-  const panel = await waitSheet()
+  const panel = await waitMissingProviderSheet(app)
   expect(asked.settled()).toBe(true)
 
   // One sheet, for the code nothing provides: the code Web3 Score answers is not asked about.
@@ -97,7 +80,7 @@ it('Look for one in Explore opens a new tab in front that searches Explore for t
   await answerQuestion(app, 'Allow on this site')
   expect(await asked.outcome).toEqual({ handles: [null] })
 
-  const panel = await waitSheet()
+  const panel = await waitMissingProviderSheet(app)
   const before = await tabIds(chrome)
   await panel.locator('.q-option[data-option="explore"]').click()
   expect((await readQuestion(panel)).picked).toBe('Look for one in Explore')
@@ -118,7 +101,7 @@ it('asks one sheet for each code nothing provides, in turn, and Cancel ends the 
   await answerQuestion(app, 'Allow on this site')
   expect(await asked.outcome).toEqual({ handles: [null, null] })
 
-  const first = await waitSheet()
+  const first = await waitMissingProviderSheet(app)
   expect((await readQuestion(first)).title).toContain('Bitcoin network (BTC_NET_0_1)')
   await answerQuestion(app, 'Continue')
   const second = await waitFor(async () => {
@@ -138,7 +121,7 @@ it('takes the sheet away with the page that was asked: a tab that leaves the sit
   await waitQuestion(app)
   await answerQuestion(app, 'Allow on this site')
   expect(await asked.outcome).toEqual({ handles: [null] })
-  await waitSheet()
+  await waitMissingProviderSheet(app)
 
   await visit(app, chrome, `${elsewhere.origin}/`)
   expect(await waitFor(async () => await questionGone(app))).toBe(true)

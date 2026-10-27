@@ -409,6 +409,19 @@ describe('Sites -- stale-while-revalidate', () => {
       expect(told).toEqual(['ipfs-node', 'ipfs-gateways', 'ipfs-node'])
     })
 
+    it('offers the http row of a site the shell says keeps data, fetching nothing, and keeps that mount apart from one that does not', async () => {
+      const httpRecord: NameRecord = { type: 'http', key: 'content.http', pointer: { kind: 'url', scheme: 'http', url: 'http://example.com/' }, provenance: { via: 'fixture' } }
+      const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [httpRecord] }
+      const fetched: string[] = []
+      const http: DataGatherer = { id: 'http', supports: () => true, mount: async () => { fetched.push('http'); return site } }
+      const sites = new Sites(new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(http, 'http')] })]), Date.now, 50)
+      sites.setOrder(setMode(DEFAULT_LOAD_ORDER, 'http', 'on'))
+      await expect(sites.get('a.eth', P, false, false, { crossCheck: false, holdsSiteData: true })).rejects.toMatchObject({ row: 'http' })
+      expect(fetched).toEqual([])
+      expect((await sites.get('a.eth', P)).site.servedFrom?.source).toBe('http')
+      expect(fetched).toEqual(['http'])
+    })
+
     it('holds a mount to the record asked for, and keeps it apart from the same site mounted without it', async () => {
       const textRecord: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: 'bafkqaaa' }, provenance: { via: 'fixture' } }
       const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [{ ...record, pointer: { kind: 'ipfs', cid: 'bafkqaab' } }, textRecord] }

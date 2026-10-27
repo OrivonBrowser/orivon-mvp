@@ -43,8 +43,19 @@ export type WalkStep =
   /** The row is set to Ask: the walk stops here, and the person is offered the row. */
   | { readonly kind: 'ask', readonly row: string, readonly records: readonly NameRecord[] }
 
-/** Whether nothing can check what the step's source serves: the one question a hold on unchecked sources asks of a step. */
-export const isUncheckedStep = (step: Extract<WalkStep, { kind: 'try' }>): boolean => !step.checked
+/** The transports a web server's files arrive over, in the order the shell stamps them: a hold on sources nothing can check, and a person's confirmation to keep a grant, are each for one of them. */
+export const HELD_TRANSPORTS = ['https', 'http'] as const
+export type HeldTransport = typeof HELD_TRANSPORTS[number]
+
+/** Whether a hold on the transports `held` stops the walk at `step`: nothing can check what its source serves, and the source is a web server over one of them. */
+export const isHeldStep = (step: Extract<WalkStep, { kind: 'try' }>, held: readonly HeldTransport[] = []): boolean => !step.checked && held.some((transport) => transport === step.row)
+
+/**
+ * Whether the walk stops at `step` to offer it: a plain `http` row nothing can check, for a site that keeps data in this browser. The
+ * origin's cookies, local storage, IndexedDB and caches are shared by every record that loads the name, and bytes anyone on the
+ * network can change would read them. An `https` row is not: its certificate says whose server answered.
+ */
+export const isDataStep = (step: Extract<WalkStep, { kind: 'try' }>, keepsData: boolean | undefined): boolean => keepsData === true && !step.checked && step.row === 'http'
 
 export interface WalkPlan {
   readonly steps: readonly WalkStep[]
