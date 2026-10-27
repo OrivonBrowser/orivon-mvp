@@ -1285,3 +1285,16 @@ PT-FX-17-2  A tab opened while a large import stages its files stops the swap an
   Evidence:  The import's notice, and the folder listing
   Status:    open
 ````
+
+````
+PT-FX-17-3  An export whose manifest understates its storage is asked about with the storage it really holds
+  Added:     2026-10-27, FX-17, branch wip/int-FX-17
+  Check:     Importing an export whose orivon-export.json lists storage as 0 cookies, 0 databases and 0 items, while its storage/ files hold cookies, local storage and an IndexedDB database, shows the real counts in the Replace question, and the site reads exactly those after Replace
+  Why here:  The unit tests give the importer a storage check that answers the counts; only a real export file read by the real storage copy shows that the numbers on the question are the ones written into the site's session
+  Setup:     The e2e build. A fixture Web3site that keeps 2 cookies, 3 local storage items and one IndexedDB database with 5 records; export it from its row, close its tab, then edit orivon-export.json in the zip so its storage inventory reads all zeros, and keep the zip
+  Steps:     1. In Settings, Web3sites, open the row of the fixture and press Import..., choose Export file..., pick the edited zip. 2. Read the Browser storage line of the question. 3. Press Replace, open the site and read its storage
+  Expected:  The line reads "Browser storage: 2 cookies, 1 database, 3 items", and the site holds 2 cookies, 3 items and the database with 5 records
+  Failure:   The line reads zeros: the question is built from the manifest again and an export can hide what it plants. A line that matches the zip but a site that holds something else: the copy written differs from the copy checked
+  Evidence:  A screenshot of the question and the storage read in step 3
+  Status:    open
+````

@@ -7,7 +7,7 @@ import type { StorageDocument } from '../storage-document.js'
 // The runner imports the document and session modules, which import 'electron'; the tests give it fakes of both.
 vi.mock('electron', () => ({ app: { getPath: vi.fn(() => '/nowhere') }, session: {}, WebContentsView: class {} }))
 
-const { exportSiteStorage, importSiteStorage } = await import('../site-storage-runner.js')
+const { checkSiteStorage, exportSiteStorage, importSiteStorage } = await import('../site-storage-runner.js')
 import type { CopySession, StorageCopyDeps, StorageSink, StorageSource } from '../site-storage-runner.js'
 import { COOKIES_PATH, INDEX_PATH, LOCAL_STORAGE_PATH, isStoragePath, pagePath } from '../site-storage-format.js'
 
@@ -325,5 +325,40 @@ describe('importSiteStorage', () => {
     const failing = fakes()
     failing.deps.openDocument = async () => { throw new Error('no document') }
     expect(await importSiteStorage(ORIGIN, copy.source, {}, failing.deps)).toEqual({ ok: false, reason: 'failed', detail: 'no document', cleared: true })
+  })
+})
+
+describe('checkSiteStorage', () => {
+  async function makeCopy (): Promise<ReturnType<typeof memory>> {
+    await seed()
+    const world = fakes()
+    world.jar.push(liveCookie(), liveCookie({ name: 'domain', domain: `.${HOST}`, hostOnly: false }))
+    const copy = memory()
+    expect(await exportSiteStorage(ORIGIN, copy.sink, {}, world.deps)).toMatchObject({ ok: true })
+    return copy
+  }
+
+  it('reads a copy whole and says what its files hold, touching nothing of the site', async () => {
+    const copy = await makeCopy()
+    const before = await snapshot()
+    expect(await checkSiteStorage(ORIGIN, copy.source)).toEqual({ ok: true, inventory: { cookies: 2, localStorageItems: 1, databases: 1 } })
+    expect(await snapshot()).toEqual(before)
+  })
+
+  it.each([
+    ['a page that is not JSON', (files: Map<string, string>) => { files.set(pagePath(0, 2, 0), '{') }, 'invalid'],
+    ['a missing page', (files: Map<string, string>) => { files.delete(pagePath(0, 0, 0)) }, 'invalid'],
+    ['counts that are not the files\'', (files: Map<string, string>) => { files.set(LOCAL_STORAGE_PATH, '[]') }, 'invalid'],
+    ['an index of another origin', (files: Map<string, string>) => { files.set(INDEX_PATH, (files.get(INDEX_PATH) as string).replace(ORIGIN, 'https://other.ipfs.orivon')) }, 'other-origin']
+  ] as const)('refuses a copy with %s', async (_name, damage, reason) => {
+    const copy = await makeCopy()
+    damage(copy.files)
+    expect(await checkSiteStorage(ORIGIN, copy.source)).toMatchObject({ ok: false, reason })
+  })
+
+  it('refuses an origin that is not one, and a copy larger than the limit', async () => {
+    const copy = await makeCopy()
+    expect(await checkSiteStorage('not an origin', copy.source)).toMatchObject({ ok: false, reason: 'not-origin' })
+    expect(await checkSiteStorage(ORIGIN, copy.source, { maxBytes: 300 })).toMatchObject({ ok: false, reason: 'too-large' })
   })
 })

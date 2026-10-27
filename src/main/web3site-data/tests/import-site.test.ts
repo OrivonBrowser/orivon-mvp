@@ -40,7 +40,7 @@ function rig (answers: Answers = {}, over: Partial<ImportDeps<null>> = {}): { de
     walk: async () => { log.push('walk'); return { ok: true, folder: FOLDER } },
     copyFolder: async () => 4,
     readArchive: async () => { log.push('readArchive'); return { ok: true, archive: archive() } },
-    checkStorage: async () => { log.push('checkStorage'); return { ok: true } },
+    checkStorage: async () => { log.push('checkStorage'); return { ok: true, counts: { cookies: 1, databases: 3, localStorageItems: 2 } } },
     importStorage: async (_origin, _source, mayWrite) => { log.push('importStorage'); return await mayWrite() ? { ok: true } : { ok: false, reason: 'busy' } },
     ask: async (spec) => {
       const title = spec.title ?? ''
@@ -279,6 +279,18 @@ describe('createImporter: an export', () => {
   it.each(['other-origin', 'not-export', 'newer', 'name'] as const)('passes the refusal %s on with its detail', async (reason) => {
     const { deps } = rig(exportChoice, { readArchive: async () => ({ ok: false, reason, detail: 'x' }) })
     expect(await createImporter(deps)(ORIGIN, null)).toEqual({ ok: false, reason, detail: 'x' })
+  })
+
+  it('words the question with the storage it checked, not the counts the manifest claims', async () => {
+    const understated = { cookies: 0, localStorageItems: 0, databases: 0, records: 0, bytes: 0 }
+    const { deps, asked } = rig(exportChoice, {
+      readArchive: async () => ({ ok: true, archive: archive({ storage: understated }, { storage: understated }) }),
+      checkStorage: async () => ({ ok: true, counts: { cookies: 4, databases: 2, localStorageItems: 9 } })
+    })
+    await createImporter(deps)(ORIGIN, null)
+    const detail = asked.find((entry) => entry.title === 'Replace what site.example keeps?')?.spec.detail
+    expect(detail).toContain('Browser storage: 4 cookies, 2 databases, 9 items')
+    expect(detail).not.toContain('0 cookies')
   })
 
   it('hands the swap a check that asks again, and reports what held the site', async () => {

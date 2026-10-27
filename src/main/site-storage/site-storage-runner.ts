@@ -315,6 +315,22 @@ async function readWhole (origin: string, source: StorageSource, budget: ReturnT
   return { index, cookies, localStorage, readPages: async (visit) => { await readPages(visit) } }
 }
 
+export type CheckResult = { readonly ok: true, readonly inventory: Pick<StorageInventory, 'cookies' | 'localStorageItems' | 'databases'> } | StorageFailed
+
+/**
+ * Reads every file of a copy and checks it as an import would, changing nothing of the site and opening no session. What it
+ * returns is the counts of the index it read, which the files were just proved to match.
+ */
+export async function checkSiteStorage (origin: string, source: StorageSource, options: StorageCopyOptions = {}): Promise<CheckResult> {
+  try {
+    checkOrigin(origin)
+    const { index } = await readWhole(origin, source, budgetOf(options), options.signal)
+    return { ok: true, inventory: { cookies: index.cookies, localStorageItems: index.localStorageItems, databases: index.databases.length } }
+  } catch (error) {
+    return failed(error, false)
+  }
+}
+
 /**
  * Replaces `origin`'s cookies, local storage and IndexedDB with a copy read from `source`. The whole copy is read and
  * checked first; then, if `options.mayWrite` still says so, the origin's cookies, local storage and databases are

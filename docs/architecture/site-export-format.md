@@ -104,6 +104,7 @@ changes before the last check passes.
    read whole and checked by the storage format below, and nothing is asked until they pass. A manifest that says the
    storage was left out is imported without it, whatever else the archive holds under `storage/`.
 5. **The question.** The person is told the file's name, the files, the storage and the date, and answers Replace or Cancel.
+   The storage line states the counts of the storage files checked in step 4, not the numbers the manifest claims.
 6. **The files.** They are written into a folder beside the site's own, which is swapped for it only once whole; a failure
    keeps the files the site had. The site must still be closed: it is asked again once the files are staged, right before
    the swap, and a site in use then keeps its files and loses nothing.
