@@ -41,8 +41,10 @@ it('lists a site that holds a permission with its name and domain, opens it onto
       const first = 'http://127.0.0.1:47611'
       const second = 'http://127.0.0.1:47612'
       const third = 'http://127.0.0.1:47613'
+      const spoofed = 'http://127.0.0.1:47616'
       await devGrant(app, grantRequest(first, manifestOf('app.orivon.web3sites-e2e.first', 'Web3sites first fixture')))
       await devGrant(app, grantRequest(second, manifestOf('app.orivon.web3sites-e2e.second', 'uniswap.eth')))
+      await devGrant(app, grantRequest(spoofed, manifestOf('app.orivon.web3sites-e2e.spoofed', 'uniswap.eth (official)')))
       const page = await openSettings(app, chrome, '/apps')
       await page.waitForSelector('li.w3s-site')
 
@@ -60,6 +62,8 @@ it('lists a site that holds a permission with its name and domain, opens it onto
       check('it is closed', await row.locator('.w3s-toggle').getAttribute('aria-expanded') === 'false' && await row.locator('.w3s-panel').count() === 0)
       const shownName = await siteOf(page, 'permissions', '127.0.0.1:47612').locator('.w3s-name').textContent()
       check(`a site that gives its address as its name shows the domain (${String(shownName)})`, shownName === 'http://127.0.0.1:47612')
+      const spoofedName = await page.locator(`li.w3s-site[data-origin="${spoofed}"] .w3s-name`).textContent()
+      check(`a site that puts another site's address in its name, with words around it, shows its own domain (${String(spoofedName)})`, spoofedName === 'http://127.0.0.1:47616')
 
       const open = await openWeb3site(page, 'Web3sites first fixture')
       const permission = open.locator('.perm[data-capability="tcp.connect"]')
@@ -140,10 +144,10 @@ it('cuts a long name with an ellipsis inside its row, leaves a short name whole,
 
 it('lists the sites kept offline with their version, a site that never held a permission as No permissions, a site whose only permission is switched off, and a long version cut with the whole text in its title', async () => {
   await runPhase('settings-web3sites-kept-offline', async (check) => {
-    const longVersion = `1.4.0-beta.2+build.${'20261026.'.repeat(10)}abcdef`
+    const longVersion = `1.4.0-beta.2.${'20261026.'.repeat(10)}abcdef`
     const longName = `Kept long ${'name with many words '.repeat(7)}`.trim()
     const gateway = await startFixtureGateway({
-      alpha: await withDeclaredTree(keptSiteFiles('web3sites.e2e.alpha', 'Kept alpha site', '1.0.0')),
+      alpha: await withDeclaredTree(keptSiteFiles('web3sites.e2e.alpha', 'Kept alpha site', '1.0.0+build.7')),
       bare: await withDeclaredTree(keptSiteFiles('web3sites.e2e.bare', 'Kept bare site', '2.1.0')),
       long: await withDeclaredTree(keptSiteFiles('web3sites.e2e.long', longName, longVersion)),
       silent: await withDeclaredTree(keptSiteFiles('web3sites.e2e.silent', 'Kept silent site', '3.0.0', {}))
@@ -166,7 +170,7 @@ it('lists the sites kept offline with their version, a site that never held a pe
 
       // The version and what it holds, in the summary.
       const alpha = siteOf(page, 'kept', 'Kept alpha site')
-      check('a site allowed on its first visit shows its version and its permission', await alpha.locator('.w3s-summary').textContent() === 'Version 1.0.0 · 1 permission')
+      check('a site allowed on its first visit shows its version and its permission', await alpha.locator('.w3s-summary').textContent() === '1 permission · Version 1.0.0')
       check('it carries a mark in place of an icon, since history keeps none yet', await alpha.locator('span.mark.w3s-icon').count() === 1 && await alpha.locator('img.w3s-icon').count() === 0)
       const panel = (await openWeb3site(page, 'Kept alpha site')).locator('.w3s-panel')
       check('its panel says since when it is kept, and at which version', /^Kept offline since .+, version 1\.0\.0\.$/.test((await panel.locator('.w3s-kept').textContent()) ?? ''))
@@ -176,20 +180,20 @@ it('lists the sites kept offline with their version, a site that never held a pe
       // the kept bundle alone, under its own name rather than its address.
       const silent = siteOf(page, 'kept', 'Kept silent site')
       check('a site that declares no capability is under Kept offline with its name, not its address', await silent.locator('.w3s-name').textContent() === 'Kept silent site')
-      check('it shows its version and No permissions', await silent.locator('.w3s-summary').textContent() === 'Version 3.0.0 · No permissions')
+      check('it shows its version and No permissions', await silent.locator('.w3s-summary').textContent() === 'No permissions · Version 3.0.0')
       const silentPanel = (await openWeb3site(page, 'Kept silent site')).locator('.w3s-panel')
       check('its panel says since when it is kept, and at which version', /^Kept offline since .+, version 3\.0\.0\.$/.test((await silentPanel.locator('.w3s-kept').textContent()) ?? ''))
 
       // A kept site stays listed after its only permission is switched off.
       const bare = await openWeb3site(page, 'Kept bare site')
       await bare.locator('.perm[data-capability="fs"] .switch').click()
-      check('the row stays under Kept offline, as No permissions, after its only permission is switched off', await waitFor(async () => (await siteOf(page, 'kept', 'Kept bare site').locator('.w3s-summary').textContent()) === 'Version 2.1.0 · No permissions'))
-      check('the other kept site keeps its permission', await alpha.locator('.w3s-summary').textContent() === 'Version 1.0.0 · 1 permission')
+      check('the row stays under Kept offline, as No permissions, after its only permission is switched off', await waitFor(async () => (await siteOf(page, 'kept', 'Kept bare site').locator('.w3s-summary').textContent()) === 'No permissions · Version 2.1.0'))
+      check('the other kept site keeps its permission', await alpha.locator('.w3s-summary').textContent() === '1 permission · Version 1.0.0')
 
       // A long version gives way: the summary is cut, the name keeps its place, and the title holds the whole summary.
       const long = siteOf(page, 'kept', 'Kept long')
       const summary = await long.locator('.w3s-summary').evaluate((el) => ({ text: el.textContent, title: el.getAttribute('title'), cut: el.scrollWidth > el.clientWidth, rowInsideList: (el.closest('li.w3s-site') as HTMLElement).getBoundingClientRect().right <= (el.closest('.w3s-list') as HTMLElement).getBoundingClientRect().right + 0.5, pageScrolls: (document.querySelector('main.content') as HTMLElement).scrollWidth > (document.querySelector('main.content') as HTMLElement).clientWidth }))
-      check(`the long summary is cut, whole in its title, and the row stays inside its list without the page scrolling sideways (${JSON.stringify({ ...summary, text: undefined, title: undefined })})`, summary.cut && summary.title === summary.text && summary.text === `Version ${longVersion} · 1 permission` && summary.rowInsideList && !summary.pageScrolls)
+      check(`the long summary is cut, whole in its title, and the row stays inside its list without the page scrolling sideways (${JSON.stringify({ ...summary, text: undefined, title: undefined })})`, summary.cut && summary.title === summary.text && summary.text === `1 permission · Version ${longVersion}` && summary.rowInsideList && !summary.pageScrolls)
       check('the short name beside a short summary is whole', await alpha.locator('.w3s-name').evaluate((el) => el.scrollWidth <= el.clientWidth))
       check('the shell logged no uncaught exception', !mainOutput(running).includes('uncaught exception'))
     } finally {

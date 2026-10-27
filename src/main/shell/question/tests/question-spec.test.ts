@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanText, GUARD_MS, MAX_BUTTONS, MAX_CHOICES, normaliseSpec, sanitizePageText, viewOf, type QuestionSpec } from '../question-spec.js'
+import { cleanText, GUARD_MS, MAX_BUTTONS, MAX_CHOICES, MAX_FACTS, MAX_OPTIONS, normaliseSpec, sanitizePageText, viewOf, type QuestionChoice, type QuestionSpec } from '../question-spec.js'
 
 const spec = (over: Partial<QuestionSpec> = {}): QuestionSpec => ({ kind: 'consent', message: 'Allow?', buttons: ['Allow', 'Cancel'], cancelId: 1, ...over })
 
@@ -142,5 +142,62 @@ describe('choices', () => {
     expect(view.choices).toEqual(rows)
     expect(view.choicesNote).toBe('note')
     expect(viewOf('id', normaliseSpec(spec())).choices).toBeUndefined()
+  })
+})
+
+describe('the rows a question may carry', () => {
+  const choice = (over: Record<string, unknown> = {}): QuestionChoice => ({ id: 'send', icon: 'fs', message: 'Send', ...over } as QuestionChoice)
+
+  it('keeps a row\'s risk when it is one of the four levels, drops any other, and cleans its tag', () => {
+    const out = normaliseSpec(spec({ choices: [choice({ risk: 'severe', tag: 'ETH_NET_0_1‮', fixed: true }), choice({ id: 'b', risk: 'green' }), choice({ id: 'c', tag: '   ' })] }))
+    expect(out.choices).toEqual([
+      { id: 'send', icon: 'fs', message: 'Send', risk: 'severe', tag: 'ETH_NET_0_1', fixed: true },
+      { id: 'b', icon: 'fs', message: 'Send' },
+      { id: 'c', icon: 'fs', message: 'Send' }
+    ])
+  })
+
+  it('keeps a question\'s own risk only when it is one of the four levels', () => {
+    expect(normaliseSpec(spec({ risk: 'high' })).risk).toBe('high')
+    expect(normaliseSpec(spec({ risk: 'green' as never })).risk).toBeUndefined()
+  })
+
+  it('keeps a badge with a level from 1 to 4 or none, and the provider only beside a level', () => {
+    expect(normaliseSpec(spec({ badge: { level: 4, by: ' Attila‮ ' } })).badge).toEqual({ level: 4, by: 'Attila' })
+    expect(normaliseSpec(spec({ badge: { level: null, by: 'Attila' } })).badge).toEqual({ level: null })
+    expect(normaliseSpec(spec({ badge: { level: 9 as never } })).badge).toBeUndefined()
+    expect(normaliseSpec(spec({ badge: { level: 3, by: '   ' } })).badge).toEqual({ level: 3 })
+  })
+
+  it('keeps at most MAX_FACTS facts, cleaned, none empty', () => {
+    const out = normaliseSpec(spec({ facts: ['What it learns: addresses‮', '   ', 'b', 'c', 'd', 'e'] }))
+    expect(out.facts).toEqual(['What it learns: addresses', 'b', 'c', 'd'])
+    expect(out.facts).toHaveLength(MAX_FACTS)
+    expect(normaliseSpec(spec({ facts: ['  '] })).facts).toBeUndefined()
+  })
+
+  it('keeps at most MAX_OPTIONS options with unique ids and exactly one selected: the first marked, else the first', () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({ id: `o${i}`, message: `Option ${i}`, ...(i === 3 || i === 5 ? { selected: true } : {}) }))
+    const out = normaliseSpec(spec({ options: [...many, { id: 'o0', message: 'again' }] })).options ?? []
+    expect(out).toHaveLength(MAX_OPTIONS)
+    expect(out.filter((option) => option.selected === true).map((option) => option.id)).toEqual(['o3'])
+    const none = normaliseSpec(spec({ options: [{ id: 'x', message: 'X' }, { id: 'y', message: 'Y', tag: 'L4' }] })).options
+    expect(none).toEqual([{ id: 'x', message: 'X', selected: true }, { id: 'y', message: 'Y', tag: 'L4' }])
+    expect(normaliseSpec(spec({ options: [{ id: '', message: 'nameless' }] })).options).toBeUndefined()
+  })
+
+  it('keeps the buttons that turn double-press inside the buttons, guarded, and not twice', () => {
+    const out = normaliseSpec(spec({ buttons: ['Once', 'Allow', 'No'], cancelId: 2, doublePress: [1], doublePressWhenRisky: [0, 1, 7, 0] }))
+    expect(out.doublePressWhenRisky).toEqual([0])
+    expect(out.guarded).toEqual([1, 0])
+    expect(normaliseSpec(spec({ doublePressNote: 'x' })).doublePressNote).toBeUndefined()
+    expect(normaliseSpec(spec({ doublePress: [0], doublePressNote: 'Press Allow twice' })).doublePressNote).toBe('Press Allow twice')
+  })
+
+  it('hands the view every row field, with nothing for a question that has none', () => {
+    const plain = viewOf('q', normaliseSpec(spec()))
+    expect(plain).toMatchObject({ risk: undefined, badge: undefined, facts: [], options: undefined, doublePressWhenRisky: [], doubleNote: '' })
+    const full = viewOf('q', normaliseSpec(spec({ risk: 'high', badge: { level: 4, by: 'Attila' }, facts: ['A: b'], doublePress: [0], doublePressNote: 'Press Allow twice' })))
+    expect(full).toMatchObject({ risk: 'high', badge: { level: 4, by: 'Attila' }, facts: ['A: b'], doublePress: [0], doubleNote: 'Press Allow twice' })
   })
 })

@@ -39,6 +39,17 @@ describe('describeInstallPanel', () => {
     expect(panel.rows.some((row) => row.warning)).toBe(false)
   })
 
+  it('gives each row the level the risk table says for what it would grant', () => {
+    const rows = describeInstallPanel(ORIGIN, MANIFEST, ['fs', 'https.connect', 'tcp.connect']).rows
+    expect(rows.map((row) => [row.capability, row.risk, row.softened])).toEqual([['fs', 'low', false], ['https.connect', 'low', false], ['tcp.connect', 'high', false]])
+  })
+
+  it('shows a high row as medium and says it was softened at Level 4, and leaves the others alone', () => {
+    const rows = describeInstallPanel(ORIGIN, MANIFEST, ['fs', 'tcp.connect'], 4).rows
+    expect(rows.map((row) => [row.capability, row.risk, row.softened])).toEqual([['fs', 'low', false], ['tcp.connect', 'medium', true]])
+    expect(describeInstallPanel(ORIGIN, MANIFEST, ['tcp.connect'], 3).rows[0]).toMatchObject({ risk: 'high', softened: false })
+  })
+
   it('puts the claimed name first and the address last in the detail, with the extensions line between', () => {
     const lines = describeInstallPanel(ORIGIN, MANIFEST, ['fs'], undefined, ['Ad Blocker']).detail.split('\n')
     expect(lines[0]).toMatch(/^Claims to be "/)

@@ -69,6 +69,32 @@
   }
 }
 
+/* The four risk levels a consent row is drawn at: Low grey, Medium amber, High red, Severe black on red with a stop icon.
+   There is no green: a prompt never says a grant is safe. These are not the Web3 Score's colours (--wlevel1..4), which
+   run from red to green and say how far to trust a site, not how much a grant reaches. */
+:root {
+  --wrisk-low-bg: #e5e7eb;
+  --wrisk-low-fg: #374151;
+  --wrisk-medium-bg: #fde68a;
+  --wrisk-medium-fg: #78350f;
+  --wrisk-high-bg: #fecaca;
+  --wrisk-high-fg: #991b1b;
+  --wrisk-severe-bg: #ef4444;
+  --wrisk-severe-fg: #000000;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --wrisk-low-bg: #3b3c42;
+    --wrisk-low-fg: #d1d5db;
+    --wrisk-medium-bg: #5b4510;
+    --wrisk-medium-fg: #fcd34d;
+    --wrisk-high-bg: #5c1f1f;
+    --wrisk-high-fg: #fca5a5;
+    --wrisk-severe-bg: #f87171;
+    --wrisk-severe-fg: #000000;
+  }
+}
+
 * { box-sizing: border-box; }
 
 html { scrollbar-gutter: stable; }

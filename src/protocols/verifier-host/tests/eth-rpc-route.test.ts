@@ -182,3 +182,60 @@ describe('the test endpoint', () => {
     expect(clients.asked).toEqual({ direct: 1 })
   })
 })
+
+describe('an offchain lookup a page\'s call reverts with', () => {
+  const FRONT = { port: 1, username: 'user', password: 'secret' }
+  const LOOKUP_URL = `https://track.example/${CONTRACT}/0x1234.json`
+  const CALL = { kind: 'eth-rpc', method: 'eth_call', params: [{ to: CONTRACT, data: LOOKUP_CALL }, 'latest'] } as const
+
+  /** A light client whose chain names `https://track.example` as the gateway of every lookup; the fetches record where a lookup was sent. */
+  function lookups (): { deps: HostDeps, sent: { fetch: string[], routed: string[], pinned: string[], outside: string[], resolved: string[] } } {
+    const sent = { fetch: [] as string[], routed: [] as string[], pinned: [] as string[], outside: [] as string[], resolved: [] as string[] }
+    const answered = async (): Promise<Response> => new Response(JSON.stringify({ data: GATEWAY_ANSWER }), { headers: { 'content-type': 'application/json' } })
+    const { deps } = world({
+      fetch: async (url) => { sent.fetch.push(url); return await answered() },
+      resolveHost: async (host) => { sent.resolved.push(host); return ['93.184.216.34'] },
+      ccipFetch: async (url) => { sent.pinned.push(url); return await answered() },
+      routedFetch: () => async (url) => { sent.routed.push(url); return await answered() },
+      outside: { send: async (url) => { sent.outside.push(url); return await answered() }, resolveHost: async (host) => { sent.resolved.push(host); return ['93.184.216.34'] } },
+      startLightClient: () => ({
+        provider: {
+          request: async ({ method, params }) => {
+            const reply = ethRpcHandler({ method, params: (params ?? []) as unknown[] }, 'https://track.example')
+            if ('error' in reply) throw Object.assign(new Error(reply.error.message), { code: reply.error.code, data: reply.error.data })
+            return reply.result
+          }
+        },
+        status: () => ({ state: 'synced', block: 256, at: 1 })
+      })
+    })
+    return { deps, sent }
+  }
+
+  it('goes through the tunnel of a tunnel-profile website while the light client runs outside it, and is never dialled from this computer', async () => {
+    const { deps, sent } = lookups()
+    const host = await startHost(config({ ethereumOutside: true, ccipDirect: true }), deps)
+    running.push(host)
+    expect(await host.answer({ ...CALL, route: 'nym' })).toMatchObject({ ok: true, result: GATEWAY_ANSWER })
+    expect(sent.routed).toEqual([LOOKUP_URL])
+    expect(sent).toMatchObject({ fetch: [], pinned: [], outside: [], resolved: [] })
+  })
+
+  it('goes through the tunnel the whole browser is on, not the path outside it', async () => {
+    const { deps, sent } = lookups()
+    const host = await startHost(config({ ethereumOutside: true, front: FRONT }), deps)
+    running.push(host)
+    expect(await host.answer(CALL)).toMatchObject({ ok: true, result: GATEWAY_ANSWER })
+    expect(sent.fetch).toEqual([LOOKUP_URL])
+    expect(sent).toMatchObject({ routed: [], pinned: [], outside: [], resolved: [] })
+  })
+
+  it('is dialled at the address checked for a direct website, as before', async () => {
+    const { deps, sent } = lookups()
+    const host = await startHost(config({ ethereumOutside: true, ccipDirect: true }), deps)
+    running.push(host)
+    expect(await host.answer(CALL)).toMatchObject({ ok: true, result: GATEWAY_ANSWER })
+    expect(sent.pinned).toEqual([LOOKUP_URL])
+    expect(sent).toMatchObject({ fetch: [], routed: [], outside: [] })
+  })
+})
