@@ -59,6 +59,7 @@ export const SHELL_INSTALLERS: readonly ShellInstaller[] = [
   installLoadingScreen,
   installMediaGrants,
   installMemorySaver,
+  installPageTabs,
   installPrivacyNet,
   installQuestions,
   installReader,
@@ -69,7 +70,6 @@ export const SHELL_INSTALLERS: readonly ShellInstaller[] = [
   installTabGroups,
   installTabSlots,
   installTabVisibility,
-  installPageTabs,
   installTelemetrySites
 ]
 
