@@ -245,9 +245,10 @@ const expiredCookie = (cookie: Cookie, protocol: string, host: string): CookiesS
 
 /**
  * Removes the cookies of exactly the origin's host, session cookies included, and none of its parent domains or subdomains. Sites on other ports of the host share them.
+ * Used wherever a site's cookies go (an import, a Delete), because clearing them by origin removes those of the whole registrable domain.
  * `cookies.remove` is not used: it removes by the address a cookie would be sent to, so it also takes a cookie of the same name that a parent domain set for that address.
  */
-async function removeHostCookies (session: CopySession, origin: string): Promise<void> {
+export async function removeHostCookies (session: CopySession, origin: string): Promise<void> {
   const { hostname: host, protocol } = new URL(origin)
   for (const cookie of await session.cookies.get({ domain: host })) {
     if (hostOfCookie(cookie) !== host) continue

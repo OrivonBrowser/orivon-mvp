@@ -5,7 +5,7 @@
 certificate check each session applies, starting and restarting the verifier host (and what a request waits for until it listens)
 ([`../../protocols/verifier-host/`](../../protocols/verifier-host/)), the light client's
 checkpoint ([`ADR-0031`](../../../docs/decisions/ADR-0031-helios-is-the-light-client.md)) and its renewal at run time from two beacon servers that agree ([`ADR-0092`](../../../docs/decisions/ADR-0092-when-no-checkpoint-is-recent-enough-two-beacon-servers-that-agree-supply-one.md)), what the
-host verified between runs (IPNS sequences, Swarm feed indexes, and the address scheme each `.eth` name's content was last found under), the per-site partition stamp and the person's choice of where each site loads from, the gateway proxy check, and the
+host verified between runs (IPNS sequences, Swarm feed indexes, and the address scheme each `.eth` name's content was last found under), the per-site partition stamp and the person's choice of where each site loads from, the partitions a site's code reads and keeps in ([`code-partitions.ts`](code-partitions.ts)), the gateway proxy check, and the
 wording of the status and a name's evidence for Settings and the site-info popover, and the light client's failures and syncs as lines of the main process's log, where a bug report finds them.
 The person can switch the light client off in Settings or from the Available networks popup (`web3.lightClient`, read at each
 start of the host through `configureVerifier` and applied at once: see below); the environment switch still forces it off
@@ -19,7 +19,7 @@ import `electron`; the rest are `<name>.ts` decisions ([`../README.md`](../READM
 **What it depends on.** [`../../protocols/`](../../protocols/) (`verifier-host/protocol.ts`,
 `builtin.ts`, `resolution/`, `ens/record-keys.ts`), [`../dev/eth-resolver.ts`](../dev/eth-resolver.ts),
 [`../../broker/`](../../broker/) (`grants/node-ledger-storage.ts`'s atomic write,
-`policy/pin.ts`), [`../../loader/fetch/`](../../loader/fetch/) (`verifier-origin.ts`,
+`policy/pin.ts`, `policy/principal.ts`), [`../../loader/fetch/`](../../loader/fetch/) (`verifier-origin.ts`,
 `content-root.ts`), [`../../trust/website-level.ts`](../../trust/website-level.ts),
 [`../sessions/web-request-owner.ts`](../sessions/web-request-owner.ts), [`../auth/note-certificate.ts`](../auth/note-certificate.ts) (told which certificate each connection presented, from the verify proc), the top-level
 `registry.ts`, `node:fs`, `node:fs/promises`, `node:net`, `node:path`, and `multiformats` (`cid`,
@@ -190,6 +190,18 @@ is built at all. The lookup service does not restart the
 host: the running host is sent `ipfs-lookup` and asks a name service for an IPNS record only while it is allowed.
 `forgetIpfsNodeData` (clearing cached data or all history) stops the node, deletes its database once the process has
 exited, and replaces the partition salt (`verifier-store.ts`).
+
+**A principal's code reads and keeps in a partition named with a generation.** `codePartition(principal, generation)`
+(`verifier-requests.ts`) names it: `code:<principal>` at generation 0, `code:<principal>#<generation>` after. A site principal
+holds no `#` and an integration's declaration id cannot, so no name is another principal's. Delete raises a site's generation
+(`CodePartitions.retire`, kept in `verifier/code-partitions.json`, keyed by a salted hash so the file names no site), so
+what the IPFS node cached for the code under the old name can no longer be asked for; the node has no call that drops a partition,
+and an unpin leaves its blocks as cache. The same file records each principal that asked the node to keep something, before the ask is sent (an
+ask that times out can still land), because those are the only ones whose pins Delete has to let go of, and the node is not
+started for any other. `createCodeFilesForgetter` is the per-principal forget (unpin every pin, then retire), called by the Delete of a site for each
+principal of it. Both records are emptied with the salt. The name is built in main, so the host
+needs no restart. The partition of the website itself (its mounts, `<origin>`) is named in five places, one of them in the host,
+and is not retired.
 
 **The light client, the Swarm node and the process facts apply at once or are read live.** `lightClientSettingChanged` puts the
 verifier host to sleep when `web3.lightClient` changes, so its next start builds the config from the new choice; the person's

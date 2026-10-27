@@ -19,7 +19,7 @@ Owner stream: `shell`.
 
 **What it depends on.** `electron` (the runner only), [`../site-storage/`](../site-storage/) (the session a site's
 storage is in, and whether a hidden copy of it is open), [`../permissions/apps-domain.ts`](../permissions/apps-domain.ts)
-(`originOf`, the check every domain makes of an origin), [`../route/`](../route/), [`../site-settings/`](../site-settings/), [`../verifier/`](../verifier/) (`loadChoices()`, the runner only),
+(`originOf`, the check every domain makes of an origin), [`../route/`](../route/), [`../site-settings/`](../site-settings/), [`../verifier/`](../verifier/) (`loadChoices()`, `principalsKeepingFor` and `forgetCodeFiles`, the runner only),
 [`../../broker/`](../../broker/) (the origin hash, the file system adapter) and [`../../loader/`](../../loader/) (the pin, and
 `forgetServingFor`), [`../site-storage/`](../site-storage/) (the copy of a site's storage an export carries), [`../extensions/unpack-runner.ts`](../extensions/unpack-runner.ts) (the bounds and the entry check an archive passes), [`../permissions/app-switches.ts`](../permissions/app-switches.ts) (the path a permission is switched on through) and `adm-zip`.
 
@@ -35,7 +35,7 @@ step in order. A refusal returns the words of its reason (read after "Orivon did
 and named in the reply, and the steps after it still run: a site half-deleted must not stay half-served. The runner
 builds the plan in one place, in this order: stop its offline download, stop serving the site (its handler is retired even when its pin answered
 for it, because the pin is going), forget its grants (`Broker.forgetOrigin`: grants, picked paths, registration, version
-floor, remembered refusal and the site's own code grants), forget what other stores keep per site (the kinds of link
+floor, remembered refusal and the site's own code grants), forget what its code asked the IPFS node to keep (`keptFilesStep`), forget what other stores keep per site (the kinds of link
 it opens, approved devices, its tunnel, its site settings), forget where the person chose it loads from (`loadChoicesStep`), clear its browser storage, remove its files and kept copy
 from disk, and tell the Settings page.
 
@@ -47,11 +47,14 @@ from disk, and tell the Settings page.
   not counted as a tab of the site. The hidden document that copies storage is the first (`isStorageDocument`).
 - A reason to keep a site's files adds a refusal to `refusals`; it returns the words of the reason, or null, as the first point says.
 
-**Browser storage is cleared with the origin, except in a partition of the site's own.** The shared session holds many
-sites: `clearData({ origins: [origin] })` there removes that origin only, as the site-info popover does. A site served
+**Browser storage is cleared by origin, and its cookies by exact host, except in a partition of the site's own.** The shared
+session holds many sites, so `browserStorageStep` clears there every kind of data of the origin except cookies
+(`clearData({ origins: [origin], dataTypes })`), and removes the cookies of the origin's host with `removeHostCookies`
+(`../site-storage/`): Electron removes cookies filtered by origin for the whole registrable domain, which would sign the person out of
+every sibling site (`mail.example.com` when `docs.example.com` is deleted). A site served
 from its pin (or by the verifier before its pin lands) has a partition of its own that holds nothing else, which is
 cleared whole. Asking for a partition creates it, so it is asked for only when a pin is on disk or a handler served the
-site this run. Each tunnel profile session that the route store names the site in is cleared by origin too, made this run or not, and the record is dropped once the storage is gone. Clearing removes the origin's
+site this run. Each tunnel profile session that the route store names the site in is cleared the same way, made this run or not, and the record is dropped once the storage is gone. Clearing removes the origin's
 service worker registrations, so a page of the site that opens afterwards finds none. A worker can still run after its
 tab closed (`session.serviceWorkers.getAllRunning()` lists it), and Electron has no call to stop one, so a running
 worker alone does not refuse a delete. That the browser then stops the removed worker once it is idle is *provisional*: it was not measured, because the test harness keeps an attached worker from idling. A real port's worker, read in a browser nothing is attached to, settles it.
@@ -122,5 +125,17 @@ lists, the manifest, the three fixed storage documents and every page of every s
 unpacker. The byte and ratio bounds are the unpacker's: an export whose files compress more than 100 times over its own
 length (for instance a site holding large, mostly empty files) is refused as damaged, and such a site is moved with Open folder.
 
-**Cookies are removed by exact host.** An import replaces the cookies of the site's host and no others: those of a parent
-domain and of a sibling host that share a name are left alone (`removeHostCookies` in `../site-storage/`).
+**Cookies are removed by exact host.** An import replaces, and a delete removes, the cookies of the site's host and no others:
+those of a parent domain and of a sibling host that share a name are left alone (`removeHostCookies` in `../site-storage/`). A
+cookie the site set for its parent domain (`Domain=example.com`) is therefore not the site's to delete: other sites of that domain
+read it.
+
+**Delete lets go of what the site's code kept in the IPFS node.** A site with the store group of `IPFS_0_1` pins files in a
+partition of the node that is its own (`code:<principal>`, `../verifier/code-partitions.ts`), exempt from eviction and counted
+against the pin budget. `keptFilesStep` runs once, after the site's grants are gone, for the site's own principal and each
+integration of it that asked the node to keep something: it lets go of every pin the node lists for the principal, listing
+again until none, and then retires the principal's partition, so blocks the node holds as cache (what the site read, what an
+unpinned file leaves) are no longer under a name the site can ask for. The node is reached only for a principal recorded as
+having asked it to keep something, because asking starts the verifier host and the node: a plain page's delete never does. The
+step is named *files kept through IPFS* when it fails, and the partition is retired even then. The partition of the website
+itself (`<origin>`, where the pages it loads are cached) is not retired here: see the security model's row for what that leaves.

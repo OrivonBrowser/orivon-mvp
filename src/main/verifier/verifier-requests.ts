@@ -20,6 +20,19 @@ export interface VerifierRequestInputs {
   /** What the person chose for the site at `origin` about where it loads from: a mount follows it, so an install or an update check reads the source the tab does. */
   readonly choiceOf: (origin: string) => HostLoadChoice
   readonly throughTunnel: () => boolean
+  /** How many times the principal's code partition has been retired (see `codePartition`). */
+  readonly generationOf: (principal: string) => number
+  /** Records that the principal's code is about to ask the node to keep something, so that Delete knows to let go of it. Throws when it cannot be recorded. */
+  readonly noteKept: (principal: string) => void
+}
+
+/**
+ * The partition a principal's code reads and keeps in. Generation 0 is `code:<principal>`; each retirement (a Delete of the site)
+ * appends `#<generation>`, which no principal holds, so a name is never another principal's, and what the node cached under the
+ * old name can no longer be asked for.
+ */
+export function codePartition (principal: string, generation: number): string {
+  return generation === 0 ? `code:${principal}` : `code:${principal}#${String(generation)}`
 }
 
 export interface VerifierRequests {
@@ -91,7 +104,7 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
   /** What a request for a principal's code names besides the request itself: its partition, which is its own and no website's, and the route of the origin it runs for, when it runs for one. */
   async function forCode (principal: string, origin: string | undefined): Promise<{ readonly supervisor: HostSupervisor, readonly partition: string, readonly route: { readonly route?: TunnelRoute } }> {
     const supervisor = await readySupervisor()
-    return { supervisor, partition: `code:${principal}`, route: origin === undefined ? {} : inputs.routeOf(origin) }
+    return { supervisor, partition: codePartition(principal, inputs.generationOf(principal)), route: origin === undefined ? {} : inputs.routeOf(origin) }
   }
 
   /** One file of IPFS content, every block checked, for the code of `principal` (running for `origin`, whose tunnel the read follows). A failure of the read is the reply; a host that is down or silent rejects. */
@@ -106,11 +119,14 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
   }
 
   async function verifierIpfsAdd (principal: string, bytes: Uint8Array, deadlineMs: number, origin?: string): Promise<HostReplies['ipfs-add']> {
+    // Recorded before the ask goes out: one that times out here can still land in the node.
+    inputs.noteKept(principal)
     const { supervisor, partition, route } = await forCode(principal, origin)
     return await supervisor.request({ kind: 'ipfs-add', partition, bytes, ...route }, deadlineMs)
   }
 
   async function verifierIpfsPin (principal: string, cid: string, unpin: boolean, deadlineMs: number, origin?: string): Promise<HostReplies['ipfs-pin']> {
+    if (!unpin) inputs.noteKept(principal)
     const { supervisor, partition, route } = await forCode(principal, origin)
     return await supervisor.request({ kind: 'ipfs-pin', cid, partition, ...(unpin && { unpin }), ...route }, deadlineMs)
   }

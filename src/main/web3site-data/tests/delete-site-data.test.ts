@@ -1,6 +1,12 @@
-import { describe, expect, it, vi } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { HostReplies } from '../../../protocols/verifier-host/protocol.js'
+import { CodePartitions, createCodeFilesForgetter } from '../../verifier/code-partitions.js'
 import { LoadChoicesStore } from '../../verifier/load-choices.js'
-import { deleteSiteData, loadChoicesStep } from '../delete-site-data.js'
+import { codePartition } from '../../verifier/verifier-requests.js'
+import { deleteSiteData, keptFilesStep, loadChoicesStep } from '../delete-site-data.js'
 import type { DeleteStep } from '../delete-site-data.js'
 
 const ORIGIN = 'https://site.example'
@@ -96,5 +102,117 @@ describe('the step that forgets where a site loads from', () => {
     const report = await deleteSiteData({ refusals: [() => 'a tab of this site is open'], steps: [loadChoicesStep((origin) => { choices.forget(origin) })] }, ORIGIN)
     expect(report.ok).toBe(false)
     expect(choices.get(ORIGIN).from).toBe('swarm-node')
+  })
+})
+
+describe('the step that forgets what a site asked the IPFS node to keep', () => {
+  const INTEGRATION = `integration:${ORIGIN}#feed`
+
+  it('forgets the site\'s own principal and each integration of it, and no other site\'s', async () => {
+    const forget = vi.fn(async (_principal: string) => {})
+    const principalsOf = vi.fn((origin: string) => [origin, INTEGRATION])
+    const report = await deleteSiteData({ refusals: [], steps: [keptFilesStep({ principalsOf, forget })] }, ORIGIN)
+    expect(report).toEqual({ ok: true, failed: [] })
+    expect(principalsOf).toHaveBeenCalledWith(ORIGIN)
+    expect(forget.mock.calls.map((call) => call[0])).toEqual([ORIGIN, INTEGRATION])
+  })
+
+  it('is named in the report when a principal could not be forgotten, after every principal was tried and with the steps after it still run', async () => {
+    const { ran, step } = recorder()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const forget = vi.fn(async (principal: string) => { if (principal === ORIGIN) throw new Error('the IPFS node is off') })
+    const report = await deleteSiteData({ refusals: [], steps: [keptFilesStep({ principalsOf: () => [ORIGIN, INTEGRATION], forget }), step('after')] }, ORIGIN)
+    error.mockRestore()
+    expect(report).toEqual({ ok: false, failed: ['files kept through IPFS'] })
+    expect(forget).toHaveBeenCalledTimes(2)
+    expect(ran).toEqual([`after:${ORIGIN}`])
+  })
+
+  it('is not run for a site in use', async () => {
+    const forget = vi.fn(async () => {})
+    await deleteSiteData({ refusals: [() => 'a tab of this site is open'], steps: [keptFilesStep({ principalsOf: (origin) => [origin], forget })] }, ORIGIN)
+    expect(forget).not.toHaveBeenCalled()
+  })
+})
+
+describe('a site that kept files in the IPFS node, deleted and visited again', () => {
+  const INTEGRATION = `integration:${ORIGIN}#feed`
+  const dirs: string[] = []
+  afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
+
+  /** The node as the host reaches it: what is pinned and what is cached, per partition name. */
+  function world () {
+    const dir = mkdtempSync(join(tmpdir(), 'orivon-delete-ipfs-'))
+    dirs.push(dir)
+    const parts = new CodePartitions(dir, () => 'a'.repeat(64))
+    const pinned = new Map<string, Set<string>>()
+    const cached = new Map<string, Set<string>>()
+    const at = (map: Map<string, Set<string>>, principal: string): Set<string> => {
+      const name = codePartition(principal, parts.generationOf(principal))
+      const set = map.get(name) ?? new Set<string>()
+      map.set(name, set)
+      return set
+    }
+    // What a site's code does through IPFS_0_1: keep (recorded, then pinned and so cached), fetch (cached), read what is cached, list.
+    const site = {
+      pin: (principal: string, cid: string) => { parts.noteKept(principal); at(pinned, principal).add(cid); at(cached, principal).add(cid) },
+      fetch: (principal: string, cid: string) => { at(cached, principal).add(cid) },
+      read: (principal: string, cid: string) => at(cached, principal).has(cid),
+      list: (principal: string) => [...at(pinned, principal)]
+    }
+    const pins = vi.fn(async (principal: string): Promise<HostReplies['ipfs-pins']> => ({ ok: true, pins: site.list(principal).map((cid) => ({ cid })) }))
+    const unpin = vi.fn(async (principal: string, cid: string): Promise<HostReplies['ipfs-pin']> => at(pinned, principal).delete(cid) ? { ok: true, pin: { cid } } : { ok: false, failure: 'not-found', reason: 'no such pin' })
+    const step = keptFilesStep({ principalsOf: (origin) => parts.principalsOf(origin), forget: createCodeFilesForgetter({ partitions: () => parts, pins, unpin }) })
+    return { parts, site, step, pinned, pins, unpin }
+  }
+
+  it('finds none of its pins, and none of the blocks cached for it, so it cannot recognise the person', async () => {
+    const { site, step } = world()
+    const bits = Array.from({ length: 32 }, (_, bit) => `bafy-bit-${String(bit)}`)
+    for (const cid of bits) site.pin(ORIGIN, cid)
+    site.pin(INTEGRATION, 'bafy-integration')
+    expect(site.list(ORIGIN)).toHaveLength(32)
+    expect(await deleteSiteData({ refusals: [], steps: [step] }, ORIGIN)).toEqual({ ok: true, failed: [] })
+    expect(site.list(ORIGIN)).toEqual([])
+    expect(site.list(INTEGRATION)).toEqual([])
+    expect(bits.some((cid) => site.read(ORIGIN, cid))).toBe(false)
+    expect(site.read(INTEGRATION, 'bafy-integration')).toBe(false)
+  })
+
+  it('lets go of every pin, so none is left counted against the shared budget', async () => {
+    const { site, step, pinned } = world()
+    for (const cid of ['a', 'b', 'c']) site.pin(ORIGIN, cid)
+    await deleteSiteData({ refusals: [], steps: [step] }, ORIGIN)
+    expect([...pinned.values()].reduce((total, set) => total + set.size, 0)).toBe(0)
+  })
+
+  it('leaves another site\'s pins and cache alone', async () => {
+    const { site, step } = world()
+    site.pin('https://other.example', 'bafy-other')
+    site.pin(ORIGIN, 'bafy-mine')
+    await deleteSiteData({ refusals: [], steps: [step] }, ORIGIN)
+    expect(site.list('https://other.example')).toEqual(['bafy-other'])
+    expect(site.read('https://other.example', 'bafy-other')).toBe(true)
+  })
+
+  it('makes unreachable what a site only read, without starting the node for a site that kept nothing', async () => {
+    const { site, step, pins, unpin } = world()
+    site.fetch(ORIGIN, 'bafy-read')
+    expect(site.read(ORIGIN, 'bafy-read')).toBe(true)
+    await deleteSiteData({ refusals: [], steps: [step] }, ORIGIN)
+    expect(site.read(ORIGIN, 'bafy-read')).toBe(false)
+    expect(pins).not.toHaveBeenCalled()
+    expect(unpin).not.toHaveBeenCalled()
+  })
+
+  it('keeps a site that keeps again after the delete in a partition of its own', async () => {
+    const { site, step } = world()
+    site.pin(ORIGIN, 'before')
+    await deleteSiteData({ refusals: [], steps: [step] }, ORIGIN)
+    site.pin(ORIGIN, 'after')
+    expect(site.list(ORIGIN)).toEqual(['after'])
+    expect(await deleteSiteData({ refusals: [], steps: [step] }, ORIGIN)).toEqual({ ok: true, failed: [] })
+    expect(site.list(ORIGIN)).toEqual([])
+    expect(site.read(ORIGIN, 'after')).toBe(false)
   })
 })
