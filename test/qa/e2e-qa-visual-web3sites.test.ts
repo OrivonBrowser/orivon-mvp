@@ -43,6 +43,11 @@ async function fixPort (...pages: Page[]): Promise<void> {
   }
 }
 
+/** The page draws its rows again when a list changes, which replaces the element a locator names half way through a scroll; scrolling inside the page meets no replaced element. */
+async function scrollTo (settings: Page, selector: string): Promise<void> {
+  await settings.evaluate((css) => { document.querySelector(css)?.scrollIntoView({ block: 'nearest' }) }, selector)
+}
+
 /** A row under the pointer is drawn lighter, so the pointer is left in the empty margin of the page and no row wears that look. */
 async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec, settings?: Page): Promise<void> {
   await prepareWindow(app)
@@ -80,7 +85,7 @@ for (const scheme of SCHEMES) {
         const open = await openWeb3site(settings, 'Permissions first site')
         await open.locator('.w3s-panel').waitFor()
         await settings.evaluate(() => { const active = document.activeElement; if (active instanceof HTMLElement) active.blur() })
-        await open.scrollIntoViewIfNeeded()
+        await scrollTo(settings, 'li.w3s-site.open')
         check('one row is open, with its panel', await settings.locator('.w3s-panel').count() === 1 && await open.locator('.w3s-toggle').getAttribute('aria-expanded') === 'true')
         await state(check, app, `web3sites-row-open-${scheme}`, {
           expected: 'The same page with the row "Permissions first site" open: its chevron points down and under the row, indented past the mark, a "Permissions" heading with one line in orange, a globe icon and "Connect to 127.0.0.1", and a switch on its right that is on, then a "Tunnel for this site" label with a short grey sentence and a drop-down on the right, then the grey line "Keeps 0 bytes of files.", then a bar with four buttons level with each other: on the left "Open folder" with a folder icon, drawn dimmed, "Export..." with a download arrow icon beside it, an ordinary button, and "Import..." with an arrow-into-a-tray icon, and on the right "Delete..." with a trash icon in red text on a red-edged button. The other three rows stay closed and none is lit as if the pointer were on it. The panel is inside the page, its switch and drop-down are fully visible and nothing overlaps.',
@@ -92,7 +97,7 @@ for (const scheme of SCHEMES) {
         const status = open.locator('.w3s-status')
         check('the export says where it went and what it holds', await waitFor(async () => (await status.textContent().catch(() => null)) === 'Exported to web3sites-export-visual.orivon-site.zip: its files, browser storage and permissions.'))
         await settings.evaluate(() => { const active = document.activeElement; if (active instanceof HTMLElement) active.blur() })
-        await status.scrollIntoViewIfNeeded()
+        await scrollTo(settings, '.w3s-status')
         await state(check, app, `web3sites-exported-${scheme}`, {
           expected: 'The same row still open, and under the bar of four buttons ("Open folder" dimmed, "Export...", "Import..." and the red "Delete...") one grey line of small text that reads "Exported to web3sites-export-visual.orivon-site.zip: its files, browser storage and permissions." It sits whole inside the panel, wraps inside it if it is long, and does not overlap the buttons above it. No row is lit as if the pointer were on it.',
           action: 'Pressed Export in the open row and saved to a file.'
