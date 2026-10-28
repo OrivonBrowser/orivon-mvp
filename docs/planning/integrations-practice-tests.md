@@ -1567,6 +1567,19 @@ PT-S2-16-1  A confirmation shows a third party's plain facts, and a looping deco
 
 ### S3-01a The registry owns the load order: migrate P2's strict row model and every other writer
 
+````
+PT-S3-01a-1  A profile written before the registry owned the load order keeps its order across the upgrade and a restart does not bring the old order back
+  Added:     2026-10-29, S3-01a, branch wip/int-S3-01a
+  Check:     A real profile folder from the build before this change, with a load order the person chose, shows the same order and modes under Loading after the first start, no longer holds web3.loadOrder in settings.json, and keeps a change made after that through the next restart
+  Why here:  The e2e specs seed a settings file written by the current code; only a profile folder an earlier build really wrote (with its own file version, its own spelling of the order and the older web3.ipfsSource beside it) shows that the migration reads what was really kept and that the key leaves the file for good
+  Setup:     A copy of a profile folder from the previous release in which the person moved a row, set the HTTPS row to Ask and chose public gateways for IPFS; a build of this branch (node scripts/run-headless.mjs, never a window)
+  Steps:     1. Read web3.loadOrder and web3.ipfsSource from settings.json. 2. Start the build on the copy and open orivon://integrations/loading. 3. Read settings.json again. 4. Move the Swarm row to the top, quit, start again and read the table and settings.json
+  Expected:  Step 2 lists the rows in the order of step 1 with its modes, the IPFS node Off and the gateways On when only web3.ipfsSource was held. Step 3 holds neither web3.loadOrder nor web3.ipfsSource. Step 4 lists the Swarm row first
+  Failure:   The old order back after step 4: the key is read again at each start (it was not dropped). The default order after step 2: the file's spelling was not read, so look at the line the log names. web3.ipfsSource back in the file: it was written back and will revert the choice
+  Evidence:  The two settings.json files and a screenshot of the table after step 2 and after step 4
+  Status:    open
+````
+
 ### S3-01b Endpoint sources: data-kind data-gathering integrations served through the verifier host
 
 ### S3-01c 'No source yet [Find one]' rows for record types nobody gathers
