@@ -1,12 +1,14 @@
 # `src/main/scheme-routing/`: a link opens in the app the person chooses
 
-**What lives here.** The part of [ADR-0072](../../../docs/decisions/ADR-0072-a-link-scheme-an-app-declares-opens-in-the-app-the-person-chooses.md):
-a link of a scheme an app lists in its manifest's `protocols` (`magnet:`) goes to that app's page.
+**What lives here.** The part of [ADR-0072](../../../docs/decisions/ADR-0072-a-link-scheme-an-app-declares-opens-in-the-app-the-person-chooses.md)
+and of [ADR-TBD](../../../docs/decisions/ADR-TBD-link-scheme-handlers-are-integrations.md): a link of a scheme an app lists in its
+manifest's `protocols` (`magnet:`), or that an installed integration declares, goes to that app's page.
 
 | File | Job |
 |---|---|
-| `app-directory.ts` | Which apps may take a scheme: loaded this session, holding a grant, listing the scheme |
-| `scheme-choices.ts` | The app chosen for each scheme, in `scheme-handlers.json` under the profile (memory only in a private session) |
+| `app-directory.ts` | Which apps may take a scheme: loaded this session, holding a grant, and either listing the scheme or installed as an integration that declares it |
+| `scheme-choices.ts` | The app chosen for each scheme, read and written as the active row of the scheme in the registry of integrations (memory only in a private session) |
+| `migrate-scheme-choices.ts` | Moves the `scheme-handlers.json` an earlier version kept into the registry once, leaving it as `scheme-handlers.json.bak`; `openSchemeChoices` picks the registry or memory for this run |
 | `open-url-queue.ts` | The links not yet taken by an app's page: held up to 16 and two minutes, handed to the page that waits |
 | `scheme-routing.ts` | What the external-link gate calls (`LinkRouting`) and what the control channel reaches (`SchemeHost`): choose, remember, queue, `requestSchemeHandler`, `isSchemeHandler` |
 | `show-app.ts` | Shows the tab already on the app, else opens one in the window the link came from |
@@ -14,8 +16,9 @@ a link of a scheme an app lists in its manifest's `protocols` (`magnet:`) goes t
 | `install-scheme-routing.ts` | Wires all of the above to the running shell and publishes `ctx.schemeHost` |
 
 **What it depends on.** [`../sessions/external-links.ts`](../sessions/external-links.ts) (the gate's types and the scheme rules),
-[`../shell/`](../shell/) (`WindowRegistry`, the questions, `ShellServices`), [`../../broker/`](../../broker/) (types and the
-atomic file write), [`../registry.ts`](../registry.ts) (`publishSchemeHost`).
+[`../shell/`](../shell/) (`WindowRegistry`, the questions, `ShellServices`), [`../../broker/`](../../broker/) (types and origins),
+[`../registry.ts`](../registry.ts) (`publishSchemeHost`), and the registry of integrations: the type of its service and
+[`../integrations/link-scheme-rows.ts`](../integrations/link-scheme-rows.ts), which says what a row of a scheme means.
 
 **What it must never import.** [`../shell/tabs.ts`](../shell/tabs.ts) or [`../shell/tab-view.ts`](../shell/tab-view.ts).
 
@@ -34,4 +37,14 @@ gone; the queue keeps it for the next page.
 **The grant is checked at the moment of delivery, not only when the question was drawn.** The person decided against a list read
 earlier, and an app can lose its grant meanwhile.
 
-**The question offers two apps at most**, because the panel's row holds four buttons. *Provisional*: see the ADR.
+**One or two apps are buttons, more are a list.** The panel's row holds four buttons, so with more than two candidates the question
+is a single-choice list ([`../shell/external-link-prompt.ts`](../shell/external-link-prompt.ts)) with the system's app selected,
+and the box that makes the pick the default stays. The list holds seven apps. *Provisional*: see the ADR.
+
+**A choice is a row, and taking it back is going to the built-in.** `SchemeChoices` keeps the calls the site deletion, the site
+archive, the permissions list and the grant watch were written against; each reads or changes the scheme's exclusive key in the
+registry. 'Ask each time' is the built-in row of the key, active while no app is chosen. A change the Integrations page makes
+reaches the listeners of `onChange` only when it changes which app is active.
+
+**The file moves once.** `scheme-handlers.json` is read at the first start that finds it, its choices go into the registry in
+one change, and it is renamed `.bak`; when the registry refuses the change the file stays, so the next start tries again.
