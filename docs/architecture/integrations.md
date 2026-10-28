@@ -211,6 +211,42 @@ names each one: 'Can send what it sees out through name lookups', 'Can send data
 A data or page type acts as a site does and is asked as one. A function of a code Orivon ships has a
 verdict in `OFFICIAL_FUNCTION_REACH`, and one without a verdict counts as sending data out.
 
+### Adding it
+
+After the plan, an install fetches the site's files if any item needs them, checks what each integration claims, asks the
+person once and then writes. The files are fetched and verified by the loader against the root the plan read, into a
+store of their own (`integrations/bundles/<originHash>/`), and are pinned only once the person agrees. The checks:
+
+| Type | What is checked before the question |
+|---|---|
+| Web3 Score provider | `provider.json` answers in the `orivon-web3-score/1` format within 15 seconds, and one bucket of each output it declares parses ('This score provider did not answer.') |
+| Catalogue | The feed answers as a catalogue, with a bounded list of entries that each name an address and a name |
+| Search | The address is one a search can be made with: `https`, with `%s` where the search goes |
+| Standard | The module is among the site's files, hashes to the declaration's hash, validates, defines the declared code, and a WebAssembly decoder it carries passes its own vectors in the decoder host |
+
+An integration that provides a code also runs the vectors of the module that defines it. The tests that passed are kept in
+the record and shown as 'Checked: N tests passed'. 'Verified implementation' needs every vector that ran to pass and at
+least one of them to have expected a value or a shape, so a run that passed only refusals does not earn it.
+
+The question has one row for each grant of the integration itself and each group of each code it uses. A row the
+integration cannot work without has no switch and reads 'Required'; the others start on. A button that adds needs a
+second press while a High or Severe row is on. Only Add to browser adds anything.
+
+The writes follow one order, and a failing step takes back the ones before it: the bundle is pinned, a standard's module
+is added to the live registry, the code grants of each integration's own principal are recorded (marked as asked at
+install), each grant record is written with the hash of its declaration, the hash of the bundle and the conformance run,
+and the rows are added last as one change. The site's current manifest is never read again for an integration that is
+added: what runs is what the person accepted, until an update is accepted. Adding what is added already asks nothing, and
+a declaration the site has changed since is refused with that reason.
+
+**One bundle for each offering site.** The integrations of one site that need files share the bundle pinned for the
+site. Adding another when the site now serves other files is refused ('Update the integrations of <site> first').
+
+**Removing.** The integration's host is stopped first and waited for. Then its code grants, rows and record are
+removed, a standard it defined leaves the live registry, and with the site's last integration the bundle is removed.
+A built-in is never removed. At each start the standards of the installed integrations are read again from their site's
+bundle into the live registry.
+
 ## Hosting shapes
 
 - **Page-hosted.** A hidden page at the integration's own origin, answering the browser through a

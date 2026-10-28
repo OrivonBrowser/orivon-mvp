@@ -21,6 +21,8 @@ import { codeGrantQuestion, describeCodeGrant } from '../../src/main/consent/cod
 import type { CodeFacts } from '../../src/main/consent/code-grant-words.js'
 import { missingProviderQuestion } from '../../src/main/consent/missing-provider-sheet.js'
 import { linkPickerQuestion } from '../../src/main/shell/link-picker-question.js'
+import { describeInstall } from '../../src/main/integrations/install-prompt.js'
+import type { PromptItem } from '../../src/main/integrations/install-prompt.js'
 import type { ElectronApplication } from 'playwright'
 import { askUseTracked, closeSiteInfo, dismissMissingProviderSheet, NAMED_HOST_RULES, openSiteInfo, readUses, registerBareSite, startAppServer, underName } from '../integrations/use-support.js'
 
@@ -110,6 +112,33 @@ const LINK_PICKER_QUESTION: QuestionSpec = linkPickerQuestion(
   { scheme: 'bitcoin', url: 'bitcoin:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4?amount=0.001&label=Shop', origin: 'https://shop.example' },
   [{ origin: 'https://alpha.example', name: 'Alpha wallet' }, { origin: 'https://beta.example', name: 'Beta wallet' }, { origin: 'https://gamma.example', name: 'Gamma wallet' }]
 )
+
+/** The question an install of a Web3 Score provider draws: its own grant, a switch for running in the background, and the one code it reads, answered by Helios. */
+function installQuestion (): QuestionSpec {
+  const item: PromptItem = {
+    id: 'https://score.example#score',
+    name: 'Attila Score',
+    type: 'web3-score',
+    grants: [
+      { id: 'web3-score', risk: 6, words: 'Judges every site you visit', optional: false },
+      { id: 'background', risk: 6, words: 'Runs while the browser runs', optional: true }
+    ],
+    uses: [{
+      code: 'ETH_NET_0_1_READONLY',
+      optional: false,
+      why: 'To read the contracts a site is built on.',
+      defined: true,
+      official: true,
+      reachesKeys: false,
+      groups: [{ id: 'read', words: 'Read your Ethereum balances and contract state', risk: 2, section: 'read', reach: 'free' }],
+      flags: [],
+      answeredBy: [{ id: 'builtin:helios', name: 'Helios', where: 'this computer' }]
+    }],
+    titles: { ETH_NET_0_1_READONLY: 'Ethereum network' },
+    conformance: { passed: 12, answered: 0, ran: 12, skipped: 0, failed: [] }
+  }
+  return describeInstall({ origin: 'https://score.example', score: { level: undefined, badge: { level: 3, by: 'Attila' } }, items: [item] }).question
+}
 
 const OPTIONS_QUESTION: QuestionSpec = {
   kind: 'consent',
@@ -307,6 +336,37 @@ for (const scheme of SCHEMES) {
       await closeElectron(app)
     }
   }, QA_TEST_TIMEOUT_MS * 2)
+  it(`the install question draws the integration's own grants, the codes it uses, the score and the tests that ran (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme })
+    try {
+      await stubNativeDialogs(app)
+      await runPhase('visual state of the install question', async (check) => {
+        await visit(app, chrome, `${server.origin}/`)
+        await askDevQuestion(app, installQuestion())
+        const panel = await waitQuestion(app)
+        await panel.waitForSelector('.q:not(.arming)')
+        const said = await readQuestion(panel)
+        check('the title names the integration', said.title === 'Add Attila Score to your browser?', said.title)
+        check('three rows, the Web3 Score provider\'s own grant first', said.choices.length === 3 && said.choices[0]?.startsWith('Web3 Score provider: judges every site you visit') === true, JSON.stringify(said))
+        check('the score badge sits beside the origin', said.badge === 'L3 \u00b7 Attila', said.badge)
+        check('the buttons are Cancel and Add to browser', said.buttons.join('|') === 'Cancel|Add to browser', JSON.stringify(said.buttons))
+        const fit = await panelFits(panel)
+        check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
+        await state(check, app, `integration-install-prompt-${scheme}`, {
+          expected: 'A question panel floats under the address pill. Its header names "https://score.example" and, at the right end of the same line, a small amber shield outline with "L3 · Attila". The title reads "Add Attila Score to your browser?" and the message "Attila Score from https://score.example will be used by your browser for every site." Two dim fact lines, "Web3 Score: L3 by Attila" and "Checked: 12 tests passed". Three rows, each with a small icon at the left, its words and a rounded risk chip at the right: "Web3 Score provider: judges every site you visit" and "Ethereum network (read) · answered by Helios" carry the dim word "Required" under their words and have no switch, and "Runs while the browser runs" has a switch that is on and filled. Under "Ethereum network (read)" there is the code "ETH_NET_0_1_READONLY" in small grey type and two dim lines, "Read your Ethereum balances and contract state" and "Answered by Helios (this computer)". Below the rows two buttons: Cancel as plain text and Add to browser filled. There is no line about pressing twice. Nothing is cut or overlaps.',
+          action: 'Asked the panel the question an install of a Web3 Score provider draws, through the test hook.',
+          ignore: [FIXTURE_ADDRESS]
+        })
+        await answerQuestion(app, 'Cancel')
+        expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
+        check('Cancel answers with the button that cancels', (await devQuestionResults(app))[0]?.response === 0)
+        check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
   it(`the missing-provider sheet offers Explore beside a selected Not now, and in a private window says nothing can be added (${scheme})`, async () => {
     const { app, chrome } = await launchShell({ scheme })
     try {

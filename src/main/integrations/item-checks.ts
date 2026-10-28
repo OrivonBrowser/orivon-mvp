@@ -1,0 +1,57 @@
+// The checks an install makes of one declaration before it asks the person: the ones that read what the integration offers
+// (a provider's files, a feed, a search address, a standard's module and decoder) and the vectors of the codes it provides.
+// Each answers a module to install or a refusal in words, and writes nothing.
+import type { Integration } from '../../contracts/index.js'
+import type { ConformanceReport } from '../../standards/conformance.js'
+import type { StandardModule } from '../../standards/module-format.js'
+import { checkProvides, checkStandard } from './conformance-at-install.js'
+import type { ConformanceDeps } from './conformance-at-install.js'
+import { checkCatalogueFeed, checkScoreProvider, checkSearchTemplate } from './provider-checks.js'
+import type { CheckResult, ProviderCheckDeps } from './provider-checks.js'
+import type { RunRefusal } from './run-refusals.js'
+
+export type ItemCheck =
+  | {
+    readonly ok: true
+    /** The module a `standard` declaration defines, to install in the registry once the person agrees. */
+    readonly module: StandardModule | undefined
+    /** The tests that ran, or undefined when none did. */
+    readonly conformance: ConformanceReport | undefined
+  }
+  | { readonly ok: false, readonly refusal: RunRefusal }
+
+export interface ItemCheckDeps {
+  readonly provider: ProviderCheckDeps
+  readonly conformance: ConformanceDeps
+}
+
+const refused = (result: CheckResult): ItemCheck | undefined => result.ok ? undefined : result
+
+/** Everything an install can find out about `declaration` before it writes: its refusal, or the module and the tests it brings. */
+export async function checkItem (declaration: Integration, deps: ItemCheckDeps): Promise<ItemCheck> {
+  switch (declaration.type) {
+    case 'web3-score': {
+      const failed = refused(await checkScoreProvider(declaration, deps.provider))
+      if (failed !== undefined) return failed
+      break
+    }
+    case 'catalogue': {
+      const failed = refused(await checkCatalogueFeed(declaration, deps.provider))
+      if (failed !== undefined) return failed
+      break
+    }
+    case 'search': {
+      const failed = refused(checkSearchTemplate(declaration))
+      if (failed !== undefined) return failed
+      break
+    }
+    case 'standard': {
+      const checked = await checkStandard(declaration, deps.conformance)
+      return checked.ok ? { ok: true, module: checked.module, conformance: checked.conformance } : checked
+    }
+    default:
+      break
+  }
+  const provided = await checkProvides(declaration, declaration.name, deps.conformance)
+  return 'refusal' in provided ? { ok: false, refusal: provided.refusal } : { ok: true, module: undefined, conformance: provided.report }
+}
