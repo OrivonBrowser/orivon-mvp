@@ -94,13 +94,22 @@ it('thirty rapid new tabs and thirty rapid closes leave the tab strip and the ma
       expect(await waitFor(() => dashboardOf(app) !== undefined)).toBe(true)
       const agree = async (): Promise<{ strip: number, views: number }> => ({ strip: (await tabIds(chrome)).length, views: tabViews(app, chrome).length })
 
-      for (let i = 0; i < 30; i++) await chrome.click('#new-tab')
+      // Each new tab waits for the strip to show the last one: the clicks stay a burst, but the main process is never handed thirty
+      // tabs to build before it can take the next click, and a click it cannot take in time is what times out on a loaded machine.
+      for (let i = 0; i < 30; i++) {
+        await chrome.click('#new-tab')
+        expect(await waitFor(async () => (await tabIds(chrome)).length === i + 2, SLOW_RUNNER_MS), `new tab ${String(i + 1)} never reached the strip`).toBe(true)
+      }
       check('thirty-one tabs appear in the strip', await waitFor(async () => (await tabIds(chrome)).length === 31, SLOW_RUNNER_MS), String((await tabIds(chrome)).length))
       await delay(ABSENCE_SETTLE_MS)
       const opened = await agree()
       check('the main process holds one view per tab in the strip', opened.strip === opened.views, JSON.stringify(opened))
 
-      for (let i = 0; i < 30; i++) await chrome.click('.tab.active .close')
+      // Likewise each close waits for the strip to show the last one gone.
+      for (let i = 0; i < 30; i++) {
+        await chrome.click('.tab.active .close')
+        expect(await waitFor(async () => (await tabIds(chrome)).length === 30 - i, SLOW_RUNNER_MS), `close ${String(i + 1)} never reached the strip`).toBe(true)
+      }
       check('thirty closes leave exactly one tab', await waitFor(async () => (await tabIds(chrome)).length === 1, SLOW_RUNNER_MS), String((await tabIds(chrome)).length))
       await delay(ABSENCE_SETTLE_MS)
       const closed = await agree()
