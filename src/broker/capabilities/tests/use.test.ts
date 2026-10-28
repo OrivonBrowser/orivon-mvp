@@ -370,6 +370,60 @@ describe('use.authorize', () => {
     expect(() => use.authorize(SITE, NET, 'getUTXOs', [new Uint8Array(1)])).toThrow(expect.objectContaining({ code: 'denied' }))
   })
 
+  describe('the signal of an authorization', () => {
+    it('aborts when its group is revoked, and not when another group of the code is', () => {
+      const { use } = granted()
+      use.grant(SITE, use.plan(SITE, [NET]), allow('remembered', [NET, ['broadcast']]))
+      const auth = use.authorize(SITE, NET, 'getUTXOs', [new Uint8Array(1)])
+      expect(auth.signal.aborted).toBe(false)
+      use.revoke(SITE, NET, 'broadcast')
+      expect(auth.signal.aborted).toBe(false)
+      use.revoke(SITE, NET, 'read')
+      expect(auth.signal.aborted).toBe(true)
+    })
+
+    it('aborts when the whole code is revoked, and only the calls of that code', () => {
+      const { use } = granted()
+      use.grant(SITE, use.plan(SITE, [NAMES]), allow('remembered', [NAMES, ['resolve']]))
+      const net = use.authorize(SITE, NET, 'getBlockHeight', [])
+      const names = use.authorize(SITE, NAMES, 'resolve', ['ens', 'a.eth'])
+      use.revoke(SITE, NET)
+      expect(net.signal.aborted).toBe(true)
+      expect(names.signal.aborted).toBe(false)
+    })
+
+    it('aborts when the visit ends on an Only this time row, and when the site is forgotten, but not on a remembered row at the visit end', () => {
+      const { use, ledger } = build()
+      use.grant(SITE, use.plan(SITE, [NET]), allow('this-time', [NET, ['read']]))
+      const onceCall = use.authorize(SITE, NET, 'getBlockHeight', [])
+      ledger.dropOrigin(SITE)
+      expect(onceCall.signal.aborted).toBe(true)
+
+      use.grant(SITE, use.plan(SITE, [NET]), allow('remembered', [NET, ['read']]))
+      const kept = use.authorize(SITE, NET, 'getBlockHeight', [])
+      ledger.dropOrigin(SITE)
+      expect(kept.signal.aborted).toBe(false)
+      ledger.forgetOrigin(SITE)
+      expect(kept.signal.aborted).toBe(true)
+    })
+
+    it('is left alone by a revoke once the call has released its slot', () => {
+      const { use } = granted()
+      const auth = use.authorize(SITE, NET, 'getBlockHeight', [])
+      auth.release()
+      use.revoke(SITE, NET, 'read')
+      expect(auth.signal.aborted).toBe(false)
+    })
+
+    it('does not abort a call of another principal that holds the same code', () => {
+      const { use } = granted()
+      use.grant('https://other.eth', use.plan('https://other.eth', [NET]), allow('remembered', [NET, ['read']]))
+      const other = use.authorize('https://other.eth', NET, 'getBlockHeight', [])
+      use.revoke(SITE, NET, 'read')
+      expect(other.signal.aborted).toBe(false)
+    })
+  })
+
   it('allows 16 calls in flight on one code, then limit, and frees a slot on release', () => {
     const { use } = granted()
     const held = Array.from({ length: USE_LIMITS.inFlightPerCode }, () => use.authorize(SITE, NET, 'getBlockHeight', []))
