@@ -58,7 +58,7 @@ the handler as well as by the seal, so either would be enough.
 
 **A session outlives an uninstall, a reinstall and an update, and a partition is keyed by declaration alone.** A later install at the
 same origin and declaration would inherit whatever the old host left, so `clearHostStorage` clears every kind of storage and data,
-service workers and Cache Storage included, and the removal of the integration calls it. The handler refuses a service worker's
+service workers and Cache Storage included, and the step that removes the integration must call it; nothing calls it yet (provisional until removal ends the host). The handler refuses a service worker's
 script, because a worker answers a document from its cache and the document it serves never reaches the handler.
 
 **The bundle is checked twice.** `resolveVerifiedBundle` hashes the pinned tree when the handler is built, and the pin's hash must

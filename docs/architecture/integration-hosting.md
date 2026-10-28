@@ -32,11 +32,11 @@ A host:
   an integration offered from a plain-http origin, which the same handler answers.
 - **Cannot leave by what the handler and the seal never see.** The session is pointed at a port nothing listens on with the
   loopback bypass taken away, checked with `resolveProxy` before the first load, so a preconnect, WebRTC over TCP or a lookup
-  reaches nothing, the verifier and the local nodes included. WebRTC is kept off, the spellchecker is off with its dictionary
+  reaches nothing, the verifier and the local nodes included. WebRTC is limited to proxied UDP, so with the discard proxy it reaches nothing, the spellchecker is off with its dictionary
   address on the same dead port, and a service worker's script is refused.
 - **Shows nothing and asks nothing.** Navigation away, popups, dialogs, downloads, every permission and every device are refused.
-- **Is never attributed to a site the person browses**, and starts empty: removing the integration clears every kind of
-  storage and data its session holds, so a later integration at the same origin and declaration inherits nothing.
+- **Is never attributed to a site the person browses**, and starts empty: `clearHostStorage` clears every kind of
+  data it holds, so a later integration at the same origin and declaration inherits nothing (provisional: nothing calls the clear yet, until removal ends the host).
 
 A page-hosted integration is the document of its `entry`; a component runs in a Worker of the same host. Both reach the browser
 through one channel the browser opens, and through nothing else a site's page has. The network is the browser's alone: a type of the

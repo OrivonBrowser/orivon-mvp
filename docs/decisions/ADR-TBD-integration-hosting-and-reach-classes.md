@@ -20,7 +20,7 @@ An integration's logic runs in a sealed hidden host, and each hosted declaration
   session of the site's. A request for any other origin is refused by that handler, cancelled by one listener at the session
   (registered through the web-request owner ahead of the route guard), and, for whatever neither sees, stopped by a proxy rule that
   points at a port nothing listens on with the loopback bypass taken away. WebSockets are cancelled whatever the host. Navigation,
-  popups, dialogs, downloads, permissions, devices and WebRTC are refused, the spellchecker is off and its dictionary address is on the
+  popups, dialogs, downloads, permissions, devices are refused, WebRTC is limited to proxied UDP (so with the discard proxy it reaches nothing), the spellchecker is off and its dictionary address is on the
   dead port, and a service worker's script is refused.
 - **Components are socketless.** A WebAssembly component runs in a Worker of the host and its world imports no `wasi:sockets`.
 - **Egress is on broker sockets.** A type that has the network (network node, data gathering, tunnel) reaches it only through the
@@ -29,7 +29,7 @@ An integration's logic runs in a sealed hidden host, and each hosted declaration
 - **Never attributed.** A host session is recognised only by its exact name (`^persist:integration-[0-9a-f]{64}$`, or the in-memory
   form), never by a prefix, and is never attributed to a site the person browses.
 - **Starts empty.** The session outlives an uninstall, a reinstall and an update within a run and the partition is keyed by
-  declaration alone, so removing the integration clears every kind of storage and data its session holds, and a handler is built at
+  declaration alone, so `clearHostStorage` clears every kind of storage and data its session holds (provisional: the removal of the integration must call it, and nothing does yet), and a handler is built at
   every host start.
 - **The seal is measured, not assumed.** A page that tries every way out toward a loopback probe runs in a session with none of these
   belts and then in the host; the control must be reached by a kind before the host's stopping it counts, and a kind the control cannot

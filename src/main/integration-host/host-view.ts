@@ -9,8 +9,8 @@ import { assertHostConfined, openHostSession } from './host-session.js'
 import type { HostSessionSpec } from './host-session.js'
 
 export interface HostViewSpec extends HostSessionSpec {
-  /** The document to load; the origin's entry when omitted. */
-  readonly entryUrl?: string
+  /** The document to load: the declaration's own entry, so the first load never meets a redirect that the navigation lock refuses. */
+  readonly entryUrl: string
 }
 
 export interface HostView {
@@ -62,8 +62,7 @@ export async function openHostView (spec: HostViewSpec): Promise<HostView> {
     lockNavigation(webContents)
     reportFailures(spec.declarationId, webContents)
     await assertHostConfined(hostSession, spec.tunnelOf)
-    const entry = spec.entryUrl ?? `${spec.origin}/`
-    await webContents.loadURL(entry)
+    await webContents.loadURL(spec.entryUrl)
     if (originFromUrl(webContents.getURL()) !== spec.origin) throw new Error('the host document did not settle at the integration\'s origin')
   } catch (error) {
     close()

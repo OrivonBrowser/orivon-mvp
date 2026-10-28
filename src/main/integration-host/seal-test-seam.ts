@@ -24,7 +24,7 @@ export interface SealRequest {
   readonly origin: string
   readonly declarationId: string
   readonly bundleHash: string
-  /** Where the dictionary download is aimed instead of the address the host sets (control and belts only). */
+  /** Where the dictionary download is aimed instead of the address the host sets (every mode; the host's own address is checked by the unit test). */
   readonly dictionaryUrl?: string
 }
 
@@ -115,7 +115,7 @@ async function openHost (request: SealRequest, tunnelOf: TunnelOf): Promise<Open
   const partition = hostPartition(request.origin, request.declarationId)
   if (partition === null) throw new Error('not a declaration a host can be made for')
   if (request.mode === 'belts') withoutPagePolicy(electronSession.fromPartition(partition, { cache: false }))
-  const host = await openHostView({ origin: request.origin, declarationId: request.declarationId, source: { storage: nodeLoaderStorageIn(request.folder), bundleHash: request.bundleHash }, tunnelOf })
+  const host = await openHostView({ origin: request.origin, declarationId: request.declarationId, entryUrl: `${request.origin}/`, source: { storage: nodeLoaderStorageIn(request.folder), bundleHash: request.bundleHash }, tunnelOf })
   if (request.dictionaryUrl !== undefined) host.session.setSpellCheckerDictionaryDownloadURL(request.dictionaryUrl)
   return { session: host.session, webContents: host.webContents, close: host.close, host, partition }
 }
