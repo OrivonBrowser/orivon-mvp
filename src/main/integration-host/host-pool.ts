@@ -1,0 +1,233 @@
+// The sealed hosts that are live, one per hosted declaration, and the rules for how many and which. No Electron: what makes a
+// host is injected, so the cap, the sleep order, the private-window rule and the end of a host run under plain vitest.
+import { parsePrincipal } from '../../broker/policy/principal.js'
+import type { Principal } from '../../broker/policy/principal.js'
+import type { HostSource } from './host-handler.js'
+import { HostSupervisor } from './host-process.js'
+import type { HostMessage, HostPort, HostProcessAdapter } from './host-process.js'
+
+/** Hosts that may be live at once. A host is a renderer process, so the cap is what keeps a site with many integrations from filling memory. */
+export const MAX_LIVE_HOSTS = 4
+/** How long an exit is waited for, when a host is put to sleep or ended, before the wait is given up. */
+export const EXIT_WAIT_MS = 10_000
+
+/** What starts one host: the declaration it runs for and the files it is allowed to read. */
+export interface HostSpec {
+  readonly principal: Principal
+  readonly origin: string
+  readonly declarationId: string
+  /** `installed`: a row of the registry. `on-the-fly`: an integration its own site used with no install. */
+  readonly kind: 'installed' | 'on-the-fly'
+  /** Whether a private window may run it: the person's switch for an installed row. Not read for an on-the-fly host. */
+  readonly allowedInPrivate: boolean
+  /** Whether it keeps running with no tab of its site open, so it is not the one put to sleep for room. */
+  readonly background: boolean
+  /** The declared entry document, as an address. */
+  readonly entryUrl: string
+  readonly source: HostSource
+}
+
+export type AcquireRefusal = 'unknown' | 'private-window' | 'at-capacity' | 'ending' | 'restarting' | 'closed'
+
+export type AcquireResult =
+  | { readonly ok: true, readonly adapter: HostProcessAdapter }
+  | { readonly ok: false, readonly reason: AcquireRefusal | 'failed', readonly detail?: string }
+
+export interface HostPoolDeps {
+  /** This process is a private session: it hosts the installed integrations the person allowed there and on-the-fly ones. */
+  readonly privateSession: boolean
+  readonly fork: (spec: HostSpec) => HostProcessAdapter
+  /** Takes everything the declaration's session holds, of every kind. */
+  readonly clearStorage: (origin: string, declarationId: string) => Promise<void>
+  readonly onMessage?: (principal: Principal, message: HostMessage) => void
+  readonly log?: (message: string) => void
+  readonly now?: () => number
+  readonly setTimer?: (callback: () => void, ms: number) => unknown
+  readonly exitWaitMs?: number
+}
+
+export interface HostPool {
+  /**
+   * Makes sure the host of `principal` runs, sleeping the least recently used host that is not a background one when the cap is
+   * reached. `resolve` runs once the pool's turn comes, so it reads what is true then and never what was true when the call was made;
+   * null answers `unknown`. Resolves when the document is up and holds its channel.
+   */
+  acquire: (principal: Principal, resolve: () => HostSpec | null) => Promise<AcquireResult>
+  /** Marks the host as just used, for the order hosts are put to sleep in. */
+  touch: (principal: Principal) => void
+  /**
+   * Ends the host of `principal` for good: stops its supervisor (a bare kill would restart it), waits for the process to exit,
+   * clears every kind of data of its session, and forgets it, so a later host of the same declaration starts new and empty.
+   * Clears the session when there is no host too. Rejects when the exit does not come.
+   */
+  end: (principal: Principal) => Promise<void>
+  /** The principal whose host holds the main end `port` of its channel. The channel takes who is speaking from here, never from a message. */
+  principalOfPort: (port: HostPort) => Principal | undefined
+  /** The adapter of the process that runs the host of `principal` now, if one does. */
+  adapterOf: (principal: Principal) => HostProcessAdapter | undefined
+  /** The principals whose host holds a view now. */
+  live: () => readonly Principal[]
+  /** Stops every host, with nothing cleared: the browser is quitting. */
+  shutdown: () => Promise<void>
+}
+
+interface Entry {
+  spec: HostSpec
+  readonly supervisor: HostSupervisor
+  adapter: HostProcessAdapter | undefined
+  lastUsed: number
+  stopping: boolean
+  readonly exitWaiters: Array<() => void>
+}
+
+const refused = (reason: AcquireRefusal): AcquireResult => ({ ok: false, reason })
+
+export function createHostPool (deps: HostPoolDeps): HostPool {
+  const now = deps.now ?? Date.now
+  const exitWaitMs = deps.exitWaitMs ?? EXIT_WAIT_MS
+  const entries = new Map<Principal, Entry>()
+  const endings = new Map<Principal, Promise<void>>()
+  let tail: Promise<unknown> = Promise.resolve()
+  let closed = false
+
+  /** Runs one acquire after another: two at the cap would otherwise each pick the same host to put to sleep. */
+  const inTurn = async <T>(run: () => Promise<T>): Promise<T> => {
+    const result = tail.then(run)
+    tail = result.catch(() => undefined)
+    return await result
+  }
+
+  const holdsView = (entry: Entry): boolean => entry.adapter !== undefined && !entry.adapter.exited
+  const wantsToRun = (entry: Entry): boolean => entry.supervisor.processInfo() !== undefined || entry.supervisor.restarting
+  const counts = (entry: Entry): boolean => holdsView(entry) || wantsToRun(entry)
+
+  const exited = async (entry: Entry): Promise<void> => {
+    if (!holdsView(entry)) return
+    const gone = new Promise<void>((resolve) => { entry.exitWaiters.push(resolve) })
+    let timer: unknown
+    const late = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => { reject(new Error(`the host of ${entry.spec.principal} did not exit`)) }, exitWaitMs)
+    })
+    try {
+      await Promise.race([gone, late])
+    } finally {
+      clearTimeout(timer as ReturnType<typeof setTimeout>)
+    }
+  }
+
+  const make = (spec: HostSpec): Entry => {
+    const entry: Entry = {
+      spec,
+      adapter: undefined,
+      lastUsed: now(),
+      stopping: false,
+      exitWaiters: [],
+      supervisor: new HostSupervisor({
+        fork: () => {
+          const adapter = deps.fork(entry.spec)
+          entry.adapter = adapter
+          // Registered before the supervisor's own, so the supervisor restarting a host finds this entry already without its old process.
+          adapter.on('exit', () => {
+            if (entry.adapter === adapter) entry.adapter = undefined
+            for (const wake of entry.exitWaiters.splice(0)) wake()
+          })
+          return adapter
+        },
+        config: () => ({}),
+        events: {
+          down: (reason, restarting) => { deps.log?.(`[integration-host] ${entry.spec.principal}: ${reason}${restarting ? '; it will be started again' : ''}`) },
+          message: (message) => { deps.onMessage?.(entry.spec.principal, message) }
+        },
+        ...(deps.setTimer === undefined ? {} : { setTimer: deps.setTimer }),
+        now
+      })
+    }
+    return entry
+  }
+
+  /** Puts the least recently used host that may sleep to sleep. False when every live host is a background one. */
+  const sleepOne = async (except: Principal): Promise<boolean> => {
+    const candidates = [...entries.values()].filter((entry) => counts(entry) && !entry.spec.background && !entry.stopping && entry.spec.principal !== except)
+    const victim = candidates.sort((a, b) => a.lastUsed - b.lastUsed)[0]
+    if (victim === undefined) return false
+    victim.supervisor.idle()
+    try {
+      await exited(victim)
+    } catch (error) {
+      deps.log?.(`[integration-host] ${String(error)}`)
+    }
+    return true
+  }
+
+  const acquireNow = async (principal: Principal, resolve: () => HostSpec | null): Promise<AcquireResult> => {
+    if (closed) return refused('closed')
+    await endings.get(principal)
+    const spec = resolve()
+    if (spec === null) return refused('unknown')
+    if (spec.principal !== principal) throw new Error('a host was resolved for another principal than the one asked for')
+    if (deps.privateSession && spec.kind === 'installed' && !spec.allowedInPrivate) return refused('private-window')
+    let entry = entries.get(principal)
+    if (entry?.stopping === true) return refused('ending')
+    if (entry === undefined) {
+      entry = make(spec)
+      entries.set(principal, entry)
+    }
+    entry.lastUsed = now()
+    if (!wantsToRun(entry)) {
+      // A host put to sleep is still leaving: its successor waits for it, so two never share a session.
+      if (holdsView(entry)) await exited(entry)
+      entry.spec = spec
+      while ([...entries.values()].filter(counts).length >= MAX_LIVE_HOSTS) {
+        if (!await sleepOne(principal)) return refused('at-capacity')
+      }
+      entry.supervisor.start()
+    }
+    const adapter = entry.adapter
+    if (adapter === undefined) return refused('restarting')
+    const opened = await adapter.opened
+    return opened.ok ? { ok: true, adapter } : { ok: false, reason: 'failed', detail: opened.reason }
+  }
+
+  const end = async (principal: Principal): Promise<void> => {
+    const parsed = parsePrincipal(principal)
+    if (parsed?.kind !== 'integration') throw new Error('only an integration has a host')
+    const running = endings.get(principal)
+    if (running !== undefined) return await running
+    const work = (async () => {
+      const entry = entries.get(principal)
+      if (entry !== undefined) {
+        entry.stopping = true
+        entry.supervisor.stop()
+        await exited(entry)
+      }
+      await deps.clearStorage(parsed.origin, parsed.declarationId)
+      entries.delete(principal)
+    })().finally(() => { endings.delete(principal) })
+    endings.set(principal, work)
+    return await work
+  }
+
+  return {
+    acquire: async (principal, resolve) => await inTurn(async () => await acquireNow(principal, resolve)),
+    touch: (principal) => {
+      const entry = entries.get(principal)
+      if (entry !== undefined) entry.lastUsed = now()
+    },
+    end,
+    principalOfPort: (port) => [...entries.values()].find((entry) => entry.adapter?.port === port)?.spec.principal,
+    adapterOf: (principal) => {
+      const entry = entries.get(principal)
+      return entry !== undefined && holdsView(entry) ? entry.adapter : undefined
+    },
+    live: () => [...entries.values()].filter(holdsView).map((entry) => entry.spec.principal),
+    shutdown: async () => {
+      closed = true
+      const all = [...entries.values()]
+      for (const entry of all) {
+        entry.stopping = true
+        entry.supervisor.stop()
+      }
+      await Promise.allSettled(all.map(async (entry) => { await exited(entry) }))
+    }
+  }
+}

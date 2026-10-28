@@ -12,6 +12,7 @@ import { appRootDirectoryName } from '../../loader/index.js'
 import { nodeLoaderStorage } from '../../loader/cache/node-storage.js'
 import { forgetServingFor, holdsFsGrant, isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
 import { codeFactsOf } from '../consent/code-grant-facts.js'
+import { isIntegrationHost } from '../integration-host/host-view.js'
 import { providedBy } from '../integrations/install-entry-points.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import { firstVisitNow } from '../app-setup/tab-setup-ref.js'
@@ -53,8 +54,8 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
   const routes = ctx.routes
   if (routes === undefined) throw new Error('web3siteDataDomainFor requires ctx.routes -- check routeSubsystem\'s position in subsystems.ts')
 
-  // Hidden documents Orivon opened itself are not a page the person has open.
-  const ignoredViews: Array<IgnoredView<WebContents>> = [isStorageDocument]
+  // Hidden documents Orivon opened itself are not a page the person has open: the storage copy, and the sealed host of an integration the site offers.
+  const ignoredViews: Array<IgnoredView<WebContents>> = [isStorageDocument, isIntegrationHost]
   const busy = createBusy({
     views: () => webContents.getAllWebContents(),
     ignoredViews,

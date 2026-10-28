@@ -1,0 +1,175 @@
+// A sealed host as a process the supervisor keeps running: the adapter gives an offscreen view the few members of
+// `HostProcess` the supervisor uses, and `HostSupervisor` is the supervisor over it. See README.md's Design notes for
+// why the supervisor's own start message is dropped here and when a host counts as exited.
+import { ProcessSupervisor } from '../verifier/process-supervisor.js'
+import type { HostProcess, ProcessDeps, ProcessEvents } from '../verifier/process-supervisor.js'
+
+/** The main end of the channel: the slice of `MessagePortMain` this file uses. */
+export interface HostPort {
+  postMessage: (message: unknown) => void
+  on: (event: 'message', listener: (event: { readonly data: unknown }) => void) => unknown
+  start: () => void
+  close: () => void
+}
+
+/** A pair of ports: the main end stays here, the other goes to the host's document. */
+export interface HostChannel {
+  readonly port1: HostPort
+  readonly port2: unknown
+}
+
+/** What the adapter needs of an opened host, with no Electron in it so the adapter runs under plain vitest. */
+export interface OpenedHost {
+  /** The operating system's id of the host's renderer. */
+  readonly pid: number
+  /** Hands the document its end of the channel. */
+  readonly deliverPort: (port: unknown) => void
+  /** Closes the view; the host's end is reported through `onGone` when it is destroyed. */
+  readonly close: () => void
+  /** The one place the host's end is reported: the renderer died or the contents were destroyed. Called with the exit code. */
+  readonly onGone: (listener: (code: number) => void) => void
+}
+
+export interface HostProcessDeps {
+  readonly open: () => Promise<OpenedHost>
+  readonly channel: () => HostChannel
+  readonly log?: (message: string) => void
+}
+
+/** How a start ended: the document is up and holds its channel, or the host could not be made. */
+export type HostOpened = { readonly ok: true } | { readonly ok: false, readonly reason: string }
+
+export interface HostProcessAdapter extends HostProcess {
+  /** The main end of the channel, once the document holds the other; undefined before that and after the host exits. */
+  readonly port: HostPort | undefined
+  /** Settles once, never rejects. */
+  readonly opened: Promise<HostOpened>
+  readonly exited: boolean
+}
+
+/** Messages held for a document that has no channel yet; past this the oldest are dropped, as a document that never comes up must not grow memory. */
+const MAX_QUEUED = 64
+const FAILED_EXIT_CODE = 1
+
+type MessageListener = (message: unknown) => void
+type ExitListener = (code: number) => void
+
+const isStart = (message: unknown): boolean =>
+  typeof message === 'object' && message !== null && (message as { readonly type?: unknown }).type === 'start'
+
+/**
+ * Starts opening the host at once and answers the supervisor's calls over the channel when it is up. `kill` closes the view;
+ * the exit is reported when the view is gone (`onGone`), or at once when the host never opened. Exactly one exit is reported.
+ */
+export function createHostProcess (deps: HostProcessDeps): HostProcessAdapter {
+  const messageListeners: MessageListener[] = []
+  const exitListeners: ExitListener[] = []
+  const queued: unknown[] = []
+  let opened: OpenedHost | undefined
+  let port: HostPort | undefined
+  let exited = false
+  let killed = false
+  let closing = false
+
+  /** Closes the view once, however many of the ways to end reach it. */
+  const closeHost = (): void => {
+    if (closing || opened === undefined) return
+    closing = true
+    opened.close()
+  }
+
+  const finish = (code: number): void => {
+    if (exited) return
+    exited = true
+    queued.length = 0
+    const held = port
+    port = undefined
+    try { held?.close() } catch { /* already closed */ }
+    try { closeHost() } catch { /* already closed */ }
+    for (const listener of exitListeners) listener(code)
+  }
+
+  const connect = (host: OpenedHost): void => {
+    const channel = deps.channel()
+    channel.port1.on('message', (event) => {
+      if (exited) return
+      for (const listener of messageListeners) listener(event.data)
+    })
+    channel.port1.start()
+    port = channel.port1
+    host.deliverPort(channel.port2)
+    for (const message of queued.splice(0)) channel.port1.postMessage(message)
+  }
+
+  const result = deps.open().then(
+    (host): HostOpened => {
+      opened = host
+      host.onGone((code) => { finish(code) })
+      if (killed || exited) {
+        closeHost()
+        return { ok: false, reason: 'the host was stopped before it opened' }
+      }
+      connect(host)
+      return { ok: true }
+    },
+    (error: unknown): HostOpened => {
+      const reason = error instanceof Error ? error.message : String(error)
+      deps.log?.(`[integration-host] a host could not be opened: ${reason}`)
+      finish(FAILED_EXIT_CODE)
+      return { ok: false, reason }
+    }
+  ).catch((error: unknown): HostOpened => {
+    finish(FAILED_EXIT_CODE)
+    return { ok: false, reason: String(error) }
+  })
+
+  return {
+    get port () { return port },
+    get exited () { return exited },
+    opened: result,
+    get pid () { return opened?.pid },
+    postMessage: (message) => {
+      // The supervisor greets every process it starts; a document starts itself, so there is nobody to read it.
+      if (exited || isStart(message)) return
+      if (port !== undefined) { port.postMessage(message); return }
+      queued.push(message)
+      if (queued.length > MAX_QUEUED) queued.shift()
+    },
+    on: ((event: 'message' | 'exit', listener: MessageListener & ExitListener): void => {
+      if (event === 'message') messageListeners.push(listener)
+      else exitListeners.push(listener)
+    }) as HostProcess['on'],
+    kill: () => {
+      if (exited || killed) return false
+      killed = true
+      if (opened === undefined) return true
+      try { closeHost() } catch { finish(0) }
+      return true
+    }
+  }
+}
+
+/** What a host document says, once the channel's own protocol (the inbound channel) reads it; here only that it is an object with a type. */
+export interface HostMessage {
+  readonly type: string
+}
+
+export interface HostSupervisorEvents extends ProcessEvents {
+  message?: (message: HostMessage) => void
+}
+
+export type HostSupervisorDeps = ProcessDeps<Record<string, never>, HostSupervisorEvents>
+
+export class HostSupervisor extends ProcessSupervisor<Record<string, never>, HostMessage, HostSupervisorEvents> {
+  constructor (deps: HostSupervisorDeps) {
+    super(deps, { noun: 'integration host', log: '[integration-host]' })
+  }
+
+  protected accepts (message: unknown): message is HostMessage {
+    return typeof message === 'object' && message !== null && typeof (message as { readonly type?: unknown }).type === 'string'
+  }
+
+  protected receive (message: HostMessage): void {
+    this.deps.events.message?.(message)
+  }
+}
