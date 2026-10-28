@@ -349,6 +349,7 @@ describe('a private session', () => {
     normal.install(installed(cryptoDeclaration('wallet', ['BTC_0_1']), 'BTC_0_1'))
     normal.change((entries) => replaceActive(entries, { id: 'https://site.example#wallet', key: 'BTC_0_1' }))
     normal.change((entries) => setState(entries, { id: 'builtin:btc', key: 'BTC_0_1' }, 'off'))
+    nameGroup(userData, [{ type: 'crypto', key: 'BTC_0_1' }])
     const session = open(userData, true)
     session.seedBuiltIns([BTC])
     expect(order(session, 'crypto', 'BTC_0_1')).toEqual([])
