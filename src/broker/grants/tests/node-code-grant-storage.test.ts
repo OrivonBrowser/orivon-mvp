@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { CodeGrantLedger } from '../code-grant-ledger.js'
-import { nodeCodeGrantStorage, optionalCodeGrantStorage } from '../node-code-grant-storage.js'
+import { codeGrantStorageFor, nodeCodeGrantStorage, privateCodeGrantStorage } from '../node-code-grant-storage.js'
 import { nodeLedgerStorage } from '../node-ledger-storage.js'
 import { originHash } from '../origin-hash.js'
 import { parsePersistedCodeGrants } from '../code-grant-storage.js'
@@ -115,17 +115,78 @@ describe('nodeCodeGrantStorage', () => {
   })
 })
 
-describe('optionalCodeGrantStorage', () => {
-  it('gives no storage to a private window and the files to any other', () => {
-    expect(optionalCodeGrantStorage(userData(), true)).toEqual({})
-    expect(optionalCodeGrantStorage(userData(), false).codeGrantStorage).toBeDefined()
+describe('codeGrantStorageFor', () => {
+  it('gives a private window the copies it may read and any other window the files', () => {
+    const root = userData()
+    const integration = integrationPrincipal(SITE, 'wallet') ?? ''
+    nodeCodeGrantStorage(root).write(integration, [ROW])
+    expect(codeGrantStorageFor(root, true).read(integration)).toEqual([ROW])
+    expect(codeGrantStorageFor(root, false).read(integration)).toEqual([ROW])
   })
 
   it('a private window writes nothing, whatever it is given', () => {
     const root = userData()
-    const ledger = new CodeGrantLedger({ storage: optionalCodeGrantStorage(root, true).codeGrantStorage, now: () => 1 })
+    const ledger = new CodeGrantLedger({ storage: codeGrantStorageFor(root, true), now: () => 1 })
     ledger.grant(SITE, 'WEB3_SCORE_0_1', ['read'], { duration: 'remembered' })
+    ledger.grant(integrationPrincipal(SITE, 'wallet') ?? '', 'WEB3_SCORE_0_1', ['read'], { duration: 'remembered' })
     expect(() => readdirSync(join(root, 'grants'))).toThrow()
+  })
+})
+
+describe('privateCodeGrantStorage', () => {
+  const integration = integrationPrincipal(SITE, 'wallet') ?? ''
+
+  it('reads the code grants of an integration it was copied, and nothing of a site', () => {
+    const root = userData()
+    const files = nodeCodeGrantStorage(root)
+    files.write(integration, [ROW])
+    files.write(SITE, [ROW])
+    const storage = privateCodeGrantStorage(root)
+    expect(storage.read(integration)).toEqual([ROW])
+    expect(storage.read(SITE)).toBeUndefined()
+    expect(storage.listPrincipals()).toEqual([integration])
+  })
+
+  it('changes nothing on disk: a write and a delete leave the copy as it was, and are what the window reads back', () => {
+    const root = userData()
+    nodeCodeGrantStorage(root).write(integration, [ROW])
+    const storage = privateCodeGrantStorage(root)
+    storage.write(integration, [{ ...ROW, group: 'verdict' }])
+    expect(storage.read(integration)?.map((row) => row.group)).toEqual(['verdict'])
+    storage.delete(integration)
+    expect(storage.read(integration)).toBeUndefined()
+    expect(storage.listPrincipals()).toEqual([])
+    expect(nodeCodeGrantStorage(root).read(integration)).toEqual([ROW])
+    expect(readdirSync(join(root, 'grants'))).toEqual([originHash(integration)])
+  })
+
+  it('lists what the window wrote beside what it was copied, once each', () => {
+    const root = userData()
+    const other = integrationPrincipal(SITE, 'other') ?? ''
+    nodeCodeGrantStorage(root).write(integration, [ROW])
+    const storage = privateCodeGrantStorage(root)
+    storage.write(integration, [ROW])
+    storage.write(other, [ROW])
+    expect([...storage.listPrincipals()].sort()).toEqual([integration, other].sort())
+  })
+
+  it('keeps a grant given there in memory only, on top of the copy', () => {
+    const root = userData()
+    nodeCodeGrantStorage(root).write(integration, [ROW])
+    const ledger = new CodeGrantLedger({ storage: privateCodeGrantStorage(root), now: () => 2 })
+    expect(ledger.granted(integration).map((row) => row.group)).toEqual(['read'])
+    ledger.grant(integration, 'WEB3_SCORE_0_1', ['verdict'], { duration: 'remembered' })
+    expect(ledger.granted(integration).map((row) => row.group).sort()).toEqual(['read', 'verdict'])
+    expect(nodeCodeGrantStorage(root).read(integration)?.map((row) => row.group)).toEqual(['read'])
+  })
+
+  it('forgetting an integration there leaves the copy in place', () => {
+    const root = userData()
+    nodeCodeGrantStorage(root).write(integration, [ROW])
+    const ledger = new CodeGrantLedger({ storage: privateCodeGrantStorage(root), now: () => 2 })
+    ledger.forgetPrincipal(integration)
+    expect(ledger.granted(integration)).toEqual([])
+    expect(nodeCodeGrantStorage(root).read(integration)).toEqual([ROW])
   })
 })
 

@@ -31,4 +31,9 @@ describe('the order subsystems start in', () => {
     expect(at('codeGrantSubsystem')).toBeGreaterThan(at('brokerIpcSubsystem'))
     expect(at('codeGrantSubsystem')).toBeGreaterThan(at('standardsSubsystem'))
   })
+
+  it('has the registry of integrations below the loader, which the packages that install through both read', () => {
+    expect(at('integrationsSubsystem')).toBeGreaterThan(-1)
+    expect(at('integrationsSubsystem')).toBeGreaterThan(at('loaderSubsystem'))
+  })
 })

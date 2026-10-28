@@ -186,7 +186,9 @@ export function boot (runtime: Runtime): void {
 
   void app.whenReady().then(async () => {
     // A private session this process made for itself gets its extensions now, before any subsystem reads its folder; no window exists to hold up.
-    if (runtime.extensionsFrom !== undefined) await Promise.all([copyPrivateExtensions(runtime.extensionsFrom, runtime.dir), copyPrivatePicture(runtime.extensionsFrom, runtime.dir)])
+    if (runtime.extensionsFrom !== undefined) {
+      await Promise.all([copyPrivateExtensions(runtime.extensionsFrom, runtime.dir), copyPrivatePicture(runtime.extensionsFrom, runtime.dir)])
+    }
     const ctx = createSubsystemContext(app, runtime.isPrivate, runtime.launch.kind === 'private' ? runtime.launch.tunnel ?? null : null)
     const afterReadyFailures = await runAfterReady(subsystems, ctx)
     report(afterReadyFailures)
