@@ -23,7 +23,7 @@ export type FetchedJson =
   | { readonly kind: 'failed', readonly reason: string, readonly transient?: true, readonly route?: RoutePace }
 
 export interface ScoreProviderDeps {
-  /** The `web3.scoreProvider` setting, read on every lookup so a change applies at once. */
+  /** The address of the provider this client asks, read on every lookup so a change applies at once. */
   readonly providerAddress: () => string
   readonly isDevEthName: (host: string) => boolean
   /** `origin` is the app the lookup is made for, when it is one: a routed app's lookup goes through its route. */

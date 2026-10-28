@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_LOAD_ORDER, encodeLoadOrder, ipfsSourceOf, parseLoadOrder } from '../../../protocols/resolution/load-order.js'
-import { DEFAULT_SCORE_PROVIDER, SETTINGS, describeSettings, isSettingKey, validateSetting } from '../schema.js'
+import { SETTINGS, describeSettings, isSettingKey, validateSetting } from '../schema.js'
 import type { SettingSpec } from '../schema.js'
 
 describe('validateSetting', () => {
@@ -102,11 +102,13 @@ describe('the softening setting', () => {
   })
 })
 
-describe('the Web3 Score provider setting', () => {
-  it('defaults to the official provider, an address the setting itself accepts, and lets a person clear it', () => {
-    expect(DEFAULT_SCORE_PROVIDER).toBe('ipfs://attila.orivonstack.eth/score')
-    expect(SETTINGS['web3.scoreProvider'].default).toBe(DEFAULT_SCORE_PROVIDER)
-    expect(validateSetting(SETTINGS['web3.scoreProvider'], DEFAULT_SCORE_PROVIDER)).toBe(DEFAULT_SCORE_PROVIDER)
-    expect(validateSetting(SETTINGS['web3.scoreProvider'], '')).toBe('')
+describe('the Web3 Score settings', () => {
+  it('has no provider setting: the registry of integrations lists the providers, and the file keeps a retired value only for it to read', () => {
+    expect(isSettingKey('web3.scoreProvider')).toBe(false)
+    expect(describeSettings().some((description) => description.key === ('web3.scoreProvider' as string))).toBe(false)
+  })
+
+  it('mixes the providers that are on unless the person turns it off', () => {
+    expect(SETTINGS['web3.scoreMix']).toEqual({ kind: 'bool', default: true })
   })
 })

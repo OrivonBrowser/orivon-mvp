@@ -36,13 +36,18 @@ holds `node` reads as the default, which is what the node was. The retired key i
 read as the gateways again once the person had set the order back to the default, which the file never holds. The file version stays 2, as no
 choice of the old setting needs telling from a missing one. A build that does not know `web3.loadOrder` drops it when it reads the file, so it reads the node.
 
+**A retired setting can stay in the file until its successor has kept it.** `web3.scoreProvider` is a retired key: the
+registry of integrations holds the providers. A provider on this computer is held only until the browser quits, so the file
+keeps the address and the next start rebuilds the row (`../integrations/migrate-score-provider.ts`). `KEPT_RETIRED_KEYS` lists such
+keys: `settingsFromFile` neither reads nor counts them, `retiredFromFile` returns them, `SettingsStore.writeNow` writes them
+back as they were, and `dropRetired` removes one once its successor holds the choice. A key listed in `RETIRED_KEYS` is the other
+kind: read once and never written back.
+
 **A new setting leaves the file version alone when its absence already means its default.** `network.nym.privacy` is read as Balanced from a file that has no entry, so no file needs rewriting and the version stays 2; only a choice that must be told from a missing one (the `network.route.kind` case above) needs a new version. A build that does not know a key drops it when it reads the file.
 
 **Only a choice that differs from the default is written.** A default that improves later then
 reaches everyone who never touched it, and "changed from default" is a fact of the file rather than a
 comparison against a copy of the defaults the page would have to carry.
-The Web3 Score provider is such a default, an address (`DEFAULT_SCORE_PROVIDER`): a profile that
-has none saved reads it; clearing the setting saves the empty value, which asks nobody.
 The Extensions button's `always` is a default of the same kind: a profile that never chose shows the button, one that chose `auto` or `never` keeps that.
 
 **Every value is validated where it enters, and again where it is read from disk.** The Settings page

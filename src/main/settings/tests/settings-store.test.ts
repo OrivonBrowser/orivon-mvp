@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_NYM_PRIVACY, NYM_PRIVACY_LEVELS } from '../../../protocols/nym-tunnel/protocol.js'
-import { DEFAULT_SCORE_PROVIDER, describeSettings } from '../schema.js'
+import { describeSettings } from '../schema.js'
 import { readSettingBeforeReady } from '../settings-file.js'
 import { SettingsStore } from '../settings-store.js'
 
@@ -33,16 +33,41 @@ describe('SettingsStore', () => {
     expect(store.snapshot().changed).toEqual([])
   })
 
-  it('keeps a provider a person cleared, and gives the official one to a profile that never chose', async () => {
+  it('keeps a retired key exactly as the file holds it through every write, and shows it to nothing but retiredValue', async () => {
     await mkdir(join(dir, 'nested'), { recursive: true })
-    await writeFile(file, JSON.stringify({ version: 1, values: { 'web3.scoreProvider': '' } }))
-    const cleared = new SettingsStore(file)
-    await cleared.load()
-    expect(cleared.get('web3.scoreProvider')).toBe('')
+    await writeFile(file, JSON.stringify({ version: 2, values: { 'web3.scoreProvider': 'http://127.0.0.1:9/score' } }))
+    const store = new SettingsStore(file)
+    await store.load()
+    expect(store.retiredValue('web3.scoreProvider')).toBe('http://127.0.0.1:9/score')
+    expect(store.snapshot().changed).toEqual([])
+    expect('web3.scoreProvider' in store.snapshot().values).toBe(false)
+    expect(store.set('web3.scoreProvider', 'https://example.com/score')).toEqual({ ok: false, reason: 'unknown-key' })
+
+    expect(store.set('appearance.theme', 'dark')).toEqual({ ok: true })
+    await store.flush()
+    expect(await onDisk()).toEqual({ version: 2, values: { 'web3.scoreProvider': 'http://127.0.0.1:9/score', 'appearance.theme': 'dark' } })
+    store.resetAll()
+    await store.flush()
+    expect(await onDisk()).toEqual({ version: 2, values: { 'web3.scoreProvider': 'http://127.0.0.1:9/score' } })
+  })
+
+  it('forgets a retired key when told to, writes the file without it, and has nothing to forget in a file that never held it', async () => {
+    await mkdir(join(dir, 'nested'), { recursive: true })
+    await writeFile(file, JSON.stringify({ version: 2, values: { 'web3.scoreProvider': '' } }))
+    const store = new SettingsStore(file)
+    await store.load()
+    expect(store.retiredValue('web3.scoreProvider')).toBe('')
+    store.dropRetired('web3.scoreProvider')
+    expect(store.retiredValue('web3.scoreProvider')).toBeUndefined()
+    await store.flush()
+    expect(await onDisk()).toEqual({ version: 2, values: {} })
 
     const untouched = new SettingsStore(join(dir, 'nested', 'none.json'))
     await untouched.load()
-    expect(untouched.get('web3.scoreProvider')).toBe(DEFAULT_SCORE_PROVIDER)
+    expect(untouched.retiredValue('web3.scoreProvider')).toBeUndefined()
+    untouched.dropRetired('web3.scoreProvider')
+    await untouched.flush()
+    await expect(readFile(join(dir, 'nested', 'none.json'), 'utf8')).rejects.toThrow()
   })
 
   it('remembers a choice across a restart, and writes only what differs from the default', async () => {
