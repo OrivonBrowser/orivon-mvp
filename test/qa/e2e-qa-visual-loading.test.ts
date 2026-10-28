@@ -1,5 +1,5 @@
-// Visual QA of Settings > Web3 > Load sites from: the table at its default order, with a row lifted mid-drag, and with
-// the HTTP row switched on; of the site info popover's Loaded from block and Load from page on a name with two records; of a
+// Visual QA of Integrations > Loading (Load sites from, in this order): the table at its default order, with a row lifted
+// mid-drag, and with the HTTP row switched on, and of the line Settings > Web3 shows for it; of the site info popover's Loaded from block and Load from page on a name with two records; of a
 // name loaded from its server record (the red Unprotected mark) and the page that offers a server set to Ask; of the line that
 // names a second source that sent different bytes; and of a site
 // holding a broad grant held back from its server (the question and the holding page), each in light and in dark, audited,
@@ -25,6 +25,7 @@ import { popoverShown, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { savedGrants } from '../web3/first-visit-support.js'
 import { chooseLoadFrom, heldQuestion, HOLDING_TITLE, pressHeld, startReaskRig } from '../web3/reask-support.js'
 import { openLoadedFrom } from '../support/site-info-support.js'
+import { openIntegrations } from '../support/integrations-page-support.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
 import { runCommand } from '../support/auth-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
@@ -38,33 +39,33 @@ if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
-const ROWS = '#row-web3-load-order .lo-row'
+const ROWS = '.load-order .lo-row'
 
 async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec): Promise<void> {
   await prepareWindow(app)
   checkState(check, await captureState(app, name, spec))
 }
 
-/** Shows the table from its top edge and leaves the pointer in the empty margin, so no row wears the hover look. */
+/** Shows the page from its top edge and leaves the pointer in the empty margin, so no row wears the hover look. */
 async function showTable (settings: Page): Promise<void> {
-  await settings.evaluate(() => { document.getElementById('row-web3-load-order')?.scrollIntoView({ block: 'start' }) })
+  await settings.evaluate(() => { window.scrollTo(0, 0) })
   await settings.evaluate(() => { const active = document.activeElement; if (active instanceof HTMLElement) active.blur() })
   await settings.mouse.move(1270, 20)
 }
 
 for (const scheme of SCHEMES) {
-  it(`Settings > Web3 > Load sites from looks right at its default, mid-drag and with HTTP switched on (${scheme})`, async () => {
+  it(`Integrations > Loading looks right at its default, mid-drag and with HTTP switched on (${scheme})`, async () => {
     const { app, chrome } = await launchShell({ scheme })
     try {
       await runPhase('visual states of the load order table', async (check) => {
-        const settings = await openSettings(app, chrome, '/web3')
+        const settings = await openIntegrations(app, chrome, '/loading')
         await settings.waitForSelector(ROWS)
         await prepareWindow(app)
         await showTable(settings)
         check('six rows are drawn', await settings.locator(ROWS).count() === 6)
-        await state(check, app, `settings-web3-load-order-${scheme}`, {
-          expected: 'orivon://settings/web3 is open with the row "Load sites from" at the top of the page: its help text, then "In this order" on the left and the muted hint "Drag", a dotted-grip character and "or press Alt+Up / Alt+Down" on the right, then one framed list of six rows of the same height, each starting with a small grip of dots. 1 "Site Owner Default" (no badge) with a grey note and the control On | Off with On chosen. 2 an "IPFS" badge, "Orivon\'s IPFS node", a grey note starting "Verified. Runs on this computer", and On | Ask | Off with On chosen. 3 "Swarm", "Orivon\'s Swarm node", On chosen. 4 "IPFS", "Public gateways", Ask chosen. 5 "HTTPS", "The site\'s server", On chosen. 6 "HTTP", "The site\'s server", a red "Unprotected" badge before its note, and the row dimmed with Off chosen. The sources, notes and controls line up in columns, long notes end in an ellipsis and nothing wraps or overlaps. No red wash, no warning line and no "Restore the recommended order" link are shown. The rows below the list (lookup service, your IPFS node, the Swarm switch) follow under it.',
-          action: 'Opened orivon://settings/web3 on a fresh profile and scrolled the Load sites from row to the top.'
+        await state(check, app, `integrations-loading-${scheme}`, {
+          expected: 'orivon://integrations/loading is open: the Integrations header, the types down the left with "Loading" lit, and on the right the heading "Loading" with a muted paragraph that starts "Load sites from, in this order." Under it "In this order" on the left and the muted hint "Drag", a dotted-grip character and "or press Alt+Up / Alt+Down" on the right, then one framed list of six rows of the same height, each starting with a small grip of dots. 1 "Site Owner Default" (no badge) with a grey note and the control On | Off with On chosen. 2 an "IPFS" badge, "Orivon\'s IPFS node", a grey note starting "Verified. Runs on this computer", and On | Ask | Off with On chosen. 3 "Swarm", "Orivon\'s Swarm node", On chosen. 4 "IPFS", "Public gateways", Ask chosen. 5 "HTTPS", "The site\'s server", On chosen. 6 "HTTP", "The site\'s server", a red "Unprotected" badge before its note, and the row dimmed with Off chosen. The sources, notes and controls line up in columns, long notes end in an ellipsis and nothing wraps or overlaps. No red wash, no warning line and no "Restore the recommended order" link are shown.',
+          action: 'Opened orivon://integrations/loading on a fresh profile.'
         })
 
         const grip = await settings.locator(`${ROWS}[data-id="https"] .drag-grip`).boundingBox()
@@ -75,7 +76,7 @@ for (const scheme of SCHEMES) {
         await settings.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2 - 12, { steps: 3 })
         await settings.mouse.move(grip.x + grip.width / 2, above.y + 6, { steps: 8 })
         check('the HTTPS row is lifted and a drop line is drawn', await waitFor(async () => await settings.locator(`${ROWS}.drag-lifted`).count() === 1 && await settings.locator('.lo-list .drop-line:not([hidden])').count() === 1))
-        await state(check, app, `settings-web3-load-order-dragging-${scheme}`, {
+        await state(check, app, `integrations-loading-dragging-${scheme}`, {
           expected: 'The same list with the "HTTPS" row lifted: it has a soft shadow and sits above its neighbours, and a thin line in the accent colour marks the gap above the "Swarm" row, between the "Orivon\'s IPFS node" row and the Swarm row. The other rows stay where they were and nothing else changed on the page. The pointer is the grabbing hand.',
           action: 'Pressed the HTTPS row\'s grip, moved it up to the top edge of the Swarm row and held the button.'
         })
@@ -86,9 +87,9 @@ for (const scheme of SCHEMES) {
         await settings.mouse.move(1270, 20)
         await settings.locator(`${ROWS}[data-id="http"] .segmented button`, { hasText: /^On$/ }).click()
         await settings.locator(`${ROWS}[data-id="http"] .segmented button.armed`).click()
-        check('the HTTP row is on and marked', await waitFor(async () => await settings.locator(`${ROWS}[data-id="http"].unprotected`).count() === 1 && await settings.locator('#row-web3-load-order .lo-warning').isVisible()))
+        check('the HTTP row is on and marked', await waitFor(async () => await settings.locator(`${ROWS}[data-id="http"].unprotected`).count() === 1 && await settings.locator('.load-order .lo-warning').isVisible()))
         await showTable(settings)
-        await state(check, app, `settings-web3-load-order-http-on-${scheme}`, {
+        await state(check, app, `integrations-loading-http-on-${scheme}`, {
           expected: 'The same list with the "HTTP" row switched on: the row has a light red wash, is no longer dimmed, its "Unprotected" badge is red and On is chosen in a red tint. Under the list a red line reads "HTTP sites load under their name in a secure tab, yet anyone on the network can change them. Such a page is marked Unprotected." The other five rows are as before, nothing overlaps, no "Press again" is left on any button, and no "Restore the recommended order" link is shown, since the rows are in their recommended sequence.',
           action: 'Pressed On on the HTTP row, then pressed it again when it asked.'
         })
@@ -97,6 +98,26 @@ for (const scheme of SCHEMES) {
       await closeElectron(app)
     }
   }, QA_TEST_TIMEOUT_MS * 3)
+
+  it(`Settings > Web3 shows the load order as one line that leads to Integrations (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme })
+    try {
+      await runPhase('visual state of the load order line in Settings', async (check) => {
+        const settings = await openSettings(app, chrome, '/web3')
+        await settings.waitForSelector('#row-web3-load-order .value')
+        await prepareWindow(app)
+        await settings.evaluate(() => { document.getElementById('row-web3-load-order')?.scrollIntoView({ block: 'start' }); const active = document.activeElement; if (active instanceof HTMLElement) active.blur() })
+        await settings.mouse.move(1270, 20)
+        check('the order is one line and the button leads to Integrations', await settings.locator('#row-web3-load-order .value').count() === 1 && await settings.locator('#row-web3-load-order .lo-row').count() === 0)
+        await state(check, app, `settings-web3-load-order-line-${scheme}`, {
+          expected: 'orivon://settings/web3 is open with the row "Load sites from" at the top of the page: its help text, which says the order is set in Integrations, under Loading, and on the right one grey line that names the sources in use, in order, separated by ", then " (starting "Site Owner Default, then Orivon\'s IPFS node" and ending "HTTPS The site\'s server"), cut with an ellipsis if it is long, and a button "Change in Integrations" beside it. No table of rows, no grips and no On / Ask / Off controls are drawn. The rows below (lookup service, your IPFS node, the Swarm switch) follow under it.',
+          action: 'Opened orivon://settings/web3 on a fresh profile and scrolled the Load sites from row to the top.'
+        })
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
 }
 
 const BLAKE2B_256 = 0xb220

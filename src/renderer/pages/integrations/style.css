@@ -1,6 +1,7 @@
 @import '../shared/tokens.css';
 @import '../shared/controls.css';
 @import '../shared/row-menu.css';
+@import '../shared/load-order.css';
 
 .page { max-width: 1040px; margin: 0 auto; padding: 28px 24px 64px; }
 

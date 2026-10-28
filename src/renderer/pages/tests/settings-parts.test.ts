@@ -95,7 +95,7 @@ describe('the sections a feature fills', () => {
   })
 
   it('has an icon and the Privacy and accounts group for each', () => {
-    for (const id of ['sites', 'passwords', 'addresses']) {
+    for (const id of ['sites', 'passwords', 'addresses', 'integrations']) {
       expect(NAV_ICON[id]).toBeTypeOf('function')
       expect(groupLabelFor({ id, title: id, rows: [] }, { id: 'privacy', title: 'Privacy', rows: [] })).toBeNull()
     }
