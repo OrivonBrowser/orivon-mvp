@@ -9,7 +9,7 @@ import type { Web3Score } from '../../main/browsing/site-trust.js'
 // renderer module in this tree already follows.
 
 function score (overrides: Partial<Web3Score> = {}): Web3Score {
-  return { level: 1, overridden: false, judgedBy: undefined, pending: false, delivery: 1, deliveryOverridden: false, localDev: false, unscored: false, unprotected: false, server: undefined, noProvider: false, unreachable: false, ...overrides }
+  return { level: 1, overridden: false, judgedBy: undefined, disagreeing: [], pending: false, delivery: 1, deliveryOverridden: false, localDev: false, unscored: false, unprotected: false, server: undefined, noProvider: false, unreachable: false, ...overrides }
 }
 
 describe('web3Mark', () => {
@@ -79,5 +79,16 @@ describe('shieldLabel', () => {
   it('names the provider whose judgement the level is, and developer mode beside it', () => {
     expect(shieldLabel(score({ level: 3, judgedBy: 'Test provider' }))).toBe('Website level 3 (Web2.5), judged by Test provider')
     expect(shieldLabel(score({ level: 3, judgedBy: 'Test provider', localDev: true }))).toBe('Website level 3 (Web2.5), judged by Test provider (developer mode)')
+  })
+
+  it('names each provider that judged another level, after the one that judged, and before developer mode', () => {
+    const disagreeing = [{ by: 'Kann', level: 2 }, { by: 'Mira', level: 1 }]
+    expect(shieldLabel(score({ level: 4, judgedBy: 'Attila', disagreeing }))).toBe('Website level 4 (Web3), judged by Attila; Kann says L2, Mira says L1')
+    expect(shieldLabel(score({ level: 3, judgedBy: 'Attila', disagreeing: [{ by: 'Kann', level: 4 }], localDev: true }))).toBe('Website level 3 (Web2.5), judged by Attila; Kann says L4 (developer mode)')
+  })
+
+  it('says nothing of other providers when none disagrees, and nothing of those a level that is not a provider\'s', () => {
+    expect(shieldLabel(score({ level: 4, judgedBy: 'Attila' }))).toBe('Website level 4 (Web3), judged by Attila')
+    expect(shieldLabel(score({ level: 2, disagreeing: [{ by: 'Kann', level: 4 }] }))).toBe('Website level 2 (Web2.5)')
   })
 })

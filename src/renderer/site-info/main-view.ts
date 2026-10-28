@@ -8,6 +8,7 @@ import { grantIcon } from '../grant-icons.js'
 import { renderSitePermissions } from './permissions-view.js'
 import type { PermissionsCallbacks, PermissionsModel } from './permissions-view.js'
 import { homeLine, originHost } from '../../trust/home-line.js'
+import { mixWords, shortName } from '../../trust/mix-words.js'
 import { renderUpdateCard } from './update-card.js'
 import { renderLoadedFrom } from './loaded-from.js'
 import { summaryWords, usesOn } from './uses-model.js'
@@ -58,18 +59,32 @@ export function showsCertificate (origin: string, trust: SiteTrust | null): bool
   return origin.startsWith('https://') && trust?.connection !== 'insecure'
 }
 
+/** A piece of the glance line. `amber` marks the words that say providers judged different levels. */
+export interface GlancePart {
+  readonly text: string
+  readonly amber?: true
+}
+
 /** One short line naming the displayed Website level and Delivery level;
  * per-app connections are never observed, so they stay `?`
  * (`src/trust/README.md`). Names a developer override, a provider's
  * judgement, or a DDOC counted only in developer mode, rather than letting
- * any of them read as observed (ADR-0006). */
-function trustGlance (trust: SiteTrust | null): string {
-  if (trust === null) return 'Web3 Score'
+ * any of them read as observed (ADR-0006). Right of the level it says who
+ * judged it: the one provider, or the provider shown with how many agree, or
+ * in amber how many of those that judged say another level. */
+export function trustGlance (trust: SiteTrust | null): readonly GlancePart[] {
+  if (trust === null) return [{ text: 'Web3 Score' }]
   const overridden = trust.levelOverride !== undefined || trust.deliveryOverride !== undefined
-  const judgedBy = trust.judgedShown && trust.judged.status === 'judged' ? ` (judged by ${trust.judged.provider.name})` : ''
-  const glance = `Web3 Score · Website L${String(trust.displayedLevel)}${judgedBy} · Delivery D${String(trust.displayedDelivery)} · Connections ?`
-  if (overridden) return `${glance} (developer override)`
-  return trust.ddoc.status === 'local-dev' ? `${glance} (developer mode)` : glance
+  const byProvider = trust.judgedShown && trust.judged.status === 'judged'
+  const words = byProvider ? mixWords(trust.mix) : undefined
+  const judgedBy = byProvider && words === undefined ? ` (judged by ${shortName(trust.judged.provider.name)})` : ''
+  const before = `Web3 Score · Website L${String(trust.displayedLevel)}${judgedBy}`
+  const suffix = overridden ? ' (developer override)' : trust.ddoc.status === 'local-dev' ? ' (developer mode)' : ''
+  const after = ` · Delivery D${String(trust.displayedDelivery)} · Connections ?${suffix}`
+  if (words === undefined) return [{ text: `${before}${after}` }]
+  return words.differs
+    ? [{ text: `${before} · ` }, { text: words.text, amber: true }, { text: after }]
+    : [{ text: `${before} · ${words.text}${after}` }]
 }
 
 /** `kind` is a sibling appended BEFORE `.row-message`, never inside it --
@@ -193,7 +208,13 @@ export function renderMainPage (
     connectionLabelEl.textContent = trust === null ? 'Web3 Score' : connectionLabel(trust.connection, info.origin.startsWith('https://'))
     const connectionGlanceEl = document.createElement('span')
     connectionGlanceEl.className = 'connection-glance'
-    connectionGlanceEl.textContent = trustGlance(trust)
+    connectionGlanceEl.append(...trustGlance(trust).map((part) => {
+      if (part.amber !== true) return document.createTextNode(part.text)
+      const differs = document.createElement('span')
+      differs.className = 'mix-differs'
+      differs.textContent = part.text
+      return differs
+    }))
     connectionText.append(connectionLabelEl, connectionGlanceEl)
     connectionRow.append(connectionText, chevronIcon())
     connectionRow.addEventListener('click', callbacks.onOpenWeb3)
