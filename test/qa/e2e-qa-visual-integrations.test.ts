@@ -35,7 +35,7 @@ import { describeInstall } from '../../src/main/integrations/install-prompt.js'
 import type { PromptItem } from '../../src/main/integrations/install-prompt.js'
 import type { ElectronApplication } from 'playwright'
 import type { Integration } from '../../src/contracts/index.js'
-import { ALL_BUILT_INS, MINE, CODE, FEEDS, builtIn, describeBuiltIns, installedRow, namesUnder, openIntegrations, seedInstalled } from '../support/integrations-page-support.js'
+import { ALL_BUILT_INS, MINE, CODE, FEEDS, builtIn, describeBuiltIns, installedRow, namesUnder, openIntegrations, redraw, seedInstalled, turnOff } from '../support/integrations-page-support.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { declarationHashOf } from '../../src/loader/manifest/integrations.js'
 import { serializeBuiltInChoices } from '../../src/main/integrations/entry-codec.js'
@@ -402,6 +402,29 @@ for (const scheme of SCHEMES) {
         await state(check, app, `integrations-network-nodes-${scheme}`, {
           expected: 'orivon://integrations is open on "Network nodes", scrolled down so that the heading "Bitcoin price · BTC_PRICE_0_1" sits near the top of the page; the window, its tab strip and the address "orivon://integrations/" stay as they are. At the left a column of types that stays in place while the page scrolls: Network nodes selected (highlighted), then Name resolution, Loading, Scores, Tunnel, Catalogue, Search, Dashboard, Link schemes, Standards, Extensions, a hairline, and Health; each but Loading and Health has a small count at its right end. The heading "Bitcoin price · BTC_PRICE_0_1" holds four rows one under another: each has a grip of six dots at its left, the number 1 to 4, a round coloured letter tile, the name ("Alpha feed", "Beta feed", "Gamma feed", "My feed") over a small grey line ("Built in" for the first three, "site.example" for the last), a status ("Working", "Off", "Working", "Working") with a small coloured dot, a switch (on and filled, except the second, which is off) and a round "more" button with three dots at the right end. The second row is drawn dimmer than the others, and no row is lit as if the pointer were on it. Under the four rows a small link "Back to built-in" at the left (the second row is off, so there is something to go back to). Below it come the headings of the codes nothing answers, such as "Bitcoin network · BTC_NET_0_1_READONLY", each over a dashed box with the grey words "Nobody provides this yet" in place of rows. There is no "Add from a site" button. Rows share the same left and right edges, nothing overlaps and nothing is cut',
           action: 'Described three built-ins for one code, started with an installed integration for it, opened orivon://integrations and switched the second built-in off.'
+        })
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
+  it(`orivon://integrations reads a row Orivon turned off with its reason, a Remove in place of the switch, and no way to turn it on (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme, seedProfile: (dir: string) => { seedInstalled(dir, [installedRow(MINE, CODE)]) } })
+    try {
+      await runPhase('visual state of a row Orivon turned off on the Integrations page', async (check) => {
+        await describeBuiltIns(app, ALL_BUILT_INS)
+        const page = await openIntegrations(app, chrome)
+        await turnOff(app, { 'https://site.example#mine': 'It sent addresses away.', 'builtin:beta-feed': 'Its provider was compromised.' })
+        await redraw(page)
+        check('the installed row reads why Orivon turned it off', (await row(page, 'My feed').locator('.row-health').textContent()) === 'Turned off by Orivon: It sent addresses away.')
+        check('only the two rows Orivon left on have a switch', (await page.locator('.irow', { hasText: /feed/ }).locator('.switch').count()) === 2)
+        check('only the installed row has a Remove', (await page.getByRole('button', { name: /^Remove/ }).count()) === 1)
+        await page.locator('h3.group-head', { hasText: FEEDS }).evaluate((heading) => { heading.scrollIntoView({ block: 'start' }); window.scrollBy(0, -96) })
+        await page.mouse.move(1230, 420)
+        await state(check, app, `integrations-turned-off-${scheme}`, {
+          expected: 'orivon://integrations is open on "Network nodes", scrolled down so that the heading "Bitcoin price · BTC_PRICE_0_1" sits near the top of the page. The heading holds four rows one under another, each with a grip, its number 1 to 4, a round letter tile, its name ("Alpha feed", "Beta feed", "Gamma feed", "My feed") over a small grey line ("Built in" for the first three, "site.example" for the last) and a round "more" button at the right end. "Alpha feed" and "Gamma feed" read "Working" with a green dot and have an on switch. "Beta feed" reads "Turned off by Orivon: Its provider was compromised." and "My feed" reads "Turned off by Orivon: It sent addresses away.", each in full-strength text (not dimmed like an off row) that may wrap onto a second line inside its own column, with a grey dot; neither has a switch. "My feed" has a small red-outlined button "Remove" where a switch would be; "Beta feed" has nothing there. No row is lit as if the pointer were on it, rows share the same left and right edges, nothing overlaps and nothing is cut.',
+          action: 'Described three built-ins for one code, started with an installed integration for it, opened orivon://integrations, marked the second built-in and the installed integration as turned off by Orivon, and drew the page again.'
         })
       })
     } finally {

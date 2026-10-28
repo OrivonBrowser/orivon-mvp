@@ -8,11 +8,12 @@ import type { IntegrationType } from '../../contracts/index.js'
 import { backToBuiltIn, makeDefault, move, replaceActive, setState } from '../../integrations/registry-edit.js'
 import type { RegistryEdit, RegistryReplacement } from '../../integrations/registry-edit.js'
 import { DEFAULTED_TYPES, ENTRY_STATES, GROUP_BY_TYPE, findEntry } from '../../integrations/registry-model.js'
-import type { EntryState } from '../../integrations/registry-model.js'
+import type { EntryState, IntegrationEntry } from '../../integrations/registry-model.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
 import { MAX_ROWS } from './entry-codec.js'
 import type { ChangeRefusal, IntegrationsService } from './integrations-service.js'
+import { forgetHandler, sweepIdleChoices } from './link-scheme-rows.js'
 import { defaultHealth, pageList } from './page-rows.js'
 import type { ModuleFacts } from './page-rows.js'
 
@@ -21,8 +22,11 @@ const MAX_ID_LENGTH = 1024
 const MAX_KEY_LENGTH = 128
 const MAX_ADDRESS_LENGTH = 2048
 
-/** Why a request did not change anything. `unavailable` is a control whose feature this build does not have. */
-export type DomainRefusal = ChangeRefusal | 'invalid-request' | 'unavailable' | 'failed'
+/**
+ * Why a request did not change anything. `unavailable` is a control whose feature this build does not have, and
+ * `turned-off` a row Orivon switched off, which a person cannot switch on or make the default.
+ */
+export type DomainRefusal = ChangeRefusal | 'invalid-request' | 'unavailable' | 'turned-off' | 'failed'
 
 export type DomainReply =
   | { readonly ok: true }
@@ -34,6 +38,8 @@ export interface IntegrationsDomainDeps {
   readonly modules: readonly ModuleFacts[]
   /** What a row reports about itself; without it a row is working unless it is off. */
   readonly healthOf?: (entry: Parameters<typeof defaultHealth>[0]) => IntegrationHealth
+  /** Why Orivon turned a row off, if it did. Without it no row is. */
+  readonly revocationOf?: (entry: Parameters<typeof defaultHealth>[0]) => string | undefined
   /** Installs the integrations a site declares. Without it the page offers no 'Add from a site...'. */
   readonly installFrom?: (address: string, caller: InternalCaller) => Promise<DomainReply>
   /** Opens the sheet that finds a provider for a code. Without it an unserved code is only said. */
@@ -54,6 +60,7 @@ const isPosition = (value: unknown): value is number => typeof value === 'number
 
 const INVALID: DomainReply = { ok: false, reason: 'invalid-request' }
 const reply = (refusal: ChangeRefusal): DomainReply => ({ ok: false, reason: refusal })
+const TURNED_OFF: DomainReply = { ok: false, reason: 'turned-off' }
 
 export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomain {
   const { service } = deps
@@ -68,12 +75,23 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
   const refOf = (request: Request): { id: string, key: string } | undefined =>
     isText(request.id, MAX_ID_LENGTH) && isText(request.key, MAX_KEY_LENGTH) ? { id: request.id, key: request.key } : undefined
 
+  const turnedOff = (row: IntegrationEntry): boolean => deps.revocationOf?.(row) !== undefined
+
   function makeDefaultOf (request: Request): DomainReply {
     const ref = refOf(request)
     if (ref === undefined) return INVALID
     const row = findEntry(service.entries(), ref)
     if (row === undefined) return reply('unknown-entry')
-    if (GROUP_BY_TYPE[row.type] === 'exclusive') return change((entries) => replaceActive(entries, ref))
+    if (turnedOff(row)) return TURNED_OFF
+    if (GROUP_BY_TYPE[row.type] === 'exclusive') {
+      return change((entries) => {
+        const replaced = replaceActive(entries, ref)
+        if (!replaced.ok || row.type !== 'link-scheme') return replaced
+        // The rows the browser made to remember a choice go once another app is the active one.
+        const swept = sweepIdleChoices(replaced.entries, row.key)
+        return swept.ok ? { ...replaced, entries: swept.entries } : swept
+      })
+    }
     if (DEFAULTED_TYPES.has(row.type)) return change((entries) => makeDefault(entries, ref))
     return reply('no-default')
   }
@@ -90,7 +108,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
             canFindOne: deps.findOne !== undefined
           }
         case 'list':
-          return { ...pageList(service.entries(), deps.modules, deps.healthOf ?? defaultHealth), ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }) }
+          return { ...pageList(service.entries(), deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf), ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }) }
         case 'setScoreMix': {
           if (typeof request.on !== 'boolean') return INVALID
           if (deps.scoreMix === undefined) return { ok: false, reason: 'unavailable' }
@@ -106,6 +124,8 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const ref = refOf(request)
           if (ref === undefined || !isState(request.state)) return INVALID
           const state = request.state
+          const row = findEntry(service.entries(), ref)
+          if (state !== 'off' && row !== undefined && turnedOff(row)) return TURNED_OFF
           return change((entries) => setState(entries, ref, state))
         }
         case 'makeDefault':
@@ -114,7 +134,8 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           // `type` names the command, so the integration type of the group travels as `kind`.
           if (!isType(request.kind) || !isText(request.key, MAX_KEY_LENGTH)) return INVALID
           const { kind, key } = request
-          return change((entries) => backToBuiltIn(entries, kind, key))
+          // A link scheme's way back also forgets the app that was only chosen, as it stood for nothing else.
+          return change((entries) => kind === 'link-scheme' ? forgetHandler(entries, key) : backToBuiltIn(entries, kind, key))
         }
         case 'remove': {
           if (!isText(request.id, MAX_ID_LENGTH)) return INVALID

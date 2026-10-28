@@ -39,6 +39,8 @@ export interface PageRow {
   readonly health: PageHealth
   /** Whether a private window runs the row. */
   readonly privateWindows: boolean
+  /** Why Orivon turned the row off, when it did: such a row cannot be switched on or made the default. */
+  readonly turnedOff?: string
 }
 
 export interface PageGroup {
@@ -133,7 +135,8 @@ function groupOf (entries: readonly IntegrationEntry[], type: IntegrationType, k
 export function pageList (
   entries: readonly IntegrationEntry[],
   modules: readonly ModuleFacts[],
-  healthOf: (entry: IntegrationEntry) => IntegrationHealth = defaultHealth
+  healthOf: (entry: IntegrationEntry) => IntegrationHealth = defaultHealth,
+  turnedOffOf: (entry: IntegrationEntry) => string | undefined = () => undefined
 ): PageList {
   const seen = new Map<string, { type: IntegrationType, key: string }>()
   for (const entry of entries) seen.set(`${entry.type}\n${entry.key}`, { type: entry.type, key: entry.key })
@@ -143,6 +146,7 @@ export function pageList (
   const groups = [...seen.values()].map(({ type, key }) => groupOf(entries, type, key, modules))
   const rows = groups.flatMap((group) => entriesOf(entries, group.type, group.key)).map((entry): PageRow => {
     const health = healthOf(entry)
+    const turnedOff = turnedOffOf(entry)
     return {
       id: entry.id,
       key: entry.key,
@@ -154,7 +158,8 @@ export function pageList (
       order: entry.order,
       isDefault: entry.isDefault === true,
       health: 'reason' in health && health.reason !== undefined ? { status: health.status, reason: health.reason } : { status: health.status },
-      privateWindows: allowedInPrivateWindows(entry)
+      privateWindows: allowedInPrivateWindows(entry),
+      ...(turnedOff === undefined ? {} : { turnedOff })
     }
   })
   return { rows, groups }

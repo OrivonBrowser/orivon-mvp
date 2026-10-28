@@ -93,6 +93,12 @@ describe('pageList', () => {
     expect(rows.map((row) => [row.name, row.privateWindows])).toEqual([['ENS', true], ['X', false]])
   })
 
+  it('carries why Orivon turned a row off on that row alone', () => {
+    const list = pageList(entries, MODULES, defaultHealth, (entry) => entry.id === 'builtin:ens' ? 'It sent addresses away.' : undefined)
+    expect(list.rows.map((row) => [row.id, row.turnedOff])).toEqual([['builtin:ipfs-node', undefined], ['https://other.example#mynode', undefined], ['builtin:ens', 'It sent addresses away.']])
+    expect('turnedOff' in (list.rows[0] ?? {})).toBe(false)
+  })
+
   it('takes a row\'s health from the caller, else from its state', () => {
     const off = entries.map((entry) => entry.id === 'builtin:ens' ? { ...entry, state: 'off' as const } : entry)
     expect(pageList(off, MODULES).rows.find((row) => row.id === 'builtin:ens')?.health).toEqual({ status: 'off' })

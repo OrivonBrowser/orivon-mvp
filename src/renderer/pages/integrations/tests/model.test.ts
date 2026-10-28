@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countOf, dropIndex, groupsOf, healthWords, mixDetail, movedWords, needsAttention, nudgedIndex, refusalWords, rowKey, rowsOf } from '../model.js'
+import { countOf, dropIndex, groupsOf, healthWords, mixDetail, movedWords, needsAttention, nudgedIndex, offersControls, refusalWords, rowKey, rowsOf, showsRemove, turnedOffWords } from '../model.js'
 import type { IntegrationGroup, IntegrationRow, Snapshot } from '../types.js'
 
 function row (id: string, key: string, order: number, extra: Partial<IntegrationRow> = {}): IntegrationRow {
@@ -74,6 +74,18 @@ describe('the words', () => {
     expect(healthWords({ status: 'off', reason: 'Not the one in use' })).toBe('Not the one in use')
     expect(healthWords({ status: 'needs-setup', reason: 'no Ethereum node' })).toBe('Needs setup: no Ethereum node')
     expect(healthWords({ status: 'failing' })).toBe('Failing')
+  })
+
+  it('reads a row Orivon turned off with the reason, and offers it no control but Remove', () => {
+    expect(turnedOffWords('It sent addresses away.')).toBe('Turned off by Orivon: It sent addresses away.')
+    expect(refusalWords('turned-off')).toBe('Orivon turned this off, so it cannot be turned on.')
+    const installed = row('https://site.example#mine', 'IPFS_0_1', 0, { turnedOff: 'It sent addresses away.' })
+    expect(offersControls(installed)).toBe(false)
+    expect(offersControls(row('builtin:a', 'IPFS_0_1', 0))).toBe(true)
+    expect(showsRemove(installed, false)).toBe(true)
+    expect(showsRemove(installed, true)).toBe(false)
+    expect(showsRemove(row('builtin:ens', '.eth', 0, { turnedOff: 'x' }), false)).toBe(false)
+    expect(showsRemove(row('https://site.example#mine', 'IPFS_0_1', 0), false)).toBe(false)
   })
 
   it('puts a refusal in words and never shows a code', () => {

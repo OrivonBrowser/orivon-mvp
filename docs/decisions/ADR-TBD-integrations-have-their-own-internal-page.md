@@ -31,6 +31,10 @@ page, not a section of Settings and not a tab of the Extensions page.
 - **A built-in is turned off, never removed.** The page gives a built-in a switch and no Remove, and the `remove`
   command refuses it. The registry refuses the removal whichever path asks (this command, a site's Delete, an uninstall
   flow, a revocation-list entry, which turns a built-in off at most), and a test drives each.
+- **A row Orivon turned off is told in words, with no way back on.** Its health reads 'Turned off by Orivon: <reason>'
+  in full strength, it has no switch, Default or Make default, and an installed one shows Remove on the row itself
+  (two presses). `setState` to on and `makeDefault` refuse it with their own words, so a person cannot undo a
+  revocation from this page; a built-in turned off this way keeps the words and has nothing to remove it with.
 - **A private window.** It lists the built-ins and the installed integrations the person allowed there. Order and state
   changes work and last until that window closes. 'Add from a site...', Remove and the private-windows switch are absent,
   with the words 'Integrations are added, removed and allowed in a normal window.'; main refuses each of them as well.
