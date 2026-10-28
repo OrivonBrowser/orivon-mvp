@@ -315,8 +315,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
   function withBrings (info: SiteInfo, manifest: Manifest): SiteInfo {
     const integrations = ctx.integrations
     if (integrations === undefined || manifest.integrations === undefined) return info
-    const added = new Set(integrations.entries().filter((entry) => !entry.builtIn).map((entry) => entry.id))
-    const brings = bringsRows(info.origin, manifest.integrations, added, !integrations.privateSession)
+    const brings = bringsRows(info.origin, manifest.integrations, new Set(integrations.entries().filter((entry) => !entry.builtIn).map((entry) => entry.id)), !integrations.privateSession)
     return brings.length === 0 ? info : { ...info, brings }
   }
 
