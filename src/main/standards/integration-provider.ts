@@ -17,6 +17,8 @@ export interface IntegrationProviderOptions {
   readonly codes: readonly string[]
   /** For a keyed code, the namespaces or record types the row serves. */
   readonly keys?: readonly string[]
+  /** For each of those codes, the groups of its functions the pinned declaration provides: a call outside them is never routed here. */
+  readonly groups?: CodeProvider['groups']
   /** The channel of the integration's host, starting the host when none runs. */
   readonly channelFor: (principal: Principal) => Promise<IntegrationChannel>
   /** Whom a context the router handed out serves. Only main code that holds the router has it, and what it returns never leaves this file. */
@@ -35,6 +37,7 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
     where: options.where,
     codes: options.codes,
     ...(options.keys === undefined ? {} : { keys: options.keys }),
+    ...(options.groups === undefined ? {} : { groups: options.groups }),
     async call (code, fn, args, context) {
       try {
         const parties = options.partiesOf(context)

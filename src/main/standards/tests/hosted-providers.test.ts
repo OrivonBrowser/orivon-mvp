@@ -67,6 +67,16 @@ describe('the providers of integrations that run as a page', () => {
     expect(provider?.where).toContain('site.example')
   })
 
+  it('answer the groups of a code that the declaration provides, so a node declared for the read profile is never asked to send', () => {
+    const { hosted, service } = setup()
+    expect(service.install(installed(nodeDeclaration('wide', [READ, 'ETH_NET_0_1']), READ)).ok).toBe(true)
+    expect(service.install(installed(nodeDeclaration('both', [READ, 'BTC_NET_0_1']), READ)).ok).toBe(true)
+    const providerOf = (id: string) => hosted.providerFor(service.entries().find((entry) => entry.id === `${ORIGIN}#${id}`)!)
+    expect(providerOf('mine')?.groups).toEqual({ ETH_NET_0_1: ['read'] })
+    expect(providerOf('wide')?.groups).toEqual({ ETH_NET_0_1: ['read', 'broadcast'] })
+    expect(providerOf('both')?.groups).toEqual({ ETH_NET_0_1: ['read'], BTC_NET_0_1: ['read', 'broadcast'] })
+  })
+
   it('make none for a built-in, and none for a declaration that provides no code or does not run as a page', () => {
     const { hosted, service } = setup()
     const builtin = service.entries().find((entry) => entry.builtIn)
