@@ -78,7 +78,7 @@ describe('provideTunnel standing in a tunnel host\'s main world', () => {
     const { target, provideTunnel } = stand(bridgeWith([]))
     const hostBridge: HostBridge = { provide: () => {}, use: async () => await Promise.resolve([]), callCode: async () => await Promise.resolve(null) }
     const surface: { orivonIntegration?: Record<symbol | string, unknown> } = {}
-    Object.defineProperty(surface, TUNNEL, { value: target[TUNNEL], configurable: true })
+    Reflect.defineProperty(surface, TUNNEL, { value: target[TUNNEL], configurable: true })
     installApi(hostBridge, surface)
     expect(surface.orivonIntegration?.['provideTunnel']).toBe(provideTunnel)
     expect(Object.getOwnPropertyDescriptor(surface, TUNNEL)).toBeUndefined()
