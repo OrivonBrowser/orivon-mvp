@@ -289,7 +289,7 @@ const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthR
   profileOf: (origin) => routesOf()?.hub.profileFor(origin),
   pinnedRecordOf: async (origin) => await pinnedRecordChoice(origin),
   throughTunnel: () => hostThroughTunnel,
-  generationOf: (principal) => verifierStore().codePartitions.generationOf(principal),
+  generationOf: (principal, profile) => verifierStore().codePartitions.generationOf(principal, profile),
   noteKept: (principal) => { verifierStore().codePartitions.noteKept(principal) }
 })
 export { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierSwarmGet }

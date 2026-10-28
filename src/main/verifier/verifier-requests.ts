@@ -29,8 +29,8 @@ export interface VerifierRequestInputs {
    */
   readonly pinnedRecordOf?: (origin: string) => Promise<RecordType | undefined>
   readonly throughTunnel: () => boolean
-  /** How many times the principal's code partition has been retired (see `codePartition`). */
-  readonly generationOf: (principal: string) => number
+  /** How many times the principal's code partition in `profile` (undefined: the shared one) has been retired (see `codePartition`). */
+  readonly generationOf: (principal: string, profile?: Profile) => number
   /** Records that the principal's code is about to ask the node to keep something, so that Delete knows to let go of it. Throws when it cannot be recorded. */
   readonly noteKept: (principal: string) => void
 }
@@ -40,8 +40,8 @@ export interface VerifierRequestInputs {
  * so what the same principal stored outside the profile is not what it finds inside it (the storage it is promised there is apart
  * from the rest of browsing); one that follows the default session has `code:<principal>`. Generation 0 is that name; each retirement
  * (a Delete of the site) appends `#<generation>`, which no principal holds, so a name is never another principal's, and what the node
- * cached under the old name can no longer be asked for. The generation belongs to the principal, so a retirement renames each of its
- * profiles' partitions with the shared one.
+ * cached under the old name can no longer be asked for. The generation belongs to the principal and the profile, so a Delete retires the shared partition and
+ * each profile's, and the removal of a profile's storage retires that profile's alone.
  */
 export function codePartition (principal: string, generation: number, profile?: Profile): string {
   const named = profile === undefined ? `code:${principal}` : `code:${profile}:${principal}`
@@ -123,7 +123,8 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
   /** What a request for a principal's code names besides the request itself: its partition, which is its own (in the profile of the origin it runs for, when it runs for one) and no website's, and that origin's route. */
   async function forCode (principal: string, origin: string | undefined): Promise<{ readonly supervisor: HostSupervisor, readonly partition: string, readonly route: { readonly route?: TunnelRoute } }> {
     // Named before the wait: a call keeps the partition it had when it started, even if Delete retires it meanwhile.
-    const partition = codePartition(principal, inputs.generationOf(principal), origin === undefined ? undefined : inputs.profileOf(origin))
+    const profile = origin === undefined ? undefined : inputs.profileOf(origin)
+    const partition = codePartition(principal, inputs.generationOf(principal, profile), profile)
     const supervisor = await readySupervisor()
     return { supervisor, partition, route: origin === undefined ? {} : inputs.routeOf(origin) }
   }
@@ -159,7 +160,7 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
 
   /** The partition of `principal` in `profile` at the generation it holds now, named before the wait like any other, and no route: the node is on this computer. */
   async function inProfile (principal: string, profile: Profile | undefined): Promise<{ readonly supervisor: HostSupervisor, readonly partition: string }> {
-    const partition = codePartition(principal, inputs.generationOf(principal), profile)
+    const partition = codePartition(principal, inputs.generationOf(principal, profile), profile)
     return { supervisor: await readySupervisor(), partition }
   }
 
