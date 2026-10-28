@@ -12,6 +12,7 @@ import { appRootDirectoryName } from '../../loader/index.js'
 import { nodeLoaderStorage } from '../../loader/cache/node-storage.js'
 import { forgetServingFor, holdsFsGrant, isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
 import { codeFactsOf } from '../consent/code-grant-facts.js'
+import { providedBy } from '../integrations/install-entry-points.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import { firstVisitNow } from '../app-setup/tab-setup-ref.js'
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
@@ -28,7 +29,7 @@ import { siteSettingsControllerFor } from '../site-settings/site-settings-runner
 import { checkSiteStorage, exportSiteStorage, importSiteStorage, removeHostCookies } from '../site-storage/site-storage-runner.js'
 import { isStorageDocument, storageDocumentOpen } from '../site-storage/storage-document.js'
 import { storageSessionFor } from '../site-storage/storage-session.js'
-import { browserStorageStep, confirmedGrantsStep, deleteSiteData, keptFilesStep, loadChoicesStep } from './delete-site-data.js'
+import { browserStorageStep, confirmedGrantsStep, deleteSiteData, integrationsStep, keptFilesStep, loadChoicesStep } from './delete-site-data.js'
 import type { DeletePlan, DeleteRefusal, DeleteStep } from './delete-site-data.js'
 import { createExporter } from './export-site.js'
 import { replaceFilesFolder } from './files-swap.js'
@@ -70,6 +71,9 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
     }
   ]
 
+  // Read at call time: the registry and the install are published after the shell exists.
+  const addedBy = (origin: string): ReturnType<typeof providedBy> => ctx.integrations === undefined ? [] : providedBy(ctx.integrations, origin)
+
   // Whether a handler was serving the origin before the first step ended it: its partition then holds data the origin's pin does not name.
   const servedBefore = new Set<string>()
 
@@ -91,6 +95,8 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
     },
     loadChoicesStep((origin) => { loadChoices().forget(origin) }),
     confirmedGrantsStep((origin) => { loadChoices().forgetConfirmedGrants(origin); siteDataForgotten() }),
+    // Through the removal an install is taken back by, and before the storage: what a site added never runs on over data that is gone.
+    integrationsStep({ providedBy: addedBy, remove: async (id) => ctx.integrationInstall === undefined ? { ok: false, reason: 'not available' } : await ctx.integrationInstall.remove(id) }),
     browserStorageStep({
       // Only an origin that has a partition: asking for any other would make an empty one.
       ownSession: async (origin) => servedBefore.delete(origin) || (await nodeLoaderStorage(userDataPath).listPinnedOrigins()).includes(origin) ? session.fromPartition(partitionFor(origin)) : undefined,
@@ -176,7 +182,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
   })
 
   return web3siteDataDomain({
-    status: async (origin) => ({ busy: await busy(origin), filesFolder: filesFolderState(userDataPath, origin), private: services.isPrivate }),
+    status: async (origin) => ({ busy: await busy(origin), filesFolder: filesFolderState(userDataPath, origin), private: services.isPrivate, providedIntegrations: addedBy(origin) }),
     openFolder: async (origin) => {
       if (services.isPrivate) return { ok: false, reason: 'A private window deletes its files when it closes' }
       if (filesFolderState(userDataPath, origin) === 'none' && !(ctx.broker !== undefined && await holdsFsGrant(ctx.broker, origin))) return { ok: false, reason: 'This site keeps no files' }

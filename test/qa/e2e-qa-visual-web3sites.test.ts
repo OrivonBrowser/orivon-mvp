@@ -24,6 +24,7 @@ import { openWeb3site } from '../support/web3sites-support.js'
 import { devGrant, gatewayEnv, grantRequest, keepOffline, keptSiteFiles, manifestOf, openSettings, startVerifierHost } from '../support/web3sites-kept-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
+import { seedInstalledIntegrations } from '../integrations/seed-support.js'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
@@ -117,6 +118,40 @@ for (const scheme of SCHEMES) {
       rmSync(exportFolder, { recursive: true, force: true })
     }
   }, QA_TEST_TIMEOUT_MS * 3)
+
+  it(`Settings > Web3sites names what a site added to the browser on its armed Delete (${scheme})`, async () => {
+    const ATLAS = 'https://atlas.example'
+    const { app, chrome } = await launchShell({
+      scheme,
+      seedProfile: async (dir: string) => {
+        seedInstalledIntegrations(dir, ATLAS, [
+          { type: 'web3-score', id: 'score', name: 'Atlas score', address: 'atlas.eth' },
+          { type: 'catalogue', id: 'picks', name: 'Atlas picks', feed: 'https://atlas.example/catalogue.json' }
+        ])
+      }
+    })
+    try {
+      await runPhase('visual state of an armed Delete of a site that added integrations', async (check) => {
+        await devGrant(app, grantRequest(ATLAS, manifestOf('app.orivon.web3sites-visual.atlas', 'Atlas site')))
+        const settings = await openSettings(app, chrome, '/apps')
+        const open = await openWeb3site(settings, 'Atlas site')
+        await open.locator('.w3s-actions').waitFor()
+        const remove = open.locator('.w3s-actions .btn.danger')
+        check('Delete says nothing of integrations before it is pressed', await open.locator('#w3s-armed-integrations').count() === 0)
+        await remove.click()
+        await settings.evaluate(() => { const active = document.activeElement; if (active instanceof HTMLElement) active.blur() })
+        const line = open.locator('#w3s-armed-integrations')
+        check('the armed Delete names what the site added', await waitFor(async () => (await line.textContent().catch(() => null)) === 'Press again to delete. This also removes what atlas.example added to your browser: Atlas score, Atlas picks.', 15_000), String(await line.textContent().catch(() => null)))
+        await scrollTo(settings, '#w3s-armed-integrations')
+        await state(check, app, `web3sites-delete-armed-integrations-${scheme}`, {
+          expected: 'orivon://settings/apps with the row "Atlas site" open. Under the grey stored line, the bar of buttons ("Open folder" dimmed, "Export...", "Import..." and on the right a solid red button with white text "Click again to delete"), and under the bar one line of small red text that reads "Press again to delete. This also removes what atlas.example added to your browser: Atlas score, Atlas picks." It sits whole inside the panel, wraps inside it if it is long, and does not overlap the buttons above it. No row is lit as if the pointer were on it.',
+          action: 'Granted a site a permission with two installed integrations that it offered, opened its row in Settings and pressed Delete once.'
+        }, settings)
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS * 2)
 
   it(`Settings > Web3sites asks what to import and before it replaces or gives back anything (${scheme})`, async () => {
     const folder = mkdtempSync(join(tmpdir(), 'orivon-web3sites-import-visual-'))

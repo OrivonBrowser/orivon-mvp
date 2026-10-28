@@ -247,6 +247,29 @@ removed, a standard it defined leaves the live registry, and with the site's las
 A built-in is never removed. At each start the standards of the installed integrations are read again from their site's
 bundle into the live registry.
 
+**Deleting a site that added integrations.** The Delete of a site in Settings > Web3sites takes away what the site added. The
+armed Delete names it: 'Press again to delete. This also removes what <site> added to your browser: <names>.' The second press
+removes each integration through the removal above, after the site's own grants and choices and before its browser storage, so
+nothing it added runs on over data that is gone. A removal that is refused is named *integrations* among what the delete could
+not do, and the others are still removed. A site that added integrations but holds no permission and is not kept offline is
+not listed in Settings > Web3sites: its integrations are removed in the Integrations page.
+
+### Where an install starts
+
+Three places lead to the one install above, and none adds anything itself.
+
+- **The site info popover.** Its Uses page lists, under 'Brings its own', each integration the site's manifest declares that the
+  browser does not have: the name the site gave it, its type in words and an Add to browser button. The list is read from the
+  manifest the browser already holds for the site, so opening the popover asks the site nothing. The button starts an install
+  for that one integration, and the question opens in the tab. In a private window the rows are listed and the button is
+  replaced by 'Not available in a private window'.
+- **The Integrations page.** 'Add from a site...' takes an address typed by the person. It is read as the origin of a site (a
+  name such as `bisq.eth`, or an http or https address; one that carries a user name or a password is not an address), and the
+  install is asked for everything that site offers.
+- **The sheet that finds a provider for a code** adds a catalogue's candidate through the same address.
+
+Each entry point refuses a private window before it reads an address, with the install's own words.
+
 ## The kill switch
 
 Orivon keeps a list of what it has turned off ([ADR-TBD](../decisions/ADR-TBD-the-browser-holds-a-kill-switch-for-integrations.md)).
