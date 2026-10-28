@@ -136,4 +136,9 @@ every other app and website is *not routed*.
   integrations run from (`main/integrations/integration-bundles.ts`) receive a `fetch`; the file that builds it is the row above
   (`entry.ts`, `loader/electron/fetch.ts`). The checks an install makes of a provider or a feed use the score provider client's fetch,
   the lookup about no origin of its row.
+- **A tunnel integration's streams.** The loopback server in `src/main/route/integration-tunnel-server.ts` accepts only a caller that
+  sends the secret made for each start and opens no connection itself: each stream is opened by the integration's sealed host,
+  whose only way out is the browser's sockets under its own principal (the row of `host-session.ts` above), so what leaves this
+  computer is what the integration dials. The integration is told an isolation token per identity; the browser cannot check whether
+  it isolates its circuits by it, and a Web3 Score judges that.
 - **The local nodes' guest code.** What a WebAssembly node does with its sockets goes through `node-net.ts`.
