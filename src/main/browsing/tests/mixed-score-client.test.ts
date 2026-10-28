@@ -57,6 +57,14 @@ describe('createMixedScoreClient', () => {
     expect(mixed.first.status).toBe('unreachable')
   })
 
+  it('lists every provider that was asked, naming one that could not be read by the name the registry gives it', async () => {
+    const { client } = clientOf({ ...provider(SECOND.address, 'Kann', 4) }, { sources: [FIRST, SECOND], mix: true })
+    expect((await client.verdictFor(ID)).mix.providers).toEqual([
+      { name: FIRST.name, first: true, says: 'no-answer' },
+      { name: 'Kann', first: false, says: { level: 4 } }
+    ])
+  })
+
   it('asks the first provider alone when mixing is off, and every provider again when it is turned on', async () => {
     const files = { ...provider(FIRST.address, 'Attila', undefined), ...provider(SECOND.address, 'Kann', 3) }
     const state = { sources: [FIRST, SECOND], mix: false }

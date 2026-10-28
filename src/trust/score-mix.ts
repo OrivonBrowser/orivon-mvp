@@ -23,6 +23,15 @@ export interface MixSecurity {
   readonly level: number
 }
 
+/** What one provider said of the page, for the page that lists every provider. */
+export interface MixProvider {
+  readonly name: string
+  /** The first in the person's order, the one whose word counts when it judged. */
+  readonly first: boolean
+  /** A level it judged; or why there is none: it has no score for the page, it did not answer, or it is still being asked. */
+  readonly says: { readonly level: number } | 'not-judged' | 'no-answer' | 'asking'
+}
+
 export interface Mix {
   /** The first provider in the order that judged the page: its level, and its name. `null` when none did. */
   readonly shown: { readonly level: number, readonly by: string } | null
@@ -38,6 +47,8 @@ export interface Mix {
   readonly unlock: boolean
   /** The first provider in the order is still being asked, so the level shown may change when it answers. */
   readonly pendingFirst: boolean
+  /** Every provider that was asked, in the person's order, whatever it said. */
+  readonly providers: readonly MixProvider[]
 }
 
 /** What a surface shows: the one verdict, the first provider's beside it, and the mix they come from. */
@@ -50,7 +61,7 @@ export interface MixedVerdict {
 }
 
 /** What a page has when no provider was asked. */
-export const NO_MIX: Mix = { shown: null, agreeing: [], disagreeing: [], warnings: [], security: null, unlock: false, pendingFirst: false }
+export const NO_MIX: Mix = { shown: null, agreeing: [], disagreeing: [], warnings: [], security: null, unlock: false, pendingFirst: false, providers: [] }
 
 const OFF: ProviderVerdict = { status: 'off' }
 
@@ -64,7 +75,22 @@ const isJudged = (verdict: ProviderVerdict): verdict is Judged => verdict.status
 /** The verdicts a mix reads: every one, or only the first when mixing is off. */
 const consideredOf = (ordered: readonly ProviderVerdict[], mixOn: boolean): readonly ProviderVerdict[] => mixOn ? ordered : ordered.slice(0, 1)
 
-export function mixVerdicts (ordered: readonly ProviderVerdict[], mixOn: boolean): Mix {
+/** The provider's row for the page that lists them all. A provider that has told its name is called by it, the others by the name the registry gives them, and by their address when that is not given. */
+function providerRow (verdict: ProviderVerdict, index: number, names: readonly string[]): MixProvider | undefined {
+  if (verdict.status === 'off') return undefined
+  const name = 'provider' in verdict ? verdict.provider.name : names[index] ?? verdict.address
+  const first = index === 0
+  switch (verdict.status) {
+    case 'judged': return { name, first, says: { level: verdict.evaluation.trustlessity.level } }
+    case 'no-score':
+    case 'not-assessable': return { name, first, says: 'not-judged' }
+    case 'unreachable': return { name, first, says: 'no-answer' }
+    case 'pending': return { name, first, says: 'asking' }
+  }
+}
+
+/** `names` are the registry's names of the providers, in the order of `ordered`; a provider that did not answer has no name of its own. */
+export function mixVerdicts (ordered: readonly ProviderVerdict[], mixOn: boolean, names: readonly string[] = []): Mix {
   const judged = consideredOf(ordered, mixOn).filter(isJudged)
   const first = ordered[0]
   const lead = judged[0]
@@ -78,14 +104,15 @@ export function mixVerdicts (ordered: readonly ProviderVerdict[], mixOn: boolean
     warnings,
     security: null,
     unlock: warnings.length === 0 && first !== undefined && isJudged(first) && first.evaluation.trustlessity.level === 4,
-    pendingFirst: first?.status === 'pending'
+    pendingFirst: first?.status === 'pending',
+    providers: consideredOf(ordered, mixOn).flatMap((verdict, index) => providerRow(verdict, index, names) ?? [])
   }
 }
 
-export function mixedVerdict (ordered: readonly ProviderVerdict[], mixOn: boolean): MixedVerdict {
+export function mixedVerdict (ordered: readonly ProviderVerdict[], mixOn: boolean, names: readonly string[] = []): MixedVerdict {
   const considered = consideredOf(ordered, mixOn)
   const first = ordered[0] ?? OFF
   const shown = considered.find(isJudged)
   const verdict = shown ?? TELLING_ORDER.map((status) => considered.find((candidate) => candidate.status === status)).find((found) => found !== undefined) ?? OFF
-  return { verdict, first, mix: mixVerdicts(ordered, mixOn) }
+  return { verdict, first, mix: mixVerdicts(ordered, mixOn, names) }
 }
