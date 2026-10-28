@@ -3,7 +3,7 @@
 // it carries passes its own vectors in the decoder host, and an integration that provides a code passes the vectors of
 // the module that defines it. Nothing here writes; the caller installs what passed.
 import { createHash } from 'node:crypto'
-import type { Integration, StandardIntegration } from '../../contracts/index.js'
+import type { Integration, NetworkNodeIntegration, StandardIntegration } from '../../contracts/index.js'
 import { providesOf } from '../../integrations/dependency-graph.js'
 import { runConformance } from '../../standards/conformance.js'
 import type { ConformanceInvoke, ConformanceReport } from '../../standards/conformance.js'
@@ -12,7 +12,8 @@ import type { StandardRegistryView } from '../../standards/registry.js'
 import { validateModule } from '../../standards/validate-module.js'
 import { MAX_DECODER_BYTES, checkWasmLimits } from '../../standards/wasm-limits.js'
 import type { DecoderRunner } from '../standards/decoder-runner.js'
-import { conformanceFailed, decoderFailed, decoderUnchecked, fileMissing, moduleHash, moduleInvalid, moduleWrongCode } from './run-refusals.js'
+import type { StartedNode } from './node-hosting.js'
+import { conformanceFailed, decoderFailed, decoderUnchecked, fileMissing, moduleHash, moduleInvalid, moduleWrongCode, nodeNotStarted, nodeNotStopped, nodeUnchecked } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 
 /** The most bytes a module's file may have. Official ones are a few kilobytes. */
@@ -31,6 +32,11 @@ export interface ConformanceDeps {
   readonly registry: StandardRegistryView
   /** How the vectors of a code reach the integration that provides it. Absent for a code, its vectors that call the integration fail as unavailable. */
   readonly invokeFor?: ((integration: Integration, code: string) => ConformanceInvoke | undefined) | undefined
+  /**
+   * Starts the host of a page node over the bundle the install pinned for its tests. Absent, a page node cannot be tested here and
+   * is refused. The caller ends what it starts.
+   */
+  readonly startNode?: ((declaration: NetworkNodeIntegration) => Promise<StartedNode>) | undefined
 }
 
 export type StandardCheck =
@@ -107,4 +113,30 @@ export async function checkProvides (declaration: Integration, name: string, dep
     }
   }
   return { report: total }
+}
+
+/**
+ * A node that runs as a page, tested through its host: the host is started over the pinned bundle with no network and no grant,
+ * the vectors of each code it provides go through its channel, and the host is ended before the answer, whatever the answer is. A
+ * node whose host cannot be ended is refused, since what it kept could not be cleared.
+ */
+export async function checkNode (declaration: NetworkNodeIntegration, deps: ConformanceDeps): Promise<{ readonly report: ConformanceReport | undefined } | { readonly refusal: RunRefusal }> {
+  const { name } = declaration
+  if (deps.startNode === undefined) return { refusal: nodeUnchecked(name) }
+  const started = await deps.startNode(declaration)
+  if (!started.ok) return { refusal: nodeNotStarted(name) }
+  let checked: Awaited<ReturnType<typeof checkProvides>>
+  try {
+    checked = await checkProvides(declaration, name, { ...deps, invokeFor: (_integration, code) => started.invokeFor(code) })
+  } catch (error) {
+    await started.end().catch(() => undefined)
+    throw error
+  }
+  try {
+    await started.end()
+  } catch (error) {
+    console.warn(`[integrations] the host of ${name} did not end after its tests: ${String(error)}`)
+    return { refusal: nodeNotStopped(name) }
+  }
+  return checked
 }

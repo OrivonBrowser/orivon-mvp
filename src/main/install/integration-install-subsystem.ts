@@ -9,11 +9,13 @@ import { installIntegrationHostSeam } from '../dev/dev-integration-install.js'
 import { isDevEthName } from '../dev/eth-resolver.js'
 import { netFetchJson } from '../browsing/score-provider-client.js'
 import { askCaller } from '../consent/ask-caller.js'
+import { createNodeHosting } from '../integration-host/node-hosting.js'
 import { createIntegrationBundles } from '../integrations/integration-bundles.js'
 import { createIntegrationInstall } from '../integrations/integration-install.js'
 import { restoreInstalledStandards } from '../integrations/restore-standards.js'
 import { publishIntegrationInstall } from '../registry.js'
 import type { Subsystem } from '../registry.js'
+import { hostedChannelsOf } from '../standards/hosted-providers.js'
 import { createDecoderHost } from '../standards/decoder-host/decoder-host-launch.js'
 import { createDecoderRunner } from '../standards/decoder-runner.js'
 import type { DecoderRunner } from '../standards/decoder-runner.js'
@@ -47,6 +49,8 @@ export const integrationInstallSubsystem: Subsystem = {
       use: broker.use,
       provider: { fetchJson: netFetchJson, isDevEthName },
       decoders,
+      // A page node is tested in a host of its own, over the bundle the install just pinned; both are read when a node is started.
+      nodes: createNodeHosting({ host: () => ctx.integrationHost, hub: () => hostedChannelsOf(standards), storage: (origin) => bundles.bundleStorageFor(origin), registry: standards.view }),
       ask: askCaller,
       // Before any grant, record or file of the integration is touched: the host stops, its session is cleared, and only then does the removal go on.
       endHost: async (principal: Principal) => { await ctx.integrationHost?.end(principal) }

@@ -18,8 +18,8 @@ export interface RoutedRequest {
   readonly code: string
   readonly fn: string
   readonly args: readonly unknown[]
-  /** The integration to ask, and no other. */
-  readonly provider: Principal
+  /** The integration to ask, and no other; absent, the providers in the person's order, as a site's call goes. */
+  readonly provider?: Principal
   /** The depth of the call this one is made inside: 0 for a call that is the first of its chain. */
   readonly parentDepth?: number
   /** Whom the chain serves. */
@@ -88,7 +88,7 @@ export function createHostCallSeam (deps: {
     const depth = (request.parentDepth ?? 0) + 1
     const deadlineAt = Date.now() + (request.timeoutMs ?? DEFAULT_TIMEOUT_MS)
     try {
-      const channel = await deps.channels()?.channelFor(request.provider)
+      const channel = request.provider === undefined ? undefined : await deps.channels()?.channelFor(request.provider)
       if (channel === undefined) return { ok: false, code: 'unavailable', ms: performance.now() - started }
       const value = await channel.call({ code: request.code, fn: request.fn, args: request.args, depth, deadlineAt, signal: asker.signal, serves: { caller: ASKER, ...(request.onBehalfOf === undefined ? {} : { onBehalfOf: request.onBehalfOf }), depth, deadlineAt } })
       return { ok: true, value, ms: performance.now() - started }
@@ -111,7 +111,7 @@ export function createHostCallSeam (deps: {
       deadlineAt: Date.now() + (request.timeoutMs ?? DEFAULT_TIMEOUT_MS) + HOP_MS
     }
     try {
-      const value = await deps.router.callInternal('internal:browser', request.code, request.fn, request.args, { provider: request.provider, parent, signal: asker.signal })
+      const value = await deps.router.callInternal('internal:browser', request.code, request.fn, request.args, { ...(request.provider === undefined ? {} : { provider: request.provider }), parent, signal: asker.signal })
       return { ok: true, value, ms: performance.now() - started }
     } catch (error) {
       const code = (error as { code?: unknown } | null)?.code
@@ -161,9 +161,9 @@ export function createHostCallSeam (deps: {
 }
 
 /**
- * Stands in for the conformance of S4-08a, which runs an installed node's vectors through its channel: answers each vector that
- * expects a refusal with that refusal, and reaches nothing for a vector that expects an answer, which a run with no network
- * leaves out anyway.
+ * Stands in for the conformance of an integration the install tests through no host of its own: answers each vector that expects
+ * a refusal with that refusal, and reaches nothing for a vector that expects an answer, which a run with no network leaves out
+ * anyway. A node that runs as a page is not tested with it; its vectors go through its own host.
  */
 export function conformanceStandIn (view: Pick<StandardRegistryView, 'lookup'>): (integration: Integration, code: string) => ConformanceInvoke | undefined {
   return (_integration, code) => {

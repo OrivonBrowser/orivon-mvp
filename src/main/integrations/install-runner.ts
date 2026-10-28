@@ -18,10 +18,11 @@ import type { InstallPlan, InstallPlanDeps, InstallPlanRequest, PlanItem } from 
 import { describeInstall, fits, readInstallAnswer } from './install-prompt.js'
 import type { ItemAnswer, PromptItem } from './install-prompt.js'
 import type { Refusal } from './install-refusals.js'
-import type { FetchedBundle, IntegrationBundles } from './integration-bundles.js'
+import type { FetchedBundle, IntegrationBundles, PinResult } from './integration-bundles.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { withAskEachTime } from './link-scheme-rows.js'
 import { checkItem } from './item-checks.js'
+import type { NodeHosting } from './node-hosting.js'
 import type { ProviderCheckDeps } from './provider-checks.js'
 import { alreadyAdded, bundleUnavailable, declaredDifferently, fileMissing, moduleInvalid, notSaved, otherBundle, tooLarge, tooMany } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
@@ -36,6 +37,8 @@ export interface InstallRunDeps extends InstallPlanDeps {
   readonly provider: ProviderCheckDeps
   readonly decoders?: ConformanceDeps['decoders']
   readonly invokeFor?: ConformanceDeps['invokeFor']
+  /** Starts the host of a page node for its tests. Absent, a page node cannot be tested and is refused. */
+  readonly nodes?: NodeHosting | undefined
   /** Asks in the calling tab's panel (`askCaller`). */
   readonly ask: (caller: DialogCaller | undefined, spec: QuestionSpec, signal?: AbortSignal) => Promise<QuestionResult>
 }
@@ -115,13 +118,47 @@ async function fetchFiles (deps: InstallRunDeps, plan: InstallPlan, items: reado
   return { refusal }
 }
 
+/**
+ * The pin a page node's tests need before the person is asked: its host serves the bundle from the integrations' store, so the
+ * bundle is pinned first and taken back with the rest when nothing is added. A pin another record of the origin holds stays.
+ */
+interface EarlyPin {
+  readonly ensure: () => Promise<PinResult>
+  /** The hash pinned, once it is. */
+  readonly hash: () => string | undefined
+  /** Releases the origin's bundle, unless a record of the origin holds one. */
+  readonly takeBack: () => Promise<void>
+}
+
+function pinEarly (deps: InstallRunDeps, plan: InstallPlan, bundle: FetchedBundle): EarlyPin {
+  let pinning: Promise<PinResult> | undefined
+  let hash: string | undefined
+  let held = false
+  return {
+    ensure: async () => await (pinning ??= (async () => {
+      held = deps.integrations.grants.list().some((grant) => grant.origin === plan.origin && grant.bundleHash !== undefined)
+      const pinned = await deps.bundles.pin(bundle)
+      if (pinned.ok) hash = pinned.bundleHash
+      return pinned
+    })()),
+    hash: () => hash,
+    takeBack: async () => { if (!held && hash !== undefined) await deps.bundles.release(plan.origin) }
+  }
+}
+
 /** What each item proves before the person is asked: its provider answers, its module is the declared file, its vectors pass. The first refusal ends the run. */
-async function checkAll (deps: InstallRunDeps, plan: InstallPlan, items: readonly PlanItem[], bundle: FetchedBundle | undefined): Promise<Checked | { readonly refusal: RunRefusal }> {
+async function checkAll (deps: InstallRunDeps, plan: InstallPlan, items: readonly PlanItem[], bundle: FetchedBundle | undefined, pin: EarlyPin | undefined): Promise<Checked | { readonly refusal: RunRefusal }> {
+  const { nodes } = deps
   const conformance: ConformanceDeps = {
     files: { origin: plan.origin, read: async (path, maxBytes) => bundle === undefined ? undefined : await deps.bundles.readFetched(bundle, path, maxBytes) },
     decoders: deps.decoders,
     registry: deps.standards.view,
-    invokeFor: deps.invokeFor
+    invokeFor: deps.invokeFor,
+    startNode: nodes === undefined ? undefined : async (declaration) => {
+      if (pin === undefined) return { ok: false, reason: 'the site\'s files were not downloaded' }
+      const pinned = await pin.ensure()
+      return pinned.ok ? await nodes.start({ origin: plan.origin, declaration, bundleHash: pinned.bundleHash }) : { ok: false, reason: pinned.reason }
+    }
   }
   const modules = new Map<string, StandardModule>()
   const reports = new Map<string, ConformanceReport>()
@@ -139,14 +176,18 @@ interface Writing {
   readonly items: readonly PlanItem[]
   readonly answers: ReadonlyMap<string, ItemAnswer>
   readonly bundle: FetchedBundle | undefined
+  /** The pin made for a page node's tests, if one was; the bundle is not pinned again. */
+  readonly pin: EarlyPin | undefined
   readonly checked: Checked
 }
 
 /** Writes in the order that leaves the least to take back: files, standards, code grants, records, and the rows last. `undo` holds what to take back, newest first. */
 async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | Promise<void>)[]): Promise<InstallRunResult> {
-  const { plan, items, answers, bundle, checked } = work
-  let bundleHash: string | undefined
-  if (bundle !== undefined) {
+  const { plan, items, answers, bundle, pin, checked } = work
+  let bundleHash: string | undefined = pin?.hash()
+  if (bundleHash !== undefined && pin !== undefined) {
+    undo.push(async () => { await pin.takeBack() })
+  } else if (bundle !== undefined) {
     const had = await deps.bundles.pinnedHash(plan.origin) !== undefined
     const pinned = await deps.bundles.pin(bundle)
     if (!pinned.ok) {
@@ -218,9 +259,10 @@ async function installOnce (deps: InstallRunDeps, request: InstallRunRequest): P
   const fetched = await fetchFiles(deps, plan, items, request)
   if ('refusal' in fetched) return refused(fetched.refusal)
   const { bundle } = fetched
+  const pin = bundle === undefined ? undefined : pinEarly(deps, plan, bundle)
   let handedOver = false
   try {
-    const checked = await checkAll(deps, plan, items, bundle)
+    const checked = await checkAll(deps, plan, items, bundle, pin)
     if ('refusal' in checked) return refused(checked.refusal)
     const shown: PromptItem[] = items.map((item) => ({
       id: item.id,
@@ -241,7 +283,7 @@ async function installOnce (deps: InstallRunDeps, request: InstallRunRequest): P
     const undo: (() => void | Promise<void>)[] = []
     handedOver = true
     try {
-      const result = await write(deps, { plan, items, answers: new Map(answer.items.map((given) => [given.id, given])), bundle, checked }, undo)
+      const result = await write(deps, { plan, items, answers: new Map(answer.items.map((given) => [given.id, given])), bundle, pin, checked }, undo)
       if (result.outcome !== 'installed') await takeBack(undo)
       return result
     } catch (error) {
@@ -250,7 +292,10 @@ async function installOnce (deps: InstallRunDeps, request: InstallRunRequest): P
       return refused(notSaved())
     }
   } finally {
-    if (bundle !== undefined && !handedOver) await bundle.discard()
+    if (bundle !== undefined && !handedOver) {
+      await pin?.takeBack()
+      await bundle.discard()
+    }
   }
 }
 
