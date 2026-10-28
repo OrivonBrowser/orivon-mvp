@@ -10,6 +10,7 @@ import { publishCatalogue } from '../registry.js'
 import type { Subsystem, SubsystemContext } from '../registry.js'
 import { catalogueSheetSourceFor } from './catalogue-sheet-source.js'
 import { FEATURED_CATALOGUE_ID, featuredFeed } from './builtins/catalogue.js'
+import { servedFeedUrl } from './catalogue-feed-url.js'
 import { createCatalogueFeeds } from './catalogue-feeds.js'
 import type { CatalogueRow } from './catalogue-feeds.js'
 import { createCatalogueService } from './catalogue-service.js'
@@ -52,7 +53,7 @@ export const catalogueSubsystem: Subsystem = {
     const feeds = createCatalogueFeeds({
       userData: ctx.privateSession ? null : ctx.app.getPath('userData'),
       rows: () => ctx.privateSession ? [] : catalogueRows(integrations.entries()),
-      fetchJson: netFetchJson
+      fetchJson: async (address) => await netFetchJson(servedFeedUrl(address))
     })
     // Another instance of the sheet, over the same facts, for a card's 'Find one'.
     const findSheet = missingProviderSheetFor(ctx, [catalogueSheetSourceFor(ctx)])

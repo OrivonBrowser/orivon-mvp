@@ -3,6 +3,7 @@
 // function it is handed, bounded by one clock, and never writes.
 import type { CatalogueIntegration, SearchIntegration, Web3ScoreIntegration } from '../../contracts/index.js'
 import { contentAddress, parseCatalogueFeed } from '../../integrations/catalogue-feed.js'
+import { servedFeedUrl } from './catalogue-feed-url.js'
 import { findEvaluation, parseDescriptor } from '../../trust/score-provider.js'
 import type { ScoreSubject } from '../../trust/score-provider.js'
 import { isValidSearchTemplate } from '../browsing/search-engines.js'
@@ -83,7 +84,7 @@ export async function checkScoreProvider (declaration: Web3ScoreIntegration, dep
 export async function checkCatalogueFeed (declaration: CatalogueIntegration, deps: ProviderCheckDeps): Promise<CheckResult> {
   if (!contentAddress(declaration.feed).ok) return refused(feedNotContentAddressed())
   const read = async (): Promise<CheckResult> => {
-    const feed = await deps.fetchJson(declaration.feed)
+    const feed = await deps.fetchJson(servedFeedUrl(declaration.feed))
     return feed.kind === 'ok' && parseCatalogueFeed(feed.body).ok ? ok : refused(feedUnreadable())
   }
   return await within(deps.answerMs ?? ANSWER_MS, read(), feedUnreadable())

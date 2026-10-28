@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CatalogueIntegration, SearchIntegration, Web3ScoreIntegration } from '../../../contracts/index.js'
 import type { FetchedJson } from '../../browsing/score-provider-client.js'
+import { servedFeedUrl } from '../catalogue-feed-url.js'
 import { checkCatalogueFeed, checkScoreProvider, checkSearchTemplate } from '../provider-checks.js'
 import type { ProviderCheckDeps } from '../provider-checks.js'
 
@@ -83,7 +84,7 @@ describe('checkScoreProvider', () => {
 describe('checkCatalogueFeed', () => {
   const FEED = `ipfs://bafy${'f'.repeat(50)}`
   const catalogue: CatalogueIntegration = { type: 'catalogue', id: 'cat', name: 'Cat', feed: FEED }
-  const feed = (body: unknown): ProviderCheckDeps => depsOver({ [FEED]: served(body) })
+  const feed = (body: unknown): ProviderCheckDeps => depsOver({ [servedFeedUrl(FEED)]: served(body) })
 
   it('passes a feed in the catalogue format', async () => {
     expect(await checkCatalogueFeed(catalogue, feed({ format: 'orivon-catalogue/1', name: 'Cat', entries: [{ address: 'node.eth', name: 'A node' }] }))).toEqual({ ok: true })

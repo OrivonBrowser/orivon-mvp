@@ -29,6 +29,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `remove-integration.ts` | `removeIntegration`: the host first, then the code grants, rows, record and the defined standard, and the bundle with the site's last integration |
 | `restore-standards.ts` | at each start, reads the standards of the installed integrations again from their bundle into the live registry |
 | `turns.ts`, `integration-install.ts` | one queue for the installs and removals of a profile, and the pair (`install`, `remove`) the rest of the browser is given |
+| `catalogue-feed-url.ts` | the address a feed at `ipfs://<cid>` is fetched at, since a request from the main process reaches no `ipfs:` handler |
 | `catalogue-feeds.ts` | `createCatalogueFeeds`: the feed files of the catalogue rows, fetched by content identifier ahead of any need, kept as `integrations/feeds/<cid>.json`, and handed to the matcher; a file no row names any more is deleted |
 | `catalogue-service.ts` | `createCatalogueService`: who provides a code, record type, namespace or type, matched on this computer, scored by the Web3 Score level of the matches and ranked; the object published as `ctx.catalogue` |
 | `catalogue-sheet-source.ts` | the candidates the missing-provider sheet lists above Explore, and what choosing one does (the install question of that site) |
@@ -42,7 +43,7 @@ TypeScript over `node:fs` and runs under plain vitest.
 [`src/broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts), and
 [`src/loader/manifest/integrations.ts`](../../loader/manifest/integrations.ts) (the reader of a pinned declaration and its hash),
 [`src/standards/official/`](../../standards/official/) (the modules a row is registered for) and
-[`src/protocols/resolution/load-order.ts`](../../protocols/resolution/load-order.ts) (the sources of 'Load sites from'). It reads the
+[`src/protocols/resolution/load-order.ts`](../../protocols/resolution/load-order.ts) (the sources of 'Load sites from') and [`src/protocols/builtin.ts`](../../protocols/builtin.ts) (the address a content identifier is served at). It reads the
 types of the nodes, the light client and Nym from [`../verifier/`](../verifier/), [`../route/`](../route/) and
 [`../../protocols/local-node/`](../../protocols/local-node/), and nothing else of them. The install plan reads the types of
 [`src/loader/`](../../loader/) (the first-visit read of a manifest), the modules and the risk table of [`src/standards/`](../../standards/),
