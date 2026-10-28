@@ -122,9 +122,11 @@ to the host, only from its main frame; each socket's bytes travel on a port that
 a change that takes it away ends the sockets already open. A datagram socket and a listening server are refused.
 
 **Tunnels.** An integration whose type is `tunnel` calls `provideTunnel(open)` once. The browser calls
-`open({ host, port })` for each connection routed through it and takes back the stream: `readable` and
-`writable` carrying plaintext bytes, as a `TcpSocket`'s do. The target is all the integration is told
-of a connection. `open` carries the `tcp` kind; a `udp` kind has no opener on this surface yet (provisional: the first UDP tunnel integration settles its shape).
+`open({ host, port, isolation })` for each connection routed through it and takes back the stream: `readable` and
+`writable` carrying plaintext bytes, as a `TcpSocket`'s do. The target and its isolation token are all the integration is told
+of a connection. The token is the same for every connection of one identity the browser keeps apart (a site, a profile, a temporary
+session, a node) and differs between identities, and it names no origin: a tunnel that isolates its circuits by it, as Tor does by a
+SOCKS sign-in, gives each identity circuits of its own. The browser cannot check that a tunnel does; a Web3 Score judges that. `open` carries the `tcp` kind; a `udp` kind has no opener on this surface yet (provisional: the first UDP tunnel integration settles its shape).
 
 ## The channel
 

@@ -55,10 +55,17 @@ export type IntegrationFunction = (
  */
 export type IntegrationImplementation = Readonly<Record<string, IntegrationFunction>>
 
-/** Where a tunnel is asked to reach. */
+/** Where a tunnel is asked to reach, and for whom. */
 export interface TunnelTarget {
   readonly host: string
   readonly port: number
+  /**
+   * A token that stays the same for every connection of one identity the browser keeps apart (a site, a profile, a temporary
+   * session, a node) and differs between identities, so a tunnel that isolates its circuits by it, as Tor does by a SOCKS
+   * sign-in, gives each identity circuits of its own. It names no origin and cannot be turned back into one; the browser does
+   * not check that the tunnel uses it.
+   */
+  readonly isolation: string
 }
 
 /** One stream of tunnelled traffic, as the plaintext bytes of the connection. */
@@ -122,7 +129,7 @@ export interface OrivonIntegrationHost {
    * only on an integration whose entry declares type `tunnel`; absent on
    * every other. Once: a second call throws `'invalid'`. The browser calls
    * `open` for each connection routed through this tunnel and never with
-   * more than the target. `open` carries the `tcp` kind; a `udp` kind has no
+   * more than the target and its isolation token. `open` carries the `tcp` kind; a `udp` kind has no
    * opener on this surface yet (provisional: the first UDP tunnel
    * integration settles its shape).
    */
