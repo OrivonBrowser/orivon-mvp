@@ -15,6 +15,7 @@ if (location.pathname === '/ext-workers') {
       orivon: typeof orivon,
       selfOrivon: typeof self.orivon,
       names: Object.getOwnPropertyNames(self).filter((name) => /orivon/i.test(name)),
+      symbols: Object.getOwnPropertySymbols(self).map(String).filter((name) => /orivon/i.test(name)),
       origin: String(self.origin),
       frame: frame.trim().replace(/^at\\s+/, '').slice(0, 24)
     }

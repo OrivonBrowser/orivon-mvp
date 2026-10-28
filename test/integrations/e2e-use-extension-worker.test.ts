@@ -21,13 +21,13 @@ import type { AppServer } from './use-support.js'
 import type { WorkerAsk, WorkerReply } from './worker-use-worker-entry.js'
 
 const SLOT = 'orivon-worker-starter'
-const PAGE = { type: 'text/html; charset=utf-8', body: '<!doctype html><title>site</title><body>site<script src="/page.js"></script></body>' }
+const PAGE = { type: 'text/html; charset=utf-8', body: '<!doctype html><title>site</title><body>site<script>window.__inlineRan = true</script><script src="/page.js"></script></body>' }
 const SCORE_HANDLE = { code: 'WEB3_SCORE_0_1', functions: ['websiteScore'], frozen: true, noPrototype: true, thenable: false }
 /** How long a question that must not appear is given to appear. */
 const ABSENCE_SETTLE_MS = 1_000
 
 /** What an extension's Worker reported of itself, parsed from the document element's dataset. */
-interface Seen { readonly orivon: string, readonly selfOrivon: string, readonly names: readonly string[], readonly origin: string, readonly frame: string, readonly use?: string }
+interface Seen { readonly orivon: string, readonly selfOrivon: string, readonly names: readonly string[], readonly symbols: readonly string[], readonly origin: string, readonly frame: string, readonly use?: string }
 
 let app: ElectronApplication
 let chrome: Page
@@ -89,10 +89,10 @@ async function openExtWorkers (): Promise<Page> {
  */
 async function expectNoOrivon (view: Page): Promise<void> {
   const blob = await extensionWorker(view, 'blob')
-  expect(blob, 'the blob: Worker the extension started').toMatchObject({ orivon: 'undefined', selfOrivon: 'undefined', names: [], origin: site.origin })
+  expect(blob, 'the blob: Worker the extension started').toMatchObject({ orivon: 'undefined', selfOrivon: 'undefined', names: [], symbols: [], origin: site.origin })
   expect((blob as Seen).frame).toMatch(/^blob:http:\/\/127\.0\.0\.1:/)
   const data = await extensionWorker(view, 'data')
-  expect(data, 'the data: Worker the extension started').toMatchObject({ orivon: 'undefined', selfOrivon: 'undefined', names: [], origin: 'null' })
+  expect(data, 'the data: Worker the extension started').toMatchObject({ orivon: 'undefined', selfOrivon: 'undefined', names: [], symbols: [], origin: 'null' })
   expect((data as Seen).frame).toMatch(/^data:/)
   expect((blob as Seen).use).toBeUndefined()
   expect((data as Seen).use).toBeUndefined()
@@ -104,6 +104,7 @@ it('[app:extension-worker-gets-no-orivon] a blob: or data: Worker an extension\'
 
   // Holding nothing: the extension's workers start, run and find no orivon in their scope.
   const first = await openExtWorkers()
+  expect(await first.evaluate(() => (window as unknown as { __inlineRan?: boolean }).__inlineRan)).toBe(true)
   await expectNoOrivon(first)
   expect(await questionGone(app)).toBe(true)
 
@@ -116,6 +117,7 @@ it('[app:extension-worker-gets-no-orivon] a blob: or data: Worker an extension\'
   // Holding a code grant: the next document is served the script policy that keeps workers, and the extension's workers are
   // still no better off. The page's own Worker gets its handle with no question, from a document that also holds theirs.
   const next = await openExtWorkers()
+  expect(await next.evaluate(() => (window as unknown as { __inlineRan?: boolean }).__inlineRan), 'the script policy of a code grant stops inline script').toBeUndefined()
   await expectNoOrivon(next)
   await delay(ABSENCE_SETTLE_MS)
   expect(await questionGone(app)).toBe(true)
