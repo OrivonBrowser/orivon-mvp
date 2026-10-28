@@ -28,6 +28,7 @@ import { describeInstallPanel, installConsentQuestion } from '../../src/main/con
 import { missingProviderQuestion } from '../../src/main/consent/missing-provider-sheet.js'
 import { linkPickerQuestion } from '../../src/main/shell/link-picker-question.js'
 import { describeInstall } from '../../src/main/integrations/install-prompt.js'
+import { restartQuestion } from '../../src/main/integrations/restart-offer.js'
 import type { PromptItem } from '../../src/main/integrations/install-prompt.js'
 import type { ElectronApplication } from 'playwright'
 import type { Integration } from '../../src/contracts/index.js'
@@ -557,6 +558,36 @@ for (const scheme of SCHEMES) {
       await closeElectron(app)
     }
   }, QA_TEST_TIMEOUT_MS * 2)
+
+  it(`the restart question after a name resolver is added says which names open, with Later beside a guarded Restart now (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme })
+    try {
+      await stubNativeDialogs(app)
+      await runPhase('visual state of the restart question', async (check) => {
+        await visit(app, chrome, `${server.origin}/`)
+        await askDevQuestion(app, restartQuestion(['.sol', '.bonk']))
+        const panel = await waitQuestion(app)
+        await panel.waitForSelector('.q:not(.arming)')
+        const said = await readQuestion(panel)
+        check('the title says resolvers were added and the message names both namespaces', said.title === 'Name resolvers added' && said.message === 'Restart Orivon to open .sol and .bonk names.', JSON.stringify(said))
+        check('two buttons, Later and Restart now, and no rows or chips', said.buttons.join('|') === 'Later|Restart now' && said.options.length === 0 && said.choices.length === 0, JSON.stringify(said))
+        const fit = await panelFits(panel)
+        check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
+        await state(check, app, `restart-question-${scheme}`, {
+          expected: 'A small question panel floats under the address pill. The heading reads "Name resolvers added" and under it, in bold, "Restart Orivon to open .sol and .bonk names." with a dim line below: "Orivon sets up the names it opens when it starts, so a new one works after a restart." There are no radio rows, no switches and no chips. Two buttons at the right end: Later (outlined) and Restart now (filled). Nothing is cut or overlaps.',
+          action: 'Asked the panel the question an install raises after it adds name resolvers for two namespaces the browser does not route yet, through the test hook.',
+          pointer: 'keep',
+          ignore: [FIXTURE_ADDRESS]
+        })
+        await answerQuestion(app, 'Later')
+        expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
+        check('Later answers with the first button', (await devQuestionResults(app))[0]?.response === 0, JSON.stringify((await devQuestionResults(app))[0]))
+        check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
 }
 
 /** The address text of the site on a mapped name: its port changes on every run. */
