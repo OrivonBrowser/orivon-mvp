@@ -179,7 +179,7 @@ it('[app:integration-remove-clears-grants] a visitor granted a code the site def
       const panel = await waitQuestion(app, 30_000)
       await panel.waitForSelector('.q:not(.arming)')
       const question = await readQuestion(panel)
-      check(`the visitor is asked again, from the start: nothing it held on the old standard stands (${question.title})`, /wants to use things from your browser$/.test(question.title))
+      check(`the visitor is asked again, from the start: nothing it held on the old standard stands (${question.title})`, /wants to use your Bitcoin network$/.test(question.title))
       check('about the standard, now one group', JSON.stringify((await readRows(panel)).map((r) => r.tag)) === JSON.stringify([TRADE]))
       await answerQuestion(app, 'Not now')
       check('and the call answers denied until it is let in', JSON.stringify(await reasked.outcome) === JSON.stringify({ error: 'denied' }))
