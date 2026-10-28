@@ -1,7 +1,7 @@
 // The strings a page controls that reach a native menu: a selection, a
 // misspelt word, a suggestion. A menu label is parsed for mnemonics and has no
 // room for a paragraph, so they are cleaned and cut here. Pure: no Electron.
-import { CUSTOM_SEARCH_ENGINE, SEARCH_ENGINES } from '../browsing/search-engines.js'
+import { CUSTOM_SEARCH_ENGINE, webEngineFor } from '../browsing/search-engines.js'
 
 const LABEL_LIMIT = 30
 /** What a search may carry: a whole paragraph is a selection, not a question. */
@@ -23,7 +23,7 @@ export function queryFrom (selection: string): string {
 /** The name of the engine a search goes to. A custom template has no name a menu can trust. */
 export function engineLabelFor (engineId: string): string {
   if (engineId === CUSTOM_SEARCH_ENGINE) return 'the Web'
-  return SEARCH_ENGINES.find((engine) => engine.id === engineId)?.label ?? 'the Web'
+  return webEngineFor(engineId)?.label ?? 'the Web'
 }
 
 /** `Search <Engine> for “<text>”`, the text cut to 30 characters. */

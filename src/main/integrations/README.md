@@ -14,8 +14,8 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `registry-assembly.ts` | puts the files and the built-ins this build ships together at start-up, and repairs what a hand-edited file would break |
 | `integrations-service.ts` | `IntegrationsService`: the rows, `providersFor`, `onChange`, `seedBuiltIns`, `change`, `install`, `uninstall`, `setPrivateWindows` and the grant store |
 | `integrations-subsystem.ts` | creates the service, publishes it as `ctx.integrations` and registers the built-ins |
-| `builtins/` | the rows this build ships, one source for each feature (`network-nodes`, `name-resolution`, `tunnels`, `loading`, `dashboard`, `extensions`, `standards`); `index.ts` lists them in `BUILTIN_SOURCES`, where a feature that ships a built-in appends one line |
-| `seed-builtins.ts` | registers the sources at each start, and keeps the rows that mirror a setting or an extension level with it |
+| `builtins/` | the rows this build ships, one source for each feature (`network-nodes`, `name-resolution`, `tunnels`, `loading`, `dashboard`, `extensions`, `search`, `standards`); `index.ts` lists them in `BUILTIN_SOURCES`, where a feature that ships a built-in appends one line |
+| `seed-builtins.ts` | registers the sources at each start, and keeps the rows that mirror a setting or an extension level with it; the default search row is level with Settings both ways |
 | `builtin-health.ts` | what each row reports about itself, from the switch in Settings, the node or tunnel, and the codes it uses |
 | `install-plan.ts` | `buildInstallPlan` (what installing a site's integrations would do, and why a declaration is refused) and `checkDeclaration` (the checks of one declaration, which use on the fly runs too) |
 | `install-refusals.ts` | the words and the code of every refusal an install makes |

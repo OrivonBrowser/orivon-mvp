@@ -2,7 +2,7 @@
 // `<keyword> <terms>` searches the engine that owns the keyword; anything else goes to the default.
 import { defaultTemplate, fillTemplate } from './search-engines.js'
 
-export type EngineKind = 'builtin' | 'site' | 'custom'
+export type EngineKind = 'builtin' | 'installed' | 'site' | 'custom'
 
 /** An engine as the address bar and Settings see it. */
 export interface EngineView {
@@ -12,6 +12,8 @@ export interface EngineView {
   /** `%s` marks where the terms go. */
   readonly template: string
   readonly kind: EngineKind
+  /** The site that offered an installed engine, whose keyword is empty: only the other kinds are searched by keyword. */
+  readonly origin?: string
 }
 
 /** What a search with no keyword goes to. `name` is empty when the person's own address is not one of the engines. */

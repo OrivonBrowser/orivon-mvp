@@ -6,8 +6,8 @@ operation), `bookmark-file.ts` (reading and writing the file, pure),
 `bookmarks-domain.ts` (what the Bookmarks page may ask, each field checked), `bookmarks-undo.ts` (what a delete in it can take back),
 `bookmarks-html-export.ts` (the Netscape bookmark file, pure) and `bookmarks-export-runner.ts` (the save dialog and the write),
 `favicon.ts` (which icon a tab shows, and the capture), `favicon-fetch.ts` (the fetch and its T12 gate), its pure byte-sniffing half `favicon-format.ts` (a tab's icon as a `data:` URL) and `favicon-timeout.ts` (how long a fetch may take),
-`search-engines.ts` (the built-in Web2 engines, their keywords and suggestion addresses, the Web3 engines, and the template rule), `search-resolve.ts` and
-`search-current.ts` (which engine a typed search goes to: the Web3 engine or the Web2 one by `search.mode`, with keywords working in both; pure), `search-engine-store.ts` (the engines a person keeps in
+`search-engines.ts` (the built-in Web2 engines, their keywords and suggestion addresses, the Web3 engines, the template rule, and the accessors that read the engines open in the registry once it hands them in with `useEngineSource`: the Web2 and Web3 lists, the check of a chosen engine, an engine's suggestion address), `search-resolve.ts` and
+`search-current.ts` (which engine a typed search goes to: the Web3 engine or the Web2 one by `search.mode`, with keywords working in both; pure), `search-engine-store.ts` (the engines open in the registry, then the ones a person keeps in
 `search-engines.json`; its rules are in `search-engine-rules.ts` and the starting site engines in `site-engines.ts`),
 `favicon-cache.ts` (the icons already fetched), `bookmark-types.ts` (the node, bar item and import shapes, types only), `site-trust.ts` (the Web3 Score page and the
 toolbar shield's data), `site-loading.ts` (what the site-info popover offers about where a site loads from: the person's choice for it and the rows that could load it; pure), `shown-name.ts` (the name a page is shown at, in the form a provider lists names in), `site-home.ts` (what decides whether a judged level counts at a page: where it is shown for an evaluation that lists names, and for one that lists none where the content's manifest says it lives, `ADR-0056`), `score-provider-client.ts` (asks the chosen Web3 Score provider, `ADR-0054`), `page-score-lookup.ts` (what
@@ -21,7 +21,7 @@ dynamically and only for `net.fetch`: outside a real Electron process the packag
 a path string.
 
 **What it depends on.** [`../../broker/policy/`](../../broker/policy/) (`address.ts`,
-`origin.ts`; `pin.ts`, `connect.ts` types), [`../../broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts)
+`origin.ts`; `pin.ts`, `connect.ts` types; `principal.ts`, to tell the id of a site's search engine), [`../../broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts)
 (`writeFileAtomicAsync`, `bookmarks.ts`'s own write), [`../../trust/`](../../trust/),
 [`../../loader/electron/resolve.ts`](../../loader/electron/resolve.ts),
 [`../../protocols/builtin.ts`](../../protocols/builtin.ts),

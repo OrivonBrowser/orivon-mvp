@@ -3,7 +3,7 @@
 // judges the rest; nothing in a reply is an address the page could be made to act on.
 import type { InternalDomain } from '../pages/internal-ipc.js'
 import type { SettingsStore } from '../settings/settings-store.js'
-import { CUSTOM_SEARCH_ENGINE, defaultTemplate, SEARCH_ENGINES } from './search-engines.js'
+import { CUSTOM_SEARCH_ENGINE, defaultTemplate, suggestUrlFor, web2Engines, web3Engines } from './search-engines.js'
 import type { EngineDraft } from './search-engine-rules.js'
 import type { SearchEngineStore, StoreResult } from './search-engine-store.js'
 
@@ -47,7 +47,9 @@ export function searchEnginesDomain (store: SearchEngineStore, settings: Setting
       engines,
       defaultId: defaultEngine?.id ?? null,
       defaultName: defaultEngine?.name ?? '',
-      suggestable: SEARCH_ENGINES.some((engine) => engine.id === defaultEngine?.id && engine.suggestUrl !== undefined),
+      suggestable: defaultEngine !== undefined && suggestUrlFor(defaultEngine.id) !== undefined,
+      web3Choices: web3Engines().map((engine) => ({ value: engine.id, label: engine.label })),
+      web2Choices: [...web2Engines().map((engine) => ({ value: engine.id, label: engine.label })), { value: CUSTOM_SEARCH_ENGINE, label: 'Custom' }],
       isPrivate: host.isPrivate
     }
   }
@@ -55,7 +57,7 @@ export function searchEnginesDomain (store: SearchEngineStore, settings: Setting
   const makeDefault = (id: string): unknown => {
     const engine = store.get(id)
     if (engine === undefined) return { ok: false, reason: 'not-found' }
-    if (engine.kind === 'builtin') {
+    if (engine.kind === 'builtin' || engine.kind === 'installed') {
       settings.set('search.engine', engine.id)
     } else {
       settings.set('search.customUrl', engine.template)

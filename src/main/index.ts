@@ -259,7 +259,7 @@ export function boot (runtime: Runtime): void {
     // The proxy an app can be routed through is the saved one until now; from here the setting itself.
     ctx.routes?.followSettings(shell.settings)
     // The built-in integrations that mirror a setting or an extension follow it from here, and report the health of the nodes the settings switch.
-    startBuiltins(shell.settings, ctx)
+    startBuiltins(shell.settings, ctx, () => { shell.searchEngines.announce() })
     // The host starts only when a .eth address is needed, by which time the settings have been read: the person's choice reaches it.
     configureVerifier({
       lightClientEnabled: () => shell.settings.get('web3.lightClient'),

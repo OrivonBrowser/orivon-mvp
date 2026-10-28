@@ -7,6 +7,7 @@ import { extensionsSource } from './extensions.js'
 import { loadingSource } from './loading.js'
 import { nameResolutionSource } from './name-resolution.js'
 import { networkNodesSource } from './network-nodes.js'
+import { searchSource } from './search.js'
 import { standardsSource } from './standards.js'
 import { tunnelsSource } from './tunnels.js'
 
@@ -26,6 +27,7 @@ export const BUILTIN_SOURCES: readonly BuiltinSource[] = [
   loadingSource,
   dashboardSource,
   extensionsSource,
+  searchSource,
   standardsSource
 ]
 
