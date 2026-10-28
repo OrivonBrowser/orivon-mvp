@@ -152,7 +152,8 @@ describe('installing the standards', () => {
     /** An installed Bitcoin node, whose declaration claims a connection level of its own, and a grant that pinned `bundleHash`. */
     function withNode (bundleHash: string | undefined) {
       const made = setup(undefined, undefined, true)
-      const declaration = { ...nodeDeclaration('bitcoin', ['BTC_NET_0_1']), connection: { level: 3, by: 'Orivon' }, connectionLevel: 3 } as Integration
+      const claimed = { connection: { level: 3, by: 'Orivon' }, connectionLevel: 3 }
+      const declaration: Integration = { ...nodeDeclaration('bitcoin', ['BTC_NET_0_1']), ...claimed }
       expect(made.integrations.install(installed(declaration, 'BTC_NET_0_1')).ok).toBe(true)
       made.integrations.grants.put(grantFor(declaration, ORIGIN, bundleHash === undefined ? {} : { bundleHash }))
       return made
