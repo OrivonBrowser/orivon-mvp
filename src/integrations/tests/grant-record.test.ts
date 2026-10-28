@@ -5,8 +5,8 @@ import { hasOwnPrincipal, isVerifiedImplementation } from '../grant-record.js'
 import type { GrantConformance, IntegrationGrant } from '../grant-record.js'
 import { HASH, ORIGIN } from './fixtures.js'
 
-const report: ConformanceReport = { passed: 4, ran: 4, skipped: 1, failed: [] }
-const run = (over: Partial<GrantConformance> = {}): GrantConformance => ({ ...report, answered: 3, at: 5, ...over })
+const report: ConformanceReport = { passed: 4, answered: 3, ran: 4, skipped: 1, failed: [] }
+const run = (over: Partial<GrantConformance> = {}): GrantConformance => ({ ...report, at: 5, ...over })
 
 describe('isVerifiedImplementation', () => {
   it('holds when every vector that ran passed and at least one expected a value or a shape', () => {

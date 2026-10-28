@@ -33,6 +33,8 @@ export interface ConformanceFailure {
 export interface ConformanceReport {
   /** Vectors that ran and passed. */
   readonly passed: number
+  /** Passed vectors that expected a value or a shape, not a refusal: a run that passed only refusals shows nothing about what the implementation does. */
+  readonly answered: number
   /** Vectors that ran. */
   readonly ran: number
   /** Vectors not run: live ones by default, and those of a core-answered group. */
@@ -59,6 +61,7 @@ export async function runConformance (
   options: ConformanceOptions = {}
 ): Promise<ConformanceReport> {
   let passed = 0
+  let answered = 0
   let ran = 0
   let skipped = 0
   const failed: ConformanceFailure[] = []
@@ -76,10 +79,14 @@ export async function runConformance (
     }
     ran += 1
     const reason = await runVector(vector, fn, invoke, options.timer ?? realTimer)
-    if (reason === null) passed += 1
-    else failed.push({ fn: vector.fn, reason })
+    if (reason === null) {
+      passed += 1
+      if (vector.expect.kind !== 'error') answered += 1
+    } else {
+      failed.push({ fn: vector.fn, reason })
+    }
   }
-  return { passed, ran, skipped, failed }
+  return { passed, answered, ran, skipped, failed }
 }
 
 function isCoreAnswered (module: StandardModule, fn: FunctionSpec): boolean {

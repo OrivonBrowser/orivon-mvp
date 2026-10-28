@@ -1,0 +1,163 @@
+import { createHash } from 'node:crypto'
+import { describe, expect, it } from 'vitest'
+import type { Integration, StandardIntegration } from '../../../contracts/index.js'
+import { canonicalJson } from '../../../standards/canonical-json.js'
+import type { ConformanceInvoke } from '../../../standards/conformance.js'
+import type { DecoderSpec } from '../../../standards/module-format.js'
+import { createStandardRegistry } from '../../../standards/registry.js'
+import { moduleJson } from '../../../standards/tests/module-fixture.js'
+import type { StandardModule } from '../../../standards/module-format.js'
+import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
+import { createDecoderRunner } from '../../standards/decoder-runner.js'
+import { runDecode } from '../../standards/decoder-host/run-decode.js'
+import { goodDecoder, importingDecoder } from '../../standards/decoder-host/tests/wasm-fixtures.js'
+import { checkProvides, checkStandard } from '../conformance-at-install.js'
+import type { ConformanceDeps } from '../conformance-at-install.js'
+
+const ORIGIN = 'https://site.example'
+const CODE = 'TRADE_0_1@site.example'
+const sha = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
+const bytesOf = (value: unknown): Uint8Array => new TextEncoder().encode(JSON.stringify(value))
+
+type Wasm = Extract<DecoderSpec, { readonly kind: 'wasm' }>
+
+function tradeModule (decoder?: Wasm): Record<string, any> {
+  const module = moduleJson()
+  module.code = CODE
+  if (decoder !== undefined) module.decoder = decoder
+  return module
+}
+
+const declare = (file: Uint8Array, over: Partial<StandardIntegration> = {}): StandardIntegration =>
+  ({ type: 'standard', id: 'trade', name: 'Trade', code: CODE, module: 'trade.json', hash: sha(file), ...over })
+
+function filesOf (files: Record<string, Uint8Array>): ConformanceDeps['files'] {
+  return { origin: ORIGIN, read: async (path, max) => { const file = files[path]; return file === undefined || file.byteLength > max ? undefined : file } }
+}
+
+const hexOf = (bytes: number[]): string => bytes.map((byte) => byte.toString(16).padStart(2, '0')).join('')
+const runner = createDecoderRunner({ host: { request: async (job) => await runDecode(job) } })
+const registry = createStandardRegistry([])
+
+function depsOver (files: Record<string, Uint8Array>, over: Partial<ConformanceDeps> = {}): ConformanceDeps {
+  return { files: filesOf(files), decoders: runner, registry, ...over }
+}
+
+describe('checkStandard', () => {
+  it('accepts the module the site declared, and reports no tests for a module with no WebAssembly decoder', async () => {
+    const file = bytesOf(tradeModule())
+    const result = await checkStandard(declare(file), depsOver({ 'trade.json': file }))
+    expect(result).toMatchObject({ ok: true, conformance: undefined })
+    expect(result.ok && result.module.code).toBe(CODE)
+  })
+
+  it('reports the decoder vectors it passed as the tests of the install', async () => {
+    const wasm = goodDecoder()
+    const decoder: Wasm = { kind: 'wasm', file: 'decoder.wasm', sha256: sha(wasm), export: 'decode', vectors: [{ payload: hexOf([1, 2]), facts: 'Keep 1.2 kB' }, { payload: hexOf([3]), facts: 'Keep 1.2 kB' }] }
+    const file = bytesOf(tradeModule(decoder))
+    const result = await checkStandard(declare(file), depsOver({ 'trade.json': file, 'decoder.wasm': wasm }))
+    expect(result).toMatchObject({ ok: true, conformance: { passed: 2, answered: 2, ran: 2, skipped: 0, failed: [] } })
+  })
+
+  it('refuses a file the bundle does not hold, and one over the size a module may have', async () => {
+    const file = bytesOf(tradeModule())
+    expect(await checkStandard(declare(file), depsOver({}))).toMatchObject({ ok: false, refusal: { code: 'file-missing', words: 'trade.json is not among the files https://site.example publishes.' } })
+    const big = bytesOf({ ...tradeModule(), description: 'x'.repeat(300 * 1024) })
+    expect(await checkStandard(declare(big), depsOver({ 'trade.json': big }))).toMatchObject({ ok: false, refusal: { code: 'file-missing' } })
+  })
+
+  it('refuses a file whose hash is not the declared one', async () => {
+    const file = bytesOf(tradeModule())
+    expect(await checkStandard(declare(file, { hash: 'a'.repeat(64) }), depsOver({ 'trade.json': file }))).toMatchObject({ ok: false, refusal: { code: 'module-hash' } })
+  })
+
+  it('accepts the module whatever order its keys are in, since the declared hash is of the file', async () => {
+    const file = new TextEncoder().encode(canonicalJson(tradeModule()))
+    expect(await checkStandard(declare(file), depsOver({ 'trade.json': file }))).toMatchObject({ ok: true })
+  })
+
+  it.each([
+    ['text that is not JSON', new TextEncoder().encode('{ not json')],
+    ['a module that does not validate', bytesOf({ ...tradeModule(), groups: {} })]
+  ])('refuses %s, with the first problem found', async (_what, file) => {
+    const result = await checkStandard(declare(file), depsOver({ 'trade.json': file }))
+    expect(result).toMatchObject({ ok: false, refusal: { code: 'module-invalid' } })
+    expect(!result.ok && result.refusal.words).toMatch(/^trade\.json is not a valid standard: .+/)
+  })
+
+  it('refuses a module that defines another code than the declaration names', async () => {
+    const file = bytesOf({ ...tradeModule(), code: 'OTHER_0_1@site.example' })
+    expect(await checkStandard(declare(file), depsOver({ 'trade.json': file }))).toMatchObject({ ok: false, refusal: { code: 'module-wrong-code', words: 'trade.json defines OTHER_0_1@site.example, and the site declared TRADE_0_1@site.example.' } })
+  })
+
+  describe('a WebAssembly decoder', () => {
+    const spec = (wasm: Uint8Array, over: Partial<Wasm> = {}): Wasm => ({ kind: 'wasm', file: 'decoder.wasm', sha256: sha(wasm), export: 'decode', vectors: [{ payload: hexOf([1, 2]), facts: 'Keep 1.2 kB' }], ...over })
+
+    it('is refused when its file is not in the bundle or is not the one the module names', async () => {
+      const wasm = goodDecoder()
+      const file = bytesOf(tradeModule(spec(wasm)))
+      expect(await checkStandard(declare(file), depsOver({ 'trade.json': file }))).toMatchObject({ ok: false, refusal: { code: 'file-missing' } })
+      expect(await checkStandard(declare(file), depsOver({ 'trade.json': file, 'decoder.wasm': goodDecoder('other') }))).toMatchObject({ ok: false, refusal: { code: 'decoder-failed' } })
+    })
+
+    it('is refused when it breaks the limits a decoder is held to', async () => {
+      const wasm = importingDecoder()
+      const file = bytesOf(tradeModule(spec(wasm)))
+      expect(await checkStandard(declare(file), depsOver({ 'trade.json': file, 'decoder.wasm': wasm }))).toMatchObject({ ok: false, refusal: { code: 'decoder-failed' } })
+    })
+
+    it('is refused, naming the test, when a vector gives other facts', async () => {
+      const wasm = goodDecoder()
+      const file = bytesOf(tradeModule(spec(wasm, { vectors: [{ payload: hexOf([1, 2]), facts: 'Keep 1.2 kB' }, { payload: hexOf([1, 2]), facts: 'Keep 9 kB' }] })))
+      const result = await checkStandard(declare(file), depsOver({ 'trade.json': file, 'decoder.wasm': wasm }))
+      expect(result).toMatchObject({ ok: false, refusal: { code: 'decoder-failed', words: 'The decoder in decoder.wasm gave other facts than the standard says in its test 2.' } })
+    })
+
+    it('is refused when this browser has no decoder host to try it in, rather than let in unchecked', async () => {
+      const wasm = goodDecoder()
+      const file = bytesOf(tradeModule(spec(wasm)))
+      const result = await checkStandard(declare(file), depsOver({ 'trade.json': file, 'decoder.wasm': wasm }, { decoders: undefined }))
+      expect(result).toMatchObject({ ok: false, refusal: { code: 'decoder-unchecked' } })
+    })
+
+    it('is refused as not tested when the host is down', async () => {
+      const wasm = goodDecoder()
+      const file = bytesOf(tradeModule(spec(wasm)))
+      const down = createDecoderRunner({ host: { request: async () => ({ ok: false, reason: 'unavailable' }) } })
+      const result = await checkStandard(declare(file), depsOver({ 'trade.json': file, 'decoder.wasm': wasm }, { decoders: down }))
+      expect(result).toMatchObject({ ok: false, refusal: { code: 'decoder-failed', words: 'The decoder in decoder.wasm could not be tested, because the decoder host is not available.' } })
+    })
+  })
+})
+
+describe('checkProvides', () => {
+  const official = createStandardRegistry(OFFICIAL_MODULES as readonly StandardModule[])
+  const score: Integration = { type: 'web3-score', id: 'score', name: 'Score', address: 'https://score.example' }
+
+  it('runs the vectors of the code a score provider provides and reports what passed', async () => {
+    const result = await checkProvides(score, 'Score', depsOver({}, { registry: official }))
+    expect(result).toEqual({ report: { passed: 1, answered: 0, ran: 1, skipped: 1, failed: [] } })
+  })
+
+  it('has nothing to report for an integration that provides no code, or whose module this browser does not hold', async () => {
+    expect(await checkProvides({ type: 'search', id: 's', name: 'S', url: 'https://s.example/?q=%s' }, 'S', depsOver({}, { registry: official }))).toEqual({ report: undefined })
+    expect(await checkProvides(score, 'Score', depsOver({}))).toEqual({ report: undefined })
+  })
+
+  it('refuses an integration that fails a vector, and reaches the integration through the way it is given', async () => {
+    const live: StandardModule = { ...OFFICIAL_MODULES.find((module) => module.code === 'WEB3_SCORE_0_1') } as StandardModule
+    const failing = { ...live, behaviour: { ...live.behaviour, vectors: [{ fn: 'websiteScore', args: ['ipfs://x'], expect: { kind: 'equals', value: { provider: 'A', level: 3 } } }] } } as StandardModule
+    const registryOf = createStandardRegistry([failing])
+    const reached: string[] = []
+    const invokeFor = (_integration: Integration, code: string): ConformanceInvoke => async (fn) => { reached.push(`${code}.${fn}`); return { provider: 'A', level: 2 } }
+    const result = await checkProvides(score, 'Score', depsOver({}, { registry: registryOf, invokeFor }))
+    expect(reached).toEqual(['WEB3_SCORE_0_1.websiteScore'])
+    expect(result).toEqual({ refusal: { code: 'conformance-failed', words: 'Score did not pass 1 of its 1 tests, so it is not added.' } })
+  })
+
+  it('counts a vector the integration cannot be reached for as failed', async () => {
+    const live = OFFICIAL_MODULES.find((module) => module.code === 'WEB3_SCORE_0_1') as StandardModule
+    const asks = { ...live, behaviour: { ...live.behaviour, vectors: [{ fn: 'websiteScore', args: ['ipfs://x'], expect: { kind: 'shape' } }] } } as StandardModule
+    expect(await checkProvides(score, 'Score', depsOver({}, { registry: createStandardRegistry([asks]) }))).toMatchObject({ refusal: { code: 'conformance-failed' } })
+  })
+})

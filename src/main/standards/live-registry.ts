@@ -7,15 +7,29 @@ import { createHash } from 'node:crypto'
 import { mayDefine, type CodeInstaller } from '../../broker/policy/standard-code.js'
 import { canonicalJson } from '../../standards/canonical-json.js'
 import type { StandardModule } from '../../standards/module-format.js'
+import { redefinedGroups } from '../../standards/module-diff.js'
 import { OFFICIAL_MODULE_SHA256, OFFICIAL_MODULES } from '../../standards/official/index.js'
 import { createStandardRegistry, type StandardRegistry, type StandardRegistryView } from '../../standards/registry.js'
 import type { ModuleValidation } from '../../standards/validate-module.js'
 
+/** An installed module: the groups of an earlier definition of the same code that it changed are `redefined`, and the grants held on them no longer mean what they did. */
+export type LiveInstall = Extract<ModuleValidation, { readonly ok: true }> & { readonly redefined: readonly string[] } | Extract<ModuleValidation, { readonly ok: false }>
+
+export interface InstallOptions {
+  /** The person was asked about the changed definition and accepted it. Without it a code that is held with another definition is refused. */
+  readonly replace?: true
+}
+
 export interface LiveRegistry {
   /** The read side, which is all the broker and the router are given. */
   readonly view: StandardRegistryView
-  /** Adds the module an installer brings, after checking it may define the code; an official code is never replaced. */
-  install (module: StandardModule, installer: CodeInstaller): ModuleValidation
+  /**
+   * Adds the module an installer brings, after checking it may define the code; an official code is never replaced. A code
+   * the registry already holds with another definition is refused unless `replace` says the person accepted the change:
+   * one code names one version, so a definition that moved needs a new MINOR or MAJOR code. On a replacement the result
+   * names the groups whose meaning changed, and the caller takes every grant on them away.
+   */
+  install (module: StandardModule, installer: CodeInstaller, options?: InstallOptions): LiveInstall
   /** Removes the module defining exactly `code`; false for an official code, one the installer may not define, or one that is not held. */
   uninstall (code: string, installer: CodeInstaller): boolean
 }
@@ -23,8 +37,13 @@ export interface LiveRegistry {
 /** The codes of `modules` whose canonical JSON does not hash to its pinned value (or has none). */
 export function unpinnedModules (modules: readonly StandardModule[], pins: Readonly<Record<string, string>>): readonly string[] {
   return modules
-    .filter((module) => pins[module.code] !== createHash('sha256').update(canonicalJson(module)).digest('hex'))
+    .filter((module) => pins[module.code] !== moduleHash(module))
     .map((module) => module.code)
+}
+
+/** SHA-256 of a module's canonical JSON, lower-case hexadecimal. */
+export function moduleHash (module: StandardModule): string {
+  return createHash('sha256').update(canonicalJson(module)).digest('hex')
 }
 
 /** A registry seeded with `official`; throws when one of them does not match its pin or does not validate. */
@@ -38,7 +57,7 @@ export function createLiveRegistry (
   const registry: StandardRegistry = createStandardRegistry(official)
   return {
     view: registry.asView(),
-    install (module, installer) {
+    install (module, installer, options = {}) {
       // Checks and store read the same copy: a getter on the caller's object could answer differently each time.
       let copy: StandardModule
       try {
@@ -47,16 +66,23 @@ export function createLiveRegistry (
         return { ok: false, errors: ['module: not plain data'] }
       }
       const code = typeof copy === 'object' && copy !== null ? (copy as { code?: unknown }).code : undefined
-      if (typeof code !== 'string') return registry.install(copy)
+      if (typeof code !== 'string') return withNoRedefinition(registry.install(copy))
       if (officialCodes.has(code)) return { ok: false, errors: [`code: ${code} is an official code and cannot be replaced`] }
       if (!mayDefine(code, installer)) return { ok: false, errors: [`code: ${code} may not be defined by this installer`] }
-      return registry.install(copy)
+      const held = registry.list().find((candidate) => candidate.code === code)
+      if (held !== undefined && options.replace !== true && moduleHash(held) !== moduleHash(copy)) {
+        return { ok: false, errors: [`code: ${code} is defined already, and a changed definition needs a new MINOR or MAJOR code`] }
+      }
+      const installed = registry.install(copy)
+      return installed.ok ? { ...installed, redefined: held === undefined ? [] : redefinedGroups(held, installed.module) } : installed
     },
     uninstall (code, installer) {
       return !officialCodes.has(code) && mayDefine(code, installer) && registry.uninstall(code)
     }
   }
 }
+
+const withNoRedefinition = (result: ModuleValidation): LiveInstall => result.ok ? { ...result, redefined: [] } : result
 
 let shared: LiveRegistry | undefined
 

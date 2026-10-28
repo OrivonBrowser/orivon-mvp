@@ -22,9 +22,8 @@ export interface GrantedUse {
   readonly groups: readonly string[]
 }
 
-/** The conformance run made at install. `answered` counts the passed vectors that expected a value or a shape, and not a refusal. */
+/** The conformance run made at install, with when it was made. */
 export interface GrantConformance extends ConformanceReport {
-  readonly answered: number
   /** Milliseconds since the epoch. */
   readonly at: number
 }

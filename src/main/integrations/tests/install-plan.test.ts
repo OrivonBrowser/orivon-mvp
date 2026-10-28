@@ -78,6 +78,12 @@ describe('the declarations that need files at run time', () => {
     expect(plan.items.map((item) => item.files)).toEqual([['panel.html'], ['node.html', 'runner.html'], ['node.wasm'], []])
   })
 
+  it('lists the module file of a standard, which the browser reads once at install and again when it starts', async () => {
+    const plan = await planOf([standard, { ...standard, id: 'second', code: 'TRADE_0_2@site.example', module: 'second.json', panel: 'panel.html' }])
+    expect(plan.items.map((item) => item.files)).toEqual([['std.json'], ['second.json', 'panel.html']])
+    expect(plan.needsBundle).toBe(true)
+  })
+
   it('asks for the bundle only when an item that can be installed needs a file', async () => {
     expect((await planOf([{ ...score, panel: 'panel.html' }])).needsBundle).toBe(true)
     expect((await planOf([score, search])).needsBundle).toBe(false)
