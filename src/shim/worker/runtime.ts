@@ -31,7 +31,10 @@ const component: IntegrationParent = {
 scope.onmessage = (event) => {
   const message = event.data
   if (message.type === 'integration-component') {
-    void workerDeps().then(async (deps) => { await runIntegrationComponent(message, component, deps) })
+    void workerDeps().then(
+      async (deps) => { await runIntegrationComponent(message, component, deps) },
+      (error: unknown) => { component.post({ type: 'component-failed', reason: `the component's Worker has no file system: ${String((error as Error)?.message ?? error)}` }) }
+    )
     return
   }
   if (message.type === 'spawn') void runSpawn(message, parent).finally(() => { scope.close() })

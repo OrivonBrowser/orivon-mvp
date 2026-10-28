@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { utf8 } from '../../../loader/tests/test-helpers.js'
+import { memoryStorage, utf8 } from '../../../loader/tests/test-helpers.js'
 import { COMPONENT_DOCUMENT_PATH, createComponentHandler, modulePathOf } from '../component-handler.js'
 import { createHostHandler } from '../host-handler.js'
 import { pinned } from './pinned-bundle.js'
@@ -73,6 +73,13 @@ describe('the host of a component', () => {
     await storage.writeAsset(ORIGIN, '/logic/calc.p2/calc.core.wasm', utf8('another core module'))
     expect(await (await handler(get('/logic/calc.p2/calc.js'))).text()).toBe(FILES['/logic/calc.p2/calc.js'])
     expect(await (await handler(get('/logic/calc.p2/calc.core.wasm'))).text()).toBe(FILES['/logic/calc.p2/calc.core.wasm'])
+  })
+
+  it('reads only the store it is given: the same files pinned in another store, such as the site\'s own, answer nothing', async () => {
+    const elsewhere = await pinned(ORIGIN, FILES)
+    const given = memoryStorage()
+    const handler = await createHostHandler({ storage: given, bundleHash: elsewhere.bundleHash, component: COMPONENT }, ORIGIN)
+    for (const path of [COMPONENT_DOCUMENT_PATH, '/logic/calc.p2/calc.js']) expect((await handler(get(path))).status, path).toBe(404)
   })
 
   it('refuses a module with no output folder beside it, a module that is not a .wasm file and a pin that was not accepted', async () => {

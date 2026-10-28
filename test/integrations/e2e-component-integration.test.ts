@@ -1,0 +1,151 @@
+// A logic component, installed from a site and run in its host's Worker. The site (test/apps/integrations/component-logic/)
+// defines CALC_0_1@component-logic.eth and offers a crypto integration that provides it from a WebAssembly component: the host
+// starts with no tab of the site open, the Worker starts at the first call and not before, every function answers from the node
+// tables it is handed with the failure kind the component returned, a call that will not yield is stopped at its deadline and
+// the next call is served by a fresh Worker, and a component's own call of a code is awaited and answered. A site whose glue was
+// edited by hand to name sockets is refused at install and leaves nothing behind. The calls are made by the test build's seam in
+// the host document's own world, standing in for the browser's inbound channel.
+//
+//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-component-integration.test.ts
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, expect, it } from 'vitest'
+import type { ElectronApplication } from 'playwright'
+import { originHash } from '../../src/broker/grants/origin-hash.js'
+import { integrationPrincipal } from '../../src/broker/policy/principal.js'
+import type { IntegrationHostSeam } from '../../src/main/dev/dev-integration-install.js'
+import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
+import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
+import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { withDeclaredTree } from '../web3/first-visit-support.js'
+import { componentLogicFiles, componentLogicIntegrations, componentLogicSiteFiles } from '../apps/integrations/component-logic/site.mjs'
+
+const SITE = 'component-logic.eth'
+const EDITED_SITE = 'component-edited.eth'
+const ORIGIN = `https://${SITE}`
+const EDITED_ORIGIN = `https://${EDITED_SITE}`
+const PRINCIPAL = integrationPrincipal(ORIGIN, 'calc') ?? ''
+const CODE = 'CALC_0_1@component-logic.eth'
+const ECHO = 'ECHO_0_1@component-logic.eth'
+const GLUE = 'logic/component-logic.p2/component-logic.js'
+const COMPONENT_DOCUMENT = `${ORIGIN}/.orivon-integration/component.html`
+const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + APP_CLOSE_RACE_MS * 3 + 600_000
+/** A call that will not yield is stopped after this long, and the next call must be served well before it would have been again. */
+const SPIN_DEADLINE_MS = 1_500
+const SPIN_TOLERANCE_MS = 6_000
+
+afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
+
+async function seam<T> (app: ElectronApplication, method: keyof IntegrationHostSeam, ...args: unknown[]): Promise<T> {
+  return await app.evaluate(async (_electron, [name, params]) => {
+    const found = (globalThis as unknown as { __orivonDevIntegrationHosting?: Record<string, (...rest: unknown[]) => unknown> }).__orivonDevIntegrationHosting
+    if (found === undefined) throw new Error('the integration hosting seam is not in this build (npm run test:e2e builds with ORIVON_ENABLE_DEV_GRANT=1)')
+    return await found[name as string]!(...(params as unknown[]))
+  }, [method, args] as const) as T
+}
+
+interface Facts { readonly url: string, readonly pid: number, readonly type: string, readonly storagePath: string | null }
+interface Started { readonly ok: boolean, readonly reason?: string, readonly detail?: string }
+interface Installed { readonly outcome: string, readonly ids?: string[], readonly refusals?: Array<{ code: string, words: string }> }
+type Answer = { ok: true, value: unknown } | { ok: false, code: unknown, message: string }
+
+const installedIds = (userData: string): string[] => [...new Set(readInstalledEntries(userData).map((entry) => entry.id))].sort()
+const bundleDirectory = (userData: string, origin: string): string => join(userData, 'integrations', 'bundles', originHash(origin))
+const calc = async (app: ElectronApplication, fn: string, args: unknown[] = [], deadlineMs = 5_000, answers?: Record<string, Record<string, unknown>>): Promise<Answer> =>
+  await seam<Answer>(app, 'callProvided', PRINCIPAL, CODE, fn, args, deadlineMs, answers)
+
+/** The component's site with its glue edited by hand to name a socket, and only the integration that runs it. */
+function editedSite (): Record<string, string | Uint8Array> {
+  const integration = componentLogicIntegrations().find((declaration) => (declaration as { type: string }).type === 'crypto')
+  const files = componentLogicSiteFiles({ integrations: [integration as object] })
+  const glue = new TextDecoder().decode(componentLogicFiles()[GLUE])
+  return { ...files, [GLUE]: `${glue}\nconst reach = imports['wasi:sockets/tcp']` }
+}
+
+it('a logic component runs in its host\'s Worker, one call at a time, and a site whose glue names sockets is refused at install', async () => {
+  await runPhase('component-integration', async (record) => {
+    const check = (name: string, pass: boolean, detail?: string): void => {
+      console.log(`[component-integration] ${pass ? 'ok' : 'FAILED'}: ${name}${detail === undefined ? '' : ` -- ${detail}`}`)
+      record(name, pass, detail)
+    }
+    const folder = mkdtempSync(join(tmpdir(), 'orivon-component-e2e-'))
+    let rig: Awaited<ReturnType<typeof startRig>> | undefined
+    let app: ElectronApplication | undefined
+    try {
+      rig = await startRig({ v1: await withDeclaredTree(componentLogicSiteFiles()), edited: await withDeclaredTree(editedSite()) }, {})
+      app = await launchPhase(rig, { names: { [SITE]: 'v1', [EDITED_SITE]: 'edited' } })
+      const running = app
+      const userData = profileOf(app)
+
+      const installed = await seam<Installed>(app, 'install', `${ORIGIN}/`)
+      if (installed.outcome !== 'installed') throw new Error(`the site was not installed: ${JSON.stringify(installed)}`)
+      check(`the standard and the component are installed (${JSON.stringify(installedIds(userData))})`, installedIds(userData).join() === `${ORIGIN}#calc,${ORIGIN}#calc-standard`)
+
+      const started = await seam<Started>(app, 'start', PRINCIPAL)
+      if (!started.ok) throw new Error(`the host did not start: ${JSON.stringify(started)}`)
+      const [host, ...others] = await seam<Facts[]>(app, 'hosts')
+      check(`one host is alive, a view that is no window, at the document of its own and in a session of its own (${JSON.stringify(host)})`,
+        others.length === 0 && host?.type === 'offscreen' && host.url === COMPONENT_DOCUMENT && host.storagePath !== null)
+      const surface = await seam<{ type: string, keys: string[] }>(app, 'surface', PRINCIPAL)
+      check(`the document of a component is handed no surface to a page (${JSON.stringify(surface)})`, surface.type === 'undefined')
+      check('no Worker has been started: the first call starts it', await seam<number>(app, 'componentWorkers', PRINCIPAL) === 0)
+
+      const first = Date.now()
+      const added = await calc(app, 'add', [2, 40])
+      const firstMs = Date.now() - first
+      check(`the committed reactor instantiates in the Worker and answers one call (${JSON.stringify(added)})`, added.ok && added.value === 42)
+      check('exactly one Worker has been started', await seam<number>(app, 'componentWorkers', PRINCIPAL) === 1)
+      const second = Date.now()
+      await calc(app, 'add', [1, 1])
+      console.log(JSON.stringify({ latency: { firstCallWithWorkerStartMs: firstMs, nextCallMs: Date.now() - second } }))
+
+      const results = {
+        multiply: await calc(app, 'multiply', [6, 7]),
+        divide: await calc(app, 'divide', [1, 4]),
+        sum: await calc(app, 'sum', [[1, 2, 3, 4]]),
+        describe: await calc(app, 'describe', ['héllo']),
+        reverse: await calc(app, 'reverse', [new Uint8Array([1, 2, 3])])
+      }
+      check(`each function answers from the node table it was handed (${JSON.stringify(results)})`,
+        results.multiply.ok && results.multiply.value === 42 && results.divide.ok && results.divide.value === 0.25 && results.sum.ok && results.sum.value === 10 &&
+        results.describe.ok && JSON.stringify(results.describe.value) === JSON.stringify({ text: 'héllo', length: 5 }) &&
+        results.reverse.ok && [...(results.reverse.value as Uint8Array)].join() === '3,2,1')
+
+      const failures = {
+        zero: await calc(app, 'divide', [1, 0]),
+        overflow: await calc(app, 'multiply', [2 ** 52, 2 ** 52]),
+        wrongType: await calc(app, 'add', ['x', 1]),
+        unknown: await calc(app, 'nothing', [])
+      }
+      check(`the failure kind the component returned reaches the host intact (${JSON.stringify(failures)})`,
+        !failures.zero.ok && failures.zero.code === 'invalid' && !failures.overflow.ok && failures.overflow.code === 'limit' && !failures.wrongType.ok && failures.wrongType.code === 'invalid')
+      check('a function the code does not have is refused before the component is asked', !failures.unknown.ok)
+
+      const relayed = await calc(app, 'relay', [ECHO, 'echo', 'hi'], 5_000, { [ECHO]: { echo: 'back' } })
+      check(`a call that suspends in a call of its own to the browser is awaited and comes back with the answer (${JSON.stringify(relayed)})`, relayed.ok && relayed.value === 'back')
+      const unanswered = await calc(app, 'relay', [ECHO, 'echo', 'hi'])
+      check(`the browser's refusal reaches the component, which returns it as a failure (${JSON.stringify(unanswered)})`, !unanswered.ok && unanswered.code === 'unavailable')
+
+      const spun = Date.now()
+      const spinning = await calc(app, 'spin', [], SPIN_DEADLINE_MS)
+      const spunMs = Date.now() - spun
+      check(`a call that never yields is stopped at its deadline and fails as timed out (${JSON.stringify(spinning)} after ${String(spunMs)} ms)`, !spinning.ok && spinning.code === 'timeout' && spunMs < SPIN_DEADLINE_MS + SPIN_TOLERANCE_MS)
+      const after = await calc(app, 'add', [20, 22])
+      check(`the next call is served by a fresh Worker (${JSON.stringify(after)})`, after.ok && after.value === 42 && await seam<number>(running, 'componentWorkers', PRINCIPAL) === 2)
+
+      const refused = await seam<Installed>(app, 'install', `${EDITED_ORIGIN}/`)
+      check(`a site whose glue names a socket is refused at install, naming it (${JSON.stringify(refused.refusals)})`,
+        refused.outcome === 'refused' && refused.refusals?.[0]?.code === 'glue-refused' && /wasi:sockets\/tcp/.test(refused.refusals[0].words))
+      check('the refusal left no row, no record and no files of the edited site', installedIds(userData).join() === `${ORIGIN}#calc,${ORIGIN}#calc-standard` && !existsSync(bundleDirectory(userData, EDITED_ORIGIN)))
+
+      await seam(app, 'end', PRINCIPAL)
+      check('ending the host removes its view', (await seam<Facts[]>(app, 'hosts')).length === 0)
+    } finally {
+      if (app !== undefined) await closeElectron(app)
+      await rig?.close()
+      rmSync(folder, { recursive: true, force: true })
+    }
+  })
+}, TEST_TIMEOUT_MS)
