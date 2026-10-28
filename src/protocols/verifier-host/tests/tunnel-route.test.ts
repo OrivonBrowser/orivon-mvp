@@ -411,7 +411,7 @@ describe('the light client of a tunnel-profile website', () => {
     afterEach(() => { local.length = 0 })
 
     it('is never sent through the routed fetch of a tunnel-profile website\'s client, whose internet servers still are', async () => {
-      const starts: Array<{ route: TunnelRoute | undefined, fetch: HostDeps['fetch'] }> = []
+      const starts: Array<{ route: ClientLane | undefined, fetch: HostDeps['fetch'] }> = []
       const spied = deps({ localFetch, startLightClient: (_config, fetch, _report, route) => { starts.push({ route, fetch }); return quiet() } })
       const host = await startHost(config({ lightClient: OWN }), spied)
       running.push(host)
