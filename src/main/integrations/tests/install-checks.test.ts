@@ -39,6 +39,7 @@ describe('the runnable gate', () => {
       resolverDeclaration('r', ['.sol']),
       { type: 'data-gathering', id: 'd', name: 'D', records: ['arw'] },
       { type: 'tunnel', id: 't', name: 'T', kinds: ['tcp'] },
+      { type: 'tunnel', id: 'tc', name: 'T', kinds: ['tcp'], hosting: 'component', module: 't.wasm', hash: SHA },
       { type: 'account', id: 'a', name: 'A', descriptors: [] },
       { type: 'crypto', id: 'c', name: 'C', codes: ['XMR_0_1'] },
       { type: 'address-list', id: 'l', name: 'L', codes: ['XMR_0_1'] },
@@ -54,8 +55,14 @@ describe('the runnable gate', () => {
     expect(checkDeclaration(nodeDeclaration('n', ['BTC_NET_0_1']), CTX)[0]?.words).toBe('This version of Orivon cannot run network node integrations yet.')
   })
 
-  it('refuses a component-hosted node, and a runnable type hosted another way', () => {
-    expect(codesOf({ ...nodeDeclaration('n', ['BTC_NET_0_1']), hosting: 'component', module: 'n.wasm', hash: SHA })).toContain('not-runnable')
+  it('runs the types that reach the network from a component, the ones that have a socket binding, and no other hosting of them yet', () => {
+    expect(codesOf({ ...nodeDeclaration('n', ['BTC_NET_0_1']), hosting: 'component', module: 'n.wasm', hash: SHA })).not.toContain('not-runnable')
+    expect(codesOf({ type: 'data-gathering', id: 'd', name: 'D', records: ['arw'], hosting: 'component', module: 'd.wasm', hash: SHA })).not.toContain('not-runnable')
+    expect(codesOf({ ...nodeDeclaration('n', ['BTC_NET_0_1']), hosting: 'page', entry: 'n.html' })).toContain('not-runnable')
+    expect(codesOf({ type: 'tunnel', id: 't', name: 'T', kinds: ['tcp'], hosting: 'component', module: 't.wasm', hash: SHA })).toContain('not-runnable')
+  })
+
+  it('refuses a runnable type hosted another way', () => {
     expect(codesOf({ ...score(), hosting: 'page', entry: 'score.html' })).toContain('not-runnable')
   })
 })

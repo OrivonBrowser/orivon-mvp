@@ -31,6 +31,8 @@ export type { PlannedGroup, PlannedUse, StandardsRead } from './planned-uses.js'
  * hosting not listed is refused until the build can run it, however sound it is.
  */
 const RUNNABLE: Readonly<Partial<Record<IntegrationType, readonly (IntegrationHosting | 'none')[]>>> = {
+  'network-node': ['component'],
+  'data-gathering': ['component'],
   'web3-score': ['data'],
   catalogue: ['data'],
   search: ['data'],
