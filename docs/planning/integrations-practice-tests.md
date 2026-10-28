@@ -1377,13 +1377,63 @@ PT-S2-08a-2  A profile that held its own provider keeps it, alone, after the upd
 
 ### S2-08b Connection levels from the score provider's connection subject; 'not rated' otherwise
 
+```
+PT-S2-08b-1  A real provider's connection rating shows, named, for an installed integration, and goes when the provider is turned off
+  Added:     2026-10-28, S2-08b, branch wip/int-S2-08b
+  Check:     an integration installed from a real Web3site reads "Connection L1 · <provider>" in the code-grant prompt of a site that asks for the integration's code, and "Connection not rated" once that provider is off
+  Why here:  the unit and end-to-end tests serve the provider from this machine; whether a provider on a public host, with its connection bucket filed under the identifier the install pinned, is found by a real install is only seen on the network
+  Setup:     the branch's build; a Web3 Score provider on a public https host whose connection bucket rates the bundle hash of a real Web3site's integration at Level 1; that provider installed and on, the official one on after it
+  Steps:     1. Install the integration from its Web3site. 2. Open a site that asks for the integration's code and read the connection line in the code-grant prompt. 3. Turn the provider off and ask again. 4. Read the Ethereum light client's line in the same kind of prompt.
+  Expected:  step 2 reads "Connection L1 · " and the provider's name; step 3 reads "Connection not rated"; step 4 reads "Connection L2 · Orivon"
+  Failure:   a level shown that no provider published, the integration's own wording of a level, a level that stays after the provider is off, or a built-in's line changed by the provider
+  Evidence:  a screenshot of the prompt for steps 2 to 4, and the Network list of the report page after step 2 (one description file and one connection bucket per provider on)
+  Status:    open
+
+PT-S2-08b-2  The official provider publishes no connection subject: a third-party integration reads "not rated", and nothing breaks
+  Added:     2026-10-28, S2-08b, branch wip/int-S2-08b
+  Check:     with only the official provider on, an installed third-party integration reads "Connection not rated", and the request for its connection bucket that the provider does not have is no error
+  Why here:  the official provider is read from IPFS through an ENS name; whether its missing connection folder answers quickly as "no rating" rather than hanging the prompt is only seen with the real name
+  Setup:     the branch's build on a profile that never chose a provider; an integration installed from a real Web3site
+  Steps:     1. Open a site that asks for the integration's code. 2. Read the connection line in the code-grant prompt. 3. Read the Network list of the report page.
+  Expected:  the line reads "Connection not rated" within a few seconds of the page drawing; the Network list shows the description file and one connection bucket asked of the official provider, and no error
+  Failure:   the prompt waits on the lookup, a level appears with no provider behind it, or the missing bucket is reported as a provider that did not answer
+  Evidence:  a screenshot of the line, and the Network list
+  Status:    open
+```
+
 ### S2-09 Score disagreement UI: site info header, Web3 Score page, mark tooltip, Scores view
 
 ### S2-10 Catalogue integrations: content-addressed feeds matched locally; built-in Featured
 
 ### S2-11 Search provider integration type
 
+```
+PT-S2-11-1  A real site's search engine, made the default, is searched by the address bar and asked for suggestions through the tunnel
+  Added:     2026-10-28, S2-11, branch wip/int-S2-11
+  Check:     A search engine offered by a real site at a real name can be added, made the default, searched from the address bar, and, with suggestions on, asked for suggestions only through the tunnel while the whole browser is on it.
+  Why here:  The end-to-end spec serves the engine from a fixture site and reads the suggestion request off a local server; only a real engine shows its real answers parsed into rows, and only a running tunnel shows the request leaving by it.
+  Setup:     The ordinary build, a profile with Nym built in reachable, and a real site that declares a search integration with a `suggest` address (a SearXNG or Whoogle instance published as a Web3site, or one at an https address).
+  Steps:     1. Add the engine from the site and answer Add to browser. 2. Settings > Search: find it under 'Search a site from the address bar' and press Make default; set the address bar to the Web2 and switch on the suggestions. 3. Type two words in the address bar and read the dropdown; press Enter. 4. Turn on Settings > Tunnels > 'Send all of Orivon's traffic through the default tunnel', type again, and read the dropdown. 5. Turn the Nym tunnel off in Settings > Tunnels and type again.
+  Expected:  Step 2: the row reads 'from <the site>', has no keyword and no pencil, and the line under the suggestions switch says 'Orivon sends what you type to <the engine>.'. Step 3: the first row reads 'Search <the engine>', suggestions from the engine follow it, and Enter loads the engine's results page. Step 4: the same suggestions arrive, and the engine's site sees the tunnel's address. Step 5: no suggestions arrive, only the history, bookmarks and open tabs, and no request leaves.
+  Failure:   The suggestions arrive in step 5 (the request left outside the tunnel), the first row names another engine, or the row offers Edit or Remove.
+  Evidence:  A screenshot of the engines list and of the dropdown, and the engine site's log of the addresses that asked
+  Status:    open
+```
+
 ### S2-12a Link-scheme handlers fold into the integration registry behind the SchemeChoices
+
+```
+PT-S2-12a-1  A real bitcoin: link with three handlers shows the list; Always remembers; back to the built-in asks again
+  Added:     2026-10-28, S2-12a, branch wip/int-S2-12a
+  Check:     a link of a scheme three apps can take is a list to pick from, the app picked with Always ticked takes the next link with no question, and putting the built-in back makes the link ask again
+  Why here:  the unit and e2e tests drive the list with loopback apps; how the list reads with real names, and whether the way back in Integrations feels like the way out, is only seen by a person with the apps they use
+  Setup:     a build of the branch; three apps that list bitcoin: in their manifest and hold a grant (any three of the ported wallets, or three copies of a test app on different ports); a page with a well-formed bitcoin: link
+  Steps:     1. Click the link. 2. Read the list. 3. Pick the second app, tick Always, press Open. 4. Click the link again. 5. Open Integrations, under Link schemes, and make Ask each time the active row. 6. Click the link again.
+  Expected:  step 2 shows "Open bitcoin: link with", the three apps by name with their address beneath, then Your system's app, selected; step 3 opens the second app with the link; step 4 opens it again with no question; step 6 shows the list again
+  Failure:   the list shows a name without its address, the third app is missing, the system's app is not selected, step 4 asks, or step 6 still goes to the second app
+  Evidence:  a screenshot of the list, and of the Link schemes list at step 5
+  Status:    open
+```
 
 ### S2-12b Durable bitcoin: and nostr: parsers, wired as strict grammars
 
@@ -1479,6 +1529,20 @@ PT-S4-01-1  A real component builds against the integration WIT world and transp
 ````
 
 ### S4-02a Sealed host session and view serving the integration's own bundle, proven by the full
+
+````
+PT-S4-02a-1  The seal probe under a whole-browser Nym tunnel: the discard proxy is not overwritten and nothing reaches the front
+  Added:     2026-10-28, S4-02a, branch wip/int-S4-02a
+  Check:     With the whole browser on the Nym tunnel, a sealed host's session still answers the discard port for a loopback address and a name, its entry loads, and the probe page's every attempt leaves nothing at the tunnel's front or at any loopback probe
+  Why here:  The e2e spec proves the seal against a SOCKS5 fixture standing in for the tunnel; only a real Nym circuit shows that the tunnel's own stop of a new session cannot land after the host's rule and open the loopback bypass, and that nothing a host sends reaches the front it would otherwise be pointed at
+  Setup:     The e2e build; a profile whose settings have network.tunnel.everywhere on with the Nym tunnel and Nym running; the seal probe site pinned by test/integrations/e2e-host-seal.test.ts's helpers (seal-probe-support.ts) into a loader store, and the front's listener (route/front.ts) watched for connections, for instance with ss -tnp on its port
+  Steps:     1. Start the host through __orivonDevIntegrationHostSeal.open with mode sealed. 2. Read resolveProxy for http://127.0.0.1:65000/ and https://example.test/ and tunnelOf. 3. Run every kind of the probe page and type into its field. 4. Wait three seconds and read the probe's arrivals and the front's connections
+  Expected:  Step 2 answers PROXY 127.0.0.1:9 for both addresses and tunnelOf reads held. Step 4 shows no arrival at any probe port and no new connection at the front's port from the host's process
+  Failure:   A resolveProxy answer that names the front or DIRECT: the tunnel's adoption of the session overwrote the discard rule and the host can reach what the tunnel reaches. An arrival at a probe: a kind the seal does not stop, to be named in docs/architecture/egress.md
+  Evidence:  The resolveProxy answers, the probe's arrivals and the front's connection list
+  Status:    open
+````
+
 
 ### S4-02b Host pool, HostProcess adapter, cap, preload entry check, never attributed, busy check
 

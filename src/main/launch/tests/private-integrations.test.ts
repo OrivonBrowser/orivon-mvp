@@ -9,8 +9,10 @@ import type { Integration } from '../../../contracts/index.js'
 import { replaceActive, setState } from '../../../integrations/registry-edit.js'
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import { bundleFolder } from '../../integrations/bundle-folder.js'
+import { askEachTimeRow } from '../../integrations/builtins/link-schemes.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import type { IntegrationsService } from '../../integrations/integrations-service.js'
+import { chooseHandler } from '../../integrations/link-scheme-rows.js'
 import { builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration } from '../../integrations/tests/support.js'
 import { copyPrivateIntegrations } from '../private-integrations.js'
 
@@ -299,6 +301,19 @@ describe('the groups a private session hands to their built-in', () => {
     install(cryptoDeclaration('other', ['XMR_0_1']), 'XMR_0_1', { allow: true })
     copyPrivateIntegrations(from, into, { log })
     expect(handBackOf(into)).toEqual([{ type: 'crypto', key: 'BTC_0_1' }])
+  })
+
+  it('names the scheme of a link-scheme app the person chose, so the private session asks each time', () => {
+    const service = open(from)
+    service.seedBuiltIns([askEachTimeRow('magnet')])
+    expect(service.change((entries) => chooseHandler(entries, { scheme: 'magnet', origin: ORIGIN, name: 'torrent.example', now: 1 })).ok).toBe(true)
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual([])
+    expect(handBackOf(into)).toEqual([{ type: 'link-scheme', key: 'magnet' }])
+    mkdirSync(join(into, 'integrations'), { recursive: true })
+    copyFileSync(join(from, 'integrations', 'builtins.json'), join(into, 'integrations', 'builtins.json'))
+    const session = open(into, true)
+    session.seedBuiltIns([askEachTimeRow('magnet')])
+    expect(session.entries().map((entry) => `${entry.name}:${entry.state}`)).toEqual(['Ask each time:on'])
   })
 
   it('carries the groups on to a private session\'s own copies, so a window opened from one has them too', () => {

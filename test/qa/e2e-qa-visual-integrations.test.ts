@@ -10,6 +10,8 @@
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import type { Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
@@ -26,11 +28,17 @@ import { codeGrantQuestion, describeCodeGrant } from '../../src/main/consent/cod
 import type { CodeFacts } from '../../src/main/consent/code-grant-words.js'
 import { describeInstallPanel, installConsentQuestion } from '../../src/main/consent/install-consent-panel.js'
 import { missingProviderQuestion } from '../../src/main/consent/missing-provider-sheet.js'
+import { linkPickerQuestion } from '../../src/main/shell/link-picker-question.js'
 import { describeInstall } from '../../src/main/integrations/install-prompt.js'
 import type { PromptItem } from '../../src/main/integrations/install-prompt.js'
 import type { ElectronApplication } from 'playwright'
 import type { Integration } from '../../src/contracts/index.js'
 import { ALL_BUILT_INS, MINE, CODE, FEEDS, builtIn, describeBuiltIns, installedRow, namesUnder, openIntegrations, seedInstalled } from '../support/integrations-page-support.js'
+import { integrationPrincipal } from '../../src/broker/policy/principal.js'
+import { declarationHashOf } from '../../src/loader/manifest/integrations.js'
+import { serializeBuiltInChoices } from '../../src/main/integrations/entry-codec.js'
+import { searchSource } from '../../src/main/integrations/builtins/search.js'
+import { openSettings } from '../support/web3sites-kept-support.js'
 import { askUseTracked, closeSiteInfo, dismissMissingProviderSheet, NAMED_HOST_RULES, openSiteInfo, readUses, registerBareSite, startAppServer, underName } from '../integrations/use-support.js'
 
 /** The address text of a fixture page: its port changes on every run. */
@@ -118,6 +126,12 @@ function codeGrantQuestionFor (sendRisk: number): QuestionSpec {
   const softening = { enabled: true, firstPriorityLevel4: false, anyWarning: false }
   return codeGrantQuestion('bisq.eth', describeCodeGrant('bisq.eth', plan, () => facts, softening), { level: undefined, badge: { level: 4, by: 'Attila' } }, [])
 }
+
+/** The question a bitcoin: link raises when three apps can take it: built by the function the browser asks with. */
+const LINK_PICKER_QUESTION: QuestionSpec = linkPickerQuestion(
+  { scheme: 'bitcoin', url: 'bitcoin:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4?amount=0.001&label=Shop', origin: 'https://shop.example' },
+  [{ origin: 'https://alpha.example', name: 'Alpha wallet' }, { origin: 'https://beta.example', name: 'Beta wallet' }, { origin: 'https://gamma.example', name: 'Gamma wallet' }]
+)
 
 /** The question an install of a Web3 Score provider draws: its own grant, a switch for running in the background, and the one code it reads, answered by Helios. */
 function installQuestion (): QuestionSpec {
@@ -264,6 +278,40 @@ for (const scheme of SCHEMES) {
         await answerQuestion(app, 'Use')
         expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
         check('Use answers with the picked option', (await devQuestionResults(app))[0]?.option === 'xmr')
+        check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
+  it(`the link picker lists the apps that can take a link, then the system's app selected, with the box for Always (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme })
+    try {
+      await stubNativeDialogs(app)
+      await runPhase('visual state of the link picker', async (check) => {
+        await visit(app, chrome, `${server.origin}/`)
+        await askDevQuestion(app, LINK_PICKER_QUESTION)
+        const panel = await waitQuestion(app)
+        await panel.waitForSelector('.q:not(.arming)')
+        const said = await readQuestion(panel)
+        check('the heading names the scheme, the link is shown, and the page asking is in the header', said.title === 'Open bitcoin: link with' && said.message.startsWith('bitcoin:bc1q') && said.origin.includes('shop.example'), JSON.stringify(said))
+        check('three apps then the system\'s app, which is selected, and Cancel and Open', said.options.join('|') === 'Alpha wallet|Beta wallet|Gamma wallet|Your system\'s app' && said.picked === 'Your system\'s app' && said.buttons.join('|') === 'Cancel|Open', JSON.stringify(said))
+        await panel.locator('.q-option[data-option="app-2"]').click()
+        check('picking the third app moves the selection', await waitFor(async () => (await readQuestion(panel)).picked === 'Gamma wallet'))
+        await panel.check('.q-check input')
+        const fit = await panelFits(panel)
+        check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
+        await state(check, app, `external-link-picker-${scheme}`, {
+          expected: 'A question panel under the address pill. Its header names "shop.example". The heading reads "Open bitcoin: link with" and under it the whole link, "bitcoin:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4?amount=0.001&label=Shop". Then four radio rows, one under another: "Alpha wallet" with the dim line "https://alpha.example", "Beta wallet" with "https://beta.example", "Gamma wallet" with "https://gamma.example", and "Your system\'s app" with "Asked about every time." Exactly one radio is filled and its row has an accent outline and a faint accent wash: the third, "Gamma wallet". Below the rows a ticked box "Always use the one I pick for bitcoin: links", then two buttons, Cancel (outlined) and Open (filled). There is no chip, no badge and no line about pressing twice. Nothing is cut or overlaps.',
+          action: 'Asked the panel the question a bitcoin: link raises when three apps can take it, through the test hook, picked the third app and ticked Always.',
+          pointer: 'keep',
+          ignore: [FIXTURE_ADDRESS]
+        })
+        await answerQuestion(app, 'Open')
+        expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
+        const answered = (await devQuestionResults(app))[0]
+        check('Open answers with the app picked and Always ticked', answered?.option === 'app-2' && answered.checkboxChecked, JSON.stringify(answered))
         check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
       })
     } finally {
@@ -615,4 +663,49 @@ for (const scheme of SCHEMES) {
       await served.close()
     }
   }, QA_TEST_TIMEOUT_MS * 3)
+}
+
+const ENGINE_ORIGIN = 'https://search.example'
+const ENGINE_DECLARATION = { type: 'search', id: 'search', name: 'Site search', url: `${ENGINE_ORIGIN}/?q=%s`, suggest: `${ENGINE_ORIGIN}/suggest?q=%s` } as Integration
+
+/** A profile that added a search engine from a site and made it the Web2 engine: the engines Orivon ships keep their places, the added one follows them. */
+async function seedAddedEngine (dir: string): Promise<void> {
+  await mkdir(join(dir, 'integrations'), { recursive: true })
+  const shipped = searchSource()
+  const choices = shipped.map((row, order) => ({ id: row.id, key: row.key, order, state: 'on' as const, ...(order === 0 ? { isDefault: true as const } : {}) }))
+  await writeFile(join(dir, 'integrations', 'builtins.json'), serializeBuiltInChoices(choices))
+  await writeFile(join(dir, 'integrations', 'installed.json'), JSON.stringify({
+    version: 1,
+    entries: [{
+      id: `${ENGINE_ORIGIN}#search`, principal: integrationPrincipal(ENGINE_ORIGIN, 'search'), type: 'search', key: 'search', origin: ENGINE_ORIGIN, state: 'on', order: shipped.length,
+      declarationHash: declarationHashOf(ENGINE_DECLARATION), declaration: ENGINE_DECLARATION, installedAt: 2
+    }]
+  }))
+  await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'search.mode': 'web2', 'search.engine': `${ENGINE_ORIGIN}#search` } }))
+}
+
+for (const scheme of SCHEMES) {
+  it(`Settings > Search lists an engine a site added with the site it came from, no keyword, and no way to edit it there (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme, seedProfile: seedAddedEngine })
+    try {
+      await runPhase('visual state of the search engines list with an added engine', async (check) => {
+        const settings = await openSettings(app, chrome, '/search')
+        await settings.waitForSelector('#row-search-engines .engine-item')
+        const added = settings.locator('.engine-item', { has: settings.locator('.engine-name', { hasText: /^Site search$/ }) })
+        check('the added engine is listed once', await added.count() === 1)
+        check('it says where it came from, in place of a keyword', await added.locator('.engine-origin').textContent() === `from ${ENGINE_ORIGIN}` && await added.locator('kbd').count() === 0)
+        check('it is the default, and has neither Edit nor Remove', await added.locator('.badge.ok').textContent() === 'Default' && await added.locator('.engine-edit, .engine-remove').count() === 0)
+        check('the Web2 choice shows it', await settings.locator('#row-search-engine select').inputValue() === `${ENGINE_ORIGIN}#search`)
+        await settings.evaluate(() => { document.querySelector('#row-search-engines')?.scrollIntoView({ block: 'center' }) })
+        await prepareWindow(app)
+        await settings.mouse.move(1180, 300)
+        checkState(check, await captureState(app, `settings-engines-installed-${scheme}`, {
+          expected: 'orivon://settings is open on Search, scrolled to the list of search engines inside one boxed list with a hairline border. Each row has a small round-cornered coloured square with the engine\'s first letter, its name, a small grey key cap with its keyword ("ddg" for DuckDuckGo, "sp" for Startpage, "brave", "eco", "qw", "mj", "bing", "g" for Google), a dim web address in the middle and, at the right end, the words "Make default" as a link. The row "Site search" comes after Google and before Wikipedia. Where the others have a key cap it has the dim words "from https://search.example", and at the right end a green "Default" badge instead of the link; the dim address in its middle reads "https://search.example/?q=%s". It has no pencil and no cross, and the space where they would be is empty, so "Make default" and "Default" line up down the column. The rows of the site engines Wikipedia, YouTube, GitHub and OpenStreetMap keep their pencil and cross. Under the list, the button "Add search engine". Nothing is cut or overlaps, the dim text is readable in this colour scheme, and no row is lit as if the pointer were on it.',
+          action: 'Started with a profile that had added a search engine from a site and chosen it for the Web2, opened Settings > Search and scrolled to the engines.'
+        }))
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
 }

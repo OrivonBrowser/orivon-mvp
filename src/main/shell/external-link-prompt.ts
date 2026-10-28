@@ -4,24 +4,13 @@
 // every other tab while it is open.
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import type { AppLinkOption, ExternalLinkQuestion, LinkAnswer } from '../sessions/external-links.js'
+import { appOption, displayableUrl, linkPickerQuestion, MAX_APPS_LISTED, MAX_APPS_OFFERED, SYSTEM_OPTION } from './link-picker-question.js'
 import { askQuestion, type QuestionTarget } from './question/ask-question.js'
+
+export { displayableUrl, linkPickerQuestion, MAX_APPS_OFFERED }
 
 const ALLOW = 0
 const CANCEL = 1
-
-/** Long enough for any real mailto: or payment link to read whole; past
- * it, the dialog would grow taller than the window. */
-const MAX_DISPLAYED_URL = 200
-const ELISION_MARKER = '...'
-
-/** The URL as the person reads it: anything but printable ASCII escaped, so
- * a line break or a bidi override cannot rewrite the lines around it, then
- * cut to a length the dialog can hold. */
-export function displayableUrl (url: string): string {
-  const escaped = url.replace(/[^\x20-\x7e]/gu, (char) => encodeURIComponent(char))
-  if (escaped.length <= MAX_DISPLAYED_URL) return escaped
-  return escaped.slice(0, MAX_DISPLAYED_URL - ELISION_MARKER.length) + ELISION_MARKER
-}
 
 /** True only when the person chose Allow. Escape, a closed tab and a new page in the tab all cancel. */
 export async function confirmExternalLink (where: QuestionTarget, question: ExternalLinkQuestion): Promise<boolean> {
@@ -39,16 +28,20 @@ export async function confirmExternalLink (where: QuestionTarget, question: Exte
   return response === ALLOW
 }
 
-/** More would not fit in a row of the panel's buttons beside the system's app and Cancel. */
-export const MAX_APPS_OFFERED = 2
-
 /**
- * The question when apps that declare the scheme are among the choices (d-0596): one button per app, named by its
- * origin (the app's own name is only claimed, so it is a line of detail), the system's app, and Cancel. Ticking
- * Always makes the app picked the default for the scheme; it never applies to the system's app, which is asked
- * about every time.
+ * The question when apps that declare the scheme are among the choices (d-0596). With one or two, one button per app,
+ * named by its origin (the app's own name is only claimed, so it is a line of detail), the system's app, and Cancel; with
+ * more, a list to pick from (`linkPickerQuestion`). Ticking Always makes the app picked the default for the scheme; it
+ * never applies to the system's app, which is asked about every time.
  */
 export async function chooseLinkApp (where: QuestionTarget, question: ExternalLinkQuestion, apps: readonly AppLinkOption[]): Promise<LinkAnswer> {
+  if (apps.length > MAX_APPS_OFFERED) {
+    const { response, checkboxChecked, option } = await askQuestion(where, linkPickerQuestion(question, apps), { endOnNavigation: true })
+    if (response !== 1 || option === undefined) return { kind: 'cancel' }
+    if (option === SYSTEM_OPTION) return { kind: 'system' }
+    const app = apps.slice(0, MAX_APPS_LISTED).find((_app, index) => appOption(index) === option)
+    return app === undefined ? { kind: 'cancel' } : { kind: 'app', origin: app.origin, remember: checkboxChecked }
+  }
   const offered = apps.slice(0, MAX_APPS_OFFERED)
   const system = offered.length
   const cancel = system + 1

@@ -113,6 +113,16 @@ export function scoreIdOf (assessable: Assessable): string | undefined {
   }
 }
 
+/**
+ * The identifier a connection evaluation files an installed integration under: the identifier of the content the
+ * integration was pinned from, as that content's website evaluation files it (a bundle hash, or `cid:`). Undefined for
+ * text that is neither, so a value that breaks its shape is never looked up.
+ */
+export function connectionIdOf (pinned: string): string | undefined {
+  if (pinned.startsWith('cid:')) return scoreIdOf({ kind: 'cid', value: pinned.slice('cid:'.length) })
+  return scoreIdOf({ kind: 'bundle-hash', value: pinned })
+}
+
 const REPORTED_KINDS: ReadonlySet<string> = new Set(['arw', 'btmh', 'btih'])
 
 /**

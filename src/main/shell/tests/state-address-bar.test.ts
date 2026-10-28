@@ -3,14 +3,19 @@ import { SHELL_STATE_PARTS } from '../shell-state-parts.js'
 import { addressBarStatePart } from '../state/address-bar.js'
 import type { WindowContext } from '../window-context.js'
 
-function context (on: boolean, values: Record<string, string> = {}): { ctx: WindowContext, change: (key: string) => void, removed: ReturnType<typeof vi.fn> } {
+function context (on: boolean, values: Record<string, string> = {}): { ctx: WindowContext, change: (key: string) => void, enginesChanged: () => void, removed: ReturnType<typeof vi.fn> } {
   let listener: (change: { key: string }) => void = () => {}
+  let engines: () => void = () => {}
   const removed = vi.fn()
   const settings = {
     get: (key: string) => (key === 'addressBar.showFullUrl' ? on : { 'search.mode': 'web3', 'search.web3Engine': 'explore', 'search.engine': 'duckduckgo', 'search.customUrl': '', ...values }[key]),
     onChange: (next: typeof listener) => { listener = next; return removed }
   }
-  return { ctx: { services: { settings, searchEngines: { all: () => [{ id: 'duckduckgo', name: 'DuckDuckGo', keyword: 'ddg', template: 'https://duckduckgo.com/?q=%s', kind: 'builtin' }] } } } as unknown as WindowContext, change: (key) => { listener({ key }) }, removed }
+  const searchEngines = {
+    all: () => [{ id: 'duckduckgo', name: 'DuckDuckGo', keyword: 'ddg', template: 'https://duckduckgo.com/?q=%s', kind: 'builtin' }],
+    onChange: (next: () => void) => { engines = next; return removed }
+  }
+  return { ctx: { services: { settings, searchEngines } } as unknown as WindowContext, change: (key) => { listener({ key }) }, enginesChanged: () => { engines() }, removed }
 }
 
 describe('the address bar state part', () => {
@@ -41,6 +46,14 @@ describe('the address bar state part', () => {
     for (const key of ['search.mode', 'search.engine', 'search.web3Engine', 'search.customUrl']) change(key)
     expect(push).toHaveBeenCalledTimes(5)
     stop?.()
-    expect(removed).toHaveBeenCalled()
+    expect(removed).toHaveBeenCalledTimes(2)
+  })
+
+  it('pushes when the engines open in the registry change, since the name of the engine a mode searches with may change with them', () => {
+    const { ctx, enginesChanged } = context(false)
+    const push = vi.fn()
+    addressBarStatePart.watch?.(ctx, push)
+    enginesChanged()
+    expect(push).toHaveBeenCalledTimes(1)
   })
 })

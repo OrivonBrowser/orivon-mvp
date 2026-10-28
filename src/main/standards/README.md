@@ -9,12 +9,12 @@ the subsystem that starts them:
 | `live-registry.ts` | the one registry of the process: it starts with the official modules, each checked against its pinned hash, offers the broker the read side, and installs and removes the modules integrations bring after checking who may define the code |
 | `standard-router.ts` | routes a call: the person's order, keyed providers, core-answered codes, depth and deadline, buckets (a page's by principal, the browser's own by the request it serves), and every provider call, a page's by principal and code and the browser's own by internal principal and code, counted until the provider's own work ends; `callInternal` for the browser's own code; `forBroker` is the router without it |
 | `call-tracker.ts` | the calls waiting now, for the status line, and the waits the verifier host reports |
-| `connection-levels.ts` | how well connected a provider is, rated by the browser (never by the provider), or "not rated" |
+| `connection-levels.ts` | how well connected a provider is: Orivon's own level for what the browser ships, the Web3 Score providers' for the content an installed provider was pinned from (`refresh` asks them, `levelOf` reads what they settled and asks no one), or "not rated"; never the provider's own word |
 | `standards-service.ts` | the registry, router, tracker, provider book and connection levels together: `ctx.standards` |
 | `registry-providers.ts` | the table that puts the person's registry of integrations in charge of the order of the providers: the rows that are on, each answered by the provider bound to it, with the choice an integration made for its own calls |
 | `standards-subsystem.ts` | creates the service at start-up and publishes it; critical |
 | `builtin-providers/` | the providers the browser ships: the Web3 Score provider (the page-score lookup), the Ethereum light client (reads only), the ENS resolver for `NAMES_0_1`, the IPFS node and the Swarm node, each over the verifier host's requests, the core provider of `CRYPTO_ACCESS_0_1`, and the curated connection level of what is shipped |
-| `install-standards.ts` | adds those providers to the service (the crypto-access one as a core provider, listing the cryptocurrencies whose rows are on), binds the three nodes and the ENS resolver to their rows, puts the registry in charge of the order, rates them, and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`, so trust and use share one path |
+| `install-standards.ts` | adds those providers to the service (the crypto-access one as a core provider, listing the cryptocurrencies whose rows are on), binds the three nodes and the ENS resolver to their rows, puts the registry in charge of the order, rates them, gives the connection levels their source for installed providers (the pinned content in the person's install record, the ratings from the mixed score client), and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`, so trust and use share one path |
 | `builtin-decoders.ts` | the decoders compiled into the browser, registered by id; `decodeFacts` answers the facts of a payload under a module's decoder, and `unavailable` for a WebAssembly one |
 | `decoder-runner.ts` | runs a module's decoder: a built-in one here, a WebAssembly one through the decoder host after its hash and limits are checked; also runs a module's decoder vectors |
 | `decoder-host/` | the utility process that runs WebAssembly decoders, and its supervisor ([README](decoder-host/README.md)) |
@@ -29,7 +29,7 @@ host's requests and the score lookup as arguments (it imports their types and no
 test hands it fakes.
 
 **What it depends on.** [`../verifier/verifier-requests.ts`](../verifier/verifier-requests.ts) and
-[`../browsing/page-score-lookup.ts`](../browsing/page-score-lookup.ts) for the types `builtin-providers/` is given,
+[`../browsing/page-score-lookup.ts`](../browsing/page-score-lookup.ts) for the types `builtin-providers/` is given (and [`../browsing/mixed-score-client.ts`](../browsing/mixed-score-client.ts) for the connection ratings `install-standards.ts` is given),
 [`../../protocols/verifier-host/protocol.ts`](../../protocols/verifier-host/protocol.ts) (its reply types and the read limit) and
 [`../../protocols/verifier-host/eth-rpc-params.ts`](../../protocols/verifier-host/eth-rpc-params.ts) (the wording of two refusals),
 [`../../protocols/ipfs/names.ts`](../../protocols/ipfs/names.ts) (`canonicalCid`), [`../registry.ts`](../registry.ts) (`publishWebsiteScore`),

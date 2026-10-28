@@ -111,3 +111,65 @@ describe('createMixedScoreClient', () => {
     expect((await client.verdictFor(ID)).verdict.status).toBe('unreachable')
   })
 })
+
+describe('the connection of an installed integration, mixed', () => {
+  const PINNED = 'sha256:' + 'cd'.repeat(32)
+
+  /** A provider that names itself `name` and rates the connection of `PINNED` at `level`, or has no rating for it. */
+  function rater (address: string, name: string, level: number | undefined): Record<string, FetchedJson> {
+    const files: Record<string, FetchedJson> = { [`${address}/provider.json`]: ok({ standard: SCORE_STANDARD, name, bucketHexChars: 2 }) }
+    if (level !== undefined) {
+      const bucket = bucketOf(PINNED, 2)
+      files[`${address}/connection/${bucket}.json`] = ok({ standard: SCORE_STANDARD, subject: 'connection', bucket, entries: [{ id: PINNED, name: 'Node', evaluated: '2026-10-03', trustlessity: { level } }] })
+    }
+    return files
+  }
+
+  it('shows the level of the first provider in the order that rated it, and names it', async () => {
+    const { client } = clientOf({ ...rater(FIRST.address, 'Attila', 1), ...rater(SECOND.address, 'Kann', 3) }, { sources: [FIRST, SECOND], mix: true })
+    const mixed = await client.connectionFor(PINNED)
+    expect(mixed.mix.shown).toEqual({ level: 1, by: 'Attila' })
+    expect(mixed.mix.disagreeing).toEqual([{ by: 'Kann', level: 3 }])
+  })
+
+  it('shows the second provider when the first has no rating for it, and nothing when none has', async () => {
+    const state = { sources: [FIRST, SECOND], mix: true }
+    const { client } = clientOf({ ...rater(FIRST.address, 'Attila', undefined), ...rater(SECOND.address, 'Kann', 2) }, state)
+    expect((await client.connectionFor(PINNED)).mix.shown).toEqual({ level: 2, by: 'Kann' })
+    const none = clientOf({ ...rater(FIRST.address, 'Attila', undefined) }, { sources: [FIRST], mix: true })
+    expect((await none.client.connectionFor(PINNED)).mix.shown).toBeNull()
+  })
+
+  it('asks the first provider alone when mixing is off', async () => {
+    const { client, asked } = clientOf({ ...rater(FIRST.address, 'Attila', undefined), ...rater(SECOND.address, 'Kann', 2) }, { sources: [FIRST, SECOND], mix: false })
+    expect((await client.connectionFor(PINNED)).mix.shown).toBeNull()
+    expect(asked.some((url) => url.startsWith(SECOND.address))).toBe(false)
+  })
+
+  it('knows, without asking, what the providers last settled: nothing before it is asked, then the first rater', async () => {
+    const state = { sources: [FIRST, SECOND], mix: true }
+    const { client, asked } = clientOf({ ...rater(FIRST.address, 'Attila', undefined), ...rater(SECOND.address, 'Kann', 2) }, state)
+    expect(client.connectionKnown(PINNED)).toBeUndefined()
+    await client.connectionFor(PINNED)
+    const asks = asked.length
+    expect(client.connectionKnown(PINNED)).toEqual({ level: 2, by: 'Kann' })
+    expect(asked).toHaveLength(asks)
+  })
+
+  it('stops knowing what a provider that is turned off or removed said, what mixing off leaves out, and what is forgotten', async () => {
+    const state = { sources: [FIRST, SECOND], mix: true }
+    const { client } = clientOf({ ...rater(FIRST.address, 'Attila', undefined), ...rater(SECOND.address, 'Kann', 2) }, state)
+    await client.connectionFor(PINNED)
+    state.mix = false
+    expect(client.connectionKnown(PINNED)).toBeUndefined()
+    state.mix = true
+    state.sources = [FIRST]
+    expect(client.connectionKnown(PINNED)).toBeUndefined()
+    state.sources = [FIRST, SECOND]
+    expect(client.connectionKnown(PINNED)).toBeUndefined()
+    await client.connectionFor(PINNED)
+    expect(client.connectionKnown(PINNED)).toEqual({ level: 2, by: 'Kann' })
+    client.forget()
+    expect(client.connectionKnown(PINNED)).toBeUndefined()
+  })
+})
