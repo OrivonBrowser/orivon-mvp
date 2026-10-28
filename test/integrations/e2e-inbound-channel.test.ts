@@ -77,7 +77,7 @@ it('a call is answered by the page over the channel, carries its depth and deadl
         score?.fn === 'websiteScore' && score.address === 'example.test' && score.caller === NODE && score.onBehalfOf === CONSUMER && score.depth === 2)
       const handedDeadline = page.nested.at(-1)?.deadlineAt
       check(`with the time the call has left, less one hop (${String(score?.deadlineAt)} against ${String(handedDeadline)})`,
-        handedDeadline !== undefined && score !== undefined && score.deadlineAt === handedDeadline - HOP_MS && handedDeadline <= dead + 8_000)
+        handedDeadline !== undefined && score !== undefined && score.deadlineAt === handedDeadline - HOP_MS && Math.abs(handedDeadline - (dead + 8_000)) < 2_000)
 
       const own = await run.routed(balance(NODE_ADDRESSES.own))
       const [ownScore] = (await run.scoreCalls()).slice(-1)
@@ -116,7 +116,8 @@ it('a call is answered by the page over the channel, carries its depth and deadl
       const gone = await until(async () => (await run.scoreCalls()).filter((call) => call.address === 'slow.example').every((call) => call.aborted) ? true : undefined, PAGE_HEARS_MS)
       check('a host that exits withdraws every request it had out', open === true && gone === true)
       const afterExit = await run.viaChannel(balance(NODE_ADDRESSES.known))
-      check(`and answers nothing afterwards (${JSON.stringify(afterExit)})`, !afterExit.ok)
+      const fresh = await run.pageState()
+      check(`and the next call starts a new host with a page of its own that is answered (${JSON.stringify([afterExit, fresh])})`, afterExit.ok && afterExit.value === '0x2a' && fresh.started.length === 0 && fresh.nested.length === 0)
     } finally {
       await run.close()
     }

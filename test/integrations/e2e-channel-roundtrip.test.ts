@@ -35,13 +35,13 @@ it('a thousand requests and replies cross the channel with none dropped, and the
       const direct = await run.roundTrips(ASK, ROUND_TRIPS, 'channel')
       const directCost = percentiles(direct.durations)
       console.log(`[channel-roundtrip] channel: n=${String(direct.durations.length)} median=${directCost.median.toFixed(2)}ms p95=${directCost.p95.toFixed(2)}ms`)
-      check(`${String(ROUND_TRIPS)} requests to the host's channel are all answered (${direct.failures.length} failed)`, direct.durations.length === ROUND_TRIPS && direct.failures.length === 0)
+      check(`${String(ROUND_TRIPS)} requests to the host's channel are all answered (${direct.failures.length} failed: ${[...new Set(direct.failures)].join()})`, direct.durations.length === ROUND_TRIPS && direct.failures.length === 0)
       check(`the 95th percentile of a hop stays under ${String(SANITY_P95_MS)} ms`, directCost.p95 < SANITY_P95_MS, `median ${directCost.median.toFixed(2)} ms, p95 ${directCost.p95.toFixed(2)} ms`)
 
       const routed = await run.roundTrips(ASK, ROUND_TRIPS, 'router')
       const routedCost = percentiles(routed.durations)
       console.log(`[channel-roundtrip] router: n=${String(routed.durations.length)} median=${routedCost.median.toFixed(2)}ms p95=${routedCost.p95.toFixed(2)}ms`)
-      check(`${String(ROUND_TRIPS)} calls through the router are all answered (${routed.failures.length} failed)`, routed.durations.length === ROUND_TRIPS && routed.failures.length === 0)
+      check(`${String(ROUND_TRIPS)} calls through the router are all answered (${routed.failures.length} failed: ${[...new Set(routed.failures)].join()})`, routed.durations.length === ROUND_TRIPS && routed.failures.length === 0)
       check(`the 95th percentile through the router stays under ${String(SANITY_P95_MS)} ms`, routedCost.p95 < SANITY_P95_MS, `median ${routedCost.median.toFixed(2)} ms, p95 ${routedCost.p95.toFixed(2)} ms`)
 
       const after = await run.viaChannel(ASK)

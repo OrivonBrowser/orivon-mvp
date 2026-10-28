@@ -12,7 +12,9 @@ interface Api {
 
 interface Provided { code: string, names: readonly string[], dispatch: HostDispatch, abort: (id: number) => void }
 
-function fakeBridge (): HostBridge & { provided: Provided[], used: unknown[][], called: unknown[][] } {
+type Writable<T> = { -readonly [K in keyof T]: T[K] }
+
+function fakeBridge (): Writable<HostBridge> & { provided: Provided[], used: unknown[][], called: unknown[][] } {
   const provided: Provided[] = []
   const used: unknown[][] = []
   const called: unknown[][] = []

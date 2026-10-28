@@ -86,7 +86,7 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
       functions[name] = member as (...args: unknown[]) => unknown
     }
     const running = new Map<number, AbortController>()
-    const dispatch = async (id: number, fn: string, depth: number, deadlineAt: number, args: unknown[]): Promise<unknown> => {
+    const dispatch = async (id: number, fn: string, depth: number, deadlineAt: number, args: readonly unknown[]): Promise<unknown> => {
       const controller = new AbortController()
       running.set(id, controller)
       try {

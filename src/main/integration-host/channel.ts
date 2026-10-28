@@ -292,7 +292,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
           return
         }
         outbound.add(message.id)
-        void onCallCode(message)
+        onCallCode(message).catch((error: unknown) => { deps.strike(`a request could not be answered: ${String(error)}`) })
       }
     }
   }
