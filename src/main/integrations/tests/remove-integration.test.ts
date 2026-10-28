@@ -74,6 +74,27 @@ describe('removing an installed integration', () => {
     expect(made.ledger.granted(principalOf('search'))).not.toEqual([])
   })
 
+  it('takes every principal\'s grants on a removed standard, so a redefinition meets none', async () => {
+    const made = await installed('trade')
+    made.use.grant('https://s.example', made.use.plan('https://s.example', [TRADE]), { decision: 'remembered', groups: [{ code: TRADE, groups: ['read'] }] })
+    made.use.grant(ORIGIN, made.use.plan(ORIGIN, [TRADE]), { decision: 'remembered', groups: [{ code: TRADE, groups: ['read'] }] })
+    expect(made.ledger.has('https://s.example', TRADE, 'read')).toBe(true)
+    expect((await removeIntegration(depsOf(made), TRADE_ID)).ok).toBe(true)
+    expect(made.ledger.has('https://s.example', TRADE, 'read')).toBe(false)
+    expect(made.ledger.has(ORIGIN, TRADE, 'read')).toBe(false)
+    expect(made.registry.view.lookup(TRADE)).toBeNull()
+  })
+
+  it('answers with a result, not an exception, when the files cannot be removed', async () => {
+    const made = await installed('search')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const bundles = { ...made.bundles, release: async () => { throw new Error('EBUSY') } } as RemoveDeps['bundles']
+    const result = await removeIntegration({ ...depsOf(made), bundles }, SEARCH)
+    warn.mockRestore()
+    expect(result).toEqual({ ok: true, bundleReleased: false })
+    expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
+  })
+
   it('refuses an integration that is not installed', async () => {
     const made = await installed('search')
     expect(await removeIntegration(depsOf(made), `${ORIGIN}#nothing`)).toEqual({ ok: false, reason: 'unknown' })

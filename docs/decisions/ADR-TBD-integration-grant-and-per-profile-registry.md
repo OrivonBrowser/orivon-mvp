@@ -96,8 +96,18 @@ update, which asks in the same question, replaces it. A private session is given
 integrations that need it.
 
 Removal ends the integration's host first and waits for it, then forgets the integration principal's code grants, its
-rows and record, takes the standard it defined out of the live registry and, once no integration of the site remains,
-removes the bundle. A built-in is never removed by any of these paths.
+rows and record, takes every principal's grants on the standard's code (the site's, other sites' and integrations') and the
+standard itself out of the live registry and, once no integration of the site remains, removes the bundle. A bundle that
+cannot be removed leaves the removal done and is reported as not released. A built-in is never removed by any of these
+paths.
+
+A standard is defined while its integration is installed, whether the integration is on or off, and is put back at each
+start on the same rule. The decoder's vectors each expect facts, so a standard whose decoder passed them counts them all
+as answers.
+
+The question's use rows follow the grant rows with no sub-heading 'Uses from your browser': the question has no field for
+a heading over a run of rows. Adding one is a shell change of its own, with a visual state, and belongs to the install
+page and the settings list that read the same record.
 
 ## Context
 

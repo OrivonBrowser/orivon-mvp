@@ -56,7 +56,7 @@ describe('checkStandard', () => {
     const decoder: Wasm = { kind: 'wasm', file: 'decoder.wasm', sha256: sha(wasm), export: 'decode', vectors: [{ payload: hexOf([1, 2]), facts: 'Keep 1.2 kB' }, { payload: hexOf([3]), facts: 'Keep 1.2 kB' }] }
     const file = bytesOf(tradeModule(decoder))
     const result = await checkStandard(declare(file), depsOver({ 'trade.json': file, 'decoder.wasm': wasm }))
-    expect(result).toMatchObject({ ok: true, conformance: { passed: 2, answered: 0, ran: 2, skipped: 0, failed: [] } })
+    expect(result).toMatchObject({ ok: true, conformance: { passed: 2, answered: 2, ran: 2, skipped: 0, failed: [] } })
   })
 
   it('refuses a file the bundle does not hold, and one over the size a module may have', async () => {

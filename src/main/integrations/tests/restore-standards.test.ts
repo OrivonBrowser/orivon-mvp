@@ -36,11 +36,13 @@ describe('the standards put back at start', () => {
     expect(logged[0]).toContain(`${ORIGIN}#trade`)
   })
 
-  it('leave out a standard that is switched off', async () => {
+  it('include a standard that is switched off, as an install defines it whatever the switch says', async () => {
     const made = await installedTrade()
     made.integrations.change((rows) => ({ ok: true, entries: rows.map((row) => row.id === `${ORIGIN}#trade` ? { ...row, state: 'off' as const } : row) }))
+    expect(made.registry.view.lookup(TRADE)).not.toBeNull()
     const fresh = createLiveRegistry()
-    expect(await restoreInstalledStandards({ integrations: made.integrations, bundles: made.bundles, registry: fresh })).toEqual([])
+    expect(await restoreInstalledStandards({ integrations: made.integrations, bundles: made.bundles, registry: fresh })).toEqual([`${ORIGIN}#trade`])
+    expect(fresh.view.lookup(TRADE)?.code).toBe(TRADE)
   })
 
   it('put nothing back for a standard that was removed', async () => {
