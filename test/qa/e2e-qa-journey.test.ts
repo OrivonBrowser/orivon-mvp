@@ -3,16 +3,23 @@
 // bookmarks.json on disk -> a relaunch on the same profile -> the bookmarks bar
 // and the bookmark's own link -> unstarring -> a second relaunch that must not
 // resurrect it. Every other bookmark spec stays inside one launch.
+//
+// A second journey opens a name that carries two records (an IPFS contenthash and a Swarm
+// record) and reads the Loaded from block of its site info: the source that loaded it, the
+// record, and the Load from button that leads to the other record.
 
 import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
+import { CHECK_WORDS, ROW_WORDS } from '../../src/protocols/resolution/load-order.js'
+import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
 import { removeThroughBubble } from '../support/bookmark-bubble-helpers.js'
-import { runPhase } from '../support/e2e-helpers.js'
+import { clickAddressBarRetrying, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit, type FixtureServer } from '../support/qa-helpers.js'
-import { ABSENCE_SETTLE_MS, bookmarksBarMatches, bookmarkUrls, delay, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { ABSENCE_SETTLE_MS, bookmarksBarMatches, bookmarkUrls, delay, popoverShown, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 
 let server: FixtureServer
 beforeAll(async () => {
@@ -74,3 +81,56 @@ it('a bookmark starred through the toolbar is on disk, survives a restart, and u
     await rm(profile, { recursive: true, force: true })
   }
 }, QA_TEST_TIMEOUT_MS)
+
+const pairPage = (title: string): string => `<!doctype html><meta charset="utf-8"><title>${title}</title><body>${title}</body>`
+const siteInfoOf = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().includes('/site-info/'))
+
+/** The site info popover on its main page with the Loaded from block drawn; a popover the shell closes as the page settles is opened again. */
+async function openLoadedFrom (app: ElectronApplication, chrome: Page): Promise<Page> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await chrome.waitForTimeout(600)
+      await chrome.click('#web3-score-btn')
+      if (!await waitFor(async () => await popoverShown(app, '/site-info/'), 8_000)) throw new Error('the site info popover did not open')
+      const popup = siteInfoOf(app) as Page
+      await popup.locator('#web3-page .back-row').click({ timeout: 8_000 })
+      await popup.locator('#loaded-from').waitFor({ timeout: 15_000 })
+      return popup
+    } catch (error) {
+      if (attempt >= 3) throw error
+      await waitFor(async () => !(await popoverShown(app, '/site-info/')), 3_000)
+    }
+  }
+}
+
+it('a name with two records opens from its owner record, and its site info says so and offers the other record', async () => {
+  const node = await startFixtureGateway({ pair: { 'index.html': pairPage('pair ipfs') } })
+  const swarm = await startSwarmFixture()
+  const pairSwarm = swarm.addSite({ 'index.html': pairPage('pair swarm') })
+  const { app, chrome } = await launchShell({
+    env: {
+      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'pair.eth': { contenthash: `ipfs://${node.roots['pair']!}`, 'content.bzz': `bzz://${pairSwarm}` } }),
+      ORIVON_TEST_IPFS_NODE: node.url,
+      ORIVON_TEST_SWARM_ENDPOINTS: swarm.url
+    }
+  })
+  try {
+    await runPhase('two-record name journey', async (check) => {
+      await waitForAddressBarStable(chrome)
+      await clickAddressBarRetrying(chrome, 'pair.eth')
+      const opened = await waitForTab(chrome, { address: 'ipfs://pair.eth/', title: 'pair ipfs' }, 90_000)
+      check('the name opens from its contenthash, shown at its ipfs address', opened.ok, JSON.stringify(opened.info))
+      if (!opened.ok) return
+      const popup = await openLoadedFrom(app, chrome)
+      const source = (await popup.locator('#loaded-from .loaded-text').textContent()) ?? ''
+      check('the site info reads that the IPFS node loaded it and that its bytes were verified', source.includes(`${ROW_WORDS['ipfs-node'].name} · ${CHECK_WORDS.verified.words}`), source)
+      const record = (await popup.locator('#loaded-from .loaded-record').first().textContent()) ?? ''
+      check('and that the record was the owner\'s own', record === 'Site Owner Default record', record)
+      check('a Load from button leads to the name\'s other record', await popup.locator('#load-from-open').count() === 1)
+    })
+  } finally {
+    await closeElectron(app)
+    await node.close()
+    await swarm.close()
+  }
+}, QA_TEST_TIMEOUT_MS * 2)
