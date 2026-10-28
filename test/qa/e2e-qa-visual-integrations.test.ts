@@ -19,6 +19,7 @@ import type { CodeGrantPlan } from '../../src/broker/use-contracts.js'
 import { codeGrantQuestion, describeCodeGrant } from '../../src/main/consent/code-grant-words.js'
 import type { CodeFacts } from '../../src/main/consent/code-grant-words.js'
 import { missingProviderQuestion } from '../../src/main/consent/missing-provider-sheet.js'
+import { linkPickerQuestion } from '../../src/main/shell/link-picker-question.js'
 import type { ElectronApplication } from 'playwright'
 
 /** The address text of a fixture page: its port changes on every run. */
@@ -101,6 +102,12 @@ function codeGrantQuestionFor (sendRisk: number): QuestionSpec {
   const softening = { enabled: true, firstPriorityLevel4: false, anyWarning: false }
   return codeGrantQuestion('bisq.eth', describeCodeGrant('bisq.eth', plan, () => facts, softening), { level: undefined, badge: { level: 4, by: 'Attila' } }, [])
 }
+
+/** The question a bitcoin: link raises when three apps can take it: built by the function the browser asks with. */
+const LINK_PICKER_QUESTION: QuestionSpec = linkPickerQuestion(
+  { scheme: 'bitcoin', url: 'bitcoin:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4?amount=0.001&label=Shop', origin: 'https://shop.example' },
+  [{ origin: 'https://alpha.example', name: 'Alpha wallet' }, { origin: 'https://beta.example', name: 'Beta wallet' }, { origin: 'https://gamma.example', name: 'Gamma wallet' }]
+)
 
 const OPTIONS_QUESTION: QuestionSpec = {
   kind: 'consent',
@@ -195,6 +202,40 @@ for (const scheme of SCHEMES) {
         await answerQuestion(app, 'Use')
         expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
         check('Use answers with the picked option', (await devQuestionResults(app))[0]?.option === 'xmr')
+        check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
+  it(`the link picker lists the apps that can take a link, then the system's app selected, with the box for Always (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme })
+    try {
+      await stubNativeDialogs(app)
+      await runPhase('visual state of the link picker', async (check) => {
+        await visit(app, chrome, `${server.origin}/`)
+        await askDevQuestion(app, LINK_PICKER_QUESTION)
+        const panel = await waitQuestion(app)
+        await panel.waitForSelector('.q:not(.arming)')
+        const said = await readQuestion(panel)
+        check('the heading names the scheme, the link is shown, and the page asking is in the header', said.title === 'Open bitcoin: link with' && said.message.startsWith('bitcoin:bc1q') && said.origin.includes('shop.example'), JSON.stringify(said))
+        check('three apps then the system\'s app, which is selected, and Cancel and Open', said.options.join('|') === 'Alpha wallet|Beta wallet|Gamma wallet|Your system\'s app' && said.picked === 'Your system\'s app' && said.buttons.join('|') === 'Cancel|Open', JSON.stringify(said))
+        await panel.locator('.q-option[data-option="app-2"]').click()
+        check('picking the third app moves the selection', await waitFor(async () => (await readQuestion(panel)).picked === 'Gamma wallet'))
+        await panel.check('.q-check input')
+        const fit = await panelFits(panel)
+        check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
+        await state(check, app, `external-link-picker-${scheme}`, {
+          expected: 'A question panel under the address pill. Its header names "shop.example". The heading reads "Open bitcoin: link with" and under it the whole link, "bitcoin:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4?amount=0.001&label=Shop". Then four radio rows, one under another: "Alpha wallet" with the dim line "https://alpha.example", "Beta wallet" with "https://beta.example", "Gamma wallet" with "https://gamma.example", and "Your system\'s app" with "Asked about every time." Exactly one radio is filled and its row has an accent outline and a faint accent wash: the third, "Gamma wallet". Below the rows a ticked box "Always use the one I pick for bitcoin: links", then two buttons, Cancel (outlined) and Open (filled). There is no chip, no badge and no line about pressing twice. Nothing is cut or overlaps.',
+          action: 'Asked the panel the question a bitcoin: link raises when three apps can take it, through the test hook, picked the third app and ticked Always.',
+          pointer: 'keep',
+          ignore: [FIXTURE_ADDRESS]
+        })
+        await answerQuestion(app, 'Open')
+        expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
+        const answered = (await devQuestionResults(app))[0]
+        check('Open answers with the app picked and Always ticked', answered?.option === 'app-2' && answered.checkboxChecked, JSON.stringify(answered))
         check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
       })
     } finally {
