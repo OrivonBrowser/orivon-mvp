@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { manifestWith } from '../../../broker/tests/index.test-helpers.js'
+import type { CodeGrantPlan, PlanCode, PlanGroup } from '../../../broker/use-contracts.js'
 import type { QuestionBadge } from '../../shell/question/question-rows.js'
+import type { CodeFacts, FactsOf } from '../code-grant-words.js'
+import type { InstallConsentPrompt } from '../install-consent.js'
 import type { SofteningLookup } from '../score-softening.js'
 
 // createInstallConsentPrompt asks through askQuestion, replaced first, same reasoning as request-grant-prompt.test.ts's
@@ -230,6 +233,60 @@ describe('createInstallConsentPrompt', () => {
       expect(spec['choices']).toMatchObject([{ id: 'https.connect', risk: 'medium', detail: `Shown as Medium because Attila rates ${ORIGIN} Level 4.` }])
       expect(spec['doublePress']).toBeUndefined()
       expect(spec['badge']).toEqual({ level: 4, by: 'Attila' })
+    })
+  })
+
+  describe('the groups of the codes the manifest declares', () => {
+    const group = (id: string, risk: number): PlanGroup => ({ id, words: `words of ${id}`, risk, section: 'read', alreadyGranted: false })
+    const NET: CodeFacts = { title: 'Ethereum network', icon: 'code-network', learns: { read: 'what it asks about' }, answeredBy: {} }
+    const SCORE: CodeFacts = { ...NET, title: 'Web3 Score', icon: 'code-score' }
+    const factsOf: FactsOf = (name) => name === 'ETH_NET_0_1' ? NET : name === 'WEB3_SCORE_0_1' ? SCORE : undefined
+    const entry = (name: string, ...groups: PlanGroup[]): PlanCode => ({ code: name, known: true, groups, declined: false })
+    const PLAN: CodeGrantPlan = { origin: ORIGIN, unasked: true, codes: [entry('ETH_NET_0_1', group('read', 2), group('broadcast', 4)), entry('WEB3_SCORE_0_1', group('read', 2))] }
+    const prompt = (): InstallConsentPrompt => createInstallConsentPrompt(undefined, undefined, () => false, undefined, factsOf)
+    const FS = manifestWith({ fs: {} })
+
+    it('asks one off row per group after the capability rows, ids by position, and answers a list when there is no declaration', async () => {
+      askQuestion.mockResolvedValueOnce(closeWith([]))
+      await prompt()(ORIGIN, FS, ['fs'], undefined, PLAN)
+      const choices = specOf()?.['choices'] as Array<{ id: string, icon: string, tag?: string, on?: boolean }>
+      expect(choices.map((choice) => [choice.id, choice.icon, choice.tag])).toEqual([['fs', 'fs', undefined], ['use0', 'code-network', 'ETH_NET_0_1'], ['use1', 'code-network', 'ETH_NET_0_1'], ['use2', 'code-score', 'WEB3_SCORE_0_1']])
+      expect(choices.some((choice) => choice.on === true)).toBe(false)
+      askQuestion.mockResolvedValueOnce(GRANT_ALL)
+      expect(await prompt()(ORIGIN, FS, ['fs'])).toEqual(['fs'])
+    })
+
+    it('answers every row on Grant all, whatever the switches say', async () => {
+      askQuestion.mockResolvedValueOnce({ ...GRANT_ALL, chosen: [] })
+      expect(await prompt()(ORIGIN, FS, ['fs'], undefined, PLAN)).toEqual({ capabilities: ['fs'], codes: [{ code: 'ETH_NET_0_1', groups: ['read', 'broadcast'] }, { code: 'WEB3_SCORE_0_1', groups: ['read'] }] })
+    })
+
+    it('answers the rows switched on at Close, and nothing for a group left off', async () => {
+      askQuestion.mockResolvedValueOnce(closeWith(['use1', 'use2']))
+      expect(await prompt()(ORIGIN, FS, ['fs'], undefined, PLAN)).toEqual({ capabilities: [], codes: [{ code: 'ETH_NET_0_1', groups: ['broadcast'] }, { code: 'WEB3_SCORE_0_1', groups: ['read'] }] })
+      askQuestion.mockResolvedValueOnce(closeWith([]))
+      expect(await prompt()(ORIGIN, FS, ['fs'], undefined, PLAN)).toEqual({ capabilities: [], codes: [] })
+    })
+
+    it('never answers a group it did not draw, even when the panel names one', async () => {
+      askQuestion.mockResolvedValueOnce(closeWith(['use0', 'use9', 'r0', 'ETH_NET_0_1']))
+      expect(await prompt()(ORIGIN, FS, ['fs'], undefined, PLAN)).toEqual({ capabilities: [], codes: [{ code: 'ETH_NET_0_1', groups: ['read'] }] })
+    })
+
+    it('asks about codes alone when every capability is held, and shows nothing at all when nothing can be switched', async () => {
+      askQuestion.mockResolvedValueOnce(GRANT_ALL)
+      expect(await prompt()(ORIGIN, FS, [], undefined, PLAN)).toMatchObject({ capabilities: [], codes: [{ code: 'ETH_NET_0_1' }, { code: 'WEB3_SCORE_0_1' }] })
+      expect(specOf()).not.toHaveProperty('choicesNote')
+      const nothing: CodeGrantPlan = { origin: ORIGIN, unasked: true, codes: [entry('XMR_0_1', group('read', 2))] }
+      expect(await prompt()(ORIGIN, FS, [], undefined, nothing)).toBeNull()
+      expect(askQuestion).toHaveBeenCalledTimes(1)
+    })
+
+    it('makes Grant all a double press when a declared group is high, and answers null for a way out', async () => {
+      const hot: CodeGrantPlan = { ...PLAN, codes: [entry('ETH_NET_0_1', group('read', 2), group('broadcast', 8))] }
+      askQuestion.mockResolvedValueOnce({ response: 1, checkboxChecked: false })
+      expect(await prompt()(ORIGIN, FS, ['fs'], undefined, hot)).toBeNull()
+      expect(specOf()).toMatchObject({ doublePress: [0], doublePressNote: 'Press Grant all twice: it grants every row, and one is high risk.' })
     })
   })
 })

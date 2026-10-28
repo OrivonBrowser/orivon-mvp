@@ -6,6 +6,7 @@ why it is safe; this table is what turns each one on.
 | File | What it does | Gate |
 |---|---|---|
 | `dev-grant.ts` | Grants a capability from Node code already in the process (Playwright's `evaluate()`) | Compiled out unless `ORIVON_ENABLE_DEV_GRANT=1` at build time |
+| `dev-code-grant.ts` | Gives a site the groups of a standard code, as an Allow on the question would, from Node code already in the process; installed by `dev-grant.ts` | Compiled out unless `ORIVON_ENABLE_DEV_GRANT=1` at build time |
 | `dev-display-chooser.ts` | Stands in for the screen-share picker: a spec binds it to pick the first screen, a tab by address or nothing, and reads back what the gate asked | Compiled out unless `ORIVON_ENABLE_DEV_GRANT=1` at build time |
 | `dev-integrations.ts` | Describes the built-ins a build ships and reads the registry of integrations back, so a spec has a set of built-ins it controls | Compiled out unless `ORIVON_ENABLE_DEV_GRANT=1` at build time |
 | `dev-mode.ts` | The one reader of developer mode | `ORIVON_DEV_ORIGINS=1`, set only by `scripts/dev.mjs` |

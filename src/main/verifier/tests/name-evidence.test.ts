@@ -295,7 +295,7 @@ describe('liveNameEvidence, which source loaded the page and what that proves', 
 
   it("names Orivon's IPFS node and what it proves", () => {
     const { loadedFrom } = liveNameEvidence(ipfs({ servedFrom: { source: 'ipfs-node', record: 'ipfs', checks: 'verified', failed: [] } }), NOW)
-    expect(loadedFrom).toEqual({ text: `${ROW_WORDS['ipfs-node'].name} · verified`, tone: 'ok', record: 'Site Owner Default record', failed: [] })
+    expect(loadedFrom).toEqual({ row: 'ipfs-node', text: `${ROW_WORDS['ipfs-node'].name} · verified`, tone: 'ok', record: 'Site Owner Default record', failed: [], faulty: [] })
   })
 
   it('says the person chose the gateways, why, and what failed first', () => {
@@ -306,7 +306,8 @@ describe('liveNameEvidence, which source loaded the page and what that proves', 
       text: `${ROW_WORDS['ipfs-gateways'].name} · verified, because ${ROW_WORDS['ipfs-gateways'].yes}`,
       tone: 'ok',
       choice: 'chosen',
-      failed: [`${ROW_WORDS['ipfs-node'].name} could not load it: no peer had it`]
+      failed: [`${ROW_WORDS['ipfs-node'].name} could not load it: no peer had it`],
+      faulty: []
     })
     expect(rows.map((row) => row.term)).toEqual(expect.arrayContaining(['Loaded from', 'Record', 'Tried first']))
     expect(rows.find((row) => row.term === 'Tried first')?.value).toBe(`${ROW_WORDS['ipfs-node'].name} could not load it: no peer had it`)
@@ -317,6 +318,7 @@ describe('liveNameEvidence, which source loaded the page and what that proves', 
       servedFrom: { source: 'ipfs-node', record: 'ipfs', checks: 'verified', failed: [fail('ipfs-gateways', { failure: 'unverifiable', sourceFault: true, message: 'a.gateway sent bytes that failed their hash' })] }
     }), NOW)
     expect(loadedFrom?.failed).toEqual([`${ROW_WORDS['ipfs-gateways'].name} sent data that failed its check`])
+    expect(loadedFrom?.faulty).toEqual(loadedFrom?.failed)
   })
 
   it('lists later failures as further rows, after the first', () => {
@@ -342,6 +344,14 @@ describe('liveNameEvidence, which source loaded the page and what that proves', 
     const evidence = liveNameEvidence(web('http', { servedFrom: { source: 'http', record: 'http', checks: 'unprotected', failed: [] } }), NOW)
     expect(evidence.loadedFrom).toMatchObject({ text: `${ROW_WORDS.http.name} (bisq.org) · unprotected`, tone: 'danger', record: 'its content.http record' })
     expect(evidence.content).toEqual({ source: 'live', server: 'bisq.org', protected: false })
+  })
+
+  it('marks a page that came over plain HTTP, whether or not its files were checked afterwards, and no other', () => {
+    expect(liveNameEvidence(web('http', { servedFrom: { source: 'http', record: 'http', checks: 'unprotected', failed: [] } }), NOW).plainHttp).toBe(true)
+    expect(liveNameEvidence(web('http', { root: { kind: 'ddoc', bundleHash: TREE }, servedFrom: { source: 'http', record: 'http', checks: 'ddoc', failed: [] } }), NOW).plainHttp).toBe(true)
+    expect(liveNameEvidence(web('https', { servedFrom: { source: 'https', record: 'https', checks: 'unchecked', failed: [] } }), NOW).plainHttp).toBe(false)
+    expect(liveNameEvidence(web('https', { root: { kind: 'ddoc', bundleHash: TREE }, servedFrom: { source: 'https', record: 'https', checks: 'ddoc', failed: [] } }), NOW).plainHttp).toBe(false)
+    expect(liveNameEvidence(ipfs({ servedFrom: { source: 'ipfs-node', record: 'ipfs', checks: 'verified', failed: [] } }), NOW).plainHttp).toBe(false)
   })
 
   it('names the owner\'s own record for a contenthash that points at a server', () => {
@@ -420,5 +430,52 @@ describe('liveNameEvidence, which source loaded the page and what that proves', 
   it('is not content evidence for a mount with no root and no server', () => {
     const { root: _root, ...rootless } = provenance({})
     expect(liveNameEvidence(rootless, NOW).content).toBeUndefined()
+  })
+})
+
+describe('liveNameEvidence, what comparing the site with a second source found', () => {
+  const served = { source: 'ipfs-node', record: 'ipfs' as const, checks: 'verified' as const }
+  const withReport = (crossCheck: SiteProvenance['crossCheck']): ReturnType<typeof liveNameEvidence> => liveNameEvidence(provenance({ servedFrom: served, ...(crossCheck !== undefined && { crossCheck }) }), NOW)
+  const SWARM = ROW_WORDS['swarm-node'].name
+
+  it('says nothing while the cross-check is off', () => {
+    const evidence = withReport(undefined)
+    expect(evidence.loadedFrom?.crossCheck).toBeUndefined()
+    expect(evidence.rows.some((row) => row.term === 'Cross-check')).toBe(false)
+  })
+
+  it('says how many files were the same, and a single one in the singular', () => {
+    expect(withReport({ with: 'swarm-node', compared: 12, differed: [] }).loadedFrom?.crossCheck).toEqual({ text: `Checked against ${SWARM}: 12 files the same`, tone: 'ok' })
+    expect(withReport({ with: 'swarm-node', compared: 1, differed: [] }).loadedFrom?.crossCheck?.text).toBe(`Checked against ${SWARM}: 1 file the same`)
+  })
+
+  it('names the second source and the path when the bytes differ, and counts the other paths', () => {
+    expect(withReport({ with: 'swarm-node', compared: 3, differed: [{ path: '/app.js' }] }).loadedFrom?.crossCheck).toEqual({ text: `${SWARM} sent different bytes for /app.js`, tone: 'danger' })
+    expect(withReport({ with: 'swarm-node', compared: 3, differed: [{ path: '/app.js' }, { path: '/b.js' }, { path: '/c.js' }] }).loadedFrom?.crossCheck?.text).toBe(`${SWARM} sent different bytes for /app.js and 2 more`)
+  })
+
+  it('cuts a long path', () => {
+    const shown = withReport({ with: 'swarm-node', compared: 1, differed: [{ path: `/${'a'.repeat(200)}` }] }).loadedFrom?.crossCheck?.text ?? ''
+    expect(shown.length).toBeLessThan(SWARM.length + 100)
+    expect(shown).toContain('…')
+  })
+
+  it('says there is no second source, quietly', () => {
+    expect(withReport({ compared: 0, differed: [] }).loadedFrom?.crossCheck).toEqual({ text: 'No second source to compare with', tone: 'muted' })
+  })
+
+  it('says why nothing could be compared, or that nothing has been yet, quietly', () => {
+    expect(withReport({ with: 'swarm-node', compared: 0, differed: [], failed: 'it did not load in time' }).loadedFrom?.crossCheck).toEqual({ text: `Could not check against ${SWARM}: it did not load in time`, tone: 'muted' })
+    expect(withReport({ with: 'swarm-node', compared: 0, differed: [] }).loadedFrom?.crossCheck).toEqual({ text: `Not checked against ${SWARM} yet`, tone: 'muted' })
+  })
+
+  it('adds what could not be compared to the files that were', () => {
+    expect(withReport({ with: 'swarm-node', compared: 4, differed: [], failed: 'it has no /x.js' }).loadedFrom?.crossCheck?.text).toBe(`Checked against ${SWARM}: 4 files the same (it has no /x.js)`)
+  })
+
+  it('has a row of its own among the evidence, after where the page loaded from', () => {
+    const rows = withReport({ with: 'swarm-node', compared: 12, differed: [] }).rows.map((row) => row.term)
+    expect(rows.indexOf('Cross-check')).toBeGreaterThan(rows.indexOf('Loaded from'))
+    expect(rows.indexOf('Cross-check')).toBeLessThan(rows.indexOf('Checked'))
   })
 })

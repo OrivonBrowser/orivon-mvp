@@ -31,6 +31,10 @@ export function clipMessage (text: string): string {
 export const MAX_SOURCE_FAILURES = 64
 /** The most rows a mount's provenance may list. */
 export const MAX_LOAD_ROWS = 64
+/** The most files one mount's cross-check compares with a second source, the most differing paths its report names, and the longest path it keeps. */
+export const MAX_CROSS_CHECKS = 200
+export const MAX_CROSS_CHECK_DIFFERED = 16
+export const MAX_CROSS_CHECK_PATH = 512
 /** The longest method name and the most parameters an Ethereum read may carry. */
 export const MAX_ETH_METHOD = 64
 export const MAX_ETH_PARAMS = 8
@@ -42,6 +46,11 @@ export const MAX_CODE_READ_BYTES = 4 * 1024 * 1024
 export const MAX_ADD_BYTES = 1024 * 1024
 /** The most pins one listing holds. */
 export const MAX_PINS = 1000
+/** What a name's records answer may hold: the records, the longest value and protocol, and the longest name of the node that answered. */
+export const MAX_NAME_RECORDS = 16
+export const MAX_NAME_RECORD_VALUE = 2048
+export const MAX_NAME_PROTOCOL = 32
+export const MAX_ANSWERED_BY = 80
 
 /** The tunnels a website can have: Nym, or the person's own SOCKS5 proxy. */
 export type TunnelRoute = 'nym' | 'socks5'
@@ -177,6 +186,19 @@ export type LightClientState =
   /** `bootstrapMissing`: Helios could not start because the consensus server answered 404 to the bootstrap of the checkpoint it was given. */
   | { readonly state: 'failed', readonly reason: string, readonly retryAt: number | undefined, readonly bootstrapMissing?: true }
 
+/**
+ * What comparing the files a site was served with the same files from a second source found so far (`LoadChoice.crossCheck`).
+ * `with`: the row compared against, left out when the site has no second source to compare with. `compared`: the files whose
+ * bytes were read from both and hashed. `differed`: the paths whose hashes did not match, at most `MAX_CROSS_CHECK_DIFFERED`.
+ * `failed`: why a comparison could not be made, in words that follow "the second source": a failure never fails the page.
+ */
+export interface CrossCheckReport {
+  readonly with?: string
+  readonly compared: number
+  readonly differed: readonly { readonly path: string }[]
+  readonly failed?: string
+}
+
 export interface SiteProvenance {
   readonly host: string
   readonly resolver: string
@@ -191,6 +213,8 @@ export interface SiteProvenance {
   readonly recordTypes?: readonly RecordType[]
   /** Where the bytes came from, for a protocol that reads from sources the person can choose between. */
   readonly servedFrom?: ServedFrom
+  /** Present while the person has the cross-check on for the site. */
+  readonly crossCheck?: CrossCheckReport
 }
 
 /** Why an Ethereum read got no answer: `refused` for a method or parameters the host never serves, `unavailable` for a client that is off, unsynced or unreachable, `unverifiable` for an answer that failed its proof, `reverted` for a call the chain refused, `failed` for the rest. */
@@ -219,6 +243,19 @@ export interface IpfsPin {
   readonly cid: string
   readonly blocks?: number
   readonly bytes?: number
+}
+
+/** The record types a name lists beside its owner's default: the text records that name content. `link` is only shown, and the contenthash is the default. */
+export const LISTED_RECORD_TYPES = ['ipfs', 'bzz', 'arw', 'magnet', 'https', 'http', 'ddoc'] as const
+export type ListedRecordType = typeof LISTED_RECORD_TYPES[number]
+
+/** A name's records as `NAMES_0_1` answers them: values are written as an address is (`ipfs://<cid>`), and a record this build cannot read is left out. */
+export interface NameRecordsAnswer {
+  /** The contenthash, with the protocol it names (`ipfs`, `ipns`, `bzz`, `arw`); null when the name has none this build can read. */
+  readonly ownerDefault: { readonly type: string, readonly value: string } | null
+  readonly records: readonly { readonly type: ListedRecordType, readonly value: string }[]
+  /** Who answered and whether it checked its answer; the weakest of the records', and unproven for a name with none. */
+  readonly provenance: { readonly by: string, readonly proven: boolean, readonly block?: number }
 }
 
 /**
@@ -262,6 +299,8 @@ export type HostRequest =
   | { readonly kind: 'swarm-get', readonly reference: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute, readonly maxBytes: number }
   /** A read of Ethereum a page asked for, answered by the light client of the route (never a broadcast). `ccipRead` false: an `eth_call` that needs an offchain lookup answers its revert data instead of following it. */
   | { readonly kind: 'eth-rpc', readonly method: string, readonly params: readonly unknown[], readonly route?: TunnelRoute, readonly ccipRead?: boolean }
+  /** The records of a top-level-domain name (`vitalik.eth`) a page asked for, read the way a load of the name reads them and never more: a name's resolver and its records, not an Ethereum call a page chooses. */
+  | { readonly kind: 'name-records', readonly name: string, readonly route?: TunnelRoute }
 
 export interface HostReplies {
   provenance: SiteProvenance | null
@@ -273,6 +312,7 @@ export interface HostReplies {
   'ipfs-pin': CodeReply<{ readonly pin: IpfsPin }>
   'ipfs-pins': CodeReply<{ readonly pins: readonly IpfsPin[] }>
   'swarm-get': CodeReply<{ readonly bytes: Uint8Array }>
+  'name-records': CodeReply<NameRecordsAnswer>
 }
 
 export type ToHost =

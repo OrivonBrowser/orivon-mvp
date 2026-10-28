@@ -9,7 +9,7 @@ entirely.
 | [`chrome/`](chrome/) | The chrome view's features, one file each, and the three toolbar slots a feature puts a button in |
 | [`newtab/`](newtab/) | The new-tab dashboard: ordinary content in a fresh tab's own view (`src/main/shell/tabs.ts`'s `createTab()`), not part of the chrome |
 | [`networks/`](networks/) | The Available networks popup: a card for each node Orivon runs on this computer, with its status, its switch and its figures |
-| [`site-info/`](site-info/) | The per-site popup: connection row, this site's switches and permission selects, its Web3 Score and site data pages, and the tunnels page the address bar's tunnel button opens |
+| [`site-info/`](site-info/) | The per-site popup: connection row, the Loaded from block (which source loaded the page, the sources that failed first, and what comparing its files with a second source found), this site's switches and permission selects, its Web3 Score and site data pages, the Load from page (the one site's source and its second-source check, reached from that block), the Uses page (a switch for each standard code group the site holds, and the browser's choices for it with a Change link, reached from the main page's Uses row), and the tunnels page the address bar's tunnel button or the Uses page's Change opens |
 | [`intro/`](intro/) | The welcome screen, a full-window view over the shell (`src/main/shell/intro-view.ts`) |
 | [`overlay/`](overlay/) | The one page every overlay shows: the main menu, and a page per feature that shows Orivon HTML above the page (`src/main/overlays/`) |
 | [`drop-catcher/`](drop-catcher/) | The empty transparent page of the view laid over a window's page while a tab is dragged (`src/main/shell/drop-catcher.ts`); its preload does the listening |
@@ -24,8 +24,9 @@ served with a CSP that allows no network. `intro/` has no preload: it reports "E
 through its URL hash, which `intro-view.ts` watches. `pages/settings/web3sites/web3sites-model.ts` imports [`src/protocols/builtin.ts`](../protocols/builtin.ts)
 for pure string work (showing `ipfs://<cid>` as an address), and `pages/settings/load-order-view.ts` imports
 [`src/protocols/resolution/load-order.ts`](../protocols/resolution/load-order.ts), plain data, to read and edit the load order. `site-info/` imports
-[`src/trust/home-line.ts`](../trust/home-line.ts), [`name-binding.ts`](../trust/name-binding.ts) and [`domain-binding.ts`](../trust/domain-binding.ts)
-for the same kind of string work, naming the home a Web3site declares and saying why a judged level does not count at an address.
+[`src/trust/home-line.ts`](../trust/home-line.ts), [`name-binding.ts`](../trust/name-binding.ts) and [`domain-binding.ts`](../trust/domain-binding.ts), and [`score-provider.ts`](../trust/score-provider.ts)'s `evaluationListsNames`, pure, to tell an evaluation that lists names it cannot read,
+for the same kind of string work, naming the home a Web3site declares and saying why a judged level does not count at an address, and the same
+`load-order.ts` for the words of a row and of what its check proves, so its Load from page points to the table by `LOAD_ORDER_PLACE` and names no place of its own.
 
 **What it must never import.** `electron`, `node:*`, or anything under [`src/main/`](../main/).
 This is a sandboxed renderer with no Node; reaching for it means the logic belongs in main.

@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { SITE_INFO_COMMAND_CHANNEL } from '../main/channels.js'
-import type { ApplyResult, ProxyAddressResult, SiteDataSnapshot, SiteInfoCommand, TunnelResult } from '../main/ipc/site-info-ipc.js'
+import type { ApplyResult, ProxyAddressResult, SiteDataSnapshot, SiteInfoCommand, TunnelResult, UseSwitchResult } from '../main/ipc/site-info-ipc.js'
 import type { SiteInfo } from '../main/permissions/site-info.js'
 import type { SitePermissionsView } from '../main/site-settings/site-permissions-view.js'
 import type { SiteTrust } from '../main/browsing/site-trust.js'
@@ -50,6 +50,11 @@ if (expectedUrl !== undefined && location.href === expectedUrl) {
     revokePickedPath: async (pickId: string): Promise<SiteInfo | null> => {
       const result: unknown = await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'revokePickedPath', pickId } satisfies SiteInfoCommand)
       return (result ?? null) as SiteInfo | null
+    },
+    /** Switches one group of a standard code this site holds off, or back on after it was switched off here. Main decides whether it is allowed and answers the info after. */
+    useSwitch: async (code: string, group: string, on: boolean): Promise<UseSwitchResult | null> => {
+      const result: unknown = await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'useSwitch', code, group, on } satisfies SiteInfoCommand)
+      return (result ?? null) as UseSwitchResult | null
     },
     /** Takes the update offered to this origin; main refuses any `cid` but the pending offer's. */
     applyUpdate: async (cid: string): Promise<ApplyOutcome> => {
@@ -133,7 +138,7 @@ if (expectedUrl !== undefined && location.href === expectedUrl) {
      * before the first `get()` round trip resolves. Both come from the
      * SAME argv main already fixed the popup's origin from; nothing here
      * is a claim the page itself gets to make. */
-    initialPage: page === 'web3' || page === 'tunnels' ? page : 'main',
+    initialPage: page === 'web3' || page === 'tunnels' || page === 'uses' ? page : 'main',
     origin: origin ?? null
   })
 }

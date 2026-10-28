@@ -40,7 +40,7 @@ widget `name` has the same 60-character bound as an integration's.
       "local": true,
       "runner": "runner.html",        // a page that lets the person run and tune the node
       "uses": [
-        { "code": "BTC_0_1", "optional": true, "why": "Sign a transaction you ask for." }
+        { "code": "NAMES_0_1", "optional": true, "why": "Find peers by their names." }
       ],
       "onTheFly": true
     }
@@ -147,6 +147,100 @@ the integrations already there, built-ins included. A node and a crypto integrat
 codes they list, a resolver provides `NAMES_0_1` and a score provider `WEB3_SCORE_0_1`; an address
 list and a standard provide none.
 
+### Built-ins
+
+The browser registers the rows below at each start; a row that is already there keeps the order, state and answers the
+person gave it, and a row can be switched off but never removed.
+
+| Row | Type (group), key | Provides, uses | Where its state comes from |
+|---|---|---|---|
+| `builtin:ipfs-node` | Network node (ordered), `IPFS_0_1` | provides `IPFS_0_1` | its row in the registry |
+| `builtin:swarm-node` | Network node (ordered), `SWARM_0_1` | provides `SWARM_0_1` | its row in the registry |
+| `builtin:helios` | Network node (ordered), `ETH_NET_0_1_READONLY` | provides `ETH_NET_0_1_READONLY` | its row in the registry |
+| `builtin:ens` | Name resolution (ordered), `.eth` | provides `NAMES_0_1`, uses `ETH_NET_0_1_READONLY` | its row in the registry |
+| `builtin:nym`, `builtin:socks5` | Tunnel (exclusive), `browser` | none | `network.route.kind`, which Settings under Tunnels alone writes |
+| `builtin:load-<source>`, one for each source of 'Load sites from' | Data gathering (ordered), the record type the source loads | none | `web3.loadOrder`, which Settings alone writes |
+| `builtin:newtab` | Dashboard (exclusive), `dashboard` | none | its row in the registry |
+| `builtin:ublock` | Extension (additive), `extension` | none | the extension: on while it is installed and enabled, off otherwise |
+| `builtin:std-<CODE>`, one for each official module | Standard (additive), `standard` | none: a standard defines a code | its row in the registry |
+
+A call of a code goes to the rows that provide it and are on, in the person's order. A row that asks answers no call
+(asking belongs to loading), and a provider the browser ships with no row of its own, such as the Web3 Score
+provider, answers after the rows. An integration that named a row for a code in its own record is answered by that row
+alone while it is on.
+
+**Health.** Each row reports `working`, `starting`, `needs setup` or `failing`. A node, the light client and a tunnel
+read their switch in Settings first ('Turned off in Settings'), then what the node says ('still syncing' for a light
+client that has not caught up). A row that works on its own but uses a code that nothing which is on and works can
+answer needs setup for that code: ENS reads 'no Ethereum node' while the light client is off, and the Health view
+offers to find one for the code.
+
+## Install checks
+
+Adding an integration from a site starts with a plan. The plan reads the site's declarations through the
+loader, at the root the site's name leads to now and never from a page, and writes nothing. For each
+declaration it lists the rows to add, the grants of the integration itself with their risk, the codes it
+uses with the groups of each and who answers them now, the paths in the site's bundle that it needs at run
+time, and the offering site's score. It carries the root and the manifest it read, so the bundle is pinned
+at the same root. A declaration that fails a check is listed with the reason in words and is not installed;
+the others of the same site still are.
+
+| Check | What it refuses |
+|---|---|
+| Private window | Any install, before anything is read. Use on the fly and the copies of integrations the person allowed run in a private window; adding one does not |
+| Runnable | A type or a hosting this version of Orivon cannot run yet |
+| Cycle | A declaration that closes the chain section Registry describes, counting the declarations installed in the same step beside the registry's rows. A cycle the registry already holds is not the new install's |
+| Provided codes | A code whose module is defined for another kind of integration, and a code the core answers itself, as a whole or in every group |
+| Defining a code | A `standard` whose code has no definer, one Orivon ships, or one whose definer is not the offering site's own `https` host (no port, no subdomain) |
+| Reach | Below |
+
+**Reach follows the type** (the egress and logic classes are named under Reach in
+[`integration-hosting.md`](integration-hosting.md)). A type that has the network (network node, data
+gathering, tunnel) uses no code that reaches keys, addresses, an Account or payments. A type that holds
+keys or addresses (account, crypto, address list) uses only codes Orivon defines, and of those only groups
+whose calls stay with a provider the person ordered: reads of Bitcoin and Ethereum on the read-only
+profile, prices and scores. It uses no group in section `write`, and no read whose argument picks the party
+it reaches: name lookups, IPFS reads and Swarm reads. The other logic types may use those, and the prompt
+names each one: 'Can send what it sees out through name lookups', 'Can send data out through IPFS (add)'.
+A data or page type acts as a site does and is asked as one. A function of a code Orivon ships has a
+verdict in `OFFICIAL_FUNCTION_REACH`, and one without a verdict counts as sending data out.
+
+### Adding it
+
+After the plan, an install fetches the site's files if any item needs them, checks what each integration claims, asks the
+person once and then writes. The files are fetched and verified by the loader against the root the plan read, into a
+store of their own (`integrations/bundles/<originHash>/`), and are pinned only once the person agrees. The checks:
+
+| Type | What is checked before the question |
+|---|---|
+| Web3 Score provider | `provider.json` answers in the `orivon-web3-score/1` format within 15 seconds, and one bucket of each output it declares parses ('This score provider did not answer.') |
+| Catalogue | The feed answers as a catalogue, with a bounded list of entries that each name an address and a name |
+| Search | The address is one a search can be made with: `https`, with `%s` where the search goes |
+| Standard | The module is among the site's files, hashes to the declaration's hash, validates, defines the declared code, and a WebAssembly decoder it carries passes its own vectors in the decoder host |
+
+An integration that provides a code also runs the vectors of the module that defines it. The tests that passed are kept in
+the record and shown as 'Checked: N tests passed'. 'Verified implementation' needs every vector that ran to pass and at
+least one of them to have expected a value or a shape, so a run that passed only refusals does not earn it.
+
+The question has one row for each grant of the integration itself and each group of each code it uses. A row the
+integration cannot work without has no switch and reads 'Required'; the others start on. A button that adds needs a
+second press while a High or Severe row is on. Only Add to browser adds anything.
+
+The writes follow one order, and a failing step takes back the ones before it: the bundle is pinned, a standard's module
+is added to the live registry, the code grants of each integration's own principal are recorded (marked as asked at
+install), each grant record is written with the hash of its declaration, the hash of the bundle and the conformance run,
+and the rows are added last as one change. The site's current manifest is never read again for an integration that is
+added: what runs is what the person accepted, until an update is accepted. Adding what is added already asks nothing, and
+a declaration the site has changed since is refused with that reason.
+
+**One bundle for each offering site.** The integrations of one site that need files share the bundle pinned for the
+site. Adding another when the site now serves other files is refused ('Update the integrations of <site> first').
+
+**Removing.** The integration's host is stopped first and waited for. Then its code grants, rows and record are
+removed, a standard it defined leaves the live registry, and with the site's last integration the bundle is removed.
+A built-in is never removed. At each start the standards of the installed integrations are read again from their site's
+bundle into the live registry.
+
 ## The page
 
 `orivon://integrations` is where the registry is read and changed. A sidebar lists the types, each with how many integrations
@@ -208,3 +302,4 @@ on the Electron shell.
 | The grammar of a standard code | `src/broker/policy/standard-code.ts`; a code in `standards`, in `uses`, in `codes` and in `standard` is checked with it |
 | The loader | `src/loader/manifest/integrations.ts`, `standards.ts` and `widgets.ts` validate the three fields; `declarationHashOf` is the hash of one declaration's canonical JSON; `src/loader/update-route.ts` tells an update what changed in them |
 | The registry | `src/integrations/`: the entries and their changes, health, the grant record and the dependency graph; the risk of each grant is `integrationGrantRow` in `src/standards/risk-table.ts` |
+| The install plan | `src/main/integrations/install-plan.ts` builds it and exports `checkDeclaration`, the checks of one declaration that on-the-fly use runs too; `install-refusals.ts` holds the words, `reach-tables.ts` the reach classes and the verdict on each official function |

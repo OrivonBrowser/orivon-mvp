@@ -267,6 +267,116 @@ describe('Sites -- stale-while-revalidate', () => {
     expect(calls.n).toBe(3)
   })
 
+  describe('a revalidation that lands somewhere else than the open document came from', () => {
+    const swarmRecord: NameRecord = { type: 'bzz', key: 'content.bzz', pointer: { kind: 'swarm', cid: 'bafkqaab' }, provenance: { via: 'fixture' } }
+    const NODE_FIRST = { from: 'ipfs-node', crossCheck: false }
+
+    function movable () {
+      const clock = { now: 0 }
+      const mounts = { node: true }
+      const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [record, swarmRecord] }
+      const node: DataGatherer = { id: 'node', supports: () => true, mount: async () => { if (!mounts.node) throw new ResolutionError('unavailable', 'the node did not answer'); return site } }
+      const swarm: DataGatherer = { id: 'swarm', supports: () => true, mount: async () => ({ ...site, root: { kind: 'swarm', cid: 'bafkqaab' } }) }
+      const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(node), rowOf(swarm, 'swarm-node')] })])
+      return { clock, mounts, sites: new Sites(r, () => clock.now) }
+    }
+
+    /** A request past the TTL, which serves the last mount and re-proves in the background; waits for that re-prove to end. */
+    async function revalidated (sites: Sites, choice?: { from: string, crossCheck: boolean }): Promise<void> {
+      await sites.get('a.eth', P, false, false, choice)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+
+    it("leaves what the page shows as it was: current() keeps naming the row and root the open document was served from", async () => {
+      const { clock, mounts, sites } = movable()
+      const first = await sites.get('a.eth', P, false, true)
+      expect(first.site.servedFrom?.source).toBe('ipfs-node')
+      clock.now = SITE_TTL_MS + 1
+      mounts.node = false
+      await revalidated(sites)
+      const shown = await sites.current('a.eth', P)
+      expect(shown).toBe(first)
+      expect(shown?.site.servedFrom?.source).toBe('ipfs-node')
+      expect((await sites.get('a.eth', P)).site.servedFrom?.source).toBe('ipfs-node')
+    })
+
+    it('takes the new mount for the next page load the person starts, and shows it from then on', async () => {
+      const { clock, mounts, sites } = movable()
+      await sites.get('a.eth', P, false, true)
+      clock.now = SITE_TTL_MS + 1
+      mounts.node = false
+      await revalidated(sites)
+      const reloaded = await sites.get('a.eth', P, false, true)
+      expect(reloaded.site.servedFrom?.source).toBe('swarm-node')
+      expect((await sites.current('a.eth', P))?.site.servedFrom?.source).toBe('swarm-node')
+    })
+
+    it('tells a reader that asks where the name points now, while the open document goes on describing what it runs', async () => {
+      const { clock, mounts, sites } = movable()
+      const first = await sites.get('a.eth', P, false, true)
+      clock.now = SITE_TTL_MS + 1
+      mounts.node = false
+      await revalidated(sites)
+      expect((await sites.latest('a.eth', P)).site.servedFrom?.source).toBe('swarm-node')
+      expect((await sites.get('a.eth', P))).toBe(first)
+      expect(await sites.current('a.eth', P)).toBe(first)
+    })
+
+    it('refuses a request past the stale window that would swap in other content, and keeps naming the open document', async () => {
+      const { clock, mounts, sites } = movable()
+      const first = await sites.get('a.eth', P, false, true)
+      clock.now = STALE_SERVE_MS + 1
+      mounts.node = false
+      await expect(sites.get('a.eth', P)).rejects.toThrow('now loads from other content')
+      expect(await sites.current('a.eth', P)).not.toBeDefined()
+      expect((await sites.latest('a.eth', P)).site.servedFrom?.source).toBe('swarm-node')
+      expect(first.site.servedFrom?.source).toBe('ipfs-node')
+    })
+
+    it('answers a reader that asks where the name points with what `get` gives, when nothing has moved', async () => {
+      const { sites } = movable()
+      const first = await sites.get('a.eth', P, false, true)
+      expect(await sites.latest('a.eth', P)).toBe(first)
+      expect((await sites.latest('a.eth', undefined)).site.servedFrom?.source).toBe('ipfs-node')
+    })
+
+    it('does not re-prove on every request while it waits for that load', async () => {
+      const { clock, mounts, sites } = movable()
+      await sites.get('a.eth', P, false, true)
+      clock.now = SITE_TTL_MS + 1
+      mounts.node = false
+      await revalidated(sites)
+      const mounted = vi.spyOn(sites as unknown as { mount: () => unknown }, 'mount')
+      for (let i = 0; i < 5; i++) await sites.get('a.eth', P)
+      expect(mounted).not.toHaveBeenCalled()
+    })
+
+    it('swaps in a revalidation that lands on the same row and root, and one that comes back to it clears the wait', async () => {
+      const { clock, mounts, sites } = movable()
+      const first = await sites.get('a.eth', P, false, true)
+      clock.now = SITE_TTL_MS + 1
+      mounts.node = false
+      await revalidated(sites)
+      clock.now = 2 * SITE_TTL_MS + FAILURE_TTL_MS
+      mounts.node = true
+      await revalidated(sites)
+      const again = await sites.current('a.eth', P)
+      expect(again?.site.servedFrom?.source).toBe('ipfs-node')
+      expect(again).not.toBe(first)
+      expect((await sites.get('a.eth', P, false, true))).toBe(again)
+    })
+
+    it('keeps a choice for the site apart: the same move under a choice leaves that mount as it was too', async () => {
+      const { clock, mounts, sites } = movable()
+      const first = await sites.get('a.eth', P, false, true, NODE_FIRST)
+      clock.now = SITE_TTL_MS + 1
+      mounts.node = false
+      await revalidated(sites, NODE_FIRST)
+      expect(await sites.current('a.eth', P, NODE_FIRST)).toBe(first)
+      expect((await sites.get('a.eth', P, false, true, NODE_FIRST)).site.servedFrom?.source).toBe('swarm-node')
+    })
+  })
+
   it('current() also serves a stale-but-servable record without resolving anything', async () => {
     const clock = { now: 0 }
     const { registry: r, calls } = switchableRegistry()

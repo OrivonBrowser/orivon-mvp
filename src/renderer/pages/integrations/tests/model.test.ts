@@ -71,6 +71,7 @@ describe('the words', () => {
   it('says what a row\'s health is, with the reason when it needs the person', () => {
     expect(healthWords({ status: 'working' })).toBe('Working')
     expect(healthWords({ status: 'off' })).toBe('Off')
+    expect(healthWords({ status: 'off', reason: 'Not the one in use' })).toBe('Not the one in use')
     expect(healthWords({ status: 'needs-setup', reason: 'no Ethereum node' })).toBe('Needs setup: no Ethereum node')
     expect(healthWords({ status: 'failing' })).toBe('Failing')
   })

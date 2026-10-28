@@ -1,0 +1,27 @@
+import type { CodeUseRow } from '../../main/permissions/site-uses.js'
+
+// The words of the Uses page and of the main page's row that leads to it. Composed here from the rows main built, never from
+// anything a site wrote: a row's words come from the standards the browser holds, and its tag is the code as the site asked for it.
+
+export const USES_TITLE = 'Uses from your browser'
+export const USES_EMPTY = 'This site uses nothing from your browser.'
+export const USES_INTRO = 'Switch off anything you do not want this site to use. It can ask again.'
+export const CHOSEN_HEADING = 'Chosen for this site'
+export const CHANGE_LABEL = 'Change'
+export const ONLY_THIS_TIME = 'Only this time'
+
+/** How many rows are on: the rows the person switched off in this popup stay listed and do not count. */
+export function usesOn (rows: readonly CodeUseRow[]): number {
+  return rows.filter((row) => row.on).length
+}
+
+/** The main page's row: how many things the site uses now, or that it uses none after the person switched them all off. */
+export function summaryWords (count: number): string {
+  if (count === 0) return 'Uses nothing from your browser'
+  return `Uses ${String(count)} ${count === 1 ? 'thing' : 'things'} from your browser`
+}
+
+/** What the switch of a row is called to a screen reader. */
+export function switchLabel (row: CodeUseRow): string {
+  return `${row.words}, ${row.tag}${row.duration === 'this-time' ? `, ${ONLY_THIS_TIME.toLowerCase()}` : ''}`
+}

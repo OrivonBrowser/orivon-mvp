@@ -76,7 +76,7 @@ function rowsOf (entry: PlanCode, facts: CodeFacts | undefined, softening: Softe
   if (!entry.known || facts === undefined) {
     return [{
       row: { code: entry.code, group: undefined },
-      choice: { icon: 'code-network', message: `Use ${entry.code}, a standard this browser does not describe`, detail: `${codeLine(entry.code)}${UNKNOWN_DETAIL}`, risk: UNKNOWN_RISK, tag: entry.code, on: true },
+      choice: { icon: 'code-network', message: `Use ${entry.code}, a standard this browser does not describe`, detail: `${codeLine(entry.code)}${UNKNOWN_DETAIL}`, risk: UNKNOWN_RISK, tag: entry.code },
       softened: false
     }]
   }
@@ -85,10 +85,24 @@ function rowsOf (entry: PlanCode, facts: CodeFacts | undefined, softening: Softe
     const risk = shownRisk(base, softening)
     return {
       row: { code: entry.code, group: group.id },
-      choice: { icon: facts.icon, message: group.words, detail: `${codeLine(entry.code)}${providerDetail(facts.answeredBy[group.id])}${learnsLine(facts.learns[group.id])}`, risk, tag: entry.code, on: true },
+      choice: { icon: facts.icon, message: group.words, detail: `${codeLine(entry.code)}${providerDetail(facts.answeredBy[group.id])}${learnsLine(facts.learns[group.id])}`, risk, tag: entry.code },
       softened: risk !== base
     }
   })
+}
+
+interface BuiltRow {
+  readonly row: CodeGrantRow
+  readonly choice: Omit<QuestionChoice, 'id'>
+  readonly softened: boolean
+  readonly entry: PlanCode
+  readonly facts: CodeFacts | undefined
+}
+
+/** Every row still to be asked for `plan`, in the order asked: a declined code, a group already granted and a code with nothing left have none. */
+function builtRows (plan: CodeGrantPlan, factsOf: FactsOf, softening: SofteningFacts): BuiltRow[] {
+  const entries = plan.codes.filter((entry) => !entry.declined).map((entry) => ({ entry, facts: entry.known ? factsOf(entry.code) : undefined }))
+  return entries.flatMap(({ entry, facts }) => rowsOf(entry, facts, softening).map((item) => ({ ...item, entry, facts })))
 }
 
 /**
@@ -96,8 +110,7 @@ function rowsOf (entry: PlanCode, facts: CodeFacts | undefined, softening: Softe
  * left have no row), each row on to start with. `softening` is the asker's facts, as `./grant-level.ts` reads them.
  */
 export function describeCodeGrant (site: string, plan: CodeGrantPlan, factsOf: FactsOf, softening: SofteningFacts): CodeGrantContent {
-  const entries = plan.codes.filter((entry) => !entry.declined).map((entry) => ({ entry, facts: entry.known ? factsOf(entry.code) : undefined }))
-  const built = entries.flatMap(({ entry, facts }) => rowsOf(entry, facts, softening).map((item) => ({ ...item, entry, facts })))
+  const built = builtRows(plan, factsOf, softening)
   const asked = new Set(built.map((item) => item.entry.code))
   const titles = new Set(built.flatMap((item) => item.facts === undefined ? [] : [item.facts.title]))
   const one = asked.size === 1
@@ -107,10 +120,38 @@ export function describeCodeGrant (site: string, plan: CodeGrantPlan, factsOf: F
   return {
     title,
     message: MESSAGE,
-    choices: built.map((item, index) => ({ id: `r${String(index)}`, ...item.choice })),
+    choices: built.map((item, index) => ({ id: `r${String(index)}`, ...item.choice, on: true })),
     rows: built.map((item) => item.row),
     softened: built.some((item) => item.softened)
   }
+}
+
+/** One group of a code a manifest declares, as the first-visit question draws it. */
+export interface DeclaredCodeRow {
+  readonly code: string
+  readonly group: string
+  /** Off to start with, like every row of that question; its id is `use<n>`, by position among the declared rows. */
+  readonly choice: QuestionChoice
+  readonly risk: RiskLevel
+  readonly softened: boolean
+}
+
+/**
+ * The rows the first-visit question adds for the codes a manifest declares: a row for each group of a code this browser
+ * describes that is still to be asked, drawn as the code-grant question draws it (words, code, who answers it, what it
+ * learns, risk) but off, since closing the question with nothing switched on grants nothing. A code nothing describes has
+ * no group to switch, so it has no row. At most `room` rows: a row that does not fit is not drawn and so is not asked
+ * for, and stays askable when the site calls `orivon.use`.
+ */
+export function describeDeclaredCodes (plan: CodeGrantPlan, factsOf: FactsOf, softening: SofteningFacts, room: number): readonly DeclaredCodeRow[] {
+  const groups = builtRows(plan, factsOf, softening).flatMap((item) => item.row.group === undefined ? [] : [{ item, group: item.row.group }])
+  return groups.slice(0, Math.max(0, room)).map(({ item, group }, index) => ({
+    code: item.row.code,
+    group,
+    choice: { id: `use${String(index)}`, ...item.choice },
+    risk: item.choice.risk ?? UNKNOWN_RISK,
+    softened: item.softened
+  }))
 }
 
 /** The buttons, by index: the answer a press stands for is `./code-grant-prompt.ts`'s. */

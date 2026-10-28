@@ -6,9 +6,12 @@ import { codeGrantStorageFor, nodeCodeGrantStorage } from '../../../broker/grant
 import { originHash } from '../../../broker/grants/origin-hash.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { Integration } from '../../../contracts/index.js'
+import { replaceActive, setState } from '../../../integrations/registry-edit.js'
+import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
+import { bundleFolder } from '../../integrations/bundle-folder.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import type { IntegrationsService } from '../../integrations/integrations-service.js'
-import { cryptoDeclaration, grantFor, installed, nodeDeclaration } from '../../integrations/tests/support.js'
+import { builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration } from '../../integrations/tests/support.js'
 import { copyPrivateIntegrations } from '../private-integrations.js'
 
 const ORIGIN = 'https://site.example'
@@ -34,14 +37,30 @@ const principalOf = (declaration: Integration, origin = ORIGIN): string => integ
 const codesFile = (folder: string, principal: string): string => join(folder, 'grants', originHash(principal), 'codes.json')
 
 /** Installs `declaration` in the profile, with its record and a code grant, and sets its switch and state. */
-function install (declaration: Integration, key: string, options: { allow?: boolean, state?: 'on' | 'off', origin?: string, withCodes?: boolean } = {}): void {
+function install (declaration: Integration, key: string, options: { allow?: boolean, state?: 'on' | 'off', origin?: string, withCodes?: boolean, builtIns?: readonly NewBuiltIn[] } = {}): void {
   const origin = options.origin ?? ORIGIN
   const service = open(from)
+  if (options.builtIns !== undefined) service.seedBuiltIns(options.builtIns)
   expect(service.install(installed(declaration, key, origin)).ok).toBe(true)
   if (options.allow !== undefined) service.setPrivateWindows(`${origin}#${declaration.id}`, options.allow)
   if (options.state === 'off') service.change((entries) => ({ ok: true, entries: entries.map((entry) => entry.id === `${origin}#${declaration.id}` ? { ...entry, state: 'off' as const } : entry) }))
   service.grants.put(grantFor(declaration, origin))
   if (options.withCodes !== false) nodeCodeGrantStorage(from).write(principalOf(declaration, origin), [ROW])
+}
+
+/** Gives the integration's record the bundle hash of its site, and the site's bundle folder some files and a half-done download. */
+function holdBundle (declaration: Integration, origin = ORIGIN): string {
+  const service = open(from)
+  const record = service.grants.get(principalOf(declaration, origin))
+  if (record === undefined) throw new Error('no record')
+  service.grants.put({ ...record, bundleHash: `sha256:${'a'.repeat(64)}` })
+  const folder = bundleFolder(from, origin)
+  mkdirSync(join(folder, 'assets', 'std'), { recursive: true })
+  mkdirSync(join(folder, 'staging'), { recursive: true })
+  writeFileSync(join(folder, 'pin.json'), '{}')
+  writeFileSync(join(folder, 'assets', 'std', 'module.json'), '{"v":1}')
+  writeFileSync(join(folder, 'staging', 'half'), 'x')
+  return folder
 }
 
 const node = nodeDeclaration('node', ['IPFS_0_1'])
@@ -63,7 +82,9 @@ describe('the integrations a private session starts with', () => {
     install(node, 'IPFS_0_1')
     install(wallet, 'BTC_0_1', { allow: false })
     expect(copyPrivateIntegrations(from, into, { log })).toEqual([])
-    expect(readdirSync(into)).toEqual([])
+    expect(readdirSync(into)).toEqual(['integrations'])
+    expect(readdirSync(join(into, 'integrations'))).toEqual(['installed.json'])
+    expect(open(into, true).entries()).toEqual([])
   })
 
   it('leave out a row that is off and keep the integration\'s others', () => {
@@ -149,5 +170,144 @@ describe('the integrations a private session starts with', () => {
     const before = files()
     copyPrivateIntegrations(from, into, { log })
     expect(files()).toEqual(before)
+  })
+
+  it('carry the bundle of the site an integration runs from, without a download left half done', () => {
+    install(node, 'IPFS_0_1', { allow: true })
+    holdBundle(node)
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual(['https://site.example#node'])
+    const copied = bundleFolder(into, ORIGIN)
+    expect(readFileSync(join(copied, 'assets', 'std', 'module.json'), 'utf8')).toBe('{"v":1}')
+    expect(existsSync(join(copied, 'pin.json'))).toBe(true)
+    expect(existsSync(join(copied, 'staging'))).toBe(false)
+  })
+
+  it('copy no bundle for an integration that runs from its declaration alone, nor for one that stays behind', () => {
+    install(node, 'IPFS_0_1', { allow: true })
+    install(wallet, 'BTC_0_1', { origin: 'https://other.example' })
+    holdBundle(wallet, 'https://other.example')
+    copyPrivateIntegrations(from, into, { log })
+    expect(existsSync(join(into, 'integrations', 'bundles'))).toBe(false)
+  })
+
+  it('leave out an integration whose bundle cannot be copied, and its code grants with it, and still carry the others', () => {
+    install(node, 'IPFS_0_1', { allow: true })
+    install(wallet, 'BTC_0_1', { allow: true, origin: 'https://other.example' })
+    holdBundle(wallet, 'https://other.example')
+    const copied = copyPrivateIntegrations(from, into, {
+      log,
+      copyFolder: () => { throw new Error('EBUSY: the file is open in the profile\'s process') }
+    })
+    expect(copied).toEqual(['https://site.example#node'])
+    expect(existsSync(bundleFolder(into, 'https://other.example'))).toBe(false)
+    expect(existsSync(codesFile(into, principalOf(wallet, 'https://other.example')))).toBe(false)
+    expect(messages).toHaveLength(1)
+    expect(messages[0]).toContain('https://other.example#wallet')
+  })
+
+  it('leave out an integration whose record names a bundle the profile does not hold', () => {
+    install(node, 'IPFS_0_1', { allow: true })
+    rmSync(holdBundle(node), { recursive: true, force: true })
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual([])
+    expect(messages).toHaveLength(1)
+  })
+
+  it('do not follow a link inside a bundle', () => {
+    install(node, 'IPFS_0_1', { allow: true })
+    const folder = holdBundle(node)
+    const secret = join(root, 'secret.txt')
+    writeFileSync(secret, 'secret')
+    symlinkSync(secret, join(folder, 'assets', 'link.txt'))
+    copyPrivateIntegrations(from, into, { log })
+    expect(existsSync(join(bundleFolder(into, ORIGIN), 'assets', 'link.txt'))).toBe(false)
+    expect(existsSync(join(bundleFolder(into, ORIGIN), 'assets', 'std', 'module.json'))).toBe(true)
+  })
+})
+
+describe('the groups a private session hands to their built-in', () => {
+  const BTC = builtIn('btc', 'crypto', 'BTC_0_1')
+  const WALLET_REF = { id: `${ORIGIN}#wallet`, key: 'BTC_0_1' }
+  const installedFile = (folder: string): string => join(folder, 'integrations', 'installed.json')
+  const handBackOf = (folder: string): unknown => existsSync(installedFile(folder)) ? (JSON.parse(readFileSync(installedFile(folder), 'utf8')) as { handBack?: unknown }).handBack : undefined
+
+  /** A profile with the built-in wallet and an installed one, which `activate` leaves active, idle or off. */
+  function profileWith (activate: 'wallet' | 'none' | 'off', options: { allow?: boolean } = {}): void {
+    install(wallet, 'BTC_0_1', { ...options, builtIns: [BTC] })
+    const service = open(from)
+    service.seedBuiltIns([BTC])
+    if (activate === 'wallet') expect(service.change((entries) => replaceActive(entries, WALLET_REF)).ok).toBe(true)
+    else expect(service.change((entries) => setState(entries, { id: 'builtin:btc', key: 'BTC_0_1' }, 'idle')).ok).toBe(true)
+    if (activate === 'off') expect(service.change((entries) => setState(entries, WALLET_REF, 'off')).ok).toBe(true)
+  }
+
+  /** The rows a private session in `folder` runs, once the built-in choices are there as the launch copies them with the preferences. */
+  const builtInStates = (folder: string): string[] => {
+    mkdirSync(join(folder, 'integrations'), { recursive: true })
+    copyFileSync(join(from, 'integrations', 'builtins.json'), join(folder, 'integrations', 'builtins.json'))
+    const session = open(folder, true)
+    session.seedBuiltIns([BTC])
+    return session.entries().map((entry) => `${entry.id}:${entry.state}`)
+  }
+
+  it('names the group whose active installed row stays behind, so the built-in stands in there', () => {
+    profileWith('wallet')
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual([])
+    expect(handBackOf(into)).toEqual([{ type: 'crypto', key: 'BTC_0_1' }])
+    expect(builtInStates(into)).toEqual(['builtin:btc:on'])
+  })
+
+  it('names no group the person left with nothing active, and the private session leaves it so', () => {
+    profileWith('none')
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual([])
+    expect(handBackOf(into)).toBeUndefined()
+    expect(builtInStates(into)).toEqual(['builtin:btc:idle'])
+  })
+
+  it('names no group whose active row was switched off', () => {
+    profileWith('off', { allow: true })
+    copyPrivateIntegrations(from, into, { log })
+    expect(handBackOf(into)).toBeUndefined()
+    expect(builtInStates(into)).toEqual(['builtin:btc:idle'])
+  })
+
+  it('names no group whose active row is carried over, and runs that row', () => {
+    profileWith('wallet', { allow: true })
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual([`${ORIGIN}#wallet`])
+    expect(handBackOf(into)).toBeUndefined()
+    expect(builtInStates(into)).toEqual([`${ORIGIN}#wallet:on`, 'builtin:btc:idle'])
+  })
+
+  it('names the group of an active row whose code grants could not be copied', () => {
+    profileWith('wallet', { allow: true })
+    const copied = copyPrivateIntegrations(from, into, { log, copyFile: () => { throw new Error('EBUSY') } })
+    expect(copied).toEqual([])
+    expect(handBackOf(into)).toEqual([{ type: 'crypto', key: 'BTC_0_1' }])
+    expect(builtInStates(into)).toEqual(['builtin:btc:on'])
+  })
+
+  it('names the group of an active row whose bundle could not be copied', () => {
+    profileWith('wallet', { allow: true })
+    holdBundle(wallet)
+    const copied = copyPrivateIntegrations(from, into, { log, copyFolder: () => { throw new Error('EBUSY') } })
+    expect(copied).toEqual([])
+    expect(handBackOf(into)).toEqual([{ type: 'crypto', key: 'BTC_0_1' }])
+    expect(builtInStates(into)).toEqual(['builtin:btc:on'])
+  })
+
+  it('names only the groups of the rows left out, whatever the others do', () => {
+    profileWith('wallet')
+    install(cryptoDeclaration('other', ['XMR_0_1']), 'XMR_0_1', { allow: true })
+    copyPrivateIntegrations(from, into, { log })
+    expect(handBackOf(into)).toEqual([{ type: 'crypto', key: 'BTC_0_1' }])
+  })
+
+  it('carries the groups on to a private session\'s own copies, so a window opened from one has them too', () => {
+    profileWith('wallet')
+    copyPrivateIntegrations(from, into, { log })
+    const second = join(root, 'second')
+    mkdirSync(second)
+    copyPrivateIntegrations(into, second, { log })
+    expect(handBackOf(second)).toEqual([{ type: 'crypto', key: 'BTC_0_1' }])
+    expect(builtInStates(second)).toEqual(['builtin:btc:on'])
   })
 })

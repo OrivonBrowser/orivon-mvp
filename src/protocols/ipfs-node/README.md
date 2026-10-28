@@ -28,7 +28,8 @@ found and keeps the blocks it fetched in one SQLite database in its data directo
 site's partition only. It does not serve other peers or provide content to the network, and an added or pinned block is
 announced to no one: it opens connections out and listens only on loopback ([`../local-node/node-net.ts`](../local-node/node-net.ts)).
 
-**Add and pin are a feature of the build, not of the source.** The manifest names what the pinned build can do
+**Add and pin are a feature of the build, not of the source.** The pinned build is the public `orivon-ipfs-node` repository
+at `b2240f6` (its fetching side is a circuit relay client) with the add and pin routes on top (commit `6ac10ba`, not yet in that repository's `main`; provisional: the pin is a local build until it is). The manifest names what the pinned build can do
 (`features`, `add` and `pin`), and `featureOptions` hands that to the kind, which passes `--store-cap-bytes`
 (`STORE_CAP_BYTES`, 1 GiB) and `--pin-cap-bytes` (`PIN_CAP_BYTES`, 32 MiB) only when `pin` is named: a node built without pinning refuses
 flags it does not know. The pins of all sites together may hold half the store, so one site's cap is a sixteenth of that
@@ -59,7 +60,9 @@ as any peer's ([`../local-node/node-net.ts`](../local-node/node-net.ts)): a publ
 the node follows it. The node only dials through a relay. It holds no reservation on one and is not reachable through
 one, so it still listens on loopback alone. The relay sees this computer's address and the provider's, and how much is
 sent, but not the content: the node and the provider encrypt the connection end to end, and every block is checked
-against its CID in any case. A transfer through a relay is as fast as the relay lets it be.
+against its CID in any case. A transfer through a relay is as fast as the relay lets it be. When the node asks a peer it
+fetched from a moment ago for the next block, it waits 2 seconds for the answer, and 8 when every address of that peer
+is a relay address: a provider whose idle connection has closed needs about 2.5 seconds to be reached again.
 
 **Ready means the health endpoint answers.** The node reports `listening` and `ready` together when
 `GET /health` first answers (as soon as its listener is up; lookups happen on first use): it holds no peer set

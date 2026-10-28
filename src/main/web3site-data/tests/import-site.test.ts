@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { CodeGrantPlan, PlanCode } from '../../../broker/use-contracts.js'
+import type { CodeFacts } from '../../consent/code-grant-words.js'
 import { createImporter } from '../import-site.js'
 import type { ImportDeps, PermissionRow } from '../import-site.js'
 import type { SiteArchive } from '../site-archive-reader.js'
+import type { PermissionsPart } from '../site-archive.js'
 import type { SiteBusy } from '../site-busy.js'
 
 const ORIGIN = 'https://site.example'
@@ -21,6 +24,17 @@ function archive (over: Partial<SiteArchive['manifest']> = {}, parts: Partial<Si
     ...parts
   }
 }
+
+const SCORE_FACTS: CodeFacts = { title: 'Web3 Score', icon: 'code-score', learns: { read: 'the sites you ask about' }, answeredBy: {} }
+const NET_FACTS: CodeFacts = { title: 'Ethereum network', icon: 'code-network', learns: { read: 'the addresses you ask about', broadcast: 'the transactions you send' }, answeredBy: {} }
+const FACTS: Record<string, CodeFacts | undefined> = { WEB3_SCORE_0_1: SCORE_FACTS, ETH_NET_0_1: NET_FACTS }
+const REGISTRY: Record<string, PlanCode> = {
+  WEB3_SCORE_0_1: { code: 'WEB3_SCORE_0_1', known: true, declined: false, groups: [{ id: 'read', words: 'See what your Web3 Score provider says about other sites', risk: 3, section: 'read', alreadyGranted: false }] },
+  ETH_NET_0_1: { code: 'ETH_NET_0_1', known: true, declined: false, groups: [{ id: 'read', words: 'Read the chain', risk: 2, section: 'read', alreadyGranted: false }, { id: 'broadcast', words: 'Send transactions', risk: 8, section: 'write', alreadyGranted: false }] }
+}
+const planOf = (codes: readonly string[]): CodeGrantPlan => ({ origin: ORIGIN, unasked: true, codes: codes.map((code) => REGISTRY[code] ?? { code, known: false, groups: [], declined: false }) })
+const SCORE_ARCHIVED: PermissionsPart = { capabilities: [], declined: [], linkSchemes: [], codeGrants: [{ code: 'WEB3_SCORE_0_1', groups: ['read'] }] }
+const withCodes = (permissions: PermissionsPart): Partial<ImportDeps<null>> => ({ readArchive: async () => ({ ok: true, archive: archive({ permissions }) }) })
 
 type Answers = Record<string, { response: number, chosen?: string[], clicked?: true }>
 
@@ -54,6 +68,9 @@ function rig (answers: Answers = {}, over: Partial<ImportDeps<null>> = {}): { de
     permissionRows: async () => [FS_ROW, NET_ROW],
     givePermission: async (_origin, row) => { log.push(`give ${row.capability}`); return true },
     recordDeclined: async (_origin, capabilities) => { log.push(`declined ${capabilities.join(',')}`) },
+    codeGrantPlan: (_origin, codes) => { log.push(`plan ${codes.join(',')}`); return planOf(codes) },
+    codeFactsOf: (code) => FACTS[code],
+    giveCodeGrant: (_origin, code, groups) => { log.push(`give ${code} ${groups.join(',')}`); return true },
     keptOffline: async () => false,
     changed: () => { log.push('changed') },
     ...over
@@ -349,5 +366,96 @@ describe('createImporter: an export', () => {
     expect(await createImporter(deps)(ORIGIN, null)).toMatchObject({ ok: true, permissions: 0 })
     expect(log).not.toContain('declined id')
     expect(log).not.toContain('ask site.example')
+  })
+})
+
+describe('createImporter: code grants in an export', () => {
+  const both: PermissionsPart = { capabilities: [{ capability: 'fs', patterns: [] }], declined: [], linkSchemes: [], codeGrants: [{ code: 'ETH_NET_0_1', groups: ['read', 'broadcast'] }, { code: 'WEB3_SCORE_0_1', groups: ['read'] }] }
+
+  it('asks once, with the code rows after the permission rows, and gives the code groups left on', async () => {
+    const { deps, log, asked } = rig({ ...exportChoice, 'site.example': { response: 0, clicked: true, chosen: ['fs', 'r0', 'r2'] } }, withCodes(both))
+    const reply = await createImporter(deps)(ORIGIN, null)
+    expect(reply).toMatchObject({ ok: true, permissions: 3 })
+    const question = asked.filter((entry) => entry.title === 'site.example')
+    expect(question).toHaveLength(1)
+    expect(question[0]?.spec.choices?.map((choice) => choice.id)).toEqual(['fs', 'r0', 'r1', 'r2'])
+    expect(question[0]?.spec.choices?.slice(1).map((choice) => choice.tag)).toEqual(['ETH_NET_0_1', 'ETH_NET_0_1', 'WEB3_SCORE_0_1'])
+    expect(question[0]?.spec.choices?.slice(1).map((choice) => choice.risk)).toEqual(['low', 'high', 'low'])
+    expect(question[0]?.spec.doublePressWhenRisky).toEqual([0])
+    expect(log).toContain('plan ETH_NET_0_1,WEB3_SCORE_0_1')
+    expect(log.filter((entry) => entry.startsWith('give '))).toEqual(['give fs', 'give ETH_NET_0_1 read', 'give WEB3_SCORE_0_1 read'])
+  })
+
+  it('gives every group left on for a code in one grant', async () => {
+    const { deps, log } = rig({ ...exportChoice, 'site.example': { response: 0, clicked: true, chosen: ['r0', 'r1'] } }, withCodes({ ...both, capabilities: [] }))
+    expect(await createImporter(deps)(ORIGIN, null)).toMatchObject({ ok: true, permissions: 2 })
+    expect(log.filter((entry) => entry.startsWith('give '))).toEqual(['give ETH_NET_0_1 read,broadcast'])
+  })
+
+  it('asks for the code rows alone when no permission is offered', async () => {
+    const { deps, log, asked } = rig(exportChoice, { ...withCodes(SCORE_ARCHIVED), permissionRows: async () => [] })
+    expect(await createImporter(deps)(ORIGIN, null)).toMatchObject({ ok: true, permissions: 0 })
+    expect(asked.find((entry) => entry.title === 'site.example')?.spec.choices?.map((choice) => choice.id)).toEqual(['r0'])
+    expect(log).not.toContain('give WEB3_SCORE_0_1 read')
+  })
+
+  it('gives a code group the person left on', async () => {
+    const { deps, log } = rig({ ...exportChoice, 'site.example': { response: 0, clicked: true, chosen: ['r0'] } }, { ...withCodes(SCORE_ARCHIVED), permissionRows: async () => [] })
+    expect(await createImporter(deps)(ORIGIN, null)).toMatchObject({ ok: true, permissions: 1 })
+    expect(log).toContain('give WEB3_SCORE_0_1 read')
+  })
+
+  it('gives nothing, of any kind, on Not now or when a way out answers', async () => {
+    for (const answer of [{ response: 1, clicked: true as const }, { response: 1 }]) {
+      const { deps, log } = rig({ ...exportChoice, 'site.example': answer }, withCodes(both))
+      expect(await createImporter(deps)(ORIGIN, null)).toMatchObject({ ok: true, permissions: 0 })
+      expect(log.some((entry) => entry.startsWith('give ') || entry.startsWith('declined'))).toBe(false)
+    }
+  })
+
+  it('gives no code group the person switched off, and none the question did not offer', async () => {
+    const { deps, log } = rig({ ...exportChoice, 'site.example': { response: 0, clicked: true, chosen: ['r9', 'WEB3_SCORE_0_1', 'ETH_NET_0_1'] } }, withCodes(both))
+    expect(await createImporter(deps)(ORIGIN, null)).toMatchObject({ ok: true, permissions: 0 })
+    expect(log.some((entry) => entry.startsWith('give '))).toBe(false)
+  })
+
+  it('does not count a code grant the broker refused', async () => {
+    const { deps } = rig(exportChoice, { ...withCodes(SCORE_ARCHIVED), permissionRows: async () => [], giveCodeGrant: () => false })
+    expect(await createImporter(deps)(ORIGIN, null)).toMatchObject({ ok: true, permissions: 0 })
+  })
+
+  it('lists a code this browser does not describe without a switch, and asks nothing when that is all there is', async () => {
+    const widget: PermissionsPart = { capabilities: [], declined: [], linkSchemes: [], codeGrants: [{ code: 'WIDGET_0_1', groups: ['draw'] }] }
+    const alone = rig(exportChoice, withCodes(widget))
+    expect(await createImporter(alone.deps)(ORIGIN, null)).toMatchObject({ ok: true, permissions: 0, notes: [] })
+    expect(alone.log).not.toContain('ask site.example')
+
+    const among = rig(exportChoice, withCodes({ ...widget, codeGrants: [...widget.codeGrants ?? [], { code: 'WEB3_SCORE_0_1', groups: ['read'] }] }))
+    await createImporter(among.deps)(ORIGIN, null)
+    const spec = among.asked.find((entry) => entry.title === 'site.example')?.spec
+    expect(spec?.choices?.map((choice) => choice.tag)).toEqual(['WEB3_SCORE_0_1'])
+    expect(spec?.detail).toBe('WIDGET_0_1 · not described by this browser')
+  })
+
+  it('offers no group the site holds already', async () => {
+    const held: PlanCode = { ...(REGISTRY['WEB3_SCORE_0_1'] as PlanCode), groups: [{ id: 'read', words: 'w', risk: 3, section: 'read', alreadyGranted: true }] }
+    const { deps, log } = rig(exportChoice, { ...withCodes(SCORE_ARCHIVED), permissionRows: async () => [], codeGrantPlan: () => ({ origin: ORIGIN, unasked: false, codes: [held] }) })
+    await createImporter(deps)(ORIGIN, null)
+    expect(log).not.toContain('ask site.example')
+  })
+
+  it('asks about code grants only for a site registered this run, and says so', async () => {
+    const { deps, log } = rig(exportChoice, { ...withCodes(SCORE_ARCHIVED), permissionRows: async () => undefined })
+    expect(await createImporter(deps)(ORIGIN, null)).toMatchObject({ ok: true, permissions: 0, notes: ['permissions-not-registered'] })
+    expect(log.some((entry) => entry.startsWith('plan') || entry.startsWith('give'))).toBe(false)
+  })
+
+  it('keeps to the rows a question can hold', async () => {
+    const rows = Array.from({ length: 29 }, (_, index): PermissionRow => ({ ...FS_ROW, capability: `fs${String(index)}` as never }))
+    const { deps, asked } = rig(exportChoice, { ...withCodes({ ...both, capabilities: rows.map((row) => ({ capability: row.capability, patterns: [] })) }), permissionRows: async () => rows })
+    await createImporter(deps)(ORIGIN, null)
+    const choices = asked.find((entry) => entry.title === 'site.example')?.spec.choices ?? []
+    expect(choices).toHaveLength(30)
+    expect(choices.map((choice) => choice.id).slice(-1)).toEqual(['r0'])
   })
 })

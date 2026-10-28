@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CodeGrantPlan, PlanCode, PlanGroup } from '../../../broker/use-contracts.js'
-import { codeGrantQuestion, describeCodeGrant } from '../code-grant-words.js'
+import { codeGrantQuestion, describeCodeGrant, describeDeclaredCodes } from '../code-grant-words.js'
 import type { CodeFacts, FactsOf } from '../code-grant-words.js'
 import { normaliseSpec } from '../../shell/question/question-spec.js'
 
@@ -153,5 +153,41 @@ describe('describeCodeGrant words', () => {
   it('has no rows and no title claim when nothing is left to ask', () => {
     const content = describe_(plan(code('ETH_NET_0_1', [group('read', 2, { alreadyGranted: true })])))
     expect(content.rows).toEqual([])
+  })
+})
+
+describe('describeDeclaredCodes', () => {
+  const declared = (p: CodeGrantPlan, room = 30, facts = plain) => describeDeclaredCodes(p, factsOf, facts, room)
+
+  it('makes a row for each group of a described code, off, with the words, the code, who answers it and the level the code prompt draws', () => {
+    const rows = declared(plan(code('ETH_NET_0_1', [group('read', 2), group('broadcast', 4)]), code('WEB3_SCORE_0_1', [group('read', 2)])))
+    expect(rows.map((row) => [row.code, row.group, row.choice.id, row.risk])).toEqual([['ETH_NET_0_1', 'read', 'use0', 'low'], ['ETH_NET_0_1', 'broadcast', 'use1', 'medium'], ['WEB3_SCORE_0_1', 'read', 'use2', 'low']])
+    expect(rows[0]?.choice).toEqual({ id: 'use0', icon: 'code-network', message: 'words of read', tag: 'ETH_NET_0_1', risk: 'low', detail: 'Answered by Helios (this computer) · Connection L2 · Orivon\nWhat it learns: the addresses and contracts this site asks about' })
+    expect(rows.some((row) => row.choice.on === true)).toBe(false)
+    const asked = describeCodeGrant('bisq.eth', plan(code('ETH_NET_0_1', [group('read', 2)])), factsOf, plain)
+    expect({ ...rows[0]?.choice, id: 'r0', on: true }).toEqual(asked.choices[0])
+  })
+
+  it('leaves out a code no module describes, a declined code and a group already granted', () => {
+    const rows = declared(plan(
+      code('XMR_0_1', []),
+      code('GONE_0_1', [group('read', 2)]),
+      code('WEB3_SCORE_0_1', [group('read', 2)], { declined: true }),
+      code('ETH_NET_0_1', [group('read', 2, { alreadyGranted: true }), group('broadcast', 4)])
+    ))
+    expect(rows.map((row) => [row.code, row.group])).toEqual([['ETH_NET_0_1', 'broadcast']])
+  })
+
+  it('shows a high row as medium for a Level 4 site and says it was softened', () => {
+    const hot = plan(code('ETH_NET_0_1', [group('read', 2), group('broadcast', 8)]))
+    expect(declared(hot).map((row) => [row.risk, row.softened])).toEqual([['low', false], ['high', false]])
+    expect(declared(hot, 30, level4).map((row) => [row.risk, row.softened])).toEqual([['low', false], ['medium', true]])
+  })
+
+  it('draws at most the room it is given, the first rows, so a row that is not drawn is never asked for', () => {
+    const many = plan(code('ETH_NET_0_1', [group('read', 2), group('broadcast', 4)]), code('WEB3_SCORE_0_1', [group('read', 2)]))
+    expect(declared(many, 2).map((row) => row.choice.id)).toEqual(['use0', 'use1'])
+    expect(declared(many, 0)).toEqual([])
+    expect(declared(many, -3)).toEqual([])
   })
 })

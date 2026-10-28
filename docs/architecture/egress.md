@@ -129,6 +129,8 @@ every other app and website is *not routed*.
   dictionary download is one); those take the default proxy, and whether `app.setProxy` reaches them is not measured:
   Step 0 measured the requests a utility process makes with `net`, not the engine's own.
 - **A program Orivon starts.** Anything a spawned process dials is that process's own business.
-- **Code that passes `fetch` in.** The gateways, IPFS, Swarm and ENS readers and the loader's bundle reader receive a
-  `fetch`; the file that builds it is the row above (`entry.ts`, `loader/electron/fetch.ts`).
+- **Code that passes `fetch` in.** The gateways, IPFS, Swarm and ENS readers, the loader's bundle reader and the store of the bundles
+  integrations run from (`main/integrations/integration-bundles.ts`) receive a `fetch`; the file that builds it is the row above
+  (`entry.ts`, `loader/electron/fetch.ts`). The checks an install makes of a provider or a feed use the score provider client's fetch,
+  the lookup about no origin of its row.
 - **The local nodes' guest code.** What a WebAssembly node does with its sockets goes through `node-net.ts`.

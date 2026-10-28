@@ -8,7 +8,7 @@ on a request that arrives from another process; `local-operand.ts` reads an oper
 right place and steps aside if that profile is already open; `profile-store.ts` is the profiles (one directory each, with a `profile.json`);
 `private-session.ts` makes, marks, removes and sweeps the directories of private sessions, and
 `private-extensions.ts` gives a new one the extensions its opener allows in private windows, with a copy of their data, and
-`private-integrations.ts` the installed integrations its opener allows there, with their records and code grants;
+`private-integrations.ts` the installed integrations its opener allows there, with their records, code grants and the bundle each runs from;
 `pid-liveness.ts` is the one check both it and `profile-store.ts` use to tell a marker's process from one
 the OS has since reused its pid for;
 `private-picture.ts` gives a new private session the new tab's picture of the profile that opened it, copied asynchronously because it can be 20 MB;
@@ -63,7 +63,9 @@ and does so synchronously, because it copies a few small files. For each install
 'Allow in private windows' switch on in the opening profile, it copies the integration's rows into a new `installed.json`,
 its record into a new `grants.json`, and the `codes.json` of its own principal (`grants/<principal hash>/`). Never a
 site's code grants, not even the offering site's, and never an integration whose switch is off, whose answer is not given,
-or all of whose rows are off. The order and state of the built-ins travel with the preferences (`integrations/builtins.json`,
+or all of whose rows are off. The new `installed.json` also names, in a `handBack` list, each exclusive group whose active
+installed row stayed behind, and is written for that alone when no integration is carried; the session hands only those
+groups to their idle built-in (`../integrations/README.md`). The order and state of the built-ins travel with the preferences (`integrations/builtins.json`,
 in `SNAPSHOT_FILES`), with each built-in's own answer to the same switch. Every integration is copied on its own: one whose
 code grants cannot be copied is left out and logged, and when the files that list the rest cannot be written none is carried over;
 nothing stops the window from opening. The session reads those copies once and keeps every change in memory

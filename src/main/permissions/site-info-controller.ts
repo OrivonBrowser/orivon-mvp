@@ -10,8 +10,12 @@ import type { CapabilityKind, Pattern } from '../../contracts/index.js'
 import { isLocalFileKey, isolationKeyFromUrl, originFromUrl } from '../../broker/policy/origin.js'
 import type { SubsystemContext } from '../registry.js'
 import { buildSiteInfo } from './site-info.js'
+import { declaredCodeNames } from './declared-code-names.js'
 import type { SiteInfo, SiteTunnel, SiteTunnelKind, SiteTunnelProfile, SiteUpdate } from './site-info.js'
+import { isGroupId, parseStandardCode } from '../../broker/policy/standard-code.js'
 import { turnOffCapability, turnOnCapability } from './site-switches.js'
+import { chosenRowsFor, codeUseRows, useFactsOf } from './site-uses.js'
+import type { CodeUseRow } from './site-uses.js'
 import type { TurnOnResult } from './site-switches.js'
 import { buildSiteTrust, providerIdFor, withProviderVerdict } from '../browsing/site-trust.js'
 import { buildSiteLoading } from '../browsing/site-loading.js'
@@ -27,7 +31,7 @@ import type { SofteningFor } from '../consent/score-softening.js'
 import type { SiteTrust } from '../browsing/site-trust.js'
 import type { DeliveryLevel, PinCoverageEvidence } from '../../trust/delivery-ladder.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
-import type { ProviderVerdict } from '../../trust/score-provider.js'
+import type { MixedVerdict } from '../../trust/score-mix.js'
 import type { PinRecord } from '../../broker/policy/pin.js'
 import type { NameEvidence } from '../verifier/name-evidence.js'
 import { canTunnel } from '../route/site-partition.js'
@@ -61,7 +65,7 @@ export interface AppEntry {
 const NO_ENTRY: AppEntry = { notLetIn: () => undefined, askAgain: async () => true, changed: () => {} }
 
 const EMPTY_SITE_INFO = (origin: string, extensionsOnSite: readonly string[] = []): SiteInfo => ({
-  origin, displayOrigin: origin, claimedName: undefined, homeDomain: undefined, update: undefined, asked: false, capabilityRows: [], pickedPathRows: [], consentGranularity: 'all-or-nothing', extensionsOnSite
+  origin, displayOrigin: origin, claimedName: undefined, homeDomain: undefined, update: undefined, asked: false, capabilityRows: [], pickedPathRows: [], consentGranularity: 'all-or-nothing', extensionsOnSite, uses: [], chosen: []
 })
 
 /** The loader-adjacent facts `../browsing/site-trust.js` needs but does not
@@ -86,7 +90,7 @@ export interface SiteTrustSources {
   /** The bundle hash of the DDOC hash tree a local origin serves in developer mode (`../dev/local-ddoc.ts`). */
   readonly localDdocHashFor: (origin: string) => Promise<string | undefined>
   /** The chosen Web3 Score provider's verdict (`../browsing/score-provider-client.ts`). */
-  readonly providerVerdictFor: (id: string | undefined, waitMs: number, origin?: string) => Promise<ProviderVerdict>
+  readonly providerVerdictFor: (id: string | undefined, waitMs: number, origin?: string) => Promise<MixedVerdict>
   /** Where the person chose each site loads from; without it nothing can be chosen. */
   readonly loadChoices?: LoadChoiceAccess
 }
@@ -142,6 +146,13 @@ export interface SiteInfoController {
   setProxyAddress: (text: string) => 'ok' | 'invalid' | 'refused'
   /** Whether a tunnel answers, as Settings' Test asks it; null in a window held to Nym, which never tests the person's own proxy. */
   testTunnel: (kind: SiteTunnelKind) => Promise<ProxyTestReply | null>
+  /** The groups of standard codes `origin` holds, one row each. Empty for an origin that holds none or is no origin. */
+  usesFor: (origin: string) => readonly CodeUseRow[]
+  /**
+   * The switch of one code group on the Uses page. Off takes the grant back. On grants it for good: the person put the switch there
+   * to answer the question, so no other is asked; refused for a code or group the browser does not describe, or when the grant could not be kept.
+   */
+  useSwitch: (origin: string, code: string, group: string, on: boolean) => 'ok' | 'refused'
   turnOn: (origin: string, capability: CapabilityKind, shownPatterns: readonly Pattern[]) => Promise<TurnOnResult>
   turnOff: (origin: string, capability: CapabilityKind) => Promise<void>
   revokePickedPath: (origin: string, pickId: string) => Promise<void>
@@ -189,9 +200,20 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     return { toCid: offer.toCid, toVersion: offer.toVersion, fromVersion: offer.fromVersion, verified: offer.verified, level: offer.level, reasons: offer.reasons.map((reason) => reasonText(reason, offer)) }
   }
 
+  /** The codes the manifest of an app never let in declares; none when it cannot be read. */
+  async function declaredCodesOf (origin: string): Promise<readonly string[]> {
+    if (ctx.broker === undefined) return []
+    try {
+      return await declaredCodeNames(ctx.broker, ctx.standards, origin)
+    } catch {
+      return []
+    }
+  }
+
   async function siteInfoFor (url: string): Promise<SiteInfo> {
     const info = await builtSiteInfoFor(url)
     const notLetIn = entry.notLetIn(info.origin)
+    const codes = notLetIn === undefined ? [] : await declaredCodesOf(info.origin)
     const update = updateFor(info.origin)
     const route = ctx.routes?.hub.state(info.origin)
     const tunnel = tunnelFor(info.origin)
@@ -199,7 +221,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     const routedKind = route === undefined || route === 'off' ? undefined : ctx.routes?.hub.kindOf(info.origin)
     const nym = routedKind === 'nym' ? ctx.routes?.nym.state() : undefined
     const kind = ctx.routes === undefined ? undefined : routedKind ?? tunnelKindOf(ctx.routes)
-    return { ...info, ...(kind === undefined || ctx.routes === undefined ? {} : { tunnelKind: kind, everywhere: ctx.routes.hub.isEverywhere() }), ...(ctx.privateTunnel === 'nym' ? { tunnelHeld: 'nym' as const } : {}), ...(notLetIn === undefined ? {} : { notLetIn }), ...(update === undefined ? {} : { update }), ...(route === undefined || route === 'off' ? {} : { route }), ...(tunnel === undefined ? {} : { tunnel }), ...(nym === undefined ? {} : { nym }) }
+    return { ...info, uses: usesFor(info.origin), chosen: chosenRowsFor(tunnel, ctx.privateTunnel === 'nym'), ...(kind === undefined || ctx.routes === undefined ? {} : { tunnelKind: kind, everywhere: ctx.routes.hub.isEverywhere() }), ...(ctx.privateTunnel === 'nym' ? { tunnelHeld: 'nym' as const } : {}), ...(notLetIn === undefined ? {} : { notLetIn }), ...(codes.length === 0 ? {} : { notLetInCodes: codes }), ...(update === undefined ? {} : { update }), ...(route === undefined || route === 'off' ? {} : { route }), ...(tunnel === undefined ? {} : { tunnel }), ...(nym === undefined ? {} : { nym }) }
   }
 
   /** The profile the website lives in now. */
@@ -269,7 +291,21 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     if (sessionKind === undefined) return info.tunnel.via === null ? info : { ...info, route: 'moving' }
     const temporary = isTemporaryRouteSession(session)
     if (!temporary && sessionKind === info.tunnel.via) return info
-    return { ...info, tunnelKind: sessionKind, route: temporary ? 'temporary' : 'idle', tunnel: { ...info.tunnel, via: sessionKind, following: false, fixed: temporary ? 'temporary' : 'opened', notices: {} }, ...(sessionKind === 'nym' ? { nym: routes.nym.state() } : {}) }
+    const tunnel: SiteTunnel = { ...info.tunnel, via: sessionKind, following: false, fixed: temporary ? 'temporary' : 'opened', notices: {} }
+    return { ...info, tunnelKind: sessionKind, route: temporary ? 'temporary' : 'idle', tunnel, chosen: chosenRowsFor(tunnel, ctx.privateTunnel === 'nym'), ...(sessionKind === 'nym' ? { nym: routes.nym.state() } : {}) }
+  }
+
+  /** What the site holds of the standards, by its grants; none for an address that is no origin, which the broker refuses. */
+  function usesFor (origin: string): readonly CodeUseRow[] {
+    const broker = ctx.broker
+    try {
+      // Asked first so that a site holding nothing leaves no state behind, as every page the toolbar looks at is asked.
+      if (broker === undefined || !broker.use.hasGrantsSync(origin)) return []
+      const standards = ctx.standards
+      return codeUseRows(broker.use.granted(origin), standards === undefined ? () => undefined : useFactsOf(standards))
+    } catch {
+      return []
+    }
   }
 
   async function builtSiteInfoFor (url: string): Promise<SiteInfo> {
@@ -331,10 +367,9 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
       const choices = trustSources.loadChoices
       const loading = name === undefined || choices === undefined ? undefined : buildSiteLoading(choices.get(origin), choices.order(), name)
       const judgedId = providerIdFor(trust)
-      const verdict = await trustSources.providerVerdictFor(judgedId, PROVIDER_WAIT_MS, origin)
-      const liveCid = trust.level.assessable?.kind === 'cid' && name?.content !== undefined && 'cid' in name.content ? name.content.cid : undefined
+      const { verdict, mix } = await trustSources.providerVerdictFor(judgedId, PROVIDER_WAIT_MS, origin)
       const at = shownAt(origin, judgedId, localDevHash !== undefined)
-      return withProviderVerdict(loading === undefined ? trust : { ...trust, loading }, verdict, await placementOf(loader, origin, pin, liveCid, verdict, at, PROVIDER_WAIT_MS))
+      return withProviderVerdict(loading === undefined ? trust : { ...trust, loading }, verdict, await placementOf(loader, origin, pin, trust.level.assessable, verdict, at, PROVIDER_WAIT_MS), mix)
     },
 
     async storageDeclarationFor (url) {
@@ -379,6 +414,27 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
         return false
       }
       return true
+    },
+
+    usesFor,
+
+    useSwitch (origin, code, group, on) {
+      const broker = ctx.broker
+      if (broker === undefined) return 'refused'
+      if (parseStandardCode(code) === null || !isGroupId(group)) return 'refused'
+      try {
+        if (!on) {
+          broker.use.revoke(origin, code, group)
+          return 'ok'
+        }
+        const plan = broker.use.plan(origin, [code], [group])
+        if (plan.codes[0]?.groups.some((candidate) => candidate.id === group) !== true) return 'refused'
+        broker.use.grant(origin, plan, { decision: 'remembered', groups: [{ code, groups: [group] }] })
+        return 'ok'
+      } catch (error) {
+        console.error('[site-info] a code grant could not be switched:', error)
+        return 'refused'
+      }
     },
 
     async turnOn (origin, capability, shownPatterns) {

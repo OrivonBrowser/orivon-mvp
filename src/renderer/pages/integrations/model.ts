@@ -47,12 +47,12 @@ export function movedWords (name: string, toIndex: number, total: number): strin
   return `${name} moved to ${String(toIndex + 1)} of ${String(total)}`
 }
 
-/** What a row says of its health: a word for a working one, the reason for one that needs the person. */
+/** What a row says of its health: a word for a working one, the reason for one that needs the person or that is not the one in use. */
 export function healthWords (health: RowHealth): string {
   switch (health.status) {
     case 'working': return 'Working'
     case 'starting': return 'Starting'
-    case 'off': return health.reason === undefined ? 'Off' : `Off: ${health.reason}`
+    case 'off': return health.reason ?? 'Off'
     case 'needs-setup': return health.reason === undefined ? 'Needs setup' : `Needs setup: ${health.reason}`
     case 'failing': return health.reason === undefined ? 'Failing' : `Failing: ${health.reason}`
   }

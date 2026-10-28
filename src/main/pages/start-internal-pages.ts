@@ -123,6 +123,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     throw new Error('startInternalPages requires ctx.integrations -- check integrationsSubsystem\'s position in subsystems.ts')
   }
   const integrations = ctx.integrations
+  const health = ctx.integrationHealth
   const routes = ctx.routes
   if (routes === undefined) throw new Error('startInternalPages requires ctx.routes -- check routeSubsystem\'s position in subsystems.ts')
   // An app can be routed once there is a proxy and its files are held here: its updates are not checked while routed, which a first visit has no pin to skip.
@@ -186,7 +187,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         return found === null || record === undefined ? undefined : { key: record, tabs: found.window.tabs, tabId: found.tabId, print: () => { services.commands.run('page.print', found.window) } }
       }
     }),
-    integrations: integrationsDomain({ service: integrations, modules: OFFICIAL_MODULES }),
+    integrations: integrationsDomain({ service: integrations, modules: OFFICIAL_MODULES, ...(health === undefined ? {} : { healthOf: health.healthOf }) }),
     pages: pagesDomain(services.windows),
     passwords: passwordsDomainFor(services),
     extensions: extensionsDomain({
@@ -259,7 +260,9 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   })
   extensions.prefs.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['extensions']) })
   extensions.commandKeys.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['extensions']) })
-  integrations.onChange(() => { services.internalPages.publish('integrations.changed', undefined, ['integrations']) })
+  const integrationsChanged = (): void => { services.internalPages.publish('integrations.changed', undefined, ['integrations']) }
+  integrations.onChange(integrationsChanged)
+  health?.onChange(integrationsChanged)
   onVerifierChange(() => { services.internalPages.publish('web3.changed', verifierView(), ['settings']) })
   // Reaches 'extensions' too: it reads and writes 'extensions.developerMode' through this same domain. And 'import',
   // whose history box follows 'history.remember'.

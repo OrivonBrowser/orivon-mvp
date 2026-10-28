@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { TabManager } from '../../shell/tabs.js'
 import type { BookmarkStore } from '../../browsing/bookmarks.js'
 import type { SiteInfoController } from '../../permissions/site-info-controller.js'
+import { NO_MIX } from '../../../trust/score-mix.js'
 
 // ipc.ts had no dedicated suite before queue item 4.4 (the tab/bookmark
 // commands are exercised end-to-end by scripts/smoke.mjs instead) -- this
@@ -47,6 +48,8 @@ function fakeSiteInfo (overrides: Partial<SiteInfoController> = {}): SiteInfoCon
     setLoadFrom: vi.fn(() => false),
     setCrossCheck: vi.fn(() => false),
     afterLoadChoice: vi.fn(async () => {}),
+    usesFor: vi.fn(() => []),
+    useSwitch: vi.fn(() => 'refused' as const),
     ...overrides
   }
 }
@@ -239,7 +242,7 @@ describe('registerShellIpc -- web3ScoreFor', () => {
         connection: 'secure', ddoc: { status: 'not-checked' }, pin: undefined, name: undefined,
         level: { level: 1, because: 'x', assessable: undefined },
         delivery: { level: 1, evidence: {} as never },
-        levelOverride: 4, judged: { status: 'off' }, judgedShown: false, nameBinding: undefined, binding: 'not-applicable', homeDomain: undefined, judgedElsewhere: false, homePending: false, displayedLevel: 4, deliveryOverride: undefined, displayedDelivery: 1
+        levelOverride: 4, judged: { status: 'off' }, mix: NO_MIX, judgedShown: false, nameBinding: undefined, binding: 'not-applicable', homeDomain: undefined, judgedElsewhere: false, homePending: false, displayedLevel: 4, deliveryOverride: undefined, displayedDelivery: 1
       } as never))
     })
     registerShellIpc(chromeWebContents, CHROME_URL, {} as TabManager, {} as BookmarkStore, siteInfo, actions())

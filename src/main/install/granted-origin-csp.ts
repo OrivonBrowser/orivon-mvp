@@ -79,8 +79,8 @@ const CODE_GRANT_SCRIPT_SOURCES = "'self' http: https: 'unsafe-eval' 'wasm-unsaf
  * The caller filter of `orivon.use` counts a script of any http(s) address as the page's, and an extension's isolated content script can
  * write an inline `<script>`, which that filter would count as the page too; with no inline script the route is shut.
  * Only the script and worker directives: the full app policy would also cut the site off its own CDN, API and images.
- * Workers keep running, `blob:` and `data:` ones too: only page code can start a worker, and the inline block already covers that code, so
- * allowing them reopens no route. A second Content-Security-Policy header is enforced beside the site's own, so a worker must pass both.
+ * Workers keep running, `blob:` and `data:` ones too: an extension's content script can start one, but a worker has no `orivon` of its own
+ * (the page's code serves it one over a port), so allowing them reopens no route. A second Content-Security-Policy header is enforced beside the site's own, so a worker must pass both.
  * What it costs: the site's own inline scripts, handlers and `javascript:` addresses stop running from the next load, and an extension can
  * still add `<script src>` from a host the policy allows (`docs/architecture/security-model.md` T52).
  */

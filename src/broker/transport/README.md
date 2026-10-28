@@ -65,7 +65,9 @@ field that names a deadline, an origin, a caller or a depth makes the call `inva
 deadline from the module (`deadlineMs`, never above `USE_LIMITS.maxCallMs`), the caller is the principal derived from the
 sending frame, and the call enters the router as depth 1. The message's `timeoutMs` is only the outer bound that withdraws
 the page's wait. The transport holds the router to the deadline too: the signal it gives the router aborts at the deadline,
-on `use.cancel` and when the outer bound passes, and the call answers `timeout` or `closed` then even if the router ignores
+on `use.cancel`, when the outer bound passes, and when the call's group stops being granted
+(`UseAuthorization.signal`: a revoke, the end of an Only this time grant, forgetting the site); the call answers `timeout`,
+`closed` or `denied` then even if the router ignores
 its signal, so an in-flight slot (16 per code) is never held by a router that never answers.
 
 **No provider is consulted before the person answers.** `use.request` plans without a provider, asks once for every code

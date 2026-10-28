@@ -7,8 +7,9 @@ import { topLevel } from '../../standards/call-context.js'
 import { fail } from '../errors.js'
 import type { CodeGrantLedger } from '../grants/code-grant-ledger.js'
 import { parseStandardCode } from '../policy/standard-code.js'
+import { parsePrincipal } from '../policy/principal.js'
 import type { Principal } from '../policy/principal.js'
-import type { BrokerUseMethods, CodeGrantPlan, PlanCode, PlanGroup, StandardRegistryView, UseAuthorization } from '../use-contracts.js'
+import type { BrokerUseMethods, CodeGrantAnswer, CodeGrantPlan, GrantContext, PlanCode, PlanGroup, StandardRegistryView, UseAuthorization } from '../use-contracts.js'
 
 export interface UseCapabilityOptions {
   readonly ledger: CodeGrantLedger
@@ -22,8 +23,23 @@ export interface UseCapabilityOptions {
 /** One uniform refusal: a denial that varied by reason would make the boundary a probe. */
 const denied = (): Error => fail('denied', 'this code is not granted to this caller')
 
+/** A call the broker let through and has not released: its group, and what stops it when the group is taken away. */
+interface OpenCall {
+  readonly code: string
+  readonly group: string
+  readonly controller: AbortController
+}
+
 export function createUseCapability ({ ledger, standards, now, canonical }: UseCapabilityOptions): BrokerUseMethods {
   const inFlight = new Map<string, number>()
+  const open = new Map<Principal, Set<OpenCall>>()
+
+  // Every way a grant ends (a revoke, the end of the visit, forgetting the site) goes through the ledger, so a call whose group is gone is withdrawn here.
+  ledger.onChange((principal) => {
+    for (const held of open.get(principal) ?? []) {
+      if (!ledger.has(principal, held.code, held.group)) held.controller.abort()
+    }
+  })
 
   /** The groups of `code` a page may use: not browser-only, and (when the page narrowed) among `wanted`. */
   function pageGroups (code: string, wanted?: readonly string[]): readonly string[] {
@@ -46,6 +62,34 @@ export function createUseCapability ({ ledger, standards, now, canonical }: UseC
     return { code, known: groups.length > 0, groups, declined: declined || (visitDeclined && !grantedInFull) }
   }
 
+  /** Records `answer` for `principal`, the groups of `plan` that are still groups a page may use. Not now ends all asking for the visit. */
+  function record (principal: Principal, plan: CodeGrantPlan, answer: CodeGrantAnswer, context: GrantContext): void {
+    if (answer.decision === 'not-now') {
+      for (const { code } of plan.codes) ledger.declineFor(principal, code)
+      ledger.declineVisit(principal)
+      return
+    }
+    for (const { code, groups: left } of answer.groups) {
+      const offered = plan.codes.find((row) => row.code === code)
+      if (offered === undefined) continue
+      const allowed = pageGroups(code).filter((group) => left.includes(group) && offered.groups.some((candidate) => candidate.id === group))
+      if (allowed.length === 0) continue
+      ledger.grant(principal, code, allowed, {
+        duration: answer.decision === 'remembered' ? 'remembered' : 'this-time',
+        ...(context.askedAtInstall === undefined ? {} : { askedAtInstall: context.askedAtInstall }),
+        ...(context.givenUnder === undefined ? {} : { givenUnder: context.givenUnder })
+      })
+    }
+    // An unknown or browser-only code is stored as nothing, so it is declined instead: an Allow on it is asked once per visit, not once per request.
+    for (const row of plan.codes) if (!row.known) ledger.declineFor(principal, row.code)
+  }
+
+  /** The doors below are main's alone, and open only for an integration's principal, which `canonical` would refuse. */
+  function integrationOnly (principal: Principal): Principal {
+    if (parsePrincipal(principal)?.kind !== 'integration') throw fail('internal', 'this door takes the principal of an integration')
+    return principal
+  }
+
   const methods: BrokerUseMethods = {
     plan (origin, codes, groups) {
       const principal = canonical(origin)
@@ -55,27 +99,13 @@ export function createUseCapability ({ ledger, standards, now, canonical }: UseC
       return { origin: principal, codes: rows, unasked } satisfies CodeGrantPlan
     },
 
-    grant (origin, plan, answer, context = {}) {
-      const principal = canonical(origin)
-      if (answer.decision === 'not-now') {
-        for (const { code } of plan.codes) ledger.declineFor(principal, code)
-        ledger.declineVisit(principal)
-        return
-      }
-      for (const { code, groups: left } of answer.groups) {
-        const offered = plan.codes.find((row) => row.code === code)
-        if (offered === undefined) continue
-        const allowed = pageGroups(code).filter((group) => left.includes(group) && offered.groups.some((candidate) => candidate.id === group))
-        if (allowed.length === 0) continue
-        ledger.grant(principal, code, allowed, {
-          duration: answer.decision === 'remembered' ? 'remembered' : 'this-time',
-          ...(context.askedAtInstall === undefined ? {} : { askedAtInstall: context.askedAtInstall }),
-          ...(context.givenUnder === undefined ? {} : { givenUnder: context.givenUnder })
-        })
-      }
-      // An unknown or browser-only code is stored as nothing, so it is declined instead: an Allow on it is asked once per visit, not once per request.
-      for (const row of plan.codes) if (!row.known) ledger.declineFor(principal, row.code)
-    },
+    grant: (origin, plan, answer, context = {}) => { record(canonical(origin), plan, answer, context) },
+
+    grantPrincipal: (principal, plan, answer, context = {}) => { record(integrationOnly(principal), plan, answer, context) },
+
+    forgetPrincipal: (principal) => { ledger.forgetPrincipal(integrationOnly(principal)) },
+
+    forgetCodeEverywhere: (code) => { ledger.forgetCode(code) },
 
     revoke (origin, code, group) {
       const principal = canonical(origin)
@@ -106,9 +136,13 @@ export function createUseCapability ({ ledger, standards, now, canonical }: UseC
       const shape = standards.checkCall(code, fn, args)
       if (!shape.ok) throw fail('invalid', `${fn}: ${shape.reason}`)
       const key = `${principal}\n${code}`
-      const open = inFlight.get(key) ?? 0
-      if (open >= USE_LIMITS.inFlightPerCode) throw fail('limit', 'too many calls in flight on this code')
-      inFlight.set(key, open + 1)
+      const openCalls = inFlight.get(key) ?? 0
+      if (openCalls >= USE_LIMITS.inFlightPerCode) throw fail('limit', 'too many calls in flight on this code')
+      inFlight.set(key, openCalls + 1)
+      const held: OpenCall = { code, group, controller: new AbortController() }
+      const calls = open.get(principal) ?? new Set<OpenCall>()
+      calls.add(held)
+      open.set(principal, calls)
       let released = false
       const authorization: UseAuthorization = {
         caller: principal,
@@ -116,9 +150,12 @@ export function createUseCapability ({ ledger, standards, now, canonical }: UseC
         fn,
         deadlineAt: topLevel(principal, now(), spec?.[fn]?.deadlineMs ?? USE_LIMITS.maxCallMs).deadlineAt,
         stillGranted: () => ledger.has(principal, code, group),
+        signal: held.controller.signal,
         release () {
           if (released) return
           released = true
+          calls.delete(held)
+          if (calls.size === 0 && open.get(principal) === calls) open.delete(principal)
           const left = (inFlight.get(key) ?? 1) - 1
           if (left <= 0) inFlight.delete(key)
           else inFlight.set(key, left)

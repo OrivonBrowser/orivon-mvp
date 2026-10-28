@@ -30,11 +30,13 @@ import type { SchemeHost } from '../broker/transport/ipc-validation.js'
 import type { CapabilityRequest, WebsiteScore } from '../contracts/index.js'
 import type { ExtensionsApi } from './extensions/extensions-subsystem.js'
 import type { AppUpdates } from './install/app-updates.js'
-import type { ProviderVerdict } from '../trust/score-provider.js'
+import type { MixedVerdict } from '../trust/score-mix.js'
 import type { SofteningLookup } from './consent/score-softening.js'
 import type { PrivateTunnel } from './launch/launch-context.js'
 import type { RouteService } from './route/route-service.js'
 import type { StandardsService } from './standards/standards-service.js'
+import type { BuiltinHealth } from './integrations/builtin-health.js'
+import type { IntegrationInstall } from './integrations/integration-install.js'
 import type { IntegrationsService } from './integrations/integrations-service.js'
 import { createPublishedSlot } from './published-slot.js'
 
@@ -171,6 +173,17 @@ export interface SubsystemContext {
    */
   readonly integrations: IntegrationsService | undefined
   /**
+   * What adds and removes the integrations a site offers: reads the site, checks it, asks the person once and writes (`./integrations/install-runner.ts`).
+   * Published by `integrationInstallSubsystem`, listed below the loader, the broker and the integrations; a reader treats `undefined` as routine early in startup.
+   */
+  readonly integrationInstall: IntegrationInstall | undefined
+  /**
+   * What each row of the registry reports about itself: working, starting, needs setup or failing. Published once the
+   * settings are read (`../main/networks/builtins-runner.ts`), as it reads them and the nodes; a reader treats `undefined`
+   * as a row with nothing to report.
+   */
+  readonly integrationHealth: BuiltinHealth | undefined
+  /**
    * The question `orivon.use` puts to the person before a site may use a standard (`./consent/code-grant-subsystem.ts`): drawn in
    * the asking tab's panel, one per site at a time, and answered with the groups left on. Published by `codeGrantSubsystem`, which
    * is listed after the broker; `../broker/transport/ipc.ts` reads it live on every `use.request`, so a request that arrives
@@ -219,8 +232,8 @@ export interface SubsystemContext {
    * routine early in startup and reads it at the moment of use.
    */
   readonly openTabs: OpenTabs | undefined
-  /** The chosen Web3 Score provider's verdict on a page identifier (`./browsing/score-provider-client.ts`), published with `openTabs`. */
-  readonly scoreVerdictFor: ((id: string | undefined, waitMs?: number) => Promise<ProviderVerdict>) | undefined
+  /** The Web3 Score providers' mixed verdict on a page identifier (`./browsing/mixed-score-client.ts`), published with `openTabs`. */
+  readonly scoreVerdictFor: ((id: string | undefined, waitMs?: number) => Promise<MixedVerdict>) | undefined
   /** Whether an origin's high-risk rows are shown softened, and the score badge a question draws for it, from one read of the shield (`./consent/score-softening.ts`), published with `openTabs`. */
   readonly scoreSofteningFor: SofteningLookup | undefined
 }
@@ -245,13 +258,15 @@ const windowForSenderSlot = createPublishedSlot<(sender: WebContents) => BaseWin
 
 const appUpdatesSlot = createPublishedSlot<AppUpdates>('appUpdates', 'a second one could close over a different Broker or Loader and offer updates the first never heard of')
 const openTabsSlot = createPublishedSlot<OpenTabs>('openTabs', 'a second one could disagree about which tabs are open')
-const scoreVerdictForSlot = createPublishedSlot<(id: string | undefined, waitMs?: number) => Promise<ProviderVerdict>>('scoreVerdictFor', 'a second one could ask a different provider than the one the person chose')
+const scoreVerdictForSlot = createPublishedSlot<(id: string | undefined, waitMs?: number) => Promise<MixedVerdict>>('scoreVerdictFor', 'a second one could ask different providers than the ones the person has on')
 
 const scoreSofteningForSlot = createPublishedSlot<SofteningLookup>('scoreSofteningFor', 'a second one could soften a prompt on the word of a different provider than the one the person chose')
 const websiteScoreSlot = createPublishedSlot<(origin: string, address: string) => Promise<WebsiteScore>>('websiteScore', 'a second one would keep a second set of per-caller caches, and a page could tell them apart')
 const schemeHostSlot = createPublishedSlot<SchemeHost>('schemeHost', 'a second one would keep a second queue of links, and an app would hear each link from only one of them')
 const routesSlot = createPublishedSlot<RouteService>('routes', 'a second one would keep a second set of fronts, and a session could be pointed at one the broker does not know')
 const integrationsSlot = createPublishedSlot<IntegrationsService>('integrations', 'a second one would hold a second registry of the person\'s integrations, and a change made to one would not reach what the other keeps')
+const integrationInstallSlot = createPublishedSlot<IntegrationInstall>('integrationInstall', 'a second one would keep a second line of installs, and two of them could add the same integration at once')
+const integrationHealthSlot = createPublishedSlot<BuiltinHealth>('integrationHealth', 'a second one would report a row working that the first reports needing setup')
 const standardsSlot = createPublishedSlot<StandardsService>('standards', 'a second one would hold a second registry and a second set of providers, and a call could be answered by a provider the person never ordered')
 const showNoticeSlot = createPublishedSlot<(notice: { readonly title: string, readonly message: string }) => void>('showNotice', 'a second one could draw a message somewhere the first does not')
 
@@ -306,7 +321,7 @@ class SubsystemContextImpl implements SubsystemContext {
     return openTabsSlot.get(this)
   }
 
-  get scoreVerdictFor (): ((id: string | undefined, waitMs?: number) => Promise<ProviderVerdict>) | undefined {
+  get scoreVerdictFor (): ((id: string | undefined, waitMs?: number) => Promise<MixedVerdict>) | undefined {
     return scoreVerdictForSlot.get(this)
   }
 
@@ -320,6 +335,14 @@ class SubsystemContextImpl implements SubsystemContext {
 
   get integrations (): IntegrationsService | undefined {
     return integrationsSlot.get(this)
+  }
+
+  get integrationInstall (): IntegrationInstall | undefined {
+    return integrationInstallSlot.get(this)
+  }
+
+  get integrationHealth (): BuiltinHealth | undefined {
+    return integrationHealthSlot.get(this)
   }
 
   get showNotice (): ((notice: { readonly title: string, readonly message: string }) => void) | undefined {
@@ -406,7 +429,7 @@ export function publishOpenTabs (ctx: SubsystemContext, openTabs: OpenTabs): voi
 }
 
 /** The one sanctioned way to set `ctx.scoreVerdictFor` -- see `publishBroker`'s own doc; same guarantee, same reason. */
-export function publishScoreVerdictFor (ctx: SubsystemContext, verdictFor: (id: string | undefined, waitMs?: number) => Promise<ProviderVerdict>): void {
+export function publishScoreVerdictFor (ctx: SubsystemContext, verdictFor: (id: string | undefined, waitMs?: number) => Promise<MixedVerdict>): void {
   scoreVerdictForSlot.publish(ctx, verdictFor)
 }
 
@@ -443,6 +466,16 @@ export function publishStandards (ctx: SubsystemContext, standards: StandardsSer
 /** The one sanctioned way to set `ctx.integrations` -- see `publishBroker`'s own doc; same guarantee, same reason. */
 export function publishIntegrations (ctx: SubsystemContext, integrations: IntegrationsService): void {
   integrationsSlot.publish(ctx, integrations)
+}
+
+/** The one sanctioned way to set `ctx.integrationInstall` -- see `publishBroker`'s own doc; same guarantee, same reason. */
+export function publishIntegrationInstall (ctx: SubsystemContext, install: IntegrationInstall): void {
+  integrationInstallSlot.publish(ctx, install)
+}
+
+/** The one sanctioned way to set `ctx.integrationHealth` -- see `publishBroker`'s own doc; same guarantee, same reason. */
+export function publishIntegrationHealth (ctx: SubsystemContext, health: BuiltinHealth): void {
+  integrationHealthSlot.publish(ctx, health)
 }
 
 export {

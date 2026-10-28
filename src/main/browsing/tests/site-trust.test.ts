@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildSiteTrust, providerIdFor, web3Score, withProviderVerdict } from '../site-trust.js'
 import type { Placement } from '../site-trust.js'
 import type { ProviderVerdict } from '../../../trust/score-provider.js'
+import { NO_MIX } from '../../../trust/score-mix.js'
 import type { PinRecord } from '../../../broker/policy/pin.js'
 import type { NameEvidence } from '../../verifier/name-evidence.js'
 
@@ -34,6 +35,29 @@ describe('buildSiteTrust -- connection', () => {
   it('insecure for a plain http origin not served from cache', () => {
     const trust = buildSiteTrust('http://app.example', null, false, undefined, undefined, 2_000)
     expect(trust.connection).toBe('insecure')
+  })
+})
+
+describe('buildSiteTrust -- connection of a page the verifier fetched over plain HTTP', () => {
+  const TREE = 'sha256:' + 'e'.repeat(64)
+  const base: Omit<NameEvidence, 'content'> = { loadedFrom: undefined, nameProven: true, line: 'n', rows: [] }
+  const trustOf = (name: NameEvidence, servedFromCache = false): ReturnType<typeof buildSiteTrust> => buildSiteTrust('https://shop.eth', null, servedFromCache, undefined, undefined, 2_000, name)
+
+  it('is not secure under an https name: the bytes crossed the network in clear text', () => {
+    expect(trustOf({ ...base, plainHttp: true, content: { source: 'live', server: 'shop-server', protected: false } }).connection).toBe('insecure')
+  })
+
+  it('is not secure either when the files were checked against a DDOC tree: a check does not hide them from the path', () => {
+    expect(trustOf({ ...base, plainHttp: true, content: { source: 'live', tree: TREE, pointersVerified: true } }).connection).toBe('insecure')
+  })
+
+  it('stays secure for a page that did not come over plain HTTP', () => {
+    expect(trustOf({ ...base, plainHttp: false, content: { source: 'live', server: 'shop-server', protected: true } }).connection).toBe('secure')
+    expect(trustOf({ ...base, content: { source: 'live', cid: 'bafy', pointersVerified: true } }).connection).toBe('secure')
+  })
+
+  it('reads as cached for an installed app, whatever its evidence says', () => {
+    expect(trustOf({ ...base, plainHttp: true, content: { source: 'live', tree: TREE, pointersVerified: true } }, true).connection).toBe('cached')
   })
 })
 
@@ -128,7 +152,7 @@ describe('buildSiteTrust -- the Website level and a .eth name', () => {
   })
 
   const TREE = 'sha256:' + 'e'.repeat(64)
-  const server = (protectedLink: boolean): NameEvidence => ({ ...proven, content: { source: 'live', server: 'bisq.org', protected: protectedLink }, loadedFrom: { text: 'Its server (bisq.org) · not checked', tone: 'warn', record: 'its content.https record', failed: [] } })
+  const server = (protectedLink: boolean): NameEvidence => ({ ...proven, content: { source: 'live', server: 'bisq.org', protected: protectedLink }, loadedFrom: { row: 'https', text: 'Its server (bisq.org) · not checked', tone: 'warn', record: 'its content.https record', failed: [], faulty: [] } })
 
   it('a DDOC tree is content-addressed: Website Level 2 with the bundle hash, and a name that is proven reaches Delivery Level 2', () => {
     const tree: NameEvidence = { ...proven, content: { source: 'live', tree: TREE, pointersVerified: true } }
@@ -255,6 +279,19 @@ describe('a Web3 Score provider\'s verdict', () => {
   it('tells the shield to ask again while the provider is still being asked', () => {
     expect(web3Score(withProviderVerdict(installed(), { status: 'pending', address: 'x' }, HOME))?.pending).toBe(true)
     expect(web3Score(withProviderVerdict(installed(), judged(3), HOME))?.pending).toBe(false)
+  })
+
+  it('tells the shield to ask again while the first provider is still being asked, though a later one has judged', () => {
+    const mix = { ...NO_MIX, shown: { level: 3, by: 'Later provider' }, pendingFirst: true }
+    expect(web3Score(withProviderVerdict(installed(), judged(3), HOME, mix))?.pending).toBe(true)
+    expect(web3Score(withProviderVerdict(installed(), judged(3), HOME, { ...mix, pendingFirst: false }))?.pending).toBe(false)
+  })
+
+  it('carries the mix it was judged from, and an empty one when no provider was asked', () => {
+    const mix = { ...NO_MIX, shown: { level: 3, by: 'Test provider' }, agreeing: ['Another'], unlock: false }
+    expect(withProviderVerdict(installed(), judged(3), HOME, mix).mix).toBe(mix)
+    expect(withProviderVerdict(installed(), judged(3), HOME).mix).toBe(NO_MIX)
+    expect(installed().mix).toBe(NO_MIX)
   })
 
   it('marks a Level 2 page as unscored until a provider has judged it, however the provider failed to', () => {

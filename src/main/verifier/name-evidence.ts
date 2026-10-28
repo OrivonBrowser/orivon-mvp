@@ -7,11 +7,11 @@ import type { ContentAddress } from '../../broker/policy/pin.js'
 import { pointerChainVerdict } from '../../protocols/resolution/pointer-chain.js'
 import { shortDnslinkValue } from '../../protocols/resolution/pointer-text.js'
 import { HELIOS, rootId } from '../../protocols/resolution/records.js'
-import type { AnsweredBy, ContentPointer, PointerStep, Provenance, RecordType, SourceChecks, SourceFailure } from '../../protocols/resolution/records.js'
-import { rowNameOf } from '../../protocols/resolution/load-order.js'
+import type { AnsweredBy, ContentPointer, PointerStep, Provenance, RecordType, SourceFailure } from '../../protocols/resolution/records.js'
+import { CHECK_WORDS, rowNameOf } from '../../protocols/resolution/load-order.js'
 import { RECORD_KEYS } from '../../protocols/ens/record-keys.js'
 import type { ContentEvidence } from '../../trust/website-level.js'
-import type { SiteProvenance } from '../../protocols/verifier-host/protocol.js'
+import type { CrossCheckReport, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 import { ago } from './status-view.js'
 
 /** Source addresses that have a name of their own, by address: the nodes Orivon runs, whose endpoints are known to main alone. */
@@ -22,8 +22,16 @@ export interface EvidenceRow {
   readonly value: string
 }
 
+/** What comparing a site's files with a second source found, in the words every surface uses. `muted`: nothing was found either way. */
+export interface CrossCheckWords {
+  readonly text: string
+  readonly tone: 'ok' | 'danger' | 'muted'
+}
+
 /** Which source loaded a page and what that proves, in the words every surface uses. */
 export interface LoadedFrom {
+  /** The row of the load order that served the page. */
+  readonly row: string
   /** The source and what stands behind its bytes: "Orivon's IPFS node · verified". */
   readonly text: string
   /** `ok`: every byte was checked. `warn`: nothing vouches for the bytes. `danger`: they travelled in the clear. */
@@ -32,8 +40,12 @@ export interface LoadedFrom {
   readonly record: string
   /** One line for each source tried before this one that could not serve. */
   readonly failed: readonly string[]
+  /** The lines of `failed` whose source sent data that failed its check, which is a fault of the source and not an outage. */
+  readonly faulty: readonly string[]
   /** Present when the person's own yes put the page on this source. */
   readonly choice?: 'chosen'
+  /** Present while the cross-check is on for the site. */
+  readonly crossCheck?: CrossCheckWords
 }
 
 export interface NameEvidence {
@@ -45,6 +57,8 @@ export interface NameEvidence {
   readonly candidates?: readonly { readonly row: string, readonly record: RecordType }[]
   /** The types of the name's records some row could load: a row of one of them is a candidate even when the walk did not reach it. */
   readonly recordTypes?: readonly RecordType[]
+  /** The page's bytes came over plain HTTP from the web server the name's record named, whatever checked them afterwards: set by a live mount only. */
+  readonly plainHttp?: boolean
   /** Whether every hop from the name to the content was verified: the Delivery level's D2, when the content is also content-addressed. */
   readonly nameProven: boolean
   /** The popover's one line about the name. */
@@ -143,13 +157,6 @@ function contentOf (provenance: SiteProvenance, pointersVerified: boolean): Cont
   return provenance.ddoc.status === 'failed' ? { ...evidence, failedResource: provenance.ddoc.resource } : evidence
 }
 
-const CHECK_WORDS: Readonly<Record<SourceChecks, { words: string, tone: LoadedFrom['tone'] }>> = {
-  verified: { words: 'verified', tone: 'ok' },
-  ddoc: { words: 'checked against its DDOC tree', tone: 'ok' },
-  unchecked: { words: 'not checked', tone: 'warn' },
-  unprotected: { words: 'unprotected', tone: 'danger' }
-}
-
 /** A source by the name the Settings table gives its row, and for a web server also the host its record gave. */
 function rowLabel (row: string, host?: string): string {
   const name = rowNameOf(row)
@@ -176,6 +183,23 @@ function recordWords (provenance: SiteProvenance, record: RecordType | undefined
   return key === undefined ? 'Site Owner Default record' : `its ${key} record`
 }
 
+/** The longest path the cross-check's words show whole. */
+const SHOWN_PATH = 60
+
+/** What the cross-check found, in words: a difference names the second source and the first path, and what could not be compared says why. */
+function crossCheckWords (report: CrossCheckReport | undefined): CrossCheckWords | undefined {
+  if (report === undefined) return undefined
+  if (report.with === undefined) return { text: 'No second source to compare with', tone: 'muted' }
+  const source = rowNameOf(report.with)
+  const [first, ...more] = report.differed
+  if (first !== undefined) {
+    const path = first.path.length > SHOWN_PATH ? `${first.path.slice(0, SHOWN_PATH - 1)}…` : first.path
+    return { text: `${source} sent different bytes for ${path}${more.length === 0 ? '' : ` and ${String(more.length)} more`}`, tone: 'danger' }
+  }
+  if (report.compared === 0) return { text: report.failed === undefined ? `Not checked against ${source} yet` : `Could not check against ${source}: ${report.failed}`, tone: 'muted' }
+  return { text: `Checked against ${source}: ${String(report.compared)} ${report.compared === 1 ? 'file' : 'files'} the same${report.failed === undefined ? '' : ` (${report.failed})`}`, tone: 'ok' }
+}
+
 /** Where a page came from, built from the row that served it; undefined when the mount names none. */
 function loadedFromOf (provenance: SiteProvenance): LoadedFrom | undefined {
   const served = provenance.servedFrom
@@ -183,12 +207,17 @@ function loadedFromOf (provenance: SiteProvenance): LoadedFrom | undefined {
   const checks = provenance.ddoc.status === 'failed' ? { ...CHECK_WORDS[served.checks], tone: 'danger' as const } : CHECK_WORDS[served.checks]
   const label = rowLabel(served.source, serverOf(provenance)?.host)
   const because = served.reason === undefined ? '' : `, because ${served.reason}`
+  const failures = served.failed ?? []
+  const crossChecked = crossCheckWords(provenance.crossCheck)
   return {
+    row: served.source,
     text: `${label} · ${checks.words}${because}`,
     tone: checks.tone,
     record: recordWords(provenance, served.record),
-    failed: (served.failed ?? []).map(failureLine),
-    ...(served.reason !== undefined && { choice: 'chosen' as const })
+    failed: failures.map(failureLine),
+    faulty: failures.filter((failure) => failure.sourceFault).map(failureLine),
+    ...(served.reason !== undefined && { choice: 'chosen' as const }),
+    ...(crossChecked !== undefined && { crossCheck: crossChecked })
   }
 }
 
@@ -201,7 +230,8 @@ function loadedFromRows (loaded: LoadedFrom): EvidenceRow[] {
     { term: 'Loaded from', value: loaded.text },
     { term: 'Record', value: loaded.record },
     ...(first === undefined ? [] : [{ term: 'Tried first', value: first }]),
-    ...rest.slice(0, FAILURE_ROWS - 1).map((value) => ({ term: 'Then tried', value }))
+    ...rest.slice(0, FAILURE_ROWS - 1).map((value) => ({ term: 'Then tried', value })),
+    ...(loaded.crossCheck === undefined ? [] : [{ term: 'Cross-check', value: loaded.crossCheck.text }])
   ]
 }
 
@@ -240,6 +270,7 @@ export function liveNameEvidence (provenance: SiteProvenance, now: number, endpo
   return {
     content: contentOf(provenance, nameProven),
     loadedFrom: loaded,
+    plainHttp: serverOf(provenance)?.scheme === 'http',
     candidates: provenance.rows ?? [],
     ...(provenance.recordTypes !== undefined && { recordTypes: provenance.recordTypes }),
     nameProven,

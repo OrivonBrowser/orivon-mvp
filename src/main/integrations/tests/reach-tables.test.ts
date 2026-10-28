@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest'
+import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
+import { CHANNEL_WORDS, OFFICIAL_FUNCTION_REACH, REACH_CLASS_BY_TYPE, isOfficialModule } from '../reach-tables.js'
+
+const listed = OFFICIAL_MODULES.flatMap((module) => Object.keys(module.functions).map((name) => `${module.code}.${name}`))
+
+describe('the verdict on every official function', () => {
+  it('leaves out no function of a module Orivon ships', () => {
+    expect(listed.filter((key) => !Object.hasOwn(OFFICIAL_FUNCTION_REACH, key))).toEqual([])
+  })
+
+  it('names no function that is not there', () => {
+    expect(Object.keys(OFFICIAL_FUNCTION_REACH).filter((key) => !listed.includes(key))).toEqual([])
+  })
+
+  it('calls a function writes exactly when its group is in section write', () => {
+    for (const module of OFFICIAL_MODULES) {
+      for (const [name, fn] of Object.entries(module.functions)) {
+        const writes = module.groups[fn.group]?.section === 'write'
+        expect(OFFICIAL_FUNCTION_REACH[`${module.code}.${name}`] === 'writes', `${module.code}.${name}`).toBe(writes)
+      }
+    }
+  })
+
+  it('sends out through the three reads whose argument picks the party it reaches', () => {
+    const sends = Object.entries(OFFICIAL_FUNCTION_REACH).filter(([, reach]) => reach === 'sends').map(([key]) => key).sort()
+    expect(sends).toEqual(['IPFS_0_1.get', 'IPFS_0_1.stat', 'NAMES_0_1.resolve', 'SWARM_0_1.get'])
+  })
+
+  it('has the prompt\'s words for every group that is not free, and for no other', () => {
+    const channels = OFFICIAL_MODULES.flatMap((module) => Object.entries(module.functions)
+      .filter(([name]) => OFFICIAL_FUNCTION_REACH[`${module.code}.${name}`] !== 'free')
+      .map(([, fn]) => `${module.code}.${fn.group}`))
+    expect(Object.keys(CHANNEL_WORDS).sort()).toEqual([...new Set(channels)].sort())
+    for (const words of Object.values(CHANNEL_WORDS)) expect(words).toMatch(/^Can send /)
+  })
+})
+
+describe('the reach class of a type', () => {
+  it('puts the three types that have the network in egress', () => {
+    const egress = Object.entries(REACH_CLASS_BY_TYPE).filter(([, kind]) => kind === 'egress').map(([type]) => type).sort()
+    expect(egress).toEqual(['data-gathering', 'network-node', 'tunnel'])
+  })
+})
+
+describe('isOfficialModule', () => {
+  it('holds for the modules Orivon ships and for no other code', () => {
+    for (const module of OFFICIAL_MODULES) expect(isOfficialModule(module)).toBe(true)
+    expect(isOfficialModule({ ...OFFICIAL_MODULES[0], code: 'BTC_NET_0_1@bisq.eth' } as unknown as (typeof OFFICIAL_MODULES)[number])).toBe(false)
+  })
+})

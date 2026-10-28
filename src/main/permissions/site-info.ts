@@ -19,6 +19,7 @@ import { summaryAtLevel } from '../consent/grant-level.js'
 import { describePickedPath } from './permissions.js'
 import type { PickedPathRow } from './permissions.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
+import type { CodeUseRow, ExclusiveRow } from './site-uses.js'
 
 export interface SiteCapabilityRow {
   readonly capability: CapabilityKind
@@ -139,8 +140,14 @@ export interface SiteInfo {
    * of `buildSiteInfo` here and in tests keeps building the same shape.
    */
   readonly extensionsOnSite: readonly string[]
+  /** The groups of standard codes the site holds (`orivon.use`), one row each; the Uses page switches them. Empty until the controller fills it from the broker. */
+  readonly uses: readonly CodeUseRow[]
+  /** What the browser chooses for the site rather than the site asking for it, each with the page that changes it. */
+  readonly chosen: readonly ExclusiveRow[]
   /** Set for an app Orivon was never let into -- its first-visit question was dismissed (`later`) or closed with nothing switched on (`declined`) -- so the popup can offer the question back. */
   readonly notLetIn?: 'later' | 'declined'
+  /** With `notLetIn`: the codes its manifest declares, as "Title (CODE)", which the review card lists. Absent when it declares none. */
+  readonly notLetInCodes?: readonly string[]
 }
 
 /**
@@ -197,6 +204,8 @@ export function buildSiteInfo (
     capabilityRows,
     pickedPathRows,
     consentGranularity: manifest.consentGranularity ?? 'all-or-nothing',
-    extensionsOnSite
+    extensionsOnSite,
+    uses: [],
+    chosen: []
   }
 }

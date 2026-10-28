@@ -15,7 +15,7 @@ const { createTunnelsPage } = await import('../site-info/tunnels-page.js')
 const tunnel: SiteTunnel = { via: null, following: true, subject: 'site', blocked: {}, notices: {}, swarm: false, unreadable: false, defaultKind: 'nym', proxy: { address: '127.0.0.1:9050', users: { sites: 0, apps: 0, everything: false } } }
 const infoWith = (patch: Partial<SiteTunnel> = {}): SiteInfo => ({
   origin: 'https://example.com', displayOrigin: 'example.com', claimedName: undefined, homeDomain: undefined, update: undefined, asked: true,
-  capabilityRows: [], pickedPathRows: [], consentGranularity: 'all-or-nothing', extensionsOnSite: [], tunnel: { ...tunnel, ...patch }
+  capabilityRows: [], pickedPathRows: [], consentGranularity: 'all-or-nothing', extensionsOnSite: [], uses: [], chosen: [], tunnel: { ...tunnel, ...patch }
 })
 
 function setup (initial: SiteInfo) {

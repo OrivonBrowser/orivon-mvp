@@ -14,6 +14,7 @@ import { recordTypeOf } from '../../resolution/walk.js'
 import { Slots } from '../../resolution/slots.js'
 import type { FetchRoute, LoadChoice, TunnelRoute } from '../protocol.js'
 import { choiceKey, NO_CHOICE } from './load-choice-of.js'
+import { CrossCheck, secondCandidateOf } from './cross-check.js'
 
 /** How long a proven name stays fresh -- served with no re-check at all. */
 export const SITE_TTL_MS = 2 * 60_000
@@ -55,6 +56,12 @@ function loadableTypes (records: readonly NameRecord[]): RecordType[] {
   return [...types]
 }
 
+/** What a page's bytes were served from: the root, the row and what stands behind them, and the web server a root-less mount read. */
+function servedAs ({ site }: SiteRecord): string {
+  const server = site.pointers.find((step) => step.step === 'contenthash' && step.pointer.kind === 'url')
+  return JSON.stringify([site.root === undefined ? null : rootId(site.root), site.servedFrom?.source, site.servedFrom?.checks, server?.step === 'contenthash' && server.pointer.kind === 'url' ? server.pointer.url : null])
+}
+
 export interface SiteRecord {
   readonly site: MountedSite
   readonly resolver: string
@@ -63,6 +70,8 @@ export interface SiteRecord {
   readonly candidates: WalkedSite['candidates']
   /** The types of the name's records some row could load, loaded or not: the rows a person may choose for this site. */
   readonly recordTypes: readonly RecordType[]
+  /** Present when the person has the cross-check on for the site: compares the files it serves with a second source's. */
+  readonly crossCheck?: CrossCheck
 }
 
 interface Entry {
@@ -85,6 +94,11 @@ interface Entry {
    * distinguishes "absent" from "present and undefined", and this entry
    * always assigns one or the other rather than omitting the key. */
   good: SiteRecord | undefined
+  /**
+   * A background re-prove that landed on other bytes than `good` was served from (another root, row or check), kept
+   * apart: `good` goes on describing what the open document runs until the person loads the page again.
+   */
+  moved: SiteRecord | undefined
   /** A background re-prove already running -- kept separate from `expires`
    * so a stale request is served the same fast, non-blocking way whether
    * or not one happens to already be in flight; `expires` alone conflating
@@ -147,7 +161,7 @@ export class Sites {
     if (partition === undefined) return await this.mount(host, undefined, choice)
     const key = this.keyOf(partition, host, choice)
     let current = this.entries.get(key)
-    if (fresh && current?.good !== undefined && this.remount(current.good.site, partition)) {
+    if (fresh && current?.good !== undefined && (current.moved !== undefined || this.remount(current.good.site, partition))) {
       this.entries.delete(key)
       current = undefined
     }
@@ -171,7 +185,21 @@ export class Sites {
       return current.good
     }
 
-    const entry: Entry = { settled: this.mount(host, partition, choice), expires: now + SITE_TTL_MS, failed: false, good: current?.good, revalidating: undefined, retryAt: undefined, ...(choice.only !== undefined && { held: { host, partition } }) }
+    const moved = (): ResolutionError => new ResolutionError('unavailable', `${host} now loads from other content: reload the page`)
+    // Too old to serve, but the open document still runs it: a request that is not a page load the person started, and finds other
+    // bytes, is refused and remembered as `moved`, never swapped in.
+    const open = fresh ? undefined : current?.good === undefined ? undefined : current
+    if (open?.moved !== undefined && open.retryAt !== undefined && open.retryAt > now) throw moved()
+    const mounted = this.mount(host, partition, choice)
+    const settled = open?.good === undefined ? mounted : mounted.then((found) => {
+      if (open.good === undefined || servedAs(found) === servedAs(open.good)) return found
+      open.moved = found
+      open.expires = 0
+      open.retryAt = this.now() + SITE_TTL_MS
+      this.entries.set(key, open)
+      throw moved()
+    })
+    const entry: Entry = { settled, expires: now + SITE_TTL_MS, failed: false, good: current?.good, moved: undefined, revalidating: undefined, retryAt: undefined, ...(choice.only !== undefined && { held: { host, partition } }) }
     this.use(key, entry)
     entry.settled.then(
       (record) => { entry.good = record },
@@ -203,17 +231,29 @@ export class Sites {
 
   /** Starts a background re-prove for `key`, unless one is already running
    * or a previous failure's retry delay has not yet passed. On success,
-   * `good` and `settled` both move to the fresh record and the TTL resets;
-   * on failure, `good` is untouched and a short retry delay is set so a
-   * burst of stale requests paces to one re-prove, not one each. */
+   * `good` and `settled` both move to the fresh record and the TTL resets,
+   * when it is the same bytes (root, row, checks); a re-prove that landed
+   * elsewhere is kept as `moved`, and the next page load the person starts
+   * takes it. On failure, `good` is untouched and a short retry delay is set
+   * so a burst of stale requests paces to one re-prove, not one each. */
   private revalidate (key: string, entry: Entry, host: string, partition: string, choice: LoadChoice): void {
     if (entry.revalidating !== undefined) return
     if (entry.retryAt !== undefined && entry.retryAt > this.now()) return
     const attempt = this.mount(host, partition, choice)
     entry.revalidating = attempt.then(
       (record) => {
-        entry.good = record
-        entry.settled = Promise.resolve(record)
+        if (entry.good !== undefined && servedAs(record) !== servedAs(entry.good)) {
+          // Stale, so no request is served as fresh from `settled`; the next re-prove waits a TTL instead of running on every request.
+          entry.moved = record
+          entry.expires = 0
+          entry.retryAt = this.now() + SITE_TTL_MS
+          return
+        }
+        // The same bytes: what the cross-check has found so far about them stays with the site.
+        const kept = entry.good?.crossCheck === undefined ? record : { ...record, crossCheck: entry.good.crossCheck }
+        entry.good = kept
+        entry.moved = undefined
+        entry.settled = Promise.resolve(kept)
         entry.expires = this.now() + SITE_TTL_MS
         entry.retryAt = undefined
       },
@@ -221,6 +261,24 @@ export class Sites {
         entry.retryAt = this.now() + FAILURE_TTL_MS
       }
     ).finally(() => { entry.revalidating = undefined })
+  }
+
+  /**
+   * Where the name points now, for a reader that asks where the name is and not what the open document runs (the check that an app
+   * has a new version): `get`'s answer, or the record a background re-prove found on other bytes. The document's own files and its
+   * evidence stay with `get` and `current`.
+   */
+  async latest (host: string, partition: string | undefined, retry = false, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord> {
+    if (partition === undefined) return await this.get(host, partition, retry, false, choice)
+    let record: SiteRecord
+    try {
+      record = await this.get(host, partition, retry, false, choice)
+    } catch (error) {
+      const moved = this.entries.get(this.keyOf(partition, host, choice))?.moved
+      if (moved === undefined) throw error
+      return moved
+    }
+    return this.entries.get(this.keyOf(partition, host, choice))?.moved ?? record
   }
 
   /** The site currently mounted for `host` in `partition`, without
@@ -276,6 +334,14 @@ export class Sites {
     this.entries.clear()
   }
 
+  /** The cross-check of a mounted site: its second source is mounted by itself when the first file is compared, under the partition the site was mounted in. */
+  private crossCheckOf (name: string, records: readonly NameRecord[], site: MountedSite, candidates: WalkedSite['candidates'], order: readonly LoadRow[], partition: string, held: Pick<LoadChoice, 'holdUnchecked' | 'holdsSiteData'>): CrossCheck {
+    const second = secondCandidateOf(site.servedFrom?.source, candidates, order)
+    const hold = { ...(held.holdUnchecked !== undefined && { holdUnchecked: held.holdUnchecked }), ...(held.holdsSiteData === true && { holdsSiteData: true }) }
+    const source = second === undefined ? undefined : { row: second.row, mount: async (signal: AbortSignal) => await this.registry.mountCandidate(name, second, records, { signal, partition, ...hold }) }
+    return new CrossCheck(source, () => typeof this.timeoutMs === 'function' ? this.timeoutMs() : this.timeoutMs, this.now)
+  }
+
   /** Runs `task` after the earlier mounts of `partition` when each partition has a share, and at once otherwise. */
   private async inTurn<T> (partition: string | undefined, task: () => Promise<T>): Promise<T> {
     if (partition === undefined || this.mountsPerPartition === undefined) return await task()
@@ -316,7 +382,9 @@ export class Sites {
           if (!controller.signal.aborted) this.tellRow(host, row)
         }
       })
-      return { site, resolver: resolved.resolver, mountedAt: this.now(), candidates, recordTypes: loadableTypes(resolved.records) }
+      // A mount with no partition is served once and never kept, so nothing would ever read what its comparisons found.
+      const crossCheck = choice.crossCheck && partition !== undefined ? this.crossCheckOf(resolved.name, resolved.records, site, candidates, order, partition, choice) : undefined
+      return { site, resolver: resolved.resolver, mountedAt: this.now(), candidates, recordTypes: loadableTypes(resolved.records), ...(crossCheck !== undefined && { crossCheck }) }
     }))
     const deadline = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => {
@@ -341,12 +409,17 @@ export interface SiteSource {
   held?: (host: string, partition: string, route: FetchRoute | undefined, root: string) => Promise<SiteRecord | undefined>
 }
 
+/** What the server reads: also `latest`, for a request that names the root it reads (an install's), which asks where the name points now. */
+export interface ServedSites extends SiteSource {
+  latest: (host: string, partition: string | undefined, route?: FetchRoute, retry?: boolean, choice?: LoadChoice) => Promise<SiteRecord>
+}
+
 /**
  * One `Sites` for each route, so a name a website in a tunnel's profile mounted is proved and read through that tunnel and is
  * never the record a direct website is served from, nor one the other tunnel's websites are served from. A tunnel's `Sites` is
  * made at the first request that names it.
  */
-export class RoutedSites implements SiteSource {
+export class RoutedSites implements ServedSites {
   private readonly tunnels = new Map<TunnelRoute, Sites>()
 
   constructor (private readonly direct: Sites, private readonly tunnel: (route: TunnelRoute) => Sites) {}
@@ -363,6 +436,10 @@ export class RoutedSites implements SiteSource {
 
   async get (host: string, partition: string | undefined, route?: FetchRoute, retry = false, fresh = false, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord> {
     return await this.for(route).get(host, partition, retry, fresh, choice)
+  }
+
+  async latest (host: string, partition: string | undefined, route?: FetchRoute, retry = false, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord> {
+    return await this.for(route).latest(host, partition, retry, choice)
   }
 
   async current (host: string, partition: string, route?: FetchRoute, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord | undefined> {

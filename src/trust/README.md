@@ -9,7 +9,7 @@ an evaluation lists (`name-binding.ts`), and for an evaluation that lists none, 
 (`domain-binding.ts`, `ADR-0056`), the words about the home a Web3site names (`home-line.ts`), whether an update offered to an installed app at a name is verified
 (`app-update-trust.ts`), and what a Web3 Score provider answers, read as
 [`web3-score-provider.md`](../../docs/architecture/web3-score-provider.md) defines it
-(`score-provider.ts`; fetched by `../main/browsing/score-provider-client.ts`). Click-through shows the level and, beneath it, **the
+(`score-provider.ts`; fetched by `../main/browsing/score-provider-client.ts`), and what several providers say together (`score-mix.ts`: the level to show is the first provider's that judged the page, and what a mix may unlock needs the first provider in the order to have judged Level 4 and none to warn). Click-through shows the level and, beneath it, **the
 actual evidence it rests on**
 ([`ADR-0006`](../../docs/decisions/ADR-0006-trust-indicator-from-observed-behaviour.md)). A
 developer-only override (`../main/dev/score-levels.ts`) can preview levels no automatic path
@@ -86,7 +86,9 @@ a last label that is not all digits so an IPv4 literal never counts and is neith
 `orivon`, 253 characters at most),
 `ipns://<k51 key>` or `ipns://<DNSLink host>`. A client more lenient than the provider would count a
 level at a name nobody judged it for; a client that rejected an unknown form would hide the whole
-evaluation from an older Orivon the day a provider adds one. Only ASCII capitals are lowercased, because
+evaluation from an older Orivon the day a provider adds one. A non-empty list that leaves no name (past 16, or every
+entry unknown) sets `namesUnusable` on the evaluation, so it counts at no name and does not fall back to the
+manifest rule: a provider that listed names must not read as one that bound nothing. Only ASCII capitals are lowercased, because
 a full Unicode lowercase maps the Kelvin sign to a "k". [`name-binding.ts`](name-binding.ts) imports
 nothing, and knows nothing of how a name is resolved or read from an address.
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { INTERNAL_PRINCIPALS, integrationPrincipal, isInternalPrincipal, parsePrincipal, principalKind, siteOriginOf } from '../principal.js'
+import { INTERNAL_PRINCIPALS, integrationNetKey, integrationPrincipal, isInternalPrincipal, parsePrincipal, principalKind, siteOriginOf } from '../principal.js'
 
 describe('parsePrincipal', () => {
   const ACCEPTED: ReadonlyArray<readonly [string, object]> = [
@@ -97,5 +97,14 @@ describe('INTERNAL_PRINCIPALS', () => {
     expect(isInternalPrincipal('https://bisq.eth')).toBe(false)
     expect(isInternalPrincipal('integration:https://bisq.eth#verifier')).toBe(false)
     expect(isInternalPrincipal('internal:browser ')).toBe(false)
+  })
+})
+
+describe('integrationNetKey', () => {
+  it('answers an integration principal as itself, and nothing else', () => {
+    expect(integrationNetKey('integration:https://bisq.eth#node')).toBe('integration:https://bisq.eth#node')
+    for (const text of ['https://bisq.eth', 'internal:browser', 'integration:https://bisq.eth', 'integration:https://bisq.eth/#node', 'integration:https://bisq.eth#Node', 'integration:integration:https://a.eth#b#c', ' integration:https://bisq.eth#node', '']) {
+      expect(integrationNetKey(text)).toBeNull()
+    }
   })
 })
