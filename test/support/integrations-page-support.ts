@@ -10,8 +10,9 @@ import { waitFor } from './smoke-helpers.mjs'
 
 export const SITE = 'https://site.example'
 
+/** A built-in's id is `builtin:` and its name in lower case with dashes between the words. */
 export const builtIn = (name: string, type: NewBuiltIn['type'], key: string): NewBuiltIn =>
-  ({ builtIn: true, id: `builtin:${name}`, type, key, name, installedAt: 1 })
+  ({ builtIn: true, id: `builtin:${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, type, key, name, installedAt: 1 })
 
 /** The code the specs list rows under: a price feed, which the browser ships no provider of, so a spec's rows are alone in their group. */
 export const CODE = 'BTC_PRICE_0_1'
@@ -39,6 +40,7 @@ export function seedInstalled (dir: string, rows: readonly NewInstalled[], priva
   const service = createIntegrationsService({ userData: dir, privateSession: false, log: () => {} })
   // The browser describes its built-ins before a person installs anything, so they stand above what is installed.
   service.seedBuiltIns(builtIns)
+  expect(service.entries().length).toBe(builtIns.length)
   for (const row of rows) expect(service.install(row).ok).toBe(true)
   for (const id of privateWindows) expect(service.setPrivateWindows(id, true).ok).toBe(true)
 }

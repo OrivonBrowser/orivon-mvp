@@ -96,7 +96,7 @@ it('moves a row by a pointer drag of its grip, and the order is the same after a
     expect(await page.locator('.drag-lifted').count()).toBe(0)
     profile = profileDirOf(first.app) ?? ''
     const file = join(profile, 'integrations', 'builtins.json')
-    expect(await waitFor(() => existsSync(file) && JSON.parse(readFileSync(file, 'utf8')).entries.some((entry: { id: string, order: number }) => entry.id === 'builtin:Gamma feed' && entry.order === 0))).toBe(true)
+    expect(await waitFor(() => existsSync(file) && JSON.parse(readFileSync(file, 'utf8')).entries.some((entry: { id: string, order: number }) => entry.id === 'builtin:gamma-feed' && entry.order === 0))).toBe(true)
   } finally {
     await closeElectron(first.app, { keepProfile: true })
   }
@@ -143,7 +143,7 @@ it('moves a row with Alt+Up and Alt+Down on its grip, keeps the keyboard there a
     await page.keyboard.press('Alt+ArrowUp')
     expect(await orderIs(page, 'Alpha feed', 'Gamma feed', 'Beta feed')).toBe(true)
     expect(await waitFor(async () => (await saidTo(page)) === 'Gamma feed moved to 2 of 3')).toBe(true)
-    expect(await waitFor(async () => await page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset['focus'] ?? '') === 'builtin:Gamma feed\nBTC_PRICE_0_1:grip')).toBe(true)
+    expect(await waitFor(async () => await page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset['focus'] ?? '') === 'builtin:gamma-feed\nBTC_PRICE_0_1:grip')).toBe(true)
     await page.keyboard.press('Alt+ArrowUp')
     expect(await orderIs(page, 'Gamma feed', 'Alpha feed', 'Beta feed')).toBe(true)
     await page.keyboard.press('Alt+ArrowUp')
@@ -220,7 +220,7 @@ it('removes an installed integration on a second press and its record with it, a
     // A built-in has no Remove to press, and the command refuses it all the same.
     expect((await menuOf(page, 'Alpha feed')).includes('Remove')).toBe(false)
     await page.keyboard.press('Escape')
-    expect(await request(page, { type: 'remove', id: 'builtin:Alpha feed' })).toEqual({ ok: false, reason: 'built-in' })
+    expect(await request(page, { type: 'remove', id: 'builtin:alpha-feed' })).toEqual({ ok: false, reason: 'built-in' })
     expect(await namesUnder(page, FEEDS)).toContain('Alpha feed')
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
@@ -249,7 +249,7 @@ it('lists what runs in a private window under the words that say why nothing is 
     expect(await waitFor(async () => (await row(page, 'Beta feed').locator('.row-health').textContent()) === 'Off')).toBe(true)
 
     expect(await request(page, { type: 'remove', id: 'https://site.example#mine' })).toEqual({ ok: false, reason: 'private-session' })
-    expect(await request(page, { type: 'remove', id: 'builtin:Alpha feed' })).toEqual({ ok: false, reason: 'private-session' })
+    expect(await request(page, { type: 'remove', id: 'builtin:alpha-feed' })).toEqual({ ok: false, reason: 'private-session' })
     await delay(1000)
     expect(readHome(home)).toEqual(before)
     expect(mainOutput(app)).not.toContain('uncaught exception')
