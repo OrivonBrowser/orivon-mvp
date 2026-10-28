@@ -1,0 +1,233 @@
+// The host document's half of a logic component: owns the Worker the component runs in, queues calls so one is in flight at a time,
+// stops a Worker whose call outlives its deadline, and answers the component's own calls of the browser. See README.md's Design notes
+// for why a second entry is never allowed and what a stopped Worker costs.
+
+import type { OrivonUse } from '../../contracts/standards.js'
+import { isComponentFailure } from './integration-component-protocol.js'
+import type { ComponentCallContext, ComponentFailure, ComponentOutcome, ComponentStart, FromComponent, ToComponent } from './integration-component-protocol.js'
+import { ValueError, fromTable, toTable } from './integration-value.js'
+
+/** The slice of a `Worker` this file uses. */
+export interface ComponentWorker {
+  postMessage: (message: ToComponent) => void
+  terminate: () => void
+  onmessage: ((event: { readonly data: unknown }) => void) | null
+  onerror: ((event: unknown) => void) | null
+  onmessageerror: ((event: unknown) => void) | null
+}
+
+/** The part of the call a function of a provided code is handed (`IntegrationCallContext`). */
+export interface ProvidedCallContext {
+  readonly depth: number
+  readonly deadlineAt: number
+  readonly signal: AbortSignal
+  readonly use: OrivonUse
+}
+
+export interface ComponentHostDeps {
+  /** Starts a Worker that runs the runtime of integration-component.ts. */
+  readonly createWorker: () => ComponentWorker
+  readonly start: Omit<ComponentStart, 'type' | 'role'>
+  /** `orivon.use` on the integration's own behalf. */
+  readonly use: OrivonUse
+  readonly now?: () => number
+  readonly setTimer?: (callback: () => void, ms: number) => unknown
+  readonly clearTimer?: (timer: unknown) => void
+}
+
+export interface ComponentHost {
+  /** One function of a provided code. Rejects with an error whose `code` is the failure the component returned, or `'unavailable'`. */
+  call: (code: string, fn: string, args: readonly unknown[], context: ProvidedCallContext) => Promise<unknown>
+  /** Ends the Worker for good; every call waiting rejects. */
+  close: () => void
+  background: {
+    /** Starts the second instance and resolves whether the component has something to run there; a component without it is stopped again. */
+    start: () => Promise<boolean>
+    stop: () => void
+    /** Called once when the background instance ends by itself, with the failure it ended in. */
+    onEnded: (listener: (failure: ComponentFailure | undefined) => void) => void
+  }
+}
+
+interface Pending {
+  readonly id: number
+  readonly code: string
+  readonly fn: string
+  readonly args: readonly unknown[]
+  readonly context: ProvidedCallContext
+  readonly resolve: (value: unknown) => void
+  readonly reject: (error: Error) => void
+  timer: unknown
+}
+
+interface Instance {
+  readonly worker: ComponentWorker
+  readonly ready: Promise<void>
+  alive: boolean
+  /** Whether the component exports something to run between calls; known once it is ready. */
+  hasBackground: boolean
+}
+
+/** An OrivonError code mapped to the nearest failure the component can be told; anything else is `unavailable`. */
+function failureFor (error: unknown): ComponentFailure {
+  const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined
+  return isComponentFailure(code) ? code : 'unavailable'
+}
+
+const failed = (code: ComponentFailure, message: string): Error => Object.assign(new Error(message), { code })
+
+export function createComponentHost (deps: ComponentHostDeps): ComponentHost {
+  const now = deps.now ?? Date.now
+  const setTimer = deps.setTimer ?? ((callback, ms) => setTimeout(callback, ms))
+  const clearTimer = deps.clearTimer ?? ((timer) => { clearTimeout(timer as ReturnType<typeof setTimeout>) })
+  const queue: Pending[] = []
+  let nextId = 0
+  let current: Pending | undefined
+  let instance: Instance | undefined
+  let closed = false
+  let background: Instance | undefined
+  let backgroundEnded: Array<(failure: ComponentFailure | undefined) => void> = []
+
+  /** Answers one `uses.call` of a component; `serving` names the inbound call it makes the request for. */
+  const answerUse = async (message: Extract<FromComponent, { type: 'component-uses' }>, serving: Pending | undefined): Promise<ComponentOutcome> => {
+    try {
+      if (message.serving !== undefined && message.serving !== serving?.id) return { ok: false, failure: 'invalid' }
+      if (typeof message.code !== 'string' || typeof message.function !== 'string' || !Array.isArray(message.args)) return { ok: false, failure: 'invalid' }
+      const args = message.args.map(fromTable)
+      const handle = await (message.serving === undefined ? deps.use : (serving as Pending).context.use)(message.code as never)
+      const fn = handle === null ? undefined : (handle as unknown as Record<string, unknown>)[message.function]
+      if (typeof fn !== 'function') return { ok: false, failure: handle === null ? 'unavailable' : 'invalid' }
+      return { ok: true, value: toTable(await (fn as (...rest: unknown[]) => Promise<unknown>)(...args)) }
+    } catch (error) {
+      return { ok: false, failure: error instanceof ValueError ? 'invalid' : failureFor(error) }
+    }
+  }
+
+  const open = (role: ComponentStart['role'], serving: () => Pending | undefined, onGone: (instance: Instance, failure: ComponentFailure | undefined) => void): Instance => {
+    const worker = deps.createWorker()
+    let settle!: { resolve: () => void, reject: (error: Error) => void }
+    const ready = new Promise<void>((resolve, reject) => { settle = { resolve, reject } })
+    ready.catch(() => {})
+    const made: Instance = { worker, ready, alive: true, hasBackground: false }
+    const gone = (reason: string, failure: ComponentFailure | undefined): void => {
+      if (!made.alive) return
+      made.alive = false
+      try { worker.terminate() } catch { /* already stopped */ }
+      settle.reject(failed('unavailable', reason))
+      onGone(made, failure)
+    }
+    worker.onmessage = (event) => {
+      if (!made.alive) return
+      const message = event.data as FromComponent
+      if (typeof message !== 'object' || message === null) return
+      if (message.type === 'component-ready') { made.hasBackground = message.background; settle.resolve() }
+      else if (message.type === 'component-failed') gone(String(message.reason), undefined)
+      else if (message.type === 'component-result') finish(made, message)
+      else if (message.type === 'component-background-ended') gone('the background run ended', message.failure)
+      else if (message.type === 'component-uses') {
+        void answerUse(message, role === 'provider' ? serving() : undefined).then((outcome) => {
+          if (made.alive) worker.postMessage({ type: 'component-uses-reply', id: message.id, outcome })
+        })
+      }
+    }
+    worker.onerror = () => { gone('the component\'s Worker failed', undefined) }
+    worker.onmessageerror = () => { gone('the component sent a message that could not be read', undefined) }
+    worker.postMessage({ type: 'integration-component', role, ...deps.start })
+    return made
+  }
+
+  const settleCurrent = (run: (pending: Pending) => void): void => {
+    const pending = current
+    current = undefined
+    if (pending === undefined) return
+    clearTimer(pending.timer)
+    run(pending)
+    queueMicrotask(drain)
+  }
+
+  const finish = (from: Instance, message: Extract<FromComponent, { type: 'component-result' }>): void => {
+    if (from !== instance || current?.id !== message.id) return
+    settleCurrent((pending) => {
+      const { outcome } = message
+      if (outcome.ok) {
+        try { pending.resolve(fromTable(outcome.value)) } catch (error) { pending.reject(failed('invalid', String((error as Error).message))) }
+      } else {
+        pending.reject(failed(isComponentFailure(outcome.failure) ? outcome.failure : 'unavailable', 'the component returned a failure'))
+      }
+    })
+  }
+
+  /** The Worker is stopped: every call that ran in it is over, and the next call starts a fresh one. */
+  const lose = (code: ComponentFailure, message: string): void => {
+    const lost = instance
+    instance = undefined
+    if (lost?.alive === true) { lost.alive = false; try { lost.worker.terminate() } catch { /* already stopped */ } }
+    settleCurrent((pending) => { pending.reject(failed(code, message)) })
+  }
+
+  const overran = (pending: Pending): void => {
+    if (current === pending) { lose('timeout', 'the call outlived its deadline'); return }
+    const at = queue.indexOf(pending)
+    if (at >= 0) { queue.splice(at, 1); pending.reject(failed('timeout', 'the call outlived its deadline while waiting')) }
+  }
+
+  const drain = (): void => {
+    if (current !== undefined || closed) return
+    const pending = queue.shift()
+    if (pending === undefined) return
+    if (pending.context.signal.aborted) { clearTimer(pending.timer); pending.reject(failed('unavailable', 'the asker left')); queueMicrotask(drain); return }
+    current = pending
+    instance ??= open('provider', () => current, (gone) => { if (instance === gone) lose('unavailable', 'the component stopped') })
+    const running = instance
+    running.ready.then(() => {
+      if (current !== pending || instance !== running) return
+      const remainingMs = Math.max(0, pending.context.deadlineAt - now())
+      const context: ComponentCallContext = { id: pending.id, depth: pending.context.depth, remainingMs }
+      try {
+        running.worker.postMessage({ type: 'component-call', id: pending.id, code: pending.code, function: pending.fn, args: pending.args.map(toTable), context })
+      } catch (error) {
+        settleCurrent((p) => { p.reject(failed('invalid', String((error as Error).message))) })
+      }
+    }, (error: Error) => {
+      if (current === pending) settleCurrent((p) => { p.reject(failed('unavailable', error.message)) })
+    })
+  }
+
+  return {
+    call: async (code, fn, args, context) => await new Promise<unknown>((resolve, reject) => {
+      if (closed) { reject(failed('unavailable', 'the host is closed')); return }
+      nextId += 1
+      const pending: Pending = { id: nextId, code, fn, args, context, resolve, reject, timer: undefined }
+      pending.timer = setTimer(() => { overran(pending) }, Math.max(0, context.deadlineAt - now()))
+      queue.push(pending)
+      drain()
+    }),
+    close: () => {
+      closed = true
+      lose('unavailable', 'the host is closed')
+      for (const pending of queue.splice(0)) { clearTimer(pending.timer); pending.reject(failed('unavailable', 'the host is closed')) }
+      background?.worker.terminate()
+      background = undefined
+    },
+    background: {
+      start: async () => {
+        if (closed || background?.alive === true) return background?.alive === true
+        const made = open('background', () => undefined, (gone, failure) => {
+          if (background !== gone) return
+          background = undefined
+          for (const listener of backgroundEnded) listener(failure)
+        })
+        background = made
+        const ready = await made.ready.then(() => made.hasBackground, () => false)
+        if (!ready && background === made) { made.alive = false; made.worker.terminate(); background = undefined }
+        return ready
+      },
+      stop: () => {
+        const stopped = background
+        background = undefined
+        if (stopped?.alive === true) { stopped.alive = false; stopped.worker.terminate() }
+      },
+      onEnded: (listener) => { backgroundEnded = [...backgroundEnded, listener] }
+    }
+  }
+}

@@ -1,0 +1,290 @@
+import { describe, expect, it } from 'vitest'
+import type { OrivonUse } from '../../../contracts/standards.js'
+import { createComponentHost } from '../integration-component-host.js'
+import type { ComponentWorker, ProvidedCallContext } from '../integration-component-host.js'
+import type { FromComponent, ToComponent } from '../integration-component-protocol.js'
+import { integer, text } from './support/component-logic.js'
+
+class FakeWorker implements ComponentWorker {
+  onmessage: ComponentWorker['onmessage'] = null
+  onerror: ComponentWorker['onerror'] = null
+  onmessageerror: ComponentWorker['onmessageerror'] = null
+  posted: ToComponent[] = []
+  terminated = false
+  postMessage (message: ToComponent): void { this.posted.push(message) }
+  terminate (): void { this.terminated = true }
+  emit (message: FromComponent): void { this.onmessage?.({ data: message }) }
+  calls (): Array<Extract<ToComponent, { type: 'component-call' }>> { return this.posted.filter((message): message is Extract<ToComponent, { type: 'component-call' }> => message.type === 'component-call') }
+  replies (): Array<Extract<ToComponent, { type: 'component-uses-reply' }>> { return this.posted.filter((message): message is Extract<ToComponent, { type: 'component-uses-reply' }> => message.type === 'component-uses-reply') }
+}
+
+const settled = async (): Promise<void> => { for (let turn = 0; turn < 6; turn += 1) await Promise.resolve() }
+
+function rig (use: OrivonUse = (async () => null) as unknown as OrivonUse): {
+  workers: FakeWorker[]
+  host: ReturnType<typeof createComponentHost>
+  context: (overrides?: Partial<ProvidedCallContext>) => ProvidedCallContext
+  timers: Array<{ callback: () => void, ms: number, cleared: boolean }>
+  clock: { now: number }
+} {
+  const workers: FakeWorker[] = []
+  const timers: Array<{ callback: () => void, ms: number, cleared: boolean }> = []
+  const clock = { now: 1000 }
+  const host = createComponentHost({
+    createWorker: () => {
+      const worker = new FakeWorker()
+      workers.push(worker)
+      return worker
+    },
+    start: { glue: 'https://x.example/g.js', base: 'https://x.example/', egress: false },
+    use,
+    now: () => clock.now,
+    setTimer: (callback, ms) => { const timer = { callback, ms, cleared: false }; timers.push(timer); return timer },
+    clearTimer: (timer) => { (timer as { cleared: boolean }).cleared = true }
+  })
+  const context = (overrides: Partial<ProvidedCallContext> = {}): ProvidedCallContext => ({
+    depth: 0, deadlineAt: clock.now + 5000, signal: new AbortController().signal, use: (async () => null) as unknown as OrivonUse, ...overrides
+  })
+  return { workers, host, context, timers, clock }
+}
+
+const ready = async (worker: FakeWorker, background = false): Promise<void> => { worker.emit({ type: 'component-ready', background }); await settled() }
+const answer = async (worker: FakeWorker, id: number, value = integer(1)): Promise<void> => { worker.emit({ type: 'component-result', id, outcome: { ok: true, value } }); await settled() }
+
+describe('the host document\'s half of a component', () => {
+  it('starts the Worker on the first call and posts the call as a table with what remains of its time', async () => {
+    const { host, workers, context, clock } = rig()
+    const result = host.call('CALC_0_1@x.eth', 'add', [1, 2], context({ depth: 2, deadlineAt: clock.now + 3000 }))
+    await settled()
+    expect(workers).toHaveLength(1)
+    expect(workers[0]!.posted[0]).toMatchObject({ type: 'integration-component', role: 'provider', glue: 'https://x.example/g.js', base: 'https://x.example/', egress: false })
+    expect(workers[0]!.calls()).toHaveLength(0)
+    await ready(workers[0]!)
+    const [sent] = workers[0]!.calls()
+    expect(sent).toMatchObject({ code: 'CALC_0_1@x.eth', function: 'add', context: { depth: 2, remainingMs: 3000 } })
+    expect(sent!.args).toEqual([integer(1), integer(2)])
+    await answer(workers[0]!, sent!.id, integer(3))
+    expect(await result).toBe(3)
+  })
+
+  it('keeps one call in flight: the next goes to the Worker only when the first has answered', async () => {
+    const { host, workers, context } = rig()
+    const first = host.call('C', 'add', [1, 1], context())
+    const second = host.call('C', 'add', [2, 2], context())
+    await ready((await settledWorker(workers))!)
+    expect(workers[0]!.calls()).toHaveLength(1)
+    await answer(workers[0]!, workers[0]!.calls()[0]!.id, integer(2))
+    expect(await first).toBe(2)
+    expect(workers[0]!.calls()).toHaveLength(2)
+    await answer(workers[0]!, workers[0]!.calls()[1]!.id, integer(4))
+    expect(await second).toBe(4)
+  })
+
+  it('passes the failure the component returned as the code of the rejection', async () => {
+    const { host, workers, context } = rig()
+    const result = host.call('C', 'divide', [1, 0], context())
+    await ready((await settledWorker(workers))!)
+    workers[0]!.emit({ type: 'component-result', id: workers[0]!.calls()[0]!.id, outcome: { ok: false, failure: 'limit' } })
+    await expect(result).rejects.toMatchObject({ code: 'limit' })
+  })
+
+  it('reads an answer that is not a table of this language as invalid', async () => {
+    const { host, workers, context } = rig()
+    const result = host.call('C', 'add', [1, 1], context())
+    await ready((await settledWorker(workers))!)
+    await answer(workers[0]!, workers[0]!.calls()[0]!.id, { nodes: [{ tag: 'array-of', val: [0] }], root: 0 })
+    await expect(result).rejects.toMatchObject({ code: 'invalid' })
+  })
+
+  it('stops a Worker whose call outlives its deadline, rejects the call as timed out and starts a fresh Worker for the next', async () => {
+    const { host, workers, context, timers } = rig()
+    const spinning = host.call('C', 'spin', [], context())
+    const behind = host.call('C', 'add', [1, 1], context({ deadlineAt: 10 ** 9 }))
+    await ready((await settledWorker(workers))!)
+    timers[0]!.callback()
+    await expect(spinning).rejects.toMatchObject({ code: 'timeout' })
+    expect(workers[0]!.terminated).toBe(true)
+    await settled()
+    expect(workers).toHaveLength(2)
+    await ready(workers[1]!)
+    await answer(workers[1]!, workers[1]!.calls()[0]!.id, integer(2))
+    expect(await behind).toBe(2)
+    expect(workers[0]!.calls()).toHaveLength(1)
+  })
+
+  it('drops a call that outlives its deadline while it waits, and never sends it', async () => {
+    const { host, workers, context, timers } = rig()
+    const first = host.call('C', 'add', [1, 1], context())
+    const waiting = host.call('C', 'add', [2, 2], context())
+    await ready((await settledWorker(workers))!)
+    timers[1]!.callback()
+    await expect(waiting).rejects.toMatchObject({ code: 'timeout' })
+    expect(workers[0]!.terminated).toBe(false)
+    await answer(workers[0]!, workers[0]!.calls()[0]!.id)
+    await first
+    expect(workers[0]!.calls()).toHaveLength(1)
+  })
+
+  it('clears a call\'s timer once it has answered', async () => {
+    const { host, workers, context, timers } = rig()
+    const result = host.call('C', 'add', [1, 1], context())
+    await ready((await settledWorker(workers))!)
+    await answer(workers[0]!, workers[0]!.calls()[0]!.id)
+    await result
+    expect(timers[0]!.cleared).toBe(true)
+  })
+
+  it('does not start a call whose asker has already left', async () => {
+    const { host, workers, context } = rig()
+    const aborted = new AbortController()
+    aborted.abort()
+    await expect(host.call('C', 'add', [1, 1], context({ signal: aborted.signal }))).rejects.toMatchObject({ code: 'unavailable' })
+    expect(workers[0]?.calls() ?? []).toHaveLength(0)
+  })
+
+  it('answers the component\'s own call of a code on the integration\'s own behalf, and one made for the call it serves through that call', async () => {
+    const own = { echo: async (value: string) => `own:${value}` }
+    const bound = { echo: async (value: string) => `bound:${value}` }
+    const { host, workers, context } = rig((async () => own) as unknown as OrivonUse)
+    const result = host.call('C', 'relay', [], context({ use: (async () => bound) as unknown as OrivonUse }))
+    await ready((await settledWorker(workers))!)
+    const worker = workers[0]!
+    const id = worker.calls()[0]!.id
+    worker.emit({ type: 'component-uses', id: 1, code: 'ECHO', function: 'echo', args: [text('a')], serving: id })
+    worker.emit({ type: 'component-uses', id: 2, code: 'ECHO', function: 'echo', args: [text('b')], serving: undefined })
+    worker.emit({ type: 'component-uses', id: 3, code: 'ECHO', function: 'echo', args: [text('c')], serving: id + 99 })
+    await settled()
+    expect(worker.replies().sort((a, b) => a.id - b.id).map((reply) => [reply.id, reply.outcome])).toEqual([
+      [1, { ok: true, value: text('bound:a') }],
+      [2, { ok: true, value: text('own:b') }],
+      [3, { ok: false, failure: 'invalid' }]
+    ])
+    await answer(worker, id)
+    await result
+  })
+
+  it('tells the component a code nobody provides is unavailable, and a function the code lacks is invalid', async () => {
+    const { host, workers, context } = rig((async (code: string) => code === 'HERE' ? { echo: async () => 'x' } : null) as unknown as OrivonUse)
+    void host.call('C', 'relay', [], context())
+    await ready((await settledWorker(workers))!)
+    const worker = workers[0]!
+    worker.emit({ type: 'component-uses', id: 1, code: 'GONE', function: 'echo', args: [], serving: undefined })
+    worker.emit({ type: 'component-uses', id: 2, code: 'HERE', function: 'missing', args: [], serving: undefined })
+    await settled()
+    expect(worker.replies().sort((a, b) => a.id - b.id).map((reply) => reply.outcome)).toEqual([{ ok: false, failure: 'unavailable' }, { ok: false, failure: 'invalid' }])
+  })
+
+  it('passes the code a refused request carried to the component, and reads any other error as unavailable', async () => {
+    const refusing = { echo: async (value: string) => { throw Object.assign(new Error('no'), { code: value }) } }
+    const { host, workers, context } = rig((async () => refusing) as unknown as OrivonUse)
+    void host.call('C', 'relay', [], context())
+    await ready((await settledWorker(workers))!)
+    const worker = workers[0]!
+    worker.emit({ type: 'component-uses', id: 1, code: 'E', function: 'echo', args: [text('denied')], serving: undefined })
+    worker.emit({ type: 'component-uses', id: 2, code: 'E', function: 'echo', args: [text('surprise')], serving: undefined })
+    await settled()
+    expect(worker.replies().sort((a, b) => a.id - b.id).map((reply) => reply.outcome)).toEqual([{ ok: false, failure: 'denied' }, { ok: false, failure: 'unavailable' }])
+  })
+
+  it('rejects the waiting calls unavailable when the Worker cannot start the component, and tries a fresh Worker for the next', async () => {
+    const { host, workers, context } = rig()
+    const result = host.call('C', 'add', [1, 1], context())
+    await settled()
+    workers[0]!.emit({ type: 'component-failed', reason: 'its glue names sockets' })
+    await expect(result).rejects.toMatchObject({ code: 'unavailable' })
+    expect(workers[0]!.terminated).toBe(true)
+    void host.call('C', 'add', [1, 1], context())
+    await settled()
+    expect(workers).toHaveLength(2)
+  })
+
+  it('rejects the call in flight when the Worker fails', async () => {
+    const { host, workers, context } = rig()
+    const result = host.call('C', 'add', [1, 1], context())
+    await ready((await settledWorker(workers))!)
+    workers[0]!.onerror?.({})
+    await expect(result).rejects.toMatchObject({ code: 'unavailable' })
+  })
+
+  it('closes for good: it stops the Worker, rejects every call waiting and refuses the next', async () => {
+    const { host, workers, context } = rig()
+    const first = host.call('C', 'add', [1, 1], context())
+    const second = host.call('C', 'add', [2, 2], context())
+    await ready((await settledWorker(workers))!)
+    host.close()
+    await expect(first).rejects.toMatchObject({ code: 'unavailable' })
+    await expect(second).rejects.toMatchObject({ code: 'unavailable' })
+    expect(workers[0]!.terminated).toBe(true)
+    await expect(host.call('C', 'add', [3, 3], context())).rejects.toMatchObject({ code: 'unavailable' })
+  })
+})
+
+describe('the background instance', () => {
+  it('starts a second Worker in its own role and says whether the component has something to run there', async () => {
+    const { host, workers } = rig()
+    const started = host.background.start()
+    await settled()
+    expect(workers[0]!.posted[0]).toMatchObject({ role: 'background' })
+    await ready(workers[0]!, true)
+    expect(await started).toBe(true)
+    expect(workers[0]!.terminated).toBe(false)
+  })
+
+  it('stops a Worker whose component has nothing to run between calls', async () => {
+    const { host, workers } = rig()
+    const started = host.background.start()
+    await settled()
+    await ready(workers[0]!, false)
+    expect(await started).toBe(false)
+    expect(workers[0]!.terminated).toBe(true)
+  })
+
+  it('shares nothing with the instance that serves calls: it is another Worker, and answers a request of its own only on the integration\'s behalf', async () => {
+    const own = { echo: async () => 'own' }
+    const { host, workers, context } = rig((async () => own) as unknown as OrivonUse)
+    void host.call('C', 'add', [1, 1], context())
+    await ready((await settledWorker(workers))!)
+    const started = host.background.start()
+    await settled()
+    expect(workers).toHaveLength(2)
+    await ready(workers[1]!, true)
+    await started
+    workers[1]!.emit({ type: 'component-uses', id: 1, code: 'E', function: 'echo', args: [], serving: workers[0]!.calls()[0]!.id })
+    workers[1]!.emit({ type: 'component-uses', id: 2, code: 'E', function: 'echo', args: [], serving: undefined })
+    await settled()
+    expect(workers[1]!.replies().sort((a, b) => a.id - b.id).map((reply) => reply.outcome)).toEqual([{ ok: false, failure: 'invalid' }, { ok: true, value: text('own') }])
+  })
+
+  it('tells its listener how the run ended, and starts again afterwards', async () => {
+    const { host, workers } = rig()
+    const ended: unknown[] = []
+    host.background.onEnded((failure) => { ended.push(failure) })
+    const started = host.background.start()
+    await settled()
+    await ready(workers[0]!, true)
+    await started
+    workers[0]!.emit({ type: 'component-background-ended', failure: 'limit' })
+    expect(ended).toEqual(['limit'])
+    const again = host.background.start()
+    await settled()
+    expect(workers).toHaveLength(2)
+    await ready(workers[1]!, true)
+    expect(await again).toBe(true)
+  })
+
+  it('stops with the host', async () => {
+    const { host, workers } = rig()
+    const started = host.background.start()
+    await settled()
+    await ready(workers[0]!, true)
+    await started
+    host.close()
+    expect(workers[0]!.terminated).toBe(true)
+  })
+})
+
+/** The first Worker, once the host has made it. */
+async function settledWorker (workers: FakeWorker[]): Promise<FakeWorker | undefined> {
+  await settled()
+  return workers[0]
+}
