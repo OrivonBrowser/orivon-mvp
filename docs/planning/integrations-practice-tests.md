@@ -1168,6 +1168,19 @@ PT-S1-18-1  The import question with several code rows, a long code and a code t
 
 ### S1-19 NAMES_0_1 and CRYPTO_ACCESS_0_1 answered by the browser
 
+````
+PT-S1-19-1  NAMES_0_1.resolve('vitalik.eth') through the real light client is proven by Helios at a block
+  Added:     2026-10-28, S1-19, branch wip/int-S1-19
+  Check:     With the light client on and synced, a site that was let look up names is answered the records of vitalik.eth, and the provenance names Helios, says the answer was proven, and gives a block number
+  Why here:  The unit tests and the e2e spec answer from fixture names, whose provenance says fixture and unproven; only the real light client against mainnet shows that the node named is the one that answered and that the block is the one it proved
+  Setup:     A real build (npm run build) on a machine with internet, the light client switched on in Settings and synced, an ordinary profile, and a local test page served over loopback that calls orivon.use(['NAMES_0_1']) and then handle.resolve('vitalik.eth') and shows the JSON it gets
+  Steps:     1. Open the test page and answer the question (it reads "Look up names such as bisq.eth and what they point to", with "Connection L2 · Orivon") with Allow on this site. 2. Read the JSON the page shows. 3. Switch the light client off in Settings, reload the page and call resolve again. 4. Read the main log for a line saying a node could not answer
+  Expected:  Step 2: ownerDefault holds a type and a value written as an address (ipfs://, ipns:// or bzz://), records lists any text records the name has, and provenance reads { by: "Helios", proven: true, block: N } with N close to the current mainnet block. Step 3: the call rejects with unavailable and the page learns no reason. The log has no line about asking the next Ethereum node in step 2
+  Failure:   proven false or by "fixture" means a fixture resolver answered in a real build; a missing block means the record lost it between the host and main; records that include an entry of type contenthash or link mean the host's filter changed; a value that is not an address means the pointer was not written; a reason in the rejection of step 3 means the router's wording was bypassed
+  Evidence:  The JSON of step 2, a screenshot of the question, and the main log lines mentioning Ethereum
+  Status:    open
+````
+
 ### S1-20 Step 1 close-out: gate, adversarial review of the broker and preload diff
 
 ### S2-01 Contracts: integrations declaration, pre-declared standards
