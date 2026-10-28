@@ -13,6 +13,8 @@ export interface CatalogueTestHook {
   readonly refresh: () => Promise<void>
   /** The code a row's Health card would offer 'Find one' for: the code of its needs-setup state, else undefined. */
   readonly cardCode: (entryId: string) => string | undefined
+  /** The entries the sheet would list for `code`, with the level each was rated at, as the catalogue offers them. */
+  readonly candidates: (code: string) => Promise<ReadonlyArray<{ readonly name: string, readonly address: string, readonly level: number | null | undefined }>>
   /** What the card's 'Find one' does for `code`: shows the missing-provider sheet, and settles when the person has answered it. */
   readonly findOne: (code: string) => Promise<void>
 }
@@ -31,6 +33,7 @@ export function installCatalogueTestHook (ctx: SubsystemContext, service: Catalo
       const health = entry === undefined ? undefined : ctx.integrationHealth?.healthOf(entry)
       return health?.status === 'needs-setup' ? health.code : undefined
     },
+    candidates: async (code) => (await service.candidates({ code })).map((candidate) => ({ name: candidate.entry.name, address: candidate.entry.address, level: candidate.level })),
     findOne: async (code) => { await service.findOne(code) }
   }
 }

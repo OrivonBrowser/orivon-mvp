@@ -20,7 +20,7 @@ import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { scoreSiteFiles } from '../apps/integrations/score-site/site.mjs'
 import { feedCid, feedText } from './catalogue-support.js'
 import type { FixtureEntry } from './catalogue-support.js'
-import { askUseTracked, dismissMissingProviderSheet, registerBareSite, startAppServer, waitMissingProviderSheet } from './use-support.js'
+import { askUseTracked, registerBareSite, startAppServer, waitMissingProviderSheet } from './use-support.js'
 import type { AppServer } from './use-support.js'
 
 const OFFERING = 'catsite.eth'
@@ -52,6 +52,33 @@ const installOutcomes = async (app: ElectronApplication): Promise<string[]> => a
   [...((globalThis as unknown as { __orivonDevIntegrationInstall?: { outcomes: Array<{ outcome: string }> } }).__orivonDevIntegrationInstall?.outcomes ?? [])].map((entry) => entry.outcome))
 
 const optionDetails = async (panel: Page): Promise<string[]> => await panel.locator('.q .q-option-detail').allTextContents()
+
+/** The sheet, or, when it does not come, what the panel shows instead. */
+async function sheetOrWhatIsShown (app: ElectronApplication): Promise<Page> {
+  try {
+    return await waitMissingProviderSheet(app)
+  } catch (error) {
+    const shown = await waitQuestion(app, 2_000).then(async (panel) => JSON.stringify(await readQuestion(panel)), () => 'nothing')
+    throw new Error(`no missing-provider sheet; the panel shows ${shown}`, { cause: error })
+  }
+}
+
+/** The sheet a Health card's 'Find one' opens for the code: it names no site, so its title is not the one that follows an Allow. */
+async function waitFindOneSheet (app: ElectronApplication): Promise<Page> {
+  let panel: Page | undefined
+  const found = await waitFor(async () => {
+    try {
+      panel = await waitQuestion(app, 3_000)
+      return (await readQuestion(panel)).title === `Your browser has no provider for Bitcoin network (${CODE}) yet.`
+    } catch {
+      return false
+    }
+  }, INSTALL_TIMEOUT_MS)
+  expect(found, 'the sheet of Find one is on screen').toBe(true)
+  await (panel as Page | undefined)?.waitForSelector('.q:not(.arming)')
+  return panel as unknown as Page
+}
+
 const gatewayAsked = (rig: Rig, cid: string): number => rig.gateway.requests.filter((path: string) => path.includes(cid)).length
 
 it('a catalogue added from a site is read ahead of any need, and a code nothing provides is offered its entries from the file alone', async () => {
@@ -91,6 +118,10 @@ it('a catalogue added from a site is read ahead of any need, and a code nothing 
     const readOnce = gatewayAsked(rig, cid)
     expect(readOnce, 'fetched by its identifier, through the gateway').toBeGreaterThan(0)
 
+    // The catalogue matches on this computer, rated by the provider: the best first, and the entry at a content address is matched too.
+    const offered = await app.evaluate(async (_, code) => await (globalThis as unknown as { __orivonDevCatalogue: { candidates: (code: string) => Promise<Array<{ name: string, level: number | null | undefined }>> } }).__orivonDevCatalogue.candidates(code as string), CODE)
+    expect(offered.map((candidate) => `${candidate.name} ${String(candidate.level)}`)).toEqual(['Bitcoin node 4', 'Second node 2', 'By content address null'])
+
     // A page allowed a code nothing provides: the sheet lists the matching, addable entries, best score first.
     const site = await startAppServer()
     servers.push(site)
@@ -100,7 +131,7 @@ it('a catalogue added from a site is read ahead of any need, and a code nothing 
     await waitQuestion(app)
     await answerQuestion(app, 'Allow on this site')
     expect(await asked.outcome).toEqual({ handles: [null] })
-    const panel = await waitMissingProviderSheet(app)
+    const panel = await sheetOrWhatIsShown(app)
     const said = await readQuestion(panel)
     expect(said.options).toEqual(['Add Bitcoin node to the browser', 'Add Second node to the browser', 'Look for one in Explore', 'Not now'])
     expect(await optionDetails(panel)).toEqual(['from Site catalogue · Score L4', 'from Site catalogue · Score L2', `Opens Explore in a new tab, searching for ${CODE}.`])
@@ -124,9 +155,10 @@ it('a catalogue added from a site is read ahead of any need, and a code nothing 
 
     // A Health card's 'Find one' for the code lists the same entries.
     const found = app.evaluate(async (_, code) => { await (globalThis as unknown as { __orivonDevCatalogue: { findOne: (code: string) => Promise<void> } }).__orivonDevCatalogue.findOne(code as string) }, CODE)
-    const again = await waitMissingProviderSheet(app)
+    const again = await waitFindOneSheet(app)
     expect((await readQuestion(again)).options.slice(0, 2)).toEqual(['Add Bitcoin node to the browser', 'Add Second node to the browser'])
-    await dismissMissingProviderSheet(app)
+    await answerQuestion(app, 'Cancel')
+    expect(await waitFor(async () => await questionGone(app!))).toBe(true)
     await found
     expect(await noNativeDialogs(app)).toEqual([])
   } finally {
