@@ -273,6 +273,7 @@ Ports are named only where the compatibility pages already name them.
 | `ipfs-code-get-verified` | `get` and `stat` on the `IPFS_0_1` handle read a file by content id and optional path from the IPFS node the browser runs and never from a public gateway: every block is checked against its content id so a file whose bytes differ is never handed over (`unavailable`), a file over 4 MiB is `limit`, and a path that leaves the content or text that is not a base32 CIDv1 is `invalid` | sites and apps that read files from IPFS | none | [`e2e-use-ipfs`](../integrations/e2e-use-ipfs.test.ts) |
 | `ipfs-code-add-pin-local` | `add` on the `IPFS_0_1` handle stores bytes on this computer and answers the content id the bytes have, read back through the same block check (a node that names other bytes is `unavailable`); `pin` keeps content the node can fetch and answers its size, `pins` lists what the site pinned and `unpin` releases it, and what one site adds and pins is in that site's own space and invisible to another | sites and apps that keep files through IPFS | none | [`e2e-use-ipfs`](../integrations/e2e-use-ipfs.test.ts) |
 | `swarm-code-get` | `get` on the `SWARM_0_1` handle reads a file by reference and optional path from the Swarm node the browser reaches, every chunk checked against the reference: a file whose chunks differ is never handed over (`unavailable`), a file over 4 MiB is `limit`, and a path that leaves the content or text that is no reference is `invalid`; the handle holds `get` and nothing that writes | sites and apps that read files from Swarm | none | [`e2e-use-swarm`](../integrations/e2e-use-swarm.test.ts) |
+| `eth-net-readonly-allowlist` | `ETH_NET_0_1_READONLY` gives a page the read functions of `ETH_NET_0_1` and no function that sends; a `call` that reverts with an offchain lookup is followed by the browser to its gateway and answers the gateway's data (with `ccipRead` false it answers the lookup instead, and follows nothing); a site that was let broadcast has `sendRawTransaction` and gets `unavailable` from it, and no JSON-RPC method outside the module's reads ever reaches the node | sites and apps that read the Ethereum chain | none | [`e2e-use-eth-net`](../integrations/e2e-use-eth-net.test.ts) |
 
 ## Capability coverage
 
@@ -314,7 +315,7 @@ and the spec replaces the line.
 | `BTC_NET_0_1` | `use-null-without-provider` |
 | `BTC_PRICE_0_1` | `use-null-without-provider` |
 | `CRYPTO_ACCESS_0_1` | not covered: no spec asks for this code from a page |
-| `ETH_NET_0_1` | not covered: no spec asks for this code from a page |
+| `ETH_NET_0_1` | `eth-net-readonly-allowlist` |
 | `ETH_PRICE_0_1` | `use-null-without-provider` |
 | `IPFS_0_1` | `ipfs-code-get-verified`, `ipfs-code-add-pin-local`, `use-only-granted-groups` |
 | `NAMES_0_1` | not covered: no spec asks for this code from a page |
