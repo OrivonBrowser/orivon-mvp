@@ -590,6 +590,22 @@ PT-P2-15-1  A real name with both a contenthash and content.ipfs: moving only th
 
 ### P2-16 Site info: the 'Loaded from' row and a 'Load from' page
 
+````
+PT-P2-16-1  The Load from page fits the 380 px popover with a long server host name and five candidates, works by keyboard alone (Tab, arrows, Space), and the tab reloads once per choice
+  Added:     2026-10-27, P2-16, branch wip/int-P2-16
+  Check:     A name whose server has a very long host name is loaded from that server, and its site info shows the Loaded from block and a Load from page with five radios, all readable inside the popover's width. The page is used with the keyboard alone, and each choice reloads the tab once.
+  Why here:  The automated specs run at one window size on short fixture names; only a real popover with a long host name, five rows and real key presses shows wrapping, clipping, a lost Tab stop, or a second reload from arrowing past a radio.
+  Setup:     A build with the test seam's fixture names: one name with a content.https record whose host is about 60 characters long (a fixture server on a loopback alias), an IPFS contenthash, a Swarm record and a content.http record, so the page lists five rows with the Gateways and HTTP rows Off in the order. A fresh profile, light and then dark.
+  Steps:     1. Open the name (it loads from IPFS), press the key button and read the Loaded from block.
+             2. Press Load from. Read every radio's two lines and look for text cut at the edge or running under the scroll bar.
+             3. Using only the keyboard, press Tab until a radio holds the keyboard (one Tab stop for the group), press Down and Up through all five radios, then Space on the Swarm one. Count the reloads of the tab.
+             4. Open the popover again and press Use my order with the keyboard. Switch Check with a second source on with Space, then open the popover again.
+  Expected:  Step 1: the block reads Loaded from, the source in its tone, the record on a muted line. Step 2: every line wraps inside the popover, the long host name breaks instead of widening it, and the five radios and the intro fit with the page scrolling inside the popover only if it must. Step 3: the arrows move the keyboard without choosing or reloading, Space chooses and the tab reloads exactly once, from Swarm. Step 4: Use my order reloads once, from IPFS; the switch stays on after the popover is opened again.
+  Failure:   Text cut at the popover's edge, a horizontal scroll bar, the keyboard lost after a redraw, more than one reload for a choice, a radio chosen by passing over it, or a switch that comes back off.
+  Evidence:  A screenshot of the popover in each scheme at step 2, and the count of reloads (the tab's loading indicator, or the fixture servers' request logs) after step 3.
+  Status:    open
+````
+
 ### P2-17 Cross-check two sources by SHA-256
 
 ### P2-18a Broad grants, the question and confirmed grants
@@ -1179,7 +1195,7 @@ PT-S2-04-3  The tunnel, the load order and uBlock Origin chosen elsewhere show i
   Why here:  The unit tests drive the mirrors with fake settings and extension events; only the real shell shows the settings store and the session's extension events reaching them, and a profile that has never seen the registry starting with every row in place.
   Setup:     The ordinary build, a new profile (uBlock Origin is installed into it).
   Steps:     1. Open the Integrations page and read Tunnel, Loading and Extensions. 2. In Settings, under Tunnels, choose your own SOCKS5 address. 3. In Settings, under Web3, move the IPFS gateways row above the IPFS node and set the HTTP row to On. 4. In the Extensions page turn uBlock Origin off, then remove it. 5. Read the Integrations page after each step, and again after a restart.
-  Expected:  Step 1: Nym active, the sources in their default order, uBlock Origin on. Step 2: the SOCKS5 row active and Nym idle. Step 3: the gateways above the node, HTTP on. Step 4: uBlock Origin off, and still listed, off, after the removal. The same after the restart apart from uBlock Origin, which is not listed until the extension is installed again. No built-in row has a Remove button.
+  Expected:  Step 1: Nym active, the sources in their default order, uBlock Origin on. Step 2: the SOCKS5 row active and Nym idle. Step 3: the gateways above the node, HTTP on. Step 4: uBlock Origin off, and still listed, off, after the removal. The same after the restart, uBlock Origin still listed and off. No built-in row has a Remove button.
   Failure:   A row keeps its old state after the setting changed (a mirror is not started or not listening), or a built-in row disappears.
   Evidence:  A screenshot of the page after each step
   Status:    open
@@ -1888,5 +1904,31 @@ PT-S1-14b-3  A sheet for a tab the person has left waits for the tab and is show
   Expected:  Step 2: no panel over the second tab. Step 3: the sheet for BTC_NET_0_1 appears in the site's tab. The page's printed value is [null] from step 1 on
   Failure:   A panel over the second tab names the wrong tab as its asker. No sheet on return means the wait for the tab ended it. A page still waiting means the sheet is held to the answer
   Evidence:  Screenshots of the second tab at step 2 and of the site's tab at step 3
+  Status:    open
+````
+
+### FX-23 Delete in Web3sites forgets what a site kept on the IPFS node in every profile, not only outside one
+
+````
+PT-FX-23-1  A site that pinned files inside a tunnel's profile leaves none in the real node after Delete, and keeps the pins of a site that was not deleted
+  Added:     2026-10-27, FX-23, branch wip/int-FX-23
+  Check:     After Delete of a site that pinned in a SOCKS5 tunnel's profile, the real node lists no pin for that site's partition in the profile and none outside it, and the pins of a second site in the same profile are all still there
+  Why here:  The unit tests and the end-to-end spec use a node that answers from a table keyed by the partition header; only the shipped node shows that its DELETE /orivon/pin/<cid> lets go of a pin listed under a profile's key, and that its own pin count falls
+  Setup:     The rebuilt IPFS node that advertises add,pin in x-orivon-node-features. Two test pages on http origins that resolve to this computer (a host resolver rule), each granted the IPFS_0_1 store group and remembered. A SOCKS5 proxy the build can use (a local one will do). Settings: Use tunnel to run network nodes off
+  Steps:     1. For each page, with the proxy tunnel turned on for it in the site info popover, add 40 different random strings and pin each; list pins: 40 each. 2. Turn the tunnel off for the first page and pin 5 more strings: list pins: 5. 3. Close both tabs. 4. In Settings, Web3sites, open the first page's row and press Delete twice. 5. Read the node's own pin count (its status page or database) and the second page's list of pins after opening it again in the tunnel
+  Expected:  The row's notice reads "Deleted ...: its files, browser storage, permissions and offline copy." The node's pin count has fallen by 45 and holds the second page's 40 pins; the second page lists 40
+  Failure:   A count short of 45 by 40: the pins kept inside the profile were not let go of (the log names "files kept through IPFS"); the second page lists fewer than 40: a forget reached a partition that is not the deleted site's
+  Evidence:  The node's pin count before step 4 and after step 5, and the second page's list as text
+  Status:    open
+
+PT-FX-23-2  Remove its separate storage in Settings, Sites lets go of the pins the site kept in that profile and leaves those it kept outside it
+  Added:     2026-10-27, FX-23, branch wip/int-FX-23
+  Check:     Removing the separate storage a site has in a tunnel's profile leaves the node with no pin under that profile's key for the site and every pin it kept outside the profile
+  Why here:  The unit tests give the removal a world that records its calls; only a real tab in a real profile session, the real node and the Settings button show the three agree about which partition is meant
+  Setup:     As PT-FX-23-1 with one page. The page has pinned 10 strings outside the tunnel and 10 inside the proxy's profile, and its tabs are closed
+  Steps:     1. In Settings, Sites, find the page's row, which lists the proxy profile, and press Remove its separate storage. 2. Open the page without the tunnel and list pins. 3. Turn the tunnel on for it again and list pins. 4. Stop the node, press Remove its separate storage again on a page that still has storage in a profile, and read the row
+  Expected:  Step 2 lists 10; step 3 lists none. In step 4 the row stays listed and says its storage could not be removed
+  Failure:   Step 2 lists none: the removal reached the partition outside the profile. Step 3 lists 10: the pins in the profile were not let go of. Step 4 removes the row though the node was not reached: the failure was swallowed
+  Evidence:  The three lists as text and a screenshot of the row after step 4
   Status:    open
 ````
