@@ -8,6 +8,10 @@ import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { isPersistableOrigin } from '../../broker/policy/origin.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { isReservedNamespace } from '../../integrations/reserved.js'
+import { indexRevocations, subjectOfEntry } from '../../integrations/revocations.js'
+import type { RevocationList } from '../../integrations/revocations.js'
+import { installedNamesDescriptor } from '../../protocols/installed-names.js'
 import { parseBuiltInChoices, parseHandBack, parseInstalledEntries, serializeBuiltInChoices, serializeInstalled } from './entry-codec.js'
 import type { BuiltInChoice, GroupRef } from './entry-codec.js'
 import { BUILTINS_FILE, INSTALLED_FILE, INTEGRATIONS_DIR, readStoredFile } from './stored-file.js'
@@ -52,14 +56,20 @@ export function readInstalledFile (userData: string, log: Log = () => {}): Insta
 export const readInstalledEntries = (userData: string, log: Log = () => {}): readonly IntegrationEntry[] => readInstalledFile(userData, log).entries
 
 /**
- * The namespaces of the installed name-resolution rows that are not off, read straight from disk and synchronously, for
- * the one caller that must know them before Electron is ready (the verifier's host-resolver rules). The caller checks
- * each against the grammar and the reserved list; this only says what the profile holds.
+ * The namespaces of the installed name-resolution rows that may be routed, read straight from disk and synchronously, for
+ * the one caller that must know them before Electron is ready (the verifier's host-resolver rules, whose value is a
+ * command-line switch). The file is a person's file, so each row is checked again here: one that is off, that
+ * `revocations` turn off, or whose namespace is reserved or one Orivon cannot route is left out on its own, never the list.
  */
-export function readInstalledNamespacesBeforeReady (userData: string): readonly string[] {
+export function readInstalledNamespacesBeforeReady (userData: string, revocations: RevocationList): readonly string[] {
+  const index = indexRevocations(revocations)
   const namespaces = new Set<string>()
   for (const entry of readInstalledEntries(userData)) {
-    if (entry.type === 'name-resolution' && entry.state !== 'off') namespaces.add(entry.key)
+    if (entry.type !== 'name-resolution' || entry.builtIn || entry.state === 'off') continue
+    const subject = subjectOfEntry(entry)
+    if (subject === undefined || index.reasonFor(subject) !== undefined) continue
+    if (isReservedNamespace(entry.key) || installedNamesDescriptor([entry.key], []) === undefined) continue
+    namespaces.add(entry.key)
   }
   return [...namespaces]
 }

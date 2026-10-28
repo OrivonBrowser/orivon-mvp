@@ -25,6 +25,8 @@ export interface HostConfigInputs {
   readonly loadOrder: () => readonly LoadRow[]
   readonly ipfsLookupServiceChoice: () => boolean
   readonly routesOf: () => RouteService | undefined
+  /** The namespaces installed resolvers claim, as learned at launch with the resolver rules. */
+  readonly namespaces: () => readonly string[]
   readonly renewal: CheckpointRenewal
   readonly store: () => VerifierStore
   readonly listeningGate: ListeningGate
@@ -74,6 +76,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
   const loadOrder = effectiveLoadOrder(inputs.loadOrder(), seam)
   return {
     port: loopbackPort(),
+    namespaces: inputs.namespaces(),
     ...lightClient,
     loadOrder,
     gateways,
