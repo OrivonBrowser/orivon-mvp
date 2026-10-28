@@ -108,11 +108,11 @@ export function copyPrivateIntegrations (from: string, into: string, options: Pr
       if (record?.bundleHash !== undefined) needing.set(record.origin, [...(needing.get(record.origin) ?? []), id])
     }
     for (const [origin, ids] of needing) {
-      const folder = bundleFolder(from, origin)
+      const source = bundleFolder(from, origin)
       const target = bundleFolder(into, origin)
       try {
-        if (!isFolder(folder)) throw new Error('there is no folder')
-        copyFolder(folder, target)
+        if (!isFolder(source)) throw new Error('there is no folder')
+        copyFolder(source, target)
         copiedBundles.push(target)
       } catch (error) {
         rmSync(target, { recursive: true, force: true })

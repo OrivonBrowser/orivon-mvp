@@ -285,6 +285,15 @@ describe('the groups a private session hands to their built-in', () => {
     expect(builtInStates(into)).toEqual(['builtin:btc:on'])
   })
 
+  it('names the group of an active row whose bundle could not be copied', () => {
+    profileWith('wallet', { allow: true })
+    holdBundle(wallet)
+    const copied = copyPrivateIntegrations(from, into, { log, copyFolder: () => { throw new Error('EBUSY') } })
+    expect(copied).toEqual([])
+    expect(handBackOf(into)).toEqual([{ type: 'crypto', key: 'BTC_0_1' }])
+    expect(builtInStates(into)).toEqual(['builtin:btc:on'])
+  })
+
   it('names only the groups of the rows left out, whatever the others do', () => {
     profileWith('wallet')
     install(cryptoDeclaration('other', ['XMR_0_1']), 'XMR_0_1', { allow: true })
