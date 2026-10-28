@@ -91,7 +91,7 @@ checked against the module's shape:
 `depth` is 1 for a call a site or the browser made and one more for each call made inside it. This is everything the router hands any provider (`ProviderContext`). The integration is told neither
 the site, nor whom the chain serves, nor the code as the asker wrote it, so it learns what its own call
 carries and nothing of what the person browses. The browser checks the result against the shape the
-module defines before the asker sees it. A function that throws is answered `'unavailable'`, and so is a failure a component returns, of any kind: `'invalid'`, `'timeout'` and `'limit'` come only from the browser's own checks, so the router walks on to the next provider and a provider can never pass a `'denied'` off as the asker's revoked grant. The adapters that host a provider collapse its errors this way before they reach the router.
+module defines before the asker sees it. A function that throws is answered `'unavailable'`, and so is a failure a component returns, of any kind: `'invalid'`, `'timeout'` and `'limit'` come only from the browser's own checks, so the router walks on to the next provider and a provider can never pass a `'denied'` off as the asker's revoked grant. The adapters that host a provider collapse its errors this way before they reach the router. Beneath the adapter the channel carries the code the function threw, as one of `OrivonError`'s spellings and `'unavailable'` for anything else, so the vectors the browser runs at install read a function's `'invalid'` or `'limit'` as it reported it, while an asker only ever reads `'unavailable'`.
 
 **Using codes.** `use` has the rules of `orivon.use` (capability-api.md, section `orivon.use`) and one
 difference: the grants are the integration's own, the codes of its entry's `uses` as the person
@@ -116,6 +116,45 @@ integration's origin lies beneath `net`, so the integration can add a layer and 
 `open({ host, port })` for each connection routed through it and takes back the stream: `readable` and
 `writable` carrying plaintext bytes, as a `TcpSocket`'s do. The target is all the integration is told
 of a connection. `open` carries the `tcp` kind; a `udp` kind has no opener on this surface yet (provisional: the first UDP tunnel integration settles its shape).
+
+## The channel
+
+The browser and the document of a hosted declaration speak over one `MessageChannelMain` port, made when the pool forks the host
+and bound to the declaration's principal. The messages are plain structured clones with no transferable: one that carries a port
+is dropped and its ports are closed. The types and their validators are in
+[`src/integrations/host-protocol.ts`](../../src/integrations/host-protocol.ts); the browser's end is
+[`src/main/integration-host/channel.ts`](../../src/main/integration-host/channel.ts).
+
+| Message | Direction | What it says |
+|---|---|---|
+| `call { id, code, fn, args, depth, deadlineAt }` | to the document | Answer this call. It carries what `context` carries and nothing about the asker. |
+| `cancel { id }` | to the document | The answer is no longer wanted: the deadline passed or the asker left. |
+| `reply { id, ok, value \| code }` | from the document | The answer to a `call`, or the code the function threw. |
+| `ready { provides }` | from the document | The codes `provide` has run for. It narrows the declaration's codes and never widens them. |
+| `use { id, codes, groups? }`, `call-code { id, code, fn, args, serving? }` | from the document | The integration's `use` and the calls of its handles. |
+| `answer { id, ok, value \| code }` | to the document | The answer to a `use` or a `call-code`. |
+| `tunnel-open`, `tunnel-opened` | both | A connection routed through a tunnel integration. |
+
+- **Who speaks is the port.** A message that names a caller, an origin, a declaration, a depth, a deadline or a party is refused
+  `'invalid'` and struck. The integration is sent its call's id, code, function, arguments, depth and deadline, and no party.
+- **A nested call is made inside the call it serves, or it is not nested.** `serving` is honoured only for a call this channel is
+  answering now; any other value, one that ended, one never sent or one another host is answering, makes a call on the integration's
+  own behalf: depth 1, a fresh deadline, no party. A nested call takes depth plus one (refused `'limit'` past 4) and the deadline less
+  one hop, never more than its own function allows, and serves the root of the chain: whom the asker's call served, or the asker.
+- **The broker's check wraps every call.** The code must be one the entry declares in `uses`; the integration's own grant is
+  checked, its in-flight slot is held until the call ends, and the grant is checked again when the answer arrives. A slot of a
+  nested call belongs to the integration and the root of the chain, as the router's meter does, so one site's flood of requests
+  through a resolver leaves the slots and the calls another site's need.
+- **Every reply is checked before the router sees it.** A value that is not plain data within the size a result may have, breaks the
+  shape the module defines or sets other than exactly one field of `ETH_NET_0_1.call`'s answer becomes `'unavailable'` and a
+  strike, so a provider that answers wrongly cannot end the router's walk.
+- **A call to `ETH_NET_0_1.call` never asks for an off-chain lookup.** The channel sets `options.ccipRead` to `false` whatever the
+  integration wrote: a lookup is an address the contract chose, and reading the chain is free for any consumer only while a node reaches
+  nothing but the chain.
+- **Every wait ends.** A call to the document has a timer at its deadline; a request of the integration is withdrawn when the
+  call it serves ends; at most 32 calls are in flight each way; the integration's requests are metered with a burst of 128 and 64 a second;
+  and when the host exits every call in either direction ends. A reply to a call that has ended is dropped, and one to an id never
+  issued is struck. Strikes are logged; the integration's health record is what they are meant to feed (provisional).
 
 ## The component
 
