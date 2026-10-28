@@ -45,7 +45,7 @@ TypeScript over `node:fs` and runs under plain vitest; `integrations-domain.ts` 
 [`src/broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts), and
 [`src/loader/manifest/integrations.ts`](../../loader/manifest/integrations.ts) (the reader of a pinned declaration and its hash),
 [`src/standards/official/`](../../standards/official/) (the modules a row is registered for) and
-[`src/protocols/resolution/load-order.ts`](../../protocols/resolution/load-order.ts) (the sources of 'Load sites from'). It reads the
+[`src/protocols/resolution/load-order.ts`](../../protocols/resolution/load-order.ts) (the sources of the load order, under Loading in Integrations). It reads the
 types of the nodes, the light client and Nym from [`../verifier/`](../verifier/), [`../route/`](../route/) and
 [`../../protocols/local-node/`](../../protocols/local-node/), and nothing else of them. The install plan reads the types of
 [`src/loader/`](../../loader/) (the first-visit read of a manifest), the modules and the risk table of [`src/standards/`](../../standards/),

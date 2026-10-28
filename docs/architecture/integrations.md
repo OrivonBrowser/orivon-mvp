@@ -176,7 +176,7 @@ provider, answers after the rows. An integration that named a row for a code in 
 alone while it is on.
 
 **Health.** Each row reports `working`, `starting`, `needs setup` or `failing`. A node, the light client and a tunnel
-read their switch in Settings first ('Turned off in Settings'), then what the node says ('still syncing' for a light
+read their switch first ('Turned off in Settings'; the IPFS node's is its row in Integrations, under Loading), then what the node says ('still syncing' for a light
 client that has not caught up). A row that works on its own but uses a code that nothing which is on and works can
 answer needs setup for that code: ENS reads 'no Ethereum node' while the light client is off, and the Health view
 offers to find one for the code.
