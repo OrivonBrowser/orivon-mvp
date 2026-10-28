@@ -9,7 +9,8 @@ import { defaultBookmarks } from '../default-profile/default-profile.js'
 import { startsFromDefaultProfile } from '../default-profile/profile-start.js'
 import { currentDefaultProfileDir } from '../default-profile/default-profile-dir.js'
 import { HidApprovals } from '../devices/hid-approvals.js'
-import { SchemeChoices } from '../scheme-routing/scheme-choices.js'
+import { openSchemeChoices } from '../scheme-routing/migrate-scheme-choices.js'
+import type { SchemeChoices } from '../scheme-routing/scheme-choices.js'
 import { SearchEngineStore } from '../browsing/search-engine-store.js'
 import { InternalPageRegistry } from '../pages/internal-registry.js'
 import { NYM_HELD_SETTINGS } from '../settings/settings-file.js'
@@ -184,7 +185,7 @@ export function createShellServices (userDataPath: string, runtime: Runtime, ctx
     newTabBackground: new BackgroundStore(join(userDataPath, NEW_TAB_BACKGROUND_FILE), settings),
     history: new HistoryService(openedHistory.store, settings, openedHistory.problem, Date.now, (from, to) => { closedTabs.forgetBetween(from, to) }),
     hidDevices: new HidApprovals(runtime.isPrivate ? null : join(userDataPath, 'hid-devices.json')),
-    schemeChoices: new SchemeChoices(runtime.isPrivate ? null : join(userDataPath, 'scheme-handlers.json')),
+    schemeChoices: openSchemeChoices(userDataPath, runtime.isPrivate, ctx.integrations),
     internalPages,
     isPrivate: runtime.isPrivate,
     kiosk,

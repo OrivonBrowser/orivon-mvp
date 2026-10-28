@@ -1,37 +1,52 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { parseSchemeChoices, SchemeChoices } from '../scheme-choices.js'
+import { setState } from '../../../integrations/registry-edit.js'
+import { entriesOf } from '../../../integrations/registry-model.js'
+import { askEachTimeId, askEachTimeRow } from '../../integrations/builtins/link-schemes.js'
+import { createIntegrationsService } from '../../integrations/integrations-service.js'
+import type { IntegrationsService } from '../../integrations/integrations-service.js'
+import { SchemeChoices } from '../scheme-choices.js'
 
 const APP = 'https://torrent.example'
+const LOOPBACK = 'http://127.0.0.1:8080'
 const dirs: string[] = []
-const fileIn = (): string => {
+const folder = (): string => {
   const dir = mkdtempSync(join(tmpdir(), 'orivon-scheme-choices-'))
   dirs.push(dir)
-  return join(dir, 'scheme-handlers.json')
+  return dir
 }
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
 
-describe('SchemeChoices', () => {
+/** A profile's registry with the rows of asking each time that every start gives the schemes the browser routes. */
+function registryIn (dir: string): IntegrationsService {
+  const service = createIntegrationsService({ userData: dir, privateSession: false, log: () => {} })
+  service.seedBuiltIns(['magnet', 'bitcoin', 'nostr'].map(askEachTimeRow))
+  return service
+}
+/** The rows of installed integrations the profile's file holds, none when it has not been written. */
+const installedOnDisk = (dir: string): unknown[] => {
+  try {
+    return JSON.parse(readFileSync(join(dir, 'integrations', 'installed.json'), 'utf8')).entries
+  } catch {
+    return []
+  }
+}
+const rowsOf = (service: IntegrationsService, scheme: string): string[] => entriesOf(service.entries(), 'link-scheme', scheme).map((row) => `${row.builtIn ? 'built-in' : row.origin ?? ''}:${row.state}`)
+
+describe('SchemeChoices in a private session', () => {
   it('asks each time until the person has chosen an app', () => {
     expect(new SchemeChoices(null).get('magnet')).toBeUndefined()
   })
 
-  it('remembers a choice across a restart', () => {
-    const path = fileIn()
-    new SchemeChoices(path).set('magnet', APP)
-    expect(new SchemeChoices(path).get('magnet')).toBe(APP)
-    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({ version: 1, schemes: { magnet: APP } })
-  })
-
-  it('forgets a choice, and says whether there was one', () => {
-    const path = fileIn()
-    const choices = new SchemeChoices(path)
+  it('holds a choice in memory and forgets it', () => {
+    const choices = new SchemeChoices(null)
     choices.set('magnet', APP)
+    expect(choices.get('magnet')).toBe(APP)
     expect(choices.forget('magnet')).toBe(true)
     expect(choices.forget('magnet')).toBe(false)
-    expect(new SchemeChoices(path).get('magnet')).toBeUndefined()
+    expect(new SchemeChoices(null).get('magnet')).toBeUndefined()
   })
 
   it('lists the schemes an app was chosen for', () => {
@@ -52,14 +67,6 @@ describe('SchemeChoices', () => {
     expect(choices.get('magnet')).toBeUndefined()
   })
 
-  it('keeps a plain-http origin out of the file', () => {
-    const path = fileIn()
-    const choices = new SchemeChoices(path)
-    choices.set('magnet', 'http://127.0.0.1:8080')
-    expect(choices.get('magnet')).toBe('http://127.0.0.1:8080')
-    expect(JSON.parse(readFileSync(path, 'utf8')).schemes).toEqual({})
-  })
-
   it('tells listeners when a choice changes', () => {
     const choices = new SchemeChoices(null)
     const heard = vi.fn()
@@ -73,21 +80,123 @@ describe('SchemeChoices', () => {
   })
 })
 
-describe('parseSchemeChoices', () => {
-  it('starts empty on anything it does not recognise', () => {
-    for (const raw of ['', 'not json', '[]', 'null', '{"version":2,"schemes":{"magnet":"https://a.example"}}', '{"version":1,"schemes":[]}']) {
-      expect(parseSchemeChoices(raw).size, raw).toBe(0)
-    }
+describe('SchemeChoices over the registry', () => {
+  it('asks each time until the person has chosen an app', () => {
+    const service = registryIn(folder())
+    expect(new SchemeChoices(service).get('magnet')).toBeUndefined()
+    expect(rowsOf(service, 'magnet')).toEqual(['built-in:on'])
   })
 
-  it('keeps only entries whose scheme may be routed and whose origin is exact', () => {
-    const raw = JSON.stringify({ version: 1, schemes: { magnet: APP, https: APP, orivon: APP, Bitcoin: APP, mailto: 'https://mail.example/inbox', tel: 7 } })
-    expect([...parseSchemeChoices(raw)]).toEqual([['magnet', APP]])
+  it('makes the app the active row and leaves Ask each time idle beside it', () => {
+    const service = registryIn(folder())
+    new SchemeChoices(service).set('magnet', APP)
+    expect(rowsOf(service, 'magnet')).toEqual(['built-in:idle', `${APP}:on`])
   })
 
-  it('survives a file that cannot be read', () => {
-    const path = fileIn()
-    writeFileSync(path, '{')
-    expect(new SchemeChoices(path).get('magnet')).toBeUndefined()
+  it('remembers a choice across a restart', () => {
+    const dir = folder()
+    new SchemeChoices(registryIn(dir)).set('magnet', APP)
+    const after = registryIn(dir)
+    expect(new SchemeChoices(after).get('magnet')).toBe(APP)
+    expect(rowsOf(after, 'magnet')).toEqual(['built-in:idle', `${APP}:on`])
+    expect(installedOnDisk(dir)).toHaveLength(1)
+  })
+
+  it('forgets a choice, says whether there was one, and leaves nothing of the app behind', () => {
+    const dir = folder()
+    const service = registryIn(dir)
+    const choices = new SchemeChoices(service)
+    choices.set('magnet', APP)
+    expect(choices.forget('magnet')).toBe(true)
+    expect(choices.forget('magnet')).toBe(false)
+    expect(rowsOf(service, 'magnet')).toEqual(['built-in:on'])
+    expect(new SchemeChoices(registryIn(dir)).get('magnet')).toBeUndefined()
+  })
+
+  it('lists the schemes an app was chosen for, in the order of Delete and of the site archive', () => {
+    const choices = new SchemeChoices(registryIn(folder()))
+    choices.set('magnet', APP)
+    choices.set('bitcoin', APP)
+    choices.set('mailto', 'https://mail.example')
+    expect(choices.schemesOf(APP).sort()).toEqual(['bitcoin', 'magnet'])
+    expect(choices.schemesOf('https://mail.example')).toEqual(['mailto'])
+  })
+
+  it('gives a scheme the browser does not list the row of asking each time as well', () => {
+    const service = registryIn(folder())
+    new SchemeChoices(service).set('mailto', APP)
+    expect(rowsOf(service, 'mailto')).toEqual(['built-in:idle', `${APP}:on`])
+  })
+
+  it('refuses a scheme the browser never routes and an origin that is not canonical', () => {
+    const service = registryIn(folder())
+    const choices = new SchemeChoices(service)
+    choices.set('https', APP)
+    choices.set('orivon', APP)
+    choices.set('magnet', 'https://torrent.example/path')
+    choices.set('magnet', 'not an origin')
+    expect(choices.schemesOf(APP)).toEqual([])
+    expect(service.entries().some((row) => !row.builtIn)).toBe(false)
+  })
+
+  it('keeps a plain-http origin until the browser quits and out of the file', () => {
+    const dir = folder()
+    const choices = new SchemeChoices(registryIn(dir))
+    choices.set('magnet', LOOPBACK)
+    expect(choices.get('magnet')).toBe(LOOPBACK)
+    expect(installedOnDisk(dir)).toEqual([])
+    expect(new SchemeChoices(registryIn(dir)).get('magnet')).toBeUndefined()
+  })
+
+  it('tells listeners when a choice changes, and only then', () => {
+    const service = registryIn(folder())
+    const choices = new SchemeChoices(service)
+    const heard = vi.fn()
+    const stop = choices.onChange(heard)
+    choices.set('magnet', APP)
+    choices.set('magnet', APP)
+    expect(heard).toHaveBeenCalledTimes(1)
+    service.change((entries) => setState(entries, { id: askEachTimeId('bitcoin'), key: 'bitcoin' }, 'off'))
+    expect(heard).toHaveBeenCalledTimes(1)
+    choices.forget('magnet')
+    expect(heard).toHaveBeenCalledTimes(2)
+    service.change((entries) => setState(entries, { id: askEachTimeId('magnet'), key: 'magnet' }, 'on'))
+    stop()
+    choices.set('magnet', APP)
+    expect(heard).toHaveBeenCalledTimes(2)
+  })
+
+  it('hears the person take the choice back in the registry, as the Integrations page does', () => {
+    const service = registryIn(folder())
+    const choices = new SchemeChoices(service)
+    choices.set('magnet', APP)
+    const heard = vi.fn()
+    choices.onChange(heard)
+    service.change((entries) => setState(entries, { id: askEachTimeId('magnet'), key: 'magnet' }, 'on'))
+    expect(heard).toHaveBeenCalledTimes(1)
+    expect(choices.get('magnet')).toBeUndefined()
+    expect(choices.schemesOf(APP)).toEqual([])
+  })
+
+  it('keeps no choice a registry that cannot be written refused', () => {
+    const dir = folder()
+    const service = registryIn(dir)
+    const failed = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const choices = new SchemeChoices({ ...service, change: () => ({ ok: false, reason: 'not-saved' }) })
+    choices.set('magnet', APP)
+    expect(choices.get('magnet')).toBeUndefined()
+    expect(failed).toHaveBeenCalled()
+    failed.mockRestore()
+  })
+
+  it('answers the calls the site deletion and the site archive make: schemes of an origin, then forget each', () => {
+    const service = registryIn(folder())
+    const choices = new SchemeChoices(service)
+    choices.set('magnet', APP)
+    choices.set('bitcoin', APP)
+    expect(choices.schemesOf(APP).sort()).toEqual(['bitcoin', 'magnet'])
+    for (const scheme of choices.schemesOf(APP)) choices.forget(scheme)
+    expect(choices.schemesOf(APP)).toEqual([])
+    expect(service.entries().some((row) => row.origin === APP)).toBe(false)
   })
 })

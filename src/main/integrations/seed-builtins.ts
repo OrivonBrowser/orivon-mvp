@@ -23,8 +23,13 @@ export interface MirrorSources {
 }
 
 /** What the sources describe from: this process, the extensions it has and the modules it defines. */
-export function builtinEnvFor (ctx: Pick<SubsystemContext, 'privateSession' | 'extensions'>): BuiltinEnv {
-  return { privateSession: ctx.privateSession, extensions: { list: () => ctx.extensions?.list() ?? [] }, modules: OFFICIAL_MODULES }
+export function builtinEnvFor (ctx: Pick<SubsystemContext, 'privateSession' | 'extensions' | 'integrations'>): BuiltinEnv {
+  return {
+    privateSession: ctx.privateSession,
+    extensions: { list: () => ctx.extensions?.list() ?? [] },
+    modules: OFFICIAL_MODULES,
+    linkSchemes: () => (ctx.integrations?.entries() ?? []).filter((row) => row.type === 'link-scheme').map((row) => row.key)
+  }
 }
 
 /** Registers every built-in. Safe to repeat: a row that is there keeps the person's choices. */
