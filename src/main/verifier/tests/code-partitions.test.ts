@@ -247,7 +247,7 @@ describe('forgetting what a principal\'s code kept in the node', () => {
   it('names the shared partition and every profile\'s anew, so the blocks cached in any of them are out of reach', async () => {
     const { parts } = fresh()
     parts.noteKept(SITE)
-    await createCodeFilesForgetter({ partitions: () => parts, profiles: EVERY_PARTITION, pins: vi.fn(async () => ({ ok: true, pins: [] })), unpin: vi.fn() })(SITE)
+    await createCodeFilesForgetter({ partitions: () => parts, profiles: EVERY_PARTITION, pins: vi.fn(async (): Promise<HostReplies['ipfs-pins']> => ({ ok: true, pins: [] })), unpin: vi.fn() })(SITE)
     for (const profile of EVERY_PARTITION) expect(parts.generationOf(SITE, profile)).toBe(1)
     expect(parts.generationOf(INTEGRATION, 'nym')).toBe(0)
     expect(parts.hasKept(SITE)).toBe(false)
