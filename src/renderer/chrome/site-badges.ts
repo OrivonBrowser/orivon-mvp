@@ -42,7 +42,7 @@ export function createSiteBadges (): ChromeModule {
     if (shieldEl === undefined || web3ScoreBtn === undefined || web3MarkEl === undefined) return
     shownScore = score
     paintShield(shieldEl, score?.level ?? null)
-    paintMark(web3MarkEl, score?.level ?? null, score?.unscored === true, score?.unprotected === true)
+    paintMark(web3MarkEl, score?.level ?? null, score?.unscored === true, score?.unprotected === true, (score?.warnings.length ?? 0) > 0)
     const label = shieldLabel(score)
     web3ScoreBtn.title = label
     web3ScoreBtn.setAttribute('aria-label', label)

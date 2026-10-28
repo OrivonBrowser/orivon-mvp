@@ -9,7 +9,7 @@ import type { Web3Score } from '../../main/browsing/site-trust.js'
 // renderer module in this tree already follows.
 
 function score (overrides: Partial<Web3Score> = {}): Web3Score {
-  return { level: 1, overridden: false, judgedBy: undefined, disagreeing: [], pending: false, delivery: 1, deliveryOverridden: false, localDev: false, unscored: false, unprotected: false, server: undefined, noProvider: false, unreachable: false, ...overrides }
+  return { level: 1, overridden: false, judgedBy: undefined, disagreeing: [], warnings: [], pending: false, delivery: 1, deliveryOverridden: false, localDev: false, unscored: false, unprotected: false, server: undefined, noProvider: false, unreachable: false, ...overrides }
 }
 
 describe('web3Mark', () => {
@@ -85,6 +85,18 @@ describe('shieldLabel', () => {
     const disagreeing = [{ by: 'Kann', level: 2 }, { by: 'Mira', level: 1 }]
     expect(shieldLabel(score({ level: 4, judgedBy: 'Attila', disagreeing }))).toBe('Website level 4 (Web3), judged by Attila; Kann says L2, Mira says L1')
     expect(shieldLabel(score({ level: 3, judgedBy: 'Attila', disagreeing: [{ by: 'Kann', level: 4 }], localDev: true }))).toBe('Website level 3 (Web2.5), judged by Attila; Kann says L4 (developer mode)')
+  })
+
+  it('adds each warning, named by the provider that gave it, last of all', () => {
+    const warnings = [{ by: 'Attila', kind: 'phishing' as const }]
+    expect(shieldLabel(score({ level: 4, judgedBy: 'Attila', warnings }))).toBe('Website level 4 (Web3), judged by Attila · Warning: phishing (Attila)')
+    expect(shieldLabel(score({ level: 4, judgedBy: 'Attila', disagreeing: [{ by: 'Kann', level: 2 }], localDev: true, warnings: [...warnings, { by: 'Kann', kind: 'drainer' }] })))
+      .toBe('Website level 4 (Web3), judged by Attila; Kann says L2 (developer mode) · Warning: phishing (Attila), wallet drainer (Kann)')
+    expect(shieldLabel(score({ level: 2, unscored: true, noProvider: false, warnings }))).toBe('Website level 2 (Web?): no Web3 Score for this site yet · Warning: phishing (Attila)')
+  })
+
+  it('keeps a warning beside a developer override, which only changes the level', () => {
+    expect(shieldLabel(score({ level: 4, overridden: true, warnings: [{ by: 'Attila', kind: 'malware' }] }))).toBe('Website level 4 (Web3) (developer override) · Warning: malware (Attila)')
   })
 
   it('says nothing of other providers when none disagrees, and names them without "judged by" for a level no provider judged', () => {

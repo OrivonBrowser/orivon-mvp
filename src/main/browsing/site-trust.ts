@@ -24,7 +24,7 @@ import { originHost } from '../../trust/home-line.js'
 import { canonicalCid } from '../../protocols/ipfs/names.js'
 import type { ProviderVerdict } from '../../trust/score-provider.js'
 import { NO_MIX } from '../../trust/score-mix.js'
-import type { Mix } from '../../trust/score-mix.js'
+import type { Mix, MixWarning } from '../../trust/score-mix.js'
 import type { PinRecord } from '../../broker/policy/pin.js'
 import type { EvidenceRow, LoadedFrom, NameEvidence } from '../verifier/name-evidence.js'
 import type { SiteLoading } from './site-loading.js'
@@ -89,6 +89,8 @@ export interface Web3Score {
   readonly judgedBy: string | undefined
   /** The other providers that judged another level than the one `judgedBy` gave; empty unless `judgedBy` is set. */
   readonly disagreeing: readonly { readonly by: string, readonly level: number }[]
+  /** What any provider the person has on warns this page of, each named by the provider; empty when none does. */
+  readonly warnings: readonly MixWarning[]
   /** The provider was still being asked; asking again soon gets its answer. */
   readonly pending: boolean
   readonly delivery: DeliveryLevel
@@ -117,6 +119,7 @@ export function web3Score (trust: SiteTrust | null): Web3Score | null {
     overridden,
     judgedBy: trust.judgedShown && trust.judged.status === 'judged' ? trust.judged.provider.name : undefined,
     disagreeing: trust.judged.status === 'judged' && !overridden && (trust.judgedShown || trust.mix.shown?.level === trust.displayedLevel) ? trust.mix.disagreeing : [],
+    warnings: trust.mix.warnings,
     pending: trust.judged.status === 'pending' || trust.mix.pendingFirst || trust.homePending,
     delivery: trust.displayedDelivery,
     deliveryOverridden: trust.deliveryOverride !== undefined,
