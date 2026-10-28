@@ -296,3 +296,23 @@ has a line, so a capability cannot land without that decision.
 | `secrets` | not covered: no spec drives `orivon.secrets` from an app's page |
 | `trust.score` | `score-lookup-needs-the-trust-grant`, `score-lookup-answers-the-chosen-provider`, `score-counts-only-at-listed-names` |
 | `devices.hid` | `app-hid-undeclared-is-refused`, `app-hid-declared-opens-the-chooser`, `app-hid-device-asked-and-announced`, `app-hid-approved-device-is-remembered`, `app-hid-device-can-be-forgotten`, `website-hid-chooser-unless-blocked` |
+
+## Standard code coverage
+
+Every official Standard code, the `code` of each module in `src/standards/official/`, has a line here: the rows that
+say what a page can count on once it asks for the code through `orivon.use`, or `not covered: <reason>`. A module
+added to that folder fails CI until it has a line, so a code cannot ship without that decision. A line names only rows
+whose spec exists; until a code's spec is written its line says why it is not covered, and the commit that adds the row
+and the spec replaces the line.
+
+| Code | Proven by rows |
+|---|---|
+| `BTC_NET_0_1` | `use-null-without-provider` |
+| `BTC_PRICE_0_1` | `use-null-without-provider` |
+| `CRYPTO_ACCESS_0_1` | not covered: no spec calls this code's functions from a page |
+| `ETH_NET_0_1` | not covered: no spec calls this code's functions from a page |
+| `ETH_PRICE_0_1` | `use-null-without-provider` |
+| `IPFS_0_1` | not covered: no spec calls this code's functions from a page |
+| `NAMES_0_1` | not covered: no spec calls this code's functions from a page |
+| `SWARM_0_1` | not covered: no spec calls this code's functions from a page |
+| `WEB3_SCORE_0_1` | not covered: no spec calls this code's functions from a page |
