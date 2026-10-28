@@ -35,7 +35,7 @@ import { createTemporaryRoutes, temporarySessionShowing } from './temporary-rout
 import { createNym } from './nym-launch.js'
 import { createRouteService } from './route-service.js'
 import { SHARED_ORIGIN } from './route-hub.js'
-import { tunnelDefaultChanged } from '../verifier/verifier-subsystem.js'
+import { forgetKeptFilesInProfile, tunnelDefaultChanged } from '../verifier/verifier-subsystem.js'
 import { RouteStore } from './route-store.js'
 import { profileIsolationSecret } from './isolation-secret.js'
 import { startDeadEnd } from './dead-end.js'
@@ -82,6 +82,7 @@ export const routeSubsystem: Subsystem = {
         isPinned: isOriginPinnedSync,
         isPersistable: isPersistableOrigin,
         removeSiteStorage: async (partition, origin) => { await siteSessions.removeStorage(partition, origin) },
+        forgetKeptFiles: forgetKeptFilesInProfile,
         dropServiceWorkers: async (partition, origin) => { await (partition === undefined ? session.defaultSession : session.fromPartition(partition)).clearStorageData({ origin, storages: ['serviceworkers'] }) }
       },
       electron: {
