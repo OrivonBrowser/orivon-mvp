@@ -17,7 +17,7 @@ export function createIntegrationChip (): ChromeModule {
       const el = must(region.querySelector<HTMLButtonElement>('button'), '#integration-chip button missing')
       button = el
       words = must(el.querySelector<HTMLElement>('.integration-chip-text'), '.integration-chip-text missing')
-      el.addEventListener('pointerdown', (event) => { if (event.button === 0) ctx.shell.press('main') })
+      el.addEventListener('pointerdown', (event) => { if (event.button === 0) ctx.shell.press('uses') })
       el.addEventListener('click', () => {
         const active = ctx.activeTab()
         if (!hasSite(active)) return

@@ -52,7 +52,7 @@ describe('the integration chip', () => {
   it('opens the site info of the page in front under itself, and notes the press first', () => {
     const { shell, listeners } = mount(site)
     listeners.get('pointerdown')?.({ button: 0 })
-    expect(shell.press).toHaveBeenCalledWith('main')
+    expect(shell.press).toHaveBeenCalledWith('uses')
     listeners.get('click')?.({ button: 0 })
     expect(shell.openSiteInfo).toHaveBeenCalledWith({ x: 1, y: 2, width: 3, height: 4 }, 'uses', 'https://shop.example/')
   })
