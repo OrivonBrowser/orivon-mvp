@@ -3,7 +3,7 @@
 import { expect } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { appManifest, pageCall } from '../app-behaviours/app-behaviour-support.js'
-import { readQuestion, waitQuestion } from '../support/question-support.js'
+import { answerQuestion, questionGone, readQuestion, waitQuestion } from '../support/question-support.js'
 import type { AppServer } from '../app-behaviours/app-behaviour-support.js'
 import { popoverShown, waitFor } from '../support/smoke-helpers.mjs'
 
@@ -151,4 +151,11 @@ export async function waitMissingProviderSheet (app: ElectronApplication): Promi
   expect(found, 'a missing-provider sheet is on screen').toBe(true)
   await (panel as Page).waitForSelector('.q:not(.arming)')
   return panel as Page
+}
+
+/** Ends the missing-provider sheet that follows an Allow for a code nothing provides, so a spec that went on to read other things has the panel free again. */
+export async function dismissMissingProviderSheet (app: ElectronApplication): Promise<void> {
+  await waitMissingProviderSheet(app)
+  await answerQuestion(app, 'Cancel')
+  expect(await waitFor(async () => await questionGone(app)), 'the missing-provider sheet is gone').toBe(true)
 }

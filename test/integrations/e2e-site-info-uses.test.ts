@@ -10,7 +10,7 @@ import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
-import { askUse, askUseTracked, callHeld, closeSiteInfo, holdHandle, NAMED_HOST_RULES, openSiteInfo, readUses, registerBareSite, startAppServer, underName } from './use-support.js'
+import { askUse, askUseTracked, callHeld, closeSiteInfo, dismissMissingProviderSheet, holdHandle, NAMED_HOST_RULES, openSiteInfo, readUses, registerBareSite, startAppServer, underName } from './use-support.js'
 import type { AppServer } from './use-support.js'
 
 const WEB3_SCORE_PROVIDER = 'Your Web3 Score provider (the provider you chose)'
@@ -54,6 +54,8 @@ async function holdThree (site: AppServer, view: Page): Promise<void> {
   await waitQuestion(app)
   await answerQuestion(app, 'Only this time')
   expect(await bitcoin.outcome).toMatchObject({ handles: [null] })
+  // Nothing provides the Bitcoin network, so the sheet that offers to look for one follows the answer; it is left for now.
+  await dismissMissingProviderSheet(app)
 }
 
 const summaryText = async (popup: Page): Promise<string | null> => await popup.locator('#uses-summary').textContent()

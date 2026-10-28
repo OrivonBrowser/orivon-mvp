@@ -21,7 +21,7 @@ import { codeGrantQuestion, describeCodeGrant } from '../../src/main/consent/cod
 import type { CodeFacts } from '../../src/main/consent/code-grant-words.js'
 import { missingProviderQuestion } from '../../src/main/consent/missing-provider-sheet.js'
 import type { ElectronApplication } from 'playwright'
-import { askUseTracked, closeSiteInfo, NAMED_HOST_RULES, openSiteInfo, readUses, registerBareSite, startAppServer, underName } from '../integrations/use-support.js'
+import { askUseTracked, closeSiteInfo, dismissMissingProviderSheet, NAMED_HOST_RULES, openSiteInfo, readUses, registerBareSite, startAppServer, underName } from '../integrations/use-support.js'
 
 /** The address text of a fixture page: its port changes on every run. */
 const FIXTURE_ADDRESS: Rect = { x: 240, y: 44, width: 260, height: 24 }
@@ -337,6 +337,7 @@ for (const scheme of SCHEMES) {
         await waitQuestion(app)
         await answerQuestion(app, 'Only this time')
         await bitcoin.outcome
+        await dismissMissingProviderSheet(app)
 
         const popup = await openSiteInfo(app, chrome)
         check('the main page counts three uses', await popup.locator('#uses-summary').textContent() === 'Uses 3 things from your browser')
