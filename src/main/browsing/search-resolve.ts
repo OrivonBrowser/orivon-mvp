@@ -36,7 +36,7 @@ export interface ResolvedSearch {
  * the default is still called by its name. */
 export function defaultEngineFor (engineId: string, customTemplate: string, engines: readonly EngineView[]): DefaultEngine {
   const template = defaultTemplate(engineId, customTemplate)
-  const match = engines.find((engine) => engine.template === template)
+  const match = engines.find((engine) => engine.id === engineId && engine.template === template) ?? engines.find((engine) => engine.template === template)
   return { id: match?.id ?? engineId, name: match?.name ?? '', template }
 }
 

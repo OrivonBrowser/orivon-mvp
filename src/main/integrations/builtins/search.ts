@@ -9,6 +9,10 @@ import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { CUSTOM_SEARCH_ENGINE, SEARCH_ENGINES, WEB3_SEARCH_ENGINES, isValidSearchTemplate } from '../../browsing/search-engines.js'
 import type { EngineSource, InstalledSearchEngine, Web3SearchEngine, WebEngine } from '../../browsing/search-engines.js'
 
+import { isAllowedEndpoint } from '../../omnibox/suggest-fetch.js'
+import { isNonPublicAddressLiteral } from '../../../broker/policy/address.js'
+import { isLoopbackHost } from '../../../broker/policy/origin.js'
+
 const KEY = 'search'
 const WEB2_PREFIX = 'builtin:search-'
 const WEB3_PREFIX = 'builtin:search-web3-'
@@ -34,7 +38,14 @@ export function web3EnginesOf (entries: readonly IntegrationEntry[]): Web3Search
 function installedEngine (row: IntegrationEntry): InstalledSearchEngine | undefined {
   const { declaration } = row
   if (declaration?.type !== 'search' || row.origin === undefined || !isValidSearchTemplate(declaration.url)) return undefined
-  return { id: row.id, label: row.name, template: declaration.url, origin: row.origin, ...(declaration.suggest === undefined ? {} : { suggestUrl: declaration.suggest }) }
+  return { id: row.id, label: row.name, template: declaration.url, origin: row.origin, ...(mayAskForSuggestions(declaration.suggest) ? { suggestUrl: declaration.suggest } : {}) }
+}
+
+/** Whether a site's suggestion address is one the typed text may go to: https with `%s`, on a host that is not this computer or a literal private address (a name that resolves to one is refused when the request is made). */
+function mayAskForSuggestions (address: string | undefined): address is string {
+  if (address === undefined || !isAllowedEndpoint(address)) return false
+  const { hostname } = new URL(address.split('%s').join('x'))
+  return !isLoopbackHost(hostname) && !isNonPublicAddressLiteral(hostname.replace(/^\[|\]$/g, ''))
 }
 
 /** The Web2 engines whose rows are on, in the person's order: Orivon's own, and a site's whose address can still be searched with. */

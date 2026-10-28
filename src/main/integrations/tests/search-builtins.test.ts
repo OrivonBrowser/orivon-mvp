@@ -65,6 +65,16 @@ describe('the engines a site added', () => {
     expect(engineSourceOver(() => service.entries()).web2().map((engine) => engine.id)).toContain(SITE_ENGINE_ID)
   })
 
+  it.each([
+    'https://192.168.1.1/x?q=%s', 'https://localhost:8443/?q=%s', 'https://[::1]/?q=%s', 'https://10.0.0.5/s?q=%s', 'https://search.example/suggest?q=', 'http://search.example/s?q=%s'
+  ])('offer no suggestions at %s, but still search', (suggest) => {
+    const service = open()
+    service.install(installed(siteSearch({ suggest }), 'search', SITE))
+    const engine = web2EnginesOf(service.entries()).find((candidate) => candidate.id === SITE_ENGINE_ID)
+    expect(engine?.template).toBe('https://search.example/?q=%s')
+    expect(engine?.suggestUrl).toBeUndefined()
+  })
+
   it('are left out while off, and when their address can no longer be searched with', () => {
     const service = open()
     service.install(installed(siteSearch(), 'search', SITE))

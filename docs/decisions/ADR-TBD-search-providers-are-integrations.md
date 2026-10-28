@@ -60,8 +60,9 @@ modes, so the mapping above is needed wherever the two pages meet.
 
 ## Consequences
 
-- An engine switched off on the Integrations page disappears from Settings, from the keyword list and from the choices. The
-  last engine of a mode keeps answering while it is off, because a mode with no engine would send a typed search nowhere.
+- An engine switched off on the Integrations page disappears from Settings, from the keyword list and from the choices. With
+  every engine of a mode off, the mode searches with the first engine Orivon ships for it (DuckDuckGo, Explore), because a
+  mode with no engine would send a typed search nowhere.
 - A setting that names an uninstalled engine keeps naming it. The engine returns as the default if the same site offers it
   again under the same id; until then the first engine open is used.
 - The default flag of the registry is a mirror of Settings, so the file of built-in choices holds a flag that the next start
