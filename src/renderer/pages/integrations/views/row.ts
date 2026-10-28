@@ -29,7 +29,8 @@ function nameCell (row: IntegrationRow, ctx: PageContext): HTMLElement {
 
 function healthCell (row: IntegrationRow): HTMLElement {
   const words = row.turnedOff === undefined ? healthWords(row.health) : turnedOffWords(row.turnedOff)
-  const cell = h('span', { className: 'row-health' }, h('span', { className: `dot ${DOT_BY_STATUS[row.health.status]}` }), h('span', { textContent: words }))
+  const dot = row.turnedOff === undefined ? DOT_BY_STATUS[row.health.status] : 'idle'
+  const cell = h('span', { className: 'row-health' }, h('span', { className: `dot ${dot}` }), h('span', { textContent: words }))
   if (row.turnedOff !== undefined) cell.title = words
   if (row.state === 'ask') cell.append(h('span', { className: 'muted', textContent: ' · Asks first' }))
   return cell

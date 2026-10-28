@@ -56,7 +56,7 @@
 .irow:only-child { border-radius: 9px; }
 .irow:hover { background: var(--whover); }
 .irow.off .row-main, .irow.off .row-tile, .irow.off .row-health { opacity: 0.6; }
-.irow.turned-off .row-health { flex-basis: 260px; opacity: 1; }
+.irow.turned-off .row-health { opacity: 1; }
 .irow.turned-off .row-health > span:last-child { white-space: normal; }
 .irow.drag-lifted { opacity: 1; background: var(--wpanel); box-shadow: 0 6px 18px color-mix(in srgb, var(--wink) 22%, transparent); position: relative; z-index: 2; }
 
