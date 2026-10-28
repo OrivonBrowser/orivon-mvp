@@ -103,3 +103,17 @@ describe('a table that breaks the rule is refused before any node is expanded', 
     expect(new ValueError('x').code).toBe('invalid')
   })
 })
+
+describe('a member list is bounded before it is walked', () => {
+  it('refuses an array-like of an enormous length at once', () => {
+    const table = { nodes: [{ tag: 'array-of', val: { length: 2 ** 32 - 2 } }], root: 0 }
+    expect(() => fromTable(table as never)).toThrow(ValueError)
+  })
+
+  it('refuses an array node whose list is a plain object, and a list past the node bound', () => {
+    expect(() => fromTable({ nodes: [{ tag: 'array-of', val: { length: 1 } }], root: 0 } as never)).toThrow(ValueError)
+    expect(() => fromTable({ nodes: [{ tag: 'array-of', val: { length: MAX_NODES + 1 } }], root: 0 } as never)).toThrow(ValueError)
+    expect(() => fromTable({ nodes: [{ tag: 'object-of', val: new Array(MAX_NODES + 1).fill(['a', 1]) }], root: 0 } as never)).toThrow(ValueError)
+  })
+})
+

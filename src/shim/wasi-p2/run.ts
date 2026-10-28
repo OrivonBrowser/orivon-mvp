@@ -4,9 +4,9 @@
 // export (a reactor, which stays instantiated and is called more than once).
 
 import { ComponentExit } from './basics.js'
-import { ASYNC_EXPORTS, REACTOR_EXPORT, REACTOR_IMPORT, isJcoOutput, reactorTranspileCommand, transpileCommand, unmarkedAsyncImports } from './jco-output.js'
+import { ASYNC_EXPORTS, BACKGROUND_EXPORT, REACTOR_EXPORT, REACTOR_IMPORT, isJcoOutput, reactorTranspileCommand, transpileCommand, unmarkedAsyncImports } from './jco-output.js'
 
-export { REACTOR_EXPORT, REACTOR_IMPORT, isJcoOutput, reactorTranspileCommand, transpileCommand, unmarkedAsyncImports }
+export { BACKGROUND_EXPORT, REACTOR_EXPORT, REACTOR_IMPORT, isJcoOutput, reactorTranspileCommand, transpileCommand, unmarkedAsyncImports }
 
 export type GetCoreModule = (name: string) => Promise<WebAssembly.Module>
 export type Instantiate = (getCoreModule: GetCoreModule, imports: Record<string, unknown>) => Promise<Record<string, unknown>>

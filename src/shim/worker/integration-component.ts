@@ -6,13 +6,12 @@ import { VIRTUAL_ROOT } from '../virtual-root.js'
 import { glueRefusal } from '../wasi-p2/glue-check.js'
 import { componentImports } from '../wasi-p2/imports.js'
 import { InputStream, OutputStream } from '../wasi-p2/io.js'
-import { REACTOR_EXPORT, REACTOR_IMPORT, callExport, instantiateReactor, unmarkedAsyncImports } from '../wasi-p2/run.js'
+import { BACKGROUND_EXPORT, REACTOR_EXPORT, REACTOR_IMPORT, callExport, instantiateReactor, unmarkedAsyncImports } from '../wasi-p2/run.js'
 import type { Instantiate } from '../wasi-p2/run.js'
 import { isComponentFailure } from './integration-component-protocol.js'
 import type { ComponentCall, ComponentFailure, ComponentOutcome, ComponentStart, FromComponent, ToComponent } from './integration-component-protocol.js'
 import type { WitValue } from './integration-value.js'
 
-const BACKGROUND_EXPORT = 'orivon:integration/background'
 export interface IntegrationParent {
   post: (message: FromComponent) => void
   onMessage: (handler: (message: ToComponent) => void) => void
@@ -27,6 +26,12 @@ export interface IntegrationComponentDeps {
   readonly fetchBytes: (url: string) => Promise<ArrayBuffer>
   /** Evaluates the glue at `url` and returns its `instantiate`. */
   readonly loadGlue: (url: string, text: string) => Promise<Instantiate>
+}
+
+/** Whether the component exports the background interface at all; the provider role reports it without calling it. */
+const exportsBackground = (exports: Record<string, unknown>): boolean => {
+  const members = Object.entries(exports).find(([key]) => key === BACKGROUND_EXPORT || key.startsWith(`${BACKGROUND_EXPORT}@`))?.[1]
+  return typeof members === 'object' && members !== null && typeof (members as Record<string, unknown>).run === 'function'
 }
 
 const fail = (failure: ComponentFailure): ComponentOutcome => ({ ok: false, failure })
@@ -114,15 +119,17 @@ export async function runIntegrationComponent (start: ComponentStart, parent: In
     }
   }
   let run: (() => Promise<unknown>) | undefined
+  let hasBackground = false
   try {
     exports = await prepare(start, deps, uses)
     if (start.role === 'provider' && callProvider() === undefined) throw new Error(`the component does not export ${REACTOR_EXPORT}`)
-    run = callExport(exports, BACKGROUND_EXPORT, 'run')
+    run = start.role === 'background' ? callExport(exports, BACKGROUND_EXPORT, 'run') : undefined
+    hasBackground = run !== undefined || (start.role !== 'background' && exportsBackground(exports))
   } catch (error) {
     parent.post({ type: 'component-failed', reason: String((error as Error)?.message ?? error) })
     return
   }
-  parent.post({ type: 'component-ready', background: run !== undefined })
+  parent.post({ type: 'component-ready', background: hasBackground })
   if (run === undefined || start.role !== 'background') return
   try {
     await run()

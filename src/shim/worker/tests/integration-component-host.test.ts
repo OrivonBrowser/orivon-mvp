@@ -117,7 +117,7 @@ describe('the host document\'s half of a component', () => {
     const first = host.call('C', 'add', [1, 1], context())
     const waiting = host.call('C', 'add', [2, 2], context())
     await ready((await settledWorker(workers))!)
-    timers[1]!.callback()
+    timers[2]!.callback()
     await expect(waiting).rejects.toMatchObject({ code: 'timeout' })
     expect(workers[0]!.terminated).toBe(false)
     await answer(workers[0]!, workers[0]!.calls()[0]!.id)
@@ -288,3 +288,30 @@ async function settledWorker (workers: FakeWorker[]): Promise<FakeWorker | undef
   await settled()
   return workers[0]
 }
+
+describe('a Worker that is still starting', () => {
+  it('survives the first call\'s deadline and serves the next call', async () => {
+    const { host, workers, context, timers } = rig()
+    const first = host.call('CALC_0_1@x.eth', 'add', [1, 2], context())
+    await settled()
+    timers.find((timer) => timer.ms === 5000)!.callback()
+    await expect(first).rejects.toMatchObject({ code: 'timeout' })
+    expect(workers[0]!.terminated).toBe(false)
+    const second = host.call('CALC_0_1@x.eth', 'add', [3, 4], context())
+    await settled()
+    await ready(workers[0]!)
+    expect(workers).toHaveLength(1)
+    await answer(workers[0]!, workers[0]!.calls()[0]!.id)
+    await expect(second).resolves.toBe(1)
+  })
+
+  it('is stopped by its own start timer when it never becomes ready', async () => {
+    const { host, workers, context, timers } = rig()
+    const first = host.call('CALC_0_1@x.eth', 'add', [1, 2], context({ deadlineAt: 1000 + 10 ** 9 }))
+    await settled()
+    timers.find((timer) => timer.ms === 30_000)!.callback()
+    await expect(first).rejects.toMatchObject({ code: 'unavailable' })
+    expect(workers[0]!.terminated).toBe(true)
+  })
+})
+

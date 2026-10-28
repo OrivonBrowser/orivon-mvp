@@ -41,11 +41,13 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 function membersOf (node: Record<string, unknown>): number[] | undefined {
   if (node.tag === 'array-of') {
     const list = node.val
-    if (!isRecord(list) || typeof (list as { length?: unknown }).length !== 'number') throw new ValueError('an array node lists no members')
+    if (!Array.isArray(list) && !ArrayBuffer.isView(list)) throw new ValueError('an array node lists no members')
+    if ((list as ArrayLike<unknown>).length > MAX_NODES) throw new ValueError('a container lists more members than a table holds')
     return Array.from(list as unknown as ArrayLike<unknown>, (member) => member as number)
   }
   if (node.tag === 'object-of') {
     if (!Array.isArray(node.val)) throw new ValueError('an object node lists no members')
+    if (node.val.length > MAX_NODES) throw new ValueError('a container lists more members than a table holds')
     return (node.val as unknown[]).map((pair) => {
       if (!Array.isArray(pair) || pair.length !== 2 || typeof pair[0] !== 'string') throw new ValueError('an object member is not a name and an index')
       return pair[1] as number

@@ -64,6 +64,8 @@ interface Instance {
   readonly worker: ComponentWorker
   readonly ready: Promise<void>
   alive: boolean
+  /** Whether the Worker has said it is ready; until then a call's deadline does not stop it. */
+  started: boolean
   /** Whether the component exports something to run between calls; known once it is ready. */
   hasBackground: boolean
 }
@@ -73,6 +75,9 @@ function failureFor (error: unknown): ComponentFailure {
   const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined
   return isComponentFailure(code) ? code : 'unavailable'
 }
+
+/** How long a Worker may take to compile and instantiate before it is stopped, whatever the calls waiting. */
+const START_MS = 30_000
 
 const failed = (code: ComponentFailure, message: string): Error => Object.assign(new Error(message), { code })
 
@@ -108,10 +113,12 @@ export function createComponentHost (deps: ComponentHostDeps): ComponentHost {
     let settle!: { resolve: () => void, reject: (error: Error) => void }
     const ready = new Promise<void>((resolve, reject) => { settle = { resolve, reject } })
     ready.catch(() => {})
-    const made: Instance = { worker, ready, alive: true, hasBackground: false }
+    const made: Instance = { worker, ready, alive: true, started: false, hasBackground: false }
+    const startTimer = setTimer(() => { gone('the component did not start in time', undefined) }, START_MS)
     const gone = (reason: string, failure: ComponentFailure | undefined): void => {
       if (!made.alive) return
       made.alive = false
+      clearTimer(startTimer)
       try { worker.terminate() } catch { /* already stopped */ }
       settle.reject(failed('unavailable', reason))
       onGone(made, failure)
@@ -120,7 +127,7 @@ export function createComponentHost (deps: ComponentHostDeps): ComponentHost {
       if (!made.alive) return
       const message = event.data as FromComponent
       if (typeof message !== 'object' || message === null) return
-      if (message.type === 'component-ready') { made.hasBackground = message.background; settle.resolve() }
+      if (message.type === 'component-ready') { made.hasBackground = message.background; made.started = true; clearTimer(startTimer); settle.resolve() }
       else if (message.type === 'component-failed') gone(String(message.reason), undefined)
       else if (message.type === 'component-result') finish(made, message)
       else if (message.type === 'component-background-ended') gone('the background run ended', message.failure)
@@ -166,6 +173,7 @@ export function createComponentHost (deps: ComponentHostDeps): ComponentHost {
   }
 
   const overran = (pending: Pending): void => {
+    if (current === pending && instance?.started === false) { settleCurrent((p) => { p.reject(failed('timeout', 'the call outlived its deadline while the component started')) }); return }
     if (current === pending) { lose('timeout', 'the call outlived its deadline'); return }
     const at = queue.indexOf(pending)
     if (at >= 0) { queue.splice(at, 1); pending.reject(failed('timeout', 'the call outlived its deadline while waiting')) }

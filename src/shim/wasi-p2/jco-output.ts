@@ -47,6 +47,7 @@ export const REACTOR_IMPORT = 'orivon:integration/uses'
 export const REACTOR_EXPORT = 'orivon:integration/provider'
 const REACTOR_ASYNC_IMPORTS: readonly string[] = [`${REACTOR_IMPORT}#call`]
 const REACTOR_ASYNC_EXPORTS: readonly string[] = [`${REACTOR_EXPORT}#call`]
+export const BACKGROUND_EXPORT = 'orivon:integration/background'
 const REACTOR_GLUE_NAMES = new Set([...ASYNC_GLUE_NAMES, ...REACTOR_ASYNC_IMPORTS.map(glueName)])
 
 /** Whether `text` is jco's instantiation-mode output at all: a fallback page served for a missing file is not. */
@@ -75,10 +76,13 @@ export function transpileCommand (component: string): string {
     `--async-exports wasi:cli/run#run ${ASYNC_IMPORTS.map((selector) => `--async-imports '${selector}'`).join(' ')}`
 }
 
-/** The command `transpileCommand` names, for a logic component: its one import and its one export are asynchronous as well. */
-export function reactorTranspileCommand (component: string): string {
+/**
+ * The command `transpileCommand` names, for a logic component: its one import and its one export are asynchronous as well.
+ * `background` adds `background.run` for a component that exports it; naming an export a component lacks is not needed otherwise.
+ */
+export function reactorTranspileCommand (component: string, background = false): string {
   const name = component.replace(/^.*\//, '').replace(/\.wasm$/, '')
   return `jco transpile ${component} --name ${name} -o ${name}.p2 --instantiation async --async-mode jspi --no-nodejs-compat ` +
-    [...REACTOR_ASYNC_EXPORTS.map((selector) => `--async-exports '${selector}'`), ...[...ASYNC_IMPORTS, ...REACTOR_ASYNC_IMPORTS].map((selector) => `--async-imports '${selector}'`)].join(' ')
+    [...[...REACTOR_ASYNC_EXPORTS, ...(background ? [`${BACKGROUND_EXPORT}#run`] : [])].map((selector) => `--async-exports '${selector}'`), ...[...ASYNC_IMPORTS, ...REACTOR_ASYNC_IMPORTS].map((selector) => `--async-imports '${selector}'`)].join(' ')
 }
 

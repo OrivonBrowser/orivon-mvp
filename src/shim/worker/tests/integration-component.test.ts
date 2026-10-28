@@ -130,3 +130,43 @@ describe.skipIf(!hasJspi)('the committed logic component, in the Worker', () => 
     expect(GLUE.startsWith(BASE)).toBe(true)
   })
 })
+
+describe('a component that exports the background interface, with a fake instantiate', () => {
+  const provider = async (): Promise<WitValue> => integer(1)
+  const exportsOf = (run: () => Promise<unknown>): Record<string, unknown> => ({
+    'orivon:integration/provider': { call: provider },
+    'orivon:integration/background': { run }
+  })
+  const depsWith = (exports: Record<string, unknown>): ReturnType<typeof componentDeps> => ({
+    ...componentDeps(),
+    fetchText: async () => '',
+    loadGlue: async () => async () => exports
+  })
+
+  it('serves calls and reports the background export when run is not transpiled as asynchronous, since a provider never calls it', async () => {
+    const far = rig()
+    void runIntegrationComponent(START, far.parent, depsWith(exportsOf((() => undefined) as unknown as () => Promise<unknown>)))
+    expect(await far.next('component-ready')).toEqual({ type: 'component-ready', background: true })
+    expect(await call(far, 'add', [integer(1), integer(1)])).toEqual({ ok: true, value: integer(1) })
+  })
+
+  it('fails only the background role when run is not asynchronous', async () => {
+    const far = rig()
+    void runIntegrationComponent({ ...START, role: 'background' }, far.parent, depsWith(exportsOf((() => undefined) as unknown as () => Promise<unknown>)))
+    expect(await far.next('component-failed')).toMatchObject({ type: 'component-failed', reason: expect.stringContaining('asynchronous') as unknown as string })
+  })
+
+  it('reports the end of a run that resolves', async () => {
+    const far = rig()
+    void runIntegrationComponent({ ...START, role: 'background' }, far.parent, depsWith(exportsOf(async () => undefined)))
+    expect(await far.next('component-background-ended')).toEqual({ type: 'component-background-ended', failure: undefined })
+  })
+
+  it('reports the failure a run ends in', async () => {
+    const far = rig()
+    const run = async (): Promise<never> => { throw Object.assign(new Error('limit'), { payload: 'limit' }) }
+    void runIntegrationComponent({ ...START, role: 'background' }, far.parent, depsWith(exportsOf(run)))
+    expect(await far.next('component-background-ended')).toEqual({ type: 'component-background-ended', failure: 'limit' })
+  })
+})
+

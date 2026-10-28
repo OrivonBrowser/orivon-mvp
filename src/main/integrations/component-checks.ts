@@ -40,7 +40,7 @@ export async function checkComponent (declaration: Integration, files: BundleFil
   const refusal = glueRefusal(text, { egress })
   if (refusal !== null) return glueRefused(gluePath, refusal)
   const unmarked = unmarkedAsyncImports(text, true)
-  if (unmarked.length > 0) return glueRefused(gluePath, `it lowers ${unmarked.join(', ')} synchronously; transpile with ${reactorTranspileCommand(module)}`)
+  if (unmarked.length > 0) return glueRefused(gluePath, `it lowers ${unmarked.join(', ')} synchronously; transpile with ${reactorTranspileCommand(module)} (a component that exports background.run: ${reactorTranspileCommand(module, true)})`)
   const cores = [...new Set([...text.matchAll(CORE_MODULE)].map((match) => match[1] as string))]
   if (cores.length > MAX_CORE_MODULES) return glueRefused(gluePath, `it compiles more than ${String(MAX_CORE_MODULES)} core modules`)
   for (const name of cores) {
