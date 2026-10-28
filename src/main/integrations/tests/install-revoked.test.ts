@@ -47,6 +47,6 @@ describe('an install the revocation list names', () => {
     const revokedBy = entries({ kind: 'origin', value: ORIGIN, reason: 'A fake site.' })
     const context = { origin: ORIGIN, entries: [], standards: standardsWith(), revocationFor: revokedBy.reasonFor }
     expect(checkDeclaration(search, context).map((refusal) => refusal.code)).toEqual(['revoked'])
-    expect(checkDeclaration(search, { origin: ORIGIN, entries: [], standards: standardsWith() })).toEqual([])
+    expect(checkDeclaration(search, { origin: ORIGIN, entries: [], standards: standardsWith(), revocationFor: () => undefined })).toEqual([])
   })
 })
