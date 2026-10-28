@@ -85,6 +85,7 @@ export const routeSubsystem: Subsystem = {
         forgetKeptFiles: forgetKeptFilesInProfile,
         dropServiceWorkers: async (partition, origin) => { await (partition === undefined ? session.defaultSession : session.fromPartition(partition)).clearStorageData({ origin, storages: ['serviceworkers'] }) }
       },
+      integrationBroker: () => ctx.broker,
       electron: {
         isApp: isOriginServedFromCacheSync,
         broker: () => ctx.broker,

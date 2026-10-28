@@ -1315,6 +1315,46 @@ PT-S4-01-1  A real component builds against the integration WIT world and transp
 
 ### S4-05a Integration principal on the broker net path: egress reach rule and own route identity
 
+````
+PT-S4-05a-1  A real SOCKS5 proxy sees one sign-in name for a site, another for its integration and a third for a second declaration
+  Added:     2026-10-27, S4-05a, branch wip/int-S4-05a
+  Check:     With a site set to go through a SOCKS5 proxy, the proxy is signed in to under a different user name by the site's pages, by an egress integration the site offers, and by a second egress integration of the same site
+  Why here:  The unit tests read the user name from a fixture proxy that the test itself wrote; only a proxy that logs its sign-ins, reached by a running host that opens a socket for an installed integration, shows that the name on the wire differs and does not leak the offering origin
+  Setup:     Runs once an egress integration can be installed (the egress fixture of S4-05b). A SOCKS5 proxy that logs the user name of each sign-in (for example ssh -D with a logging wrapper, or a small script). A site offering two egress integrations with different declaration ids. The site set to Through the proxy in Tunnels
+  Steps:     1. Load a page of the site that fetches a public address. 2. Make the first integration open a socket to a public echo address. 3. Make the second integration do the same. 4. Read the proxy's log
+  Expected:  Three sign-ins with three different user names, each 32 hexadecimal characters, none containing the site's address; repeating step 2 signs in under the same name as the first time
+  Failure:   Two of the names equal: the integration shares an identity with the site or its sibling and the proxy can link them. A name that reads as the origin: the key is not hashed. A sign-in that is missing: the integration left directly while the site was routed
+  Evidence:  The proxy's log with the three sign-ins
+  Status:    open
+````
+
+````
+PT-S4-05a-2  A socket an integration opened direct ends when the whole browser is sent through a real tunnel, and its next socket leaves by the tunnel
+  Added:     2026-10-27, S4-05a, branch wip/int-S4-05a
+  Check:     An integration of a site that follows the browser's default holds an open socket to a public address; turning on Send everything through the tunnel ends that socket with revoked, and the integration's next socket leaves through the tunnel
+  Why here:  The unit tests call the broker's revoke by hand and drive the hub with a fake store; only a real Nym or SOCKS5 tunnel shows that the browser-wide switch reaches a socket opened before it, and that the new socket's exit address is the tunnel's
+  Setup:     Runs once an egress integration can be installed (the egress fixture of S4-05b). A real Nym tunnel or a SOCKS5 proxy on a second machine. A public echo service that answers with the caller's address. The site offering the integration has no route entry of its own
+  Steps:     1. Make the integration open a socket to the echo service and note the address it answers with. 2. Leave the socket open and turn on Send everything through the tunnel in Settings. 3. Read the socket's closed result. 4. Make the integration open a new socket to the echo service
+  Expected:  Step 3 reports revoked, not an idle close. Step 4 answers with the tunnel's exit address, not the one from step 1. With the site set to off in Tunnels, step 2 leaves the socket open
+  Failure:   The socket stays open after step 2: a direct connection outlives the tunnel and the person's address is still in use. Step 4 answers the first address: the integration was not routed after the switch
+  Evidence:  The two echoed addresses and the closed result
+  Status:    open
+````
+
+````
+PT-S4-05a-3  Real names that answer with this machine's or the local network's addresses are refused by an integration, and a public one is reached
+  Added:     2026-10-27, S4-05a, branch wip/int-S4-05a
+  Check:     Through the system resolver, an integration's connect to a name that resolves to 127.0.0.1, to a private address, or to both a public and a private address is denied, and a connect to a name that resolves only to public addresses succeeds
+  Why here:  The unit tests give the broker a resolver stub; only the machine's real resolver shows what real wildcard-DNS names answer, how a name with a public and a private record is returned, and that no second lookup happens between the check and the dial
+  Setup:     Runs once an egress integration can be installed (the egress fixture of S4-05b), on a machine with internet. Names: one that answers 127.0.0.1 (a wildcard-DNS service), one that answers 192.168.1.1, and a DNS zone the tester controls with one name holding a public and a private record. A public host that accepts a TCP connection
+  Steps:     1. Make the integration connect to each name on port 80. 2. Connect to the public host. 3. Connect to the literal address ::ffff:127.0.0.1 and to the decimal spelling of 127.0.0.1 (2130706433)
+  Expected:  Step 1 and step 3 are all denied, and a listener on the machine's port 80 sees no connection. Step 2 connects
+  Failure:   A connection reaches the listener: the reach rule or its re-check after the dial is open. A denial for the public host: the rule is too narrow
+  Evidence:  The result of each connect and the listener's log
+  Status:    open
+````
+
+
 ### S4-05b Egress integrations: sockets over the channel, routed fetch in the host, fixture
 
 ### S4-06 Lifetime manager, Background execution, health strikes, fallback, health surfaces
