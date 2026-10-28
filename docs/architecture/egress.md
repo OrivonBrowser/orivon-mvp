@@ -132,5 +132,7 @@ every other app and website is *not routed*.
 - **Code that passes `fetch` in.** The gateways, IPFS, Swarm and ENS readers, the loader's bundle reader and the store of the bundles
   integrations run from (`main/integrations/integration-bundles.ts`) receive a `fetch`; the file that builds it is the row above
   (`entry.ts`, `loader/electron/fetch.ts`). The checks an install makes of a provider or a feed use the score provider client's fetch,
-  the lookup about no origin of its row.
+  the lookup about no origin of its row. So do the catalogue feeds (`main/integrations/catalogue-feeds.ts`, started by
+  `catalogue-subsystem.ts`): a feed is fetched only as `ipfs://<cid>`, by the verifier, a while after start and when a
+  catalogue row changes, and never when a need arises.
 - **The local nodes' guest code.** What a WebAssembly node does with its sockets goes through `node-net.ts`.
