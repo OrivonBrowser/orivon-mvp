@@ -192,6 +192,7 @@ export function memoryStorage (): MemoryStorage {
   const assets = new Map<string, Map<string, Uint8Array>>()
   const staged = new Map<string, Uint8Array>()
   let nextId = 0
+  let nextArea = 0
   const writeAsset = (origin: string, path: string, content: Uint8Array): void => {
     const forOrigin = assets.get(origin) ?? new Map<string, Uint8Array>()
     forOrigin.set(path, content)
@@ -201,11 +202,13 @@ export function memoryStorage (): MemoryStorage {
     pins,
     assets,
     staged,
-    clearStaging: vi.fn(async (origin: string) => {
-      for (const key of [...staged.keys()]) if (key.startsWith(`${origin} `)) staged.delete(key)
+    beginStaging: vi.fn(async () => `area-${String(nextArea++)}`),
+    clearStaging: vi.fn(async (origin: string, area: string) => {
+      for (const key of [...staged.keys()]) if (key.startsWith(`${origin} ${area}/`)) staged.delete(key)
     }),
-    openStaged: vi.fn(async (origin: string) => {
-      const id = `staged-${String(nextId++)}`
+    sweepStaging: vi.fn(async () => {}),
+    openStaged: vi.fn(async (origin: string, area: string) => {
+      const id = `${area}/staged-${String(nextId++)}`
       const chunks: Uint8Array[] = []
       return {
         id,

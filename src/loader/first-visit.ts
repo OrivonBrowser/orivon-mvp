@@ -22,6 +22,7 @@ import { pinnedToRoot } from './fetch/content-root.js'
 import { fetchManifestAtRoot } from './fetch/manifest-at-root.js'
 import type { ManifestAtRoot } from './fetch/manifest-at-root.js'
 import type { CreateLoaderOptions } from './index.js'
+import { clearStagingOf } from './cache/storage.js'
 import { leafOf } from './leaf-hash.js'
 import type { LoadRejected } from './load-result.js'
 import type { LiveBundle, LiveHooks } from './serve/live-serve.js'
@@ -57,7 +58,7 @@ export type FirstBundle =
     /** What the site publishes as its own hash tree, or `undefined` when it publishes nothing readable. */
     readonly declaration: DdocDeclaration | undefined
     readonly content: ContentAddress | undefined
-    /** Empties the staging area when the bundle is not going to be installed. */
+    /** Ends the bundle's staging area when it is not going to be installed. */
     readonly discard: () => Promise<void>
   }
   /**
@@ -151,7 +152,7 @@ export function createFirstVisit (
       return { ok: false, reason: fetched.reason, ...(kind.transient === true ? { transient: true as const } : {}), ...(kind.tooLarge === true ? { tooLarge: true as const } : {}), ...(kind.integrity === true ? { integrity: true as const } : {}), ...(moved ? { moved: true as const } : {}) }
     }
     const discard = async (): Promise<void> => {
-      await options.storage.clearStaging(fetched.canonicalOrigin).catch((error: unknown) => {
+      await clearStagingOf(options.storage, fetched.canonicalOrigin, fetched.entries).catch((error: unknown) => {
         console.error('[loader] could not clear a discarded bundle\'s staging area', fetched.canonicalOrigin, error)
       })
     }
