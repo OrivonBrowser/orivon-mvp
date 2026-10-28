@@ -65,6 +65,28 @@ describe('createAppDirectory', () => {
     const second: FakeApp = { origin: OTHER, manifest: manifestOf('Other', ['magnet']), granted: true }
     expect((await createAppDirectory(() => broker([TORRENT_APP, second])).appsFor('magnet')).map((app) => app.origin)).toEqual([TORRENT, OTHER])
   })
+
+  describe('with integrations the person installed', () => {
+    const installedOnly: FakeApp = { origin: OTHER, manifest: manifestOf('Plain'), granted: true }
+    const declared = (scheme: string): readonly AppLinkOption[] => scheme === 'magnet' ? [{ origin: OTHER, name: 'Plain handler' }] : []
+
+    it('adds one that declares the scheme to the apps that list it, once, in the order the broker loaded them', async () => {
+      const directory = createAppDirectory(() => broker([installedOnly, TORRENT_APP]), declared)
+      expect(await directory.appsFor('magnet')).toEqual([{ origin: OTHER, name: 'Plain handler' }, { origin: TORRENT, name: 'Torrents' }])
+      expect(await createAppDirectory(() => broker([{ ...installedOnly, manifest: manifestOf('Both', ['magnet']) }]), declared).appsFor('magnet')).toEqual([{ origin: OTHER, name: 'Both' }])
+    })
+
+    it('still needs a grant, and a scheme the declaration does not list is not offered', async () => {
+      expect(await createAppDirectory(() => broker([{ ...installedOnly, granted: false }]), declared).appsFor('magnet')).toEqual([])
+      expect(await createAppDirectory(() => broker([installedOnly]), declared).appsFor('bitcoin')).toEqual([])
+    })
+
+    it('answers for the app at an origin through its declaration when the manifest does not list the scheme', async () => {
+      const directory = createAppDirectory(() => broker([installedOnly]), declared)
+      expect(await directory.appAt(OTHER, 'magnet')).toEqual({ origin: OTHER, name: 'Plain handler' })
+      expect(await directory.appAt(OTHER, 'bitcoin')).toBeUndefined()
+    })
+  })
 })
 
 function setup (apps: FakeApp[] = [TORRENT_APP]): ReturnType<typeof build> {

@@ -3,7 +3,7 @@
 import { parseLocalFileInput } from '../browsing/local-file-input.js'
 import { parseOmniboxInput } from '../browsing/omnibox.js'
 import { currentDefault, resolveCurrent } from '../browsing/search-current.js'
-import { fillTemplate, SEARCH_ENGINES } from '../browsing/search-engines.js'
+import { fillTemplate, suggestUrlFor } from '../browsing/search-engines.js'
 import { isDevEthName } from '../dev/eth-resolver.js'
 import { aliasToInternal, viewSourceTarget } from '../pages/internal-aliases.js'
 import { parseInternalUrl } from '../pages/internal-pages.js'
@@ -59,7 +59,7 @@ function depsFor (ctx: WindowContext): OmniboxDeps {
         suggest: {
           enabled: shell.settings.get('search.suggestions'),
           isPrivate: shell.isPrivate,
-          endpoint: testSuggestEndpoint() ?? SEARCH_ENGINES.find((candidate) => candidate.id === engine.id)?.suggestUrl ?? null,
+          endpoint: testSuggestEndpoint() ?? suggestUrlFor(engine.id) ?? null,
           isPlainSearch,
           searchUrl: (query) => fillTemplate(engine.template, query),
           fetch: fetchViaNet

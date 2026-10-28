@@ -11,6 +11,7 @@ import { createCluster } from './cluster.js'
 import { createExtensionsButton } from './extensions-button.js'
 import { createDownloadsButton } from './downloads-button.js'
 import { createHomeButton } from './home-button.js'
+import { createIntegrationChip } from './integration-chip.js'
 import { createMacWindowButtons } from './mac-window-buttons.js'
 import { createNavigation } from './navigation.js'
 import { createPanes } from './panes.js'
@@ -56,6 +57,7 @@ export const CHROME_MODULES: readonly ChromeModule[] = [
   createSearchMode(),
   createHomeButton(),
   createSiteBadges(),
+  createIntegrationChip(),
   createTunnelButton(),
   createSiteAccessChip(),
   createSharingChip(),

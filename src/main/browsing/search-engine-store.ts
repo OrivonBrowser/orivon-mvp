@@ -8,7 +8,7 @@ import { writeFileAtomicAsync } from '../../broker/adapters/atomic-write.js'
 import { DebouncedWriter } from '../storage/debounced-writer.js'
 import { checkDraft, isKeywordText, MAX_ENGINES } from './search-engine-rules.js'
 import type { EngineDraft, EngineField, EngineReason } from './search-engine-rules.js'
-import { SEARCH_ENGINES, isValidSearchTemplate } from './search-engines.js'
+import { SEARCH_ENGINES, isValidSearchTemplate, web2Engines } from './search-engines.js'
 import type { EngineView } from './search-resolve.js'
 import { SEED_PREFIX, SITE_ENGINE_SEEDS } from './site-engines.js'
 
@@ -31,9 +31,17 @@ export interface SearchEngineStoreOptions {
   readonly newId?: () => string
 }
 
+/** Every engine the browser ships, whether or not the registry has it open: its keyword and id are never a person's. */
 const BUILT_IN: readonly EngineView[] = SEARCH_ENGINES.map((engine) => ({
   id: engine.id, name: engine.label, keyword: engine.keyword, template: engine.template, kind: 'builtin' as const
 }))
+
+/** The engines the registry has open: the browser's own and the ones a site added, in the person's order. */
+function openEngines (): EngineView[] {
+  return web2Engines().map((engine): EngineView => 'keyword' in engine
+    ? { id: engine.id, name: engine.label, keyword: engine.keyword, template: engine.template, kind: 'builtin' }
+    : { id: engine.id, name: engine.label, keyword: '', template: engine.template, kind: 'installed', origin: engine.origin })
+}
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 
@@ -89,9 +97,18 @@ export class SearchEngineStore {
     this.removedSeeds = removed
   }
 
-  /** The built-in engines, then the site and custom ones in the order the person keeps them. */
+  /** The engines open in the registry (the built-in ones and the ones a site added), then the site and custom ones in the order the person keeps them. */
   all (): EngineView[] {
-    return [...BUILT_IN, ...this.engines.map((engine) => ({ ...engine, kind: kindOf(engine.id) }))]
+    return [...openEngines(), ...this.kept()]
+  }
+
+  private kept (): EngineView[] {
+    return this.engines.map((engine) => ({ ...engine, kind: kindOf(engine.id) }))
+  }
+
+  /** What a draft's keyword must not collide with: every engine the browser ships, open or not, and the ones the person keeps. An engine a site added has no keyword. */
+  private reserved (): EngineView[] {
+    return [...BUILT_IN, ...this.kept()]
   }
 
   get (id: string): EngineView | undefined {
@@ -101,7 +118,7 @@ export class SearchEngineStore {
   add (draft: EngineDraft): StoreResult {
     if (this.readOnly) return { ok: false, reason: 'private' }
     if (this.engines.length >= MAX_ENGINES) return { ok: false, reason: 'limit' }
-    const check = checkDraft(draft, this.all())
+    const check = checkDraft(draft, this.reserved())
     if (!check.ok) return check
     const engine: StoredEngine = { id: this.newId(), ...check.value }
     this.engines.push(engine)
@@ -113,7 +130,7 @@ export class SearchEngineStore {
     if (this.readOnly) return { ok: false, reason: 'private' }
     const at = this.engines.findIndex((engine) => engine.id === id)
     if (at === -1) return { ok: false, reason: BUILT_IN.some((engine) => engine.id === id) ? 'builtin' : 'not-found' }
-    const check = checkDraft(draft, this.all().filter((engine) => engine.id !== id))
+    const check = checkDraft(draft, this.reserved().filter((engine) => engine.id !== id))
     if (!check.ok) return check
     const engine: StoredEngine = { id, ...check.value }
     this.engines[at] = engine
@@ -134,6 +151,11 @@ export class SearchEngineStore {
   onChange (listener: () => void): () => void {
     this.listeners.add(listener)
     return () => { this.listeners.delete(listener) }
+  }
+
+  /** The engines the registry has open changed: the listeners read the list again. Nothing is written. */
+  announce (): void {
+    for (const listener of this.listeners) listener()
   }
 
   /** Resolves once the file reflects every change made so far. */

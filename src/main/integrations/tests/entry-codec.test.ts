@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
-import { choiceOf, installedEntryOf, parseBuiltInChoices, parseInstalledEntries, serializeInstalled } from '../entry-codec.js'
+import { choiceOf, installedEntryOf, parseBuiltInChoices, parseHandBack, parseInstalledEntries, serializeInstalled } from '../entry-codec.js'
 import { ORIGIN, builtIn, cryptoDeclaration, installed, nodeDeclaration, resolverDeclaration, seeded } from './support.js'
 
 const stored = (entry: object): Record<string, unknown> => JSON.parse(JSON.stringify(entry)) as Record<string, unknown>
@@ -112,5 +112,22 @@ describe('the choices for the built-ins on disk', () => {
   it('drop a repeat of the same row and read nothing from what is not a list', () => {
     expect(parseBuiltInChoices([good, { ...good, state: 'off' }])).toHaveLength(1)
     expect(parseBuiltInChoices('x')).toEqual([])
+  })
+})
+
+describe('the groups handed back, on disk', () => {
+  const GROUP = { type: 'crypto', key: 'BTC_0_1' } as const
+
+  it('are written beside the rows and read back as written, and left out of a file that names none', () => {
+    const text = serializeInstalled([], [GROUP, { type: 'tunnel', key: 'browser' }])
+    expect(parseHandBack((JSON.parse(text) as { handBack: unknown }).handBack)).toEqual([GROUP, { type: 'tunnel', key: 'browser' }])
+    expect(JSON.parse(serializeInstalled([])) as object).not.toHaveProperty('handBack')
+    expect(parseHandBack(undefined)).toEqual([])
+  })
+
+  it('keep only the exclusive groups with a key, once each', () => {
+    const list = [GROUP, GROUP, { type: 'network-node', key: 'IPFS_0_1' }, { type: 'constructor', key: 'x' }, { type: 'crypto', key: '' }, { type: 'crypto', key: 7 }, { type: 7, key: 'BTC_0_1' }, 'crypto', null]
+    expect(parseHandBack(list)).toEqual([GROUP])
+    expect(parseHandBack({ type: 'crypto', key: 'BTC_0_1' })).toEqual([])
   })
 })

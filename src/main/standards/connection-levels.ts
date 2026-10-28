@@ -1,6 +1,6 @@
-// How well connected the answer of a provider is, in Orivon's four levels. A provider never says it about itself:
-// the browser fills this in from what it ships and from what the Web3 Score provider publishes about a third
-// party's connection. A provider nobody rated is "not rated", not the lowest level.
+// How well connected the answer of a provider is, in Orivon's levels. A provider never says it about itself: the browser
+// fills this in from what it ships (Orivon's own review) and, for what a person installed, from what the Web3 Score
+// providers publish about the content it was pinned from. A provider nobody rated is "not rated", not the lowest level.
 
 /** The score levels, 1 to 4. */
 export type ConnectionLevel = 1 | 2 | 3 | 4
@@ -11,26 +11,60 @@ export interface ConnectionRating {
   readonly by: string
 }
 
-export interface ConnectionLevels {
-  levelOf (providerId: string): ConnectionRating | 'not rated'
-  rate (providerId: string, rating: ConnectionRating): void
-  forget (providerId: string): void
+/** Where the ratings of installed providers come from: the Web3 Score providers the person has on. */
+export interface ConnectionSource {
+  /** The identifier of the content the provider was pinned from, as the score providers file it (`connectionIdOf`); undefined for a provider with none. */
+  contentIdOf (providerId: string): string | undefined
+  /** Asks the score providers about `id`'s connection and settles what they answer. Never throws. */
+  ask (id: string, waitMs?: number): Promise<void>
+  /** What the score providers last settled for `id`: the first provider in the person's order that rated it. */
+  known (id: string): ConnectionRating | undefined
 }
 
-const isLevel = (value: unknown): value is ConnectionLevel => value === 1 || value === 2 || value === 3 || value === 4
+export interface ConnectionLevels {
+  /** Orivon's curated level, else what the score providers last settled for the provider's pinned content, else "not rated". Asks no one. */
+  levelOf (providerId: string): ConnectionRating | 'not rated'
+  /** Sets Orivon's own level for a provider the browser ships. */
+  rate (providerId: string, rating: ConnectionRating): void
+  forget (providerId: string): void
+  /** Where the levels of installed providers come from. A second call replaces the first. */
+  attach (source: ConnectionSource): void
+  /** Asks the score providers about an installed provider's pinned content, then answers `levelOf`. A curated level, or a provider with no pinned content, asks no one. Never rejects. */
+  refresh (providerId: string, waitMs?: number): Promise<ConnectionRating | 'not rated'>
+}
+
+export const isConnectionLevel = (value: unknown): value is ConnectionLevel => value === 1 || value === 2 || value === 3 || value === 4
 
 export function createConnectionLevels (): ConnectionLevels {
   const rated = new Map<string, ConnectionRating>()
+  let source: ConnectionSource | undefined
+
+  function levelOf (providerId: string): ConnectionRating | 'not rated' {
+    const curated = rated.get(providerId)
+    if (curated !== undefined) return { level: curated.level, by: curated.by }
+    const id = source?.contentIdOf(providerId)
+    const settled = id === undefined ? undefined : source?.known(id)
+    return settled === undefined ? 'not rated' : { level: settled.level, by: settled.by }
+  }
+
   return {
-    levelOf: (providerId) => {
-      const rating = rated.get(providerId)
-      return rating === undefined ? 'not rated' : { level: rating.level, by: rating.by }
-    },
+    levelOf,
     rate (providerId, rating) {
-      if (!isLevel(rating.level)) throw new Error('connection level must be 1, 2, 3 or 4')
+      if (!isConnectionLevel(rating.level)) throw new Error('connection level must be 1, 2, 3 or 4')
       if (typeof rating.by !== 'string' || rating.by.length === 0) throw new Error('connection rater must be named')
       rated.set(providerId, { level: rating.level, by: rating.by })
     },
-    forget: (providerId) => { rated.delete(providerId) }
+    forget: (providerId) => { rated.delete(providerId) },
+    attach: (next) => { source = next },
+    async refresh (providerId, waitMs) {
+      const id = rated.has(providerId) ? undefined : source?.contentIdOf(providerId)
+      if (id === undefined) return levelOf(providerId)
+      try {
+        await source?.ask(id, waitMs)
+      } catch {
+        // A source that fails leaves the level as it was: the browser never invents one.
+      }
+      return levelOf(providerId)
+    }
   }
 }

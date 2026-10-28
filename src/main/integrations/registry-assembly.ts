@@ -6,7 +6,7 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { add } from '../../integrations/registry-edit.js'
 import type { NewBuiltIn } from '../../integrations/registry-edit.js'
 import { MAX_ROWS, choiceOf } from './entry-codec.js'
-import type { BuiltInChoice } from './entry-codec.js'
+import type { BuiltInChoice, GroupRef } from './entry-codec.js'
 import type { Log } from './stored-file.js'
 
 export const choiceKey = (ref: { readonly id: string, readonly key: string }): string => `${ref.id}\n${ref.key}`
@@ -73,14 +73,16 @@ export function repaired (entries: readonly IntegrationEntry[]): IntegrationEntr
 }
 
 /**
- * What a private session runs: the rows the person let in. An exclusive group with no active row among them is served by
- * its idle built-in, including a group the person left with nothing active; without that, the code has nothing behind it there.
+ * What a private session runs: the rows the person let in. A group in `handBack` lost the installed row the person had
+ * active, and a group whose active built-in is kept out of private windows by its own switch lost that row too; each is
+ * served by its idle built-in until they say otherwise. A group the person left with nothing active is neither, and stays
+ * so, because the private window does no more than the person chose.
  */
-export function privateView (entries: readonly IntegrationEntry[]): IntegrationEntry[] {
+export function privateView (entries: readonly IntegrationEntry[], handBack: readonly GroupRef[]): IntegrationEntry[] {
   const allowed = entries.filter(allowedInPrivateWindows)
   const promoted = new Map<IntegrationEntry, IntegrationEntry>()
-  for (const group of new Set(allowed.map((entry) => `${entry.type}\n${entry.key}`))) {
-    const [type, key] = group.split('\n') as [IntegrationEntry['type'], string]
+  const keptOut = entries.filter((entry) => entry.builtIn && entry.state === 'on' && !allowedInPrivateWindows(entry))
+  for (const { type, key } of [...handBack, ...keptOut]) {
     if (GROUP_BY_TYPE[type] !== 'exclusive') continue
     const members = entriesOf(allowed, type, key)
     const standby = members.some((member) => member.state === 'on') ? undefined : members.find((member) => member.builtIn && member.state === 'idle')

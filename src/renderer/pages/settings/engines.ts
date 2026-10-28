@@ -103,7 +103,7 @@ function createView (): EnginesView {
 
   function row (engine: EngineView, current: SettingsState): HTMLElement {
     const isDefault = current.engines.defaultId === engine.id
-    const own = engine.kind !== 'builtin' && !current.engines.isPrivate
+    const own = (engine.kind === 'site' || engine.kind === 'custom') && !current.engines.isPrivate
     const mark = h('span', { className: 'mark engine-mark', textContent: markLetter(engine.name), ariaHidden: 'true' })
     mark.dataset['color'] = markColor(engine.name)
     const actions = h('span', { className: 'engine-actions' },
@@ -122,7 +122,10 @@ function createView (): EnginesView {
     const item = h('li', { className: 'engine-item' },
       mark,
       h('span', { className: 'engine-name', textContent: engine.name, title: engine.name }),
-      h('kbd', { textContent: engine.keyword, title: 'Keyword' }),
+      // An engine a site added has no keyword: it is searched by choosing it as the default, and removed on the Integrations page.
+      engine.kind === 'installed'
+        ? h('span', { className: 'engine-origin', textContent: `from ${engine.origin ?? ''}`, title: `Added from ${engine.origin ?? ''}` })
+        : h('kbd', { textContent: engine.keyword, title: 'Keyword' }),
       h('span', { className: 'engine-template', textContent: engine.template, title: engine.template }),
       actions)
     item.dataset['id'] = engine.id

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createStandardsService } from '../../standards/standards-service.js'
 import type { CodeProvider } from '../../standards/standard-router.js'
-import { codeFactsOf } from '../code-grant-facts.js'
+import { codeFactsOf, connectionsRefresherOf } from '../code-grant-facts.js'
 
 const provider = (id: string, codes: readonly string[], name = id, where = 'this computer'): CodeProvider => ({ id, name, where, codes, call: async () => null })
 
@@ -59,5 +59,27 @@ describe('codeFactsOf', () => {
     expect(facts('IPFS_0_1')?.answeredBy.read).toBeUndefined()
     service.providers.add(provider('kubo', ['IPFS_0_1'], 'IPFS node'))
     expect(facts('IPFS_0_1')?.answeredBy.read?.name).toBe('IPFS node')
+  })
+})
+
+describe('connectionsRefresherOf', () => {
+  it('rates an installed provider before the facts name it, and leaves a curated one alone', async () => {
+    const service = createStandardsService()
+    service.providers.add(provider('node', ['ETH_NET_0_1'], 'My node'))
+    const asked: string[] = []
+    const settled = new Map<string, { level: 1, by: string }>()
+    service.connectionLevels.attach({
+      contentIdOf: (id) => `connection:${id}`,
+      ask: async (id) => { asked.push(id); settled.set(id, { level: 1, by: 'Attila' }) },
+      known: (id) => settled.get(id)
+    })
+    const facts = codeFactsOf(service)
+    expect(facts('ETH_NET_0_1')?.answeredBy.read?.connection).toBe('not rated')
+    await connectionsRefresherOf(service)(['ETH_NET_0_1', 'NOT_A_CODE_0_1'])
+    expect(asked).toEqual(['connection:node'])
+    expect(facts('ETH_NET_0_1')?.answeredBy.read?.connection).toEqual({ level: 1, by: 'Attila' })
+    service.connectionLevels.rate('node', { level: 2, by: 'Orivon' })
+    await connectionsRefresherOf(service)(['ETH_NET_0_1'])
+    expect(asked).toEqual(['connection:node'])
   })
 })

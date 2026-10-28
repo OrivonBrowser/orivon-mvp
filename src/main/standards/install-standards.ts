@@ -4,6 +4,8 @@
 
 import type { WebsiteScore } from '../../contracts/index.js'
 import { topLevel } from '../../standards/call-context.js'
+import { connectionIdOf } from '../../trust/score-provider.js'
+import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
 import type { PageScoreLookup } from '../browsing/page-score-lookup.js'
 import { ENS_ID } from '../integrations/builtins/name-resolution.js'
 import { HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from '../integrations/builtins/network-nodes.js'
@@ -16,10 +18,13 @@ import { IPFS_PROVIDER_ID, createIpfsProvider } from './builtin-providers/ipfs.j
 import { ENS_PROVIDER_ID, createEnsNamesProvider } from './builtin-providers/names.js'
 import { SWARM_PROVIDER_ID, createSwarmProvider } from './builtin-providers/swarm.js'
 import { createWeb3ScoreProvider } from './builtin-providers/web3-score.js'
+import { isConnectionLevel, type ConnectionSource } from './connection-levels.js'
 import { createRegistryProviders } from './registry-providers.js'
 
 export interface InstallStandardsInputs {
   readonly websiteScore: PageScoreLookup
+  /** The Web3 Score providers' side of an installed provider's connection level. */
+  readonly connectionScores: Pick<MixedScoreClient, 'connectionFor' | 'connectionKnown'>
   readonly verifier: BuiltinVerifier
   readonly now?: () => number
 }
@@ -34,7 +39,7 @@ function cryptoCodesOn (ctx: SubsystemContext): readonly string[] {
 }
 
 /** Adds the providers the browser ships, rates them, and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`. Throws when the standards have not started. */
-export function installStandards (ctx: SubsystemContext, { websiteScore, verifier, now = Date.now }: InstallStandardsInputs): void {
+export function installStandards (ctx: SubsystemContext, { websiteScore, connectionScores, verifier, now = Date.now }: InstallStandardsInputs): void {
   const standards = ctx.standards
   if (standards === undefined) throw new Error('the standards have not started')
   // Read at each call: the routes may be published after the standards.
@@ -49,6 +54,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, verifie
   // The code of the cryptocurrencies this browser supports is answered by the browser and by no provider an integration adds.
   standards.providers.add(createCryptoAccessProvider(() => cryptoCodesOn(ctx)), { core: true })
   rateBuiltins(standards.connectionLevels)
+  standards.connectionLevels.attach(connectionSourceOf(ctx, connectionScores))
 
   // A node or the ENS resolver answers while its row in the registry is on, and in the place the person gave it. The Web3 Score rows are not bound here: the one provider above answers through the lookup, which asks every score row that is on, and it answers after the rows.
   if (ctx.integrations !== undefined) {
@@ -72,4 +78,20 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, verifie
       return NO_SCORE
     }
   })
+}
+
+/** An installed provider's level is what the score providers say of the content it was pinned from, which the person's record holds: the provider is named by its row's id or its principal, and its own declaration is never read for a level. */
+function connectionSourceOf (ctx: SubsystemContext, scores: InstallStandardsInputs['connectionScores']): ConnectionSource {
+  return {
+    contentIdOf: (providerId) => {
+      const row = ctx.integrations?.entries().find((entry) => !entry.builtIn && (entry.id === providerId || entry.principal === providerId))
+      const bundleHash = row?.principal === undefined ? undefined : ctx.integrations?.grants.get(row.principal)?.bundleHash
+      return bundleHash === undefined ? undefined : connectionIdOf(bundleHash)
+    },
+    ask: async (id, waitMs) => { await scores.connectionFor(id, waitMs) },
+    known: (id) => {
+      const known = scores.connectionKnown(id)
+      return known !== undefined && isConnectionLevel(known.level) ? { level: known.level, by: known.by } : undefined
+    }
+  }
 }
