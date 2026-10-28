@@ -329,8 +329,9 @@ install prompt, the code-grant prompt and the integration's page show it as "Con
 - **An installed integration is rated by a Web3 Score provider, or not at all.** The browser asks the providers that are on for the
   `connection` bucket of the identifier of the content the integration was pinned from, as its install record holds it
   ([Connection identifiers](#connection-identifiers)). The level shown is the first provider in the person's order that rated it,
-  named; with `web3.scoreMix` off only the first provider is asked. No rating, no provider on, a provider that cannot be reached
-  and nothing pinned all read "Connection not rated". A provider that cannot be asked keeps what it last rated until it answers.
+  named; with `web3.scoreMix` off only the first provider is asked. No rating, no provider on, nothing pinned, and a provider that
+  has not been reached yet all read "Connection not rated". A provider that rated it and then cannot be asked keeps its rating until
+  it answers.
 - **Never the integration's word.** The level comes from the provider's file and the person's install record. The integration's
   declaration, manifest and answers are not read for it, so an integration cannot rate its own connection.
 - **On the connection scale**: 1 to 3, as [Scales](#scales) gives it. A provider that publishes no connection subject leaves every
