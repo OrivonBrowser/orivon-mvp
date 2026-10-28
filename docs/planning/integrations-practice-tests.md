@@ -800,8 +800,10 @@ PT-P3-06b-1  A real republish at a .eth name is verified only once the provider 
 ````
 
 ### S1-00 Branch bootstrap: practice-test list, one heading per package, hot-file measurements
+none: it adds this list and the hot-file measurements and changes no behaviour.
 
 ### S1-01 Split-first: broker transport validation, broker contracts, broker index, main
+none: it moves code and changes no behaviour; the unit tests and the specs that ran before it prove the moves.
 
 ### S1-02 Split-first: main-world-socket.ts through a one-shot stream-builders slot, decided by
 
@@ -819,10 +821,13 @@ PT-S1-02-1  With real extensions, the stream-builders slot is never visible and 
 ````
 
 ### S1-03 Contracts: orivon.use and standard codes
+none: types and documents only; the type check and the contracts-surface guard prove them.
 
 ### S1-04a Standard code grammar, governance, boundary module format and validation, risk floors
+none: pure functions (grammar, governance, module format, risk floors), every case of them proved by unit tests.
 
 ### S1-04b Principals, call shape, call context, standard registry, conformance runner
+none: pure logic and a runner proved by unit tests; the vectors that need a live service are PT-S1-05-1.
 
 ### S1-05 Official boundary modules as JSON, record types, built-in decoders by id, live registry
 
@@ -843,8 +848,8 @@ PT-S1-05-1  The live vectors of the official modules pass against the real servi
 PT-S1-05-2  A built browser carries the official modules and starts on their pins
   Added:     2026-10-23, S1-05, branch wip/int-S1-05
   Check:     The main process of a real build holds all nine official modules and the live registry starts from them
-  Why here:  The unit test bundles the registry with the bundler's default settings; only a real npm run build with the registry wired into the main process (a later step wires it) shows the shipped file holds the JSON, and that start-up accepts every pin
-  Setup:     A checkout where the broker is given the live registry. A real build (npm run build)
+  Why here:  The unit test bundles the registry with the bundler's default settings; only a real npm run build with the registry wired into the main process shows the shipped file holds the JSON, and that start-up accepts every pin
+  Setup:     A real build (npm run build)
   Steps:     1. Run the build. 2. Search out/main for ETH_NET_0_1 and for the description of IPFS_0_1. 3. Launch headless with node scripts/run-headless.mjs and read the main process log
   Expected:  Both strings are found in out/main and no file under out/ is named like an official module. The browser starts with no line saying official modules differ from their pinned hashes
   Failure:   A string is missing: the bundler leaves the JSON out of the main build, and the modules must be loaded another way. The pinned-hash line appears: a module was edited without re-pinning
@@ -857,17 +862,18 @@ PT-S1-05-2  A built browser carries the official modules and starts on their pin
 ````
 PT-S1-06-1  A remembered code grant for a real .eth site survives a restart; Only this time ends with the site
   Added:     2026-10-23, S1-06, branch wip/int-S1-06
-  Check:     A remembered WEB3_SCORE_0_1 grant for a real .eth site is still held after a restart, and an Only-this-time grant survives closing one of two tabs of the site and is gone after both close
-  Why here:  The unit tests drive the ledger and its storage directly; whether the last document of a real site closing reaches endVisit, and whether a real restart reads the file back, needs the shell, the tab model and a real name
-  Setup:     A test build launched sandboxed with ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_SECURE_DNS=on; a real .eth Web3site. The code-grant prompt (S1-14a) is not built yet: grant through the broker with a throwaway script run by the test harness, once as remembered and once as this-time
-  Steps:     1. Open the site in two tabs. 2. Give WEB3_SCORE_0_1 remembered and BTC_0_1 this-time to the site's principal. 3. Close one tab and read the site's grants. 4. Close the second tab and read them again. 5. Quit and relaunch the same profile, open the site and read them again
-  Expected:  Step 3 lists both grants. Step 4 lists WEB3_SCORE_0_1 only. Step 5 lists WEB3_SCORE_0_1 only, and the profile's grants folder holds a codes.json for the site
-  Failure:   BTC_0_1 listed at step 4: endVisit is not called when the last tab closes. Nothing listed at step 5: the file was not written or was read as corrupt
+  Check:     A remembered WEB3_SCORE_0_1 grant for a real .eth site is still held after a restart, and an Only-this-time IPFS_0_1 grant survives closing one of two tabs of the site and is gone after both close
+  Why here:  The unit tests drive the ledger and its storage directly, and the e2e specs run on a loopback site; whether the last document of a real site closing reaches endVisit, and whether a real restart reads the file back for a real name, needs the shell, the tab model and a real name
+  Setup:     A test build launched sandboxed with ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_SECURE_DNS=on; a real .eth Web3site that calls orivon.use
+  Steps:     1. Open the site in two tabs. 2. Let it call orivon.use(['WEB3_SCORE_0_1']) and answer Allow on this site, then orivon.use(['IPFS_0_1']) and answer Only this time. 3. Close one tab and open the site info Uses page in the other. 4. Close the second tab, open the site again and read its Uses page. 5. Quit and relaunch the same profile, open the site and read the Uses page again
+  Expected:  Step 3 lists both codes, IPFS_0_1 marked Only this time. Step 4 lists WEB3_SCORE_0_1 only. Step 5 lists WEB3_SCORE_0_1 only, and the profile's grants folder holds a codes.json for the site
+  Failure:   IPFS_0_1 listed at step 4: endVisit is not called when the last tab closes. Nothing listed at step 5: the file was not written or was read as corrupt
   Evidence:  The three listings and the contents of the site's codes.json
   Status:    open
 ````
 
 ### S1-07a Broker use capability, internal-caller principal, broker wiring
+none: broker logic proved by unit tests; the page-facing path is PT-S1-07b-1 and the e2e specs in test/integrations/.
 
 ### S1-07b use.* control methods: validation, dispatch, cancel, browser-set deadlines; boundary
 
@@ -875,8 +881,8 @@ PT-S1-06-1  A remembered code grant for a real .eth site survives a restart; Onl
 PT-S1-07b-1  A page looping IPFS_0_1.get as fast as it can is held to 16 in flight and the control bucket
   Added:     2026-10-26, S1-07b, branch wip/int-S1-07b
   Check:     A granted page that calls IPFS_0_1 get in a tight loop never has more than 16 calls in flight, is answered limit past that and past the control bucket, and another tab stays as responsive as before
-  Why here:  The unit tests fake the router and the clock; only a real shell shows the other tab's responsiveness and the real bucket refilling, and the preload and router that carry a page call arrive in later packages
-  Setup:     A test build with the preload, the router and the IPFS provider of the packages that follow this one wired in. A local fixture site granted IPFS_0_1 through __orivonDevGrant, and a second tab on another site that times a trivial orivon.app.manifest call
+  Why here:  The unit tests fake the router and the clock; only a real shell shows the other tab's responsiveness and the real bucket refilling, and the preload and the router that carry a page call are only exercised together in a real shell
+  Setup:     A test build. A local fixture site granted IPFS_0_1 through __orivonDevGrant, and a second tab on another site that times a trivial orivon.app.manifest call
   Steps:     1. In the fixture site, loop 2000 calls to get on one CID without awaiting them, counting the answers by code. 2. While the loop runs, in the second tab time orivon.app.manifest ten times. 3. Cancel the loop's pending calls through use.cancel and call get once more
   Expected:  The first tab sees limit answers once 16 are pending and again when the bucket is spent, never an internal error; at no moment do the provider's logs show more than 16 gets at once; the second tab's timings stay within the same order as before the loop; the last call is answered after the cancels
   Failure:   More than 16 gets at once: the in-flight count is not held. A slow second tab: the loop drew on a shared budget. A hung final call: a cancel did not free its slot
@@ -885,6 +891,7 @@ PT-S1-07b-1  A page looping IPFS_0_1.get as fast as it can is held to 16 in flig
 ```
 
 ### S1-08a IPFS node component rebuilt with add and local pin, built in
+none: it builds a component; PT-S1-08b-1 and PT-S1-08b-2 check the rebuilt node wired in, and test/web3/e2e-ipfs-node-live.test.ts runs it by itself.
 
 ### S1-08b Rebuilt IPFS node wired here; ADR-0079 amendment
 
@@ -892,8 +899,8 @@ PT-S1-07b-1  A page looping IPFS_0_1.get as fast as it can is held to 16 in flig
 PT-S1-08b-1  A fixture page adds 1 MiB through IPFS_0_1.add, pins it, and reads it back after a restart with the network off
   Added:     2026-10-26, S1-08b, branch wip/int-S1-08b
   Check:     With the rebuilt node, bytes a page adds and pins are read back byte for byte after the node restarts with no network, and the node never provides them; a site adds at most 1 MiB per call (the verifier host's MAX_ADD_BYTES)
-  Why here:  The live spec starts the node by itself and cannot cut the network or see what the node does on the wire; the page path (IPFS_0_1 through the verifier host) arrives in later packages
-  Setup:     ORIVON_IPFS_NODE_DIR=<the rebuilt dist>; a build with the page path wired in (preload, router, IPFS provider); a local fixture site granted IPFS_0_1; the IPFS source on the node row; a way to drop the machine's network (a network namespace or the interface down) and to log the node's connections
+  Why here:  The live spec starts the node by itself and cannot cut the network or see what the node does on the wire; the page path (IPFS_0_1 through the verifier host) is proved by the e2e spec only against a fixture node
+  Setup:     ORIVON_IPFS_NODE_DIR=<the rebuilt dist>; a test build; a local fixture site granted IPFS_0_1; the IPFS source on the node row; a way to drop the machine's network (a network namespace or the interface down) and to log the node's connections
   Steps:     1. Open the fixture site and add exactly 1 MiB (MAX_ADD_BYTES) of random bytes through IPFS_0_1 add, then pin the CID it answers and note the CID. 2. Quit Orivon. 3. Drop the network. 4. Start Orivon, open the fixture site, read the CID back through get, and compare the bytes. 5. Open a second site that has no grant on that CID and ask it for the same CID
   Expected:  The pin answers with 5 blocks (4 leaves and the root); the bytes read back are the 1 MiB; the node's connection log has no inbound connection and no provider record sent at any point; the second site's get is unavailable or not found, never the bytes
   Failure:   Bytes missing after the restart: the pin did not survive (the store dropped it or the pin was never written). The second site reads the bytes: the partition is not isolating pins. Any provide or inbound connection: the node announces
@@ -904,7 +911,7 @@ PT-S1-08b-2  Pinned blocks survive 1.2 GB of other reads
   Added:     2026-10-26, S1-08b, branch wip/int-S1-08b
   Check:     A pinned file (1 MiB per add, the verifier host's MAX_ADD_BYTES) is still read from the store after the node has cached 1.2 GB of other blocks, which is more than the 1 GiB store
   Why here:  Eviction is a property of the whole store under load; a unit test uses a small cap and a fake clock, and a 300 MB run needs the network and minutes
-  Setup:     ORIVON_IPFS_NODE_DIR=<the rebuilt dist>; the live spec's setup (ORIVON_IPFS_NODE_LIVE=1) or a build with the page path wired in; a list of public CIDs of large files that add up to more than 1.2 GB
+  Setup:     ORIVON_IPFS_NODE_DIR=<the rebuilt dist>; the live spec's setup (ORIVON_IPFS_NODE_LIVE=1) or a test build; a list of public CIDs of large files that add up to more than 1.2 GB
   Steps:     1. Add and pin 1 MiB through the page as in PT-S1-08b-1, or 2 MB through the node's POST /orivon/add as the live spec does. 2. In another partition, read the large files block by block until the node's database file passes 1 GiB and has stopped growing. 3. Cut the network. 4. Read the pinned file back
   Expected:  The database stops near its cap; the pinned file reads back whole with no network; the blocks of the other partition's reads are partly gone
   Failure:   A missing block of the pinned file: eviction took a pinned block. A database far over the cap: the pin budget or the cap is not enforced
@@ -972,7 +979,7 @@ PT-S1-10a-1  A page's own orivon.use prompts while uBlock Origin's main-world co
   Added:     2026-10-26, S1-10a, branch wip/int-S1-10a
   Check:     with the real uBlock Origin installed, a page's own orivon.use(['WEB3_SCORE_0_1']) opens the question about the standard, while the same call made from uBlock Origin's main-world code is refused denied and opens nothing
   Why here:  the e2e spec drives a fixture extension; only the real extension, on a real page, shows that its own scripts, however it injects them, never get a question opened for them
-  Setup:     the real uBlock Origin installed from the store; the preload, the use.* control methods and the question panel of the packages that follow this one wired in; a local fixture site at 127.0.0.1 that calls orivon.use(['WEB3_SCORE_0_1']) from its own script on a button press; a local file orivon-use-probe.js that defines a uBlock Origin scriptlet calling window.orivon.use(['WEB3_SCORE_0_1']) and writing the outcome ('denied' or the code of whatever else it caught) to document.documentElement.dataset.orivonUbo
+  Setup:     the real uBlock Origin installed from the store; a local fixture site at 127.0.0.1 that calls orivon.use(['WEB3_SCORE_0_1']) from its own script on a button press; a local file orivon-use-probe.js that defines a uBlock Origin scriptlet calling window.orivon.use(['WEB3_SCORE_0_1']) and writing the outcome ('denied' or the code of whatever else it caught) to document.documentElement.dataset.orivonUbo
   Steps:     1. Open the fixture site and press the button. 2. Answer Not now. 3. In uBlock Origin's advanced settings set userResourcesLocation to the local orivon-use-probe.js, add 127.0.0.1##+js(orivon-use-probe) to My filters, reload the fixture site and read document.documentElement.dataset.orivonUbo
   Expected:  step 1 opens the question for WEB3_SCORE_0_1 in the tab; step 2 makes the page's call reject denied; step 3 reads denied and no question opens for the scriptlet
   Failure:   a question opening for the scriptlet means the caller filter does not cover orivon.use; no question for the page's call means the page was refused too; allowed in step 3 means uBlock Origin injected the scriptlet as an inline script element, which carries the page's URL and is not told apart from the page's own code until the origin's Content-Security-Policy forbids inline scripts
@@ -987,7 +994,7 @@ PT-S1-10b-1  A real ported app's Worker calling IPFS_0_1.get through orivon.use 
   Added:     2026-10-27, S1-10b, branch wip/int-S1-10b
   Check:     a Worker of a real ported app that runs its logic off the page asks orivon.use(['IPFS_0_1']), calls get on the handle for a CID the app already knows, and receives the same bytes the IPFS gateway serves for that CID, verified against the CID
   Why here:  the e2e spec drives a fixture Worker and the Web3 score code; only a real app's Worker, with its own bundler and its own message traffic around the call, shows that a handle crosses the Worker port intact and that a get with a body of real size comes back whole through it
-  Setup:     the IPFS_0_1 provider and its asker as built by the packages that follow this one; a ported app from the ports checkout whose Worker can be pointed at a code (any app that forks a module or starts a Worker with the shim's orivon); a profile with the IPFS node running; a CID of a few megabytes pinned on that node
+  Setup:     a ported app from the ports checkout whose Worker can be pointed at a code (any app that forks a module or starts a Worker with the shim's orivon); a profile with the IPFS node running; a CID of a few megabytes pinned on that node
   Steps:     1. Open the app and let its Worker call orivon.use(['IPFS_0_1']). 2. Answer Allow on this site. 3. Have the Worker call get(cid) 50 times in a row and compare the bytes of the first and the last with the file the node holds, and watch the page's memory in the browser's task manager across the 50
   Expected:  step 2 is the only question; every get answers the same bytes as the file, and the page's memory does not climb by a handle's worth per call
   Failure:   a rejection invalid means the handle's arguments or result did not survive the port; denied means the Worker was not counted as the site; memory climbing per call means the page keeps a new handle for every ask
@@ -1002,7 +1009,7 @@ PT-S1-11a-1  A real balance read through the light client
   Check:     the verifier host answers an eth_getBalance for a known address from the live light client, proven, and the figure matches a block explorer
   Why here:  the unit tests and the e2e specs read a fixture chain; only a real sync and a real execution RPC show the latency and that Helios proves the method
   Setup:     a profile with the light client on and no ORIVON_TEST_ETH_RPC; the verifier host started (open any .eth name once); the address of a well-known contract with a stable balance, for example the WETH contract
-  Steps:     Runs after S1-12 wires the page call. 1. From a page in the profile, call orivon.use('ETH_NET_0_1_READONLY') and ask it for eth_getBalance of <address> at 'latest' (the call reaches the verifier host as an eth-rpc request), then again with the block left out. 2. Open the same address on a block explorer at the same block.
+  Steps:     1. From a page in the profile, call orivon.use('ETH_NET_0_1_READONLY') and ask it for eth_getBalance of <address> at 'latest' (the call reaches the verifier host as an eth-rpc request), then again with the block left out. 2. Open the same address on a block explorer at the same block.
   Expected:  within 10 s of the light client being synced the reply is { ok: true, result: <hex wei>, answeredBy: { provider: 'helios', proven: true, block: <number> } } and the figure equals the explorer's at that block; the read with the block left out answers the same way, so the light client accepts a missing block parameter once the host has filled it in as 'latest'
   Failure:   a reply with proven false means the method list in eth-rpc-params.ts is wrong; failure unavailable means the client was not synced (wait for the status chip); a different balance is a serious fault in the light client
   Evidence:  the reply, and the explorer page at the block
@@ -1013,7 +1020,7 @@ PT-S1-11a-2  A tunnel-profile site's read leaves through its tunnel
   Check:     an Ethereum read asked from a website in a tunnel's profile is sent through that tunnel's front and a direct website's is not
   Why here:  a fixture front proves the route is chosen; only a real tunnel profile shows the first-call latency of its own light client and that nothing leaves around it
   Setup:     Nym or a SOCKS5 proxy configured as a tunnel with a profile, a website set to use it, the front's request log visible
-  Steps:     Runs after S1-12 wires the page call. 1. With the tunnel up, ask eth_chainId through orivon.use('ETH_NET_0_1_READONLY') from the tunnel-profile website. 2. Ask again from a direct website. 3. Read the front's log after each.
+  Steps:     1. With the tunnel up, ask eth_chainId through orivon.use('ETH_NET_0_1_READONLY') from the tunnel-profile website. 2. Ask again from a direct website. 3. Read the front's log after each.
   Expected:  step 1 shows requests to the execution RPC and the beacon API in the front's log (the first call waits for the tunnel client to sync); step 2 shows none in it and the reply names the shared client
   Failure:   a request in the direct run that is missing from the shared client's usual hosts, or none in the tunnel run, means the route is wrong; a reply of unavailable after the pace's wait means the tunnel never synced
   Evidence:  the front's log and both replies
@@ -1026,18 +1033,18 @@ PT-S1-11b-1  A real IPFS_0_1.get through the live node, and the limit
   Check:     the verifier host reads a 3 MB public file through the live IPFS node with every block verified, and refuses a 5 MB one with limit
   Why here:  the unit tests read a fixture DAG; only the real node and the IPFS network show the latency and that a real UnixFS file (a balanced DAG of 256 KiB blocks) is read whole
   Setup:     the released IPFS node running (Settings > Web3, read IPFS from the node); the CID of a public 3 MB file and of a 5 MB one, with a trustless-gateway fetch of each to compare sha256 against
-  Steps:     Runs after S1-12 wires the page call. 1. From a page in the profile, call orivon.use('IPFS_0_1') and ask it to get the 3 MB CID with a limit of 4 MiB. 2. Compare the sha256 of the bytes with the gateway's. 3. Call it again with the 5 MB CID.
+  Steps:     1. From a page in the profile, call orivon.use('IPFS_0_1') and ask it to get the 3 MB CID with a limit of 4 MiB. 2. Compare the sha256 of the bytes with the gateway's. 3. Call it again with the 5 MB CID.
   Expected:  step 1 answers { ok: true, bytes } and the sha256 matches; step 3 answers { ok: false, failure: 'limit' } without having read the whole file
   Failure:   unverifiable means a block failed its hash (a source lied, or the reader mis-handled a real DAG); unavailable after the wait means the node found no provider; a 5 MB file read whole means the size is not checked before the body
   Evidence:  the two replies and both sha256 values
   Status:    open
 
-PT-S1-11b-2  The rebuilt node's add, pin and pins (open until the rebuilt node is wired)
+PT-S1-11b-2  The rebuilt node's add, pin and pins through the host
   Added:     2026-10-23, S1-11b, branch wip/int-S1-11b
   Check:     against the rebuilt node, add answers a CID whose bytes read back equal, pin and pins agree, and the released node answers unavailable
   Why here:  the fixture node answers the shapes this host expects (a pin as { cid, blocks, bytes }, the list as { pins: [...] }); only the rebuilt node shows whether it answers those, since it is built after this change
   Setup:     the released node, then the rebuilt node from the build that adds /orivon/add, /orivon/pin and /orivon/pins and advertises add,pin in x-orivon-node-features
-  Steps:     Runs after S1-12 wires the page call. 1. With the released node: orivon.use('IPFS_0_1') add of <2 MB bytes> from a page. 2. With the rebuilt node: the same, then pin on the CID, pins, and unpin. 3. Read the node's log.
+  Steps:     1. With the released node: orivon.use('IPFS_0_1') add of <2 MB bytes> from a page. 2. With the rebuilt node: the same, then pin on the CID, pins, and unpin. 3. Read the node's log.
   Expected:  step 1 answers { ok: false, failure: 'unavailable' } and the node logs no /orivon request; step 2 answers the CID, then a pin with blocks and bytes, a list holding it, and an empty list after the unpin
   Failure:   a reply of unavailable with 'something unexpected' means the node's answer shape differs from the one this host reads (fix code in ipfs-keep.ts or the node); unverifiable on the add means the node named other bytes
   Evidence:  the replies and the node's log
@@ -1050,7 +1057,7 @@ PT-S1-12a-1  A build whose official module differs from its pin does not launch
   Added:     2026-10-26, S1-12a, branch wip/int-S1-12a
   Check:     The standards subsystem is critical: an official module edited without re-pinning stops the launch with a message naming the code, and an untouched build launches with ctx.standards published
   Why here:  The unit test runs the subsystem against a fake context; only a real build shows that the bundled main process runs the subsystem before the broker and that a critical failure stops the window from opening
-  Setup:     A real build (npm run build) of a checkout where the broker is given the live registry. A second copy of the build with one character of the title of src/standards/official/ipfs-0-1.json changed before building
+  Setup:     A real build (npm run build). A second copy of the build with one character of the title of src/standards/official/ipfs-0-1.json changed before building
   Steps:     1. Launch the untouched build headless with node scripts/run-headless.mjs and read the main log. 2. Launch the edited build the same way and read the main log and whether a window opened
   Expected:  The untouched build opens its window and the log has no standards line. The edited build opens no window and its log says a critical subsystem named standards failed because official modules differ from their pinned hashes, naming IPFS_0_1
   Failure:   The edited build opens a window: the failure is only logged, so the subsystem is not critical in the build or the check runs lazily. The untouched build refuses to start: a pin in official/index.ts is stale
@@ -1128,7 +1135,42 @@ PT-S1-14a-2  Six rows from three codes stay readable and scroll inside the panel
   Status:    open
 ````
 
-### S1-14b Missing-provider sheet
+### S1-14b Missing-provider sheet, after Allow and never delaying the answer
+
+````
+PT-S1-14b-1  In a real private window the sheet says integrations cannot be added and offers no search
+  Added:     2026-10-27, S1-14b, branch wip/int-S1-14b
+  Check:     A site allowed a standard nothing provides, in a private window, is answered null and then shown a notice with the words "Integrations cannot be added in a private window.", with no Explore entry anywhere
+  Why here:  The e2e launcher cannot start the separate private process a private window is; the unit tests build the question from a flag and the visual spec draws it through the test hook, so only a real private window shows the sheet reaching a real tab
+  Setup:     A test build. A fixture Web3site on a loopback origin whose page calls orivon.use(['BTC_NET_0_1']) on a button. Start the browser with the new-private-window launch switch
+  Steps:     1. In the private window open the fixture site. 2. Press its button and answer Allow on this site. 3. Read what the page printed. 4. Read the panel that follows. 5. Press OK
+  Expected:  The page prints [null] without waiting for step 4. The panel's heading reads "<site> needs Bitcoin network (BTC_NET_0_1). Your browser has none yet." with the line "Integrations cannot be added in a private window." under it, one button OK, no radio rows. No new tab opens
+  Failure:   A radio row "Look for one in Explore" means the private flag did not reach the sheet. No panel at all means the sheet was dropped with the asking tab (check the tab did not navigate). The page waiting on step 4 means the sheet runs before the answer is returned
+  Evidence:  A screenshot of the panel and the page's printed value
+  Status:    open
+
+PT-S1-14b-2  The published Explore accepts the code in the address the sheet opens
+  Added:     2026-10-27, S1-14b, branch wip/int-S1-14b
+  Check:     The new tab "Look for one in Explore" opens, on the real explore.orivonstack.eth, shows its search view with the code in the search box and a result list or an empty-result message
+  Why here:  The e2e proves the tab is sent to https://explore.orivonstack.eth/#/search?q=BTC_NET_0_1; the page itself needs the real ENS name, the IPFS route and the published Explore, which the e2e build does not reach. The parameter was checked against the source of Explore in the ports checkout, not against what is published
+  Setup:     A normal profile with the light client and secure DNS on (ORIVON_ETH_LIGHT_CLIENT=on, ORIVON_SECURE_DNS=on) and network access
+  Steps:     1. Open a fixture Web3site that calls orivon.use(['BTC_NET_0_1']), allow it. 2. In the sheet pick Look for one in Explore and press Continue. 3. Wait for the new tab to load
+  Expected:  The new tab is in front, its address reads ipfs://explore.orivonstack.eth/#/search?q=BTC_NET_0_1, and Explore's search box holds BTC_NET_0_1 with its results (or its empty-result message) under it. The fixture site's tab is still open behind it
+  Failure:   Explore's start page with an empty box means the published Explore does not read q from the hash (the template in the browser's Web3 search engines is wrong for it too). An error page means the name or the route failed, which is not this sheet
+  Evidence:  A screenshot of the new tab and its address
+  Status:    open
+
+PT-S1-14b-3  A sheet for a tab the person has left waits for the tab and is shown when they come back
+  Added:     2026-10-27, S1-14b, branch wip/int-S1-14b
+  Check:     After Allow, switching to another tab before the sheet opens leaves the sheet waiting for its own tab, and it is drawn when the person returns to that tab; it is never drawn over the other tab
+  Why here:  The e2e answers the sheet in the tab it was asked in; the wait for a background tab is the question panel's, and only a real switch shows it holds for a sheet that arrives after the answer
+  Setup:     A test build and a fixture Web3site whose page calls orivon.use(['BTC_NET_0_1']) on a button, open in two tabs of the window: the site, and a second tab on any page
+  Steps:     1. In the site's tab press the button and press Allow on this site. 2. At once press Ctrl+Tab to the second tab and wait three seconds. 3. Return to the site's tab
+  Expected:  Step 2: no panel over the second tab. Step 3: the sheet for BTC_NET_0_1 appears in the site's tab. The page's printed value is [null] from step 1 on
+  Failure:   A panel over the second tab names the wrong tab as its asker. No sheet on return means the wait for the tab ended it. A page still waiting means the sheet is held to the answer
+  Evidence:  Screenshots of the second tab at step 2 and of the site's tab at step 3
+  Status:    open
+````
 
 ### S1-15 Site info 'Uses from your browser' page and summary row
 
@@ -1161,8 +1203,10 @@ PT-S1-16-1  Opening a .eth name through the real light client shows 'Asking your
 ````
 
 ### S1-17a Standard code coverage guard and catalogue section; dev code-grant hook
+none: a guard and a catalogue section, proved by the guard's own tests and by CI running it.
 
 ### S1-17b Code e2e specs: Web3 Score, IPFS, Swarm, ETH_NET read-only, call shape; their catalogue
+none: it adds e2e specs, and each proves its own path against a fixture; what needs a real service is under the package that built it.
 
 ### S1-18 Code grants carried by the P1 site archive
 
@@ -1195,6 +1239,7 @@ PT-S1-19-1  NAMES_0_1.resolve('vitalik.eth') through the real light client is pr
 ````
 
 ### S1-20 Step 1 close-out: gate, adversarial review of the broker and preload diff
+none: it fixes no behaviour of a real network or device; Clear browsing data forgetting code grants is proved by test/integrations/e2e-use-clear-data.test.ts.
 
 ### S2-01 Contracts: integrations declaration, pre-declared standards
 
@@ -2057,43 +2102,6 @@ PT-FX-20-1  A site with sixteen reads of CIDs nobody serves does not keep anothe
   Expected:  Every read of step 2 and 3 is ok in under 3 seconds. Step 4: each of the first page's calls ends unavailable (a lookup that finds nothing ends in 25 to 93 s, and the host asks again within about two minutes), none ok
   Failure:   A read of step 2 or 3 takes about 45 s or ends unavailable: the second page's fetch waited for a slot the first page's lookups held, so the partition does not reach the pool's share (`LOCAL_NODE_PARTITION_CONCURRENCY`, `partition-slots.ts`) or the node lets four hung lookups slow every other request
   Evidence:  The timings of the second page's reads and the node's request log, which shows at most four open requests carrying the first page's partition key at a time
-### S1-14b Missing-provider sheet, after Allow and never delaying the answer
-
-````
-PT-S1-14b-1  In a real private window the sheet says integrations cannot be added and offers no search
-  Added:     2026-10-27, S1-14b, branch wip/int-S1-14b
-  Check:     A site allowed a standard nothing provides, in a private window, is answered null and then shown a notice with the words "Integrations cannot be added in a private window.", with no Explore entry anywhere
-  Why here:  The e2e launcher cannot start the separate private process a private window is; the unit tests build the question from a flag and the visual spec draws it through the test hook, so only a real private window shows the sheet reaching a real tab
-  Setup:     A test build. A fixture Web3site on a loopback origin whose page calls orivon.use(['BTC_NET_0_1']) on a button. Start the browser with the new-private-window launch switch
-  Steps:     1. In the private window open the fixture site. 2. Press its button and answer Allow on this site. 3. Read what the page printed. 4. Read the panel that follows. 5. Press OK
-  Expected:  The page prints [null] without waiting for step 4. The panel's heading reads "<site> needs Bitcoin network (BTC_NET_0_1). Your browser has none yet." with the line "Integrations cannot be added in a private window." under it, one button OK, no radio rows. No new tab opens
-  Failure:   A radio row "Look for one in Explore" means the private flag did not reach the sheet. No panel at all means the sheet was dropped with the asking tab (check the tab did not navigate). The page waiting on step 4 means the sheet runs before the answer is returned
-  Evidence:  A screenshot of the panel and the page's printed value
-  Status:    open
-
-PT-S1-14b-2  The published Explore accepts the code in the address the sheet opens
-  Added:     2026-10-27, S1-14b, branch wip/int-S1-14b
-  Check:     The new tab "Look for one in Explore" opens, on the real explore.orivonstack.eth, shows its search view with the code in the search box and a result list or an empty-result message
-  Why here:  The e2e proves the tab is sent to https://explore.orivonstack.eth/#/search?q=BTC_NET_0_1; the page itself needs the real ENS name, the IPFS route and the published Explore, which the e2e build does not reach. The parameter was checked against the source of Explore in the ports checkout, not against what is published
-  Setup:     A normal profile with the light client and secure DNS on (ORIVON_ETH_LIGHT_CLIENT=on, ORIVON_SECURE_DNS=on) and network access
-  Steps:     1. Open a fixture Web3site that calls orivon.use(['BTC_NET_0_1']), allow it. 2. In the sheet pick Look for one in Explore and press Continue. 3. Wait for the new tab to load
-  Expected:  The new tab is in front, its address reads ipfs://explore.orivonstack.eth/#/search?q=BTC_NET_0_1, and Explore's search box holds BTC_NET_0_1 with its results (or its empty-result message) under it. The fixture site's tab is still open behind it
-  Failure:   Explore's start page with an empty box means the published Explore does not read q from the hash (the template in the browser's Web3 search engines is wrong for it too). An error page means the name or the route failed, which is not this sheet
-  Evidence:  A screenshot of the new tab and its address
-  Status:    open
-
-PT-S1-14b-3  A sheet for a tab the person has left waits for the tab and is shown when they come back
-  Added:     2026-10-27, S1-14b, branch wip/int-S1-14b
-  Check:     After Allow, switching to another tab before the sheet opens leaves the sheet waiting for its own tab, and it is drawn when the person returns to that tab; it is never drawn over the other tab
-  Why here:  The e2e answers the sheet in the tab it was asked in; the wait for a background tab is the question panel's, and only a real switch shows it holds for a sheet that arrives after the answer
-  Setup:     A test build and a fixture Web3site whose page calls orivon.use(['BTC_NET_0_1']) on a button, open in two tabs of the window: the site, and a second tab on any page
-  Steps:     1. In the site's tab press the button and press Allow on this site. 2. At once press Ctrl+Tab to the second tab and wait three seconds. 3. Return to the site's tab
-  Expected:  Step 2: no panel over the second tab. Step 3: the sheet for BTC_NET_0_1 appears in the site's tab. The page's printed value is [null] from step 1 on
-  Failure:   A panel over the second tab names the wrong tab as its asker. No sheet on return means the wait for the tab ended it. A page still waiting means the sheet is held to the answer
-  Evidence:  Screenshots of the second tab at step 2 and of the site's tab at step 3
-  Status:    open
-````
-
 ### FX-24 A private window hands an exclusive group back to its built-in only when the row the person had active was left out
 
 ```

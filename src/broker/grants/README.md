@@ -71,8 +71,9 @@ and `app.requestGrant` stays a separate door.
 `(principal, code, group)`: a site, an integration it offers and an internal caller are different keys, so
 a grant never crosses from one to another. Every path that forgets a site reaches both stores:
 `forgetOrigin` (taking an app away) does, and so does `forgetCodeGrants` for a path that is not an app (a
-local file whose data is deleted, or a path nobody recorded). Clear data and deleting a Web3site do not
-reach the code store yet: each must call `forgetOrigin` or `forgetCodeGrants` when it lands.
+local file whose data is deleted, or a path nobody recorded). Deleting a Web3site reaches it through
+`forgetOrigin`, and Clear browsing data's site settings through `forgetAllSiteCodeGrants`, which forgets the
+rows of every site and never an integration's.
 
 - **Durations.** `remembered` is written to `grants/<principalHash>/codes.json` (version 1, whole-file
   atomic writes, beside a site's `grants.json`). `this-time` and a Not now answer live in memory and end at

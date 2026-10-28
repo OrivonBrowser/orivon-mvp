@@ -19,6 +19,7 @@ In progress: links from other programs that open in Orivon. An `orivon:open?u=..
 ## Expected next
 
 - A native wallet is on the way.
+- Integrations. A site already asks the browser for IPFS, Swarm, Ethereum, names and Web3 Score by standard code (`orivon.use`). Next is a registry the person controls, where each kind of provider is listed, ordered and switched, then providers that a site brings, and wallets and payments built on the same codes.
 - Signed self-update: the check runs by default, installing always waits for the person's
   "Yes, install", and a manual download path is always offered.
 - Orivon Explore as a directory of apps.
