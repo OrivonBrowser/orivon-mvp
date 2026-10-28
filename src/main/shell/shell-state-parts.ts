@@ -13,6 +13,7 @@ import { extensionsStatePart } from './state/extensions.js'
 import { filesFailedStatePart } from './state/files-failed.js'
 import { fullScreenStatePart } from './state/full-screen.js'
 import { homeStatePart } from './state/home.js'
+import { integrationWaitStatePart } from './state/integration-wait.js'
 import { loginsStatePart } from '../passwords/logins-state.js'
 import { networksStatePart } from './state/networks.js'
 import { popupsBlockedStatePart } from './state/popups-blocked.js'
@@ -45,6 +46,7 @@ export const SHELL_STATE_PARTS: readonly ShellStatePart[] = [
   fullScreenStatePart,
   groupsStatePart,
   homeStatePart,
+  integrationWaitStatePart,
   loginsStatePart,
   networksStatePart,
   popupsBlockedStatePart,

@@ -3,18 +3,20 @@
 // line that says a high-risk row makes a button need two presses, a pick-one list, and the sheet for a code nothing provides;
 // and of the site info popover's Uses page, reached by a site's real asks. Each question state is reached by asking the
 // panel through the e2e build's test hook, in light and in dark, audited, compared with a machine-local pixel
-// baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them).
+// baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them). The address pill's
+// status chip is drawn while a .eth name's resolution is held.
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
 import type { Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { runPhase } from '../support/e2e-helpers.js'
+import { clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, askDevQuestion, devQuestionResults, noNativeDialogs, readQuestion, stubNativeDialogs, switchRow, waitDoubleNote, waitQuestion } from '../support/question-support.js'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit, type FixtureServer } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
+import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import type { QuestionSpec } from '../../src/main/shell/question/question-spec.js'
 import type { CodeGrantPlan } from '../../src/broker/use-contracts.js'
 import { codeGrantQuestion, describeCodeGrant } from '../../src/main/consent/code-grant-words.js'
@@ -27,6 +29,9 @@ import { askUseTracked, closeSiteInfo, dismissMissingProviderSheet, NAMED_HOST_R
 
 /** The address text of a fixture page: its port changes on every run. */
 const FIXTURE_ADDRESS: Rect = { x: 240, y: 44, width: 260, height: 24 }
+/** The loading screen's progress bar moves, and the tab's loading ring turns. */
+const LOADING_BAR: Rect = { x: 540, y: 430, width: 200, height: 24 }
+const TAB_ICON: Rect = { x: 10, y: 8, width: 30, height: 26 }
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
@@ -323,6 +328,66 @@ for (const scheme of SCHEMES) {
       })
     } finally {
       await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
+  it(`the address pill shows the status chip while a name is slow to resolve (${scheme})`, async () => {
+    const gateway = await startFixtureGateway({ slow: { 'index.html': '<!doctype html><meta charset="utf-8"><title>slow name fixture</title><body>slow name</body>' } })
+    const { app, chrome } = await launchShell({
+      scheme,
+      env: {
+        ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'slow.eth': { contenthash: `ipfs://${gateway.roots['slow']!}`, delayMs: '30000' } }),
+        ORIVON_TEST_IPFS_GATEWAYS: gateway.url
+      }
+    })
+    try {
+      await runPhase('visual state of the address pill with the integration chip', async (check) => {
+        const listening = await waitFor(async () => await app.evaluate(() => {
+          const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures
+          seam?.start?.()
+          return seam?.listening === true
+        }), 20_000)
+        check('the verifier host is listening', listening)
+        await visit(app, chrome, `${server.origin}/`)
+        await clickAddressBarRetrying(chrome, 'https://slow.eth/')
+        const shown = await waitFor(async () => await chrome.evaluate(() => {
+          const button = document.querySelector<HTMLButtonElement>('#integration-chip button')
+          return button !== null && !button.hidden && document.querySelector('#integration-chip .integration-chip-text')?.textContent === 'Asking your Ethereum node...'
+        }), 8_000)
+        check('the chip reads "Asking your Ethereum node..." after half a second', shown)
+        const live = await chrome.evaluate(() => {
+          const region = document.getElementById('integration-chip')
+          const text = document.querySelector<HTMLElement>('#integration-chip .integration-chip-text')
+          return { role: region?.getAttribute('role'), live: region?.getAttribute('aria-live'), clipped: text !== null && text.scrollWidth > text.clientWidth }
+        })
+        check('it is a polite status region and its words are not cut', live.role === 'status' && live.live === 'polite' && !live.clipped, JSON.stringify(live))
+        // The spinner and the tab's loading ring would differ in every capture.
+        await chrome.emulateMedia({ reducedMotion: 'reduce' })
+        await state(check, app, `toolbar-integration-chip-${scheme}`, {
+          expected: 'The window shows one tab, loading (a ring where its icon is), still titled "Fixture page", with the address bar still reading the loopback address of that page. The page area shows the browser\'s loading screen: "Loading", the address "https://slow.eth/", a thin progress bar and one dim line of text. At the right end of the address pill, after the orange "Web2" mark and before the tunnel button, sits a small rounded chip in the pill\'s dim text colour on a faint grey plate: a 12 px ring (a spinner, held still) on its left and the words "Asking your Ethereum node..." beside it, in the same small bold type as the Web2 mark. The chip is level with the other marks of the pill, its words are whole with no ellipsis and no letter cut at the bottom, and nothing in the pill overlaps or is cut. The words are readable in this colour scheme.',
+          action: 'Typed a .eth name whose resolution the test holds for 30 seconds, and waited for the chip.',
+          audit: { pages: [chrome] },
+          ignore: [FIXTURE_ADDRESS, LOADING_BAR, TAB_ICON]
+        })
+        // A narrower window: the words are cut short, then the chip is the ring alone, and at the floor it takes the level mark's place.
+        await prepareWindow(app, { width: 700, height: 500 })
+        checkState(check, await captureState(app, `toolbar-integration-chip-mid-${scheme}`, {
+          expected: 'At 700 by 500 the toolbar is one row and the address pill still shows its address at the start: the shield, the key and the address text, which is cut short. At the right end of the pill, after the orange "Web2" mark and before the tunnel button, the chip is there with its ring and its words cut short with an ellipsis ("Asking your..."), level with the mark, with nothing overlapping, cut or pushed out of the pill. The loading screen is centred in the page area.',
+          action: 'Shrank the window to 700 by 500 while the chip showed.',
+          audit: { pages: [chrome] },
+          ignore: [FIXTURE_ADDRESS, TAB_ICON, { x: 260, y: 281, width: 180, height: 24 }]
+        }))
+        await prepareWindow(app, { width: 500, height: 400 })
+        checkState(check, await captureState(app, `toolbar-integration-chip-narrow-${scheme}`, {
+          expected: 'At 500 by 400, the least room a window has, the toolbar is still one row. In the address pill the shield and the key come first, and at its right end the "Web2" mark is gone: the chip, a small rounded plate holding only its ring (held still), stands in its place before the tunnel button, with no words drawn. The pill holds everything inside its border, and the tunnel button, the Extensions button, the side-panel button and the menu button follow it without one covering another. The loading screen fills the page area.',
+          action: 'Shrank the window to its smallest size, 500 by 400, while the chip showed.',
+          audit: { pages: [chrome] },
+          ignore: [FIXTURE_ADDRESS, TAB_ICON, { x: 160, y: 230, width: 180, height: 24 }]
+        }))
+      })
+    } finally {
+      await closeElectron(app)
+      await gateway.close()
     }
   }, QA_TEST_TIMEOUT_MS)
 
