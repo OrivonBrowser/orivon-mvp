@@ -102,7 +102,7 @@ it('[app:integration-namespace-needs-restart] a resolver for a new namespace is 
       const asking = await waitQuestion(app, 90_000)
       await asking.waitForSelector('.q:not(.arming)')
       const asked = await readQuestion(asking)
-      check(`the question names one integration from the site (${asked.title})`, asked.title.includes(SITE))
+      check(`the question adds the one integration the site offers (${asked.title})`, asked.title === 'Add Fixture names to your browser?')
       check(`it has a row for the name resolver (${JSON.stringify(asked.choices)})`, asked.choices.some((row) => row.startsWith('Name resolver: ')))
       await answerQuestion(app, 'Add to browser')
 
