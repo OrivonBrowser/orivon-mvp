@@ -34,7 +34,7 @@ function world (): World {
     swarm: READY,
     nym: { state: 'idle' },
     providers: new Set(),
-    entries: seeded(...describeBuiltins({ privateSession: false, extensions: { list: () => [] }, modules: [] }))
+    entries: seeded(...describeBuiltins({ modules: [] }))
   }
 }
 
@@ -100,6 +100,23 @@ describe('the health of a node', () => {
     w.entries = (setState(w.entries, { id: IPFS_NODE_ID, key: 'IPFS_0_1' }, 'off') as { entries: readonly IntegrationEntry[] }).entries
     expect(of(IPFS_NODE_ID)).toEqual({ status: 'off' })
     expect(of(SOCKS5_ID)).toEqual({ status: 'off', reason: 'Not the one in use' })
+  })
+})
+
+describe('a row turned off while failing', () => {
+  it('starts a new failure when it is turned on again', () => {
+    const w = world()
+    let clock = 1000
+    const of = healthOver(w, () => clock)
+    const ref = { id: SWARM_NODE_ID, key: 'SWARM_0_1' }
+    const switchTo = (state: 'on' | 'off'): void => { w.entries = (setState(w.entries, ref, state) as { entries: readonly IntegrationEntry[] }).entries }
+    w.swarm = { state: 'failed', reason: 'it stopped' }
+    expect(of(SWARM_NODE_ID)).toMatchObject({ status: 'failing', since: 1000 })
+    switchTo('off')
+    expect(of(SWARM_NODE_ID)).toEqual({ status: 'off' })
+    clock = 10000
+    switchTo('on')
+    expect(of(SWARM_NODE_ID)).toMatchObject({ status: 'failing', since: 10000 })
   })
 })
 
