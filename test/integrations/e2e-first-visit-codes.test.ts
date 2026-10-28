@@ -141,7 +141,7 @@ it('[app:first-visit-declared-codes] asks for the groups of the codes a site dec
       const all = await useOutcome(running, allUrl)
       check(`asking again draws no question, and the code the browser provides has its handle (${JSON.stringify(all)})`, all?.handles?.[1]?.code === 'WEB3_SCORE_0_1' && await questionGone(running))
 
-      // 3. A manifest that declares codes and no capability is still asked, and Close with nothing on is a refusal.
+      // 3. A manifest that declares codes and no capability is still asked, and Close with nothing on lets the app in with nothing granted.
       const onlyRoot = gateway.roots['only']!
       const onlyOrigin = `https://${onlyRoot}.ipfs.orivon`
       await clickAddressBarRetrying(chrome, `ipfs://${onlyRoot}`)
@@ -151,9 +151,9 @@ it('[app:first-visit-declared-codes] asks for the groups of the codes a site dec
       check(`a question with code rows alone (${JSON.stringify(onlyRows.map((row) => row.id))})`, onlyRows.length === rows.length - 1 && onlyRows.every((row) => row.id.startsWith('use')))
       await answerQuestion(running, 'Close')
       const plain = await waitForTab(chrome, { address: `ipfs://${onlyRoot}/`, title: 'Codes app' }, 60_000)
-      check(`closed with every switch off, the site stays a website (${JSON.stringify(plain.info)})`, plain.ok)
+      check(`closed with every switch off, the app is let in (${JSON.stringify(plain.info)})`, plain.ok)
       await delay(ABSENCE_SETTLE_MS)
-      check('nothing is granted', savedCodeGrants(userData, onlyOrigin).length === 0 && savedGrants(userData, onlyOrigin).length === 0 && await questionGone(running))
+      check('nothing is granted and nothing refused, so no question returns', savedCodeGrants(userData, onlyOrigin).length === 0 && savedGrants(userData, onlyOrigin).length === 0 && await questionGone(running))
 
       expect(await noNativeDialogs(running)).toEqual([])
     } finally {

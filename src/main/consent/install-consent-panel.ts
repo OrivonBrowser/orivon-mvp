@@ -109,7 +109,8 @@ export function installConsentQuestion (display: string, content: InstallPanelCo
     const rowDetail = row.softened ? softenedLine(display, softening.badge) : row.explanation
     return { id: row.capability, icon: row.capability, message: row.message, warning: row.warning, risk: row.risk, ...(rowDetail === undefined ? {} : { detail: rowDetail }) }
   })
-  const facts = content.codeRows.some((row) => row.softened) ? [softenedLine(display, softening.badge)] : []
+  // A capability row that is softened says so in its own detail, so the shared line is added only when no such row does.
+  const facts = content.codeRows.some((row) => row.softened) && !content.rows.some((row) => row.softened) ? [softenedLine(display, softening.badge)] : []
   return {
     kind: 'consent',
     origin: display,

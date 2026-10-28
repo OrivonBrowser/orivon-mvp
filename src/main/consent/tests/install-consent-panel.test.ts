@@ -136,6 +136,13 @@ describe('describeInstallPanel with declared codes', () => {
       expect(questionOf(undefined, ['tcp.connect'], { level: 4, badge: { level: 4, by: 'Attila' } })).not.toHaveProperty('facts')
     })
 
+    it('says the softening once when a capability row and a code row are both softened', () => {
+      const spec = questionOf(codes(NET_CODE), ['tcp.connect'], { level: 4, badge: { level: 4, by: 'Attila' } })
+      const line = `Shown as Medium because Attila rates ${ORIGIN} Level 4.`
+      const said = [...(spec.facts ?? []), ...(spec.choices ?? []).map((choice) => choice.detail ?? '')].filter((text) => text.includes(line))
+      expect(said).toHaveLength(1)
+    })
+
     it('has the capability rows alone for a manifest that declares no code', () => {
       const spec = questionOf(undefined, ['fs', 'tcp.connect'])
       expect(spec.choices?.map((choice) => choice.id)).toEqual(['fs', 'tcp.connect'])

@@ -3,7 +3,7 @@
 // reports the answer, touching no grant and recording no refusal; `applyInstallConsent` makes the grants once
 // the app is registered. `requestInstallConsent` (./install-consent.ts) is both at once, for an app Orivon already holds.
 //
-// Closing the question with nothing switched on is a no. Escape, a closed tab, a navigation or a prompt that failed
+// Closing a capability question with nothing switched on is a no; a question that asked only about codes is never one. Escape, a closed tab, a navigation or a prompt that failed
 // answer `left`: nothing is recorded, and the next visit asks again. The codes a manifest declares are asked in the same
 // question: what is allowed is granted remembered, and what is not is never recorded, so it stays askable at `orivon.use`.
 import { patternSetFromCapabilities } from '../../broker/policy/manifest-patterns.js'
@@ -54,12 +54,14 @@ export async function askInstallConsent (
     console.error('[install-consent] the consent prompt threw; nothing decided this visit', origin, error)
     return { outcome: 'left' }
   }
-  if (chosen === null || (caller !== undefined && !caller.stillOn(origin))) return { outcome: 'left' }
+  if (caller !== undefined && !caller.stillOn(origin)) return { outcome: 'left' }
+  // A codes-only question that could not be drawn or was closed refuses nothing: the codes stay askable at use().
+  if (chosen === null) return outstanding.length === 0 ? { outcome: 'not-asked' } : { outcome: 'left' }
   // A broken prompt must fail toward asking again, never toward granting something nobody was shown.
   const answered = installChoiceOf(chosen)
   const accepted = outstanding.filter((capability) => answered.capabilities.includes(capability))
   const allowed = codes === undefined ? [] : codesAllowed(codes, answered.codes)
-  if (accepted.length === 0 && allowed.length === 0) return { outcome: 'denied' }
+  if (accepted.length === 0 && allowed.length === 0) return outstanding.length === 0 ? { outcome: 'not-asked' } : { outcome: 'denied' }
   return {
     outcome: 'accepted',
     capabilities: accepted,

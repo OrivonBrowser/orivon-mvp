@@ -150,6 +150,12 @@ describe('the codes a manifest declares', () => {
     expect(await askInstallConsent(withPlan(), grantNone, APP, DECLARING)).toEqual({ outcome: 'denied' })
   })
 
+  it('never refuses an app over a question that asked only about codes: closed with every group off, or not drawn, it is not asked', async () => {
+    const none: InstallConsentPrompt = async () => ({ capabilities: [], codes: [] })
+    expect(await askInstallConsent(withPlan(), none, APP, CODES_ONLY)).toEqual({ outcome: 'not-asked' })
+    expect(await askInstallConsent(withPlan(), dismissed, APP, CODES_ONLY)).toEqual({ outcome: 'not-asked' })
+  })
+
   it('never accepts a group it did not offer, a code it did not ask, or a capability it did not ask about', async () => {
     const wild: InstallConsentPrompt = async () => ({ capabilities: ['id'], codes: [{ code: 'ETH_NET_0_1', groups: ['wipe'] }, { code: 'WEB3_SCORE_0_1', groups: ['read'] }, { code: 'XMR_0_1', groups: ['read'] }] })
     expect(await askInstallConsent(withPlan(), wild, APP, DECLARING)).toEqual({ outcome: 'denied' })

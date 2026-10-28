@@ -212,6 +212,15 @@ describe('createSiteInfoController -- siteInfoFor / siteSummaryFor', () => {
     expect((await controller.siteSummaryFor(APP)).missing).toBe(true)
   })
 
+  it('an app never let in carries the codes its manifest declares, for the review card', async () => {
+    const real = createBroker(baseDeps())
+    await real.registerApp(OTHER, { ...manifestWith({}), standards: ['ETH_NET_0_1'] })
+    const broker = { ...real, app: real.app, use: { plan: () => ({ origin: OTHER, unasked: true, codes: [{ code: 'ETH_NET_0_1', known: true, groups: [], declined: false }] }) } } as unknown as Broker
+    const controller = createSiteInfoController(ctxWith(broker), NO_TRUST, async () => false, { notLetIn: () => 'declined', askAgain: async () => true, changed: () => {} })
+
+    expect((await controller.siteInfoFor(OTHER)).notLetInCodes).toEqual(['ETH_NET_0_1'])
+  })
+
   it.each(['later', 'declined'] as const)('an app that was never let in (%s) is missing its permissions, and its popup offers the question back', async (reason) => {
     const askAgain = vi.fn(async () => true)
     const controller = createSiteInfoController(ctxWith(createBroker(baseDeps())), NO_TRUST, async () => false, { notLetIn: (origin) => origin === OTHER ? reason : undefined, askAgain, changed: () => {} })
