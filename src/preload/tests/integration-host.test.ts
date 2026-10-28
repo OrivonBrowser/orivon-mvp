@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_NET_ARGUMENT, INTEGRATION_HOST_PORT_CHANNEL, INTEGRATION_HOST_READY_CHANNEL } from '../../main/channels.js'
+import { INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_NET_ARGUMENT, INTEGRATION_HOST_PORT_CHANNEL, INTEGRATION_HOST_READY_CHANNEL, INTEGRATION_HOST_TUNNEL_ARGUMENT, INTEGRATION_HOST_TUNNEL_PORT_CHANNEL } from '../../main/channels.js'
 import { installHostNet } from '../integration-host-net-world.js'
 import { installHostApi } from '../integration-host-world.js'
 import { installStreamBuilders } from '../surface/main-world-streams.js'
@@ -26,11 +26,11 @@ vi.mock('electron', () => ({
 const ENTRY = 'https://offer.example/host.html'
 const original = { argv: process.argv, isMainFrame: (process as { isMainFrame?: boolean }).isMainFrame }
 
-async function load (options: { href: string, mainFrame: boolean, argument?: string, net?: boolean }): Promise<void> {
+async function load (options: { href: string, mainFrame: boolean, argument?: string, net?: boolean, tunnel?: boolean }): Promise<void> {
   vi.resetModules()
   vi.stubGlobal('location', { href: options.href })
   Object.assign(process, { isMainFrame: options.mainFrame })
-  process.argv = ['electron', ...(options.argument === undefined ? [] : [options.argument]), ...(options.net === true ? [INTEGRATION_HOST_NET_ARGUMENT] : [])]
+  process.argv = ['electron', ...(options.argument === undefined ? [] : [options.argument]), ...(options.net === true ? [INTEGRATION_HOST_NET_ARGUMENT] : []), ...(options.tunnel === true ? [INTEGRATION_HOST_TUNNEL_ARGUMENT] : [])]
   await import('../integration-host.js')
 }
 
@@ -133,5 +133,43 @@ describe('an integration host that reaches the network', () => {
     await load({ href: ENTRY, mainFrame: true, argument: declared })
 
     expect(electron.installed.map((script) => String(script.func))).toEqual([String(installHostApi)])
+  })
+})
+
+describe('the host of a tunnel integration', () => {
+  const declared = `${INTEGRATION_HOST_ENTRY_ARGUMENT}${ENTRY}`
+
+  it('is also handed the way to register the opener and listens for the ports of its streams, and is ready after the surface', async () => {
+    await load({ href: ENTRY, mainFrame: true, argument: declared, net: true, tunnel: true })
+
+    const funcs = electron.installed.map((script) => String(script.func))
+    expect(funcs.slice(0, 3)).toEqual([String(installStreamBuilders), String(installHostNet), String(installHostApi)])
+    const [bridge] = electron.installed[1]?.args as [Record<string, unknown>]
+    expect(Object.keys(bridge).sort()).toEqual(['netConnect', 'netConnectSecure', 'netLookup', 'tunnel'])
+    expect(Object.keys(bridge['tunnel'] as object)).toEqual(['provide'])
+    expect(typeof (bridge['tunnel'] as { provide: unknown }).provide).toBe('function')
+    expect(electron.listeners.has(INTEGRATION_HOST_TUNNEL_PORT_CHANNEL)).toBe(true)
+    expect(electron.sent).toEqual([INTEGRATION_HOST_READY_CHANNEL])
+  })
+
+  it('gets nothing of a tunnel from the argument alone, because a tunnel dials through the network it was given', async () => {
+    await load({ href: ENTRY, mainFrame: true, argument: declared, tunnel: true })
+
+    expect(electron.listeners.has(INTEGRATION_HOST_TUNNEL_PORT_CHANNEL)).toBe(false)
+    expect(electron.installed.map((script) => String(script.func))).toEqual([String(installHostApi)])
+  })
+
+  it('does not listen for stream ports in a host that reaches the network and is no tunnel', async () => {
+    await load({ href: ENTRY, mainFrame: true, argument: declared, net: true })
+
+    expect(electron.listeners.has(INTEGRATION_HOST_TUNNEL_PORT_CHANNEL)).toBe(false)
+    const [bridge] = electron.installed[1]?.args as [Record<string, unknown>]
+    expect('tunnel' in bridge).toBe(false)
+  })
+
+  it('listens for nothing in a document that is not the declared entry', async () => {
+    await load({ href: 'https://offer.example/other.html', mainFrame: true, argument: declared, net: true, tunnel: true })
+
+    expect(electron.listeners.has(INTEGRATION_HOST_TUNNEL_PORT_CHANNEL)).toBe(false)
   })
 })
