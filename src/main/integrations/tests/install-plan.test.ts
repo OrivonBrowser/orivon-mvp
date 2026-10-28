@@ -71,7 +71,7 @@ describe('the declarations that need files at run time', () => {
   it('lists the paths of a page, a component, a runner and a panel, and nothing for a declaration that runs from itself', async () => {
     const plan = await planOf([
       { ...score, panel: 'panel.html' },
-      { ...nodeDeclaration('page', ['BTC_NET_0_1']), entry: 'node.html', runner: 'runner.html' },
+      { type: 'network-node', id: 'page', name: 'Page', codes: ['BTC_NET_0_1'], entry: 'node.html', runner: 'runner.html' },
       { ...nodeDeclaration('wasm', ['BTC_PRICE_0_1']), hosting: 'component', module: 'node.wasm', hash: SHA },
       search
     ])
