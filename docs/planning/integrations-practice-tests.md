@@ -2326,3 +2326,18 @@ PT-FX-19b-2  A provider record whose relay does not answer delays no load
   Evidence:  The six timings and the announced addresses (ipfs id)
   Status:    open
 ````
+
+### FX-29 Every question that draws a connection line waits for the providers' rating first
+
+````
+PT-FX-29-1  The first visit's question for a code the site declares reads a provider's connection rating, named, on the first draw
+  Added:     2026-10-28, FX-29, branch wip/int-FX-29
+  Check:     When a site declares a code that an installed integration answers, the first visit's question draws the row's line as "Connection L1 · <provider>" the first time it opens, not "Connection not rated" until a later one
+  Why here:  The unit tests give the question a rating that arrives when asked; whether a provider on a public host answers inside the wait the question allows (1.5 seconds), with the question in a real tab, is only seen on the network
+  Setup:     The branch's build on a fresh profile. A Web3 Score provider on a public https host whose connection bucket rates the bundle hash of a real Web3site's integration at Level 1, installed and on. That integration installed from its Web3site. A test page whose manifest declares, in `standards`, the code the integration answers
+  Steps:     1. Open the test page for the first time. 2. Read the row the question draws for that code
+  Expected:  Step 2 reads "Answered by <the integration> (<where>) · Connection L1 · <provider>"
+  Failure:   Step 2 reads "Connection not rated" while a second opening of the page reads a level: the question was drawn before the providers were asked
+  Evidence:  A screenshot of the question, and the Network list of the report page after step 2 (one connection bucket per provider on)
+  Status:    open
+````
