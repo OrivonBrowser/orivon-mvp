@@ -6,7 +6,9 @@
 transpiled output takes (`imports.ts`), and the runner that enters it through `wasi:cli/run`
 (`run.ts`). The same host runs a logic component, a reactor with no `wasi:cli/run`: `run.ts`'s
 `instantiateReactor` and `callExport` enter its exports, and `glue-check.ts` refuses output that
-names a socket. Every call is an `orivon.*` call the app could already make: the host translates, and
+names a socket. What the text of jco's output says about itself (is it jco's, which imports it left
+synchronous, the command that makes it) is read through `jco-output.ts`, which imports nothing of the
+host, so the main process can read a component's glue without reaching the host that runs it. Every call is an `orivon.*` call the app could already make: the host translates, and
 holds no authority of its own
 ([`ADR-0040`](../../../docs/decisions/ADR-0040-native-shaped-node-features-run-as-webassembly.md)).
 Durable: no Electron API, only JSPI.
@@ -25,8 +27,8 @@ README.
 **How a port ships a component.** A `wasm32-wasip2` binary is a component, which a browser cannot
 instantiate directly: jco transpiles it once, at the port's build, into JavaScript and core
 modules, and the port ships that output under `<program>.p2/` beside the program's path. The exact
-command is `run.ts`'s `transpileCommand`, which `spawn`'s refusal of a raw component prints. Its
-`--async-imports` are `imports.ts`'s `ASYNC_IMPORTS`: the imports this host answers with a
+command is `jco-output.ts`'s `transpileCommand`, which `spawn`'s refusal of a raw component prints. Its
+`--async-imports` are `jco-output.ts`'s `ASYNC_IMPORTS`: the imports this host answers with a
 promise, which the output must let suspend through JSPI. `spawn` refuses output that lowers any of
 them synchronously, naming each.
 
