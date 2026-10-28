@@ -1,4 +1,5 @@
 import { CHECK_WORDS, LOAD_ORDER_PLACE, rowNameOf, rowWordsOf } from '../../protocols/resolution/load-order.js'
+import { RECORD_KEYS } from '../../protocols/ens/record-keys.js'
 import type { LoadedFrom } from '../../main/verifier/name-evidence.js'
 import type { LoadingCandidate, SiteLoading } from '../../main/browsing/site-loading.js'
 
@@ -51,6 +52,12 @@ export interface RadioModel {
   readonly checked: boolean
 }
 
+/** The record in the words the Loaded from block uses: the owner's own, or a text record by its key. */
+function recordWordsOf (record: LoadingCandidate['record']): string {
+  const key = (RECORD_KEYS as Readonly<Partial<Record<string, string>>>)[record]
+  return key === undefined ? 'Site Owner Default record' : `its ${key} record`
+}
+
 function candidateRadio (candidate: LoadingCandidate, choice: string | null): RadioModel {
   const words = rowWordsOf(candidate.row)
   const label = words === undefined ? candidate.row : `${words.badge} · ${words.source}`
@@ -58,7 +65,7 @@ function candidateRadio (candidate: LoadingCandidate, choice: string | null): Ra
   return {
     row: candidate.row,
     label: candidate.off ? `${label} ${OFF_SUFFIX}` : label,
-    detail: { record: `its ${words?.badge ?? candidate.record} record`, checks: checks.words, tone: checks.tone },
+    detail: { record: recordWordsOf(candidate.record), checks: checks.words, tone: checks.tone },
     checked: choice === candidate.row
   }
 }

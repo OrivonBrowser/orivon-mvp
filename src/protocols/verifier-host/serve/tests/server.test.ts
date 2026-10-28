@@ -17,7 +17,7 @@ import { leafOf } from '../../../../loader/leaf-hash.js'
 import { MAX_BUFFERED_BYTES, createVerifierServer } from '../server.js'
 import { RoutedSites, SITE_TTL_MS, Sites } from '../sites.js'
 import type { ServedSites, SiteRecord } from '../sites.js'
-import type { LoadChoice, SourceHeldNotice } from '../../protocol.js'
+import type { SourceHeldNotice } from '../../protocol.js'
 import { BlockSource } from '../../../ipfs/blockstore.js'
 import { DEFAULT_LIMITS } from '../../../ipfs/limits.js'
 import { openPath } from '../../../ipfs/unixfs.js'
@@ -258,9 +258,12 @@ describe('the .eth loopback server', () => {
       await get('/app.js', { port: at, headers: page })
       await new Promise((resolve) => setTimeout(resolve, 20))
       expect((await get('/app.js', { port: at, headers: page })).headers.etag).toBe(`"${ROOT}"`)
-      const install = await get('/app.js', { port: at, headers: { ...page, 'x-orivon-content-root': NEXT } })
+      const install = await get('/app.js', { port: at, headers: { 'x-orivon-content-root': NEXT } })
       expect(install.status).toBe(200)
       expect(install.headers.etag).toBe(`"${NEXT}"`)
+      const fromPage = await get('/app.js', { port: at, headers: { ...page, 'x-orivon-content-root': NEXT } })
+      expect(fromPage.status).toBe(409)
+      expect(fromPage.body.toString()).toContain(`now points to ${ROOT}`)
     } finally {
       movingServer.close()
     }
@@ -660,14 +663,14 @@ describe('the loopback server, for a file whose leaf the caller expects', () => 
 describe('the loopback server, for a site held back from a source nothing can check', () => {
   const notices: Array<Omit<SourceHeldNotice, 'type'>> = []
   const mounted: Array<{ host: string, hold: readonly string[] | undefined }> = []
-  const mount = async (host: string, choice: LoadChoice | undefined): Promise<SiteRecord> => {
+  const getHeldSite = async (host: string, choice?: { readonly holdUnchecked?: readonly string[] }): Promise<SiteRecord> => {
     mounted.push({ host, hold: choice?.holdUnchecked })
     if (choice?.holdUnchecked !== undefined) throw new SourceHeld('https', 'the https row is a source Orivon cannot check', 'pick.example.org')
     return { site, resolver: 'stub', mountedAt: Date.now(), candidates: [], recordTypes: [] }
   }
   const sites: ServedSites = {
-    get: async (host, _partition, _route, _retry, _fresh, choice) => await mount(host, choice),
-    latest: async (host, _partition, _route, _retry, choice) => await mount(host, choice)
+    get: async (host, _partition, _route, _retry, _fresh, choice) => await getHeldSite(host, choice),
+    latest: async (host, _partition, _route, _retry, choice) => await getHeldSite(host, choice)
   }
   let heldServer: Server
   let heldPort: number

@@ -34,9 +34,14 @@ describe('the Load from page words', () => {
   it('labels a row by its type and its source, with the record and what the check proves', () => {
     const [, ipfs, , https, http] = loadFromRadios(loading())
     expect(ipfs?.label).toBe(`${ROW_WORDS['ipfs-node'].badge} · ${ROW_WORDS['ipfs-node'].source}`)
-    expect(ipfs?.detail).toEqual({ record: 'its IPFS record', checks: 'verified', tone: 'ok' })
+    expect(ipfs?.detail).toEqual({ record: 'its content.ipfs record', checks: 'verified', tone: 'ok' })
     expect(https?.detail).toMatchObject({ checks: 'not checked', tone: 'warn' })
     expect(http?.detail).toMatchObject({ checks: 'unprotected', tone: 'danger' })
+  })
+
+  it("names the owner's own record the way the Loaded from block does", () => {
+    const [, only] = loadFromRadios(loading({ candidates: [{ row: 'ipfs-node', record: 'contenthash', checks: 'verified', off: false }] }))
+    expect(only?.detail?.record).toBe('Site Owner Default record')
   })
 
   it('marks a row that is off in the order, which can still be chosen for this site', () => {
