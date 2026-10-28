@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { isFromHost, isHostReplyValue, isNameRecord } from '../host-messages.js'
-import { MAX_SOURCE_MESSAGE } from '../../../protocols/verifier-host/protocol.js'
+import { MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE } from '../../../protocols/verifier-host/protocol.js'
 import { clampServedFrom } from '../../../protocols/verifier-host/provenance-limits.js'
 
 describe('isFromHost name-scheme', () => {
@@ -211,6 +211,26 @@ describe('isHostReplyValue, for the widened record model', () => {
     expect(mount({ rows: [{ row: 'owner' }] })).toBe(false)
     expect(mount({ rows: [{ row: 'owner', record: 'nope' }] })).toBe(false)
     expect(mount({ rows: 'owner' })).toBe(false)
+  })
+
+  it('accepts the report of a cross-check, within its caps, and refuses a malformed one', () => {
+    expect(mount({ crossCheck: { compared: 0, differed: [] } })).toBe(true)
+    expect(mount({ crossCheck: { with: 'swarm-node', compared: 12, differed: [{ path: '/app.js' }], failed: 'it has no /x.js' } })).toBe(true)
+    expect(mount({ crossCheck: { with: 'swarm-node', compared: MAX_CROSS_CHECKS, differed: Array.from({ length: MAX_CROSS_CHECK_DIFFERED }, (_, i) => ({ path: `/f${String(i)}` })) } })).toBe(true)
+    expect(mount({ crossCheck: 'swarm-node' })).toBe(false)
+    expect(mount({ crossCheck: { compared: 0 } })).toBe(false)
+    expect(mount({ crossCheck: { compared: 1.5, differed: [] } })).toBe(false)
+    expect(mount({ crossCheck: { compared: -1, differed: [] } })).toBe(false)
+    expect(mount({ crossCheck: { compared: MAX_CROSS_CHECKS + 1, differed: [] } })).toBe(false)
+    expect(mount({ crossCheck: { with: '', compared: 0, differed: [] } })).toBe(false)
+    expect(mount({ crossCheck: { with: 'r'.repeat(MAX_SOURCE_ID + 1), compared: 0, differed: [] } })).toBe(false)
+    expect(mount({ crossCheck: { compared: 1, differed: Array.from({ length: MAX_CROSS_CHECK_DIFFERED + 1 }, (_, i) => ({ path: `/f${String(i)}` })) } })).toBe(false)
+    expect(mount({ crossCheck: { compared: 1, differed: [{ path: '' }] } })).toBe(false)
+    expect(mount({ crossCheck: { compared: 1, differed: [{ path: `/${'a'.repeat(MAX_CROSS_CHECK_PATH)}` }] } })).toBe(false)
+    expect(mount({ crossCheck: { compared: 1, differed: [{ path: '/a\u202eb' }] } })).toBe(false)
+    expect(mount({ crossCheck: { compared: 1, differed: ['/app.js'] } })).toBe(false)
+    expect(mount({ crossCheck: { compared: 0, differed: [], failed: 'x'.repeat(MAX_SOURCE_MESSAGE + 1) } })).toBe(false)
+    expect(mount({ crossCheck: { compared: 0, differed: [], failed: 5 } })).toBe(false)
   })
 })
 

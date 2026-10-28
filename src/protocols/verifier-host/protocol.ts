@@ -31,6 +31,10 @@ export function clipMessage (text: string): string {
 export const MAX_SOURCE_FAILURES = 64
 /** The most rows a mount's provenance may list. */
 export const MAX_LOAD_ROWS = 64
+/** The most files one mount's cross-check compares with a second source, the most differing paths its report names, and the longest path it keeps. */
+export const MAX_CROSS_CHECKS = 200
+export const MAX_CROSS_CHECK_DIFFERED = 16
+export const MAX_CROSS_CHECK_PATH = 512
 /** The longest method name and the most parameters an Ethereum read may carry. */
 export const MAX_ETH_METHOD = 64
 export const MAX_ETH_PARAMS = 8
@@ -182,6 +186,19 @@ export type LightClientState =
   /** `bootstrapMissing`: Helios could not start because the consensus server answered 404 to the bootstrap of the checkpoint it was given. */
   | { readonly state: 'failed', readonly reason: string, readonly retryAt: number | undefined, readonly bootstrapMissing?: true }
 
+/**
+ * What comparing the files a site was served with the same files from a second source found so far (`LoadChoice.crossCheck`).
+ * `with`: the row compared against, left out when the site has no second source to compare with. `compared`: the files whose
+ * bytes were read from both and hashed. `differed`: the paths whose hashes did not match, at most `MAX_CROSS_CHECK_DIFFERED`.
+ * `failed`: why a comparison could not be made, in words that follow "the second source": a failure never fails the page.
+ */
+export interface CrossCheckReport {
+  readonly with?: string
+  readonly compared: number
+  readonly differed: readonly { readonly path: string }[]
+  readonly failed?: string
+}
+
 export interface SiteProvenance {
   readonly host: string
   readonly resolver: string
@@ -196,6 +213,8 @@ export interface SiteProvenance {
   readonly recordTypes?: readonly RecordType[]
   /** Where the bytes came from, for a protocol that reads from sources the person can choose between. */
   readonly servedFrom?: ServedFrom
+  /** Present while the person has the cross-check on for the site. */
+  readonly crossCheck?: CrossCheckReport
 }
 
 /** Why an Ethereum read got no answer: `refused` for a method or parameters the host never serves, `unavailable` for a client that is off, unsynced or unreachable, `unverifiable` for an answer that failed its proof, `reverted` for a call the chain refused, `failed` for the rest. */

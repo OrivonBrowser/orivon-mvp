@@ -262,4 +262,7 @@ cache or all history forgets them (`forgetKeptProvenance`).
 stands behind its bytes (`checks`) become the line and its tone, the record becomes "Site Owner Default record" or
 "its content.bzz record", and each source tried before it becomes a failure line, named a data fault when it sent
 bytes that failed their check. The content evidence follows the root: a CID, a DDOC tree, or (with no root) the
-web server the record named.
+web server the record named. While the person has the cross-check on for the site, the mount's provenance carries its
+report (`CrossCheckReport`, which `host-messages.ts` checks against the caps in `protocol.ts`), and `loadedFrom.crossCheck`
+words it: the files that were the same, the second source and the first path that differed, why nothing could be compared,
+or that the site has no second source. Each is also a `Cross-check` row of the evidence.

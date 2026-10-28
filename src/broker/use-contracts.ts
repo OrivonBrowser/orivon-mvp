@@ -117,6 +117,8 @@ export interface UseAuthorization {
   readonly deadlineAt: number
   /** False once the group was revoked, so a result that arrives late can still be refused. */
   stillGranted (): boolean
+  /** Aborts when the group stops being granted (a revoke, the end of an Only this time row, forgetting the site), so work already started is withdrawn rather than finished for a site that no longer holds the grant. */
+  readonly signal: AbortSignal
   release (): void
 }
 

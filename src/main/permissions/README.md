@@ -18,6 +18,10 @@ reports the update a moved name offers the installed app and takes the person's 
 (`ADR-0056`). Its `siteSummaryFor` says whether the toolbar key wears a dot (`missing`: an app's declared capability is
 off, or the app was never let in), and an app never let in carries `SiteInfo.notLetIn` and has `reviewPermissions`
 (`ADR-0085`); what it asks of the first visit (`AppEntry`) is injected by `../shell/window-panels.ts`.
+`site-uses.ts` (pure) builds what the popup's Uses page lists: a `CodeUseRow` for each group of a standard code the site holds
+(`SiteInfo.uses`, read from `broker.use.granted`, so it covers a site that is no registered app) and the `ExclusiveRow`s of what the
+browser chose for the site, today its tunnel (`SiteInfo.chosen`). The controller's `useSwitch` takes a group back with its switch,
+or gives it back for good (the switch is the answer to the question, so none is asked).
 
 The site-info popup and the Available networks popup ([`../networks/`](../networks/README.md)) share their `WebContentsView` lifecycle through `popover-view.ts`: it closes a popup on blur, on Escape
 (each page asks main to close it over its own channel) and when another popup opens, hands the keyboard back to the tab in front
@@ -39,7 +43,9 @@ types), [`../../loader/`](../../loader/) (`index.ts`, `manifest/manifest.ts`),
 `extensionNamesForOrigin` (`site-info-controller.ts` only -- the extensions disclosure,
 `docs/planning/extensions-exploration.md`),
 `../shell/renderer-entry.ts`, `../shell/lock-navigation.ts`, `../shell/press-stamps.ts`, `../shell/shell-session.ts`,
-`../shell/theme-colors.ts`, `../shell/view-background-test-hook.ts`,
+`../shell/theme-colors.ts`, `../shell/view-background-test-hook.ts`, [`../standards/`](../standards/README.md)'s `StandardsService`
+(`site-uses.ts`, `site-info-controller.ts`: the registry and the provider table, read for the words and the provider of a row),
+`../consent/code-grant-facts.ts` (the title, icon and answering provider of a code, which the question and this page both draw),
 `../ipc/site-info-ipc.ts`, the top-level
 `channels.ts`/`registry.ts`, `node:fs/promises`, `node:path`.
 
@@ -50,6 +56,13 @@ shows grants or switches reaches the broker only through `permissions.ts` or
 **Owner stream.** `shell`. Maintenance only.
 
 ## Design notes
+
+**A row switched off on the Uses page stays listed, off, until the popup closes, and that memory is the popup's.** A revoke removes the
+grant, so `broker.use.granted` no longer lists the row; `../ipc/site-info-ipc.ts` keeps the rows it switched off for this popup
+(`switchedOffUses` in `site-uses.ts`) and adds them back, off, to every `SiteInfo` it sends. The same memory is what lets the switch
+go back on: main accepts an on only for a row the person switched off in this popup, so a command cannot grant a code by name, and a
+new popup starts with none. A row the site was granted again meanwhile is the grant's, and the memory drops it. `siteInfoFor` reads
+the grants only for a site that holds some (`hasGrantsSync`), because `granted` would create state for every page the toolbar looks at.
 
 **An app's route switch lives on its card and its state in the popover.** `apps-domain.ts` lists each app's route state and
 what blocks turning it on (no proxy, or the app's files are not held here), and `setRoute` turns it on only when

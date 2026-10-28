@@ -32,6 +32,16 @@ export interface Evaluation {
   readonly evidence: readonly string[]
   /** The names the provider judged this build for (website only); empty when it lists none. */
   readonly names: readonly string[]
+  /**
+   * Set when the provider listed names and this client can use none of them: more than MAX_NAMES, or every entry
+   * in a form it does not know. `names` is then empty, yet the evaluation binds to names and not to a manifest.
+   */
+  readonly namesUnusable?: true
+}
+
+/** Whether an evaluation binds its judgement to names, whether or not this client can read them. */
+export function evaluationListsNames (evaluation: Pick<Evaluation, 'names' | 'namesUnusable'>): boolean {
+  return evaluation.names.length > 0 || evaluation.namesUnusable === true
 }
 
 export interface ProviderDescriptor {
@@ -161,18 +171,21 @@ function parseEvidence (value: unknown): string[] | undefined {
 }
 
 /**
- * The names an evaluation lists. A field of another shape, or a list past MAX_NAMES, is ignored, and an
- * entry in a form this client does not know is dropped: a name form added later must not hide the whole
- * evaluation from an older client.
+ * The names an evaluation lists. A field that is not a list is ignored. A list past MAX_NAMES, and an entry in a form
+ * this client does not know, give no name, because a name form added later must not hide the whole evaluation from
+ * an older client; the list is still a list of names, so `unusable` is set when a non-empty list gave none, and the
+ * evaluation then binds to names and counts at no name.
  */
-export function parseNames (value: unknown): string[] {
-  if (!Array.isArray(value) || value.length > MAX_NAMES) return []
+function parseNames (value: unknown): { names: string[], unusable: boolean } {
+  if (!Array.isArray(value)) return { names: [], unusable: false }
   const names: string[] = []
-  for (const item of value) {
-    const name = typeof item === 'string' ? canonicalScoreName(item) : undefined
-    if (name !== undefined && !names.includes(name)) names.push(name)
+  if (value.length <= MAX_NAMES) {
+    for (const item of value) {
+      const name = typeof item === 'string' ? canonicalScoreName(item) : undefined
+      if (name !== undefined && !names.includes(name)) names.push(name)
+    }
   }
-  return names
+  return { names, unusable: value.length > 0 && names.length === 0 }
 }
 
 /** One entry, or undefined when any field breaks the standard: the spec treats that as no evaluation at all. */
@@ -185,11 +198,11 @@ function parseEvaluation (entry: Fields, subject: ScoreSubject, id: string): Eva
   const operations = subject === 'website' ? parseParts(entry['operations'], 'operation') : []
   const connections = subject === 'website' ? parseParts(entry['connections'], 'connection') : []
   const evidence = parseEvidence(entry['evidence'])
-  const names = subject === 'website' ? parseNames(entry['names']) : []
+  const { names, unusable } = subject === 'website' ? parseNames(entry['names']) : { names: [], unusable: false }
   if (name === undefined || trustlessity === undefined || version === null || summary === null) return undefined
   if (typeof evaluated !== 'string' || !DATE.test(evaluated) || Number.isNaN(Date.parse(evaluated))) return undefined
   if (operations === undefined || connections === undefined || evidence === undefined) return undefined
-  return { id, name, version, evaluated, trustlessity, summary, operations, connections, evidence, names }
+  return { id, name, version, evaluated, trustlessity, summary, operations, connections, evidence, names, ...(unusable && { namesUnusable: true as const }) }
 }
 
 /** `id`'s evaluation in the bucket file a provider served for `subject`/`bucket`. */

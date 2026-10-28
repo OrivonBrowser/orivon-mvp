@@ -74,6 +74,11 @@ export function judgedElsewhereNote (provider: string, names: readonly string[],
   return `${provider} judged these files ${where} so the judged level is not counted here and the level shown is what this browser observed.`
 }
 
+/** Why a judgement is not counted at this address when the evaluation lists names this client cannot read. */
+export function unusableNamesNote (provider: string): string {
+  return `${provider} judged these files for names this version of Orivon cannot read, so the judged level is not counted here and the level shown is what this browser observed.`
+}
+
 export function developerModeNote (): string {
   return 'Counted here because this local site runs in developer mode.'
 }
