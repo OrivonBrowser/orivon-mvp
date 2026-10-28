@@ -218,3 +218,12 @@ export const DISPLAY_CAPTURE_STOP_CHANNEL = 'orivon-display-capture:stop'
 
 /** Main -> a tab's top frame: `{ devices: Array<[vendorId, productId, productName]> }`, the USB HID devices the person just allowed for this page; the tab preload tells the page's `navigator.hid` each one has connected (src/preload/hid-announce.ts). */
 export const HID_ANNOUNCE_CHANNEL = 'orivon-hid:announce'
+
+/** A sealed integration host's preload -> main, one-way, once its document is the declared entry and `window.orivonIntegration` stands: the host may now be handed its channel (src/main/integration-host/host-view.ts). */
+export const INTEGRATION_HOST_READY_CHANNEL = 'orivon-integration-host:ready'
+
+/** Main -> a sealed integration host's main frame: delivers the host's one end of its channel as a transferred port, over `WebFrameMain.postMessage`; the host's preload (src/preload/integration-host.ts) is the only listener. */
+export const INTEGRATION_HOST_PORT_CHANNEL = 'orivon-integration-host:port'
+
+/** The launch argument that tells a sealed integration host's preload which document it is declared to run: the entry's address. */
+export const INTEGRATION_HOST_ENTRY_ARGUMENT = '--orivon-integration-entry='
