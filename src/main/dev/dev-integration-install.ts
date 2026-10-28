@@ -55,6 +55,8 @@ export interface IntegrationHostSeam {
   callProvided: (principal: Principal, code: string, fn: string, args: readonly unknown[], deadlineMs: number, answers?: Readonly<Record<string, Readonly<Record<string, unknown>>>>) => Promise<unknown>
   /** How many Workers the component's host has started so far. */
   componentWorkers: (principal: Principal) => Promise<number>
+  /** Switches off the grant of the integration's type, as taking its network back does; the integration stays installed. */
+  takeBackNetwork: (principal: Principal) => Promise<void>
 }
 
 declare global {
@@ -122,6 +124,11 @@ export function installIntegrationHostSeam (install: InstallRunDeps, host: Integ
     },
     surface: async (principal) => await contentsOf(host, principal).executeJavaScript(SURFACE),
     callProvided: async (principal, code, fn, args, deadlineMs, answers) => await contentsOf(host, principal).executeJavaScriptInIsolatedWorld(PRELOAD_WORLD, [{ code: `__orivonDevComponent.call(${JSON.stringify(code)}, ${JSON.stringify(fn)}, ${jsonOf(args)}, ${String(deadlineMs)}, ${JSON.stringify(answers ?? {})})` }]),
-    componentWorkers: async (principal) => await contentsOf(host, principal).executeJavaScriptInIsolatedWorld(PRELOAD_WORLD, [{ code: '__orivonDevComponent.workers()' }]) as number
+    componentWorkers: async (principal) => await contentsOf(host, principal).executeJavaScriptInIsolatedWorld(PRELOAD_WORLD, [{ code: '__orivonDevComponent.workers()' }]) as number,
+    takeBackNetwork: async (principal) => {
+      const record = install.integrations.grants.get(principal)
+      if (record === undefined) throw new Error(`no record is held for ${principal}`)
+      install.integrations.grants.put({ ...record, grants: record.grants.map((item) => item.id === record.type ? { ...item, on: false } : item) })
+    }
   }
 }
