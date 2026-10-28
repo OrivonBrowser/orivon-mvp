@@ -64,6 +64,7 @@ export function refusalWords (reason: string, detail?: string): string {
     case 'private-session': return 'Integrations are added, removed and allowed in a normal window.'
     case 'built-in': return 'A built-in can be turned off, but it is never removed.'
     case 'unknown-entry': return 'That integration is no longer here.'
+    case 'not-switchable': return 'A payment is never available in a private window.'
     case 'not-saved': return 'That change could not be saved.'
     case 'unavailable': return 'This cannot be done in this build.'
     case 'failed': return detail ?? 'That could not be done.'

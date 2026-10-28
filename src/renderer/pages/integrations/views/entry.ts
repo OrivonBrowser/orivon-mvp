@@ -1,0 +1,80 @@
+// An integration's own page: who it is and who offered it, then the sections features add through the registry. The rows
+// are the ones the integration has, one for each code, namespace or scheme it answers; everything else is the detail main
+// sends for it. The detail is asked for again whenever the registry changes, and the last one stays drawn meanwhile.
+import { h, replaceChildren } from '../../shared/dom.js'
+import { letterTile } from '../../shared/letter-tile.js'
+import { scoreWords } from '../entry-words.js'
+import { healthWords } from '../model.js'
+import { pathFor } from '../router.js'
+import type { EntryDetail, EntrySection, IntegrationRow, PageContext, PageView, Reply, Snapshot } from '../types.js'
+
+type Answer = Reply | { readonly ok: true, readonly entry: EntryDetail }
+
+function chips (detail: EntryDetail): HTMLElement {
+  return h('div', { className: 'entry-chips' },
+    ...detail.chips.map((chip) => h('span', { className: 'badge', textContent: chip })),
+    detail.score === undefined ? null : h('span', { className: 'badge', textContent: scoreWords(detail.score) }),
+    detail.verification?.verified === true ? h('span', { className: 'badge ok verified-chip', textContent: 'Verified implementation' }) : null)
+}
+
+function origin (first: IntegrationRow, detail: EntryDetail | null): HTMLElement {
+  if (first.builtIn) return h('p', { className: 'muted entry-origin', textContent: 'Built in' })
+  const host = detail?.site ?? first.site ?? 'a site'
+  const address = detail?.origin
+  return h('p', { className: 'muted entry-origin' }, 'From ',
+    address === undefined ? host : h('a', { className: 'origin-link', href: address, textContent: host }))
+}
+
+function header (first: IntegrationRow, detail: EntryDetail | null, ctx: PageContext): HTMLElement {
+  const back = pathFor({ view: 'type', type: first.type })
+  return h('header', { className: 'entry-head' },
+    h('a', {
+      className: 'link-btn back',
+      href: back,
+      textContent: 'All integrations of this kind',
+      onclick: (event: MouseEvent) => { event.preventDefault(); ctx.navigate(back) }
+    }),
+    h('div', { className: 'entry-title' },
+      letterTile(first.name, 'row-tile', 'div'),
+      h('div', { className: 'entry-name' },
+        h('h2', { className: 'type-title', textContent: first.name }),
+        origin(first, detail),
+        detail === null ? h('p', { className: 'muted', textContent: healthWords(first.health) }) : chips(detail))),
+    detail?.turnedOffByOrivon === undefined ? null
+      : h('div', { className: 'banner turned-off', role: 'status', textContent: `Turned off by Orivon: ${detail.turnedOffByOrivon}` }))
+}
+
+export function entryView (sections: readonly EntrySection[]): PageView {
+  let latest = 0
+  /** The detail last drawn, and the snapshot it was asked against: the same snapshot needs no new ask. */
+  let held: { readonly id: string, readonly snapshot: Snapshot, readonly entry: EntryDetail | null } | null = null
+
+  function load (id: string, ctx: PageContext): void {
+    const turn = ++latest
+    const asked = ctx.snapshot
+    void ctx.request<Answer | undefined>('entry', { id }).then((answer) => {
+      if (turn !== latest) return
+      held = { id, snapshot: asked, entry: answer !== undefined && answer.ok && 'entry' in answer ? answer.entry : null }
+      ctx.repaint()
+    })
+  }
+
+  return {
+    render: (root, place, ctx) => {
+      const rows = place.view === 'entry' ? ctx.snapshot.rows.filter((row) => row.id === place.id) : []
+      const first = rows[0]
+      if (first === undefined || place.view !== 'entry') {
+        replaceChildren(root,
+          h('h2', { className: 'type-title', textContent: 'Integration not found' }),
+          h('p', { className: 'muted', textContent: 'It may have been removed.' }))
+        return
+      }
+      const current = held !== null && held.id === place.id ? held : null
+      if (current === null || current.snapshot !== ctx.snapshot) load(place.id, ctx)
+      const detail = current?.entry ?? null
+      replaceChildren(root, header(first, detail, ctx),
+        ...(detail === null ? [] : sections.map((section) => section.render(rows, ctx, detail))))
+    },
+    leave: () => { held = null; latest += 1 }
+  }
+}

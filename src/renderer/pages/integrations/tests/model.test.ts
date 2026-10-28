@@ -79,6 +79,7 @@ describe('the words', () => {
   it('puts a refusal in words and never shows a code', () => {
     expect(refusalWords('private-session')).toBe('Integrations are added, removed and allowed in a normal window.')
     expect(refusalWords('built-in')).toContain('never removed')
+    expect(refusalWords('not-switchable')).toBe('A payment is never available in a private window.')
     expect(refusalWords('failed', 'This site declares no integrations')).toBe('This site declares no integrations')
     expect(refusalWords('wrong-state')).toBe('That could not be done.')
   })
