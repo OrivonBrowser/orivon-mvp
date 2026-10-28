@@ -2031,6 +2031,18 @@ PT-S1-14b-3  A sheet for a tab the person has left waits for the tab and is show
   Status:    open
 ````
 
+### FX-22 A Worker an extension's content script starts on a code-grant site is never handed orivon, nor counted as the site's page code
+
+````
+PT-FX-22-1  A real extension's Worker on a site that holds a code grant finds no orivon, on each operating system
+  Added:     2026-10-28, FX-22, branch wip/int-FX-22
+  Check:     A Worker started from an extension's content script on a Web3site that holds a code grant has no `orivon` in its scope and cannot ask for a handle, from a `blob:` address and from a `data:` address
+  Why here:  The e2e spec measures one fixture extension on one system (Linux, Electron 44); how a worker is attributed to an origin and which scripts a worker's scope receives can differ on Windows and macOS, and a real extension builds its worker in its own ways
+  Setup:     A Web3site whose own script calls orivon.use(['WEB3_SCORE_0_1']) on a button press; press it, answer Allow on this site, then reload; an installed extension that runs a content script on the site (its context appears in the console's context list)
+  Steps:     1. Open the page's developer tools and pick the extension's context in the console's context list. 2. Run `new Worker(URL.createObjectURL(new Blob(['postMessage(typeof orivon)'], { type: 'text/javascript' }))).onmessage = (e) => console.log('blob', e.data)`. 3. Run `new Worker('data:text/javascript,postMessage(typeof orivon)').onmessage = (e) => console.log('data', e.data)`. 4. Watch the tab for a question
+  Expected:  Both lines print undefined and no question opens
+  Failure:   A line that prints object or function means a Worker the extension starts is handed orivon, so an extension reaches the site's code grants without its own: stop and read the file the Worker's scope was built from. A line that never prints means the policy stopped the Worker (the owner's decision keeps these workers running)
+  Evidence:  The two console lines and a screenshot of the tab with no question
 ### FX-23 Delete in Web3sites forgets what a site kept on the IPFS node in every profile, not only outside one
 
 ````
