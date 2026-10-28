@@ -1495,6 +1495,30 @@ PT-S2-13-1  The first-visit question with declared codes reads well beside capab
 
 ### S2-15a Web3 Score Warnings and Security: format note, parser, mixer, UI
 
+```
+PT-S2-15a-1  Two real providers, one warning: the header line, the tooltip, the sign on the mark, the Web3 Score page and the question read clearly and none softens
+  Added:     2026-10-28, S2-15a, branch wip/int-S2-15a
+  Check:     with two Web3 Score providers on and one warning that a known Level 4 site is phishing, the site info header shows a red "Warning from <provider>: phishing" line, the shield's tooltip ends with the warning, the Web3 mark carries a red "!", the Web3 Score page lists it with its note and names the lowest Security level, and the question the site asks with orivon.use leads with the red line and shows no row softened
+  Why here:  the end-to-end and visual tests serve the providers from this machine with short names and one colour scheme at a time; how a long provider name and a long note wrap in a 380 px popup, whether the red "!" is seen on each mark colour (Web2, Web2.5, Web3, Web?, and the red Unprotected plate) in both colour schemes, and whether a person reads "(+1 more)" as another warning without help, is only seen on a real run
+  Setup:     the branch's build; two providers published on public https hosts that both rate a known site Level 4, the first warning of phishing with a note of about 120 characters and a name of 20 or more characters, the second giving Security level 2 with a note; both installed in Integrations, under Scores, in that order, with Mixing on; a light and a dark colour scheme; the site asks for a code with a high-risk group (a Web3site that declares a network permission)
+  Steps:     1. Open the known site and read the address pill's mark. 2. Hover the shield and read its tooltip. 3. Open the key and read the line under "Connection is secure". 4. Press that row and read the top of the Web3 Score page. 5. Let the site ask for its code and read the question's facts and the chips of its rows. 6. Add a second warning to the first provider's file and read steps 3 and 4 again. 7. Turn Mix several providers off at the top of Scores and read steps 2 and 3 once more. 8. Repeat in the other colour scheme
+  Expected:  step 1 the mark reads Web3 with a red round "!" after it, whole and not cut by the pill; step 2 the tooltip reads "Website level 4 (Web3), judged by <first> ... · Warning: phishing (<first>)"; step 3 a red chip reads "Warning from <first, cut at 16 characters>: phishing", left-aligned and wrapping inside the popup; step 4 the page opens on a "Warnings" list with the provider, the kind and the note, then the level, then "Security: Level 2 (lowest, from <second>)" with its note; step 5 the first fact is the red warning line and the rows keep their High chip with the double press; step 6 the chip and the list say "(+1 more)" and list both; step 7 only the first provider's warning remains; step 8 the red keeps its contrast in both schemes
+  Failure:   the shield changes colour because of the warning, a row of the question is shown amber while any provider warns, the warning shows no provider name, the sign is cut or unreadable on one of the marks, the chip stretches across the row or overflows the popup, or a provider that is off still warns
+  Evidence:  screenshots of the address pill, the tooltip, the popup header, the Web3 Score page and the question for steps 1 to 7 in each scheme
+  Status:    open
+
+PT-S2-15a-2  A provider still being asked holds back what a warning would forbid
+  Added:     2026-10-28, S2-15a, branch wip/int-S2-15a
+  Check:     with the first provider rating a site Level 4 and a second provider that answers slowly and warns about it, a question asked before the second answers shows its rows as they are, not softened, and the warning appears once it answers
+  Why here:  the unit tests prove that a mix with a provider still being asked does not unlock; how long a real provider takes over a cold IPFS fetch, and whether the shield and the question settle on the same answer, is only seen against a real slow provider
+  Setup:     the branch's build; the first provider on a public https host rating a known site Level 4; the second published on IPFS (a cold fetch of 5 seconds or more) rating it Level 4 with a drainer warning; both installed under Scores, the first above the second; the setting that softens a Level 4 on (the default); the known site declares a high-risk network permission
+  Steps:     1. Open the known site at once and let it ask its question while the second provider is still being fetched. 2. Read the row chips and the facts. 3. Answer Not now. 4. Wait for the second provider to answer and let the site ask again. 5. Read the chips and the facts
+  Expected:  step 2 the high-risk row reads High and no line says a row was shown as Medium; step 5 the row still reads High, the first fact is the red warning line naming the second provider, and the shield stays at the first provider's Level 4
+  Failure:   step 2 shows the row as Medium (a provider that had not answered was taken for one that did not warn), or step 5 shows no warning line
+  Evidence:  screenshots of both questions and the time the second provider took to answer
+  Status:    open
+```
+
 ### S2-15b Filter verdicts: provider block lists, union with a per-provider off switch, enforced
 
 ### S2-16 Third-party WASM decoders run in a utility process, never in main
