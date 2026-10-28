@@ -7,6 +7,8 @@
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import type { Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { runPhase } from '../support/e2e-helpers.js'
@@ -23,6 +25,12 @@ import { missingProviderQuestion } from '../../src/main/consent/missing-provider
 import { describeInstall } from '../../src/main/integrations/install-prompt.js'
 import type { PromptItem } from '../../src/main/integrations/install-prompt.js'
 import type { ElectronApplication } from 'playwright'
+import type { Integration } from '../../src/contracts/index.js'
+import { integrationPrincipal } from '../../src/broker/policy/principal.js'
+import { declarationHashOf } from '../../src/loader/manifest/integrations.js'
+import { serializeBuiltInChoices } from '../../src/main/integrations/entry-codec.js'
+import { searchSource } from '../../src/main/integrations/builtins/search.js'
+import { openSettings } from '../support/web3sites-kept-support.js'
 import { askUseTracked, closeSiteInfo, dismissMissingProviderSheet, NAMED_HOST_RULES, openSiteInfo, readUses, registerBareSite, startAppServer, underName } from '../integrations/use-support.js'
 
 /** The address text of a fixture page: its port changes on every run. */
@@ -426,4 +434,49 @@ for (const scheme of SCHEMES) {
       await served.close()
     }
   }, QA_TEST_TIMEOUT_MS * 3)
+}
+
+const ENGINE_ORIGIN = 'https://search.example'
+const ENGINE_DECLARATION = { type: 'search', id: 'search', name: 'Site search', url: `${ENGINE_ORIGIN}/?q=%s`, suggest: `${ENGINE_ORIGIN}/suggest?q=%s` } as Integration
+
+/** A profile that added a search engine from a site and made it the Web2 engine: the engines Orivon ships keep their places, the added one follows them. */
+async function seedAddedEngine (dir: string): Promise<void> {
+  await mkdir(join(dir, 'integrations'), { recursive: true })
+  const shipped = searchSource()
+  const choices = shipped.map((row, order) => ({ id: row.id, key: row.key, order, state: 'on' as const, ...(order === 0 ? { isDefault: true as const } : {}) }))
+  await writeFile(join(dir, 'integrations', 'builtins.json'), serializeBuiltInChoices(choices))
+  await writeFile(join(dir, 'integrations', 'installed.json'), JSON.stringify({
+    version: 1,
+    entries: [{
+      id: `${ENGINE_ORIGIN}#search`, principal: integrationPrincipal(ENGINE_ORIGIN, 'search'), type: 'search', key: 'search', origin: ENGINE_ORIGIN, state: 'on', order: shipped.length,
+      declarationHash: declarationHashOf(ENGINE_DECLARATION), declaration: ENGINE_DECLARATION, installedAt: 2
+    }]
+  }))
+  await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'search.mode': 'web2', 'search.engine': `${ENGINE_ORIGIN}#search` } }))
+}
+
+for (const scheme of SCHEMES) {
+  it(`Settings > Search lists an engine a site added with the site it came from, no keyword, and no way to edit it there (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme, seedProfile: seedAddedEngine })
+    try {
+      await runPhase('visual state of the search engines list with an added engine', async (check) => {
+        const settings = await openSettings(app, chrome, '/search')
+        await settings.waitForSelector('#row-search-engines .engine-item')
+        const added = settings.locator('.engine-item', { has: settings.locator('.engine-name', { hasText: /^Site search$/ }) })
+        check('the added engine is listed once', await added.count() === 1)
+        check('it says where it came from, in place of a keyword', await added.locator('.engine-origin').textContent() === `from ${ENGINE_ORIGIN}` && await added.locator('kbd').count() === 0)
+        check('it is the default, and has neither Edit nor Remove', await added.locator('.badge.ok').textContent() === 'Default' && await added.locator('.engine-edit, .engine-remove').count() === 0)
+        check('the Web2 choice shows it', await settings.locator('#row-search-engine select').inputValue() === `${ENGINE_ORIGIN}#search`)
+        await settings.evaluate(() => { document.querySelector('#row-search-engines')?.scrollIntoView({ block: 'center' }) })
+        await prepareWindow(app)
+        await settings.mouse.move(1180, 300)
+        checkState(check, await captureState(app, `settings-engines-installed-${scheme}`, {
+          expected: 'orivon://settings is open on Search, scrolled to the list of search engines inside one boxed list with a hairline border. Each row has a small round-cornered coloured square with the engine\'s first letter, its name, a small grey key cap with its keyword ("ddg" for DuckDuckGo, "sp" for Startpage, "brave", "eco", "qw", "mj", "bing", "g" for Google), a dim web address in the middle and, at the right end, the words "Make default" as a link. The row "Site search" comes after Google and before Wikipedia. Where the others have a key cap it has the dim words "from https://search.example", and at the right end a green "Default" badge instead of the link; the dim address in its middle reads "https://search.example/?q=%s". It has no pencil and no cross, and the space where they would be is empty, so "Make default" and "Default" line up down the column. The rows of the site engines Wikipedia, YouTube, GitHub and OpenStreetMap keep their pencil and cross. Under the list, the button "Add search engine". Nothing is cut or overlaps, the dim text is readable in this colour scheme, and no row is lit as if the pointer were on it.',
+          action: 'Started with a profile that had added a search engine from a site and chosen it for the Web2, opened Settings > Search and scrolled to the engines.'
+        }))
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
 }
