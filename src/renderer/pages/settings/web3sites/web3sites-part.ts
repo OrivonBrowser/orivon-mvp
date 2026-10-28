@@ -269,6 +269,11 @@ export class Web3sitesPart implements SettingsPart {
     await this.fetch()
   }
 
+  /** Takes the person to the Link schemes list of the Integrations page, where the app each kind of link opens in is chosen. */
+  async openLinkSchemes (): Promise<void> {
+    await this.bridge.request('pages', { type: 'open', page: 'integrations', path: '/type/link-scheme' })
+  }
+
   async forgetDevice (origin: string, key: string): Promise<void> {
     await this.bridge.request('apps', { type: 'forgetDevice', origin, key })
     await this.fetch()
