@@ -1302,6 +1302,19 @@ PT-S2-04-3  The tunnel, the load order and uBlock Origin chosen elsewhere show i
 
 ### S2-05b Install prompt and runner: grant record, integration-principal code grants, conformance
 
+```
+PT-S2-05b-1  Installing a second real score provider shows its badge, no network-node rows, and no uses from the browser
+  Added:     2026-10-28, S2-05b, branch wip/int-S2-05b
+  Check:     Adding a real Web3 Score provider from its site draws one question that names the provider and its site, shows the site's score badge, lists the provider's own grants, has no row for a network node, and says 'Uses from your browser: none'.
+  Why here:  The unit tests and the end-to-end spec use a provider the test serves on this computer; only a provider published at a real name shows the checks reading its published files and the score of a real site.
+  Setup:     The ordinary build, a profile with the Web3 Score provider set, a second real provider site that declares itself as an integration.
+  Steps:     1. Open the second provider's site in a tab. 2. Add what it offers, from the site's panel or the Integrations page. 3. Read the question without answering. 4. Press Cancel, then add it again and press Add to browser.
+  Expected:  Step 3: the title reads 'Add <name> to your browser?', the origin has the site's score beside it, one required row reads 'Web3 Score provider: judges every site you visit', there is no row about a node, and the line 'Uses from your browser: none' is shown. Step 4: Cancel adds nothing and leaves no file; the second time the provider is listed in the Integrations page and the Web3 Score settings can choose it.
+  Failure:   A row for a network node or a code appears, the badge is missing, the question is asked twice, or Cancel leaves the provider listed.
+  Evidence:  A screenshot of the question and of the Integrations page afterwards
+  Status:    open
+```
+
 ### S2-05c Install entry points: site info 'Brings its own', Add from a site, Delete of a site
 
 ### S2-06 orivon://integrations page: types sidebar, per-type lists with drag order, back to
