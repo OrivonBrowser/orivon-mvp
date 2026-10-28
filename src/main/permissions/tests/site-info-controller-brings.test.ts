@@ -18,7 +18,7 @@ const NO_TRUST: SiteTrustSources = {
   providerVerdictFor: async () => ({ status: 'off' })
 }
 const SCORE: Integration = { type: 'web3-score', id: 'score', name: 'Site score', address: 'scoreprov.eth' }
-const SEARCH: Integration = { type: 'search', id: 'search', name: 'Site search', address: 'https://search.example/?q=%s' }
+const SEARCH: Integration = { type: 'search', id: 'search', name: 'Site search', url: 'https://search.example/?q=%s' }
 const manifest = (integrations?: readonly Integration[]): Manifest => ({ id: 'app.bisq', name: 'Bisq', version: '1.0.0', capabilities: {}, ...(integrations === undefined ? {} : { integrations }) }) as unknown as Manifest
 
 function world (options: { manifest?: Manifest, installed?: readonly string[], privateSession?: boolean, registered?: boolean, install?: unknown } = {}) {

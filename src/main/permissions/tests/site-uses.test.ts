@@ -105,7 +105,7 @@ describe('chosenRowsFor', () => {
 describe('bringsRows', () => {
   const ORIGIN = 'https://bisq.eth'
   const score = { type: 'web3-score', id: 'score', name: 'Site score', address: 'scoreprov.eth' } as const
-  const search = { type: 'search', id: 'search', name: 'Site search', address: 'https://search.example/?q=%s' } as const
+  const search = { type: 'search', id: 'search', name: 'Site search', url: 'https://search.example/?q=%s' } as const
 
   it('lists each declaration the browser does not have, with its type in words, in the manifest\'s order', () => {
     expect(bringsRows(ORIGIN, [score, search], new Set(), true)).toEqual([
