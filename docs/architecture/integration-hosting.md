@@ -128,6 +128,11 @@ grants. The world imports no `wasi:sockets`: a component of a logic type has no 
 an egress type that holds its grant is given sockets that run through the browser's socket path, as `net` does for a
 page, and never ones of its own.
 
+A component may also export `orivon:integration/background`, `run`, which keeps it working between calls. The browser starts it once, only
+under the integration's Background execution grant, in a second instance that shares the host's files with the instance serving
+`provider.call` and nothing else: no memory, no handle and no message crosses between them. A component without the export runs only inside calls,
+and its world is `integration`; one that has it is built against `integration-with-background`.
+
 ## Errors
 
 The errors are `OrivonError`'s: `'invalid'` for a malformed `provide` or `use`, `'denied'` for a code

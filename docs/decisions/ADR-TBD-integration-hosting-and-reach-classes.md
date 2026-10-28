@@ -23,6 +23,9 @@ An integration's logic runs in a sealed hidden host, and each hosted declaration
   popups, dialogs, downloads, permissions, devices are refused, WebRTC is limited to proxied UDP (so with the discard proxy it reaches nothing), the spellchecker is off and its dictionary address is on the
   dead port, and a service worker's script is refused.
 - **Components are socketless.** A WebAssembly component runs in a Worker of the host and its world imports no `wasi:sockets`.
+- **A component may keep running between calls.** Its world may also export `background.run`. The browser starts that once, only under
+  the integration's Background execution grant, in a second instance that shares only the host's files with the instance serving
+  calls; nothing else crosses between them. A component without the export runs only inside calls.
 - **Egress is on broker sockets.** A type that has the network (network node, data gathering, tunnel) reaches it only through the
   browser's socket path, under the integration's own route identity, never from the host's session. A host's session never carries a
   proxy that reaches anything.
