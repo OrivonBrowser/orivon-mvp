@@ -143,6 +143,7 @@ function filesOf (declaration: Integration): readonly string[] {
     hosting === 'page' ? declaration.entry : undefined,
     hosting === 'component' ? declaration.module : undefined,
     declaration.type === 'network-node' ? declaration.runner : undefined,
+    declaration.type === 'standard' ? declaration.module : undefined,
     declaration.panel
   ]
   return [...new Set(paths.filter((path): path is string => path !== undefined))]

@@ -1,0 +1,235 @@
+// The question an install asks, as data: what the person is told about the integrations a site offers, a row for each thing
+// they would be granting, and how the answer is read. Pure: the plan, the score and the tests that ran are handed in, and the
+// panel is asked by the caller. Only a press of 'Add to browser' adds anything; Escape, a closed tab and Cancel add nothing.
+import { formatStandardCode, parseStandardCode } from '../../broker/policy/standard-code.js'
+import type { IntegrationType } from '../../contracts/index.js'
+import type { GrantedUse, IntegrationGrantItem } from '../../integrations/grant-record.js'
+import type { ConformanceReport } from '../../standards/conformance.js'
+import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
+import { softenedLine } from '../consent/grant-level.js'
+import { riskLevelOf, shownRisk } from '../consent/risk-scale.js'
+import type { RiskLevel } from '../consent/risk-scale.js'
+import type { SofteningAnswer } from '../consent/score-softening.js'
+import { MAX_CHOICES } from '../shell/question/question-spec.js'
+import type { QuestionChoice, QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
+import { typeWords } from './install-refusals.js'
+import type { PlannedGrant } from './install-plan.js'
+import type { PlannedGroup, PlannedUse } from './planned-uses.js'
+import { CHANNEL_WORDS } from './reach-tables.js'
+
+/** The buttons, by index. */
+export const CANCEL = 0
+export const ADD_TO_BROWSER = 1
+
+/** What the question needs of one integration it asks about. */
+export interface PromptItem {
+  readonly id: string
+  readonly name: string
+  readonly type: IntegrationType
+  readonly grants: readonly PlannedGrant[]
+  readonly uses: readonly PlannedUse[]
+  /** What each code the integration uses is called ("Ethereum network"), by code; a code that has no title is written as it is. */
+  readonly titles: Readonly<Record<string, string>>
+  /** The tests that were run on it before this question, or undefined when none was. */
+  readonly conformance: ConformanceReport | undefined
+}
+
+export interface PromptModel {
+  /** The offering site's canonical origin. */
+  readonly origin: string
+  readonly score: SofteningAnswer
+  readonly items: readonly PromptItem[]
+}
+
+/** What one row stands for, by position: `choices[n]` is `rows[n]` and the choice id is `r<n>`. */
+export type PromptRow =
+  | { readonly kind: 'grant', readonly item: number, readonly grant: PlannedGrant }
+  | { readonly kind: 'use', readonly item: number, readonly use: PlannedUse, readonly group: PlannedGroup | undefined }
+
+export interface PromptContent {
+  readonly question: QuestionSpec
+  readonly rows: readonly PromptRow[]
+  readonly items: readonly PromptItem[]
+}
+
+/** What the person agreed to for one integration. */
+export interface ItemAnswer {
+  readonly id: string
+  readonly grants: readonly IntegrationGrantItem[]
+  readonly uses: readonly GrantedUse[]
+}
+
+export type PromptAnswer =
+  | { readonly accepted: false }
+  | { readonly accepted: true, readonly items: readonly ItemAnswer[] }
+
+/** The noun a grant row of a type begins with, before the colon. */
+const HEAD: Readonly<Partial<Record<IntegrationType, string>>> = {
+  'web3-score': 'Web3 Score provider',
+  search: 'Search engine',
+  'name-resolution': 'Name resolver',
+  'data-gathering': 'Data gatherer',
+  'network-node': 'Network node'
+}
+
+const capitalised = (text: string): string => `${text.slice(0, 1).toUpperCase()}${text.slice(1)}`
+const lowered = (text: string): string => `${text.slice(0, 1).toLowerCase()}${text.slice(1)}`
+const headOf = (type: IntegrationType): string => HEAD[type] ?? capitalised(typeWords(type))
+
+const REQUIRED = 'Required'
+const BACKGROUND = 'background'
+/** A code longer than this does not fit beside a row's words, so the detail begins with it. */
+const TAG_FITS = 40
+const NOT_DESCRIBED = 'Nothing in this browser describes it yet.'
+
+const answeredLine = (use: PlannedUse): string => {
+  if (use.answeredBy.length === 0) return 'No provider yet. You can choose one after adding.'
+  return `Answered by ${use.answeredBy.map((answerer) => `${answerer.name} (${answerer.where})`).join(', ')}`
+}
+
+function softeningOf (score: SofteningAnswer): { readonly enabled: boolean, readonly firstPriorityLevel4: boolean, readonly anyWarning: boolean } {
+  return { enabled: true, firstPriorityLevel4: score.level === 4, anyWarning: false }
+}
+
+interface Built {
+  readonly row: PromptRow
+  readonly choice: Omit<QuestionChoice, 'id'>
+  readonly base: RiskLevel
+  readonly shown: RiskLevel
+}
+
+type Softening = ReturnType<typeof softeningOf>
+
+function grantRow (item: PromptItem, index: number, grant: PlannedGrant, softening: Softening): Built {
+  const base = riskLevelOf(grant.risk)
+  const shown = shownRisk(base, softening)
+  const message = grant.id === BACKGROUND ? grant.words : `${headOf(item.type)}: ${lowered(grant.words)}`
+  return {
+    row: { kind: 'grant', item: index, grant },
+    base,
+    shown,
+    choice: { icon: 'code-network', message, risk: shown, ...(grant.optional ? { on: true } : { fixed: true, tag: REQUIRED }) }
+  }
+}
+
+/** The code of a module the way the tables of what a group sends out write it: no profile. */
+function moduleCodeOf (code: string): string {
+  const parsed = parseStandardCode(code)
+  if (parsed === null) return code
+  const { profile: _profile, ...rest } = parsed
+  return formatStandardCode(rest)
+}
+
+function useRows (item: PromptItem, index: number, use: PlannedUse, softening: Softening): Built[] {
+  const required = !use.optional
+  const mark = required ? { fixed: true as const, tag: REQUIRED } : { on: true as const, ...(use.code.length <= TAG_FITS ? { tag: use.code } : {}) }
+  const codeLine = required || use.code.length > TAG_FITS ? `${use.code}\n` : ''
+  if (!use.defined || use.groups.length === 0) {
+    return [{
+      row: { kind: 'use', item: index, use, group: undefined },
+      base: 'medium',
+      shown: 'medium',
+      choice: { icon: 'code-network', message: `Uses ${use.code}, a standard this browser does not describe`, detail: `${codeLine}${NOT_DESCRIBED}`, risk: 'medium', ...mark }
+    }]
+  }
+  const title = item.titles[use.code] ?? use.code
+  return use.groups.map((group): Built => {
+    const base = riskLevelOf(group.risk)
+    const shown = shownRisk(base, softening)
+    // A group that can carry data out is named for what it can do; one that cannot is named for what it reads.
+    const channel = use.flags.length === 0 || group.reach === 'free' ? undefined : CHANNEL_WORDS[`${moduleCodeOf(use.code)}.${group.id}`] ?? `Can send data out through ${use.code}`
+    const message = channel ?? `${title} (${group.id}) · answered by ${use.answeredBy[0]?.name ?? 'nothing yet'}`
+    return {
+      row: { kind: 'use', item: index, use, group },
+      base,
+      shown,
+      choice: { icon: 'code-network', message, detail: `${codeLine}${group.words}\n${answeredLine(use)}`, risk: shown, ...mark }
+    }
+  })
+}
+
+/** How many rows the question for these items would have. */
+function rowCount (list: readonly PromptItem[]): number {
+  return list.reduce((sum, item) => sum + item.grants.length + item.uses.reduce((count, use) => count + (use.defined ? Math.max(1, use.groups.length) : 1), 0), 0)
+}
+
+/** Whether the question for `list` shows every row. A row past the limit would be dropped, and a dropped required row is a grant never shown. */
+export const fits = (list: readonly PromptItem[]): boolean => rowCount(list) <= MAX_CHOICES
+
+const scoreFact = (score: SofteningAnswer): string => {
+  const badge = score.badge
+  if (badge === undefined || badge.level === null) return 'Web3 Score: Not rated'
+  return `Web3 Score: L${String(badge.level)}${badge.by === undefined ? '' : ` by ${badge.by}`}`
+}
+
+const checkedFact = (list: readonly PromptItem[]): string | undefined => {
+  const passed = list.reduce((sum, item) => sum + (item.conformance?.passed ?? 0), 0)
+  return list.some((item) => item.conformance !== undefined) ? `Checked: ${String(passed)} ${passed === 1 ? 'test' : 'tests'} passed` : undefined
+}
+
+/** The question for `list`, which has to fit (`fits`). With several integrations, each row begins its detail with the name of the one it belongs to. */
+export function describeInstall (model: PromptModel, list: readonly PromptItem[] = model.items): PromptContent {
+  const display = formatOriginForDisplay(model.origin)
+  const softening = softeningOf(model.score)
+  const built = list.flatMap((item, index) => [
+    ...item.grants.map((grant) => grantRow(item, index, grant, softening)),
+    ...item.uses.flatMap((use) => useRows(item, index, use, softening))
+  ])
+  const single = list.length === 1 ? list[0] : undefined
+  const checked = checkedFact(list)
+  const facts = [
+    scoreFact(model.score),
+    ...(checked === undefined ? [] : [checked]),
+    ...(list.some((item) => item.uses.length > 0) ? [] : ['Uses from your browser: none']),
+    ...(built.some((entry) => entry.shown !== entry.base) ? [softenedLine(display, model.score.badge)] : [])
+  ]
+  const choices = built.map((entry, index): QuestionChoice => {
+    const owner = list[entry.row.item]?.name
+    const detail = single === undefined && owner !== undefined ? [owner, entry.choice.detail].filter((line): line is string => line !== undefined).join('\n') : entry.choice.detail
+    return { id: `r${String(index)}`, ...entry.choice, ...(detail === undefined ? {} : { detail }) }
+  })
+  return {
+    items: list,
+    rows: built.map((entry) => entry.row),
+    question: {
+      kind: 'consent',
+      origin: display,
+      title: single === undefined ? `Add ${String(list.length)} integrations from ${display} to your browser?` : `Add ${single.name} to your browser?`,
+      message: single === undefined ? 'These will be used by your browser for every site.' : `${single.name} from ${display} will be used by your browser for every site.`,
+      choices,
+      facts,
+      ...(model.score.badge === undefined ? {} : { badge: model.score.badge }),
+      buttons: ['Cancel', 'Add to browser'],
+      cancelId: CANCEL,
+      guarded: [ADD_TO_BROWSER],
+      // The button that adds needs a second press while a High or Severe row is on.
+      doublePressWhenRisky: [ADD_TO_BROWSER],
+      focus: 'dialog'
+    }
+  }
+}
+
+/**
+ * What the person agreed to. A required row is always granted, an optional one only while its switch was left on, and
+ * nothing at all unless 'Add to browser' was pressed: a way out of the panel answers nothing.
+ */
+export function readInstallAnswer (content: PromptContent, result: QuestionResult): PromptAnswer {
+  if (result.clicked !== true || result.response !== ADD_TO_BROWSER) return { accepted: false }
+  const chosen = new Set(result.chosen ?? [])
+  const on = (index: number): boolean => chosen.has(`r${String(index)}`)
+  return {
+    accepted: true,
+    items: content.items.map((item, position): ItemAnswer => {
+      const rows = content.rows.flatMap((row, index) => row.item === position ? [{ row, index }] : [])
+      const grants = item.grants.map((grant): IntegrationGrantItem => {
+        const found = rows.find(({ row }) => row.kind === 'grant' && row.grant.id === grant.id)
+        return { id: grant.id, risk: grant.risk, optional: grant.optional, on: !grant.optional || (found !== undefined && on(found.index)) }
+      })
+      const uses = item.uses.flatMap((use): GrantedUse[] => {
+        const groups = rows.flatMap(({ row, index }) => row.kind === 'use' && row.use.code === use.code && row.group !== undefined && (!use.optional || on(index)) ? [row.group.id] : [])
+        return groups.length === 0 ? [] : [{ code: use.code, groups }]
+      })
+      return { id: item.id, grants, uses }
+    })
+  }
+}

@@ -424,7 +424,7 @@ PT-P2-08-1  A real static site named by an https record loads, and DDOC is met w
   Added:     2026-10-26, P2-08, branch wip/int-P2-08
   Check:     A name whose records name a real https static site loads through the record source with its files checked against a published hash tree, and the same site without the tree loads as unchecked
   Why here:  The unit tests answer from a fake fetch; only a real server shows the pinned dial of both rows, the compressed and chunked answers real hosts send, and how a real host redirects a folder to its slash form
-  Setup:     A build that reaches the network and has the record source registered (it is registered by the package that adds the HTTP row to the load order, so this entry cannot run before that). A static site on a real host that publishes /.well-known/orivon-ddoc.json and /.well-known/orivon.json, and a name with an https record for it plus a ddoc record holding its bundle hash. The same name once more with no ddoc record
+  Setup:     A build that reaches the network, with the HTTPS row of Load sites from On (its default). A static site on a real host that publishes /.well-known/orivon-ddoc.json and /.well-known/orivon.json, and a name with an https record for it plus a ddoc record holding its bundle hash. The same name once more with no ddoc record
   Steps:     1. Launch through node scripts/run-headless.mjs. 2. Open the name and click through a folder link (a path with no trailing slash) and an image. 3. Read the site info. 4. Change one file on the host and reload. 5. Open the name without the ddoc record
   Expected:  Step 2 loads every file; step 3 says the files were checked against the site's hash tree; after step 4 the changed file is refused and the page reports the tree as failed; step 5 loads and the site info says nothing vouches for the bytes
   Failure:   A folder link that never loads: the host redirects /index.html to the folder, or the folder to its slash form, and the request went by name (Electron's net refuses a manual redirect), so the folder must be asked for at its own address. A download prompt for a page: the host sent a type outside the allowed list for a path with no extension. A mismatch on an unchanged file: the host compresses the answer and its bytes differ from what was hashed
@@ -438,10 +438,10 @@ PT-P2-08-1  A real static site named by an https record loads, and DDOC is met w
 PT-P2-09-1  The Unprotected mark reads clearly in the address bar and on the Web3 Score card, in both themes
   Added:     2026-10-26, P2-09, branch wip/int-P2-09
   Check:     A page loaded from an http record shows white-on-red "Unprotected" in the address pill and on the Level 1 row of the Web3 Score card, legible in light and dark, including under the pointer and with keyboard focus
-  Why here:  No spec can load an http record until P2-13 serves one under the name; the unit tests prove the mark and the tooltip text, and the shell screenshots prove nothing about a state they cannot reach. Only a real http page shows the red plate against the real pill and card
-  Setup:     A test build after P2-13, with a fixture name whose content.http record names a loopback web server and no content.ddoc record, and the http row of the load order set to On. A fresh profile, once per theme
+  Why here:  The e2e spec proves the mark's colours on a loopback server and the visual spec records one state of the pill, but neither judges hover and keyboard focus or how the red plate reads against the real pill and card in both themes; a person has to look
+  Setup:     A test build, with a fixture name whose content.http record names a loopback web server and no content.ddoc record, and the http row of the load order set to On. A fresh profile, once per theme
   Steps:     1. Launch headless and open the name. 2. Screenshot the address pill. 3. Hover the mark, then tab to it, and screenshot each. 4. Click the mark and screenshot the card. 5. Open the site info and read the Loaded from rows. 6. Repeat in the other theme
-  Expected:  The mark reads "Unprotected" in white on a solid red plate, with no orange Web2 beside it. Hover darkens the plate and keeps the white text readable; focus shows a red outline. The tooltip reads "Website level 1 (Unprotected): loaded over plain HTTP from <host>, so anyone on the network could have changed it". On the card, only the Level 1 row wears the red mark and says "This site". The site info says "Its server over HTTP (<host>) · unprotected" in the danger tone and names the record as "its content.http record"
+  Expected:  The mark reads "Unprotected" in white on a solid red plate, with no orange Web2 beside it. Hover darkens the plate and keeps the white text readable; focus shows a red outline. The tooltip reads "Website level 1 (Unprotected): loaded over plain HTTP from <host>, so anyone on the network could have changed it". On the card, only the Level 1 row wears the red mark and says "This site". The site info's Loaded from line reads "HTTP The site's server (<host>) · unprotected" in the danger tone and names the record as "its content.http record"
   Failure:   The text fades on hover: the translucent hover tint was applied over the red plate. The mark reads Web2: the flag did not reach the pill (web3Score.unprotected). The card row stays orange: the payload to the card lost unprotected
   Evidence:  Four screenshots per theme: pill, hover, focus, card
   Status:    open
@@ -474,13 +474,13 @@ PT-P2-10-1  The bookmarks page drag feels the same after the lift
 ````
 PT-P2-11a-1  A stalled node on a tunnel route still reaches the gateways offer before the tab's deadline
   Added:     2026-10-26, P2-11a, branch wip/int-P2-11a
-  Check:     A site whose IPFS content the node cannot find, opened through a tunnel, ends in the "Load through public gateways" page within the mount deadline, and nothing reaches a gateway before the button.
+  Check:     A site whose IPFS content the node cannot find, opened through a tunnel, ends in the page that offers "Load through public gateways once" within the mount deadline, and nothing reaches a gateway before the button.
   Why here:  The unit tests fake the node and the clock; only a real node that finds no peers, behind a real tunnel's wait, shows whether the walk gives the node a share that leaves time for the offer.
   Setup:     A build with the Ethereum light client on, Nym on for the site, the IPFS node running with its peers blocked, and the load order left at its default (the node On, public gateways Ask).
   Steps:     1. Open a .eth name whose contenthash is IPFS content the node does not hold, in a tab that uses Nym.
              2. Watch the tab until a page replaces the loading screen, and note how long it took.
              3. Read the page, then open the network log of the tunnel front or the gateways' access log.
-  Expected:  Within the tunnel's mount deadline the page offers "Load through public gateways" (the button with id load-through-gateways), and its detail line names Orivon's IPFS node (ipfs-node). No request has reached a gateway. Pressing the button then loads the site through the tunnel.
+  Expected:  Within the tunnel's mount deadline the page offers "Load through public gateways once" (the button with id load-through-gateways), and its detail line names Orivon's IPFS node (ipfs-node). No request has reached a gateway. Pressing the button then loads the site through the tunnel.
   Failure:   A loading screen that never ends, a generic "could not be verified within N s" page without the button, or any gateway request before the press means the node was given the whole time and the offer had none left, or the walk asked a gateway on its own.
   Evidence:  A screenshot of the offer page with the time it took, and the gateway log showing no request before the press.
   Status:    open
@@ -491,14 +491,14 @@ PT-P2-11a-1  A stalled node on a tunnel route still reaches the gateways offer b
 ````
 PT-P2-11b-1  A second source takes over when the first cannot serve at all
   Added:     2026-10-26, P2-11b, branch wip/int-P2-11b
-  Check:     A name with an IPFS contenthash and a content.bzz record loads from Swarm when the IPFS node is switched off, within the mount deadline, and the site info names the IPFS node as tried first.
-  Why here:  The unit tests give the walk a node that says it is off; only a real node that was switched off and a real Swarm node show the time the first row costs before the second one starts.
-  Setup:     A build with the Ethereum light client on, the Swarm node running, the IPFS node switched off from Available networks, a name whose contenthash is IPFS content and whose content.bzz is a Swarm site, and the load order left at its default.
+  Check:     A name with an IPFS contenthash and a content.bzz record loads from Swarm when the IPFS node row of Load sites from is Off, within the mount deadline, and no public gateway is asked.
+  Why here:  The unit tests give the walk fake sources; only a real Swarm node reading a real site shows the time a load takes when the IPFS rows leave the walk nothing to try before the Swarm record.
+  Setup:     A build with the Ethereum light client on, the Swarm node running, the IPFS node row of Settings under Web3 (Load sites from) set to Off and every other row at its default (the gateways row on Ask), and a name whose contenthash is IPFS content and whose content.bzz is a Swarm site. The IPFS switch of Available networks is not used: switching it off also turns the gateways row On, and a public gateway would then serve the contenthash before Swarm is asked.
   Steps:     1. Open the name in a tab.
              2. Watch the tab until a page replaces the loading screen, and note how long it took.
-             3. Open the site info and read "Loaded from" and "Tried first".
-  Expected:  The Swarm site loads within the mount deadline at https://<name>, the address bar reads bzz://<name>, "Loaded from" names the Swarm node row in the words of Settings under Web3 (Load sites from), and "Tried first" names the IPFS node row and says it is off.
-  Failure:   A loading screen that never ends, a "could not be verified within N s" page, or a page that names the wrong row means the walk did not move on to the Swarm record. A running IPFS node that holds nothing is not this case: the walk has already handed it the site, and its page ends in the offer of public gateways.
+             3. Open the site info and read "Loaded from", "Record" and whether a "Tried first" line is there.
+  Expected:  The Swarm site loads within the mount deadline at https://<name>, the address bar reads bzz://<name>, "Loaded from" names the Swarm node row in the words of Settings under Web3 (Load sites from), "Record" reads "its content.bzz record", and there is no "Tried first" line, because an Off row is skipped and never tried. No gateway was asked.
+  Failure:   A loading screen that never ends, a "could not be verified within N s" page, or a page that names the wrong row means the walk did not move on to the Swarm record. A page that loads from a public gateway means the gateways row was On. A "Tried first" line naming Orivon's IPFS node means its row was On and the node failed: read the reason in the line. A running IPFS node that holds nothing is not this case: the walk has already handed it the site, and its page ends in the offer of public gateways.
   Evidence:  A screenshot of the loaded page with the time it took, and the site info open on its source rows.
   Status:    open
 ````
@@ -549,8 +549,8 @@ PT-P2-13-3  A real http record with HTTP On shows the red Unprotected mark and t
   Why here:  The e2e proves the mark's colour and the row's default on a loopback server; only a real plain-HTTP host on port 80 shows the pinned dial and what a person reads
   Setup:     A test build with a test .eth name whose content.http is a real site served over plain HTTP on port 80, no other record. A fresh profile, once with the default order and once with the http row turned On in Settings under Web3
   Steps:     1. Open the name with the default order. 2. Turn the http row On. 3. Open the name again. 4. Click the mark. 5. Open the site info
-  Expected:  Step 1 shows the page "This kind of site is not supported" and the site's server is not contacted (its access log is empty); after step 3 the page loads at the name, the mark is white on red and reads Unprotected, and step 5 says its server over HTTP and that anyone on the network could have changed it
-  Failure:   The page loads with the row Off, or the server's log shows a request from step 1: the default order was not applied. The mark reads Web2: the record's scheme did not reach the mark
+  Expected:  Step 1 shows the page "This kind of site is not supported" and the site's server is not contacted (its access log is empty); after step 3 the page loads at the name, the mark is white on red and reads Unprotected, and step 5 reads "HTTP The site's server (<host>) · unprotected" on the Loaded from line and says the connection is not secure, and the Web3 Score card says anyone on the network could have changed it
+  Failure:   The page loads with the row Off, or the server's log shows a request from step 1: the default order was not applied. The mark reads Web2: the record's scheme did not reach the mark. A page that offers the server ("Cannot check this site right now") in step 3 instead of loading it: the name's origin already holds data in this browser, which a plain HTTP page is not loaded over without the person's yes, so repeat on a fresh profile
   Evidence:  Screenshots of the error page, the loaded page with its mark, and the site info
   Status:    open
 ````
@@ -565,7 +565,7 @@ PT-P2-14-1  A choice made in one window applies to a tab of the same site in ano
   Setup:     A build with the test seam's fixture names, a name with an IPFS contenthash and a Swarm text record, and a fresh profile.
   Steps:     1. Open the name in window A, then choose Swarm for it in its site info (the page reloads from Swarm).
              2. Open the same name in a new tab of window B (a second window of the same profile) and read where it loaded from.
-             3. In window B choose "Your order" again, then reload the tab in window A and read where it loaded from.
+             3. In window B choose "Your order in Settings" again, then reload the tab in window A and read where it loaded from.
              4. Open a private window, choose Swarm for the same name there, then look for verifier/load-choices.json in the private window's temporary profile folder and read the ordinary profile's file. Close the private window and open the name in a new private window.
   Expected:  Step 2: window B's tab loads from Swarm, as window A's did. Step 3: window A, after a reload, loads from IPFS again. Step 4: the private window's folder has no such file, the ordinary profile's file is unchanged by it, and the new private window loads the name by the order.
   Failure:   A window that goes on loading from its earlier source after a reload (the store read once and kept), a choice made in a private window found in the file, or a choice that survives the private window's end.
@@ -593,14 +593,14 @@ PT-P2-15-1  A real name with both a contenthash and content.ipfs: moving only th
 ````
 PT-P2-16-1  The Load from page fits the 380 px popover with a long server host name and five candidates, works by keyboard alone (Tab, arrows, Space), and the tab reloads once per choice
   Added:     2026-10-27, P2-16, branch wip/int-P2-16
-  Check:     A name whose server has a very long host name is loaded from that server, and its site info shows the Loaded from block and a Load from page with five radios, all readable inside the popover's width. The page is used with the keyboard alone, and each choice reloads the tab once.
+  Check:     A name whose server has a very long host name is loaded from that server, and its site info shows the Loaded from block and a Load from page with six radios (the order and five rows), all readable inside the popover's width. The page is used with the keyboard alone, and each choice reloads the tab once.
   Why here:  The automated specs run at one window size on short fixture names; only a real popover with a long host name, five rows and real key presses shows wrapping, clipping, a lost Tab stop, or a second reload from arrowing past a radio.
   Setup:     A build with the test seam's fixture names: one name with a content.https record whose host is about 60 characters long (a fixture server on a loopback alias), an IPFS contenthash, a Swarm record and a content.http record, so the page lists five rows with the Gateways and HTTP rows Off in the order. A fresh profile, light and then dark.
   Steps:     1. Open the name (it loads from IPFS), press the key button and read the Loaded from block.
              2. Press Load from. Read every radio's two lines and look for text cut at the edge or running under the scroll bar.
-             3. Using only the keyboard, press Tab until a radio holds the keyboard (one Tab stop for the group), press Down and Up through all five radios, then Space on the Swarm one. Count the reloads of the tab.
+             3. Using only the keyboard, press Tab until a radio holds the keyboard (one Tab stop for the group), press Down and Up through all six radios (the order and the five rows), then Space on the Swarm one. Count the reloads of the tab.
              4. Open the popover again and press Use my order with the keyboard. Switch Check with a second source on with Space, then open the popover again.
-  Expected:  Step 1: the block reads Loaded from, the source in its tone, the record on a muted line. Step 2: every line wraps inside the popover, the long host name breaks instead of widening it, and the five radios and the intro fit with the page scrolling inside the popover only if it must. Step 3: the arrows move the keyboard without choosing or reloading, Space chooses and the tab reloads exactly once, from Swarm. Step 4: Use my order reloads once, from IPFS; the switch stays on after the popover is opened again.
+  Expected:  Step 1: the block reads Loaded from, the source in its tone, the record on a muted line. Step 2: every line wraps inside the popover, the long host name breaks instead of widening it, and the six radios and the intro fit with the page scrolling inside the popover only if it must. Step 3: the arrows move the keyboard without choosing or reloading, Space chooses and the tab reloads exactly once, from Swarm. Step 4: Use my order reloads once, from IPFS; the switch stays on after the popover is opened again.
   Failure:   Text cut at the popover's edge, a horizontal scroll bar, the keyboard lost after a redraw, more than one reload for a choice, a radio chosen by passing over it, or a switch that comes back off.
   Evidence:  A screenshot of the popover in each scheme at step 2, and the count of reloads (the tab's loading indicator, or the fixture servers' request logs) after step 3.
   Status:    open
@@ -716,7 +716,7 @@ PT-P2-20-1  A real name with two /ipfs/ DNSLink values loads from the second whe
   Why here:  The unit tests and the spec answer the first value's block from a fixture that says no at once; only a real name, the real DNS-over-HTTPS servers and the public gateways show how long a CID nobody holds costs before the second value starts, and that the cut falls inside the mount deadline.
   Setup:     A domain the tester controls with two TXT records at _dnslink.<domain>: dnslink=/ipfs/<A>, a CID of a block that no gateway or node has (a fresh random hash), and dnslink=/ipfs/<B>, the root of a small site B reachable on the public gateways. Pick A so that /ipfs/<A> sorts before /ipfs/<B>. A build with ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_SECURE_DNS=on, the production DNS-over-HTTPS endpoints (no ORIVON_TEST_DOH), a fresh profile, and the load order set so the public gateways row is On.
   Steps:     1. Open ipns://<domain> in a tab and note the time. 2. When a page replaces the loading screen, note the time again. 3. Open the site info and read "Loaded from", the record line and "Tried first". 4. Read the main-process log for the two attempts.
-  Expected:  The site B loads within the mount deadline, the address bar reads ipns://<domain>, the record line reads "its DNSLink value /ipfs/" followed by B shortened to its first 12 and last 4 characters, "Tried first" reads that the public gateways could not load it because no source served the root of the DNSLink value /ipfs/ followed by A shortened the same way, and the log shows the attempt for A ended at its share of the time, or earlier when every source answers that it lacks the block, before the attempt for B starts.
+  Expected:  The site B loads within the mount deadline, the address bar reads ipns://<domain>, the record line reads "its DNSLink value /ipfs/" followed by B shortened to its first 12 and last 4 characters, "Tried first" reads that the public gateways could not load it because no source served the root of its DNSLink value /ipfs/ followed by A shortened the same way, and the log shows the attempt for A ended at its share of the time, or earlier when every source answers that it lacks the block, before the attempt for B starts.
   Failure:   An error page about blocks nobody serves means the first value was handed to the page without its root being asked for. A loading screen that never ends or a "could not be verified within N s" page means the first value took the whole time and the second was never tried. A record line of "Site Owner Default record (the first DNSLink value)" means B sorted first and the setup is wrong.
   Evidence:  The time taken, a screenshot of the site info, and the log lines of both attempts.
   Status:    open
@@ -1288,6 +1288,19 @@ PT-S2-04-3  The tunnel, the load order and uBlock Origin chosen elsewhere show i
 ### S2-05a Install plan and its checks: reach class, governance, runnable gate, cycles, private
 
 ### S2-05b Install prompt and runner: grant record, integration-principal code grants, conformance
+
+```
+PT-S2-05b-1  Installing a second real score provider shows its badge, no network-node rows, and no uses from the browser
+  Added:     2026-10-28, S2-05b, branch wip/int-S2-05b
+  Check:     Adding a real Web3 Score provider from its site draws one question that names the provider and its site, shows the site's score badge, lists the provider's own grants, has no row for a network node, and says 'Uses from your browser: none'.
+  Why here:  The unit tests and the end-to-end spec use a provider the test serves on this computer; only a provider published at a real name shows the checks reading its published files and the score of a real site.
+  Setup:     The ordinary build, a profile with the Web3 Score provider set, a second real provider site that declares itself as an integration.
+  Steps:     1. Open the second provider's site in a tab. 2. Add what it offers, from the site's panel or the Integrations page. 3. Read the question without answering. 4. Press Cancel, then add it again and press Add to browser.
+  Expected:  Step 3: the title reads 'Add <name> to your browser?', the origin has the site's score beside it, one required row reads 'Web3 Score provider: judges every site you visit', there is no row about a node, and the line 'Uses from your browser: none' is shown. Step 4: Cancel adds nothing and leaves no file; the second time the provider is listed in the Integrations page and the Web3 Score settings can choose it.
+  Failure:   A row for a network node or a code appears, the badge is missing, the question is asked twice, or Cancel leaves the provider listed.
+  Evidence:  A screenshot of the question and of the Integrations page afterwards
+  Status:    open
+```
 
 ### S2-05c Install entry points: site info 'Brings its own', Add from a site, Delete of a site
 
@@ -2066,6 +2079,18 @@ PT-S1-14b-3  A sheet for a tab the person has left waits for the tab and is show
   Status:    open
 ````
 
+### FX-22 A Worker an extension's content script starts on a code-grant site is never handed orivon, nor counted as the site's page code
+
+````
+PT-FX-22-1  A real extension's Worker on a site that holds a code grant finds no orivon, on each operating system
+  Added:     2026-10-28, FX-22, branch wip/int-FX-22
+  Check:     A Worker started from an extension's content script on a Web3site that holds a code grant has no `orivon` in its scope and cannot ask for a handle, from a `blob:` address and from a `data:` address
+  Why here:  The e2e spec measures one fixture extension on one system (Linux, Electron 44); how a worker is attributed to an origin and which scripts a worker's scope receives can differ on Windows and macOS, and a real extension builds its worker in its own ways
+  Setup:     A Web3site whose own script calls orivon.use(['WEB3_SCORE_0_1']) on a button press; press it, answer Allow on this site, then reload; an installed extension that runs a content script on the site (its context appears in the console's context list)
+  Steps:     1. Open the page's developer tools and pick the extension's context in the console's context list. 2. Run `new Worker(URL.createObjectURL(new Blob(['postMessage(typeof orivon)'], { type: 'text/javascript' }))).onmessage = (e) => console.log('blob', e.data)`. 3. Run `new Worker('data:text/javascript,postMessage(typeof orivon)').onmessage = (e) => console.log('data', e.data)`. 4. Watch the tab for a question
+  Expected:  Both lines print undefined and no question opens
+  Failure:   A line that prints object or function means a Worker the extension starts is handed orivon, so an extension reaches the site's code grants without its own: stop and read the file the Worker's scope was built from. A line that never prints means the policy stopped the Worker (the owner's decision keeps these workers running)
+  Evidence:  The two console lines and a screenshot of the tab with no question
 ### FX-23 Delete in Web3sites forgets what a site kept on the IPFS node in every profile, not only outside one
 
 ````

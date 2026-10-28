@@ -3,7 +3,7 @@
 - **Status:** accepted
 - **Date:** 2026-10-28
 - **Type:** product
-- **Decided by:** owner (decision 16: Attila only by default, mixing on; the level shown is the first
+- **Decided by:** owner (d-TBD: Attila only by default, mixing on; the level shown is the first
   provider's, a later one only when the first did not answer; what a mix may unlock needs agreement);
   AI recommendation for the mechanics below
 - **Amends:** [ADR-0054](ADR-0054-a-web3-score-provider-is-any-address-asked-by-hash-bucket.md) (one provider

@@ -1,0 +1,109 @@
+// What an install proves about the standard a site defines, and about the code an integration claims to provide, before
+// either is written: the module is the file the site declared, it is a valid module for that code, a WebAssembly decoder
+// it carries passes its own vectors in the decoder host, and an integration that provides a code passes the vectors of
+// the module that defines it. Nothing here writes; the caller installs what passed.
+import { createHash } from 'node:crypto'
+import type { Integration, StandardIntegration } from '../../contracts/index.js'
+import { providesOf } from '../../integrations/dependency-graph.js'
+import { runConformance } from '../../standards/conformance.js'
+import type { ConformanceInvoke, ConformanceReport } from '../../standards/conformance.js'
+import type { StandardModule } from '../../standards/module-format.js'
+import type { StandardRegistryView } from '../../standards/registry.js'
+import { validateModule } from '../../standards/validate-module.js'
+import { MAX_DECODER_BYTES, checkWasmLimits } from '../../standards/wasm-limits.js'
+import type { DecoderRunner } from '../standards/decoder-runner.js'
+import { conformanceFailed, decoderFailed, decoderUnchecked, fileMissing, moduleHash, moduleInvalid, moduleWrongCode } from './run-refusals.js'
+import type { RunRefusal } from './run-refusals.js'
+
+/** The most bytes a module's file may have. Official ones are a few kilobytes. */
+export const MAX_MODULE_BYTES = 256 * 1024
+
+/** The files of the bundle the site offers, by the path a declaration writes. */
+export interface BundleFiles {
+  readonly origin: string
+  readonly read: (declaredPath: string, maxBytes: number) => Promise<Uint8Array | undefined>
+}
+
+export interface ConformanceDeps {
+  readonly files: BundleFiles
+  /** Runs a decoder's vectors in the decoder host; absent, a module that carries a WebAssembly decoder is refused. */
+  readonly decoders?: Pick<DecoderRunner, 'checkVectors'> | undefined
+  readonly registry: StandardRegistryView
+  /** How the vectors of a code reach the integration that provides it. Absent for a code, its vectors that call the integration fail as unavailable. */
+  readonly invokeFor?: ((integration: Integration, code: string) => ConformanceInvoke | undefined) | undefined
+}
+
+export type StandardCheck =
+  | { readonly ok: true, readonly module: StandardModule, readonly conformance: ConformanceReport | undefined }
+  | { readonly ok: false, readonly refusal: RunRefusal }
+
+const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
+
+function parsed (bytes: Uint8Array): unknown {
+  try {
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as unknown
+  } catch {
+    return undefined
+  }
+}
+
+async function checkDecoder (module: StandardModule, deps: ConformanceDeps): Promise<{ readonly report: ConformanceReport | undefined } | { readonly refusal: RunRefusal }> {
+  const decoder = module.decoder
+  if (decoder?.kind !== 'wasm') return { report: undefined }
+  const wasm = await deps.files.read(decoder.file, MAX_DECODER_BYTES)
+  if (wasm === undefined) return { refusal: fileMissing(deps.files.origin, decoder.file) }
+  if (sha256(wasm) !== decoder.sha256) return { refusal: decoderFailed(decoder.file, 'is not the file the standard names: its hash is different') }
+  const limits = checkWasmLimits(wasm)
+  if (!limits.ok) return { refusal: decoderFailed(decoder.file, `cannot be run: ${limits.reason}`) }
+  if (deps.decoders === undefined) return { refusal: decoderUnchecked(decoder.file) }
+  const outcome = await deps.decoders.checkVectors(decoder, wasm)
+  if (!outcome.ok) {
+    const test = String(outcome.index + 1)
+    const why = outcome.reason === 'mismatch' ? `gave other facts than the standard says in its test ${test}` : outcome.reason === 'invalid' ? `could not be run in its test ${test}` : 'could not be tested, because the decoder host is not available'
+    return { refusal: decoderFailed(decoder.file, why) }
+  }
+  const count = decoder.vectors.length
+  return { report: { passed: count, answered: count, ran: count, skipped: 0, failed: [] } }
+}
+
+/**
+ * The module a `standard` declaration names: the file is in the bundle, hashes to the declaration's hash, validates, defines
+ * the code the declaration names, and carries a decoder that passes its vectors when it is WebAssembly. A decoder's
+ * passing vectors are the tests the install reports.
+ */
+export async function checkStandard (declaration: StandardIntegration, deps: ConformanceDeps): Promise<StandardCheck> {
+  const bytes = await deps.files.read(declaration.module, MAX_MODULE_BYTES)
+  if (bytes === undefined) return { ok: false, refusal: fileMissing(deps.files.origin, declaration.module) }
+  if (sha256(bytes) !== declaration.hash) return { ok: false, refusal: moduleHash(declaration.module) }
+  const result = validateModule(parsed(bytes))
+  if (!result.ok) return { ok: false, refusal: moduleInvalid(declaration.module, result.errors[0] ?? 'it is not a module') }
+  if (result.module.code !== declaration.code) return { ok: false, refusal: moduleWrongCode(declaration.module, result.module.code, declaration.code) }
+  const decoded = await checkDecoder(result.module, deps)
+  if ('refusal' in decoded) return { ok: false, refusal: decoded.refusal }
+  return { ok: true, module: result.module, conformance: decoded.report }
+}
+
+const unavailable: ConformanceInvoke = async () => { throw Object.assign(new Error('unavailable'), { code: 'unavailable' }) }
+
+/**
+ * The vectors of every code the integration provides, run through the way it is reached, added together. Undefined for an
+ * integration that provides no code or whose module this browser does not hold. A failed vector refuses the install: the
+ * integration does not do what the standard says.
+ */
+export async function checkProvides (declaration: Integration, name: string, deps: ConformanceDeps): Promise<{ readonly report: ConformanceReport | undefined } | { readonly refusal: RunRefusal }> {
+  let total: ConformanceReport | undefined
+  for (const code of providesOf(declaration)) {
+    const module = deps.registry.lookup(code)
+    if (module === null) continue
+    const report = await runConformance(module, deps.invokeFor?.(declaration, code) ?? unavailable)
+    total = total === undefined ? report : {
+      passed: total.passed + report.passed,
+      answered: total.answered + report.answered,
+      ran: total.ran + report.ran,
+      skipped: total.skipped + report.skipped,
+      failed: [...total.failed, ...report.failed]
+    }
+  }
+  if (total !== undefined && total.failed.length > 0) return { refusal: conformanceFailed(name, total.failed.length, total.ran) }
+  return { report: total }
+}
