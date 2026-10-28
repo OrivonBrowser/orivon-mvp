@@ -55,6 +55,6 @@ export const integrationInstallSubsystem: Subsystem = {
     await restoreInstalledStandards({ integrations, bundles, registry: standards.registry })
     publishIntegrationInstall(ctx, install)
     installIntegrationInstallTestHook(install)
-    installIntegrationHostSeam(installDeps, ctx.integrationHost)
+    installIntegrationHostSeam(installDeps, ctx.integrationHost, standards)
   }
 }
