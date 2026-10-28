@@ -46,6 +46,7 @@ export interface RigOptions {
   readonly granted?: boolean
   readonly declared?: ChannelDeps['declared']
   readonly provideWaitMs?: number
+  readonly connected?: Promise<unknown>
   readonly provide?: boolean
   /** Also defines, grants and lets the integration use the official ETH_NET_0_1, which the double provider answers as well. */
   readonly eth?: boolean
@@ -86,7 +87,8 @@ export function rig (options: RigOptions = {}): Rig {
     functionsOf: (code) => view.functionsFor(code),
     moduleOf: moduleCodeOf,
     strike: (reason) => { strikes.push(reason) },
-    ...(options.provideWaitMs === undefined ? {} : { provideWaitMs: options.provideWaitMs })
+    ...(options.provideWaitMs === undefined ? {} : { provideWaitMs: options.provideWaitMs }),
+    ...(options.connected === undefined ? {} : { connected: options.connected })
   })
   if (options.provide !== false) channel.receive({ type: 'ready', provides: [NET] })
   return { channel, router, sent, strikes, seen, use, ledger, answerWith: (next) => { answer = next } }
