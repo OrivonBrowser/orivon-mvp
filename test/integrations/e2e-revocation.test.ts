@@ -211,7 +211,7 @@ it('a list that names an installed integration turns it off while the browser ru
 it('a private window asks for no list and starts on the copy of the one the profile kept', async () => {
   const server = await serveList(listAt(Date.now() + 60_000))
   cleanups.push(async () => { await server.close() })
-  const kept: RevocationList = { issued: Date.parse(listAt(Date.now() + 30_000)), entries: [{ kind: 'origin', value: 'https://bad.example', reason: REASON }] }
+  const kept: RevocationList = { issued: issuedMs(listAt(Date.now() + 30_000)), entries: [{ kind: 'origin', value: 'https://bad.example', reason: REASON }] }
   let home = ''
   const { app } = await launchShell({
     args: ['--orivon-private'],
