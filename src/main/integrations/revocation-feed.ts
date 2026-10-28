@@ -63,7 +63,8 @@ export function startRevocationFeed (deps: RevocationFeedDeps): RevocationFeed {
   const now = deps.now ?? Date.now
   const schedule: FeedSchedule = { ...DEFAULT_SCHEDULE, ...deps.schedule }
   const log: Log = deps.log ?? ((message: string) => { console.warn(message) })
-  let answeredAt = readAnsweredAt(deps.userData, log)
+  const storedAt = readAnsweredAt(deps.userData, log)
+  let answeredAt = storedAt > now() ? 0 : storedAt
   let attemptedAt = 0
   let running: Promise<FeedOutcome> | undefined
 

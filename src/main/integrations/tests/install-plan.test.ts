@@ -190,7 +190,7 @@ describe('a private window', () => {
   })
 
   it('does not stop the checks of one declaration, so use on the fly runs them in a private window', () => {
-    expect(checkDeclaration(score, { origin: ORIGIN, entries: [], standards: standardsWith() })).toEqual([])
+    expect(checkDeclaration(score, { origin: ORIGIN, entries: [], standards: standardsWith(), revocationFor: () => undefined })).toEqual([])
   })
 
   it('plans the same site in a normal window', async () => {

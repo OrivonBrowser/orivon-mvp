@@ -46,7 +46,7 @@ export interface DeclarationContext {
   /** The other declarations installed in the same step, which count beside the registry's rows. */
   readonly alongside?: readonly Integration[]
   /** Why Orivon has turned off what the subject names, if it has (`IntegrationsService.revocationFor`). */
-  readonly revocationFor?: (subject: RevocationSubject) => string | undefined
+  readonly revocationFor: (subject: RevocationSubject) => string | undefined
 }
 
 function runnableRefusal (declaration: Integration): Refusal | null {
@@ -57,7 +57,7 @@ function runnableRefusal (declaration: Integration): Refusal | null {
 function checksOf (declaration: Integration, context: DeclarationContext, uses: readonly PlannedUse[]): readonly Refusal[] {
   const { origin, entries, standards, alongside = [] } = context
   if (integrationPrincipal(origin, declaration.id) === null) return [unsafeOrigin(origin)]
-  const turnedOff = context.revocationFor?.(subjectOfDeclaration(declaration, origin, declarationHashOf(declaration)))
+  const turnedOff = context.revocationFor(subjectOfDeclaration(declaration, origin, declarationHashOf(declaration)))
   if (turnedOff !== undefined) return [revoked(turnedOff)]
   const gate = runnableRefusal(declaration)
   const cycle = cycleRefusal(declaration, origin, entries, alongside)

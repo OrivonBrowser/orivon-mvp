@@ -89,6 +89,15 @@ describe('when the feed asks', () => {
     feed.stop()
   })
 
+  it('asks at the first tick when the stored answer is dated after now', async () => {
+    const r = rig()
+    writeAnsweredAt(r.userData, NOW + 365 * 24 * 60 * 60 * 1000)
+    const feed = r.start()
+    await vi.advanceTimersByTimeAsync(61_000)
+    expect(r.asked).toEqual([REVOCATION_ADDRESS])
+    feed.stop()
+  })
+
   it('asks on the schedule it is given', async () => {
     const r = rig()
     writeAnsweredAt(r.userData, NOW - 1000)

@@ -1,5 +1,5 @@
 // Takes the standards that Orivon turned off out of the live registry, so the code each defined stops being answerable now,
-// not at the next start (a start does not put a standard back whose row is off: `restore-standards.ts`).
+// not at the next start (a start does not put a revoked standard back: `restore-standards.ts`).
 import type { LiveRegistry } from '../standards/live-registry.js'
 import type { IntegrationsService } from './integrations-service.js'
 
