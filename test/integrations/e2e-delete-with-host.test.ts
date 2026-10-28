@@ -58,23 +58,31 @@ const hostsOf = async (app: ElectronApplication): Promise<Facts[]> => await seam
 const liveOf = async (app: ElectronApplication): Promise<string[]> => await seam<string[]>(app, 'live')
 
 it('a site whose integration runs with no tab open is not open for Delete or Export, and Delete ends its host and removes what the host stored', async () => {
-  await runPhase('delete-with-host', async (check) => {
+  await runPhase('delete-with-host', async (record) => {
+    // Each result is also printed as it is made: a step that throws would otherwise take the earlier ones with it.
+    const check = (name: string, pass: boolean, detail?: string): void => {
+      console.log(`[delete-with-host] ${pass ? 'ok' : 'FAILED'}: ${name}${detail === undefined ? '' : ` -- ${detail}`}`)
+      record(name, pass, detail)
+    }
     const folder = mkdtempSync(join(tmpdir(), 'orivon-host-delete-e2e-'))
     let rig: Rig | undefined
     let app: ElectronApplication | undefined
     try {
       rig = await startRig({ v1: await withDeclaredTree(sealProbeSiteFiles()) }, {})
       app = await launchPhase(rig, { names: { [SITE]: 'v1' } })
+      const running = app
       await stubNativeDialogs(app)
       const userData = profileOf(app)
       const chrome = findChrome(app)
 
       await devGrant(app, grantRequest(ORIGIN, manifestOf('app.orivon.integrations.host', 'Probe site')))
       const installed = await seam<Installed>(app, 'install', `${ORIGIN}/`, ['probe'])
+      if (installed.outcome !== 'installed') throw new Error(`the integration was not installed: ${JSON.stringify(installed)}`)
       check(`the integration is installed (${JSON.stringify(installed)})`, installed.outcome === 'installed' && installedIds(userData).join() === `${ORIGIN}#probe`)
       check('no host runs until one is asked for: nothing starts hosts at launch', (await liveOf(app)).length === 0 && (await hostsOf(app)).length === 0)
 
       const started = await seam<Started>(app, 'start', PRINCIPAL)
+      if (!started.ok) throw new Error(`the host did not start: ${JSON.stringify(started)}`)
       check(`its host starts with no tab of the site open (${JSON.stringify(started)})`, started.ok)
       const [host, ...others] = await hostsOf(app)
       check(`one host is alive, a view that is no window, at the declared entry, in a session of its own (${JSON.stringify(host)})`,
@@ -109,7 +117,7 @@ it('a site whose integration runs with no tab open is not open for Delete or Exp
       await remove.click()
       check('the second press deletes: the row leaves the list', await waitFor(async () => await settings.locator('li.w3s-site', { hasText: 'Probe site' }).count() === 0, 60_000))
       check('the integration is gone from the registry, with the files it ran from', await waitFor(() => installedIds(userData).length === 0 && !existsSync(bundleDirectory(userData)), 15_000))
-      check('its host has exited and the pool holds none', await waitFor(async () => (await liveOf(app)).length === 0 && (await hostsOf(app)).length === 0, 30_000))
+      check('its host has exited and the pool holds none', await waitFor(async () => (await liveOf(running)).length === 0 && (await hostsOf(running)).length === 0, 30_000))
       await new Promise<void>((resolve) => { setTimeout(resolve, PAST_RESTART_MS) })
       check('and it stays gone: the supervisor does not bring it back on its backoff', (await liveOf(app)).length === 0 && (await hostsOf(app)).length === 0)
 

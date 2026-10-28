@@ -48,7 +48,8 @@ describe('installedHostSpec', () => {
   })
 
   it('has no host when the record holds no bundle hash, because nothing was pinned to serve', () => {
-    expect(specOf(rows(), grantOf({ bundleHash: undefined }))).toBeNull()
+    const { bundleHash: _unpinned, ...unpinned } = grantOf()
+    expect(specOf(rows(), unpinned)).toBeNull()
   })
 
   it('has no host when there is no record of what the person accepted', () => {
