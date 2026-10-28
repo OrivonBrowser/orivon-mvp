@@ -41,7 +41,7 @@ export const DEV_MARKERS = [
   '__orivonDevDisplayChooser', 'ORIVON_TEST_DEFAULT_BROWSER', '__orivonDevDefaultBrowser', '__orivonDevDefaultBrowserAskNow',
   'ORIVON_TELEMETRY_HOME', 'ORIVON_TELEMETRY_URL', 'ORIVON_TELEMETRY_TICK_MS', 'ORIVON_TELEMETRY_ASSUME_ACTIVE',
   'ORIVON_TEST_NYM_MODULE', 'ORIVON_TEST_RELEASE_NOTES', '__orivonDevSiteStorage', 'ORIVON_TEST_RECORD_URLS_ON_LOOPBACK', 'ORIVON_TEST_ETH_RPC', '__orivonDevAskQuestion',
-  '__orivonDevGrantCode', 'ORIVON_TEST_INTEGRATION_LOOPBACK', '__orivonDevIntegrationInstall', '__orivonDevIntegrationHostSeal'
+  '__orivonDevGrantCode', 'ORIVON_TEST_INTEGRATION_LOOPBACK', '__orivonDevIntegrationInstall', '__orivonDevIntegrationHostSeal', 'ORIVON_TEST_REVOCATIONS_URL'
 ]
 
 /** Retained as the single-marker name earlier callers import. */

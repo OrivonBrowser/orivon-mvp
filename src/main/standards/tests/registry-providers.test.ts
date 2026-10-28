@@ -108,6 +108,27 @@ describe('the providers of the registry', () => {
     expect(ids(standards, 'ETH_NET_0_1', principal)).toEqual(['a'])
   })
 
+  it('skip a row Orivon turned off, and do not hand its provider to a call as one no row governs', () => {
+    const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
+    service.seedBuiltIns(['a', 'b'].map(node))
+    const standards = createStandardsService({ now: Date.now })
+    let turnedOff: string | undefined
+    const table = createRegistryProviders({
+      integrations: { ...service, revocationOf: (entry) => entry.id === turnedOff ? 'It sent addresses away.' : undefined },
+      held: (code) => standards.providers.held(code),
+      coreFor: (code) => standards.providers.coreFor(code)
+    })
+    standards.providers.govern(table)
+    for (const [index, name] of ['a', 'b'].entries()) {
+      standards.providers.add(provider(name, 100 + index))
+      table.bind(`builtin:${name}`, name)
+    }
+    expect(ids(standards)).toEqual(['a', 'b'])
+    turnedOff = 'builtin:a'
+    expect(service.entries().find((entry) => entry.id === 'builtin:a')?.state).toBe('on')
+    expect(ids(standards)).toEqual(['b'])
+  })
+
   it('keep the core\'s own providers apart', () => {
     const { standards, table } = setup(['a'])
     standards.providers.add(provider('core', 1, { codes: ['CRYPTO_ACCESS_0_1'] }), { core: true })
