@@ -1,0 +1,163 @@
+// The hold on a site that holds a broad grant (../consent/broad-grants.ts) the person has not confirmed for a server's
+// files: the stamp marks its requests (partition-stamp.ts), the host fetches nothing from a source it cannot check and
+// says so, and this asks the person in a tab showing the site. Knows no Electron: the broker, the tabs and the way a
+// question is put in a tab are handed in.
+import { isCapabilityKind } from '../../broker/policy/request-grant.js'
+import type { Broker } from '../../broker/broker-contracts.js'
+import type { CapabilityKind, Pattern } from '../../contracts/index.js'
+import { grantKey, isBroadGrant } from '../consent/broad-grants.js'
+import type { DialogCaller } from '../consent/request-grant.js'
+import { HELD_TRANSPORTS } from '../../protocols/resolution/walk.js'
+import type { HeldTransport } from '../../protocols/resolution/walk.js'
+import { askAboutUncheckedSource } from '../consent/unchecked-source-prompt.js'
+import type { UncheckedSourceFacts } from '../consent/unchecked-source-prompt.js'
+import type { SourceHeldNotice } from '../../protocols/verifier-host/protocol.js'
+import type { LoadChoicesStore } from './load-choices.js'
+
+/** A tab, as the question needs it: it can load its page again. */
+export interface Reloadable {
+  readonly reload: () => void
+}
+
+export interface UncheckedSourceDeps<Tab extends Reloadable> {
+  readonly broker: Pick<Broker, 'onGrantsChanged' | 'revokePersisted'> & { readonly app: Pick<Broker['app'], 'grants' | 'persistedAppsSync'> }
+  readonly choices: Pick<LoadChoicesStore, 'confirmedGrants' | 'confirmGrants' | 'retainConfirmedGrants'>
+  /** The tabs showing the site at `origin`, the one the person sees first. */
+  readonly tabsOn: (origin: string) => readonly Tab[]
+  readonly callerFor: (tab: Tab) => DialogCaller
+}
+
+export interface UncheckedSource {
+  /** The transports over which a load of `origin` from a source nothing can check is held: it holds a broad grant that has not been confirmed over that transport. None when it holds no such grant. */
+  readonly holds: (origin: string) => readonly HeldTransport[]
+  /** The host held a load and says so: asks, in a tab showing the site, unless that is being done or the person just said Not now to a file. */
+  readonly held: (notice: Omit<SourceHeldNotice, 'type'>) => Promise<void>
+}
+
+interface BroadGrant {
+  readonly key: string
+  readonly capability: CapabilityKind
+  readonly patterns: readonly Pattern[]
+}
+
+/** The broad grants among `entries`. A kind this build does not know is no grant anyone holds. */
+function broadGrantsOf (entries: ReadonlyArray<{ readonly capability: string, readonly patterns: readonly Pattern[] }>): BroadGrant[] {
+  return entries.flatMap(({ capability, patterns }) =>
+    isCapabilityKind(capability) && isBroadGrant(capability, patterns) ? [{ key: grantKey(capability, patterns), capability, patterns }] : [])
+}
+
+/** How long a page load waits for its tab to show the site, and how often it looks. */
+const TAB_WAIT_MS = 5_000
+const TAB_POLL_MS = 100
+
+export function createUncheckedSource<Tab extends Reloadable> (deps: UncheckedSourceDeps<Tab>): UncheckedSource {
+  const { broker, choices } = deps
+  /** The broad grants each site holds, from the grants on disk and the live ones: the stamp cannot wait on either. The confirmed ones are read fresh, since confirming and forgetting tell no listener. */
+  const broad = new Map<string, readonly BroadGrant[]>()
+  /** The sites whose question is open, each with what closes it: a page load starting under it. */
+  const asking = new Map<string, AbortController>()
+  /** Sites the person said Not now to, until a page load of one starts: its files, asked for after, do not ask again. */
+  const declined = new Set<string>()
+  /** The page load that started while the site's question was open, to be asked about when that one is answered. */
+  const renewed = new Map<string, Omit<SourceHeldNotice, 'type'>>()
+
+  const keep = (origin: string, entries: Parameters<typeof broadGrantsOf>[0]): readonly BroadGrant[] => {
+    const found = broadGrantsOf(entries)
+    if (found.length === 0) broad.delete(origin)
+    else broad.set(origin, found)
+    return found
+  }
+
+  const persistedOf = (origin: string): Parameters<typeof broadGrantsOf>[0] =>
+    Object.entries(broker.app.persistedAppsSync().find((app) => app.origin === origin)?.grants ?? {}).map(([capability, grant]) => ({ capability, patterns: grant.patterns }))
+
+  /** What the site holds now: the live grants when there are any, else those on disk, which a site not opened since the start is only known by. A confirmation ends with its grant, so a grant given again is asked about again. */
+  async function refresh (origin: string): Promise<void> {
+    const live = await broker.app.grants(origin)
+    const held = keep(origin, live.length > 0 ? live : persistedOf(origin))
+    choices.retainConfirmedGrants(origin, held.map(({ key }) => key))
+  }
+
+  for (const app of broker.app.persistedAppsSync()) keep(app.origin, Object.entries(app.grants).map(([capability, grant]) => ({ capability, patterns: grant.patterns })))
+  broker.onGrantsChanged((origin, scope) => {
+    if (scope === 'code') return
+    refresh(origin).catch((error: unknown) => { console.error('[verifier] could not read the grants of a site:', error) })
+  })
+
+  const unconfirmed = (origin: string, transport: HeldTransport): BroadGrant[] => {
+    const confirmed = choices.confirmedGrants(origin, transport)
+    return (broad.get(origin) ?? []).filter(({ key }) => !confirmed.includes(key))
+  }
+
+  const reload = (origin: string): void => {
+    for (const tab of deps.tabsOn(origin)) tab.reload()
+  }
+
+  /** The tab the person sees the site in. The page of a load just started is not the tab's own yet, so a page load waits a moment for it; a check nobody is watching does not. */
+  async function tabShowing (origin: string, pageLoad: boolean): Promise<Tab | undefined> {
+    for (let waited = 0; ; waited += TAB_POLL_MS) {
+      const tab = deps.tabsOn(origin)[0]
+      if (tab !== undefined || !pageLoad || waited >= TAB_WAIT_MS) return tab
+      await new Promise<void>((resolve) => { setTimeout(resolve, TAB_POLL_MS) })
+    }
+  }
+
+  async function ask (origin: string, notice: Omit<SourceHeldNotice, 'type'>, signal: AbortSignal): Promise<void> {
+    const tab = await tabShowing(origin, notice.navigation)
+    if (tab === undefined) {
+      console.log(`[verifier] ${origin} is held back from its ${notice.row} source, and no tab shows it to ask in`)
+      return
+    }
+    await refresh(origin)
+    const transport: HeldTransport = notice.row === 'http' ? 'http' : 'https'
+    const grants = unconfirmed(origin, transport)
+    if (grants.length === 0) {
+      // Nothing is held any more (the grants were revoked meanwhile): the page loads as it was asked to.
+      reload(origin)
+      return
+    }
+    console.log(`[verifier] ${origin} holds permissions given while its files were checked, so its ${notice.row} source is held back until the person answers`)
+    const facts: UncheckedSourceFacts = { origin, name: new URL(origin).host, server: notice.server ?? 'its server', scheme: transport, grants }
+    const answer = await askAboutUncheckedSource(deps.callerFor(tab), facts, signal)
+    if (!answer.load) {
+      declined.add(origin)
+      return
+    }
+    for (const key of answer.dropped) {
+      const dropped = grants.find((grant) => grant.key === key)
+      if (dropped !== undefined) await broker.revokePersisted(origin, dropped.capability)
+    }
+    choices.confirmGrants(origin, answer.kept, transport)
+    await refresh(origin)
+    reload(origin)
+  }
+
+  return {
+    holds: (origin) => HELD_TRANSPORTS.filter((transport) => unconfirmed(origin, transport).length > 0),
+    held: async function held (notice) {
+      const origin = `https://${notice.host}`
+      if (notice.navigation) declined.delete(origin)
+      const open = asking.get(origin)
+      if (open !== undefined) {
+        // A page load starting under an open question closes it as Not now: the new page is asked about once that is done.
+        if (notice.navigation) {
+          renewed.set(origin, notice)
+          open.abort()
+        }
+        return
+      }
+      if (declined.has(origin)) return
+      const controller = new AbortController()
+      asking.set(origin, controller)
+      try {
+        await ask(origin, notice, controller.signal)
+      } finally {
+        asking.delete(origin)
+      }
+      const next = renewed.get(origin)
+      if (next === undefined) return
+      renewed.delete(origin)
+      await held(next)
+    }
+  }
+}

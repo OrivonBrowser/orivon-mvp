@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { manifestWith } from '../../../broker/tests/index.test-helpers.js'
+import type { QuestionBadge } from '../../shell/question/question-rows.js'
+import type { SofteningLookup } from '../score-softening.js'
 
 // createInstallConsentPrompt asks through askQuestion, replaced first, same reasoning as request-grant-prompt.test.ts's
 // own header. This suite confirms the plumbing (the right spec reaches the panel, the right button and switches map to
@@ -9,6 +11,11 @@ const askQuestion = vi.fn()
 vi.mock('../../shell/question/ask-question.js', () => ({ askQuestion }))
 const holdNavigation = vi.fn()
 vi.mock('../../shell/navigation-hold.js', () => ({ holdNavigation }))
+const severeCapabilities = new Set<string>()
+vi.mock('../grant-level.js', async (importActual) => {
+  const actual = await importActual<typeof import('../grant-level.js')>()
+  return { ...actual, shownGrantRisk: (capability: string, ...rest: unknown[]) => severeCapabilities.has(capability) ? { risk: 'severe', softened: false } : (actual.shownGrantRisk as (...args: unknown[]) => unknown)(capability, ...rest) }
+})
 const specOf = (call = 0): Record<string, unknown> | undefined => askQuestion.mock.calls[call]?.[1] as Record<string, unknown> | undefined
 
 const { createInstallConsentPrompt } = await import('../install-consent-prompt.js')
@@ -21,7 +28,7 @@ const closeWith = (chosen?: string[]): Record<string, unknown> => ({ response: 1
 const TWO = manifestWith({ fs: {}, net: { https: { connect: ['a.example:443'] } } })
 
 describe('createInstallConsentPrompt', () => {
-  beforeEach(() => { askQuestion.mockReset(); holdNavigation.mockReset().mockReturnValue(() => {}) })
+  beforeEach(() => { severeCapabilities.clear(); askQuestion.mockReset(); holdNavigation.mockReset().mockReturnValue(() => {}) })
 
   it('answers every row on Grant all', async () => {
     askQuestion.mockResolvedValueOnce(GRANT_ALL)
@@ -102,14 +109,14 @@ describe('createInstallConsentPrompt', () => {
 
   it('a softening of 4 for this origin drops the warning style and the warning mark', async () => {
     askQuestion.mockResolvedValueOnce(closeWith([]))
-    await createInstallConsentPrompt((origin) => origin === ORIGIN ? 4 : undefined)(ORIGIN, manifestWith({ net: { https: { connect: ['*:*'] } } }), ['https.connect'])
+    await createInstallConsentPrompt(async (origin) => ({ level: origin === ORIGIN ? 4 : undefined, badge: undefined }))(ORIGIN, manifestWith({ net: { https: { connect: ['*:*'] } } }), ['https.connect'])
     expect(specOf()).toMatchObject({ warning: false })
     expect(JSON.stringify(specOf()?.['choices'])).not.toContain('⚠')
   })
 
   it('waits for a softening that answers later, and draws the question with its answer', async () => {
     askQuestion.mockResolvedValueOnce(closeWith([]))
-    await createInstallConsentPrompt(async (origin) => await Promise.resolve(origin === ORIGIN ? 4 : undefined))(ORIGIN, manifestWith({ net: { https: { connect: ['*:*'] } } }), ['https.connect'])
+    await createInstallConsentPrompt(async (origin) => await Promise.resolve({ level: origin === ORIGIN ? 4 as const : undefined, badge: undefined }))(ORIGIN, manifestWith({ net: { https: { connect: ['*:*'] } } }), ['https.connect'])
     expect(specOf()).toMatchObject({ warning: false })
     expect(JSON.stringify(specOf()?.['choices'])).not.toContain('⚠')
   })
@@ -173,7 +180,7 @@ describe('createInstallConsentPrompt', () => {
     const { FirstPromptNote, FIRST_PROMPT_LINE } = await import('../first-prompt-note.js')
     const note = new FirstPromptNote(null)
     askQuestion.mockResolvedValue(GRANT_ALL)
-    const prompt = createInstallConsentPrompt(() => undefined, async () => [], () => note.take())
+    const prompt = createInstallConsentPrompt(async () => ({ level: undefined, badge: undefined }), async () => [], () => note.take())
 
     await prompt(ORIGIN, TWO, ['fs', 'https.connect'])
     await prompt(ORIGIN, TWO, ['fs', 'https.connect'])
@@ -187,5 +194,42 @@ describe('createInstallConsentPrompt', () => {
     const sameOf = ({ buttons, cancelId, guarded, focus, choices, choicesNote }: Record<string, unknown>): unknown => ({ buttons, cancelId, guarded, focus, choices, choicesNote })
     expect(sameOf(specOf(0) as Record<string, unknown>)).toEqual(sameOf(specOf(1) as Record<string, unknown>))
     expect(specOf(0)).toMatchObject({ buttons: ['Grant all', 'Close'], cancelId: 1, guarded: [0, 1], focus: 'dialog' })
+  })
+
+  describe('the risk of each row and the presses it asks for', () => {
+    const BROAD = manifestWith({ fs: {}, net: { https: { connect: ['*:*'] } } })
+    const lookup = (level: 4 | undefined, badge?: QuestionBadge): SofteningLookup => async () => ({ level, badge })
+    const asked = async (manifest = BROAD, capabilities: Array<'fs' | 'https.connect'> = ['fs', 'https.connect'], softening = lookup(undefined)): Promise<Record<string, unknown>> => {
+      askQuestion.mockResolvedValueOnce(closeWith([]))
+      await createInstallConsentPrompt(softening)(ORIGIN, manifest, capabilities)
+      return specOf() ?? {}
+    }
+
+    it('gives each row its level, from the table', async () => {
+      const spec = await asked()
+      expect((spec['choices'] as Array<{ id: string, risk: string }>).map((row) => [row.id, row.risk])).toEqual([['fs', 'low'], ['https.connect', 'high']])
+    })
+
+    it('makes Grant all a double press when any row is high, whatever the switches say, and names it by its label', async () => {
+      expect(await asked()).toMatchObject({ doublePress: [0], doublePressNote: 'Press Grant all twice: it grants every row, and one is high risk.', doublePressWhenRisky: [1], guarded: [0, 1] })
+    })
+
+    it('names a severe row as severe in the Grant all note, not as high', async () => {
+      severeCapabilities.add('fs')
+      expect(await asked()).toMatchObject({ doublePress: [0], doublePressNote: 'Press Grant all twice: it grants every row, and one is severe risk.' })
+    })
+
+    it('keeps Grant all single-press when every row is low, and still lets Close turn double with a risky row', async () => {
+      const spec = await asked(manifestWith({ fs: {} }), ['fs'])
+      expect(spec['doublePress']).toBeUndefined()
+      expect(spec['doublePressWhenRisky']).toEqual([1])
+    })
+
+    it('shows a softened row as Medium with the line that says who rates the site, and then asks for one press', async () => {
+      const spec = await asked(BROAD, ['https.connect'], lookup(4, { level: 4, by: 'Attila' }))
+      expect(spec['choices']).toMatchObject([{ id: 'https.connect', risk: 'medium', detail: `Shown as Medium because Attila rates ${ORIGIN} Level 4.` }])
+      expect(spec['doublePress']).toBeUndefined()
+      expect(spec['badge']).toEqual({ level: 4, by: 'Attila' })
+    })
   })
 })

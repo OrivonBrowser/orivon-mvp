@@ -5,7 +5,12 @@
 `grant-prompt-render.ts` (with `grant-prompt-capability.ts`, the one row per capability kind, `grant-prompt-connect.ts`, `grant-prompt-origin.ts`,
 `install-consent-panel.ts`, `capability-row.ts` and `grant-prompt-extensions.ts`) turns a decision into words; the three
 `*-prompt.ts` files put those words to the person as a question in the panel of the tab that asked
-(`ask-caller.ts` is what they share). `risk-scale.ts` is the four levels a risk is shown at and the one rule that
+(`ask-caller.ts` is what they share). `orivon.use` has the same layers in four files: `code-grant-words.ts` is a row per code and
+group, `code-grant-prompt.ts` the question, `code-grant-request.ts` the asker (one question per site at a time, looked at again at its
+turn, ended when its page leaves) and `code-grant-subsystem.ts` the wiring that publishes it as `ctx.askCodeGrant`; `code-grant-facts.ts`
+reads the module, provider and connection level each row names from the standards. `missing-provider-sheet.ts` is what follows an Allow
+for a code nothing provides: the words of the sheet (`missingProviderQuestion`), the choice it puts to the person and what each choice does
+(Explore in a new tab, or an entry a source adds), run by `code-grant-request.ts` after the page has its answer. `risk-scale.ts` is the four levels a risk is shown at and the one rule that
 shows a high one as medium; `score-softening.ts` answers, per site, whether that rule applies (the setting, the first
 Web3 Score provider's Level 4, no provider warning, or a developer override), and `grant-level.ts` is the one place a
 softened site's summary loses its warning (`ADR-TBD-four-risk-levels-and-softening-by-web3-score`). `local-file-consent.ts` is the question for a file on this computer: warning style, the file's path, what Orivon cannot
@@ -30,13 +35,13 @@ question.
 [`../../trust/app-update-trust.ts`](../../trust/app-update-trust.ts) (`reasonText`),
 [`../../trust/home-line.ts`](../../trust/home-line.ts) (`homeLine`, `originHost`, the manifest's home as information on a question),
 [`../../protocols/builtin.ts`](../../protocols/builtin.ts) (the displayed address of a protocol
-origin), [`../../protocols/ens/record-keys.ts`](../../protocols/ens/record-keys.ts) (`RECORD_KEYS`, the text key
+origin, and the served address of the Explore search in `./missing-provider-sheet.ts`), [`../../protocols/ens/record-keys.ts`](../../protocols/ens/record-keys.ts) (`RECORD_KEYS`, the text key
 an update offer names its record by), [`../dev/score-levels.ts`](../dev/score-levels.ts) (wired in at
 `../install/app-install-subsystem.ts` and `./request-grant-subsystem.ts`),
 [`../extensions/site-reach-runner.ts`](../extensions/site-reach-runner.ts)'s
 `extensionNamesForOrigin` (the extensions disclosure, wired in at the same two places),
 [`../shell/question/`](../shell/question/)'s `askQuestion` and [`../shell/navigation-hold.ts`](../shell/navigation-hold.ts)'s
-`holdNavigation` (`./ask-caller.ts` only), and the top-level `registry.ts`.
+`holdNavigation` (`./ask-caller.ts` only), [`../standards/`](../standards/)'s `StandardsService` and `ConnectionRating` (`./code-grant-facts.ts` and `./code-grant-words.ts`, types only), [`../../broker/use-contracts.ts`](../../broker/use-contracts.ts) (the plan, the answer and the caller of a code grant), [`../browsing/search-engines.ts`](../browsing/search-engines.ts) (the Explore engine's template, `./missing-provider-sheet.ts` only) and the top-level `registry.ts`.
 
 **What it must never import.** `electron`, in any file. The three `*-prompt.ts` files reach the
 panel only through `./ask-caller.ts`, so every file here is unit-tested with `askQuestion`
@@ -58,7 +63,10 @@ the setting `consent.softenForLevel4` is on, the first Web3 Score provider rates
 that judgement, and no provider warns. Severe never softens, and a lookup that is pending, failed or slower than
 `score-softening.ts` waits never softens. Every surface asks one function, `ctx.scoreSofteningFor` (published by
 `../shell/shell-softening.ts`), and draws the rows at the Website level it answers, so the dialogs, the site-info
-rows and the Settings rows cannot disagree. Nothing in the broker reads it. The wording still decides which row carries
+rows and the Settings rows cannot disagree. The published function answers a `SofteningLookup`: the level to soften at
+and, when the caller asks for it, the badge the question panel draws beside the origin, both from one read of the shield
+(`softeningFromContext` is the narrow projection the surfaces that need only the level use). `grant-level.ts`'s
+`shownGrantRisk` is the risk a row is drawn with, and the chip and the double press of a question read it. Nothing in the broker reads it. The wording still decides which row carries
 the alarm marker; `tests/risk-table-agreement.test.ts` fails when that and the table call a grant different things.
 
 **[`grant-prompt-extensions.ts`](grant-prompt-extensions.ts)'s extensions-on-site line is words
@@ -188,8 +196,9 @@ holds on the Settings page. Both subsystems install the same note, and the first
 **[`broad-grants.ts`](broad-grants.ts): a broad grant is one the risk table calls broad.** A grant given while a site's
 files were checked is asked about once more the first time the site loads from a server, if it is high risk. `isBroadGrant`
 asks `../../standards/risk-table.ts` for the grant's risk and answers from the broad risk (8), the table the prompts read, so
-the question and the colour of a row cannot disagree; `tests/risk-table-agreement.test.ts` fails when the table and the wording
-of a grant do. A narrow grant (a named host, a private folder, a camera asked for again each time) is not asked about. The
+the colour of a row and the question cannot disagree about a grant the table calls broad; `tests/risk-table-agreement.test.ts`
+fails when the table and the wording of a grant do. A narrow grant (a named host, a private folder, a screen share chosen again each time) is not asked about; a camera
+or a microphone is, although the table keeps its row below broad, because a held grant of either is used with no question. The
 thresholds of the table are *provisional* until a real prompt has shown them to people
 (`ADR-TBD-four-risk-levels-and-softening-by-web3-score`). `grantKey` names a grant for confirmation as its kind and its sorted
 patterns, each once, written as a JSON list so a pattern holding a comma cannot read as two; past 256 characters the patterns are
@@ -201,3 +210,27 @@ no grant changed; it answers `load: true` with the keys left on (`kept`) and off
 and never names a key the question did not offer. Not now is the cancel button and the one focused, so a key meant for the
 page lands on the safe answer. Where the answer is kept is [`../verifier/load-choices.ts`](../verifier/load-choices.ts)'s
 `confirmGrants`.
+
+**The code-grant question is the same for every code, and the page learns nothing before the answer.** `code-grant-words.ts` draws a row
+for each group of each code the site asked for and has not been answered about, with `Answered by <provider> (<where>) · Connection L<n> ·
+<who rated it>` or `No provider yet. You can choose one after allowing.`, and one generic row for a code no module describes, so a person
+sees what would answer them while the page, which gets `null` after the answer for a code nobody provides, never does. A row is named by
+its position (`r0`, `r1`), never by its code, because a code may be 96 characters and a question cuts an id at 60. `code-grant-prompt.ts`
+answers only for a pressed button: Escape, a closed tab, an abort and the toolbar wait all end the question as `closed`, and nothing is
+recorded for them, so only a pressed Not now ends all asking for the visit. `code-grant-request.ts` re-reads the plan when a question's
+turn comes, because an Allow or a Not now in another tab of the site may have answered it, and shows nothing when nothing is left; it
+settles at once when its page leaves or stops waiting, also while it waits for the turns ahead, because the frame's place for a question is
+held until it does. The broker, not this directory, records the answer (`../../broker/transport/dispatch/use.ts`).
+
+**The missing-provider sheet opens after the page has its answer, and a failure of it is never the page's.** `code-grant-request.ts` hands the answer back,
+frees the site's turn, and only then (a timer, after everything already queued) runs `afterAllow` for the codes the person left a group on;
+`../../broker/transport/dispatch/use.ts` has by then recorded the grant, built the handles and returned, so the page is told `null` for a
+code nothing provides at the same moment it would be with no sheet at all. `missing-provider-sheet.ts` asks the router again at its own
+turn (`hasProvider`, for the principal the grant was given to) and reads the grants again, so a provider added, a grant taken back or a
+page that left in the meantime ends in no sheet; it watches the asking tab, and the sheet ends with the page it was about. One sheet is
+asked for each such code, in turn: Cancel (or a way out) ends the rest, Continue with Not now goes on to the next. A code no module
+describes is not asked about (there is no module title to name, and the allow recorded nothing for it).
+A private window (a private session) lists no Explore entry, because nothing found there could be added; with nothing else to choose between,
+the sheet is a notice that says `Integrations cannot be added in a private window.` Other ways out arrive as `SheetEntrySource`s, which the
+sheet lists above Explore (the catalogue's candidates, a site's own copy): a source that throws offers nothing, an entry cannot take the
+place of Explore or Not now, and the list always leaves room for both. `open` is the same sheet for a code alone, asked in the tab in front.

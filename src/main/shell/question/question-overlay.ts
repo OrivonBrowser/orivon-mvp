@@ -8,6 +8,7 @@ import type { OverlayDef, OverlayHandler, OverlayWindow } from '../../overlays/o
 import { createKeyQuiet } from '../../overlays/key-quiet.js'
 import { slotClosed } from '../../overlays/tab-slots.js'
 import type { ShellWindow } from '../window-registry.js'
+import { doublePressNote, liveDoublePress, onIds } from './question-rows.js'
 import { DOUBLE_PRESS_MS, GUARD_MS, MAX_CHOICES, MAX_INPUT, viewOf, type QuestionResult, type QuestionSpec, type QuestionView } from './question-spec.js'
 
 /** Anchored by `crossingAnchor`, so its top edge lies inside the toolbar. */
@@ -24,6 +25,8 @@ interface Held {
   readonly settle: (result: QuestionResult) => void
   /** The ids of the rows the person has switched on so far, when they have moved one: the panel is built afresh at every show, and a tab switch away and back must not lose them. */
   switched?: ReadonlySet<string>
+  /** The id of the option the person has picked so far, for the same reason. */
+  picked?: string
 }
 
 /** Held in main by a random id: the page is told an id and never a spec it could be made to restate. */
@@ -44,21 +47,23 @@ export function heldQuestion (id: unknown): Held | undefined {
   return typeof id === 'string' ? held.get(id) : undefined
 }
 
-interface Answer { id: string, button: number, text: string | undefined, checkbox: boolean | undefined, chosen: readonly string[] | undefined }
+interface Answer { id: string, button: number, text: string | undefined, checkbox: boolean | undefined, chosen: readonly string[] | undefined, option: string | undefined }
 
-const KEYS = new Set(['id', 'button', 'text', 'checkbox', 'chosen'])
+const KEYS = new Set(['id', 'button', 'text', 'checkbox', 'chosen', 'option'])
+const MAX_OPTION_ID = 120
 
-/** Only `{ id, button }` with an optional `text`, `checkbox` and `chosen`, and no other key. */
+/** Only `{ id, button }` with an optional `text`, `checkbox`, `chosen` and `option`, and no other key. */
 function asAnswer (command: unknown): Answer | undefined {
   if (typeof command !== 'object' || command === null) return undefined
   const record = command as Record<string, unknown>
   if (Object.keys(record).some((key) => !KEYS.has(key))) return undefined
-  const { id, button, text, checkbox, chosen } = record
+  const { id, button, text, checkbox, chosen, option } = record
   if (typeof id !== 'string' || typeof button !== 'number' || !Number.isInteger(button)) return undefined
   if (text !== undefined && (typeof text !== 'string' || text.length > MAX_INPUT)) return undefined
   if (checkbox !== undefined && typeof checkbox !== 'boolean') return undefined
   if (chosen !== undefined && (!Array.isArray(chosen) || chosen.length > MAX_CHOICES || !chosen.every((entry) => typeof entry === 'string'))) return undefined
-  return { id, button, text, checkbox, chosen: chosen as readonly string[] | undefined }
+  if (option !== undefined && (typeof option !== 'string' || option.length > MAX_OPTION_ID)) return undefined
+  return { id, button, text, checkbox, chosen: chosen as readonly string[] | undefined, option }
 }
 
 /** The page's report that the question is in its document: `{ type: 'drawn', id }` and nothing else. */
@@ -79,6 +84,15 @@ function asSwitched (command: unknown): { id: string, chosen: readonly string[] 
   return { id, chosen: chosen as readonly string[] }
 }
 
+/** The page's report of the option now picked: `{ type: 'picked', id, option }` and nothing else. */
+function asPicked (command: unknown): { id: string, option: string } | undefined {
+  if (typeof command !== 'object' || command === null) return undefined
+  const record = command as Record<string, unknown>
+  const { type, id, option } = record
+  if (type !== 'picked' || Object.keys(record).length !== 3 || typeof id !== 'string') return undefined
+  return typeof option === 'string' && option.length <= MAX_OPTION_ID ? { id, option } : undefined
+}
+
 interface Arrival { type: 'enter' | 'leave', id: string, button: number }
 
 /** The page's report that the pointer or the keyboard's focus arrived on, or left, a button: `{ type, id, button }` and nothing else. */
@@ -88,11 +102,6 @@ function asArrival (command: unknown): Arrival | undefined {
   const { type, id, button } = record
   if (Object.keys(record).length !== 3 || (type !== 'enter' && type !== 'leave')) return undefined
   return typeof id === 'string' && typeof button === 'number' && Number.isInteger(button) ? { type, id, button } : undefined
-}
-
-/** The ids the page named that main offered, each once, in the order they were offered: an id main never sent is dropped. */
-function offeredOnly (choices: NonNullable<QuestionSpec['choices']>, named: readonly string[] | undefined): readonly string[] {
-  return choices.filter((choice) => named?.includes(choice.id) === true).map((choice) => choice.id)
 }
 
 function idOf (payload: unknown): string | undefined {
@@ -131,8 +140,15 @@ export function createQuestionPanel (name: string, now: () => number = Date.now)
         keys.reset()
         disarm()
         const view = viewOf(entry.id, entry.spec)
-        const { switched } = entry
-        return switched === undefined || view.choices === undefined ? view : { ...view, choices: view.choices.map((choice) => ({ ...choice, on: switched.has(choice.id) })) }
+        const { switched, picked } = entry
+        const live = liveDoublePress(entry.spec, switched)
+        return {
+          ...view,
+          doublePress: live,
+          doubleNote: doublePressNote(entry.spec, live),
+          ...(switched === undefined || view.choices === undefined ? {} : { choices: view.choices.map((choice) => ({ ...choice, on: choice.fixed === true || switched.has(choice.id) })) }),
+          ...(picked === undefined || view.options === undefined ? {} : { options: view.options.map((option) => ({ ...option, selected: option.id === picked })) })
+        }
       },
 
       request: (command) => {
@@ -145,16 +161,27 @@ export function createQuestionPanel (name: string, now: () => number = Date.now)
         if (moved !== undefined) {
           const entry = moved.id === shownId ? heldQuestion(moved.id) : undefined
           if (entry?.spec.choices === undefined) return undefined
-          entry.switched = new Set(offeredOnly(entry.spec.choices, moved.chosen))
+          entry.switched = new Set(onIds(entry.spec.choices, moved.chosen))
+          // Both presses of a double press must confirm the same rows: a switch moved in between starts the first press over.
+          firstPress = null
+          const live = liveDoublePress(entry.spec, entry.switched)
+          send({ type: 'double', buttons: live, note: doublePressNote(entry.spec, live) })
+          return true
+        }
+        const pick = asPicked(command)
+        if (pick !== undefined) {
+          const entry = pick.id === shownId ? heldQuestion(pick.id) : undefined
+          if (entry?.spec.options?.some((option) => option.id === pick.option) !== true) return undefined
+          entry.picked = pick.option
           return true
         }
         const arrival = asArrival(command)
         if (arrival !== undefined) {
-          const spec = arrival.id === shownId ? heldQuestion(arrival.id)?.spec : undefined
-          if (spec === undefined) return undefined
+          const held = arrival.id === shownId ? heldQuestion(arrival.id) : undefined
+          if (held === undefined) return undefined
           if (arrival.type === 'leave') {
             if (armed === arrival.button) disarm()
-          } else if (spec.doublePress?.includes(arrival.button) === true && shownAt !== null && now() - shownAt >= GUARD_MS) {
+          } else if (liveDoublePress(held.spec, held.switched).includes(arrival.button) && shownAt !== null && now() - shownAt >= GUARD_MS) {
             // Arriving again while armed is the same pointer moving inside the button: the first press stands.
             if (armed !== arrival.button) firstPress = null
             armed = arrival.button
@@ -167,7 +194,10 @@ export function createQuestionPanel (name: string, now: () => number = Date.now)
         const { spec } = entry
         if (answer.button < 0 || answer.button >= spec.buttons.length) return undefined
         if (spec.guarded?.includes(answer.button) === true && (shownAt === null || now() - shownAt < GUARD_MS || keys.quietFor() < GUARD_MS)) return undefined
-        if (spec.doublePress?.includes(answer.button) === true) {
+        // The rows main was told are on, and the ones the answer names: a risky row in either makes the press a double one.
+        const named = answer.chosen === undefined || spec.choices === undefined ? new Set<string>() : new Set(onIds(spec.choices, answer.chosen))
+        const double = new Set([...liveDoublePress(spec, entry.switched), ...liveDoublePress(spec, named)])
+        if (double.has(answer.button)) {
           if (armed !== answer.button) {
             send({ type: 'hint', button: answer.button })
             return undefined
@@ -181,12 +211,15 @@ export function createQuestionPanel (name: string, now: () => number = Date.now)
         if (answer.text !== undefined && spec.input === undefined) return undefined
         if (answer.checkbox !== undefined && spec.checkboxLabel === undefined) return undefined
         if (answer.chosen !== undefined && spec.choices === undefined) return undefined
+        if (answer.option !== undefined && spec.options?.some((option) => option.id === answer.option) !== true) return undefined
+        const option = spec.options === undefined ? undefined : answer.option ?? entry.picked ?? spec.options.find((entry) => entry.selected === true)?.id
         entry.settle({
           response: answer.button,
           clicked: true,
           checkboxChecked: answer.checkbox === true,
           ...(spec.input === undefined ? {} : { text: answer.text ?? spec.input.initial }),
-          ...(spec.choices === undefined ? {} : { chosen: offeredOnly(spec.choices, answer.chosen) })
+          ...(spec.choices === undefined ? {} : { chosen: onIds(spec.choices, answer.chosen) }),
+          ...(option === undefined ? {} : { option })
         })
         close()
         return undefined

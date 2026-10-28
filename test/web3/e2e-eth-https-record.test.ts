@@ -1,12 +1,15 @@
 // A .eth name whose content.https or content.http record names a web server loads from it under the name's own origin. The
 // verifier host fetches each file with a GET of its own, so nothing else of the page's reaches the server (no POST, no protocol
 // switch, no cookie, either way), and what the page is wears what is known of it:
-//   - content.https alone: Website Level 1, the Web2 mark, the site info naming the server and the record;
+//   - content.https alone: Website Level 1, the Web2 mark, the site info naming the server and the record, and no service worker
+//     from it (the verifier answers a worker's script from an unchecked server with a 403);
 //   - content.https with a content.ddoc anchor: Level 2, a tampered file refused;
 //   - content.http alone: not loaded in the default order, and the server is not even asked; loaded with the HTTP row On, wearing
-//     the red Unprotected mark in the address bar and on the Web3 Score card's Level 1 row alone.
+//     the red Unprotected mark in the address bar and on the Web3 Score card's Level 1 row alone;
+//   - content.http alone, whose page links an app manifest: a website, never installed, since a bundle that crossed the network in
+//     clear text could have been swapped by anyone on the path.
 // The servers are on loopback; a test build lets a record name them, and Chromium is told to trust the TLS one's key.
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -14,9 +17,11 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { DEFAULT_LOAD_ORDER, ROW_WORDS, encodeLoadOrder, setMode } from '../../src/protocols/resolution/load-order.js'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, popoverShown, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { ABSENCE_SETTLE_MS, delay, evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, popoverShown, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, readShield, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { selfSigned } from '../support/self-signed.js'
+import { questionGone } from '../support/question-support.js'
+import { pinPath, savedGrants, withDeclaredTree } from './first-visit-support.js'
 import { ddocSite, readSiteInfo, startRecordServer } from './record-server-support.js'
 import type { RecordServer } from './record-server-support.js'
 
@@ -67,14 +72,21 @@ it('[app:eth-name-https-record-is-static] loads a .eth name from the server its 
   await runPhase('eth-https-record', async (check) => {
     const dir = mkdtempSync(join(tmpdir(), 'orivon-record-tls-'))
     const tls = selfSigned(dir, ['127.0.0.1'])
-    const site: RecordServer = await startRecordServer({ files: { '/': page('record home'), '/data.json': { body: '{"n":1}', type: 'application/json' } }, tls, cookie: 'sid=server; Path=/' })
+    const site: RecordServer = await startRecordServer({ files: { '/': page('record home'), '/data.json': { body: '{"n":1}', type: 'application/json' }, '/sw.js': { body: 'self.addEventListener("fetch", () => {})', type: 'text/javascript' } }, tls, cookie: 'sid=server; Path=/' })
     const ddoc = await ddocSite({ '/index.html': page('ddoc home'), '/app.js': 'window.ok = true', '/tampered.js': 'window.ok = true' })
     const anchored: RecordServer = await startRecordServer({ files: { ...ddoc.files, '/': page('ddoc home'), '/tampered.js': 'evil()' }, tls })
     const plain: RecordServer = await startRecordServer({ files: { '/': page('plain home') } })
+    const bundle = await withDeclaredTree({
+      'index.html': '<!doctype html><meta charset="utf-8"><title>manifest home</title><link rel="orivon-manifest" href="/.well-known/orivon.json"><body>manifest home<script src="app.js"></script></body>',
+      'app.js': 'document.body.dataset.app = "ran"',
+      '.well-known/orivon.json': JSON.stringify({ orivonApiVersion: 0, id: 'plain.http.app', name: 'Plain HTTP app', version: '1.0.0', entry: 'index.html', assets: ['app.js'], capabilities: { fs: { quotaBytes: 1_048_576 } } })
+    })
+    const manifested: RecordServer = await startRecordServer({ files: { '/': bundle['index.html']!, ...Object.fromEntries(Object.entries(bundle).map(([path, body]) => [`/${path}`, body])) } })
     const fixtures = JSON.stringify({
       'server.eth': { 'content.https': site.url },
       'ddoc.eth': { 'content.https': anchored.url, 'content.ddoc': ddoc.bundleHash },
       'plain.eth': { 'content.http': plain.url },
+      'manifest.eth': { 'content.http': manifested.url },
       'ask.eth': { 'content.https': 'https://site.example/' }
     })
     const launch = async (order?: string): Promise<{ app: ElectronApplication, chrome: Page }> => {
@@ -117,6 +129,18 @@ it('[app:eth-name-https-record-is-static] loads a .eth name from the server its 
       check('the WebSocket request never reached the server', site.requests.every((request) => request.path !== '/live'), JSON.stringify(site.requests.map((request) => request.path)))
       check('no request carried an Upgrade header', site.requests.every((request) => !request.upgrade && request.headers['upgrade'] === undefined))
       check('no request carried a Cookie, Origin or Referer header', site.requests.every((request) => request.headers['cookie'] === undefined && request.headers['origin'] === undefined && request.headers['referer'] === undefined), JSON.stringify(site.requests.map((request) => request.headers)))
+
+      // Bytes no check covered cannot become a worker that outlives the load and answers later ones.
+      const worker = await view.evaluate(async () => {
+        try {
+          await navigator.serviceWorker.register('/sw.js')
+          return 'registered'
+        } catch (error) {
+          return String(error)
+        }
+      })
+      check(`a service worker script from the unchecked server is refused (${worker})`, worker !== 'registered')
+      check('and no worker is registered for the name', await view.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length) === 0)
 
       // A hash tree anchored in content.ddoc: Level 2, and a file that is not the one the tree names is refused.
       check('ddoc.eth loads from its server', await open(started.chrome, 'ddoc.eth', 'ddoc home'))
@@ -172,9 +196,17 @@ it('[app:eth-name-https-record-is-static] loads a .eth name from the server its 
       const offered = await offerView.locator('#load-through-https').textContent({ timeout: 10_000 }).catch(() => null)
       const offerText = await evaluateRetrying(offerView, () => document.body.innerText)
       check(`it offers "${ROW_WORDS['https'].offer}" and names the server (${String(offered)}; ${offerText.slice(0, 300).replaceAll('\n', ' | ')})`, offered === ROW_WORDS['https'].offer && offerText.includes('site.example'))
+
+      // A page over plain HTTP that links a manifest and a hash tree of its own is still only a website: it is never installed or pinned, and the person is never asked to.
+      check('manifest.eth, whose plain-HTTP page links an app manifest, loads as a website', await open(started.chrome, 'manifest.eth', 'manifest home'))
+      await delay(ABSENCE_SETTLE_MS * 2)
+      const userData = await unprotected.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
+      check('no install question is asked', await questionGone(unprotected))
+      check('nothing is pinned for it', !existsSync(pinPath(userData, 'https://manifest.eth')))
+      check('and no grant is saved', savedGrants(userData, 'https://manifest.eth').length === 0)
     } finally {
       if (running !== undefined) await closeElectronApp(running)
-      await Promise.all([site.close(), anchored.close(), plain.close()])
+      await Promise.all([site.close(), anchored.close(), plain.close(), manifested.close()])
       rmSync(dir, { recursive: true, force: true })
     }
   })

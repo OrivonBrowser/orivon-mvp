@@ -33,9 +33,11 @@ import { standardsSubsystem } from './standards/standards-subsystem.js'
 import { brokerIpcSubsystem } from '../broker/transport/ipc-subsystem.js'
 import { devGrantSubsystem } from './dev/dev-grant.js'
 import { requestGrantSubsystem } from './consent/request-grant-subsystem.js'
+import { codeGrantSubsystem } from './consent/code-grant-subsystem.js'
 import { embedSubsystem } from './embed/embed-subsystem.js'
 import { childrenSubsystem } from './children/children-subsystem.js'
 import { loaderSubsystem } from '../loader/subsystem.js'
+import { integrationsSubsystem } from './integrations/integrations-subsystem.js'
 import { localNodePortGateSubsystem } from './sessions/local-node-port-gate.js'
 import { ownListenerMediaGateSubsystem } from './sessions/own-listener-media-gate.js'
 import { appFilesByUrlSubsystem } from './sessions/app-files-by-url.js'
@@ -75,10 +77,12 @@ export const subsystems: Subsystem[] = [
   brokerIpcSubsystem, // build step 2: broker -> src/broker/. Writes ctx.broker -- anything reading it must be listed below this line. Reads ctx.senderAttributed -- must stay below sessionAttributionSubsystem.
   devGrantSubsystem, // queue item 0.3: dev-only grant hook -> src/main/dev-grant.ts. Reads ctx.broker -- must stay below brokerIpcSubsystem.
   requestGrantSubsystem, // queue item 4.1: app.requestGrant's mechanism -> src/main/request-grant.ts. Reads ctx.broker -- must stay below brokerIpcSubsystem.
+  codeGrantSubsystem, // orivon.use's question -> src/main/consent/. Publishes ctx.askCodeGrant. Reads ctx.broker AND ctx.standards -- must stay below brokerIpcSubsystem and standardsSubsystem.
   embedSubsystem, // ADR-0039: pages an app shows inside itself -> src/main/embed/. Reads ctx.broker -- must stay below brokerIpcSubsystem.
   childrenSubsystem, // ADR-0046: the hidden child host each app's spawn/fork/thread runs in -> src/main/children/. Reads ctx.broker -- must stay below brokerIpcSubsystem.
   // build step 3: shim      -> src/shim/
   loaderSubsystem, // build step 4: loader -> src/loader/
+  integrationsSubsystem, // the registry of integrations: built-ins and installed ones, and what the person accepted for each -> src/main/integrations/. Publishes ctx.integrations. Reads neither ctx.broker nor ctx.loader; listed below loaderSubsystem for the packages that install through both.
   appInstallSubsystem, // queue item S4-4: install-time consent -> src/main/app-install.ts. Reads ctx.broker AND ctx.loader -- must stay below both brokerIpcSubsystem and loaderSubsystem.
   // S4-2: the discovery trigger -> src/main/manifest-hint.ts. Reads BOTH
   // ctx.broker and ctx.loader, and must stay below appInstallSubsystem too:

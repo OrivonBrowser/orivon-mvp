@@ -37,7 +37,8 @@ or a socket is not written.
   "permissions": {
     "capabilities": [{ "capability": "fs", "patterns": [] }, { "capability": "https.connect", "patterns": ["api.example.com"] }],
     "declined": ["id"],
-    "linkSchemes": ["magnet"]
+    "linkSchemes": ["magnet"],
+    "codeGrants": [{ "code": "WEB3_SCORE_0_1", "groups": ["read"] }]
   },
   "keptOffline": { "version": "1.0.0", "root": "cid:bafy...", "bundleHash": "...", "pinnedAt": 1790000000000 }
 }
@@ -54,7 +55,12 @@ or a socket is not written.
   site uses the browser's own storage, shared with other sites). A tab opened while the copy ran also means `open`.
 - `permissions.capabilities` is what the site holds, one entry per capability with the patterns granted (all of them,
   merged). `declined` is the capabilities the person declined for it. `linkSchemes` is the kinds of link it was
-  chosen to open.
+  chosen to open. `codeGrants` is optional and present only when the site holds some: for each standard code (the
+  `orivon.use` kind, such as `WEB3_SCORE_0_1`) the groups of it the site itself was given and keeps. Only remembered
+  grants of the site are written: not an Only this time grant, and never a grant of an integration the site offers. A
+  reader accepts at most 64 codes, each once, with 1 to 16 distinct group names; an entry whose code is not well formed
+  as a standard code or whose group is not a group name makes the manifest malformed, and the archive is refused. A well
+  formed code that the reader's build does not define is kept for the question to name.
 - `keptOffline` is a reference to the offline copy: its version, where it came from (`cid:<cid>`, or `null` for a site
   kept from a plain address), its bundle hash and when it was kept. It carries no code, and nothing is fetched from it
   until a person asks.
@@ -62,7 +68,7 @@ or a socket is not written.
 ### What an export never holds
 
 Files the site was given access to by a pick, approved devices, the tunnel choice, session storage, Cache Storage and
-service workers.
+service workers, the code grants of an integration the site offers, and a code grant that lasted only for a visit.
 
 ### Reading an archive, and growing the format
 
@@ -93,7 +99,7 @@ changes before the last check passes.
    total, the total against the file's own length, a ratio per entry, a stored entry whose two sizes differ, two entries
    sharing a header) is refused. Every entry name passes the name rules above and the check a zip entry passes when an
    extension is unpacked; a link entry and a name that appears twice are refused. A file name this computer cannot hold
-   (on Windows, a reserved or forbidden name) is refused with the name.
+   (on Windows, a reserved or forbidden name, a device name among them: `CON`, `PRN`, `AUX`, `NUL`, `CONIN$`, `CONOUT$`, and `COM` or `LPT` followed by a digit 1 to 9 or a superscript 1, 2 or 3, with or without an extension) is refused with the name.
 2. **The manifest.** `orivon-export.json` is at most 1 MiB and is parsed as data. A `format` of another major version is
    refused as made by a newer version, a file with no manifest or no `format` as not an export. The `origin` must be the
    origin of the row the import was started from; an export of another site is refused with that site's address. The
@@ -104,14 +110,22 @@ changes before the last check passes.
    read whole and checked by the storage format below, and nothing is asked until they pass. A manifest that says the
    storage was left out is imported without it, whatever else the archive holds under `storage/`.
 5. **The question.** The person is told the file's name, the files, the storage and the date, and answers Replace or Cancel.
+   The storage line states the counts of the storage files checked in step 4, not the numbers the manifest claims.
 6. **The files.** They are written into a folder beside the site's own, which is swapped for it only once whole; a failure
-   keeps the files the site had. The site must still be closed.
+   keeps the files the site had. The site must still be closed: it is asked again once the files are staged, right before
+   the swap, and a site in use then keeps its files and loses nothing.
 7. **The storage.** Written only if no tab or worker of the site is running right before the old storage is emptied.
 8. **The permissions.** Asked about only for a site that has been opened since Orivon started, so its current manifest is
    known. One switch is offered for each permission in the archive that the current manifest still declares, with the
    words of the key popup; the person's answer grants those left on, through the same path as the switch in Settings, and
    never more than the current manifest allows. Declines in the archive are recorded as declines only after the person pressed Give; when no switch is offered, nothing is recorded. The kinds of link a site
-   opened are not restored.
+   opened are not restored. The code grants (`permissions.codeGrants`) join the same question, after the permissions:
+   one switch for each archived group of a code the reader's build defines, that the site does not hold already, in the
+   words and with the risk level of the question a page's first `orivon.use` opens, each on to start with. Give
+   waits for a second press while a high or severe row is on. The person's answer remembers the groups left on, through
+   the call the Allow on this site button makes, and never more groups than the archive named. A code the build does
+   not define, or none of whose archived groups it defines, is named under the message as "not described by this
+   browser" and has no switch; when nothing at all is offered, nothing is asked.
 9. **The offline copy.** The reference is read for one thing: whether to tell the person the site was kept offline where it
    was exported and is not here. Nothing is fetched.
 

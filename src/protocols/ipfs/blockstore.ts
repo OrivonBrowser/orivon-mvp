@@ -20,6 +20,7 @@ export class BlockSource {
     private readonly pool: GatewayPool,
     readonly limits: IpfsLimits,
     private readonly cache: BlockMemory = new BlockCache(),
+    /** The partition the blocks are kept in and fetched for, which holds its share of the pool's slots; none when empty. */
     private readonly partition = ''
   ) {}
 
@@ -31,7 +32,7 @@ export class BlockSource {
     const cached = this.cache.recall(this.partition, key)
     if (cached !== undefined) return cached
 
-    const deps: FetchDeps = { fetch: this.fetch, pool: this.pool, limits: this.limits }
+    const deps: FetchDeps = { fetch: this.fetch, pool: this.pool, limits: this.limits, ...(this.partition !== '' && { partition: this.partition }) }
     const shared = this.cache.share(this.partition, key, async (sharedSignal, sharedOnRefusal) => {
       const bytes = await fetchVerifiedBlock(cid, deps, sharedSignal, sharedOnRefusal)
       this.cache.remember(this.partition, key, bytes)

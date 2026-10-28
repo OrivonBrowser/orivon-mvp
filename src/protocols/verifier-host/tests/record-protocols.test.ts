@@ -89,18 +89,42 @@ describe('a website whose record names a server', () => {
     const dialled: string[] = []
     const spied = deps({ recordFetch: async (url, _init, addresses) => { dialled.push(`${url} ${addresses.join(',')}`); return html('plain') } })
     const fixtures = { 'plain.eth': { 'content.http': 'http://site.example/' } }
-    const off = await started(fixtures, spied, { ccipDirect: true, loadOrder: order('off') })
+    const off = await started(fixtures, spied, { ccipDirect: true, recordHttpDirect: true, loadOrder: order('off') })
     expect((await get(off.port, 'plain.eth')).status).toBeGreaterThanOrEqual(400)
     expect(dialled, 'with the row Off nothing is asked').toEqual([])
-    const on = await started(fixtures, spied, { ccipDirect: true })
+    const on = await started(fixtures, spied, { ccipDirect: true, recordHttpDirect: true })
     expect(await get(on.port, 'plain.eth')).toEqual({ status: 200, body: '<h1>plain</h1>' })
     expect(dialled).toEqual([`http://site.example/ ${PUBLIC}`])
+  })
+
+  it('does not load an http record by name while a proxy applies or the whole browser is on the tunnel, and loads one that is an address', async () => {
+    const front = { port: 9, username: 'u', password: 'p' }
+    for (const overrides of [{}, { front }] as const) {
+      const spied = deps()
+      const host = await started({ 'plain.eth': { 'content.http': 'http://site.example/' }, 'rebind.eth': { 'content.http': 'http://192-168-1-1.nip.io/' }, 'bare.eth': { 'content.http': `http://${PUBLIC}/` } }, spied, { ccipDirect: false, ...overrides })
+      for (const name of ['plain.eth', 'rebind.eth']) expect((await get(host.port, name)).status, name).toBeGreaterThanOrEqual(400)
+      expect(spied.via.fetch, 'nothing was asked by name').toEqual([])
+      expect(await get(host.port, 'bare.eth')).toEqual({ status: 200, body: '<h1>by name</h1>' })
+      expect(spied.via.fetch).toEqual([`http://${PUBLIC}/`])
+    }
+  })
+
+  it('is never dialled around a proxy that applies to plain HTTP, though none applies to https, and is not reached by name through it either', async () => {
+    const dialled: string[] = []
+    const spied = deps({ recordFetch: async (url) => { dialled.push(url); return html('pinned') } })
+    const fixtures = { 'plain.eth': { 'content.http': 'http://site.example/' }, 'secure.eth': { 'content.https': 'https://site.example/' } }
+    const host = await started(fixtures, spied, { ccipDirect: true, recordHttpDirect: false })
+    expect((await get(host.port, 'plain.eth')).status, 'the http row is neither pinned nor sent through the proxy by name').toBeGreaterThanOrEqual(400)
+    expect(spied.via.fetch, 'no plain-HTTP request by name').toEqual([])
+    expect(dialled, 'no plain-HTTP dial around the proxy').toEqual([])
+    expect(await get(host.port, 'secure.eth'), 'the https row is dialled, as no proxy applies to https').toEqual({ status: 200, body: '<h1>pinned</h1>' })
+    expect(dialled).toEqual(['https://site.example/'])
   })
 
   it('cannot be turned on a loopback or LAN address by a name that resolves there, or by one whose answer mixes in such an address', async () => {
     for (const answer of [['127.0.0.1'], ['10.1.2.3'], ['192.168.0.9'], ['169.254.1.1'], ['::1'], [PUBLIC, '10.0.0.1']]) {
       const spied = deps({}, () => answer)
-      const host = await started({ 'rebind.eth': { 'content.http': 'http://rebind.example/' } }, spied, { ccipDirect: true })
+      const host = await started({ 'rebind.eth': { 'content.http': 'http://rebind.example/' } }, spied, { ccipDirect: true, recordHttpDirect: true })
       expect((await get(host.port, 'rebind.eth')).status, answer.join(',')).toBeGreaterThanOrEqual(400)
       expect([...spied.via.record, ...spied.via.fetch], `${answer.join(',')} was never dialled`).toEqual([])
     }
@@ -153,10 +177,10 @@ describe('a website in a tunnel profile whose record names a server', () => {
     expect([...spied.via.fetch, ...spied.via.record]).toEqual([])
   }, 40_000)
 
-  it('does not load an http record through a tunnel in a build whose routed fetch takes https alone', async () => {
-    const spied = deps({ routedFetch: () => async (url) => { throw new Error(`a routed fetch only reaches https, not ${new URL(url).protocol}`) } })
+  it('does not load an http record by name through a tunnel, whatever its routed fetch takes', async () => {
+    const spied = deps()
     const host = await started({ 'plain.eth': { 'content.http': 'http://site.example/' } }, spied)
     expect((await get(host.port, 'plain.eth', 'nym')).status).toBeGreaterThanOrEqual(400)
-    expect([...spied.via.fetch, ...spied.via.record]).toEqual([])
-  }, 40_000)
+    expect([...spied.via.fetch, ...spied.via.record, ...spied.via.routed.nym, ...spied.via.routed.socks5]).toEqual([])
+  })
 })

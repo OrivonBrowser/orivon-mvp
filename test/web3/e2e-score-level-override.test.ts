@@ -100,6 +100,8 @@ it(
         check(`origin A's question is drawn plain, not in the warning style (${JSON.stringify(dialogA)})`, !dialogA.warning)
         check('origin A\'s question carries the plain "Unlimited network access" line, no ⚠', [...dialogA.choices, dialogA.detail].join('\n').includes('Unlimited network access') && ![...dialogA.choices, dialogA.detail].join('\n').includes('⚠'))
 
+        check(`origin A's row is shown Medium, its badge names the Level 4 with no provider, and Grant all needs one press (${JSON.stringify(dialogA)})`, dialogA.risks.join('|') === 'Medium' && dialogA.badge === 'L4' && dialogA.doubleNote === '')
+
         const shieldA = await readShield(chrome)
         check(`origin A's shield paints Level 4, marked "Web3" (${JSON.stringify(shieldA)})`, shieldA.level === '4' && shieldA.mark === 'Web3')
 
@@ -146,6 +148,7 @@ it(
         await chrome.waitForTimeout(500)
 
         check(`origin B's question is still drawn in the warning style, with ⚠ (${JSON.stringify(dialogB)})`, dialogB.warning && dialogB.choices.join('\n').includes('⚠'))
+        check(`origin B's row is shown High and Grant all says it needs two presses (${JSON.stringify(dialogB)})`, dialogB.risks.join('|') === 'High' && dialogB.doubleNote === 'Press Grant all twice: it grants every row, and one is high risk.')
         check('no native message box was opened for either question', (await noNativeDialogs(running)).length === 0)
 
         const shieldB = await readShield(chrome)

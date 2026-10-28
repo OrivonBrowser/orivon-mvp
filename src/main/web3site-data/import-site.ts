@@ -2,11 +2,14 @@
 // folder (its files only). Every dependency is a parameter; the real ones are built in web3site-data-runner.ts.
 import { basename } from 'node:path'
 import type { CapabilityKind } from '../../contracts/manifest.js'
+import type { CodeGrantPlan } from '../../broker/use-contracts.js'
+import type { FactsOf } from '../consent/code-grant-words.js'
+import { MAX_CHOICES } from '../shell/question/question-spec.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
 import type { StorageSource } from '../site-storage/site-storage-runner.js'
-import { archiveReplaceQuestion, folderReplaceQuestion, importChoiceQuestion, permissionsQuestion } from './import-questions.js'
+import { archiveReplaceQuestion, archivedCodeOffer, folderReplaceQuestion, importChoiceQuestion, permissionsQuestion } from './import-questions.js'
 import type { ImportFolder, ImportWalk } from './import-folder.js'
-import type { SwapResult } from './files-swap.js'
+import type { SwapOptions, SwapResult } from './files-swap.js'
 import type { ReadSiteArchive, SiteArchive } from './site-archive-reader.js'
 import type { SiteBusy } from './site-busy.js'
 
@@ -35,6 +38,13 @@ export type ImportReply =
   }
   | { readonly ok: false, readonly reason: ImportFailure, /** The entry, the other site, the words of the damage, or the quota in bytes. */ readonly detail?: string | number, /** For `quota`: what the import would have kept. */ readonly size?: number }
 
+/** What a browser storage copy holds, as its checked files say. */
+export interface StorageCounts {
+  readonly cookies: number
+  readonly databases: number
+  readonly localStorageItems: number
+}
+
 /** One permission row of the key popup, as the importer needs it. */
 export interface PermissionRow {
   readonly capability: CapabilityKind
@@ -59,19 +69,25 @@ export interface ImportDeps<C> {
   readonly walk: (folder: string) => Promise<ImportWalk>
   readonly copyFolder: (source: string, folder: ImportFolder, staged: string) => Promise<number>
   readonly readArchive: (path: string, origin: string) => Promise<ReadSiteArchive>
-  /** Reads and checks an archive's browser storage whole without writing anything. */
-  readonly checkStorage: (origin: string, source: StorageSource) => Promise<{ readonly ok: true } | { readonly ok: false, readonly detail: string }>
+  /** Reads and checks an archive's browser storage whole without writing anything, and says what the checked files hold. */
+  readonly checkStorage: (origin: string, source: StorageSource) => Promise<{ readonly ok: true, readonly counts: StorageCounts } | { readonly ok: false, readonly detail: string }>
   /** Replaces the site's browser storage; `mayWrite` is asked right before the old storage is emptied. */
   readonly importStorage: (origin: string, source: StorageSource, mayWrite: () => Promise<boolean>) => Promise<{ readonly ok: true } | { readonly ok: false, readonly reason: string }>
   readonly ask: (spec: QuestionSpec, caller: C) => Promise<QuestionResult>
   /** What the site's manifest lets it keep (`fs.quotaBytes`); undefined for no limit or an unknown manifest. */
   readonly quotaBytes: (origin: string) => Promise<number | undefined>
-  readonly replaceFiles: (origin: string, write: (staged: string) => Promise<number>, quotaBytes: number | undefined) => Promise<SwapResult>
+  /** `options.busy` is asked once the files are staged, right before the swap, so the swap stops for a site opened meanwhile. */
+  readonly replaceFiles: (origin: string, write: (staged: string) => Promise<number>, options: SwapOptions) => Promise<SwapResult>
   /** The rows the site's current version shows, or undefined when it is not registered this run or its manifest is not known. */
   readonly permissionRows: (origin: string) => Promise<readonly PermissionRow[] | undefined>
   /** Switches one permission on through the path the Settings switch takes; true when it was given. */
   readonly givePermission: (origin: string, row: PermissionRow) => Promise<boolean>
   readonly recordDeclined: (origin: string, capabilities: readonly CapabilityKind[]) => Promise<void>
+  /** What the registry says of these codes for the site (`broker.use.plan`): which it defines, with which groups, and which the site holds. */
+  readonly codeGrantPlan: (origin: string, codes: readonly string[]) => CodeGrantPlan
+  readonly codeFactsOf: FactsOf
+  /** Remembers `groups` of `code` for the site, as the Allow button of the code prompt does; false when the broker refused. */
+  readonly giveCodeGrant: (origin: string, code: string, groups: readonly string[]) => boolean
   /** Whether Orivon holds an offline copy of the site now. */
   readonly keptOffline: (origin: string) => Promise<boolean>
   /** Tells the Settings page the site's numbers moved. */
@@ -131,13 +147,14 @@ async function importFolder<C> (deps: ImportDeps<C>, origin: string, caller: C):
   const busyAfter = busyFailure(await deps.busy(origin))
   if (busyAfter !== undefined) return { ok: false, reason: busyAfter }
 
-  const swapped = await deps.replaceFiles(origin, async (staged) => await deps.copyFolder(source, walked.folder, staged), quota)
+  const swapped = await deps.replaceFiles(origin, async (staged) => await deps.copyFolder(source, walked.folder, staged), { quotaBytes: quota, busy: async () => await deps.busy(origin) })
   if (!swapped.ok) return swapFailure(swapped, quota, walked.folder.bytes)
   deps.changed()
   return { ok: true, kind: 'folder', imported: { files: walked.folder.files.length, bytes: swapped.bytes }, source: name }
 }
 
 function swapFailure (swapped: Extract<SwapResult, { ok: false }>, quota: number | undefined, size: number): ImportReply {
+  if (swapped.reason === 'busy') return { ok: false, reason: swapped.busy }
   return swapped.reason === 'quota' && quota !== undefined ? { ok: false, reason: 'quota', detail: quota, size: swapped.bytes ?? size } : { ok: false, reason: 'failed' }
 }
 
@@ -151,10 +168,13 @@ async function importArchive<C> (deps: ImportDeps<C>, origin: string, caller: C)
 
   const quota = await deps.quotaBytes(origin)
   if (quota !== undefined && archive.fileBytes > quota) return { ok: false, reason: 'quota', detail: quota, size: archive.fileBytes }
-  // The browser storage is read whole and checked before the person is asked: nothing damaged is offered.
+  // The browser storage is read whole and checked before the person is asked: nothing damaged is offered. The question
+  // states what the checked files hold, because the manifest's own counts are the export's claim, not what gets written.
+  let checkedStorage: StorageCounts | null = null
   if (archive.storageSource !== undefined) {
     const checked = await deps.checkStorage(origin, archive.storageSource)
     if (!checked.ok) return { ok: false, reason: 'damaged', detail: checked.detail }
+    checkedStorage = checked.counts
   }
 
   const fileName = basename(path)
@@ -162,14 +182,14 @@ async function importArchive<C> (deps: ImportDeps<C>, origin: string, caller: C)
     fileName,
     files: archive.files.length,
     fileBytes: archive.fileBytes,
-    storage: archive.storage === null ? null : { cookies: archive.storage.cookies, databases: archive.storage.databases, localStorageItems: archive.storage.localStorageItems },
+    storage: checkedStorage,
     exportedAt: archive.manifest.exportedAt
   }), caller)
   if (answer.response !== 0 || answer.clicked !== true) return { ok: false, reason: 'cancelled' }
 
   const busyAfter = busyFailure(await deps.busy(origin))
   if (busyAfter !== undefined) return { ok: false, reason: busyAfter }
-  const swapped = await deps.replaceFiles(origin, async (staged) => await archive.writeFiles(staged), quota)
+  const swapped = await deps.replaceFiles(origin, async (staged) => await archive.writeFiles(staged), { quotaBytes: quota, busy: async () => await deps.busy(origin) })
   if (!swapped.ok) return swapFailure(swapped, quota, archive.fileBytes)
 
   const storage = await importStorage(deps, origin, archive)
@@ -197,22 +217,28 @@ function usableSchemes (schemes: readonly string[]): readonly string[] {
   return schemes.filter((scheme) => SCHEME_SHAPE.test(scheme)).slice(0, MAX_SCHEMES_NAMED)
 }
 
-/** Puts the archived permissions to the person again, bounded by what the site's current version still asks for. */
+/** Puts the archived permissions and code grants to the person again, bounded by what the site's current version still asks for and the registry still describes. */
 async function restorePermissions<C> (deps: ImportDeps<C>, origin: string, archive: SiteArchive, caller: C): Promise<{ count: number, notRegistered: boolean }> {
   const archived = archive.manifest.permissions
-  if (archived.capabilities.length === 0 && archived.declined.length === 0) return { count: 0, notRegistered: false }
+  const archivedCodes = archived.codeGrants ?? []
+  if (archived.capabilities.length === 0 && archived.declined.length === 0 && archivedCodes.length === 0) return { count: 0, notRegistered: false }
   const rows = await deps.permissionRows(origin)
-  if (rows === undefined) return { count: 0, notRegistered: archived.capabilities.length > 0 }
+  if (rows === undefined) return { count: 0, notRegistered: archived.capabilities.length > 0 || archivedCodes.length > 0 }
 
   const held = new Set(archived.capabilities.map((entry) => entry.capability))
   const offered = rows.filter((row) => held.has(row.capability) && (row.canTurnOn || row.on))
-  if (offered.length === 0) {
+  const codes = archivedCodes.length === 0
+    ? { choices: [], rows: [], undescribed: [] }
+    : archivedCodeOffer(archivedCodes, deps.codeGrantPlan(origin, archivedCodes.map((entry) => entry.code)), deps.codeFactsOf, MAX_CHOICES - offered.length)
+  if (offered.length === 0 && codes.choices.length === 0) {
     return { count: 0, notRegistered: false }
   }
   const answer = await deps.ask(permissionsQuestion(deps.display(origin), {
     rows: offered.map((row) => ({ capability: row.capability, message: row.message, warning: row.warning })),
     notOffered: held.size - offered.length,
-    linkSchemes: usableSchemes(archived.linkSchemes)
+    linkSchemes: usableSchemes(archived.linkSchemes),
+    codeChoices: codes.choices,
+    undescribedCodes: codes.undescribed
   }), caller)
   if (answer.response !== 0 || answer.clicked !== true) return { count: 0, notRegistered: false }
 
@@ -220,5 +246,14 @@ async function restorePermissions<C> (deps: ImportDeps<C>, origin: string, archi
   const chosen = new Set(answer.chosen ?? [])
   let count = 0
   for (const row of offered) if (chosen.has(row.capability) && await deps.givePermission(origin, row)) count += 1
-  return { count, notRegistered: false }
+  return { count: count + giveCodeGroups(deps, origin, codes.choices.flatMap((choice, index) => chosen.has(choice.id) ? [codes.rows[index]] : [])), notRegistered: false }
+}
+
+/** Gives the chosen groups, one grant per code, and counts the groups the broker took. */
+function giveCodeGroups<C> (deps: ImportDeps<C>, origin: string, chosen: ReadonlyArray<{ readonly code: string, readonly group: string | undefined } | undefined>): number {
+  const byCode = new Map<string, string[]>()
+  for (const row of chosen) if (row?.group !== undefined) byCode.set(row.code, [...byCode.get(row.code) ?? [], row.group])
+  let count = 0
+  for (const [code, groups] of byCode) if (deps.giveCodeGrant(origin, code, groups)) count += groups.length
+  return count
 }

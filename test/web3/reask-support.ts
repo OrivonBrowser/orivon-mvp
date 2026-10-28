@@ -1,0 +1,180 @@
+// What the unchecked-source specs share: `.eth` names whose owner's IPFS site declares an unlimited network request, each also
+// naming a content.https or content.http record on a local server, so a spec can grant the site everything while checked, move
+// it to its server, and say what the server was and was not asked. Built here and not under test/apps, as app-update-support.ts
+// builds its apps: a site under test/apps selects the whole suite.
+import { mkdtempSync, rmSync } from 'node:fs'
+import { writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { ElectronApplication, Page } from 'playwright'
+import { DEFAULT_LOAD_ORDER, encodeLoadOrder, setMode } from '../../src/protocols/resolution/load-order.js'
+import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { launchElectron } from '../support/launch-electron.mjs'
+import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
+import { waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { selfSigned } from '../support/self-signed.js'
+import { pressLabelled } from '../support/question-support.js'
+import { startRecordServer } from './record-server-support.js'
+import type { RecordServer } from './record-server-support.js'
+
+export const HOLDING_TITLE = 'Orivon is asking before this site loads from its server'
+
+/** The files of a site as its owner publishes them on IPFS: the page says `title`, and its manifest asks to reach any server. `worker` registers a service worker that answers every file from the cache it filled while the site was checked. */
+export function reaskSite (title: string, id: string, worker = false): Record<string, string> {
+  const manifest = { orivonApiVersion: 0, id, name: title, version: '1.0.0', entry: 'index.html', assets: ['app.js', 'sw.js'], capabilities: { net: { tcp: { connect: ['*:*'] } } } }
+  return {
+    'index.html': `<!doctype html><meta charset="utf-8"><title>${title}</title><link rel="orivon-manifest" href="/.well-known/orivon.json"><body>${title}<script src="app.js"></script></body>`,
+    'app.js': worker
+      ? `navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready).then(() => { document.body.dataset.sw = 'registered' }, (error) => { document.body.dataset.sw = 'failed: ' + error })`
+      : 'document.body.dataset.ran = "ipfs"',
+    'sw.js': `self.addEventListener('install', (event) => { self.skipWaiting(); event.waitUntil(caches.open('checked').then((cache) => cache.addAll(['/', '/app.js']))) })
+self.addEventListener('activate', (event) => { event.waitUntil(self.clients.claim()) })
+self.addEventListener('fetch', (event) => { event.respondWith(caches.match(event.request).then((hit) => hit ?? fetch(event.request))) })`,
+    '.well-known/orivon.json': JSON.stringify(manifest)
+  }
+}
+
+const page = (title: string): string => `<!doctype html><meta charset="utf-8"><title>${title}</title><body>${title}</body>`
+
+export interface ReaskRig {
+  /** `reask.eth`: the site on IPFS, a TLS server and a plain one. */
+  readonly https: RecordServer
+  readonly http: RecordServer
+  /** `plain.eth`: the site on IPFS and a plain server of its own. */
+  readonly plain: RecordServer
+  /** `worker.eth`: a site whose service worker answers from its cache, and a TLS server of its own. */
+  readonly worker: RecordServer
+  /** `hosted.eth`: no contenthash, a TLS server that serves the app itself. */
+  readonly hosted: RecordServer
+  /** The names' records, as the verifier's fixtures hold them. */
+  readonly fixtures: string
+  readonly spki: string
+  launch: (options?: { httpRowOn?: boolean, reuse?: string, scheme?: 'light' | 'dark' }) => Promise<{ app: ElectronApplication, chrome: Page }>
+  close: () => Promise<void>
+}
+
+export const SERVER_TITLES = { https: 'reask from https', http: 'reask from http', plain: 'plain from http', worker: 'worker from https', hosted: 'hosted from https' } as const
+
+/** The sites, their record servers and the gateway behind them, for one spec. Close it in `finally`. */
+export async function startReaskRig (): Promise<ReaskRig> {
+  const dir = mkdtempSync(join(tmpdir(), 'orivon-reask-tls-'))
+  const tls = selfSigned(dir, ['127.0.0.1'])
+  const gateway = await startFixtureGateway({
+    reask: reaskSite('reask from ipfs', 'eth.orivon.reask'),
+    plain: reaskSite('plain from ipfs', 'eth.orivon.reask.plain'),
+    worker: reaskSite('worker from ipfs', 'eth.orivon.reask.worker', true)
+  })
+  const https = await startRecordServer({ files: { '/': page(SERVER_TITLES.https), '/index.html': page(SERVER_TITLES.https) }, tls })
+  const http = await startRecordServer({ files: { '/': page(SERVER_TITLES.http) } })
+  const plain = await startRecordServer({ files: { '/': page(SERVER_TITLES.plain) } })
+  const worker = await startRecordServer({ files: { '/': page(SERVER_TITLES.worker), '/app.js': 'document.body.dataset.ran = "server"' }, tls })
+  const hostedFiles = reaskSite(SERVER_TITLES.hosted, 'eth.orivon.reask.hosted')
+  const hosted = await startRecordServer({ files: { '/': hostedFiles['index.html']!, '/index.html': hostedFiles['index.html']!, '/app.js': hostedFiles['app.js']!, '/.well-known/orivon.json': hostedFiles['.well-known/orivon.json']! }, tls })
+  const fixtures = JSON.stringify({
+    'reask.eth': { contenthash: `ipfs://${gateway.roots['reask']!}`, 'content.https': https.url, 'content.http': http.url },
+    'plain.eth': { contenthash: `ipfs://${gateway.roots['plain']!}`, 'content.http': plain.url },
+    'worker.eth': { contenthash: `ipfs://${gateway.roots['worker']!}`, 'content.https': worker.url },
+    'hosted.eth': { 'content.https': hosted.url }
+  })
+  return {
+    https, http, plain, worker, hosted, fixtures, spki: tls.spki,
+    launch: async ({ httpRowOn = false, reuse, scheme } = {}) => {
+      const order = httpRowOn ? encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'http', 'on')) : undefined
+      const app = await launchElectron({
+        appPath: '.',
+        args: [HERMETIC_RESOLVER, `--ignore-certificate-errors-spki-list=${tls.spki}`],
+        ...(reuse === undefined ? {} : { reuseProfile: reuse }),
+        ...(scheme === undefined ? {} : { scheme }),
+        seedProfile: async (profile: string) => {
+          if (reuse !== undefined || order === undefined) return
+          await writeFile(join(profile, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.loadOrder': order } }))
+        },
+        env: {
+          ORIVON_TEST_ETH_FIXTURES: fixtures,
+          ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '1',
+          ORIVON_TEST_IPFS_GATEWAYS: gateway.url,
+          ORIVON_TEST_DOH: `${gateway.url}/dns-query`,
+          // The site stays on the verifier, so a move to its server is read there and not from a pin.
+          ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000'
+        }
+      })
+      const listening = await waitFor(async () => await app.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
+      if (!listening) throw new Error('the verifier host never reported listening')
+      await waitFor(() => app.windows().length === 2)
+      const chrome = findChrome(app)
+      await waitForAddressBarStable(chrome)
+      return { app, chrome }
+    },
+    close: async () => {
+      await Promise.all([https.close(), http.close(), plain.close(), worker.close(), hosted.close()])
+      await gateway.close()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+}
+
+interface LoadingView { choice: string | null }
+interface SiteInfoBridge { trust: () => Promise<{ loading?: LoadingView } | null>, setLoadFrom: (row: string | null) => Promise<boolean> }
+
+const findPopup = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().includes('/site-info/'))
+
+/** The question about `name` loading from its server, once it is on screen: the panel whose title says so, never the first visit's or another site's. */
+export async function heldQuestion (app: ElectronApplication, name: string, timeoutMs = 30_000): Promise<Page | undefined> {
+  const title = `${name} now loads from its server`
+  let found: Page | undefined
+  await waitFor(async () => {
+    for (const candidate of app.windows().filter((w) => w.url().includes('overlay=question') && !w.isClosed())) {
+      try {
+        if ((await candidate.locator('.q-title').textContent({ timeout: 1_000 })) === title) { found = candidate; return true }
+      } catch {
+        // A panel closing under the read is not the one.
+      }
+    }
+    return false
+  }, timeoutMs)
+  return found
+}
+
+/** Waits out the guard of the panel and presses the button with this label, twice for the one that asks for a double press (Load from the server, while a grant is high or severe). The panel may close under the click. */
+export async function pressHeld (panel: Page, label: string): Promise<void> {
+  try {
+    await panel.waitForSelector('.q:not(.arming)', { timeout: 10_000 })
+  } catch (error) {
+    if (!/closed|destroyed/.test(String(error))) throw error
+    return
+  }
+  await pressLabelled(panel, label)
+}
+
+/** `check` that also prints each result as it is made, so a phase that throws part-way still shows what held before it. */
+export function tracing (check: (name: string, pass: boolean, detail?: string) => void): (name: string, pass: boolean, detail?: string) => void {
+  return (name, pass, detail) => {
+    console.log(`[check] ${pass ? 'ok  ' : 'FAIL'} ${name}`)
+    check(name, pass, detail)
+  }
+}
+
+/**
+ * Chooses `row` for the site in the tab, as the site info's Load from does; the tab then loads again. The reload closes the popover
+ * as it answers, so an attempt that loses the answer opens it again and finds the choice stored.
+ */
+export async function chooseLoadFrom (app: ElectronApplication, chrome: Page, row: string): Promise<boolean> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await chrome.waitForTimeout(600)
+      await chrome.click('#web3-score-btn')
+      if (!await waitFor(() => findPopup(app) !== undefined, 8_000)) throw new Error('the site-info popup did not open')
+      const popup = findPopup(app) as Page
+      await popup.waitForFunction(() => typeof (window as unknown as { orivonSiteInfo?: unknown }).orivonSiteInfo === 'object')
+      const chosen = await popup.evaluate(async (wanted) => {
+        const bridge = (window as unknown as { orivonSiteInfo: SiteInfoBridge }).orivonSiteInfo
+        if ((await bridge.trust())?.loading?.choice === wanted) return true
+        return await bridge.setLoadFrom(wanted)
+      }, row)
+      return chosen
+    } catch (error) {
+      if (attempt >= 3) throw error
+      await waitFor(() => findPopup(app) === undefined, 3_000)
+    }
+  }
+}

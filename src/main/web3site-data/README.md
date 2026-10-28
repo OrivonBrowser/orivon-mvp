@@ -20,8 +20,8 @@ Owner stream: `shell`.
 **What it depends on.** `electron` (the runner only), [`../site-storage/`](../site-storage/) (the session a site's
 storage is in, and whether a hidden copy of it is open), [`../permissions/apps-domain.ts`](../permissions/apps-domain.ts)
 (`originOf`, the check every domain makes of an origin), [`../route/`](../route/), [`../site-settings/`](../site-settings/), [`../verifier/`](../verifier/) (`loadChoices()`, `principalsKeepingFor` and `forgetCodeFiles`, the runner only),
-[`../../broker/`](../../broker/) (the origin hash, the file system adapter) and [`../../loader/`](../../loader/) (the pin, and
-`forgetServingFor`), [`../site-storage/`](../site-storage/) (the copy of a site's storage an export carries), [`../extensions/unpack-runner.ts`](../extensions/unpack-runner.ts) (the bounds and the entry check an archive passes), [`../permissions/app-switches.ts`](../permissions/app-switches.ts) (the path a permission is switched on through) and `adm-zip`.
+[`../../broker/`](../../broker/) (the origin hash, the file system adapter, the principal and standard-code parsers and the `orivon.use` plan and grant types) and [`../../loader/`](../../loader/) (the pin, and
+`forgetServingFor`), [`../site-storage/`](../site-storage/) (the copy of a site's storage an export carries), [`../extensions/unpack-runner.ts`](../extensions/unpack-runner.ts) (the bounds and the entry check an archive passes), [`../permissions/app-switches.ts`](../permissions/app-switches.ts) (the path a permission is switched on through), [`../consent/`](../consent/) (`code-grant-words.ts`, the words and risk of a code row, `risk-scale.ts`, the type of the softening facts, and `code-grant-facts.ts` in the runner) and `adm-zip`.
 
 **What it must never import.** [`src/renderer/`](../../renderer/) code.
 
@@ -96,14 +96,15 @@ before the second rename removes the staged copy and keeps the live folder; a fa
 back. A crash between the two renames is the one case that leaves the site without a `files` folder: its files are then in
 the `files.replaced-*` folder beside it (one level above the folder **Open folder** shows); deleting the empty `files`
 folder that opening it made and renaming `files.replaced-*` to `files` brings them back. Nothing sweeps those leftovers at start; a delete of the site removes them with the rest. The busy answer
-is read again after the question, so a tab opened while the person was reading it stops the swap. The broker measures a
+is read again after the question, so a tab opened while the person was reading it stops the swap, and once more after the copy is
+staged, right before the first rename (`SwapOptions.busy`), so a tab opened while a large copy was written stops it too and the staged copy is removed. The broker measures a
 site's files once per run, so the quota it enforces keeps counting the files that were there before the swap until the next
 start, the same as for files changed through **Open folder**.
 
 **Import asks what the person holds first.** One button, and a question that offers an export made by Orivon, a folder or
 a way out. An export is read whole by `readSiteArchive`, which refuses anything unsound before the person is asked, and the
-browser storage in it is checked whole before the question too, by asking the storage copy to read it and stop at the
-moment it would empty the site (`mayWrite` answering no). The order after the question is files, storage, then
+browser storage in it is checked whole before the question too (`checkSiteStorage`), and the question states the counts that check read from
+the index, never the manifest's own. The order after the question is files, storage, then
 permissions, with the busy answer read again before the files are swapped and right before the storage is emptied. A step
 that fails after the files were swapped is reported by the reply (`storage: 'busy'` or `'failed'`), never as a failed
 import: the files are in.
@@ -115,6 +116,14 @@ has no manifest to bound a grant, so nothing is asked and the status line says t
 archived declines are recorded with the broker's union (`addDeclinedCapability`), only after the person pressed Give. The
 question's detail, not its note under the switches, names the permissions not offered and the kinds of link not restored,
 because the note shows only while a switch is off.
+
+**The code grants an export carries ride in the same question, under the same gate.** `codeGrantsOf` writes the remembered rows
+of the site's own principal and nothing else, so an integration's grants and an Only this time grant never leave the
+computer. `archivedCodeOffer` turns what `broker.use.plan` says of the archived codes into rows with the words of the code
+prompt (`describeCodeGrant`, shown at the table's level and never softened by the site's score), offering only groups the archive
+named and the site does not hold. A code the registry does not describe has no row; it is named under the message. The
+person's Give remembers the groups left on through `broker.use.grant`, the call of the Allow on this site button. Like the
+permissions, the question is asked only for a site registered this run.
 
 **The declared quota is checked against the manifest the broker knows, else the pinned one.** A site not registered this run
 has no broker manifest, so `quotaBytes` falls back to the manifest of the kept copy (`loader.manifestFor`); where neither

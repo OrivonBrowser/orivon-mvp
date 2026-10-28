@@ -1,0 +1,54 @@
+// Wires the code-grant question into the running app: publishes `ctx.askCodeGrant`, the asker `orivon.use` puts its question
+// through (`../registry.ts`, read live by `../../broker/transport/ipc.ts` on every `use.request`). Kept apart from
+// `code-grant-request.ts` so that file stays free of the broker's and the standards' running instances, and from
+// `code-grant-prompt.ts` so that file stays free of the context.
+//
+// REACHED FROM A REAL PAGE. The origin the question names is the one `use.request` took from `event.senderFrame`, never from
+// the payload, and the caller is built from the sending WebContents; this file only closes over this process's one Broker.
+
+import type { Subsystem, SubsystemContext } from '../registry.js'
+import { publishAskCodeGrant } from '../registry.js'
+import { scoreLevelOverrideFor } from '../dev/score-levels.js'
+import { extensionNamesForOrigin } from '../extensions/site-reach-runner.js'
+import { isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
+import { askCaller, watchCaller } from './ask-caller.js'
+import { codeFactsOf } from './code-grant-facts.js'
+import { createCodeGrantPrompt } from './code-grant-prompt.js'
+import { createCodeGrantAsker } from './code-grant-request.js'
+import { createMissingProviderSheet } from './missing-provider-sheet.js'
+import type { PendingGrantPrompts } from './request-grant.js'
+import { softeningLookupFromContext } from './score-softening.js'
+
+export const codeGrantSubsystem: Subsystem = {
+  name: 'code-grant',
+  afterReady: (ctx: SubsystemContext) => {
+    if (ctx.broker === undefined) {
+      throw new Error('code-grant subsystem requires ctx.broker -- check its position in subsystems.ts')
+    }
+    // A browser that holds no standards has nothing to ask about: `use.request` answers `unavailable` without one.
+    const standards = ctx.standards
+    if (standards === undefined) return
+    const broker = ctx.broker
+    // Listed fresh on every question, as `request-grant-subsystem.ts` does: a stale list would be the wrong list to show.
+    const extensionsOnSite = async (origin: string): Promise<readonly string[]> => {
+      const extensions = ctx.extensions
+      return extensions === undefined ? [] : await extensionNamesForOrigin(extensions, origin, isOriginServedFromCacheSync)
+    }
+    const factsOf = codeFactsOf(standards)
+    const show = createCodeGrantPrompt({ softeningFor: softeningLookupFromContext(ctx, scoreLevelOverrideFor), extensionsOnSite, factsOf })
+    // Offered after the page has its answer, for a code the person allowed and nothing here provides. The tabs are read when a sheet is answered, not now: the shell is built after this runs.
+    const sheet = createMissingProviderSheet({
+      granted: (origin) => broker.use.granted(origin),
+      hasProvider: (code, principal) => standards.useRouter.hasProvider(code, principal),
+      titleOf: (code) => factsOf(code)?.title,
+      ask: askCaller,
+      watch: watchCaller,
+      openTab: (url, caller) => { ctx.openTabs?.open(url, caller?.contents?.()) },
+      isPrivate: ctx.privateSession,
+      report: (message, error) => { console.error(`[consent] ${message}:`, error) }
+    })
+    // ONE map for the whole running app: two tabs of one site share a queue, so a site is never asked twice at once.
+    const turns: PendingGrantPrompts = new Map()
+    publishAskCodeGrant(ctx, createCodeGrantAsker({ plan: (origin, codes, groups) => broker.use.plan(origin, codes, groups), show, watch: watchCaller, turns, afterAllow: sheet.afterAllow }))
+  }
+}

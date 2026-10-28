@@ -38,6 +38,8 @@ export class CodeGrantLedger {
   readonly #now: () => number
   readonly #principals = new Map<Principal, PrincipalState>()
   readonly #listeners = new Set<CodeGrantListener>()
+  /** The principals with a stored file, listed once on first use: what answers `holdsAny` for one nothing has touched. */
+  #stored: Set<Principal> | undefined
 
   constructor (options: CodeGrantLedgerOptions) {
     this.#storage = options.storage
@@ -107,6 +109,19 @@ export class CodeGrantLedger {
 
   granted (principal: Principal): readonly CodeGrant[] {
     return [...(this.#existing(principal)?.rows.values() ?? [])]
+  }
+
+  /**
+   * Whether the principal holds any row now, read for every document a site loads: it creates no state for a principal that
+   * holds nothing, and finds a remembered row stored on disk before anything has touched the ledger.
+   */
+  holdsAny (principal: Principal): boolean {
+    const kind = parsePrincipal(principal)?.kind
+    if (kind !== 'site' && kind !== 'integration') return false
+    const state = this.#principals.get(principal)
+    if (state !== undefined) return state.rows.size > 0
+    this.#stored ??= new Set(this.#listStored())
+    return this.#stored.has(principal)
   }
 
   has (principal: Principal, code: string, group: string): boolean {
@@ -186,6 +201,7 @@ export class CodeGrantLedger {
       throw fail('internal', 'the stored code grants could not be removed', undefined, errnoOf(error))
     }
     this.#principals.delete(principal)
+    this.#stored?.delete(principal)
     if (had) this.#tell(principal)
   }
 
@@ -204,6 +220,14 @@ export class CodeGrantLedger {
       state.rows.set(rowKey(stored.code, stored.group), Object.freeze({ ...stored, principal, duration: 'remembered' as const }))
     }
     return state
+  }
+
+  #listStored (): readonly Principal[] {
+    try {
+      return this.#storage?.listPrincipals() ?? []
+    } catch {
+      return []
+    }
   }
 
   #readStored (principal: Principal): readonly PersistedCodeGrant[] {
@@ -236,6 +260,8 @@ export class CodeGrantLedger {
     )
     if (remembered.length === 0) this.#storage.delete(principal)
     else this.#storage.write(principal, remembered)
+    if (remembered.length === 0) this.#stored?.delete(principal)
+    else this.#stored?.add(principal)
   }
 
   #tell (principal: Principal): void {

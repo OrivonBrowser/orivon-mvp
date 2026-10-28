@@ -6,10 +6,13 @@ import { mkdir, rename, rm } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import type { BrokerFs } from '../../broker/fs-contracts.js'
 import { ensureFilesFolder } from './site-files.js'
+import type { SiteBusy } from './site-busy.js'
 
 export type SwapResult =
   | { readonly ok: true, readonly bytes: number }
   | { readonly ok: false, readonly reason: 'quota' | 'failed', readonly bytes?: number }
+  /** A tab, a worker or a copy of the site's storage came up while the files were staged: nothing was moved. */
+  | { readonly ok: false, readonly reason: 'busy', readonly busy: Exclude<SiteBusy, null> }
 
 /** The file system calls the swap makes, so a test can fail any one of them. */
 export interface SwapFs {
@@ -33,6 +36,8 @@ export interface SwapDeps {
 export interface SwapOptions {
   /** What the site declared it may keep (`fs.quotaBytes`); undefined for no limit. */
   readonly quotaBytes?: number | undefined
+  /** Asked once the files are staged, right before the live folder is moved aside: what uses the site now, or null. */
+  readonly busy?: () => Promise<SiteBusy>
 }
 
 /**
@@ -60,6 +65,18 @@ export async function replaceFilesFolder (deps: SwapDeps, origin: string, writeS
   if (options.quotaBytes !== undefined && bytes > options.quotaBytes) {
     await removeQuietly(fs, staged)
     return { ok: false, reason: 'quota', bytes }
+  }
+
+  try {
+    const inUse = await options.busy?.() ?? null
+    if (inUse !== null) {
+      await removeQuietly(fs, staged)
+      return { ok: false, reason: 'busy', busy: inUse }
+    }
+  } catch (error) {
+    console.error('[web3site-data] could not tell whether the site is in use', error)
+    await removeQuietly(fs, staged)
+    return { ok: false, reason: 'failed' }
   }
 
   try {
