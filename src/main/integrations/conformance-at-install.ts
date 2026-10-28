@@ -87,23 +87,24 @@ const unavailable: ConformanceInvoke = async () => { throw Object.assign(new Err
 
 /**
  * The vectors of every code the integration provides, run through the way it is reached, added together. Undefined for an
- * integration that provides no code or whose module this browser does not hold. A failed vector refuses the install: the
- * integration does not do what the standard says.
+ * integration that provides no code or whose module this browser does not hold. A code given as a profile is held to the vectors
+ * of the groups the profile covers. The first code with a failed vector refuses the install: the integration does not do what the
+ * standard says.
  */
 export async function checkProvides (declaration: Integration, name: string, deps: ConformanceDeps): Promise<{ readonly report: ConformanceReport | undefined } | { readonly refusal: RunRefusal }> {
   let total: ConformanceReport | undefined
   for (const code of providesOf(declaration)) {
     const module = deps.registry.lookup(code)
     if (module === null) continue
-    const report = await runConformance(module, deps.invokeFor?.(declaration, code) ?? unavailable)
+    const report = await runConformance(module, deps.invokeFor?.(declaration, code) ?? unavailable, { groups: deps.registry.groupsFor(code) })
+    if (report.failed.length > 0) return { refusal: conformanceFailed(name, code, report.failed.length, report.ran) }
     total = total === undefined ? report : {
       passed: total.passed + report.passed,
       answered: total.answered + report.answered,
       ran: total.ran + report.ran,
       skipped: total.skipped + report.skipped,
-      failed: [...total.failed, ...report.failed]
+      failed: []
     }
   }
-  if (total !== undefined && total.failed.length > 0) return { refusal: conformanceFailed(name, total.failed.length, total.ran) }
   return { report: total }
 }
