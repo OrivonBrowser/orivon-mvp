@@ -1,0 +1,125 @@
+// Where an install starts. A person reaches it from three places: the site-info popover of the site they are on ('Brings its
+// own' offers one of its integrations), the Integrations page ('Add from a site...' takes a typed address), and the sheet that
+// finds a provider for a code (which offers a catalogue's site). Each only decides which site to ask and which of its
+// integrations; the plan, the checks, the one question and the writes are the install's (`./install-runner.ts`). Also the
+// integrations a site added, which its Delete takes away. Plain TypeScript, no Electron.
+import { originFromUrl } from '../../broker/policy/origin.js'
+import type { DialogCaller } from '../consent/request-grant.js'
+import { privateWindow, typeWords } from './install-refusals.js'
+import type { InstallRunRequest, InstallRunResult } from './install-runner.js'
+import type { IntegrationsService } from './integrations-service.js'
+
+/** The longest address accepted: what the browser holds for one origin is bounded the same way. */
+const MAX_ADDRESS_LENGTH = 2048
+
+const SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i
+/** A bare host starts with a character of the host: no slash, so '//site' is no address, and no blank. */
+const BARE_HOST = /^[^\s/\\?#@]+/
+const BLANK_OR_CONTROL = /[\s\u0000-\u001f\u007f]/
+
+export type InstallAddress =
+  | { readonly ok: true, readonly address: string }
+  | { readonly ok: false, readonly words: string }
+
+const notASite = (): InstallAddress => ({ ok: false, words: 'That is not the address of a site. Type a name such as bisq.eth, or an https address.' })
+
+/**
+ * The address a person typed, as the origin of the site it names with a slash after it: `bisq.eth` and `https://bisq.eth/page`
+ * are the same site. Only http and https name a site that can offer integrations, and an address that carries a user name or
+ * a password, or any blank, is not one.
+ */
+export function installAddress (typed: unknown): InstallAddress {
+  if (typeof typed !== 'string') return notASite()
+  const text = typed.trim()
+  if (text === '' || text.length > MAX_ADDRESS_LENGTH || BLANK_OR_CONTROL.test(text)) return notASite()
+  const schemed = SCHEME.test(text)
+  if (!schemed && !BARE_HOST.test(text)) return notASite()
+  let parsed: URL
+  try {
+    parsed = new URL(schemed ? text : `https://${text}`)
+  } catch {
+    return notASite()
+  }
+  if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:') || parsed.username !== '' || parsed.password !== '') return notASite()
+  const origin = originFromUrl(parsed.href)
+  return origin === null ? notASite() : { ok: true, address: `${origin}/` }
+}
+
+/** An integration a site added: enough for a person to know what a Delete of the site takes with it. */
+export interface ProvidedIntegration {
+  /** `<origin>#<declarationId>`, what the removal takes. */
+  readonly id: string
+  readonly name: string
+  /** The type in the words a person reads: "Web3 Score". */
+  readonly typeWords: string
+}
+
+/** The integrations installed from `origin`, once each (a row is kept for every key a declaration lists), in the order the registry lists them. Never a built-in. */
+export function providedBy (integrations: Pick<IntegrationsService, 'entries'>, origin: string): readonly ProvidedIntegration[] {
+  const seen = new Set<string>()
+  const provided: ProvidedIntegration[] = []
+  for (const entry of integrations.entries()) {
+    if (entry.builtIn || entry.origin !== origin || seen.has(entry.id)) continue
+    seen.add(entry.id)
+    provided.push({ id: entry.id, name: entry.name, typeWords: typeWords(entry.type) })
+  }
+  return provided
+}
+
+/** What 'Add from a site...' answers: it is the Integrations page's reply, so the reasons are the page's. A person who declined the question has done nothing wrong, so that is `ok`. */
+export type InstallFromReply =
+  | { readonly ok: true }
+  | { readonly ok: false, readonly reason: 'invalid-request' | 'private-session' | 'failed', readonly detail?: string }
+
+/** What 'Add to browser' of the popover answers. */
+export interface AddOneReply {
+  readonly outcome: 'installed' | 'cancelled' | 'refused'
+  /** Why it was refused, in the words a person reads. */
+  readonly words?: string
+}
+
+export interface InstallEntryPoints {
+  /** Adds what the site at the typed `address` offers, in the tab that asked. Refused in a private window before anything is read. */
+  readonly installFrom: (address: unknown, caller?: DialogCaller) => Promise<InstallFromReply>
+  /** Adds the one integration `id` of the site at `origin` (the popover's 'Add to browser'). */
+  readonly addOne: (origin: string, id: string, caller?: DialogCaller) => Promise<AddOneReply>
+}
+
+export interface InstallEntryDeps {
+  readonly install: { readonly install: (request: InstallRunRequest) => Promise<InstallRunResult> }
+  readonly integrations: Pick<IntegrationsService, 'privateSession'>
+}
+
+const FAILED_WORDS = 'Orivon could not add it.'
+
+const wordsOf = (result: Extract<InstallRunResult, { outcome: 'refused' }>): string => result.refusals.map((refusal) => refusal.words).join(' ')
+
+export function createInstallEntryPoints (deps: InstallEntryDeps): InstallEntryPoints {
+  const run = async (request: InstallRunRequest): Promise<InstallRunResult | undefined> => {
+    try {
+      return await deps.install.install(request)
+    } catch (error) {
+      console.error('[integrations] an install started from a person failed:', error)
+      return undefined
+    }
+  }
+  return {
+    async installFrom (typed, caller) {
+      // Before the address is read: a private window answers the same whatever was typed.
+      if (deps.integrations.privateSession) return { ok: false, reason: 'private-session', detail: privateWindow().words }
+      const parsed = installAddress(typed)
+      if (!parsed.ok) return { ok: false, reason: 'invalid-request', detail: parsed.words }
+      const result = await run({ hintedUrl: parsed.address, ...(caller === undefined ? {} : { caller }) })
+      if (result === undefined) return { ok: false, reason: 'failed' }
+      if (result.outcome !== 'refused') return { ok: true }
+      return { ok: false, reason: 'failed', detail: wordsOf(result) }
+    },
+    async addOne (origin, id, caller) {
+      if (deps.integrations.privateSession) return { outcome: 'refused', words: privateWindow().words }
+      const result = await run({ hintedUrl: `${origin}/`, ids: [id], ...(caller === undefined ? {} : { caller }) })
+      if (result === undefined) return { outcome: 'refused', words: FAILED_WORDS }
+      if (result.outcome === 'refused') return { outcome: 'refused', words: wordsOf(result) }
+      return { outcome: result.outcome }
+    }
+  }
+}

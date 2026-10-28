@@ -28,7 +28,8 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `integration-bundles.ts`, `bundle-folder.ts` | the loader over the store of the bundles integrations run from, one folder for each offering origin, and where that folder is |
 | `remove-integration.ts` | `removeIntegration`: the host first, then the code grants, rows, record and the defined standard, and the bundle with the site's last integration |
 | `restore-standards.ts` | at each start, reads the standards of the installed integrations again from their bundle into the live registry |
-| `turns.ts`, `integration-install.ts` | one queue for the installs and removals of a profile, and the pair (`install`, `remove`) the rest of the browser is given |
+| `install-entry-points.ts` | where an install starts: the typed address of 'Add from a site...' read as a site's origin, the one integration the popover adds, both refused first in a private window; the integrations a site added, which its Delete names and removes |
+| `turns.ts`, `integration-install.ts` | one queue for the installs and removals of a profile, and what the rest of the browser is given: `install`, `remove` and the entry points (`installFrom`, `addOne`) |
 
 **Tied to Electron?** Only `integrations-subsystem.ts`, which publishes into the subsystem context. The rest is plain
 TypeScript over `node:fs` and runs under plain vitest.
@@ -139,3 +140,11 @@ one queue, so a removal cannot run between the checks and the writes of an insta
 
 **What an install does not yet cover.** A standard defined in the same install is not in the registry while the plan and the conformance of the
 code it defines are judged. The code grants other principals hold on a standard that is removed and then defined again differently are not dropped.
+
+**An entry point only chooses which site to ask.** `installFrom` and `addOne` read the address or the id they are given, refuse a private
+window before anything else, and hand the install a request; the plan, the checks, the one question and the writes are the
+runner's, so every way in asks the same question. `installAddress` accepts a bare name or an http or https address and answers
+the origin with a slash: anything else, a user name or a password, a blank or a control character is not an address. A person
+who declines the question has done nothing wrong, so `installFrom` answers `ok` and nothing was added. `providedBy` lists what an
+origin added from the registry's rows, once for each integration, never a built-in; a site's Delete names them and removes them
+through `remove`.
