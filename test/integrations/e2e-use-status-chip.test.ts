@@ -16,7 +16,7 @@ import { launchShell, QA_TEST_TIMEOUT_MS, startServer, visit } from '../support/
 import type { FixtureServer } from '../support/qa-helpers.js'
 import { delay, tabIds, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { askUseTracked, registerBareSite, startAppServer } from './use-support.js'
+import { askUseTracked, closeSiteInfo, readUses, registerBareSite, startAppServer } from './use-support.js'
 import { pageCall } from '../app-behaviours/app-behaviour-support.js'
 import type { AppServer } from './use-support.js'
 
@@ -131,6 +131,14 @@ it('[app:use-wait-chip] a slow answer from the Web3 Score provider shows the chi
 
     const slowCall = askScore(site, view, FIRST_ADDRESS)
     expect(await chipShows(chrome, SCORE_WORDS)).toBe(true)
+
+    // A click on the chip opens the site info popup on its Uses page, where the page's ask for the standard is listed.
+    await chrome.click('#integration-chip button')
+    expect(await waitFor(async () => app.windows().some((w) => w.url().includes('/site-info/') && !w.isClosed())), 'the site info popup opened').toBe(true)
+    const popup = app.windows().find((w) => w.url().includes('/site-info/') && !w.isClosed()) as Page
+    await popup.waitForSelector('#uses-list .use-row')
+    expect((await readUses(popup)).map((row) => row.code)).toContain('WEB3_SCORE_0_1')
+    await closeSiteInfo(app, popup)
     const slowDone = await slowCall
     expect(slowDone.answer).toMatchObject({ level: null })
     expect(await chipGone(chrome)).toBe(true)
