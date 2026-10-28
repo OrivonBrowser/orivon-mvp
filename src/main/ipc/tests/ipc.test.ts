@@ -47,6 +47,8 @@ function fakeSiteInfo (overrides: Partial<SiteInfoController> = {}): SiteInfoCon
     setLoadFrom: vi.fn(() => false),
     setCrossCheck: vi.fn(() => false),
     afterLoadChoice: vi.fn(async () => {}),
+    usesFor: vi.fn(() => []),
+    useSwitch: vi.fn(() => 'refused' as const),
     ...overrides
   }
 }

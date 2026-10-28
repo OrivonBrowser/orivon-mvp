@@ -201,7 +201,7 @@ describe('the standard a site defines', () => {
     expect(made.registry.view.lookup(TRADE)?.title).toBe('Another trade')
   })
 
-  it('stores the tests of its decoder in the record, without the badge for a run that passed no answer', async () => {
+  it('stores the tests of its decoder in the record, with the badge, since every decoder vector expects facts', async () => {
     const wasm = goodDecoder()
     const hex = (bytes: number[]): string => bytes.map((byte) => byte.toString(16).padStart(2, '0')).join('')
     const module = JSON.parse(tradeFile()) as Record<string, unknown>
@@ -211,8 +211,8 @@ describe('the standard a site defines', () => {
     const result = await made.runner.install({ hintedUrl: ORIGIN })
     expect(result.outcome === 'refused' ? result.refusals.map((refusal) => refusal.words) : []).toEqual([])
     const record = made.integrations.grants.get(principalOf('trade'))
-    expect(record?.conformance).toMatchObject({ passed: 2, answered: 0, ran: 2, failed: [], at: 1234 })
-    expect(isVerifiedImplementation(record?.conformance)).toBe(false)
+    expect(record?.conformance).toMatchObject({ passed: 2, answered: 2, ran: 2, failed: [], at: 1234 })
+    expect(isVerifiedImplementation(record?.conformance)).toBe(true)
     expect(made.asked[0]?.facts).toContain('Checked: 2 tests passed')
   })
 })

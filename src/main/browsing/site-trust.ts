@@ -15,7 +15,7 @@ import { ddocVerdict } from '../../trust/ddoc.js'
 import type { DdocVerdict, PublishedTree } from '../../trust/ddoc.js'
 import { displayedLevel, isContentAddressed, websiteLevel } from '../../trust/website-level.js'
 import type { ScoreLevel, WebsiteLevel } from '../../trust/website-level.js'
-import { scoreIdOf } from '../../trust/score-provider.js'
+import { evaluationListsNames, scoreIdOf } from '../../trust/score-provider.js'
 import { domainBinding, judgedLevelCounts } from '../../trust/domain-binding.js'
 import type { DomainBinding, HomeFacts } from '../../trust/domain-binding.js'
 import { judgedLevelCountsAt, nameBinding } from '../../trust/name-binding.js'
@@ -61,7 +61,7 @@ export interface SiteTrust {
   readonly binding: DomainBinding
   /** The `domain` that manifest names, when it names one. */
   readonly homeDomain: string | undefined
-  /** A provider judged this content Level 3 or 4, but not at this address, so the level is not counted here. */
+  /** A provider judged this content, but not at this address, so none of its account (level, summary, operations, connections) is shown here. */
   readonly judgedElsewhere: boolean
   /** The manifest of this page's content was still being read; asking again soon gets the answer. */
   readonly homePending: boolean
@@ -124,13 +124,10 @@ export function web3Score (trust: SiteTrust | null): Web3Score | null {
 }
 
 /**
- * `origin` decides `connection`'s scheme half exactly the way the toolbar's
- * own dot does (`src/renderer/main.ts`'s `applyConnectionDot`: a plain
- * string-prefix check on the same canonical origin form
- * `originFromUrl` produces) -- so the two can never disagree about what an
- * ordinary `https://`/`http://` origin is. `cached` overrides both: a
- * cached app is neither claim, the same reasoning `updateAddressDot`'s own
- * `.cached` state already applies (ADR-0007).
+ * `connection` is `cached` for a cached app, which is neither claim (ADR-0007). Otherwise it is `insecure` for
+ * an origin that is not `https://`, and for a page the verifier fetched over plain HTTP under an `https://` name
+ * (`NameEvidence.plainHttp`), whatever checked its files afterwards: a DDOC tree vouches for the files, not for
+ * who could read or change them on the way. `origin` is the same canonical form `originFromUrl` produces.
  *
  * `currentFetchMatchesPin` is always `null`: this function runs against an
  * ALREADY-SERVED tab, with no live fetch in progress to compare against
@@ -159,7 +156,7 @@ export function buildSiteTrust (
   deliveryOverride?: DeliveryLevel,
   localDevHash?: string
 ): SiteTrust {
-  const connection: ConnectionState = servedFromCache ? 'cached' : origin.startsWith('https://') ? 'secure' : 'insecure'
+  const connection: ConnectionState = servedFromCache ? 'cached' : name?.plainHttp === true || !origin.startsWith('https://') ? 'insecure' : 'secure'
 
   const delivery = deliveryLadder({
     everPinned: pin !== null,
@@ -234,7 +231,7 @@ export type Placement =
 
 /** Whether `verdict` is a judged evaluation that lists names. */
 export function listsNames (verdict: ProviderVerdict): boolean {
-  return verdict.status === 'judged' && verdict.evaluation.names.length > 0
+  return verdict.status === 'judged' && evaluationListsNames(verdict.evaluation)
 }
 
 /**
@@ -248,13 +245,13 @@ export function withProviderVerdict (trust: SiteTrust, judged: ProviderVerdict, 
   const counted = bound !== undefined ? judgedLevelCountsAt(bound) : placement.rule === 'home' && judgedLevelCounts(placement.home.binding)
   const shown = displayedLevel(trust.level.level, trust.levelOverride, counted ? judgedLevel : undefined)
   const observedOrOverride = displayedLevel(trust.level.level, trust.levelOverride)
-  const wouldShow = displayedLevel(trust.level.level, trust.levelOverride, judgedLevel) !== observedOrOverride
   const home = placement.rule === 'home' ? placement.home : undefined
   return {
     ...trust,
     judged,
     judgedShown: shown !== observedOrOverride,
-    judgedElsewhere: !counted && wouldShow,
+    judgedElsewhere: judged.status === 'judged' && !counted &&
+      (placement.rule === 'names' || displayedLevel(trust.level.level, trust.levelOverride, judgedLevel) !== observedOrOverride),
     nameBinding: judged.status === 'judged' ? bound : undefined,
     binding: home?.binding ?? 'not-applicable',
     homeDomain: home?.domain,

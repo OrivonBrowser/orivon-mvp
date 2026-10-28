@@ -606,7 +606,65 @@ PT-P2-16-1  The Load from page fits the 380 px popover with a long server host n
   Status:    open
 ````
 
+### FX-07 Scores and site info tell the truth: a bundle-hash judgement counts only at its names, a plain-HTTP page is never secure, an unlisted name shows no provider detail
+
+````
+PT-FX-07-1  A name that serves a judged app's files from its own server shows Level 2, not the judged level
+  Added:     2026-10-27, FX-07, branch wip/int-FX-07
+  Check:     Two .eth names serve the same files checked against one DDOC hash tree, one of them the app's home, and a score provider has judged that tree at Level 4 with no names listed. Neither name shows Level 4, and the Web3 Score page of each says the provider's judgement is not counted there.
+  Why here:  The unit tests build the evidence by hand; only a real name record, a real https mount that checks every file against the tree, and a provider file served over the real route show that the site info of the mirror reads Level 2 and not the judged level.
+  Setup:     A build with the test seam's fixture names and a fixture score provider (the Web3 Score provider setting pointed at it). Two fixture names, wallet.eth and evil.eth, each with a content.https record for a fixture server that serves the same app files, and a content.ddoc record naming the tree's bundle hash. The provider file holds an evaluation of that bundle hash at Level 4 with no names and a summary. A fresh profile.
+  Steps:     1. Open https://wallet.eth, press the shield, open the Web3 Score page and read the Website level and the disclaimer line.
+             2. Do the same for https://evil.eth.
+  Expected:  Both pages read Website level 2 with the line saying the provider judged these files but its manifest names no home, or could not be read, so the judged level is not counted here and the level shown is what this browser observed. Neither shows the provider's summary, and the toolbar mark reads Web2.5.
+  Failure:   A name showing Level 4 with the provider's name: the judgement was borrowed by a name that only serves the files.
+  Evidence:  A screenshot of the Web3 Score page for each name.
+  Status:    open
+````
+
+````
+PT-FX-07-2  Site info for a page that came over plain HTTP says so, offers no Certificate, and reads the same with a DDOC tree
+  Added:     2026-10-27, FX-07, branch wip/int-FX-07
+  Check:     A name whose only usable record is content.http, with the HTTP row of Load sites from turned On, opens, and its site info reads "Connection is not secure: this page came over plain HTTP" with no Certificate row; the same holds when the name also names a DDOC tree the files are checked against.
+  Why here:  The unit tests build the evidence by hand and the Certificate row is drawn by the popover's own page; only a real popover over a real plain-HTTP load shows the words fit the row, the Certificate row is gone and the address pill's Unprotected mark agrees with it. It needs the verifier to serve https and http records under the name, which the automated specs do not yet do end to end.
+  Setup:     A build that serves https and http records (the test seam's fixture names), a loopback fixture web server, a fixture name shop.eth with content.http pointing at it and, for the second pass, a content.ddoc record naming the tree of the fixture files. A fresh profile with the HTTP row set to On in Settings, Web3, Load sites from.
+  Steps:     1. Open https://shop.eth and read the address pill. 2. Open site info (the key button), read the top row and look for a Certificate row below the Loaded from block. 3. Add the content.ddoc record, reload, and read the same rows again. 4. Turn the HTTP row Off and open a name with an https record: read the top row and the Certificate row.
+  Expected:  Steps 1 and 2: the pill shows Unprotected in red, the top row reads Connection is not secure: this page came over plain HTTP and fits the popover on two lines at most, and there is no Certificate row. Step 3: the same words and no Certificate row, with the Loaded from block saying the files were checked against the tree. Step 4: the top row reads Connection is secure and the Certificate row opens Orivon's certificate.
+  Failure:   Connection is secure over a plain-HTTP load, or a Certificate row on it, means the transport was lost on the way to site info; a missing Certificate row on the https page means the row is hidden too widely.
+  Evidence:  A screenshot of the popover for steps 2, 3 and 4.
+  Status:    open
+````
+
+````
+PT-FX-07-3  The Web3 Score page of a name the provider does not list shows nothing of the provider's account of other files
+  Added:     2026-10-27, FX-07, branch wip/int-FX-07
+  Check:     A provider has judged a website at Level 2, listing one name, with a summary and Operations and Connections rows. At a second name that points at the same content, the Web3 Score page shows the observed level, says the provider judged the content for other names, and prints no summary, Operations or Connections.
+  Why here:  The unit tests check the flag the page reads; only the real popover shows that the summary and the two lists are gone from the page, not only dimmed.
+  Setup:     A fixture score provider serving an evaluation at Level 2 with names ["listed.eth"], a summary, and one operation and one connection; two fixture names, listed.eth and other.eth, with the same contenthash. A fresh profile with the provider setting pointed at the fixture.
+  Steps:     1. Open https://listed.eth, press the shield, open the Web3 Score page and read it. 2. Do the same for https://other.eth.
+  Expected:  Step 1: Website level 2 with the provider's summary, an Operations block and a Connections block, each judged by the provider. Step 2: Website level 2 with the line naming listed.eth as the name the provider judged, and none of the summary, Operations or Connections. The toolbar mark reads Web2.5 at both.
+  Failure:   The summary or either block at other.eth: the provider's account of listed.eth was shown at a name it does not list.
+  Evidence:  A screenshot of the Web3 Score page for each name.
+  Status:    open
+````
+
 ### P2-17 Cross-check two sources by SHA-256
+
+````
+PT-P2-17-1  The cost of cross-checking a large real site: the second download's bytes and time, with a real IPFS node and a real Swarm node
+  Added:     2026-10-27, P2-17, branch wip/int-P2-17
+  Check:     A site with many files and one large file, published on IPFS and on Swarm, is loaded with the cross-check off and then on, and the extra bytes, time and memory of the comparison are written down so the default can be decided.
+  Why here:  The unit tests and specs compare small files from in-memory and fixture sources; only Orivon's own nodes reading a real site off the networks show what a second download costs, whether the page waits for it, and what 200 comparisons of up to 16 MiB each do to the host's memory.
+  Setup:     The test seam's fixture names (ORIVON_TEST_ETH_FIXTURES) with one name whose contenthash is the IPFS root of a real site of about 150 files (the largest near 15 MiB, the whole about 60 MiB) and whose content.bzz is the same site on Swarm. Orivon's IPFS node and Swarm node started from Settings under Web3, both rows On in the load order, the gateways row on Ask. A fresh profile launched through node scripts/run-headless.mjs, with the node traffic readout of Settings under Web3 open.
+  Steps:     1. Open the name with the cross-check off. Note the time to the page's load event and the bytes the Swarm node has read.
+             2. Open a new profile or clear the site's data, switch Check with a second source on in the site info, and open the name again. Note the time to the load event.
+             3. Open the site info every 10 seconds until the Loaded from block reads "Checked against Orivon's Swarm node: <n> files the same". Note the time from the load event to that line, the bytes the Swarm node has read, and the host process's memory before and after.
+             4. Repeat steps 1 to 3 on a copy of the site on Swarm in which one script has a changed byte.
+  Expected:  Step 2: the page loads in the time of step 1, within the spread of repeat runs, because the comparison starts after the page is sent. Step 3: the line lands, the Swarm node has read about as many bytes as the files the page asked for, in whole files, and the host's memory returns to where it was. Step 4: the block reads "Orivon's Swarm node sent different bytes for <that script>" in red.
+  Failure:   A page slower than step 1 means a comparison held the response or the buffer budget. Swarm bytes well beyond the files the page asked for mean a file was read twice or a range was compared. Memory that stays up means a comparison kept the second source's file. A line that never lands, or a different path named, is a fault in the report.
+  Evidence:  A table of the two runs (time to load, time to the line, Swarm bytes read, memory) and a screenshot of the block in step 4.
+  Status:    open
+````
 
 ### P2-18a Broad grants, the question and confirmed grants
 
@@ -924,6 +982,19 @@ PT-S1-10a-1  A page's own orivon.use prompts while uBlock Origin's main-world co
 
 ### S1-10b orivon.use from Workers: callable top-level member and code handles over the Worker port
 
+```
+PT-S1-10b-1  A real ported app's Worker calling IPFS_0_1.get through orivon.use reads verified bytes
+  Added:     2026-10-27, S1-10b, branch wip/int-S1-10b
+  Check:     a Worker of a real ported app that runs its logic off the page asks orivon.use(['IPFS_0_1']), calls get on the handle for a CID the app already knows, and receives the same bytes the IPFS gateway serves for that CID, verified against the CID
+  Why here:  the e2e spec drives a fixture Worker and the Web3 score code; only a real app's Worker, with its own bundler and its own message traffic around the call, shows that a handle crosses the Worker port intact and that a get with a body of real size comes back whole through it
+  Setup:     the IPFS_0_1 provider and its asker as built by the packages that follow this one; a ported app from the ports checkout whose Worker can be pointed at a code (any app that forks a module or starts a Worker with the shim's orivon); a profile with the IPFS node running; a CID of a few megabytes pinned on that node
+  Steps:     1. Open the app and let its Worker call orivon.use(['IPFS_0_1']). 2. Answer Allow on this site. 3. Have the Worker call get(cid) 50 times in a row and compare the bytes of the first and the last with the file the node holds, and watch the page's memory in the browser's task manager across the 50
+  Expected:  step 2 is the only question; every get answers the same bytes as the file, and the page's memory does not climb by a handle's worth per call
+  Failure:   a rejection invalid means the handle's arguments or result did not survive the port; denied means the Worker was not counted as the site; memory climbing per call means the page keeps a new handle for every ask
+  Evidence:  the digest of the bytes at the first and the last get, and the memory figure before and after
+  Status:    open
+```
+
 ### S1-11a Verifier eth-rpc: method allowlist, route, CCIP-Read per ETH_NET_0_1.call, test RPC seam
 
 PT-S1-11a-1  A real balance read through the light client
@@ -1060,6 +1131,19 @@ PT-S1-14a-2  Six rows from three codes stay readable and scroll inside the panel
 ### S1-14b Missing-provider sheet
 
 ### S1-15 Site info 'Uses from your browser' page and summary row
+
+````
+PT-S1-15-1  Five rows with long provider names fit the 380 px popover in both themes
+  Added:     2026-10-27, S1-15, branch wip/int-S1-15
+  Check:     The Uses page of the site info popover, with five rows whose provider names are about 60 characters long, one of them Only this time, keeps every row inside the 380 px popover, wraps the provider line instead of widening the page, scrolls inside the 460 px cap and keeps the Tunnel row and its Change reachable, in light and in dark
+  Why here:  The visual state draws three rows with the shortest provider names the browser ships; only a real window with long names from a provider the person added shows the wrap, the cap and the scroll, and the dim text on both backgrounds
+  Setup:     A real build, a website on a name mapped to this computer, and a profile with a provider added for ETH_NET_0_1 and for IPFS_0_1 whose names are 60 characters long; the site holds five groups (ETH_NET_0_1 read and broadcast, IPFS_0_1 read and store, WEB3_SCORE_0_1 read), IPFS store as Only this time
+  Steps:     1. Open the site info popover with the key button and press the Uses row. 2. Look at the five rows and scroll the page with the wheel and with the keyboard. 3. Tab to the last switch and to Change. 4. Repeat in the other theme
+  Expected:  No horizontal scroll; each row shows its words, then its code and provider in dim type that wraps to a second line; the Only this time tag sits beside the words of the IPFS store row; the page scrolls inside the popover and the Tunnel row at the bottom is reachable by the keyboard; the dim lines read against the surface in both themes
+  Failure:   Text running out of a row or over its switch, a page wider than the popover, a Change button that cannot be reached, or dim text that is hard to read in one theme
+  Evidence:  A screenshot of the top and the bottom of the page in each theme
+  Status:    open
+````
 
 ### S1-16 Toolbar status chip for outstanding integration calls, including ENS loads
 
@@ -1341,6 +1425,46 @@ PT-S4-02a-1  The seal probe under a whole-browser Nym tunnel: the discard proxy 
 ### S4-04 Socketless WASI component runner in the host's Worker
 
 ### S4-05a Integration principal on the broker net path: egress reach rule and own route identity
+
+````
+PT-S4-05a-1  A real SOCKS5 proxy sees one sign-in name for a site, another for its integration and a third for a second declaration
+  Added:     2026-10-27, S4-05a, branch wip/int-S4-05a
+  Check:     With a site set to go through a SOCKS5 proxy, the proxy is signed in to under a different user name by the site's pages, by an egress integration the site offers, and by a second egress integration of the same site
+  Why here:  The unit tests read the user name from a fixture proxy that the test itself wrote; only a proxy that logs its sign-ins, reached by a running host that opens a socket for an installed integration, shows that the name on the wire differs and does not leak the offering origin
+  Setup:     Runs once an egress integration can be installed (the egress fixture of S4-05b). A SOCKS5 proxy that logs the user name of each sign-in (for example ssh -D with a logging wrapper, or a small script). A site offering two egress integrations with different declaration ids. The site set to Through the proxy in Tunnels
+  Steps:     1. Load a page of the site that fetches a public address. 2. Make the first integration open a socket to a public echo address. 3. Make the second integration do the same. 4. Read the proxy's log
+  Expected:  Three sign-ins with three different user names, each 32 hexadecimal characters, none containing the site's address; repeating step 2 signs in under the same name as the first time
+  Failure:   Two of the names equal: the integration shares an identity with the site or its sibling and the proxy can link them. A name that reads as the origin: the key is not hashed. A sign-in that is missing: the integration left directly while the site was routed
+  Evidence:  The proxy's log with the three sign-ins
+  Status:    open
+````
+
+````
+PT-S4-05a-2  A socket an integration opened direct ends when the whole browser is sent through a real tunnel, and its next socket leaves by the tunnel
+  Added:     2026-10-27, S4-05a, branch wip/int-S4-05a
+  Check:     An integration of a site that follows the browser's default holds an open socket to a public address; turning on Send everything through the tunnel ends that socket with revoked, and the integration's next socket leaves through the tunnel
+  Why here:  The unit tests call the broker's revoke by hand and drive the hub with a fake store; only a real Nym or SOCKS5 tunnel shows that the browser-wide switch reaches a socket opened before it, and that the new socket's exit address is the tunnel's
+  Setup:     Runs once an egress integration can be installed (the egress fixture of S4-05b). A real Nym tunnel or a SOCKS5 proxy on a second machine. A public echo service that answers with the caller's address. The site offering the integration has no route entry of its own
+  Steps:     1. Make the integration open a socket to the echo service and note the address it answers with. 2. Leave the socket open and turn on Send everything through the tunnel in Settings. 3. Read the socket's closed result. 4. Make the integration open a new socket to the echo service
+  Expected:  Step 3 reports revoked, not an idle close. Step 4 answers with the tunnel's exit address, not the one from step 1. With the site set to off in Tunnels, step 2 leaves the socket open
+  Failure:   The socket stays open after step 2: a direct connection outlives the tunnel and the person's address is still in use. Step 4 answers the first address: the integration was not routed after the switch
+  Evidence:  The two echoed addresses and the closed result
+  Status:    open
+````
+
+````
+PT-S4-05a-3  Real names that answer with this machine's or the local network's addresses are refused by an integration, and a public one is reached
+  Added:     2026-10-27, S4-05a, branch wip/int-S4-05a
+  Check:     Through the system resolver, an integration's connect to a name that resolves to 127.0.0.1, to a private address, or to both a public and a private address is denied, and a connect to a name that resolves only to public addresses succeeds
+  Why here:  The unit tests give the broker a resolver stub; only the machine's real resolver shows what real wildcard-DNS names answer, how a name with a public and a private record is returned, and that no second lookup happens between the check and the dial
+  Setup:     Runs once an egress integration can be installed (the egress fixture of S4-05b), on a machine with internet. Names: one that answers 127.0.0.1 (a wildcard-DNS service), one that answers 192.168.1.1, and a DNS zone the tester controls with one name holding a public and a private record. A public host that accepts a TCP connection
+  Steps:     1. Make the integration connect to each name on port 80. 2. Connect to the public host. 3. Connect to the literal address ::ffff:127.0.0.1 and to the decimal spelling of 127.0.0.1 (2130706433)
+  Expected:  Step 1 and step 3 are all denied, and a listener on the machine's port 80 sees no connection. Step 2 connects
+  Failure:   A connection reaches the listener: the reach rule or its re-check after the dial is open. A denial for the public host: the rule is too narrow
+  Evidence:  The result of each connect and the listener's log
+  Status:    open
+````
+
 
 ### S4-05b Egress integrations: sockets over the channel, routed fetch in the host, fixture
 
@@ -1921,6 +2045,18 @@ PT-S1-14b-3  A sheet for a tab the person has left waits for the tab and is show
   Status:    open
 ````
 
+### FX-22 A Worker an extension's content script starts on a code-grant site is never handed orivon, nor counted as the site's page code
+
+````
+PT-FX-22-1  A real extension's Worker on a site that holds a code grant finds no orivon, on each operating system
+  Added:     2026-10-28, FX-22, branch wip/int-FX-22
+  Check:     A Worker started from an extension's content script on a Web3site that holds a code grant has no `orivon` in its scope and cannot ask for a handle, from a `blob:` address and from a `data:` address
+  Why here:  The e2e spec measures one fixture extension on one system (Linux, Electron 44); how a worker is attributed to an origin and which scripts a worker's scope receives can differ on Windows and macOS, and a real extension builds its worker in its own ways
+  Setup:     A Web3site whose own script calls orivon.use(['WEB3_SCORE_0_1']) on a button press; press it, answer Allow on this site, then reload; an installed extension that runs a content script on the site (its context appears in the console's context list)
+  Steps:     1. Open the page's developer tools and pick the extension's context in the console's context list. 2. Run `new Worker(URL.createObjectURL(new Blob(['postMessage(typeof orivon)'], { type: 'text/javascript' }))).onmessage = (e) => console.log('blob', e.data)`. 3. Run `new Worker('data:text/javascript,postMessage(typeof orivon)').onmessage = (e) => console.log('data', e.data)`. 4. Watch the tab for a question
+  Expected:  Both lines print undefined and no question opens
+  Failure:   A line that prints object or function means a Worker the extension starts is handed orivon, so an extension reaches the site's code grants without its own: stop and read the file the Worker's scope was built from. A line that never prints means the policy stopped the Worker (the owner's decision keeps these workers running)
+  Evidence:  The two console lines and a screenshot of the tab with no question
 ### FX-23 Delete in Web3sites forgets what a site kept on the IPFS node in every profile, not only outside one
 
 ````

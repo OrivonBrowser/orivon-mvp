@@ -107,6 +107,19 @@ export class CodeGrantLedger {
     return removed
   }
 
+  /**
+   * Every group of `code` held by any site or integration, stored or not: the code's definition is gone, so a grant
+   * remembered on it must not meet a later definition of the same code. Returns the principals that lost rows.
+   */
+  forgetCode (code: string): readonly Principal[] {
+    const everyone = new Set<Principal>([...this.#principals.keys(), ...this.#listStored()])
+    const changed: Principal[] = []
+    for (const principal of everyone) {
+      if (this.revokeCode(principal, code) > 0) changed.push(principal)
+    }
+    return changed
+  }
+
   granted (principal: Principal): readonly CodeGrant[] {
     return [...(this.#existing(principal)?.rows.values() ?? [])]
   }

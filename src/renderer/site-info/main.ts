@@ -1,6 +1,6 @@
 import type { SiteInfo } from '../../main/permissions/site-info.js'
 import type { SiteTrust } from '../../main/browsing/site-trust.js'
-import type { ApplyResult, ProxyAddressResult, SiteDataSnapshot, TunnelResult } from '../../main/ipc/site-info-ipc.js'
+import type { ApplyResult, ProxyAddressResult, SiteDataSnapshot, TunnelResult, UseSwitchResult } from '../../main/ipc/site-info-ipc.js'
 import type { CapabilityKind, Pattern } from '../../contracts/index.js'
 import { closeOnEscape } from '../pages/shared/escape-closes.js'
 import type { ApplyOutcome } from '../../main/install/app-updates.js'
@@ -9,6 +9,8 @@ import { renderWeb3Page } from './web3-view.js'
 import { renderDataPage } from './data-view.js'
 import { renderLoadingPage } from './loading-view.js'
 import { createTunnelsPage } from './tunnels-page.js'
+import { renderUsesPage } from './uses-view.js'
+import type { CodeUseRow } from '../../main/permissions/site-uses.js'
 import type { SitePermissionsView } from '../../main/site-settings/site-permissions-view.js'
 import type { SiteKind } from '../../main/site-settings/kinds.js'
 import type { DataPageView } from './data-view.js'
@@ -28,6 +30,7 @@ interface OrivonSiteInfo {
   sitePermissions: () => Promise<SitePermissionsView | null>
   setSitePermission: (kind: string, value: string) => Promise<SitePermissionsView | null>
   revokePickedPath: (pickId: string) => Promise<SiteInfo | null>
+  useSwitch: (code: string, group: string, on: boolean) => Promise<UseSwitchResult | null>
   applyUpdate: (cid: string) => Promise<ApplyOutcome>
   setTunnel: (kind: 'nym' | 'socks5' | null) => Promise<TunnelResult | null>
   setProxyAddress: (text: string) => Promise<ProxyAddressResult | null>
@@ -78,8 +81,9 @@ const web3Section = must(document.querySelector<HTMLElement>('#web3-page'), '#we
 const dataSection = must(document.querySelector<HTMLElement>('#data-page'), '#data-page missing')
 const tunnelsSection = must(document.querySelector<HTMLElement>('#tunnels-page'), '#tunnels-page missing')
 const loadingSection = must(document.querySelector<HTMLElement>('#loading-page'), '#loading-page missing')
+const usesSection = must(document.querySelector<HTMLElement>('#uses-page'), '#uses-page missing')
 
-type Page = 'main' | 'web3' | 'data' | 'tunnels' | 'loading'
+type Page = 'main' | 'web3' | 'data' | 'tunnels' | 'loading' | 'uses'
 
 let page: Page = bridge.initialPage
 let info: SiteInfo | null = null
@@ -107,11 +111,15 @@ let disarmTimer: ReturnType<typeof setTimeout> | undefined
 /** A second press within this long confirms a delete. */
 const ARM_MS = 4000
 
+/** The tunnels page was opened from the Uses page, so it has a way back there; the address bar's tunnel button opens it with none. */
+let tunnelsFromUses = false
+
 const tunnelsPage = createTunnelsPage({
   bridge,
   getInfo: () => info,
   setInfo: (next) => { info = next },
-  redraw: () => { renderCurrent() }
+  redraw: () => { renderCurrent() },
+  back: () => tunnelsFromUses ? () => { tunnelsFromUses = false; page = 'uses'; renderCurrent() } : undefined
 })
 
 /** Measured from where the content actually ENDS, matching
@@ -135,6 +143,7 @@ function renderCurrent (): void {
   dataSection.hidden = page !== 'data'
   tunnelsSection.hidden = page !== 'tunnels'
   loadingSection.hidden = page !== 'loading'
+  usesSection.hidden = page !== 'uses'
 
   if (page === 'main' && info !== null) {
     const permissions = sitePermissions === null ? null : { view: sitePermissions, touched: touchedKinds, moreOpen: permissionsMoreOpen, changed: permissionsChanged }
@@ -165,7 +174,8 @@ function renderCurrent (): void {
       onOpenHome: () => { void bridge.openHome() },
       onOpenSupport: () => { void bridge.openSupport() },
       onOpenLoadFrom: () => { page = 'loading'; loadingOpened = true; renderCurrent() },
-      onUseMyOrder: () => { void chooseLoadFrom(null) }
+      onUseMyOrder: () => { void chooseLoadFrom(null) },
+      onOpenUses: () => { page = 'uses'; renderCurrent() }
     }, updateFailure)
   } else if (page === 'tunnels' && info !== null) {
     tunnelsPage.render(tunnelsSection, info)
@@ -177,6 +187,12 @@ function renderCurrent (): void {
       onOpenOrder: () => { void bridge.openLoadOrder() }
     }, loadingOpened)
     loadingOpened = false
+  } else if (page === 'uses' && info !== null) {
+    renderUsesPage(usesSection, info, {
+      onBack: () => { page = 'main'; renderCurrent() },
+      onToggle: (row, next) => { void switchUse(row, next) },
+      onChange: (target) => { tunnelsFromUses = true; page = target; renderCurrent() }
+    })
   } else if (page === 'web3') {
     renderWeb3Page(web3Section, trust, () => { page = 'main'; renderCurrent() }, () => { void bridge.openScoreHelp() })
   } else if (page === 'data' && info !== null) {
@@ -233,6 +249,13 @@ async function chooseLoadFrom (row: string | null): Promise<void> {
 async function chooseCrossCheck (on: boolean): Promise<void> {
   if (await bridge.setCrossCheck(on)) return
   // Main refused: the switch goes back to what is stored.
+  renderCurrent()
+}
+
+/** Moves one switch of the Uses page; main answers the info as it is after, which is drawn whether or not the switch moved. */
+async function switchUse (row: CodeUseRow, next: boolean): Promise<void> {
+  const result = await bridge.useSwitch(row.code, row.group, next)
+  if (result !== null) info = result.info
   renderCurrent()
 }
 

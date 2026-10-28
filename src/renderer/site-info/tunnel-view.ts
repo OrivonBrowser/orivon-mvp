@@ -1,6 +1,7 @@
 import type { SiteInfo, SiteTunnel, SiteTunnelKind, SiteTunnelProfile } from '../../main/permissions/site-info.js'
 import { createSwitch } from './switch.js'
-import { tunnelIcon } from './icons.js'
+import { backIcon, tunnelIcon } from './icons.js'
+import { USES_TITLE } from './uses-model.js'
 import { ADDRESS_PROBLEM } from './tunnels-model.js'
 import type { AddressModel, TunnelListModel, TunnelRowModel } from './tunnels-model.js'
 
@@ -42,6 +43,8 @@ export function extensionsHint (names: readonly string[], profile: SiteTunnelPro
 export const TUNNEL_FAILED = 'The tunnel could not be changed for this site.'
 
 export interface TunnelCallbacks {
+  /** The page was reached from another page of the popup, which this goes back to. Absent when the address bar's tunnel button opened it. */
+  readonly onBack?: () => void
   /** A switch was moved: `next` is the position of the switch of `kind`. */
   readonly onToggle: (kind: SiteTunnelKind, next: boolean) => void
   /** The address field changed: the page keeps the text so a redraw puts it back. */
@@ -184,6 +187,17 @@ function renderRow (row: TunnelRowModel, callbacks: TunnelCallbacks): HTMLElemen
 /** The page: the title, the row of the tunnel in use, what else the person should know, the notice while it is open, and the hint to enforce a tunnel for the whole browser. */
 export function renderTunnelsPage (container: HTMLElement, info: SiteInfo, model: TunnelListModel, view: TunnelViewState, callbacks: TunnelCallbacks): void {
   container.replaceChildren()
+  if (callbacks.onBack !== undefined) {
+    const backRow = document.createElement('button')
+    backRow.type = 'button'
+    backRow.id = 'tunnels-back'
+    backRow.className = 'back-row'
+    const backLabel = document.createElement('span')
+    backLabel.textContent = USES_TITLE
+    backRow.append(backIcon(), backLabel)
+    backRow.addEventListener('click', callbacks.onBack)
+    container.append(backRow)
+  }
   const header = document.createElement('header')
   header.className = 'site-header'
   const title = document.createElement('div')
