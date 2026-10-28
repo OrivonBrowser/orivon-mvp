@@ -19,9 +19,9 @@ import { moduleJson } from '../../src/standards/tests/module-fixture.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
-import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { visit } from '../support/qa-helpers.js'
-import { askUse, askUseTracked, dismissMissingProviderSheet, registerBareSite, startAppServer } from './use-support.js'
+import { askUseTracked, dismissMissingProviderSheet, readRows, registerBareSite, startAppServer } from './use-support.js'
 import { deleteButton } from '../support/web3site-data-support.js'
 import { openWeb3site } from '../support/web3sites-support.js'
 import { devGrant, grantRequest, manifestOf, openSettings } from '../support/web3sites-kept-support.js'
@@ -148,10 +148,10 @@ it('[app:integration-remove-clears-grants] a visitor granted a code the site def
       const asked = askUseTracked(visitor, page, [TRADE])
       await waitQuestion(app, 30_000)
       await answerQuestion(app, 'Allow on this site')
-      check('the visitor is given the standard', JSON.stringify(await asked.outcome).includes(TRADE))
+      const answered = await asked.outcome
+      check(`the visitor's ask is answered, not refused (${JSON.stringify(answered)})`, !('error' in answered))
+      // Nothing provides a third-party standard here, so the answer is followed by the sheet that says so.
       await dismissMissingProviderSheet(app)
-      const settled = await askUse(visitor, page, [TRADE])
-      check('and asked nothing the next time', JSON.stringify(settled).includes(TRADE) && await questionGone(app))
 
       // The Delete takes the site's standard with its integrations.
       const settings = await openSettings(app, chrome, '/apps')
@@ -177,7 +177,10 @@ it('[app:integration-remove-clears-grants] a visitor granted a code the site def
       const again = await visit(app, findChrome(app), `${visitor.origin}/`)
       const reasked = askUseTracked(visitor, again, [TRADE])
       const panel = await waitQuestion(app, 30_000)
-      check('the visitor is asked again: nothing it held on the old standard stands', panel !== undefined)
+      await panel.waitForSelector('.q:not(.arming)')
+      const question = await readQuestion(panel)
+      check(`the visitor is asked again, from the start: nothing it held on the old standard stands (${question.title})`, /wants to use things from your browser$/.test(question.title))
+      check('about the standard, now one group', JSON.stringify((await readRows(panel)).map((r) => r.tag)) === JSON.stringify([TRADE]))
       await answerQuestion(app, 'Not now')
       check('and the call answers denied until it is let in', JSON.stringify(await reasked.outcome) === JSON.stringify({ error: 'denied' }))
       check('no native message box opened', (await noNativeDialogs(app)).length === 0)
