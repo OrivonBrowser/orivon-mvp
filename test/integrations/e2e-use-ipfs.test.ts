@@ -1,0 +1,177 @@
+// What a page gets from IPFS_0_1 through orivon.use, from a real page in the real shell, against a fixture that stands in for the
+// IPFS node Orivon runs: it reads files whose every block is checked against its content id and refuses what is not, keeps files
+// the page adds and pins in that site's own space only, and holds the handle to the groups the person allowed. The fixture
+// advertises add and pin, serves blocks by content id, and a public gateway fixture beside it must never be asked.
+//
+//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-ipfs.test.ts
+import { afterAll, beforeAll, expect, it } from 'vitest'
+import { CID } from 'multiformats/cid'
+import * as raw from 'multiformats/codecs/raw'
+import { sha256 } from 'multiformats/hashes/sha2'
+import type { ElectronApplication, Page } from 'playwright'
+import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
+import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, switchRow, waitQuestion } from '../support/question-support.js'
+import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { askUseTracked, bytesOf, openSite, readRows, runCode, textOf, verifierListening } from './code-support.js'
+import type { AppServer } from './code-support.js'
+
+const CODE = 'IPFS_0_1'
+const READ_AND_STORE = [{ code: CODE, groups: ['read', 'store'] }]
+const NOTE = 'a note read from IPFS'
+const INNER = 'a file in a folder'
+const SINGLE = 'a file that is the whole content'
+const OVER_THE_LIMIT = 4 * 1024 * 1024 + 1
+const SITES = {
+  docs: {
+    'index.html': '<!doctype html><title>docs</title><body>docs</body>',
+    'note.txt': NOTE,
+    'deep/inner.txt': INNER,
+    'bad.txt': 'bytes the fixture will change',
+    'big.bin': new Uint8Array(OVER_THE_LIMIT).fill(7)
+  },
+  single: SINGLE
+}
+
+const cidOf = async (bytes: Uint8Array): Promise<string> => CID.createV1(raw.code, await sha256.digest(bytes)).toString()
+
+let app: ElectronApplication
+let chrome: Page
+let node: Awaited<ReturnType<typeof startFixtureGateway>>
+let publicGateway: Awaited<ReturnType<typeof startFixtureGateway>>
+const servers: AppServer[] = []
+
+beforeAll(async () => {
+  node = await startFixtureGateway(SITES, { features: 'add,pin' })
+  publicGateway = await startFixtureGateway(SITES)
+  node.tamper('docs', 'bad.txt')
+  const launched = await launchShell({
+    env: {
+      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}),
+      ORIVON_TEST_IPFS_GATEWAYS: publicGateway.url,
+      ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
+      ORIVON_TEST_IPFS_NODE: node.url,
+      ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500'
+    }
+  })
+  app = launched.app
+  chrome = launched.chrome
+  await stubNativeDialogs(app)
+  expect(await verifierListening(app)).toBe(true)
+}, 120_000)
+
+afterAll(async () => {
+  await app.close().catch(() => {})
+  await Promise.all(servers.map(async (server) => { await server.close() }))
+  await node.close()
+  await publicGateway.close()
+  expect(await assertNoElectronSurvivors()).toEqual([])
+})
+
+async function newSite (id: string, grants = READ_AND_STORE): Promise<{ site: AppServer, view: Page }> {
+  const opened = await openSite(app, chrome, id, grants)
+  servers.push(opened.site)
+  return opened
+}
+
+it('[app:ipfs-code-get-verified] reads a file of IPFS content by content id and path, checks every block against it, and refuses a file that differs, a file over 4 MiB and a path that leaves the content', async () => {
+  const { site, view } = await newSite('ipfs-get')
+  const docs = node.roots['docs']!
+  const single = node.roots['single']!
+  // The node is the only source of blocks, and one that sent a block failing its hash is not asked again for that site, so the read of the altered file comes last.
+  const run = await runCode(site, view, CODE, [
+    { fn: 'get', args: [docs, 'note.txt'] },
+    { fn: 'get', args: [docs, '/deep/inner.txt'] },
+    { fn: 'get', args: [single] },
+    { fn: 'stat', args: [docs, 'note.txt'] },
+    { fn: 'get', args: [docs, 'big.bin'] },
+    { fn: 'get', args: [docs, '../note.txt'] },
+    { fn: 'get', args: ['not a content id'] },
+    { fn: 'get', args: [docs, 'bad.txt'] }
+  ])
+
+  expect(run.functions?.slice().sort()).toEqual(['add', 'get', 'pin', 'pins', 'stat', 'unpin'])
+  const [note, inner, whole, stat, big, leaving, malformed, tampered] = run.steps
+  expect(note?.ok && textOf(note.value)).toBe(NOTE)
+  expect(inner?.ok && textOf(inner.value)).toBe(INNER)
+  expect(whole?.ok && textOf(whole.value)).toBe(SINGLE)
+  expect(stat).toEqual({ ok: true, value: { size: NOTE.length, kind: 'file' } })
+  // A block whose bytes are not the ones its content id names is never handed to the page: the read is unavailable, as for a node that cannot serve.
+  expect(tampered).toEqual({ ok: false, code: 'unavailable' })
+  expect(big).toEqual({ ok: false, code: 'limit' })
+  expect(leaving).toEqual({ ok: false, code: 'invalid' })
+  expect(malformed).toEqual({ ok: false, code: 'invalid' })
+
+  // The blocks came from the node, and a read for code never goes to a public gateway.
+  expect(node.requests.some((request) => request.startsWith(`/ipfs/${node.blockOf('docs', 'note.txt')}`))).toBe(true)
+  expect(publicGateway.requests).toEqual([])
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS * 2)
+
+it('[app:ipfs-code-add-pin-local] adds bytes to the IPFS node and gets their content id, pins and unpins it, and sees only what its own site added and pinned', async () => {
+  const { site, view } = await newSite('ipfs-keep')
+  const payload = Buffer.from('bytes a page keeps on this computer through IPFS')
+  const cid = await cidOf(payload)
+  const unserved = await cidOf(Buffer.from('content nobody serves'))
+
+  const added = await runCode(site, view, CODE, [
+    { fn: 'add', args: [bytesOf(payload)] },
+    { fn: 'get', args: [cid] },
+    { fn: 'pins' },
+    { fn: 'pin', args: [cid] },
+    { fn: 'pin', args: [unserved] },
+    { fn: 'pins' }
+  ])
+  const [add, readBack, pinsBefore, pin, pinUnserved, pinsAfter] = added.steps
+  // The content id is the one the bytes have, and the bytes are readable at once; adding keeps nothing pinned.
+  expect(add).toEqual({ ok: true, value: { cid } })
+  expect(readBack?.ok && textOf(readBack.value)).toBe(payload.toString())
+  expect(pinsBefore).toEqual({ ok: true, value: [] })
+  expect(pin).toEqual({ ok: true, value: { cid, bytes: payload.length } })
+  expect(pinUnserved).toEqual({ ok: false, code: 'unavailable' })
+  expect(pinsAfter).toEqual({ ok: true, value: [cid] })
+
+  // Another site has its own space: it sees nothing this one pinned.
+  const other = await newSite('ipfs-keep-other')
+  expect((await runCode(other.site, other.view, CODE, [{ fn: 'pins' }])).steps).toEqual([{ ok: true, value: [] }])
+
+  const released = await runCode(site, view, CODE, [{ fn: 'unpin', args: [cid] }, { fn: 'pins' }])
+  expect(released.steps).toEqual([{ ok: true, value: true }, { ok: true, value: [] }])
+
+  // The node is trusted to store, not to name: a content id that is not the bytes' own is never handed to the page.
+  node.lieOnNextAdd(await cidOf(Buffer.from('other bytes than were added')))
+  const lied = await runCode(site, view, CODE, [{ fn: 'add', args: [bytesOf('bytes the node names wrongly')] }])
+  expect(lied.steps).toEqual([{ ok: false, code: 'unavailable' }])
+  expect(publicGateway.requests).toEqual([])
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS * 2)
+
+it('[app:use-only-granted-groups] a handle holds only the functions of the groups the person allowed, and a page that narrows its ask gets no more than it named', async () => {
+  const { site, view } = await newSite('ipfs-groups', [])
+  const asked = askUseTracked(site, view, [CODE])
+  const panel = await waitQuestion(app)
+  await panel.waitForSelector('.q:not(.arming)')
+  expect((await readRows(panel)).map((row) => row.id)).toEqual(['r0', 'r1'])
+
+  // Only the read row is left on.
+  await switchRow(panel, 'r1', false)
+  await answerQuestion(app, 'Allow on this site')
+  const outcome = await asked.outcome
+  expect(outcome).toMatchObject({ handles: [{ code: CODE }] })
+  expect('handles' in outcome && outcome.handles[0]?.functions.slice().sort()).toEqual(['get', 'stat'])
+
+  // The page cannot add or pin: the handle holds no such function, and what the read group offers still works.
+  const docs = node.roots['docs']!
+  const readOnly = await runCode(site, view, CODE, [{ fn: 'add', args: [bytesOf('x')] }, { fn: 'pin', args: [docs] }, { fn: 'pins' }, { fn: 'get', args: [docs, 'note.txt'] }], { groups: ['read'] })
+  expect(readOnly.functions?.slice().sort()).toEqual(['get', 'stat'])
+  expect(readOnly.steps.slice(0, 3)).toEqual([{ ok: false, code: 'absent' }, { ok: false, code: 'absent' }, { ok: false, code: 'absent' }])
+  expect(readOnly.steps[3]?.ok && textOf(readOnly.steps[3].value)).toBe(NOTE)
+  expect(await questionGone(app)).toBe(true)
+
+  // A site that holds both groups and asks only for read is handed the read functions alone.
+  const both = await newSite('ipfs-groups-narrowed')
+  const narrowed = await runCode(both.site, both.view, CODE, [{ fn: 'add', args: [bytesOf('x')] }], { groups: ['read'] })
+  expect(narrowed.functions?.slice().sort()).toEqual(['get', 'stat'])
+  expect(narrowed.steps).toEqual([{ ok: false, code: 'absent' }])
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS * 2)
