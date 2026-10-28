@@ -144,6 +144,8 @@ export interface SiteInfo {
   readonly uses: readonly CodeUseRow[]
   /** What the browser chooses for the site rather than the site asking for it, each with the page that changes it. */
   readonly chosen: readonly ExclusiveRow[]
+  /** How many requests of the document the tab shows the block lists of the Web3 Score providers cancelled; absent when none were. Filled for the tab the popover is about, not by `buildSiteInfo`. */
+  readonly blockedByLists?: number
   /** Set for an app Orivon was never let into -- its first-visit question was dismissed (`later`) or closed with nothing switched on (`declined`) -- so the popup can offer the question back. */
   readonly notLetIn?: 'later' | 'declined'
   /** With `notLetIn`: the codes its manifest declares, as "Title (CODE)", which the review card lists. Absent when it declares none. */

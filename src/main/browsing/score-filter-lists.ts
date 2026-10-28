@@ -50,7 +50,7 @@ export interface ScoreFilterLists {
   readonly start: () => () => void
   /** Called when a list is read, dropped or the lists in use change; returns the way to stop listening. */
   readonly onChange: (listener: () => void) => () => void
-  /** The providers that are on, or a switch, changed: the matcher is made again, what is missing is asked for and the listeners are told. */
+  /** The providers that are on, or a switch, changed: the matcher is made again, the listeners are told and, once `start` has run, what is missing is asked for. */
   readonly changed: () => void
 }
 
@@ -68,6 +68,8 @@ export function createScoreFilterLists (deps: ScoreFilterListsDeps): ScoreFilter
   const held = new Map<string, Held>()
   const asking = new Map<string, Promise<void>>()
   const listeners = new Set<() => void>()
+  // A change asks for lists only once the browser has begun to (`start`).
+  let started = false
   // Made again only after a change, so a request costs a lookup and not a pass over the registry.
   let current: { readonly lists: ScoreFilters[], readonly matcher: FilterMatcher } | undefined
 
@@ -151,6 +153,7 @@ export function createScoreFilterLists (deps: ScoreFilterListsDeps): ScoreFilter
     status: (id) => held.get(id)?.status,
     refresh,
     start: () => {
+      started = true
       refresh().catch(() => {})
       const timer = setInterval(() => { refresh().catch(() => {}) }, CHECK_EVERY_MS)
       timer.unref()
@@ -162,7 +165,7 @@ export function createScoreFilterLists (deps: ScoreFilterListsDeps): ScoreFilter
     },
     changed: () => {
       tell()
-      refresh().catch(() => {})
+      if (started) refresh().catch(() => {})
     }
   }
 }

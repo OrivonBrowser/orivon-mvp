@@ -28,6 +28,7 @@ import { installReader } from '../reader/install-reader.js'
 import { installLoadErrors } from '../sad-tab/install-load-errors.js'
 import { installLoadingScreen } from '../loading-screen/install-loading-screen.js'
 import { installQuestions } from './question/install-questions.js'
+import { installScoreFilterGate } from '../sessions/score-filter-gate.js'
 import { installSidePanel } from '../side-panel/install-side-panel.js'
 import { installContentSettings } from '../site-settings/install-content-settings.js'
 import { installSitePermissions } from '../site-settings/install-site-permissions.js'
@@ -65,6 +66,7 @@ export const SHELL_INSTALLERS: readonly ShellInstaller[] = [
   installPrivacyNet,
   installQuestions,
   installReader,
+  installScoreFilterGate,
   installSidePanel,
   installSitePermissions,
   installSiteSessions,
