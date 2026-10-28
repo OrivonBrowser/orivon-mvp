@@ -1959,3 +1959,29 @@ PT-FX-23-2  Remove its separate storage in Settings, Sites lets go of the pins t
   Evidence:  The three lists as text and a screenshot of the row after step 4
   Status:    open
 ````
+
+### FX-19b The IPFS node with add and pin, rebuilt on the node's source that fetches through a circuit relay
+
+````
+PT-FX-19b-1  A page loads content whose only provider is behind a relay, through the shipped node, on Windows and macOS
+  Added:     2026-10-28, FX-19b, branch wip/int-FX-19b
+  Check:     With the node folder pinned in resources/ipfs-node/ipfs-node.json running, an ipfs:// address whose only provider record carries a /p2p-circuit address loads, and the node's process holds a TCP connection to that relay
+  Why here:  The node's native tests fetch a block through a relay on loopback; no spec runs the shipped WebAssembly node against a public relay, and Windows and macOS differ in how the host opens the node's sockets
+  Setup:     A Kubo node on a computer behind a router that refuses incoming connections, with Swarm.RelayClient.Enabled true and Routing.Type auto, so that it holds a reservation on a public relay; a file of 1 MB added there and provided (ipfs routing provide <cid>), with ipfs id showing a /p2p-circuit address. A Windows computer and a macOS computer with a test build of this branch and the node's files from the manifest; a fresh profile on each, not on that router's network; netstat -ano (Windows) or lsof -nP -i (macOS)
+  Steps:     1. Launch through the system's headless launcher and open ipfs://<the file's CID>. 2. Get the node's process id from app.getAppMetrics(), the entry whose serviceName is 'Orivon IPFS node'. 3. While the page loads and once it has loaded, list that process id's TCP sockets. 4. Quit Orivon
+  Expected:  The page shows the 1 MB file within about a minute. The node's process held a TCP connection to the relay's address (the host in the /p2p-circuit address) and no UDP socket
+  Failure:   A page that never loads while the same address loads from a public gateway: the node did not dial the relay; read the node's log for a circuit address it rejected. A UDP socket means the node dials over datagrams, and the egress rules (docs/architecture/egress.md) no longer describe it
+  Evidence:  The kept socket lines, the node's process id and a screenshot of the loaded page
+  Status:    open
+
+PT-FX-19b-2  A provider record whose relay does not answer delays no load
+  Added:     2026-10-28, FX-19b, branch wip/int-FX-19b
+  Check:     When a provider's record names a relay that is down besides a direct address, the page loads from the direct address in about the time it takes without the relay, because circuit addresses rank after every direct one
+  Why here:  The native tests prove the ranking and the refusal of an unusable circuit address; how long a relay that never answers holds a real lookup depends on the network and on the system's TCP connect timeout
+  Setup:     A Kubo node with a public address that holds a file of 1 MB, and a delegated routing endpoint you control (a small HTTP server answering /routing/v1/providers/<cid>) set as the IPFS lookup service, whose answer lists that node twice: once with its direct address, once with a /p2p-circuit address through an unused public address (/ip4/192.0.2.1/tcp/4001/p2p/<any peer id>/p2p-circuit/p2p/<the node's peer id>). A test build of this branch on Windows and on macOS with the node's files from the manifest; a fresh profile
+  Steps:     1. Open ipfs://<the file's CID> and time the load. 2. Clear the site's data and repeat three times. 3. Remove the circuit address from the record and time three more loads
+  Expected:  The loads of step 1 and 2 take no more than a few seconds longer than those of step 3
+  Failure:   Every load of step 1 and 2 waits tens of seconds: the dial of the dead relay is attempted before the direct address, or blocks it
+  Evidence:  The six timings and a note of the record used
+  Status:    open
+````
