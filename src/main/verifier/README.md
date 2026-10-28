@@ -24,7 +24,7 @@ import `electron`; the rest are `<name>.ts` decisions ([`../README.md`](../READM
 [`../../broker/`](../../broker/) (`grants/node-ledger-storage.ts`'s atomic write,
 `policy/pin.ts`, `policy/principal.ts`), [`../../loader/fetch/`](../../loader/fetch/) (`verifier-origin.ts`,
 `content-root.ts`), [`../../trust/website-level.ts`](../../trust/website-level.ts),
-[`../sessions/web-request-owner.ts`](../sessions/web-request-owner.ts), [`../auth/note-certificate.ts`](../auth/note-certificate.ts) (told which certificate each connection presented, from the verify proc), [`../consent/`](../consent/) (`broad-grants.ts`, `unchecked-source-prompt.ts` and `request-grant.ts`'s `DialogCaller`, for the question a held load asks), [`../install/dialog-caller.ts`](../install/dialog-caller.ts) (handed in through `index.ts`, never imported here), the broker's types ([`../../broker/broker-contracts.ts`](../../broker/broker-contracts.ts), `policy/request-grant.ts`'s `isCapabilityKind`), the top-level
+[`../sessions/web-request-owner.ts`](../sessions/web-request-owner.ts), [`../route/site-partition.ts`](../route/site-partition.ts) (the profile names, and `PROFILES` for the partitions a forget walks), [`../auth/note-certificate.ts`](../auth/note-certificate.ts) (told which certificate each connection presented, from the verify proc), [`../consent/`](../consent/) (`broad-grants.ts`, `unchecked-source-prompt.ts` and `request-grant.ts`'s `DialogCaller`, for the question a held load asks), [`../install/dialog-caller.ts`](../install/dialog-caller.ts) (handed in through `index.ts`, never imported here), the broker's types ([`../../broker/broker-contracts.ts`](../../broker/broker-contracts.ts), `policy/request-grant.ts`'s `isCapabilityKind`), the top-level
 `registry.ts`, `node:fs`, `node:fs/promises`, `node:net`, `node:path`, and `multiformats` (`cid`,
 `bases/base36`) for the same IPNS-key shape check `ipfs/ipns.ts` applies, never that file itself
 (this directory's own boundary, below).
@@ -202,15 +202,30 @@ host: the running host is sent `ipfs-lookup` and asks a name service for an IPNS
 `forgetIpfsNodeData` (clearing cached data or all history) stops the node, deletes its database once the process has
 exited, and replaces the partition salt (`verifier-store.ts`).
 
-**A principal's code reads and keeps in a partition named with a generation.** `codePartition(principal, generation)`
-(`verifier-requests.ts`) names it: `code:<principal>` at generation 0, `code:<principal>#<generation>` after. A site principal
-holds no `#` and an integration's declaration id cannot, so no name is another principal's. Delete raises a site's generation
-(`CodePartitions.retire`, kept in `verifier/code-partitions.json`, keyed by a salted hash so the file names no site), so
-what the IPFS node cached for the code under the old name can no longer be asked for; the node has no call that drops a partition,
-and an unpin leaves its blocks as cache. The same file records each principal that asked the node to keep something, before the ask is sent (an
-ask that times out can still land), because those are the only ones whose pins Delete has to let go of, and the node is not
-started for any other. `createCodeFilesForgetter` is the per-principal forget (unpin every pin, then retire), called by the Delete of a site for each
-principal of it. Both records are emptied with the salt. The name is built in main, so the host
+**A principal's code reads and keeps in a partition named with its profile and a generation.** `codePartition(principal,
+generation, profile)` (`verifier-requests.ts`) names it for every request of `verifierIpfsGet`, `verifierSwarmGet`,
+`verifierIpfsAdd`, `verifierIpfsPin` and `verifierIpfsPins`. The profile is the one `RouteHub.profileFor` gives the origin the code runs for:
+`code:<principal>` for a website that follows the default session, and `code:<profile>:<principal>` for one in the profile `nym`,
+`socks5` or `direct`, so a site the person moves into a profile with storage of its own finds none of what the same principal kept
+outside it, and none of what it keeps there is found outside. Generation 0 is that name and a later one appends `#<generation>`. A
+site principal holds no `#` and an integration's declaration id cannot, so no name is another principal's. Delete raises a site's
+generation (`CodePartitions.retire`, kept in `verifier/code-partitions.json`, keyed by a salted hash of the profile and the principal so the file names no site),
+which belongs to the principal and the profile: a Delete retires the shared partition and each profile's, and what the IPFS node cached for the code under
+the old names can no longer be asked for; the node has no call that drops a partition, and an unpin leaves its blocks as cache. The same
+file records each principal that asked the node to keep something, before the ask is sent (an ask that times out can still land),
+because those are the only ones whose pins Delete has to let go of, and the node is not started for any other.
+`createCodeFilesForgetter` is the per-principal forget (unpin every pin, then retire), called by the Delete of a site for each
+principal of it. It does not follow the site's profile, because a site may have kept in a profile it has left: it lists and
+unpins the principal's partition outside any profile and in every profile in `PROFILES` (`route/site-partition.ts`), by
+`verifierIpfsPinsIn` and `verifierIpfsUnpinIn`, at the generation the principal holds. A partition the host refuses holds nothing;
+a node that answers it is unavailable ends the walk, since it is the same for all, and any other failure is kept while the walk goes on. Every partition is then retired,
+the shared one last, so a pin kept inside a profile is let go of with the rest and none is left counting against the pin budget
+under a retired name unless the node could not be asked. `createOriginProfileForgetter` is the function the route subsystem wires in
+(`forgetKeptFiles`, called by the removal of a website's separate storage in `route/route-switch.ts`): it runs
+`createProfileFilesForgetter` for the site and for each integration of it that kept something. That unpins in one profile's
+partition and retires that partition alone, so the blocks the node cached for the principal there can no longer be read while its
+other partitions keep their pins; the principal stays recorded, and a removal that could not let go of a pin leaves the profile
+listed. Both records are emptied with the salt. The name is built in main, so the host
 needs no restart. The partition of the website itself (its mounts, `<origin>`) is named in five places, one of them in the host,
 and is not retired.
 

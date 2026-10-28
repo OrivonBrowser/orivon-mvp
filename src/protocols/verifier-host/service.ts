@@ -26,7 +26,7 @@ import { BUILTIN_ROWS, DEFAULT_LOAD_ORDER, withIpfsSource } from '../resolution/
 import type { LoadRow } from '../resolution/load-order.js'
 import { recordTypeOf } from '../resolution/walk.js'
 import type { SiteRecord } from './serve/sites.js'
-import { ipfsGet, swarmGet } from './code-reads.js'
+import { codeOrderOf, ipfsGet, swarmGet } from './code-reads.js'
 import { ipfsAdd, ipfsPin, ipfsPins, keepDepsOf } from './ipfs-keep.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS } from '../ipfs-node/protocol.js'
 import { answerEthRpc, fixtureEthSource } from './eth-rpc.js'
@@ -107,19 +107,20 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const consent = new SourceConsent()
   const controls = { lookupService: config.ipfsNode?.lookupService !== false }
   let order = config.loadOrder ?? (config.ipfsNode === undefined ? withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways') : DEFAULT_LOAD_ORDER)
-  const everySites: Sites[] = []
-  const { protocols, lightClient, stores, route, ens, eth } = startProtocols(config, deps, nodes, controls)
+  // `code`: the table is the one a principal's code reads in, which never reaches a gateway while the person's node is their IPFS source.
+  const everySites: Array<{ readonly sites: Sites, readonly code: boolean }> = []
+  const { protocols, lightClient, stores, route, ens, eth, nodeGatherer } = startProtocols(config, deps, nodes, controls)
   const registry = new ProtocolRegistry(protocols)
   // The protocols of a tunnel are started at the first request of a website in its profile: a person who uses one tunnel never pays for the other's.
   const tunnelSets = new Map<TunnelRoute, TunnelSet>()
   // A top-level-domain name is shown by where its content lives, which is known once a row is chosen for its records.
-  const sitesOf = (of: ProtocolRegistry, via: RoutePace, mountsPerPartition?: number): Sites => {
+  const sitesOf = (of: ProtocolRegistry, via: RoutePace, code = false): Sites => {
     const made = new Sites(of, Date.now, () => paceOn(via).mountTimeoutMs, (host, row) => {
       const served = of.addresses.servedName(host)
       const scheme = schemeOfRow(row)
       if (served?.namespace.startsWith('.') === true && scheme !== undefined) deps.post({ type: 'name-scheme', host: served.name, scheme })
-    }, (site, partition) => mustRemount(site, consent.pending(partition)), (partition, row) => consent.take(partition, row), order, mountsPerPartition)
-    everySites.push(made)
+    }, (site, partition) => mustRemount(site, consent.pending(partition)), (partition, row) => consent.take(partition, row), code ? codeOrderOf(order) : order, code ? MAX_MOUNTS_PER_PRINCIPAL : undefined)
+    everySites.push({ sites: made, code })
     return made
   }
   const tunnelSet = (tunnel: TunnelRoute): TunnelSet => {
@@ -127,13 +128,13 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     if (set === undefined) {
       const protocolsOf = startTunnelProtocols(config, deps, stores, nodes, controls, { protocol: ens, eth }, tunnel)
       const tunnelRegistry = new ProtocolRegistry(protocolsOf.protocols)
-      set = { sites: sitesOf(tunnelRegistry, protocolsOf.route), codeSites: sitesOf(tunnelRegistry, protocolsOf.route, MAX_MOUNTS_PER_PRINCIPAL), route: protocolsOf.route, eth: protocolsOf.eth }
+      set = { sites: sitesOf(tunnelRegistry, protocolsOf.route), codeSites: sitesOf(tunnelRegistry, protocolsOf.route, true), route: protocolsOf.route, eth: protocolsOf.eth }
       tunnelSets.set(tunnel, set)
     }
     return set
   }
   const sites = new RoutedSites(sitesOf(registry, route), (tunnel) => tunnelSet(tunnel).sites)
-  const codeSites = new RoutedSites(sitesOf(registry, route, MAX_MOUNTS_PER_PRINCIPAL), (tunnel) => tunnelSet(tunnel).codeSites)
+  const codeSites = new RoutedSites(sitesOf(registry, route, true), (tunnel) => tunnelSet(tunnel).codeSites)
   const certificate = createRunCertificate()
   const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route }, consent, (held) => { deps.post({ type: 'source-held', ...held }) })
   await new Promise<void>((resolve, reject) => {
@@ -153,7 +154,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     return tunnel === undefined ? eth : tunnelSet(tunnel).eth
   }
 
-  const keep = keepDepsOf(config, deps.fetch, nodes.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS), codeSites)
+  const keep = keepDepsOf(config, deps.fetch, nodes.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS), nodeGatherer)
 
   const answer = async (request: HostRequest, cancelled?: AbortSignal): Promise<HostReplies[HostRequest['kind']]> => {
     cancelled?.throwIfAborted()
@@ -165,7 +166,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       case 'ipfs-add': return await ipfsAdd(request, keep, cancelled)
       case 'ipfs-pin': return await ipfsPin(request, keep, cancelled)
       case 'ipfs-pins': return await ipfsPins(request, keep, cancelled)
-      case 'mount': return provenanceOf(request.host, await sites.get(request.host, request.partition, request.route, false, false, choiceIn(request)))
+      case 'mount': return provenanceOf(request.host, await sites.latest(request.host, request.partition, request.route, false, choiceIn(request)))
       case 'provenance': {
         const current = await sites.current(request.host, request.partition, request.route, choiceIn(request))
         return current === undefined ? null : provenanceOf(request.host, current)
@@ -182,7 +183,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     ipfsLookup: (allowed) => { controls.lookupService = allowed },
     loadOrder: (next) => {
       order = next
-      for (const sitesOfRoute of everySites) sitesOfRoute.setOrder(next)
+      for (const { sites: table, code } of everySites) table.setOrder(code ? codeOrderOf(next) : next)
     }
   }
 }

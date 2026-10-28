@@ -39,11 +39,36 @@ function parseFile (text: string, principal: Principal): readonly PersistedCodeG
 }
 
 /**
- * The broker option that stores code grants: absent for a private window, which keeps them in memory only, the
- * files under `userDataPath` otherwise.
+ * The broker's code-grant storage: the files under `userDataPath`, or in a private window the copies of the integrations
+ * the person allowed there, read and never written (`privateCodeGrantStorage`).
  */
-export function optionalCodeGrantStorage (userDataPath: string, privateSession: boolean): { readonly codeGrantStorage?: CodeGrantStorage } {
-  return privateSession ? {} : { codeGrantStorage: nodeCodeGrantStorage(userDataPath) }
+export function codeGrantStorageFor (userDataPath: string, privateSession: boolean): CodeGrantStorage {
+  return privateSession ? privateCodeGrantStorage(userDataPath) : nodeCodeGrantStorage(userDataPath)
+}
+
+/**
+ * A private window's storage. Its folder holds the code grants of the integrations the person allowed in private windows,
+ * copied when it was made, and only an integration's are read from it: a site's are not, as nothing else about a site is
+ * in a private window. A write or a delete is kept in memory, over the copy, and never reaches the disk, so the copy it
+ * was given is the only trace and ends with the window.
+ */
+export function privateCodeGrantStorage (userDataPath: string): CodeGrantStorage {
+  const stored = nodeCodeGrantStorage(userDataPath)
+  const isIntegration = (principal: Principal): boolean => parsePrincipal(principal)?.kind === 'integration'
+  /** What this window changed: the rows a principal holds now, or null for none. */
+  const changed = new Map<Principal, readonly PersistedCodeGrant[] | null>()
+  return {
+    read: (principal) => {
+      if (changed.has(principal)) return changed.get(principal) ?? undefined
+      return isIntegration(principal) ? stored.read(principal) : undefined
+    },
+    write: (principal, grants) => { changed.set(principal, grants) },
+    delete: (principal) => { changed.set(principal, null) },
+    listPrincipals: () => {
+      const copied = stored.listPrincipals().filter((principal) => isIntegration(principal) && !changed.has(principal))
+      return [...copied, ...[...changed].filter(([, rows]) => rows !== null).map(([principal]) => principal)]
+    }
+  }
 }
 
 export function nodeCodeGrantStorage (userDataPath: string): CodeGrantStorage {

@@ -15,6 +15,21 @@ export function chevronIcon (): SVGSVGElement {
   return el
 }
 
+export function chevronDownIcon (): SVGSVGElement {
+  const el = svg('0 0 24 24')
+  el.classList.add('icon-chevron-down')
+  el.append(path('m6 9 6 6 6-6', '2'))
+  return el
+}
+
+/** A triangle with a bar: a source that did not serve. */
+export function warningIcon (): SVGSVGElement {
+  const el = svg('0 0 24 24')
+  el.classList.add('icon-warning')
+  el.append(path('m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3', '2'), path('M12 9v4', '2'), path('M12 17h.01', '2'))
+  return el
+}
+
 export function backIcon (): SVGSVGElement {
   const el = svg('0 0 24 24')
   el.classList.add('icon-back')

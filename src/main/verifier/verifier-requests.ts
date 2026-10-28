@@ -6,6 +6,7 @@ import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import type { RecordType } from '../../protocols/resolution/records.js'
 import type { EthRpcReply, HostLoadChoice, HostReplies, HostRequest, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import { mountCeilingMs } from '../../protocols/verifier-host/pace.js'
+import type { Profile } from '../route/site-partition.js'
 import { contentAddressOf } from './content-address.js'
 import type { HostSupervisor } from './host-supervisor.js'
 import type { ListeningGate } from './listening-gate.js'
@@ -20,25 +21,31 @@ export interface VerifierRequestInputs {
   readonly routeOf: (origin: string) => { readonly route?: TunnelRoute }
   /** What the person chose for the site at `origin` about where it loads from: a mount follows it, so an install or an update check reads the source the tab does. */
   readonly choiceOf: (origin: string) => HostLoadChoice
+  /** The profile (session) the website at `origin` runs in, or undefined for one that follows the default session. */
+  readonly profileOf: (origin: string) => Profile | undefined
   /**
    * The record an installed app at `origin` was installed from (`contenthash` for the owner's), or undefined for an origin with no
    * pin of that kind: a mount for such an origin follows that record and no other, so an update check compares like with like.
    */
   readonly pinnedRecordOf?: (origin: string) => Promise<RecordType | undefined>
   readonly throughTunnel: () => boolean
-  /** How many times the principal's code partition has been retired (see `codePartition`). */
-  readonly generationOf: (principal: string) => number
+  /** How many times the principal's code partition in `profile` (undefined: the shared one) has been retired (see `codePartition`). */
+  readonly generationOf: (principal: string, profile?: Profile) => number
   /** Records that the principal's code is about to ask the node to keep something, so that Delete knows to let go of it. Throws when it cannot be recorded. */
   readonly noteKept: (principal: string) => void
 }
 
 /**
- * The partition a principal's code reads and keeps in. Generation 0 is `code:<principal>`; each retirement (a Delete of the site)
- * appends `#<generation>`, which no principal holds, so a name is never another principal's, and what the node cached under the
- * old name can no longer be asked for.
+ * The partition a principal's code reads and keeps in. A website in a profile has the profile's own, `code:<profile>:<principal>`,
+ * so what the same principal stored outside the profile is not what it finds inside it (the storage it is promised there is apart
+ * from the rest of browsing); one that follows the default session has `code:<principal>`. Generation 0 is that name; each retirement
+ * (a Delete of the site) appends `#<generation>`, which no principal holds, so a name is never another principal's, and what the node
+ * cached under the old name can no longer be asked for. The generation belongs to the principal and the profile, so a Delete retires the shared partition and
+ * each profile's, and the removal of a profile's storage retires that profile's alone.
  */
-export function codePartition (principal: string, generation: number): string {
-  return generation === 0 ? `code:${principal}` : `code:${principal}#${String(generation)}`
+export function codePartition (principal: string, generation: number, profile?: Profile): string {
+  const named = profile === undefined ? `code:${principal}` : `code:${profile}:${principal}`
+  return generation === 0 ? named : `${named}#${String(generation)}`
 }
 
 export interface VerifierRequests {
@@ -50,6 +57,10 @@ export interface VerifierRequests {
   verifierIpfsAdd: (principal: string, bytes: Uint8Array, deadlineMs: number, origin?: string, signal?: AbortSignal) => Promise<HostReplies['ipfs-add']>
   verifierIpfsPin: (principal: string, cid: string, unpin: boolean, deadlineMs: number, origin?: string, signal?: AbortSignal) => Promise<HostReplies['ipfs-pin']>
   verifierIpfsPins: (principal: string, deadlineMs: number, origin?: string, signal?: AbortSignal) => Promise<HostReplies['ipfs-pins']>
+  /** The pins of `principal` in its partition of `profile` (undefined: the shared one), whatever profile its site runs in now: what a forget reaches, which has no page to follow. */
+  verifierIpfsPinsIn: (principal: string, profile: Profile | undefined, deadlineMs: number) => Promise<HostReplies['ipfs-pins']>
+  /** Lets go of one pin in the same partition `verifierIpfsPinsIn` lists. */
+  verifierIpfsUnpinIn: (principal: string, profile: Profile | undefined, cid: string, deadlineMs: number) => Promise<HostReplies['ipfs-pin']>
   verifierSwarmGet: (principal: string, reference: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal) => Promise<HostReplies['swarm-get']>
   verifierEthRpc: (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean, signal?: AbortSignal) => Promise<EthRpcReply>
 }
@@ -109,10 +120,11 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return await supervisor.request({ kind: 'eth-rpc', method, params, ...inputs.routeOf(origin), ...(ccipRead === false && { ccipRead }) }, deadlineMs, signal)
   }
 
-  /** What a request for a principal's code names besides the request itself: its partition, which is its own and no website's, and the route of the origin it runs for, when it runs for one. */
+  /** What a request for a principal's code names besides the request itself: its partition, which is its own (in the profile of the origin it runs for, when it runs for one) and no website's, and that origin's route. */
   async function forCode (principal: string, origin: string | undefined): Promise<{ readonly supervisor: HostSupervisor, readonly partition: string, readonly route: { readonly route?: TunnelRoute } }> {
     // Named before the wait: a call keeps the partition it had when it started, even if Delete retires it meanwhile.
-    const partition = codePartition(principal, inputs.generationOf(principal))
+    const profile = origin === undefined ? undefined : inputs.profileOf(origin)
+    const partition = codePartition(principal, inputs.generationOf(principal, profile), profile)
     const supervisor = await readySupervisor()
     return { supervisor, partition, route: origin === undefined ? {} : inputs.routeOf(origin) }
   }
@@ -146,5 +158,21 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return await supervisor.request({ kind: 'ipfs-pins', partition, ...route }, deadlineMs, signal)
   }
 
-  return { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierSwarmGet }
+  /** The partition of `principal` in `profile` at the generation it holds now, named before the wait like any other, and no route: the node is on this computer. */
+  async function inProfile (principal: string, profile: Profile | undefined): Promise<{ readonly supervisor: HostSupervisor, readonly partition: string }> {
+    const partition = codePartition(principal, inputs.generationOf(principal, profile), profile)
+    return { supervisor: await readySupervisor(), partition }
+  }
+
+  async function verifierIpfsPinsIn (principal: string, profile: Profile | undefined, deadlineMs: number): Promise<HostReplies['ipfs-pins']> {
+    const { supervisor, partition } = await inProfile(principal, profile)
+    return await supervisor.request({ kind: 'ipfs-pins', partition }, deadlineMs)
+  }
+
+  async function verifierIpfsUnpinIn (principal: string, profile: Profile | undefined, cid: string, deadlineMs: number): Promise<HostReplies['ipfs-pin']> {
+    const { supervisor, partition } = await inProfile(principal, profile)
+    return await supervisor.request({ kind: 'ipfs-pin', cid, partition, unpin: true, deadlineMs }, deadlineMs)
+  }
+
+  return { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsUnpinIn, verifierSwarmGet }
 }

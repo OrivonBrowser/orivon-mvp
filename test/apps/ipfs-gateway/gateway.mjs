@@ -175,6 +175,8 @@ export async function startFixtureGateway (sites, options = {}) {
     lieOnNextAdd: (cid) => { nextAddLie = cid },
     /** The CIDs a partition key has pinned. */
     pinsOf: (partition) => [...(pinned.get(partition) ?? [])],
+    /** Makes the node hold pins for a partition key before the browser starts, as if a page had kept them in an earlier run. */
+    holdPins: (partition, cids) => { const kept = pinned.get(partition) ?? new Set(); for (const cid of cids) kept.add(CID.parse(cid).toString()); pinned.set(partition, kept) },
     /** The CID of the block holding this site's file, which is what a refusal of it names. */
     blockOf: (site, path) => {
       const cid = files.get(`${site}/${path}`)
