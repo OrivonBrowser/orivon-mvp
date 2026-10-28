@@ -44,7 +44,7 @@ function tabWithCookies (url = `${ORIGIN}/`): { tab: import('electron').WebConte
   return { tab, remove, flushStore }
 }
 
-const EMPTY_INFO: SiteInfo = { origin: ORIGIN, displayOrigin: ORIGIN, claimedName: undefined, homeDomain: undefined, update: undefined, asked: false, capabilityRows: [], pickedPathRows: [], consentGranularity: 'all-or-nothing', extensionsOnSite: [] }
+const EMPTY_INFO: SiteInfo = { origin: ORIGIN, displayOrigin: ORIGIN, claimedName: undefined, homeDomain: undefined, update: undefined, asked: false, capabilityRows: [], pickedPathRows: [], consentGranularity: 'all-or-nothing', extensionsOnSite: [], uses: [], chosen: [] }
 
 function fakeController (overrides: Partial<SiteInfoController> = {}): SiteInfoController {
   return {
@@ -65,6 +65,8 @@ function fakeController (overrides: Partial<SiteInfoController> = {}): SiteInfoC
     setLoadFrom: vi.fn(() => true),
     setCrossCheck: vi.fn(() => true),
     afterLoadChoice: vi.fn(async () => {}),
+    usesFor: vi.fn(() => []),
+    useSwitch: vi.fn(() => 'ok' as const),
     ...overrides
   }
 }

@@ -1,0 +1,54 @@
+// Who may define a code, and which codes an integration of a type may provide.
+import type { Integration, IntegrationType } from '../../contracts/index.js'
+import { providesOf } from '../../integrations/dependency-graph.js'
+import { mayDefine, parseStandardCode } from '../../broker/policy/standard-code.js'
+import type { ModuleKind } from '../../standards/module-format.js'
+import type { StandardRegistryView } from '../../standards/registry.js'
+import { OFFICIAL_MODULE_SHA256 } from '../../standards/official/index.js'
+import { bareCode, coreAnswered, foreignDefiner, officialCode, wrongKind } from './install-refusals.js'
+import type { Refusal } from './install-refusals.js'
+
+/** The kind of module that defines the codes a type provides; an address list lists crypto codes without providing them. */
+const KIND_BY_TYPE: Readonly<Partial<Record<IntegrationType, ModuleKind>>> = {
+  crypto: 'crypto',
+  'address-list': 'crypto',
+  'network-node': 'network-node',
+  'name-resolution': 'name-resolution',
+  'web3-score': 'web3-score',
+  'data-gathering': 'data-gathering'
+}
+
+/** The code a standard defines is the site's own only when it names the site as its definer. */
+function definitionRefusal (code: string, origin: string): Refusal | null {
+  if (mayDefine(code, { official: false, host: origin })) return null
+  const definer = parseStandardCode(code)?.definer
+  const host = URL.canParse(origin) ? new URL(origin).hostname : origin
+  if (definer !== undefined) return foreignDefiner(code, definer, host)
+  return Object.hasOwn(OFFICIAL_MODULE_SHA256, code) ? officialCode(code) : bareCode(code, host)
+}
+
+/** Whether no integration may answer any part of the code: the module, or every group it covers, is the core's. */
+function answeredByCore (view: StandardRegistryView, code: string): boolean {
+  if (view.isCoreAnswered(code)) return true
+  const groups = view.groupsFor(code)
+  return groups.length > 0 && groups.every((group) => view.isCoreAnswered(code, group))
+}
+
+export function governanceRefusals (declaration: Integration, origin: string, view: StandardRegistryView): readonly Refusal[] {
+  const refusals: Refusal[] = []
+  if (declaration.type === 'standard') {
+    const refused = definitionRefusal(declaration.code, origin)
+    if (refused !== null) refusals.push(refused)
+  }
+  const expected = KIND_BY_TYPE[declaration.type]
+  const listed = declaration.type === 'address-list' ? declaration.codes : providesOf(declaration)
+  for (const code of listed) {
+    if (declaration.type !== 'address-list' && answeredByCore(view, code)) {
+      refusals.push(coreAnswered(code))
+      continue
+    }
+    const kind = view.lookup(code)?.kind
+    if (kind !== undefined && expected !== undefined && kind !== expected) refusals.push(wrongKind(declaration.type, code, kind))
+  }
+  return refusals
+}
