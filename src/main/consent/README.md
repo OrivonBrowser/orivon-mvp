@@ -32,6 +32,7 @@ question.
 [`../permissions/README.md`](../permissions/README.md)'s controller takes injected),
 [`../local-files/local-file-apps.ts`](../local-files/local-file-apps.ts) (`isUnrecordedLocalFile`, which `request-grant.ts` asks so a file nobody allowed cannot ask for a grant),
 [`../../trust/website-level.ts`](../../trust/website-level.ts) (`ScoreLevel` type only),
+[`../../trust/warning-words.ts`](../../trust/warning-words.ts) (`warningFacts`, the red line a question leads its facts with when a provider warns about the asker, `./code-grant-words.ts` and `../integrations/install-prompt.ts`) and [`../../trust/score-mix.ts`](../../trust/score-mix.ts) (`MixWarning`, type only),
 [`../../trust/app-update-trust.ts`](../../trust/app-update-trust.ts) (`reasonText`),
 [`../../trust/home-line.ts`](../../trust/home-line.ts) (`homeLine`, `originHost`, the manifest's home as information on a question),
 [`../../protocols/builtin.ts`](../../protocols/builtin.ts) (the displayed address of a protocol

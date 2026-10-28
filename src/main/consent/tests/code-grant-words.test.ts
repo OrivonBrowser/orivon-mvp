@@ -144,6 +144,23 @@ describe('describeCodeGrant words', () => {
     expect(spec.facts).toHaveLength(1)
   })
 
+  it('leads its facts with a provider\'s warning about the asker, in red where the panel draws it, and never softens a row', () => {
+    const hot = plan(code('ETH_NET_0_1', [group('read', 2), group('broadcast', 8)]))
+    const warnings = [{ by: 'Kann', kind: 'phishing' as const }, { by: 'Mira', kind: 'drainer' as const }]
+    const content = describe_(hot, { ...level4, anyWarning: true })
+    const spec = normaliseSpec(codeGrantQuestion('bisq.eth', content, { level: undefined, badge: { level: 4, by: 'Attila' }, warnings }, []))
+    expect(spec.facts).toEqual(['Warning from Kann: phishing (+1 more)'])
+    expect(content.softened).toBe(false)
+    expect(spec.choices?.[1]?.risk).toBe('high')
+  })
+
+  it('puts the warning before the line that says a row was softened', () => {
+    const hot = plan(code('ETH_NET_0_1', [group('broadcast', 8)]))
+    const spec = normaliseSpec(codeGrantQuestion('bisq.eth', describe_(hot, level4), { level: 4, badge: { level: 4, by: 'Attila' }, warnings: [{ by: 'Kann', kind: 'malware' }] }, []))
+    expect(spec.facts?.[0]).toBe('Warning from Kann: malware')
+    expect(spec.facts).toHaveLength(2)
+  })
+
   it('keeps the whole of a long definer code through the tag cut, at the head of the row\'s detail', () => {
     const long = `ETH_NET_0_1@${'definitely-not-uniswap'.padEnd(60, 'x')}.eth`
     const spec = normaliseSpec(codeGrantQuestion('bisq.eth', describe_(plan(code(long, [group('read', 2)]))), { level: undefined, badge: undefined }, []))
