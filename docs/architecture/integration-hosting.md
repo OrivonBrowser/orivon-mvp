@@ -14,11 +14,33 @@ web platform's, so an engine beneath Orivon without Electron can host both
 
 ## The host
 
-One sealed hidden host exists per origin that offers integrations. It serves only that origin's own
-verified bundle, refuses navigation, keeps WebRTC off and is never attributed to a site the person
-browses. A page-hosted integration is the document of its `entry`; a component runs in a Worker of the
-same host. Both reach the browser through one channel the browser opens, and through nothing else a
-site's page has.
+One sealed hidden host exists for each hosted declaration: an offscreen view that is never attached to a window, in a session
+of its own. The session is named by the declaration, `persist:integration-<64 hex>` where the hex is the SHA-256 of
+`<origin>#<declarationId>` (in memory, as `integration-<64 hex>`, for a loopback or plain-http origin, which lives until the
+browser quits). A site that offers a resolver and a node has two hosts, so the two share no storage, service worker, message
+channel or process, and each is replaceable and removable on its own. The origin's bundle stays one: it is pinned when the
+integration is added, and each host of the origin reads it, read-only, at the hash the person accepted.
+
+A host:
+
+- **Serves only the integration's own bundle.** The handler is built from that pin each time the host starts and checks the pin's
+  hash against the accepted one; any other pin, a changed file or a missing pin denies every request. It is given no reach, no grant
+  and no policy of its own, so the page's policy names no host and a request for any other origin is refused, a host the site is
+  granted included. It is never the site's own pinned copy, and it never falls through to a session of the site's.
+- **Is sealed at the session.** One listener, registered through the web-request owner ahead of the route guard, cancels every
+  WebSocket and every request whose origin is not the integration's own; `data:` and `blob:` pass, and plain http passes only for
+  an integration offered from a plain-http origin, which the same handler answers.
+- **Cannot leave by what the handler and the seal never see.** The session is pointed at a port nothing listens on with the
+  loopback bypass taken away, checked with `resolveProxy` before the first load, so a preconnect, WebRTC over TCP or a lookup
+  reaches nothing, the verifier and the local nodes included. WebRTC is kept off, the spellchecker is off with its dictionary
+  address on the same dead port, and a service worker's script is refused.
+- **Shows nothing and asks nothing.** Navigation away, popups, dialogs, downloads, every permission and every device are refused.
+- **Is never attributed to a site the person browses**, and starts empty: removing the integration clears every kind of
+  storage and data its session holds, so a later integration at the same origin and declaration inherits nothing.
+
+A page-hosted integration is the document of its `entry`; a component runs in a Worker of the same host. Both reach the browser
+through one channel the browser opens, and through nothing else a site's page has. The network is the browser's alone: a type of the
+egress class reaches it through the browser's socket path (`net`), under the integration's own route, and never from the host's session.
 
 ## The page-hosted API
 

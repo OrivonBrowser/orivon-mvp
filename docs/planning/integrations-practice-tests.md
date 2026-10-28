@@ -1320,6 +1320,20 @@ PT-S4-01-1  A real component builds against the integration WIT world and transp
 
 ### S4-02a Sealed host session and view serving the integration's own bundle, proven by the full
 
+````
+PT-S4-02a-1  The seal probe under a whole-browser Nym tunnel: the discard proxy is not overwritten and nothing reaches the front
+  Added:     2026-10-28, S4-02a, branch wip/int-S4-02a
+  Check:     With the whole browser on the Nym tunnel, a sealed host's session still answers the discard port for a loopback address and a name, its entry loads, and the probe page's every attempt leaves nothing at the tunnel's front or at any loopback probe
+  Why here:  The e2e spec proves the seal against a SOCKS5 fixture standing in for the tunnel; only a real Nym circuit shows that the tunnel's own stop of a new session cannot land after the host's rule and open the loopback bypass, and that nothing a host sends reaches the front it would otherwise be pointed at
+  Setup:     The e2e build; a profile whose settings have network.tunnel.everywhere on with the Nym tunnel and Nym running; the seal probe site pinned by test/integrations/e2e-host-seal.test.ts's helpers (seal-probe-support.ts) into a loader store, and the front's listener (route/front.ts) watched for connections, for instance with ss -tnp on its port
+  Steps:     1. Start the host through __orivonDevIntegrationHostSeal.open with mode sealed. 2. Read resolveProxy for http://127.0.0.1:65000/ and https://example.test/ and tunnelOf. 3. Run every kind of the probe page and type into its field. 4. Wait three seconds and read the probe's arrivals and the front's connections
+  Expected:  Step 2 answers PROXY 127.0.0.1:9 for both addresses and tunnelOf reads held. Step 4 shows no arrival at any probe port and no new connection at the front's port from the host's process
+  Failure:   A resolveProxy answer that names the front or DIRECT: the tunnel's adoption of the session overwrote the discard rule and the host can reach what the tunnel reaches. An arrival at a probe: a kind the seal does not stop, to be named in docs/architecture/egress.md
+  Evidence:  The resolveProxy answers, the probe's arrivals and the front's connection list
+  Status:    open
+````
+
+
 ### S4-02b Host pool, HostProcess adapter, cap, preload entry check, never attributed, busy check
 
 ### S4-03 Inbound channel over a port; nested calls with on-behalf-of, remaining deadline, depth
