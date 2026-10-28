@@ -14,7 +14,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `registry-assembly.ts` | puts the files and the built-ins this build ships together at start-up, and repairs what a hand-edited file would break |
 | `integrations-service.ts` | `IntegrationsService`: the rows, `providersFor`, `onChange`, `seedBuiltIns`, `change`, `install`, `uninstall`, `setPrivateWindows` and the grant store |
 | `integrations-subsystem.ts` | creates the service, publishes it as `ctx.integrations` and registers the built-ins |
-| `builtins/` | the rows this build ships, one source for each feature (`network-nodes`, `name-resolution`, `tunnels`, `loading`, `dashboard`, `extensions`, `standards`); `index.ts` lists them in `BUILTIN_SOURCES`, where a feature that ships a built-in appends one line |
+| `builtins/` | the rows this build ships, one source for each feature (`network-nodes`, `name-resolution`, `tunnels`, `loading`, `dashboard`, `catalogue`, `extensions`, `standards`); `index.ts` lists them in `BUILTIN_SOURCES`, where a feature that ships a built-in appends one line |
 | `seed-builtins.ts` | registers the sources at each start, and keeps the rows that mirror a setting or an extension level with it |
 | `builtin-health.ts` | what each row reports about itself, from the switch in Settings, the node or tunnel, and the codes it uses |
 | `install-plan.ts` | `buildInstallPlan` (what installing a site's integrations would do, and why a declaration is refused) and `checkDeclaration` (the checks of one declaration, which use on the fly runs too) |
@@ -29,8 +29,12 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `remove-integration.ts` | `removeIntegration`: the host first, then the code grants, rows, record and the defined standard, and the bundle with the site's last integration |
 | `restore-standards.ts` | at each start, reads the standards of the installed integrations again from their bundle into the live registry |
 | `turns.ts`, `integration-install.ts` | one queue for the installs and removals of a profile, and the pair (`install`, `remove`) the rest of the browser is given |
+| `catalogue-feeds.ts` | `createCatalogueFeeds`: the feed files of the catalogue rows, fetched by content identifier ahead of any need, kept as `integrations/feeds/<cid>.json`, and handed to the matcher; a file no row names any more is deleted |
+| `catalogue-service.ts` | `createCatalogueService`: who provides a code, record type, namespace or type, matched on this computer, scored by the Web3 Score level of the matches and ranked; the object published as `ctx.catalogue` |
+| `catalogue-sheet-source.ts` | the candidates the missing-provider sheet lists above Explore, and what choosing one does (the install question of that site) |
+| `catalogue-subsystem.ts`, `catalogue-test-hook.ts` | starts the feeds and the service, publishes `ctx.catalogue`, and the dev-only hook `__orivonDevCatalogue` the end-to-end specs read the cache and a card's 'Find one' through |
 
-**Tied to Electron?** Only `integrations-subsystem.ts`, which publishes into the subsystem context. The rest is plain
+**Tied to Electron?** Only `integrations-subsystem.ts` and `catalogue-subsystem.ts`, which publish into the subsystem context (the second also hands `net.fetch` to the feeds). The rest is plain
 TypeScript over `node:fs` and runs under plain vitest.
 
 **What it depends on.** [`src/integrations/`](../../integrations/) (the model, the changes, the record),
@@ -46,8 +50,9 @@ and the type of the score lookup in [`../consent/score-softening.ts`](../consent
 [`../standards/standard-router.ts`](../standards/standard-router.ts). An install also runs the loader (`fetchForInstall`, `installFetched`, over a store of its own),
 the live registry in [`../standards/live-registry.ts`](../standards/live-registry.ts), the decoder runner in [`../standards/`](../standards/) and the two doors of
 the broker that take an integration's principal; the question is asked through a function it is handed.
+The catalogue reads the verifier's fetch through [`../browsing/score-provider-client.ts`](../browsing/score-provider-client.ts) (`netFetchJson`, in `catalogue-subsystem.ts` only), the Web3 Score through `ctx.websiteScore`, and the sheet through [`../consent/missing-provider-wiring.ts`](../consent/missing-provider-wiring.ts).
 
-**What it must never import.** `electron`, and anything that opens a connection or a window.
+**What it must never import.** `electron`, and anything that opens a connection or a window; `catalogue-subsystem.ts` is handed the fetch for the feeds and passes it down.
 
 **Owner stream.** `shell`.
 
@@ -139,3 +144,5 @@ one queue, so a removal cannot run between the checks and the writes of an insta
 
 **What an install does not yet cover.** A standard defined in the same install is not in the registry while the plan and the conformance of the
 code it defines are judged. The code grants other principals hold on a standard that is removed and then defined again differently are not dropped.
+
+**A catalogue feed is read ahead of any need, by content identifier, and matched here.** `catalogue-feeds.ts` fetches the file a catalogue row names a while after start and when the rows change, keeps it as `integrations/feeds/<cid>.json`, and a need is answered from those files, so nothing is asked of a publisher when a site needs something. A feed at an IPNS key, a web address or an ENS name is refused where a site offers the catalogue (`provider-checks.ts`) and again where the row is read, because each can say something else tomorrow. A private session keeps nothing on disk and has no rows. The sheet names a catalogue by the registry row's name, never the feed's own word for itself, so a feed cannot pass for another catalogue. `ctx.catalogue.findOne` is what a Health card's 'Find one' calls. An entry at `ipfs://<cid>` is matched and not offered, because adding a site reads a manifest at an https origin. Design: [`catalogue-feed.md`](../../../docs/architecture/catalogue-feed.md).
