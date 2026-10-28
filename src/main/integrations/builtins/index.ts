@@ -2,6 +2,7 @@
 // its source to BUILTIN_SOURCES, one line each.
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import type { StandardModule } from '../../../standards/module-format.js'
+import { catalogueSource } from './catalogue.js'
 import { dashboardSource } from './dashboard.js'
 import { extensionsSource } from './extensions.js'
 import { loadingSource } from './loading.js'
@@ -25,6 +26,7 @@ export const BUILTIN_SOURCES: readonly BuiltinSource[] = [
   tunnelsSource,
   loadingSource,
   dashboardSource,
+  catalogueSource,
   extensionsSource,
   standardsSource
 ]
