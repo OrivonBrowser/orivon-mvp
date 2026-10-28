@@ -24,6 +24,8 @@ import { checkItem } from './item-checks.js'
 import type { ProviderCheckDeps } from './provider-checks.js'
 import { alreadyAdded, bundleUnavailable, declaredDifferently, fileMissing, moduleInvalid, notSaved, otherBundle, tooLarge, tooMany } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
+import { createTurns } from './turns.js'
+import type { Turns } from './turns.js'
 
 export interface InstallRunDeps extends InstallPlanDeps {
   readonly integrations: IntegrationsService
@@ -257,13 +259,7 @@ async function takeBack (undo: readonly (() => void | Promise<void>)[]): Promise
   }
 }
 
-export function createInstallRunner (deps: InstallRunDeps): InstallRunner {
-  let turn: Promise<unknown> = Promise.resolve()
-  return {
-    install: async (request) => {
-      const run = turn.then(async () => await installOnce(deps, request))
-      turn = run.catch(() => undefined)
-      return await run
-    }
-  }
+/** `turns` is shared with the removals of the same profile, so an install and a removal never overlap. */
+export function createInstallRunner (deps: InstallRunDeps, turns: Turns = createTurns()): InstallRunner {
+  return { install: async (request) => await turns(async () => await installOnce(deps, request)) }
 }
