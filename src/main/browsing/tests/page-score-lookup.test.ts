@@ -36,7 +36,8 @@ function harness (files: Record<string, FetchedJson>, over: Partial<PageScoreDep
   const clock = { t: 0 }
   const manifestReads: Array<{ origin: string, cid: string }> = []
   const lookup = createPageScoreLookup({
-    providerAddress: () => setting,
+    sources: () => setting === '' ? [] : [{ id: 'builtin:test', name: 'Test', address: setting }],
+    mixOn: () => true,
     isDevEthName: () => false,
     fetchJson: async (url) => { asked.push(url); return files[url] ?? { kind: 'missing' } },
     resolveEthContent: async (host, partition) => { resolved.push({ host, partition }); return host === 'scored.eth' ? ETH_CID : undefined },
@@ -292,11 +293,48 @@ describe('createPageScoreLookup', () => {
     await expect(h.lookup.websiteScore(CALLER_A, `ipfs://${CID}`)).rejects.toMatchObject({ code: 'limit' })
   })
 
-  it('applies a changed setting at once', async () => {
+  it('applies a changed list of providers at once', async () => {
     let setting = BASE
-    const h = harness(provided(`cid:${CID}`, 3), { providerAddress: () => setting })
+    const h = harness(provided(`cid:${CID}`, 3), { sources: () => setting === '' ? [] : [{ id: 'builtin:test', name: 'Test', address: setting }] })
     expect((await h.lookup.websiteScore(CALLER_A, `ipfs://${CID}`)).level).toBe(3)
     setting = ''
     expect(await h.lookup.websiteScore(CALLER_A, `ipfs://${CID}`)).toEqual({ provider: null, level: null })
+  })
+})
+
+describe('createPageScoreLookup -- with several providers', () => {
+  const OTHER = 'https://other.example/score'
+  const other = (id: string, level: number): Record<string, FetchedJson> => ({
+    [`${OTHER}/provider.json`]: ok({ ...descriptor, name: 'Other provider' }),
+    [`${OTHER}/website/${bucketOf(id, 2)}.json`]: bucketFile(id, level)
+  })
+  const both = [{ id: 'builtin:test', name: 'Test', address: BASE }, { id: 'https://other.example#p', name: 'Other', address: OTHER }]
+  const id = `cid:${CID}`
+
+  it('answers the level of the first provider that judged the page, by the name of the provider that answered', async () => {
+    const h = harness({ ...provided(id, 4), ...other(id, 2) }, { sources: () => both })
+    expect(await h.lookup.websiteScore(CALLER_A, `ipfs://${CID}`)).toEqual({ provider: 'Test provider', level: 4 })
+  })
+
+  it('answers from the second provider, named, when the first has no score for the page', async () => {
+    const h = harness({ [`${BASE}/provider.json`]: ok(descriptor), ...other(id, 2) }, { sources: () => both })
+    expect(await h.lookup.websiteScore(CALLER_A, `ipfs://${CID}`)).toEqual({ provider: 'Other provider', level: 2 })
+  })
+
+  it('asks the first provider alone when mixing is off', async () => {
+    const h = harness({ [`${BASE}/provider.json`]: ok(descriptor), ...other(id, 2) }, { sources: () => both, mixOn: () => false })
+    expect(await h.lookup.websiteScore(CALLER_A, `ipfs://${CID}`)).toEqual({ provider: 'Test provider', level: null })
+    expect(h.asked.some((url) => url.startsWith(OTHER))).toBe(false)
+  })
+
+  it('keeps each provider\'s answers apart for each caller: a second ask of one caller costs no fetch, another caller\'s costs its own', async () => {
+    const h = harness({ ...provided(id, 3), ...other(id, 3) }, { sources: () => both })
+    await h.lookup.websiteScore(CALLER_A, `ipfs://${CID}`)
+    const afterFirst = h.asked.length
+    expect(afterFirst).toBe(4)
+    await h.lookup.websiteScore(CALLER_A, `ipfs://${CID}`)
+    expect(h.asked.length).toBe(afterFirst)
+    await h.lookup.websiteScore(CALLER_B, `ipfs://${CID}`)
+    expect(h.asked.length).toBe(afterFirst * 2)
   })
 })

@@ -219,3 +219,11 @@ describe('Web3sitesPart.forgetLink', () => {
     expect(sent).toEqual([{ type: 'forgetLink', origin: 'https://torrent.example', scheme: 'magnet' }, { type: 'list' }])
   })
 })
+
+describe('Web3sitesPart.openLinkSchemes', () => {
+  it('asks the shell to open the Link schemes list of the Integrations page, and nothing else', async () => {
+    const request = vi.fn(async () => undefined)
+    await new Web3sitesPart({ request } as unknown as OrivonInternal, () => {}).openLinkSchemes()
+    expect(request.mock.calls).toEqual([['pages', { type: 'open', page: 'integrations', path: '/type/link-scheme' }]])
+  })
+})

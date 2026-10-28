@@ -194,9 +194,10 @@ flowchart LR
 | 3 | Its code is open source and runs nothing external without your informed consent | Web2.5 |
 | 4 | Trustless in its operations and connections | Web3 |
 
-Levels 1 and 2 are measured by your own machine. Levels 3 and 4 are judged by the score provider you
-pick in Settings, and a lookup names a group of sites rather than the one you are on. Orivon's own
-provider is the default, and you can choose another or none.
+Levels 1 and 2 are measured by your own machine. Levels 3 and 4 are judged by the score providers you
+have on in Integrations, and a lookup names a group of sites rather than the one you are on. Orivon's own
+provider is the default; you can add others, put them in the order you trust them, or turn them all off. The level shown is the
+first provider's that judged the site, named.
 
 ## For developers
 

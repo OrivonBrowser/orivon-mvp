@@ -10,6 +10,7 @@ import type { CapabilityKind, Pattern } from '../../contracts/index.js'
 import { isLocalFileKey, isolationKeyFromUrl, originFromUrl } from '../../broker/policy/origin.js'
 import type { SubsystemContext } from '../registry.js'
 import { buildSiteInfo } from './site-info.js'
+import { declaredCodeNames } from './declared-code-names.js'
 import type { SiteInfo, SiteTunnel, SiteTunnelKind, SiteTunnelProfile, SiteUpdate } from './site-info.js'
 import { isGroupId, parseStandardCode } from '../../broker/policy/standard-code.js'
 import { turnOffCapability, turnOnCapability } from './site-switches.js'
@@ -30,7 +31,7 @@ import type { SofteningFor } from '../consent/score-softening.js'
 import type { SiteTrust } from '../browsing/site-trust.js'
 import type { DeliveryLevel, PinCoverageEvidence } from '../../trust/delivery-ladder.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
-import type { ProviderVerdict } from '../../trust/score-provider.js'
+import type { MixedVerdict } from '../../trust/score-mix.js'
 import type { PinRecord } from '../../broker/policy/pin.js'
 import type { NameEvidence } from '../verifier/name-evidence.js'
 import { canTunnel } from '../route/site-partition.js'
@@ -89,7 +90,7 @@ export interface SiteTrustSources {
   /** The bundle hash of the DDOC hash tree a local origin serves in developer mode (`../dev/local-ddoc.ts`). */
   readonly localDdocHashFor: (origin: string) => Promise<string | undefined>
   /** The chosen Web3 Score provider's verdict (`../browsing/score-provider-client.ts`). */
-  readonly providerVerdictFor: (id: string | undefined, waitMs: number, origin?: string) => Promise<ProviderVerdict>
+  readonly providerVerdictFor: (id: string | undefined, waitMs: number, origin?: string) => Promise<MixedVerdict>
   /** Where the person chose each site loads from; without it nothing can be chosen. */
   readonly loadChoices?: LoadChoiceAccess
 }
@@ -199,9 +200,20 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     return { toCid: offer.toCid, toVersion: offer.toVersion, fromVersion: offer.fromVersion, verified: offer.verified, level: offer.level, reasons: offer.reasons.map((reason) => reasonText(reason, offer)) }
   }
 
+  /** The codes the manifest of an app never let in declares; none when it cannot be read. */
+  async function declaredCodesOf (origin: string): Promise<readonly string[]> {
+    if (ctx.broker === undefined) return []
+    try {
+      return await declaredCodeNames(ctx.broker, ctx.standards, origin)
+    } catch {
+      return []
+    }
+  }
+
   async function siteInfoFor (url: string): Promise<SiteInfo> {
     const info = await builtSiteInfoFor(url)
     const notLetIn = entry.notLetIn(info.origin)
+    const codes = notLetIn === undefined ? [] : await declaredCodesOf(info.origin)
     const update = updateFor(info.origin)
     const route = ctx.routes?.hub.state(info.origin)
     const tunnel = tunnelFor(info.origin)
@@ -209,7 +221,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     const routedKind = route === undefined || route === 'off' ? undefined : ctx.routes?.hub.kindOf(info.origin)
     const nym = routedKind === 'nym' ? ctx.routes?.nym.state() : undefined
     const kind = ctx.routes === undefined ? undefined : routedKind ?? tunnelKindOf(ctx.routes)
-    return { ...info, uses: usesFor(info.origin), chosen: chosenRowsFor(tunnel, ctx.privateTunnel === 'nym'), ...(kind === undefined || ctx.routes === undefined ? {} : { tunnelKind: kind, everywhere: ctx.routes.hub.isEverywhere() }), ...(ctx.privateTunnel === 'nym' ? { tunnelHeld: 'nym' as const } : {}), ...(notLetIn === undefined ? {} : { notLetIn }), ...(update === undefined ? {} : { update }), ...(route === undefined || route === 'off' ? {} : { route }), ...(tunnel === undefined ? {} : { tunnel }), ...(nym === undefined ? {} : { nym }) }
+    return { ...info, uses: usesFor(info.origin), chosen: chosenRowsFor(tunnel, ctx.privateTunnel === 'nym'), ...(kind === undefined || ctx.routes === undefined ? {} : { tunnelKind: kind, everywhere: ctx.routes.hub.isEverywhere() }), ...(ctx.privateTunnel === 'nym' ? { tunnelHeld: 'nym' as const } : {}), ...(notLetIn === undefined ? {} : { notLetIn }), ...(codes.length === 0 ? {} : { notLetInCodes: codes }), ...(update === undefined ? {} : { update }), ...(route === undefined || route === 'off' ? {} : { route }), ...(tunnel === undefined ? {} : { tunnel }), ...(nym === undefined ? {} : { nym }) }
   }
 
   /** The profile the website lives in now. */
@@ -355,9 +367,9 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
       const choices = trustSources.loadChoices
       const loading = name === undefined || choices === undefined ? undefined : buildSiteLoading(choices.get(origin), choices.order(), name)
       const judgedId = providerIdFor(trust)
-      const verdict = await trustSources.providerVerdictFor(judgedId, PROVIDER_WAIT_MS, origin)
+      const { verdict, mix } = await trustSources.providerVerdictFor(judgedId, PROVIDER_WAIT_MS, origin)
       const at = shownAt(origin, judgedId, localDevHash !== undefined)
-      return withProviderVerdict(loading === undefined ? trust : { ...trust, loading }, verdict, await placementOf(loader, origin, pin, trust.level.assessable, verdict, at, PROVIDER_WAIT_MS))
+      return withProviderVerdict(loading === undefined ? trust : { ...trust, loading }, verdict, await placementOf(loader, origin, pin, trust.level.assessable, verdict, at, PROVIDER_WAIT_MS), mix)
     },
 
     async storageDeclarationFor (url) {

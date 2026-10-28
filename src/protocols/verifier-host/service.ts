@@ -30,10 +30,11 @@ import { codeOrderOf, ipfsGet, swarmGet } from './code-reads.js'
 import { ipfsAdd, ipfsPin, ipfsPins, keepDepsOf } from './ipfs-keep.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS } from '../ipfs-node/protocol.js'
 import { answerEthRpc, fixtureEthSource } from './eth-rpc.js'
+import { nameRecords } from './name-records.js'
 import type { EthSource } from './eth-rpc.js'
 
 /** What a tunnel's websites are served from. `codeSites` is the table the reads of a principal's code mount in, with a cap of its own, so a principal that reads many CIDs evicts no website's proven mount, and a share of the proofs for each principal, so one that asks for names nobody serves holds one proof and not all four. */
-interface TunnelSet { readonly sites: Sites, readonly codeSites: Sites, readonly route: RoutePace, readonly eth: EthSource }
+interface TunnelSet { readonly registry: ProtocolRegistry, readonly sites: Sites, readonly codeSites: Sites, readonly route: RoutePace, readonly eth: EthSource }
 
 export interface LightClient {
   /** Throws a ResolutionError `not-synced` while the client cannot yet prove anything. */
@@ -128,7 +129,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     if (set === undefined) {
       const protocolsOf = startTunnelProtocols(config, deps, stores, nodes, controls, { protocol: ens, eth }, tunnel)
       const tunnelRegistry = new ProtocolRegistry(protocolsOf.protocols)
-      set = { sites: sitesOf(tunnelRegistry, protocolsOf.route), codeSites: sitesOf(tunnelRegistry, protocolsOf.route, true), route: protocolsOf.route, eth: protocolsOf.eth }
+      set = { registry: tunnelRegistry, sites: sitesOf(tunnelRegistry, protocolsOf.route), codeSites: sitesOf(tunnelRegistry, protocolsOf.route, true), route: protocolsOf.route, eth: protocolsOf.eth }
       tunnelSets.set(tunnel, set)
     }
     return set
@@ -161,6 +162,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     switch (request.kind) {
       case 'status': return lightClient?.status() ?? { state: 'off' }
       case 'eth-rpc': return await answerEthRpc(request, ethSourceOf(request.route), cancelled)
+      case 'name-records': return await nameRecords(request, request.route === undefined ? registry : tunnelSet(request.route).registry, cancelled)
       case 'ipfs-get': return await ipfsGet(request, codeSites, cancelled)
       case 'swarm-get': return await swarmGet(request, codeSites, cancelled)
       case 'ipfs-add': return await ipfsAdd(request, keep, cancelled)

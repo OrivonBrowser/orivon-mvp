@@ -15,6 +15,7 @@ export const BALANCE = '0xde0b6b3a7640000'
 export const NONCE = '0x5'
 export const CODE = '0x6001'
 export const SLOT_ZERO = `0x${'00'.repeat(31)}2a`
+const ZERO_HASH = `0x${'00'.repeat(32)}`
 export const BLOCK_HASH = `0x${'ab'.repeat(32)}`
 
 /** `call` with this data answers `ANSWER`. */
@@ -66,8 +67,8 @@ export function ethRpcHandler (call: RpcCall, gateway = 'https://gateway.example
   switch (method) {
     case 'eth_chainId': return { result: CHAIN_ID }
     case 'eth_blockNumber': return { result: HEAD }
-    case 'eth_getBlockByNumber': return { result: { number: params[0] === 'earliest' ? '0x0' : HEAD, hash: BLOCK_HASH, timestamp: '0x65000000', transactions: [] } }
-    case 'eth_getBlockByHash': return { result: { number: HEAD, hash: params[0], timestamp: '0x65000000', transactions: [] } }
+    case 'eth_getBlockByNumber': return { result: { number: params[0] === 'earliest' ? '0x0' : HEAD, hash: BLOCK_HASH, parentHash: ZERO_HASH, gasLimit: '0x1c9c380', gasUsed: '0x5208', miner: ACCOUNT, timestamp: '0x65000000', transactions: [] } }
+    case 'eth_getBlockByHash': return { result: { number: HEAD, hash: params[0], parentHash: ZERO_HASH, gasLimit: '0x1c9c380', gasUsed: '0x5208', miner: ACCOUNT, timestamp: '0x65000000', transactions: [] } }
     case 'eth_getBalance': return { result: BALANCE }
     case 'eth_getTransactionCount': return { result: NONCE }
     case 'eth_getCode': return { result: CODE }
@@ -80,7 +81,7 @@ export function ethRpcHandler (call: RpcCall, gateway = 'https://gateway.example
     case 'eth_getTransactionByHash': return { result: null }
     case 'eth_getTransactionReceipt': return { result: null }
     case 'eth_getLogs': return { result: [] }
-    case 'eth_getProof': return { result: { address: params[0], balance: BALANCE, accountProof: [], storageProof: [] } }
+    case 'eth_getProof': return { result: { address: params[0], balance: BALANCE, nonce: NONCE, codeHash: ZERO_HASH, storageHash: ZERO_HASH, accountProof: [], storageProof: [] } }
     default: return { error: { code: -32601, message: `${method} does not exist` } }
   }
 }

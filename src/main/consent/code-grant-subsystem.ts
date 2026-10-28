@@ -11,8 +11,8 @@ import { publishAskCodeGrant } from '../registry.js'
 import { scoreLevelOverrideFor } from '../dev/score-levels.js'
 import { extensionNamesForOrigin } from '../extensions/site-reach-runner.js'
 import { isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
-import { askCaller, watchCaller } from './ask-caller.js'
-import { codeFactsOf } from './code-grant-facts.js'
+import { watchCaller } from './ask-caller.js'
+import { codeFactsOf, connectionsRefresherOf } from './code-grant-facts.js'
 import { createCodeGrantPrompt } from './code-grant-prompt.js'
 import { createCodeGrantAsker } from './code-grant-request.js'
 import { catalogueSheetSourceFor } from '../integrations/catalogue-sheet-source.js'
@@ -36,7 +36,7 @@ export const codeGrantSubsystem: Subsystem = {
       return extensions === undefined ? [] : await extensionNamesForOrigin(extensions, origin, isOriginServedFromCacheSync)
     }
     const factsOf = codeFactsOf(standards)
-    const show = createCodeGrantPrompt({ softeningFor: softeningLookupFromContext(ctx, scoreLevelOverrideFor), extensionsOnSite, factsOf })
+    const show = createCodeGrantPrompt({ softeningFor: softeningLookupFromContext(ctx, scoreLevelOverrideFor), extensionsOnSite, refreshConnections: connectionsRefresherOf(standards), factsOf })
     // Offered after the page has its answer, for a code the person allowed and nothing here provides.
     const sheet = missingProviderSheetFor(ctx, [catalogueSheetSourceFor(ctx)])
     if (sheet === undefined) return

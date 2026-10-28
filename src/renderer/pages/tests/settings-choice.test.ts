@@ -69,3 +69,44 @@ describe('a choice with an intercept', () => {
     expect(set).not.toHaveBeenCalled()
   })
 })
+
+/** A select as a browser keeps it: a value no option has leaves nothing selected. */
+class BrowserSelect {
+  className = ''
+  id = ''
+  disabled = false
+  dataset: Record<string, string> = {}
+  options: FakeOption[] = []
+  selectedIndex = 0
+  private held = ''
+  get value (): string { return this.held }
+  set value (next: string) {
+    this.selectedIndex = this.options.findIndex((option) => option.value === next)
+    this.held = this.selectedIndex === -1 ? '' : next
+  }
+
+  append (option: FakeOption): void { this.options.push(option) }
+  addEventListener (): void {}
+}
+
+describe('a choice whose options come from the state', () => {
+  const choices = [{ value: 'duckduckgo', label: 'DuckDuckGo' }, { value: 'https://site.eth#search', label: 'Site search' }, { value: 'custom', label: 'Custom' }]
+
+  function render (current: string) {
+    vi.stubGlobal('document', { createElement: (tag: string) => tag === 'option' ? new FakeOption() : new BrowserSelect() })
+    const state = { description: () => ({ kind: 'text', default: 'duckduckgo', maxLength: 1100 }), value: () => current, set: vi.fn(async () => null) } as unknown as SettingsState
+    const control: Extract<Control, { type: 'choice' }> = { type: 'choice', key: 'search.engine', options: () => choices }
+    return renderChoice(control, state, 'c1') as unknown as BrowserSelect
+  }
+
+  it('lists them and shows the one the setting names', () => {
+    const select = render('https://site.eth#search')
+    expect(select.options.map((option) => option.value)).toEqual(choices.map((choice) => choice.value))
+    expect(select.value).toBe('https://site.eth#search')
+  })
+
+  it('shows the first when the setting names none of them, as the browser reads it', () => {
+    const select = render('https://gone.eth#search')
+    expect(select.selectedIndex).toBe(0)
+  })
+})

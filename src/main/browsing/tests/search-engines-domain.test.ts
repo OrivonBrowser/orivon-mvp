@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { InternalCaller } from '../../pages/internal-ipc.js'
 import { SettingsStore } from '../../settings/settings-store.js'
 import { SearchEngineStore } from '../search-engine-store.js'
+import { SEARCH_ENGINES, WEB3_SEARCH_ENGINES, useEngineSource } from '../search-engines.js'
 import { searchEnginesDomain } from '../search-engines-domain.js'
 
 let dir: string
@@ -93,6 +94,15 @@ describe('searchEnginesDomain', () => {
     await call({ type: 'makeDefault', id: 'seed-wikipedia' })
     expect(settings.get('search.customUrl')).toBe('https://en.wikipedia.org/w/index.php?search=%s')
     expect(await call({ type: 'makeDefault', id: 'nope' })).toEqual({ ok: false, reason: 'not-found' })
+  })
+
+  it('makes an installed engine with a long id the default', async () => {
+    const id = `https://my-decentralised-search.community.eth#${'a'.repeat(60)}`
+    const stop = useEngineSource({ web2: () => [...SEARCH_ENGINES, { id, label: 'Long', template: 'https://long.example/?q=%s', origin: 'https://my-decentralised-search.community.eth' }], web3: () => WEB3_SEARCH_ENGINES })
+    try {
+      expect(await call({ type: 'makeDefault', id })).toEqual({ ok: true })
+      expect(settings.get('search.engine')).toBe(id)
+    } finally { stop() }
   })
 
   it('moves the default with the engine when its address is edited', async () => {

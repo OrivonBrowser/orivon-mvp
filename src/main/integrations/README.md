@@ -14,8 +14,10 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `registry-assembly.ts` | puts the files and the built-ins this build ships together at start-up, and repairs what a hand-edited file would break |
 | `integrations-service.ts` | `IntegrationsService`: the rows, `providersFor`, `onChange`, `seedBuiltIns`, `change`, `install`, `uninstall`, `setPrivateWindows` and the grant store |
 | `integrations-subsystem.ts` | creates the service, publishes it as `ctx.integrations` and registers the built-ins |
-| `builtins/` | the rows this build ships, one source for each feature (`network-nodes`, `name-resolution`, `tunnels`, `loading`, `dashboard`, `catalogue`, `extensions`, `standards`); `index.ts` lists them in `BUILTIN_SOURCES`, where a feature that ships a built-in appends one line |
-| `seed-builtins.ts` | registers the sources at each start, and keeps the rows that mirror a setting or an extension level with it |
+| `builtins/` | the rows this build ships, one source for each feature (`network-nodes`, `name-resolution`, `tunnels`, `loading`, `dashboard`, `catalogue`, `extensions`, `search`, `standards`, `scores`, `link-schemes`); `index.ts` lists them in `BUILTIN_SOURCES`, where a feature that ships a built-in appends one line |
+| `link-scheme-rows.ts` | What the rows of the `link-scheme` type mean: the app chosen for a scheme, choosing one, taking the choice back, and the installed integrations that declare a scheme |
+| `migrate-score-provider.ts` | brings the Web3 Score provider an older settings file held into the registry at each start, and says when the key may leave the file |
+| `seed-builtins.ts` | registers the sources at each start, and keeps the rows that mirror a setting or an extension level with it; the default search row is level with Settings both ways |
 | `builtin-health.ts` | what each row reports about itself, from the switch in Settings, the node or tunnel, and the codes it uses |
 | `install-plan.ts` | `buildInstallPlan` (what installing a site's integrations would do, and why a declaration is refused) and `checkDeclaration` (the checks of one declaration, which use on the fly runs too) |
 | `install-refusals.ts` | the words and the code of every refusal an install makes |
@@ -80,6 +82,16 @@ handed to `change`, the service refuses it when a built-in that was there is not
 built-in does not allow, whichever path asks (the domain command, a site's Delete, an uninstall, a revocation-list
 entry, which turns it off at most).
 
+**The list of Web3 Score providers has one writer, the registry.** `builtins/scores.ts` ships the official provider as a
+row of the `web3-score` key, and `scoreSourcesOf` reads the rows that are on, in the person's order, as the providers
+`../browsing/mixed-score-client.ts` asks; no setting names one. A profile whose settings file still holds the retired
+`web3.scoreProvider` is read by `migrate-score-provider.ts` at each start: a custom address becomes the installed "Your
+provider", the only one on and allowed in private windows, with the official provider installed and off (a custom
+provider replaces the official one, never joins it), and an empty value turns the official one off. The key leaves the file
+only when the row would be read back at the next start (`survivesRestart`): a provider on this computer, a plain-http
+address and an `ipfs://` address with a path are held by the registry until the browser quits, so their key stays and
+the row is rebuilt at each start.
+
 **A row from a loopback or plain-http origin lives until the browser quits (T13c).** The registry holds it, the files
 never get it, and its record is kept the same way.
 
@@ -88,8 +100,12 @@ choices copied with the preferences, and the installed rows, records and code gr
 carried over for the integrations the person allowed), runs the built-ins whose own switch is on, and holds every change
 in memory. It refuses what would make it another registry: `install`, `uninstall` and `setPrivateWindows` answer
 `private-session`, and so does a `change` that adds or drops a row or touches the switch. The switch is the person's, set
-in a normal window. An exclusive group with no active row among those let in is served there by its idle built-in, including
-one the person left with nothing active in a normal window; a group whose built-ins are all off has nothing active.
+in a normal window. An exclusive group whose active installed row was left out is served there by its idle built-in: the
+copier (`../launch/private-integrations.ts`) names each such group in a `handBack` list beside the rows of the private copy's
+`installed.json`, and the view reads it. A group the person left with nothing active is not named, so it has nothing active
+there, as in a normal window; nor does a named group whose built-ins are all off. A group whose active built-in is kept out of
+private windows by its own switch is handed back the same way, with no entry in the list, because the session holds that row.
+A copy without the list hands nothing back for an installed row.
 
 **The namespaces before Electron is ready.** `readInstalledNamespacesBeforeReady` reads `installed.json` synchronously, by the
 same checks as the service, and answers the keys of the name-resolution rows that are not off. It does not check them
