@@ -3,7 +3,8 @@
 **What lives here.** The registry of one profile as plain data and the changes made to it
 (`registry-model.ts`, `registry-edit.ts`), what an integration reports about itself (`health.ts`), the record of
 what a person accepted when an integration was installed or updated (`grant-record.ts`) and the check that no
-integration needs one that needs it (`dependency-graph.ts`). The design is in
+integration needs one that needs it (`dependency-graph.ts`) and the catalogue feed: its format, how an untrusted file
+is read, and how a need is matched and ranked (`catalogue-feed.ts`). The design is in
 [`integrations.md`](../../docs/architecture/integrations.md), section Registry.
 
 **What it depends on.** [`src/contracts/`](../contracts/), [`src/broker/policy/`](../broker/policy/) (principals,
