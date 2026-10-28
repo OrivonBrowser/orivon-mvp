@@ -150,6 +150,17 @@ describe('the refusals on an item', () => {
     expect(plan.items.map((item) => item.refusals.map((refusal) => refusal.code))).toEqual([[], ['not-runnable'], []])
   })
 
+  it('leaves out the check that this build can run the hosting when a test build asks, and no other', async () => {
+    const page = { ...nodeDeclaration('n', ['BTC_NET_0_1']), entry: 'node.html' }
+    const refusals = async (over: { skipRunnableGate?: boolean }): Promise<string[]> => {
+      const result = await buildInstallPlan(planDeps(manifestRead([page, withUses({ ...score, id: 'asking' }, 'WEB3_SCORE_0_1')]), over).deps, { hintedUrl: ORIGIN })
+      if (!result.ok) throw new Error(result.refusal.words)
+      return result.plan.items.flatMap((item) => item.refusals.map((refusal) => refusal.code))
+    }
+    expect(await refusals({})).toEqual(['not-runnable', 'cycle'])
+    expect(await refusals({ skipRunnableGate: true })).toEqual(['cycle'])
+  })
+
   it('refuses a score provider that asks for scores, and not the provider beside it', async () => {
     const asking = withUses({ ...score, id: 'asking' }, 'WEB3_SCORE_0_1')
     const plan = await planOf([asking, { ...score, id: 'plain' }])

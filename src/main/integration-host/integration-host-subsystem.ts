@@ -1,0 +1,66 @@
+// Publishes ctx.integrationHost: the pool of sealed hosts the integrations run in, over this process's registry and routes.
+// Hosts are started on demand and by nothing at launch. Must be listed after integrationsSubsystem and routeSubsystem, and
+// before integrationInstallSubsystem, which ends a host before it removes the integration.
+import { MessageChannelMain, app } from 'electron'
+import { join } from 'node:path'
+import type { Principal } from '../../broker/policy/principal.js'
+import { nodeLoaderStorageIn } from '../../loader/cache/node-storage.js'
+import { bundlesRoot } from '../integrations/bundle-folder.js'
+import { publishIntegrationHost } from '../registry.js'
+import type { Subsystem } from '../registry.js'
+import { hostPartition } from './host-partition.js'
+import { createHostPool } from './host-pool.js'
+import type { AcquireResult, HostPool } from './host-pool.js'
+import { createHostProcess } from './host-process.js'
+import type { HostChannel } from './host-process.js'
+import { clearHostPartition } from './host-session.js'
+import { openedHostOf, openHostView } from './host-view.js'
+import { installedHostSpec } from './installed-host-spec.js'
+
+/** The pool, and the one way an installed integration's host is started. */
+export interface IntegrationHost extends HostPool {
+  /** Starts the host of an installed integration, or finds it live; resolves once its document is up. */
+  start: (principal: Principal) => Promise<AcquireResult>
+}
+
+export function createIntegrationHostSubsystem (): Subsystem {
+  let pool: HostPool | undefined
+  return {
+    name: 'integration-host',
+    afterReady: (ctx) => {
+      const { integrations, routes } = ctx
+      if (integrations === undefined || routes === undefined) {
+        console.error('[integration-host] hosting integrations is not available: the registry or the routes did not start')
+        return
+      }
+      const userData = app.getPath('userData')
+      const bundles = nodeLoaderStorageIn(bundlesRoot(userData))
+      const preload = join(import.meta.dirname, '../preload/integration-host.js')
+      const made = createHostPool({
+        privateSession: ctx.privateSession,
+        fork: (spec) => createHostProcess({
+          open: async () => openedHostOf(await openHostView({
+            origin: spec.origin,
+            declarationId: spec.declarationId,
+            source: spec.source,
+            entryUrl: spec.entryUrl,
+            preload,
+            tunnelOf: (target) => routes.controller.tunnelOf(target)
+          })),
+          channel: () => new MessageChannelMain() as unknown as HostChannel,
+          log: (message) => { console.warn(message) }
+        }),
+        clearStorage: async (origin, declarationId) => {
+          const partition = hostPartition(origin, declarationId)
+          if (partition !== null) await clearHostPartition(partition, userData)
+        },
+        log: (message) => { console.warn(message) }
+      })
+      pool = made
+      publishIntegrationHost(ctx, { ...made, start: async (principal) => await made.acquire(principal, () => installedHostSpec(integrations, bundles, principal)) })
+    },
+    beforeQuit: async () => { await pool?.shutdown() }
+  }
+}
+
+export const integrationHostSubsystem: Subsystem = createIntegrationHostSubsystem()

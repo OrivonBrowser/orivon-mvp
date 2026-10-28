@@ -36,6 +36,7 @@ import type { PrivateTunnel } from './launch/launch-context.js'
 import type { RouteService } from './route/route-service.js'
 import type { StandardsService } from './standards/standards-service.js'
 import type { BuiltinHealth } from './integrations/builtin-health.js'
+import type { IntegrationHost } from './integration-host/integration-host-subsystem.js'
 import type { IntegrationInstall } from './integrations/integration-install.js'
 import type { IntegrationsService } from './integrations/integrations-service.js'
 import { createPublishedSlot } from './published-slot.js'
@@ -177,6 +178,8 @@ export interface SubsystemContext {
    * Published by `integrationInstallSubsystem`, listed below the loader, the broker and the integrations; a reader treats `undefined` as routine early in startup.
    */
   readonly integrationInstall: IntegrationInstall | undefined
+  /** The pool of sealed hosts (`./integration-host/`): starts one on demand, ends one before its integration is removed. Published by `integrationHostSubsystem`; `undefined` is an integration with no host. */
+  readonly integrationHost: IntegrationHost | undefined
   /**
    * What each row of the registry reports about itself: working, starting, needs setup or failing. Published once the
    * settings are read (`../main/networks/builtins-runner.ts`), as it reads them and the nodes; a reader treats `undefined`
@@ -266,6 +269,7 @@ const schemeHostSlot = createPublishedSlot<SchemeHost>('schemeHost', 'a second o
 const routesSlot = createPublishedSlot<RouteService>('routes', 'a second one would keep a second set of fronts, and a session could be pointed at one the broker does not know')
 const integrationsSlot = createPublishedSlot<IntegrationsService>('integrations', 'a second one would hold a second registry of the person\'s integrations, and a change made to one would not reach what the other keeps')
 const integrationInstallSlot = createPublishedSlot<IntegrationInstall>('integrationInstall', 'a second one would keep a second line of installs, and two of them could add the same integration at once')
+const integrationHostSlot = createPublishedSlot<IntegrationHost>('integrationHost', 'a second one would run a second set of hosts, so the cap on live hosts and the end of a host before its integration is removed would each cover only part of them')
 const integrationHealthSlot = createPublishedSlot<BuiltinHealth>('integrationHealth', 'a second one would report a row working that the first reports needing setup')
 const standardsSlot = createPublishedSlot<StandardsService>('standards', 'a second one would hold a second registry and a second set of providers, and a call could be answered by a provider the person never ordered')
 const showNoticeSlot = createPublishedSlot<(notice: { readonly title: string, readonly message: string }) => void>('showNotice', 'a second one could draw a message somewhere the first does not')
@@ -335,6 +339,10 @@ class SubsystemContextImpl implements SubsystemContext {
 
   get integrations (): IntegrationsService | undefined {
     return integrationsSlot.get(this)
+  }
+
+  get integrationHost (): IntegrationHost | undefined {
+    return integrationHostSlot.get(this)
   }
 
   get integrationInstall (): IntegrationInstall | undefined {
@@ -461,6 +469,11 @@ export function publishRoutes (ctx: SubsystemContext, routes: RouteService): voi
 /** The one sanctioned way to set `ctx.standards` -- see `publishBroker`'s own doc; same guarantee, same reason. */
 export function publishStandards (ctx: SubsystemContext, standards: StandardsService): void {
   standardsSlot.publish(ctx, standards)
+}
+
+/** The one sanctioned way to set `ctx.integrationHost` -- see `publishBroker`'s own doc; same guarantee, same reason. */
+export function publishIntegrationHost (ctx: SubsystemContext, host: IntegrationHost): void {
+  integrationHostSlot.publish(ctx, host)
 }
 
 /** The one sanctioned way to set `ctx.integrations` -- see `publishBroker`'s own doc; same guarantee, same reason. */

@@ -38,6 +38,7 @@ import { embedSubsystem } from './embed/embed-subsystem.js'
 import { childrenSubsystem } from './children/children-subsystem.js'
 import { loaderSubsystem } from '../loader/subsystem.js'
 import { integrationsSubsystem } from './integrations/integrations-subsystem.js'
+import { integrationHostSubsystem } from './integration-host/integration-host-subsystem.js'
 import { integrationInstallSubsystem } from './install/integration-install-subsystem.js'
 import { localNodePortGateSubsystem } from './sessions/local-node-port-gate.js'
 import { ownListenerMediaGateSubsystem } from './sessions/own-listener-media-gate.js'
@@ -84,6 +85,7 @@ export const subsystems: Subsystem[] = [
   // build step 3: shim      -> src/shim/
   loaderSubsystem, // build step 4: loader -> src/loader/
   integrationsSubsystem, // the registry of integrations: built-ins and installed ones, and what the person accepted for each -> src/main/integrations/. Publishes ctx.integrations. Reads neither ctx.broker nor ctx.loader; listed below loaderSubsystem for the packages that install through both.
+  integrationHostSubsystem, // the sealed hosts the installed integrations run in, started on demand and ended before an integration is removed -> src/main/integration-host/. Publishes ctx.integrationHost. Reads ctx.integrations AND ctx.routes -- must stay below both, and above integrationInstallSubsystem.
   integrationInstallSubsystem, // adding and removing the integrations a site offers -> src/main/install/. Publishes ctx.integrationInstall. Reads ctx.broker, ctx.loader, ctx.standards AND ctx.integrations -- must stay below all four.
   appInstallSubsystem, // queue item S4-4: install-time consent -> src/main/app-install.ts. Reads ctx.broker AND ctx.loader -- must stay below both brokerIpcSubsystem and loaderSubsystem.
   // S4-2: the discovery trigger -> src/main/manifest-hint.ts. Reads BOTH

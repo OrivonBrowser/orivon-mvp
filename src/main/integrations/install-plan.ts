@@ -43,6 +43,8 @@ export interface DeclarationContext {
   readonly standards: StandardsRead
   /** The other declarations installed in the same step, which count beside the registry's rows. */
   readonly alongside?: readonly Integration[]
+  /** Leaves out the check that this build can run the declaration's hosting. Only a test build's install seam sets it. */
+  readonly skipRunnableGate?: boolean
 }
 
 function runnableRefusal (declaration: Integration): Refusal | null {
@@ -53,7 +55,7 @@ function runnableRefusal (declaration: Integration): Refusal | null {
 function checksOf (declaration: Integration, context: DeclarationContext, uses: readonly PlannedUse[]): readonly Refusal[] {
   const { origin, entries, standards, alongside = [] } = context
   if (integrationPrincipal(origin, declaration.id) === null) return [unsafeOrigin(origin)]
-  const gate = runnableRefusal(declaration)
+  const gate = context.skipRunnableGate === true ? null : runnableRefusal(declaration)
   const cycle = cycleRefusal(declaration, origin, entries, alongside)
   return [
     ...(gate === null ? [] : [gate]),
@@ -121,6 +123,8 @@ export interface InstallPlanDeps {
   readonly standards: StandardsRead
   readonly softeningFor: SofteningLookup
   readonly now: () => number
+  /** See `DeclarationContext.skipRunnableGate`. */
+  readonly skipRunnableGate?: boolean
 }
 
 export interface InstallPlanRequest {
@@ -162,7 +166,7 @@ function itemOf (declaration: Integration, others: readonly Integration[], read:
   const principal = integrationPrincipal(origin, declaration.id)
   const declarationHash = declarationHashOf(declaration)
   const uses = plannedUses(declaration, deps.standards)
-  const refusals = checksOf(declaration, { origin, entries: deps.integrations.entries(), standards: deps.standards, alongside: others }, uses)
+  const refusals = checksOf(declaration, { origin, entries: deps.integrations.entries(), standards: deps.standards, alongside: others, ...(deps.skipRunnableGate === true ? { skipRunnableGate: true } : {}) }, uses)
   return {
     id: registryIdOf(origin, declaration),
     principal,
