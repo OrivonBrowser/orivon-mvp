@@ -270,6 +270,33 @@ Three places lead to the one install above, and none adds anything itself.
 
 Each entry point refuses a private window before it reads an address, with the install's own words.
 
+## The kill switch
+
+Orivon keeps a list of what it has turned off ([ADR-TBD](../decisions/ADR-TBD-the-browser-holds-a-kill-switch-for-integrations.md)).
+It is one file, `orivon-revocations/1`, of at most 4096 entries: a `hash` (a declaration's hash, or the hash of the module a
+standard points at), an `origin` (a site, and so all it offers) or a `code` (a standard code), each with a reason of at most
+100 characters. The build carries a list in `resources/integrations/revocations.json`, and a browser asks for a newer one at an
+Orivon `.eth` name about once a day, through the verifier and the route of Orivon's own requests. The list with the newer
+`issued` date is the one in force, and a profile keeps the newest it fetched in `integrations/revocations.json`.
+
+What a list does, with no question to the person:
+
+- **At start and when a newer list arrives,** every installed row it names is `off`, and its health reads 'Turned off by
+  Orivon: <reason>'. A revoked active row of an exclusive group hands its place to the built-in beside it. A built-in is
+  never named.
+- **A revoked row is not switched on,** made the active one or added again. The router and the providers of the standards
+  registry skip it. A standard whose code or module is named leaves the live registry at once.
+- **An install of a revoked integration is refused** with 'Orivon has turned this integration off: <reason>', before any
+  question is drawn. Removing it is allowed.
+- **A newer list that no longer names it** lets the row be switched on and the integration added again.
+
+A private window fetches nothing. It starts on the newer of the build's list and the copy of the profile's list it was given
+beside the integrations allowed there.
+
+`RESERVED_NAMESPACES` and `isReservedCode` (`src/integrations/reserved.ts`) say what an integration cannot claim: every ICANN
+top-level domain, the special-use names and `.orivon` as a namespace, and any code only Orivon may define. They are built on
+`RESERVED_TOP_LEVEL_DOMAINS` of `src/protocols/reserved-names.ts`, the one special-use list of the protocol layer.
+
 ## Hosting shapes
 
 - **Page-hosted.** A hidden page at the integration's own origin, answering the browser through a
@@ -319,3 +346,4 @@ on the Electron shell.
 | The loader | `src/loader/manifest/integrations.ts`, `standards.ts` and `widgets.ts` validate the three fields; `declarationHashOf` is the hash of one declaration's canonical JSON; `src/loader/update-route.ts` tells an update what changed in them |
 | The registry | `src/integrations/`: the entries and their changes, health, the grant record and the dependency graph; the risk of each grant is `integrationGrantRow` in `src/standards/risk-table.ts` |
 | The install plan | `src/main/integrations/install-plan.ts` builds it and exports `checkDeclaration`, the checks of one declaration that on-the-fly use runs too; `install-refusals.ts` holds the words, `reach-tables.ts` the reach classes and the verdict on each official function |
+| The kill switch | `src/integrations/revocations.ts` (the format, parsing, the newer list wins, what a list names), `revoked-rows.ts` (turning rows off) and `reserved.ts`; `src/main/integrations/revocation-feed.ts` (the daily fetch), `revocation-store.ts` (the profile's copy), `bundled-revocations.ts`, `revocation-subsystem.ts` and `revoked-standards.ts`; the list the build carries is `resources/integrations/revocations.json` |

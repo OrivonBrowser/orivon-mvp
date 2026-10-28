@@ -31,10 +31,13 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `remove-integration.ts` | `removeIntegration`: the host first, then the code grants, rows, record and the defined standard, and the bundle with the site's last integration |
 | `restore-standards.ts` | at each start, reads the standards of the installed integrations again from their bundle into the live registry |
 | `install-entry-points.ts` | where an install starts: the typed address of 'Add from a site...' read as a site's origin, the one integration the popover adds, both refused first in a private window; the integrations a site added, which its Delete names and removes |
+| `revocation-feed.ts`, `revocation-store.ts`, `bundled-revocations.ts` | the daily fetch of the revocation list through the function it is handed, the profile's copy of the newest list (`integrations/revocations.json`) and the time of the last answer, and the list the build carries (`resources/integrations/revocations.json`) |
+| `revocation-subsystem.ts`, `revocation-test-seam.ts`, `revoked-standards.ts` | starts the fetch for a normal window (a private window starts none) with the address and schedule of the build, which a test build takes from `ORIVON_TEST_REVOCATIONS_URL`; takes the standards a list names out of the live registry |
 | `turns.ts`, `integration-install.ts` | one queue for the installs and removals of a profile, and what the rest of the browser is given: `install`, `remove` and the entry points (`installFrom`, `addOne`) |
 
-**Tied to Electron?** Only `integrations-subsystem.ts`, which publishes into the subsystem context. The rest is plain
-TypeScript over `node:fs` and runs under plain vitest.
+**Tied to Electron?** Only `integrations-subsystem.ts`, which publishes into the subsystem context, and
+`revocation-subsystem.ts`, which starts the fetch and reads the list through `netFetchJson`, the route Orivon's own requests take.
+The rest is plain TypeScript over `node:fs` and runs under plain vitest.
 
 **What it depends on.** [`src/integrations/`](../../integrations/) (the model, the changes, the record),
 [`src/contracts/`](../../contracts/), [`src/broker/policy/`](../../broker/policy/) (principals, origins, the standard-code rules),
@@ -164,3 +167,14 @@ the origin with a slash: anything else, a user name or a password, a blank or a 
 who declines the question has done nothing wrong, so `installFrom` answers `ok` and nothing was added. `providedBy` lists what an
 origin added from the registry's rows, once for each integration, never a built-in; a site's Delete names them and removes them
 through `remove`.
+
+**A revoked row is off in the service, not only on the page.** `IntegrationsService` applies the list when it is created and
+whenever `setRevocations` takes a newer one, and `apply` refuses any change that would leave a revoked row running as
+`not-switchable`, so no caller (a page, an install, the domain command) can switch one on. The providers of the standards
+registry and the router read `revocationOf`, so a row Orivon turned off is skipped even in the moment before a change reaches
+it. `setRevocations` takes only a list issued after the one in force, so an older list cannot lift a revocation, and a private
+session applies a later list in memory and writes nothing.
+
+**The test build asks fast, the ordinary build once a day.** `revocation-test-seam.ts` hands the feed a loopback address and a
+schedule of a second when `ORIVON_TEST_REVOCATIONS_URL` names one, and nothing when it names none, so a test run starts no
+fetch it did not set up. The variable is one of the markers `check:dev-grant-absent` looks for in an ordinary build.
