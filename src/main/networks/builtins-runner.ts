@@ -1,0 +1,65 @@
+// Wires the built-in integrations to the live things they report on and follow: the settings, the extensions of the
+// default session, and the same nodes, light client and Nym tunnel the Available networks popup reads. The decisions are
+// `../integrations/builtin-health.ts`'s and `../integrations/seed-builtins.ts`'s.
+
+import { session } from 'electron'
+import { createBuiltinHealth } from '../integrations/builtin-health.js'
+import type { HealthSettingKey } from '../integrations/builtin-health.js'
+import { mirrorBuiltins } from '../integrations/seed-builtins.js'
+import { publishIntegrationHealth } from '../registry.js'
+import type { SubsystemContext } from '../registry.js'
+import type { SettingsStore } from '../settings/settings-store.js'
+import { ipfsNode } from '../verifier/ipfs-node-subsystem.js'
+import { swarmNode } from '../verifier/swarm-node-subsystem.js'
+import { lightClientForcedOff, onVerifierChange, verifierView } from '../verifier/verifier-subsystem.js'
+import { nymSourceFor } from './nym-watch.js'
+
+const HEALTH_SETTINGS: ReadonlySet<string> = new Set<HealthSettingKey>(['web3.lightClient', 'web3.loadOrder', 'web3.swarmNode', 'network.nym.enabled', 'network.route.kind', 'network.route.proxy'])
+
+/**
+ * Registers the rows that follow a setting or an extension and publishes the health every row reports. The session's loaded
+ * extensions are the truth for what is enabled: an extension loads before the registry file says so.
+ */
+export function startBuiltins (settings: SettingsStore, ctx: SubsystemContext): void {
+  const { integrations } = ctx
+  if (integrations === undefined) return
+  const loaded = session.defaultSession.extensions
+  const extensions = {
+    list: () => {
+      const enabled = new Set(loaded.getAllExtensions().map((extension) => extension.id))
+      const known = new Set([...enabled, ...(ctx.extensions?.list() ?? []).map((extension) => extension.id)])
+      return [...known].map((id) => ({ id, enabled: enabled.has(id) }))
+    },
+    onChange: (listener: () => void) => {
+      loaded.on('extension-loaded', listener)
+      loaded.on('extension-unloaded', listener)
+      return () => {
+        loaded.removeListener('extension-loaded', listener)
+        loaded.removeListener('extension-unloaded', listener)
+      }
+    }
+  }
+  mirrorBuiltins(integrations, { settings: { get: (key) => settings.get(key), onChange: (listener) => settings.onChange(listener) }, extensions })
+
+  const nym = nymSourceFor(ctx)
+  publishIntegrationHealth(ctx, createBuiltinHealth({
+    settings: { get: (key) => settings.get(key) },
+    lightClient: { view: verifierView, forcedOff: lightClientForcedOff },
+    ipfs: ipfsNode,
+    swarm: swarmNode,
+    nym,
+    entries: () => integrations.entries(),
+    hasProvider: (code, caller) => ctx.standards?.router.hasProvider(code, caller) ?? false,
+    onChange: (listener) => {
+      const stops = [
+        settings.onChange(({ key }) => { if (HEALTH_SETTINGS.has(key)) listener() }),
+        onVerifierChange(listener),
+        ipfsNode.onChange(listener),
+        swarmNode.onChange(listener),
+        nym.onChange(listener),
+        integrations.onChange(listener)
+      ]
+      return () => { for (const stop of stops) stop() }
+    }
+  }))
+}

@@ -1,0 +1,107 @@
+// The rows of "Uses from your browser" for one declaration: each code it calls, the groups of it the person would grant,
+// whether a group can carry data out, and who answers the code now. Read from the standards the browser holds today.
+import type { Integration, StandardCode } from '../../contracts/index.js'
+import type { StandardRegistryView } from '../../standards/registry.js'
+import type { Section } from '../../standards/floors.js'
+import type { ProviderTable } from '../standards/standard-router.js'
+import { CHANNEL_WORDS, OFFICIAL_FUNCTION_REACH, REACH_CLASS_BY_TYPE, isOfficialModule } from './reach-tables.js'
+import type { Reach } from './reach-tables.js'
+
+/** What the plan reads the browser's standards through. Both halves are on `ctx.standards`. */
+export interface StandardsRead {
+  readonly view: StandardRegistryView
+  readonly providers?: ProviderTable | undefined
+}
+
+/** `unclassified`: the browser has no verdict on what the group sends out, because its code is not Orivon's own or the function is not listed. */
+export type UseReach = Reach | 'unclassified'
+
+export interface PlannedGroup {
+  readonly id: string
+  readonly words: string
+  readonly risk: number
+  readonly section: Section
+  readonly reach: UseReach
+}
+
+export interface Answerer {
+  readonly id: string
+  readonly name: string
+  readonly where: string
+}
+
+export interface PlannedUse {
+  readonly code: StandardCode
+  readonly optional: boolean
+  readonly why: string
+  /** The browser holds a definition of the code. Without one there are no groups to grant. */
+  readonly defined: boolean
+  /** The definition is one Orivon ships. */
+  readonly official: boolean
+  /** The code can reach keys, addresses, an Account or payments. */
+  readonly reachesKeys: boolean
+  /** The groups of the code the person grants, without those only the browser uses. */
+  readonly groups: readonly PlannedGroup[]
+  /** What the prompt names when a logic integration can send data out through the code; empty for a use that cannot. */
+  readonly flags: readonly string[]
+  /** Who answers the code now, in the person's order. */
+  readonly answeredBy: readonly Answerer[]
+}
+
+const KEY_SECTIONS: ReadonlySet<Section> = new Set<Section>(['addresses', 'account', 'payments'])
+
+function reachOfGroup (view: StandardRegistryView, code: StandardCode, groupId: string): UseReach {
+  const module = view.lookup(code)
+  if (module === null || !isOfficialModule(module)) return 'unclassified'
+  const functions = view.functionsFor(code, [groupId])
+  const verdicts = functions.map((name) => OFFICIAL_FUNCTION_REACH[`${module.code}.${name}`])
+  if (functions.length === 0 || verdicts.some((verdict) => verdict === undefined)) return 'unclassified'
+  if (module.groups[groupId]?.section === 'write' || verdicts.includes('writes')) return 'writes'
+  return verdicts.includes('sends') ? 'sends' : 'free'
+}
+
+function reachesKeys (view: StandardRegistryView, code: StandardCode, groups: readonly PlannedGroup[]): boolean {
+  const module = view.lookup(code)
+  if (module === null) return false
+  if (module.kind === 'crypto' || groups.some((group) => KEY_SECTIONS.has(group.section))) return true
+  return view.functionsFor(code, groups.map((group) => group.id)).some((name) => module.functions[name]?.effect === 'account')
+}
+
+function flagsOf (code: StandardCode, moduleCode: string | undefined, groups: readonly PlannedGroup[], defined: boolean): readonly string[] {
+  const unknown = `Can send data out through ${code}`
+  if (!defined) return [unknown]
+  const words = groups.filter((group) => group.reach !== 'free').map((group) => CHANNEL_WORDS[`${moduleCode ?? ''}.${group.id}`] ?? unknown)
+  return [...new Set(words)]
+}
+
+/** Who answers the code now, as the router picks: the browser for a code or group it answers itself, else the providers in the person's order. */
+function answerersOf (view: StandardRegistryView, providers: ProviderTable | undefined, moduleCode: string, code: StandardCode, groups: readonly PlannedGroup[]): readonly Answerer[] {
+  if (providers === undefined) return []
+  const asks = groups.length === 0 ? [view.isCoreAnswered(code)] : groups.map((group) => view.isCoreAnswered(code, group.id))
+  const rows = asks.flatMap((core) => core ? providers.coreFor(moduleCode) : providers.providersFor(moduleCode))
+  const seen = new Set<string>()
+  return rows.filter(({ id }) => !seen.has(id) && seen.add(id)).map(({ id, name, where }) => ({ id, name, where }))
+}
+
+export function plannedUses (declaration: Integration, standards: StandardsRead): readonly PlannedUse[] {
+  const { view, providers } = standards
+  const logic = REACH_CLASS_BY_TYPE[declaration.type] === 'logic'
+  return (declaration.uses ?? []).map((use) => {
+    const described = view.describe(use.code)
+    const module = view.lookup(use.code)
+    const groups = (described?.groups ?? []).filter((group) => !group.browserOnly).map((group): PlannedGroup =>
+      ({ id: group.id, words: group.words, risk: group.risk, section: group.section, reach: reachOfGroup(view, use.code, group.id) }))
+    const defined = module !== null
+    return {
+      code: use.code,
+      optional: use.optional === true,
+      why: use.why,
+      defined,
+      official: module !== null && isOfficialModule(module),
+      reachesKeys: reachesKeys(view, use.code, groups),
+      groups,
+      flags: logic ? flagsOf(use.code, module?.code, groups, defined) : [],
+      answeredBy: module === null ? [] : answerersOf(view, providers, module.code, use.code, groups)
+    }
+  })
+}

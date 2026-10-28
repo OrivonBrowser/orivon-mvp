@@ -1,0 +1,84 @@
+// The words of every refusal an install makes after the plan: what the checks of a declaration found, and what stopped
+// the run. Each has a stable code, as the plan's refusals (`./install-refusals.ts`) do.
+import type { StandardCode } from '../../contracts/index.js'
+
+export type RunRefusalCode =
+  | 'provider-silent'
+  | 'provider-malformed'
+  | 'feed-unreadable'
+  | 'bad-search'
+  | 'bundle-unavailable'
+  | 'file-missing'
+  | 'module-hash'
+  | 'module-invalid'
+  | 'module-wrong-code'
+  | 'decoder-unchecked'
+  | 'decoder-failed'
+  | 'conformance-failed'
+  | 'other-bundle'
+  | 'already-added'
+  | 'declared-differently'
+  | 'too-large'
+  | 'too-many'
+  | 'not-saved'
+
+export interface RunRefusal {
+  readonly code: RunRefusalCode
+  readonly words: string
+}
+
+const refusal = (code: RunRefusalCode, words: string): RunRefusal => ({ code, words })
+
+export const providerSilent = (): RunRefusal =>
+  refusal('provider-silent', 'This score provider did not answer.')
+
+export const providerMalformed = (subject: string): RunRefusal =>
+  refusal('provider-malformed', `This score provider's ${subject} files are not in the Web3 Score format.`)
+
+export const feedUnreadable = (): RunRefusal =>
+  refusal('feed-unreadable', 'This catalogue did not answer with a feed Orivon can read.')
+
+export const badSearch = (): RunRefusal =>
+  refusal('bad-search', 'This search engine\'s address cannot be searched with: it has to be an https address with %s where the search goes.')
+
+export const bundleUnavailable = (origin: string, reason: string): RunRefusal =>
+  refusal('bundle-unavailable', `Orivon could not download the files ${origin} publishes: ${reason}`)
+
+export const fileMissing = (origin: string, path: string): RunRefusal =>
+  refusal('file-missing', `${path} is not among the files ${origin} publishes.`)
+
+export const moduleHash = (path: string): RunRefusal =>
+  refusal('module-hash', `${path} is not the file its site declared: its hash is different.`)
+
+export const moduleInvalid = (path: string, problem: string): RunRefusal =>
+  refusal('module-invalid', `${path} is not a valid standard: ${problem}`)
+
+export const moduleWrongCode = (path: string, found: string, wanted: StandardCode): RunRefusal =>
+  refusal('module-wrong-code', `${path} defines ${found}, and the site declared ${wanted}.`)
+
+export const decoderUnchecked = (path: string): RunRefusal =>
+  refusal('decoder-unchecked', `This version of Orivon cannot check the decoder in ${path} yet, so it does not add a standard that carries one.`)
+
+export const decoderFailed = (path: string, why: string): RunRefusal =>
+  refusal('decoder-failed', `The decoder in ${path} ${why}.`)
+
+export const conformanceFailed = (name: string, failed: number, ran: number): RunRefusal =>
+  refusal('conformance-failed', `${name} did not pass ${String(failed)} of its ${String(ran)} tests, so it is not added.`)
+
+export const otherBundle = (origin: string): RunRefusal =>
+  refusal('other-bundle', `Update the integrations of ${origin} first: they run another version of its files.`)
+
+export const alreadyAdded = (name: string): RunRefusal =>
+  refusal('already-added', `${name} is added already.`)
+
+export const declaredDifferently = (name: string, origin: string): RunRefusal =>
+  refusal('declared-differently', `${name} is added already, as an older version of what ${origin} declares now.`)
+
+export const tooLarge = (name: string): RunRefusal =>
+  refusal('too-large', `${name} asks for more than one question can show, so it is not added.`)
+
+export const tooMany = (names: readonly string[]): RunRefusal =>
+  refusal('too-many', `${names.join(', ')} ask for more than one question can show together. Add them in smaller groups.`)
+
+export const notSaved = (): RunRefusal =>
+  refusal('not-saved', 'Orivon could not save the change, so nothing was added.')

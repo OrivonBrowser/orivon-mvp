@@ -108,6 +108,20 @@ takes an optional `runSpawnSync` to answer it, given only where a Worker's `oriv
 ([`../child-process/`](../child-process/)'s `spawn.ts`'s `launch()`) -- the grandchild it starts
 runs on THIS thread, asynchronously, same as any other child; only the Worker that asked blocks.
 
+**`orivon.use` is a call at the top of a Worker's `orivon`, and its handles cross as code handles.**
+`orivon-client.ts`'s `TOP_LEVEL_CALLABLE` names the members of `orivon` that are functions themselves, not
+namespaces of calls; `use` is the only one today, and the Worker's synchronous twin has none. The page's
+`orivon.use` answers handles that are frozen, have no prototype and hold only `code` and functions
+([`../../preload/surface/`](../../preload/surface/)), which structured clone cannot copy, so the server
+(`orivon-server.ts`'s `isCodeHandle`) describes one as a `HandleDescriptor` with `code: true`, its function names and its
+`code` as data, and the client freezes the list it answers and rebuilds each handle frozen, with no prototype, `code` and one function per name, each calling the
+page by the descriptor's number. A code handle has no `close` and no `closed`: it holds nothing open, so it never keeps
+a forked child alive and nothing closes it before the port is disposed (`dispose()` skips it even when one of its functions
+is called `close`). A handle's functions only ask the page for that code's function, so the server gives one number to every
+handle with the same code and function names, and a Worker that asks again and again adds nothing to its table. A
+synchronous reply refuses a code handle by name (`not-applicable`), as it refuses a stream. A Worker that serves its own
+`orivon` to a child relays the call and the handle up the same way.
+
 **A Worker that starts a child serves its own `orivon` to it, and the call travels up to the page.**
 `serveOrivon` finds a method only among an object's own properties, so a name inherited from
 `Object.prototype` is never callable; the Worker's `orivon` is a Proxy, so `orivon-client.ts` gives

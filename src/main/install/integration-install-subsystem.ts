@@ -1,0 +1,56 @@
+// Publishes ctx.integrationInstall: the install of the integrations a site offers, closed over this process's one loader,
+// broker, standards and registry of integrations, with the site's files held in a store of their own. Puts back, at each
+// start, the standards the installed integrations define. Kept apart from the runner, which stays free of Electron, as
+// app-install-subsystem.ts is from app-install.ts.
+//
+// Must be listed after loaderSubsystem, brokerIpcSubsystem, standardsSubsystem and integrationsSubsystem.
+import { isDevEthName } from '../dev/eth-resolver.js'
+import { netFetchJson } from '../browsing/score-provider-client.js'
+import { askCaller } from '../consent/ask-caller.js'
+import { createIntegrationBundles } from '../integrations/integration-bundles.js'
+import { createIntegrationInstall } from '../integrations/integration-install.js'
+import { restoreInstalledStandards } from '../integrations/restore-standards.js'
+import { publishIntegrationInstall } from '../registry.js'
+import type { Subsystem } from '../registry.js'
+import { createDecoderHost } from '../standards/decoder-host/decoder-host-launch.js'
+import { createDecoderRunner } from '../standards/decoder-runner.js'
+import type { DecoderRunner } from '../standards/decoder-runner.js'
+import { electronFetch } from '../../loader/electron/fetch.js'
+import { electronResolveHost } from '../../loader/electron/resolve.js'
+import { installIntegrationInstallTestHook } from './integration-install-test-hook.js'
+
+export const integrationInstallSubsystem: Subsystem = {
+  name: 'integration-install',
+  afterReady: async (ctx) => {
+    const { integrations, loader, standards, broker } = ctx
+    if (integrations === undefined || loader === undefined || standards === undefined || broker === undefined) {
+      console.error('[integrations] adding integrations is not available: the loader, the broker, the standards or the registry did not start')
+      return
+    }
+    const bundles = createIntegrationBundles({ userData: ctx.app.getPath('userData'), fetch: electronFetch, resolve: electronResolveHost, now: () => Date.now() })
+    // The host that runs a decoder is forked on the first decode, so a start that adds no standard never forks it.
+    let runner: DecoderRunner | undefined
+    const decoders: Pick<DecoderRunner, 'checkVectors'> = {
+      checkVectors: async (decoder, wasm) => await (runner ??= createDecoderRunner({ host: createDecoderHost() })).checkVectors(decoder, wasm)
+    }
+    const install = createIntegrationInstall({
+      loader,
+      integrations,
+      standards: { view: standards.view, providers: standards.providers },
+      // Read at the moment of the question: the shield is published once the shell exists.
+      softeningFor: async (origin, badge) => ctx.scoreSofteningFor === undefined ? { level: undefined, badge: undefined } : await ctx.scoreSofteningFor(origin, badge),
+      now: () => Date.now(),
+      bundles,
+      registry: standards.registry,
+      use: broker.use,
+      provider: { fetchJson: netFetchJson, isDevEthName },
+      decoders,
+      ask: askCaller,
+      // An integration has no host of its own yet, so there is nothing to stop first.
+      endHost: async () => {}
+    })
+    await restoreInstalledStandards({ integrations, bundles, registry: standards.registry })
+    publishIntegrationInstall(ctx, install)
+    installIntegrationInstallTestHook(install)
+  }
+}

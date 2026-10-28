@@ -13,7 +13,22 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `grant-store.ts` | `integrations/grants.json`, the record of what the person accepted, by principal |
 | `registry-assembly.ts` | puts the files and the built-ins this build ships together at start-up, and repairs what a hand-edited file would break |
 | `integrations-service.ts` | `IntegrationsService`: the rows, `providersFor`, `onChange`, `seedBuiltIns`, `change`, `install`, `uninstall`, `setPrivateWindows` and the grant store |
-| `integrations-subsystem.ts` | creates the service and publishes it as `ctx.integrations` |
+| `integrations-subsystem.ts` | creates the service, publishes it as `ctx.integrations` and registers the built-ins |
+| `builtins/` | the rows this build ships, one source for each feature (`network-nodes`, `name-resolution`, `tunnels`, `loading`, `dashboard`, `extensions`, `standards`); `index.ts` lists them in `BUILTIN_SOURCES`, where a feature that ships a built-in appends one line |
+| `seed-builtins.ts` | registers the sources at each start, and keeps the rows that mirror a setting or an extension level with it |
+| `builtin-health.ts` | what each row reports about itself, from the switch in Settings, the node or tunnel, and the codes it uses |
+| `install-plan.ts` | `buildInstallPlan` (what installing a site's integrations would do, and why a declaration is refused) and `checkDeclaration` (the checks of one declaration, which use on the fly runs too) |
+| `install-refusals.ts` | the words and the code of every refusal an install makes |
+| `planned-uses.ts`, `reach-checks.ts`, `reach-tables.ts` | the rows of the codes a declaration uses, the reach-class refusals, and the tables they read (the reach class of each type, the verdict on each official function) |
+| `code-governance.ts`, `cycle-check.ts` | who may define a code and which codes a type may provide; whether a declaration closes a cycle |
+| `conformance-at-install.ts`, `provider-checks.ts` | the vectors of a module a declaration provides, run at install; the check that a score provider answers in its format |
+| `item-checks.ts` | the checks of one declaration before the question: its provider answers, its feed parses, its search address works, its standard's module is the file declared and valid, its decoder passes its vectors |
+| `install-prompt.ts` | the one question of an install: a row for each grant and each use, the facts shown, and the answer read back (nothing is added unless Add to browser was pressed) |
+| `install-runner.ts`, `run-refusals.ts` | `createInstallRunner`: fetch, check, ask, then write in an order that can be taken back; the words and codes of the refusals it adds to the plan's |
+| `integration-bundles.ts`, `bundle-folder.ts` | the loader over the store of the bundles integrations run from, one folder for each offering origin, and where that folder is |
+| `remove-integration.ts` | `removeIntegration`: the host first, then the code grants, rows, record and the defined standard, and the bundle with the site's last integration |
+| `restore-standards.ts` | at each start, reads the standards of the installed integrations again from their bundle into the live registry |
+| `turns.ts`, `integration-install.ts` | one queue for the installs and removals of a profile, and the pair (`install`, `remove`) the rest of the browser is given |
 
 **Tied to Electron?** Only `integrations-subsystem.ts`, which publishes into the subsystem context. The rest is plain
 TypeScript over `node:fs` and runs under plain vitest.
@@ -21,7 +36,16 @@ TypeScript over `node:fs` and runs under plain vitest.
 **What it depends on.** [`src/integrations/`](../../integrations/) (the model, the changes, the record),
 [`src/contracts/`](../../contracts/), [`src/broker/policy/`](../../broker/policy/) (principals, origins, the standard-code rules),
 [`src/broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts), and
-[`src/loader/manifest/integrations.ts`](../../loader/manifest/integrations.ts) (the reader of a pinned declaration and its hash).
+[`src/loader/manifest/integrations.ts`](../../loader/manifest/integrations.ts) (the reader of a pinned declaration and its hash),
+[`src/standards/official/`](../../standards/official/) (the modules a row is registered for) and
+[`src/protocols/resolution/load-order.ts`](../../protocols/resolution/load-order.ts) (the sources of 'Load sites from'). It reads the
+types of the nodes, the light client and Nym from [`../verifier/`](../verifier/), [`../route/`](../route/) and
+[`../../protocols/local-node/`](../../protocols/local-node/), and nothing else of them. The install plan reads the types of
+[`src/loader/`](../../loader/) (the first-visit read of a manifest), the modules and the risk table of [`src/standards/`](../../standards/),
+and the type of the score lookup in [`../consent/score-softening.ts`](../consent/score-softening.ts) and of the providers in
+[`../standards/standard-router.ts`](../standards/standard-router.ts). An install also runs the loader (`fetchForInstall`, `installFetched`, over a store of its own),
+the live registry in [`../standards/live-registry.ts`](../standards/live-registry.ts), the decoder runner in [`../standards/`](../standards/) and the two doors of
+the broker that take an integration's principal; the question is asked through a function it is handed.
 
 **What it must never import.** `electron`, and anything that opens a connection or a window.
 
@@ -66,3 +90,54 @@ there, as in a normal window; nor does a named group whose built-ins are all off
 **The namespaces before Electron is ready.** `readInstalledNamespacesBeforeReady` reads `installed.json` synchronously, by the
 same checks as the service, and answers the keys of the name-resolution rows that are not off. It does not check them
 against the namespace grammar or the reserved list: a caller that composes them into a command-line switch has to.
+
+**A built-in is registered by the browser at each start, and its choices are the person's.** `describeBuiltins` lists
+every row from `BUILTIN_SOURCES` and `seedBuiltIns` adds the ones that are not there, so a row keeps the order, state
+and answer to 'Allow in private windows' the person gave it. A source is a pure function of `BuiltinEnv`. The row of uBlock Origin is described
+whether or not the extension is installed, and is off while it is not. No row is ever removed: the service refuses an edit that drops a
+built-in, whichever path asks, and a row that is not described at a start keeps its remembered choices.
+
+**A row that mirrors something else is read through, never written.** The tunnel is chosen in Settings
+(`network.route.kind`), the load order in Settings (`web3.loadOrder`) and uBlock Origin in the Extensions page, and each of
+those stays the one writer. `mirrorBuiltins` puts the rows where those say, at start and at each change, and applies an edit
+only when it would change a row. An installed tunnel the person made active is left alone. The extension's own switch,
+not the registry file, is what 'enabled' means for uBlock Origin, because an extension loads before the file is written.
+
+**Health is its own row's condition first, then what the row uses.** A node reads its switch in Settings before what the node
+says, so 'Turned off in Settings' wins over a stale state. A use is unmet when no row that is on and works provides it; when
+no row stands for the code at all, the router's answer decides. Health reads state and never calls a provider, so a cycle of uses cannot make it loop.
+
+**A call is judged by where its arguments go, not by its `effect`.** Every function of a network code has the effect
+`network`, reads included, so the effect cannot tell a balance read from a name lookup. `reach-tables.ts` holds a verdict
+for each function of each module Orivon ships: `free` (the arguments stay with the provider the person ordered), `sends` (a
+read whose argument picks the party it reaches: a name lookup can be read at the name's own gateway, an IPFS or Swarm read
+reaches peers the argument chooses) and `writes` (a group in section `write`). A type that holds keys or addresses refuses
+anything but `free`; another logic type is let in and the prompt names the channel. A function with no verdict is
+unclassified and counts as sending data out, and a test over `src/standards/official/` fails on a function the table leaves out,
+so a new official function is judged when it is added. The Ethereum read group counts as `free` on one condition: the calls an
+integration makes follow no off-chain lookup, which the channel that carries an integration's calls has to switch off (provisional
+until that channel exists).
+
+**A code with no definition fails closed.** A type that has the network is refused a use of a code the browser holds no
+definition of, as a type that holds keys is: what the code reaches is not known, and a standard offered in the same plan is
+not in the registry until it is installed. A code grant to an integration principal has to re-run `reachRefusals` against the
+live registry, since the plan's check ran before the definition existed.
+
+**The plan is a read, and refusals are listed, not thrown.** `buildInstallPlan` writes nothing and answers a plan whose items each carry
+their refusals, so a site that offers three integrations can be added in part. Only what stops the whole read (a private window, a site
+that cannot be read, nothing offered, an integration the site does not offer) answers a refusal in place of a plan. The private-window
+check is the first line, before the loader is asked for anything.
+
+**An install is one question, and what it writes can be taken back.** The runner fetches the site's files into the bundle store, checks every
+integration, asks, and only then writes: the bundle pin, the standard in the live registry, the code grants of each integration's principal, each
+record, and the rows last as one change. A step that fails takes back the ones before it, newest first, and a bundle that was not there before is
+released. An answer that is not 'Add to browser' writes nothing and leaves no file. The same declaration added again is skipped, a changed one is
+refused ('declared differently'), and so is a second bundle for a site whose installed integrations run from one.
+
+**Removal is fail-closed in its order.** The host ends and is waited for, the principal's code grants go, and only then the rows and the record, so a
+failure part-way leaves an integration that is still listed and still ended, never one that is gone with its grants kept. A standard that
+the integration defined leaves the live registry, and the bundle goes with the site's last non-built-in integration. Installs and removals share
+one queue, so a removal cannot run between the checks and the writes of an install.
+
+**What an install does not yet cover.** A standard defined in the same install is not in the registry while the plan and the conformance of the
+code it defines are judged. The code grants other principals hold on a standard that is removed and then defined again differently are not dropped.

@@ -8,6 +8,7 @@
 // and the map of origins.
 
 import { isolationKeyFromUrl } from '../policy/origin.js'
+import { integrationNetKey } from '../policy/principal.js'
 import { fail } from '../errors.js'
 import { OriginTable } from './handle-store.js'
 import type { HandleTableFault } from './handle-contracts.js'
@@ -30,9 +31,12 @@ export class OriginRegistry {
    * is "a broker fault; should never be observed by an app, always logged", and
    * origin.ts documents a detached frame resolving to about:blank as an
    * EXPECTED condition -- so this fires in normal operation.
+   *
+   * An integration principal is the one other key: its sockets are a table of their own. Only the net path hands it over,
+   * through `integrationNetKey`; every other capability keys on the broker's `canonical`, which refuses a principal.
    */
   key (origin: string, onFault: (fault: HandleTableFault) => void): string {
-    const canonical = isolationKeyFromUrl(origin)
+    const canonical = isolationKeyFromUrl(origin) ?? integrationNetKey(origin)
     if (canonical === null) {
       const error = fail('internal', 'handle table keyed on a string that is not an origin')
       onFault({ origin, handleId: null, error })

@@ -22,14 +22,14 @@ import type { ErrorPage, SourceOffer } from './error-pages.js'
 import { CONSENT_PATH, SourceConsent } from '../gateway-consent.js'
 import { answerConsent, gatewayOffer, isDocumentLoad } from './gateway-offer.js'
 import { expectedLeafOf } from './leaf-check.js'
-import type { SiteSource } from './sites.js'
+import type { ServedSites } from './sites.js'
 import { NO_CHOICE, loadChoiceOf } from './load-choice-of.js'
 import { paceOf, routeOf } from './route-of.js'
 import type { ServeRoutes } from './route-of.js'
 import { FILE_RETRIES, readWithRetries } from './retry.js'
 import { DIRECT_ROUTE } from '../../route-pace.js'
 import type { SourceHeldNotice } from '../protocol.js'
-import { BUFFERED_RESPONSE_DEADLINE_MS, BufferBudget, FRAME_ANCESTORS_SELF_CSP, PUBLIC_ADDRESS_CSP, SERVED_CONTENT_CSP, sendBody, sendChecked } from './send-body.js'
+import { BUFFERED_RESPONSE_DEADLINE_MS, BufferBudget, FRAME_ANCESTORS_SELF_CSP, MAX_BUFFERED_BYTES, PUBLIC_ADDRESS_CSP, SERVED_CONTENT_CSP, sendBody, sendChecked } from './send-body.js'
 import type { ReadPlan } from './send-body.js'
 
 export { BUFFERED_RESPONSE_DEADLINE_MS, MAX_BUFFERED_BYTES } from './send-body.js'
@@ -158,7 +158,7 @@ function redirectToCanonical (registry: ProtocolRegistry, scheme: string, url: U
   }
 }
 
-async function handle (registry: ProtocolRegistry, sites: SiteSource, routes: ServeRoutes, consent: SourceConsent, onHeld: (notice: Omit<SourceHeldNotice, 'type'>) => void, req: IncomingMessage, res: ServerResponse, budget: BufferBudget, bufferedResponseDeadlineMs: number): Promise<void> {
+async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: ServeRoutes, consent: SourceConsent, onHeld: (notice: Omit<SourceHeldNotice, 'type'>) => void, req: IncomingMessage, res: ServerResponse, budget: BufferBudget, bufferedResponseDeadlineMs: number): Promise<void> {
   const host = hostOf(req, registry.addresses)
   if (host === undefined || (registry.addresses.servedName(host) === undefined && registry.addresses.schemeEndpoint(host) === undefined)) {
     res.writeHead(421, { 'content-type': 'text/plain' }).end("this server answers only the names and addresses Orivon's protocols serve")
@@ -203,11 +203,16 @@ async function handle (registry: ProtocolRegistry, sites: SiteSource, routes: Se
   // The choice made for this site holds in its own partition only: another site's page that embeds it would otherwise load it through a source the person never agreed to there, and learn from the result that they chose one.
   const choice = partition === `https://${host}` ? loadChoiceOf(req) : NO_CHOICE
   try {
-    // One install reads one root: a request naming another means the name moved on mid-load.
+    // One install reads one root: a request naming another means the name moved on mid-load, so it reads where the name points now,
+    // while a page's own requests go on being served from the root its document came from.
     const expected = req.headers[CONTENT_ROOT_HEADER]
     // An update check of an installed app held its mount to the record the app came from, and the reads of that release name its root.
     const named = typeof expected === 'string' && partition !== undefined ? await sites.held?.(host, partition, routeOf(req), expected) : undefined
-    const { site } = named ?? await sites.get(host, partition, routeOf(req), isNavigation(req), isDocumentLoad(req), choice)
+    // Only the shell's own reads (no fetch metadata) may ask where the name points now: a page's request names a root it chose, and is held to the one its document came from.
+    const fromShell = req.headers['sec-fetch-site'] === undefined || req.headers['sec-fetch-site'] === 'none'
+    const { site, crossCheck } = named ?? (typeof expected === 'string' && fromShell
+      ? await sites.latest(host, partition, routeOf(req), isNavigation(req), choice)
+      : await sites.get(host, partition, routeOf(req), isNavigation(req), isDocumentLoad(req), choice))
     root = site.root === undefined ? undefined : rootId(site.root)
     servedByNode = site.servedFrom?.source === 'ipfs-node'
     // A worker outlives the load that registered it and answers later loads, checked ones included: only bytes a check covered may become one.
@@ -222,7 +227,10 @@ async function handle (registry: ProtocolRegistry, sites: SiteSource, routes: Se
       return
     }
     // Before any file is opened: an unchanged root answers with no gateway asked.
-    if (etag !== undefined && req.headers['if-none-match'] === etag) {
+    const unchanged = etag !== undefined && req.headers['if-none-match'] === etag
+    // A site being compared with a second source is sent a file whole the first time, even to a browser that has it, since only a file sent is compared.
+    const forComparison = unchanged && crossCheck?.wants(url.pathname) === true && req.method === 'GET' && req.headers.range === undefined && expectedLeaf === undefined && typeof expected !== 'string'
+    if (unchanged && !forComparison) {
       res.writeHead(304, { etag, 'cache-control': 'no-cache', 'content-security-policy': SERVED_CONTENT_CSP }).end()
       return
     }
@@ -233,6 +241,13 @@ async function handle (registry: ProtocolRegistry, sites: SiteSource, routes: Se
     if (!url.pathname.endsWith('/') && ((file.servedPath.length > 1 && file.servedPath.endsWith('/')) || (file.servedPath.endsWith('/index.html') && !url.pathname.endsWith('/index.html')))) {
       await release(file)
       res.writeHead(301, { location: `${url.pathname}/${url.search}`, 'cache-control': 'no-cache' }).end()
+      return
+    }
+    // A file that cannot be compared (a listing, or one streamed because it is too large to hold) is not sent again for the comparison's sake.
+    if (forComparison && (file.listing === true || file.size > MAX_BUFFERED_BYTES)) {
+      crossCheck?.passOver(url.pathname)
+      await release(file)
+      res.writeHead(304, { etag, 'cache-control': 'no-cache', 'content-security-policy': SERVED_CONTENT_CSP }).end()
       return
     }
     const common: Record<string, string> = {
@@ -270,7 +285,9 @@ async function handle (registry: ProtocolRegistry, sites: SiteSource, routes: Se
       res.writeHead(status, headers).end()
       return
     }
-    await sendBody(res, status, headers, file, reopen, length, budget, partition, bufferedResponseDeadlineMs, typeof expected === 'string', plan)
+    // Only a file sent whole is compared with a second source: the hash of a range, or of a listing the protocol made, is of no file.
+    const whole = crossCheck?.wants(url.pathname) !== true || range.kind === 'satisfiable' || file.listing === true ? undefined : (digest: string): void => { crossCheck.compare(url.pathname, digest) }
+    await sendBody(res, status, headers, file, reopen, length, budget, partition, bufferedResponseDeadlineMs, typeof expected === 'string', plan, whole)
   } catch (error) {
     if (res.headersSent) res.destroy()
     else {
@@ -282,7 +299,7 @@ async function handle (registry: ProtocolRegistry, sites: SiteSource, routes: Se
 }
 
 /** `bufferedResponseDeadlineMs` defaults to `BUFFERED_RESPONSE_DEADLINE_MS`; a test shortens it rather than waiting the real deadline out. */
-export function createVerifierServer (registry: ProtocolRegistry, sites: SiteSource, certificate: RunCertificate, bufferedResponseDeadlineMs: number = BUFFERED_RESPONSE_DEADLINE_MS, routes: ServeRoutes = { direct: DIRECT_ROUTE, tunnel: () => DIRECT_ROUTE }, consent: SourceConsent = new SourceConsent(), onHeld: (notice: Omit<SourceHeldNotice, 'type'>) => void = () => {}): Server {
+export function createVerifierServer (registry: ProtocolRegistry, sites: ServedSites, certificate: RunCertificate, bufferedResponseDeadlineMs: number = BUFFERED_RESPONSE_DEADLINE_MS, routes: ServeRoutes = { direct: DIRECT_ROUTE, tunnel: () => DIRECT_ROUTE }, consent: SourceConsent = new SourceConsent(), onHeld: (notice: Omit<SourceHeldNotice, 'type'>) => void = () => {}): Server {
   // One budget for every request this server ever handles, not one per
   // request: it is what lets it track every partition's own share, and their combined total.
   const budget = new BufferBudget()

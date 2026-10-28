@@ -1,7 +1,9 @@
 // Visual QA of Settings > Web3 > Load sites from: the table at its default order, with a row lifted mid-drag, and with
-// the HTTP row switched on; of a name loaded from its server record (the red Unprotected mark) and the page that offers a
-// server set to Ask; and of a site holding a broad grant held back from its server (the question and the holding page), each in
-// light and in dark, audited, compared with a machine-local pixel baseline and
+// the HTTP row switched on; of the site info popover's Loaded from block and Load from page on a name with two records; of a
+// name loaded from its server record (the red Unprotected mark) and the page that offers a server set to Ask; of the line that
+// names a second source that sent different bytes; and of a site
+// holding a broad grant held back from its server (the question and the holding page), each in light and in dark, audited,
+// compared with a machine-local pixel baseline and
 // written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them).
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
@@ -10,17 +12,22 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
+import { CID } from 'multiformats/cid'
+import { create as createDigest } from 'multiformats/hashes/digest'
 import { afterAll, expect, it } from 'vitest'
 import { DEFAULT_LOAD_ORDER, encodeLoadOrder, setMode } from '../../src/protocols/resolution/load-order.js'
-import { clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
+import { clickAddressBarRetrying, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
 import { answerAccepting, questionGone, readQuestion, stubNativeDialogs } from '../support/question-support.js'
-import { waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { popoverShown, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { savedGrants } from '../web3/first-visit-support.js'
 import { chooseLoadFrom, heldQuestion, HOLDING_TITLE, pressHeld, startReaskRig } from '../web3/reask-support.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
+import { runCommand } from '../support/auth-support.js'
+import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
@@ -87,6 +94,148 @@ for (const scheme of SCHEMES) {
       })
     } finally {
       await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS * 3)
+}
+
+const BLAKE2B_256 = 0xb220
+const RAW = 0x55
+
+/** A CID whose hash function Orivon does not read: an IPFS source refuses it when the site is mounted, before it asks anyone for a byte, so the walk goes on to the next source. */
+const unreadableCid = (): string => CID.createV1(RAW, createDigest(BLAKE2B_256, new Uint8Array(32).fill(7))).toString()
+
+const page = (title: string): string => `<!doctype html><meta charset="utf-8"><title>${title}</title><body>${title}</body>`
+const findPopup = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().includes('/site-info/'))
+
+/** Opens the site info popover on its main page, with the Loaded from block drawn. */
+async function openLoadedFrom (app: ElectronApplication, chrome: Page): Promise<Page> {
+  await chrome.waitForTimeout(600)
+  await chrome.click('#web3-score-btn')
+  expect(await waitFor(async () => await popoverShown(app, '/site-info/'))).toBe(true)
+  const popup = findPopup(app) as Page
+  await popup.locator('#web3-page .back-row').click()
+  await popup.locator('#loaded-from').waitFor({ timeout: 15_000 })
+  return popup
+}
+
+async function closePopover (app: ElectronApplication, chrome: Page): Promise<void> {
+  await chrome.click('#web3-score-btn')
+  expect(await waitFor(async () => !(await popoverShown(app, '/site-info/')))).toBe(true)
+}
+
+for (const scheme of SCHEMES) {
+  it(`the site info popover shows where a name's page loaded from, what failed first, and the Load from page (${scheme})`, async () => {
+    const sites = { pick: { 'index.html': page('pick ipfs') } }
+    const node = await startFixtureGateway(sites)
+    const publicGateway = await startFixtureGateway(sites)
+    const swarm = await startSwarmFixture()
+    const pickSwarm = swarm.addSite({ 'index.html': page('pick swarm') })
+    const brokenSwarm = swarm.addSite({ 'index.html': page('broken swarm') })
+    const order = encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'https', 'off'))
+    const { app, chrome } = await launchShell({
+      scheme,
+      seedProfile: async (dir: string) => { await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.loadOrder': order } })) },
+      env: {
+        ORIVON_TEST_ETH_FIXTURES: JSON.stringify({
+          'pick.eth': { contenthash: `ipfs://${node.roots['pick']!}`, 'content.bzz': `bzz://${pickSwarm}`, 'content.https': 'https://pick.example/' },
+          'broken.eth': { contenthash: `ipfs://${unreadableCid()}`, 'content.bzz': `bzz://${brokenSwarm}` }
+        }),
+        ORIVON_TEST_IPFS_GATEWAYS: publicGateway.url,
+        ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
+        ORIVON_TEST_IPFS_NODE: node.url,
+        ORIVON_TEST_SWARM_ENDPOINTS: swarm.url
+      }
+    })
+    try {
+      await runPhase('visual states of the site info Loaded from block', async (check) => {
+        await waitForAddressBarStable(chrome)
+        await clickAddressBarRetrying(chrome, 'pick.eth')
+        expect((await waitForTab(chrome, { address: 'ipfs://pick.eth/', title: 'pick ipfs' }, 90_000)).ok).toBe(true)
+        const popup = await openLoadedFrom(app, chrome)
+        await state(check, app, `site-info-loaded-from-${scheme}`, {
+          expected: 'The site info popup under the key or shield button is open on its main page for pick.eth. Under the site name and the connection row (a shield, "Connection is secure" and a Web3 Score line) a framed block reads "Loaded from" in grey followed by "Orivon\'s IPFS node · verified" in green, with a "Load from" link and a small down chevron at the right end of the same line. Under it a small grey line "Site Owner Default record". No warning line and no "You chose this source" line. The rows below follow (Cookies and site data, Site settings). Nothing is cut or overlapping, the popup is inside the window.',
+          action: 'Opened pick.eth, clicked the shield and its back arrow.'
+        })
+
+        await popup.locator('#load-from-open').click()
+        await popup.locator('#loading-page .radio-group').waitFor()
+        await popup.mouse.move(1, 1)
+        await state(check, app, `site-info-load-from-page-${scheme}`, {
+          expected: 'The popup shows the Load from page: a back arrow and the title "Load from", the sentence "Where Orivon loads pick.eth from. Only this site changes; the order for every site is in Settings.", then five radio rows. The first, "Your order in Settings", is lit (a filled accent dot, a framed row). Then "IPFS · Orivon\'s IPFS node", "Swarm · Orivon\'s Swarm node", "IPFS · Public gateways" and "HTTPS · The site\'s server (off in your order)", each with a small grey second line such as "its content.ipfs record · verified" where "verified" is green, and "not checked" on the HTTPS row is orange. A line separates them from "Check with a second source" with an off switch at the right end, and a grey help text under it. A line, then the link "Change the order for every site". Text wraps inside the popup, nothing is cut or overlapping.',
+          action: 'Pressed "Load from" on the Loaded from block.'
+        })
+        await closePopover(app, chrome)
+
+        await runCommand(chrome, 'tab.new')
+        await clickAddressBarRetrying(chrome, 'broken.eth')
+        expect((await waitForTab(chrome, { address: 'bzz://broken.eth/', title: 'broken swarm' }, 90_000)).ok).toBe(true)
+        await openLoadedFrom(app, chrome)
+        await state(check, app, `site-info-loaded-from-failed-first-${scheme}`, {
+          expected: 'The popup is open on its main page for broken.eth. The framed block reads "Loaded from" then "Orivon\'s Swarm node · verified" in green with "Load from" and a chevron at the right end, a grey line "its content.bzz record", and under it a line in orange with a small warning triangle: "Orivon\'s IPFS node could not load it: ..." giving the reason. The text wraps inside the popup, nothing is cut or overlapping.',
+          action: 'Opened broken.eth, whose IPFS record Orivon cannot read, clicked the shield and its back arrow.'
+        })
+      })
+    } finally {
+      await closeElectron(app)
+      await node.close()
+      await publicGateway.close()
+      await swarm.close()
+    }
+  }, QA_TEST_TIMEOUT_MS * 3)
+}
+
+const twinPage = (title: string): string => `<!doctype html><meta charset="utf-8"><title>${title} (loading)</title><body>${title}<script src="/app.js"></script></body>`
+
+/** The popover, opened again until the comparison with the second source has reached its Loaded from block: it runs after the page is sent, and the shell closes the popover as the reloaded page settles, so a click that closes or misses it is tried again. */
+async function openWhenCompared (app: ElectronApplication, chrome: Page): Promise<Page> {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    try {
+      const popup = await openLoadedFrom(app, chrome)
+      if (await popup.locator('#loaded-from .loaded-cross.danger').count() === 1) return popup
+    } catch {
+      // The popover was not there to read; the next attempt opens it.
+    }
+    if (await popoverShown(app, '/site-info/')) await chrome.click('#web3-score-btn')
+    await waitFor(async () => !(await popoverShown(app, '/site-info/')), 3_000)
+    await chrome.waitForTimeout(1_000)
+  }
+  throw new Error('the comparison with the second source did not reach the Loaded from block')
+}
+
+for (const scheme of SCHEMES) {
+  it(`the site info popover names the source that sent different bytes when the cross-check is on (${scheme})`, async () => {
+    const node = await startFixtureGateway({ twin: { 'index.html': twinPage('twin'), 'app.js': "document.title = 'twin ipfs'" } })
+    const swarm = await startSwarmFixture()
+    const twinSwarm = swarm.addSite({ 'index.html': twinPage('twin'), 'app.js': "document.title = 'twin swarm'" })
+    const order = encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'https', 'off'))
+    const { app, chrome } = await launchShell({
+      scheme,
+      seedProfile: async (dir: string) => { await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.loadOrder': order } })) },
+      env: {
+        ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'twin.eth': { contenthash: `ipfs://${node.roots['twin']!}`, 'content.bzz': `bzz://${twinSwarm}` } }),
+        ORIVON_TEST_IPFS_NODE: node.url,
+        ORIVON_TEST_SWARM_ENDPOINTS: swarm.url
+      }
+    })
+    try {
+      await runPhase('visual state of the cross-check line', async (check) => {
+        await waitForAddressBarStable(chrome)
+        await clickAddressBarRetrying(chrome, 'twin.eth')
+        expect((await waitForTab(chrome, { address: 'ipfs://twin.eth/', title: 'twin ipfs' }, 90_000)).ok).toBe(true)
+        const popup = await openLoadedFrom(app, chrome)
+        await popup.locator('#load-from-open').click()
+        await popup.locator('#cross-check-switch').click()
+        expect((await waitForTab(chrome, { address: 'ipfs://twin.eth/', title: 'twin ipfs' }, 90_000)).ok).toBe(true)
+        await openWhenCompared(app, chrome)
+        await state(check, app, `site-info-cross-check-differs-${scheme}`, {
+          expected: 'The site info popup under the key or shield button is open on its main page for twin.eth. The framed block reads "Loaded from" in grey followed by "Orivon\'s IPFS node · verified" in green, with a "Load from" link and a small down chevron at the right end of the same line. Under it a small grey line "Site Owner Default record". Under that a line in red with a small warning triangle before it: "Orivon\'s Swarm node sent different bytes for /app.js". The text wraps inside the popup, nothing is cut or overlapping, the popup is inside the window.',
+          action: 'Opened twin.eth, whose Swarm copy has another app.js than its IPFS copy, turned on "Check with a second source" on the Load from page, waited for the page to load again and opened the popup.'
+        })
+      })
+    } finally {
+      await closeElectron(app)
+      await node.close()
+      await swarm.close()
     }
   }, QA_TEST_TIMEOUT_MS * 3)
 }

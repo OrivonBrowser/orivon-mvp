@@ -145,8 +145,8 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     })
   })
 
-  const provenanceOf = (host: string, { site, resolver, mountedAt, candidates, recordTypes }: SiteRecord): SiteProvenance =>
-    ({ host, resolver, ...(site.root !== undefined && { root: site.root }), pointers: site.pointers, ddoc: site.ddoc(), mountedAt, ...(site.servedFrom !== undefined && { servedFrom: clampServedFrom(site.servedFrom) }), rows: clampRows(candidates.map((candidate) => ({ row: candidate.row, record: recordTypeOf(candidate.record) ?? candidate.record.type }))), recordTypes: recordTypes.slice(0, MAX_LOAD_ROWS) })
+  const provenanceOf = (host: string, { site, resolver, mountedAt, candidates, recordTypes, crossCheck }: SiteRecord): SiteProvenance =>
+    ({ host, resolver, ...(site.root !== undefined && { root: site.root }), pointers: site.pointers, ddoc: site.ddoc(), mountedAt, ...(site.servedFrom !== undefined && { servedFrom: clampServedFrom(site.servedFrom) }), rows: clampRows(candidates.map((candidate) => ({ row: candidate.row, record: recordTypeOf(candidate.record) ?? candidate.record.type }))), recordTypes: recordTypes.slice(0, MAX_LOAD_ROWS), ...(crossCheck !== undefined && { crossCheck: crossCheck.report() }) })
 
   /** What answers a page's read of Ethereum on a route: a test build's endpoint when it names one, else the light client of that route. */
   const ethSourceOf = (tunnel: TunnelRoute | undefined): EthSource => {
@@ -166,7 +166,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       case 'ipfs-add': return await ipfsAdd(request, keep, cancelled)
       case 'ipfs-pin': return await ipfsPin(request, keep, cancelled)
       case 'ipfs-pins': return await ipfsPins(request, keep, cancelled)
-      case 'mount': return provenanceOf(request.host, await sites.get(request.host, request.partition, request.route, false, false, choiceIn(request)))
+      case 'mount': return provenanceOf(request.host, await sites.latest(request.host, request.partition, request.route, false, choiceIn(request)))
       case 'provenance': {
         const current = await sites.current(request.host, request.partition, request.route, choiceIn(request))
         return current === undefined ? null : provenanceOf(request.host, current)

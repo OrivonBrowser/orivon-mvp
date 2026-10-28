@@ -51,7 +51,8 @@ over its message protocol.
    (record type, source) pair, so a protocol that loads a type some other already loads adds a row
    beside it, and the person drags it where they want it. `ProtocolRegistry.walk` tries the rows in
    that order, one record at a time, each with a share of the load's time, and stops at a row set to
-   ask. A row id belongs to one protocol, and it must be one of the built-in ids of
+   ask. `mountCandidate` mounts one (row, record) pair of a walk by itself, for a caller that compares a
+   second source with the one that loaded the page. A row id belongs to one protocol, and it must be one of the built-in ids of
    [`resolution/load-order.ts`](resolution/load-order.ts): `defineProtocol` refuses any other, because
    the walk tries only those rows.
 

@@ -1,7 +1,8 @@
 // Visual QA of what the Integrations work adds to the question panel: a risk chip on every row (Low grey, Medium amber,
 // High red, Severe black on red with a stop icon, never green), the asker's score beside the origin, short fact lines, the
-// line that says a high-risk row makes a button need two presses, a pick-one list, and the sheet for a code nothing provides. Each state is reached by asking the
-// panel a question through the e2e build's test hook, in light and in dark, audited, compared with a machine-local pixel
+// line that says a high-risk row makes a button need two presses, a pick-one list, and the sheet for a code nothing provides;
+// and of the site info popover's Uses page, reached by a site's real asks. Each question state is reached by asking the
+// panel through the e2e build's test hook, in light and in dark, audited, compared with a machine-local pixel
 // baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them).
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
@@ -19,7 +20,10 @@ import type { CodeGrantPlan } from '../../src/broker/use-contracts.js'
 import { codeGrantQuestion, describeCodeGrant } from '../../src/main/consent/code-grant-words.js'
 import type { CodeFacts } from '../../src/main/consent/code-grant-words.js'
 import { missingProviderQuestion } from '../../src/main/consent/missing-provider-sheet.js'
+import { describeInstall } from '../../src/main/integrations/install-prompt.js'
+import type { PromptItem } from '../../src/main/integrations/install-prompt.js'
 import type { ElectronApplication } from 'playwright'
+import { askUseTracked, closeSiteInfo, dismissMissingProviderSheet, NAMED_HOST_RULES, openSiteInfo, readUses, registerBareSite, startAppServer, underName } from '../integrations/use-support.js'
 
 /** The address text of a fixture page: its port changes on every run. */
 const FIXTURE_ADDRESS: Rect = { x: 240, y: 44, width: 260, height: 24 }
@@ -100,6 +104,33 @@ function codeGrantQuestionFor (sendRisk: number): QuestionSpec {
   }
   const softening = { enabled: true, firstPriorityLevel4: false, anyWarning: false }
   return codeGrantQuestion('bisq.eth', describeCodeGrant('bisq.eth', plan, () => facts, softening), { level: undefined, badge: { level: 4, by: 'Attila' } }, [])
+}
+
+/** The question an install of a Web3 Score provider draws: its own grant, a switch for running in the background, and the one code it reads, answered by Helios. */
+function installQuestion (): QuestionSpec {
+  const item: PromptItem = {
+    id: 'https://score.example#score',
+    name: 'Attila Score',
+    type: 'web3-score',
+    grants: [
+      { id: 'web3-score', risk: 6, words: 'Judges every site you visit', optional: false },
+      { id: 'background', risk: 6, words: 'Runs while the browser runs', optional: true }
+    ],
+    uses: [{
+      code: 'ETH_NET_0_1_READONLY',
+      optional: false,
+      why: 'To read the contracts a site is built on.',
+      defined: true,
+      official: true,
+      reachesKeys: false,
+      groups: [{ id: 'read', words: 'Read your Ethereum balances and contract state', risk: 2, section: 'read', reach: 'free' }],
+      flags: [],
+      answeredBy: [{ id: 'builtin:helios', name: 'Helios', where: 'this computer' }]
+    }],
+    titles: { ETH_NET_0_1_READONLY: 'Ethereum network' },
+    conformance: { passed: 12, answered: 0, ran: 12, skipped: 0, failed: [] }
+  }
+  return describeInstall({ origin: 'https://score.example', score: { level: undefined, badge: { level: 3, by: 'Attila' } }, items: [item] }).question
 }
 
 const OPTIONS_QUESTION: QuestionSpec = {
@@ -264,6 +295,37 @@ for (const scheme of SCHEMES) {
       await closeElectron(app)
     }
   }, QA_TEST_TIMEOUT_MS * 2)
+  it(`the install question draws the integration's own grants, the codes it uses, the score and the tests that ran (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme })
+    try {
+      await stubNativeDialogs(app)
+      await runPhase('visual state of the install question', async (check) => {
+        await visit(app, chrome, `${server.origin}/`)
+        await askDevQuestion(app, installQuestion())
+        const panel = await waitQuestion(app)
+        await panel.waitForSelector('.q:not(.arming)')
+        const said = await readQuestion(panel)
+        check('the title names the integration', said.title === 'Add Attila Score to your browser?', said.title)
+        check('three rows, the Web3 Score provider\'s own grant first', said.choices.length === 3 && said.choices[0]?.startsWith('Web3 Score provider: judges every site you visit') === true, JSON.stringify(said))
+        check('the score badge sits beside the origin', said.badge === 'L3 \u00b7 Attila', said.badge)
+        check('the buttons are Cancel and Add to browser', said.buttons.join('|') === 'Cancel|Add to browser', JSON.stringify(said.buttons))
+        const fit = await panelFits(panel)
+        check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
+        await state(check, app, `integration-install-prompt-${scheme}`, {
+          expected: 'A question panel floats under the address pill. Its header names "https://score.example" and, at the right end of the same line, a small amber shield outline with "L3 · Attila". The title reads "Add Attila Score to your browser?" and the message "Attila Score from https://score.example will be used by your browser for every site." Two dim fact lines, "Web3 Score: L3 by Attila" and "Checked: 12 tests passed". Three rows, each with a small icon at the left, its words and a rounded risk chip at the right: "Web3 Score provider: judges every site you visit" and "Ethereum network (read) · answered by Helios" carry the dim word "Required" under their words and have no switch, and "Runs while the browser runs" has a switch that is on and filled. Under "Ethereum network (read)" there is the code "ETH_NET_0_1_READONLY" in small grey type and two dim lines, "Read your Ethereum balances and contract state" and "Answered by Helios (this computer)". Below the rows two buttons: Cancel as plain text and Add to browser filled. There is no line about pressing twice. Nothing is cut or overlaps.',
+          action: 'Asked the panel the question an install of a Web3 Score provider draws, through the test hook.',
+          ignore: [FIXTURE_ADDRESS]
+        })
+        await answerQuestion(app, 'Cancel')
+        expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
+        check('Cancel answers with the button that cancels', (await devQuestionResults(app))[0]?.response === 0)
+        check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
   it(`the missing-provider sheet offers Explore beside a selected Not now, and in a private window says nothing can be added (${scheme})`, async () => {
     const { app, chrome } = await launchShell({ scheme })
     try {
@@ -312,4 +374,56 @@ for (const scheme of SCHEMES) {
       await closeElectron(app)
     }
   }, QA_TEST_TIMEOUT_MS * 2)
+}
+
+/** The address text of the site on a mapped name: its port changes on every run. */
+const NAMED_ADDRESS: Rect = { x: 240, y: 44, width: 300, height: 24 }
+
+for (const scheme of SCHEMES) {
+  it(`the site info popover lists what a site uses from the browser, with a switch for each and the tunnel the browser chose (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme, args: [NAMED_HOST_RULES] })
+    const served = await startAppServer()
+    try {
+      await stubNativeDialogs(app)
+      await runPhase('visual states of the Uses page', async (check) => {
+        const site = underName(served)
+        await registerBareSite(app, site.origin, 'visual-uses')
+        const view = await visit(app, chrome, `${site.origin}/`)
+        const score = askUseTracked(site, view, ['WEB3_SCORE_0_1'])
+        await waitQuestion(app)
+        await answerQuestion(app, 'Allow on this site')
+        await score.outcome
+        const bitcoin = askUseTracked(site, view, ['BTC_NET_0_1'])
+        await waitQuestion(app)
+        await answerQuestion(app, 'Only this time')
+        await bitcoin.outcome
+        await dismissMissingProviderSheet(app)
+
+        const popup = await openSiteInfo(app, chrome)
+        check('the main page counts three uses', await popup.locator('#uses-summary').textContent() === 'Uses 3 things from your browser')
+        await popup.click('#uses-summary')
+        await popup.waitForSelector('#uses-list')
+        await popup.mouse.move(1, 1)
+        check('three rows, the two Bitcoin ones for this visit only', (await readUses(popup)).map((row) => `${row.code} ${row.once ? 'once' : 'kept'}`).join('|') === 'BTC_NET_0_1 once|BTC_NET_0_1 once|WEB3_SCORE_0_1 kept')
+        await state(check, app, `site-info-uses-${scheme}`, {
+          expected: 'The site info popup under the key button is open on its Uses page: a back arrow and the bold title "Uses from your browser", the grey sentence "Switch off anything you do not want this site to use. It can ask again.", then three rounded rows with an icon, two lines of text and a switch that is on at the right. 1 "Bitcoin network (broadcast)" with a small indigo "Only this time" tag, which sits under the words when it does not fit beside them, and under it in grey "BTC_NET_0_1 · No provider yet". 2 "Bitcoin network (read)" with the same tag beside it and the same grey line. 3 "Web3 Score (read)" with no tag, and under it in grey "WEB3_SCORE_0_1 · Your Web3 Score provider (the provider you chose)", which wraps onto a second line. Under the list a rule, the small grey heading "CHOSEN FOR THIS SITE" and one row "Tunnel: None (browser default)" with the underlined link "Change" at its right end. Nothing overlaps, nothing is cut at the popup edge, there is no Revoke button, and the page does not scroll sideways.',
+          action: 'Visited a website on a mapped name, allowed Web3 Score on the site and the Bitcoin network for this time only, opened the key and pressed the Uses row.',
+          ignore: [NAMED_ADDRESS]
+        })
+
+        await popup.click('.use-row[data-code="WEB3_SCORE_0_1"] .switch')
+        await popup.waitForSelector('.use-row[data-code="WEB3_SCORE_0_1"].off')
+        await popup.mouse.move(1, 1)
+        await state(check, app, `site-info-uses-switched-off-${scheme}`, {
+          expected: 'The same Uses page after the Web3 Score switch was pressed: the "Web3 Score (read)" row is still listed, its switch is off (grey track, knob at the left) and its words and icon are dimmer and not bold. The two Bitcoin rows are as before with their switches on. The Tunnel row is unchanged. Nothing moved or overlaps, and no row was removed.',
+          action: 'Pressed the switch of the Web3 Score row.',
+          ignore: [NAMED_ADDRESS]
+        })
+        await closeSiteInfo(app, popup)
+      })
+    } finally {
+      await closeElectron(app)
+      await served.close()
+    }
+  }, QA_TEST_TIMEOUT_MS * 3)
 }
