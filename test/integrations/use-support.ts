@@ -155,6 +155,9 @@ export async function readUses (popup: Page): Promise<Array<{ code: string, grou
 /** What a missing-provider sheet's title ends with. */
 const SHEET_END = 'Your browser has none yet.'
 
+/** How long the sheet is waited for: it asks its sources for entries first, for up to three seconds (`SOURCE_WAIT_MS` in `src/main/consent/missing-provider-sheet.ts`), and only then is it on screen. */
+const SHEET_WAIT_MS = 20_000
+
 /**
  * The panel once it shows a missing-provider sheet (the one that follows an Allow for a code nothing provides), past its guard;
  * never the question that came before it, which may still be on screen for a moment after it was answered.
@@ -168,7 +171,7 @@ export async function waitMissingProviderSheet (app: ElectronApplication): Promi
     } catch {
       return false
     }
-  })
+  }, SHEET_WAIT_MS)
   expect(found, 'a missing-provider sheet is on screen').toBe(true)
   await (panel as Page).waitForSelector('.q:not(.arming)')
   return panel as Page
