@@ -5,8 +5,7 @@ import { join } from 'node:path'
 import { appRootDirectoryName } from './storage.js'
 
 /** `originOf` reads the origin a parsed record claims, or undefined for one that is not a record of its kind. */
-export async function listOriginsWithRecord (userDataPath: string, fileName: string, originOf: (parsed: unknown) => string | undefined): Promise<readonly string[]> {
-  const appsDir = join(userDataPath, 'apps')
+export async function listOriginsWithRecord (appsDir: string, fileName: string, originOf: (parsed: unknown) => string | undefined): Promise<readonly string[]> {
   let entries
   try {
     entries = await readdir(appsDir, { withFileTypes: true })
