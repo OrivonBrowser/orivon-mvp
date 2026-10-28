@@ -20,7 +20,8 @@
   cursor: pointer;
 }
 .integration-chip-btn[hidden] { display: none; }
-.integration-chip-btn:hover { color: var(--wink); background: color-mix(in srgb, var(--wink-dim) 22%, transparent); }
+.integration-chip-btn:disabled { cursor: default; }
+.integration-chip-btn:not(:disabled):hover { color: var(--wink); background: color-mix(in srgb, var(--wink-dim) 22%, transparent); }
 .integration-chip-btn:focus-visible { outline: 2px solid var(--waccent); outline-offset: 1px; }
 .integration-chip-spinner {
   width: 12px;

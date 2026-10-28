@@ -53,7 +53,7 @@ interface OrivonSiteInfo {
   openScoreHelp: () => Promise<void>
   reportHeight: (height: number) => void
   close: () => void
-  initialPage: 'main' | 'web3' | 'tunnels'
+  initialPage: 'main' | 'web3' | 'tunnels' | 'uses'
   origin: string | null
 }
 

@@ -14,6 +14,7 @@ function mount (active: TabState | undefined) {
   const words = { textContent: '' }
   const button = {
     hidden: true,
+    disabled: false,
     title: '',
     querySelector: (selector: string) => selector === '.integration-chip-text' ? words : null,
     addEventListener: (type: string, listener: (event: { button: number }) => void) => { listeners.set(type, listener) }
@@ -53,7 +54,26 @@ describe('the integration chip', () => {
     listeners.get('pointerdown')?.({ button: 0 })
     expect(shell.press).toHaveBeenCalledWith('main')
     listeners.get('click')?.({ button: 0 })
-    expect(shell.openSiteInfo).toHaveBeenCalledWith({ x: 1, y: 2, width: 3, height: 4 }, 'main', 'https://shop.example/')
+    expect(shell.openSiteInfo).toHaveBeenCalledWith({ x: 1, y: 2, width: 3, height: 4 }, 'uses', 'https://shop.example/')
+  })
+
+  it('leaves the text node alone when the words have not changed', () => {
+    const writes: string[] = []
+    let text = ''
+    const { words, render } = mount(site)
+    Object.defineProperty(words, 'textContent', { get: () => text, set: (value: string) => { writes.push(value); text = value } })
+    render({ text: 'Asking your Ethereum node...' })
+    render({ text: 'Asking your Ethereum node...' })
+    expect(writes).toEqual(['Asking your Ethereum node...'])
+  })
+
+  it('is a status, not a button, on a tab with no site yet', () => {
+    const onNew = mount(newTab)
+    onNew.render({ text: 'Asking your Ethereum node...' })
+    expect(onNew.button.disabled).toBe(true)
+    const onSite = mount(site)
+    onSite.render({ text: 'Asking your Ethereum node...' })
+    expect(onSite.button.disabled).toBe(false)
   })
 
   it('opens nothing on a page with no site, and ignores a right press', () => {
