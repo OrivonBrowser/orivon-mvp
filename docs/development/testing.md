@@ -485,8 +485,8 @@ went, whichever file the change was in.
 
 **You must add or change a row, and a spec, when you add a capability, port an app, fix a bug an app
 reported, or change what an app can count on.** Its README says exactly when, how to add one, and what a
-failing `[app:<id>]` test means. `check:app-behaviours` keeps the catalogue, the specs and the capability
-table in step; `check:contracts-surface` keeps a snapshot of `src/contracts/`. Like the first, on pull
+failing `[app:<id>]` test means. `check:app-behaviours` keeps the catalogue, the specs and the capability and
+Standard code tables in step; `check:contracts-surface` keeps a snapshot of `src/contracts/`. Like the first, on pull
 requests it demands a line under `### Changed for apps` in [`CHANGELOG.md`](../../CHANGELOG.md) for a change
 an app would feel.
 

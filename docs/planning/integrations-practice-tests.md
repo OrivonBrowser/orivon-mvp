@@ -1178,6 +1178,45 @@ PT-S2-03b-3  An active installed row that is not allowed in private windows leav
 
 ### S2-04 Built-ins registered; router reads the registry; health incl. unmet uses
 
+```
+PT-S2-04-1  Turning the IPFS node off shows 'Needs setup: Turned off in Settings' within two seconds, and working again once the node answers
+  Added:     2026-10-28, S2-04, branch wip/int-S2-04
+  Check:     The IPFS node's row reads needs setup, in the words of Settings, within two seconds of the person turning the node off, and reads working again after it is turned on and its /health answers.
+  Why here:  The unit tests feed the health table fake node states and settings; only the real shell shows that the node's own state, the setting and the page reach each other in time, and that the node, started again, reports ready only once /health answers.
+  Setup:     The ordinary build with the real IPFS node (not the e2e build, which serves IPFS from its own endpoints); the Integrations page (S2-06) and its Health view (S2-07b), or ctx.integrationHealth read from the main process, for the row 'builtin:ipfs-node'.
+  Steps:     1. Open the Integrations page and read the IPFS node's row. 2. In Settings, under Web3, 'Load sites from', set the IPFS node row to Off. 3. Read the row again within two seconds. 4. Set it to On and open an ipfs:// address so the node starts. 5. Read the row while the node starts and after.
+  Expected:  Step 1: working (or starting). Step 3: Needs setup: Turned off in Settings. Step 5: starting while the node starts, then working once /health answers.
+  Failure:   The row still reads working after two seconds (the page does not hear the setting change), the row reads failing in step 3 (the setting did not come first), or it reads working while the node is still starting.
+  Evidence:  A screenshot of the row in each step, with the time of each read
+  Status:    open
+```
+
+```
+PT-S2-04-2  With the light client off, ENS reads 'Needs setup: no Ethereum node' and 'Find one' opens the sheet for the code
+  Added:     2026-10-28, S2-04, branch wip/int-S2-04
+  Check:     Turning the Ethereum light client off makes the built-in ENS row read 'no Ethereum node' with the code ETH_NET_0_1_READONLY attached, the Health card offers 'Find one', and pressing it opens the missing-provider sheet for that code.
+  Why here:  The unit tests cover the table that finds an unmet use and the sheet separately; only the real shell shows the two joined by the card, and that the sheet opens for the code the health carries.
+  Setup:     The ordinary build with ORIVON_ETH_LIGHT_CLIENT=on for the first read; the Health view (S2-07b) of the Integrations page, and the sheet of S1-14b.
+  Steps:     1. Open the Health view with the light client on and synced: ENS is not listed. 2. In Settings, under Web3, turn the light client off. 3. Read the Health view. 4. Press 'Find one' on the ENS card. 5. Turn the light client on and read the view again.
+  Expected:  Step 3: a card for ENS reading Needs setup: no Ethereum node, with 'Find one'. Step 4: the sheet for ETH_NET_0_1_READONLY opens. Step 5: the card is gone once the client has synced; while it syncs the Ethereum light client's own card reads still syncing.
+  Failure:   ENS keeps working with the light client off (the unmet use looks only at the router, which still has the row), the card names no code (the sheet cannot open), or ENS stays on the card after the client has synced.
+  Evidence:  A screenshot of the card before and after, and the sheet's title
+  Status:    open
+```
+
+```
+PT-S2-04-3  The tunnel, the load order and uBlock Origin chosen elsewhere show in the registry, and a built-in cannot be removed
+  Added:     2026-10-28, S2-04, branch wip/int-S2-04
+  Check:     In the Integrations page the active tunnel, the order and mode of the 'Load sites from' sources and the switch of uBlock Origin match what Settings and the Extensions page say, and no built-in row offers Remove.
+  Why here:  The unit tests drive the mirrors with fake settings and extension events; only the real shell shows the settings store and the session's extension events reaching them, and a profile that has never seen the registry starting with every row in place.
+  Setup:     The ordinary build, a new profile (uBlock Origin is installed into it).
+  Steps:     1. Open the Integrations page and read Tunnel, Loading and Extensions. 2. In Settings, under Tunnels, choose your own SOCKS5 address. 3. In Settings, under Web3, move the IPFS gateways row above the IPFS node and set the HTTP row to On. 4. In the Extensions page turn uBlock Origin off, then remove it. 5. Read the Integrations page after each step, and again after a restart.
+  Expected:  Step 1: Nym active, the sources in their default order, uBlock Origin on. Step 2: the SOCKS5 row active and Nym idle. Step 3: the gateways above the node, HTTP on. Step 4: uBlock Origin off, and still listed, off, after the removal. The same after the restart, uBlock Origin still listed and off. No built-in row has a Remove button.
+  Failure:   A row keeps its old state after the setting changed (a mirror is not started or not listening), or a built-in row disappears.
+  Evidence:  A screenshot of the page after each step
+  Status:    open
+```
+
 ### S2-05a Install plan and its checks: reach class, governance, runnable gate, cycles, private
 
 ### S2-05b Install prompt and runner: grant record, integration-principal code grants, conformance
@@ -1868,5 +1907,31 @@ PT-S1-14b-3  A sheet for a tab the person has left waits for the tab and is show
   Expected:  Step 2: no panel over the second tab. Step 3: the sheet for BTC_NET_0_1 appears in the site's tab. The page's printed value is [null] from step 1 on
   Failure:   A panel over the second tab names the wrong tab as its asker. No sheet on return means the wait for the tab ended it. A page still waiting means the sheet is held to the answer
   Evidence:  Screenshots of the second tab at step 2 and of the site's tab at step 3
+  Status:    open
+````
+
+### FX-23 Delete in Web3sites forgets what a site kept on the IPFS node in every profile, not only outside one
+
+````
+PT-FX-23-1  A site that pinned files inside a tunnel's profile leaves none in the real node after Delete, and keeps the pins of a site that was not deleted
+  Added:     2026-10-27, FX-23, branch wip/int-FX-23
+  Check:     After Delete of a site that pinned in a SOCKS5 tunnel's profile, the real node lists no pin for that site's partition in the profile and none outside it, and the pins of a second site in the same profile are all still there
+  Why here:  The unit tests and the end-to-end spec use a node that answers from a table keyed by the partition header; only the shipped node shows that its DELETE /orivon/pin/<cid> lets go of a pin listed under a profile's key, and that its own pin count falls
+  Setup:     The rebuilt IPFS node that advertises add,pin in x-orivon-node-features. Two test pages on http origins that resolve to this computer (a host resolver rule), each granted the IPFS_0_1 store group and remembered. A SOCKS5 proxy the build can use (a local one will do). Settings: Use tunnel to run network nodes off
+  Steps:     1. For each page, with the proxy tunnel turned on for it in the site info popover, add 40 different random strings and pin each; list pins: 40 each. 2. Turn the tunnel off for the first page and pin 5 more strings: list pins: 5. 3. Close both tabs. 4. In Settings, Web3sites, open the first page's row and press Delete twice. 5. Read the node's own pin count (its status page or database) and the second page's list of pins after opening it again in the tunnel
+  Expected:  The row's notice reads "Deleted ...: its files, browser storage, permissions and offline copy." The node's pin count has fallen by 45 and holds the second page's 40 pins; the second page lists 40
+  Failure:   A count short of 45 by 40: the pins kept inside the profile were not let go of (the log names "files kept through IPFS"); the second page lists fewer than 40: a forget reached a partition that is not the deleted site's
+  Evidence:  The node's pin count before step 4 and after step 5, and the second page's list as text
+  Status:    open
+
+PT-FX-23-2  Remove its separate storage in Settings, Sites lets go of the pins the site kept in that profile and leaves those it kept outside it
+  Added:     2026-10-27, FX-23, branch wip/int-FX-23
+  Check:     Removing the separate storage a site has in a tunnel's profile leaves the node with no pin under that profile's key for the site and every pin it kept outside the profile
+  Why here:  The unit tests give the removal a world that records its calls; only a real tab in a real profile session, the real node and the Settings button show the three agree about which partition is meant
+  Setup:     As PT-FX-23-1 with one page. The page has pinned 10 strings outside the tunnel and 10 inside the proxy's profile, and its tabs are closed
+  Steps:     1. In Settings, Sites, find the page's row, which lists the proxy profile, and press Remove its separate storage. 2. Open the page without the tunnel and list pins. 3. Turn the tunnel on for it again and list pins. 4. Stop the node, press Remove its separate storage again on a page that still has storage in a profile, and read the row
+  Expected:  Step 2 lists 10; step 3 lists none. In step 4 the row stays listed and says its storage could not be removed
+  Failure:   Step 2 lists none: the removal reached the partition outside the profile. Step 3 lists 10: the pins in the profile were not let go of. Step 4 removes the row though the node was not reached: the failure was swallowed
+  Evidence:  The three lists as text and a screenshot of the row after step 4
   Status:    open
 ````

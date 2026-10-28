@@ -4,7 +4,9 @@
  * spec names an id the catalogue lacks. With `--base <ref>` it also fails a pull request that changes
  * or removes an entry without a line under `### Changed for apps` in CHANGELOG.md.
  *
- * A row names a spec as a Markdown link, resolved from the catalogue's own directory.
+ * A row names a spec as a Markdown link, resolved from the catalogue's own directory. Two tables end the
+ * catalogue: a line per capability kind the contract declares, and a line per official Standard code a module
+ * in `src/standards/official/` defines. Each line names proven rows or says `not covered: <reason>`.
  *
  * Imports `node:*` only: a guard that depended on `src/` could be disabled by the change it catches.
  */
@@ -18,6 +20,9 @@ export const CHANGELOG = 'CHANGELOG.md'
 /** The contract that declares every capability kind. */
 export const CONTRACT = 'src/contracts/manifest.ts'
 export const COVERAGE_HEADING = '## Capability coverage'
+export const CODE_COVERAGE_HEADING = '## Standard code coverage'
+/** Where the official Standard modules live: one JSON file each, whose top-level `code` is the code a page asks for. */
+export const OFFICIAL_DIR = 'src/standards/official'
 export const CI_WORKFLOW = '.github/workflows/ci.yml'
 /** The CI job that runs the specs gated on an ordinary build. */
 export const ORDINARY_JOB = 'e2e-ordinary'
@@ -48,8 +53,8 @@ export function parseCatalogue (text) {
   const entries = []
   const problems = []
   const seen = new Map()
-  const cut = text.indexOf(COVERAGE_HEADING)
-  const rowsText = cut === -1 ? text : text.slice(0, cut)
+  const cuts = [COVERAGE_HEADING, CODE_COVERAGE_HEADING].map((heading) => text.indexOf(heading)).filter((at) => at !== -1)
+  const rowsText = cuts.length === 0 ? text : text.slice(0, Math.min(...cuts))
   rowsText.split('\n').forEach((raw, i) => {
     const line = i + 1
     const row = raw.trim()
@@ -146,41 +151,118 @@ export function capabilityKinds (manifestSource) {
 }
 
 /**
+ * The lines of one coverage table: a backticked key in the first cell, then the ids of the rows that prove it, or
+ * `not covered: <reason>`. The table ends at the next `## ` heading.
+ * @returns {Array<{ key: string, ids: string[], covered: boolean, line: number }>}
+ */
+function coverageLines (text, heading) {
+  const lines = text.split('\n')
+  const from = lines.findIndex((line) => line.trimEnd() === heading)
+  if (from === -1) return []
+  const out = []
+  for (let i = from; i < lines.length && (i === from || !/^## /.test(lines[i])); i++) {
+    const raw = lines[i].trim()
+    const cells = raw.replace(/^\|/, '').replace(/\|$/, '').split('|').map((cell) => cell.trim())
+    const key = /^`([^`]+)`$/.exec(cells[0] ?? '')
+    if (key === null || !raw.startsWith('|')) continue
+    const proof = cells[1] ?? ''
+    const covered = !NOT_COVERED.test(proof)
+    out.push({ key: key[1], ids: covered ? [...proof.matchAll(/`([a-z0-9-]+)`/g)].map((m) => m[1]) : [], covered, line: i + 1 })
+  }
+  return out
+}
+
+/**
  * The lines of the catalogue's `## Capability coverage` table: a backticked kind, then the ids of the rows
  * that prove what an app can do with it, or `not covered: <reason>`.
  * @returns {Array<{ kind: string, ids: string[], covered: boolean, line: number }>}
  */
 export function parseCoverage (text) {
-  const cut = text.indexOf(COVERAGE_HEADING)
-  if (cut === -1) return []
-  const before = text.slice(0, cut).split('\n').length
-  const out = []
-  text.slice(cut).split('\n').forEach((raw, i) => {
-    const cells = raw.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((cell) => cell.trim())
-    const kind = /^`([^`]+)`$/.exec(cells[0] ?? '')
-    if (kind === null || !raw.trim().startsWith('|')) return
-    const proof = cells[1] ?? ''
-    const covered = !NOT_COVERED.test(proof)
-    out.push({ kind: kind[1], ids: covered ? [...proof.matchAll(/`([a-z0-9-]+)`/g)].map((m) => m[1]) : [], covered, line: before + i })
-  })
-  return out
+  return coverageLines(text, COVERAGE_HEADING).map(({ key, ...rest }) => ({ kind: key, ...rest }))
+}
+
+/**
+ * The lines of the catalogue's `## Standard code coverage` table: a backticked official code, then the ids of the
+ * rows that prove a page can use it, or `not covered: <reason>`.
+ * @returns {Array<{ code: string, ids: string[], covered: boolean, line: number }>}
+ */
+export function parseCodeCoverage (text) {
+  return coverageLines(text, CODE_COVERAGE_HEADING).map(({ key, ...rest }) => ({ code: key, ...rest }))
+}
+
+/**
+ * Every key has exactly one line, no line names a key that does not exist, and every id on a line is a proven row.
+ * `words` gives the two messages that differ by table: `unknown(key)` for a line with no key behind it and
+ * `missing(key)` for a key with no line.
+ */
+function checkTable ({ keys, lines, ids, heading, words }) {
+  const problems = []
+  const seen = new Map()
+  for (const line of lines) {
+    if (seen.has(line.key)) problems.push(`${CATALOGUE}:${line.line}: \`${line.key}\` has two lines under ${heading}`)
+    seen.set(line.key, line)
+    if (!keys.includes(line.key)) problems.push(`${CATALOGUE}:${line.line}: \`${line.key}\` ${words.unknown}`)
+    if (line.covered && line.ids.length === 0) problems.push(`${CATALOGUE}:${line.line}: \`${line.key}\` names no row and is not marked "not covered: <reason>"`)
+    for (const id of line.ids) if (!ids.has(id)) problems.push(`${CATALOGUE}:${line.line}: \`${line.key}\` names \`${id}\`, which is not a proven row of this page`)
+  }
+  for (const key of keys) if (!seen.has(key)) problems.push(words.missing(key))
+  return problems
 }
 
 /** Every capability kind has a line, no line names a kind that does not exist, and every id on a line is a row. */
 export function checkCoverage ({ kinds, coverage, ids }) {
-  const problems = []
-  const lines = new Map()
-  for (const line of coverage) {
-    if (lines.has(line.kind)) problems.push(`${CATALOGUE}:${line.line}: \`${line.kind}\` has two lines under ${COVERAGE_HEADING}`)
-    lines.set(line.kind, line)
-    if (!kinds.includes(line.kind)) problems.push(`${CATALOGUE}:${line.line}: \`${line.kind}\` is not a capability kind in ${CONTRACT}`)
-    if (line.covered && line.ids.length === 0) problems.push(`${CATALOGUE}:${line.line}: \`${line.kind}\` names no row and is not marked "not covered: <reason>"`)
-    for (const id of line.ids) if (!ids.has(id)) problems.push(`${CATALOGUE}:${line.line}: \`${line.kind}\` names \`${id}\`, which is not a proven row of this page`)
+  return checkTable({
+    keys: kinds,
+    lines: coverage.map(({ kind, ...rest }) => ({ key: kind, ...rest })),
+    ids,
+    heading: COVERAGE_HEADING,
+    words: {
+      unknown: `is not a capability kind in ${CONTRACT}`,
+      missing: (kind) => `${CONTRACT} declares the capability \`${kind}\` and ${CATALOGUE} has no line for it under ${COVERAGE_HEADING}: add the rows an app can now count on, or "not covered: <reason>"`
+    }
+  })
+}
+
+/** Every official code has a line, no line names a code no module defines, and every id on a line is a row. */
+export function checkCodeCoverage ({ codes, coverage, ids }) {
+  return checkTable({
+    keys: codes,
+    lines: coverage.map(({ code, ...rest }) => ({ key: code, ...rest })),
+    ids,
+    heading: CODE_COVERAGE_HEADING,
+    words: {
+      unknown: `is not the code of a module in ${OFFICIAL_DIR}`,
+      missing: (code) => `${OFFICIAL_DIR} holds a module for \`${code}\` and ${CATALOGUE} has no line for it under ${CODE_COVERAGE_HEADING}: add the rows that prove a page can use it, or "not covered: <reason>"`
+    }
+  })
+}
+
+/**
+ * The code of every official module: the top-level `code` of each JSON file in `OFFICIAL_DIR`. Read from the files
+ * themselves, so a module added later is covered with no edit here.
+ * @returns {{ codes: string[], problems: string[] }}
+ */
+export function officialCodes (root) {
+  let names
+  try {
+    names = readdirSync(join(root, OFFICIAL_DIR)).filter((name) => name.endsWith('.json')).sort()
+  } catch (err) {
+    return { codes: [], problems: [`could not read ${OFFICIAL_DIR}: ${err.code ?? err.message}`] }
   }
-  for (const kind of kinds) {
-    if (!lines.has(kind)) problems.push(`${CONTRACT} declares the capability \`${kind}\` and ${CATALOGUE} has no line for it under ${COVERAGE_HEADING}: add the rows an app can now count on, or "not covered: <reason>"`)
+  const codes = []
+  const problems = names.length === 0 ? [`${OFFICIAL_DIR} holds no module (*.json): this guard cannot check code coverage`] : []
+  for (const name of names) {
+    let code
+    try {
+      code = JSON.parse(readFileSync(join(root, OFFICIAL_DIR, name), 'utf8'))?.code
+    } catch {
+      problems.push(`${OFFICIAL_DIR}/${name}: not valid JSON`)
+      continue
+    }
+    if (typeof code !== 'string' || code === '') problems.push(`${OFFICIAL_DIR}/${name}: has no "code" string at its top level`)
+    else if (!codes.includes(code)) codes.push(code)
   }
-  return problems
+  return { codes, problems }
 }
 
 /** Ids a title carries, in order. */
@@ -232,6 +314,12 @@ export function checkCatalogue (root) {
     if (kinds.length === 0) problems.push(`${CONTRACT} declares no capability kind (no \`export type CapabilityKind\` union): this guard cannot check coverage`)
     const proven = new Set(entries.filter((entry) => entry.covered).map((entry) => entry.id))
     problems.push(...checkCoverage({ kinds, coverage: parseCoverage(text), ids: proven }))
+  }
+  const official = officialCodes(root)
+  problems.push(...official.problems)
+  if (official.codes.length > 0) {
+    const proven = new Set(entries.filter((entry) => entry.covered).map((entry) => entry.id))
+    problems.push(...checkCodeCoverage({ codes: official.codes, coverage: parseCodeCoverage(text), ids: proven }))
   }
 
   let workflow = ''
