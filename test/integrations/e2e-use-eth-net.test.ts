@@ -85,7 +85,7 @@ it('[app:eth-net-readonly-allowlist] the read profile answers the reads of the m
   ])
   const [chainId, blockNumber, balance, nonce, code, slot, plain, reverting, lookup, unfollowed, send, sendByMethod, request, ...otherReads] = run.steps
   // Every other read of the module answers, so the endpoint sees the JSON-RPC method of each function.
-  expect(otherReads.map((step) => step.ok)).toEqual(otherReads.map(() => true))
+  expect(otherReads.filter((step) => !step.ok)).toEqual([])
   expect(otherReads).toHaveLength(9)
   expect(chainId).toEqual({ ok: true, value: 1 })
   expect(blockNumber).toEqual({ ok: true, value: Number(HEAD) })
