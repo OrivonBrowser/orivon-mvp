@@ -310,8 +310,9 @@ say is mixed (`src/trust/score-mix.ts`).
   asked, the shield asks again soon. The Web3 Score page and the site's mark name the provider whose level they show.
 - **Disagreement is shown, never settled.** The shield stays the colour of the level shown. The site info header says how the
   providers that judged stand: "Attila (+1 agrees)" when they agree, "1 of 3 says L2" in amber when one judged another level
-  (counting only providers that judged the page, and only while the level shown is a provider's claim, Level 3 or 4). The shield's tooltip adds each provider that judged another level ("judged by
-  Attila; Kann says L2"), and the Web3 Score page lists every provider asked, the first marked, with its level, or "not judged"
+  (counting only providers that judged the page; the agreeing words need the level shown to be a provider's claim, Level 3 or 4, and the amber count also shows beside a level this browser
+  observes that the first provider shares). The shield's tooltip adds each provider that judged another level ("judged by
+  Attila; Kann says L2", or "Kann says L4" when no provider's claim is shown), and the Web3 Score page lists every provider asked, the first marked, with its level, or "not judged"
   or "did not answer".
 - **Unlocking takes agreement.** What a mix may loosen (a high-risk colour shown softer) needs the first provider in the order to
   have judged Level 4 and no provider to warn. A Level 4 from a later provider, shown because the first did not answer, loosens
