@@ -48,6 +48,13 @@ export interface IntegrationHostSeam {
   historyUnder: (prefix: string) => readonly string[] | null
   /** What the host document is handed: the type and members of `window.orivonIntegration`. */
   surface: (principal: Principal) => Promise<unknown>
+  /**
+   * Calls a function a component's host provided for `code`, as the channel does, with `deadlineMs` left; resolves with what it
+   * answered or the code it failed with. `answers` stands in for the codes the call asks for: each function answers its fixed value.
+   */
+  callProvided: (principal: Principal, code: string, fn: string, args: readonly unknown[], deadlineMs: number, answers?: Readonly<Record<string, Readonly<Record<string, unknown>>>>) => Promise<unknown>
+  /** How many Workers the component's host has started so far. */
+  componentWorkers: (principal: Principal) => Promise<number>
 }
 
 declare global {
@@ -59,6 +66,14 @@ const SURFACE = `(() => {
   const host = window.orivonIntegration
   return { type: typeof host, keys: host === undefined ? [] : Object.keys(host).sort(), version: host === undefined ? null : host.version, provide: typeof host?.provide, use: typeof host?.use }
 })()`
+
+/** The world Electron runs a preload in when context isolation is on. */
+const PRELOAD_WORLD = 999
+
+/** Arguments as source text; a byte string is written as an array and rebuilt, since JSON has none. */
+function jsonOf (args: readonly unknown[]): string {
+  return `(${JSON.stringify(args, (_key, value: unknown) => value instanceof Uint8Array ? { __bytes: [...value] } : value)}).map(function revive (v) { return v && typeof v === 'object' ? (Array.isArray(v) ? v.map(revive) : v.__bytes ? new Uint8Array(v.__bytes) : Object.fromEntries(Object.entries(v).map(function (e) { return [e[0], revive(e[1])] }))) : v })`
+}
 
 let shellHistory: Pick<HistoryService, 'list'> | undefined
 
@@ -105,6 +120,8 @@ export function installIntegrationHostSeam (install: InstallRunDeps, host: Integ
       const call = `window[${JSON.stringify(name)}](${JSON.stringify(argument ?? null)})`
       return await contentsOf(host, principal).executeJavaScript(call)
     },
-    surface: async (principal) => await contentsOf(host, principal).executeJavaScript(SURFACE)
+    surface: async (principal) => await contentsOf(host, principal).executeJavaScript(SURFACE),
+    callProvided: async (principal, code, fn, args, deadlineMs, answers) => await contentsOf(host, principal).executeJavaScriptInIsolatedWorld(PRELOAD_WORLD, [{ code: `__orivonDevComponent.call(${JSON.stringify(code)}, ${JSON.stringify(fn)}, ${jsonOf(args)}, ${String(deadlineMs)}, ${JSON.stringify(answers ?? {})})` }]),
+    componentWorkers: async (principal) => await contentsOf(host, principal).executeJavaScriptInIsolatedWorld(PRELOAD_WORLD, [{ code: '__orivonDevComponent.workers()' }]) as number
   }
 }

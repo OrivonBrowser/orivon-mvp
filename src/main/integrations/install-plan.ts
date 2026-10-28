@@ -4,6 +4,7 @@ import type { Integration, IntegrationHosting, IntegrationType } from '../../con
 import { integrationPrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { ContentAddress } from '../../broker/policy/pin.js'
+import { gluePathOf } from '../../integrations/component-files.js'
 import { keysOf } from '../../integrations/registry-model.js'
 import { subjectOfDeclaration } from '../../integrations/revocations.js'
 import type { RevocationSubject } from '../../integrations/revocations.js'
@@ -152,6 +153,7 @@ function filesOf (declaration: Integration): readonly string[] {
   const paths = [
     hosting === 'page' ? declaration.entry : undefined,
     hosting === 'component' ? declaration.module : undefined,
+    hosting === 'component' && declaration.type !== 'library' && declaration.module?.endsWith('.wasm') === true ? gluePathOf(declaration.module) : undefined,
     declaration.type === 'network-node' ? declaration.runner : undefined,
     declaration.type === 'standard' ? declaration.module : undefined,
     declaration.panel
