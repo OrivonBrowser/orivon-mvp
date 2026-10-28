@@ -1,0 +1,9 @@
+{
+  "orivonApiVersion": 0,
+  "id": "seal.probe.example",
+  "name": "Seal probe",
+  "version": "1.0.0",
+  "entry": "index.html",
+  "assets": ["probe.js", "sw.js"],
+  "capabilities": {}
+}

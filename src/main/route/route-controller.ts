@@ -107,7 +107,7 @@ export interface TemporaryFront {
 
 const CONFINED = 'disable_non_proxied_udp'
 /** The rule that reaches nothing when no listener of Orivon's own is supplied: a port nothing is expected to answer on. */
-const UNREACHABLE_PROXY = 'http://127.0.0.1:9'
+export const UNREACHABLE_PROXY = 'http://127.0.0.1:9'
 /** A call that never returns would hold the app's later switches behind it. */
 const SESSION_CALL_MS = 10_000
 /**
@@ -117,7 +117,7 @@ const SESSION_CALL_MS = 10_000
  */
 const ROUTED_BYPASS = '<-loopback>;localhost;*.localhost;127.0.0.1/8;[::1]'
 /** The rule that reaches nothing bypasses nothing: the implicit bypass of loopback and link-local is cancelled too. */
-const CONFINED_BYPASS = '<-loopback>'
+export const CONFINED_BYPASS = '<-loopback>'
 /** `pointedAt`'s value for a session held on the unreachable proxy: no front has this port. */
 const CONFINED_FRONT = 0
 
