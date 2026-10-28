@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { devIntegrationsHook, exposeIntegrationsForTests } from '../dev-integrations.js'
+import { devIntegrationsHook, exposeIntegrationsForTests, exposeRoutingForTests } from '../dev-integrations.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import { builtIn, profile } from '../../integrations/tests/support.js'
 
@@ -19,5 +19,11 @@ describe('the integrations seam', () => {
   it('is not on globalThis in a build that does not carry it', () => {
     exposeIntegrationsForTests(service())
     expect(globalThis.__orivonDevIntegrations).toBeUndefined()
+  })
+
+  it('leaves the providers off globalThis in a build that does not carry the seam', () => {
+    globalThis.__orivonDevIntegrations = devIntegrationsHook(service())
+    exposeRoutingForTests({ addProvider: () => {}, bind: () => {}, answering: () => [] })
+    expect(globalThis.__orivonDevIntegrations.routing).toBeUndefined()
   })
 })

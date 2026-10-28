@@ -11,6 +11,8 @@ import type { EntryState } from '../../integrations/registry-model.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
 import { MAX_ROWS } from './entry-codec.js'
+import { entryCommands } from './entry-commands.js'
+import type { DetailFacts } from './entry-detail.js'
 import type { ChangeRefusal, IntegrationsService } from './integrations-service.js'
 import { defaultHealth, pageList } from './page-rows.js'
 import type { ModuleFacts } from './page-rows.js'
@@ -37,6 +39,8 @@ export interface IntegrationsDomainDeps {
   readonly installFrom?: (address: string, caller: InternalCaller) => Promise<DomainReply>
   /** Opens the sheet that finds a provider for a code. Without it an unserved code is only said. */
   readonly findOne?: (code: string, caller: InternalCaller) => void
+  /** What an integration's own page reads of the browser. Without it the page has none. */
+  readonly detail?: DetailFacts
 }
 
 interface Request {
@@ -54,6 +58,7 @@ const reply = (refusal: ChangeRefusal): DomainReply => ({ ok: false, reason: ref
 
 export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomain {
   const { service } = deps
+  const entry = entryCommands(service, deps.detail)
 
   /** Runs one registry change and answers whether it was made. */
   const change = (edit: (entries: ReturnType<IntegrationsService['entries']>) => RegistryEdit | RegistryReplacement): DomainReply => {
@@ -119,6 +124,22 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           if (deps.installFrom === undefined) return { ok: false, reason: 'unavailable' }
           return await deps.installFrom(request.address.trim(), caller)
         }
+        case 'entry':
+          return isText(request.id, MAX_ID_LENGTH) ? await entry.entry(request.id) : INVALID
+        case 'override': {
+          const chosen = request.chosen
+          if (!isText(request.id, MAX_ID_LENGTH) || !isText(request.code, MAX_KEY_LENGTH) || !(chosen === null || isText(chosen, MAX_ID_LENGTH))) return INVALID
+          return entry.override(request.id, request.code, chosen)
+        }
+        case 'setGrant':
+          return isText(request.id, MAX_ID_LENGTH) && isText(request.grant, MAX_KEY_LENGTH) && typeof request.on === 'boolean' ? entry.setGrant(request.id, request.grant, request.on) : INVALID
+        case 'setPrivateWindows': {
+          if (!isText(request.id, MAX_ID_LENGTH) || typeof request.allowed !== 'boolean') return INVALID
+          const result = service.setPrivateWindows(request.id, request.allowed)
+          return result.ok ? { ok: true } : reply(result.reason)
+        }
+        case 'restart':
+          return isText(request.id, MAX_ID_LENGTH) ? entry.restart(request.id) : INVALID
         case 'findOne': {
           if (!isText(request.code, MAX_KEY_LENGTH)) return INVALID
           if (deps.findOne === undefined) return { ok: false, reason: 'unavailable' }

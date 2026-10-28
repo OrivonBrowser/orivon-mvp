@@ -6,6 +6,7 @@ import { devModeEnabled } from '../dev/dev-mode.js'
 import type { ShellServices } from '../shell/shell-services.js'
 import { extensionsDomain } from '../extensions/extensions-domain.js'
 import { extensionHost } from '../extensions/extension-host.js'
+import { detailDeps } from '../integrations/detail-deps.js'
 import { integrationsDomain } from '../integrations/integrations-domain.js'
 import { OFFICIAL_MODULES } from '../../standards/official/index.js'
 import { readExtensionFacts } from '../extensions/extensions-view-runner.js'
@@ -187,7 +188,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         return found === null || record === undefined ? undefined : { key: record, tabs: found.window.tabs, tabId: found.tabId, print: () => { services.commands.run('page.print', found.window) } }
       }
     }),
-    integrations: integrationsDomain({ service: integrations, modules: OFFICIAL_MODULES, ...(health === undefined ? {} : { healthOf: health.healthOf }) }),
+    integrations: integrationsDomain({ service: integrations, modules: OFFICIAL_MODULES, ...(health === undefined ? {} : { healthOf: health.healthOf }), ...detailDeps(ctx) }),
     pages: pagesDomain(services.windows),
     passwords: passwordsDomainFor(services),
     extensions: extensionsDomain({
@@ -262,6 +263,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   extensions.commandKeys.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['extensions']) })
   const integrationsChanged = (): void => { services.internalPages.publish('integrations.changed', undefined, ['integrations']) }
   integrations.onChange(integrationsChanged)
+  integrations.grants.onChange(integrationsChanged)
   health?.onChange(integrationsChanged)
   onVerifierChange(() => { services.internalPages.publish('web3.changed', verifierView(), ['settings']) })
   // Reaches 'extensions' too: it reads and writes 'extensions.developerMode' through this same domain. And 'import',

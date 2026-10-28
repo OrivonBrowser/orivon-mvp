@@ -1,0 +1,202 @@
+import { describe, expect, it } from 'vitest'
+import type { Integration } from '../../../contracts/index.js'
+import type { IntegrationGrant } from '../../../integrations/grant-record.js'
+import type { IntegrationEntry } from '../../../integrations/registry-model.js'
+import { entryDetail, optionsFor, verificationOf } from '../entry-detail.js'
+import type { DetailFacts, EntryDetail, ResolvedFacts, SiteCodeGrant } from '../entry-detail.js'
+import { ORIGIN, builtIn, grantFor, installed, seeded } from './support.js'
+
+const READ = 'ETH_NET_0_1_READONLY'
+const WALLET: Integration = { type: 'crypto', id: 'wallet', name: 'Wallet', codes: ['XMR_0_1'], uses: [{ code: READ, why: 'reads balances' }, { code: 'BTC_NET_0_1_READONLY', optional: true, why: 'reads bitcoin balances' }] }
+const NODE: Integration = { type: 'network-node', id: 'mine', name: 'My node', codes: [READ] }
+const helios = builtIn('helios', 'network-node', READ, { provides: [READ], name: 'Helios' })
+const spare = builtIn('spare', 'network-node', READ, { provides: [READ], name: 'Spare' })
+
+const facts = (extra: Partial<DetailFacts> = {}): DetailFacts => ({
+  titleOf: (code) => code === READ ? 'Ethereum network' : undefined,
+  healthOf: (entry) => entry.state === 'off' ? { status: 'off' } : { status: 'working' },
+  connectionOf: async () => 'not rated',
+  siteGrants: () => [],
+  restarts: new Map(),
+  ...extra
+})
+const resolved: ResolvedFacts = { connection: { level: 2, by: 'Orivon' }, score: undefined }
+
+const detailOf = (all: readonly IntegrationEntry[], id: string, grant?: IntegrationGrant, extra: Partial<DetailFacts> = {}, with_: ResolvedFacts = resolved): EntryDetail => {
+  const detail = entryDetail({ all, id, grant, facts: facts(extra), resolved: with_ })
+  if (detail === undefined) throw new Error('no such integration')
+  return detail
+}
+
+const conformance = (run: Partial<NonNullable<IntegrationGrant['conformance']>> = {}): NonNullable<IntegrationGrant['conformance']> =>
+  ({ passed: 12, answered: 7, ran: 12, skipped: 3, failed: [], at: 5, ...run })
+
+describe('the badge on an integration\'s page', () => {
+  it.each([
+    ['a run that passed and answered something', conformance(), true, 'Verified implementation · 12 tests passed at install'],
+    ['a run that passed only refusals', conformance({ answered: 0 }), false, '12 tests passed at install'],
+    ['a single test', conformance({ passed: 1, ran: 1, answered: 1 }), true, 'Verified implementation · 1 test passed at install'],
+    ['a run with a failure', conformance({ passed: 10, failed: [{ fn: 'call', reason: 'wrong' }] }), false, '10 of 12 tests passed at install'],
+    ['a run where some did not pass', conformance({ passed: 11 }), false, '11 of 12 tests passed at install']
+  ])('reads %s', (_name, run, verified, words) => {
+    expect(verificationOf(grantFor(NODE, ORIGIN, { conformance: run }))).toEqual({ verified, words })
+  })
+
+  it('says Not checked when no run was made', () => {
+    expect(verificationOf(grantFor(NODE))).toEqual({ verified: false, words: 'Not checked' })
+    expect(verificationOf(undefined)).toEqual({ verified: false, words: 'Not checked' })
+  })
+
+  it('is on an installed integration that provides a code, and on no built-in and no integration that provides none', () => {
+    const all = seeded(helios, installed(NODE, READ), installed(WALLET, 'XMR_0_1'), installed({ type: 'dashboard', id: 'quiet', name: 'Quiet' }, 'dashboard'))
+    expect(detailOf(all, `${ORIGIN}#mine`, grantFor(NODE, ORIGIN, { conformance: conformance() })).verification).toEqual({ verified: true, words: 'Verified implementation · 12 tests passed at install' })
+    expect(detailOf(all, `${ORIGIN}#mine`, grantFor(NODE)).verification).toEqual({ verified: false, words: 'Not checked' })
+    expect(detailOf(all, 'builtin:helios').verification).toBeUndefined()
+    expect(detailOf(all, `${ORIGIN}#quiet`).verification).toBeUndefined()
+  })
+})
+
+describe('who an integration is and how it connects', () => {
+  it('names the type and the codes it provides, and draws the connection line from the level', () => {
+    const all = seeded(helios)
+    const detail = detailOf(all, 'builtin:helios')
+    expect(detail).toMatchObject({ name: 'Helios', builtIn: true, chips: ['Network node', READ], connection: 'Connection L2 · Orivon', removable: false })
+    expect(detail.provides).toEqual([{ label: 'Codes', values: [READ] }])
+    expect(detail.origin).toBeUndefined()
+    expect(detailOf(all, 'builtin:helios', undefined, {}, { connection: 'not rated', score: undefined }).connection).toBe('Connection not rated')
+    expect(detailOf(all, 'builtin:helios', undefined, {}, { connection: { level: 1, by: 'Attila' }, score: undefined }).connection).toBe('Connection L1 · Attila')
+  })
+
+  it('says where an installed integration came from, and its score when the providers gave one', () => {
+    const all = seeded(installed(NODE, READ))
+    const detail = detailOf(all, `${ORIGIN}#mine`, grantFor(NODE), {}, { connection: 'not rated', score: { level: 3, by: 'Attila' } })
+    expect(detail).toMatchObject({ origin: ORIGIN, site: 'site.example', score: { level: 3, by: 'Attila' }, removable: true })
+    expect(detail.update.hash).toMatch(/^[0-9a-f]{64}$/)
+  })
+
+  it('lists the record types, the names and the schemes an integration answers, each by its own heading', () => {
+    const all = seeded(
+      installed({ type: 'name-resolution', id: 'sol', name: 'Sol', namespaces: ['.sol', '.sui'] }, '.sol'),
+      installed({ type: 'name-resolution', id: 'sol', name: 'Sol', namespaces: ['.sol', '.sui'] }, '.sui'),
+      installed({ type: 'link-scheme', id: 'torrents', name: 'Torrents', schemes: ['magnet'] }, 'magnet')
+    )
+    expect(detailOf(all, `${ORIGIN}#sol`).provides).toEqual([{ label: 'Codes', values: ['NAMES_0_1'] }, { label: 'Names ending', values: ['.sol', '.sui'] }])
+    expect(detailOf(all, `${ORIGIN}#torrents`).provides).toEqual([{ label: 'Link schemes', values: ['magnet'] }])
+  })
+
+  it('reports the health of the row, with when a failing one began, and offers Restart for a node that has one', () => {
+    const all = seeded(helios, spare)
+    const since = 1_700_000_000_000
+    const failing = detailOf(all, 'builtin:helios', undefined, { healthOf: () => ({ status: 'failing', reason: 'It stopped answering', since, strikes: 3 }), restarts: new Map([['builtin:helios', async () => {}]]) })
+    expect(failing.health).toEqual({ status: 'failing', reason: 'It stopped answering', since })
+    expect(failing.canRestart).toBe(true)
+    expect(detailOf(all, 'builtin:spare').canRestart).toBe(false)
+    expect(detailOf(all, 'builtin:helios', undefined, { healthOf: () => ({ status: 'needs-setup', reason: 'Turned off in Settings' }) }).health).toEqual({ status: 'needs-setup', reason: 'Turned off in Settings' })
+  })
+
+  it('says Orivon turned it off, and why, when the kill switch did', () => {
+    const all = seeded(installed(NODE, READ))
+    expect(detailOf(all, `${ORIGIN}#mine`, grantFor(NODE), { revocationOf: () => 'It sent addresses away.' }).turnedOffByOrivon).toBe('It sent addresses away.')
+    expect(detailOf(all, `${ORIGIN}#mine`, grantFor(NODE)).turnedOffByOrivon).toBeUndefined()
+  })
+})
+
+describe('what an integration uses from the browser', () => {
+  const all = (): readonly IntegrationEntry[] => seeded(helios, spare, installed(WALLET, 'XMR_0_1'))
+  const id = `${ORIGIN}#wallet`
+
+  it('is answered by the first provider the person ordered unless a row was named for this integration alone', () => {
+    const grant = grantFor(WALLET, ORIGIN, { uses: [{ code: READ, groups: ['read'] }] })
+    const [use, optional] = detailOf(all(), id, grant).uses
+    expect(use).toMatchObject({ code: READ, words: 'Ethereum network (read)', optional: false, why: 'reads balances', answeredBy: 'Helios', browserDefault: 'Helios', changeable: true })
+    expect(use?.options).toEqual([{ id: 'builtin:helios', name: 'Helios' }, { id: 'builtin:spare', name: 'Spare' }])
+    expect(use?.chosen).toBeUndefined()
+    expect(optional).toMatchObject({ code: 'BTC_NET_0_1_READONLY', optional: true, words: 'BTC_NET_0_1_READONLY', options: [], changeable: false })
+    expect(optional?.answeredBy).toBeUndefined()
+
+    const named = grantFor(WALLET, ORIGIN, { uses: [{ code: READ, groups: ['read'] }], providerOverrides: { [READ]: 'builtin:spare' } })
+    expect(detailOf(all(), id, named).uses[0]).toMatchObject({ answeredBy: 'Spare', chosen: 'builtin:spare', browserDefault: 'Helios', changeable: true })
+  })
+
+  it('goes back to the person\'s order when the row named is off or gone', () => {
+    const named = grantFor(WALLET, ORIGIN, { providerOverrides: { [READ]: 'builtin:spare' } })
+    const off = all().map((row) => row.id === 'builtin:spare' ? { ...row, state: 'off' as const } : row)
+    expect(detailOf(off, id, named).uses[0]).toMatchObject({ answeredBy: 'Helios', changeable: false })
+    expect(detailOf(off, id, named).uses[0]?.chosen).toBeUndefined()
+  })
+
+  it('offers no change for a built-in, whose calls are the browser\'s own, nor when only one row can answer', () => {
+    const one = seeded(helios, installed(WALLET, 'XMR_0_1'))
+    expect(detailOf(one, id, grantFor(WALLET)).uses[0]).toMatchObject({ answeredBy: 'Helios', changeable: false })
+    const builtInUser = seeded(builtIn('shop', 'crypto', 'XMR_0_1', { uses: [{ code: READ }] }), helios, spare)
+    expect(detailOf(builtInUser, 'builtin:shop').uses[0]).toMatchObject({ answeredBy: 'Helios', changeable: false })
+  })
+
+  it('leaves out the integration itself and any row that is off from what can answer', () => {
+    const own = seeded(helios, installed({ ...NODE, id: 'wallet', name: 'Wallet node', uses: [{ code: READ, why: 'itself' }] }, READ))
+    expect(optionsFor(own, READ, id)).toEqual([{ id: 'builtin:helios', name: 'Helios' }])
+  })
+})
+
+describe('the sites that use an integration', () => {
+  it('lists each site once, by the first time it was allowed, for the codes this integration answers', () => {
+    const all = seeded(helios, installed(NODE, READ))
+    const held: SiteCodeGrant[] = [
+      { origin: 'https://b.example', code: READ, grantedAt: 30 },
+      { origin: 'https://a.example', code: READ, grantedAt: 20 },
+      { origin: 'https://a.example', code: READ, grantedAt: 10 },
+      { origin: 'https://c.example', code: 'IPFS_0_1', grantedAt: 5 }
+    ]
+    expect(detailOf(all, 'builtin:helios', undefined, { siteGrants: () => held }).usedBy).toEqual([{ site: 'a.example', grantedAt: 10 }, { site: 'b.example', grantedAt: 30 }])
+  })
+})
+
+describe('Allow in private windows', () => {
+  it('is on for a built-in node and off for an installed one until the person says otherwise, and says what it does', () => {
+    const all = seeded(helios, installed(NODE, READ))
+    const builtInAnswer = detailOf(all, 'builtin:helios').privateWindows
+    expect(builtInAnswer).toMatchObject({ settable: true, allowed: true })
+    expect(builtInAnswer.words).toContain('Orivon runs it there too')
+    const installedAnswer = detailOf(all, `${ORIGIN}#mine`, grantFor(NODE)).privateWindows
+    expect(installedAnswer).toMatchObject({ settable: true, allowed: false })
+    expect(installedAnswer.words).toBe('It runs there as a copy. What changes there is forgotten when the window closes, but it can see the sites that use it in that window. A private window that is already open is not changed.')
+  })
+
+  it('says what an Account keeps there, for the built-in and for one a site offered', () => {
+    const all = seeded(builtIn('wallet', 'account', 'account'), installed({ type: 'account', id: 'ledger', name: 'Ledger', descriptors: [] }, 'account'))
+    const own = detailOf(all, 'builtin:wallet').privateWindows
+    expect(own.allowed).toBe(false)
+    expect(own.words).toContain('same keys')
+    expect(own.words).toContain('stays unavailable')
+    const theirs = detailOf(all, `${ORIGIN}#ledger`, grantFor({ type: 'account', id: 'ledger', name: 'Ledger', descriptors: [] })).privateWindows.words
+    expect(theirs).toContain('copy of its own storage')
+    expect(theirs).toContain('a key created there is lost')
+  })
+
+  it('is not a switch for a payment, which a private window never has', () => {
+    const all = seeded(installed({ type: 'payment', id: 'swap', name: 'Swap', legs: ['atomic-swap:BTC>XMR'] }, 'payment'))
+    expect(detailOf(all, `${ORIGIN}#swap`).privateWindows).toMatchObject({ settable: false, allowed: false, words: 'Payments are not available in a private window.' })
+  })
+})
+
+describe('its grants', () => {
+  it('words the grant of the type and marks which can be switched', () => {
+    const declaration: Integration = { ...NODE, background: true }
+    const all = seeded(installed(declaration, READ))
+    const grant = grantFor(declaration, ORIGIN, { grants: [{ id: 'network-node', risk: 5, optional: false, on: true }, { id: 'background', risk: 6, optional: true, on: false }] })
+    expect(detailOf(all, `${ORIGIN}#mine`, grant).grants).toEqual([
+      { id: 'network-node', words: 'Connects to the network on its own', risk: 5, optional: false, on: true },
+      { id: 'background', words: 'Runs while the browser runs', risk: 6, optional: true, on: false }
+    ])
+  })
+
+  it('has none for a built-in, and none for an integration whose record is gone', () => {
+    const all = seeded(helios, installed(NODE, READ))
+    expect(detailOf(all, 'builtin:helios').grants).toEqual([])
+    expect(detailOf(all, `${ORIGIN}#mine`).grants).toEqual([])
+  })
+
+  it('knows nothing of an integration that is not in the registry', () => {
+    expect(entryDetail({ all: seeded(helios), id: 'builtin:nobody', grant: undefined, facts: facts(), resolved })).toBeUndefined()
+  })
+})

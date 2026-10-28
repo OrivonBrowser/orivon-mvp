@@ -14,7 +14,9 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `registry-assembly.ts` | puts the files and the built-ins this build ships together at start-up, and repairs what a hand-edited file would break |
 | `integrations-service.ts` | `IntegrationsService`: the rows, `providersFor`, `onChange`, `seedBuiltIns`, `change`, `install`, `uninstall`, `setPrivateWindows` and the grant store |
 | `page-rows.ts` | the rows of the registry as `orivon://integrations` is sent them: each with its health and place, and one record per group with its heading and whether it can go back to the built-in |
-| `integrations-domain.ts` | what that page may ask: list, move, switch, make default, go back to the built-in, remove, add from a site. Each field is checked here; the registry's refusals come back as a reason |
+| `integrations-domain.ts` | what that page may ask: list, move, switch, make default, go back to the built-in, remove, add from a site, and for one integration's page its detail, a provider of its own for a code, an optional grant, 'Allow in private windows' and a restart. Each field is checked here; the registry's refusals come back as a reason |
+| `entry-detail.ts`, `entry-commands.ts` | the page of one integration, sent whole (who it is, what it provides and whether its install tests earn the badge, its health, grants, uses and who answers each, the sites that use it, its update and its private-windows answer), built from the rows, its record and the facts handed in; and the changes that page makes to its record |
+| `detail-facts.ts`, `detail-deps.ts` | the browser's facts the detail reads (a code's title, the connection levels, the offering site's score, the codes sites hold, health, which nodes restart), and the wiring that takes them from the running subsystems |
 | `integrations-subsystem.ts` | creates the service, publishes it as `ctx.integrations` and registers the built-ins |
 | `builtins/` | the rows this build ships, one source for each feature (`network-nodes`, `name-resolution`, `tunnels`, `loading`, `dashboard`, `extensions`, `search`, `standards`, `scores`, `link-schemes`); `index.ts` lists them in `BUILTIN_SOURCES`, where a feature that ships a built-in appends one line |
 | `link-scheme-rows.ts` | What the rows of the `link-scheme` type mean: the app chosen for a scheme, choosing one, taking the choice back, and the installed integrations that declare a scheme |
@@ -113,6 +115,16 @@ every row from `BUILTIN_SOURCES` and `seedBuiltIns` adds the ones that are not t
 and answer to 'Allow in private windows' the person gave it. A source is a pure function of `BuiltinEnv`. The row of uBlock Origin is described
 whether or not the extension is installed, and is off while it is not. No row is ever removed: the service refuses an edit that drops a
 built-in, whichever path asks, and a row that is not described at a start keeps its remembered choices.
+
+**An integration's own provider for a code is a record, not a row.** The choice 'answer this code for this integration with that
+row' is `providerOverrides` in the integration's record (`grants.json`), the field the router already reads for the caller, so
+the page writes no new store and a removal takes it with the record. The choices offered are the rows that provide the code
+and are on, the integration's own left out; the first is always 'the browser's choice', which stores nothing, so a later change
+to the order of providers still reaches it. A private window changes none of it: the record is the person's.
+
+**The badge is read from one predicate.** The page says 'Verified implementation' only when `isVerifiedImplementation` accepts
+the record the install left (every vector that ran passed and at least one expected a value); a run that passed only refusals
+shows its count without the badge, and a record without a run says 'Not checked'.
 
 **A row that mirrors something else is read through, never written.** The tunnel is chosen in Settings
 (`network.route.kind`), the load order in Settings (`web3.loadOrder`) and uBlock Origin in the Extensions page, and each of

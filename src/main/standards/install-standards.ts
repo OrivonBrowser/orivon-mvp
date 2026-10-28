@@ -3,20 +3,20 @@
 // Score lookup exists.
 
 import type { WebsiteScore } from '../../contracts/index.js'
+import type { Principal } from '../../broker/policy/principal.js'
 import { topLevel } from '../../standards/call-context.js'
+import { exposeRoutingForTests } from '../dev/dev-integrations.js'
 import { connectionIdOf } from '../../trust/score-provider.js'
 import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
 import type { PageScoreLookup } from '../browsing/page-score-lookup.js'
-import { ENS_ID } from '../integrations/builtins/name-resolution.js'
-import { HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from '../integrations/builtins/network-nodes.js'
 import { publishWebsiteScore, type SubsystemContext } from '../registry.js'
-import { rateBuiltins } from './builtin-providers/builtin-connection.js'
+import { BUILTIN_ROW_PROVIDERS, rateBuiltins } from './builtin-providers/builtin-connection.js'
 import type { BuiltinEnvironment, BuiltinVerifier } from './builtin-providers/environment.js'
 import { createCryptoAccessProvider } from './builtin-providers/crypto-access.js'
-import { ETH_NET_PROVIDER_ID, createEthNetProvider } from './builtin-providers/eth-net.js'
-import { IPFS_PROVIDER_ID, createIpfsProvider } from './builtin-providers/ipfs.js'
-import { ENS_PROVIDER_ID, createEnsNamesProvider } from './builtin-providers/names.js'
-import { SWARM_PROVIDER_ID, createSwarmProvider } from './builtin-providers/swarm.js'
+import { createEthNetProvider } from './builtin-providers/eth-net.js'
+import { createIpfsProvider } from './builtin-providers/ipfs.js'
+import { createEnsNamesProvider } from './builtin-providers/names.js'
+import { createSwarmProvider } from './builtin-providers/swarm.js'
 import { createWeb3ScoreProvider } from './builtin-providers/web3-score.js'
 import { isConnectionLevel, type ConnectionSource } from './connection-levels.js'
 import { createRegistryProviders } from './registry-providers.js'
@@ -59,11 +59,13 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
   // A node or the ENS resolver answers while its row in the registry is on, and in the place the person gave it. The Web3 Score rows are not bound here: the one provider above answers through the lookup, which asks every score row that is on, and it answers after the rows.
   if (ctx.integrations !== undefined) {
     const table = createRegistryProviders({ integrations: ctx.integrations, held: (code) => standards.providers.held(code), coreFor: (code) => standards.providers.coreFor(code) })
-    table.bind(HELIOS_ID, ETH_NET_PROVIDER_ID)
-    table.bind(ENS_ID, ENS_PROVIDER_ID)
-    table.bind(IPFS_NODE_ID, IPFS_PROVIDER_ID)
-    table.bind(SWARM_NODE_ID, SWARM_PROVIDER_ID)
+    for (const [row, provider] of Object.entries(BUILTIN_ROW_PROVIDERS)) table.bind(row, provider)
     standards.providers.govern(table)
+    exposeRoutingForTests({
+      addProvider: (id, code) => { standards.providers.add({ id, name: id, where: 'this computer', codes: [code], call: async () => id }) },
+      bind: (rowId, providerId) => { table.bind(rowId, providerId) },
+      answering: (code, caller) => standards.providers.providersFor(code, caller as Principal | undefined).map((provider) => provider.id)
+    })
   }
 
   // The grant is the broker's check (`trust.score`); this is the same path a page's `use` reaches, so a score is one answer however it is asked.
