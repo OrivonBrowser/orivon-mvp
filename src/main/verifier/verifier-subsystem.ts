@@ -23,7 +23,6 @@ import { hostFieldsOf, LoadChoicesStore } from './load-choices.js'
 import { createChoiceWorkers } from './choice-workers.js'
 import type { ChoiceWorkers } from './choice-workers.js'
 import { CheckpointRenewal } from './checkpoint-renewal.js'
-import { DEFAULT_ENDPOINTS } from './endpoints.js'
 import { HostSupervisor } from './host-supervisor.js'
 import { createUncheckedSource } from './unchecked-source.js'
 import type { Reloadable, UncheckedSource, UncheckedSourceDeps } from './unchecked-source.js'
@@ -36,17 +35,16 @@ import { resetFirstContacts } from './first-contact-sessions.js'
 import { announceNameSchemeChange } from './name-scheme-events.js'
 import { ethTestSeam, exposeVerifierStart, noteVerifierListening, verifierStartDelayMs } from './test-seam.js'
 import { VerifierStore } from './verifier-store.js'
-import { lightClientLog, lightClientView } from './status-view.js'
+import { lightClientLog } from './status-view.js'
 import { EthServersSource } from './eth-servers-source.js'
 import type { EthServers } from './eth-servers.js'
-import type { LightClientView } from './status-view.js'
+import { createVerifierView } from './verifier-view.js'
 import { HostLifecycle } from './host-lifecycle.js'
 import { installCertificateCheck, installListeningGate } from './session-hooks.js'
 import type { SessionHookInputs } from './session-hooks.js'
 import { createSiteEvidence } from './site-evidence.js'
 import { createCodeWaits } from './code-waits.js'
-import { buildHostConfig, effectiveLoadOrder, ipfsNodeRowUsed } from './host-config.js'
-import { swarmEndpoints } from './node-endpoints.js'
+import { buildHostConfig, effectiveLoadOrder } from './host-config.js'
 import type { HostConfigInputs } from './host-config.js'
 import { createSiteDataHold } from './site-data-hold.js'
 import type { SiteDataHold } from './site-data-hold.js'
@@ -54,8 +52,8 @@ import { createStampedChoice } from './stamped-choice.js'
 import { anyTabOnVerifiedOrigin } from './tab-on-verified-origin.js'
 import type { TabsOfWindow } from './tab-on-verified-origin.js'
 import { provideVerifierAccess } from './verifier-access.js'
-import { configureSwarmNode, swarmNode, swarmNodeState } from './swarm-node-subsystem.js'
-import { configureIpfsNode, ipfsNode, ipfsNodeEndpoint, ipfsNodeState } from './ipfs-node-subsystem.js'
+import { configureSwarmNode, swarmNode } from './swarm-node-subsystem.js'
+import { configureIpfsNode, ipfsNode } from './ipfs-node-subsystem.js'
 import type { LocalNodeSubsystem } from './local-node-subsystem.js'
 import { IPFS_NODE_IDENTITY } from '../../protocols/ipfs-node/protocol.js'
 import { SWARM_NODE_IDENTITY } from '../../protocols/swarm-node/protocol.js'
@@ -275,13 +273,7 @@ function verifierStore (): VerifierStore {
   return store
 }
 
-/** The beacon server the light client bootstraps from, and whether it is on this computer or a home network. */
-function consensusOf (): { readonly url: string, readonly local: boolean } {
-  const { consensusRpc, localEndpoints } = ethServers.current()
-  return { url: consensusRpc, local: localEndpoints.includes(consensusRpc) }
-}
-
-const renewal = new CheckpointRenewal({ store: verifierStore, switchedOff: () => lightClientSwitchedOff(), changed: () => { changed() }, hostRunning: () => !hostAsleep, restartHost: () => { idleHost(); startHost() }, consensus: consensusOf })
+const renewal = new CheckpointRenewal({ store: verifierStore, switchedOff: () => lightClientSwitchedOff(), changed: () => { changed() }, hostRunning: () => !hostAsleep, restartHost: () => { idleHost(); startHost() }, consensus: () => ethServers.consensus() })
 
 const sessionHooks: SessionHookInputs = { fingerprint: () => fingerprint, hostDown: () => hostDown, hostAsleep: () => hostAsleep, startHost: () => { startHost() }, listeningGate }
 
@@ -335,24 +327,7 @@ export function verifierProcessInfo (): ProcessInfo | undefined {
 }
 
 /** The light client's state in words, for the Settings section and the site-info popover. */
-export function verifierView (): LightClientView {
-  const fetchProblem = renewal.problem()
-  const nodeUsed = ipfsNodeRowUsed(hostLoadOrder())
-  const servers = ethServers.current()
-  return lightClientView({
-    lightClient,
-    // A sleeping host reports no newer checkpoint, so the one it would start from is chosen again at the age it has now.
-    checkpoint: hostAsleep ? renewal.choose() : renewal.chosen ?? renewal.choose(),
-    ...(fetchProblem !== undefined && { checkpointFetchProblem: fetchProblem }),
-    hostDown,
-    hostAsleep: hostAsleep && hostDown === undefined,
-    switchedOff: lightClientSwitchedOff(),
-    ownServers: servers.own,
-    ...(ethTestSeam() === undefined && { swarmNode: swarmNodeState() }),
-    ...(nodeUsed && { ipfsNode: { state: ipfsNodeState(), lookupService: ipfsLookupServiceChoice() } }),
-    endpoints: { ...DEFAULT_ENDPOINTS, executionRpcs: servers.executionRpcs, consensusRpc: servers.consensusRpc, checkpointBeaconApis: renewal.servers(), swarmEndpoints: swarmEndpoints(ethTestSeam()), ...(nodeUsed && { ipfsNodeEndpoints: [ipfsNodeEndpoint()] }) }
-  }, Date.now())
-}
+export const verifierView = createVerifierView({ lightClient: () => lightClient, renewal, ethServers, hostAsleep: () => hostAsleep, hostDown: () => hostDown, switchedOff: lightClientSwitchedOff, loadOrder: hostLoadOrder, ipfsLookupService: () => ipfsLookupServiceChoice() })
 
 /** Called whenever what verifierView() says may have changed; returns the unsubscribe. */
 export function onVerifierChange (listener: () => void): () => void {
