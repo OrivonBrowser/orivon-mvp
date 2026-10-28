@@ -31,6 +31,7 @@ describe('installedHostSpec', () => {
       kind: 'installed',
       allowedInPrivate: false,
       background: false,
+      egress: true,
       entryUrl: `${ORIGIN}/node.html`,
       source: { storage: BUNDLES, bundleHash: HASH }
     })

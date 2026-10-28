@@ -2,11 +2,18 @@
 // frame only, and stands `window.orivonIntegration` only when the document is exactly the entry the host was declared to
 // run, so a host that was ever navigated elsewhere gets nothing. The main end of the channel is handed over as a port the
 // page cannot reach: it stays in this isolated world behind the closures that are handed to the main-world installer (T17).
+// A host the browser launched with INTEGRATION_HOST_NET_ARGUMENT, because its own declaration reaches the network and holds that
+// reach, is given `net` as well, and the routed fetch over it.
 import { contextBridge, ipcRenderer } from 'electron'
-import { INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_PORT_CHANNEL, INTEGRATION_HOST_READY_CHANNEL } from '../main/channels.js'
+import { INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_NET_ARGUMENT, INTEGRATION_HOST_PORT_CHANNEL, INTEGRATION_HOST_READY_CHANNEL } from '../main/channels.js'
+import { LIMITS } from '../contracts/index.js'
+import { exposeHostRoutedNetwork } from './expose-fetch-route.js'
 import { inMainFrame } from './frame.js'
+import { createHostNetBridge } from './integration-host-net.js'
+import { installHostNet } from './integration-host-net-world.js'
 import { installHostApi } from './integration-host-world.js'
 import { createHostRuntime, declaredEntry, isDeclaredEntry } from './integration-host-surface.js'
+import { installStreamBuilders } from './surface/main-world-streams.js'
 
 if (inMainFrame() && isDeclaredEntry(location.href, declaredEntry(process.argv, INTEGRATION_HOST_ENTRY_ARGUMENT))) {
   const runtime = createHostRuntime()
@@ -15,8 +22,16 @@ if (inMainFrame() && isDeclaredEntry(location.href, declaredEntry(process.argv, 
     if (port !== undefined) runtime.accept(port as unknown as Parameters<typeof runtime.accept>[0])
   })
   try {
+    if (process.argv.includes(INTEGRATION_HOST_NET_ARGUMENT)) {
+      contextBridge.executeInMainWorld({ func: installStreamBuilders, args: [] })
+      contextBridge.executeInMainWorld({
+        func: installHostNet,
+        args: [createHostNetBridge(), { readWindowBytes: LIMITS.readWindowBytes, writeWindowBytes: LIMITS.writeWindowBytes, inboundDatagramWindow: LIMITS.inboundDatagramWindow, outboundDatagramWindow: LIMITS.outboundDatagramWindow }]
+      })
+    }
     // A host with no way to stand the surface is not reported ready, so it never opens and is never given a channel.
     contextBridge.executeInMainWorld({ func: installHostApi, args: [runtime.bridge] })
+    if (process.argv.includes(INTEGRATION_HOST_NET_ARGUMENT)) exposeHostRoutedNetwork()
     ipcRenderer.send(INTEGRATION_HOST_READY_CHANNEL)
   } catch (error) {
     console.error('[orivon] the integration surface was not installed', error)

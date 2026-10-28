@@ -7,6 +7,7 @@ import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import { allowedInPrivateWindows } from '../../integrations/registry-model.js'
 import { BACKGROUND_GRANT_ID } from '../../standards/risk-table.js'
+import { holdsEgress } from '../integrations/egress-grant.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import type { HostSpec } from './host-pool.js'
 
@@ -35,6 +36,7 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
     kind: 'installed',
     allowedInPrivate: rows.filter((row) => row.state !== 'off').every(allowedInPrivateWindows),
     background: declaration.background === true && grant.grants.some((item) => item.id === BACKGROUND_GRANT_ID && item.on),
+    egress: holdsEgress(integrations, principal),
     entryUrl: `${parsed.origin}${path}`,
     source: { storage: bundles, bundleHash: grant.bundleHash }
   }

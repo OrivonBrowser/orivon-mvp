@@ -4,7 +4,7 @@
 import { WebContentsView } from 'electron'
 import type { MessagePortMain, Session, WebContents } from 'electron'
 import { originFromUrl } from '../../broker/policy/origin.js'
-import { INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_PORT_CHANNEL, INTEGRATION_HOST_READY_CHANNEL } from '../channels.js'
+import { INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_NET_ARGUMENT, INTEGRATION_HOST_PORT_CHANNEL, INTEGRATION_HOST_READY_CHANNEL } from '../channels.js'
 import { lockNavigation } from '../shell/lock-navigation.js'
 import { assertHostConfined, openHostSession } from './host-session.js'
 import type { HostSessionSpec } from './host-session.js'
@@ -18,6 +18,10 @@ export interface HostViewSpec extends HostSessionSpec {
    * is not open until that preload says so; absent only where a page is measured with no integration surface at all.
    */
   readonly preload?: string
+  /** The declaration reaches the network and holds that reach: its preload is told so, and stands `orivonIntegration.net` and the routed fetch. */
+  readonly egress?: boolean
+  /** Called with the web contents before the first load, so whatever answers a request of the document is in place when its script first runs. */
+  readonly beforeLoad?: (contents: WebContents) => void
 }
 
 export interface HostView {
@@ -81,7 +85,7 @@ export async function openHostView (spec: HostViewSpec): Promise<HostView> {
   const view = new WebContentsView({
     webPreferences: {
       session: hostSession,
-      ...(spec.preload === undefined ? {} : { preload: spec.preload, additionalArguments: [`${INTEGRATION_HOST_ENTRY_ARGUMENT}${spec.entryUrl}`] }),
+      ...(spec.preload === undefined ? {} : { preload: spec.preload, additionalArguments: [`${INTEGRATION_HOST_ENTRY_ARGUMENT}${spec.entryUrl}`, ...(spec.egress === true ? [INTEGRATION_HOST_NET_ARGUMENT] : [])] }),
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
@@ -105,6 +109,7 @@ export async function openHostView (spec: HostViewSpec): Promise<HostView> {
     // Before the first load: no popup, and no navigation away from the document it is loaded with.
     lockNavigation(webContents)
     reportFailures(spec.declarationId, webContents)
+    spec.beforeLoad?.(webContents)
     const whenReady = spec.preload === undefined ? undefined : watchReady(webContents)
     await assertHostConfined(hostSession, spec.tunnelOf)
     await webContents.loadURL(spec.entryUrl)

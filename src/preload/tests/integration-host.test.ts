@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_PORT_CHANNEL, INTEGRATION_HOST_READY_CHANNEL } from '../../main/channels.js'
+import { INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_NET_ARGUMENT, INTEGRATION_HOST_PORT_CHANNEL, INTEGRATION_HOST_READY_CHANNEL } from '../../main/channels.js'
+import { installHostNet } from '../integration-host-net-world.js'
 import { installHostApi } from '../integration-host-world.js'
+import { installStreamBuilders } from '../surface/main-world-streams.js'
 
 const electron = vi.hoisted(() => ({
   installed: [] as Array<{ func: unknown, args: unknown[] }>,
@@ -24,11 +26,11 @@ vi.mock('electron', () => ({
 const ENTRY = 'https://offer.example/host.html'
 const original = { argv: process.argv, isMainFrame: (process as { isMainFrame?: boolean }).isMainFrame }
 
-async function load (options: { href: string, mainFrame: boolean, argument?: string }): Promise<void> {
+async function load (options: { href: string, mainFrame: boolean, argument?: string, net?: boolean }): Promise<void> {
   vi.resetModules()
   vi.stubGlobal('location', { href: options.href })
   Object.assign(process, { isMainFrame: options.mainFrame })
-  process.argv = ['electron', ...(options.argument === undefined ? [] : [options.argument])]
+  process.argv = ['electron', ...(options.argument === undefined ? [] : [options.argument]), ...(options.net === true ? [INTEGRATION_HOST_NET_ARGUMENT] : [])]
   await import('../integration-host.js')
 }
 
@@ -90,5 +92,46 @@ describe('the integration host preload checks the document before it exposes any
     // The main world is handed closures over the isolated world's state, never the port.
     const [bridge] = electron.installed[0]?.args as [Record<string, unknown>]
     expect(Object.keys(bridge).sort()).toEqual(['callCode', 'provide', 'use'])
+  })
+})
+
+describe('an integration host that reaches the network', () => {
+  const declared = `${INTEGRATION_HOST_ENTRY_ARGUMENT}${ENTRY}`
+
+  it('is given the stream builders, then the network, then the surface, and is ready only after them all', async () => {
+    await load({ href: ENTRY, mainFrame: true, argument: declared, net: true })
+
+    const funcs = electron.installed.map((script) => String(script.func))
+    expect(funcs.slice(0, 3)).toEqual([String(installStreamBuilders), String(installHostNet), String(installHostApi)])
+    expect(funcs.length).toBeGreaterThan(3)
+    expect(electron.sent).toEqual([INTEGRATION_HOST_READY_CHANNEL])
+  })
+
+  it('hands the main world closures only, never a port or the ipc object', async () => {
+    await load({ href: ENTRY, mainFrame: true, argument: declared, net: true })
+
+    const [bridge] = electron.installed[1]?.args as [Record<string, unknown>]
+    expect(Object.keys(bridge).sort()).toEqual(['netConnect', 'netConnectSecure', 'netLookup'])
+    for (const member of Object.values(bridge)) expect(typeof member).toBe('function')
+  })
+
+  it('is not reported ready when the network could not be stood', async () => {
+    electron.failInstall = true
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await load({ href: ENTRY, mainFrame: true, argument: declared, net: true })
+
+    expect(electron.sent).toEqual([])
+  })
+
+  it('gets no network from a document that is not the declared entry', async () => {
+    await load({ href: 'https://offer.example/other.html', mainFrame: true, argument: declared, net: true })
+
+    expect(electron.installed).toEqual([])
+  })
+
+  it('has neither the network nor the routed fetch when it was not launched with the argument', async () => {
+    await load({ href: ENTRY, mainFrame: true, argument: declared })
+
+    expect(electron.installed.map((script) => String(script.func))).toEqual([String(installHostApi)])
   })
 })

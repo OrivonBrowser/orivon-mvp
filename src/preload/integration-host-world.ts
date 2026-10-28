@@ -111,5 +111,11 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
     }
   }
 
-  Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, provide, use: useFor(undefined) }), enumerable: true })
+  // `net` is present only in the host of a type that reaches the network, where integration-host-net-world.ts left it on `target` in the same
+  // synchronous preload turn; taken here and removed, so no script of the page gets a turn while it is there.
+  const netKey = Symbol.for('orivon.integration-net')
+  const net = Reflect.getOwnPropertyDescriptor(target, netKey)?.value as object | undefined
+  Reflect.deleteProperty(target, netKey)
+
+  Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, provide, use: useFor(undefined), ...(net === undefined ? {} : { net }) }), enumerable: true })
 }
