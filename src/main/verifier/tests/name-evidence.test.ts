@@ -432,3 +432,50 @@ describe('liveNameEvidence, which source loaded the page and what that proves', 
     expect(liveNameEvidence(rootless, NOW).content).toBeUndefined()
   })
 })
+
+describe('liveNameEvidence, what comparing the site with a second source found', () => {
+  const served = { source: 'ipfs-node', record: 'ipfs' as const, checks: 'verified' as const }
+  const withReport = (crossCheck: SiteProvenance['crossCheck']): ReturnType<typeof liveNameEvidence> => liveNameEvidence(provenance({ servedFrom: served, ...(crossCheck !== undefined && { crossCheck }) }), NOW)
+  const SWARM = ROW_WORDS['swarm-node'].name
+
+  it('says nothing while the cross-check is off', () => {
+    const evidence = withReport(undefined)
+    expect(evidence.loadedFrom?.crossCheck).toBeUndefined()
+    expect(evidence.rows.some((row) => row.term === 'Cross-check')).toBe(false)
+  })
+
+  it('says how many files were the same, and a single one in the singular', () => {
+    expect(withReport({ with: 'swarm-node', compared: 12, differed: [] }).loadedFrom?.crossCheck).toEqual({ text: `Checked against ${SWARM}: 12 files the same`, tone: 'ok' })
+    expect(withReport({ with: 'swarm-node', compared: 1, differed: [] }).loadedFrom?.crossCheck?.text).toBe(`Checked against ${SWARM}: 1 file the same`)
+  })
+
+  it('names the second source and the path when the bytes differ, and counts the other paths', () => {
+    expect(withReport({ with: 'swarm-node', compared: 3, differed: [{ path: '/app.js' }] }).loadedFrom?.crossCheck).toEqual({ text: `${SWARM} sent different bytes for /app.js`, tone: 'danger' })
+    expect(withReport({ with: 'swarm-node', compared: 3, differed: [{ path: '/app.js' }, { path: '/b.js' }, { path: '/c.js' }] }).loadedFrom?.crossCheck?.text).toBe(`${SWARM} sent different bytes for /app.js and 2 more`)
+  })
+
+  it('cuts a long path', () => {
+    const shown = withReport({ with: 'swarm-node', compared: 1, differed: [{ path: `/${'a'.repeat(200)}` }] }).loadedFrom?.crossCheck?.text ?? ''
+    expect(shown.length).toBeLessThan(SWARM.length + 100)
+    expect(shown).toContain('…')
+  })
+
+  it('says there is no second source, quietly', () => {
+    expect(withReport({ compared: 0, differed: [] }).loadedFrom?.crossCheck).toEqual({ text: 'No second source to compare with', tone: 'muted' })
+  })
+
+  it('says why nothing could be compared, or that nothing has been yet, quietly', () => {
+    expect(withReport({ with: 'swarm-node', compared: 0, differed: [], failed: 'it did not load in time' }).loadedFrom?.crossCheck).toEqual({ text: `Could not check against ${SWARM}: it did not load in time`, tone: 'muted' })
+    expect(withReport({ with: 'swarm-node', compared: 0, differed: [] }).loadedFrom?.crossCheck).toEqual({ text: `Not checked against ${SWARM} yet`, tone: 'muted' })
+  })
+
+  it('adds what could not be compared to the files that were', () => {
+    expect(withReport({ with: 'swarm-node', compared: 4, differed: [], failed: 'it has no /x.js' }).loadedFrom?.crossCheck?.text).toBe(`Checked against ${SWARM}: 4 files the same (it has no /x.js)`)
+  })
+
+  it('has a row of its own among the evidence, after where the page loaded from', () => {
+    const rows = withReport({ with: 'swarm-node', compared: 12, differed: [] }).rows.map((row) => row.term)
+    expect(rows.indexOf('Cross-check')).toBeGreaterThan(rows.indexOf('Loaded from'))
+    expect(rows.indexOf('Cross-check')).toBeLessThan(rows.indexOf('Checked'))
+  })
+})
