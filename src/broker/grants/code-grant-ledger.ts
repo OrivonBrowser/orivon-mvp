@@ -201,6 +201,24 @@ export class CodeGrantLedger {
   }
 
   /**
+   * Every row and answer of every site, in memory and on disk, and never an integration's. Each site is tried even when the
+   * disk refuses one: the ones it refused keep their rows, and this throws `internal` after the last.
+   */
+  forgetAllSites (): void {
+    const everyone = new Set<Principal>([...this.#principals.keys(), ...this.#listStored()])
+    let failure: unknown
+    for (const principal of everyone) {
+      if (parsePrincipal(principal)?.kind !== 'site') continue
+      try {
+        this.forgetPrincipal(principal)
+      } catch (error) {
+        failure ??= error
+      }
+    }
+    if (failure !== undefined) throw failure
+  }
+
+  /**
    * Everything held for one site or integration principal. The stored file goes first: when the disk
    * refuses, this throws `internal` with memory untouched, so nothing is half forgotten.
    */

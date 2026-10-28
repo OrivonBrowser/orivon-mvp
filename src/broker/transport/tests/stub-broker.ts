@@ -356,6 +356,7 @@ export function stubBroker (
       await (overrides.revokeIntegrations?.(match) ?? Promise.resolve())
     },
     endVisit: async () => {},
-    forgetCodeGrants: async () => {}
+    forgetCodeGrants: async () => {},
+    forgetAllSiteCodeGrants: async () => {}
   }
 }

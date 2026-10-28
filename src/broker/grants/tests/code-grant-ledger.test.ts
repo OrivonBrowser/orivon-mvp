@@ -5,6 +5,7 @@ import { integrationPrincipal } from '../../policy/principal.js'
 
 const SITE = 'https://bisq.eth'
 const OTHER = 'https://other.eth'
+const THIRD = 'https://third.eth'
 const SCORE = 'WEB3_SCORE_0_1'
 const BTC = 'BTC_0_1'
 const INTEGRATION = integrationPrincipal(SITE, 'bisq-wallet') ?? ''
@@ -269,6 +270,48 @@ describe('CodeGrantLedger forgetting', () => {
     ledger.forgetOrigin(INTEGRATION)
     ledger.forgetOrigin('internal:browser')
     expect(ledger.has(INTEGRATION, SCORE, 'read')).toBe(true)
+  })
+
+  it('forgetAllSites removes the rows of every site, remembered or not, stored or not, and no integration, in memory and on disk', () => {
+    const storage = memoryStorage()
+    const ledger = ledgerWith(storage)
+    ledger.grant(SITE, SCORE, ['read'], { duration: 'remembered' })
+    ledger.grant(OTHER, BTC, ['read'], { duration: 'this-time' })
+    ledger.declineFor(OTHER, 'NAMES_0_1')
+    ledger.grant(INTEGRATION, SCORE, ['read'], { duration: 'remembered' })
+    const fresh = ledgerWith(storage)
+    fresh.grant(THIRD, SCORE, ['read'], { duration: 'remembered' })
+    fresh.forgetAllSites()
+    expect(fresh.granted(SITE)).toEqual([])
+    expect(fresh.granted(OTHER)).toEqual([])
+    expect(fresh.granted(THIRD)).toEqual([])
+    expect(fresh.isDeclined(OTHER, 'NAMES_0_1')).toBe(false)
+    expect([...storage.files.keys()]).toEqual([INTEGRATION])
+    expect(fresh.has(INTEGRATION, SCORE, 'read')).toBe(true)
+    expect(ledgerWith(storage).holdsAny(SITE)).toBe(false)
+  })
+
+  it('forgetAllSites tells the listeners of each site that held rows, and leaves an integration alone', () => {
+    const ledger = ledgerWith(memoryStorage())
+    const told: string[] = []
+    ledger.grant(SITE, SCORE, ['read'], { duration: 'remembered' })
+    ledger.grant(OTHER, BTC, ['read'], { duration: 'remembered' })
+    ledger.grant(INTEGRATION, SCORE, ['read'], { duration: 'remembered' })
+    ledger.onChange((principal) => { told.push(principal) })
+    ledger.forgetAllSites()
+    expect(told.sort()).toEqual([OTHER, SITE].sort())
+  })
+
+  it('forgetAllSites tries every site when the disk refuses one, then says internal, and keeps the one it could not delete', () => {
+    const storage = memoryStorage()
+    const refusing = { ...storage, delete: (principal: string) => { if (principal === SITE) throw new Error('EACCES'); storage.delete(principal) } }
+    const ledger = ledgerWith(refusing)
+    ledger.grant(SITE, SCORE, ['read'], { duration: 'remembered' })
+    ledger.grant(OTHER, SCORE, ['read'], { duration: 'remembered' })
+    expect(() => { ledger.forgetAllSites() }).toThrow(expect.objectContaining({ code: 'internal' }))
+    expect(ledger.has(SITE, SCORE, 'read')).toBe(true)
+    expect(ledger.has(OTHER, SCORE, 'read')).toBe(false)
+    expect(storage.files.has(OTHER)).toBe(false)
   })
 
   it('forgetPrincipal removes an integration and leaves its site', () => {
