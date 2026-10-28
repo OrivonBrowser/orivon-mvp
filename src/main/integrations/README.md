@@ -75,8 +75,8 @@ against the namespace grammar or the reserved list: a caller that composes them 
 
 **A built-in is registered by the browser at each start, and its choices are the person's.** `describeBuiltins` lists
 every row from `BUILTIN_SOURCES` and `seedBuiltIns` adds the ones that are not there, so a row keeps the order, state
-and answer to 'Allow in private windows' the person gave it. A source is a pure function of `BuiltinEnv`, which is why a
-private session leaves out a row by describing less. No row is ever removed: the service refuses an edit that drops a
+and answer to 'Allow in private windows' the person gave it. A source is a pure function of `BuiltinEnv`. The row of uBlock Origin is described
+whether or not the extension is installed, and is off while it is not. No row is ever removed: the service refuses an edit that drops a
 built-in, whichever path asks, and a row that is not described at a start keeps its remembered choices.
 
 **A row that mirrors something else is read through, never written.** The tunnel is chosen in Settings

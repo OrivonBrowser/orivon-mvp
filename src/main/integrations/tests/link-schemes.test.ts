@@ -7,14 +7,14 @@ import type { BuiltinEnv } from '../builtins/index.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { chooseHandler } from '../link-scheme-rows.js'
-import { builtinEnvFor, seedBuiltins } from '../seed-builtins.js'
+import { builtinEnv, seedBuiltins } from '../seed-builtins.js'
 import { installed, profile } from './support.js'
 
 const APP = 'https://torrent.example'
 const TORRENT: Integration = { type: 'link-scheme', id: 'torrent', name: 'Torrent', schemes: ['magnet'] }
-const env = (extra: Partial<BuiltinEnv> = {}): BuiltinEnv => ({ privateSession: false, extensions: { list: () => [] }, modules: [], ...extra })
+const env = (extra: Partial<BuiltinEnv> = {}): BuiltinEnv => ({ modules: [], ...extra })
 const open = (userData: string, privateSession = false): IntegrationsService => createIntegrationsService({ userData, privateSession, log: () => {} })
-const start = (service: IntegrationsService): void => { seedBuiltins(service, builtinEnvFor({ privateSession: service.privateSession, extensions: undefined, integrations: service })) }
+const start = (service: IntegrationsService): void => { seedBuiltins(service, builtinEnv(service)) }
 const rows = (service: IntegrationsService, scheme: string): string[] => entriesOf(service.entries(), 'link-scheme', scheme).map((row) => `${row.name}:${row.state}`)
 
 describe('the rows of asking each time', () => {

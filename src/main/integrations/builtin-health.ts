@@ -141,8 +141,10 @@ export function createBuiltinHealth (sources: HealthSources): BuiltinHealth {
   return {
     onChange: sources.onChange,
     healthOf (entry) {
-      if (entry.state === 'off') return { status: 'off' }
-      if (entry.state === 'idle') return { status: 'off', reason: 'Not the one in use' }
+      if (entry.state === 'off' || entry.state === 'idle') {
+        failingSince.delete(entry.id)
+        return entry.state === 'off' ? { status: 'off' } : { status: 'off', reason: 'Not the one in use' }
+      }
       const own = ownHealth(entry, sources)
       if (own.status !== 'failing') failingSince.delete(entry.id)
       if (own.status === 'failing') {

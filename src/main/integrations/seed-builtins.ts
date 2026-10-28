@@ -4,7 +4,6 @@ import { OFFICIAL_MODULES } from '../../standards/official/index.js'
 import { DEFAULT_LOAD_ORDER, parseLoadOrder } from '../../protocols/resolution/load-order.js'
 import type { RegistryEdit } from '../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
-import type { SubsystemContext } from '../registry.js'
 import { describeBuiltins } from './builtins/index.js'
 import type { BuiltinEnv } from './builtins/index.js'
 import { followExtensions } from './builtins/extensions.js'
@@ -22,13 +21,11 @@ export interface MirrorSources {
   readonly extensions: ExtensionFacts & { readonly onChange: (listener: () => void) => () => void }
 }
 
-/** What the sources describe from: this process, the extensions it has and the modules it defines. */
-export function builtinEnvFor (ctx: Pick<SubsystemContext, 'privateSession' | 'extensions' | 'integrations'>): BuiltinEnv {
+/** What the sources describe from: the modules this build defines, and the schemes the registry already holds a row for. */
+export function builtinEnv (service?: Pick<IntegrationsService, 'entries'>): BuiltinEnv {
   return {
-    privateSession: ctx.privateSession,
-    extensions: { list: () => ctx.extensions?.list() ?? [] },
     modules: OFFICIAL_MODULES,
-    linkSchemes: () => (ctx.integrations?.entries() ?? []).filter((row) => row.type === 'link-scheme').map((row) => row.key)
+    linkSchemes: () => (service?.entries() ?? []).filter((row) => row.type === 'link-scheme').map((row) => row.key)
   }
 }
 
@@ -50,7 +47,7 @@ function follow (service: IntegrationsService, change: (entries: readonly Integr
 }
 
 /** Puts the mirrored rows where their sources say now, and again at each change of a source. Returns the removal. */
-export function mirrorBuiltins (service: IntegrationsService, env: BuiltinEnv, sources: MirrorSources, log: (message: string) => void = console.warn): () => void {
+export function mirrorBuiltins (service: IntegrationsService, sources: MirrorSources, log: (message: string) => void = console.warn): () => void {
   const sync = (): void => {
     const order = sources.settings.get('web3.loadOrder')
     follow(service, followTunnel(sources.settings.get('network.route.kind')), log)
@@ -60,8 +57,10 @@ export function mirrorBuiltins (service: IntegrationsService, env: BuiltinEnv, s
   sync()
   const stops = [
     sources.settings.onChange(({ key }) => { if (key === 'web3.loadOrder' || key === 'network.route.kind') sync() }),
-    // An extension that appears gets its row; one that goes leaves it off.
-    sources.extensions.onChange(() => { seedBuiltins(service, env); sync() })
+    // An extension that appears turns its row on; one that goes leaves it off.
+    sources.extensions.onChange(sync),
+    // A row the registry itself changed (an uninstalled tunnel hands the active place on) is put back where its setting says.
+    service.onChange(sync)
   ]
   return () => { for (const stop of stops) stop() }
 }
