@@ -1,4 +1,4 @@
-import type { CodeUseRow } from '../../main/permissions/site-uses.js'
+import type { BringsRow, CodeUseRow } from '../../main/permissions/site-uses.js'
 
 // The words of the Uses page and of the main page's row that leads to it. Composed here from the rows main built, never from
 // anything a site wrote: a row's words come from the standards the browser holds, and its tag is the code as the site asked for it.
@@ -9,6 +9,9 @@ export const USES_INTRO = 'Switch off anything you do not want this site to use.
 export const CHOSEN_HEADING = 'Chosen for this site'
 export const CHANGE_LABEL = 'Change'
 export const ONLY_THIS_TIME = 'Only this time'
+export const BRINGS_HEADING = 'Brings its own'
+export const ADD_LABEL = 'Add to browser'
+export const NOT_IN_PRIVATE = 'Not available in a private window'
 
 /** How many rows are on: the rows the person switched off in this popup stay listed and do not count. */
 export function usesOn (rows: readonly CodeUseRow[]): number {
@@ -21,7 +24,22 @@ export function summaryWords (count: number): string {
   return `Uses ${String(count)} ${count === 1 ? 'thing' : 'things'} from your browser`
 }
 
+/** The main page's row for a site that uses nothing yet but brings integrations of its own. */
+export function bringsWords (count: number): string {
+  return `Brings ${String(count)} ${count === 1 ? 'integration' : 'integrations'} of its own`
+}
+
 /** What the switch of a row is called to a screen reader. */
 export function switchLabel (row: CodeUseRow): string {
   return `${row.words}, ${row.tag}${row.duration === 'this-time' ? `, ${ONLY_THIS_TIME.toLowerCase()}` : ''}`
+}
+
+/** What the Add to browser button of a row is called to a screen reader. */
+export function addLabel (row: BringsRow): string {
+  return `${ADD_LABEL}: ${row.name}, ${row.typeWords}`
+}
+
+/** What the page says when an integration was not added; the words are the install's, or the browser's when main said none. */
+export function notAddedWords (name: string, words: string | undefined): string {
+  return `${name} was not added. ${words ?? 'Orivon could not add it.'}`
 }

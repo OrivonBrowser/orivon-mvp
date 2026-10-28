@@ -21,7 +21,7 @@ off, or the app was never let in), and an app never let in carries `SiteInfo.not
 `site-uses.ts` (pure) builds what the popup's Uses page lists: a `CodeUseRow` for each group of a standard code the site holds
 (`SiteInfo.uses`, read from `broker.use.granted`, so it covers a site that is no registered app) and the `ExclusiveRow`s of what the
 browser chose for the site, today its tunnel (`SiteInfo.chosen`). The controller's `useSwitch` takes a group back with its switch,
-or gives it back for good (the switch is the answer to the question, so none is asked).
+or gives it back for good (the switch is the answer to the question, so none is asked). `site-uses.ts` also builds `SiteInfo.brings`: a `BringsRow` for each integration the site's manifest declares that the registry does not hold, which the controller reads from the manifest the broker already has (never from the site) and whose Add to browser the controller hands to `ctx.integrationInstall` (`addIntegration`).
 
 The site-info popup and the Available networks popup ([`../networks/`](../networks/README.md)) share their `WebContentsView` lifecycle through `popover-view.ts`: it closes a popup on blur, on Escape
 (each page asks main to close it over its own channel) and when another popup opens, hands the keyboard back to the tab in front

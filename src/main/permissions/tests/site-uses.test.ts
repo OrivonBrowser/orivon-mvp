@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { CodeGrant } from '../../../broker/grants/code-grant-storage.js'
 import { createStandardsService } from '../../standards/standards-service.js'
 import type { CodeProvider } from '../../standards/standard-router.js'
-import { chosenRowsFor, codeUseRows, switchedOffUses, useFactsOf } from '../site-uses.js'
+import { bringsRows, chosenRowsFor, codeUseRows, switchedOffUses, useFactsOf } from '../site-uses.js'
 import type { CodeUseRow } from '../site-uses.js'
 
 const SITE = 'https://bisq.eth'
@@ -99,5 +99,33 @@ describe('chosenRowsFor', () => {
 
   it('has no row for a page that has no tunnel to choose', () => {
     expect(chosenRowsFor(undefined, false)).toEqual([])
+  })
+})
+
+describe('bringsRows', () => {
+  const ORIGIN = 'https://bisq.eth'
+  const score = { type: 'web3-score', id: 'score', name: 'Site score', address: 'scoreprov.eth' } as const
+  const search = { type: 'search', id: 'search', name: 'Site search', address: 'https://search.example/?q=%s' } as const
+
+  it('lists each declaration the browser does not have, with its type in words, in the manifest\'s order', () => {
+    expect(bringsRows(ORIGIN, [score, search], new Set(), true)).toEqual([
+      { id: 'score', name: 'Site score', typeWords: 'Web3 Score', addable: true },
+      { id: 'search', name: 'Site search', typeWords: 'search', addable: true }
+    ])
+  })
+
+  it('leaves out what is installed from this site already, and not what another site installed under the same id', () => {
+    expect(bringsRows(ORIGIN, [score, search], new Set([`${ORIGIN}#score`]), true).map((row) => row.id)).toEqual(['search'])
+    expect(bringsRows(ORIGIN, [score], new Set(['https://other.example#score']), true).map((row) => row.id)).toEqual(['score'])
+  })
+
+  it('lists a declaration once, and nothing for a manifest that declares none', () => {
+    expect(bringsRows(ORIGIN, [score, score], new Set(), true)).toHaveLength(1)
+    expect(bringsRows(ORIGIN, undefined, new Set(), true)).toEqual([])
+    expect(bringsRows(ORIGIN, [], new Set(), true)).toEqual([])
+  })
+
+  it('lists the rows of a private window, and marks them not addable', () => {
+    expect(bringsRows(ORIGIN, [score], new Set(), false)).toEqual([{ id: 'score', name: 'Site score', typeWords: 'Web3 Score', addable: false }])
   })
 })

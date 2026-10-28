@@ -31,6 +31,7 @@ const OTHER_FRAME = {}
 function fakeSiteInfo (overrides: Partial<SiteInfoController> = {}): SiteInfoController {
   return {
     siteSummaryFor: vi.fn(async () => ({ asked: false, warning: false, missing: false })),
+    addIntegration: vi.fn(async () => ({ outcome: 'installed' as const })),
     reviewPermissions: vi.fn(async () => true),
     siteInfoFor: vi.fn(async () => { throw new Error('not stubbed') }),
     inSession: vi.fn((info) => info),

@@ -6,14 +6,15 @@
 // popover (code-guidelines.md Rule 2).
 
 import { NYM_SWITCHED_OFF } from '../route/nym-subsystem.js'
-import type { CapabilityKind, Pattern } from '../../contracts/index.js'
+import type { CapabilityKind, Manifest, Pattern } from '../../contracts/index.js'
 import { isLocalFileKey, isolationKeyFromUrl, originFromUrl } from '../../broker/policy/origin.js'
 import type { SubsystemContext } from '../registry.js'
+import type { AddOneReply } from '../integrations/install-entry-points.js'
 import { buildSiteInfo } from './site-info.js'
 import type { SiteInfo, SiteTunnel, SiteTunnelKind, SiteTunnelProfile, SiteUpdate } from './site-info.js'
 import { isGroupId, parseStandardCode } from '../../broker/policy/standard-code.js'
 import { turnOffCapability, turnOnCapability } from './site-switches.js'
-import { chosenRowsFor, codeUseRows, useFactsOf } from './site-uses.js'
+import { bringsRows, chosenRowsFor, codeUseRows, useFactsOf } from './site-uses.js'
 import type { CodeUseRow } from './site-uses.js'
 import type { TurnOnResult } from './site-switches.js'
 import { buildSiteTrust, providerIdFor, withProviderVerdict } from '../browsing/site-trust.js'
@@ -137,6 +138,8 @@ export interface SiteInfoController {
    * cannot read themselves (that file stays broker/loader-free). `null`
    * for an unregistered origin: nothing here to declare. */
   storageDeclarationFor: (url: string) => Promise<StorageDeclaration | null>
+  /** Adds the integration `id` that the site at `origin` brings, asking the person in the tab that asked; the words of a refusal are the install's. */
+  addIntegration: (origin: string, id: string, caller?: DialogCaller) => Promise<AddOneReply>
   /** Takes the update offered for `origin` (`../install/app-updates.ts`): refused for any CID but the pending offer. */
   applyUpdate: (origin: string, cid: string, caller?: DialogCaller) => Promise<ApplyOutcome>
   /** Sends a website or an installed app through the tunnel `kind`, or through none (null): false when it could not be done (no address for that tunnel, Nym switched off, this computer, or the choice could not be kept). */
@@ -296,6 +299,15 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     }
   }
 
+  /** `info` with the integrations the manifest declares that the browser does not have yet. Read from the manifest the broker already holds, so a popover that is only looked at asks no one. */
+  function withBrings (info: SiteInfo, manifest: Manifest): SiteInfo {
+    const integrations = ctx.integrations
+    if (integrations === undefined || manifest.integrations === undefined) return info
+    const added = new Set(integrations.entries().filter((entry) => !entry.builtIn).map((entry) => entry.id))
+    const brings = bringsRows(info.origin, manifest.integrations, added, !integrations.privateSession)
+    return brings.length === 0 ? info : { ...info, brings }
+  }
+
   async function builtSiteInfoFor (url: string): Promise<SiteInfo> {
     // A local file is its own key; every other address is its web origin.
     const origin = isolationKeyFromUrl(url)
@@ -314,8 +326,8 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
       const forced = buildSiteInfo(origin, manifest, grants, pickedPaths, true, trustSources.levelOverrideFor(origin), extensionsOnSite)
       // The score is asked only for a page with a warned row: the toolbar asks for every page it shows.
       const warned = forced.capabilityRows.some((row) => row.warning) || forced.pickedPathRows.some((row) => row.warning)
-      if (!warned || trustSources.softeningFor === undefined) return forced
-      return buildSiteInfo(origin, manifest, grants, pickedPaths, true, await trustSources.softeningFor(origin), extensionsOnSite)
+      if (!warned || trustSources.softeningFor === undefined) return withBrings(forced, manifest)
+      return withBrings(buildSiteInfo(origin, manifest, grants, pickedPaths, true, await trustSources.softeningFor(origin), extensionsOnSite), manifest)
     } catch {
       // A registered origin whose manifest read transiently fails -- the
       // same "drop the row rather than throw into a renderer" stance
@@ -372,6 +384,11 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
       }
       const pin = ctx.loader === undefined ? null : await ctx.loader.pinFor(origin)
       return { filesQuotaBytes: manifest.capabilities.fs?.quotaBytes, codeVersion: pin?.version }
+    },
+
+    async addIntegration (origin, id, caller) {
+      const install = ctx.integrationInstall
+      return install === undefined ? { outcome: 'refused', words: 'Adding integrations is not available.' } : await install.addOne(origin, id, caller)
     },
 
     async applyUpdate (origin, cid, caller) {
