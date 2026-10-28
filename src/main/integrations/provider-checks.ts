@@ -1,13 +1,14 @@
 // What an install asks of a data integration before it writes anything: a Web3 Score provider that answers in the format, a
-// catalogue whose feed can be read, a search engine whose address can be searched with. A check reads through the
+// catalogue whose feed is at a content address and can be read, a search engine whose address can be searched with. A check reads through the
 // function it is handed, bounded by one clock, and never writes.
 import type { CatalogueIntegration, SearchIntegration, Web3ScoreIntegration } from '../../contracts/index.js'
+import { contentAddress, parseCatalogueFeed } from '../../integrations/catalogue-feed.js'
 import { findEvaluation, parseDescriptor } from '../../trust/score-provider.js'
 import type { ScoreSubject } from '../../trust/score-provider.js'
 import { isValidSearchTemplate } from '../browsing/search-engines.js'
 import { providerBase } from '../browsing/score-provider-client.js'
 import type { FetchedJson } from '../browsing/score-provider-client.js'
-import { badSearch, feedUnreadable, providerMalformed, providerSilent } from './run-refusals.js'
+import { badSearch, feedNotContentAddressed, feedUnreadable, providerMalformed, providerSilent } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 
 export type CheckResult = { readonly ok: true } | { readonly ok: false, readonly refusal: RunRefusal }
@@ -26,7 +27,6 @@ export const ANSWER_MS = 15_000
 const SUBJECTS: readonly ScoreSubject[] = ['website', 'operation', 'connection']
 /** The folder a web3-score-manager build puts its files in, under the site that publishes them. */
 const PUBLISHED_FOLDER = 'score'
-const MAX_FEED_ENTRIES = 2000
 
 const ok: CheckResult = { ok: true }
 const refused = (refusal: RunRefusal): CheckResult => ({ ok: false, refusal })
@@ -79,16 +79,12 @@ export async function checkScoreProvider (declaration: Web3ScoreIntegration, dep
   return await within(deps.answerMs ?? ANSWER_MS, readProvider(declaration, deps), providerSilent())
 }
 
-const isFields = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
-
-/** The feed answers as a catalogue: a format mark and a bounded list of entries that each name an address and a name. */
+/** The feed is at the content identifier of its file and answers as a catalogue (`docs/architecture/catalogue-feed.md`): the only form a feed is ever read in. */
 export async function checkCatalogueFeed (declaration: CatalogueIntegration, deps: ProviderCheckDeps): Promise<CheckResult> {
+  if (!contentAddress(declaration.feed).ok) return refused(feedNotContentAddressed())
   const read = async (): Promise<CheckResult> => {
     const feed = await deps.fetchJson(declaration.feed)
-    if (feed.kind !== 'ok' || !isFields(feed.body)) return refused(feedUnreadable())
-    const { format, entries } = feed.body
-    if (format !== 'orivon-catalogue/1' || !Array.isArray(entries) || entries.length > MAX_FEED_ENTRIES) return refused(feedUnreadable())
-    return entries.every((entry) => isFields(entry) && typeof entry['address'] === 'string' && typeof entry['name'] === 'string') ? ok : refused(feedUnreadable())
+    return feed.kind === 'ok' && parseCatalogueFeed(feed.body).ok ? ok : refused(feedUnreadable())
   }
   return await within(deps.answerMs ?? ANSWER_MS, read(), feedUnreadable())
 }
