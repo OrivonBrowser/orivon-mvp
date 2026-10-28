@@ -13,6 +13,7 @@ import { SOURCE_PROGRAM } from './program-names.js'
 import type { Launch } from './launch-context.js'
 import { launchData, requestFromArgv } from './launch-request.js'
 import { NYM_HELD_SETTINGS, forceSettingsFile } from '../settings/settings-file.js'
+import { copyPrivateIntegrations } from './private-integrations.js'
 import { createPrivateDir, isPrivateDirName, markPrivate } from './private-session.js'
 import { ProfileStore } from './profile-store.js'
 import type { PeerSource } from './peer-spawn.js'
@@ -89,6 +90,7 @@ export function startLaunch (app: LaunchApp, argv: readonly string[], env: NodeJ
     if (launch.dir === null) {
       try {
         madeDir = createPrivateDir(home, home, tmp, launch.tunnel)
+        copyPrivateIntegrations(home, madeDir)
         extensionsFrom = home
       } catch (error) {
         return fail(`the private session could not be set up: ${error instanceof Error ? error.message : String(error)}`)
@@ -122,6 +124,7 @@ export function startLaunch (app: LaunchApp, argv: readonly string[], env: NodeJ
       app.releaseSingleInstanceLock()
       const sessionDir = createPrivateDir(dir, home, tmp)
       launched = { kind: 'private', home, dir: sessionDir }
+      copyPrivateIntegrations(dir, sessionDir)
       extensionsFrom = dir
       dir = sessionDir
       madeDir = sessionDir

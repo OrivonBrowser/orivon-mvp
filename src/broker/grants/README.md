@@ -85,10 +85,12 @@ reach the code store yet: each must call `forgetOrigin` or `forgetCodeGrants` wh
   `dropPrincipal`, which nothing calls yet: until a caller does they last until the integration is removed or
   the browser restarts. An internal principal is never stored: `grant`
   does nothing for one.
-- **Private window.** `optionalCodeGrantStorage` (`node-code-grant-storage.ts`) is the one place that decides
-  a private window is given no storage, and the broker's wiring uses it.
+- **Private window.** `codeGrantStorageFor` (`node-code-grant-storage.ts`) is the one place that decides what a
+  private window is given, and the broker's wiring uses it: `privateCodeGrantStorage`, which reads the
+  `codes.json` of the integrations the person allowed in private windows (copied into the window's folder when it
+  was made) and keeps every write and delete in memory over those copies, never on disk. A site's rows are not read.
 - **No disk.** Loopback and plain-`http` principals (an integration offered from one included) are never
-  written (T13c). Built without `CodeGrantStorage`, as in a private window, the ledger is memory only.
+  written (T13c). Built without `CodeGrantStorage`, the ledger is memory only.
 - **Reading back is untrusted.** `parsePersistedCodeGrants` keeps a row only when its code parses, its group
   is a group name and each field has its type; it ignores a stored `duration`, so a file cannot mint an
   Only this time row that survives. A file that is not version 1 or that names another principal reads as empty.
