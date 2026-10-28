@@ -1370,6 +1370,19 @@ PT-S2-08a-2  A profile that held its own provider keeps it, alone, after the upd
 
 ### S2-11 Search provider integration type
 
+```
+PT-S2-11-1  A real site's search engine, made the default, is searched by the address bar and asked for suggestions through the tunnel
+  Added:     2026-10-28, S2-11, branch wip/int-S2-11
+  Check:     A search engine offered by a real site at a real name can be added, made the default, searched from the address bar, and, with suggestions on, asked for suggestions only through the tunnel while the whole browser is on it.
+  Why here:  The end-to-end spec serves the engine from a fixture site and reads the suggestion request off a local server; only a real engine shows its real answers parsed into rows, and only a running tunnel shows the request leaving by it.
+  Setup:     The ordinary build, a profile with Nym built in reachable, and a real site that declares a search integration with a `suggest` address (a SearXNG or Whoogle instance published as a Web3site, or one at an https address).
+  Steps:     1. Add the engine from the site and answer Add to browser. 2. Settings > Search: find it under 'Search a site from the address bar' and press Make default; set the address bar to the Web2 and switch on the suggestions. 3. Type two words in the address bar and read the dropdown; press Enter. 4. Turn on Settings > Tunnels > 'Send all of Orivon's traffic through the default tunnel', type again, and read the dropdown. 5. Turn the Nym tunnel off in Settings > Tunnels and type again.
+  Expected:  Step 2: the row reads 'from <the site>', has no keyword and no pencil, and the line under the suggestions switch says 'Orivon sends what you type to <the engine>.'. Step 3: the first row reads 'Search <the engine>', suggestions from the engine follow it, and Enter loads the engine's results page. Step 4: the same suggestions arrive, and the engine's site sees the tunnel's address. Step 5: no suggestions arrive, only the history, bookmarks and open tabs, and no request leaves.
+  Failure:   The suggestions arrive in step 5 (the request left outside the tunnel), the first row names another engine, or the row offers Edit or Remove.
+  Evidence:  A screenshot of the engines list and of the dropdown, and the engine site's log of the addresses that asked
+  Status:    open
+```
+
 ### S2-12a Link-scheme handlers fold into the integration registry behind the SchemeChoices
 
 ### S2-12b Durable bitcoin: and nostr: parsers, wired as strict grammars

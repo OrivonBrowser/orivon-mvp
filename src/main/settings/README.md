@@ -10,7 +10,7 @@ keeps the values it started with, `valuesAtStart`, so the page can say a restart
 whose effect is not read on demand (today the theme).
 
 **What it depends on.** [`../browsing/search-engines.ts`](../browsing/search-engines.ts) (the
-custom search template's check), [`../storage/`](../storage/) (the debounced write) and
+custom search template's check, and the check of the engine each search mode uses, which reads the engines open in the registry), [`../storage/`](../storage/) (the debounced write) and
 [`../../broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts)
 (`writeFileAtomic`). `proxy-checks.ts` reads the `host:port` of the SOCKS5 proxy a routed app uses. No `electron` import: the theme applier is handed the object it sets.
 
@@ -42,6 +42,11 @@ keeps the address and the next start rebuilds the row (`../integrations/migrate-
 keys: `settingsFromFile` neither reads nor counts them, `retiredFromFile` returns them, `SettingsStore.writeNow` writes them
 back as they were, and `dropRetired` removes one once its successor holds the choice. A key listed in `RETIRED_KEYS` is the other
 kind: read once and never written back.
+
+**The engine a search mode uses is text, checked against a list that changes.** `search.engine` and `search.web3Engine` hold the id of an
+engine open in the registry (Orivon's own, or one a site added), so the table cannot hold their options and the page is told none. The check reads the
+registry at each call, and passes the form of an installed engine's id before the registry is up, so a choice made in an earlier run survives the
+start. A value that names no engine open reads as the first one open; it stays in the file.
 
 **A new setting leaves the file version alone when its absence already means its default.** `network.nym.privacy` is read as Balanced from a file that has no entry, so no file needs rewriting and the version stays 2; only a choice that must be told from a missing one (the `network.route.kind` case above) needs a new version. A build that does not know a key drops it when it reads the file.
 

@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { CUSTOM_SEARCH_ENGINE, DEFAULT_SEARCH_ENGINE, SEARCH_ENGINES, isValidSearchTemplate, searchUrlFor } from '../search-engines.js'
+import { afterEach, describe, expect, it } from 'vitest'
+import { CUSTOM_SEARCH_ENGINE, DEFAULT_SEARCH_ENGINE, SEARCH_ENGINES, WEB3_SEARCH_ENGINES, isEngineChoice, isValidSearchTemplate, searchUrlFor, suggestUrlFor, useEngineSource, web2Engines, web3EngineFor } from '../search-engines.js'
+import type { InstalledSearchEngine, WebEngine } from '../search-engines.js'
 import { parseOmniboxInput } from '../omnibox.js'
 
 describe('searchUrlFor', () => {
@@ -66,5 +67,56 @@ describe('parseOmniboxInput with a search function', () => {
     const result = parseOmniboxInput('example.com', () => false, () => 'https://never.example/')
 
     expect(result).toEqual({ kind: 'url', url: 'https://example.com/' })
+  })
+})
+
+const SITE_ENGINE: InstalledSearchEngine = { id: 'https://site.eth#search', label: 'Site search', template: 'https://search.example/?q=%s', suggestUrl: 'https://search.example/suggest?q=%s', origin: 'https://site.eth' }
+
+describe('the engines open in the registry', () => {
+  let stop: (() => void) | undefined
+  afterEach(() => { stop?.(); stop = undefined })
+  const open = (web2: readonly WebEngine[], web3 = WEB3_SEARCH_ENGINES): void => { stop = useEngineSource({ web2: () => web2, web3: () => web3 }) }
+
+  it('are the ones the browser ships until the registry hands in its own', () => {
+    expect(web2Engines()).toEqual(SEARCH_ENGINES)
+    expect(web3EngineFor('explore').id).toBe('explore')
+  })
+
+  it('send a search to an engine a site added, and offer its suggestions', () => {
+    open([...SEARCH_ENGINES, SITE_ENGINE])
+    expect(searchUrlFor(SITE_ENGINE.id, '', 'a b')).toBe('https://search.example/?q=a+b')
+    expect(suggestUrlFor(SITE_ENGINE.id)).toBe('https://search.example/suggest?q=%s')
+    expect(suggestUrlFor('brave')).toBeUndefined()
+  })
+
+  it('read an engine that is gone, or turned off, as the first one open', () => {
+    open([SITE_ENGINE])
+    expect(searchUrlFor('duckduckgo', '', 'x')).toBe('https://search.example/?q=x')
+    expect(searchUrlFor('https://other.eth#gone', '', 'x')).toBe('https://search.example/?q=x')
+    expect(suggestUrlFor('duckduckgo')).toBeUndefined()
+  })
+
+  it('fall back to the browser\'s own first engine when none is open', () => {
+    open([], [])
+    expect(searchUrlFor('brave', '', 'x')).toBe(searchUrlFor(DEFAULT_SEARCH_ENGINE, '', 'x'))
+    expect(web3EngineFor('explore').id).toBe('explore')
+  })
+
+  it('may be chosen only while open, once the registry is up', () => {
+    open([...SEARCH_ENGINES.filter((engine) => engine.id !== 'bing'), SITE_ENGINE])
+    expect(isEngineChoice('web2', 'brave')).toBe(true)
+    expect(isEngineChoice('web2', SITE_ENGINE.id)).toBe(true)
+    expect(isEngineChoice('web2', CUSTOM_SEARCH_ENGINE)).toBe(true)
+    expect(isEngineChoice('web2', 'bing')).toBe(false)
+    expect(isEngineChoice('web2', 'https://other.eth#search')).toBe(false)
+    expect(isEngineChoice('web3', 'explore')).toBe(true)
+    expect(isEngineChoice('web3', 'brave')).toBe(false)
+  })
+
+  it('pass the id of a site\'s engine before the registry is up, so a choice survives the start, and nothing that is not one', () => {
+    expect(isEngineChoice('web2', 'https://site.eth#search')).toBe(true)
+    expect(isEngineChoice('web2', 'brave')).toBe(true)
+    for (const bad of ['', 'nope', 'https://site.eth', 'https://site.eth#', 'integration:https://site.eth#search', 'site.eth#search', 'https://site.eth#Bad Id']) expect(isEngineChoice('web2', bad), bad).toBe(false)
+    expect(isEngineChoice('web3', 'https://site.eth#search')).toBe(false)
   })
 })

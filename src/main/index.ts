@@ -263,7 +263,7 @@ export function boot (runtime: Runtime): void {
     // The Web3 Score provider an earlier build kept in the settings file moves into the registry, which lists the providers from here.
     if (ctx.integrations !== undefined) shell.scoreSources.override(migrateScoreProvider({ service: ctx.integrations, settings: shell.settings, isDevEthName }).override)
     // The built-in integrations that mirror a setting or an extension follow it from here, and report the health of the nodes the settings switch.
-    startBuiltins(shell.settings, ctx)
+    startBuiltins(shell.settings, ctx, () => { shell.searchEngines.announce() })
     // The host starts only when a .eth address is needed, by which time the settings have been read: the person's choice reaches it.
     configureVerifier({
       lightClientEnabled: () => shell.settings.get('web3.lightClient'),
