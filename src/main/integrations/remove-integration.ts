@@ -1,0 +1,55 @@
+// Removes an installed integration with everything its install put in the browser: its host first, then its code grants, its
+// rows and record, the standard it defined and, with the last integration of its site, the site's files it ran from. A
+// built-in is never removed: it can be turned off.
+import type { BrokerUseMethods } from '../../broker/use-contracts.js'
+import type { Principal } from '../../broker/policy/principal.js'
+import type { LiveRegistry } from '../standards/live-registry.js'
+import type { IntegrationBundles } from './integration-bundles.js'
+import type { IntegrationsService } from './integrations-service.js'
+
+export type RemoveRefusal = 'unknown' | 'built-in' | 'private-session' | 'host-running' | 'not-saved'
+
+export type RemoveResult =
+  | { readonly ok: true, readonly bundleReleased: boolean }
+  | { readonly ok: false, readonly reason: RemoveRefusal }
+
+export interface RemoveDeps {
+  readonly integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'uninstall'>
+  readonly bundles: Pick<IntegrationBundles, 'release'>
+  readonly registry: Pick<LiveRegistry, 'uninstall'>
+  readonly use: Pick<BrokerUseMethods, 'forgetPrincipal'>
+  /** Stops the integration's host and resolves once it is gone and its storage is cleared. Resolves at once for an integration that has no host. */
+  readonly endHost: (principal: Principal) => Promise<void>
+}
+
+const refused = (reason: RemoveRefusal): RemoveResult => ({ ok: false, reason })
+
+/** Removes the integration `id` (`<origin>#<declarationId>`). Each step runs only when the ones before it held, and a refusal leaves what was removed to be removed again. */
+export async function removeIntegration (deps: RemoveDeps, id: string): Promise<RemoveResult> {
+  if (deps.integrations.privateSession) return refused('private-session')
+  const first = deps.integrations.entries().find((entry) => entry.id === id)
+  if (first === undefined) return refused('unknown')
+  if (first.builtIn) return refused('built-in')
+  const { principal, origin, declaration } = first
+  if (principal === undefined || origin === undefined) return refused('unknown')
+  try {
+    await deps.endHost(principal)
+  } catch (error) {
+    console.warn(`[integrations] the host of ${principal} did not stop, so it is not removed: ${String(error)}`)
+    return refused('host-running')
+  }
+  // Grants first: if the disk refuses, nothing else has moved, and a removed integration never leaves grants for a reinstall to inherit.
+  try {
+    deps.use.forgetPrincipal(principal)
+  } catch (error) {
+    console.warn(`[integrations] the code grants of ${principal} could not be removed, so it is not removed: ${String(error)}`)
+    return refused('not-saved')
+  }
+  const removed = deps.integrations.uninstall(id)
+  if (!removed.ok) return refused(removed.reason === 'built-in' ? 'built-in' : removed.reason === 'private-session' ? 'private-session' : removed.reason === 'unknown-entry' ? 'unknown' : 'not-saved')
+  if (declaration?.type === 'standard') deps.registry.uninstall(declaration.code, { official: false, host: origin })
+  const remains = deps.integrations.entries().some((entry) => !entry.builtIn && entry.origin === origin)
+  if (remains) return { ok: true, bundleReleased: false }
+  await deps.bundles.release(origin)
+  return { ok: true, bundleReleased: true }
+}
