@@ -9,9 +9,8 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Server } from 'node:http'
 import { afterAll, expect, it } from 'vitest'
-import type { ElectronApplication } from 'playwright'
+import type { ElectronApplication, Page } from 'playwright'
 import { codeGrantStorageFor } from '../../src/broker/grants/node-code-grant-storage.js'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
@@ -24,11 +23,11 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../s
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, readSwitches, stubNativeDialogs, switchRow, waitQuestion } from '../support/question-support.js'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
-import { listen } from '../web3/score-provider-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { providerFiles, scoreSiteFiles } from '../apps/integrations/score-site/site.mjs'
 
 const SITE = 'scoresite.eth'
+const PROVIDER = 'scoreprov.eth'
 const ORIGIN = `https://${SITE}`
 const TRADE = `TRADE_0_1@${SITE}`
 const IDS = ['score', 'catalogue', 'search', 'trade']
@@ -67,6 +66,15 @@ async function startRemoval (app: ElectronApplication, id: string): Promise<void
   }, `${ORIGIN}#${id}`)
 }
 
+/** The question an install opened; when none opens, the way the install ended says why. */
+async function openQuestion (app: ElectronApplication): Promise<Page> {
+  try {
+    return await waitQuestion(app, 90_000)
+  } catch (error) {
+    throw new Error(`no question opened; the install ended as ${JSON.stringify((await hookState(app)).outcomes)}`, { cause: error })
+  }
+}
+
 /** Waits until the hook has `count` outcomes of installs, and returns the last. */
 async function outcome (app: ElectronApplication, count: number): Promise<Hook['outcomes'][number]> {
   expect(await waitFor(async () => (await hookState(app)).outcomes.length === count, 90_000)).toBe(true)
@@ -80,33 +88,28 @@ async function removal (app: ElectronApplication, count: number): Promise<Hook['
 
 const bundleDirectory = (userData: string): string => join(userData, 'integrations', 'bundles', originHash(ORIGIN))
 const installedIds = (userData: string): string[] => [...new Set(readInstalledEntries(userData).map((entry) => entry.id))].sort()
-const codesOf = (userData: string, id: string): string[] => codeGrantStorageFor(userData, false).read(principalOf(id)).map((row) => `${row.code}.${row.group}`)
+const heldBy = (userData: string, principal: string): ReadonlyArray<{ code: string, group: string, askedAtInstall?: boolean }> => codeGrantStorageFor(userData, false).read(principal) ?? []
+const codesOf = (userData: string, id: string): string[] => heldBy(userData, principalOf(id)).map((row) => `${row.code}.${row.group}`)
 
 it('[app:integration-install-asks-once] [app:integration-remove-clears-grants] [app:integration-update-ignored-until-accepted] one question adds what a site offers under the integrations\' own principals, removing clears it, and a changed declaration changes nothing', async () => {
   await runPhase('integration-install', async (check) => {
-    const provider = await listen((req, res) => {
-      const body = providerFiles().get(req.url ?? '')
-      if (body === undefined) res.writeHead(404).end()
-      else res.writeHead(200, { 'content-type': 'application/json' }).end(body)
-    })
-    const base = `http://127.0.0.1:${String(provider.port)}`
     const module = moduleJson()
     module.code = TRADE
     const body = JSON.stringify(module)
     const standard = { code: TRADE, file: 'trade.json', body, hash: sha256(body) }
     const site = (version: string, scoreName?: string): Promise<Record<string, string>> =>
-      withDeclaredTree(scoreSiteFiles({ version, scoreAddress: `${base}/score`, feedUrl: `${base}/catalogue.json`, standard, ...(scoreName === undefined ? {} : { scoreName }) }))
+      withDeclaredTree(scoreSiteFiles({ version, scoreAddress: PROVIDER, feedUrl: `https://${PROVIDER}/catalogue.json`, standard, ...(scoreName === undefined ? {} : { scoreName }) }))
     let rig: Rig | undefined
     let app: ElectronApplication | undefined
     try {
-      rig = await startRig({ v1: await site('1.0.0'), v2: await site('2.0.0', 'Renamed score') }, {})
-      app = await launchPhase(rig, { names: { [SITE]: 'v1' } })
+      rig = await startRig({ v1: await site('1.0.0'), v2: await site('2.0.0', 'Renamed score'), provider: providerFiles() }, {})
+      app = await launchPhase(rig, { names: { [SITE]: 'v1', [PROVIDER]: 'provider' } })
       await stubNativeDialogs(app)
       const userData = profileOf(app)
 
       // Cancel adds nothing and leaves no file.
       await startInstall(app)
-      const first = await waitQuestion(app, 90_000)
+      const first = await openQuestion(app)
       await first.waitForSelector('.q:not(.arming)')
       const asked = await readQuestion(first)
       check(`the question names how many integrations and where they come from (${asked.title})`, asked.title.startsWith('Add 4 integrations from ') && asked.title.includes(SITE))
@@ -121,7 +124,7 @@ it('[app:integration-install-asks-once] [app:integration-remove-clears-grants] [
 
       // Add to browser with the optional row switched off.
       await startInstall(app)
-      const second = await waitQuestion(app, 90_000)
+      const second = await openQuestion(app)
       await second.waitForSelector('.q:not(.arming)')
       await switchRow(second, (await readSwitches(second))[0]!.capability, false)
       await answerQuestion(app, 'Add to browser')
@@ -132,8 +135,8 @@ it('[app:integration-install-asks-once] [app:integration-remove-clears-grants] [
       const records = readStoredGrants(userData)
       check(`each has a record with the hash of its declaration and the bundle (${records.length})`, records.length === 4 && records.every((record) => /^[0-9a-f]{64}$/.test(record.declarationHash) && record.bundleHash === added.bundleHash))
       check('the switch left off is recorded off', records.find((record) => record.declarationId === 'search')?.grants.find((grant) => grant.id === 'background')?.on === false)
-      check(`the code it uses is granted to the integration, not to its site (${JSON.stringify(codesOf(userData, 'score'))})`, JSON.stringify(codesOf(userData, 'score')) === JSON.stringify(['ETH_NET_0_1_READONLY.read']) && codeGrantStorageFor(userData, false).read(ORIGIN).length === 0)
-      check('the grant is marked as asked at install', codeGrantStorageFor(userData, false).read(principalOf('score')).every((row) => row.askedAtInstall === true))
+      check(`the code it uses is granted to the integration, not to its site (${JSON.stringify(codesOf(userData, 'score'))})`, JSON.stringify(codesOf(userData, 'score')) === JSON.stringify(['ETH_NET_0_1_READONLY.read']) && heldBy(userData, ORIGIN).length === 0)
+      check('the grant is marked as asked at install', heldBy(userData, principalOf('score')).every((row) => row.askedAtInstall === true))
       check('the offering site\'s files are pinned in the integrations\' store', existsSync(join(bundleDirectory(userData), 'pin.json')))
       check('and not as the site\'s own app', !existsSync(join(userData, 'apps', originHash(ORIGIN))))
 
@@ -149,7 +152,7 @@ it('[app:integration-install-asks-once] [app:integration-remove-clears-grants] [
       check('the others and the site\'s files stay', installedIds(userData).length === 3 && existsSync(join(bundleDirectory(userData), 'pin.json')))
       // Adding it back asks again and starts with nothing it held before.
       await startInstall(app, ['score'])
-      const backAsk = await waitQuestion(app, 90_000)
+      const backAsk = await openQuestion(app)
       check('adding it back asks the question again', (await readQuestion(backAsk)).title.startsWith('Add Site score to your browser?'))
       check('and it holds no code grant while the question is open', codesOf(userData, 'score').length === 0)
       await answerQuestion(app, 'Cancel')
@@ -174,7 +177,7 @@ it('[app:integration-install-asks-once] [app:integration-remove-clears-grants] [
       app = undefined
 
       // The site changes what it declares: the name now leads to another version and the browser keeps what the person accepted.
-      app = await launchPhase(rig, { names: { [SITE]: 'v2' }, reuse: userData })
+      app = await launchPhase(rig, { names: { [SITE]: 'v2', [PROVIDER]: 'provider' }, reuse: userData })
       await stubNativeDialogs(app)
       const restored = profileOf(app)
       await startInstall(app)
@@ -188,7 +191,6 @@ it('[app:integration-install-asks-once] [app:integration-remove-clears-grants] [
     } finally {
       if (app !== undefined) await closeElectron(app)
       await rig?.close()
-      await new Promise<void>((resolve) => { (provider.server as Server).close(() => { resolve() }); provider.server.closeAllConnections() })
     }
   })
 }, TEST_TIMEOUT_MS)

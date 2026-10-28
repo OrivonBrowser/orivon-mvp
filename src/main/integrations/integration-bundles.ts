@@ -20,14 +20,14 @@ export interface IntegrationBundles {
   /** The hash of the bundle pinned for the origin's integrations; undefined when none is, or its record cannot be read. */
   pinnedHash: (origin: string) => Promise<string | undefined>
   /** Downloads and verifies the bundle `read` described, from the same root, into staging. Nothing is pinned or served. */
-  fetch: (read: FirstManifestApp, hintedUrl: string, signal?: AbortSignal) => Promise<FirstBundle>
+  stage: (read: FirstManifestApp, hintedUrl: string, signal?: AbortSignal) => Promise<FirstBundle>
   /** Whether a fetched bundle holds a file at the path a declaration writes. */
   hasFetched: (bundle: FetchedBundle, declaredPath: string) => boolean
   /** A file of a fetched bundle, by the path a declaration writes; undefined when the bundle has none there or it is over `maxBytes`. */
   readFetched: (bundle: FetchedBundle, declaredPath: string, maxBytes: number) => Promise<Uint8Array | undefined>
   /** Pins a fetched bundle, replacing the origin's. */
   pin: (bundle: FetchedBundle) => Promise<PinResult>
-  /** The storage the pinned bundle is served from (the hosts of S4-02a and S4-04). Its files are the integrations', never the site's. */
+  /** The storage the pinned bundle is read from by whatever runs an integration. Its files are the integrations', never the site's. */
   bundleStorageFor: (origin: string) => LoaderStorage
   /** A file of the pinned bundle; undefined when there is none. */
   readFile: (origin: string, declaredPath: string) => Promise<Uint8Array | undefined>
@@ -71,7 +71,7 @@ export function createIntegrationBundles (options: IntegrationBundlesOptions): I
 
   return {
     pinnedHash: async (origin) => parsePinRecord(await storage.readPin(origin))?.bundleHash,
-    fetch: async (read, hintedUrl, signal) => await loader.fetchForInstall(read, hintedUrl, signal),
+    stage: async (read, hintedUrl, signal) => await loader.fetchForInstall(read, hintedUrl, signal),
     hasFetched: (bundle, declaredPath) => entryOf(bundle, declaredPath) !== undefined,
     readFetched: async (bundle, declaredPath, maxBytes) => {
       const entry = entryOf(bundle, declaredPath)

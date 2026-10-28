@@ -104,7 +104,7 @@ type Fetched = { readonly bundle: FetchedBundle | undefined } | { readonly refus
 /** The site's files, when an item needs them: fetched and verified against the root the plan read, into staging. */
 async function fetchFiles (deps: InstallRunDeps, plan: InstallPlan, items: readonly PlanItem[], request: InstallRunRequest): Promise<Fetched> {
   if (!items.some((item) => item.files.length > 0)) return { bundle: undefined }
-  const result = await deps.bundles.fetch(plan.read, request.hintedUrl, request.signal)
+  const result = await deps.bundles.stage(plan.read, request.hintedUrl, request.signal)
   if (!result.ok) return { refusal: bundleUnavailable(plan.origin, result.reason) }
   const missing = items.flatMap((item) => item.files).find((path) => !deps.bundles.hasFetched(result, path))
   const running = deps.integrations.grants.list().some((grant) => grant.origin === plan.origin && grant.bundleHash !== undefined && grant.bundleHash !== result.tree.root)

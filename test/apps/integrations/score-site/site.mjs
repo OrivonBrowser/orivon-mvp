@@ -1,4 +1,4 @@
-// The files of a site that offers integrations, and of the loopback provider two of them point at. The spec decides which
+// The files of a site that offers integrations, and of the second site two of them point at (a provider and a feed). The spec decides which
 // declarations a build makes, so one site can be changed between two installs.
 
 const SUBJECTS = ['website', 'operation', 'connection']
@@ -34,11 +34,15 @@ export function scoreSiteFiles (options) {
   }
 }
 
-/** What a provider in the Web3 Score format answers, by path: its descriptor and an empty bucket for each output. */
+/**
+ * The files of the site a provider and a feed are published at: in the Web3 Score format, a descriptor and an empty bucket for
+ * each output under `score/`, as a build of the provider's tooling lays them out, and the catalogue's feed.
+ * @returns {Record<string, string>} path -> content
+ */
 export function providerFiles (name = 'Fixture provider') {
-  return new Map([
-    ['/score/provider.json', JSON.stringify({ standard: 'orivon-web3-score/1', name, bucketHexChars: 1 })],
-    ...SUBJECTS.map((subject) => [`/score/${subject}/0.json`, JSON.stringify({ standard: 'orivon-web3-score/1', subject, bucket: '0', entries: [] })]),
-    ['/catalogue.json', JSON.stringify({ format: 'orivon-catalogue/1', entries: [{ address: 'ipfs://bafyfixture', name: 'Fixture entry' }] })]
-  ])
+  return {
+    'score/provider.json': JSON.stringify({ standard: 'orivon-web3-score/1', name, bucketHexChars: 1 }),
+    ...Object.fromEntries(SUBJECTS.map((subject) => [`score/${subject}/0.json`, JSON.stringify({ standard: 'orivon-web3-score/1', subject, bucket: '0', entries: [] })])),
+    'catalogue.json': JSON.stringify({ format: 'orivon-catalogue/1', entries: [{ address: 'ipfs://bafyfixture', name: 'Fixture entry' }] })
+  }
 }

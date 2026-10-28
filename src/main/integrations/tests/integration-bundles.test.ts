@@ -34,7 +34,7 @@ async function setup (site = routes()) {
 }
 
 async function fetched (bundles: ReturnType<typeof createIntegrationBundles>, read: FirstManifestApp): Promise<FetchedBundle> {
-  const result = await bundles.fetch(read, ORIGIN)
+  const result = await bundles.stage(read, ORIGIN)
   if (!result.ok) throw new Error(result.reason)
   return result
 }
@@ -122,7 +122,7 @@ describe('the integration bundle of an offering site', () => {
 
   it('refuses a download that fails, and says why', async () => {
     const { bundles, read } = await setup({ ...routes(), [`${ORIGIN}/panel.html`]: { status: 500, body: utf8('') } })
-    const result = await bundles.fetch(read, ORIGIN)
+    const result = await bundles.stage(read, ORIGIN)
     expect(result.ok).toBe(false)
   })
 })
