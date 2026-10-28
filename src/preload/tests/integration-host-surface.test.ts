@@ -1,13 +1,35 @@
-import { describe, expect, it } from 'vitest'
-import { createHostRuntime, declaredEntry, isDeclaredEntry } from '../integration-host-surface.js'
-import type { ChannelEnd } from '../integration-host-surface.js'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createHostRuntime, declaredEntry, isDeclaredEntry, REQUEST_TIMEOUT_MS } from '../integration-host-surface.js'
+import type { ChannelEnd, HostBridge } from '../integration-host-surface.js'
 
 const PREFIX = '--orivon-integration-entry='
+const CODE = 'ETH_NET_0_1_READONLY'
 
-function end (): ChannelEnd & { started: number, closed: number } {
-  const port = { started: 0, closed: 0, start: () => { port.started += 1 }, close: () => { port.closed += 1 } }
+interface FakeEnd extends ChannelEnd { started: number, closed: number, sent: unknown[], arrive: (data: unknown, ports?: unknown[]) => void }
+
+function end (): FakeEnd {
+  const port: FakeEnd = {
+    started: 0,
+    closed: 0,
+    sent: [],
+    onmessage: null,
+    start: () => { port.started += 1 },
+    close: () => { port.closed += 1 },
+    postMessage: (message) => { port.sent.push(message) },
+    arrive: (data, ports) => { port.onmessage?.(ports === undefined ? { data } : { data, ports }) }
+  }
   return port
 }
+
+const flush = async (): Promise<void> => { await vi.advanceTimersByTimeAsync(0) }
+const refused = (run: () => unknown): unknown => { try { run() } catch (error) { return error } return undefined }
+
+function provideOne (bridge: HostBridge, code = CODE, dispatch: Parameters<HostBridge['provide']>[2] = async () => await Promise.resolve({ ok: true, value: 1 }), abort: (id: number) => void = () => {}): void {
+  bridge.provide(code, ['chainId'], dispatch, abort)
+}
+
+beforeEach(() => { vi.useFakeTimers() })
+afterEach(() => { vi.useRealTimers() })
 
 describe('which document an integration host is declared to run', () => {
   it('reads the entry from the launch argument', () => {
@@ -32,50 +54,8 @@ describe('which document an integration host is declared to run', () => {
   })
 })
 
-describe('what the host document is handed', () => {
-  it('is version 0 and carries provide and use and nothing else', () => {
-    const { surface } = createHostRuntime()
-    expect(Object.keys(surface).sort()).toEqual(['provide', 'use', 'version'])
-    expect(surface.version).toBe(0)
-  })
-
-  it('takes a code once, with the functions it was given', () => {
-    const runtime = createHostRuntime()
-    const getBalance = (): number => 1
-    runtime.surface.provide('ETH_NET_0_1', { getBalance })
-    expect([...runtime.provided().keys()]).toEqual(['ETH_NET_0_1'])
-    expect(runtime.provided().get('ETH_NET_0_1')?.getBalance).toBe(getBalance)
-    expect(Object.isFrozen(runtime.provided().get('ETH_NET_0_1'))).toBe(true)
-  })
-
-  it('refuses a second provide of a code, and a malformed one, as invalid', () => {
-    const runtime = createHostRuntime()
-    runtime.surface.provide('A_0_1', { f: () => 1 })
-    const invalid = (run: () => void): unknown => { try { run() } catch (error) { return error } return undefined }
-    expect(invalid(() => { runtime.surface.provide('A_0_1', { f: () => 2 }) })).toMatchObject({ name: 'OrivonError', code: 'invalid' })
-    expect(invalid(() => { runtime.surface.provide(5, { f: () => 1 }) })).toMatchObject({ code: 'invalid' })
-    expect(invalid(() => { runtime.surface.provide('', { f: () => 1 }) })).toMatchObject({ code: 'invalid' })
-    expect(invalid(() => { runtime.surface.provide('B_0_1', null) })).toMatchObject({ code: 'invalid' })
-    expect(invalid(() => { runtime.surface.provide('B_0_1', [() => 1]) })).toMatchObject({ code: 'invalid' })
-    expect(invalid(() => { runtime.surface.provide('B_0_1', {}) })).toMatchObject({ code: 'invalid' })
-    expect(invalid(() => { runtime.surface.provide('B_0_1', { f: 'not a function' }) })).toMatchObject({ code: 'invalid' })
-    expect(runtime.provided().has('B_0_1')).toBe(false)
-  })
-
-  it('throws plain objects, never an Error, so a thrown code survives the bridge', () => {
-    const runtime = createHostRuntime()
-    let thrown: unknown
-    try { runtime.surface.provide(1, {}) } catch (error) { thrown = error }
-    expect(thrown instanceof Error).toBe(false)
-    expect(thrown).toMatchObject({ code: 'invalid' })
-  })
-
-  it('answers use unavailable until the channel carries it', async () => {
-    const { surface } = createHostRuntime()
-    await expect(surface.use('ETH_NET_0_1')).rejects.toMatchObject({ name: 'OrivonError', code: 'unavailable' })
-  })
-
-  it('keeps the first end of the channel the browser hands over and closes any other unread', () => {
+describe('the channel end the document keeps', () => {
+  it('keeps the first end the browser hands over and closes any other unread', () => {
     const runtime = createHostRuntime()
     const first = end()
     const second = end()
@@ -83,5 +63,198 @@ describe('what the host document is handed', () => {
     expect(runtime.accept(second)).toBe(false)
     expect(first).toMatchObject({ started: 1, closed: 0 })
     expect(second).toMatchObject({ started: 0, closed: 1 })
+  })
+
+  it('holds what is sent before the port arrives and sends it in order when it does', () => {
+    const runtime = createHostRuntime()
+    provideOne(runtime.bridge)
+    const port = end()
+    runtime.accept(port)
+    expect(port.sent).toEqual([{ type: 'ready', provides: [CODE] }])
+  })
+})
+
+describe('provide', () => {
+  it('takes a code once, reports the codes provided, and refuses a second provide, a malformed one and a missing function', () => {
+    const runtime = createHostRuntime()
+    const port = end()
+    runtime.accept(port)
+    provideOne(runtime.bridge)
+    provideOne(runtime.bridge, 'BTC_NET_0_1')
+    expect(port.sent).toEqual([{ type: 'ready', provides: [CODE] }, { type: 'ready', provides: [CODE, 'BTC_NET_0_1'] }])
+    expect([...runtime.provided()]).toEqual([[CODE, ['chainId']], ['BTC_NET_0_1', ['chainId']]])
+    const dispatch = async (): Promise<unknown> => await Promise.resolve(null)
+    expect(refused(() => { runtime.bridge.provide(CODE, ['chainId'], dispatch, () => {}) })).toMatchObject({ name: 'OrivonError', code: 'invalid' })
+    expect(refused(() => { runtime.bridge.provide('', ['chainId'], dispatch, () => {}) })).toMatchObject({ code: 'invalid' })
+    expect(refused(() => { runtime.bridge.provide('A_0_1', [], dispatch, () => {}) })).toMatchObject({ code: 'invalid' })
+    expect(refused(() => { runtime.bridge.provide('A_0_1', [1 as unknown as string], dispatch, () => {}) })).toMatchObject({ code: 'invalid' })
+    expect(refused(() => { runtime.bridge.provide('A_0_1', new Array(65).fill('f') as string[], dispatch, () => {}) })).toMatchObject({ code: 'invalid' })
+    expect(runtime.provided().has('A_0_1')).toBe(false)
+  })
+
+  it('throws plain objects, never an Error, so a thrown code survives the bridge', () => {
+    const thrown = refused(() => { createHostRuntime().bridge.provide('', [], (async () => await Promise.resolve(null)) as never, () => {}) })
+    expect(thrown instanceof Error).toBe(false)
+    expect(thrown).toMatchObject({ code: 'invalid' })
+  })
+})
+
+describe('a call from the browser', () => {
+  const call = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({ type: 'call', id: 4, code: CODE, fn: 'chainId', args: [], depth: 2, deadlineAt: 99, ...overrides })
+
+  it('runs the function in the main world with the id, the depth, the deadline and the arguments, and replies what it gave', async () => {
+    const runtime = createHostRuntime()
+    const port = end()
+    runtime.accept(port)
+    const dispatch = vi.fn(async () => await Promise.resolve({ ok: true, value: { height: 5 } }))
+    provideOne(runtime.bridge, CODE, dispatch)
+    port.arrive(call({ args: ['0xabc'] }))
+    await flush()
+    expect(dispatch).toHaveBeenCalledWith(4, 'chainId', 2, 99, ['0xabc'])
+    expect(port.sent.at(-1)).toEqual({ type: 'reply', id: 4, ok: true, value: { height: 5 } })
+  })
+
+  it('replies the code the function threw, and unavailable for any other spelling or a dispatcher that fails', async () => {
+    const runtime = createHostRuntime()
+    const port = end()
+    runtime.accept(port)
+    const answers: unknown[] = [{ ok: false, code: 'invalid' }, { ok: false, code: 'bogus' }, { ok: false }, null]
+    provideOne(runtime.bridge, CODE, async () => await Promise.resolve(answers.shift()))
+    for (const id of [1, 2, 3, 4]) {
+      port.arrive(call({ id }))
+      await flush()
+    }
+    expect(port.sent.slice(1)).toEqual([
+      { type: 'reply', id: 1, ok: false, code: 'invalid' },
+      { type: 'reply', id: 2, ok: false, code: 'unavailable' },
+      { type: 'reply', id: 3, ok: false, code: 'unavailable' },
+      { type: 'reply', id: 4, ok: false, code: 'unavailable' }
+    ])
+    runtime.bridge.provide('B_0_1', ['f'], async () => await Promise.reject(new Error('boom')), () => {})
+    port.arrive(call({ id: 5, code: 'B_0_1', fn: 'f' }))
+    await flush()
+    expect(port.sent.at(-1)).toEqual({ type: 'reply', id: 5, ok: false, code: 'unavailable' })
+  })
+
+  it('replies unavailable for a code it did not provide and a function it did not give, and never runs either', async () => {
+    const runtime = createHostRuntime()
+    const port = end()
+    runtime.accept(port)
+    const dispatch = vi.fn(async () => await Promise.resolve({ ok: true, value: 1 }))
+    provideOne(runtime.bridge, CODE, dispatch)
+    port.arrive(call({ id: 1, code: 'BTC_NET_0_1' }))
+    port.arrive(call({ id: 2, fn: 'getBalance' }))
+    await flush()
+    expect(dispatch).not.toHaveBeenCalled()
+    expect(port.sent.slice(1)).toEqual([{ type: 'reply', id: 1, ok: false, code: 'unavailable' }, { type: 'reply', id: 2, ok: false, code: 'unavailable' }])
+  })
+
+  it('replies a failure for a value the channel cannot carry, rather than going silent', async () => {
+    const runtime = createHostRuntime()
+    const port = end()
+    const post = port.postMessage
+    port.postMessage = (message) => {
+      if ((message as { type?: string, value?: unknown }).type === 'reply' && (message as { value?: unknown }).value === 'unclonable') throw new Error('DataCloneError')
+      post(message)
+    }
+    runtime.accept(port)
+    provideOne(runtime.bridge, CODE, async () => await Promise.resolve({ ok: true, value: 'unclonable' }))
+    port.arrive(call())
+    await flush()
+    expect(port.sent.at(-1)).toEqual({ type: 'reply', id: 4, ok: false, code: 'unavailable' })
+  })
+
+  it('aborts the function a cancel names', async () => {
+    const runtime = createHostRuntime()
+    const port = end()
+    runtime.accept(port)
+    const abort = vi.fn()
+    provideOne(runtime.bridge, CODE, async () => await new Promise(() => {}), abort)
+    port.arrive({ type: 'cancel', id: 4 })
+    expect(abort).toHaveBeenCalledWith(4)
+  })
+
+  it('ignores a message that brings a port, closing the port, and one it cannot read', async () => {
+    const runtime = createHostRuntime()
+    const port = end()
+    runtime.accept(port)
+    const dispatch = vi.fn(async () => await Promise.resolve({ ok: true, value: 1 }))
+    provideOne(runtime.bridge, CODE, dispatch)
+    const brought = { close: vi.fn() }
+    port.arrive(call(), [brought])
+    port.arrive({ type: 'call', id: 4 })
+    port.arrive('text')
+    port.arrive(call({ caller: 'https://site.example' }))
+    await flush()
+    expect(brought.close).toHaveBeenCalledOnce()
+    expect(dispatch).not.toHaveBeenCalled()
+    expect(port.sent).toHaveLength(1)
+  })
+
+  it('has no tunnel to open yet, and says so', () => {
+    const runtime = createHostRuntime()
+    const port = end()
+    runtime.accept(port)
+    port.arrive({ type: 'tunnel-open', id: 8, host: 'example.test', port: 443 })
+    expect(port.sent).toEqual([{ type: 'tunnel-opened', id: 8, ok: false }])
+  })
+})
+
+describe('a request the document makes', () => {
+  it('sends use with its own id and resolves what the browser answers, in order', async () => {
+    const runtime = createHostRuntime()
+    const port = end()
+    runtime.accept(port)
+    const asked = runtime.bridge.use([CODE], ['read'])
+    expect(port.sent).toEqual([{ type: 'use', id: 1, codes: [CODE], groups: ['read'] }])
+    port.arrive({ type: 'answer', id: 1, ok: true, value: [{ code: CODE, functions: ['chainId'] }] })
+    await expect(asked).resolves.toEqual([{ code: CODE, functions: ['chainId'] }])
+  })
+
+  it('sends call-code with the call it serves, and rejects with the code the browser refused it by, as a plain object', async () => {
+    const runtime = createHostRuntime()
+    const port = end()
+    runtime.accept(port)
+    const asked = runtime.bridge.callCode(CODE, 'chainId', [], 7)
+    port.arrive({ type: 'answer', id: 1, ok: false, code: 'limit' })
+    const error = await asked.catch((caught: unknown) => caught)
+    expect(error instanceof Error).toBe(false)
+    expect(error).toMatchObject({ name: 'OrivonError', code: 'limit' })
+    expect(port.sent[0]).toEqual({ type: 'call-code', id: 1, code: CODE, fn: 'chainId', args: [], serving: 7 })
+    runtime.bridge.callCode(CODE, 'chainId', [], undefined).catch(() => {})
+    expect(port.sent[1]).toEqual({ type: 'call-code', id: 2, code: CODE, fn: 'chainId', args: [] })
+  })
+
+  it('is held until the port arrives', async () => {
+    const runtime = createHostRuntime()
+    const asked = runtime.bridge.callCode(CODE, 'chainId', [], undefined)
+    const port = end()
+    runtime.accept(port)
+    expect(port.sent).toEqual([{ type: 'call-code', id: 1, code: CODE, fn: 'chainId', args: [] }])
+    port.arrive({ type: 'answer', id: 1, ok: true, value: 3 })
+    await expect(asked).resolves.toBe(3)
+  })
+
+  it('refuses a request while the browser connects past what it will hold, and a message that is not plain data', async () => {
+    const runtime = createHostRuntime()
+    const held = Array.from({ length: 64 }, () => runtime.bridge.callCode(CODE, 'chainId', [], undefined))
+    held.forEach((promise) => { promise.catch(() => {}) })
+    await expect(runtime.bridge.callCode(CODE, 'chainId', [], undefined)).rejects.toMatchObject({ code: 'limit' })
+    const port = end()
+    port.postMessage = () => { throw new Error('DataCloneError') }
+    const other = createHostRuntime()
+    other.accept(port)
+    await expect(other.bridge.callCode(CODE, 'chainId', [() => 1], undefined)).rejects.toMatchObject({ code: 'invalid' })
+  })
+
+  it('ends at the timeout when the browser never answers, and ignores an answer to a request it does not have', async () => {
+    const runtime = createHostRuntime()
+    const port = end()
+    runtime.accept(port)
+    const asked = runtime.bridge.use([CODE], undefined)
+    asked.catch(() => {})
+    port.arrive({ type: 'answer', id: 99, ok: true, value: [] })
+    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS)
+    await expect(asked).rejects.toMatchObject({ code: 'timeout' })
   })
 })
