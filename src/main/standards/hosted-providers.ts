@@ -20,8 +20,8 @@ export interface HostedProviders {
 
 const hubs = new WeakMap<StandardsService, ChannelHub>()
 
-/** The channels of the hosts started for `standards`, for a test build that asks a host directly rather than through the router. */
-export const hostedChannelsOf = (standards: StandardsService): Pick<ChannelHub, 'channelFor'> | undefined => hubs.get(standards)
+/** The channels of the hosts started for `standards`: an install tests a node through one, and a test build asks a host directly rather than through the router. */
+export const hostedChannelsOf = (standards: StandardsService): Pick<ChannelHub, 'channelFor' | 'expecting'> | undefined => hubs.get(standards)
 
 /** For each module code a declaration provides, the groups of functions the codes it names cover: a profile covers fewer than its module. */
 function groupsProvided (provided: readonly string[], view: Pick<StandardRegistryView, 'groupsFor'>): Readonly<Record<string, readonly string[]>> {

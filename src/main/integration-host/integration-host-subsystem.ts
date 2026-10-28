@@ -16,7 +16,7 @@ import { publishIntegrationHost } from '../registry.js'
 import type { Subsystem } from '../registry.js'
 import { hostPartition } from './host-partition.js'
 import { createHostPool } from './host-pool.js'
-import type { AcquireResult, HostPool } from './host-pool.js'
+import type { AcquireResult, HostPool, HostSpec } from './host-pool.js'
 import { createHostProcess } from './host-process.js'
 import type { HostChannel, HostProcessAdapter } from './host-process.js'
 import { clearHostPartition } from './host-session.js'
@@ -29,6 +29,8 @@ import type { HostNetDeps } from './net-bridge.js'
 export interface IntegrationHost extends HostPool {
   /** Starts the host of an installed integration, or finds it live; resolves once its document is up. */
   start: (principal: Principal) => Promise<AcquireResult>
+  /** Starts the host of a page node an install is testing, from the spec it builds, and resolves once its document is up. `end` ends it like any host. */
+  startUnderTest: (spec: HostSpec) => Promise<AcquireResult>
   /** Calls `observer` with the principal and the adapter of every host the pool forks, before the document is opened. The channel of the host is made there. */
   onFork: (observer: (principal: Principal, adapter: HostProcessAdapter) => unknown) => void
 }
@@ -103,9 +105,22 @@ export function createIntegrationHostSubsystem (): Subsystem {
         log: (message) => { console.warn(message) }
       })
       pool = made
+      // The spec of a node an install is testing is the one given, and it is forgotten once the host has ended.
+      const testing = new Map<Principal, HostSpec>()
       publishIntegrationHost(ctx, {
         ...made,
-        start: async (principal) => await made.acquire(principal, () => installedHostSpec(integrations, bundles, principal)),
+        start: async (principal) => await made.acquire(principal, () => testing.get(principal) ?? installedHostSpec(integrations, bundles, principal)),
+        startUnderTest: async (spec) => {
+          testing.set(spec.principal, spec)
+          return await made.acquire(spec.principal, () => testing.get(spec.principal) ?? null)
+        },
+        end: async (principal) => {
+          try {
+            await made.end(principal)
+          } finally {
+            testing.delete(principal)
+          }
+        },
         onFork: (observer) => { observers.push(observer) }
       })
     },

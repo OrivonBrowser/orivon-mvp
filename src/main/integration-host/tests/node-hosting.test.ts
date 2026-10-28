@@ -1,0 +1,122 @@
+import { describe, expect, it } from 'vitest'
+import { fail } from '../../../broker/errors.js'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import type { Principal } from '../../../broker/policy/principal.js'
+import type { NetworkNodeIntegration } from '../../../contracts/index.js'
+import type { LoaderStorage } from '../../../loader/index.js'
+import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
+import { createStandardRegistry } from '../../../standards/registry.js'
+import type { StandardModule } from '../../../standards/module-format.js'
+import { ORIGIN } from '../../integrations/tests/support.js'
+import type { ChannelHub } from '../channel-hub.js'
+import type { InboundCall, IntegrationChannel } from '../channel.js'
+import type { AcquireResult, HostSpec } from '../host-pool.js'
+import type { HostProcessAdapter } from '../host-process.js'
+import { createNodeHosting } from '../node-hosting.js'
+
+const HASH = 'sha256:' + 'b'.repeat(64)
+const STORAGE = {} as unknown as LoaderStorage
+const declaration: NetworkNodeIntegration = { type: 'network-node', id: 'node', name: 'Node', codes: ['ETH_NET_0_1_READONLY'], entry: 'node.html', uses: [{ code: 'WEB3_SCORE_0_1', optional: true }] }
+const principal = integrationPrincipal(ORIGIN, 'node') as Principal
+const registry = createStandardRegistry(OFFICIAL_MODULES as readonly StandardModule[])
+
+interface Rig {
+  readonly hosting: ReturnType<typeof createNodeHosting>
+  readonly events: string[]
+  readonly calls: InboundCall[]
+}
+
+function rig (over: { start?: AcquireResult, channel?: () => Promise<IntegrationChannel>, end?: () => Promise<void>, answer?: (call: InboundCall) => Promise<unknown> } = {}): Rig {
+  const events: string[] = []
+  const calls: InboundCall[] = []
+  const channel: IntegrationChannel = {
+    call: async (call) => { calls.push(call); return await (over.answer ?? (async () => 'answer'))(call) },
+    receive: () => {},
+    close: () => {},
+    provided: () => []
+  }
+  const hub: Pick<ChannelHub, 'channelFor' | 'expecting'> = {
+    expecting: (who, declared) => { events.push(`expect ${who} ${declared.provides.join()} | ${declared.uses.join()}`); return () => { events.push('withdraw') } },
+    channelFor: async (who) => { events.push(`channel ${who}`); return await (over.channel ?? (async () => channel))() }
+  }
+  const hosting = createNodeHosting({
+    host: () => ({
+      startUnderTest: async (spec: HostSpec) => { events.push(`start ${spec.kind} ${spec.entryUrl} egress=${String(spec.egress)}`); return over.start ?? { ok: true, adapter: {} as HostProcessAdapter } },
+      end: async (who) => { events.push(`end ${who}`); await over.end?.() }
+    }),
+    hub: () => hub,
+    storage: () => STORAGE,
+    registry,
+    now: () => 1_000
+  })
+  return { hosting, events, calls }
+}
+
+describe('a page node started for the tests of an install', () => {
+  it('is expected before its host is forked, started from the declared entry with no network, and reached through its channel', async () => {
+    const { hosting, events } = rig()
+    const started = await hosting.start({ origin: ORIGIN, declaration, bundleHash: HASH })
+    expect(started.ok).toBe(true)
+    expect(events).toEqual([
+      `expect ${principal} ETH_NET_0_1_READONLY | WEB3_SCORE_0_1`,
+      `start install-check ${ORIGIN}/node.html egress=false`,
+      `channel ${principal}`
+    ])
+  })
+
+  it('calls the module code with the deadline of the function, as a call the node itself has no part in', async () => {
+    const { hosting, calls } = rig()
+    const started = await hosting.start({ origin: ORIGIN, declaration, bundleHash: HASH })
+    if (!started.ok) throw new Error('not started')
+    await expect(started.invokeFor('ETH_NET_0_1_READONLY')('getBalance', ['not an address'])).resolves.toBe('answer')
+    expect(calls).toHaveLength(1)
+    expect(calls[0]).toMatchObject({ code: 'ETH_NET_0_1', fn: 'getBalance', args: ['not an address'], depth: 1, deadlineAt: 1_000 + 15_000, serves: { caller: principal, depth: 1 } })
+  })
+
+  it('hands the vectors the code the node reported, not a collapse of it', async () => {
+    const { hosting } = rig({ answer: async () => { throw fail('limit', 'the node says so') } })
+    const started = await hosting.start({ origin: ORIGIN, declaration, bundleHash: HASH })
+    if (!started.ok) throw new Error('not started')
+    await expect(started.invokeFor('ETH_NET_0_1_READONLY')('getLogs', [{}])).rejects.toMatchObject({ code: 'limit' })
+  })
+
+  it('ends its host, withdraws what was expected and withdraws the calls in flight when the install is done with it', async () => {
+    const { hosting, events, calls } = rig({ answer: async (call) => await new Promise((_resolve, reject) => { call.signal.addEventListener('abort', () => { reject(fail('closed', 'withdrawn')) }) }) })
+    const started = await hosting.start({ origin: ORIGIN, declaration, bundleHash: HASH })
+    if (!started.ok) throw new Error('not started')
+    const hanging = started.invokeFor('ETH_NET_0_1_READONLY')('getBalance', ['x'])
+    hanging.catch(() => {})
+    await started.end()
+    await expect(hanging).rejects.toMatchObject({ code: 'closed' })
+    expect(calls[0]?.signal.aborted).toBe(true)
+    expect(events.slice(-2)).toEqual([`end ${principal}`, 'withdraw'])
+  })
+
+  it('withdraws what was expected even when the host does not leave, and says it did not', async () => {
+    const { hosting, events } = rig({ end: async () => { throw new Error('did not exit') } })
+    const started = await hosting.start({ origin: ORIGIN, declaration, bundleHash: HASH })
+    if (!started.ok) throw new Error('not started')
+    await expect(started.end()).rejects.toThrow('did not exit')
+    expect(events.at(-1)).toBe('withdraw')
+  })
+
+  it('is not started when the pool refuses it, and nothing is left running or expected', async () => {
+    const { hosting, events } = rig({ start: { ok: false, reason: 'at-capacity' } })
+    expect(await hosting.start({ origin: ORIGIN, declaration, bundleHash: HASH })).toEqual({ ok: false, reason: 'at-capacity' })
+    expect(events.slice(-2)).toEqual([`end ${principal}`, 'withdraw'])
+  })
+
+  it('is ended again when its channel cannot be had', async () => {
+    const { hosting, events } = rig({ channel: async () => { throw fail('unavailable', 'no channel') } })
+    expect(await hosting.start({ origin: ORIGIN, declaration, bundleHash: HASH })).toMatchObject({ ok: false })
+    expect(events.slice(-2)).toEqual([`end ${principal}`, 'withdraw'])
+  })
+
+  it('is not started for a node that names no page, or when the browser has no host to start it in', async () => {
+    const { hosting } = rig()
+    const { entry: _entry, ...bare } = declaration
+    expect(await hosting.start({ origin: ORIGIN, declaration: bare, bundleHash: HASH })).toMatchObject({ ok: false })
+    const none = createNodeHosting({ host: () => undefined, hub: () => undefined, storage: () => STORAGE, registry })
+    expect(await none.start({ origin: ORIGIN, declaration, bundleHash: HASH })).toMatchObject({ ok: false })
+  })
+})

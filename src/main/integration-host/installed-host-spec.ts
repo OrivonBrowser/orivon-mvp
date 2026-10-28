@@ -2,6 +2,7 @@
 // accepted: the declared entry, the files it may read and the hash they must have. No Electron, so the rules run under plain vitest.
 import { integrationPrincipal, parsePrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
+import type { NetworkNodeIntegration } from '../../contracts/index.js'
 import type { LoaderStorage } from '../../loader/index.js'
 import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
@@ -39,5 +40,28 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
     egress: holdsEgress(integrations, principal),
     entryUrl: `${parsed.origin}${path}`,
     source: { storage: bundles, bundleHash: grant.bundleHash }
+  }
+}
+
+/**
+ * The spec of the host an install starts to test a page node before anything of the node is written: the declaration as the site
+ * offers it, over the bundle just pinned. It has no network and no reach of its own, and it is not the host a later start of the
+ * installed node makes. Null when the origin or the declaration cannot name a host, or the node names no page.
+ */
+export function checkedHostSpec (origin: string, declaration: NetworkNodeIntegration, bundles: LoaderStorage, bundleHash: string): HostSpec | null {
+  const principal = integrationPrincipal(origin, declaration.id)
+  if (principal === null || declaration.entry === undefined) return null
+  const path = entryCanonicalPath(origin, declaration.entry)
+  if (path === null) return null
+  return {
+    principal,
+    origin,
+    declarationId: declaration.id,
+    kind: 'install-check',
+    allowedInPrivate: false,
+    background: false,
+    egress: false,
+    entryUrl: `${origin}${path}`,
+    source: { storage: bundles, bundleHash }
   }
 }

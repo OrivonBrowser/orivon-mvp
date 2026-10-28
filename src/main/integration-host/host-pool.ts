@@ -16,8 +16,11 @@ export interface HostSpec {
   readonly principal: Principal
   readonly origin: string
   readonly declarationId: string
-  /** `installed`: a row of the registry. `on-the-fly`: an integration its own site used with no install. */
-  readonly kind: 'installed' | 'on-the-fly'
+  /**
+   * `installed`: a row of the registry. `on-the-fly`: an integration its own site used with no install. `install-check`: a page node
+   * an install is testing before it writes anything; it never outlives the install.
+   */
+  readonly kind: 'installed' | 'on-the-fly' | 'install-check'
   /** Whether a private window may run it: the person's switch for an installed row. Not read for an on-the-fly host. */
   readonly allowedInPrivate: boolean
   /** Whether it keeps running with no tab of its site open, so it is not the one put to sleep for room. */
