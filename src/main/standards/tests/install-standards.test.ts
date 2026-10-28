@@ -32,7 +32,7 @@ function connectionScoresOf () {
     asked,
     rate: (id: string, rating: ConnectionRating): void => { rated.set(id, rating) },
     scores: {
-      connectionFor: vi.fn(async (id: string) => { asked.push(id); return await Promise.resolve(mixedVerdict([], true)) }),
+      connectionFor: vi.fn(async (id: string | undefined) => { if (id !== undefined) asked.push(id); return await Promise.resolve(mixedVerdict([], true)) }),
       connectionKnown: (id: string): ConnectionRating | undefined => asked.includes(id) ? rated.get(id) : undefined
     }
   }
