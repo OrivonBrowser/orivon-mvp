@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { devIntegrationsHook, exposeIntegrationsForTests, exposeRoutingForTests } from '../dev-integrations.js'
+import { devIntegrationsHook, devTurnedOffOf, exposeIntegrationsForTests, exposeRoutingForTests } from '../dev-integrations.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import { builtIn, profile } from '../../integrations/tests/support.js'
 
@@ -14,6 +14,11 @@ describe('the integrations seam', () => {
     hook.seedBuiltIns([builtIn('ipfs-node', 'network-node', 'IPFS_0_1')])
     expect(hook.entries().map((entry) => entry.id)).toEqual(['builtin:ipfs-node'])
     expect(registry.entries()).toBe(hook.entries())
+  })
+
+  it('turns no row off in a build that does not carry the seam, whatever was marked', () => {
+    devIntegrationsHook(service()).turnOff({ 'builtin:ipfs-node': 'It sent addresses away.' })
+    expect(devTurnedOffOf({ id: 'builtin:ipfs-node' })).toBeUndefined()
   })
 
   it('is not on globalThis in a build that does not carry it', () => {

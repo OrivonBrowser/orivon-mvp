@@ -7,6 +7,9 @@ import type { DomainReply, IntegrationsDomainDeps } from '../integrations-domain
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import type { ModuleFacts, PageList } from '../page-rows.js'
+import { askEachTimeRow } from '../builtins/link-schemes.js'
+import { chooseHandler } from '../link-scheme-rows.js'
+import { entriesOf } from '../../../integrations/registry-model.js'
 import { builtIn, installed, nodeDeclaration, profile } from './support.js'
 
 const caller = { page: 'integrations' as const, contents: {} as WebContents }
@@ -114,6 +117,79 @@ describe('the integrations domain: moving and switching', () => {
     const ask = domainOver(service)
     expect(await ask({ type: 'makeDefault', id: 'builtin:second', key: 'dashboard' })).toEqual({ ok: true })
     expect((await listOf(ask)).rows.filter((row) => row.type === 'dashboard').map((row) => [row.name, row.state])).toEqual([['FIRST', 'idle'], ['SECOND', 'on']])
+  })
+})
+
+describe('the integrations domain: a row Orivon turned off', () => {
+  const REASON = 'It sent addresses away.'
+  const MINE_ID = 'https://site.example#mine'
+  const turnedOff = { revocationOf: (entry: { id: string }) => entry.id === MINE_ID ? REASON : undefined }
+
+  it('lists the reason on that row alone', async () => {
+    const list = await listOf(domainOver(withMine(), turnedOff))
+    expect(list.rows.filter((row) => row.key === 'IPFS_0_1').map((row) => [row.name, row.turnedOff])).toEqual([['IPFS-NODE', undefined], ['SWARM-NODE', undefined], ['MINE', REASON]])
+  })
+
+  it('lists no reason when the build has no kill switch', async () => {
+    expect((await listOf(domainOver(withMine()))).rows.every((row) => row.turnedOff === undefined)).toBe(true)
+  })
+
+  it('refuses to switch it on, ask first or make it the default, and still lets it be switched off', async () => {
+    const service = withMine()
+    const ask = domainOver(service, turnedOff)
+    await ask({ type: 'setState', id: MINE_ID, key: 'IPFS_0_1', state: 'off' })
+    expect(await ask({ type: 'setState', id: MINE_ID, key: 'IPFS_0_1', state: 'on' })).toEqual({ ok: false, reason: 'turned-off' })
+    expect(await ask({ type: 'setState', id: MINE_ID, key: 'IPFS_0_1', state: 'ask' })).toEqual({ ok: false, reason: 'turned-off' })
+    expect(await ask({ type: 'setState', id: MINE_ID, key: 'IPFS_0_1', state: 'off' })).toEqual({ ok: true })
+    expect(service.entries().find((entry) => entry.id === MINE_ID)?.state).toBe('off')
+  })
+
+  it('refuses to make it the active row of an exclusive group', async () => {
+    const service = open()
+    service.seedBuiltIns([builtIn('first', 'dashboard', 'dashboard'), builtIn('second', 'dashboard', 'dashboard')])
+    const ask = domainOver(service, { revocationOf: (entry) => entry.id === 'builtin:second' ? REASON : undefined })
+    expect(await ask({ type: 'makeDefault', id: 'builtin:second', key: 'dashboard' })).toEqual({ ok: false, reason: 'turned-off' })
+    expect((await listOf(ask)).rows.filter((row) => row.type === 'dashboard').map((row) => [row.name, row.state, row.turnedOff])).toEqual([['FIRST', 'on', undefined], ['SECOND', 'idle', REASON]])
+  })
+
+  it('removes it like any installed integration', async () => {
+    const ask = domainOver(withMine(), turnedOff)
+    expect(await ask({ type: 'remove', id: MINE_ID })).toEqual({ ok: true })
+    expect(namesIn(await listOf(ask), 'IPFS_0_1')).toEqual(['IPFS-NODE', 'SWARM-NODE'])
+  })
+
+  it('never removes a built-in it turned off', async () => {
+    const ask = domainOver(open(), { revocationOf: (entry) => entry.id === 'builtin:ipfs-node' ? REASON : undefined })
+    expect(await ask({ type: 'remove', id: 'builtin:ipfs-node' })).toEqual({ ok: false, reason: 'built-in' })
+    expect((await listOf(ask)).rows.find((row) => row.id === 'builtin:ipfs-node')?.turnedOff).toBe(REASON)
+  })
+})
+
+describe('the integrations domain: link schemes', () => {
+  const APP = 'https://torrent.example'
+  const OTHER = 'https://wallet.example'
+  const TORRENT = { type: 'link-scheme' as const, id: 'torrent', name: 'Torrent', schemes: ['magnet'] }
+  const rowsOfMagnet = (service: IntegrationsService): string[] => entriesOf(service.entries(), 'link-scheme', 'magnet').map((row) => `${row.name}:${row.state}`)
+
+  function chosenOver (): IntegrationsService {
+    const service = open()
+    service.seedBuiltIns([askEachTimeRow('magnet')])
+    expect(service.install(installed(TORRENT, 'magnet', APP)).ok).toBe(true)
+    expect(service.change((entries) => chooseHandler(entries, { scheme: 'magnet', origin: OTHER, name: 'wallet.example', now: 5 })).ok).toBe(true)
+    return service
+  }
+
+  it('drops the row made to remember a choice once another app is made the default', async () => {
+    const service = chosenOver()
+    expect(rowsOfMagnet(service)).toEqual(['Ask each time:idle', 'Torrent:idle', 'wallet.example:on'])
+    expect(await domainOver(service)({ type: 'makeDefault', id: `${APP}#torrent`, key: 'magnet' })).toEqual({ ok: true })
+    expect(rowsOfMagnet(service)).toEqual(['Ask each time:idle', 'Torrent:on'])
+  })
+
+  it('goes back to asking each time and forgets an app that was only chosen', async () => {
+    const service = chosenOver()
+    expect(await domainOver(service)({ type: 'backToBuiltIn', kind: 'link-scheme', key: 'magnet' })).toEqual({ ok: true })
+    expect(rowsOfMagnet(service)).toEqual(['Ask each time:on', 'Torrent:idle'])
   })
 })
 

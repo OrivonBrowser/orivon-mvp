@@ -66,6 +66,13 @@ describe('the detail an integration\'s page asks for', () => {
     expect(await domain.handle({ type: 'entry', id: WALLET_ID }, caller)).toEqual({ ok: false, reason: 'unavailable' })
   })
 
+  it('says why Orivon turned the integration off when the list does, from the same source', async () => {
+    const service = withWallet()
+    const domain = integrationsDomain({ service, modules: [], detail: facts(), revocationOf: (row) => row.id === WALLET_ID ? 'It sent addresses away.' : undefined })
+    expect(await domain.handle({ type: 'entry', id: WALLET_ID }, caller)).toMatchObject({ ok: true, entry: { turnedOffByOrivon: 'It sent addresses away.', removable: true } })
+    expect(await domain.handle({ type: 'entry', id: 'builtin:a' }, caller)).toMatchObject({ ok: true, entry: { removable: false } })
+  })
+
   it('still answers when the score providers or the connection ask fail', async () => {
     const run = ask(withWallet(), { connectionOf: async () => { throw new Error('no answer') }, scoreOf: async () => { throw new Error('no answer') } })
     expect(await run({ type: 'entry', id: WALLET_ID })).toMatchObject({ ok: true, entry: { connection: 'Connection not rated' } })

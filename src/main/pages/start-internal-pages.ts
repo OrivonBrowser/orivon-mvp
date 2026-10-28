@@ -6,6 +6,7 @@ import { devModeEnabled } from '../dev/dev-mode.js'
 import type { ShellServices } from '../shell/shell-services.js'
 import { extensionsDomain } from '../extensions/extensions-domain.js'
 import { extensionHost } from '../extensions/extension-host.js'
+import { devTurnedOffOf } from '../dev/dev-integrations.js'
 import { detailDeps } from '../integrations/detail-deps.js'
 import { integrationsDomain } from '../integrations/integrations-domain.js'
 import { OFFICIAL_MODULES } from '../../standards/official/index.js'
@@ -188,7 +189,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         return found === null || record === undefined ? undefined : { key: record, tabs: found.window.tabs, tabId: found.tabId, print: () => { services.commands.run('page.print', found.window) } }
       }
     }),
-    integrations: integrationsDomain({ service: integrations, modules: OFFICIAL_MODULES, ...(health === undefined ? {} : { healthOf: health.healthOf }), ...detailDeps(ctx) }),
+    integrations: integrationsDomain({ service: integrations, modules: OFFICIAL_MODULES, revocationOf: devTurnedOffOf, ...(health === undefined ? {} : { healthOf: health.healthOf }), ...detailDeps(ctx) }),
     pages: pagesDomain(services.windows),
     passwords: passwordsDomainFor(services),
     extensions: extensionsDomain({

@@ -18,7 +18,6 @@ export interface DetailFactsSources {
   /** Absent before the broker starts: no site holds a grant then. */
   readonly broker?: Pick<Broker, 'app' | 'use'> | undefined
   readonly softeningFor?: SofteningLookup | undefined
-  readonly revocationOf?: ((entry: IntegrationEntry) => string | undefined) | undefined
   readonly restarts: ReadonlyMap<string, () => Promise<void>>
 }
 
@@ -56,7 +55,6 @@ export function detailFactsOf (sources: DetailFactsSources): DetailFacts {
       return broker.app.registeredOriginsSync().flatMap((origin): SiteCodeGrant[] =>
         broker.use.granted(origin).map((held) => ({ origin, code: held.code, grantedAt: held.grantedAt })))
     },
-    ...(sources.revocationOf === undefined ? {} : { revocationOf: sources.revocationOf }),
     restarts: sources.restarts
   }
 }

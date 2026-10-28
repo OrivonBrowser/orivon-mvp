@@ -14,7 +14,7 @@ import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import type { Integration } from '../../src/contracts/index.js'
 import type { NewBuiltIn } from '../../src/integrations/registry-edit.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
-import { ALL_BUILT_INS, CODE, SITE, builtIn, describeBuiltIns, entryPath, installedRow, openIntegrations, seedGrant, seedInstalled } from '../support/integrations-page-support.js'
+import { ALL_BUILT_INS, CODE, SITE, builtIn, describeBuiltIns, entryPath, installedRow, openIntegrations, seedGrant, seedInstalled, turnOff } from '../support/integrations-page-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { grantCode } from './code-support.js'
@@ -206,6 +206,24 @@ it('takes a second press to remove an installed integration, and takes its recor
     expect(await waitFor(() => new URL(page.url()).pathname === '/type/network-node')).toBe(true)
     expect(await waitFor(() => !installedOf(app).some((row) => row.id === DESK_ID))).toBe(true)
     expect(existsSync(fileOf(app, 'grants.json')) ? JSON.parse(readFileSync(fileOf(app, 'grants.json'), 'utf8')).grants : []).toEqual([])
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('says why Orivon turned an integration off, and gives it no switch and no way to be allowed anywhere, while Remove stays', async () => {
+  const { app, chrome } = await launch({ seedProfile: (dir: string) => { seedDesk(dir) } })
+  try {
+    await turnOff(app, { [DESK_ID]: 'It sent addresses away.' })
+    const page = await openEntry(app, chrome, DESK_ID)
+    expect(await page.locator('.turned-off').textContent()).toBe('Turned off by Orivon: It sent addresses away.')
+    expect(await page.locator('#section-health .entry-state').count()).toBe(0)
+    expect(await page.locator('#section-grants .switch').count()).toBe(0)
+    expect(await page.locator('#section-private-windows').count()).toBe(0)
+    expect(await page.locator('#section-uses .link-btn').count()).toBe(0)
+    expect(await texts(page, '.entry-actions .btn')).toEqual(['Remove'])
+    expect(await request(page, { type: 'setState', id: DESK_ID, key: CODE, state: 'on' })).toEqual({ ok: false, reason: 'turned-off' })
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)

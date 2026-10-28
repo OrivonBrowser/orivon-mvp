@@ -89,11 +89,10 @@ describe('what an integration\'s page reads of the browser', () => {
     ])
   })
 
-  it('passes the reason Orivon turned a row off, and the nodes that restart', () => {
+  it('passes the nodes that restart on, and leaves the reason Orivon turned a row off to the domain', () => {
     const restarts = new Map([['builtin:ipfs-node', async () => {}]])
-    const facts = detailFactsOf(sources({ revocationOf: () => 'a flaw', restarts }))
-    expect(facts.revocationOf?.(rows()[0] as never)).toBe('a flaw')
+    const facts = detailFactsOf(sources({ restarts }))
     expect(facts.restarts).toBe(restarts)
-    expect(detailFactsOf(sources()).revocationOf).toBeUndefined()
+    expect(facts.revocationOf).toBeUndefined()
   })
 })
