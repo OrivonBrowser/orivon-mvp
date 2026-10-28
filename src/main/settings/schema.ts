@@ -9,9 +9,6 @@ import { isEmptyOrAbsolutePath } from './path-checks.js'
 import { DEFAULT_LOAD_ORDER, encodeLoadOrder, isLoadOrderText } from '../../protocols/resolution/load-order.js'
 import { CUSTOM_SEARCH_ENGINE, DEFAULT_SEARCH_ENGINE, DEFAULT_SEARCH_MODE, DEFAULT_WEB3_SEARCH_ENGINE, SEARCH_ENGINES, SEARCH_MODES, WEB3_SEARCH_ENGINES, isValidSearchTemplate } from '../browsing/search-engines.js'
 
-/** The official Web3 Score provider, which a profile that never chose one reads; a person who clears the setting asks nobody. */
-export const DEFAULT_SCORE_PROVIDER = 'ipfs://attila.orivonstack.eth/score'
-
 export type SettingSpec =
   /** `labels` names options that are data, such as a search engine's own name; wording about an option is the page's. */
   | { readonly kind: 'enum', readonly options: readonly string[], readonly default: string, readonly labels?: Readonly<Record<string, string>> }
@@ -113,8 +110,8 @@ const SPECS = {
   'web3.ipfsLookupService': { kind: 'bool', default: true },
   // Whether the Swarm node Orivon runs on this computer may start. Off stops it and a bzz:// address says Swarm is off. Applied at once.
   'web3.swarmNode': { kind: 'bool', default: true },
-  // Where judged Web3 Score levels are read (docs/architecture/web3-score-provider.md). Empty asks nobody.
-  'web3.scoreProvider': { kind: 'text', default: DEFAULT_SCORE_PROVIDER, maxLength: 2048, check: isEmptyOrAddress },
+  // Whether the Web3 Score providers that are on are all asked, and a level is shown from the first that judged the page. Off asks only the first (docs/architecture/web3-score-provider.md section Several providers). Applied at once.
+  'web3.scoreMix': { kind: 'bool', default: true },
   // Whether a tab asked to open `<name>.eth.limo` (or `.eth.link`) opens `<name>.eth` instead. Applied at once.
   'web3.ethGatewayRedirect': { kind: 'bool', default: true },
   // Whether a site its first Web3 Score provider rates Level 4, with no provider warning about it, has its high-risk requests shown in amber instead of red. Severe requests never change, and neither does what the site may do. Applied at once.

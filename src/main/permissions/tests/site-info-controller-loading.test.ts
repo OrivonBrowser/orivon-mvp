@@ -8,6 +8,7 @@ import { LoadChoicesStore } from '../../verifier/load-choices.js'
 import type { NameEvidence } from '../../verifier/name-evidence.js'
 import { createSiteInfoController } from '../site-info-controller.js'
 import type { SiteTrustSources } from '../site-info-controller.js'
+import { mixedVerdict } from '../../../trust/score-mix.js'
 
 const SITE = 'https://pick.eth'
 
@@ -22,7 +23,7 @@ function sources (store: LoadChoicesStore, evidence: NameEvidence | undefined): 
     levelOverrideFor: () => undefined,
     deliveryOverrideFor: () => undefined,
     localDdocHashFor: async () => undefined,
-    providerVerdictFor: async () => ({ status: 'off' }),
+    providerVerdictFor: async () => mixedVerdict([{ status: 'off' }], true),
     loadChoices: { get: (origin) => store.get(origin), setFrom: (origin, row) => store.setFrom(origin, row), setCrossCheck: (origin, on) => store.setCrossCheck(origin, on), order: () => DEFAULT_LOAD_ORDER }
   }
 }

@@ -14,7 +14,8 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `registry-assembly.ts` | puts the files and the built-ins this build ships together at start-up, and repairs what a hand-edited file would break |
 | `integrations-service.ts` | `IntegrationsService`: the rows, `providersFor`, `onChange`, `seedBuiltIns`, `change`, `install`, `uninstall`, `setPrivateWindows` and the grant store |
 | `integrations-subsystem.ts` | creates the service, publishes it as `ctx.integrations` and registers the built-ins |
-| `builtins/` | the rows this build ships, one source for each feature (`network-nodes`, `name-resolution`, `tunnels`, `loading`, `dashboard`, `extensions`, `standards`); `index.ts` lists them in `BUILTIN_SOURCES`, where a feature that ships a built-in appends one line |
+| `builtins/` | the rows this build ships, one source for each feature (`network-nodes`, `name-resolution`, `tunnels`, `loading`, `dashboard`, `extensions`, `standards`, `scores`); `index.ts` lists them in `BUILTIN_SOURCES`, where a feature that ships a built-in appends one line |
+| `migrate-score-provider.ts` | brings the Web3 Score provider an older settings file held into the registry at each start, and says when the key may leave the file |
 | `seed-builtins.ts` | registers the sources at each start, and keeps the rows that mirror a setting or an extension level with it |
 | `builtin-health.ts` | what each row reports about itself, from the switch in Settings, the node or tunnel, and the codes it uses |
 | `install-plan.ts` | `buildInstallPlan` (what installing a site's integrations would do, and why a declaration is refused) and `checkDeclaration` (the checks of one declaration, which use on the fly runs too) |
@@ -73,6 +74,16 @@ tells the listeners, so a disk that refuses the change (`not-saved`) leaves the 
 handed to `change`, the service refuses it when a built-in that was there is not there after: removal is the one thing a
 built-in does not allow, whichever path asks (the domain command, a site's Delete, an uninstall, a revocation-list
 entry, which turns it off at most).
+
+**The list of Web3 Score providers has one writer, the registry.** `builtins/scores.ts` ships the official provider as a
+row of the `web3-score` key, and `scoreSourcesOf` reads the rows that are on, in the person's order, as the providers
+`../browsing/mixed-score-client.ts` asks; no setting names one. A profile whose settings file still holds the retired
+`web3.scoreProvider` is read by `migrate-score-provider.ts` at each start: a custom address becomes the installed "Your
+provider", the only one on and allowed in private windows, with the official provider installed and off (a custom
+provider replaces the official one, never joins it), and an empty value turns the official one off. The key leaves the file
+only when the row would be read back at the next start (`survivesRestart`): a provider on this computer, a plain-http
+address and an `ipfs://` address with a path are held by the registry until the browser quits, so their key stays and
+the row is rebuilt at each start.
 
 **A row from a loopback or plain-http origin lives until the browser quits (T13c).** The registry holds it, the files
 never get it, and its record is kept the same way.

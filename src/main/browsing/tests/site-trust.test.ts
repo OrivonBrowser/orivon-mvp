@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildSiteTrust, providerIdFor, web3Score, withProviderVerdict } from '../site-trust.js'
 import type { Placement } from '../site-trust.js'
 import type { ProviderVerdict } from '../../../trust/score-provider.js'
+import { NO_MIX } from '../../../trust/score-mix.js'
 import type { PinRecord } from '../../../broker/policy/pin.js'
 import type { NameEvidence } from '../../verifier/name-evidence.js'
 
@@ -278,6 +279,19 @@ describe('a Web3 Score provider\'s verdict', () => {
   it('tells the shield to ask again while the provider is still being asked', () => {
     expect(web3Score(withProviderVerdict(installed(), { status: 'pending', address: 'x' }, HOME))?.pending).toBe(true)
     expect(web3Score(withProviderVerdict(installed(), judged(3), HOME))?.pending).toBe(false)
+  })
+
+  it('tells the shield to ask again while the first provider is still being asked, though a later one has judged', () => {
+    const mix = { ...NO_MIX, shown: { level: 3, by: 'Later provider' }, pendingFirst: true }
+    expect(web3Score(withProviderVerdict(installed(), judged(3), HOME, mix))?.pending).toBe(true)
+    expect(web3Score(withProviderVerdict(installed(), judged(3), HOME, { ...mix, pendingFirst: false }))?.pending).toBe(false)
+  })
+
+  it('carries the mix it was judged from, and an empty one when no provider was asked', () => {
+    const mix = { ...NO_MIX, shown: { level: 3, by: 'Test provider' }, agreeing: ['Another'], unlock: false }
+    expect(withProviderVerdict(installed(), judged(3), HOME, mix).mix).toBe(mix)
+    expect(withProviderVerdict(installed(), judged(3), HOME).mix).toBe(NO_MIX)
+    expect(installed().mix).toBe(NO_MIX)
   })
 
   it('marks a Level 2 page as unscored until a provider has judged it, however the provider failed to', () => {

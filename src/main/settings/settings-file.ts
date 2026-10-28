@@ -44,6 +44,17 @@ function fromRetiredKeys (values: Readonly<Record<string, unknown>>, overrides: 
   overrides.set('web3.loadOrder', encodeLoadOrder(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways')))
 }
 
+/**
+ * Settings the registry of integrations has taken over. They are no longer settings, but the file keeps them verbatim
+ * until the owner of what replaced them has acted on them and says so (`SettingsStore.dropRetired`): a value the
+ * registry could not keep for good (a provider on this computer, which lives until the browser quits) must be read again at
+ * the next start. Unlike `RETIRED_KEYS`, which is read once and never written, these are read and written back.
+ */
+export const KEPT_RETIRED_KEYS = ['web3.scoreProvider'] as const
+export type KeptRetiredKey = (typeof KEPT_RETIRED_KEYS)[number]
+
+const isKeptRetiredKey = (key: string): key is KeptRetiredKey => (KEPT_RETIRED_KEYS as readonly string[]).includes(key)
+
 /** Whether `parsed` is the content of a settings file of a version this build reads. */
 export function isSettingsFile (parsed: unknown): boolean {
   if (typeof parsed !== 'object' || parsed === null) return false
@@ -60,7 +71,7 @@ export function settingsFromFile (parsed: unknown): ParsedSettings {
   if (typeof values !== 'object' || values === null) return { overrides, dropped: 0 }
   let dropped = 0
   for (const [key, value] of Object.entries(values)) {
-    if (RETIRED_KEYS.has(key)) continue
+    if (RETIRED_KEYS.has(key) || isKeptRetiredKey(key)) continue
     const accepted = isSettingKey(key) ? validateSetting(SETTINGS[key], value) : undefined
     if (accepted === undefined || !isSettingKey(key)) { dropped += 1; continue }
     if (accepted !== SETTINGS[key].default) overrides.set(key, accepted)
@@ -68,6 +79,16 @@ export function settingsFromFile (parsed: unknown): ParsedSettings {
   if (version === 1) fromVersion1(overrides)
   fromRetiredKeys(values as Record<string, unknown>, overrides)
   return { overrides, dropped }
+}
+
+/** The retired keys a settings file holds that stay in it, with the values as the file gave them; nothing for text that is not a settings file of a version this build reads. */
+export function retiredFromFile (parsed: unknown): ReadonlyMap<KeptRetiredKey, unknown> {
+  const kept = new Map<KeptRetiredKey, unknown>()
+  if (!isSettingsFile(parsed)) return kept
+  for (const [key, value] of Object.entries((parsed as { values: object }).values)) {
+    if (isKeptRetiredKey(key)) kept.set(key, value)
+  }
+  return kept
 }
 
 /** The saved value of `key`, or its default when the file is missing, unreadable or does not hold it. Synchronous, and never throws. */

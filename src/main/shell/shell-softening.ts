@@ -6,6 +6,8 @@ import { web3Score } from '../browsing/site-trust.js'
 import { createScoreSoftening } from '../consent/score-softening.js'
 import type { ShownScore, SofteningLookup } from '../consent/score-softening.js'
 import { scoreLevelOverrideFor } from '../dev/score-levels.js'
+import { NO_MIX } from '../../trust/score-mix.js'
+import type { Mix } from '../../trust/score-mix.js'
 import type { QuestionBadge } from './question/question-rows.js'
 
 export interface ShellSofteningDeps {
@@ -30,19 +32,24 @@ export function badgeOf (score: Web3Score): QuestionBadge | undefined {
 }
 
 /**
- * The shield's score as softening reads it: judged only when a provider's verdict is what is shown, so a level the browser
- * observed itself, a lookup under way and one that failed all read as not judged. No provider gives a warning yet, so none warns.
+ * The shield's score as softening reads it: judged only when the verdict shown is the first provider's and the mix
+ * unlocks (`mix.unlock`), so a level the browser observed itself, a lookup under way, one that failed and a level a later
+ * provider gave all read as not judged. Any warning from any provider is carried whole.
  */
-export function shownScoreOf (score: Web3Score | null): ShownScore | undefined {
+export function shownScoreOf (score: Web3Score | null, mix: Mix = NO_MIX): ShownScore | undefined {
   if (score === null) return undefined
-  return { judged: score.judgedBy !== undefined && !score.overridden && !score.pending && !score.unreachable, level: score.level, anyWarning: false, badge: badgeOf(score) }
+  const shown = score.judgedBy !== undefined && !score.overridden && !score.pending && !score.unreachable
+  return { judged: shown && mix.unlock, level: score.level, anyWarning: mix.warnings.length > 0, badge: badgeOf(score) }
 }
 
 export function createShellSoftening (deps: ShellSofteningDeps): SofteningLookup {
   return createScoreSoftening({
     developerOverride: scoreLevelOverrideFor,
     enabled: deps.enabled,
-    shownScore: async (origin) => shownScoreOf(web3Score(await deps.siteTrustFor(origin) ?? null)),
+    shownScore: async (origin) => {
+      const trust = await deps.siteTrustFor(origin) ?? null
+      return shownScoreOf(web3Score(trust), trust?.mix)
+    },
     ...(deps.waitMs === undefined ? {} : { waitMs: deps.waitMs })
   })
 }
