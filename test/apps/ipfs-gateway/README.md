@@ -9,7 +9,9 @@ in any file's block, so a test can watch the verifier refuse it; `failNext` make
 a status (a 502, say) for its next few requests and then serve it, as a gateway that is briefly
 unwell does; `blockDelayMs` holds every block
 answer that long, as a slow public gateway does, and `delayNext` holds one file's block back for its next requests only; and `hang` answers nothing at all, as a dead one
-behind a proxy does.
+behind a proxy does. Started with `features: 'add,pin'` it also answers as a node that adds and keeps
+content for the partition key every request carries: `pinsOf` reads one partition's pins and `holdPins`
+seeds them, so a test can start the browser with pins an earlier run left.
 
 A test build of the shell reaches it through the verifier's test seam: fixture `.eth` names mapped
 to the roots it built, and the gateways a test lists, in order (`src/main/verifier/test-seam.ts`). It

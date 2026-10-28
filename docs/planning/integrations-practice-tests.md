@@ -590,6 +590,22 @@ PT-P2-15-1  A real name with both a contenthash and content.ipfs: moving only th
 
 ### P2-16 Site info: the 'Loaded from' row and a 'Load from' page
 
+````
+PT-P2-16-1  The Load from page fits the 380 px popover with a long server host name and five candidates, works by keyboard alone (Tab, arrows, Space), and the tab reloads once per choice
+  Added:     2026-10-27, P2-16, branch wip/int-P2-16
+  Check:     A name whose server has a very long host name is loaded from that server, and its site info shows the Loaded from block and a Load from page with five radios, all readable inside the popover's width. The page is used with the keyboard alone, and each choice reloads the tab once.
+  Why here:  The automated specs run at one window size on short fixture names; only a real popover with a long host name, five rows and real key presses shows wrapping, clipping, a lost Tab stop, or a second reload from arrowing past a radio.
+  Setup:     A build with the test seam's fixture names: one name with a content.https record whose host is about 60 characters long (a fixture server on a loopback alias), an IPFS contenthash, a Swarm record and a content.http record, so the page lists five rows with the Gateways and HTTP rows Off in the order. A fresh profile, light and then dark.
+  Steps:     1. Open the name (it loads from IPFS), press the key button and read the Loaded from block.
+             2. Press Load from. Read every radio's two lines and look for text cut at the edge or running under the scroll bar.
+             3. Using only the keyboard, press Tab until a radio holds the keyboard (one Tab stop for the group), press Down and Up through all five radios, then Space on the Swarm one. Count the reloads of the tab.
+             4. Open the popover again and press Use my order with the keyboard. Switch Check with a second source on with Space, then open the popover again.
+  Expected:  Step 1: the block reads Loaded from, the source in its tone, the record on a muted line. Step 2: every line wraps inside the popover, the long host name breaks instead of widening it, and the five radios and the intro fit with the page scrolling inside the popover only if it must. Step 3: the arrows move the keyboard without choosing or reloading, Space chooses and the tab reloads exactly once, from Swarm. Step 4: Use my order reloads once, from IPFS; the switch stays on after the popover is opened again.
+  Failure:   Text cut at the popover's edge, a horizontal scroll bar, the keyboard lost after a redraw, more than one reload for a choice, a radio chosen by passing over it, or a switch that comes back off.
+  Evidence:  A screenshot of the popover in each scheme at step 2, and the count of reloads (the tab's loading indicator, or the fixture servers' request logs) after step 3.
+  Status:    open
+````
+
 ### P2-17 Cross-check two sources by SHA-256
 
 ### P2-18a Broad grants, the question and confirmed grants
@@ -1312,6 +1328,46 @@ PT-S4-01-1  A real component builds against the integration WIT world and transp
 
 ### S4-05a Integration principal on the broker net path: egress reach rule and own route identity
 
+````
+PT-S4-05a-1  A real SOCKS5 proxy sees one sign-in name for a site, another for its integration and a third for a second declaration
+  Added:     2026-10-27, S4-05a, branch wip/int-S4-05a
+  Check:     With a site set to go through a SOCKS5 proxy, the proxy is signed in to under a different user name by the site's pages, by an egress integration the site offers, and by a second egress integration of the same site
+  Why here:  The unit tests read the user name from a fixture proxy that the test itself wrote; only a proxy that logs its sign-ins, reached by a running host that opens a socket for an installed integration, shows that the name on the wire differs and does not leak the offering origin
+  Setup:     Runs once an egress integration can be installed (the egress fixture of S4-05b). A SOCKS5 proxy that logs the user name of each sign-in (for example ssh -D with a logging wrapper, or a small script). A site offering two egress integrations with different declaration ids. The site set to Through the proxy in Tunnels
+  Steps:     1. Load a page of the site that fetches a public address. 2. Make the first integration open a socket to a public echo address. 3. Make the second integration do the same. 4. Read the proxy's log
+  Expected:  Three sign-ins with three different user names, each 32 hexadecimal characters, none containing the site's address; repeating step 2 signs in under the same name as the first time
+  Failure:   Two of the names equal: the integration shares an identity with the site or its sibling and the proxy can link them. A name that reads as the origin: the key is not hashed. A sign-in that is missing: the integration left directly while the site was routed
+  Evidence:  The proxy's log with the three sign-ins
+  Status:    open
+````
+
+````
+PT-S4-05a-2  A socket an integration opened direct ends when the whole browser is sent through a real tunnel, and its next socket leaves by the tunnel
+  Added:     2026-10-27, S4-05a, branch wip/int-S4-05a
+  Check:     An integration of a site that follows the browser's default holds an open socket to a public address; turning on Send everything through the tunnel ends that socket with revoked, and the integration's next socket leaves through the tunnel
+  Why here:  The unit tests call the broker's revoke by hand and drive the hub with a fake store; only a real Nym or SOCKS5 tunnel shows that the browser-wide switch reaches a socket opened before it, and that the new socket's exit address is the tunnel's
+  Setup:     Runs once an egress integration can be installed (the egress fixture of S4-05b). A real Nym tunnel or a SOCKS5 proxy on a second machine. A public echo service that answers with the caller's address. The site offering the integration has no route entry of its own
+  Steps:     1. Make the integration open a socket to the echo service and note the address it answers with. 2. Leave the socket open and turn on Send everything through the tunnel in Settings. 3. Read the socket's closed result. 4. Make the integration open a new socket to the echo service
+  Expected:  Step 3 reports revoked, not an idle close. Step 4 answers with the tunnel's exit address, not the one from step 1. With the site set to off in Tunnels, step 2 leaves the socket open
+  Failure:   The socket stays open after step 2: a direct connection outlives the tunnel and the person's address is still in use. Step 4 answers the first address: the integration was not routed after the switch
+  Evidence:  The two echoed addresses and the closed result
+  Status:    open
+````
+
+````
+PT-S4-05a-3  Real names that answer with this machine's or the local network's addresses are refused by an integration, and a public one is reached
+  Added:     2026-10-27, S4-05a, branch wip/int-S4-05a
+  Check:     Through the system resolver, an integration's connect to a name that resolves to 127.0.0.1, to a private address, or to both a public and a private address is denied, and a connect to a name that resolves only to public addresses succeeds
+  Why here:  The unit tests give the broker a resolver stub; only the machine's real resolver shows what real wildcard-DNS names answer, how a name with a public and a private record is returned, and that no second lookup happens between the check and the dial
+  Setup:     Runs once an egress integration can be installed (the egress fixture of S4-05b), on a machine with internet. Names: one that answers 127.0.0.1 (a wildcard-DNS service), one that answers 192.168.1.1, and a DNS zone the tester controls with one name holding a public and a private record. A public host that accepts a TCP connection
+  Steps:     1. Make the integration connect to each name on port 80. 2. Connect to the public host. 3. Connect to the literal address ::ffff:127.0.0.1 and to the decimal spelling of 127.0.0.1 (2130706433)
+  Expected:  Step 1 and step 3 are all denied, and a listener on the machine's port 80 sees no connection. Step 2 connects
+  Failure:   A connection reaches the listener: the reach rule or its re-check after the dial is open. A denial for the public host: the rule is too narrow
+  Evidence:  The result of each connect and the listener's log
+  Status:    open
+````
+
+
 ### S4-05b Egress integrations: sockets over the channel, routed fetch in the host, fixture
 
 ### S4-06 Lifetime manager, Background execution, health strikes, fallback, health surfaces
@@ -1888,5 +1944,31 @@ PT-S1-14b-3  A sheet for a tab the person has left waits for the tab and is show
   Expected:  Step 2: no panel over the second tab. Step 3: the sheet for BTC_NET_0_1 appears in the site's tab. The page's printed value is [null] from step 1 on
   Failure:   A panel over the second tab names the wrong tab as its asker. No sheet on return means the wait for the tab ended it. A page still waiting means the sheet is held to the answer
   Evidence:  Screenshots of the second tab at step 2 and of the site's tab at step 3
+  Status:    open
+````
+
+### FX-23 Delete in Web3sites forgets what a site kept on the IPFS node in every profile, not only outside one
+
+````
+PT-FX-23-1  A site that pinned files inside a tunnel's profile leaves none in the real node after Delete, and keeps the pins of a site that was not deleted
+  Added:     2026-10-27, FX-23, branch wip/int-FX-23
+  Check:     After Delete of a site that pinned in a SOCKS5 tunnel's profile, the real node lists no pin for that site's partition in the profile and none outside it, and the pins of a second site in the same profile are all still there
+  Why here:  The unit tests and the end-to-end spec use a node that answers from a table keyed by the partition header; only the shipped node shows that its DELETE /orivon/pin/<cid> lets go of a pin listed under a profile's key, and that its own pin count falls
+  Setup:     The rebuilt IPFS node that advertises add,pin in x-orivon-node-features. Two test pages on http origins that resolve to this computer (a host resolver rule), each granted the IPFS_0_1 store group and remembered. A SOCKS5 proxy the build can use (a local one will do). Settings: Use tunnel to run network nodes off
+  Steps:     1. For each page, with the proxy tunnel turned on for it in the site info popover, add 40 different random strings and pin each; list pins: 40 each. 2. Turn the tunnel off for the first page and pin 5 more strings: list pins: 5. 3. Close both tabs. 4. In Settings, Web3sites, open the first page's row and press Delete twice. 5. Read the node's own pin count (its status page or database) and the second page's list of pins after opening it again in the tunnel
+  Expected:  The row's notice reads "Deleted ...: its files, browser storage, permissions and offline copy." The node's pin count has fallen by 45 and holds the second page's 40 pins; the second page lists 40
+  Failure:   A count short of 45 by 40: the pins kept inside the profile were not let go of (the log names "files kept through IPFS"); the second page lists fewer than 40: a forget reached a partition that is not the deleted site's
+  Evidence:  The node's pin count before step 4 and after step 5, and the second page's list as text
+  Status:    open
+
+PT-FX-23-2  Remove its separate storage in Settings, Sites lets go of the pins the site kept in that profile and leaves those it kept outside it
+  Added:     2026-10-27, FX-23, branch wip/int-FX-23
+  Check:     Removing the separate storage a site has in a tunnel's profile leaves the node with no pin under that profile's key for the site and every pin it kept outside the profile
+  Why here:  The unit tests give the removal a world that records its calls; only a real tab in a real profile session, the real node and the Settings button show the three agree about which partition is meant
+  Setup:     As PT-FX-23-1 with one page. The page has pinned 10 strings outside the tunnel and 10 inside the proxy's profile, and its tabs are closed
+  Steps:     1. In Settings, Sites, find the page's row, which lists the proxy profile, and press Remove its separate storage. 2. Open the page without the tunnel and list pins. 3. Turn the tunnel on for it again and list pins. 4. Stop the node, press Remove its separate storage again on a page that still has storage in a profile, and read the row
+  Expected:  Step 2 lists 10; step 3 lists none. In step 4 the row stays listed and says its storage could not be removed
+  Failure:   Step 2 lists none: the removal reached the partition outside the profile. Step 3 lists 10: the pins in the profile were not let go of. Step 4 removes the row though the node was not reached: the failure was swallowed
+  Evidence:  The three lists as text and a screenshot of the row after step 4
   Status:    open
 ````

@@ -234,7 +234,7 @@ Ports are named only where the compatibility pages already name them.
 | `ipfs-url-opens` | An `ipfs://` address, or an `ipns://` name or key, opens the site behind it | apps published by content address or under an IPNS key | DecentraWiki | [`e2e-ipfs-address`](../web3/e2e-ipfs-address.test.ts) |
 | `ipns-dnslink-loads-from-its-values` | An `ipns://` DNS name whose DNSLink lists several values loads from the first value, in DNSLink's sort and the person's order, that serves it (an IPNS value nobody publishes a record for is skipped, and so is an `/ipfs/` value whose root no source holds), always at its `ipns://` address; a value Orivon cannot load yet (Arweave, a magnet) is skipped, and a name with only such values says so | websites published under a DNS name that lists more than one DNSLink value | - | [`e2e-ipns-dnslink-records`](../web3/e2e-ipns-dnslink-records.test.ts) |
 | `published-website-popup-keeps-opener` | A site opened by its `ipfs://` address with no `.well-known/orivon.json` at its root loads as an ordinary website and stays one, and a `window.open` it makes of another such site opens a tab whose `window.opener` is the first page, the two pages exchanging `postMessage` both ways | websites published by content address that hand data to another published site | none | [`e2e-ipfs-website-popup`](../web3/e2e-ipfs-website-popup.test.ts) |
-| `swarm-url-opens` | A `bzz://` address, or a `.eth` name whose contenthash is a Swarm reference or a feed, opens the site behind it, every chunk checked against its address; a feed shows its newest signed update, and a chunk that fails its check gives the cannot-verify page | apps published by Swarm reference or under a feed | - | [`e2e-swarm-address`](../web3/e2e-swarm-address.test.ts) |
+| `swarm-url-opens` | A `bzz://` address, or a `.eth` name whose contenthash is a Swarm reference or a feed, opens the site behind it, every chunk checked against its address (a file's leaves read together over `/bytes`, each checked against the address its parent lists); a feed shows its newest signed update, and a chunk that fails its check gives the cannot-verify page | apps published by Swarm reference or under a feed | - | [`e2e-swarm-address`](../web3/e2e-swarm-address.test.ts) |
 | `eth-name-shown-by-network` | A `.eth` name is shown, in the address bar and on its loading screen, under the network it was loaded from: `bzz://<name>` when the source is Swarm and `ipfs://<name>` when it is IPFS, from the moment a source is chosen and before any content arrives; a name loaded from a server record is its plain origin; until then, and on a name never visited, it is its plain origin and never a network it may not live on; the shown address loads the same name again | apps published to a name, on either network | - | [`e2e-swarm-address`](../web3/e2e-swarm-address.test.ts), [`e2e-eth-records-order`](../web3/e2e-eth-records-order.test.ts) |
 | `eth-name-loads-from-its-records-in-order` | A `.eth` name with several records loads from the first, in the person's order, that serves it, always at `https://<name>.eth`, so storage and grants follow the name; a source set to Ask stops the walk, and its error page offers that source once, for that load only | apps published to a name by more than one record, on more than one network | - | [`e2e-eth-records-order`](../web3/e2e-eth-records-order.test.ts) |
 | `eth-name-https-record-is-static` | A `.eth` name whose `content.https` record names a web server loads from it at `https://<name>.eth` as static files only: the verifier host asks the server for each file with a `GET` that carries none of the page's headers, so a `POST` gets 405, a WebSocket to the name never opens, and no cookie passes either way. The page is Web2 (Website Level 1), or Web? (Level 2) when a `content.ddoc` record anchors a hash tree, in which case a file that is not its leaf is refused. A `content.http` record loads only with the HTTP row turned On, and wears the red Unprotected mark. No service worker registers from it (the worker's script is answered 403) unless a `content.ddoc` anchor checks it, and a bundle served over `content.http` is never installed or pinned unless a `content.ddoc` tree anchors it | websites and apps hosted on a web server and named by an ENS record | - | [`e2e-eth-https-record`](../web3/e2e-eth-https-record.test.ts) |
@@ -298,3 +298,23 @@ has a line, so a capability cannot land without that decision.
 | `secrets` | not covered: no spec drives `orivon.secrets` from an app's page |
 | `trust.score` | `score-lookup-needs-the-trust-grant`, `score-lookup-answers-the-chosen-provider`, `score-counts-only-at-listed-names` |
 | `devices.hid` | `app-hid-undeclared-is-refused`, `app-hid-declared-opens-the-chooser`, `app-hid-device-asked-and-announced`, `app-hid-approved-device-is-remembered`, `app-hid-device-can-be-forgotten`, `website-hid-chooser-unless-blocked` |
+
+## Standard code coverage
+
+Every official Standard code, the `code` of each module in `src/standards/official/`, has a line here: the rows that
+say what a page can count on once it asks for the code through `orivon.use`, or `not covered: <reason>`. A module
+added to that folder fails CI until it has a line, so a code cannot ship without that decision. A line names only rows
+whose spec exists; until a code's spec is written its line says why it is not covered, and the commit that adds the row
+and the spec replaces the line.
+
+| Code | Proven by rows |
+|---|---|
+| `BTC_NET_0_1` | `use-null-without-provider` |
+| `BTC_PRICE_0_1` | `use-null-without-provider` |
+| `CRYPTO_ACCESS_0_1` | not covered: no spec calls this code's functions from a page |
+| `ETH_NET_0_1` | not covered: no spec calls this code's functions from a page |
+| `ETH_PRICE_0_1` | `use-null-without-provider` |
+| `IPFS_0_1` | not covered: no spec calls this code's functions from a page |
+| `NAMES_0_1` | not covered: no spec calls this code's functions from a page |
+| `SWARM_0_1` | not covered: no spec calls this code's functions from a page |
+| `WEB3_SCORE_0_1` | not covered: no spec calls this code's functions from a page |

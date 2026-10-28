@@ -7,8 +7,8 @@ import type { ContentAddress } from '../../broker/policy/pin.js'
 import { pointerChainVerdict } from '../../protocols/resolution/pointer-chain.js'
 import { shortDnslinkValue } from '../../protocols/resolution/pointer-text.js'
 import { HELIOS, rootId } from '../../protocols/resolution/records.js'
-import type { AnsweredBy, ContentPointer, PointerStep, Provenance, RecordType, SourceChecks, SourceFailure } from '../../protocols/resolution/records.js'
-import { rowNameOf } from '../../protocols/resolution/load-order.js'
+import type { AnsweredBy, ContentPointer, PointerStep, Provenance, RecordType, SourceFailure } from '../../protocols/resolution/records.js'
+import { CHECK_WORDS, rowNameOf } from '../../protocols/resolution/load-order.js'
 import { RECORD_KEYS } from '../../protocols/ens/record-keys.js'
 import type { ContentEvidence } from '../../trust/website-level.js'
 import type { SiteProvenance } from '../../protocols/verifier-host/protocol.js'
@@ -24,6 +24,8 @@ export interface EvidenceRow {
 
 /** Which source loaded a page and what that proves, in the words every surface uses. */
 export interface LoadedFrom {
+  /** The row of the load order that served the page. */
+  readonly row: string
   /** The source and what stands behind its bytes: "Orivon's IPFS node · verified". */
   readonly text: string
   /** `ok`: every byte was checked. `warn`: nothing vouches for the bytes. `danger`: they travelled in the clear. */
@@ -32,6 +34,8 @@ export interface LoadedFrom {
   readonly record: string
   /** One line for each source tried before this one that could not serve. */
   readonly failed: readonly string[]
+  /** The lines of `failed` whose source sent data that failed its check, which is a fault of the source and not an outage. */
+  readonly faulty: readonly string[]
   /** Present when the person's own yes put the page on this source. */
   readonly choice?: 'chosen'
 }
@@ -143,13 +147,6 @@ function contentOf (provenance: SiteProvenance, pointersVerified: boolean): Cont
   return provenance.ddoc.status === 'failed' ? { ...evidence, failedResource: provenance.ddoc.resource } : evidence
 }
 
-const CHECK_WORDS: Readonly<Record<SourceChecks, { words: string, tone: LoadedFrom['tone'] }>> = {
-  verified: { words: 'verified', tone: 'ok' },
-  ddoc: { words: 'checked against its DDOC tree', tone: 'ok' },
-  unchecked: { words: 'not checked', tone: 'warn' },
-  unprotected: { words: 'unprotected', tone: 'danger' }
-}
-
 /** A source by the name the Settings table gives its row, and for a web server also the host its record gave. */
 function rowLabel (row: string, host?: string): string {
   const name = rowNameOf(row)
@@ -183,11 +180,14 @@ function loadedFromOf (provenance: SiteProvenance): LoadedFrom | undefined {
   const checks = provenance.ddoc.status === 'failed' ? { ...CHECK_WORDS[served.checks], tone: 'danger' as const } : CHECK_WORDS[served.checks]
   const label = rowLabel(served.source, serverOf(provenance)?.host)
   const because = served.reason === undefined ? '' : `, because ${served.reason}`
+  const failures = served.failed ?? []
   return {
+    row: served.source,
     text: `${label} · ${checks.words}${because}`,
     tone: checks.tone,
     record: recordWords(provenance, served.record),
-    failed: (served.failed ?? []).map(failureLine),
+    failed: failures.map(failureLine),
+    faulty: failures.filter((failure) => failure.sourceFault).map(failureLine),
     ...(served.reason !== undefined && { choice: 'chosen' as const })
   }
 }
