@@ -8,7 +8,7 @@ import { globeIcon } from '../../shared/globe-icon.js'
 import { grantIcon } from '../../shared/grant-icons.js'
 import { downloadIcon, folderOpenIcon, importIcon, trashIcon } from '../../shared/icons.js'
 import type { GrantIconKind } from '../../shared/grant-icons.js'
-import { capabilityFailure, dataBusyWords, domainOf, keptWords, noExportWords, noFolderWords, noImportWords, OPEN_SITE_FIRST, routeOptions, routeWords, storedWords } from './web3sites-model.js'
+import { armedDeleteWords, capabilityFailure, dataBusyWords, domainOf, keptWords, noExportWords, noFolderWords, noImportWords, OPEN_SITE_FIRST, routeOptions, routeWords, storedWords } from './web3sites-model.js'
 import type { CapabilityRow, SiteRow } from './web3sites-model.js'
 import type { Web3sitesPart } from './web3sites-part.js'
 
@@ -108,6 +108,8 @@ function actionsBar (site: SiteRow, part: Web3sitesPart): HTMLElement {
 
 /** What a site's data actions have to say: what an export saved, why Delete waits, or what could not be done. */
 function actionStatus (site: SiteRow, part: Web3sitesPart): HTMLElement | null {
+  const armed = part.armedDelete === site.origin ? armedDeleteWords(site, part.dataStatus.get(site.origin)) : undefined
+  if (armed !== undefined) return h('p', { className: 'w3s-status problem', role: 'status', id: 'w3s-armed-integrations', textContent: armed })
   const problem = part.dataProblem.get(site.origin)
   if (problem !== undefined) return h('p', { className: 'w3s-status problem', role: 'alert', textContent: problem })
   const exported = part.exported.get(site.origin)
