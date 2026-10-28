@@ -107,6 +107,7 @@ export function startRevocationFeed (deps: RevocationFeedDeps): RevocationFeed {
   }
 
   const tick = (): void => {
+    // orivon:floating-ok -- `check` catches everything `fetchOnce` can throw
     if (feedIsDue(now(), answeredAt, attemptedAt, schedule)) void check()
   }
   const first = setTimeout(tick, schedule.startDelayMs)
