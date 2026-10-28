@@ -108,6 +108,7 @@ it('gives the answer to the site that asked and to no other: a second site asks 
   await answerQuestion(app, 'Not now')
   expect(await asked.outcome).toEqual({ error: 'denied' })
   expect(await callCode(second, view, 'NAMES_0_1', 'resolve', ['bisq.eth'])).toEqual({ error: 'no-handle' })
-  expect(await callCode(first.site, first.view, 'NAMES_0_1', 'resolve', ['bisq.eth'])).toMatchObject({ value: { ownerDefault: { type: 'ipfs' } } })
+  const back = await visit(app, chrome, `${first.site.origin}/`)
+  expect(await callCode(first.site, back, 'NAMES_0_1', 'resolve', ['bisq.eth'])).toMatchObject({ value: { ownerDefault: { type: 'ipfs' } } })
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
