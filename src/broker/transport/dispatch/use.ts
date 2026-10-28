@@ -98,7 +98,7 @@ async function request (broker: Broker, origin: string, params: UseRequestParams
 /**
  * One call to a granted function. The caller is the principal the broker derived from the sending frame, the depth is the
  * page's own call, and the deadline is the one `authorize` computed from the module: nothing in the payload sets any of them.
- * The in-flight slot is held until the answer, a cancel, or the deadline, whichever comes first, even if the router never answers.
+ * The in-flight slot is held until the answer, a cancel, a revoke of its group, or the deadline, whichever comes first, even if the router never answers.
  */
 async function call (
   broker: Broker,

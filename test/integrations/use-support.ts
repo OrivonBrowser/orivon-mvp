@@ -100,7 +100,7 @@ export async function callHeld (server: AppServer, view: Page, fn: string, args:
 
 const findSiteInfo = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().includes('/site-info/') && !w.isClosed())
 
-/** Opens the site info popover with the key button and waits until its main page has the Uses row (or, with `bare`, is drawn at all). */
+/** Opens the site info popover with the key button and waits until its main page is drawn. */
 export async function openSiteInfo (app: ElectronApplication, chrome: Page): Promise<Page> {
   await chrome.waitForSelector('#site-permissions-btn:not([hidden])')
   await chrome.click('#site-permissions-btn')

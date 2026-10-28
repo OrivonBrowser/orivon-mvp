@@ -16,7 +16,6 @@ import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
 import type { CapabilityKind, Pattern } from '../../contracts/index.js'
 import type { SiteInfo } from '../permissions/site-info.js'
 import { switchedOffUses } from '../permissions/site-uses.js'
-import { isGroupId, parseStandardCode } from '../../broker/policy/standard-code.js'
 import type { ProxyTestReply } from '../route/route-domain.js'
 import type { SiteInfoController } from '../permissions/site-info-controller.js'
 import type { SiteTrust } from '../browsing/site-trust.js'
@@ -249,7 +248,7 @@ export function registerSiteInfoIpc (
       }
       case 'useSwitch': {
         const { code, group, on } = command
-        const valid = typeof code === 'string' && typeof group === 'string' && typeof on === 'boolean' && parseStandardCode(code) !== null && isGroupId(group)
+        const valid = typeof code === 'string' && typeof group === 'string' && typeof on === 'boolean'
         if (!valid) return { ok: false, info: withRoute(await controller.siteInfoFor(origin)) } satisfies UseSwitchResult
         const row = controller.usesFor(origin).find((candidate) => candidate.code === code && candidate.group === group)
         // Only a switch the person could see is moved: off a row the site holds, on a row they switched off here.

@@ -11,6 +11,7 @@ import { isLocalFileKey, isolationKeyFromUrl, originFromUrl } from '../../broker
 import type { SubsystemContext } from '../registry.js'
 import { buildSiteInfo } from './site-info.js'
 import type { SiteInfo, SiteTunnel, SiteTunnelKind, SiteTunnelProfile, SiteUpdate } from './site-info.js'
+import { isGroupId, parseStandardCode } from '../../broker/policy/standard-code.js'
 import { turnOffCapability, turnOnCapability } from './site-switches.js'
 import { chosenRowsFor, codeUseRows, useFactsOf } from './site-uses.js'
 import type { CodeUseRow } from './site-uses.js'
@@ -409,6 +410,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     useSwitch (origin, code, group, on) {
       const broker = ctx.broker
       if (broker === undefined) return 'refused'
+      if (parseStandardCode(code) === null || !isGroupId(group)) return 'refused'
       try {
         if (!on) {
           broker.use.revoke(origin, code, group)
