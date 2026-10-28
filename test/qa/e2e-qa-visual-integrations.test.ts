@@ -48,6 +48,9 @@ import { askUseTracked, closeSiteInfo, dismissMissingProviderSheet, NAMED_HOST_R
 
 /** The address text of a fixture page: its port changes on every run. */
 const FIXTURE_ADDRESS: Rect = { x: 240, y: 44, width: 260, height: 24 }
+/** The key popup's title names the fixture site's random port; the Web3 Score page's first line, a provider's. */
+const POPUP_ORIGIN: Rect = { x: 224, y: 86, width: 370, height: 22 }
+const PROVIDER_URL: Rect = { x: 224, y: 84, width: 370, height: 22 }
 /** The loading screen's progress bar moves, and the tab's loading ring turns. */
 const LOADING_BAR: Rect = { x: 540, y: 430, width: 200, height: 24 }
 const TAB_ICON: Rect = { x: 10, y: 8, width: 30, height: 26 }
@@ -718,26 +721,27 @@ for (const scheme of SCHEMES) {
         check('the header says in amber that 1 of 3 says L2', await popup.locator('#main-page .mix-differs').textContent() === '1 of 3 says L2')
         await popup.mouse.move(1, 1)
         await state(check, app, `site-info-score-disagreement-${scheme}`, {
-          expected: 'PENDING',
+          expected: 'The key popup over a page rated Level 4 by the first of three providers. The connection row carries a small amber chip reading "1 of 3 says L2" between "Website L4" and "Delivery D1"; the shield is green.',
           action: 'Installed three Web3 Score providers that rate one page Level 4, Level 2 and Level 4, visited the page in developer mode and opened the key.',
-          ignore: [FIXTURE_ADDRESS]
+          ignore: [FIXTURE_ADDRESS, POPUP_ORIGIN]
         })
         await popup.click('.connection-row')
         await popup.waitForSelector('.provider-list')
+        await popup.locator('.provider-list').scrollIntoViewIfNeeded()
         await popup.mouse.move(1, 1)
         const listed = await popup.locator('.provider-row').evaluateAll((rows) => rows.map((each) => `${each.querySelector('.provider-name')?.textContent ?? ''}${each.querySelector('.provider-first') === null ? '' : '*'}: ${each.querySelector('.provider-says')?.textContent ?? ''}`).join('|'))
         check('three providers are listed in the person\'s order, the first marked', listed === 'Orion*: Level 4|Kann: Level 2|Mira: Level 4', listed)
         await state(check, app, `site-info-score-providers-${scheme}`, {
-          expected: 'PENDING',
+          expected: 'The Web3 Score page scrolled to its "Every provider" list: three rows in the person\'s order, Orion with a "first" tag saying Level 4, Kann saying Level 2 and Mira saying Level 4, each with its own shield.',
           action: 'Pressed the connection row to open the Web3 Score page.',
-          ignore: [FIXTURE_ADDRESS]
+          ignore: [FIXTURE_ADDRESS, PROVIDER_URL]
         })
         await closeSiteInfo(app, popup)
         const page = await openIntegrations(app, chrome, '/type/web3-score')
         await page.waitForSelector('.scores-header')
         await page.mouse.move(1230, 420)
         await state(check, app, `integrations-scores-${scheme}`, {
-          expected: 'PENDING',
+          expected: 'The Scores page: under the blurb a "Mix several providers" row with its switch on and the line that the first provider that answers sets the level, then the provider list with Orion, Kann and Mira working and Attila off.',
           action: 'Opened orivon://integrations on Scores.'
         })
       })
