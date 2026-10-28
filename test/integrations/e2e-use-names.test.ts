@@ -1,6 +1,7 @@
 // `NAMES_0_1` from a real page in the real shell: a site the person let look up names is answered the records of a `.eth` name as the
 // module declares them, with the source that answered and whether it proved the answer. The test build's fixture names stand for the
-// chain: their records say `fixture` and are never proven. A name nobody holds, and a namespace nothing serves, are `unavailable`.
+// chain: their records say `fixture` and are never proven. A name the resolver cannot look up, and a namespace nothing serves, are `unavailable`; a name with no record answers
+// `{ ownerDefault: null, records: [] }`, unproven. `nobody.eth` is unavailable here because the test build's fixture resolver vouches for nothing it lacks.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-names.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -88,10 +89,11 @@ it('[app:names-code-resolves] asks before answering, then answers the records of
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
-it('answers a name nobody holds, and a namespace nothing serves, as unavailable, and a value that is not a name as invalid', async () => {
+it('answers a name the fixture resolver lacks, and a namespace nothing serves, as unavailable, and a value that is not a name as invalid', async () => {
   const { site, view } = await allowedSite('names-refused')
   expect(await callCode(site, view, 'NAMES_0_1', 'resolve', ['nobody.eth'])).toEqual({ error: 'unavailable' })
-  for (const name of ['bisq.fixturens', 'bisq.sol', 'bisq', 'not a name!']) expect(await callCode(site, view, 'NAMES_0_1', 'resolve', [name]), name).toEqual({ error: 'unavailable' })
+  for (const name of ['bisq.fixturens', 'bisq.sol', 'bisq']) expect(await callCode(site, view, 'NAMES_0_1', 'resolve', [name]), name).toEqual({ error: 'unavailable' })
+  expect(await callCode(site, view, 'NAMES_0_1', 'resolve', ['not a name!'])).toEqual({ error: 'invalid' })
   expect(await callCode(site, view, 'NAMES_0_1', 'resolve', [42])).toEqual({ error: 'invalid' })
   expect(await callCode(site, view, 'NAMES_0_1', 'resolve', ['x'.repeat(254)])).toEqual({ error: 'invalid' })
   expect(await noNativeDialogs(app)).toEqual([])

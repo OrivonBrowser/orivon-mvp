@@ -139,7 +139,8 @@ describe('NAMES_0_1 routed by namespace', () => {
 
   it('asks no one for a namespace nothing serves, and the host is never reached', async () => {
     const { call, verifier } = setup()
-    for (const name of ['bisq.fixturens', 'bisq.sol', 'bisq', 'not a name!']) expect(await failure(call(name)), name).toBe('unavailable')
+    for (const name of ['bisq.fixturens', 'bisq.sol', 'bisq']) expect(await failure(call(name)), name).toBe('unavailable')
+    expect(await failure(call('not a name!'))).toBe('invalid')
     expect(verifier.verifierNameRecords).not.toHaveBeenCalled()
   })
 
