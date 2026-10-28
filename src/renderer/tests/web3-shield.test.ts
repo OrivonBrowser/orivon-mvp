@@ -87,8 +87,8 @@ describe('shieldLabel', () => {
     expect(shieldLabel(score({ level: 3, judgedBy: 'Attila', disagreeing: [{ by: 'Kann', level: 4 }], localDev: true }))).toBe('Website level 3 (Web2.5), judged by Attila; Kann says L4 (developer mode)')
   })
 
-  it('says nothing of other providers when none disagrees, and nothing of those a level that is not a provider\'s', () => {
+  it('says nothing of other providers when none disagrees, and names them without "judged by" for a level no provider judged', () => {
     expect(shieldLabel(score({ level: 4, judgedBy: 'Attila' }))).toBe('Website level 4 (Web3), judged by Attila')
-    expect(shieldLabel(score({ level: 2, disagreeing: [{ by: 'Kann', level: 4 }] }))).toBe('Website level 2 (Web2.5)')
+    expect(shieldLabel(score({ level: 2, disagreeing: [{ by: 'Kann', level: 4 }] }))).toBe('Website level 2 (Web2.5); Kann says L4')
   })
 })

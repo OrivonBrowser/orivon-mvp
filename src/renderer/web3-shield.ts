@@ -74,7 +74,9 @@ export function shieldLabel (score: Web3Score | null): string {
     ? `Website level 1 (Unprotected): loaded over plain HTTP from ${score.server ?? 'its server'}, so anyone on the network could have changed it`
     : `Website level ${String(score.level)} (${mark})${mark === 'Web?' ? unscoredNote(score) : ''}`
   if (score.overridden) return `${base} (developer override)`
-  const others = score.judgedBy === undefined ? undefined : differenceNote(score.disagreeing)
-  const judged = score.judgedBy === undefined ? base : `${base}, judged by ${score.judgedBy}${others === undefined ? '' : `; ${others}`}`
+  const others = differenceNote(score.disagreeing)
+  const judged = score.judgedBy === undefined
+    ? others === undefined ? base : `${base}; ${others}`
+    : `${base}, judged by ${score.judgedBy}${others === undefined ? '' : `; ${others}`}`
   return score.localDev ? `${judged} (developer mode)` : judged
 }

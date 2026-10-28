@@ -116,7 +116,7 @@ export function web3Score (trust: SiteTrust | null): Web3Score | null {
     level: trust.displayedLevel,
     overridden,
     judgedBy: trust.judgedShown && trust.judged.status === 'judged' ? trust.judged.provider.name : undefined,
-    disagreeing: trust.judgedShown && trust.judged.status === 'judged' ? trust.mix.disagreeing : [],
+    disagreeing: trust.judged.status === 'judged' && !overridden && (trust.judgedShown || trust.mix.shown?.level === trust.displayedLevel) ? trust.mix.disagreeing : [],
     pending: trust.judged.status === 'pending' || trust.mix.pendingFirst || trust.homePending,
     delivery: trust.displayedDelivery,
     deliveryOverridden: trust.deliveryOverride !== undefined,

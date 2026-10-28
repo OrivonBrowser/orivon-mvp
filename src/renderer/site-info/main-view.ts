@@ -71,12 +71,16 @@ export interface GlancePart {
  * judgement, or a DDOC counted only in developer mode, rather than letting
  * any of them read as observed (ADR-0006). Right of the level it says who
  * judged it: the one provider, or the provider shown with how many agree, or
- * in amber how many of those that judged say another level. */
+ * in amber how many of those that judged say another level, which it also
+ * says when the level shown is one this browser observes that the first
+ * provider happens to share. */
 export function trustGlance (trust: SiteTrust | null): readonly GlancePart[] {
   if (trust === null) return [{ text: 'Web3 Score' }]
   const overridden = trust.levelOverride !== undefined || trust.deliveryOverride !== undefined
   const byProvider = trust.judgedShown && trust.judged.status === 'judged'
-  const words = byProvider ? mixWords(trust.mix) : undefined
+  const agreesWithShown = trust.judged.status === 'judged' && trust.levelOverride === undefined && trust.mix.shown?.level === trust.displayedLevel
+  const mixed = byProvider || agreesWithShown ? mixWords(trust.mix) : undefined
+  const words = byProvider || mixed?.differs === true ? mixed : undefined
   const judgedBy = byProvider && words === undefined ? ` (judged by ${shortName(trust.judged.provider.name)})` : ''
   const before = `Web3 Score · Website L${String(trust.displayedLevel)}${judgedBy}`
   const suffix = overridden ? ' (developer override)' : trust.ddoc.status === 'local-dev' ? ' (developer mode)' : ''

@@ -60,7 +60,7 @@ describe('trustGlance: the line under the connection row', () => {
     expect(text(null)).toBe('Web3 Score')
   })
 
-  it('names the one provider that judged the page, as before', () => {
+  it('names the one provider that judged the page', () => {
     expect(text(judgedBy(4, []))).toBe('Web3 Score · Website L4 (judged by Attila) · Delivery D2 · Connections ?')
     expect(amber(judgedBy(4, []))).toEqual([])
   })
@@ -82,8 +82,11 @@ describe('trustGlance: the line under the connection row', () => {
     expect(text(trust)).toBe('Web3 Score · Website L4 (judged by The Very Long P…) · Delivery D2 · Connections ?')
   })
 
-  it('names no provider for a level that is not one a provider judged, however many were asked', () => {
-    expect(text(judgedBy(2, [4], { judgedShown: false }))).toBe('Web3 Score · Website L2 · Delivery D2 · Connections ?')
+  it('names no provider for a level that is not one a provider judged, only how many say another level', () => {
+    expect(text(judgedBy(2, [4], { judgedShown: false }))).toBe('Web3 Score · Website L2 · 1 of 2 says L4 · Delivery D2 · Connections ?')
+    expect(amber(judgedBy(2, [4], { judgedShown: false }))).toEqual(['1 of 2 says L4'])
+    expect(text(judgedBy(2, [2], { judgedShown: false }))).toBe('Web3 Score · Website L2 · Delivery D2 · Connections ?')
+    expect(text(judgedBy(4, [2], { judgedShown: false, displayedLevel: 2 }))).toBe('Web3 Score · Website L2 · Delivery D2 · Connections ?')
   })
 
   it('keeps naming a developer override and developer mode, after the rest', () => {
