@@ -74,13 +74,15 @@ export function repaired (entries: readonly IntegrationEntry[]): IntegrationEntr
 
 /**
  * What a private session runs: the rows the person let in. A group in `handBack` lost the installed row the person had
- * active, and is served by its idle built-in until they say otherwise; a group the person left with nothing active is
- * not in it and stays so, because the private window does no more than the person chose.
+ * active, and a group whose active built-in is kept out of private windows by its own switch lost that row too; each is
+ * served by its idle built-in until they say otherwise. A group the person left with nothing active is neither, and stays
+ * so, because the private window does no more than the person chose.
  */
 export function privateView (entries: readonly IntegrationEntry[], handBack: readonly GroupRef[]): IntegrationEntry[] {
   const allowed = entries.filter(allowedInPrivateWindows)
   const promoted = new Map<IntegrationEntry, IntegrationEntry>()
-  for (const { type, key } of handBack) {
+  const keptOut = entries.filter((entry) => entry.builtIn && entry.state === 'on' && !allowedInPrivateWindows(entry))
+  for (const { type, key } of [...handBack, ...keptOut]) {
     if (GROUP_BY_TYPE[type] !== 'exclusive') continue
     const members = entriesOf(allowed, type, key)
     const standby = members.some((member) => member.state === 'on') ? undefined : members.find((member) => member.builtIn && member.state === 'idle')

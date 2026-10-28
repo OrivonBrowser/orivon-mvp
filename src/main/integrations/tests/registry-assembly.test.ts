@@ -49,6 +49,19 @@ describe('the private view of an exclusive group', () => {
     expect(privateView(held, [BTC])).toEqual([])
   })
 
+  it('hands the group to its idle built-in when the active built-in is kept out of private windows by its own switch', () => {
+    const rows = apply(seeded(builtIn('btc', 'crypto', 'BTC_0_1'), builtIn('spare', 'crypto', 'BTC_0_1')), (each) => setPrivateWindows(each, 'builtin:btc', false))
+    expect(states(rows)).toEqual(['builtin:btc:on', 'builtin:spare:idle'])
+    expect(states(privateView(rows, []))).toEqual(['builtin:spare:on'])
+  })
+
+  it('leaves a group with nothing active when the built-in kept out of private windows was idle', () => {
+    const rows = apply(seeded(builtIn('btc', 'crypto', 'BTC_0_1'), builtIn('spare', 'crypto', 'BTC_0_1')), (each) => setPrivateWindows(each, 'builtin:spare', false))
+    expect(states(privateView(rows, []))).toEqual(['builtin:btc:on'])
+    const idle = apply(rows, (each) => setState(each, { id: 'builtin:btc', key: 'BTC_0_1' }, 'idle'))
+    expect(states(privateView(idle, []))).toEqual(['builtin:btc:idle'])
+  })
+
   it('wakes the first idle built-in and no other', () => {
     const rows = apply(seeded(builtIn('btc', 'crypto', 'BTC_0_1'), builtIn('spare', 'crypto', 'BTC_0_1'), installed(wallet, 'BTC_0_1')), (each) => replaceActive(each, WALLET_REF))
     expect(states(privateView(rows, [BTC]))).toEqual(['builtin:btc:on', 'builtin:spare:idle'])
