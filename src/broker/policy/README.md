@@ -174,5 +174,6 @@ names the hosts it may reach, and a rule that names none needs no pattern gramma
 **[`principal.ts`](principal.ts)'s `integrationNetKey` is the one place a principal becomes a key, and only the
 network path asks it.** The broker's shared origin key (`isolationKeyFromUrl`) never answers for a principal, so the
 capabilities that read it (`fs`, `id`, `secrets`, `web`, `embed`, `trust`) refuse one with `internal`. Widening that key
-would hand an integration every one of them at once; `integrationNetKey` is read by the handle table's key alone, so
-the net path is the only place a principal holds anything.
+would hand an integration every one of them at once; `integrationNetKey` is read only by the net path
+(`../capabilities/egress-callers.ts`) and by the handle table's key; every other capability derives its key through the
+broker's `canonical` first, which refuses a principal, so the net path is the only place a principal holds anything.

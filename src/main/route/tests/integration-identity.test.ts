@@ -16,7 +16,7 @@ describe('integrationOf', () => {
 })
 
 describe('integrationIdentityKey', () => {
-  it('is integration: and the SHA-256 of <origin>#<declarationId>, the digest the declaration\'s host partition is named by', () => {
+  it('is integration: and the SHA-256 of <origin>#<declarationId>, in hex', () => {
     const digest = createHash('sha256').update('https://node.example#btc').digest('hex')
     expect(digest).toMatch(/^[0-9a-f]{64}$/)
     expect(keyOf('integration:https://node.example#btc')).toBe(`integration:${digest}`)
