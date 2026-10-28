@@ -89,6 +89,40 @@ export function bucketOf (id: string, hexChars: number): string {
   return createHash('sha256').update(id, 'utf8').digest('hex').slice(0, hexChars)
 }
 
+/** Could not be reached; `retryMs` says when asking again is worth it, only if the fetch did not get an answer, and later on a slower route. */
+function unreachable (address: string, failed: Extract<FetchedJson, { kind: 'failed' }>): ProviderVerdict {
+  return { status: 'unreachable', address, reason: failed.reason, ...(failed.transient === true && { retryMs: (failed.route ?? DIRECT_ROUTE).wait(UNREACHABLE_RETRY_MS) }) }
+}
+
+export type Described =
+  | { readonly kind: 'unreachable', readonly verdict: ProviderVerdict }
+  | { readonly kind: 'described', readonly base: string, readonly descriptor: ProviderDescriptor }
+
+/**
+ * Reads the description of the provider at `address` through `get`, and finds the base its files are under: the address, or its
+ * `score/` folder. Every file a provider publishes, a bucket or its block list, is a path under that base.
+ */
+export async function describeProvider (address: string, isDevEthName: (host: string) => boolean, get: (url: string) => Promise<FetchedJson>): Promise<Described> {
+  const typed = providerBase(address, isDevEthName)
+  if (typed === undefined) return { kind: 'unreachable', verdict: { status: 'unreachable', address, reason: 'It is not an address Orivon can open.' } }
+  const descriptorUrl = `${typed}/provider.json`
+  let base = typed
+  let fetched = await get(descriptorUrl)
+  // A person types the name a provider is known by; web3-score-manager publishes its files in `score/` under it.
+  if (fetched.kind === 'missing' && !typed.endsWith(`/${PUBLISHED_FOLDER}`)) {
+    const inFolder = await get(`${typed}/${PUBLISHED_FOLDER}/provider.json`)
+    if (inFolder.kind !== 'missing') {
+      base = `${typed}/${PUBLISHED_FOLDER}`
+      fetched = inFolder
+    }
+  }
+  if (fetched.kind === 'missing') return { kind: 'unreachable', verdict: { status: 'unreachable', address, reason: `${descriptorUrl} does not exist.` } }
+  if (fetched.kind === 'failed') return { kind: 'unreachable', verdict: unreachable(address, fetched) }
+  const descriptor = parseDescriptor(fetched.body)
+  if (descriptor === undefined) return { kind: 'unreachable', verdict: { status: 'unreachable', address, reason: `${descriptorUrl} is not an ${SCORE_STANDARD} provider description.` } }
+  return { kind: 'described', base, descriptor }
+}
+
 export function createScoreProviderClient (deps: ScoreProviderDeps): ScoreProviderClient {
   const now = deps.now ?? Date.now
   const answerKeptMs = deps.answerKeptMs ?? ANSWER_KEPT_MS
@@ -152,35 +186,7 @@ export function createScoreProviderClient (deps: ScoreProviderDeps): ScoreProvid
     return answer
   }
 
-  /** Could not be reached; `retryMs` says when asking again is worth it, only if the fetch did not get an answer, and later on a slower route. */
-  function unreachable (address: string, failed: Extract<FetchedJson, { kind: 'failed' }>): ProviderVerdict {
-    return { status: 'unreachable', address, reason: failed.reason, ...(failed.transient === true && { retryMs: (failed.route ?? DIRECT_ROUTE).wait(UNREACHABLE_RETRY_MS) }) }
-  }
-
-  type Described =
-    | { readonly kind: 'unreachable', readonly verdict: ProviderVerdict }
-    | { readonly kind: 'described', readonly base: string, readonly descriptor: ProviderDescriptor }
-
-  async function describe (address: string, origin?: string): Promise<Described> {
-    const typed = providerBase(address, deps.isDevEthName)
-    if (typed === undefined) return { kind: 'unreachable', verdict: { status: 'unreachable', address, reason: 'It is not an address Orivon can open.' } }
-    const descriptorUrl = `${typed}/provider.json`
-    let base = typed
-    let fetched = await cachedFetch(descriptorUrl, origin)
-    // A person types the name a provider is known by; web3-score-manager publishes its files in `score/` under it.
-    if (fetched.kind === 'missing' && !typed.endsWith(`/${PUBLISHED_FOLDER}`)) {
-      const inFolder = await cachedFetch(`${typed}/${PUBLISHED_FOLDER}/provider.json`, origin)
-      if (inFolder.kind !== 'missing') {
-        base = `${typed}/${PUBLISHED_FOLDER}`
-        fetched = inFolder
-      }
-    }
-    if (fetched.kind === 'missing') return { kind: 'unreachable', verdict: { status: 'unreachable', address, reason: `${descriptorUrl} does not exist.` } }
-    if (fetched.kind === 'failed') return { kind: 'unreachable', verdict: unreachable(address, fetched) }
-    const descriptor = parseDescriptor(fetched.body)
-    if (descriptor === undefined) return { kind: 'unreachable', verdict: { status: 'unreachable', address, reason: `${descriptorUrl} is not an ${SCORE_STANDARD} provider description.` } }
-    return { kind: 'described', base, descriptor }
-  }
+  const describe = async (address: string, origin?: string): Promise<Described> => await describeProvider(address, deps.isDevEthName, async (url) => await cachedFetch(url, origin))
 
   async function lookup (subject: ScoreSubject, address: string, id: string, origin: string | undefined): Promise<ProviderVerdict> {
     const described = await describe(address, origin)
