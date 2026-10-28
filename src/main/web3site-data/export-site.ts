@@ -2,11 +2,12 @@
 // it holds and a reference to its offline copy. Every dependency is a parameter; the real ones are built in web3site-data-runner.ts.
 import { basename } from 'node:path'
 import type { CapabilityKind } from '../../contracts/manifest.js'
+import type { CodeGrant } from '../../broker/grants/code-grant-storage.js'
 import type { PinRecord } from '../../broker/policy/pin.js'
 import type { StorageInventory } from '../site-storage/site-storage-format.js'
 import type { ExportResult, StorageSink } from '../site-storage/site-storage-runner.js'
 import { MAX_STORAGE_BYTES } from '../site-storage/site-storage-format.js'
-import { MANIFEST_PATH, MANIFEST_RESERVE_BYTES, MAX_EXPORT_BYTES, buildManifest, checkWrittenEntry, createBudget, keptOfflineOf, permissionsOf, serializeManifest } from './site-archive.js'
+import { MANIFEST_PATH, MANIFEST_RESERVE_BYTES, MAX_EXPORT_BYTES, buildManifest, checkWrittenEntry, codeGrantsOf, createBudget, keptOfflineOf, permissionsOf, serializeManifest } from './site-archive.js'
 import type { StorageLeftOut } from './site-archive.js'
 import type { ArchiveEntry, ReadFilesResult } from './site-archive-runner.js'
 import type { SiteBusy } from './site-busy.js'
@@ -29,6 +30,8 @@ export interface ExportDeps<C> {
   readonly exportStorage: (origin: string, sink: StorageSink, options: { readonly maxBytes: number }) => Promise<ExportResult>
   readonly writeArchive: (target: string, entries: readonly ArchiveEntry[]) => Promise<void>
   readonly grants: (origin: string) => Promise<ReadonlyArray<{ readonly capability: CapabilityKind, readonly patterns: readonly string[] }>>
+  /** The code grants the broker lists for the site (`broker.use.granted`); the archive keeps the remembered ones of the site itself. */
+  readonly codeGrants: (origin: string) => ReadonlyArray<Pick<CodeGrant, 'principal' | 'code' | 'group' | 'duration'>>
   readonly declined: (origin: string) => Promise<readonly CapabilityKind[] | undefined>
   readonly linkSchemes: (origin: string) => readonly string[]
   readonly pin: (origin: string) => Promise<Pick<PinRecord, 'version' | 'bundleHash' | 'pinnedAt' | 'content'> | null>
@@ -98,7 +101,7 @@ async function exportOnce<C> (deps: ExportDeps<C>, origin: string, caller: C): P
     orivonVersion: deps.orivonVersion,
     files: { count: files.entries.length, bytes: files.bytes, ...(files.skipped > 0 ? { skipped: files.skipped } : {}) },
     storage,
-    permissions: permissionsOf(await deps.grants(origin), await deps.declined(origin), deps.linkSchemes(origin)),
+    permissions: permissionsOf(await deps.grants(origin), await deps.declined(origin), deps.linkSchemes(origin), codeGrantsOf(deps.codeGrants(origin))),
     keptOffline: keptOfflineOf(await deps.pin(origin))
   })
   await deps.writeArchive(target, [{ name: MANIFEST_PATH, data: Buffer.from(serializeManifest(manifest)) }, ...files.entries, ...storageEntries])

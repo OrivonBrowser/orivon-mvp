@@ -37,7 +37,8 @@ or a socket is not written.
   "permissions": {
     "capabilities": [{ "capability": "fs", "patterns": [] }, { "capability": "https.connect", "patterns": ["api.example.com"] }],
     "declined": ["id"],
-    "linkSchemes": ["magnet"]
+    "linkSchemes": ["magnet"],
+    "codeGrants": [{ "code": "WEB3_SCORE_0_1", "groups": ["read"] }]
   },
   "keptOffline": { "version": "1.0.0", "root": "cid:bafy...", "bundleHash": "...", "pinnedAt": 1790000000000 }
 }
@@ -54,7 +55,12 @@ or a socket is not written.
   site uses the browser's own storage, shared with other sites). A tab opened while the copy ran also means `open`.
 - `permissions.capabilities` is what the site holds, one entry per capability with the patterns granted (all of them,
   merged). `declined` is the capabilities the person declined for it. `linkSchemes` is the kinds of link it was
-  chosen to open.
+  chosen to open. `codeGrants` is optional and present only when the site holds some: for each standard code (the
+  `orivon.use` kind, such as `WEB3_SCORE_0_1`) the groups of it the site itself was given and keeps. Only remembered
+  grants of the site are written: not an Only this time grant, and never a grant of an integration the site offers. A
+  reader accepts at most 64 codes, each once, with 1 to 16 distinct group names; an entry whose code is not well formed
+  as a standard code or whose group is not a group name makes the manifest malformed, and the archive is refused. A well
+  formed code that the reader's build does not define is kept for the question to name.
 - `keptOffline` is a reference to the offline copy: its version, where it came from (`cid:<cid>`, or `null` for a site
   kept from a plain address), its bundle hash and when it was kept. It carries no code, and nothing is fetched from it
   until a person asks.
@@ -62,7 +68,7 @@ or a socket is not written.
 ### What an export never holds
 
 Files the site was given access to by a pick, approved devices, the tunnel choice, session storage, Cache Storage and
-service workers.
+service workers, the code grants of an integration the site offers, and a code grant that lasted only for a visit.
 
 ### Reading an archive, and growing the format
 
@@ -113,7 +119,13 @@ changes before the last check passes.
    known. One switch is offered for each permission in the archive that the current manifest still declares, with the
    words of the key popup; the person's answer grants those left on, through the same path as the switch in Settings, and
    never more than the current manifest allows. Declines in the archive are recorded as declines only after the person pressed Give; when no switch is offered, nothing is recorded. The kinds of link a site
-   opened are not restored.
+   opened are not restored. The code grants (`permissions.codeGrants`) join the same question, after the permissions:
+   one switch for each archived group of a code the reader's build defines, that the site does not hold already, in the
+   words and with the risk level of the question a page's first `orivon.use` opens, each on to start with. Give
+   waits for a second press while a high or severe row is on. The person's answer remembers the groups left on, through
+   the call the Allow on this site button makes, and never more groups than the archive named. A code the build does
+   not define, or none of whose archived groups it defines, is named under the message as "not described by this
+   browser" and has no switch; when nothing at all is offered, nothing is asked.
 9. **The offline copy.** The reference is read for one thing: whether to tell the person the site was kept offline where it
    was exported and is not here. Nothing is fetched.
 

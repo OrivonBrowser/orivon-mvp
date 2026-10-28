@@ -8,6 +8,8 @@ import { ProfilesService } from '../profiles-service.js'
 import { ProfileStore } from '../profile-store.js'
 import { isPrivateDirName } from '../private-session.js'
 import type { Runtime } from '../start-launch.js'
+import { createIntegrationsService } from '../../integrations/integrations-service.js'
+import { ORIGIN, OTHER_ORIGIN, cryptoDeclaration, installed } from '../../integrations/tests/support.js'
 
 let root: string
 let home: string
@@ -155,6 +157,24 @@ describe('the profiles service', () => {
       const dir = String(args[1]).replace('--orivon-private-dir=', '')
       expect(existsSync(join(dir, 'extensions', 'slot', '1.0.0', 'manifest.json'))).toBe(true)
       expect(readFileSync(join(dir, 'extensions', 'registry.json'), 'utf8')).toContain(ID)
+      children[0]?.emit('exit')
+      expect(existsSync(dir)).toBe(false)
+    })
+
+    it('carries the integrations the person allowed, and leaves the profile alone', async () => {
+      const declaration = { type: 'crypto' as const, id: 'wallet', name: 'Wallet', codes: ['XMR_0_1'] }
+      const profile = createIntegrationsService({ userData: home, privateSession: false, log: () => {} })
+      expect(profile.install(installed(declaration, 'XMR_0_1')).ok).toBe(true)
+      expect(profile.setPrivateWindows(`${ORIGIN}#wallet`, true).ok).toBe(true)
+      expect(profile.install(installed(cryptoDeclaration('other'), 'XMR_0_1', OTHER_ORIGIN)).ok).toBe(true)
+      const before = readFileSync(join(home, 'integrations', 'installed.json'), 'utf8')
+      const { service: s, spawn, children } = service()
+      expect(s.openPrivate()).toBe(true)
+      const args = (spawn.mock.calls[0] as [unknown, string[]])[1]
+      const dir = String(args[1]).replace('--orivon-private-dir=', '')
+      const carried = JSON.parse(readFileSync(join(dir, 'integrations', 'installed.json'), 'utf8')) as { entries: Array<{ id: string }> }
+      expect(carried.entries.map((entry) => entry.id)).toEqual([`${ORIGIN}#wallet`])
+      expect(readFileSync(join(home, 'integrations', 'installed.json'), 'utf8')).toBe(before)
       children[0]?.emit('exit')
       expect(existsSync(dir)).toBe(false)
     })

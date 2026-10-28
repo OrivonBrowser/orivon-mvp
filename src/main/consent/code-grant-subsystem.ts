@@ -11,10 +11,11 @@ import { publishAskCodeGrant } from '../registry.js'
 import { scoreLevelOverrideFor } from '../dev/score-levels.js'
 import { extensionNamesForOrigin } from '../extensions/site-reach-runner.js'
 import { isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
-import { watchCaller } from './ask-caller.js'
+import { askCaller, watchCaller } from './ask-caller.js'
 import { codeFactsOf } from './code-grant-facts.js'
 import { createCodeGrantPrompt } from './code-grant-prompt.js'
 import { createCodeGrantAsker } from './code-grant-request.js'
+import { createMissingProviderSheet } from './missing-provider-sheet.js'
 import type { PendingGrantPrompts } from './request-grant.js'
 import { softeningLookupFromContext } from './score-softening.js'
 
@@ -33,9 +34,21 @@ export const codeGrantSubsystem: Subsystem = {
       const extensions = ctx.extensions
       return extensions === undefined ? [] : await extensionNamesForOrigin(extensions, origin, isOriginServedFromCacheSync)
     }
-    const show = createCodeGrantPrompt({ softeningFor: softeningLookupFromContext(ctx, scoreLevelOverrideFor), extensionsOnSite, factsOf: codeFactsOf(standards) })
+    const factsOf = codeFactsOf(standards)
+    const show = createCodeGrantPrompt({ softeningFor: softeningLookupFromContext(ctx, scoreLevelOverrideFor), extensionsOnSite, factsOf })
+    // Offered after the page has its answer, for a code the person allowed and nothing here provides. The tabs are read when a sheet is answered, not now: the shell is built after this runs.
+    const sheet = createMissingProviderSheet({
+      granted: (origin) => broker.use.granted(origin),
+      hasProvider: (code, principal) => standards.useRouter.hasProvider(code, principal),
+      titleOf: (code) => factsOf(code)?.title,
+      ask: askCaller,
+      watch: watchCaller,
+      openTab: (url, caller) => { ctx.openTabs?.open(url, caller?.contents?.()) },
+      isPrivate: ctx.privateSession,
+      report: (message, error) => { console.error(`[consent] ${message}:`, error) }
+    })
     // ONE map for the whole running app: two tabs of one site share a queue, so a site is never asked twice at once.
     const turns: PendingGrantPrompts = new Map()
-    publishAskCodeGrant(ctx, createCodeGrantAsker({ plan: (origin, codes, groups) => broker.use.plan(origin, codes, groups), show, watch: watchCaller, turns }))
+    publishAskCodeGrant(ctx, createCodeGrantAsker({ plan: (origin, codes, groups) => broker.use.plan(origin, codes, groups), show, watch: watchCaller, turns, afterAllow: sheet.afterAllow }))
   }
 }

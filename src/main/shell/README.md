@@ -51,7 +51,7 @@ bookmark, and the sheet for "Bookmark all tabs", are [`bookmark-bubble/`](bookma
 A tab is opened for an address that the person or a store of the browser's own names through `open-from-browser.ts`: a web
 address is an ordinary tab, a local file goes through `TabOpener.openLocalFile` (which reads the binary's file-protocol
 fuse on the first open of a run, `../local-files/README.md`), and typed text that names a file opens it in a new tab
-(`navigateFromBrowser`). `open-file-command.ts` is Open file (`Ctrl+O`). `local-file-navigation.ts` stops a page's own
+(`navigateFromBrowser`). `open-beside.ts` is a new tab in front, in the window of the tab a question was asked in, for an address the browser chose itself (the missing-provider sheet's Explore search). `open-file-command.ts` is Open file (`Ctrl+O`). `local-file-navigation.ts` stops a page's own
 navigation to a file and opens a file dropped on a web page as a local file.
 
 The question panel: every question the browser puts to the person is asked through `question/ask-question.ts`'s
