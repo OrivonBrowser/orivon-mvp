@@ -164,6 +164,7 @@
     { "prefix": "scripts", "run": ["@full"] },
     { "prefix": "test/support", "run": ["@full"] },
     { "prefix": "test/apps/integrations/seal-probe", "run": ["integrations"] },
+    { "prefix": "test/apps/integrations/fixturens-resolver", "run": ["integrations"] },
     { "prefix": "test/apps", "run": ["@full"] },
     { "prefix": "test/fixtures", "run": ["shell-pages"] },
     { "prefix": "test/vitest.e2e.config.ts", "run": ["@full"] },
