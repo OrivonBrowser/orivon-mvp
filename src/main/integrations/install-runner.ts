@@ -8,6 +8,7 @@ import { add } from '../../integrations/registry-edit.js'
 import type { RegistryEdit } from '../../integrations/registry-edit.js'
 import { BROWSER_SCOPE, scopeOfKey } from '../../integrations/registry-model.js'
 import type { ConformanceReport } from '../../standards/conformance.js'
+import type { ConnectionRating } from '../standards/connection-levels.js'
 import type { StandardModule } from '../../standards/module-format.js'
 import type { DialogCaller } from '../consent/request-grant.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
@@ -39,6 +40,8 @@ export interface InstallRunDeps extends InstallPlanDeps {
   readonly invokeFor?: ConformanceDeps['invokeFor']
   /** Starts the host of a page node for its tests. Absent, a page node cannot be tested and is refused. */
   readonly nodes?: NodeHosting | undefined
+  /** How well connected the content a node runs from is, by the hash it will be pinned under; absent, the question says "Not rated". Never asked for an integration that is not a node. */
+  readonly connectionOf?: ((bundleHash: string) => Promise<ConnectionRating | 'not rated'>) | undefined
   /** Asks in the calling tab's panel (`askCaller`). */
   readonly ask: (caller: DialogCaller | undefined, spec: QuestionSpec, signal?: AbortSignal) => Promise<QuestionResult>
 }
@@ -247,6 +250,15 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
   return { outcome: 'installed', ids: items.map((item) => item.id), bundleHash }
 }
 
+/** What the Web3 Score providers say of the content a node runs from, which they file under the hash it is pinned by. A provider that cannot be asked leaves it unrated. */
+async function connectionOf (deps: InstallRunDeps, bundleHash: string): Promise<ConnectionRating | 'not rated'> {
+  try {
+    return await deps.connectionOf?.(bundleHash) ?? 'not rated'
+  } catch {
+    return 'not rated'
+  }
+}
+
 async function installOnce (deps: InstallRunDeps, request: InstallRunRequest): Promise<InstallRunResult> {
   const planned = await buildInstallPlan(deps, request)
   if (!planned.ok) return refused(planned.refusal)
@@ -264,6 +276,7 @@ async function installOnce (deps: InstallRunDeps, request: InstallRunRequest): P
   try {
     const checked = await checkAll(deps, plan, items, bundle, pin)
     if ('refusal' in checked) return refused(checked.refusal)
+    const connection = bundle === undefined ? 'not rated' : await connectionOf(deps, bundle.tree.root)
     const shown: PromptItem[] = items.map((item) => ({
       id: item.id,
       name: item.declaration.name,
@@ -271,7 +284,8 @@ async function installOnce (deps: InstallRunDeps, request: InstallRunRequest): P
       grants: item.grants,
       uses: item.uses,
       titles: titlesOf(deps, item),
-      conformance: checked.reports.get(item.id)
+      conformance: checked.reports.get(item.id),
+      ...(item.declaration.type === 'network-node' ? { connection } : {})
     }))
     if (!fits(shown)) {
       const alone = shown.find((item) => !fits([item]))

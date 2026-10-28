@@ -21,7 +21,10 @@ import { createDecoderRunner } from '../standards/decoder-runner.js'
 import type { DecoderRunner } from '../standards/decoder-runner.js'
 import { electronFetch } from '../../loader/electron/fetch.js'
 import { electronResolveHost } from '../../loader/electron/resolve.js'
+import { connectionIdOf } from '../../trust/score-provider.js'
 import { installIntegrationInstallTestHook } from './integration-install-test-hook.js'
+
+const CONNECTION_WAIT_MS = 3_000
 
 export const integrationInstallSubsystem: Subsystem = {
   name: 'integration-install',
@@ -51,6 +54,11 @@ export const integrationInstallSubsystem: Subsystem = {
       decoders,
       // A page node is tested in a host of its own, over the bundle the install just pinned; both are read when a node is started.
       nodes: createNodeHosting({ host: () => ctx.integrationHost, hub: () => hostedChannelsOf(standards), storage: (origin) => bundles.bundleStorageFor(origin), registry: standards.view }),
+      // The person is told how well connected the content a node runs from is before they add it: the Web3 Score providers are asked, and a quiet one is waited for only briefly.
+      connectionOf: async (bundleHash) => {
+        const id = connectionIdOf(bundleHash)
+        return id === undefined ? 'not rated' : await standards.connectionLevels.refreshContent(id, CONNECTION_WAIT_MS)
+      },
       ask: askCaller,
       // Before any grant, record or file of the integration is touched: the host stops, its session is cleared, and only then does the removal go on.
       endHost: async (principal: Principal) => { await ctx.integrationHost?.end(principal) }

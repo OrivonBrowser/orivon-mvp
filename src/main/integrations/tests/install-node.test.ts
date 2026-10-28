@@ -75,6 +75,36 @@ function expectUntouched (made: Rig): void {
   expect(existsSync(join(bundleDirectory(made), 'staging'))).toBe(false)
 }
 
+describe('what the question says about a node\'s connection', () => {
+  const ATTILA = { level: 2 as const, by: 'Attila' }
+
+  it('asks about the content the site published, before the question, and tells the person', async () => {
+    const made = rig({ site: { integrations: [node('a')], files } })
+    const asked: string[] = []
+    const runner = createInstallRunner({ ...made.deps, nodes: fakeNodes(made).nodes, connectionOf: async (bundleHash) => { asked.push(bundleHash); return ATTILA } })
+    const result = await runner.install({ hintedUrl: ORIGIN })
+    expect(asked).toHaveLength(1)
+    expect(asked[0]).toBe(result.outcome === 'installed' ? result.bundleHash : '')
+    expect(made.asked[0]?.facts).toContain('Connection: L2 by Attila')
+  })
+
+  it('says Not rated when nobody rated the content, when the answer fails, and when this build cannot ask', async () => {
+    for (const connectionOf of [async () => 'not rated' as const, async () => { throw new Error('offline') }, undefined]) {
+      const made = rig({ site: { integrations: [node('a')], files } })
+      await createInstallRunner({ ...made.deps, nodes: fakeNodes(made).nodes, ...(connectionOf === undefined ? {} : { connectionOf }) }).install({ hintedUrl: ORIGIN })
+      expect(made.asked[0]?.facts).toContain('Connection: Not rated')
+    }
+  })
+
+  it('does not ask about the content of an integration that is not a node', async () => {
+    const made = rig({ site: { integrations: [{ type: 'search', id: 'search', name: 'Search', url: 'https://search.example/?q=%s' }] } })
+    const asked: string[] = []
+    await createInstallRunner({ ...made.deps, connectionOf: async (bundleHash) => { asked.push(bundleHash); return ATTILA } }).install({ hintedUrl: ORIGIN })
+    expect(asked).toEqual([])
+    expect(made.asked[0]?.facts?.some((fact) => fact.startsWith('Connection'))).toBe(false)
+  })
+})
+
 describe('adding a node that runs as a page', () => {
   it('starts its host over the pinned bundle before the question, runs the vectors of its groups through the host, ends the host, and records what passed', async () => {
     const made = rig({ site: { integrations: [node('a')], files } })
