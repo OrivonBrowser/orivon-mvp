@@ -5,9 +5,12 @@
 // and the other refusals run as they do in production. Gated on the compiled-in flag of the developer grant, so an ordinary
 // build carries none of it: scripts/check-dev-grant-absent.mjs looks for the global below in the output. Reachable only from
 // Node code already running in this process (Playwright's evaluate()), never from a renderer.
-import { webContents } from 'electron'
+import { app, webContents } from 'electron'
 import type { WebContents } from 'electron'
 import type { Principal } from '../../broker/policy/principal.js'
+import { createPageTracker } from '../children/page-tracker.js'
+import { watchPages } from '../children/watch-pages.js'
+import type { HistoryService } from '../history/history-service.js'
 import { isIntegrationHost } from '../integration-host/host-view.js'
 import type { IntegrationHost } from '../integration-host/integration-host-subsystem.js'
 import { ADD_TO_BROWSER } from '../integrations/install-prompt.js'
@@ -39,6 +42,10 @@ export interface IntegrationHostSeam {
   hosts: () => readonly HostFacts[]
   /** Calls the host page's global function `name` with one argument and returns what it resolves to. */
   call: (principal: Principal, name: string, argument?: unknown) => Promise<unknown>
+  /** Live pages the page tracker counts at `origin`: a host is no page, so it adds none. */
+  pagesAt: (origin: string) => number
+  /** The addresses in the profile's history that start with `prefix`; null when the history is not reachable from here. */
+  historyUnder: (prefix: string) => readonly string[] | null
   /** What the host document is handed: the type and members of `window.orivonIntegration`. */
   surface: (principal: Principal) => Promise<unknown>
 }
@@ -52,6 +59,13 @@ const SURFACE = `(() => {
   const host = window.orivonIntegration
   return { type: typeof host, keys: host === undefined ? [] : Object.keys(host).sort(), version: host === undefined ? null : host.version, provide: typeof host?.provide, use: typeof host?.use }
 })()`
+
+let shellHistory: Pick<HistoryService, 'list'> | undefined
+
+/** Test builds only: hands the seam the shell's history, which exists once the shell does. */
+export function provideHistoryToHostSeam (history: Pick<HistoryService, 'list'>): void {
+  if (SEAM_ENABLED) shellHistory = history
+}
 
 function contentsOf (host: IntegrationHost, principal: Principal): WebContents {
   const pid = host.adapterOf(principal)?.pid
@@ -68,6 +82,9 @@ export function installIntegrationHostSeam (install: InstallRunDeps, host: Integ
     skipRunnableGate: true,
     ask: async (_caller, spec) => ({ response: ADD_TO_BROWSER, checkboxChecked: false, clicked: true, chosen: (spec.choices ?? []).map((choice) => choice.id) })
   })
+  // Its own tracker over the same event the shell's is fed from, so a host that counted as a page would show here.
+  const pages = createPageTracker()
+  watchPages(app, pages)
   globalThis.__orivonDevIntegrationHosting = {
     install: async (url, ids) => await runner.install({ hintedUrl: url, ...(ids === undefined ? {} : { ids }) }),
     start: async (principal) => {
@@ -82,6 +99,8 @@ export function installIntegrationHostSeam (install: InstallRunDeps, host: Integ
       type: candidate.getType(),
       storagePath: candidate.session.storagePath ?? null
     })),
+    pagesAt: (origin) => pages.countAt(origin),
+    historyUnder: (prefix) => shellHistory === undefined ? null : shellHistory.list().filter((entry) => entry.url.startsWith(prefix)).map((entry) => entry.url),
     call: async (principal, name, argument) => {
       const call = `window[${JSON.stringify(name)}](${JSON.stringify(argument ?? null)})`
       return await contentsOf(host, principal).executeJavaScript(call)

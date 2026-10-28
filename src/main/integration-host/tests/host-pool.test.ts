@@ -130,6 +130,40 @@ describe('the host pool: how many hosts, and which one sleeps', () => {
     expect(forked).toBeLessThanOrEqual(7)
   })
 
+  it('does not bring a crashed host back once its integration is gone, because the spec is read again at the restart', async () => {
+    const { pool, forks, timers } = setup()
+    let present = true
+    await pool.acquire(principalOf('a'), () => present ? specOf('a') : null)
+    present = false
+    forks.hosts[0]?.gone(139)
+    expect(timers.length).toBeGreaterThan(0)
+    timers.splice(0).forEach((timer) => { timer() })
+    await new Promise<void>((resolve) => { setImmediate(resolve) })
+    expect(forks.fork).toHaveBeenCalledTimes(1)
+    expect(pool.live()).toEqual([])
+    timers.splice(0).forEach((timer) => { timer() })
+    await new Promise<void>((resolve) => { setImmediate(resolve) })
+    expect(forks.fork).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not restart a host that could not open, and frees its place', async () => {
+    const timers: Array<() => void> = []
+    const fork = vi.fn((): ReturnType<typeof createHostProcess> => createHostProcess({ open: async () => { throw new Error('no session') }, channel: () => ({ port1: fakePort(), port2: '' }) }))
+    const pool = createHostPool({ privateSession: false, fork, clearStorage: async () => {}, setTimer: (callback) => { timers.push(callback); return 0 }, exitWaitMs: 50 })
+    expect((await acquire(pool, 'a')).ok).toBe(false)
+    timers.splice(0).forEach((timer) => { timer() })
+    await new Promise<void>((resolve) => { setImmediate(resolve) })
+    expect(fork).toHaveBeenCalledTimes(1)
+  })
+
+  it('answers at-capacity, and does not wait for ever, when the host to put to sleep will not exit', async () => {
+    const { pool, forks } = setup({ exitWaitMs: 20 })
+    for (const id of ['a', 'b', 'c', 'd']) await acquire(pool, id)
+    forks.hosts[0]!.destroyOnClose = false
+    expect(await acquire(pool, 'e')).toEqual({ ok: false, reason: 'at-capacity' })
+    expect(forks.fork).toHaveBeenCalledTimes(4)
+  })
+
   it('says why a host could not open', async () => {
     const forks = forkRig()
     const pool = createHostPool({

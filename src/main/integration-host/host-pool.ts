@@ -73,6 +73,10 @@ export interface HostPool {
 
 interface Entry {
   spec: HostSpec
+  /** Reads the declaration's spec as it is now; the supervisor's restart asks it again, so a switched-off integration is not brought back. */
+  resolve: () => HostSpec | null
+  /** The spec the acquire in progress just resolved, used by the start it makes so the call is not made twice. */
+  fresh: HostSpec | undefined
   readonly supervisor: HostSupervisor
   adapter: HostProcessAdapter | undefined
   lastUsed: number
@@ -81,6 +85,21 @@ interface Entry {
 }
 
 const refused = (reason: AcquireRefusal): AcquireResult => ({ ok: false, reason })
+
+/** What a restart forks when the integration is no longer there: a host that already exited and opened nothing. */
+function absentHost (): HostProcessAdapter {
+  return {
+    port: undefined,
+    exited: true,
+    opened: Promise.resolve({ ok: false, reason: 'the integration is no longer installed' }),
+    pid: undefined,
+    postMessage: () => {},
+    on: ((event: 'message' | 'exit', listener: (code: number) => void): void => {
+      if (event === 'exit') queueMicrotask(() => { listener(0) })
+    }) as HostProcessAdapter['on'],
+    kill: () => false
+  }
+}
 
 export function createHostPool (deps: HostPoolDeps): HostPool {
   const now = deps.now ?? Date.now
@@ -115,16 +134,26 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
     }
   }
 
-  const make = (spec: HostSpec): Entry => {
+  const make = (spec: HostSpec, resolve: () => HostSpec | null): Entry => {
     const entry: Entry = {
       spec,
+      resolve,
+      fresh: undefined,
       adapter: undefined,
       lastUsed: now(),
       stopping: false,
       exitWaiters: [],
       supervisor: new HostSupervisor({
         fork: () => {
-          const adapter = deps.fork(entry.spec)
+          const fresh = entry.fresh ?? entry.resolve()
+          entry.fresh = undefined
+          if (fresh === null || fresh.principal !== entry.spec.principal) {
+            // Gone since the host last started (switched off, revoked): stop the supervisor, so nothing restarts it.
+            queueMicrotask(() => { entry.supervisor.stop() })
+            return absentHost()
+          }
+          entry.spec = fresh
+          const adapter = deps.fork(fresh)
           entry.adapter = adapter
           // Registered before the supervisor's own, so the supervisor restarting a host finds this entry already without its old process.
           adapter.on('exit', () => {
@@ -154,7 +183,9 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
     try {
       await exited(victim)
     } catch (error) {
+      // Still holding its view: picking it again would wait for it for ever, so this acquire gives up.
       deps.log?.(`[integration-host] ${String(error)}`)
+      return false
     }
     return true
   }
@@ -169,7 +200,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
     let entry = entries.get(principal)
     if (entry?.stopping === true) return refused('ending')
     if (entry === undefined) {
-      entry = make(spec)
+      entry = make(spec, resolve)
       entries.set(principal, entry)
     }
     entry.lastUsed = now()
@@ -180,12 +211,16 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
       while ([...entries.values()].filter(counts).length >= MAX_LIVE_HOSTS) {
         if (!await sleepOne(principal)) return refused('at-capacity')
       }
+      entry.fresh = spec
       entry.supervisor.start()
     }
     const adapter = entry.adapter
     if (adapter === undefined) return refused('restarting')
     const opened = await adapter.opened
-    return opened.ok ? { ok: true, adapter } : { ok: false, reason: 'failed', detail: opened.reason }
+    if (opened.ok) return { ok: true, adapter }
+    // A host that could not open is not restarted on its backoff unless someone asks for it again.
+    entry.supervisor.idle()
+    return { ok: false, reason: 'failed', detail: opened.reason }
   }
 
   const end = async (principal: Principal): Promise<void> => {

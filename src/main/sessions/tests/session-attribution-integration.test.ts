@@ -11,10 +11,11 @@ import { isProfilePartition, profileOfPartition, profilePartition, PROFILES } fr
 const { served } = vi.hoisted(() => ({ served: new Set<string>() }))
 vi.mock('../../../loader/electron/serve.js', () => ({ isOriginServedFromCacheSync: (origin: string) => served.has(origin) }))
 
+const created = vi.hoisted(() => ({ current: undefined as undefined | ((event: unknown, contents: unknown) => void) }))
 const { sessionsByPartition, DEFAULT_SESSION } = vi.hoisted(() => ({ sessionsByPartition: new Map<string, { name: string }>(), DEFAULT_SESSION: { name: 'default' } }))
 vi.mock('electron', () => ({
   WebContentsView: vi.fn(),
-  app: { on: () => {} },
+  app: { on: (_event: string, listener: (event: unknown, contents: unknown) => void) => { created.current = listener } },
   session: {
     defaultSession: DEFAULT_SESSION,
     fromPartition: (partition: string) => {
@@ -29,6 +30,15 @@ const { sessionAttributionSubsystem } = await import('../session-attribution.js'
 const { session } = await import('electron')
 
 const SITE = 'https://offer.example'
+/** A sender whose document committed at `url`, as the process's own did-navigate would have recorded it. */
+function committed (partition: string, url: string): { session: unknown, on: () => void } {
+  let navigated: ((event: unknown, address: string) => void) | undefined
+  const sender = { session: session.fromPartition(partition), on: (_event: string, handler: (event: unknown, address: string) => void) => { navigated = handler } }
+  created.current?.({}, sender)
+  navigated?.({}, url)
+  return sender as never
+}
+
 const hex = (text: string): string => createHash('sha256').update(text).digest('hex')
 
 function attribution (): (sender: unknown, origin: string) => boolean {
@@ -53,9 +63,11 @@ describe('senderAttributed and the sessions of integration hosts', () => {
   for (const [what, partition] of HOST_SESSIONS) {
     it(`never attributes ${what} to its site, to its integration or to any origin, with or without a commit record`, () => {
       const attributed = attribution()
-      const sender = { session: session.fromPartition(partition), on: () => {} }
+      const bare = { session: session.fromPartition(partition), on: () => {} }
+      const recorded = committed(partition, `${SITE}/index.html`)
       for (const origin of [SITE, 'http://offer.example', integrationPrincipal(SITE, 'resolver') ?? '', 'https://other.example']) {
-        expect(attributed(sender, origin), `${what} as ${origin}`).toBe(false)
+        expect(attributed(bare, origin), `${what} as ${origin}`).toBe(false)
+        expect(attributed(recorded, origin), `${what} with a commit record as ${origin}`).toBe(false)
       }
     })
 

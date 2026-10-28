@@ -90,6 +90,8 @@ it('a site whose integration runs with no tab open is not open for Delete or Exp
       const surface = await seam<{ type: string, keys: string[], version: unknown, provide: string, use: string }>(app, 'surface', PRINCIPAL)
       check(`the host page is handed the integration surface and nothing else (${JSON.stringify(surface)})`,
         surface.type === 'object' && surface.keys.join() === 'provide,use,version' && surface.version === 0 && surface.provide === 'function' && surface.use === 'function')
+      check(`the host is no page and no history row: the tracker counts none at its origin and the profile's history holds nothing under it (${JSON.stringify([await seam(app, 'pagesAt', ORIGIN), await seam(app, 'historyUnder', ORIGIN)])})`,
+        await seam<number>(app, 'pagesAt', ORIGIN) === 0 && (await seam<string[] | null>(app, 'historyUnder', ORIGIN))?.length === 0)
       const filled = await seam<{ filled?: boolean }>(app, 'call', PRINCIPAL, 'fillStores', TOKEN)
       const stored = await seam<Stores>(app, 'call', PRINCIPAL, 'readStores')
       check(`the host stored the token in the stores it reaches (${JSON.stringify(stored)})`, filled.filled === true && stored.localStorage === TOKEN && stored.indexedDB === TOKEN && stored.cacheStorage === TOKEN && stored.opfs === TOKEN)
