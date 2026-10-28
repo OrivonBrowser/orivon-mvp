@@ -39,14 +39,14 @@ export interface UseOptions {
 export type CodeHandle = { readonly code: StandardCode } &
 Readonly<Record<string, (...args: unknown[]) => Promise<unknown>>>
 
-/** The handles of a list of codes, in the order asked. */
+/** The handles of a list of codes, in the order asked. The list is frozen, as each handle in it is. */
 export type UseResult<Codes extends readonly StandardCode[]> = {
-  -readonly [Index in keyof Codes]: CodeHandle | null
+  readonly [Index in keyof Codes]: CodeHandle | null
 }
 
 /**
  * `orivon.use`: ask the browser for standard codes. One prompt covers every
- * code in a call, and results come back in the order asked.
+ * code in a call, and results come back in the order asked, in a frozen array.
  *
  * An entry is `null` when the person granted no group of that code or nothing
  * provides it (a well-formed code no module defines is answered like one nobody
