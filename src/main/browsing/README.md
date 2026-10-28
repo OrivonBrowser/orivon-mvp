@@ -10,7 +10,7 @@ operation), `bookmark-file.ts` (reading and writing the file, pure),
 `search-current.ts` (which engine a typed search goes to: the Web3 engine or the Web2 one by `search.mode`, with keywords working in both; pure), `search-engine-store.ts` (the engines a person keeps in
 `search-engines.json`; its rules are in `search-engine-rules.ts` and the starting site engines in `site-engines.ts`),
 `favicon-cache.ts` (the icons already fetched), `bookmark-types.ts` (the node, bar item and import shapes, types only), `site-trust.ts` (the Web3 Score page and the
-toolbar shield's data), `site-loading.ts` (what the site-info popover offers about where a site loads from: the person's choice for it and the rows that could load it; pure), `shown-name.ts` (the name a page is shown at, in the form a provider lists names in), `site-home.ts` (what decides whether a judged level counts at a page: where it is shown for an evaluation that lists names, and for one that lists none where the content's manifest says it lives, `ADR-0056`), `score-provider-client.ts` (asks the chosen Web3 Score provider, `ADR-0054`), `page-score-lookup.ts` (what
+toolbar shield's data), `site-loading.ts` (what the site-info popover offers about where a site loads from: the person's choice for it and the rows that could load it; pure), `shown-name.ts` (the name a page is shown at, in the form a provider lists names in), `site-home.ts` (what decides whether a judged level counts at a page: where it is shown for an evaluation that lists names, and for one that lists none where the content's manifest says it lives, `ADR-0056`), `score-provider-client.ts` (asks one Web3 Score provider, `ADR-0054`), `mixed-score-client.ts` (asks each provider that is on through a client of its own and mixes the answers, `ADR-TBD-several-web3-score-providers-are-mixed`), `page-score-lookup.ts` (what
 `orivon.trust.websiteScore` answers, `ADR-0058`), and `eth-gateway.ts` (which web addresses are an ENS gateway's copy of a `.eth` name, `eth.limo` and `eth.link`, and the `.eth` address each stands for (`ethGatewayTarget`, `isEthGatewayAddress`), in a tab's own address and in what a page loads; pure, with no `electron`; [`../shell/eth-gateway-redirect.ts`](../shell/eth-gateway-redirect.ts) acts on it). `site-trust.ts` is pure: its caller,
 [`../permissions/site-info-controller.ts`](../permissions/site-info-controller.ts), hands it the
 pin, pin coverage, a `.eth` name's evidence and the developer overrides, so it never reaches for
@@ -65,8 +65,13 @@ fetched from main, which would otherwise use the default session. For an app the
 requests only; a hostname is then not resolved here (`isSafeFaviconUrl`'s `routed`), and when the route cannot be had the
 lookup is not made.
 
+**Every provider that is on has a cache of its own.** `mixed-score-client.ts` keeps one `createScoreProviderClient` per provider
+(keyed by the registry row and its address), so what one provider answered is never served for another, and a provider that is
+turned off or removed loses what it kept: it is asked afresh when it returns. With `web3.scoreMix` off only the first provider
+is asked at all, so a second one learns nothing about the pages looked up.
+
 **A page's score lookups share nothing with the shell's, or with another page's.** `page-score-lookup.ts` keeps one
-`createScoreProviderClient` per calling origin (the sixteen most recent) and never uses `services.scoreProvider`:
+`createMixedScoreClient` per calling origin (the sixteen most recent) and never uses `services.scoreProvider`:
 one cache for everyone would let a page time an answer to learn which sites the person had opened. A `.eth` name is
 resolved in the caller's own verifier partition for the same reason (A256). Each origin also has a token bucket
 (128 lookups, refilling 2 a second): Explore asks about some sixty sites on one load, a page that loops is refused
