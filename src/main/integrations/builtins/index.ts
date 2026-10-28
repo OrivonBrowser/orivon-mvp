@@ -4,6 +4,7 @@ import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import type { StandardModule } from '../../../standards/module-format.js'
 import { dashboardSource } from './dashboard.js'
 import { extensionsSource } from './extensions.js'
+import { linkSchemesSource } from './link-schemes.js'
 import { loadingSource } from './loading.js'
 import { nameResolutionSource } from './name-resolution.js'
 import { networkNodesSource } from './network-nodes.js'
@@ -16,6 +17,8 @@ import { tunnelsSource } from './tunnels.js'
 export interface BuiltinEnv {
   /** The official Standard boundary modules. */
   readonly modules: readonly Pick<StandardModule, 'code' | 'title'>[]
+  /** The schemes the registry holds a row for besides the ones this build routes; read when the rows are described. */
+  readonly linkSchemes?: () => readonly string[]
 }
 
 /** The rows one feature ships. Pure: it reads `env` and nothing else. */
@@ -30,7 +33,8 @@ export const BUILTIN_SOURCES: readonly BuiltinSource[] = [
   extensionsSource,
   searchSource,
   standardsSource,
-  scoresSource
+  scoresSource,
+  linkSchemesSource
 ]
 
 /** Every row this build ships, in the order the sources are listed. */
