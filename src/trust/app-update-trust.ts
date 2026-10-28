@@ -6,8 +6,9 @@
 // lists no names is checked by the manifest instead: the offered manifest must name the origin's host as its home.
 // It does not mean safe: the Security score has no levels yet.
 
-import { hasListedNames, nameBinding } from './name-binding.js'
+import { nameBinding } from './name-binding.js'
 import type { ShownAt } from './name-binding.js'
+import { evaluationListsNames } from './score-provider.js'
 import type { ProviderVerdict } from './score-provider.js'
 
 export interface UpdateTrustFacts {
@@ -49,9 +50,9 @@ export function updateTrust (facts: UpdateTrustFacts): UpdateTrust {
   if (missing !== undefined) reasons.push(missing)
   if (facts.verdict.status === 'judged' && facts.pinnedVerdict.status === 'judged' && facts.verdict.evaluation.trustlessity.level < facts.pinnedVerdict.evaluation.trustlessity.level) reasons.push('lower-level')
   if (facts.versionOrder !== 1) reasons.push('not-newer')
-  const names = facts.verdict.status === 'judged' ? facts.verdict.evaluation.names : []
-  if (hasListedNames(names)) {
-    if (nameBinding(names, facts.shownAt) !== 'listed') reasons.push('not-listed')
+  const evaluation = facts.verdict.status === 'judged' ? facts.verdict.evaluation : undefined
+  if (evaluation !== undefined && evaluationListsNames(evaluation)) {
+    if (nameBinding(evaluation.names, facts.shownAt) !== 'listed') reasons.push('not-listed')
   } else if (facts.originHost.endsWith('.orivon')) {
     // A manifest cannot name a `.orivon` host (src/loader/manifest/domain.ts), so no update at an ipns:// key or DNSLink name can have a bound home.
     reasons.push('scheme-address')

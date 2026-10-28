@@ -40,7 +40,7 @@ widget `name` has the same 60-character bound as an integration's.
       "local": true,
       "runner": "runner.html",        // a page that lets the person run and tune the node
       "uses": [
-        { "code": "BTC_0_1", "optional": true, "why": "Sign a transaction you ask for." }
+        { "code": "NAMES_0_1", "optional": true, "why": "Find peers by their names." }
       ],
       "onTheFly": true
     }
@@ -181,6 +181,36 @@ client that has not caught up). A row that works on its own but uses a code that
 answer needs setup for that code: ENS reads 'no Ethereum node' while the light client is off, and the Health view
 offers to find one for the code.
 
+## Install checks
+
+Adding an integration from a site starts with a plan. The plan reads the site's declarations through the
+loader, at the root the site's name leads to now and never from a page, and writes nothing. For each
+declaration it lists the rows to add, the grants of the integration itself with their risk, the codes it
+uses with the groups of each and who answers them now, the paths in the site's bundle that it needs at run
+time, and the offering site's score. It carries the root and the manifest it read, so the bundle is pinned
+at the same root. A declaration that fails a check is listed with the reason in words and is not installed;
+the others of the same site still are.
+
+| Check | What it refuses |
+|---|---|
+| Private window | Any install, before anything is read. Use on the fly and the copies of integrations the person allowed run in a private window; adding one does not |
+| Runnable | A type or a hosting this version of Orivon cannot run yet |
+| Cycle | A declaration that closes the chain section Registry describes, counting the declarations installed in the same step beside the registry's rows. A cycle the registry already holds is not the new install's |
+| Provided codes | A code whose module is defined for another kind of integration, and a code the core answers itself, as a whole or in every group |
+| Defining a code | A `standard` whose code has no definer, one Orivon ships, or one whose definer is not the offering site's own `https` host (no port, no subdomain) |
+| Reach | Below |
+
+**Reach follows the type** (the egress and logic classes are named under Reach in
+[`integration-hosting.md`](integration-hosting.md)). A type that has the network (network node, data
+gathering, tunnel) uses no code that reaches keys, addresses, an Account or payments. A type that holds
+keys or addresses (account, crypto, address list) uses only codes Orivon defines, and of those only groups
+whose calls stay with a provider the person ordered: reads of Bitcoin and Ethereum on the read-only
+profile, prices and scores. It uses no group in section `write`, and no read whose argument picks the party
+it reaches: name lookups, IPFS reads and Swarm reads. The other logic types may use those, and the prompt
+names each one: 'Can send what it sees out through name lookups', 'Can send data out through IPFS (add)'.
+A data or page type acts as a site does and is asked as one. A function of a code Orivon ships has a
+verdict in `OFFICIAL_FUNCTION_REACH`, and one without a verdict counts as sending data out.
+
 ## Hosting shapes
 
 - **Page-hosted.** A hidden page at the integration's own origin, answering the browser through a
@@ -229,3 +259,4 @@ on the Electron shell.
 | The grammar of a standard code | `src/broker/policy/standard-code.ts`; a code in `standards`, in `uses`, in `codes` and in `standard` is checked with it |
 | The loader | `src/loader/manifest/integrations.ts`, `standards.ts` and `widgets.ts` validate the three fields; `declarationHashOf` is the hash of one declaration's canonical JSON; `src/loader/update-route.ts` tells an update what changed in them |
 | The registry | `src/integrations/`: the entries and their changes, health, the grant record and the dependency graph; the risk of each grant is `integrationGrantRow` in `src/standards/risk-table.ts` |
+| The install plan | `src/main/integrations/install-plan.ts` builds it and exports `checkDeclaration`, the checks of one declaration that on-the-fly use runs too; `install-refusals.ts` holds the words, `reach-tables.ts` the reach classes and the verdict on each official function |

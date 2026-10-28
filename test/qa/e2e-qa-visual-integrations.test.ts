@@ -1,7 +1,8 @@
 // Visual QA of what the Integrations work adds to the question panel: a risk chip on every row (Low grey, Medium amber,
 // High red, Severe black on red with a stop icon, never green), the asker's score beside the origin, short fact lines, the
-// line that says a high-risk row makes a button need two presses, a pick-one list, and the sheet for a code nothing provides. Each state is reached by asking the
-// panel a question through the e2e build's test hook, in light and in dark, audited, compared with a machine-local pixel
+// line that says a high-risk row makes a button need two presses, a pick-one list, and the sheet for a code nothing provides;
+// and of the site info popover's Uses page, reached by a site's real asks. Each question state is reached by asking the
+// panel through the e2e build's test hook, in light and in dark, audited, compared with a machine-local pixel
 // baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them).
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
@@ -21,6 +22,7 @@ import type { CodeFacts } from '../../src/main/consent/code-grant-words.js'
 import { missingProviderQuestion } from '../../src/main/consent/missing-provider-sheet.js'
 import { linkPickerQuestion } from '../../src/main/shell/link-picker-question.js'
 import type { ElectronApplication } from 'playwright'
+import { askUseTracked, closeSiteInfo, dismissMissingProviderSheet, NAMED_HOST_RULES, openSiteInfo, readUses, registerBareSite, startAppServer, underName } from '../integrations/use-support.js'
 
 /** The address text of a fixture page: its port changes on every run. */
 const FIXTURE_ADDRESS: Rect = { x: 240, y: 44, width: 260, height: 24 }
@@ -353,4 +355,56 @@ for (const scheme of SCHEMES) {
       await closeElectron(app)
     }
   }, QA_TEST_TIMEOUT_MS * 2)
+}
+
+/** The address text of the site on a mapped name: its port changes on every run. */
+const NAMED_ADDRESS: Rect = { x: 240, y: 44, width: 300, height: 24 }
+
+for (const scheme of SCHEMES) {
+  it(`the site info popover lists what a site uses from the browser, with a switch for each and the tunnel the browser chose (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme, args: [NAMED_HOST_RULES] })
+    const served = await startAppServer()
+    try {
+      await stubNativeDialogs(app)
+      await runPhase('visual states of the Uses page', async (check) => {
+        const site = underName(served)
+        await registerBareSite(app, site.origin, 'visual-uses')
+        const view = await visit(app, chrome, `${site.origin}/`)
+        const score = askUseTracked(site, view, ['WEB3_SCORE_0_1'])
+        await waitQuestion(app)
+        await answerQuestion(app, 'Allow on this site')
+        await score.outcome
+        const bitcoin = askUseTracked(site, view, ['BTC_NET_0_1'])
+        await waitQuestion(app)
+        await answerQuestion(app, 'Only this time')
+        await bitcoin.outcome
+        await dismissMissingProviderSheet(app)
+
+        const popup = await openSiteInfo(app, chrome)
+        check('the main page counts three uses', await popup.locator('#uses-summary').textContent() === 'Uses 3 things from your browser')
+        await popup.click('#uses-summary')
+        await popup.waitForSelector('#uses-list')
+        await popup.mouse.move(1, 1)
+        check('three rows, the two Bitcoin ones for this visit only', (await readUses(popup)).map((row) => `${row.code} ${row.once ? 'once' : 'kept'}`).join('|') === 'BTC_NET_0_1 once|BTC_NET_0_1 once|WEB3_SCORE_0_1 kept')
+        await state(check, app, `site-info-uses-${scheme}`, {
+          expected: 'The site info popup under the key button is open on its Uses page: a back arrow and the bold title "Uses from your browser", the grey sentence "Switch off anything you do not want this site to use. It can ask again.", then three rounded rows with an icon, two lines of text and a switch that is on at the right. 1 "Bitcoin network (broadcast)" with a small indigo "Only this time" tag, which sits under the words when it does not fit beside them, and under it in grey "BTC_NET_0_1 · No provider yet". 2 "Bitcoin network (read)" with the same tag beside it and the same grey line. 3 "Web3 Score (read)" with no tag, and under it in grey "WEB3_SCORE_0_1 · Your Web3 Score provider (the provider you chose)", which wraps onto a second line. Under the list a rule, the small grey heading "CHOSEN FOR THIS SITE" and one row "Tunnel: None (browser default)" with the underlined link "Change" at its right end. Nothing overlaps, nothing is cut at the popup edge, there is no Revoke button, and the page does not scroll sideways.',
+          action: 'Visited a website on a mapped name, allowed Web3 Score on the site and the Bitcoin network for this time only, opened the key and pressed the Uses row.',
+          ignore: [NAMED_ADDRESS]
+        })
+
+        await popup.click('.use-row[data-code="WEB3_SCORE_0_1"] .switch')
+        await popup.waitForSelector('.use-row[data-code="WEB3_SCORE_0_1"].off')
+        await popup.mouse.move(1, 1)
+        await state(check, app, `site-info-uses-switched-off-${scheme}`, {
+          expected: 'The same Uses page after the Web3 Score switch was pressed: the "Web3 Score (read)" row is still listed, its switch is off (grey track, knob at the left) and its words and icon are dimmer and not bold. The two Bitcoin rows are as before with their switches on. The Tunnel row is unchanged. Nothing moved or overlaps, and no row was removed.',
+          action: 'Pressed the switch of the Web3 Score row.',
+          ignore: [NAMED_ADDRESS]
+        })
+        await closeSiteInfo(app, popup)
+      })
+    } finally {
+      await closeElectron(app)
+      await served.close()
+    }
+  }, QA_TEST_TIMEOUT_MS * 3)
 }
