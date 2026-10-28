@@ -12,6 +12,7 @@ import { checkUrl } from './url-fence.js'
 import type { DirectFetch } from './direct-fetch.js'
 
 export { EgressRefused, allowlisted } from '../gateways/allowlisted-fetch.js'
+export { isInternetHost } from './url-fence.js'
 export type { WebFetch } from '../gateways/allowlisted-fetch.js'
 
 export interface CcipDeps {
