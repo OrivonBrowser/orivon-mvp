@@ -227,7 +227,10 @@ from which we receive nothing. Each one below is in [`outbound-requests.md`](out
 | Download a spell-check dictionary, once per language | Chromium's dictionary host | To check your spelling. Performing what you asked, Article 6(1)(b), and Settings says so | Switch spell checking off |
 
 Search suggestions as you type send nothing until you switch them on in Settings (your typed
-text goes to your search engine; never in a private window). The Do Not Track and Global Privacy
+text goes to your search engine; never in a private window). Checking a site against a second
+source sends nothing until you switch it on for that site: Orivon then reads each file of the page
+again from the next source in your order that is On, never one set to Ask, so that source learns
+which site you opened. The Do Not Track and Global Privacy
 Control signals send no data of their own; Global Privacy Control is on by default.
 
 We do not control what those servers do with the connection. They see your IP address, as any

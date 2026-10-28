@@ -650,6 +650,22 @@ PT-FX-07-3  The Web3 Score page of a name the provider does not list shows nothi
 
 ### P2-17 Cross-check two sources by SHA-256
 
+````
+PT-P2-17-1  The cost of cross-checking a large real site: the second download's bytes and time, with a real IPFS node and a real Swarm node
+  Added:     2026-10-27, P2-17, branch wip/int-P2-17
+  Check:     A site with many files and one large file, published on IPFS and on Swarm, is loaded with the cross-check off and then on, and the extra bytes, time and memory of the comparison are written down so the default can be decided.
+  Why here:  The unit tests and specs compare small files from in-memory and fixture sources; only Orivon's own nodes reading a real site off the networks show what a second download costs, whether the page waits for it, and what 200 comparisons of up to 16 MiB each do to the host's memory.
+  Setup:     The test seam's fixture names (ORIVON_TEST_ETH_FIXTURES) with one name whose contenthash is the IPFS root of a real site of about 150 files (the largest near 15 MiB, the whole about 60 MiB) and whose content.bzz is the same site on Swarm. Orivon's IPFS node and Swarm node started from Settings under Web3, both rows On in the load order, the gateways row on Ask. A fresh profile launched through node scripts/run-headless.mjs, with the node traffic readout of Settings under Web3 open.
+  Steps:     1. Open the name with the cross-check off. Note the time to the page's load event and the bytes the Swarm node has read.
+             2. Open a new profile or clear the site's data, switch Check with a second source on in the site info, and open the name again. Note the time to the load event.
+             3. Open the site info every 10 seconds until the Loaded from block reads "Checked against Orivon's Swarm node: <n> files the same". Note the time from the load event to that line, the bytes the Swarm node has read, and the host process's memory before and after.
+             4. Repeat steps 1 to 3 on a copy of the site on Swarm in which one script has a changed byte.
+  Expected:  Step 2: the page loads in the time of step 1, within the spread of repeat runs, because the comparison starts after the page is sent. Step 3: the line lands, the Swarm node has read about as many bytes as the files the page asked for, in whole files, and the host's memory returns to where it was. Step 4: the block reads "Orivon's Swarm node sent different bytes for <that script>" in red.
+  Failure:   A page slower than step 1 means a comparison held the response or the buffer budget. Swarm bytes well beyond the files the page asked for mean a file was read twice or a range was compared. Memory that stays up means a comparison kept the second source's file. A line that never lands, or a different path named, is a fault in the report.
+  Evidence:  A table of the two runs (time to load, time to the line, Swarm bytes read, memory) and a screenshot of the block in step 4.
+  Status:    open
+````
+
 ### P2-18a Broad grants, the question and confirmed grants
 
 ### P2-18b Hold an unchecked load of a site holding broad grants, and ask
@@ -965,6 +981,19 @@ PT-S1-10a-1  A page's own orivon.use prompts while uBlock Origin's main-world co
 ```
 
 ### S1-10b orivon.use from Workers: callable top-level member and code handles over the Worker port
+
+```
+PT-S1-10b-1  A real ported app's Worker calling IPFS_0_1.get through orivon.use reads verified bytes
+  Added:     2026-10-27, S1-10b, branch wip/int-S1-10b
+  Check:     a Worker of a real ported app that runs its logic off the page asks orivon.use(['IPFS_0_1']), calls get on the handle for a CID the app already knows, and receives the same bytes the IPFS gateway serves for that CID, verified against the CID
+  Why here:  the e2e spec drives a fixture Worker and the Web3 score code; only a real app's Worker, with its own bundler and its own message traffic around the call, shows that a handle crosses the Worker port intact and that a get with a body of real size comes back whole through it
+  Setup:     the IPFS_0_1 provider and its asker as built by the packages that follow this one; a ported app from the ports checkout whose Worker can be pointed at a code (any app that forks a module or starts a Worker with the shim's orivon); a profile with the IPFS node running; a CID of a few megabytes pinned on that node
+  Steps:     1. Open the app and let its Worker call orivon.use(['IPFS_0_1']). 2. Answer Allow on this site. 3. Have the Worker call get(cid) 50 times in a row and compare the bytes of the first and the last with the file the node holds, and watch the page's memory in the browser's task manager across the 50
+  Expected:  step 2 is the only question; every get answers the same bytes as the file, and the page's memory does not climb by a handle's worth per call
+  Failure:   a rejection invalid means the handle's arguments or result did not survive the port; denied means the Worker was not counted as the site; memory climbing per call means the page keeps a new handle for every ask
+  Evidence:  the digest of the bytes at the first and the last get, and the memory figure before and after
+  Status:    open
+```
 
 ### S1-11a Verifier eth-rpc: method allowlist, route, CCIP-Read per ETH_NET_0_1.call, test RPC seam
 

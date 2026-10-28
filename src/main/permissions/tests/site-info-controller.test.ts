@@ -13,6 +13,7 @@ import { createSiteInfoController } from '../site-info-controller.js'
 import type { ProxySetup, SiteTrustSources } from '../site-info-controller.js'
 import type { ExtensionsApi } from '../../extensions/extensions-subsystem.js'
 import type { InstalledExtension } from '../../extensions/registry.js'
+import { mixedVerdict } from '../../../trust/score-mix.js'
 
 const OTHER = 'https://not-a-real-origin.invalid'
 
@@ -50,7 +51,7 @@ const NO_TRUST: SiteTrustSources = {
   levelOverrideFor: () => undefined,
   deliveryOverrideFor: () => undefined,
   localDdocHashFor: async () => undefined,
-  providerVerdictFor: async () => ({ status: 'off' })
+  providerVerdictFor: async () => mixedVerdict([{ status: 'off' }], true)
 }
 
 function fakeLoader (overrides: Partial<Loader> = {}): Loader {
@@ -322,7 +323,7 @@ describe('createSiteInfoController -- siteTrustFor', () => {
       levelOverrideFor: () => undefined,
       deliveryOverrideFor: () => undefined,
       localDdocHashFor: async () => undefined,
-      providerVerdictFor: async () => ({ status: 'off' })
+      providerVerdictFor: async () => mixedVerdict([{ status: 'off' }], true)
     }
     const controller = createSiteInfoController(ctxWith(createBroker(baseDeps()), loader), trustSources)
 
@@ -403,9 +404,9 @@ describe('createSiteInfoController -- siteTrustFor', () => {
       providerVerdictFor: async (id, waitMs) => {
         asked.push(id)
         expect(waitMs).toBeGreaterThan(0)
-        return id === undefined
+        return mixedVerdict([id === undefined
           ? { status: 'not-assessable', address: 'http://127.0.0.1:7860/score' }
-          : { status: 'judged', provider: { name: 'Test provider', address: 'http://127.0.0.1:7860/score' }, evaluation: { id, name: 'App', version: undefined, evaluated: '2026-10-03', trustlessity: { level: 3, privacy: false }, summary: undefined, operations: [], connections: [], evidence: [], names: [] } }
+          : { status: 'judged', provider: { name: 'Test provider', address: 'http://127.0.0.1:7860/score' }, evaluation: { id, name: 'App', version: undefined, evaluated: '2026-10-03', trustlessity: { level: 3, privacy: false }, summary: undefined, operations: [], connections: [], evidence: [], names: [] } }], true)
       }
     })
 
@@ -424,7 +425,7 @@ describe('createSiteInfoController -- siteTrustFor', () => {
     const sourcesFor = (): SiteTrustSources => ({
       ...NO_TRUST,
       nameEvidenceFor: async () => ({ content: { source: 'live', cid: CID, pointersVerified: true }, nameProven: true, line: 'n', rows: [], loadedFrom: undefined }),
-      providerVerdictFor: async (id) => ({ status: 'judged', provider: { name: 'P', address: 'x' }, evaluation: { id: id ?? '', name: 'App', version: undefined, evaluated: '2026-10-05', trustlessity: { level: 4, privacy: true }, summary: undefined, operations: [], connections: [], evidence: [], names: [] } })
+      providerVerdictFor: async (id) => mixedVerdict([{ status: 'judged', provider: { name: 'P', address: 'x' }, evaluation: { id: id ?? '', name: 'App', version: undefined, evaluated: '2026-10-05', trustlessity: { level: 4, privacy: true }, summary: undefined, operations: [], connections: [], evidence: [], names: [] } }], true)
     })
     const loader = fakeLoader({ manifestAt: async () => ({ kind: 'app', manifest: { ...manifestWith({}), domain: 'app.eth' }, bytes: new Uint8Array() }) })
     const controller = createSiteInfoController(ctxWith(createBroker(baseDeps()), loader), sourcesFor())
@@ -441,7 +442,7 @@ describe('createSiteInfoController -- siteTrustFor', () => {
     const sourcesFor = (cid: string): SiteTrustSources => ({
       ...NO_TRUST,
       nameEvidenceFor: async () => ({ content: { source: 'live', cid, pointersVerified: true }, nameProven: true, line: 'n', rows: [], loadedFrom: undefined }),
-      providerVerdictFor: async (id) => ({ status: 'judged', provider: { name: 'P', address: 'x' }, evaluation: { id: id ?? '', name: 'App', version: undefined, evaluated: '2026-10-05', trustlessity: { level: 4, privacy: true }, summary: undefined, operations: [], connections: [], evidence: [], names: ['listed.eth'] } })
+      providerVerdictFor: async (id) => mixedVerdict([{ status: 'judged', provider: { name: 'P', address: 'x' }, evaluation: { id: id ?? '', name: 'App', version: undefined, evaluated: '2026-10-05', trustlessity: { level: 4, privacy: true }, summary: undefined, operations: [], connections: [], evidence: [], names: ['listed.eth'] } }], true)
     })
     const loader = fakeLoader({ manifestAt: async () => { manifestReads += 1; return { kind: 'app', manifest: { ...manifestWith({}), domain: 'other.eth' }, bytes: new Uint8Array() } } })
     const controller = createSiteInfoController(ctxWith(createBroker(baseDeps()), loader), sourcesFor(CID))
@@ -458,7 +459,7 @@ describe('createSiteInfoController -- siteTrustFor', () => {
     const sourcesFor = (): SiteTrustSources => ({
       ...NO_TRUST,
       nameEvidenceFor: async () => ({ content: { source: 'live', tree: TREE, pointersVerified: true }, nameProven: true, line: 'n', rows: [], loadedFrom: undefined }),
-      providerVerdictFor: async (id) => ({ status: 'judged', provider: { name: 'P', address: 'x' }, evaluation: { id: id ?? '', name: 'App', version: undefined, evaluated: '2026-10-05', trustlessity: { level: 4, privacy: true }, summary: undefined, operations: [], connections: [], evidence: [], names: [] } })
+      providerVerdictFor: async (id) => mixedVerdict([{ status: 'judged', provider: { name: 'P', address: 'x' }, evaluation: { id: id ?? '', name: 'App', version: undefined, evaluated: '2026-10-05', trustlessity: { level: 4, privacy: true }, summary: undefined, operations: [], connections: [], evidence: [], names: [] } }], true)
     })
     const controller = createSiteInfoController(ctxWith(createBroker(baseDeps()), fakeLoader()), sourcesFor())
 
