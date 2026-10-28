@@ -3,22 +3,26 @@
 // line that says a high-risk row makes a button need two presses, a pick-one list, and the sheet for a code nothing provides;
 // and of the site info popover's Uses page, reached by a site's real asks. Each question state is reached by asking the
 // panel through the e2e build's test hook, in light and in dark, audited, compared with a machine-local pixel
-// baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them).
+// baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them). The address pill's
+// status chip is drawn while a .eth name's resolution is held.
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
 import type { Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { runPhase } from '../support/e2e-helpers.js'
+import { clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
-import { answerQuestion, askDevQuestion, devQuestionResults, noNativeDialogs, readQuestion, stubNativeDialogs, switchRow, waitDoubleNote, waitQuestion } from '../support/question-support.js'
+import { answerQuestion, askDevQuestion, devQuestionResults, noNativeDialogs, readQuestion, readSwitches, stubNativeDialogs, switchRow, waitDoubleNote, waitQuestion } from '../support/question-support.js'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit, type FixtureServer } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
+import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import type { QuestionSpec } from '../../src/main/shell/question/question-spec.js'
 import type { CodeGrantPlan } from '../../src/broker/use-contracts.js'
+import { manifestWith } from '../../src/broker/tests/index.test-helpers.js'
 import { codeGrantQuestion, describeCodeGrant } from '../../src/main/consent/code-grant-words.js'
 import type { CodeFacts } from '../../src/main/consent/code-grant-words.js'
+import { describeInstallPanel, installConsentQuestion } from '../../src/main/consent/install-consent-panel.js'
 import { missingProviderQuestion } from '../../src/main/consent/missing-provider-sheet.js'
 import { linkPickerQuestion } from '../../src/main/shell/link-picker-question.js'
 import { describeInstall } from '../../src/main/integrations/install-prompt.js'
@@ -28,6 +32,9 @@ import { askUseTracked, closeSiteInfo, dismissMissingProviderSheet, NAMED_HOST_R
 
 /** The address text of a fixture page: its port changes on every run. */
 const FIXTURE_ADDRESS: Rect = { x: 240, y: 44, width: 260, height: 24 }
+/** The loading screen's progress bar moves, and the tab's loading ring turns. */
+const LOADING_BAR: Rect = { x: 540, y: 430, width: 200, height: 24 }
+const TAB_ICON: Rect = { x: 10, y: 8, width: 30, height: 26 }
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
@@ -138,6 +145,31 @@ function installQuestion (): QuestionSpec {
     conformance: { passed: 12, answered: 0, ran: 12, skipped: 0, failed: [] }
   }
   return describeInstall({ origin: 'https://score.example', score: { level: undefined, badge: { level: 3, by: 'Attila' } }, items: [item] }).question
+}
+
+/** The first-visit question of a site that asks for a permission and declares two codes: built by the same functions the browser asks with, so what is drawn is what a first visit draws. */
+function firstVisitCodeQuestion (): QuestionSpec {
+  const group = (id: string, words: string, risk: number): CodeGrantPlan['codes'][number]['groups'][number] => ({ id, words, risk, section: 'read', alreadyGranted: false })
+  const plan: CodeGrantPlan = {
+    origin: 'https://bisq.eth',
+    unasked: true,
+    codes: [
+      { code: 'ETH_NET_0_1', known: true, declined: false, groups: [group('read', 'Read your Ethereum balances and contract state', 2), group('broadcast', 'Send transactions you have signed', 4)] },
+      { code: 'WEB3_SCORE_0_1', known: true, declined: false, groups: [group('read', 'See what your Web3 Score provider says about sites', 2)] }
+    ]
+  }
+  const network: CodeFacts = {
+    title: 'Ethereum network',
+    icon: 'code-network',
+    learns: { read: 'the addresses and contracts this site asks about', broadcast: 'the transactions you send' },
+    answeredBy: {
+      read: { name: 'Helios', where: 'this computer', connection: { level: 2, by: 'Orivon' } },
+      broadcast: { name: 'Helios', where: 'this computer', connection: { level: 2, by: 'Orivon' } }
+    }
+  }
+  const score: CodeFacts = { title: 'Web3 Score', icon: 'code-score', learns: { read: 'the sites you ask about' }, answeredBy: { read: { name: 'Attila', where: 'the provider you chose', connection: { level: 3, by: 'Attila' } } } }
+  const content = describeInstallPanel('https://bisq.eth', { ...manifestWith({ fs: {} }), name: 'Bisq' }, ['fs'], undefined, [], true, { plan, factsOf: (code) => code === 'ETH_NET_0_1' ? network : score })
+  return installConsentQuestion(content.title, content, content.detail, { level: undefined, badge: { level: 4, by: 'Attila' } })
 }
 
 const OPTIONS_QUESTION: QuestionSpec = {
@@ -360,6 +392,108 @@ for (const scheme of SCHEMES) {
         await answerQuestion(app, 'Cancel')
         expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
         check('Cancel answers with the button that cancels', (await devQuestionResults(app))[0]?.response === 0)
+        check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
+  it(`the address pill shows the status chip while a name is slow to resolve (${scheme})`, async () => {
+    const gateway = await startFixtureGateway({ slow: { 'index.html': '<!doctype html><meta charset="utf-8"><title>slow name fixture</title><body>slow name</body>' } })
+    const { app, chrome } = await launchShell({
+      scheme,
+      env: {
+        ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'slow.eth': { contenthash: `ipfs://${gateway.roots['slow']!}`, delayMs: '30000' } }),
+        ORIVON_TEST_IPFS_GATEWAYS: gateway.url
+      }
+    })
+    try {
+      await runPhase('visual state of the address pill with the integration chip', async (check) => {
+        const listening = await waitFor(async () => await app.evaluate(() => {
+          const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures
+          seam?.start?.()
+          return seam?.listening === true
+        }), 20_000)
+        check('the verifier host is listening', listening)
+        await visit(app, chrome, `${server.origin}/`)
+        await clickAddressBarRetrying(chrome, 'https://slow.eth/')
+        const shown = await waitFor(async () => await chrome.evaluate(() => {
+          const button = document.querySelector<HTMLButtonElement>('#integration-chip button')
+          return button !== null && !button.hidden && document.querySelector('#integration-chip .integration-chip-text')?.textContent === 'Asking your Ethereum node...'
+        }), 8_000)
+        check('the chip reads "Asking your Ethereum node..." after half a second', shown)
+        const live = await chrome.evaluate(() => {
+          const region = document.getElementById('integration-chip')
+          const text = document.querySelector<HTMLElement>('#integration-chip .integration-chip-text')
+          return { role: region?.getAttribute('role'), live: region?.getAttribute('aria-live'), clipped: text !== null && text.scrollWidth > text.clientWidth }
+        })
+        check('it is a polite status region and its words are not cut', live.role === 'status' && live.live === 'polite' && !live.clipped, JSON.stringify(live))
+        // The spinner and the tab's loading ring would differ in every capture.
+        await chrome.emulateMedia({ reducedMotion: 'reduce' })
+        await state(check, app, `toolbar-integration-chip-${scheme}`, {
+          expected: 'The window shows one tab, loading (a ring where its icon is), still titled "Fixture page", with the address bar still reading the loopback address of that page. The page area shows the browser\'s loading screen: "Loading", the address "https://slow.eth/", a thin progress bar and one dim line of text. At the right end of the address pill, after the orange "Web2" mark and before the tunnel button, sits a small rounded chip in the pill\'s dim text colour on a faint grey plate: a 12 px ring (a spinner, held still) on its left and the words "Asking your Ethereum node..." beside it, in the same small bold type as the Web2 mark. The chip is level with the other marks of the pill, its words are whole with no ellipsis and no letter cut at the bottom, and nothing in the pill overlaps or is cut. The words are readable in this colour scheme.',
+          action: 'Typed a .eth name whose resolution the test holds for 30 seconds, and waited for the chip.',
+          audit: { pages: [chrome] },
+          ignore: [FIXTURE_ADDRESS, LOADING_BAR, TAB_ICON]
+        })
+        // A narrower window: the words are cut short, then the chip is the ring alone, and at the floor it takes the level mark's place.
+        await prepareWindow(app, { width: 700, height: 500 })
+        checkState(check, await captureState(app, `toolbar-integration-chip-mid-${scheme}`, {
+          expected: 'At 700 by 500 the toolbar is one row and the address pill still shows its address at the start: the shield, the key and the address text, which is cut short. At the right end of the pill, after the orange "Web2" mark and before the tunnel button, the chip is there with its ring and its words cut short with an ellipsis ("Asking your..."), level with the mark, with nothing overlapping, cut or pushed out of the pill. The loading screen is centred in the page area.',
+          action: 'Shrank the window to 700 by 500 while the chip showed.',
+          audit: { pages: [chrome] },
+          ignore: [FIXTURE_ADDRESS, TAB_ICON, { x: 260, y: 281, width: 180, height: 24 }]
+        }))
+        await prepareWindow(app, { width: 500, height: 400 })
+        checkState(check, await captureState(app, `toolbar-integration-chip-narrow-${scheme}`, {
+          expected: 'At 500 by 400, the least room a window has, the toolbar is still one row. In the address pill the shield and the key come first, and at its right end the "Web2" mark is gone: the chip, a small rounded plate holding only its ring (held still), stands in its place before the tunnel button, with no words drawn. The pill holds everything inside its border, and the tunnel button, the Extensions button, the side-panel button and the menu button follow it without one covering another. The loading screen fills the page area.',
+          action: 'Shrank the window to its smallest size, 500 by 400, while the chip showed.',
+          audit: { pages: [chrome] },
+          ignore: [FIXTURE_ADDRESS, TAB_ICON, { x: 160, y: 230, width: 180, height: 24 }]
+        }))
+      })
+    } finally {
+      await closeElectron(app)
+      await gateway.close()
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
+  it(`the first-visit question draws a row for each group of a declared code after the permission rows, every switch off (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme })
+    try {
+      await stubNativeDialogs(app)
+      await runPhase('visual state of the first-visit question with declared codes', async (check) => {
+        await visit(app, chrome, `${server.origin}/`)
+        await askDevQuestion(app, firstVisitCodeQuestion())
+        const panel = await waitQuestion(app)
+        await panel.waitForSelector('.q:not(.arming)')
+        const said = await readQuestion(panel)
+        check('the message asks what the site wants, and the origin is named once', said.message === 'This Web3site wants to:' && said.origin === 'https://bisq.eth', JSON.stringify(said))
+        check('four rows: a permission, then the two groups of the network code and the score group', said.choices.length === 4 && said.risks.join('|') === 'Low|Low|Medium|Low', JSON.stringify(said))
+        check('every switch starts off', (await readSwitches(panel)).every((row) => !row.on), JSON.stringify(await readSwitches(panel)))
+        check('each code row says who would answer it and what it learns', (await panel.locator('.q-choice-detail').allTextContents()).slice(-3).every((line) => line.startsWith('Answered by ') && line.includes('\nWhat it learns: ')))
+        check('no line about pressing twice while no row is high', said.doubleNote === '')
+        const fit = await panelFits(panel)
+        check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
+        await state(check, app, `first-visit-code-rows-${scheme}`, {
+          expected: 'A question panel floats under the address pill, its top edge crossing into the toolbar. Its header names "https://bisq.eth" and, at the right end of the same line, a small green shield with "L4 · Attila". Under it, in bold, "This Web3site wants to:", then a list of rows that scrolls (a thin scrollbar at its right edge). Each row has a round icon, its words, and at the right end a rounded chip and a switch that is off. The first row is "Store files in a private folder for this site on this device" with a grey "Low" chip. The second, "Read your Ethereum balances and contract state", has a network icon, the code "ETH_NET_0_1" in small grey type under its words, two dim lines "Answered by Helios (this computer) · Connection L2 · Orivon" and "What it learns: the addresses and contracts this site asks about", and a grey "Low" chip. The third row, "Send transactions you have signed" with the same code, is cut off by the bottom of the list. Below the list a dim line "This Web3site asked for these together; turning one off may break it.", then the dim lines \'Claims to be "Bisq".\' and "If you allow anything, Orivon keeps it offline: its checked files stay on this computer." (wrapping to two lines). At the bottom right two buttons: Close as plain text and Grant all filled. Both buttons sit inside the card with room below them; nothing at the card\'s lower edge is cut. There is no line about pressing twice, and no chip, switch or row is green.',
+          action: 'Asked the panel the question a first visit draws for a site that asks for one permission and declares two codes, through the test hook.',
+          ignore: [FIXTURE_ADDRESS]
+        })
+        await panel.locator('.q-choice-list').evaluate((list) => { list.scrollTop = list.scrollHeight })
+        const bottom = await panel.evaluate(() => { const list = document.querySelector('.q-choice-list') as HTMLElement; return list.scrollTop + list.clientHeight >= list.scrollHeight - 1 })
+        check('scrolling the rows to the end shows the last row, and the buttons stay in view', bottom && (await panelFits(panel)).fits)
+        await state(check, app, `first-visit-code-rows-scrolled-${scheme}`, {
+          expected: 'The same panel with its list of rows scrolled to the end. The rows now in view are "Send transactions you have signed" (network icon, the code "ETH_NET_0_1", the dim line "Answered by Helios (this computer) · Connection L2 · Orivon" and "What it learns: the transactions you send", an amber "Medium" chip) and "See what your Web3 Score provider says about sites" (a score icon, the code "WEB3_SCORE_0_1", the dim lines "Answered by Attila (the provider you chose) · Connection L3 · Attila" and "What it learns: the sites you ask about", a grey "Low" chip). Every switch is off. The lines below the list and the Close and Grant all buttons are in the same place as before, inside the card.',
+          action: 'Scrolled the rows of the same question to the end.',
+          pointer: 'keep',
+          ignore: [FIXTURE_ADDRESS]
+        })
+        await switchRow(panel, 'use1')
+        await answerQuestion(app, 'Close')
+        expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
+        check('Close answers with the rows switched on, named as the browser reads them', JSON.stringify((await devQuestionResults(app))[0]?.chosen) === JSON.stringify(['use1']), JSON.stringify((await devQuestionResults(app))[0]))
         check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
       })
     } finally {

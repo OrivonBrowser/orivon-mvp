@@ -65,6 +65,17 @@ describe('the gateway redirect row', () => {
   })
 })
 
+describe('the Web3 Score providers row', () => {
+  it('is an info row that says where the providers are changed, with no setting of its own', () => {
+    const candidate = row('web3-score-provider')
+    expect(candidate.label).toBe('Web3 Score providers')
+    expect(candidate.control.type).toBe('info')
+    expect(candidate.control.type === 'info' && candidate.control.text(stateWith(null))).toBe('Change in Integrations, under Scores')
+    expect(candidate.help).toContain('orivon://integrations/type/web3-score')
+    expect('key' in candidate.control).toBe(false)
+  })
+})
+
 describe('the softening row', () => {
   it('is a toggle on its own setting, always shown and always usable, under the score provider', () => {
     const candidate = row('web3-soften-level-4')

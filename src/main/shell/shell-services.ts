@@ -17,8 +17,11 @@ import { NYM_HELD_SETTINGS } from '../settings/settings-file.js'
 import { SettingsStore } from '../settings/settings-store.js'
 import { isDevEthName } from '../dev/eth-resolver.js'
 import type { UpdateOffer } from '../install/app-updates.js'
-import { createScoreProviderClient, netFetchJson } from '../browsing/score-provider-client.js'
-import type { ScoreProviderClient } from '../browsing/score-provider-client.js'
+import { createMixedScoreClient } from '../browsing/mixed-score-client.js'
+import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
+import { netFetchJson } from '../browsing/score-provider-client.js'
+import { createScoreSources } from '../integrations/builtins/scores.js'
+import type { ScoreSources } from '../integrations/builtins/scores.js'
 import { SHELL_PARTITION } from './shell-session.js'
 import { isShellUiPage } from './shell-ui-page.js'
 import { originFromUrl } from '../../broker/policy/origin.js'
@@ -62,6 +65,7 @@ import { tunnelLookFor } from '../route/tunnel-mark.js'
 import type { TunnelLook } from '../route/tunnel-mark.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import type { SubsystemContext } from '../registry.js'
+import type { CallTracker } from '../standards/call-tracker.js'
 import { scoreAnswerKeptMs } from '../verifier/test-seam.js'
 import { TabLifecycle } from './tab-lifecycle.js'
 import { createNetworks } from '../networks/networks-runner.js'
@@ -101,8 +105,9 @@ export interface ShellServices {
   readonly searchEngines: SearchEngineStore
   readonly session: SessionLog
   readonly settings: SettingsStore
-  /** The Web3 Score provider the person chose, with one cache for every window. */
-  readonly scoreProvider: ScoreProviderClient
+  /** The Web3 Score providers the person has on, mixed, each with one cache for every window. */
+  readonly scoreProvider: MixedScoreClient
+  readonly scoreSources: ScoreSources
   /** The updates offered to installed apps at a name, for the key icon; empty until the app-update subsystem has published. */
   readonly updateOffers: {
     readonly pending: (origin: string) => UpdateOffer | undefined
@@ -113,6 +118,8 @@ export interface ShellServices {
     readonly lookOf: (url: string, partition: string | undefined) => TunnelLook
     readonly onChange: (listener: () => void) => () => void
   }
+  /** The calls to a standard code that are waiting now, and when that changes; empty until the standards exist. */
+  readonly callWaits: Pick<CallTracker, 'list' | 'onChange'>
   /** The nodes Orivon runs on this computer, for the Available networks popup and the dot on its button. */
   readonly networks: NetworksSource
   /** What the person told each site it may do; a private session keeps it in memory. */
@@ -159,6 +166,7 @@ export function createShellServices (userDataPath: string, runtime: Runtime, ctx
   try {
     rmSync(join(userDataPath, 'app-use.json'), { force: true })
   } catch {}
+  const scoreSources = createScoreSources(() => ctx.integrations)
   return {
     bookmarks: new BookmarkStore(join(userDataPath, 'bookmarks.json'), undefined, undefined, startsFromDefaultProfile() ? () => defaultBookmarks(currentDefaultProfileDir()) : undefined),
     closedTabs,
@@ -194,7 +202,8 @@ export function createShellServices (userDataPath: string, runtime: Runtime, ctx
     searchEngines: new SearchEngineStore(join(userDataPath, 'search-engines.json'), { readOnly: runtime.isPrivate }),
     session: runtime.isPrivate || kiosk ? new NullSessionStore() : new SessionStore(join(userDataPath, 'session.json')),
     settings,
-    scoreProvider: createScoreProviderClient({ providerAddress: () => settings.get('web3.scoreProvider'), isDevEthName, fetchJson: netFetchJson, answerKeptMs: scoreAnswerKeptMs() }),
+    scoreSources,
+    scoreProvider: createMixedScoreClient({ sources: scoreSources.list, mixOn: () => settings.get('web3.scoreMix'), isDevEthName, fetchJson: netFetchJson, answerKeptMs: scoreAnswerKeptMs() }),
     updateOffers: {
       pending: (origin) => ctx.appUpdates?.pending(origin),
       onChange: (listener) => ctx.appUpdates?.onChange(listener) ?? (() => {})
@@ -209,6 +218,10 @@ export function createShellServices (userDataPath: string, runtime: Runtime, ctx
         return tunnelLookFor({ state: routes.hub.state(origin), temporary: isTemporaryRoutePartition(partition), own: routes.hub.kindOf(origin), session: routes.controller.tunnelOf(holder) })
       },
       onChange: (listener) => ctx.routes?.hub.onChange(() => { listener() }) ?? (() => {})
+    },
+    callWaits: {
+      list: () => ctx.standards?.tracker.list() ?? [],
+      onChange: (listener) => ctx.standards?.tracker.onChange(listener) ?? (() => {})
     },
     networks: createNetworks(settings, ctx),
     siteSettings: new SiteSettingsStore(runtime.isPrivate ? null : join(userDataPath, 'site-settings.json')),

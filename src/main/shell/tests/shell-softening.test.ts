@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SiteTrust, Web3Score } from '../../browsing/site-trust.js'
+import { NO_MIX } from '../../../trust/score-mix.js'
+import type { Mix } from '../../../trust/score-mix.js'
 import { badgeOf, createShellSoftening, shownScoreOf } from '../shell-softening.js'
 
 const SITE = 'https://site.eth'
@@ -9,8 +11,11 @@ const SCORE: Web3Score = {
   unscored: false, noProvider: false, unreachable: false, unprotected: false, server: undefined
 }
 
-/** The slice of a trust `web3Score` reads, for a page a provider judged (or did not). */
-function trust (shown: { level: number, judged: boolean, status?: string, pending?: boolean }): SiteTrust {
+/** The first provider in the order judged Level 4, and none warns. */
+const UNLOCKS: Mix = { ...NO_MIX, shown: { level: 4, by: 'Attila' }, unlock: true }
+
+/** The slice of a trust `web3Score` reads, for a page a provider judged (or did not). `mix` defaults to the first provider having judged it. */
+function trust (shown: { level: number, judged: boolean, status?: string, pending?: boolean, mix?: Mix }): SiteTrust {
   return {
     levelOverride: undefined,
     displayedLevel: shown.level,
@@ -19,13 +24,22 @@ function trust (shown: { level: number, judged: boolean, status?: string, pendin
     judgedShown: shown.judged,
     judged: shown.judged ? { status: 'judged', provider: { name: 'Attila', address: 'ipfs://attila.eth/score' } } : { status: shown.status ?? 'no-score' },
     homePending: shown.pending ?? false,
+    mix: shown.mix ?? { ...NO_MIX, unlock: shown.judged && shown.level === 4 },
     ddoc: { status: 'verified' }
   } as unknown as SiteTrust
 }
 
 describe('shownScoreOf', () => {
   it('reads a level a provider judged as judged', () => {
-    expect(shownScoreOf(SCORE)).toEqual({ judged: true, level: 4, anyWarning: false, badge: { level: 4, by: 'Attila' } })
+    expect(shownScoreOf(SCORE, UNLOCKS)).toEqual({ judged: true, level: 4, anyWarning: false, badge: { level: 4, by: 'Attila' } })
+  })
+
+  it('does not read as judged a level a later provider gave while the first one could not be reached, though the shield names that provider', () => {
+    expect(shownScoreOf(SCORE, { ...UNLOCKS, unlock: false, shown: { level: 4, by: 'Kann' } })).toMatchObject({ judged: false, level: 4, badge: { level: 4, by: 'Attila' } })
+  })
+
+  it('carries a warning from any provider', () => {
+    expect(shownScoreOf(SCORE, { ...UNLOCKS, warnings: [{ by: 'Kann', kind: 'phishing' }] })?.anyWarning).toBe(true)
   })
 
   it('reads no score as none', () => {
@@ -38,7 +52,7 @@ describe('shownScoreOf', () => {
       { ...SCORE, overridden: true },
       { ...SCORE, pending: true },
       { ...SCORE, unreachable: true }
-    ]) expect(shownScoreOf(score)?.judged, JSON.stringify(score)).toBe(false)
+    ]) expect(shownScoreOf(score, UNLOCKS)?.judged, JSON.stringify(score)).toBe(false)
   })
 })
 
@@ -81,6 +95,10 @@ describe('createShellSoftening', () => {
   it('does not soften a Level 4 the provider did not judge, or a judged level below 4', async () => {
     expect((await softening(trust({ level: 4, judged: false }))(SITE)).level).toBeUndefined()
     expect((await softening(trust({ level: 3, judged: true }))(SITE)).level).toBeUndefined()
+  })
+
+  it('does not soften a Level 4 shown from a later provider, since only the first one in the order may unlock', async () => {
+    expect((await softening(trust({ level: 4, judged: true, mix: { ...NO_MIX, shown: { level: 4, by: 'Kann' }, unlock: false } }))(SITE)).level).toBeUndefined()
   })
 
   it('does not soften while the provider is still being asked, when it did not answer, or when no window can say', async () => {

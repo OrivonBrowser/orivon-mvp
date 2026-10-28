@@ -11,7 +11,7 @@
   },
   "groups": {
     "resolve": {
-      "words": "Look up the records of names",
+      "words": "Look up names such as bisq.eth and what they point to",
       "risk": 2,
       "section": "name-resolution",
       "learns": "the names the site asks about",
