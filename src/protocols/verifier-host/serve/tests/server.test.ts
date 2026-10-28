@@ -16,7 +16,7 @@ import { DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER } from '../../../../l
 import { leafOf } from '../../../../loader/leaf-hash.js'
 import { MAX_BUFFERED_BYTES, createVerifierServer } from '../server.js'
 import { RoutedSites, SITE_TTL_MS, Sites } from '../sites.js'
-import type { SiteSource } from '../sites.js'
+import type { ServedSites, SiteRecord } from '../sites.js'
 import type { SourceHeldNotice } from '../../protocol.js'
 import { BlockSource } from '../../../ipfs/blockstore.js'
 import { DEFAULT_LIMITS } from '../../../ipfs/limits.js'
@@ -663,12 +663,14 @@ describe('the loopback server, for a file whose leaf the caller expects', () => 
 describe('the loopback server, for a site held back from a source nothing can check', () => {
   const notices: Array<Omit<SourceHeldNotice, 'type'>> = []
   const mounted: Array<{ host: string, hold: readonly string[] | undefined }> = []
-  const sites: SiteSource = {
-    get: async (host, _partition, _route, _retry, _fresh, choice) => {
-      mounted.push({ host, hold: choice?.holdUnchecked })
-      if (choice?.holdUnchecked !== undefined) throw new SourceHeld('https', 'the https row is a source Orivon cannot check', 'pick.example.org')
-      return { site, resolver: 'stub', mountedAt: Date.now(), candidates: [], recordTypes: [] }
-    }
+  const getHeldSite = async (host: string, choice?: { readonly holdUnchecked?: readonly string[] }): Promise<SiteRecord> => {
+    mounted.push({ host, hold: choice?.holdUnchecked })
+    if (choice?.holdUnchecked !== undefined) throw new SourceHeld('https', 'the https row is a source Orivon cannot check', 'pick.example.org')
+    return { site, resolver: 'stub', mountedAt: Date.now(), candidates: [], recordTypes: [] }
+  }
+  const sites: ServedSites = {
+    get: async (host, _partition, _route, _retry, _fresh, choice) => await getHeldSite(host, choice),
+    latest: async (host, _partition, _route, _retry, choice) => await getHeldSite(host, choice)
   }
   let heldServer: Server
   let heldPort: number
