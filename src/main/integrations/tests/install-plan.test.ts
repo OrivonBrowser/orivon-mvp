@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { declarationHashOf } from '../../../loader/manifest/integrations.js'
 import { integrationGrantRow } from '../../../standards/risk-table.js'
+import { createLiveRegistry } from '../../standards/live-registry.js'
+import { createStandardsService } from '../../standards/standards-service.js'
 import { buildInstallPlan, checkDeclaration, privateRefusal } from '../install-plan.js'
 import type { InstallPlan } from '../install-plan.js'
 import { ROOT, SHA, manifestRead, planDeps, providerTable, standardsWith, withUses } from './plan-support.js'
@@ -97,6 +99,15 @@ describe('the uses a declaration lists', () => {
     expect(uses?.[0]?.answeredBy).toEqual([{ id: 'helios', name: 'Helios', where: 'this computer' }])
     expect(uses?.[1]?.answeredBy).toEqual([])
     expect(uses?.[0]?.groups[0]).toMatchObject({ section: 'read', risk: 2, reach: 'free' })
+  })
+
+  it('reads them from the standards service of the process, the person\'s order included', async () => {
+    const service = createStandardsService({ registry: createLiveRegistry() })
+    service.providers.add({ id: 'dallas', name: 'Dallas node', where: 'a server', codes: ['ETH_NET_0_1'], call: async () => null })
+    service.providers.add({ id: 'helios', name: 'Helios', where: 'this computer', codes: ['ETH_NET_0_1'], call: async () => null })
+    service.providers.order('ETH_NET_0_1', ['helios', 'dallas'])
+    const result = await buildInstallPlan(planDeps(manifestRead([withUses(search, 'ETH_NET_0_1_READONLY')]), { standards: service }).deps, { hintedUrl: ORIGIN })
+    expect(result.ok && result.plan.items[0]?.uses[0]?.answeredBy.map((answerer) => answerer.id)).toEqual(['helios', 'dallas'])
   })
 
   it('has no groups for a code nobody defines, and says so', async () => {
