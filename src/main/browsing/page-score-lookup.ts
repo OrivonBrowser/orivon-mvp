@@ -1,4 +1,4 @@
-// What `orivon.trust.websiteScore` answers: the Web3 Score provider the person chose, asked about the content an
+// What `orivon.trust.websiteScore` answers: the Web3 Score providers the person has on, mixed, asked about the content an
 // address names, for a page that holds the `trust.score` grant (docs/architecture/web3-score-provider.md, ADR-0058).
 // The grant is the broker's check; this is what runs once it holds. A judged level counts only where the
 // shield would count it: at a name the evaluation lists or at the content's own address
@@ -17,8 +17,8 @@ import { judgedLevelCountsAt, nameBinding } from '../../trust/name-binding.js'
 import type { ShownAt } from '../../trust/name-binding.js'
 import type { ManifestAtRoot } from '../../loader/fetch/manifest-at-root.js'
 import type { WebsiteScore } from '../../contracts/index.js'
-import { createScoreProviderClient } from './score-provider-client.js'
-import type { ScoreProviderClient, ScoreProviderDeps } from './score-provider-client.js'
+import { createMixedScoreClient } from './mixed-score-client.js'
+import type { MixedScoreClient, MixedScoreDeps } from './mixed-score-client.js'
 import { readHomeAtRoot } from './site-home.js'
 
 /** Explore asks about some sixty sites on one load. */
@@ -32,7 +32,7 @@ const IPFS_ADDRESS = /^ipfs:\/\/([^/?#\s]+)/i
 const SWARM_ADDRESS = /^bzz:\/\/([^/?#\s]+)/i
 const BARE_ETH_ADDRESS = /^[^:/?#\s]+\.eth(?:[/?#]|$)/i
 
-export interface PageScoreDeps extends ScoreProviderDeps {
+export interface PageScoreDeps extends MixedScoreDeps {
   /** The content CID a `.eth` host names, resolved by the verifier in `partition`; undefined or a throw when it does not resolve. */
   readonly resolveEthContent: (host: string, partition: string) => Promise<string | undefined>
   /** The manifest of the content `cid` names, read through `origin` (`Loader.manifestAt`), only for an evaluation that lists no names; the shield reads it the same way. */
@@ -82,12 +82,12 @@ export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup {
   const now = deps.now ?? Date.now
   const limiter = createTokenBucketLimiter({ capacity: PAGE_LOOKUP_CAPACITY, refillPerSecond: PAGE_LOOKUP_REFILL_PER_SECOND, now })
   // Least recently used first: a Map keeps insertion order, and a use re-inserts.
-  const clients = new Map<string, ScoreProviderClient>()
+  const clients = new Map<string, MixedScoreClient>()
 
-  function clientFor (caller: string): ScoreProviderClient {
+  function clientFor (caller: string): MixedScoreClient {
     let client = clients.get(caller)
     if (client === undefined) {
-      client = createScoreProviderClient({ providerAddress: deps.providerAddress, isDevEthName: deps.isDevEthName, fetchJson: deps.fetchJson, now })
+      client = createMixedScoreClient({ sources: deps.sources, mixOn: deps.mixOn, isDevEthName: deps.isDevEthName, fetchJson: deps.fetchJson, now })
       if (clients.size >= MAX_CALLERS) clients.delete(clients.keys().next().value!)
     } else {
       clients.delete(caller)
@@ -120,8 +120,8 @@ export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup {
   }
 
   async function answer (caller: string, address: string): Promise<WebsiteScore> {
-    const configured = deps.providerAddress().trim()
-    if (configured === '') return { provider: null, level: null }
+    const first = deps.sources()[0]
+    if (first === undefined) return { provider: null, level: null }
     const client = clientFor(caller)
     const named = contentNamedBy(address)
     const routed = deps.routedCaller?.(caller) === true
@@ -131,8 +131,8 @@ export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup {
     } catch {
       content = undefined
     }
-    if (content === undefined) return { provider: await client.providerName(caller) ?? configured, level: null }
-    const verdict = await client.verdictFor(scoreIdOf({ kind: 'cid', value: content.cid }), undefined, caller)
+    if (content === undefined) return { provider: await client.providerName(caller) ?? first.address, level: null }
+    const { verdict } = await client.verdictFor(scoreIdOf({ kind: 'cid', value: content.cid }), undefined, caller)
     switch (verdict.status) {
       case 'judged': {
         const level = verdict.evaluation.trustlessity.level
@@ -154,7 +154,7 @@ export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup {
       try {
         return await answer(callerOrigin, address)
       } catch {
-        return { provider: deps.providerAddress().trim() || null, level: null }
+        return { provider: deps.sources()[0]?.address ?? null, level: null }
       }
     }
   }

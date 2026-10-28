@@ -215,7 +215,7 @@ grant is the person's consent to that pattern.
 
 What follows bounds this build of Orivon, not the standard.
 
-- **Orivon's own provider until changed.** Settings, Web3, "Web3 Score provider" holds the official provider's address, `ipfs://attila.orivonstack.eth/score`, in a profile with none saved; a person who clears it saves the empty value and asks nothing of anyone, and one who types another address asks that one (`ADR-0056`).
+- **Orivon's own provider until changed.** The registry of integrations lists the providers (Integrations, under Scores). A profile with none chosen has Attila, whose address is `ipfs://attila.orivonstack.eth/score`, on; a person who turns it off asks nothing of anyone, and one who installs another provider asks that one as well, or alone once Attila is off (`ADR-0056`, [Several providers](#several-providers)).
 - **Only over DDOC.** A site is looked up only when its observed Website level is 2, so the files
   shown are the files the identifier names: an installed app's bundle hash, or the CID a `.eth`
   name or an `ipfs://` address resolved to. On a local origin in developer mode, the bundle hash
@@ -251,8 +251,8 @@ What follows bounds this build of Orivon, not the standard.
   `domain` when the evaluation lists no names) and the pointers verified, turns the notice
   into the question "switch to the new version?". No evaluation, no provider or an unreachable one
   leaves the notice and the key icon's Trust & Force update (`ADR-0056`).
-- **Softens a high-risk colour, never what a site may do.** When the first provider's judged Level 4 is what the
-  shield shows, no provider warns and `consent.softenForLevel4` is on (the default), a site's high-risk requests
+- **Softens a high-risk colour, never what a site may do.** When the judged Level 4 the shield shows is the first
+  provider's in the person's order, no provider warns and `consent.softenForLevel4` is on (the default), a site's high-risk requests
   show in amber instead of red and without the double press. Severe requests never change, a lookup that is pending
   or unreachable never softens, and the broker grants the same either way
   (`ADR-TBD-four-risk-levels-and-softening-by-web3-score`).
@@ -278,3 +278,26 @@ What follows bounds this build of Orivon, not the standard.
   resolved in a verifier partition of that origin's own, so one page cannot learn from timing a lookup
   which sites the person opened or which another page asked about. Lookups are limited per origin to a
   burst of 128 refilling at 2 a second; past that the call rejects `limit`.
+
+## Several providers
+
+What follows bounds this build of Orivon, not the standard: a provider cannot tell how many others the person has on.
+
+The providers that are on are asked about every page, in the person's order, each with a cache of its own, and what they
+say is mixed (`src/trust/score-mix.ts`).
+
+- **Showing takes one voice.** The level shown is the first provider in the order that judged the page, named. A provider
+  that is unreachable, has no score for the page, or has not answered yet is passed over; while the first is still being
+  asked, the shield asks again soon. The Web3 Score page and the site's mark name the provider whose level they show.
+- **Unlocking takes agreement.** What a mix may loosen (a high-risk colour shown softer) needs the first provider in the order to
+  have judged Level 4 and no provider to warn. A Level 4 from a later provider, shown because the first did not answer, loosens
+  nothing. An update at a name is verified by the first provider alone.
+- **Mixing can be turned off.** With `web3.scoreMix` off only the first provider is asked, so a second one learns nothing, and
+  the level shown is the first's or none.
+- **What each provider learns.** Each provider that is asked learns what the one provider did: a bucket, and the address the
+  request came from, for every page looked up ([What the provider learns](#what-the-provider-learns)). A page that holds
+  `trust.score` makes every provider on learn the pattern of buckets one page load produces.
+- **A settings file that holds the retired key.** The address under `web3.scoreProvider` is read into the registry at each start while
+  the file holds it: it becomes the installed provider "Your provider", the only one on, with Attila installed and off.
+  A provider on this computer lives until the browser quits, so its address stays in the file and the row is rebuilt at the next
+  start.

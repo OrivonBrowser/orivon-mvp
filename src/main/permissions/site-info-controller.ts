@@ -27,7 +27,7 @@ import type { SofteningFor } from '../consent/score-softening.js'
 import type { SiteTrust } from '../browsing/site-trust.js'
 import type { DeliveryLevel, PinCoverageEvidence } from '../../trust/delivery-ladder.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
-import type { ProviderVerdict } from '../../trust/score-provider.js'
+import type { MixedVerdict } from '../../trust/score-mix.js'
 import type { PinRecord } from '../../broker/policy/pin.js'
 import type { NameEvidence } from '../verifier/name-evidence.js'
 import { canTunnel } from '../route/site-partition.js'
@@ -86,7 +86,7 @@ export interface SiteTrustSources {
   /** The bundle hash of the DDOC hash tree a local origin serves in developer mode (`../dev/local-ddoc.ts`). */
   readonly localDdocHashFor: (origin: string) => Promise<string | undefined>
   /** The chosen Web3 Score provider's verdict (`../browsing/score-provider-client.ts`). */
-  readonly providerVerdictFor: (id: string | undefined, waitMs: number, origin?: string) => Promise<ProviderVerdict>
+  readonly providerVerdictFor: (id: string | undefined, waitMs: number, origin?: string) => Promise<MixedVerdict>
   /** Where the person chose each site loads from; without it nothing can be chosen. */
   readonly loadChoices?: LoadChoiceAccess
 }
@@ -331,10 +331,10 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
       const choices = trustSources.loadChoices
       const loading = name === undefined || choices === undefined ? undefined : buildSiteLoading(choices.get(origin), choices.order(), name)
       const judgedId = providerIdFor(trust)
-      const verdict = await trustSources.providerVerdictFor(judgedId, PROVIDER_WAIT_MS, origin)
+      const { verdict, mix } = await trustSources.providerVerdictFor(judgedId, PROVIDER_WAIT_MS, origin)
       const liveCid = trust.level.assessable?.kind === 'cid' && name?.content !== undefined && 'cid' in name.content ? name.content.cid : undefined
       const at = shownAt(origin, judgedId, localDevHash !== undefined)
-      return withProviderVerdict(loading === undefined ? trust : { ...trust, loading }, verdict, await placementOf(loader, origin, pin, liveCid, verdict, at, PROVIDER_WAIT_MS))
+      return withProviderVerdict(loading === undefined ? trust : { ...trust, loading }, verdict, await placementOf(loader, origin, pin, liveCid, verdict, at, PROVIDER_WAIT_MS), mix)
     },
 
     async storageDeclarationFor (url) {

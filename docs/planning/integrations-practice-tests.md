@@ -1199,6 +1199,30 @@ PT-S2-04-3  The tunnel, the load order and uBlock Origin chosen elsewhere show i
 
 ### S2-08a Several Web3 Score providers: registry list, per-provider clients, pure mixer
 
+```
+PT-S2-08a-1  Two real providers: the first one's level is shown and named, and the shield settles with Explore open
+  Added:     2026-10-28, S2-08a, branch wip/int-S2-08a
+  Check:     with the official provider and a second provider on, the level shown is the official one's, and a page that makes the browser look up many sites does not slow the shield
+  Why here:  the e2e tests serve both providers from this machine; whether a public host, the real ENS lookup of the official provider and a page that asks about sixty sites at once keep the shield quick is only seen on the network
+  Setup:     a build of the branch with a profile that never chose a provider (the official one on); a second provider published on a public https host, rating a known site lower than the official one does; Explore installed
+  Steps:     1. Install the second provider in Integrations, under Scores, and leave both on. 2. Open the known site and read the shield and the Web3 Score page. 3. Turn the official provider off and read them again. 4. Turn it on and open Explore, then watch the shield of the tab for the length of the load. 5. Open Settings, Web3.
+  Expected:  step 2 shows the official provider's level named as such; step 3 shows the second provider's level named as such; the shield of step 4 settles within 3 seconds of the page finishing; the Web3 Score providers row in step 5 sends the person to Integrations and holds no address
+  Failure:   the second provider's level is shown while the official one answered, a provider turned off is still asked (see Network in the report page), or the shield keeps spinning while Explore loads
+  Evidence:  a screenshot of the shield and the Web3 Score page for steps 2 and 3, and the Network list of the report page after step 4
+  Status:    open
+
+PT-S2-08a-2  A profile that held its own provider keeps it, alone, after the update
+  Added:     2026-10-28, S2-08a, branch wip/int-S2-08a
+  Check:     a settings file that holds a public https provider address becomes the installed "Your provider", the only one on, and the key leaves the file
+  Why here:  the unit tests prove the migration on a temporary folder; a real profile with a real settings file and a real second start is the case that decides whether a person keeps the provider they chose
+  Setup:     a profile made by the previous build whose settings.json holds web3.scoreProvider set to the address of a provider on a public https host; the build of the branch
+  Steps:     1. Start the branch's build on that profile. 2. Open Integrations, under Scores. 3. Look up a known site and read the shield. 4. Quit and read settings.json. 5. Start again and open Integrations, under Scores.
+  Expected:  step 2 lists Attila off and "Your provider" on, allowed in private windows; step 3 shows that provider's level named as such and the official provider is never asked; step 4 shows no web3.scoreProvider in the file; step 5 lists the same rows with nothing changed
+  Failure:   the official provider is on beside the person's own, the person's provider is missing after the second start, or the key is still in the file
+  Evidence:  a screenshot of each list, and the settings file after step 4
+  Status:    open
+```
+
 ### S2-08b Connection levels from the score provider's connection subject; 'not rated' otherwise
 
 ### S2-09 Score disagreement UI: site info header, Web3 Score page, mark tooltip, Scores view

@@ -23,6 +23,8 @@ import type { NameBinding, ShownAt } from '../../trust/name-binding.js'
 import { originHost } from '../../trust/home-line.js'
 import { canonicalCid } from '../../protocols/ipfs/names.js'
 import type { ProviderVerdict } from '../../trust/score-provider.js'
+import { NO_MIX } from '../../trust/score-mix.js'
+import type { Mix } from '../../trust/score-mix.js'
 import type { PinRecord } from '../../broker/policy/pin.js'
 import type { EvidenceRow, LoadedFrom, NameEvidence } from '../verifier/name-evidence.js'
 import type { SiteLoading } from './site-loading.js'
@@ -48,8 +50,10 @@ export interface SiteTrust {
    * when this origin has none. Never folded into `level` above -- `level.level` stays exactly
    * what this browser observed. */
   readonly levelOverride: ScoreLevel | undefined
-  /** What the chosen Web3 Score provider said about this page's content identity. */
+  /** What the Web3 Score provider whose level is shown said about this page's content identity; when none judged it, the most telling answer of the others. */
   readonly judged: ProviderVerdict
+  /** What the providers the person has on say together: who agrees, and whether the first one in their order unlocks. */
+  readonly mix: Mix
   /** `displayedLevel` is that provider's judged Level 3 or 4, not what this browser observed. */
   readonly judgedShown: boolean
   /**
@@ -110,7 +114,7 @@ export function web3Score (trust: SiteTrust | null): Web3Score | null {
     level: trust.displayedLevel,
     overridden,
     judgedBy: trust.judgedShown && trust.judged.status === 'judged' ? trust.judged.provider.name : undefined,
-    pending: trust.judged.status === 'pending' || trust.homePending,
+    pending: trust.judged.status === 'pending' || trust.mix.pendingFirst || trust.homePending,
     delivery: trust.displayedDelivery,
     deliveryOverridden: trust.deliveryOverride !== undefined,
     localDev: trust.ddoc.status === 'local-dev',
@@ -188,6 +192,7 @@ export function buildSiteTrust (
     server: name?.content !== undefined && 'server' in name.content ? { host: name.content.server, protected: name.content.protected } : undefined,
     levelOverride,
     judged: { status: 'off' },
+    mix: NO_MIX,
     judgedShown: false,
     nameBinding: undefined,
     binding: 'not-applicable',
@@ -240,8 +245,9 @@ export function listsNames (verdict: ProviderVerdict): boolean {
 /**
  * A judged level counts only where `placement` allows it. Where it does not, the verdict stays
  * on the trust for the page to explain, and the displayed level is what this browser observed.
+ * `judged` is the verdict of the provider whose level the mix shows (`../../trust/score-mix.ts`).
  */
-export function withProviderVerdict (trust: SiteTrust, judged: ProviderVerdict, placement: Placement): SiteTrust {
+export function withProviderVerdict (trust: SiteTrust, judged: ProviderVerdict, placement: Placement, mix: Mix = NO_MIX): SiteTrust {
   const judgedLevel = judged.status === 'judged' ? judged.evaluation.trustlessity.level : undefined
   const names = judged.status === 'judged' ? judged.evaluation.names : []
   const bound = placement.rule === 'names' ? nameBinding(names, placement.at) : undefined
@@ -253,6 +259,7 @@ export function withProviderVerdict (trust: SiteTrust, judged: ProviderVerdict, 
   return {
     ...trust,
     judged,
+    mix,
     judgedShown: shown !== observedOrOverride,
     judgedElsewhere: !counted && wouldShow,
     nameBinding: judged.status === 'judged' ? bound : undefined,

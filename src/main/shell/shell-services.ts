@@ -16,8 +16,10 @@ import { NYM_HELD_SETTINGS } from '../settings/settings-file.js'
 import { SettingsStore } from '../settings/settings-store.js'
 import { isDevEthName } from '../dev/eth-resolver.js'
 import type { UpdateOffer } from '../install/app-updates.js'
-import { createScoreProviderClient, netFetchJson } from '../browsing/score-provider-client.js'
-import type { ScoreProviderClient } from '../browsing/score-provider-client.js'
+import { createMixedScoreClient } from '../browsing/mixed-score-client.js'
+import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
+import { netFetchJson } from '../browsing/score-provider-client.js'
+import { scoreSourcesFrom } from '../integrations/builtins/scores.js'
 import { SHELL_PARTITION } from './shell-session.js'
 import { isShellUiPage } from './shell-ui-page.js'
 import { originFromUrl } from '../../broker/policy/origin.js'
@@ -100,8 +102,8 @@ export interface ShellServices {
   readonly searchEngines: SearchEngineStore
   readonly session: SessionLog
   readonly settings: SettingsStore
-  /** The Web3 Score provider the person chose, with one cache for every window. */
-  readonly scoreProvider: ScoreProviderClient
+  /** The Web3 Score providers the person has on, mixed, each with one cache for every window. */
+  readonly scoreProvider: MixedScoreClient
   /** The updates offered to installed apps at a name, for the key icon; empty until the app-update subsystem has published. */
   readonly updateOffers: {
     readonly pending: (origin: string) => UpdateOffer | undefined
@@ -193,7 +195,7 @@ export function createShellServices (userDataPath: string, runtime: Runtime, ctx
     searchEngines: new SearchEngineStore(join(userDataPath, 'search-engines.json'), { readOnly: runtime.isPrivate }),
     session: runtime.isPrivate || kiosk ? new NullSessionStore() : new SessionStore(join(userDataPath, 'session.json')),
     settings,
-    scoreProvider: createScoreProviderClient({ providerAddress: () => settings.get('web3.scoreProvider'), isDevEthName, fetchJson: netFetchJson, answerKeptMs: scoreAnswerKeptMs() }),
+    scoreProvider: createMixedScoreClient({ sources: () => scoreSourcesFrom(ctx.integrations), mixOn: () => settings.get('web3.scoreMix'), isDevEthName, fetchJson: netFetchJson, answerKeptMs: scoreAnswerKeptMs() }),
     updateOffers: {
       pending: (origin) => ctx.appUpdates?.pending(origin),
       onChange: (listener) => ctx.appUpdates?.onChange(listener) ?? (() => {})

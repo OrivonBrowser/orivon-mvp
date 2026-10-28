@@ -54,6 +54,8 @@ import { DEFAULT_LOAD_ORDER, parseLoadOrder } from '../protocols/resolution/load
 import { createPageScoreLookup } from './browsing/page-score-lookup.js'
 import { installStandards } from './standards/install-standards.js'
 import { startBuiltins } from './networks/builtins-runner.js'
+import { scoreSourcesFrom } from './integrations/builtins/scores.js'
+import { migrateScoreProvider } from './integrations/migrate-score-provider.js'
 import { installSchemeRouting } from './scheme-routing/install-scheme-routing.js'
 import { netFetchJson } from './browsing/score-provider-client.js'
 import { isDevEthName } from './dev/eth-resolver.js'
@@ -231,7 +233,8 @@ export function boot (runtime: Runtime): void {
     publishScoreSofteningFor(ctx, createShellSoftening({ siteTrustFor: (origin) => shell.windows.liveTabsOn(origin).length === 0 ? undefined : shell.windows.focused()?.siteTrustFor?.(origin), enabled: () => shell.settings.get('consent.softenForLevel4') }))
     // Read lazily by the control channel, which was wired before the settings it reads existed (ADR-0058). Published by the standards, so a score is asked the same way by trust and by use.
     const websiteScore = createPageScoreLookup({
-      providerAddress: () => shell.settings.get('web3.scoreProvider'),
+      sources: () => scoreSourcesFrom(ctx.integrations),
+      mixOn: () => shell.settings.get('web3.scoreMix'),
       isDevEthName,
       fetchJson: netFetchJson,
       routedCaller: (caller) => ctx.routes?.hub.isRouted(caller) === true,
@@ -258,6 +261,8 @@ export function boot (runtime: Runtime): void {
     applyThemeSetting(shell.settings, nativeTheme)
     // The proxy an app can be routed through is the saved one until now; from here the setting itself.
     ctx.routes?.followSettings(shell.settings)
+    // The Web3 Score provider an earlier build kept in the settings file moves into the registry, which lists the providers from here.
+    if (ctx.integrations !== undefined) migrateScoreProvider({ service: ctx.integrations, settings: shell.settings, isDevEthName })
     // The built-in integrations that mirror a setting or an extension follow it from here, and report the health of the nodes the settings switch.
     startBuiltins(shell.settings, ctx)
     // The host starts only when a .eth address is needed, by which time the settings have been read: the person's choice reaches it.

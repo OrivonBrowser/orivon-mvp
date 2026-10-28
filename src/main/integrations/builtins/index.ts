@@ -8,6 +8,7 @@ import type { ExtensionFacts } from './extensions.js'
 import { loadingSource } from './loading.js'
 import { nameResolutionSource } from './name-resolution.js'
 import { networkNodesSource } from './network-nodes.js'
+import { scoresSource } from './scores.js'
 import { standardsSource } from './standards.js'
 import { tunnelsSource } from './tunnels.js'
 
@@ -31,7 +32,8 @@ export const BUILTIN_SOURCES: readonly BuiltinSource[] = [
   loadingSource,
   dashboardSource,
   extensionsSource,
-  standardsSource
+  standardsSource,
+  scoresSource
 ]
 
 /** Every row this build ships, in the order the sources are listed. */
