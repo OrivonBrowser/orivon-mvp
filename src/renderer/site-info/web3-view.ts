@@ -41,12 +41,20 @@ const LEVEL_LABELS = [
   'Trustless in every operation and connection'
 ] as const
 
+/** Level 1 for a page the verifier loaded from a web server over plain HTTP: the same level, named as the red mark names it. */
+const UNPROTECTED_LABEL = 'Standard website (Unprotected): loaded over plain HTTP, so anyone on the network could have changed it'
+
 /** The canonical Connection-to-network meanings, summarised the same way. */
-const DELIVERY_LABELS = [
+export const DELIVERY_LABELS = [
   'Relies on a trusted, centralised party for the bytes',
-  'A proven .eth name, its content checked against that name\'s CID',
+  'A proven .eth name, its content checked against that name\'s CID or DDOC tree',
   'Trustless for data availability'
 ] as const
+
+/** The meaning of Level `n` (1 to 4); Level 1 reads Unprotected for a page loaded over plain HTTP. */
+export function levelLabel (n: number, unprotected: boolean): string {
+  return n === 1 && unprotected ? UNPROTECTED_LABEL : LEVEL_LABELS[n - 1] ?? ''
+}
 
 const SCORES_PAGE = 'docs.orivonstack.com/docs/implementations/web3-score'
 
@@ -154,9 +162,10 @@ function levelSection (trust: SiteTrust, onHelp: OnHelp): HTMLElement[] {
   const judged = !overridden && trust.judged.status === 'judged' && level === 2 && !trust.judgedElsewhere ? trust.judged : undefined
   const list = document.createElement('ul')
   list.className = 'rung-list level-list'
+  const unprotected = !overridden && displayed === 1 && trust.server?.protected === false
   LEVEL_LABELS.forEach((label, index) => {
     const n = index + 1
-    list.append(rungItem(`L${String(n)}`, label, rungState(n, displayed, judged === undefined ? 2 : 4), `level-${String(n)}`, onHelp))
+    list.append(rungItem(`L${String(n)}`, levelLabel(n, unprotected), rungState(n, displayed, judged === undefined ? 2 : 4), `level-${String(n)}`, onHelp))
   })
   const assessed = assessable === undefined
     ? 'Nothing: this page has neither a CID nor a bundle hash.'

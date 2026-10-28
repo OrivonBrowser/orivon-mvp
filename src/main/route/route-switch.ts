@@ -14,6 +14,8 @@ export interface RouteSwitchWorld {
   readonly isPersistable: (origin: string) => boolean
   /** Clears what the website at `origin` stored in the profile session named `partition`. */
   readonly removeSiteStorage?: (partition: string, origin: string) => Promise<void>
+  /** Lets go of what the website at `origin` asked the IPFS node to keep in `profile`: its pins there, and none kept elsewhere. Throws when something may remain. */
+  readonly forgetKeptFiles?: (origin: string, profile: Profile) => Promise<void>
   /** Unregisters the service workers of the website at `origin` in the session named `partition` (the shared session when undefined), so that a push or a sync wake cannot run it there. */
   readonly dropServiceWorkers?: (partition: string | undefined, origin: string) => Promise<void>
 }
@@ -46,7 +48,7 @@ export interface RouteSwitch {
   choose: (origin: string, kind: TunnelKind | null) => Promise<void>
   /** Every origin with a setting of its own or storage in a profile. */
   rows: () => TunnelRow[]
-  /** Clears what a website stored in the profiles, keeping its setting. False for an origin that is not a website with storage there. */
+  /** Clears what a website stored in the profiles, keeping its setting, and lets go of the files it kept in the IPFS node under each. False for an origin that is not a website with storage there; throws, after clearing the rest, when the node may still hold files it kept in a profile, and that profile is still listed so the removal can be repeated. */
   removeSiteStorage: (origin: string) => Promise<boolean>
 }
 
@@ -116,11 +118,21 @@ export function createRouteSwitch (routes: Pick<RouteService, 'targetOf' | 'defa
     },
     removeSiteStorage: async (origin) => {
       if (!store.isApartAnywhere(origin) || world.removeSiteStorage === undefined) return false
+      let remains: unknown
       for (const profile of PROFILES) {
         if (!store.isApart(origin, profile)) continue
+        let forgotten = true
+        try {
+          await world.forgetKeptFiles?.(origin, profile)
+        } catch (error) {
+          forgotten = false
+          remains ??= error
+        }
         await world.removeSiteStorage(profilePartitionFor(profile, origin), origin)
-        if (profileOf(store.stateOf(origin)) !== profile) store.dropApart(origin, profile)
+        // A profile whose files in the node may remain stays recorded, so the person can remove them again.
+        if (forgotten && profileOf(store.stateOf(origin)) !== profile) store.dropApart(origin, profile)
       }
+      if (remains !== undefined) throw remains
       return true
     }
   }
