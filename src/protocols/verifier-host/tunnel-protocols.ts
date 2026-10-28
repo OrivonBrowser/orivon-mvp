@@ -30,6 +30,7 @@ import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS } from '../ipfs-node/protocol.js'
 import { SWARM_NODE_IDENTITY, SWARM_NODE_WORDS } from '../swarm-node/protocol.js'
 import type { HostDeps } from './service.js'
 import type { Fetch } from '../gateways/gateways.js'
+import { lightClientFetch } from './light-client/lane-fetch.js'
 import { paceOn, routeFor } from './pace.js'
 import type { RoutePace } from '../route-pace.js'
 import { offEthSource } from './eth-rpc.js'
@@ -78,7 +79,13 @@ function startEns (config: HostConfig, deps: HostDeps, fetch: HostDeps['fetch'],
     resolvers.push(offResolver(config.lightClientOff ?? 'the Ethereum light client is not running, so no .eth name can be verified'))
     return { protocol: defineProtocol(ENS, { resolvers }), eth: offEthSource(config.lightClientOff ?? 'the Ethereum light client is not running') }
   }
-  const { provider, status } = lazyLightClient(() => deps.startLightClient(lightClient, allowlisted([...lightClient.executionRpcs, lightClient.consensusRpc], fetch, 'the light client'), () => {}, tunnel, { syncWaitMs: paceOn(route).syncWaitMs, startAfterMs: 0 }))
+  const reach = lightClientFetch(lightClient, fetch, deps.localFetch, 'the light client')
+  if ('off' in reach) {
+    const why = `the Ethereum servers set in Settings cannot be used: ${reach.off}`
+    resolvers.push(offResolver(why))
+    return { protocol: defineProtocol(ENS, { resolvers }), eth: offEthSource(why) }
+  }
+  const { provider, status } = lazyLightClient(() => deps.startLightClient(lightClient, reach.send, () => {}, tunnel, { syncWaitMs: paceOn(route).syncWaitMs, startAfterMs: 0 }))
   const ccip = tunnelCcipDeps(fetch)
   const ccipRequest: CcipRequest = async (parameters, signal) => await guardedCcipRequest(parameters, ccip, DEFAULT_CCIP_LIMITS, signal)
   resolvers.push(reportingEthWait(createEnsResolver({ ethNet: heliosOnly(provider), ccipRequest }), deps.post))

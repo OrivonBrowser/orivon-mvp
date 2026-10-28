@@ -4,7 +4,7 @@
 // The verifier host hands it the selection and a CCIP-Read request function that
 // decides where offchain lookups may go.
 
-import { BaseError, ContractFunctionRevertedError, createPublicClient, custom, decodeErrorResult, decodeFunctionResult, encodeFunctionData, hexToBytes, parseAbi, toHex } from 'viem'
+import { BaseError, ContractFunctionRevertedError, createPublicClient, custom, decodeErrorResult, decodeFunctionResult, encodeFunctionData, hexToBytes, parseAbi, toFunctionSelector, toHex } from 'viem'
 import type { Address, Hex } from 'viem'
 import { namehash, packetToBytes } from 'viem/ens'
 import { mostSpecificFailure, ResolutionError } from '../resolution/records.js'
@@ -35,6 +35,7 @@ const universalResolverAbi = parseAbi([
   'error ResolverNotContract(bytes name, address resolver)',
   'error ResolverNotFound(bytes name)',
   'error ReverseAddressMismatch(string primary, bytes primaryAddress)',
+  'error UnreachableName(bytes name)',
   'error UnsupportedResolverProfile(bytes4 selector)'
 ])
 
@@ -43,19 +44,32 @@ const textAbi = parseAbi(['function text(bytes32 node, string key) view returns 
 const multicallAbi = parseAbi(['function multicall(bytes[] data) view returns (bytes[] results)'])
 
 /** Reverts that say something about the whole name, not about one record of it. */
-const WHOLE_NAME_REVERTS: ReadonlySet<string | undefined> = new Set(['ResolverNotFound', 'ResolverNotContract', 'DNSEncodingFailed'])
+const WHOLE_NAME_REVERTS: ReadonlySet<string | undefined> = new Set(['ResolverNotFound', 'ResolverNotContract', 'DNSEncodingFailed', 'UnreachableName'])
 
 /** What the Universal Resolver's reverts mean for a contenthash lookup. */
 const REVERT_FAILURES: Readonly<Record<string, ResolutionFailure>> = {
   ResolverNotFound: 'not-found',
   ResolverNotContract: 'not-found',
+  UnreachableName: 'not-found',
   UnsupportedResolverProfile: 'not-found',
   DNSEncodingFailed: 'invalid-name',
   // An offchain gateway that failed, or the name's resolver reverting, is
-  // not a proven absence: another try may answer.
+  // not a proven absence: another try may answer. The one resolver revert
+  // that is one is read by isUnreachableName.
   HttpError: 'unavailable',
   InvalidBatchGatewayResponse: 'unavailable',
   ResolverError: 'unavailable'
+}
+
+const UNREACHABLE_NAME = toFunctionSelector('UnreachableName(bytes)')
+
+/**
+ * A resolver's own revert that proves the name has no resolver. ENSv2's
+ * mirror of the v1 registry answers this way for a v1 name with none, and
+ * the Universal Resolver passes it on wrapped in ResolverError.
+ */
+function isUnreachableName (errorData: unknown): boolean {
+  return typeof errorData === 'string' && errorData.slice(0, 10).toLowerCase() === UNREACHABLE_NAME
 }
 
 export type { Eip1193Provider }
@@ -106,6 +120,7 @@ function failureOf (error: unknown): ResolutionError {
     const revert = error.walk((e) => e instanceof ContractFunctionRevertedError)
     if (revert instanceof ContractFunctionRevertedError) {
       const errorName = revert.data?.errorName ?? 'an unknown revert'
+      if (errorName === 'ResolverError' && isUnreachableName(revert.data?.args?.[0])) return new ResolutionError('not-found', "the name's resolver reverted with UnreachableName")
       return new ResolutionError(REVERT_FAILURES[errorName] ?? 'unavailable', `the Universal Resolver reverted with ${errorName}`)
     }
     // viem's own message ("An unknown RPC error occurred") names nothing; the deepest cause says what failed.
@@ -145,11 +160,16 @@ export function pinnedTo (provider: Eip1193Provider, block: bigint, signal: Abor
   }
 }
 
-/** The name of the contract error behind `error`; undefined for anything that was not one (a provider fault, a cancelled call, a failed offchain query). */
-function revertOf (error: unknown): { readonly name: string | undefined } | undefined {
+/** The name and arguments of the contract error behind `error`; undefined for anything that was not one (a provider fault, a cancelled call, a failed offchain query). */
+function revertOf (error: unknown): { readonly name: string | undefined, readonly args: readonly unknown[] | undefined } | undefined {
   if (causes(error).some((e) => e instanceof ResolutionError) || !(error instanceof BaseError)) return undefined
   const revert = error.walk((e) => e instanceof ContractFunctionRevertedError)
-  return revert instanceof ContractFunctionRevertedError ? { name: revert.data?.errorName } : undefined
+  return revert instanceof ContractFunctionRevertedError ? { name: revert.data?.errorName, args: revert.data?.args } : undefined
+}
+
+/** Whether a revert says something about the whole name: the Universal Resolver's own, or the name's resolver proving the name unreachable. A record that cannot be answered is not this. */
+function aboutWholeName (revert: NonNullable<ReturnType<typeof revertOf>>): boolean {
+  return WHOLE_NAME_REVERTS.has(revert.name) || (revert.name === 'ResolverError' && isUnreachableName(revert.args?.[0]))
 }
 
 function callFor (item: Item, node: Hex): Hex {
@@ -203,7 +223,7 @@ async function readEach (resolveAll: (data: Hex) => Promise<Hex>, node: Hex): Pr
       return outcomeOf(item, await resolveAll(callFor(item, node)))
     } catch (error) {
       const revert = revertOf(error)
-      if (revert === undefined || WHOLE_NAME_REVERTS.has(revert.name)) throw error
+      if (revert === undefined || aboutWholeName(revert)) throw error
       return revert.name === 'UnsupportedResolverProfile' ? 'absent' : 'failed'
     }
   }))
@@ -221,7 +241,7 @@ async function readOutcomes (resolveAll: (data: Hex) => Promise<Hex>, name: stri
     return await readTogether(resolveAll, node)
   } catch (error) {
     const revert = revertOf(error)
-    if (!(error instanceof MulticallUnreadable) && (revert === undefined || WHOLE_NAME_REVERTS.has(revert.name))) throw error
+    if (!(error instanceof MulticallUnreadable) && (revert === undefined || aboutWholeName(revert))) throw error
     const why = error instanceof MulticallUnreadable ? error.message : `it reverted with ${revert?.name ?? 'an unknown error'}`
     log(`the Universal Resolver did not answer ${name} as one multicall (${why}); reading each record on its own`)
     return await readEach(resolveAll, node)
