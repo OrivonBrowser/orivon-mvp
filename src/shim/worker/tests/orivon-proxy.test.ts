@@ -168,6 +168,7 @@ describe('orivon.use from a Worker', () => {
     const client = connectUse(async (...args) => { asked.push(args); return Object.freeze([scoreHandle(calls), null]) })
     const list = await client.use(['WEB3_SCORE_0_1', 'BTC_NET_0_1'], { groups: ['read'] }) as Array<Record<string, unknown> | null>
     expect(asked).toEqual([[['WEB3_SCORE_0_1', 'BTC_NET_0_1'], { groups: ['read'] }]])
+    expect(Object.isFrozen(list)).toBe(true)
     expect(list[1]).toBeNull()
     const handle = list[0] as Record<string, (...args: unknown[]) => Promise<unknown>>
     expect(Object.getPrototypeOf(handle)).toBeNull()
@@ -259,7 +260,9 @@ describe('orivon.use from a Worker', () => {
     const nestedServer = serveOrivon(nested.port1, inner)
     try {
       const grandchild = createOrivonClient(nested.port2) as unknown as { use: Use }
-      const [handle] = await grandchild.use(['WEB3_SCORE_0_1']) as Array<Record<string, Method>>
+      const relayed = await grandchild.use(['WEB3_SCORE_0_1']) as Array<Record<string, Method>>
+      expect(Object.isFrozen(relayed)).toBe(true)
+      const [handle] = relayed
       expect(Object.isFrozen(handle)).toBe(true)
       expect(await handle?.websiteScore?.('a')).toEqual({ provider: 'p', level: 3 })
       expect(calls).toEqual([['a']])

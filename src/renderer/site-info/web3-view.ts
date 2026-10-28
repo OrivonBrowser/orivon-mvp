@@ -1,10 +1,11 @@
 import type { SiteTrust } from '../../main/browsing/site-trust.js'
 import type { DdocVerdict } from '../../trust/ddoc.js'
+import { evaluationListsNames } from '../../trust/score-provider.js'
 import type { ProviderVerdict, ScorePart } from '../../trust/score-provider.js'
 import type { AssessableKind } from '../../trust/website-level.js'
 import { backIcon } from './icons.js'
 import { homeElsewhereNote } from '../../trust/domain-binding.js'
-import { developerModeNote, hasListedNames, judgedElsewhereNote } from '../../trust/name-binding.js'
+import { developerModeNote, hasListedNames, judgedElsewhereNote, unusableNamesNote } from '../../trust/name-binding.js'
 import { shortVersion } from '../pages/shared/version-words.js'
 
 // The Web3 Score page. It leads with the Website level of the canonical Web3
@@ -41,12 +42,20 @@ const LEVEL_LABELS = [
   'Trustless in every operation and connection'
 ] as const
 
+/** Level 1 for a page the verifier loaded from a web server over plain HTTP: the same level, named as the red mark names it. */
+const UNPROTECTED_LABEL = 'Standard website (Unprotected): loaded over plain HTTP, so anyone on the network could have changed it'
+
 /** The canonical Connection-to-network meanings, summarised the same way. */
-const DELIVERY_LABELS = [
+export const DELIVERY_LABELS = [
   'Relies on a trusted, centralised party for the bytes',
-  'A proven .eth name, its content checked against that name\'s CID',
+  'A proven .eth name, its content checked against that name\'s CID or DDOC tree',
   'Trustless for data availability'
 ] as const
+
+/** The meaning of Level `n` (1 to 4); Level 1 reads Unprotected for a page loaded over plain HTTP. */
+export function levelLabel (n: number, unprotected: boolean): string {
+  return n === 1 && unprotected ? UNPROTECTED_LABEL : LEVEL_LABELS[n - 1] ?? ''
+}
 
 const SCORES_PAGE = 'docs.orivonstack.com/docs/implementations/web3-score'
 
@@ -140,10 +149,11 @@ function providerLine (judged: ProviderVerdict): string {
 }
 
 /** Why a provider's judgement is not counted at this address: by the names it lists, or, when it lists none, by the manifest. */
-function notCountedNote (trust: SiteTrust, judged: Extract<ProviderVerdict, { status: 'judged' }>): string {
+export function notCountedNote (trust: SiteTrust, judged: Extract<ProviderVerdict, { status: 'judged' }>): string {
   const { names } = judged.evaluation
-  return hasListedNames(names)
-    ? judgedElsewhereNote(judged.provider.name, names)
+  if (hasListedNames(names)) return judgedElsewhereNote(judged.provider.name, names)
+  return evaluationListsNames(judged.evaluation)
+    ? unusableNamesNote(judged.provider.name)
     : homeElsewhereNote(judged.provider.name, trust.binding, trust.homeDomain)
 }
 
@@ -154,9 +164,10 @@ function levelSection (trust: SiteTrust, onHelp: OnHelp): HTMLElement[] {
   const judged = !overridden && trust.judged.status === 'judged' && level === 2 && !trust.judgedElsewhere ? trust.judged : undefined
   const list = document.createElement('ul')
   list.className = 'rung-list level-list'
+  const unprotected = !overridden && displayed === 1 && trust.server?.protected === false
   LEVEL_LABELS.forEach((label, index) => {
     const n = index + 1
-    list.append(rungItem(`L${String(n)}`, label, rungState(n, displayed, judged === undefined ? 2 : 4), `level-${String(n)}`, onHelp))
+    list.append(rungItem(`L${String(n)}`, levelLabel(n, unprotected), rungState(n, displayed, judged === undefined ? 2 : 4), `level-${String(n)}`, onHelp))
   })
   const assessed = assessable === undefined
     ? 'Nothing: this page has neither a CID nor a bundle hash.'

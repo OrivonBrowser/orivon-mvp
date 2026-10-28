@@ -156,7 +156,7 @@ export function createOrivonClient (port: MessagePort, activity?: ClientActivity
   /** Set only where a Worker can block (hasSharedMemory()): child_process.spawnSync's own route, over the same channel, never an orivon.* path. */
   const spawnSync = hasSharedMemory() ? (payload: unknown) => callSync({ spawnSync: payload }) : undefined
 
-  const callables = new Map<string, unknown>(TOP_LEVEL_CALLABLE.map((name) => [name, async (...args: unknown[]) => await call({ path: [name], args })]))
+  const callables = new Map<string, unknown>(TOP_LEVEL_CALLABLE.map((name) => [name, async (...args: unknown[]) => { const value = await call({ path: [name], args }); return Array.isArray(value) ? Object.freeze(value) : value }]))
 
   return namespaces((name, member) => {
     if (name === 'fs' && member === 'readFileSync') return synchronous === undefined ? syncUnavailable : (path: string) => callSync({ path: ['fs', 'readFile'], args: [path] })

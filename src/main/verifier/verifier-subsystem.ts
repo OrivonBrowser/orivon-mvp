@@ -18,7 +18,7 @@ import { PARTITION_HEADER, ROUTE_HEADER } from '../../loader/fetch/content-root.
 import { installFileFailureWatch, installPartitionStamp } from './partition-stamp.js'
 import { forEachWebsiteSession, websiteSessions } from '../sessions/website-sessions.js'
 import { createVerifierRequests } from './verifier-requests.js'
-import { createCodeFilesForgetter } from './code-partitions.js'
+import { createCodeFilesForgetter, createOriginProfileForgetter } from './code-partitions.js'
 import { hostFieldsOf, LoadChoicesStore } from './load-choices.js'
 import { createChoiceWorkers } from './choice-workers.js'
 import type { ChoiceWorkers } from './choice-workers.js'
@@ -57,6 +57,7 @@ import type { LocalNodeSubsystem } from './local-node-subsystem.js'
 import { IPFS_NODE_IDENTITY } from '../../protocols/ipfs-node/protocol.js'
 import { SWARM_NODE_IDENTITY } from '../../protocols/swarm-node/protocol.js'
 import type { RouteService } from '../route/route-service.js'
+import { PROFILES } from '../route/site-partition.js'
 import type { StandardsService } from '../standards/standards-service.js'
 import { configureNodeRoute } from './node-route.js'
 
@@ -279,7 +280,7 @@ const hostConfigInputs: HostConfigInputs = {
 const { routeOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), choiceOf: choiceFieldsOf, summary: () => verifierView().summary })
 export { siteProvenance, verifierNameEvidence }
 
-const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierSwarmGet } = createVerifierRequests({
+const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsUnpinIn, verifierSwarmGet } = createVerifierRequests({
   startHost: () => { startHost() },
   listeningGate,
   supervisor: () => supervisor,
@@ -288,7 +289,7 @@ const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthR
   profileOf: (origin) => routesOf()?.hub.profileFor(origin),
   pinnedRecordOf: async (origin) => await pinnedRecordChoice(origin),
   throughTunnel: () => hostThroughTunnel,
-  generationOf: (principal) => verifierStore().codePartitions.generationOf(principal),
+  generationOf: (principal, profile) => verifierStore().codePartitions.generationOf(principal, profile),
   noteKept: (principal) => { verifierStore().codePartitions.noteKept(principal) }
 })
 export { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierSwarmGet }
@@ -296,12 +297,10 @@ export { requestHost, verifierContentAddress, verifierEthContentCid, verifierEth
 /** The principals of the site at `origin` whose files in the IPFS node Delete forgets: the site's own, and each integration of it that asked the node to keep something. */
 export const principalsKeepingFor = (origin: string): string[] => verifierStore().codePartitions.principalsOf(origin)
 
-/** Lets go of what one principal's code kept in the IPFS node and makes what the node cached for it unreachable; throws when something may remain. */
-export const forgetCodeFiles = createCodeFilesForgetter({
-  partitions: () => verifierStore().codePartitions,
-  pins: verifierIpfsPins,
-  unpin: async (principal, cid, deadlineMs) => await verifierIpfsPin(principal, cid, true, deadlineMs)
-})
+/** What Delete and the removal of a profile's storage let go of in the IPFS node: every partition of a principal, and one profile of a site; each throws when something may remain. */
+const keptInTheNode = { partitions: () => verifierStore().codePartitions, pins: verifierIpfsPinsIn, unpin: verifierIpfsUnpinIn }
+export const forgetCodeFiles = createCodeFilesForgetter({ ...keptInTheNode, profiles: [undefined, ...PROFILES] })
+export const forgetKeptFilesInProfile = createOriginProfileForgetter(keptInTheNode)
 
 /** What the verifier host has read from each local node this session (`traffic-ledger.ts`): reads in flight now, and bytes in all, those of earlier hosts included. */
 const ledger = new TrafficLedger(new Set(NODES.keys()))

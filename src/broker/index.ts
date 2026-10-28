@@ -36,6 +36,7 @@ import { createReachProxyCheck } from './capabilities/reach-proxy.js'
 import { widensAuthority } from './policy/update.js'
 import { createListenerRegistry } from './capabilities/listener-registry.js'
 import { createNetCapability } from './capabilities/net.js'
+import { createEgressCallers } from './capabilities/egress-callers.js'
 import { createIdCapability } from './capabilities/id.js'
 import { createWebCapability } from './capabilities/web.js'
 import { createEmbedCapability } from './capabilities/embed.js'
@@ -105,7 +106,9 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   // `listen` pushed this file past Rule 2's 500 lines -- see that file's own
   // header, and README.md's design notes, for why the split lands here.
   const listeners = createListenerRegistry()
-  const net = createNetCapability({ deps, handleTable, ledger, canonical, listeners, socketAllowance: socketAllowanceSync })
+  // The integrations the net path serves, over main's own answer to who holds a network grant (broker-options.ts).
+  const egress = createEgressCallers(handleTable, (principal) => deps.integrationEgress?.holds(principal) === true)
+  const net = createNetCapability({ deps, handleTable, ledger, canonical, listeners, egress, socketAllowance: socketAllowanceSync })
 
   // orivon.id's two entry points (publicKey, sign) -- built alongside
   // capabilities/net.ts from the start rather than inlined here first, for
@@ -396,6 +399,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
     revokeUserSelectedPath,
     onGrantsChanged: grantsChanged.onChange,
     dropOrigin,
+    revokeIntegrations: egress.revoke,
     endVisit,
     forgetCodeGrants
   }

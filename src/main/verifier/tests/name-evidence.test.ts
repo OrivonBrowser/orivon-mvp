@@ -295,7 +295,7 @@ describe('liveNameEvidence, which source loaded the page and what that proves', 
 
   it("names Orivon's IPFS node and what it proves", () => {
     const { loadedFrom } = liveNameEvidence(ipfs({ servedFrom: { source: 'ipfs-node', record: 'ipfs', checks: 'verified', failed: [] } }), NOW)
-    expect(loadedFrom).toEqual({ text: `${ROW_WORDS['ipfs-node'].name} · verified`, tone: 'ok', record: 'Site Owner Default record', failed: [] })
+    expect(loadedFrom).toEqual({ row: 'ipfs-node', text: `${ROW_WORDS['ipfs-node'].name} · verified`, tone: 'ok', record: 'Site Owner Default record', failed: [], faulty: [] })
   })
 
   it('says the person chose the gateways, why, and what failed first', () => {
@@ -306,7 +306,8 @@ describe('liveNameEvidence, which source loaded the page and what that proves', 
       text: `${ROW_WORDS['ipfs-gateways'].name} · verified, because ${ROW_WORDS['ipfs-gateways'].yes}`,
       tone: 'ok',
       choice: 'chosen',
-      failed: [`${ROW_WORDS['ipfs-node'].name} could not load it: no peer had it`]
+      failed: [`${ROW_WORDS['ipfs-node'].name} could not load it: no peer had it`],
+      faulty: []
     })
     expect(rows.map((row) => row.term)).toEqual(expect.arrayContaining(['Loaded from', 'Record', 'Tried first']))
     expect(rows.find((row) => row.term === 'Tried first')?.value).toBe(`${ROW_WORDS['ipfs-node'].name} could not load it: no peer had it`)
@@ -317,6 +318,7 @@ describe('liveNameEvidence, which source loaded the page and what that proves', 
       servedFrom: { source: 'ipfs-node', record: 'ipfs', checks: 'verified', failed: [fail('ipfs-gateways', { failure: 'unverifiable', sourceFault: true, message: 'a.gateway sent bytes that failed their hash' })] }
     }), NOW)
     expect(loadedFrom?.failed).toEqual([`${ROW_WORDS['ipfs-gateways'].name} sent data that failed its check`])
+    expect(loadedFrom?.faulty).toEqual(loadedFrom?.failed)
   })
 
   it('lists later failures as further rows, after the first', () => {
@@ -342,6 +344,14 @@ describe('liveNameEvidence, which source loaded the page and what that proves', 
     const evidence = liveNameEvidence(web('http', { servedFrom: { source: 'http', record: 'http', checks: 'unprotected', failed: [] } }), NOW)
     expect(evidence.loadedFrom).toMatchObject({ text: `${ROW_WORDS.http.name} (bisq.org) · unprotected`, tone: 'danger', record: 'its content.http record' })
     expect(evidence.content).toEqual({ source: 'live', server: 'bisq.org', protected: false })
+  })
+
+  it('marks a page that came over plain HTTP, whether or not its files were checked afterwards, and no other', () => {
+    expect(liveNameEvidence(web('http', { servedFrom: { source: 'http', record: 'http', checks: 'unprotected', failed: [] } }), NOW).plainHttp).toBe(true)
+    expect(liveNameEvidence(web('http', { root: { kind: 'ddoc', bundleHash: TREE }, servedFrom: { source: 'http', record: 'http', checks: 'ddoc', failed: [] } }), NOW).plainHttp).toBe(true)
+    expect(liveNameEvidence(web('https', { servedFrom: { source: 'https', record: 'https', checks: 'unchecked', failed: [] } }), NOW).plainHttp).toBe(false)
+    expect(liveNameEvidence(web('https', { root: { kind: 'ddoc', bundleHash: TREE }, servedFrom: { source: 'https', record: 'https', checks: 'ddoc', failed: [] } }), NOW).plainHttp).toBe(false)
+    expect(liveNameEvidence(ipfs({ servedFrom: { source: 'ipfs-node', record: 'ipfs', checks: 'verified', failed: [] } }), NOW).plainHttp).toBe(false)
   })
 
   it('names the owner\'s own record for a contenthash that points at a server', () => {

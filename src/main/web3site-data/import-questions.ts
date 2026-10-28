@@ -1,6 +1,11 @@
 // The words of the questions an import asks, as data for `askQuestion`. A question names the site by its domain and the
 // folder by its name only, never by its path.
-import type { QuestionSpec } from '../shell/question/question-spec.js'
+import type { CodeGrantPlan, PlanCode } from '../../broker/use-contracts.js'
+import { describeCodeGrant } from '../consent/code-grant-words.js'
+import type { CodeGrantRow, FactsOf } from '../consent/code-grant-words.js'
+import type { SofteningFacts } from '../consent/risk-scale.js'
+import type { QuestionChoice, QuestionSpec } from '../shell/question/question-spec.js'
+import type { ArchivedCodeGrant } from './site-archive.js'
 
 const KIB = 1024
 
@@ -95,15 +100,64 @@ export interface OfferedPermission {
 
 export interface PermissionsOffer {
   readonly rows: readonly OfferedPermission[]
+  /** The rows for the code groups the export held, as `archivedCodeOffer` words them; they follow the permission rows. */
+  readonly codeChoices?: readonly QuestionChoice[]
+  /** The archived codes this browser does not describe: named, with no switch. */
+  readonly undescribedCodes?: readonly string[]
   /** How many archived permissions the current version does not ask for. */
   readonly notOffered: number
   /** The kinds of link the site was chosen to open; they are not restored. */
   readonly linkSchemes: readonly string[]
 }
 
+/** The most codes named one by one among those this browser does not describe. */
+const MAX_UNDESCRIBED_NAMED = 5
+
+const undescribedLines = (codes: readonly string[]): string[] => [
+  ...codes.slice(0, MAX_UNDESCRIBED_NAMED).map((code) => `${code} · not described by this browser`),
+  ...(codes.length > MAX_UNDESCRIBED_NAMED ? [`${String(codes.length - MAX_UNDESCRIBED_NAMED)} more · not described by this browser`] : [])
+]
+
+/** The scores of the sites never lower what a restore shows: the person gave these before, and nothing about the site now says they may be lighter. */
+const NO_SOFTENING: SofteningFacts = { enabled: false, firstPriorityLevel4: false, anyWarning: false }
+
+export interface ArchivedCodeOffer {
+  /** The switches, on, in the words of the code prompt: `choices[n]` stands for `rows[n]`. */
+  readonly choices: readonly QuestionChoice[]
+  readonly rows: readonly CodeGrantRow[]
+  /** Archived codes that give no row: the registry defines none of what the archive held of them. */
+  readonly undescribed: readonly string[]
+}
+
+/**
+ * The code groups an archive held that can be given back now: those of its entries which the registry defines, which the site
+ * does not hold already and which the registry still has, at most `room` of them. The archive is untrusted, so `plan` (the
+ * broker's, for these codes) decides what is real, and only groups the archive named are offered.
+ */
+export function archivedCodeOffer (archived: readonly ArchivedCodeGrant[], plan: CodeGrantPlan, factsOf: FactsOf, room: number): ArchivedCodeOffer {
+  const named = new Map(archived.map((entry) => [entry.code, new Set(entry.groups)]))
+  const offered: PlanCode[] = []
+  const undescribed: string[] = []
+  for (const entry of plan.codes) {
+    const wanted = named.get(entry.code)
+    if (wanted === undefined) continue
+    const groups = entry.groups.filter((candidate) => wanted.has(candidate.id))
+    if (!entry.known || groups.length === 0 || factsOf(entry.code) === undefined) {
+      undescribed.push(entry.code)
+      continue
+    }
+    const left = groups.filter((candidate) => !candidate.alreadyGranted)
+    if (left.length > 0) offered.push({ ...entry, groups: left, declined: false })
+  }
+  const described = describeCodeGrant(plan.origin, { origin: plan.origin, codes: offered, unasked: true }, factsOf, NO_SOFTENING)
+  return { choices: described.choices.slice(0, Math.max(0, room)), rows: described.rows.slice(0, Math.max(0, room)), undescribed }
+}
+
 export function permissionsQuestion (domain: string, offer: PermissionsOffer): QuestionSpec {
+  const codeChoices = offer.codeChoices ?? []
   const notes = [
     ...(offer.notOffered > 0 ? [`Not offered: ${plural(offer.notOffered, 'permission', 'permissions')} this version does not ask for.`] : []),
+    ...undescribedLines(offer.undescribedCodes ?? []),
     ...(offer.linkSchemes.length > 0 ? [`Not restored: the kinds of link it opened (${offer.linkSchemes.join(', ')}); it asks again when it needs them.`] : [])
   ]
   return {
@@ -112,10 +166,12 @@ export function permissionsQuestion (domain: string, offer: PermissionsOffer): Q
     title: domain,
     message: `Give ${domain} what it had?`,
     ...(notes.length === 0 ? {} : { detail: notes.join('\n') }),
-    choices: offer.rows.map((row) => ({ id: row.capability, icon: row.capability, message: row.message, warning: row.warning, on: true })),
+    choices: [...offer.rows.map((row) => ({ id: row.capability, icon: row.capability, message: row.message, warning: row.warning, on: true })), ...codeChoices],
     buttons: ['Give', 'Not now'],
     cancelId: 1,
     guarded: [0, 1],
+    // The code rows carry the table's level; Give waits for a second press while a high or severe one is on.
+    ...(codeChoices.length === 0 ? {} : { doublePressWhenRisky: [0] }),
     focus: 'dialog'
   }
 }

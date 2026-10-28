@@ -1,7 +1,10 @@
 // The archive a Web3site's data leaves in: its name, its manifest and the rules for the names of its entries. Pure; the
 // bytes are written by site-archive-runner.ts. The format is specified in docs/architecture/site-export-format.md.
 import type { CapabilityKind } from '../../contracts/manifest.js'
+import type { CodeGrant } from '../../broker/grants/code-grant-storage.js'
 import type { PinRecord } from '../../broker/policy/pin.js'
+import { parsePrincipal } from '../../broker/policy/principal.js'
+import { isGroupId, parseStandardCode } from '../../broker/policy/standard-code.js'
 import { MAX_PAGES_PER_STORE, MAX_STORES, isStorageOrigin, isStoragePath } from '../site-storage/site-storage-format.js'
 import type { StorageInventory } from '../site-storage/site-storage-format.js'
 
@@ -23,11 +26,21 @@ export const MAX_EXPORT_FILES = 100_000
 /** The most entries an archive Export makes: the files, the manifest, the three fixed storage documents and every page of every store. */
 export const MAX_EXPORT_ENTRIES = MAX_EXPORT_FILES + 1 + 3 + MAX_STORES * MAX_PAGES_PER_STORE
 
+/** The most codes an archive lists grants of, and the most groups it lists for one: a module defines at most 16 groups. */
+export const MAX_ARCHIVED_CODES = 64
+export const MAX_GROUPS_PER_ARCHIVED_CODE = 16
+
 const MAX_ENTRY_NAME_BYTES = 1024
 const MAX_SITE_NAME_CHARS = 200
 
 /** Why a site's browser storage is not in an archive. */
 export type StorageLeftOut = 'open' | 'background' | 'too-large' | 'shared-storage'
+
+/** The groups of one standard code that the site itself was given and keeps (`orivon.use`). */
+export interface ArchivedCodeGrant {
+  readonly code: string
+  readonly groups: readonly string[]
+}
 
 export interface PermissionsPart {
   readonly capabilities: ReadonlyArray<{ readonly capability: CapabilityKind, readonly patterns: readonly string[] }>
@@ -35,6 +48,8 @@ export interface PermissionsPart {
   readonly declined: readonly CapabilityKind[]
   /** The kinds of link the site was chosen to open. */
   readonly linkSchemes: readonly string[]
+  /** Present only when the site holds remembered code grants of its own; never an integration's, never an Only this time grant. */
+  readonly codeGrants?: readonly ArchivedCodeGrant[]
 }
 
 /** The reference to the copy Orivon keeps for offline use: where it came from, never its code. */
@@ -114,11 +129,27 @@ export function createBudget (limit: number): { readonly spend: (bytes: number) 
   }
 }
 
+/**
+ * The code grants an archive carries, from the rows the broker lists for a site: the remembered groups of a site principal,
+ * one entry per code, codes and groups sorted. An integration's rows, an internal caller's and the ones that last for a visit are
+ * left out, and so is whatever a reader would refuse for being past its bounds.
+ */
+export function codeGrantsOf (rows: ReadonlyArray<Pick<CodeGrant, 'principal' | 'code' | 'group' | 'duration'>>): readonly ArchivedCodeGrant[] {
+  const byCode = new Map<string, Set<string>>()
+  for (const row of rows) {
+    if (row.duration !== 'remembered' || parsePrincipal(row.principal)?.kind !== 'site') continue
+    byCode.set(row.code, (byCode.get(row.code) ?? new Set()).add(row.group))
+  }
+  return [...byCode].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).slice(0, MAX_ARCHIVED_CODES)
+    .map(([code, groups]) => ({ code, groups: [...groups].sort().slice(0, MAX_GROUPS_PER_ARCHIVED_CODE) }))
+}
+
 /** The permissions a site holds, as data: grants of one capability merge into one entry, in the order first met. */
 export function permissionsOf (
   grants: ReadonlyArray<{ readonly capability: CapabilityKind, readonly patterns: readonly string[] }>,
   declined: readonly CapabilityKind[] | undefined,
-  linkSchemes: readonly string[]
+  linkSchemes: readonly string[],
+  codeGrants: readonly ArchivedCodeGrant[] = []
 ): PermissionsPart {
   const merged = new Map<CapabilityKind, string[]>()
   for (const grant of grants) {
@@ -129,7 +160,8 @@ export function permissionsOf (
   return {
     capabilities: [...merged].map(([capability, patterns]) => ({ capability, patterns })),
     declined: [...new Set(declined ?? [])].sort(),
-    linkSchemes: [...new Set(linkSchemes)].sort()
+    linkSchemes: [...new Set(linkSchemes)].sort(),
+    ...(codeGrants.length === 0 ? {} : { codeGrants })
   }
 }
 
@@ -177,7 +209,7 @@ export type ManifestRead =
   | { readonly ok: false, readonly reason: string }
 
 const KNOWN_MEMBERS = new Set(['format', 'origin', 'name', 'exportedAt', 'orivonVersion', 'files', 'storage', 'permissions', 'keptOffline'])
-const KNOWN_PERMISSION_LISTS = new Set(['capabilities', 'declined', 'linkSchemes'])
+const KNOWN_PERMISSION_LISTS = new Set(['capabilities', 'declined', 'linkSchemes', 'codeGrants'])
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0
@@ -197,6 +229,22 @@ function readKeptOffline (kept: unknown): KeptOfflineReference | null | undefine
   if (!isRecord(kept) || typeof kept['version'] !== 'string' || typeof kept['bundleHash'] !== 'string' || !isCount(kept['pinnedAt'])) return undefined
   if (kept['root'] !== null && typeof kept['root'] !== 'string') return undefined
   return { version: kept['version'], root: kept['root'], bundleHash: kept['bundleHash'], pinnedAt: kept['pinnedAt'] }
+}
+
+/** `undefined` for a list or entry that is wrong; a code need not be one this build defines, only well formed. */
+function readCodeGrants (list: unknown): ArchivedCodeGrant[] | undefined {
+  if (!Array.isArray(list) || list.length > MAX_ARCHIVED_CODES) return undefined
+  const seen = new Set<string>()
+  const read: ArchivedCodeGrant[] = []
+  for (const entry of list as unknown[]) {
+    if (!isRecord(entry)) return undefined
+    const { code, groups } = entry
+    if (typeof code !== 'string' || parseStandardCode(code) === null || seen.has(code)) return undefined
+    if (!isStrings(groups) || groups.length === 0 || groups.length > MAX_GROUPS_PER_ARCHIVED_CODE || !groups.every(isGroupId) || new Set(groups).size !== groups.length) return undefined
+    seen.add(code)
+    read.push({ code, groups })
+  }
+  return read
 }
 
 /**
@@ -234,6 +282,9 @@ export function parseSiteExportManifest (text: string, knows: (capability: strin
   }
   for (const list of Object.keys(permissions)) if (!KNOWN_PERMISSION_LISTS.has(list)) notUnderstood.push(`permissions.${list}`)
 
+  const codeGrants = permissions['codeGrants'] === undefined ? [] : readCodeGrants(permissions['codeGrants'])
+  if (codeGrants === undefined) return { ok: false, reason: 'a code grant in the manifest is malformed' }
+
   const declined = permissions['declined'].filter(knows) as CapabilityKind[]
   for (const capability of permissions['declined']) if (!knows(capability)) notUnderstood.push(`permissions.declined.${capability.slice(0, 40)}`)
   const manifest: SiteExportManifest = {
@@ -244,7 +295,7 @@ export function parseSiteExportManifest (text: string, knows: (capability: strin
     orivonVersion,
     files: { count: files['count'], bytes: files['bytes'], ...(isCount(files['skipped']) ? { skipped: files['skipped'] } : {}) },
     storage: storageRead,
-    permissions: { capabilities, declined, linkSchemes: permissions['linkSchemes'] },
+    permissions: { capabilities, declined, linkSchemes: permissions['linkSchemes'], ...(codeGrants.length === 0 ? {} : { codeGrants }) },
     keptOffline: keptRead
   }
   return { ok: true, manifest, notUnderstood }

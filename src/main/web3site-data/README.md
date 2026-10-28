@@ -20,8 +20,8 @@ Owner stream: `shell`.
 **What it depends on.** `electron` (the runner only), [`../site-storage/`](../site-storage/) (the session a site's
 storage is in, and whether a hidden copy of it is open), [`../permissions/apps-domain.ts`](../permissions/apps-domain.ts)
 (`originOf`, the check every domain makes of an origin), [`../route/`](../route/), [`../site-settings/`](../site-settings/), [`../verifier/`](../verifier/) (`loadChoices()`, `principalsKeepingFor` and `forgetCodeFiles`, the runner only),
-[`../../broker/`](../../broker/) (the origin hash, the file system adapter) and [`../../loader/`](../../loader/) (the pin, and
-`forgetServingFor`), [`../site-storage/`](../site-storage/) (the copy of a site's storage an export carries), [`../extensions/unpack-runner.ts`](../extensions/unpack-runner.ts) (the bounds and the entry check an archive passes), [`../permissions/app-switches.ts`](../permissions/app-switches.ts) (the path a permission is switched on through) and `adm-zip`.
+[`../../broker/`](../../broker/) (the origin hash, the file system adapter, the principal and standard-code parsers and the `orivon.use` plan and grant types) and [`../../loader/`](../../loader/) (the pin, and
+`forgetServingFor`), [`../site-storage/`](../site-storage/) (the copy of a site's storage an export carries), [`../extensions/unpack-runner.ts`](../extensions/unpack-runner.ts) (the bounds and the entry check an archive passes), [`../permissions/app-switches.ts`](../permissions/app-switches.ts) (the path a permission is switched on through), [`../consent/`](../consent/) (`code-grant-words.ts`, the words and risk of a code row, `risk-scale.ts`, the type of the softening facts, and `code-grant-facts.ts` in the runner) and `adm-zip`.
 
 **What it must never import.** [`src/renderer/`](../../renderer/) code.
 
@@ -117,6 +117,14 @@ archived declines are recorded with the broker's union (`addDeclinedCapability`)
 question's detail, not its note under the switches, names the permissions not offered and the kinds of link not restored,
 because the note shows only while a switch is off.
 
+**The code grants an export carries ride in the same question, under the same gate.** `codeGrantsOf` writes the remembered rows
+of the site's own principal and nothing else, so an integration's grants and an Only this time grant never leave the
+computer. `archivedCodeOffer` turns what `broker.use.plan` says of the archived codes into rows with the words of the code
+prompt (`describeCodeGrant`, shown at the table's level and never softened by the site's score), offering only groups the archive
+named and the site does not hold. A code the registry does not describe has no row; it is named under the message. The
+person's Give remembers the groups left on through `broker.use.grant`, the call of the Allow on this site button. Like the
+permissions, the question is asked only for a site registered this run.
+
 **The declared quota is checked against the manifest the broker knows, else the pinned one.** A site not registered this run
 has no broker manifest, so `quotaBytes` falls back to the manifest of the kept copy (`loader.manifestFor`); where neither
 knows one, the quota is not checked for that import.
@@ -132,10 +140,11 @@ cookie the site set for its parent domain (`Domain=example.com`) is therefore no
 read it.
 
 **Delete lets go of what the site's code kept in the IPFS node.** A site with the store group of `IPFS_0_1` pins files in a
-partition of the node that is its own (`code:<principal>`, `../verifier/code-partitions.ts`), exempt from eviction and counted
-against the pin budget. `keptFilesStep` runs once, after the site's grants are gone, for the site's own principal and each
-integration of it that asked the node to keep something: it lets go of every pin the node lists for the principal, listing
-again until none, and then retires the principal's partition, so blocks the node holds as cache (what the site read, what an
+partition of the node that is its own (`code:<principal>`, or `code:<profile>:<principal>` in a tunnel's profile,
+`../verifier/code-partitions.ts`), exempt from eviction and counted against the pin budget. `keptFilesStep` runs once, after
+the site's grants are gone, for the site's own principal and each integration of it that asked the node to keep something: it
+lets go of every pin the node lists for the principal in the shared partition and in each profile's, whatever profile the site
+runs in now, listing again until none, and then retires the principal's partition, so blocks the node holds as cache (what the site read, what an
 unpinned file leaves) are no longer under a name the site can ask for. The node is reached only for a principal recorded as
 having asked it to keep something, because asking starts the verifier host and the node: a plain page's delete never does. The
 step is named *files kept through IPFS* when it fails, and the partition is retired even then. The partition of the website

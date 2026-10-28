@@ -1,0 +1,265 @@
+import { describe, expect, it } from 'vitest'
+import type { Integration } from '../../../contracts/index.js'
+import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
+import type { StandardModule } from '../../../standards/module-format.js'
+import { createStandardRegistry } from '../../../standards/registry.js'
+import { checkDeclaration } from '../install-plan.js'
+import type { DeclarationContext } from '../install-plan.js'
+import type { RefusalCode } from '../install-refusals.js'
+import { SHA, standardsWith, withUses } from './plan-support.js'
+import { ORIGIN, builtIn, installed, nodeDeclaration, resolverDeclaration, seeded } from './support.js'
+
+const CTX: DeclarationContext = { origin: ORIGIN, entries: [], standards: standardsWith() }
+const codesOf = (declaration: Integration, context: Partial<DeclarationContext> = {}): RefusalCode[] =>
+  checkDeclaration(declaration, { ...CTX, ...context }).map((refusal) => refusal.code)
+const score = (id = 'score'): Integration => ({ type: 'web3-score', id, name: id, address: 'ipfs://bafy' })
+const crypto = (id: string, ...uses: string[]): Integration => withUses({ type: 'crypto', id, name: id, codes: ['XMR_0_1'] }, ...uses)
+const standard = (code: string): Integration => ({ type: 'standard', id: 'std', name: 'Std', code, module: 'std.json', hash: SHA })
+
+describe('a site that cannot name a publisher', () => {
+  it('is refused by the check on one declaration, as by the plan', () => {
+    expect(codesOf(score(), { origin: 'not an origin' })).toEqual(['unsafe-origin'])
+  })
+})
+
+describe('the runnable gate', () => {
+  it('lets in the types this build runs from their declaration alone', () => {
+    const runnable: Integration[] = [
+      score(),
+      { type: 'catalogue', id: 'c', name: 'C', feed: 'https://feed.example/a.json' },
+      { type: 'search', id: 's', name: 'S', url: 'https://s.example/?q=%s' },
+      standard('TRADE_0_1@site.example')
+    ]
+    for (const declaration of runnable) expect(checkDeclaration(declaration, CTX), declaration.type).toEqual([])
+  })
+
+  it('refuses every other type with the words of a build that cannot run it yet', () => {
+    const others: Integration[] = [
+      nodeDeclaration('n', ['BTC_NET_0_1']),
+      resolverDeclaration('r', ['.sol']),
+      { type: 'data-gathering', id: 'd', name: 'D', records: ['arw'] },
+      { type: 'tunnel', id: 't', name: 'T', kinds: ['tcp'] },
+      { type: 'account', id: 'a', name: 'A', descriptors: [] },
+      { type: 'crypto', id: 'c', name: 'C', codes: ['XMR_0_1'] },
+      { type: 'address-list', id: 'l', name: 'L', codes: ['XMR_0_1'] },
+      { type: 'payment', id: 'p', name: 'P', legs: ['atomic-swap:BTC>XMR'] },
+      { type: 'extension', id: 'e', name: 'E', crx: 'e.crx', hash: SHA },
+      { type: 'library', id: 'lib', name: 'Lib', library: 'lib.a@1.0.0', module: 'a.wasm', hash: SHA },
+      { type: 'dashboard', id: 'dash', name: 'Dash' },
+      { type: 'link-scheme', id: 'm', name: 'M', schemes: ['magnet'] }
+    ]
+    for (const declaration of others) {
+      expect(codesOf(declaration), declaration.type).toContain('not-runnable')
+    }
+    expect(checkDeclaration(nodeDeclaration('n', ['BTC_NET_0_1']), CTX)[0]?.words).toBe('This version of Orivon cannot run network node integrations yet.')
+  })
+
+  it('refuses a component-hosted node, and a runnable type hosted another way', () => {
+    expect(codesOf({ ...nodeDeclaration('n', ['BTC_NET_0_1']), hosting: 'component', module: 'n.wasm', hash: SHA })).toContain('not-runnable')
+    expect(codesOf({ ...score(), hosting: 'page', entry: 'score.html' })).toContain('not-runnable')
+  })
+})
+
+describe('cycles', () => {
+  const resolver = withUses(resolverDeclaration('sol', ['.sol']), 'ETH_NET_0_1_READONLY')
+  const node = (id: string, codes: string[], ...uses: string[]): Integration => withUses(nodeDeclaration(id, codes), ...uses)
+  const rows = seeded(installed(node('eth', ['ETH_NET_0_1_READONLY'], 'NAMES_0_1'), 'ETH_NET_0_1_READONLY'))
+
+  it('refuses a declaration that closes a chain with a row already there, naming both', () => {
+    const refusals = checkDeclaration(resolver, { ...CTX, entries: rows })
+    expect(refusals.map((refusal) => refusal.code)).toContain('cycle')
+    expect(refusals.find((refusal) => refusal.code === 'cycle')?.words).toMatch(/SOL.*ETH|ETH.*SOL/)
+  })
+
+  it('counts a built-in beside the installed rows', () => {
+    const entries = seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1_READONLY', { provides: ['ETH_NET_0_1_READONLY'], uses: [{ code: 'NAMES_0_1' }] }))
+    expect(codesOf(resolver, { entries })).toContain('cycle')
+  })
+
+  it('refuses a declaration that uses the code it provides', () => {
+    expect(codesOf(withUses(resolverDeclaration('self', ['.x']), 'NAMES_0_1'))).toContain('cycle')
+  })
+
+  it('refuses the declarations of one step that need each other, though neither is in the registry', () => {
+    const a = node('a', ['A_NET_0_1'], 'B_NET_0_1')
+    const b = node('b', ['B_NET_0_1'], 'A_NET_0_1')
+    expect(codesOf(a, { alongside: [a, b] })).toContain('cycle')
+    expect(codesOf(a)).not.toContain('cycle')
+  })
+
+  it('replaces a row of the same id rather than counting it beside the declaration', () => {
+    const entries = seeded(installed(node('same', ['A_NET_0_1'], 'B_NET_0_1'), 'A_NET_0_1'))
+    expect(codesOf(node('same', ['A_NET_0_1']), { entries })).not.toContain('cycle')
+    expect(codesOf(node('same', ['B_NET_0_1'], 'A_NET_0_1'), { entries })).not.toContain('cycle')
+  })
+
+  it('finds the cycle through the declaration though another cycle shares its rows', () => {
+    const entries = seeded(
+      installed(node('x', ['X_NET_0_1'], 'Y_NET_0_1', 'Z_NET_0_1'), 'X_NET_0_1'),
+      installed(node('y', ['Y_NET_0_1'], 'X_NET_0_1'), 'Y_NET_0_1')
+    )
+    expect(codesOf(node('d', ['Z_NET_0_1'], 'X_NET_0_1'), { entries })).toContain('cycle')
+  })
+
+  it('leaves a cycle the registry already holds to the install that made it', () => {
+    const entries = seeded(
+      installed(node('x', ['X_NET_0_1'], 'Y_NET_0_1'), 'X_NET_0_1'),
+      installed(node('y', ['Y_NET_0_1'], 'X_NET_0_1'), 'Y_NET_0_1')
+    )
+    expect(codesOf(node('fresh', ['Z_NET_0_1']), { entries })).not.toContain('cycle')
+    expect(codesOf(node('fresh', ['Z_NET_0_1'], 'X_NET_0_1'), { entries })).not.toContain('cycle')
+  })
+})
+
+describe('the module kind of a provided code', () => {
+  it('refuses a type that provides a code another kind of integration implements', () => {
+    expect(codesOf(nodeDeclaration('n', ['NAMES_0_1']))).toContain('wrong-kind')
+    expect(codesOf({ type: 'crypto', id: 'c', name: 'C', codes: ['BTC_NET_0_1'] })).toContain('wrong-kind')
+    expect(checkDeclaration(nodeDeclaration('n', ['NAMES_0_1']), CTX).find((refusal) => refusal.code === 'wrong-kind')?.words)
+      .toBe('NAMES_0_1 is defined for name resolution integrations, not for a network node.')
+  })
+
+  it('refuses an address list that lists a code which is not a crypto code', () => {
+    expect(codesOf({ type: 'address-list', id: 'l', name: 'L', codes: ['BTC_NET_0_1'] })).toContain('wrong-kind')
+    expect(codesOf({ type: 'address-list', id: 'l', name: 'L', codes: ['XMR_0_1@bisq.eth'] })).not.toContain('wrong-kind')
+  })
+
+  it('accepts a code of the right kind, a profile of it, and a code nobody defines yet', () => {
+    expect(codesOf(nodeDeclaration('n', ['BTC_NET_0_1', 'ETH_NET_0_1_READONLY', 'BTC_PRICE_0_1']))).not.toContain('wrong-kind')
+    expect(codesOf(nodeDeclaration('n', ['UNHEARD_NET_0_1']))).not.toContain('wrong-kind')
+    expect(codesOf(resolverDeclaration('r', ['.sol']))).not.toContain('wrong-kind')
+  })
+
+  it('refuses a provided code the core answers itself, whatever its kind', () => {
+    expect(codesOf({ type: 'crypto', id: 'c', name: 'C', codes: ['CRYPTO_ACCESS_0_1'] })).toEqual(['not-runnable', 'core-answered'])
+  })
+
+  it('refuses a code whose every group the core answers, and keeps one whose groups it answers in part', () => {
+    const base = OFFICIAL_MODULES.find((module) => module.code === 'BTC_PRICE_0_1') as StandardModule
+    const group = base.groups.read as StandardModule['groups'][string]
+    const all = { ...base, code: 'ALLCORE_NET_0_1@bisq.eth', groups: { read: { ...group, coreAnswered: true } } } as StandardModule
+    const some = {
+      ...base,
+      code: 'SOMECORE_NET_0_1@bisq.eth',
+      groups: { read: { ...group, coreAnswered: true }, more: { ...group } },
+      functions: { ...base.functions, other: { ...(base.functions.price as StandardModule['functions'][string]), group: 'more' } }
+    } as StandardModule
+    const standards = { view: createStandardRegistry([...OFFICIAL_MODULES, all, some]).asView() }
+    expect(codesOf(nodeDeclaration('n', ['ALLCORE_NET_0_1@bisq.eth']), { standards })).toContain('core-answered')
+    expect(codesOf(nodeDeclaration('n', ['SOMECORE_NET_0_1@bisq.eth']), { standards })).not.toContain('core-answered')
+  })
+})
+
+describe('who may define a code', () => {
+  it('accepts a standard whose definer is the site that offers it, and refuses it from any other origin', () => {
+    const declaration = standard('CALC_0_1@component-logic.eth')
+    expect(checkDeclaration(declaration, { ...CTX, origin: 'https://component-logic.eth' })).toEqual([])
+    const refused = checkDeclaration(declaration, { ...CTX, origin: 'https://other.eth' })
+    expect(refused.map((refusal) => refusal.code)).toEqual(['foreign-definer'])
+    expect(refused[0]?.words).toBe('CALC_0_1@component-logic.eth can be defined only by component-logic.eth, and this site is other.eth.')
+  })
+
+  it('refuses a subdomain, another port and another scheme of the definer', () => {
+    const declaration = standard('CALC_0_1@bisq.eth')
+    for (const origin of ['https://app.bisq.eth', 'https://bisq.eth:8443', 'http://bisq.eth']) {
+      expect(codesOf(declaration, { origin }), origin).toEqual(['foreign-definer'])
+    }
+  })
+
+  it('refuses a bare code from a site, and says to write the site as definer', () => {
+    const refused = checkDeclaration(standard('CALC_0_1'), { ...CTX, origin: 'https://bisq.eth' })
+    expect(refused.map((refusal) => refusal.code)).toEqual(['bare-code'])
+    expect(refused[0]?.words).toContain('CALC_0_1@bisq.eth')
+  })
+
+  it('refuses a bare code Orivon ships, with its own words', () => {
+    for (const code of ['IPFS_0_1', 'ETH_NET_0_1']) {
+      expect(codesOf(standard(code), { origin: 'https://bisq.eth' }), code).toEqual(['official-code'])
+    }
+  })
+})
+
+describe('an integration that has the network', () => {
+  const node = (...uses: string[]): Integration => withUses(nodeDeclaration('n', ['BTC_NET_0_1']), ...uses)
+  const refusedFor = (declaration: Integration): RefusalCode[] => codesOf(declaration).filter((code) => code !== 'not-runnable')
+
+  it('cannot use a crypto code, an address code, an Account or a payment', () => {
+    for (const code of ['XMR_0_1@bisq.eth', 'LIST_0_1@bisq.eth', 'SIGN_0_1@bisq.eth', 'PAY_0_1@bisq.eth']) {
+      expect(refusedFor(node(code)), code).toEqual(['egress-keys'])
+    }
+    expect(refusedFor(withUses({ type: 'data-gathering', id: 'd', name: 'D', records: ['arw'] }, 'XMR_0_1@bisq.eth'))).toEqual(['egress-keys'])
+    expect(refusedFor(withUses({ type: 'tunnel', id: 't', name: 'T', kinds: ['tcp'] }, 'PAY_0_1@bisq.eth'))).toEqual(['egress-keys'])
+  })
+
+  it('says it in the words of the type', () => {
+    const words = checkDeclaration(node('XMR_0_1@bisq.eth'), CTX).find((refusal) => refusal.code === 'egress-keys')?.words
+    expect(words).toBe('A network node cannot use your keys or payments (XMR_0_1@bisq.eth).')
+  })
+
+  it('may use a code that reads, an optional one included', () => {
+    expect(refusedFor(node('ETH_NET_0_1_READONLY', 'QUOTE_0_1@bisq.eth', 'NAMES_0_1'))).toEqual([])
+    expect(refusedFor(node('IPFS_0_1'))).toEqual([])
+  })
+
+  it('cannot use a code nobody defines yet, since what it reaches is not known', () => {
+    expect(refusedFor(node('UNHEARD_0_1@bisq.eth'))).toEqual(['unknown-reach'])
+    const words = checkDeclaration(node('UNHEARD_0_1@bisq.eth'), CTX).find((refusal) => refusal.code === 'unknown-reach')?.words
+    expect(words).toBe('A network node cannot use UNHEARD_0_1@bisq.eth yet: Orivon does not know what it reaches.')
+  })
+
+  it('cannot use a code a standard of the same step defines but the registry does not hold yet', () => {
+    const defining = standard('KEYS_0_1@site.example')
+    expect(refusedFor(node('KEYS_0_1@site.example'))).toEqual(['unknown-reach'])
+    expect(codesOf(node('KEYS_0_1@site.example'), { alongside: [defining] })).toContain('unknown-reach')
+  })
+})
+
+describe('a logic integration that holds keys or addresses', () => {
+  const refusedFor = (...uses: string[]): RefusalCode[] => codesOf(crypto('c', ...uses)).filter((code) => code !== 'not-runnable')
+  const words = (use: string): string => checkDeclaration(crypto('c', use), CTX).filter((refusal) => refusal.code === 'sends-out').map((refusal) => refusal.words).join(' | ')
+
+  it('may read through the codes Orivon ships, on the profile that only reads', () => {
+    expect(refusedFor('BTC_NET_0_1_READONLY', 'ETH_NET_0_1_READONLY', 'BTC_PRICE_0_1', 'ETH_PRICE_0_1', 'WEB3_SCORE_0_1')).toEqual([])
+  })
+
+  it('cannot send what it sees out through a read whose argument picks where it goes', () => {
+    expect(words('NAMES_0_1')).toBe('A crypto cannot use NAMES_0_1, which can send what it sees out through name lookups.')
+    expect(words('SWARM_0_1')).toBe('A crypto cannot use SWARM_0_1, which can send what it sees out through Swarm reads.')
+    expect(words('IPFS_0_1')).toContain('through IPFS reads')
+  })
+
+  it('cannot use a code that writes', () => {
+    expect(words('IPFS_0_1')).toContain('through IPFS (add)')
+    expect(words('BTC_NET_0_1')).toBe('A crypto cannot use BTC_NET_0_1, which can send data out through Bitcoin (broadcast).')
+    expect(words('ETH_NET_0_1')).toContain('Ethereum (broadcast)')
+  })
+
+  it('cannot use a code Orivon does not define, or one it has not classified', () => {
+    expect(refusedFor('UNHEARD_0_1@bisq.eth')).toEqual(['not-orivons-code'])
+    expect(refusedFor('QUOTE_0_1@bisq.eth')).toEqual(['not-orivons-code'])
+    const open = OFFICIAL_MODULES.find((module) => module.code === 'BTC_PRICE_0_1') as StandardModule
+    const grown = { ...open, functions: { ...open.functions, frobnicate: open.functions.price } } as StandardModule
+    const standards = { view: createStandardRegistry([...OFFICIAL_MODULES.filter((module) => module !== open), grown]).asView() }
+    expect(codesOf(crypto('c', 'BTC_PRICE_0_1'), { standards })).toContain('sends-out')
+  })
+
+  it('is held to the same by an address list and an Account', () => {
+    const list = withUses({ type: 'address-list', id: 'l', name: 'L', codes: ['XMR_0_1@bisq.eth'] }, 'NAMES_0_1')
+    expect(codesOf(list)).toContain('sends-out')
+    expect(codesOf(withUses({ type: 'account', id: 'a', name: 'A', descriptors: [] }, 'IPFS_0_1'))).toContain('sends-out')
+  })
+})
+
+describe('a logic integration that holds neither', () => {
+  it('may use a code that writes, and the prompt names it', () => {
+    const payment = withUses({ type: 'payment', id: 'p', name: 'P', legs: ['atomic-swap:BTC>XMR'] }, 'BTC_NET_0_1', 'IPFS_0_1')
+    expect(codesOf(payment)).toEqual(['not-runnable'])
+  })
+})
+
+describe('integrations that act as a site does', () => {
+  it('may use any code, since the person is asked as for a site', () => {
+    const search = withUses({ type: 'search', id: 's', name: 'S', url: 'https://s.example/?q=%s' }, 'NAMES_0_1', 'IPFS_0_1', 'XMR_0_1@bisq.eth')
+    expect(checkDeclaration(search, CTX)).toEqual([])
+  })
+})

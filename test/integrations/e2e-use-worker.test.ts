@@ -81,7 +81,7 @@ it('[app:use-from-a-worker] a Worker\'s orivon.use opens the same question in th
   // The Worker waits where it is, as the page does, and learns nothing before the answer.
   expect(asked.settled()).toBe(false)
   await answerQuestion(app, 'Allow on this site')
-  expect(await asked.reply).toMatchObject({ list: true, handles: [SCORE_HANDLE, null] })
+  expect(await asked.reply).toMatchObject({ list: true, listFrozen: true, handles: [SCORE_HANDLE, null] })
 
   // The handle's function reaches the browser through the page and its answer comes back to the Worker.
   const score = await toWorker(view, { call: { index: 0, name: 'websiteScore', args: [SCORE_ADDRESS] } }).reply
@@ -94,7 +94,7 @@ it('[app:use-from-a-worker] a Worker\'s orivon.use opens the same question in th
   // The site now holds a code grant, so its next document is served the script policy that stops inline script: the Worker
   // is a new one, started from the site's own file, and it still gets its handle with no question.
   const next = await leaveAndReturn(site)
-  expect(await toWorker(next, { use: ['WEB3_SCORE_0_1'] }).reply).toMatchObject({ list: true, handles: [SCORE_HANDLE] })
+  expect(await toWorker(next, { use: ['WEB3_SCORE_0_1'] }).reply).toMatchObject({ list: true, listFrozen: true, handles: [SCORE_HANDLE] })
   expect(await toWorker(next, { call: { index: 0, name: 'websiteScore', args: [SCORE_ADDRESS] } }).reply).toMatchObject({ value: { provider: null, level: null } })
   expect(await questionGone(app)).toBe(true)
   expect(await noNativeDialogs(app)).toEqual([])

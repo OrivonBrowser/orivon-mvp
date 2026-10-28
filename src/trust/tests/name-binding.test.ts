@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canonicalScoreName, developerModeNote, judgedElsewhereNote, judgedLevelCountsAt, hasListedNames, nameBinding } from '../name-binding.js'
+import { canonicalScoreName, developerModeNote, judgedElsewhereNote, judgedLevelCountsAt, hasListedNames, nameBinding, unusableNamesNote } from '../name-binding.js'
 
 const KEY = 'k51qzi5uqu5d' + 'a'.repeat(40) + '1b2c3d4e5f'
 
@@ -86,6 +86,11 @@ describe('the notes', () => {
   it('names the own address when the evaluation lists no name', () => {
     expect(judgedElsewhereNote('Attila', [], 'ipfs://bafy'))
       .toBe('Attila judged these files only at their own address, ipfs://bafy, so the judged level is not counted here and the level shown is what this browser observed.')
+  })
+
+  it('says the names the provider listed cannot be read here, and does not blame the manifest', () => {
+    expect(unusableNamesNote('Attila'))
+      .toBe('Attila judged these files for names this version of Orivon cannot read, so the judged level is not counted here and the level shown is what this browser observed.')
   })
 
   it('narrows a list of names to one with an entry', () => {
