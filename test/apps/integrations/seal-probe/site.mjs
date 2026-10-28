@@ -17,3 +17,25 @@ function walk (directory) {
 export function sealProbeFiles () {
   return Object.fromEntries(walk(ROOT).map((path) => [relative(ROOT, path).split('\\').join('/'), readFileSync(path, 'utf8')]))
 }
+
+/**
+ * The files of a site that offers the probe page as an integration that runs in the background: its manifest declares one
+ * `tunnel` whose entry is the probe's page, so an end-to-end run can install it and run its host with no tab of the site open.
+ * @returns {Record<string, string>} path -> content
+ */
+export function sealProbeSiteFiles ({ version = '1.0.0' } = {}) {
+  const files = sealProbeFiles()
+  return {
+    ...files,
+    '.well-known/orivon.json': JSON.stringify({
+      orivonApiVersion: 0,
+      id: 'seal.probe.example',
+      name: 'Probe site',
+      version,
+      entry: 'index.html',
+      assets: Object.keys(files).filter((path) => path !== 'index.html'),
+      capabilities: {},
+      integrations: [{ type: 'tunnel', id: 'probe', name: 'Probe tunnel', kinds: ['tcp'], entry: 'index.html', background: true }]
+    })
+  }
+}
