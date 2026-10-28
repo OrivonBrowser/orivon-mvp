@@ -2,7 +2,9 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { setState } from '../../../integrations/registry-edit.js'
+import { add, setState } from '../../../integrations/registry-edit.js'
+import { declarationHashOf } from '../../../loader/manifest/integrations.js'
+import { withAskEachTime } from '../../integrations/link-scheme-rows.js'
 import { entriesOf } from '../../../integrations/registry-model.js'
 import { askEachTimeId, askEachTimeRow } from '../../integrations/builtins/link-schemes.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
@@ -77,6 +79,34 @@ describe('SchemeChoices in a private session', () => {
     stop()
     choices.set('magnet', APP)
     expect(heard).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('an installed link-scheme integration', () => {
+  it('is added idle beside Ask each time, so it takes no link by arriving', () => {
+    const service = registryIn(folder())
+    const declaration = { type: 'link-scheme', id: 'mail', name: 'Mail', schemes: ['mailto'] } as const
+    const result = service.change((rows) => {
+      const asking = withAskEachTime(rows, 'mailto')
+      return asking.ok ? add(asking.entries, { builtIn: false, origin: APP, declaration, declarationHash: declarationHashOf(declaration), key: 'mailto', installedAt: 1 }) : asking
+    })
+    expect(result.ok).toBe(true)
+    expect(entriesOf(service.entries(), 'link-scheme', 'mailto').map((row) => `${row.name}:${row.state}`)).toEqual(['Ask each time:on', 'Mail:idle'])
+    expect(new SchemeChoices(service).get('mailto')).toBeUndefined()
+  })
+})
+
+describe('a choice moved to another app', () => {
+  it('leaves nothing of the first app behind once that app is forgotten, in memory and on disk', () => {
+    const dir = folder()
+    const service = registryIn(dir)
+    const choices = new SchemeChoices(service)
+    choices.set('magnet', APP)
+    choices.set('magnet', 'https://other.example')
+    for (const scheme of choices.schemesOf(APP)) choices.forget(scheme)
+    expect(service.entries().some((row) => row.origin === APP)).toBe(false)
+    expect(JSON.stringify(installedOnDisk(dir))).not.toContain(APP)
+    expect(choices.get('magnet')).toBe('https://other.example')
   })
 })
 

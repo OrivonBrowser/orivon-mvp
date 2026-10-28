@@ -41,7 +41,14 @@ describe('chooseHandler', () => {
     expect(chosenOrigin(second, 'magnet')).toBe(OTHER)
     expect(entriesOf(second, 'link-scheme', 'magnet').filter((row) => row.state === 'on')).toHaveLength(1)
     expect(chosenOrigin(choose(second, 'magnet', APP), 'magnet')).toBe(APP)
-    expect(entriesOf(choose(second, 'magnet', APP), 'link-scheme', 'magnet')).toHaveLength(3)
+    expect(entriesOf(choose(second, 'magnet', APP), 'link-scheme', 'magnet')).toHaveLength(2)
+  })
+
+  it('removes the idle choice row of an app the choice moved away from, and keeps an installed one', () => {
+    const own = choose(choose(seeded(MAGNET_ASK), 'magnet', APP), 'magnet', OTHER)
+    expect(entriesOf(own, 'link-scheme', 'magnet').map((row) => row.origin)).toEqual([undefined, OTHER])
+    const kept = choose(seeded(MAGNET_ASK, installed(TORRENT, 'magnet', APP)), 'magnet', OTHER)
+    expect(entriesOf(kept, 'link-scheme', 'magnet')).toHaveLength(3)
   })
 
   it('takes an installed integration that declares the scheme to the active place without a second row', () => {

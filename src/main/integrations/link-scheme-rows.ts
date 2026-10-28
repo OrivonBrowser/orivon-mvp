@@ -75,21 +75,43 @@ function reads (declaration: Integration): boolean {
  */
 export function chooseHandler (entries: readonly IntegrationEntry[], choice: { readonly scheme: string, readonly origin: string, readonly name: string, readonly now: number }): RegistryEdit | RegistryReplacement {
   const { scheme, origin, name, now } = choice
-  let current = entries
-  if (!entriesOf(current, TYPE, scheme).some((row) => row.builtIn)) {
-    const asking = add(current, askEachTimeRow(scheme))
-    if (!asking.ok) return asking
-    current = asking.entries
-  }
+  const asking = withAskEachTime(entries, scheme)
+  if (!asking.ok) return asking
+  const current = asking.entries
   const own = entriesOf(current, TYPE, scheme).filter((row) => row.origin === origin).sort((a, b) => Number(isChoiceRow(a)) - Number(isChoiceRow(b)))[0]
-  if (own !== undefined) return replaceActive(current, { id: own.id, key: scheme })
-  const declaration = choiceDeclaration(scheme, name)
-  if (!reads(declaration)) return { ok: false, reason: 'invalid-entry' }
-  const id = `${origin}#${declaration.id}`
-  if (current.some((row) => row.id === id)) return { ok: false, reason: 'duplicate' }
-  const added = add(current, { builtIn: false, origin, declaration, declarationHash: declarationHashOf(declaration), key: scheme, installedAt: now })
-  if (!added.ok) return added
-  return replaceActive(added.entries, { id, key: scheme })
+  let replaced: RegistryReplacement
+  if (own !== undefined) {
+    replaced = replaceActive(current, { id: own.id, key: scheme })
+  } else {
+    const declaration = choiceDeclaration(scheme, name)
+    if (!reads(declaration)) return { ok: false, reason: 'invalid-entry' }
+    const id = `${origin}#${declaration.id}`
+    if (current.some((row) => row.id === id)) return { ok: false, reason: 'duplicate' }
+    const added = add(current, { builtIn: false, origin, declaration, declarationHash: declarationHashOf(declaration), key: scheme, installedAt: now })
+    if (!added.ok) return added
+    replaced = replaceActive(added.entries, { id, key: scheme })
+  }
+  if (!replaced.ok) return replaced
+  const swept = sweepIdleChoices(replaced.entries, scheme)
+  return swept.ok ? { ok: true, entries: swept.entries, replaced: replaced.replaced } : swept
+}
+
+/** Adds the built-in 'Ask each time' row to a scheme that has none, so an app arriving never becomes the only member of its key. */
+export function withAskEachTime (entries: readonly IntegrationEntry[], scheme: string): RegistryEdit {
+  if (entriesOf(entries, TYPE, scheme).some((row) => row.builtIn)) return { ok: true, entries }
+  return add(entries, askEachTimeRow(scheme))
+}
+
+/** Removes the rows the browser made to remember a choice that is no longer the active one, so they outlive nothing. */
+export function sweepIdleChoices (entries: readonly IntegrationEntry[], scheme: string): RegistryEdit {
+  let current = entries
+  for (const row of entriesOf(entries, TYPE, scheme)) {
+    if (row.state === 'on' || !isChoiceRow(row)) continue
+    const removed = remove(current, { id: row.id, key: scheme })
+    if (!removed.ok) return removed
+    current = removed.entries
+  }
+  return { ok: true, entries: current }
 }
 
 /**
