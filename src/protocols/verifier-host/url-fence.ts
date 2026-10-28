@@ -43,6 +43,16 @@ export function namesItsAddress (raw: string, policy: Pick<FencePolicy, 'allowLo
   }
 }
 
+/**
+ * Whether a server's host, address literal or name, could be on the internet: no loopback, private, link-local or reserved literal, and no name that is this
+ * computer's, a local network's, a single label or a spelling with a trailing dot (which `hostNameOf` would read as the name without it, so a server list must not).
+ */
+export function isInternetHost (host: string): boolean {
+  const bare = host.replace(/^\[|\]$/g, '')
+  if (classifyAddress(bare) !== 'unparseable') return isPublicUnicast(bare)
+  return !isLocalhostName(bare) && !BUILTIN_ADDRESSES.routesToVerifier(bare) && !LOCAL_NAME.test(bare) && bare.includes('.') && !bare.endsWith('.')
+}
+
 const portsText = (ports: readonly string[]): string => ports.length === 1 ? `port ${ports[0] ?? ''} is` : `ports ${ports.join(', ')} are`
 
 /** Whether a URL may be requested at all, and if so, the address(es) it must be dialled at -- resolved here, and nowhere else, so nothing later re-resolves the name at connect time. */
