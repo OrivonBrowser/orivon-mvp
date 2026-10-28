@@ -147,6 +147,34 @@ the integrations already there, built-ins included. A node and a crypto integrat
 codes they list, a resolver provides `NAMES_0_1` and a score provider `WEB3_SCORE_0_1`; an address
 list and a standard provide none.
 
+### Built-ins
+
+The browser registers the rows below at each start; a row that is already there keeps the order, state and answers the
+person gave it, and a row can be switched off but never removed.
+
+| Row | Type (group), key | Provides, uses | Where its state comes from |
+|---|---|---|---|
+| `builtin:ipfs-node` | Network node (ordered), `IPFS_0_1` | provides `IPFS_0_1` | its row in the registry |
+| `builtin:swarm-node` | Network node (ordered), `SWARM_0_1` | provides `SWARM_0_1` | its row in the registry |
+| `builtin:helios` | Network node (ordered), `ETH_NET_0_1_READONLY` | provides `ETH_NET_0_1_READONLY` | its row in the registry |
+| `builtin:ens` | Name resolution (ordered), `.eth` | provides `NAMES_0_1`, uses `ETH_NET_0_1_READONLY` | its row in the registry |
+| `builtin:nym`, `builtin:socks5` | Tunnel (exclusive), `browser` | none | `network.route.kind`, which Settings under Tunnels alone writes |
+| `builtin:load-<source>`, one for each source of 'Load sites from' | Data gathering (ordered), the record type the source loads | none | `web3.loadOrder`, which Settings alone writes |
+| `builtin:newtab` | Dashboard (exclusive), `dashboard` | none | its row in the registry |
+| `builtin:ublock` | Extension (additive), `extension` | none | the extension: on while it is installed and enabled, off otherwise |
+| `builtin:std-<CODE>`, one for each official module | Standard (additive), `standard` | none: a standard defines a code | its row in the registry |
+
+A call of a code goes to the rows that provide it and are on, in the person's order. A row that asks answers no call
+(asking belongs to loading), and a provider the browser ships with no row of its own, such as the Web3 Score
+provider, answers after the rows. An integration that named a row for a code in its own record is answered by that row
+alone while it is on.
+
+**Health.** Each row reports `working`, `starting`, `needs setup` or `failing`. A node, the light client and a tunnel
+read their switch in Settings first ('Turned off in Settings'), then what the node says ('still syncing' for a light
+client that has not caught up). A row that works on its own but uses a code that nothing which is on and works can
+answer needs setup for that code: ENS reads 'no Ethereum node' while the light client is off, and the Health view
+offers to find one for the code.
+
 ## Hosting shapes
 
 - **Page-hosted.** A hidden page at the integration's own origin, answering the browser through a

@@ -22,6 +22,15 @@ describe('the integrations subsystem', () => {
     expect(readdirSync(join(userData, 'integrations')).sort()).toEqual(['builtins.json', 'installed.json'])
   })
 
+  it('registers the built-ins this build ships, and none of them is written until the person changes something', async () => {
+    const userData = profile()
+    const ctx = createSubsystemContext(appAt(userData))
+    await runAfterReady([integrationsSubsystem], ctx)
+    expect(ctx.integrations?.entries().map((entry) => entry.id)).toEqual(expect.arrayContaining(['builtin:ipfs-node', 'builtin:helios', 'builtin:ens', 'builtin:nym', 'builtin:newtab']))
+    expect(ctx.integrations?.entries().every((entry) => entry.builtIn)).toBe(true)
+    expect(existsSync(join(userData, 'integrations'))).toBe(false)
+  })
+
   it('publishes a registry that keeps its changes in memory when the process is a private session', async () => {
     const userData = profile()
     const ctx = createSubsystemContext(appAt(userData), true)

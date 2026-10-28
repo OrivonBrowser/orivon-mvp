@@ -1,0 +1,162 @@
+// What each built-in reports about itself: working, starting, needs setup (with the words the Health view shows) or
+// failing. A built-in's own condition comes first: its switch in Settings, then what its node or tunnel says. A row that
+// works on its own but uses a code nothing can answer needs setup for that code, so the Health view can offer to find one.
+import { parseStandardCode, satisfiesCode } from '../../broker/policy/standard-code.js'
+import type { Principal } from '../../broker/policy/principal.js'
+import type { IntegrationHealth } from '../../integrations/health.js'
+import { entryProvides, entryUses } from '../../integrations/dependency-graph.js'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import type { LocalNodeState } from '../../protocols/local-node/protocol.js'
+import { DEFAULT_LOAD_ORDER, parseLoadOrder } from '../../protocols/resolution/load-order.js'
+import type { NymState } from '../route/nym-status.js'
+import type { LightClientView } from '../verifier/status-view.js'
+import { HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from './builtins/network-nodes.js'
+import { NYM_ID, SOCKS5_ID } from './builtins/tunnels.js'
+
+export type HealthSettingKey = 'web3.lightClient' | 'web3.loadOrder' | 'web3.swarmNode' | 'network.nym.enabled' | 'network.route.kind' | 'network.route.proxy'
+
+/** Where the built-ins read what is true now. Each is read when a row's health is asked, so nothing here goes stale. */
+export interface HealthSources {
+  readonly settings: { readonly get: (key: HealthSettingKey) => unknown }
+  readonly lightClient: { readonly view: () => Pick<LightClientView, 'state' | 'summary'>, readonly forcedOff: () => boolean }
+  readonly ipfs: { readonly state: () => LocalNodeState }
+  readonly swarm: { readonly state: () => LocalNodeState }
+  readonly nym: { readonly state: () => NymState }
+  readonly entries: () => readonly IntegrationEntry[]
+  /** Whether the router has a provider for a code (`UseRouter.hasProvider`). */
+  readonly hasProvider: (code: string, caller: Principal) => boolean
+  /** Called whenever any of the above may have changed. Returns the removal. */
+  readonly onChange: (listener: () => void) => () => void
+  readonly now?: () => number
+}
+
+export interface BuiltinHealth {
+  /** The health of a row, built-in or not: a row with nothing to report works. */
+  readonly healthOf: (entry: IntegrationEntry) => IntegrationHealth
+  readonly onChange: (listener: () => void) => () => void
+}
+
+export const TURNED_OFF = 'Turned off in Settings'
+
+type Own =
+  | { readonly status: 'working' | 'starting' }
+  | { readonly status: 'needs-setup', readonly reason: string }
+  | { readonly status: 'failing', readonly reason: string }
+
+const WORKING: Own = { status: 'working' }
+const STARTING: Own = { status: 'starting' }
+const needsSetup = (reason: string): Own => ({ status: 'needs-setup', reason })
+const failing = (reason: string): Own => ({ status: 'failing', reason })
+
+const NOUNS: Readonly<Record<string, string>> = {
+  ETH_NET: 'Ethereum node',
+  BTC_NET: 'Bitcoin node',
+  IPFS: 'IPFS node',
+  SWARM: 'Swarm node',
+  NAMES: 'name resolver',
+  WEB3_SCORE: 'Web3 Score provider',
+  ETH_PRICE: 'Ether price source',
+  BTC_PRICE: 'Bitcoin price source',
+  CRYPTO_ACCESS: 'cryptocurrency support'
+}
+
+/** What a person looks for to meet a use of `code`: "Ethereum node" for `ETH_NET_0_1_READONLY`. */
+export function nounFor (code: string): string {
+  return NOUNS[parseStandardCode(code)?.name ?? ''] ?? `provider of ${code}`
+}
+
+function nodeHealth (switchedOn: boolean, state: LocalNodeState): Own {
+  if (!switchedOn) return needsSetup(TURNED_OFF)
+  switch (state.state) {
+    case 'ready': return WORKING
+    case 'starting': return STARTING
+    case 'failed': return failing(state.reason)
+    // A node that sleeps until a page needs it works; one that gives a reason it will not start is waiting for the person.
+    case 'off': return state.reason === undefined ? WORKING : needsSetup(state.reason)
+  }
+}
+
+function lightClientHealth (sources: HealthSources): Own {
+  if (sources.settings.get('web3.lightClient') !== true) return needsSetup(TURNED_OFF)
+  if (sources.lightClient.forcedOff()) return needsSetup('Turned off for this run')
+  const view = sources.lightClient.view()
+  switch (view.state) {
+    case 'syncing': return needsSetup('still syncing')
+    case 'starting': return STARTING
+    case 'failed': case 'down': return failing(view.summary)
+    case 'off': return needsSetup(TURNED_OFF)
+    case 'waiting': case 'synced': return WORKING
+  }
+}
+
+function nymHealth (sources: HealthSources): Own {
+  if (sources.settings.get('network.nym.enabled') !== true) return needsSetup(TURNED_OFF)
+  const state = sources.nym.state()
+  switch (state.state) {
+    case 'connecting': return STARTING
+    case 'failed': return failing(state.reason)
+    case 'unavailable': return needsSetup(state.reason)
+    case 'off': case 'idle': case 'ready': return WORKING
+  }
+}
+
+function socks5Health (sources: HealthSources): Own {
+  const address = sources.settings.get('network.route.proxy')
+  return typeof address === 'string' && address !== '' ? WORKING : needsSetup('No address in Settings')
+}
+
+function ipfsEnabled (sources: HealthSources): boolean {
+  const order = sources.settings.get('web3.loadOrder')
+  const rows = (typeof order === 'string' ? parseLoadOrder(order) : undefined) ?? DEFAULT_LOAD_ORDER
+  return rows.find((row) => row.id === 'ipfs-node')?.mode !== 'off'
+}
+
+/** The row's own condition, before what it uses. */
+function ownHealth (entry: IntegrationEntry, sources: HealthSources): Own {
+  switch (entry.id) {
+    case IPFS_NODE_ID: return nodeHealth(ipfsEnabled(sources), sources.ipfs.state())
+    case SWARM_NODE_ID: return nodeHealth(sources.settings.get('web3.swarmNode') === true, sources.swarm.state())
+    case HELIOS_ID: return lightClientHealth(sources)
+    case NYM_ID: return nymHealth(sources)
+    case SOCKS5_ID: return sources.settings.get('network.route.kind') === 'socks5' ? socks5Health(sources) : WORKING
+    default: return WORKING
+  }
+}
+
+/** Whether something can answer `code` now: a row that is on and itself works, else, when no row stands for it, whatever the router has. */
+function answered (code: string, caller: Principal, sources: HealthSources): boolean {
+  const rows = sources.entries().filter((row) => row.state === 'on' && entryProvides(row).some((provided) => satisfiesCode(provided, code)))
+  if (rows.length === 0) return sources.hasProvider(code, caller)
+  return rows.some((row) => {
+    const { status } = ownHealth(row, sources)
+    return status === 'working' || status === 'starting'
+  })
+}
+
+export function createBuiltinHealth (sources: HealthSources): BuiltinHealth {
+  const now = sources.now ?? Date.now
+  /** When each row was first seen failing, so a failure that goes on keeps the moment it began. */
+  const failingSince = new Map<string, number>()
+
+  return {
+    onChange: sources.onChange,
+    healthOf (entry) {
+      if (entry.state === 'off' || entry.state === 'idle') {
+        failingSince.delete(entry.id)
+        return entry.state === 'off' ? { status: 'off' } : { status: 'off', reason: 'Not the one in use' }
+      }
+      const own = ownHealth(entry, sources)
+      if (own.status !== 'failing') failingSince.delete(entry.id)
+      if (own.status === 'failing') {
+        const since = failingSince.get(entry.id) ?? now()
+        failingSince.set(entry.id, since)
+        return { status: 'failing', reason: own.reason, since, strikes: 1 }
+      }
+      if (own.status === 'needs-setup') return own
+      if (own.status === 'starting') return own
+      const caller = entry.principal ?? 'internal:browser'
+      const unmet = entryUses(entry).find((use) => use.optional !== true && !answered(use.code, caller, sources))
+      return unmet === undefined ? own : { status: 'needs-setup', reason: `no ${nounFor(unmet.code)}`, code: unmet.code }
+    }
+  }
+}
