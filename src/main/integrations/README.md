@@ -21,6 +21,14 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `install-refusals.ts` | the words and the code of every refusal an install makes |
 | `planned-uses.ts`, `reach-checks.ts`, `reach-tables.ts` | the rows of the codes a declaration uses, the reach-class refusals, and the tables they read (the reach class of each type, the verdict on each official function) |
 | `code-governance.ts`, `cycle-check.ts` | who may define a code and which codes a type may provide; whether a declaration closes a cycle |
+| `conformance-at-install.ts`, `provider-checks.ts` | the vectors of a module a declaration provides, run at install; the check that a score provider answers in its format |
+| `item-checks.ts` | the checks of one declaration before the question: its provider answers, its feed parses, its search address works, its standard's module is the file declared and valid, its decoder passes its vectors |
+| `install-prompt.ts` | the one question of an install: a row for each grant and each use, the facts shown, and the answer read back (nothing is added unless Add to browser was pressed) |
+| `install-runner.ts`, `run-refusals.ts` | `createInstallRunner`: fetch, check, ask, then write in an order that can be taken back; the words and codes of the refusals it adds to the plan's |
+| `integration-bundles.ts`, `bundle-folder.ts` | the loader over the store of the bundles integrations run from, one folder for each offering origin, and where that folder is |
+| `remove-integration.ts` | `removeIntegration`: the host first, then the code grants, rows, record and the defined standard, and the bundle with the site's last integration |
+| `restore-standards.ts` | at each start, reads the standards of the installed integrations again from their bundle into the live registry |
+| `turns.ts`, `integration-install.ts` | one queue for the installs and removals of a profile, and the pair (`install`, `remove`) the rest of the browser is given |
 
 **Tied to Electron?** Only `integrations-subsystem.ts`, which publishes into the subsystem context. The rest is plain
 TypeScript over `node:fs` and runs under plain vitest.
@@ -35,7 +43,9 @@ types of the nodes, the light client and Nym from [`../verifier/`](../verifier/)
 [`../../protocols/local-node/`](../../protocols/local-node/), and nothing else of them. The install plan reads the types of
 [`src/loader/`](../../loader/) (the first-visit read of a manifest), the modules and the risk table of [`src/standards/`](../../standards/),
 and the type of the score lookup in [`../consent/score-softening.ts`](../consent/score-softening.ts) and of the providers in
-[`../standards/standard-router.ts`](../standards/standard-router.ts).
+[`../standards/standard-router.ts`](../standards/standard-router.ts). An install also runs the loader (`fetchForInstall`, `installFetched`, over a store of its own),
+the live registry in [`../standards/live-registry.ts`](../standards/live-registry.ts), the decoder runner in [`../standards/`](../standards/) and the two doors of
+the broker that take an integration's principal; the question is asked through a function it is handed.
 
 **What it must never import.** `electron`, and anything that opens a connection or a window.
 
@@ -115,3 +125,17 @@ live registry, since the plan's check ran before the definition existed.
 their refusals, so a site that offers three integrations can be added in part. Only what stops the whole read (a private window, a site
 that cannot be read, nothing offered, an integration the site does not offer) answers a refusal in place of a plan. The private-window
 check is the first line, before the loader is asked for anything.
+
+**An install is one question, and what it writes can be taken back.** The runner fetches the site's files into the bundle store, checks every
+integration, asks, and only then writes: the bundle pin, the standard in the live registry, the code grants of each integration's principal, each
+record, and the rows last as one change. A step that fails takes back the ones before it, newest first, and a bundle that was not there before is
+released. An answer that is not 'Add to browser' writes nothing and leaves no file. The same declaration added again is skipped, a changed one is
+refused ('declared differently'), and so is a second bundle for a site whose installed integrations run from one.
+
+**Removal is fail-closed in its order.** The host ends and is waited for, the principal's code grants go, and only then the rows and the record, so a
+failure part-way leaves an integration that is still listed and still ended, never one that is gone with its grants kept. A standard that
+the integration defined leaves the live registry, and the bundle goes with the site's last non-built-in integration. Installs and removals share
+one queue, so a removal cannot run between the checks and the writes of an install.
+
+**What an install does not yet cover.** A standard defined in the same install is not in the registry while the plan and the conformance of the
+code it defines are judged. The code grants other principals hold on a standard that is removed and then defined again differently are not dropped.

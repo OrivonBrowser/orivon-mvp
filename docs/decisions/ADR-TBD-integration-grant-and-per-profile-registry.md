@@ -68,6 +68,37 @@ site's. A third-party Account's copy also gets a copy of its own storage, so the
 with the session and a key made there is lost with it. The built-in Account with the switch on signs from the same
 keystore, with no key material copied. The private session keeps every change in memory.
 
+## Install prompt and bundle pin
+
+An install is one question, asked after the checks and before any write. The checks read what the integration claims:
+a score provider answers in the Web3 Score format within 15 seconds, a catalogue's feed parses, a search address can be
+searched with, a standard's module is the file the site declared by hash and validates, and a WebAssembly decoder it
+carries passes its own vectors in the decoder host. The question lists a row for each grant of the integration itself
+and each group of each code it uses, the required rows without a switch, the site's score and the tests that ran.
+Only Add to browser adds anything; Cancel, Escape and a closed tab add nothing and leave no file.
+
+What is written, and in what order, so that a failure leaves the browser as it was: the site's bundle, the standard in
+the live registry, the code grants of each integration's principal (marked as asked at install), each grant record, and
+the registry rows last, as one change. A failing step takes back the ones before it. Installs and removals of a profile
+run one at a time.
+
+The record keeps the hash of the declaration shown to the person, the hash of the bundle pinned for it and the
+conformance run with its time. A site that later declares something else changes nothing: the pinned declaration runs
+until an update is accepted, and adding it again is refused with that reason.
+
+An integration that runs from files of its site (a standard's module, a decoder, a panel, a page or a runner) runs from
+a bundle pinned for the integrations of that site: one bundle for each offering origin, fetched, verified and pinned by
+the loader at the root the plan read, in a store of its own below the profile's `integrations/`. It is never the site's
+own pinned app, so the site's own update and the deletion of that app neither move nor break it. The bundle's hash is
+recorded in every record of the site's integrations added in the same step. An install that would pin another bundle
+for a site whose installed integrations run one is refused ('Update the integrations of <site> first') until an
+update, which asks in the same question, replaces it. A private session is given a copy of the bundle with the
+integrations that need it.
+
+Removal ends the integration's host first and waits for it, then forgets the integration principal's code grants, its
+rows and record, takes the standard it defined out of the live registry and, once no integration of the site remains,
+removes the bundle. A built-in is never removed by any of these paths.
+
 ## Context
 
 Three things were decided at once and none is cheap to change once integrations exist. A grant that is a capability
