@@ -93,8 +93,12 @@ choices copied with the preferences, and the installed rows, records and code gr
 carried over for the integrations the person allowed), runs the built-ins whose own switch is on, and holds every change
 in memory. It refuses what would make it another registry: `install`, `uninstall` and `setPrivateWindows` answer
 `private-session`, and so does a `change` that adds or drops a row or touches the switch. The switch is the person's, set
-in a normal window. An exclusive group with no active row among those let in is served there by its idle built-in, including
-one the person left with nothing active in a normal window; a group whose built-ins are all off has nothing active.
+in a normal window. An exclusive group whose active installed row was left out is served there by its idle built-in: the
+copier (`../launch/private-integrations.ts`) names each such group in a `handBack` list beside the rows of the private copy's
+`installed.json`, and the view reads it. A group the person left with nothing active is not named, so it has nothing active
+there, as in a normal window; nor does a named group whose built-ins are all off. A group whose active built-in is kept out of
+private windows by its own switch is handed back the same way, with no entry in the list, because the session holds that row.
+A copy without the list hands nothing back for an installed row.
 
 **The namespaces before Electron is ready.** `readInstalledNamespacesBeforeReady` reads `installed.json` synchronously, by the
 same checks as the service, and answers the keys of the name-resolution rows that are not off. It does not check them

@@ -68,6 +68,13 @@ site's. A third-party Account's copy also gets a copy of its own storage, so the
 with the session and a key made there is lost with it. The built-in Account with the switch on signs from the same
 keystore, with no key material copied. The private session keeps every change in memory.
 
+A private window does no more than the person chose. Where the installed integration they had active for a currency or a
+tunnel stays behind, or the built-in they had active is kept out of private windows by its own switch, the built-in that
+sat idle beside it stands in, so the code has a provider there; where they had nothing active, the private window has
+nothing active either. The copy names the groups where an installed row stays behind. *Provisional*
+until the owner says whether a person who switched the active row off expects a private window to offer the built-in
+anyway.
+
 ## Install prompt and bundle pin
 
 An install is one question, asked after the checks and before any write. The checks read what the integration claims:

@@ -2068,6 +2068,20 @@ PT-S1-14b-3  A sheet for a tab the person has left waits for the tab and is show
   Status:    open
 ````
 
+### FX-24 A private window hands an exclusive group back to its built-in only when the row the person had active was left out
+
+```
+PT-FX-24-1  A currency the person left with nothing active has no provider in a private window, and one whose active wallet stayed behind has the built-in
+  Added:     2026-10-28, FX-24, branch wip/int-FX-24
+  Check:     With the built-in wallet and an installed wallet for one currency, a private window has the built-in wallet active when the installed wallet was active and not allowed there, and has no active wallet when the person had switched the installed one to idle with the built-in idle too.
+  Why here:  The unit tests build the private folder with the copier over temporary folders; only a real second launch reads the file the copier wrote and answers a call from a real page, and shows that the person's normal windows and the private window agree.
+  Setup:     The e2e build; a profile with the built-in wallet and an installed wallet for BTC_0_1, a second currency with a built-in wallet and an installed one, an https fixture page that calls each currency.
+  Steps:     1. Make the installed wallet active for the first currency, its Allow in private windows switch off, and leave the second currency with both wallets idle. 2. Open a private window and call both currencies from the fixture page. 3. In a normal window call both currencies. 4. Turn the first installed wallet's switch on, open a new private window and call the first currency again.
+  Expected:  Step 2: the first currency is answered by the built-in wallet, the second has no provider. Step 3: the first is answered by the installed wallet, the second has no provider. Step 4: the installed wallet answers.
+  Failure:   The second currency is answered by the built-in in step 2 (the private window does more than the person chose), or the first has no provider in step 2 (the group was not handed back).
+  Evidence:  The provider that answered each call in each step
+  Status:    open
+```
 ### FX-22 A Worker an extension's content script starts on a code-grant site is never handed orivon, nor counted as the site's page code
 
 ````
