@@ -4,7 +4,7 @@
 `site-files.ts` names the folder `orivon.fs` confines the site to (`filesFolderFor`), says whether it exists
 (`filesFolderState`) and makes it through the broker's own file system (`ensureFilesFolder`), so a folder in the older
 layout is moved first. `site-busy.ts` says what keeps a site in use (`busy`: `open` for a page of it, shown or in a sleeping tab, `copying` for a
-copy of its storage, `background` for a worker alone, or none). `delete-site-data.ts` runs an ordered list of named
+copy of its storage, `background` for a worker alone, or none; the web contents of an integration's host are never a page of the site, so one that runs for it in the background leaves it not busy). `delete-site-data.ts` runs an ordered list of named
 steps behind a list of refusals. `site-archive.ts` is the pure half of an export (the format name, the manifest and its reader, the rules for entry names),
 `site-archive-runner.ts` reads a site's files folder and writes the zip, and `export-site.ts` runs one export from injected
 dependencies. `import-folder.ts` lists a folder to import and copies it, `files-swap.ts` replaces the files folder in two renames,
@@ -36,7 +36,7 @@ and named in the reply, and the steps after it still run: a site half-deleted mu
 builds the plan in one place, in this order: stop its offline download, stop serving the site (its handler is retired even when its pin answered
 for it, because the pin is going), forget its grants (`Broker.forgetOrigin`: grants, picked paths, registration, version
 floor, remembered refusal and the site's own code grants), forget what its code asked the IPFS node to keep (`keptFilesStep`), forget what other stores keep per site (the kinds of link
-it opens, approved devices, its tunnel, its site settings), forget where the person chose it loads from (`loadChoicesStep`) and the broad grants it may keep when it loads from a server (`confirmedGrantsStep`), remove the integrations it added to the browser (`integrationsStep`), clear its browser storage, remove its files and kept copy
+it opens, approved devices, its tunnel, its site settings), forget where the person chose it loads from (`loadChoicesStep`) and the broad grants it may keep when it loads from a server (`confirmedGrantsStep`), remove the integrations it added to the browser (`integrationsStep`, which ends each one's host before it removes anything else of it), clear its browser storage, remove its files and kept copy
 from disk, and tell the Settings page.
 
 **Three places a later store, view or reason plugs in, each by adding one entry.**
@@ -44,7 +44,7 @@ from disk, and tell the Settings page.
 - A store that keeps something per site adds a named step to `deleteSteps` in the runner, at the place in the order where
   it must run. A step's `name` is what a person reads after "Orivon could not delete everything:".
 - A hidden view that runs a site's code without a tab of the person's adds a predicate to `ignoredViews`, so its page is
-  not counted as a tab of the site. The hidden document that copies storage is the first (`isStorageDocument`).
+  not counted as a tab of the site. The hidden document that copies storage (`isStorageDocument`) and the host an integration of the site runs in (`isIntegrationHost`) are the two so far: the second keeps a site whose integration runs in the background from reading as open to Delete, Export's storage copy and Import.
 - A reason to keep a site's files adds a refusal to `refusals`; it returns the words of the reason, or null, as the first point says.
 
 **Browser storage is cleared by origin, and its cookies by exact host, except in a partition of the site's own.** The shared

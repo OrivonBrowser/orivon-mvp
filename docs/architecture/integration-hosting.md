@@ -35,12 +35,29 @@ A host:
   reaches nothing, the verifier and the local nodes included. WebRTC is limited to proxied UDP, so with the discard proxy it reaches nothing, the spellchecker is off with its dictionary
   address on the same dead port, and a service worker's script is refused.
 - **Shows nothing and asks nothing.** Navigation away, popups, dialogs, downloads, every permission and every device are refused.
-- **Is never attributed to a site the person browses**, and starts empty: `clearHostStorage` clears every kind of
-  data it holds, so a later integration at the same origin and declaration inherits nothing (provisional: nothing calls the clear yet, until removal ends the host).
+- **Is never attributed to a site the person browses.** Its session is no site's session, so the site's grants and the control
+  channel never reach it, and the shell's own windows, history, zoom and shortcuts never see its view.
+- **Starts empty.** Removing the integration ends its host and clears every kind of data its session holds, so a later integration
+  at the same origin and declaration inherits nothing.
 
-A page-hosted integration is the document of its `entry`; a component runs in a Worker of the same host. Both reach the browser
-through one channel the browser opens, and through nothing else a site's page has. The network is the browser's alone: a type of the
-egress class reaches it through the browser's socket path (`net`), under the integration's own route, and never from the host's session.
+A page-hosted integration is the document of its `entry`; a component runs in a Worker started from a document of its own, never
+from another declaration's. Each document holds exactly one channel, which the browser binds to its declaration's principal: who is
+speaking is the port a message arrived on, never the message or the frame's origin. The channel is the only thing a document has that a
+site's page has not. The network is the browser's alone: a type of the egress class reaches it through the browser's socket path
+(`net`), under the integration's own route, and never from the host's session.
+
+Which hosts run, and when:
+
+- **On demand.** Nothing starts a host at launch; one starts when something asks for it, and a crashed one is started again on
+  the supervisor's backoff.
+- **At most four.** `MAX_LIVE_HOSTS` counts hosts, so one origin's many integrations cannot pass it. A fifth puts the host used
+  least recently to sleep, unless every live host asked to run in the background, in which case the fifth is refused.
+- **Not an open page.** A host is no tab of its site: the Web3sites panel does not call a site open because an integration it
+  offers runs in the background, so Delete, Export's storage copy and Import still go ahead.
+- **Ended before anything else is removed.** Removing an integration stops its host and does not restart it, waits for the host to
+  exit, clears its session, and only then releases its grants, its record and the files it ran from.
+- **In a private window,** only what the person allowed there. A private session hosts the installed integrations they allowed in
+  private windows, from copies, in sessions kept in the private directory that go with it, and starts each with empty storage.
 
 ## The page-hosted API
 
