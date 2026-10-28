@@ -13,7 +13,7 @@ import { ETH, launchNode, percentiles } from './channel-support.js'
 const ROUND_TRIPS = 1000
 const WARM_UP = 30
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + APP_CLOSE_RACE_MS * 3 + 600_000
-const SANITY_P95_MS = 500
+const SANITY_P95_MS = 100
 const CHAIN_ID = 1
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })

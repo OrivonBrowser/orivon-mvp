@@ -39,18 +39,25 @@ export function createIntegrationHostSubsystem (): Subsystem {
       const bundles = nodeLoaderStorageIn(bundlesRoot(userData))
       const preload = join(import.meta.dirname, '../preload/integration-host.js')
       const observers: Array<(principal: Principal, adapter: HostProcessAdapter) => unknown> = []
+      const views = new Set<unknown>()
       const made = createHostPool({
         privateSession: ctx.privateSession,
         fork: (spec) => {
           const adapter = createHostProcess({
-            open: async () => openedHostOf(await openHostView({
-              origin: spec.origin,
-              declarationId: spec.declarationId,
-              source: spec.source,
-              entryUrl: spec.entryUrl,
-              preload,
-              tunnelOf: (target) => routes.controller.tunnelOf(target)
-            })),
+            open: async () => {
+              const host = await openHostView({
+                origin: spec.origin,
+                declarationId: spec.declarationId,
+                source: spec.source,
+                entryUrl: spec.entryUrl,
+                preload,
+                tunnelOf: (target) => routes.controller.tunnelOf(target)
+              })
+              // Nothing else refers to the view, and a view that is collected takes its contents with it: the host would vanish while in use.
+              views.add(host.view)
+              host.webContents.once('destroyed', () => { views.delete(host.view) })
+              return openedHostOf(host)
+            },
             channel: () => new MessageChannelMain() as unknown as HostChannel,
             log: (message) => { console.warn(message) }
           })
