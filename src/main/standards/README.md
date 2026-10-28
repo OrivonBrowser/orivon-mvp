@@ -110,7 +110,7 @@ the call without plain facts.
 
 **The registry orders the providers; the book only holds them.** `ProviderBook.govern` puts a table in charge of `providersFor`, so the router
 and the consent facts read one order. `registry-providers.ts` is that table: for a module code it walks the registry's rows that are on and
-provide it (a profile such as `ETH_NET_0_1_READONLY` belongs to its module), each answered by the provider `bind` tied to the row's id; a row
+provide it (a profile such as `ETH_NET_0_1_READONLY` belongs to its module, and answers only the groups of that profile: a call for another group skips its row), each answered by the provider `bind` tied to the row's id; a row
 that is off, idle or asking answers no call, and a provider bound to a row the registry does not hold stays silent. A provider no row
 stands for (the Web3 Score provider) answers after the rows. A row of a namespace or a record type answers only that key. An integration
 that named a row for a code in its record is answered by that row alone, and by the person's order again when the row is off or gone.

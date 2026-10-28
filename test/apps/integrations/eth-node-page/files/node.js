@@ -1,5 +1,6 @@
 // An Ethereum read node that is a page: it answers ETH_NET_0_1_READONLY from a static map of one chain, and a few addresses make
-// it do what a spec needs to watch (hold a call open, ask the browser for another code, say what it was handed, refuse).
+// it do what a spec needs to watch (hold a call open, ask the browser for another code, say what it was handed, refuse). It
+// refuses what the standard's tests ask it to refuse: an address that is none and a range of logs it will not scan.
 const CHAIN_ID = 1
 const HEAD = 19_000_000
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/
@@ -67,6 +68,18 @@ async function ownScore () {
 
 const unknown = () => { throw refuse('unavailable', 'this node does not hold that') }
 
+/** The widest range of blocks one log query may cover. */
+const MAX_LOG_RANGE = 1024
+
+/** It holds no logs, and it refuses a range wider than it will scan: the refusal the standard's tests ask of a node. */
+function logs (_context, filter) {
+  const from = Number.parseInt(filter?.fromBlock ?? '0x0', 16)
+  const to = Number.parseInt(filter?.toBlock ?? '0x0', 16)
+  if (!Number.isFinite(from) || !Number.isFinite(to)) throw refuse('invalid', 'not a block range')
+  if (to - from > MAX_LOG_RANGE) throw refuse('limit', 'that range is wider than this node scans')
+  return []
+}
+
 window.orivonIntegration.provide('ETH_NET_0_1_READONLY', {
   chainId: () => CHAIN_ID,
   blockNumber: () => HEAD,
@@ -93,6 +106,6 @@ window.orivonIntegration.provide('ETH_NET_0_1_READONLY', {
   getBlock: unknown,
   getTransaction: unknown,
   getTransactionReceipt: unknown,
-  getLogs: unknown,
+  getLogs: logs,
   getProof: unknown
 })
