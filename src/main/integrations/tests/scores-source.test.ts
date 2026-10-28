@@ -1,26 +1,24 @@
 import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { move, setState } from '../../../integrations/registry-edit.js'
-import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { ATTILA_ADDRESS, ATTILA_ID, SCORE_KEY, scoreSourcesFrom, scoreSourcesOf } from '../builtins/scores.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
-import { seedBuiltins } from '../seed-builtins.js'
+import { builtinEnv, seedBuiltins } from '../seed-builtins.js'
 import { installed, profile } from './support.js'
 
 const kann = (address: string): Integration => ({ type: 'web3-score', id: 'kann', name: 'Kann', address })
-const env = (privateSession = false) => ({ privateSession, extensions: { list: () => [] }, modules: OFFICIAL_MODULES })
 
 function start (userData = profile(), privateSession = false): IntegrationsService {
   const service = createIntegrationsService({ userData, privateSession, log: () => {} })
-  seedBuiltins(service, env(privateSession))
+  seedBuiltins(service, builtinEnv())
   return service
 }
 
 describe('the Web3 Score providers the registry lists', () => {
   it('ships the official provider, on, as the only row of the type, and seeding again changes nothing', () => {
     const service = start()
-    seedBuiltins(service, env())
+    seedBuiltins(service, builtinEnv())
     const rows = service.entries().filter((row) => row.type === 'web3-score')
     expect(rows.map((row) => [row.id, row.key, row.state, row.builtIn])).toEqual([[ATTILA_ID, SCORE_KEY, 'on', true]])
     expect(scoreSourcesOf(service.entries())).toEqual([{ id: ATTILA_ID, name: 'Attila', address: ATTILA_ADDRESS }])
