@@ -2,12 +2,14 @@
 // controller (what that does to Chromium) and the store. Built once by `routeSubsystem`; Electron-free.
 
 import { isolationCredentials } from '../../broker/route/socks5.js'
+import type { Broker } from '../../broker/broker-contracts.js'
 import type { RouteProvider } from '../../broker/route/provider.js'
 import type { RouteTarget } from '../../broker/route/table.js'
 import { parseProxyAddress } from '../settings/proxy-checks.js'
 import { createRouteController } from './route-controller.js'
 import type { RouteController, RouteControllerDeps } from './route-controller.js'
-import { createRouteHub } from './route-hub.js'
+import { integrationOf } from './integration-identity.js'
+import { createRouteHub, SHARED_ORIGIN } from './route-hub.js'
 import type { RouteHub } from './route-hub.js'
 import { createNymProvider, isNymTarget, NYM_TARGET } from './nym-provider.js'
 import type { NymEndpoint, NymSubsystem } from './nym-subsystem.js'
@@ -75,6 +77,10 @@ export interface RouteServiceOptions {
   readonly everywhere?: () => boolean
   /** What the switch reads about the world: the app's files held here, its origin written to disk, and a website's own storage. */
   readonly switchWorld?: RouteSwitchWorld
+  /** The broker, told to end an integration's sockets when the route of the site that offers it changes (see `followIntegrations` below). */
+  readonly integrationBroker?: () => Pick<Broker, 'revokeIntegrations'> | undefined
+  /** The integration that provides the tunnel `kind` now; it leaves directly. Unset until a tunnel can be an integration: then none does. */
+  readonly activeTunnelPrincipal?: (kind: TunnelKind) => string | undefined
   readonly electron: Omit<RouteControllerDeps, 'hub'>
 }
 
@@ -107,8 +113,22 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
     listener()
   })
   const defaultKind = (): TunnelKind => kind
-  const hub = createRouteHub({ store: options.store, targetOf, defaultKind, providerFor, everywhere, ...(options.isolationSecret === undefined ? {} : { isolationSecret: options.isolationSecret }), ...(options.electron.isApp === undefined ? {} : { isApp: options.electron.isApp }), ...(options.installed === undefined ? {} : { installed: options.installed }) })
+  const hub = createRouteHub({ store: options.store, targetOf, defaultKind, providerFor, everywhere, ...(options.activeTunnelPrincipal === undefined ? {} : { activeTunnelPrincipal: options.activeTunnelPrincipal }), ...(options.isolationSecret === undefined ? {} : { isolationSecret: options.isolationSecret }), ...(options.electron.isApp === undefined ? {} : { isApp: options.electron.isApp }), ...(options.installed === undefined ? {} : { installed: options.installed }) })
   const controller = createRouteController({ ...options.electron, hub })
+  /**
+   * A socket an integration holds keeps the route it was opened on, and nothing else closes it when that route moves: the
+   * controller drops handles of installed apps only and reloads only apps and the shared identity's tabs, and a website
+   * following the browser-wide setting hears of it through the shared identity alone. So a change of the site's own route,
+   * or of the shared identity's for a site that follows the default, ends the sockets of the integrations it offers.
+   */
+  hub.onChange((origin, _routed, _cause) => {
+    const follows = (offering: string): boolean => options.store.unreadable() || options.store.stateOf(offering) === undefined
+    const affected = (principal: string): boolean => {
+      const integration = integrationOf(principal)
+      return integration !== undefined && (origin === SHARED_ORIGIN ? follows(integration.origin) : integration.origin === origin)
+    }
+    options.integrationBroker?.()?.revokeIntegrations(affected).catch((error: unknown) => { console.error('[route] could not end the sockets of integrations on a moved route:', error) })
+  })
   const routeSwitch = createRouteSwitch({ targetOf, defaultKind, store: options.store, controller, hub }, options.switchWorld ?? { isPinned: () => false, isPersistable: () => false })
   return {
     hub,

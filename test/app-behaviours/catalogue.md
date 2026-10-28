@@ -244,8 +244,8 @@ Ports are named only where the compatibility pages already name them.
 | `installed-app-moves-only-when-accepted` | An app installed at a name keeps running the version it was installed at, in every tab, while the name points at newer content; the person is asked, and only on Yes does every tab show the new version, which the next start keeps without asking again | apps published to a name that ships new builds | - | [`e2e-eth-app-update-verified`](../web3/e2e-eth-app-update-verified.test.ts) |
 | `installed-app-follows-its-record` | An app installed from a text record of its name (`content.ipfs`, `content.bzz`) is offered an update only when that record moves: a change to the name's other records, such as its contenthash, offers nothing, and the question says which record the new version comes from | apps published to a name by more than one record | - | [`e2e-eth-app-update-records`](../web3/e2e-eth-app-update-records.test.ts) |
 | `score-lookup-needs-the-trust-grant` | A page that declared `trust.score` and was not granted it is refused `denied` by `orivon.trust.websiteScore`, also after the person answered Deny, and nothing is asked of the provider; one that is granted and asks in a loop is refused `limit` once its bucket of 128 lookups is spent | apps that show a mark per site from the person's own Web3 Score provider | Orivon Explore (`explore`) | [`e2e-trust-website-score`](../web3/e2e-trust-website-score.test.ts) |
-| `score-lookup-answers-the-chosen-provider` | A page granted `trust.score` gets the chosen provider's name and the level it judged for an `ipfs://` or `bzz://` address, which is the content's own address, and for a `.eth` name (bare or over `https`) when the evaluation lists that name (or lists none and the content's manifest names the host); a web address, content the provider has no score for and text that is no address answer level `null`; with no provider chosen the answer is `null` and nothing is asked; the provider receives buckets, never an identifier | apps that show a mark per site from the person's own Web3 Score provider | Orivon Explore (`explore`) | [`e2e-trust-website-score`](../web3/e2e-trust-website-score.test.ts) |
-| `score-counts-only-at-listed-names` | A judged level counts only at the names the provider's evaluation lists and at the content's own address: a `.eth` name that points at the same files without being listed answers level `null` to `orivon.trust.websiteScore` and shows the level this browser observed on the shield, whoever owns the name; an evaluation that lists no names keeps the content's manifest `domain`, and a local origin in developer mode counts under either | apps that show a mark per site from the person's own Web3 Score provider | Orivon Explore (`explore`) | [`e2e-trust-website-score`](../web3/e2e-trust-website-score.test.ts), [`e2e-score-names`](../web3/e2e-score-names.test.ts) |
+| `score-lookup-answers-the-chosen-provider` | A page granted `trust.score` gets the chosen provider's name and the level it judged for an `ipfs://` or `bzz://` address, which is the content's own address, and for a `.eth` name (bare or over `https`) when the evaluation lists that name (or lists none and the content's manifest names the host; an evaluation whose names leave no name this client can read counts at the content's own address alone); a web address, content the provider has no score for and text that is no address answer level `null`; with no provider chosen the answer is `null` and nothing is asked; the provider receives buckets, never an identifier | apps that show a mark per site from the person's own Web3 Score provider | Orivon Explore (`explore`) | [`e2e-trust-website-score`](../web3/e2e-trust-website-score.test.ts) |
+| `score-counts-only-at-listed-names` | A judged level counts only at the names the provider's evaluation lists and at the content's own address: a `.eth` name that points at the same files without being listed answers level `null` to `orivon.trust.websiteScore` and shows the level this browser observed on the shield, whoever owns the name; an evaluation that lists no names keeps the content's manifest `domain`; an evaluation whose names list leaves no name this client can read (past 16, or only unknown forms) counts at the content's own address alone and never falls back to the manifest; and a local origin in developer mode counts under either | apps that show a mark per site from the person's own Web3 Score provider | Orivon Explore (`explore`) | [`e2e-trust-website-score`](../web3/e2e-trust-website-score.test.ts), [`e2e-score-names`](../web3/e2e-score-names.test.ts) |
 
 ## Links
 
@@ -299,3 +299,23 @@ has a line, so a capability cannot land without that decision.
 | `secrets` | not covered: no spec drives `orivon.secrets` from an app's page |
 | `trust.score` | `score-lookup-needs-the-trust-grant`, `score-lookup-answers-the-chosen-provider`, `score-counts-only-at-listed-names` |
 | `devices.hid` | `app-hid-undeclared-is-refused`, `app-hid-declared-opens-the-chooser`, `app-hid-device-asked-and-announced`, `app-hid-approved-device-is-remembered`, `app-hid-device-can-be-forgotten`, `website-hid-chooser-unless-blocked` |
+
+## Standard code coverage
+
+Every official Standard code, the `code` of each module in `src/standards/official/`, has a line here: the rows that
+say what a page can count on once it asks for the code through `orivon.use`, or `not covered: <reason>`. A module
+added to that folder fails CI until it has a line, so a code cannot ship without that decision. A line names only rows
+whose spec exists; until a code's spec is written its line says why it is not covered, and the commit that adds the row
+and the spec replaces the line.
+
+| Code | Proven by rows |
+|---|---|
+| `BTC_NET_0_1` | `use-null-without-provider` |
+| `BTC_PRICE_0_1` | `use-null-without-provider` |
+| `CRYPTO_ACCESS_0_1` | not covered: no spec calls this code's functions from a page |
+| `ETH_NET_0_1` | not covered: no spec calls this code's functions from a page |
+| `ETH_PRICE_0_1` | `use-null-without-provider` |
+| `IPFS_0_1` | not covered: no spec calls this code's functions from a page |
+| `NAMES_0_1` | not covered: no spec calls this code's functions from a page |
+| `SWARM_0_1` | not covered: no spec calls this code's functions from a page |
+| `WEB3_SCORE_0_1` | not covered: no spec calls this code's functions from a page |
