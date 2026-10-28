@@ -105,6 +105,8 @@ export function createUseCapability ({ ledger, standards, now, canonical }: UseC
 
     forgetPrincipal: (principal) => { ledger.forgetPrincipal(integrationOnly(principal)) },
 
+    forgetCodeEverywhere: (code) => { ledger.forgetCode(code) },
+
     revoke (origin, code, group) {
       const principal = canonical(origin)
       return group === undefined ? ledger.revokeCode(principal, code) > 0 : ledger.revoke(principal, code, group)

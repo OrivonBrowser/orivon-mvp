@@ -282,6 +282,20 @@ describe('CodeGrantLedger forgetting', () => {
     expect(ledger.has(SITE, SCORE, 'read')).toBe(true)
   })
 
+  it('forgetCode takes the code from every principal, stored ones included, and keeps other codes', () => {
+    const storage = memoryStorage()
+    const ledger = ledgerWith(storage)
+    ledger.grant(INTEGRATION, SCORE, ['read'], { duration: 'remembered' })
+    ledger.grant(SITE, SCORE, ['read'], { duration: 'remembered' })
+    ledger.grant(SITE, 'ETH_NET_0_1', ['read'], { duration: 'remembered' })
+    const fresh = ledgerWith(storage)
+    expect([...fresh.forgetCode(SCORE)].sort()).toEqual([INTEGRATION, SITE].sort())
+    expect(fresh.has(INTEGRATION, SCORE, 'read')).toBe(false)
+    expect(fresh.has(SITE, SCORE, 'read')).toBe(false)
+    expect(fresh.has(SITE, 'ETH_NET_0_1', 'read')).toBe(true)
+    expect(ledgerWith(storage).has(SITE, SCORE, 'read')).toBe(false)
+  })
+
   it('leaves everything in memory when the disk refuses the delete, and says internal', () => {
     const storage = { ...memoryStorage(), delete: () => { throw new Error('EACCES') } }
     const ledger = ledgerWith(storage)

@@ -133,6 +133,11 @@ export interface BrokerUseMethods {
   grantPrincipal (principal: Principal, plan: CodeGrantPlan, answer: CodeGrantAnswer, context?: GrantContext): void
   /** Everything stored and held for an integration's principal, its remembered grants and the stored file included. Main's alone; throws `internal` for any other principal, and when the file cannot be removed. */
   forgetPrincipal (principal: Principal): void
+  /**
+   * Every row any site or integration holds on `code`, for a standard whose definition is removed: a grant remembered on it
+   * would otherwise meet whatever module later defines the same code. Main's alone, no transport calls it.
+   */
+  forgetCodeEverywhere (code: string): void
   /** One group, or every group of the code when `group` is absent; whether anything was removed. */
   revoke (origin: string, code: string, group?: string): boolean
   granted (origin: string): readonly CodeGrant[]
