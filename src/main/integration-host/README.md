@@ -3,27 +3,34 @@
 **What lives here.** The session and the view of one sealed host: the hidden, offscreen page an integration's logic runs in.
 Each hosted declaration (an origin and a declaration id) has a host of its own, in a session of its own, and the origin's one
 pinned bundle is served read-only to each. A host loads the integration's own files and nothing else, and nothing a page
-running in it does can leave the session.
+running in it does can leave the session. The pool starts a host when something asks for it, keeps at most `MAX_LIVE_HOSTS` of
+them, and ends one for good when its integration is removed.
 
 | File | What it is |
 |---|---|
 | `host-partition.ts` | `hostKey`, `hostPartition`, `isHostPartition`: the session name of a declaration (`persist:integration-<64 hex>`, or `integration-<64 hex>` in memory for a loopback or plain-http origin) and the one exact test for it |
 | `host-handler.ts` | `createHostHandler` (the origin's pinned bundle at the hash the person accepted, with no reach, grant or header of its own, and no service worker script) and `sealVerdict` (which requests the session lets through). No Electron |
-| `host-session.ts` | `openHostSession`: the session made, marked as one that sets its own proxy, denied every permission, sealed, confined to the discard port and answering the bundle; `clearHostStorage`, for when the integration goes |
-| `host-view.ts` | `openHostView`: the offscreen `WebContentsView`, never attached to a window, locked against navigation and popups, loaded once the session is confirmed confined |
+| `host-session.ts` | `openHostSession`: the session made, marked as one that sets its own proxy, denied every permission, sealed, confined to the discard port and answering the bundle; `clearHostStorage` and `clearHostPartition`, for when the integration goes |
+| `host-view.ts` | `openHostView`: the offscreen `WebContentsView`, never attached to a window, locked against navigation and popups, loaded once the session is confirmed confined; `isIntegrationHost`, the record of every host's web contents; `openedHostOf`, the view as the process adapter sees it |
+| `host-process.ts` | `createHostProcess`: the adapter that gives a host the few members of `HostProcess` the supervisor uses; `HostSupervisor`, the supervisor over it. No Electron |
+| `host-pool.ts` | `createHostPool`: the hosts that are live, one per hosted declaration, the cap, which one sleeps for room, the private-window rule and the end of a host. No Electron |
+| `installed-host-spec.ts` | `installedHostSpec`: what starts the host of an installed integration, read from the registry and the record of what the person accepted. No Electron |
+| `integration-host-subsystem.ts` | Publishes `ctx.integrationHost`, the pool over this process's registry and routes, and stops every host when the browser quits |
 | `seal-test-seam.ts`, `install-seal-seam.ts` | Test builds only: opens the seal probe's page in a host or in a control session with none of its belts, for `test/integrations/e2e-host-seal.test.ts` |
 
-**Tied to Electron?** Every file but `host-partition.ts` and `host-handler.ts`, which run under plain vitest. The host itself
+**Tied to Electron?** Every file but `host-partition.ts`, `host-handler.ts`, `host-process.ts`, `host-pool.ts` and `installed-host-spec.ts`, which run under plain vitest. The host itself
 is a page, a message channel and a session policy, which an engine without Electron can supply
 ([`integration-hosting.md`](../../../docs/architecture/integration-hosting.md)).
 
 **What it depends on.** `electron`, [`../../loader/serve/`](../../loader/serve/) (`createAppRequestHandler`,
-`resolveVerifiedBundle`), [`../../broker/policy/`](../../broker/policy/) (origins, principals),
+`resolveVerifiedBundle`), [`../../broker/policy/`](../../broker/policy/) (origins, principals), [`../verifier/process-supervisor.ts`](../verifier/process-supervisor.ts) (`ProcessSupervisor`, which keeps a host running),
+[`../integrations/`](../integrations/) (the registry and the record of what the person accepted, `installed-host-spec.ts` only),
 [`../sessions/web-request-owner.ts`](../sessions/web-request-owner.ts), [`../route/own-proxy.ts`](../route/own-proxy.ts) and the
 bypass rule in [`../route/route-controller.ts`](../route/route-controller.ts), and [`../shell/lock-navigation.ts`](../shell/lock-navigation.ts).
 
 **What it must never import.** The broker, a grant, a reach or the app's own session: a host is handed nothing of the site
-it works for. `liveCspHeaderFor`, `reachOnlyHandlerFor` and `appSession.fetch`, which
+it works for, and no arm of [`../sessions/session-attribution.ts`](../sessions/session-attribution.ts) may ever name a host's
+session, because attribution is what hands a page its site's grants (a unit test pins that none is). `liveCspHeaderFor`, `reachOnlyHandlerFor` and `appSession.fetch`, which
 [`../children/child-host.ts`](../children/child-host.ts) uses, would give a host the site's grants, so a unit test fails on
 them. No file here calls `session.webRequest`: a second listener on an event replaces the first, and the route guard and the
 local-node port gate are registered on this session too. Nothing here reaches `partiesOf` or the standard router, so what a
@@ -58,7 +65,7 @@ the handler as well as by the seal, so either would be enough.
 
 **A session outlives an uninstall, a reinstall and an update, and a partition is keyed by declaration alone.** A later install at the
 same origin and declaration would inherit whatever the old host left, so `clearHostStorage` clears every kind of storage and data,
-service workers and Cache Storage included, and the step that removes the integration must call it; nothing calls it yet (provisional until removal ends the host). The handler refuses a service worker's
+service workers and Cache Storage included, and removing the integration calls it (see the end of a host below). The handler refuses a service worker's
 script, because a worker answers a document from its cache and the document it serves never reaches the handler.
 
 **The bundle is checked twice.** `resolveVerifiedBundle` hashes the pinned tree when the handler is built, and the pin's hash must
@@ -69,3 +76,45 @@ tree that was hashed is the tree that is served.
 **The page's policy is the loader's baseline for a bundle that holds nothing.** The handler is given no grant, so `connect-src`,
 `img-src` and the rest name `'self'`, `data:` and `blob:` only. That is a belt: the seal and the discard proxy are what the
 measurement in `test/integrations/e2e-host-seal.test.ts` proves with the policy header taken off.
+
+**`host-process.ts` drops the supervisor's `start` message, and a host counts as exited when its view is gone.** `ProcessSupervisor`
+posts `{ type: 'start' }` to every process it starts, for a child that waits to be told. A host document starts itself, so
+nobody reads the message; the adapter drops it, and holds any other message for the document until the channel's main end is
+connected, up to 64, because a document that never comes up must not grow memory. The exit is reported once, whichever way it
+comes: the view's renderer died or its contents were destroyed, `kill` closed the view, or the host could not be opened at all
+(which the supervisor then restarts on its backoff like any crash). The view is closed once however many of those meet.
+
+**`host-pool.ts` keys a host by declaration and counts a host that waits to restart.** Two declarations of one origin are two
+hosts in two sessions (a resolver and a node of one site share no storage, `BroadcastChannel` or renderer process), and
+`MAX_LIVE_HOSTS` counts hosts, so one origin's many integrations cannot pass it. A crashed host that waits on the supervisor's
+backoff still counts, or the restart would pass the cap. When the cap is reached the host used least recently that is not a
+background one is put to sleep and its exit awaited before the new one starts; when every live host is a background one, the
+new one is refused as `at-capacity`. One acquire runs after another, and the spec is read when its turn comes, so what starts is
+what the registry says then.
+
+**Ending a host runs in one order: stop, await the exit, clear, forget.** `supervisor.stop()` first, because a bare kill makes
+the supervisor start the host again after its backoff and `stop()` is permanent; then wait for the adapter's exit, because
+`stop()` offers no waiter; then clear every kind of data of the declaration's session; then drop the stopped supervisor, so a
+reinstall builds a new one. The integration's removal calls this before it touches a grant, a record or the bundle. If the exit
+does not come in `EXIT_WAIT_MS` the end rejects, nothing is cleared, and a new host of the declaration is refused as `ending`
+rather than started beside an old one. `clearHostPartition` makes no session for a persistent partition no host ever made in this
+profile.
+
+**A host is never attributed to a site, and the record of hosts is a `WeakSet`.** A session whose partition is a host's is never
+the session of any site, so `senderAttributed` finds no origin for it and the control channel refuses it; `isIntegrationHost`
+is what other code asks, and it never decides by a partition name. The view is `offscreen`, so `getType()` is not `window`:
+the page tracker, history, zoom, shortcuts and the spellchecker, which all watch windows only, never see it. Without that a
+never-attached host would count as a page of its origin and keep itself alive. The Web3sites panel's busy check skips every
+host (`web3site-data-runner.ts`), so a site whose integration runs in the background is not open for Delete, Export or Import.
+
+**The preload shows the document only to the declared entry.** The main process passes the entry address as a launch argument;
+the preload exposes `window.orivonIntegration` only in the main frame of exactly that address, through closures in the isolated
+world, and reports ready from there. Main also checks the address the view settled at, so a host whose document was replaced
+is closed. The channel's own protocol is not here: until it is, `use` answers `unavailable` and a provided function is held,
+not called.
+
+**In a private window the pool hosts what the person allowed there.** A private session runs in a process with its own profile
+directory that holds only the copies of the integrations the person allowed in private windows, and the pool refuses an
+installed integration whose rows are not all allowed there as well (`private-window`). A spec of kind `on-the-fly` (an
+integration its own site used with no install) never reads that switch; nothing resolves one yet. The host's sessions live in
+the private directory and go with it; a host never writes into the profile.

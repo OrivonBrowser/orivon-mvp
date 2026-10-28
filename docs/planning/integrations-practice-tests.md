@@ -1546,6 +1546,19 @@ PT-S4-02a-1  The seal probe under a whole-browser Nym tunnel: the discard proxy 
 
 ### S4-02b Host pool, HostProcess adapter, cap, preload entry check, never attributed, busy check
 
+````
+PT-S4-02b-1  Memory of an idle host with four hosts live stays under 100 MB each
+  Added:     2026-10-28, S4-02b, branch wip/int-S4-02b
+  Check:     With the cap of four hosts reached and nothing running in any of them, each host's renderer holds under 100 MB, so the cap is a limit the machine can carry
+  Why here:  The unit tests count hosts and the e2e spec runs one; only a real run of four renderers on the person's machine, with a page like a real integration's, shows what the cap costs in memory
+  Setup:     The e2e build; a profile with four installed integrations that host a page, from the probe site or four sites, installed through __orivonDevIntegrationHosting.install; a system monitor, or app.getAppMetrics() read through Playwright
+  Steps:     1. Start the host of each of the four with __orivonDevIntegrationHosting.start. 2. Wait a minute with no call into any. 3. Read the working set of each host's process (the pid from __orivonDevIntegrationHosting.hosts) and of the browser process. 4. Start a fifth and read __orivonDevIntegrationHosting.live
+  Expected:  Step 3 shows each host under 100 MB. Step 4 shows four hosts live, the one used least recently gone
+  Failure:   A host over 100 MB at rest: the cap is too high for a machine with little memory, or the host page loads more than the integration's own files, and MAX_LIVE_HOSTS or the page needs changing. A fifth host live beside four: the cap does not hold
+  Evidence:  The working set of each process and the list of live principals
+  Status:    open
+````
+
 ### S4-03 Inbound channel over a port; nested calls with on-behalf-of, remaining deadline, depth
 
 ### S4-04 Socketless WASI component runner in the host's Worker
