@@ -32,3 +32,23 @@ export function codeFactsOf (standards: Pick<StandardsService, 'view' | 'provide
     return facts
   }
 }
+
+/** How long a question waits for the score providers to rate a connection before it is drawn as it stands. */
+const CONNECTION_WAIT_MS = 1500
+
+/** Asks the score providers about the first provider of each group of the codes, so the facts read in the same question carry a settled level. A curated provider asks no one; never rejects. */
+export function connectionsRefresherOf (standards: Pick<StandardsService, 'view' | 'providers' | 'connectionLevels'>): (codes: readonly string[]) => Promise<void> {
+  return async (codes) => {
+    const ids = new Set<string>()
+    for (const code of codes) {
+      const described = standards.view.describe(code)
+      if (described === null) continue
+      for (const group of described.groups) {
+        const table = group.coreAnswered ? standards.providers.coreFor(described.definedBy) : standards.providers.providersFor(described.definedBy)
+        const first = table[0]
+        if (first !== undefined) ids.add(first.id)
+      }
+    }
+    await Promise.all([...ids].map(async (id) => await standards.connectionLevels.refresh(id, CONNECTION_WAIT_MS)))
+  }
+}
