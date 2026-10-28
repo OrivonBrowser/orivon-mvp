@@ -1,6 +1,7 @@
 // Starts the catalogues of this profile and publishes them as `ctx.catalogue`: the feeds the catalogue rows of the registry
 // name are read once, a while after start and again when the rows change, and a need is matched against what was read. This
-// is the one place that opens a connection for a catalogue, and it asks for a feed's file by its content identifier only.
+// is the one place that reads a catalogue's feed ahead of a need, by content identifier only; the install check reads it once
+// more, through provider-checks.ts.
 // Must be listed after integrationsSubsystem and standardsSubsystem.
 import { entriesOf } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'

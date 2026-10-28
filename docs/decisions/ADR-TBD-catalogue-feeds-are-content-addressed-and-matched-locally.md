@@ -63,7 +63,9 @@ rather than out of the client, means no later change of heart in one client can 
   entries, and one that has not answered in 1.5 seconds is listed unrated). The lookup names the entry and never the site or the
   code, but the entries it names are the ones a public catalogue lists for that code, so a service that sees those lookups can infer
   that some site needed the code. This is the one thing a need reveals, it is stated in `docs/privacy/outbound-requests.md`, and it
-  is the price of showing a score beside each suggestion.
+  is the price of showing a score beside each suggestion. *Provisional:* this need-time lookup is the builder's call, not the
+  owner's. The owner's choice between need-time lookups, scores fetched ahead of time at refresh, or no score beside a suggestion
+  would settle it.
 
 ## Reversibility
 

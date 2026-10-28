@@ -64,12 +64,13 @@ async function sheetOrWhatIsShown (app: ElectronApplication): Promise<Page> {
 }
 
 /** The sheet a Health card's 'Find one' opens for the code: it names no site, so its title is not the one that follows an Allow. */
-async function waitFindOneSheet (app: ElectronApplication): Promise<Page> {
+async function waitFindOneSheet (app: ElectronApplication, code: string = CODE): Promise<Page> {
   let panel: Page | undefined
   const found = await waitFor(async () => {
     try {
       panel = await waitQuestion(app, 3_000)
-      return (await readQuestion(panel)).title === `Your browser has no provider for Bitcoin network (${CODE}) yet.`
+      const title = (await readQuestion(panel)).title
+      return title.startsWith('Your browser has no provider for ') && title.endsWith(`(${code}) yet.`)
     } catch {
       return false
     }
@@ -160,6 +161,16 @@ it('a catalogue added from a site is read ahead of any need, and a code nothing 
     await answerQuestion(app, 'Cancel')
     expect(await waitFor(async () => await questionGone(app!))).toBe(true)
     await found
+
+    // The Ethereum read-only card of the Health list is unmet in this build: the code it names finds the entries that provide it.
+    const cardCode = await app.evaluate(() => (globalThis as unknown as { __orivonDevCatalogue: { cardCode: (id: string) => string | undefined } }).__orivonDevCatalogue.cardCode('builtin:ens'))
+    expect(cardCode).toBe(READ_CODE)
+    const foundRead = app.evaluate(async (_, code) => { await (globalThis as unknown as { __orivonDevCatalogue: { findOne: (code: string) => Promise<void> } }).__orivonDevCatalogue.findOne(code as string) }, cardCode as string)
+    const readSheet = await waitFindOneSheet(app, READ_CODE)
+    expect((await readQuestion(readSheet)).options.slice(0, 2)).toEqual(['Add Bitcoin node to the browser', 'Add Ethereum only to the browser'])
+    await answerQuestion(app, 'Cancel')
+    expect(await waitFor(async () => await questionGone(app!))).toBe(true)
+    await foundRead
     expect(await noNativeDialogs(app)).toEqual([])
   } finally {
     await Promise.all(servers.map(async (server) => { await server.close() }))

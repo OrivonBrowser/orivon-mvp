@@ -1,6 +1,6 @@
 // Builds the missing-provider sheet over this process's broker and standards. The sheet after an Allow
-// (`code-grant-subsystem.ts`) and the one a Health card's 'Find one' opens (`../integrations/catalogue-subsystem.ts`) are
-// two of it over the same facts: it holds no state of its own.
+// (`code-grant-subsystem.ts`) and the one `ctx.catalogue.findOne` opens for a code alone (`../integrations/catalogue-subsystem.ts`;
+// in this build only the test hook calls it) are two of it over the same facts: it holds no state of its own.
 import type { SubsystemContext } from '../registry.js'
 import { askCaller, watchCaller } from './ask-caller.js'
 import { codeFactsOf } from './code-grant-facts.js'
