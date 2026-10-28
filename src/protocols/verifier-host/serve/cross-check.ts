@@ -102,6 +102,8 @@ export class CrossCheck {
 
   private async secondSource (source: SecondSource): Promise<MountedSite> {
     if (this.second === undefined) {
+      // Compares queued before a mount failed must not each mount again: the retry delay holds for them too.
+      if (this.now() < this.retryAt) throw new Error('waiting to retry the second source')
       const mounting = source.mount(AbortSignal.timeout(this.timeoutMs()))
       this.second = mounting
       mounting.then(
@@ -114,6 +116,17 @@ export class CrossCheck {
       ).catch(() => {})
     }
     return await this.second
+  }
+
+  /** A file sent whole is a file of a size and kind the second source did not answer with, so the bytes certainly differ. */
+  private differ (path: string): void {
+    this.compared++
+    if (this.differed.length < MAX_CROSS_CHECK_DIFFERED) this.differed.push(path)
+  }
+
+  /** Lets go of a connection the gatherer holds for a file that is not read. */
+  private async release (file: { readonly body: AsyncIterable<Uint8Array> }): Promise<void> {
+    try { await file.body[Symbol.asyncIterator]().return?.() } catch { /* nothing waits on it */ }
   }
 
   /** Never rejects: whatever goes wrong is the report's, not the page's. */
@@ -129,7 +142,8 @@ export class CrossCheck {
     try {
       const file = await site.open(path, undefined, AbortSignal.timeout(this.timeoutMs()))
       if (file.listing === true || file.size > MAX_BUFFERED_BYTES) {
-        this.fileFailure = clipMessage(`${path} is not a file of a size it can be compared by`)
+        await this.release(file)
+        this.differ(path)
         return
       }
       const hash = createHash('sha256')
@@ -137,13 +151,13 @@ export class CrossCheck {
       for await (const chunk of file.body) {
         read += chunk.length
         if (read > MAX_BUFFERED_BYTES) {
-          this.fileFailure = clipMessage(`${path} is not a file of a size it can be compared by`)
+          this.differ(path)
           return
         }
         hash.update(chunk)
       }
-      this.compared++
-      if (hash.digest('hex') !== digest && this.differed.length < MAX_CROSS_CHECK_DIFFERED) this.differed.push(path)
+      if (hash.digest('hex') !== digest) this.differ(path)
+      else this.compared++
     } catch (error) {
       this.fileFailure = whyFileFailed(path, error)
     }

@@ -228,7 +228,7 @@ describe('CrossCheck', () => {
       expect(check.report().compared).toBe(MAX_CROSS_CHECK_DIFFERED + 5)
     })
 
-    it('does not compare a second-source file that is a listing or past the size a page is sent whole', async () => {
+    it('records as different a second-source file that is a listing or past the size a page is sent whole', async () => {
       const listing = second({}, { open: async () => ({ servedPath: '/d/', size: 3, listing: true as const, body: bodyOf(new Uint8Array(3)) }) })
       const big = second({}, { open: async () => ({ servedPath: '/big', size: MAX_BUFFERED_BYTES + 1, body: bodyOf(new Uint8Array(1)) }) })
       const lying = second({}, { open: async () => ({ servedPath: '/lie', size: 1, body: bodyOf(new Uint8Array(MAX_BUFFERED_BYTES), new Uint8Array(1)) }) })
@@ -236,9 +236,8 @@ describe('CrossCheck', () => {
         const check = new CrossCheck(source, TIMEOUT)
         check.compare('/x', digestOf('x'))
         for (let i = 0; i < 5; i++) await settled()
-        expect(check.report().compared).toBe(0)
-        expect(check.report().differed).toEqual([])
-        expect(check.report().failed).toContain('/x')
+        expect(check.report().compared).toBe(1)
+        expect(check.report().differed).toEqual([{ path: '/x' }])
       }
     })
   })
@@ -251,6 +250,15 @@ describe('CrossCheck', () => {
       await settled()
       expect(check.report().failed).toBe('it did not load (no node answered)')
       expect(check.report().compared).toBe(0)
+    })
+
+    it('mounts a failing second source once for files handed in together', async () => {
+      const mounts = { n: 0 }
+      const mount = async (): Promise<MountedSite> => { mounts.n++; throw new ResolutionError('unavailable', 'down') }
+      const check = new CrossCheck({ row: 'swarm-node', mount }, TIMEOUT)
+      for (let i = 0; i < 20; i++) check.compare(`/f${String(i)}`, digestOf('x'))
+      for (let i = 0; i < 10; i++) await settled()
+      expect(mounts.n).toBe(1)
     })
 
     it('records a file the second source does not have, and goes on with the rest', async () => {

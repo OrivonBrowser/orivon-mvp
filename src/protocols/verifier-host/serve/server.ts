@@ -286,7 +286,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
       return
     }
     // Only a file sent whole is compared with a second source: the hash of a range, or of a listing the protocol made, is of no file.
-    const whole = crossCheck === undefined || range.kind === 'satisfiable' || file.listing === true ? undefined : (digest: string): void => { crossCheck.compare(url.pathname, digest) }
+    const whole = crossCheck?.wants(url.pathname) !== true || range.kind === 'satisfiable' || file.listing === true ? undefined : (digest: string): void => { crossCheck.compare(url.pathname, digest) }
     await sendBody(res, status, headers, file, reopen, length, budget, partition, bufferedResponseDeadlineMs, typeof expected === 'string', plan, whole)
   } catch (error) {
     if (res.headersSent) res.destroy()
