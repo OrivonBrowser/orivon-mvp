@@ -6,6 +6,8 @@ import type { MessagePortMain, Session, WebContents } from 'electron'
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_PORT_CHANNEL, INTEGRATION_HOST_READY_CHANNEL } from '../channels.js'
 import { lockNavigation } from '../shell/lock-navigation.js'
+import { componentLaunchArgument } from './component-launch.js'
+import type { ComponentLaunch } from './component-launch.js'
 import { assertHostConfined, openHostSession } from './host-session.js'
 import type { HostSessionSpec } from './host-session.js'
 import type { OpenedHost } from './host-process.js'
@@ -18,6 +20,8 @@ export interface HostViewSpec extends HostSessionSpec {
    * is not open until that preload says so; absent only where a page is measured with no integration surface at all.
    */
   readonly preload?: string
+  /** What a component's host document runs; the preload reads it from a launch argument. */
+  readonly component?: ComponentLaunch
 }
 
 export interface HostView {
@@ -81,7 +85,7 @@ export async function openHostView (spec: HostViewSpec): Promise<HostView> {
   const view = new WebContentsView({
     webPreferences: {
       session: hostSession,
-      ...(spec.preload === undefined ? {} : { preload: spec.preload, additionalArguments: [`${INTEGRATION_HOST_ENTRY_ARGUMENT}${spec.entryUrl}`] }),
+      ...(spec.preload === undefined ? {} : { preload: spec.preload, additionalArguments: [`${INTEGRATION_HOST_ENTRY_ARGUMENT}${spec.entryUrl}`, ...(spec.component === undefined ? [] : [componentLaunchArgument(spec.component)])] }),
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,

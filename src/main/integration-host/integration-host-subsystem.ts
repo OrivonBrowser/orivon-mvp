@@ -45,6 +45,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
             source: spec.source,
             entryUrl: spec.entryUrl,
             preload,
+            ...(spec.component === undefined ? {} : { component: spec.component }),
             tunnelOf: (target) => routes.controller.tunnelOf(target)
           })),
           channel: () => new MessageChannelMain() as unknown as HostChannel,
@@ -57,7 +58,13 @@ export function createIntegrationHostSubsystem (): Subsystem {
         log: (message) => { console.warn(message) }
       })
       pool = made
-      publishIntegrationHost(ctx, { ...made, start: async (principal) => await made.acquire(principal, () => installedHostSpec(integrations, bundles, principal)) })
+      const registry = ctx.standards?.registry.view
+      const functionsOf = (code: string): readonly string[] => {
+        if (registry === undefined) return []
+        const own = (registry.describe(code)?.groups ?? []).filter((group) => !group.coreAnswered).map((group) => group.id)
+        return registry.functionsFor(code, own)
+      }
+      publishIntegrationHost(ctx, { ...made, start: async (principal) => await made.acquire(principal, () => installedHostSpec(integrations, bundles, principal, functionsOf)) })
     },
     beforeQuit: async () => { await pool?.shutdown() }
   }

@@ -4,15 +4,23 @@
 // page cannot reach: it stays in this isolated world behind the closures that are exposed (T17).
 import { contextBridge, ipcRenderer } from 'electron'
 import { INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_PORT_CHANNEL, INTEGRATION_HOST_READY_CHANNEL } from '../main/channels.js'
+import { parseComponentLaunch } from '../main/integration-host/component-launch.js'
 import { inMainFrame } from './frame.js'
+import { installProvidedCallSeam, provideComponent } from './integration-host-component.js'
 import { createHostRuntime, declaredEntry, isDeclaredEntry } from './integration-host-surface.js'
 
 if (inMainFrame() && isDeclaredEntry(location.href, declaredEntry(process.argv, INTEGRATION_HOST_ENTRY_ARGUMENT))) {
   const runtime = createHostRuntime()
+  const launch = parseComponentLaunch(process.argv)
+  if (launch !== undefined) {
+    provideComponent(runtime, launch)
+    installProvidedCallSeam(runtime)
+  }
   ipcRenderer.on(INTEGRATION_HOST_PORT_CHANNEL, (event) => {
     const port = event.ports[0]
     if (port !== undefined) runtime.accept(port)
   })
-  contextBridge.exposeInMainWorld('orivonIntegration', runtime.surface)
+  // A component's document is the browser's own and runs no page script, so it is handed no surface.
+  if (launch === undefined) contextBridge.exposeInMainWorld('orivonIntegration', runtime.surface)
   ipcRenderer.send(INTEGRATION_HOST_READY_CHANNEL)
 }

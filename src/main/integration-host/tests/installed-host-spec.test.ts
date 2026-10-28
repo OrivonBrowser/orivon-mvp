@@ -90,3 +90,42 @@ describe('installedHostSpec', () => {
     expect(specOf(rows(), on(true))?.background).toBe(false)
   })
 })
+
+describe('installedHostSpec for a component', () => {
+  const CODE = 'CALC_0_1@site.example'
+  const calc: Integration = { type: 'crypto', id: 'calc', name: 'Calc', codes: [CODE], hosting: 'component', module: 'logic/calc.wasm', hash: HASH }
+  const calcPrincipal = integrationPrincipal(ORIGIN, 'calc')!
+  const functions = (code: string): readonly string[] => code === CODE ? ['add', 'multiply'] : []
+  const calcSpec = (declaration: Integration = calc, functionsOf = functions): ReturnType<typeof installedHostSpec> => {
+    const grant = grantFor(declaration, ORIGIN, { bundleHash: HASH })
+    const grants = { get: (asked: string) => (asked === grant.principal ? grant : undefined) }
+    return installedHostSpec({ entries: () => seeded(installed(declaration, CODE)), grants } as unknown as Parameters<typeof installedHostSpec>[0], BUNDLES, calcPrincipal, functionsOf)
+  }
+
+  it('starts a document of the host\'s own, with the module to check and the functions of each code it answers', () => {
+    expect(calcSpec()).toEqual({
+      principal: calcPrincipal,
+      origin: ORIGIN,
+      declarationId: 'calc',
+      kind: 'installed',
+      allowedInPrivate: false,
+      background: false,
+      entryUrl: `${ORIGIN}/.orivon-integration/component.html`,
+      source: { storage: BUNDLES, bundleHash: HASH, component: { module: 'logic/calc.wasm', hash: HASH } },
+      component: { glue: `${ORIGIN}/logic/calc.p2/calc.js`, base: `${ORIGIN}/logic/calc.p2/`, egress: false, codes: { [CODE]: ['add', 'multiply'] } }
+    })
+  })
+
+  it('has no host when a code of the declaration has no function the browser knows, because there would be nothing to answer', () => {
+    expect(calcSpec(calc, () => [])).toBeNull()
+  })
+
+  it('has no host for a module that is not a .wasm file of the origin', () => {
+    expect(calcSpec({ ...calc, module: 'logic/calc.js' })).toBeNull()
+    expect(calcSpec({ ...calc, module: 'https://elsewhere.example/calc.wasm' })).toBeNull()
+  })
+
+  it('never takes the egress path: a component is started without the sockets world', () => {
+    expect(calcSpec()?.component?.egress).toBe(false)
+  })
+})
