@@ -48,7 +48,7 @@ export async function askUse (server: AppServer, view: Page, codes: readonly str
   }, codes)
 }
 
-/** What one call of a code's function came to for the page: the value it answered, or the code of the error it rejected with. */
+/** What one call of a code's function came to for the page: the value it answered, or the code of the error it rejected with (`no-handle` when the person has not allowed the code). */
 export type CodeOutcome = { readonly value: unknown } | { readonly error: string }
 
 /** The page's own call of `fn` on the handle `orivon.use` gives for `code`, once the person has allowed it. Bytes do not cross: the answers it reads are plain data. */
@@ -57,7 +57,8 @@ export async function callCode (server: AppServer, view: Page, code: string, fn:
     const orivon = (window as unknown as { orivon: { use: (codes: string[]) => Promise<Array<Record<string, (...args: unknown[]) => Promise<unknown>> | null>> } }).orivon
     try {
       const [handle] = await orivon.use([request.code])
-      const call = handle?.[request.fn]
+      if (handle === null || handle === undefined) return { error: 'no-handle' }
+      const call = handle[request.fn]
       if (call === undefined) return { error: 'no-function' }
       return { value: await call(...request.args) }
     } catch (error) {

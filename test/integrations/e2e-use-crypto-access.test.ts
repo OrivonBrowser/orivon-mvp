@@ -67,7 +67,7 @@ it('tells a site the person turned away nothing about the list', async () => {
   await waitQuestion(app)
   await answerQuestion(app, 'Not now')
   expect(await asked.outcome).toEqual({ error: 'denied' })
-  expect(await callCode(site, view, 'CRYPTO_ACCESS_0_1', 'supported', [])).toEqual({ error: 'denied' })
+  expect(await callCode(site, view, 'CRYPTO_ACCESS_0_1', 'supported', [])).toEqual({ error: 'no-handle' })
   expect(await questionGone(app)).toBe(true)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
