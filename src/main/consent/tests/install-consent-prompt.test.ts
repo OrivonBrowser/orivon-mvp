@@ -293,7 +293,7 @@ describe('createInstallConsentPrompt', () => {
       it('waits for the connections of the declared codes to be rated before it reads what answers them', async () => {
         askQuestion.mockResolvedValueOnce(closeWith([]))
         let rated = false
-        const refresh = vi.fn(async () => { rated = true })
+        const refresh = vi.fn(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); rated = true })
         const seen: boolean[] = []
         const facts: FactsOf = (name) => { seen.push(rated); return factsOf(name) }
         await createInstallConsentPrompt(undefined, undefined, () => false, undefined, facts, refresh)(ORIGIN, FS, ['fs'], undefined, PLAN)

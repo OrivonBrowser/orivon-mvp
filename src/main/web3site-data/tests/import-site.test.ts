@@ -408,13 +408,21 @@ describe('createImporter: code grants in an export', () => {
 
   it('waits for the connections of the archived codes to be rated before it reads what answers them', async () => {
     let rated = false
-    const refreshConnections = vi.fn(async () => { rated = true })
+    const refreshConnections = vi.fn(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); rated = true })
     const seen: boolean[] = []
     const { deps } = rig(exportChoice, { ...withCodes(SCORE_ARCHIVED), permissionRows: async () => [], refreshConnections, codeFactsOf: (code) => { seen.push(rated); return FACTS[code] } })
     await createImporter(deps)(ORIGIN, null)
     expect(refreshConnections).toHaveBeenCalledWith(['WEB3_SCORE_0_1'])
     expect(seen.length).toBeGreaterThan(0)
     expect(seen.every(Boolean)).toBe(true)
+  })
+
+  it('rates nothing when every archived group is already granted', async () => {
+    const held: PlanCode = { ...(REGISTRY['WEB3_SCORE_0_1'] as PlanCode), groups: [{ id: 'read', words: 'w', risk: 3, section: 'read', alreadyGranted: true }] }
+    const refreshConnections = vi.fn(async () => {})
+    const { deps } = rig(exportChoice, { ...withCodes(SCORE_ARCHIVED), permissionRows: async () => [], refreshConnections, codeGrantPlan: () => ({ origin: ORIGIN, unasked: false, codes: [held] }) })
+    await createImporter(deps)(ORIGIN, null)
+    expect(refreshConnections).not.toHaveBeenCalled()
   })
 
   it('asks the person all the same when the connections cannot be rated', async () => {

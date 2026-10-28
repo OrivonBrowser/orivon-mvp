@@ -229,10 +229,15 @@ async function restorePermissions<C> (deps: ImportDeps<C>, origin: string, archi
 
   const held = new Set(archived.capabilities.map((entry) => entry.capability))
   const offered = rows.filter((row) => held.has(row.capability) && (row.canTurnOn || row.on))
-  if (archivedCodes.length > 0) await deps.refreshConnections(archivedCodes.map((entry) => entry.code)).catch(() => {})
-  const codes = archivedCodes.length === 0
+  const plan = archivedCodes.length === 0 ? undefined : deps.codeGrantPlan(origin, archivedCodes.map((entry) => entry.code))
+  const named = new Map(archivedCodes.map((entry) => [entry.code, new Set(entry.groups)]))
+  const toRate = plan?.codes
+    .filter((entry) => entry.known && entry.groups.some((group) => !group.alreadyGranted && named.get(entry.code)?.has(group.id) === true))
+    .map((entry) => entry.code) ?? []
+  if (toRate.length > 0) await deps.refreshConnections(toRate).catch(() => {})
+  const codes = plan === undefined
     ? { choices: [], rows: [], undescribed: [] }
-    : archivedCodeOffer(archivedCodes, deps.codeGrantPlan(origin, archivedCodes.map((entry) => entry.code)), deps.codeFactsOf, MAX_CHOICES - offered.length)
+    : archivedCodeOffer(archivedCodes, plan, deps.codeFactsOf, MAX_CHOICES - offered.length)
   if (offered.length === 0 && codes.choices.length === 0) {
     return { count: 0, notRegistered: false }
   }
