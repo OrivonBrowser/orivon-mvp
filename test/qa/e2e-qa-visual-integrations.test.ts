@@ -10,7 +10,9 @@
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
+import { mkdtempSync, rmSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -39,6 +41,9 @@ import { declarationHashOf } from '../../src/loader/manifest/integrations.js'
 import { serializeBuiltInChoices } from '../../src/main/integrations/entry-codec.js'
 import { searchSource } from '../../src/main/integrations/builtins/search.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
+import { selfSigned } from '../support/self-signed.js'
+import { startSite } from '../web3/score-provider-support.js'
+import { seedProviders, startProvider } from '../integrations/score-providers-support.js'
 import { askUseTracked, closeSiteInfo, dismissMissingProviderSheet, NAMED_HOST_RULES, openSiteInfo, readUses, registerBareSite, startAppServer, underName } from '../integrations/use-support.js'
 
 /** The address text of a fixture page: its port changes on every run. */
@@ -661,6 +666,62 @@ for (const scheme of SCHEMES) {
     } finally {
       await closeElectron(app)
       await served.close()
+    }
+  }, QA_TEST_TIMEOUT_MS * 3)
+}
+
+/** A page three providers judge: the first and the third at Level 4, the second at Level 2. */
+const MIXED = 'sha256:' + '7a'.repeat(32)
+const MIXED_NAMES = ['Orion', 'Kann', 'Mira']
+
+for (const scheme of SCHEMES) {
+  it(`the site info header says in amber that one of three providers judged another level, the Web3 Score page lists the three, and Scores leads with the mixing switch (${scheme})`, async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orivon-score-visual-'))
+    const tls = selfSigned(dir, ['127.0.0.1'])
+    const providers = [await startProvider(tls, 'Orion', { [MIXED]: 4 }), await startProvider(tls, 'Kann', { [MIXED]: 2 }), await startProvider(tls, 'Mira', { [MIXED]: 4 })]
+    const site = await startSite('Mixed fixture', MIXED)
+    const { app, chrome } = await launchShell({
+      scheme,
+      args: [`--ignore-certificate-errors-spki-list=${tls.spki}`],
+      env: { ORIVON_DEV_ORIGINS: '1' },
+      seedProfile: (profile: string) => { seedProviders(profile, providers, MIXED_NAMES) }
+    })
+    try {
+      await runPhase('visual states of three providers that do not agree', async (check) => {
+        await visit(app, chrome, `http://127.0.0.1:${String(site.port)}/`)
+        check('the shield paints the first provider\'s Level 4', await waitFor(async () => await chrome.evaluate(() => document.querySelector('#web3-score-btn .web3-shield')?.getAttribute('data-level') === '4')))
+        const popup = await openSiteInfo(app, chrome)
+        await popup.waitForSelector('#main-page .mix-differs')
+        check('the header says in amber that 1 of 3 says L2', await popup.locator('#main-page .mix-differs').textContent() === '1 of 3 says L2')
+        await popup.mouse.move(1, 1)
+        await state(check, app, `site-info-score-disagreement-${scheme}`, {
+          expected: 'PENDING',
+          action: 'Installed three Web3 Score providers that rate one page Level 4, Level 2 and Level 4, visited the page in developer mode and opened the key.',
+          ignore: [FIXTURE_ADDRESS]
+        })
+        await popup.click('.connection-row')
+        await popup.waitForSelector('.provider-list')
+        await popup.mouse.move(1, 1)
+        const listed = await popup.locator('.provider-row').evaluateAll((rows) => rows.map((each) => `${each.querySelector('.provider-name')?.textContent ?? ''}${each.querySelector('.provider-first') === null ? '' : '*'}: ${each.querySelector('.provider-says')?.textContent ?? ''}`).join('|'))
+        check('three providers are listed in the person\'s order, the first marked', listed === 'Orion*: Level 4|Kann: Level 2|Mira: Level 4', listed)
+        await state(check, app, `site-info-score-providers-${scheme}`, {
+          expected: 'PENDING',
+          action: 'Pressed the connection row to open the Web3 Score page.',
+          ignore: [FIXTURE_ADDRESS]
+        })
+        await closeSiteInfo(app, popup)
+        const page = await openIntegrations(app, chrome, '/type/web3-score')
+        await page.waitForSelector('.scores-header')
+        await page.mouse.move(1230, 420)
+        await state(check, app, `integrations-scores-${scheme}`, {
+          expected: 'PENDING',
+          action: 'Opened orivon://integrations on Scores.'
+        })
+      })
+    } finally {
+      await closeElectron(app)
+      for (const { server } of [...providers, site]) await new Promise<void>((resolve) => { server.close(() => { resolve() }) })
+      rmSync(dir, { recursive: true, force: true })
     }
   }, QA_TEST_TIMEOUT_MS * 3)
 }

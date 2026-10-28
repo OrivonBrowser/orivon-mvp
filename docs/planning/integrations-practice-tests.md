@@ -1403,6 +1403,19 @@ PT-S2-08b-2  The official provider publishes no connection subject: a third-part
 
 ### S2-09 Score disagreement UI: site info header, Web3 Score page, mark tooltip, Scores view
 
+```
+PT-S2-09-1  Three real providers, one disagreeing: the header, the tooltip and the Web3 Score page read clearly, and the shield follows the level shown only
+  Added:     2026-10-28, S2-09, branch wip/int-S2-09
+  Check:     with three Web3 Score providers on and one rating a known site lower than the other two, the site info header reads "1 of 3 says L2" in amber, the shield's tooltip names the one that differs, the Web3 Score page lists the three, and the shield keeps the colour of the level shown
+  Why here:  the end-to-end and visual tests serve the providers from this machine with short names; how the words wrap in a 380 px popup with real provider names, how the amber reads next to the shield's colours on a real display in both colour schemes, and whether a person understands "says L2" without help is only seen on a real run
+  Setup:     the branch's build; three providers published on public https hosts, the first and the third rating a known site Level 4 and the second Level 2, one with a name of 20 or more characters; all three installed in Integrations, under Scores, in that order, and Mixing on; a light and a dark colour scheme
+  Steps:     1. Open the known site. 2. Read the shield's colour and hover it for its tooltip. 3. Open the key and read the line under "Connection is secure". 4. Press that row and read "Every provider". 5. Drag the second provider above the first and read steps 2 to 4 again. 6. Turn Mix several providers off at the top of Scores and read them once more. 7. Repeat in the other colour scheme
+  Expected:  step 2 the shield is green (Level 4) and the tooltip reads "Website level 4 (Web3), judged by <first>; <second> says L2"; step 3 the header reads "1 of 3 says L2" in amber, with the long name cut at 16 characters wherever a name is shown there; step 4 lists the three providers in order, the first marked "first", each with a shield in its level's colour; step 5 the shield turns orange (Level 2) because the provider that says L2 is now first, the header and the tooltip name no provider (a level this browser observes is not a provider's claim), and the list still shows all three with their own levels; step 6 the header says only the provider that is first judged it and the list has one provider; step 7 the amber chip keeps its contrast in both schemes
+  Failure:   the shield changes colour for a provider that is not first, the header or the tooltip name a provider while the level shown is the observed one, the header counts a provider that did not judge the page, the amber chip is cut or unreadable, or the list shows a provider turned off
+  Evidence:  a screenshot of the popup header, of the Web3 Score page and of the tooltip for steps 2 to 6 in each scheme
+  Status:    open
+```
+
 ### S2-10 Catalogue integrations: content-addressed feeds matched locally; built-in Featured
 
 ### S2-11 Search provider integration type
