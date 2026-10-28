@@ -2,17 +2,12 @@
 // store of its own (`integrations/bundles/<originHash>/`), through the loader's own fetch, verify and pin. It is never the
 // site's `apps/<hash>` pin, so the site's own update and its Delete of that pin neither move nor break it.
 import { rm } from 'node:fs/promises'
-import { join } from 'node:path'
 import { parsePinRecord } from '../../broker/policy/pin.js'
 import { createLoader } from '../../loader/index.js'
 import type { CreateLoaderOptions, FirstBundle, FirstManifestApp, Loader, LoaderStorage } from '../../loader/index.js'
-import { appRootDirectoryName } from '../../loader/cache/storage.js'
 import { nodeLoaderStorageIn } from '../../loader/cache/node-storage.js'
 import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
-import { INTEGRATIONS_DIR } from './stored-file.js'
-
-/** Below the profile's `integrations/`: one folder for each offering origin, named by the hash of the origin. */
-export const BUNDLES_DIR = 'bundles'
+import { bundleFolder, bundlesRoot } from './bundle-folder.js'
 
 /** A bundle fetched and verified against its tree, held in staging until it is pinned or discarded. */
 export type FetchedBundle = Extract<FirstBundle, { readonly ok: true }>
@@ -26,6 +21,8 @@ export interface IntegrationBundles {
   pinnedHash: (origin: string) => Promise<string | undefined>
   /** Downloads and verifies the bundle `read` described, from the same root, into staging. Nothing is pinned or served. */
   fetch: (read: FirstManifestApp, hintedUrl: string, signal?: AbortSignal) => Promise<FirstBundle>
+  /** Whether a fetched bundle holds a file at the path a declaration writes. */
+  hasFetched: (bundle: FetchedBundle, declaredPath: string) => boolean
   /** A file of a fetched bundle, by the path a declaration writes; undefined when the bundle has none there or it is over `maxBytes`. */
   readFetched: (bundle: FetchedBundle, declaredPath: string, maxBytes: number) => Promise<Uint8Array | undefined>
   /** Pins a fetched bundle, replacing the origin's. */
@@ -47,9 +44,6 @@ export interface IntegrationBundlesOptions {
   readonly now: () => number
 }
 
-/** The folder that holds the bundles of a profile. */
-export const bundlesRoot = (userData: string): string => join(userData, INTEGRATIONS_DIR, BUNDLES_DIR)
-
 async function whole (storage: LoaderStorage, origin: string, id: string, maxBytes: number): Promise<Uint8Array | undefined> {
   const stream = await storage.readStaged(origin, id)
   if (stream === undefined || stream.byteLength > maxBytes) return undefined
@@ -63,6 +57,11 @@ async function whole (storage: LoaderStorage, origin: string, id: string, maxByt
   return at === bytes.byteLength ? bytes : undefined
 }
 
+function entryOf (bundle: FetchedBundle, declaredPath: string): FetchedBundle['entries'][number] | undefined {
+  const path = entryCanonicalPath(bundle.canonicalOrigin, declaredPath)
+  return path === null ? undefined : bundle.entries.find((candidate) => candidate.path === path)
+}
+
 export function createIntegrationBundles (options: IntegrationBundlesOptions): IntegrationBundles {
   const root = bundlesRoot(options.userData)
   const storage = nodeLoaderStorageIn(root)
@@ -73,9 +72,9 @@ export function createIntegrationBundles (options: IntegrationBundlesOptions): I
   return {
     pinnedHash: async (origin) => parsePinRecord(await storage.readPin(origin))?.bundleHash,
     fetch: async (read, hintedUrl, signal) => await loader.fetchForInstall(read, hintedUrl, signal),
+    hasFetched: (bundle, declaredPath) => entryOf(bundle, declaredPath) !== undefined,
     readFetched: async (bundle, declaredPath, maxBytes) => {
-      const path = entryCanonicalPath(bundle.canonicalOrigin, declaredPath)
-      const entry = path === null ? undefined : bundle.entries.find((candidate) => candidate.path === path)
+      const entry = entryOf(bundle, declaredPath)
       return entry === undefined ? undefined : await whole(storage, bundle.canonicalOrigin, entry.staged, maxBytes)
     },
     pin: async (bundle) => {
@@ -89,7 +88,7 @@ export function createIntegrationBundles (options: IntegrationBundlesOptions): I
     },
     release: async (origin) => {
       await storage.clearStaging(origin)
-      await rm(join(root, appRootDirectoryName(origin)), { recursive: true, force: true })
+      await rm(bundleFolder(options.userData, origin), { recursive: true, force: true })
     }
   }
 }

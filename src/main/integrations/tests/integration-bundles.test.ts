@@ -49,6 +49,7 @@ describe('the integration bundle of an offering site', () => {
     expect(await bundles.readFetched(bundle, 'missing.json', 1024)).toBeUndefined()
     expect(await bundles.readFetched(bundle, 'std/module.json', 3)).toBeUndefined()
     expect(await bundles.readFetched(bundle, '../escape.json', 1024)).toBeUndefined()
+    expect([bundles.hasFetched(bundle, 'std/module.json'), bundles.hasFetched(bundle, 'missing.json'), bundles.hasFetched(bundle, '../escape.json')]).toEqual([true, false, false])
     expect(await bundles.pinnedHash(ORIGIN)).toBeUndefined()
     expect(existsSync(join(userData, 'integrations', 'bundles', appRootDirectoryName(ORIGIN), 'pin.json'))).toBe(false)
     await bundle.discard()

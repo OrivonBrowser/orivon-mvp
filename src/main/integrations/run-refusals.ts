@@ -16,6 +16,10 @@ export type RunRefusalCode =
   | 'decoder-failed'
   | 'conformance-failed'
   | 'other-bundle'
+  | 'already-added'
+  | 'declared-differently'
+  | 'too-large'
+  | 'too-many'
   | 'not-saved'
 
 export interface RunRefusal {
@@ -63,6 +67,18 @@ export const conformanceFailed = (name: string, failed: number, ran: number): Ru
 
 export const otherBundle = (origin: string): RunRefusal =>
   refusal('other-bundle', `Update the integrations of ${origin} first: they run another version of its files.`)
+
+export const alreadyAdded = (name: string): RunRefusal =>
+  refusal('already-added', `${name} is added already.`)
+
+export const declaredDifferently = (name: string, origin: string): RunRefusal =>
+  refusal('declared-differently', `${name} is added already, as an older version of what ${origin} declares now.`)
+
+export const tooLarge = (name: string): RunRefusal =>
+  refusal('too-large', `${name} asks for more than one question can show, so it is not added.`)
+
+export const tooMany = (names: readonly string[]): RunRefusal =>
+  refusal('too-many', `${names.join(', ')} ask for more than one question can show together. Add them in smaller groups.`)
 
 export const notSaved = (): RunRefusal =>
   refusal('not-saved', 'Orivon could not save the change, so nothing was added.')
