@@ -4,6 +4,8 @@ import type { OrivonUse } from '../contracts/standards.js'
 import type { ComponentLaunch } from '../main/integration-host/component-launch.js'
 import { createComponentHost } from '../shim/worker/integration-component-host.js'
 import type { ComponentHost, ComponentWorker, ProvidedCallContext } from '../shim/worker/integration-component-host.js'
+import { createNetSession } from '../shim/worker/integration-component-net.js'
+import type { ComponentNetBridge } from '../shim/worker/integration-component-net.js'
 import { createChildWorker } from '../shim/worker/launch.js'
 import type { HostRuntime } from './integration-host-surface.js'
 
@@ -17,9 +19,24 @@ const defaultWorker = (): ComponentWorker => {
   return createChildWorker('integration-component') as unknown as ComponentWorker
 }
 
-/** Provides every code of `launch` on `runtime`, and returns the host that owns the component's Worker. */
-export function provideComponent (runtime: Pick<HostRuntime, 'surface'>, launch: ComponentLaunch, createWorker: () => ComponentWorker = defaultWorker): ComponentHost {
-  const host = createComponentHost({ createWorker, start: { glue: launch.glue, base: launch.base, egress: launch.egress }, use: runtime.surface.use as unknown as OrivonUse })
+/** What a component of a type that reaches the network is given: the browser's sockets for its integration, and the question of whether it holds them now. */
+export interface ComponentNetwork {
+  readonly bridge: ComponentNetBridge
+  /** Asked of the browser at each Worker start. */
+  readonly holds: () => Promise<boolean>
+}
+
+/**
+ * Provides every code of `launch` on `runtime`, and returns the host that owns the component's Worker. With `network`, a Worker
+ * started while the browser says the integration holds its network is given sockets, and no other is.
+ */
+export function provideComponent (runtime: Pick<HostRuntime, 'surface'>, launch: ComponentLaunch, createWorker: () => ComponentWorker = defaultWorker, network?: ComponentNetwork): ComponentHost {
+  const host = createComponentHost({
+    createWorker,
+    start: { glue: launch.glue, base: launch.base },
+    use: runtime.surface.use as unknown as OrivonUse,
+    ...(network === undefined ? {} : { egress: network.holds, net: () => createNetSession(network.bridge) })
+  })
   for (const [code, names] of Object.entries(launch.codes)) {
     const implementation = Object.fromEntries(names.map((name) => [name, async (context: ProvidedCallContext, ...args: unknown[]) => await host.call(code, name, args, context)]))
     runtime.surface.provide(code, implementation)
