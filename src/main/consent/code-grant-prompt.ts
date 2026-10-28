@@ -20,12 +20,14 @@ export interface CodeGrantPromptDeps {
   readonly softeningFor?: SofteningLookup
   /** The enabled extensions whose host access reaches the site, named in the question (`./grant-prompt-extensions.ts`). */
   readonly extensionsOnSite?: (origin: string) => Promise<readonly string[]>
+  /** Asks the score providers to rate the connection of the first provider of each code, awaited before the facts are read (`./code-grant-facts.ts`). */
+  readonly refreshConnections?: (codes: readonly string[]) => Promise<void>
   readonly factsOf: FactsOf
 }
 
-export function createCodeGrantPrompt ({ softeningFor = NO_SOFTENING, extensionsOnSite = async () => [], factsOf }: CodeGrantPromptDeps): CodeGrantShow {
+export function createCodeGrantPrompt ({ softeningFor = NO_SOFTENING, extensionsOnSite = async () => [], refreshConnections = async () => {}, factsOf }: CodeGrantPromptDeps): CodeGrantShow {
   return async (origin, plan, caller, signal) => {
-    const [names, softening] = await Promise.all([extensionsOnSite(origin), softeningFor(origin, true)])
+    const [names, softening] = await Promise.all([extensionsOnSite(origin), softeningFor(origin, true), refreshConnections(plan.codes.map((entry) => entry.code)).catch(() => {})])
     // The page may have left, or stopped waiting, while the score and the extensions were read: never show a question for a page the person no longer sees.
     if (signal.aborted || !caller.stillOn(origin)) throw fail('closed', 'the page that asked has left')
 

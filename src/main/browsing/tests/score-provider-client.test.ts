@@ -391,6 +391,13 @@ describe('the connection of an installed integration', () => {
       .toMatchObject({ status: 'unreachable', reason: expect.stringMatching(/different bucket/) })
   })
 
+  it('keeps a connection rating through more page lookups than the page cache holds', async () => {
+    const { connectionVerdictFor, connectionSettled, verdictFor } = connectionClient({ ...withConnection(2), [`${BASE}/website/${bucketOf(ASGARDEX, 2)}.json`]: ok({ standard: SCORE_STANDARD, subject: 'website', bucket: bucketOf(ASGARDEX, 2), entries: [] }) })
+    await connectionVerdictFor(PINNED)
+    for (let i = 0; i < 300; i += 1) await verdictFor(`sha256:${i.toString(16).padStart(64, '0')}`)
+    expect(connectionSettled(PINNED)).toMatchObject({ status: 'judged' })
+  })
+
   it('asks nobody about no identifier, and nobody when no provider is set', async () => {
     const { connectionVerdictFor, asked } = connectionClient(withConnection(2))
     expect(await connectionVerdictFor(undefined)).toEqual({ status: 'not-assessable', address: BASE })

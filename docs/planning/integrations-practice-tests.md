@@ -1354,13 +1354,13 @@ PT-S2-08a-2  A profile that held its own provider keeps it, alone, after the upd
 ```
 PT-S2-08b-1  A real provider's connection rating shows, named, for an installed integration, and goes when the provider is turned off
   Added:     2026-10-28, S2-08b, branch wip/int-S2-08b
-  Check:     an integration installed from a real Web3site reads "Connection L1 · <provider>" where its prompt and its page show a connection level, and "Connection not rated" once that provider is off
+  Check:     an integration installed from a real Web3site reads "Connection L1 · <provider>" in the code-grant prompt of a site that asks for the integration's code, and "Connection not rated" once that provider is off
   Why here:  the unit and end-to-end tests serve the provider from this machine; whether a provider on a public host, with its connection bucket filed under the identifier the install pinned, is found by a real install is only seen on the network
   Setup:     the branch's build; a Web3 Score provider on a public https host whose connection bucket rates the bundle hash of a real Web3site's integration at Level 1; that provider installed and on, the official one on after it
-  Steps:     1. Install the integration from its Web3site and read the install prompt. 2. Open its page in Integrations and read its connection line. 3. Turn the provider off and read the line again. 4. Read the Ethereum light client's line on the same page.
-  Expected:  steps 1 and 2 read "Connection L1 · " and the provider's name; step 3 reads "Connection not rated"; step 4 reads "Connection L2 · Orivon" whatever the provider says
+  Steps:     1. Install the integration from its Web3site. 2. Open a site that asks for the integration's code and read the connection line in the code-grant prompt. 3. Turn the provider off and ask again. 4. Read the Ethereum light client's line in the same kind of prompt.
+  Expected:  step 2 reads "Connection L1 · " and the provider's name; step 3 reads "Connection not rated"; step 4 reads "Connection L2 · Orivon"
   Failure:   a level shown that no provider published, the integration's own wording of a level, a level that stays after the provider is off, or a built-in's line changed by the provider
-  Evidence:  a screenshot of the prompt and of the page for steps 1 to 4, and the Network list of the report page after step 1 (one description file and one connection bucket per provider on)
+  Evidence:  a screenshot of the prompt for steps 2 to 4, and the Network list of the report page after step 2 (one description file and one connection bucket per provider on)
   Status:    open
 
 PT-S2-08b-2  The official provider publishes no connection subject: a third-party integration reads "not rated", and nothing breaks
@@ -1368,7 +1368,7 @@ PT-S2-08b-2  The official provider publishes no connection subject: a third-part
   Check:     with only the official provider on, an installed third-party integration reads "Connection not rated", and the request for its connection bucket that the provider does not have is no error
   Why here:  the official provider is read from IPFS through an ENS name; whether its missing connection folder answers quickly as "no rating" rather than hanging the prompt is only seen with the real name
   Setup:     the branch's build on a profile that never chose a provider; an integration installed from a real Web3site
-  Steps:     1. Open the integration's install prompt, or its page in Integrations. 2. Read the connection line. 3. Read the Network list of the report page.
+  Steps:     1. Open a site that asks for the integration's code. 2. Read the connection line in the code-grant prompt. 3. Read the Network list of the report page.
   Expected:  the line reads "Connection not rated" within a few seconds of the page drawing; the Network list shows the description file and one connection bucket asked of the official provider, and no error
   Failure:   the prompt waits on the lookup, a level appears with no provider behind it, or the missing bucket is reported as a provider that did not answer
   Evidence:  a screenshot of the line, and the Network list

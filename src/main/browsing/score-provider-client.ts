@@ -56,6 +56,8 @@ const FAILURE_KEPT_MS = 60_000
 const SLOW_FAILURE_KEPT_MS = 10_000
 /** How many pages' last settled verdicts are remembered. */
 const SETTLED_KEPT = 256
+/** How many integrations' last settled connection verdicts are remembered, apart from the pages' so browsing never evicts a rating. */
+const CONNECTION_SETTLED_KEPT = 64
 /**
  * The waits below are written for a direct connection and stretched by the route the lookup travels (../../protocols/route-pace.ts).
  * A fetch of a provider's file waits this long for a first byte.
@@ -95,14 +97,17 @@ export function createScoreProviderClient (deps: ScoreProviderDeps): ScoreProvid
   // The last verdict the provider settled per page, which an ask it cannot answer does not withdraw (verdictToShow).
   // Unlike `kept` it does not expire: it is replaced by the next answer the provider does give.
   const settled = new Map<string, ProviderVerdict>()
+  const connectionSettled = new Map<string, ProviderVerdict>()
+  const settledOf = (subject: ScoreSubject): Map<string, ProviderVerdict> => subject === 'connection' ? connectionSettled : settled
   // A lookup begun before `forget` must not write its verdict back afterwards.
   let generation = 0
 
-  function remember (key: string, verdict: ProviderVerdict, askedIn: number): ProviderVerdict {
+  function remember (subject: ScoreSubject, key: string, verdict: ProviderVerdict, askedIn: number): ProviderVerdict {
     if (!isSettled(verdict) || askedIn !== generation) return verdict
-    settled.delete(key)
-    settled.set(key, verdict)
-    if (settled.size > SETTLED_KEPT) settled.delete(settled.keys().next().value as string)
+    const map = settledOf(subject)
+    map.delete(key)
+    map.set(key, verdict)
+    if (map.size > (subject === 'connection' ? CONNECTION_SETTLED_KEPT : SETTLED_KEPT)) map.delete(map.keys().next().value as string)
     return verdict
   }
 
@@ -201,19 +206,19 @@ export function createScoreProviderClient (deps: ScoreProviderDeps): ScoreProvid
     if (id === undefined) return { status: 'not-assessable', address }
     const key = keyOf(subject, origin, address, id)
     const askedIn = generation
-    const answer = lookup(subject, address, id, origin).then((verdict) => remember(key, verdict, askedIn))
-    if (waitMs === undefined) return verdictToShow(await answer, settled.get(key))
+    const answer = lookup(subject, address, id, origin).then((verdict) => remember(subject, key, verdict, askedIn))
+    if (waitMs === undefined) return verdictToShow(await answer, settledOf(subject).get(key))
     let timer: ReturnType<typeof setTimeout> | undefined
     const pending = new Promise<ProviderVerdict>((resolve) => { timer = setTimeout(() => { resolve({ status: 'pending', address }) }, waitMs) })
     try {
-      return verdictToShow(await Promise.race([answer, pending]), settled.get(key))
+      return verdictToShow(await Promise.race([answer, pending]), settledOf(subject).get(key))
     } finally {
       clearTimeout(timer)
     }
   }
 
   return {
-    forget: () => { generation += 1; settled.clear() },
+    forget: () => { generation += 1; settled.clear(); connectionSettled.clear() },
     async providerName (origin) {
       const address = deps.providerAddress().trim()
       if (address === '') return undefined
@@ -226,7 +231,7 @@ export function createScoreProviderClient (deps: ScoreProviderDeps): ScoreProvid
     },
     verdictFor: async (id, waitMs, origin) => await verdictOf('website', id, waitMs, origin),
     connectionVerdictFor: async (id, waitMs, origin) => await verdictOf('connection', id, waitMs, origin),
-    connectionSettled: (id, origin) => settled.get(keyOf('connection', origin, deps.providerAddress().trim(), id))
+    connectionSettled: (id, origin) => connectionSettled.get(keyOf('connection', origin, deps.providerAddress().trim(), id))
   }
 }
 

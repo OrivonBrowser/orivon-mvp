@@ -88,7 +88,7 @@ describe('the connection levels of installed providers', () => {
     expect(levels.levelOf('node')).toBe('not rated')
   })
 
-  it('keeps the level Orivon curated for what it ships, whatever the score providers say, and does not ask about it', async () => {
+  it('keeps the level Orivon curated for what it ships, which has no pinned content a provider could rate, and does not ask about it', async () => {
     const { levels, asked } = sourced({ 'builtin-ipfs': PINNED }, { [PINNED]: ATTILA })
     levels.rate('builtin-ipfs', { level: 3, by: 'Orivon' })
     expect(await levels.refresh('builtin-ipfs')).toEqual({ level: 3, by: 'Orivon' })

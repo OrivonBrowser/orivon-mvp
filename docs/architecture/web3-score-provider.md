@@ -92,7 +92,7 @@ An identifier is `<type>:<value>`, ASCII with no whitespace.
 | Type | Value | Subject | Looked up by Orivon in this build |
 |---|---|---|---|
 | `sha256` | 64 lowercase hex: an Orivon bundle hash ([bundle-hash.md](bundle-hash.md)) | `website`; `connection`, for an installed integration ([below](#connection-identifiers)) | yes |
-| `cid` | A CIDv1 in lowercase base32: the root of IPFS content | `website`; `connection`, for an installed integration ([below](#connection-identifiers)) | yes |
+| `cid` | A CIDv1 in lowercase base32: the root of IPFS content | `website`; `connection`, for an installed integration (provisional, [below](#connection-identifiers)) | yes |
 | `arw` | An Arweave transaction id: 43 characters of base64url, exactly | `website` | no |
 | `btmh` | A torrent's SHA-256 multihash in lowercase hex: `1220` and 64 hex characters, 68 in all | `website` | no |
 | `btih` | A torrent's SHA-1 info-hash in lowercase hex: 40 characters. An older, weaker hash than `btmh` | `website` | no |
@@ -112,8 +112,10 @@ its evaluation, and no operation bucket.
 ### Connection identifiers
 
 A connection evaluation may be about an integration a person installed, named by the identifier of the
-content it was pinned from: the identifier that content's website evaluation uses, `sha256:` for a
-bundle hash or `cid:` for an IPFS root. Its `id` is that identifier and it sits in the bucket of the
+content it was pinned from. In this build that identifier is always the `sha256:` bundle hash
+([bundle-hash.md](bundle-hash.md)) of the files Orivon pinned at install, also for a site served from IPFS. A `cid:` root is
+*provisional* for this subject: it will be read once the install record carries the root, and a provider that files an
+integration's rating under `cid:` is not found until then. Its `id` is that identifier and it sits in the bucket of the
 SHA-256 of that identifier, like any other entry. The evaluation says how well connected the integration
 is on the connection scale, and nothing else of it is read. A reader that does not know the pairing never
 asks for such a bucket, and a provider that has no connection subject answers 404, which is "no
@@ -322,19 +324,20 @@ say is mixed (`src/trust/score-mix.ts`).
 ## Connection levels
 
 What follows bounds this build of Orivon, not the standard. A connection level says how well connected an integration is: the
-install prompt, the code-grant prompt and the integration's page show it as "Connection L1 · Attila", or as "Connection not rated".
+code-grant prompt shows it as "Connection L1 · Attila", or as "Connection not rated". The install prompt and the integration's page
+will show it too (*provisional*: the install prompt draws no connection line yet, and the integration's page does not exist yet).
 
 - **What Orivon ships keeps Orivon's own level**, named "Orivon": the Ethereum light client, the IPFS node and the Swarm node, set
-  after reading what each connects to. No provider is asked about them.
+  after reading what each connects to. In this build they have no pinned content a provider could file a rating under, so no
+  provider is asked about them.
 - **An installed integration is rated by a Web3 Score provider, or not at all.** The browser asks the providers that are on for the
   `connection` bucket of the identifier of the content the integration was pinned from, as its install record holds it
   ([Connection identifiers](#connection-identifiers)). The level shown is the first provider in the person's order that rated it,
   named; with `web3.scoreMix` off only the first provider is asked. No rating, no provider on, nothing pinned, and a provider that
-  has not been reached yet all read "Connection not rated". A provider that rated it and then cannot be asked keeps its rating until
-  it answers.
+  has not been reached yet all read "Connection not rated". A provider that rated it and then cannot be asked keeps its rating for as long as the client keeps its last answers (the most recent 64 integrations).
 - **Never the integration's word.** The level comes from the provider's file and the person's install record. The integration's
   declaration, manifest and answers are not read for it, so an integration cannot rate its own connection.
 - **On the connection scale**: 1 to 3, as [Scales](#scales) gives it. A provider that publishes no connection subject leaves every
   third-party integration "not rated".
 - **What a provider learns**: a bucket of the SHA-256 of the pinned content's identifier, and the address the request came from,
-  when a prompt or page that shows the level is opened. Never the identifier, and no site the person visited.
+  when the code-grant prompt that shows the level is opened. Never the identifier, and no site the person visited.
