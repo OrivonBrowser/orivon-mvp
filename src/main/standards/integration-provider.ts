@@ -1,0 +1,56 @@
+// The provider an installed page-hosted integration answers through: it asks the host's channel, checks what comes back, and
+// collapses every failure to `unavailable`, so the router walks on to the next provider. 'invalid', 'timeout' and 'limit' come
+// only from the browser's own checks; a provider can never pass a 'denied' off as the asker's revoked grant. Plain TypeScript.
+import { fail } from '../../broker/errors.js'
+import type { Principal } from '../../broker/policy/principal.js'
+import { answerRuleBroken } from '../../broker/transport/use-validation.js'
+import type { StandardRegistryView } from '../../standards/registry.js'
+import type { CallContext } from '../../standards/call-context.js'
+import type { IntegrationChannel } from '../integration-host/channel.js'
+import type { CodeProvider, ProviderContext, ServedParties } from './standard-router.js'
+
+export interface IntegrationProviderOptions {
+  readonly principal: Principal
+  readonly name: string
+  readonly where: string
+  /** The module codes the pinned declaration provides, never what the document claims. */
+  readonly codes: readonly string[]
+  /** For a keyed code, the namespaces or record types the row serves. */
+  readonly keys?: readonly string[]
+  /** The channel of the integration's host, starting the host when none runs. */
+  readonly channelFor: (principal: Principal) => Promise<IntegrationChannel>
+  /** Whom a context the router handed out serves. Only main code that holds the router has it, and what it returns never leaves this file. */
+  readonly partiesOf: (context: ProviderContext) => ServedParties | undefined
+  readonly registry: Pick<StandardRegistryView, 'checkResult'>
+  readonly strike: (principal: Principal, reason: string) => void
+}
+
+const unavailable = (message: string): Error => fail('unavailable', message)
+
+export function createIntegrationProvider (options: IntegrationProviderOptions): CodeProvider {
+  const { principal } = options
+  return {
+    id: principal,
+    name: options.name,
+    where: options.where,
+    codes: options.codes,
+    ...(options.keys === undefined ? {} : { keys: options.keys }),
+    async call (code, fn, args, context) {
+      try {
+        const parties = options.partiesOf(context)
+        if (parties === undefined) throw unavailable('the call is not one the browser made')
+        const serves: CallContext = { caller: parties.caller, ...(parties.onBehalfOf === undefined ? {} : { onBehalfOf: parties.onBehalfOf }), depth: context.depth, deadlineAt: context.deadlineAt }
+        const channel = await options.channelFor(principal)
+        const value = await channel.call({ code, fn, args, depth: context.depth, deadlineAt: context.deadlineAt, signal: context.signal, serves })
+        // The router would throw `invalid` outside its walk for an answer that breaks a rule the shape cannot state, and end the walk with it.
+        if (!options.registry.checkResult(code, fn, value).ok || answerRuleBroken(code, fn, value)) {
+          options.strike(principal, `${fn} answered something that is not the shape the standard defines`)
+          throw unavailable('the answer did not have the shape the standard defines')
+        }
+        return value
+      } catch {
+        throw unavailable('the integration could not answer')
+      }
+    }
+  }
+}

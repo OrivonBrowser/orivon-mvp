@@ -1,0 +1,121 @@
+import { describe, expect, it } from 'vitest'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import type { Principal } from '../../../broker/policy/principal.js'
+import { createIntegrationsService } from '../../integrations/integrations-service.js'
+import { ORIGIN, builtIn, installed, nodeDeclaration, profile } from '../../integrations/tests/support.js'
+import type { AcquireResult } from '../../integration-host/host-pool.js'
+import type { HostProcessAdapter } from '../../integration-host/host-process.js'
+import type { SubsystemContext } from '../../registry.js'
+import { createHostedProviders, hostedChannelsOf } from '../hosted-providers.js'
+import { createStandardsService } from '../standards-service.js'
+
+const READ = 'ETH_NET_0_1_READONLY'
+const PRINCIPAL = integrationPrincipal(ORIGIN, 'mine') ?? ''
+const OTHER = integrationPrincipal(ORIGIN, 'other') ?? ''
+
+interface Document {
+  readonly adapter: HostProcessAdapter
+  readonly sent: unknown[]
+  deliver: (message: unknown) => void
+  exit: () => void
+}
+
+/** What the pool forks: the few members of an adapter that the channel's hub uses, with a port it can be told apart by. */
+function document (): Document {
+  const listeners: { message: Array<(message: unknown) => void>, exit: Array<(code: number) => void> } = { message: [], exit: [] }
+  const sent: unknown[] = []
+  const adapter = {
+    port: { name: 'main end' },
+    exited: false,
+    pid: 4242,
+    opened: Promise.resolve({ ok: true }),
+    on: (event: 'message' | 'exit', listener: never) => { (listeners[event] as unknown[]).push(listener) },
+    postMessage: (message: unknown) => { sent.push(message) },
+    kill: () => {}
+  } as unknown as HostProcessAdapter
+  return { adapter, sent, deliver: (message) => { listeners.message.forEach((listener) => { listener(message) }) }, exit: () => { listeners.exit.forEach((listener) => { listener(0) }) } }
+}
+
+function setup (options: { ownerOfPort?: Principal | undefined } = {}) {
+  const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
+  service.seedBuiltIns([builtIn('helios', 'network-node', READ, { provides: [READ] })])
+  service.install(installed(nodeDeclaration('mine', [READ]), READ))
+  const standards = createStandardsService({ now: Date.now })
+  const doc = document()
+  const observers: Array<(principal: Principal, adapter: HostProcessAdapter) => unknown> = []
+  const started: Principal[] = []
+  const log: string[] = []
+  const ctx = {
+    integrations: service,
+    broker: { use: { handleForPrincipal: () => null, authorizePrincipal: () => { throw new Error('not reached') }, checkResult: () => true } },
+    integrationHost: {
+      onFork: (observer: (principal: Principal, adapter: HostProcessAdapter) => unknown) => { observers.push(observer) },
+      start: async (principal: Principal): Promise<AcquireResult> => { started.push(principal); return { ok: true, adapter: doc.adapter } },
+      principalOfPort: () => 'ownerOfPort' in options ? options.ownerOfPort : PRINCIPAL
+    }
+  } as unknown as SubsystemContext
+  const hosted = createHostedProviders(ctx, standards, (message) => { log.push(message) })
+  const row = (id: string) => service.entries().find((entry) => entry.id === `${ORIGIN}#${id}`)
+  return { hosted, standards, doc, observers, started, log, row, service }
+}
+
+describe('the providers of integrations that run as a page', () => {
+  it('make one for an installed page declaration, named by its principal and answering the module codes it provides', () => {
+    const { hosted, row } = setup()
+    const provider = hosted.providerFor(row('mine') ?? (() => { throw new Error('no row') })())
+    expect(provider).toMatchObject({ id: PRINCIPAL, name: 'MINE', codes: ['ETH_NET_0_1'] })
+    expect(provider?.where).toContain('site.example')
+  })
+
+  it('make none for a built-in, and none for a declaration that provides no code or does not run as a page', () => {
+    const { hosted, service } = setup()
+    const builtin = service.entries().find((entry) => entry.builtIn)
+    expect(builtin === undefined ? 'no built-in' : hosted.providerFor(builtin)).toBeUndefined()
+    const component = { ...nodeDeclaration('wasm', [READ]), hosting: 'component' } as const
+    const tunnel = { type: 'tunnel', id: 'tun', name: 'TUN', kinds: ['tcp'] } as const
+    expect(service.install(installed(component, READ)).ok).toBe(true)
+    expect(service.install(installed(tunnel, 'browser')).ok).toBe(true)
+    for (const id of ['wasm', 'tun']) {
+      const row = service.entries().find((entry) => entry.id === `${ORIGIN}#${id}`)
+      expect(row, id).toBeDefined()
+      expect(hosted.providerFor(row!), id).toBeUndefined()
+    }
+  })
+})
+
+describe('the channel of a host', () => {
+  it('is made when the pool forks the host, reads what the document says first, and is found for the integration whose port it is', async () => {
+    const { hosted, doc, observers, started, standards } = setup()
+    expect(observers).toHaveLength(1)
+    observers[0]?.(PRINCIPAL, doc.adapter)
+    doc.deliver({ type: 'ready', provides: [READ] })
+    const channel = await hosted.hub.channelFor(PRINCIPAL)
+    expect(started).toEqual([PRINCIPAL])
+    expect(channel.provided()).toEqual([READ])
+    expect(hostedChannelsOf(standards)).toBe(hosted.hub)
+  })
+
+  it('is closed when the host exits, so a call to it ends', async () => {
+    const { hosted, doc, observers } = setup()
+    observers[0]?.(PRINCIPAL, doc.adapter)
+    doc.deliver({ type: 'ready', provides: [READ] })
+    const channel = await hosted.hub.channelFor(PRINCIPAL)
+    const asked = channel.call({ code: 'ETH_NET_0_1', fn: 'chainId', args: [], depth: 1, deadlineAt: Date.now() + 10_000, signal: new AbortController().signal, serves: { caller: 'https://asker.test', depth: 1, deadlineAt: Date.now() + 10_000 } })
+    asked.catch(() => {})
+    doc.exit()
+    await expect(asked).rejects.toMatchObject({ code: 'unavailable' })
+  })
+
+  it('is not handed out for a port the pool did not bind to the integration asked for', async () => {
+    const { hosted, doc, observers } = setup({ ownerOfPort: OTHER })
+    observers[0]?.(PRINCIPAL, doc.adapter)
+    await expect(hosted.hub.channelFor(PRINCIPAL)).rejects.toMatchObject({ code: 'unavailable' })
+  })
+
+  it('is not made for a host whose integration is not installed, and says so', async () => {
+    const { hosted, doc, observers, log } = setup()
+    observers[0]?.(integrationPrincipal(ORIGIN, 'gone') ?? '', doc.adapter)
+    expect(log.join()).toContain('has no channel')
+    await expect(hosted.hub.channelFor(PRINCIPAL)).rejects.toMatchObject({ code: 'unavailable' })
+  })
+})

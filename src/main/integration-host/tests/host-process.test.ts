@@ -39,6 +39,19 @@ describe('the host process adapter', () => {
     expect(port.sent[0]).toEqual({ type: 'x', index: 36 })
   })
 
+  it('drops a message that brings a port, and closes the port', async () => {
+    const { adapter, port, open } = adapterRig()
+    const heard: unknown[] = []
+    adapter.on('message', (message) => { heard.push(message) })
+    open()
+    await adapter.opened
+    const brought = { closes: 0, close () { brought.closes += 1 } }
+    port.arrive({ type: 'ready', provides: [] }, [brought])
+    port.arrive({ type: 'ready', provides: [] }, [])
+    expect(heard).toEqual([{ type: 'ready', provides: [] }])
+    expect(brought.closes).toBe(1)
+  })
+
   it('hands what the document sends to its listeners and nothing after the exit', async () => {
     const { adapter, port, host, open } = adapterRig()
     const heard: unknown[] = []
