@@ -1,6 +1,7 @@
 // The panel a Web3site row opens onto: a switch for everything it may do (the rows the key popup shows, so a
 // permission switched off stays here to be switched on), the files it was given, the devices it may use and the
-// kinds of link it opens (each a switch that is on, and switching it off takes it away), the tunnel it goes
+// kinds of link it opens (each a switch that is on, and switching it off takes it away, with a link to where the choice
+// is made for every site), the tunnel it goes
 // through, and what it keeps. Text goes in as text: a site's name and the words for what it asked for come from
 // the site, and are never markup.
 import { h } from '../../shared/dom.js'
@@ -55,6 +56,15 @@ function permissionRows (site: SiteRow, part: Web3sitesPart): HTMLElement[] {
     ...site.deviceRows.map((row) => switchRow(grantIcon('devices.hid'), `Can use ${row.label}.`, { ...taken, focusKey: `${site.origin}|device|${row.key}` }, () => { void part.forgetDevice(site.origin, row.key) })),
     ...site.linkSchemes.map((scheme) => switchRow(globeIcon(), `Opens ${scheme} links.`, { ...taken, focusKey: `${site.origin}|link|${scheme}` }, () => { void part.forgetLink(site.origin, scheme) }))
   ]
+}
+
+/** For a site chosen to open some kind of link: where that choice is made for every site. */
+function linkSchemesNote (site: SiteRow, part: Web3sitesPart): HTMLElement | null {
+  if (site.linkSchemes.length === 0) return null
+  const open = h('button', { className: 'link-btn', type: 'button', textContent: 'Integrations, under Link schemes', onclick: () => { void part.openLinkSchemes() } })
+  open.dataset['focusKey'] = `${site.origin}|link-schemes`
+  open.dataset['action'] = 'open-link-schemes'
+  return h('p', { className: 'muted w3s-links' }, 'Which app opens each kind of link is set in ', open, '.')
 }
 
 function routeRow (site: SiteRow, part: Web3sitesPart): HTMLElement {
@@ -130,6 +140,7 @@ export function renderPanel (site: SiteRow, part: Web3sitesPart, id: string): HT
   const panel = h('div', { className: 'w3s-panel', id },
     h('h4', { className: 'w3s-heading', textContent: 'Permissions' }),
     rows.length === 0 ? h('p', { className: 'muted', textContent: 'It has not asked for anything.' }) : h('ul', { className: 'perms' }, ...rows),
+    linkSchemesNote(site, part),
     routeRow(site, part),
     h('p', { className: 'muted w3s-stored', textContent: storedWords(site) }),
     site.keptOffline === null ? null : h('p', { className: 'muted w3s-kept', textContent: keptWords(site.keptOffline) }),

@@ -502,7 +502,8 @@ Numbers are assigned when `security-model.md` is edited, from T27.
 - **Running an IPFS node**: bitswap, providing, or pinning content for others. Gateways supply
   availability; nothing here makes Orivon a peer.
 - **Editing endpoints in Settings**, and a way to paste a checkpoint.
-- **`window.ethereum`, wallets, ENS text records and avatars.**
+- **`window.ethereum`, wallets and avatars**, and every ENS text record except a name's `content.*` records and its `url`
+  record, which [the ADR for loading a name from several records](../decisions/ADR-TBD-a-name-loads-from-several-records-in-the-order-the-person-sets.md) reads.
 - **An L2 light client.** L2 names resolve through CCIP-Read with proofs that the L1 resolver
   contract checks, so the L1 light client covers them.
 

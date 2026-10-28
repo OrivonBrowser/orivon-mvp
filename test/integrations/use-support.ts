@@ -50,6 +50,25 @@ export async function askUse (server: AppServer, view: Page, codes: readonly str
   }, codes)
 }
 
+/** What one call of a code's function came to for the page: the value it answered, or the code of the error it rejected with (`no-handle` when the person has not allowed the code). */
+export type CodeOutcome = { readonly value: unknown } | { readonly error: string }
+
+/** The page's own call of `fn` on the handle `orivon.use` gives for `code`, once the person has allowed it. Bytes do not cross: the answers it reads are plain data. */
+export async function callCode (server: AppServer, view: Page, code: string, fn: string, args: readonly unknown[]): Promise<CodeOutcome> {
+  return await pageCall(server, view, async (request: { code: string, fn: string, args: unknown[] }) => {
+    const orivon = (window as unknown as { orivon: { use: (codes: string[]) => Promise<Array<Record<string, (...args: unknown[]) => Promise<unknown>> | null>> } }).orivon
+    try {
+      const [handle] = await orivon.use([request.code])
+      if (handle === null || handle === undefined) return { error: 'no-handle' }
+      const call = handle[request.fn]
+      if (call === undefined) return { error: 'no-function' }
+      return { value: await call(...request.args) }
+    } catch (error) {
+      return { error: (error as { code?: string }).code ?? String(error) }
+    }
+  }, { code, fn, args: [...args] })
+}
+
 /** `askUse`, with a record of whether it has settled yet, for a spec that must see the page still waiting while the question is on screen. */
 export function askUseTracked (server: AppServer, view: Page, codes: readonly string[]): { readonly outcome: Promise<UseOutcome>, readonly settled: () => boolean } {
   let done = false

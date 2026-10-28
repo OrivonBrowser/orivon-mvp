@@ -8,6 +8,7 @@ import type { StandardsService } from '../../standards/standards-service.js'
 import type { CodeProvider } from '../../standards/standard-router.js'
 import { createSiteInfoController } from '../site-info-controller.js'
 import type { SiteTrustSources } from '../site-info-controller.js'
+import { mixedVerdict } from '../../../trust/score-mix.js'
 
 // The groups of standard codes a site holds, as the popover lists and switches them, over a real broker and the real standards.
 
@@ -19,7 +20,7 @@ const NO_TRUST: SiteTrustSources = {
   levelOverrideFor: () => undefined,
   deliveryOverrideFor: () => undefined,
   localDdocHashFor: async () => undefined,
-  providerVerdictFor: async () => ({ status: 'off' })
+  providerVerdictFor: async () => mixedVerdict([{ status: 'off' }], true)
 }
 const provider = (id: string, codes: readonly string[], name: string, where = 'this computer'): CodeProvider => ({ id, name, where, codes, call: async () => null })
 

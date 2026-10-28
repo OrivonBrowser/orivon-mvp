@@ -13,7 +13,7 @@ export function createIntegrationsSubsystem (make: (ctx: SubsystemContext) => In
     afterReady: (ctx: SubsystemContext) => {
       const service = make(ctx)
       publishIntegrations(ctx, service)
-      seedBuiltins(service, builtinEnv())
+      seedBuiltins(service, builtinEnv(service))
     }
   }
 }

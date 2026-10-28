@@ -6,6 +6,8 @@ import type { InternalCaller } from '../../pages/internal-ipc.js'
 import { appsDomain } from '../apps-domain.js'
 import { appRootDirectoryName } from '../../../loader/index.js'
 import { SchemeChoices } from '../../scheme-routing/scheme-choices.js'
+import { askEachTimeRow } from '../../integrations/builtins/link-schemes.js'
+import { createIntegrationsService } from '../../integrations/integrations-service.js'
 
 const CALLER = {} as InternalCaller
 
@@ -93,6 +95,20 @@ describe('the apps domain', () => {
     links.set('mailto', 'https://mail.example')
     const { call } = setup(NO_DEVICES, links)
     expect(await call({ type: 'list' })).toMatchObject({ apps: [{ origin: 'https://app.example', linkSchemes: ['magnet'] }] })
+    expect(await call({ type: 'forgetLink', origin: 'https://app.example', scheme: 'magnet' })).toEqual({ ok: true })
+    expect(links.get('magnet')).toBeUndefined()
+    expect(links.get('mailto')).toBe('https://mail.example')
+  })
+
+  it('lists and takes back the kinds of link from the registry the same way', async () => {
+    const service = createIntegrationsService({ userData: join(dir, 'registry'), privateSession: false, log: () => {} })
+    service.seedBuiltIns(['magnet'].map(askEachTimeRow))
+    const links = new SchemeChoices(service)
+    links.set('magnet', 'https://app.example')
+    links.set('mailto', 'https://mail.example')
+    const { call } = setup(NO_DEVICES, links)
+    expect(await call({ type: 'list' })).toMatchObject({ apps: [{ origin: 'https://app.example', linkSchemes: ['magnet'] }] })
+    expect(await call({ type: 'forgetLink', origin: 'https://other.example', scheme: 'magnet' })).toEqual({ ok: false })
     expect(await call({ type: 'forgetLink', origin: 'https://app.example', scheme: 'magnet' })).toEqual({ ok: true })
     expect(links.get('magnet')).toBeUndefined()
     expect(links.get('mailto')).toBe('https://mail.example')

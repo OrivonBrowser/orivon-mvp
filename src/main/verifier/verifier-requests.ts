@@ -63,6 +63,7 @@ export interface VerifierRequests {
   verifierIpfsUnpinIn: (principal: string, profile: Profile | undefined, cid: string, deadlineMs: number) => Promise<HostReplies['ipfs-pin']>
   verifierSwarmGet: (principal: string, reference: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal) => Promise<HostReplies['swarm-get']>
   verifierEthRpc: (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean, signal?: AbortSignal) => Promise<EthRpcReply>
+  verifierNameRecords: (origin: string, name: string, deadlineMs: number, signal?: AbortSignal) => Promise<HostReplies['name-records']>
 }
 
 export function createVerifierRequests (inputs: VerifierRequestInputs): VerifierRequests {
@@ -120,6 +121,16 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return await supervisor.request({ kind: 'eth-rpc', method, params, ...inputs.routeOf(origin), ...(ccipRead === false && { ccipRead }) }, deadlineMs, signal)
   }
 
+  /**
+   * The records of the name `name` for the page at `origin`, read by the resolver of the route that origin's requests travel, as a load of the
+   * name would read them. A name with no record is an answer with none; a resolution that fails is the reply's `failure`, and a host that is
+   * down or silent rejects.
+   */
+  async function verifierNameRecords (origin: string, name: string, deadlineMs: number, signal?: AbortSignal): Promise<HostReplies['name-records']> {
+    const supervisor = await readySupervisor()
+    return await supervisor.request({ kind: 'name-records', name, ...inputs.routeOf(origin) }, deadlineMs, signal)
+  }
+
   /** What a request for a principal's code names besides the request itself: its partition, which is its own (in the profile of the origin it runs for, when it runs for one) and no website's, and that origin's route. */
   async function forCode (principal: string, origin: string | undefined): Promise<{ readonly supervisor: HostSupervisor, readonly partition: string, readonly route: { readonly route?: TunnelRoute } }> {
     // Named before the wait: a call keeps the partition it had when it started, even if Delete retires it meanwhile.
@@ -174,5 +185,5 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return await supervisor.request({ kind: 'ipfs-pin', cid, partition, unpin: true, deadlineMs }, deadlineMs)
   }
 
-  return { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsUnpinIn, verifierSwarmGet }
+  return { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsUnpinIn, verifierSwarmGet }
 }

@@ -6,7 +6,7 @@
 // or a 'reply's `value` as the `SiteProvenance`/`LightClientState` its
 // request's kind promises -- merely because `protocol.ts` says it is one.
 
-import { BLOCK_ROOT_PATTERN, ETH_READONLY_CODE, MAX_CODE_READ_BYTES, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, MAX_HELD_SERVER, MAX_LOAD_ROWS, MAX_ON_BEHALF_OF, MAX_PINS, MAX_POINTER_URL, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE } from '../../protocols/verifier-host/protocol.js'
+import { BLOCK_ROOT_PATTERN, ETH_READONLY_CODE, LISTED_RECORD_TYPES, MAX_ANSWERED_BY, MAX_CODE_READ_BYTES, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, MAX_HELD_SERVER, MAX_LOAD_ROWS, MAX_NAME_PROTOCOL, MAX_NAME_RECORDS, MAX_NAME_RECORD_VALUE, MAX_ON_BEHALF_OF, MAX_PINS, MAX_POINTER_URL, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE } from '../../protocols/verifier-host/protocol.js'
 import { BUNDLE_HASH_PATTERN } from '../../broker/policy/pin.js'
 import type { CrossCheckReport, EthRpcReply, FromHost, HostReplies, HostRequest, LightClientState, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 import { DNSLINK_VALUE_TEXT, IDENTITY_TEXT, MAX_NODE_NAME, MAX_RECORD_KEY, RECORD_TYPES } from '../../protocols/resolution/records.js'
@@ -229,6 +229,23 @@ function isPin (value: unknown): boolean {
   return isRecord(value) && typeof value['cid'] === 'string' && CID_TEXT.test(value['cid']) && (value['blocks'] === undefined || isCount(value['blocks'])) && (value['bytes'] === undefined || isCount(value['bytes']))
 }
 
+/** A name's record as a page may read it: a protocol or record type, and the address written as a person reads it. */
+function isNameValue (value: unknown, types: (type: unknown) => boolean): boolean {
+  return isRecord(value) && types(value['type']) && isShortString(value['value'], MAX_NAME_RECORD_VALUE)
+}
+
+const isProtocolName = (type: unknown): boolean => isShortString(type, MAX_NAME_PROTOCOL) && !UNSHOWABLE.test(type)
+const isListedType = (type: unknown): boolean => (LISTED_RECORD_TYPES as readonly unknown[]).includes(type)
+
+/** A name's records within the bounds `NAMES_0_1` declares, with a source the person can be told of. */
+function isNameRecordsAnswer (reply: Record<string, unknown>): boolean {
+  const { ownerDefault, records, provenance } = reply
+  return (ownerDefault === null || isNameValue(ownerDefault, isProtocolName)) &&
+    Array.isArray(records) && records.length <= MAX_NAME_RECORDS && records.every((record) => isNameValue(record, isListedType)) &&
+    isRecord(provenance) && isShortString(provenance['by'], MAX_ANSWERED_BY) && !UNSHOWABLE.test(provenance['by']) &&
+    typeof provenance['proven'] === 'boolean' && (provenance['block'] === undefined || isCount(provenance['block']))
+}
+
 const isFileBytes = (reply: Record<string, unknown>): boolean => reply['bytes'] instanceof Uint8Array && reply['bytes'].length <= MAX_CODE_READ_BYTES
 
 /** "load of <name>": the only party a wait of the host serves, and the name is a host in its punycode spelling. */
@@ -274,6 +291,7 @@ export function isHostReplyValue<K extends HostRequest['kind']> (kind: K, value:
     case 'ipfs-add': return isCodeReply(value, (reply) => typeof reply['cid'] === 'string' && CID_TEXT.test(reply['cid']))
     case 'ipfs-pin': return isCodeReply(value, (reply) => isPin(reply['pin']))
     case 'ipfs-pins': return isCodeReply(value, (reply) => Array.isArray(reply['pins']) && reply['pins'].length <= MAX_PINS && reply['pins'].every(isPin))
+    case 'name-records': return isCodeReply(value, isNameRecordsAnswer)
     default: return false
   }
 }

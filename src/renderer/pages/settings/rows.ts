@@ -16,7 +16,7 @@ let controlCount = 0
 const SEARCH_ADDRESS_PROBLEM = 'That is not an address this can search with. It must start with https:// and contain %s where the search goes.'
 
 function choiceOptions (control: Extract<Control, { type: 'choice' }>, state: SettingsState): Array<{ value: string, label: string }> {
-  if (control.options !== undefined) return [...control.options]
+  if (control.options !== undefined) return [...(typeof control.options === 'function' ? control.options(state) : control.options)]
   const description = state.description(control.key)
   if (description?.kind !== 'enum') return []
   return description.options.map((value) => ({ value, label: description.labels[value] ?? value }))
@@ -26,6 +26,8 @@ export function renderChoice (control: Extract<Control, { type: 'choice' }>, sta
   const select = h('select', { className: 'select', id, disabled: control.locked?.(state) === true })
   for (const option of choiceOptions(control, state)) select.append(h('option', { value: option.value, textContent: option.label }))
   select.value = String(state.value(control.key))
+  // A value no option stands for (an engine since removed) is read as the first option, as main reads it.
+  if (select.selectedIndex === -1) select.selectedIndex = 0
   select.addEventListener('change', () => {
     // A choice can change what the page shows (another row, this row's help): it is finished once chosen, though it keeps focus.
     select.dataset['settled'] = 'true'

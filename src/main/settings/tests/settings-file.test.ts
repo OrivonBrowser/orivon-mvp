@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DEFAULT_LOAD_ORDER, encodeLoadOrder, withIpfsSource } from '../../../protocols/resolution/load-order.js'
 import { SETTINGS } from '../schema.js'
-import { everywhereBeforeReady, readSettingBeforeReady, settingsFileProblem, settingsFromFile } from '../settings-file.js'
+import { everywhereBeforeReady, readSettingBeforeReady, retiredFromFile, settingsFileProblem, settingsFromFile } from '../settings-file.js'
 
 let dir: string
 let file: string
@@ -65,6 +65,24 @@ describe('settingsFromFile', () => {
 
     it('ignores a value it does not know and keeps nothing of the retired key', () => {
       expect(read({ 'web3.ipfsSource': 'pigeons' })).toEqual({ overrides: new Map(), dropped: 0 })
+    })
+  })
+
+  describe('the retired Web3 Score provider', () => {
+    it('is kept verbatim apart from the settings, and never counted as refused', () => {
+      const parsed = { version: 2, values: { 'web3.scoreProvider': 'https://example.com/score', 'appearance.theme': 'dark' } }
+      expect(settingsFromFile(parsed)).toEqual({ overrides: new Map([['appearance.theme', 'dark']]), dropped: 0 })
+      expect(retiredFromFile(parsed)).toEqual(new Map([['web3.scoreProvider', 'https://example.com/score']]))
+    })
+
+    it('keeps the empty text of a person who asked nobody, and a value of any type, exactly as the file holds it', () => {
+      expect(retiredFromFile({ version: 1, values: { 'web3.scoreProvider': '' } })).toEqual(new Map([['web3.scoreProvider', '']]))
+      expect(retiredFromFile({ version: 1, values: { 'web3.scoreProvider': 7 } })).toEqual(new Map([['web3.scoreProvider', 7]]))
+    })
+
+    it('holds nothing for a file without it, and for text that is not a settings file of this version', () => {
+      expect(retiredFromFile({ version: 2, values: { 'appearance.theme': 'dark' } }).size).toBe(0)
+      for (const parsed of [null, 'x', [], { version: 9, values: { 'web3.scoreProvider': '' } }, { version: 1 }]) expect(retiredFromFile(parsed).size).toBe(0)
     })
   })
 

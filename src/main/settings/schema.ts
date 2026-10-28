@@ -7,10 +7,7 @@ import { isHostList, MAX_LISTED_HOSTS } from './list-checks.js'
 import { isEmptyOrProxyAddress } from './proxy-checks.js'
 import { isEmptyOrAbsolutePath } from './path-checks.js'
 import { DEFAULT_LOAD_ORDER, encodeLoadOrder, isLoadOrderText } from '../../protocols/resolution/load-order.js'
-import { CUSTOM_SEARCH_ENGINE, DEFAULT_SEARCH_ENGINE, DEFAULT_SEARCH_MODE, DEFAULT_WEB3_SEARCH_ENGINE, SEARCH_ENGINES, SEARCH_MODES, WEB3_SEARCH_ENGINES, isValidSearchTemplate } from '../browsing/search-engines.js'
-
-/** The official Web3 Score provider, which a profile that never chose one reads; a person who clears the setting asks nobody. */
-export const DEFAULT_SCORE_PROVIDER = 'ipfs://attila.orivonstack.eth/score'
+import { DEFAULT_SEARCH_ENGINE, DEFAULT_SEARCH_MODE, DEFAULT_WEB3_SEARCH_ENGINE, MAX_ENGINE_ID_LENGTH, SEARCH_MODES, isEngineChoice, isValidSearchTemplate } from '../browsing/search-engines.js'
 
 export type SettingSpec =
   /** `labels` names options that are data, such as a search engine's own name; wording about an option is the page's. */
@@ -38,19 +35,9 @@ const SPECS = {
   'sidePanel.side': { kind: 'enum', options: ['right', 'left'], default: 'right' },
   // Which list an address-bar search goes to. The Web3 engine and the Web2 engine are kept apart, so switching modes loses neither choice.
   'search.mode': { kind: 'enum', options: SEARCH_MODES, default: DEFAULT_SEARCH_MODE, labels: { web3: 'Web3', web2: 'Web2' } },
-  'search.web3Engine': {
-    kind: 'enum',
-    options: WEB3_SEARCH_ENGINES.map((engine) => engine.id),
-    default: DEFAULT_WEB3_SEARCH_ENGINE,
-    labels: Object.fromEntries(WEB3_SEARCH_ENGINES.map((engine) => [engine.id, engine.label]))
-  },
-  // The Web2 engine; the key keeps its name from when it was the only one.
-  'search.engine': {
-    kind: 'enum',
-    options: [...SEARCH_ENGINES.map((engine) => engine.id), CUSTOM_SEARCH_ENGINE],
-    default: DEFAULT_SEARCH_ENGINE,
-    labels: { ...Object.fromEntries(SEARCH_ENGINES.map((engine) => [engine.id, engine.label])), [CUSTOM_SEARCH_ENGINE]: 'Custom' }
-  },
+  // The engine each mode searches with: the id of one of the engines open in the registry (the browser's own and the ones a site added), so the options are the registry's and not this table's. An id that is not open reads as the first engine open, and the Web2 setting also takes `custom`, for the address below.
+  'search.web3Engine': { kind: 'text', default: DEFAULT_WEB3_SEARCH_ENGINE, maxLength: MAX_ENGINE_ID_LENGTH, check: (value) => isEngineChoice('web3', value) },
+  'search.engine': { kind: 'text', default: DEFAULT_SEARCH_ENGINE, maxLength: MAX_ENGINE_ID_LENGTH, check: (value) => isEngineChoice('web2', value) },
   'search.customUrl': { kind: 'text', default: '', maxLength: 2048, check: (value) => value === '' || isValidSearchTemplate(value) },
   // Whether the address bar finishes what is typed from pages already visited, and whether it keeps the whole address visible.
   'addressBar.autocomplete': { kind: 'bool', default: true },
@@ -113,8 +100,8 @@ const SPECS = {
   'web3.ipfsLookupService': { kind: 'bool', default: true },
   // Whether the Swarm node Orivon runs on this computer may start. Off stops it and a bzz:// address says Swarm is off. Applied at once.
   'web3.swarmNode': { kind: 'bool', default: true },
-  // Where judged Web3 Score levels are read (docs/architecture/web3-score-provider.md). Empty asks nobody.
-  'web3.scoreProvider': { kind: 'text', default: DEFAULT_SCORE_PROVIDER, maxLength: 2048, check: isEmptyOrAddress },
+  // Whether the Web3 Score providers that are on are all asked, and a level is shown from the first that judged the page. Off asks only the first (docs/architecture/web3-score-provider.md section Several providers). Applied at once.
+  'web3.scoreMix': { kind: 'bool', default: true },
   // Whether a tab asked to open `<name>.eth.limo` (or `.eth.link`) opens `<name>.eth` instead. Applied at once.
   'web3.ethGatewayRedirect': { kind: 'bool', default: true },
   // Whether a site its first Web3 Score provider rates Level 4, with no provider warning about it, has its high-risk requests shown in amber instead of red. Severe requests never change, and neither does what the site may do. Applied at once.

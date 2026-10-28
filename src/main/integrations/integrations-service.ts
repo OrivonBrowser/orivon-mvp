@@ -67,7 +67,7 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
   const asMap = (choices: readonly BuiltInChoice[]): ReadonlyMap<string, BuiltInChoice> => new Map(choices.map((choice) => [choiceKey(choice), choice]))
   let remembered = asMap(stored.choices)
   let rows: readonly IntegrationEntry[] = repaired(stored.installed)
-  if (privateSession) rows = privateView(rows)
+  if (privateSession) rows = privateView(rows, stored.handBack)
   const listeners = new Set<() => void>()
 
   const announce = (): void => {
@@ -112,7 +112,7 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
     },
     seedBuiltIns: (builtIns) => {
       const seeded = withBuiltIns(rows, builtIns, remembered, log)
-      const next = privateSession ? privateView(seeded) : seeded
+      const next = privateSession ? privateView(seeded, stored.handBack) : seeded
       if (JSON.stringify(next) === JSON.stringify(rows)) return
       rows = next
       announce()

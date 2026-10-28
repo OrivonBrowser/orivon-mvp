@@ -24,6 +24,7 @@ import { answerAccepting, questionGone, readQuestion, stubNativeDialogs } from '
 import { popoverShown, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { savedGrants } from '../web3/first-visit-support.js'
 import { chooseLoadFrom, heldQuestion, HOLDING_TITLE, pressHeld, startReaskRig } from '../web3/reask-support.js'
+import { openLoadedFrom } from '../support/site-info-support.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
 import { runCommand } from '../support/auth-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
@@ -105,18 +106,6 @@ const RAW = 0x55
 const unreadableCid = (): string => CID.createV1(RAW, createDigest(BLAKE2B_256, new Uint8Array(32).fill(7))).toString()
 
 const page = (title: string): string => `<!doctype html><meta charset="utf-8"><title>${title}</title><body>${title}</body>`
-const findPopup = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().includes('/site-info/'))
-
-/** Opens the site info popover on its main page, with the Loaded from block drawn. */
-async function openLoadedFrom (app: ElectronApplication, chrome: Page): Promise<Page> {
-  await chrome.waitForTimeout(600)
-  await chrome.click('#web3-score-btn')
-  expect(await waitFor(async () => await popoverShown(app, '/site-info/'))).toBe(true)
-  const popup = findPopup(app) as Page
-  await popup.locator('#web3-page .back-row').click()
-  await popup.locator('#loaded-from').waitFor({ timeout: 15_000 })
-  return popup
-}
 
 async function closePopover (app: ElectronApplication, chrome: Page): Promise<void> {
   await chrome.click('#web3-score-btn')
