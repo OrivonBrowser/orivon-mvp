@@ -9,9 +9,13 @@ import { filesystemInterfaces } from './filesystem.js'
 import { InputStream, IoError, OutputStream, Pollable, poll } from './io.js'
 import { socketInterfaces } from './sockets.js'
 
+/** What a component's `wasi:sockets` runs over: the broker's sockets, under the grants of whoever runs the component. */
+export type SocketBinding = SocketNet
+
 export interface ComponentHostOptions extends CliOptions {
   readonly fs: WasiFs
-  readonly net: SocketNet
+  /** `false` serves no `wasi:sockets` interface at all, so glue that reads one finds nothing; a logic component's host passes it. */
+  readonly sockets: false | SocketBinding
   /** Guest directory name to a path under the virtual root. */
   readonly preopens: Readonly<Record<string, string>>
 }
@@ -28,7 +32,7 @@ export function componentImports (options: ComponentHostOptions): Record<string,
     'wasi:io/poll': { Pollable, poll },
     'wasi:io/streams': { InputStream, OutputStream },
     ...filesystemInterfaces(options.fs, options.preopens),
-    ...socketInterfaces(options.net)
+    ...(options.sockets === false ? {} : socketInterfaces(options.sockets))
   }
 }
 

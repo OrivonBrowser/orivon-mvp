@@ -1,6 +1,7 @@
-// Runs a WASI 0.2 command component from jco's transpiled output: checks the
-// output marks every import the host answers asynchronously, instantiates
-// it against the host, and enters it through wasi:cli/run.
+// Runs a WASI 0.2 component from jco's transpiled output: checks the output
+// marks every import the host answers asynchronously, instantiates it against
+// the host, and enters it through wasi:cli/run (a command) or through a named
+// export (a reactor, which stays instantiated and is called more than once).
 
 import { ComponentExit } from './basics.js'
 import { ASYNC_EXPORTS, ASYNC_IMPORTS } from './imports.js'
@@ -26,17 +27,28 @@ function glueName (selector: string): string {
 
 const ASYNC_GLUE_NAMES = new Set(ASYNC_IMPORTS.map(glueName))
 
+/** What a logic component imports of the browser and exports for it to call (resources/wit/orivon-integration.wit). */
+export const REACTOR_IMPORT = 'orivon:integration/uses'
+export const REACTOR_EXPORT = 'orivon:integration/provider'
+const REACTOR_ASYNC_IMPORTS: readonly string[] = [`${REACTOR_IMPORT}#call`]
+const REACTOR_ASYNC_EXPORTS: readonly string[] = [`${REACTOR_EXPORT}#call`]
+const REACTOR_GLUE_NAMES = new Set([...ASYNC_GLUE_NAMES, ...REACTOR_ASYNC_IMPORTS.map(glueName)])
+
 /** Whether `text` is jco's instantiation-mode output at all: a fallback page served for a missing file is not. */
 export function isJcoOutput (text: string): boolean {
   return /export\s*(?:async\s+)?function\s+instantiate\b|export\s*\{[^}]*\binstantiate\b/.test(text) && new RegExp(TRAMPOLINE.source).test(text)
 }
 
-/** The imports the host answers asynchronously that `glue` lowers synchronously: each would receive a promise. */
-export function unmarkedAsyncImports (glue: string): string[] {
+/**
+ * The imports the host answers asynchronously that `glue` lowers synchronously: each would receive a promise. A reactor's glue
+ * is also checked for the one import its world has beyond the command's.
+ */
+export function unmarkedAsyncImports (glue: string, reactor = false): string[] {
+  const names = reactor ? REACTOR_GLUE_NAMES : ASYNC_GLUE_NAMES
   const unmarked: string[] = []
   for (const [, , , iface, fn, marked] of glue.matchAll(TRAMPOLINE)) {
     const name = `${iface}#${fn}`
-    if (ASYNC_GLUE_NAMES.has(name) && marked === undefined) unmarked.push(name)
+    if (names.has(name) && marked === undefined) unmarked.push(name)
   }
   return unmarked
 }
@@ -46,6 +58,13 @@ export function transpileCommand (component: string): string {
   const name = component.replace(/^.*\//, '').replace(/\.wasm$/, '')
   return `jco transpile ${component} --name ${name} -o ${name}.p2 --instantiation async --async-mode jspi --no-nodejs-compat ` +
     `--async-exports wasi:cli/run#run ${ASYNC_IMPORTS.map((selector) => `--async-imports '${selector}'`).join(' ')}`
+}
+
+/** The command `transpileCommand` names, for a logic component: its one import and its one export are asynchronous as well. */
+export function reactorTranspileCommand (component: string): string {
+  const name = component.replace(/^.*\//, '').replace(/\.wasm$/, '')
+  return `jco transpile ${component} --name ${name} -o ${name}.p2 --instantiation async --async-mode jspi --no-nodejs-compat ` +
+    [...REACTOR_ASYNC_EXPORTS.map((selector) => `--async-exports '${selector}'`), ...[...ASYNC_IMPORTS, ...REACTOR_ASYNC_IMPORTS].map((selector) => `--async-imports '${selector}'`)].join(' ')
 }
 
 /** jco makes an export it was told is asynchronous an async function; any other would trap at its first suspending import. */
@@ -77,4 +96,31 @@ export async function instantiateComponent (instantiate: Instantiate, getCoreMod
 
 export async function runComponent (instantiate: Instantiate, getCoreModule: GetCoreModule, imports: Record<string, unknown>): Promise<number> {
   return await (await instantiateComponent(instantiate, getCoreModule, imports))()
+}
+
+/** The members of one exported interface, found under its versioned or its bare name. */
+function exportedInterface (exports: Record<string, unknown>, iface: string): Record<string, unknown> | undefined {
+  const found = Object.entries(exports).find(([key]) => key === iface || key.startsWith(`${iface}@`))?.[1]
+  return typeof found === 'object' && found !== null ? found as Record<string, unknown> : undefined
+}
+
+/**
+ * Instantiates a reactor: a component that stays instantiated and is entered through the functions of its exports, as many times as
+ * it is asked. The exports are returned whole; `callExport` finds one function in them.
+ */
+export async function instantiateReactor (instantiate: Instantiate, getCoreModule: GetCoreModule, imports: Record<string, unknown>): Promise<Record<string, unknown>> {
+  return await instantiate(getCoreModule, imports)
+}
+
+/**
+ * One function of an exported interface, bound to it; undefined when the component does not export the interface (an optional export).
+ * A function jco was not told is asynchronous would trap at its first suspending import, so it is refused by name.
+ */
+export function callExport (exports: Record<string, unknown>, iface: string, name: string): ((...args: unknown[]) => Promise<unknown>) | undefined {
+  const members = exportedInterface(exports, iface)
+  if (members === undefined) return undefined
+  const fn = members[name]
+  if (typeof fn !== 'function') throw new TypeError(`the component's ${iface} has no function ${name}`)
+  if (fn.constructor.name !== 'AsyncFunction') throw new TypeError(`its ${iface}#${name} export was not transpiled as asynchronous: transpile it with --async-exports '${iface}#${name}'`)
+  return fn.bind(members) as (...args: unknown[]) => Promise<unknown>
 }
