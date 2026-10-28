@@ -120,8 +120,8 @@ is closed. The channel's protocol is in `channel.ts`; the preload keeps its isol
 main world, where the page's functions run and where the code they throw is read.
 
 **The subsystem keeps each host's view referenced until its contents are destroyed.** The adapter holds the web contents and a way to close
-them, and nothing holds the `WebContentsView` that owns them; a view that is collected takes its contents with it, and a host then vanishes
-while calls are in flight (a thousand calls in a row showed it). The set the subsystem keeps is the only reference.
+them, and nothing holds the `WebContentsView` that owns them; a view that is collected takes its contents with it, and a host would vanish
+while calls are in flight. The set the subsystem keeps is the only reference.
 
 **A channel is made when the pool forks the host, not when a call asks for it.** `IntegrationHost.onFork` hands each observer the principal
 the pool forked the host for and the adapter, before the document runs, so the first `ready` it sends is read. `channel-hub.ts` keeps the
