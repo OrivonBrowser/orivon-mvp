@@ -1304,6 +1304,19 @@ PT-S2-05b-1  Installing a second real score provider shows its badge, no network
 
 ### S2-05c Install entry points: site info 'Brings its own', Add from a site, Delete of a site
 
+```
+PT-S2-05c-1  Deleting a real site that provides a score provider names the provider on the armed Delete, and then neither the site's data nor the provider remains
+  Added:     2026-10-28, S2-05c, branch wip/int-S2-05c
+  Check:     With a real site's Web3 Score provider added from that site, the armed Delete in Settings > Web3sites names the provider, and after the second press neither the site's data nor the provider is left in the browser.
+  Why here:  The end-to-end spec uses a fixture site and a provider the test serves on this computer; only a provider published at a real name shows the removal against the host, the files and the grants a real site leaves.
+  Setup:     The ordinary build; a real site that offers a Web3 Score provider, opened once and allowed so that Settings > Web3sites lists it; the provider added from the site's panel (the key, Uses, Brings its own, Add to browser).
+  Steps:     1. Open Settings > Web3sites and open the site's row with no tab of the site open. 2. Press Delete once and read the line under the buttons. 3. Press it again. 4. Open the Integrations page, and look in the folder the browser keeps for the site.
+  Expected:  Step 2: the button reads 'Click again to delete' and one red line reads 'Press again to delete. This also removes what <site> added to your browser: <the provider's name>.' Step 3: the row leaves the list. Step 4: the provider is not listed, Web3 Score settings no longer offer it, and the site's folder and its files held for the provider are gone.
+  Failure:   The line does not name the provider, the provider stays listed or still answers, or its files remain.
+  Evidence:  A screenshot of the armed row and of the Integrations page afterwards
+  Status:    open
+```
+
 ### S2-06 orivon://integrations page: types sidebar, per-type lists with drag order, back to
 
 ### S2-07a Integration detail page with provider overrides, verified badge, connection level
