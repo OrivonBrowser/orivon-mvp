@@ -15,6 +15,11 @@ function fakeHandle (id: string, extra: Record<string, unknown> = {}): FakeHandl
   return { id, closed, close: async () => { count++; resolve() }, closedCount: () => count, ...extra }
 }
 
+/** What the page's `orivon.use` answers for one code: frozen, no prototype, `code` and its functions, as src/preload/surface/main-world-socket.ts builds it. */
+function codeHandle (code: string, functions: Record<string, (...args: unknown[]) => Promise<unknown>>): Record<string, unknown> {
+  return Object.freeze(Object.assign(Object.create(null) as Record<string, unknown>, { code }, functions))
+}
+
 let server: OrivonServer | undefined
 let channel: MessageChannel | undefined
 
@@ -141,6 +146,140 @@ describe('handles', () => {
   })
 })
 
+describe('orivon.use from a Worker', () => {
+  type Use = (codes: string | readonly string[], options?: unknown) => Promise<unknown>
+  const scoreHandle = (calls: unknown[][] = []): Record<string, unknown> => codeHandle('WEB3_SCORE_0_1', {
+    websiteScore: async (...args) => { calls.push(args); return { provider: 'p', level: 3 } }
+  })
+  const connectUse = (use: (...args: unknown[]) => Promise<unknown>): { use: Use } => connect({ use }) as unknown as { use: Use }
+
+  it('is a call at the top of the Worker\'s orivon, the same function every time, and never a thenable', async () => {
+    const client = connectUse(async () => [])
+    expect(typeof client.use).toBe('function')
+    expect(client.use).toBe(client.use)
+    expect((client.use as unknown as { then?: unknown }).then).toBeUndefined()
+    expect(await Promise.resolve(client.use)).toBe(client.use)
+    expect(Object.getOwnPropertyDescriptor(client, 'use')?.value).toBe(client.use)
+  })
+
+  it('sends the codes and the options, and returns a list of frozen handles with no prototype whose functions call the page', async () => {
+    const calls: unknown[][] = []
+    const asked: unknown[][] = []
+    const client = connectUse(async (...args) => { asked.push(args); return Object.freeze([scoreHandle(calls), null]) })
+    const list = await client.use(['WEB3_SCORE_0_1', 'BTC_NET_0_1'], { groups: ['read'] }) as Array<Record<string, unknown> | null>
+    expect(asked).toEqual([[['WEB3_SCORE_0_1', 'BTC_NET_0_1'], { groups: ['read'] }]])
+    expect(Object.isFrozen(list)).toBe(true)
+    expect(list[1]).toBeNull()
+    const handle = list[0] as Record<string, (...args: unknown[]) => Promise<unknown>>
+    expect(Object.getPrototypeOf(handle)).toBeNull()
+    expect(Object.isFrozen(handle)).toBe(true)
+    expect(Object.keys(handle).sort()).toEqual(['code', 'websiteScore'])
+    expect(handle.code).toBe('WEB3_SCORE_0_1')
+    expect(await handle.websiteScore?.('ipfs://x', 2)).toEqual({ provider: 'p', level: 3 })
+    expect(calls).toEqual([['ipfs://x', 2]])
+  })
+
+  it('resolves one handle for one code and null for a code nothing answers, and a handle is never mistaken for a promise', async () => {
+    const client = connectUse(async (code) => code === 'WEB3_SCORE_0_1' ? scoreHandle() : null)
+    const handle = await client.use('WEB3_SCORE_0_1') as Record<string, unknown>
+    expect(handle.code).toBe('WEB3_SCORE_0_1')
+    expect(handle.then).toBeUndefined()
+    expect(handle.closed).toBeUndefined()
+    expect(handle.close).toBeUndefined()
+    expect(await Promise.resolve(handle)).toBe(handle)
+    expect(await client.use('BTC_NET_0_1')).toBeNull()
+  })
+
+  it('rejects with the page\'s code, as any other call does', async () => {
+    const client = connectUse(async () => { throw Object.assign(new Error('Not now'), { name: 'OrivonError', code: 'denied' }) })
+    await expect(client.use(['WEB3_SCORE_0_1'])).rejects.toMatchObject({ code: 'denied' })
+  })
+
+  it('answers a handle\'s function that fails with the page\'s error, and refuses a member that is not a function of the handle', async () => {
+    const client = connectUse(async () => codeHandle('WEB3_SCORE_0_1', { websiteScore: async () => { throw Object.assign(new Error('gone'), { name: 'OrivonError', code: 'unavailable' }) } }))
+    const handle = await client.use('WEB3_SCORE_0_1') as Record<string, Method>
+    await expect(handle.websiteScore?.()).rejects.toMatchObject({ code: 'unavailable' })
+
+    // A Worker's own message can name any member: the page calls only a function the handle has.
+    channel = new MessageChannel()
+    server = serveOrivon(channel.port1, { use: async () => scoreHandle() })
+    const replies: Array<Record<string, unknown>> = []
+    channel.port2.onmessage = (event: MessageEvent<Record<string, unknown>>) => { replies.push(event.data) }
+    channel.port2.postMessage({ path: ['use'], args: ['WEB3_SCORE_0_1'], id: 1 })
+    await vi.waitFor(() => { expect(replies).toHaveLength(1) })
+    const id = (replies[0] as { value: { __orivonHandle: number } }).value.__orivonHandle
+    for (const [index, method] of ['code', 'constructor', '__proto__', 'close', 'missing'].entries()) {
+      channel.port2.postMessage({ handle: id, method, args: [], id: 2 + index })
+    }
+    await vi.waitFor(() => { expect(replies).toHaveLength(6) })
+    expect(replies.slice(1).every((reply) => reply.ok === false)).toBe(true)
+  })
+
+  it('describes a code handle as one that never closes, and gives the same number to every handle that looks the same', async () => {
+    channel = new MessageChannel()
+    server = serveOrivon(channel.port1, { use: async (code: string) => code === 'BTC_NET_0_1' ? codeHandle(code, { getUTXOs: async () => [] }) : scoreHandle() })
+    const replies: Array<{ id: number, value: { __orivonHandle: number, methods: string[], code?: true, data: unknown, pumped: unknown } }> = []
+    channel.port2.onmessage = (event: MessageEvent<(typeof replies)[number]>) => { replies.push(event.data) }
+    const ask = (code: string, id: number): void => { channel?.port2.postMessage({ path: ['use'], args: [code], id }) }
+    for (let id = 1; id <= 50; id++) ask('WEB3_SCORE_0_1', id)
+    ask('BTC_NET_0_1', 51)
+    await vi.waitFor(() => { expect(replies).toHaveLength(51) })
+    const scores = new Set(replies.filter((reply) => reply.id <= 50).map((reply) => reply.value.__orivonHandle))
+    expect([...scores]).toHaveLength(1)
+    const score = replies.find((reply) => reply.id === 1)
+    expect(score?.value).toEqual({ __orivonHandle: [...scores][0], methods: ['websiteScore'], code: true, data: { code: 'WEB3_SCORE_0_1' }, pumped: {} })
+    const utxo = replies.find((reply) => reply.id === 51)
+    expect(utxo?.value.__orivonHandle).not.toBe([...scores][0])
+    expect(utxo?.value.methods).toEqual(['getUTXOs'])
+  })
+
+  it('releases a code handle with the port: nothing is closed, even by a function named close', async () => {
+    const close = vi.fn(async () => undefined)
+    const client = connectUse(async () => codeHandle('WEB3_SCORE_0_1', { websiteScore: async () => 1, close }))
+    await client.use('WEB3_SCORE_0_1')
+    await server?.dispose()
+    server = undefined
+    expect(close).not.toHaveBeenCalled()
+  })
+
+  it('does not keep a forked child alive: a handle holds no activity, only its calls do', async () => {
+    const activity = { ref: vi.fn(), unref: vi.fn() }
+    channel = new MessageChannel()
+    server = serveOrivon(channel.port1, { use: async () => scoreHandle() })
+    const client = createOrivonClient(channel.port2, activity) as unknown as { use: Use }
+    const handle = await client.use('WEB3_SCORE_0_1') as Record<string, Method>
+    expect(activity.ref.mock.calls.length).toBe(activity.unref.mock.calls.length)
+    await handle.websiteScore?.('x')
+    expect(activity.ref.mock.calls.length).toBe(activity.unref.mock.calls.length)
+  })
+
+  it('relays through a Worker that serves its own orivon to a child: the handle crosses both hops', async () => {
+    const calls: unknown[][] = []
+    const inner = connect({ use: async () => Object.freeze([scoreHandle(calls)]) })
+    const nested = new MessageChannel()
+    const nestedServer = serveOrivon(nested.port1, inner)
+    try {
+      const grandchild = createOrivonClient(nested.port2) as unknown as { use: Use }
+      const relayed = await grandchild.use(['WEB3_SCORE_0_1']) as Array<Record<string, Method>>
+      expect(Object.isFrozen(relayed)).toBe(true)
+      const [handle] = relayed
+      expect(Object.isFrozen(handle)).toBe(true)
+      expect(await handle?.websiteScore?.('a')).toEqual({ provider: 'p', level: 3 })
+      expect(calls).toEqual([['a']])
+    } finally {
+      await nestedServer.dispose()
+      nested.port2.close()
+    }
+  })
+
+  it('has no synchronous twin: a Worker cannot block on the question', () => {
+    const client = connect({}) as unknown as Record<symbol, Record<string, unknown> | undefined>
+    const twin = client[Symbol.for('orivon.synchronous')]
+    expect(twin).toBeDefined()
+    expect(twin?.use).toBeUndefined()
+  })
+})
+
 /**
  * One synchronous call answered by the server, read without blocking: this
  * thread serves it too. The header is sync-channel.ts's: a state word
@@ -169,6 +308,11 @@ describe('synchronous calls', () => {
     const server = fakeHandle('listener', { connections: new ReadableStream() })
     expect(await syncReply({ net: { listen: async () => server } }, ['net', 'listen'])).toMatchObject({ ok: false })
     expect(server.closedCount()).toBe(1)
+  })
+
+  it('refuse a code handle: its functions are asynchronous and it holds nothing to close', async () => {
+    const handle = codeHandle('WEB3_SCORE_0_1', { websiteScore: async () => ({ level: 1 }) })
+    expect(await syncReply({ use: async () => [handle] }, ['use'])).toMatchObject({ ok: false, error: { name: 'OrivonShimError', reason: 'not-applicable' } })
   })
 
   it('answer a value that cannot be encoded with an error, never silence the Worker is waiting on', async () => {

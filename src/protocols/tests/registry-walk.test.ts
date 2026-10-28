@@ -521,6 +521,75 @@ describe('ProtocolRegistry.walk', () => {
     })
   })
 
+  describe('mountCandidate, for a source compared with the one that served', () => {
+    const anchor = typed('ddoc', { kind: 'ddoc-root', bundleHash: `sha256:${'a'.repeat(64)}` })
+    const signal = (): AbortSignal => new AbortController().signal
+
+    it('mounts the candidate record by itself, in the partition given, and no other row', async () => {
+      const node = source('ipfs-node')
+      const swarm = source('swarm-node')
+      const record = typed('bzz', { kind: 'swarm', cid: OTHER_CID })
+      const site = await registryOf({ 'ipfs-node': node, 'swarm-node': swarm }).mountCandidate('a.eth', { row: 'swarm-node', record }, [contenthash(), record], { signal: signal(), partition: 'https://top.example' })
+      expect(site.gatherer).toBe('swarm-node')
+      expect(swarm.calls.map((call) => call.records)).toEqual([[record]])
+      expect(node.calls).toEqual([])
+    })
+
+    it('hands a web server row the name\'s DDOC record with its own, as the walk does', async () => {
+      const https = source('https', async () => mounted('https', null))
+      const record = server('https')
+      await registryOf({ https }).mountCandidate('a.eth', { row: 'https', record }, [contenthash(), record, anchor], { signal: signal() })
+      expect(https.calls[0]?.records).toEqual([record, anchor])
+    })
+
+    it('refuses a row nothing loads through', async () => {
+      await expect(registryOf({}).mountCandidate('a.eth', { row: 'swarm-node', record: contenthash() }, [], { signal: signal() })).rejects.toMatchObject({ failure: 'unsupported' })
+    })
+
+    it('does not mount when its signal is already aborted', async () => {
+      const node = source('ipfs-node')
+      const stopped = new AbortController()
+      stopped.abort()
+      await expect(registryOf({ 'ipfs-node': node }).mountCandidate('a.eth', { row: 'ipfs-node', record: contenthash() }, [contenthash()], { signal: stopped.signal })).rejects.toBeDefined()
+      expect(node.calls).toEqual([])
+    })
+
+    it('holds a source nothing can check when the site is held, and not one a DDOC record covers or a checked one', async () => {
+      const https = source('https', async () => mounted('https', null))
+      const record = server('https')
+      const held = { signal: signal(), holdUnchecked: ['https' as const] }
+      await expect(registryOf({ https }).mountCandidate('a.eth', { row: 'https', record }, [record], held)).rejects.toBeInstanceOf(SourceHeld)
+      expect(https.calls).toEqual([])
+      await registryOf({ https }).mountCandidate('a.eth', { row: 'https', record }, [record, anchor], held)
+      expect(https.calls).toHaveLength(1)
+      const node = source('ipfs-node')
+      await registryOf({ 'ipfs-node': node }).mountCandidate('a.eth', { row: 'ipfs-node', record: contenthash() }, [contenthash()], held)
+      expect(node.calls).toHaveLength(1)
+    })
+
+    it('holds only the transports the site holds', async () => {
+      const http = source('http', async () => mounted('http', null))
+      const record = server('http')
+      await registryOf({ http }).mountCandidate('a.eth', { row: 'http', record }, [record], { signal: signal(), holdUnchecked: ['https'] })
+      expect(http.calls).toHaveLength(1)
+      await expect(registryOf({ http }).mountCandidate('a.eth', { row: 'http', record }, [record], { signal: signal(), holdUnchecked: ['http'] })).rejects.toBeInstanceOf(SourceHeld)
+      expect(http.calls).toHaveLength(1)
+    })
+
+    it('holds a plain http server nothing can check for a site that keeps data, and not an https one or one a DDOC record covers', async () => {
+      const http = source('http', async () => mounted('http', null))
+      const https = source('https', async () => mounted('https', null))
+      const plain = server('http')
+      const keeps = { signal: signal(), holdsSiteData: true }
+      await expect(registryOf({ http }).mountCandidate('a.eth', { row: 'http', record: plain }, [plain], keeps)).rejects.toBeInstanceOf(SourceHeld)
+      expect(http.calls).toEqual([])
+      await registryOf({ http }).mountCandidate('a.eth', { row: 'http', record: plain }, [plain, anchor], keeps)
+      expect(http.calls).toHaveLength(1)
+      await registryOf({ https }).mountCandidate('a.eth', { row: 'https', record: server('https') }, [server('https')], keeps)
+      expect(https.calls).toHaveLength(1)
+    })
+  })
+
   describe('a site that keeps data in this browser', () => {
     const anchor = typed('ddoc', { kind: 'ddoc-root', bundleHash: `sha256:${'a'.repeat(64)}` })
     const order = setMode(DEFAULT_LOAD_ORDER, 'http', 'on')
