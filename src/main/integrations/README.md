@@ -21,6 +21,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `builtins/` | the rows this build ships, one source for each feature (`network-nodes`, `name-resolution`, `tunnels`, `loading`, `dashboard`, `extensions`, `search`, `standards`, `scores`, `link-schemes`); `index.ts` lists them in `BUILTIN_SOURCES`, where a feature that ships a built-in appends one line |
 | `link-scheme-rows.ts` | What the rows of the `link-scheme` type mean: the app chosen for a scheme, choosing one, taking the choice back, and the installed integrations that declare a scheme |
 | `migrate-score-provider.ts` | brings the Web3 Score provider an older settings file held into the registry at each start, and says when the key may leave the file |
+| `migrate-load-order.ts` | brings the load order an older settings file held (`web3.loadOrder`, and `web3.ipfsSource` before it) into the registry's data-gathering rows at each start, and says when the key may leave the file |
 | `seed-builtins.ts` | registers the sources at each start, and keeps the rows that mirror a setting or an extension level with it; the default search row is level with Settings both ways |
 | `builtin-health.ts` | what each row reports about itself, from the switch in Settings, the node or tunnel, and the codes it uses |
 | `install-plan.ts` | `buildInstallPlan` (what installing a site's integrations would do, and why a declaration is refused) and `checkDeclaration` (the checks of one declaration, which use on the fly runs too) |
@@ -91,6 +92,15 @@ only when the row would be read back at the next start (`survivesRestart`): a pr
 address and an `ipfs://` address with a path are held by the registry until the browser quits, so their key stays and
 the row is rebuilt at each start.
 
+**The load order is the registry's one list.** The rows of the `data-gathering` type are the order a name's content is loaded
+in, across every record type: `builtins/loading.ts` describes the built-in rows with the place and the mode the recommended
+order gives them, `loadOrderOf` reads the table back, and `applyLoadOrder` puts rows in modes and places. The type counts its
+`order` over all its rows (`ONE_LIST_TYPES` in `../../integrations/registry-model.ts`), so an edit of one record type's rows refills
+the places that key held and `moveInList` is the one edit that takes a place among all of them. A profile whose settings file
+still holds the retired `web3.loadOrder` is read by `migrate-load-order.ts` at each start: its modes and its order are
+written to the rows (a leftover `web3.ipfsSource` reaches it as the order it meant, which the settings store works out), and the key
+leaves the file only once the registry has kept the result. A private window never writes it.
+
 **A row from a loopback or plain-http origin lives until the browser quits (T13c).** The registry holds it, the files
 never get it, and its record is kept the same way.
 
@@ -127,8 +137,9 @@ the record the install left (every vector that ran passed and at least one expec
 shows its count without the badge, and a record without a run says 'Not checked'.
 
 **A row that mirrors something else is read through, never written.** The tunnel is chosen in Settings
-(`network.route.kind`), the load order in Settings (`web3.loadOrder`) and uBlock Origin in the Extensions page, and each of
-those stays the one writer. `mirrorBuiltins` puts the rows where those say, at start and at each change, and applies an edit
+(`network.route.kind`) and uBlock Origin in the Extensions page, and each of
+those stays the one writer. The load order is not mirrored: its rows are the registry's, written by the Loading view, the
+Available networks switch and the migration of an earlier `web3.loadOrder` (`migrate-load-order.ts`). `mirrorBuiltins` puts the rows where those say, at start and at each change, and applies an edit
 only when it would change a row. An installed tunnel the person made active is left alone. The extension's own switch,
 not the registry file, is what 'enabled' means for uBlock Origin, because an extension loads before the file is written.
 

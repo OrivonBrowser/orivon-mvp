@@ -8,7 +8,6 @@
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import type { Integration } from '../../src/contracts/index.js'
-import { DEFAULT_LOAD_ORDER, encodeLoadOrder, setMode } from '../../src/protocols/resolution/load-order.js'
 import { runPhase } from '../support/e2e-helpers.js'
 import { ALL_BUILT_INS, CODE, MINE, SITE, describeBuiltIns, installedRow, openIntegrations, seedInstalled, turnOff } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
@@ -46,7 +45,7 @@ for (const scheme of SCHEMES) {
         await describeBuiltIns(app, ALL_BUILT_INS)
         const page = await openIntegrations(app, chrome, '/health')
         await request(page, 'integrations', { type: 'move', id: NEEDY_ID, key: CODE, toIndex: 0 })
-        await request(page, 'settings', { type: 'set', key: 'web3.loadOrder', value: encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', 'off')) })
+        await request(page, 'integrations', { type: 'arrangeLoading', rows: [{ id: 'ipfs-node', mode: 'off' }] })
         check('the installed integration and the IPFS node have a card', await waitFor(async () => {
           const ids = await cardIds(page)
           return ids.includes(NEEDY_ID) && ids.includes('builtin:ipfs-node')

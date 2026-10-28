@@ -187,9 +187,9 @@ kept by [`process-supervisor.ts`](process-supervisor.ts): forking, the config ha
 [`host-supervisor.ts`](host-supervisor.ts) adds the verifier host's requests and replies,
 [`local-node-supervisor.ts`](local-node-supervisor.ts) a node's reports.
 
-**Where IPFS is read from applies at once.** `ipfsSettingsChanged` stops the IPFS node when the node's row of `web3.loadOrder` flips to or from Off, or
+**Where IPFS is read from applies at once.** `ipfsSettingsChanged` stops the IPFS node when the node's row of the load order (the registry's data-gathering rows) flips to or from Off, or
 `web3.ipfsLookupService` changes, and its next start reads the routing mode again (the controller's `options`).
-`loadOrderSettingChanged` is the order's one entry: a flip of that row is the source change, and any other change reaches a
+`loadOrderChanged` is the order's one entry: a flip of that row is the source change, and any other change reaches a
 running host as a `load-order` message (the host keeps mounts per generation of the order, so the next load follows it). Only a change of the source also puts the verifier host to sleep, whose next wake builds `HostConfig` from it (the
 lookup service touches only the node's arguments, so the light client, the mounted sites and the Swarm node are
 left alone): `ipfsNode` (the node's endpoint) is present only while the node's row is not Off, and never in a test

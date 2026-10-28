@@ -46,6 +46,20 @@ describe('LoadChoicesStore', () => {
     expect(store.get(SITE)).toEqual({ crossCheck: false })
   })
 
+  it('takes the id of an installed source as a row, and a row of the registry only while the registry holds it', () => {
+    const installed = 'https://source.example#mirror'
+    expect(new LoadChoicesStore(null).setFrom(SITE, installed)).toBe(true)
+    const held = new Set(['ipfs-node', installed])
+    const store = new LoadChoicesStore(null, (row) => held.has(row))
+    expect(store.setFrom(SITE, installed)).toBe(true)
+    expect(store.setFrom(SITE, 'swarm-node')).toBe(false)
+    expect(store.get(SITE)).toEqual({ from: installed, crossCheck: false })
+    held.delete(installed)
+    expect(store.get(SITE)).toEqual({ crossCheck: false })
+    held.add(installed)
+    expect(store.get(SITE)).toEqual({ from: installed, crossCheck: false })
+  })
+
   it('forgets one site, or all of them, and says so to a listener', () => {
     const store = new LoadChoicesStore(null)
     const heard: Array<string | null> = []

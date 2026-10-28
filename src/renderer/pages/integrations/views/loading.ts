@@ -1,15 +1,20 @@
 // 'Loading': where a name's content loads from, and in what order, drawn by the table in ../../shared/load-order-view.ts.
-// The table reads and writes the load order through the settings, so this view gives it the settings it needs
-// (`LoadingSettings`) and follows what main announces, since the same setting is changed from the toolbar's Available networks too.
+// The table is the registry's data-gathering rows, so this view gives it those rows (the page's snapshot) and sends every change
+// to the registry through the integrations domain. Two settings its notes depend on (`LoadingSettings`) are followed from main,
+// since they are changed from Settings and from the toolbar's Available networks too.
+import { loadTableOf } from '../../../../protocols/resolution/load-order.js'
+import type { LoadMode, LoadRow } from '../../../../protocols/resolution/load-order.js'
 import { internalBridge } from '../../shared/bridge.js'
 import type { OrivonInternal } from '../../shared/bridge.js'
 import { h, replaceChildren } from '../../shared/dom.js'
-import { renderLoadOrder } from '../../shared/load-order-view.js'
-import type { LoadOrderSettings } from '../../shared/load-order-view.js'
+import { loadOrderRowsOf, renderLoadOrder } from '../../shared/load-order-view.js'
+import type { LoadOrderState } from '../../shared/load-order-view.js'
+import { refusalWords } from '../model.js'
+import type { IntegrationRow, PageContext, Reply } from '../types.js'
 import type { PageView } from '../types.js'
 
-/** The settings the table shows: the order, and the two switches its notes depend on. */
-const KEYS: readonly string[] = ['web3.loadOrder', 'web3.swarmNode', 'web3.ipfsLookupService']
+/** The settings the table's notes depend on: the Swarm node's switch and the lookup service's. */
+const KEYS: readonly string[] = ['web3.swarmNode', 'web3.ipfsLookupService']
 
 const BLURB = "Load sites from, in this order. Orivon tries these sources in order and loads a site from the first that has it. A name can carry several records: its owner's default (contenthash) and content.ipfs, content.bzz, content.https or content.http. Each row is one kind of record through one source. Ask: Orivon uses that row only after you say yes on the page, for that one load. A change applies to the next page you open."
 
@@ -17,8 +22,8 @@ interface GetReply {
   readonly values?: Readonly<Record<string, unknown>>
 }
 
-/** The settings the table reads and writes, kept in step with main: read once, then changed by this page and by what main announces. */
-export class LoadingSettings implements LoadOrderSettings {
+/** The settings the notes read, kept in step with main: read once, then changed by what main announces. */
+export class LoadingSettings {
   private readonly values = new Map<string, unknown>()
   private reading: Promise<void> | null = null
   private ready = false
@@ -40,16 +45,6 @@ export class LoadingSettings implements LoadOrderSettings {
     return this.values.get(key)
   }
 
-  /** Returns why main refused, or null when it took the value. */
-  async set (key: string, value: unknown): Promise<string | null> {
-    if (!KEYS.includes(key)) return 'That value is not allowed.'
-    const outcome = await this.bridge.request('settings', { type: 'set', key, value }) as { ok?: unknown } | undefined
-    if (outcome?.ok !== true) return 'That value is not allowed.'
-    this.values.set(key, value)
-    this.changed()
-    return null
-  }
-
   private async read (): Promise<void> {
     const reply = await this.bridge.request('settings', { type: 'get' }) as GetReply | undefined
     for (const key of KEYS) if (reply?.values !== undefined && key in reply.values) this.values.set(key, reply.values[key])
@@ -65,16 +60,45 @@ export class LoadingSettings implements LoadOrderSettings {
   }
 }
 
+/** One request to the registry; the page reads it again and the refusal, if there is one, is said above the table and returned. */
+async function ask (ctx: PageContext, type: string, body: object): Promise<string | null> {
+  const reply = await ctx.request<Reply | undefined>(type, body) ?? { ok: false as const, reason: 'invalid-request' }
+  const refusal = reply.ok ? null : refusalWords(reply.reason, reply.detail)
+  ctx.say(refusal)
+  ctx.refresh()
+  return refusal
+}
+
+const NOT_THERE = 'That integration is no longer here.'
+
+/** What the table reads and changes: the registry's rows as the page holds them, and the integrations domain. */
+export function registryTable (ctx: PageContext, settings: Pick<LoadingSettings, 'value'>): LoadOrderState {
+  const sourceOf = (id: string): IntegrationRow | undefined => loadTableOf(ctx.snapshot.rows).find((each) => each.row.id === id)?.source
+  return {
+    rows: () => loadOrderRowsOf(ctx.snapshot.rows),
+    value: (key) => settings.value(key),
+    setMode: async (id: string, mode: LoadMode) => {
+      const source = sourceOf(id)
+      return source === undefined ? NOT_THERE : await ask(ctx, 'setState', { id: source.id, key: source.key, state: mode })
+    },
+    move: async (id: string, toIndex: number) => {
+      const source = sourceOf(id)
+      return source === undefined ? NOT_THERE : await ask(ctx, 'moveInList', { id: source.id, key: source.key, toIndex })
+    },
+    arrange: async (rows: readonly LoadRow[]) => await ask(ctx, 'arrangeLoading', { rows })
+  }
+}
+
 let settings: LoadingSettings | null = null
 
 export const loadingView: PageView = {
   render: (root, _place, ctx) => {
     settings ??= new LoadingSettings(internalBridge(), () => { ctx.refresh() })
-    // A read that fails leaves the table out, which is what the page shows until it has the settings.
+    // A read that fails leaves the notes as the table draws them before it has the settings.
     void settings.load().catch(() => {})
     replaceChildren(root,
       h('h2', { className: 'type-title', textContent: 'Loading' }),
       h('p', { className: 'type-blurb', textContent: BLURB }),
-      settings.loaded ? renderLoadOrder(settings, ctx.holdRedraws) : null)
+      renderLoadOrder(registryTable(ctx, settings), ctx.holdRedraws))
   }
 }

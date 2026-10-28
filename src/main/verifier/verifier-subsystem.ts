@@ -11,7 +11,7 @@ import type { Subsystem } from '../registry.js'
 import { devEthNames, isDevEthName } from '../dev/eth-resolver.js'
 import type { HostLoadChoice, LightClientState, LoadChoice, NodeNotice } from '../../protocols/verifier-host/protocol.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
-import { DEFAULT_LOAD_ORDER } from '../../protocols/resolution/load-order.js'
+import { DEFAULT_LOAD_ORDER, isRowId, loadTableOf } from '../../protocols/resolution/load-order.js'
 import type { LoadRow } from '../../protocols/resolution/load-order.js'
 import type { RecordType } from '../../protocols/resolution/records.js'
 import { PARTITION_HEADER, ROUTE_HEADER } from '../../loader/fetch/content-root.js'
@@ -145,11 +145,11 @@ export const loadOrderInUse = hostLoadOrder
 const rowMode = (id: string): LoadRow['mode'] | undefined => loadOrderChoice().find((row) => row.id === id)?.mode
 
 /**
- * The person changed the load order: applied at once. Whether the IPFS node row is Off decides the host's config and whether
+ * The load order changed (the registry's data-gathering rows): applied at once. Whether the IPFS node row is Off decides the host's config and whether
  * the node may run, so a flip of it is the source change below. Any other change reaches a running host as the new order,
  * and the node's own reason (it names the gateways row) is drawn again while the node row is Off.
  */
-export function loadOrderSettingChanged (): void {
+export function loadOrderChanged (): void {
   const nodeRowOff = rowMode('ipfs-node') === 'off'
   const flipped = nodeRowOff !== nodeRowWasOff
   nodeRowWasOff = nodeRowOff
@@ -355,7 +355,9 @@ export const verifierSubsystem: Subsystem = {
   },
   afterReady: (ctx) => {
     routesOf = () => ctx.routes
-    choices = new LoadChoicesStore(ctx.privateSession ? null : join(app.getPath('userData'), 'verifier', 'load-choices.json'))
+    // A site's chosen source must be a row of the registry's load order; until the registry is there, any row the table can spell.
+    const rowKnown = (row: string): boolean => ctx.integrations === undefined ? isRowId(row) : loadTableOf(ctx.integrations.entries()).some((each) => each.row.id === row)
+    choices = new LoadChoicesStore(ctx.privateSession ? null : join(app.getPath('userData'), 'verifier', 'load-choices.json'), rowKnown)
     // Whatever the change, from the popover or not: a worker the old source registered must not outlive the choice of another.
     const workers = createChoiceWorkers(websiteSessions)
     choiceWorkers = workers

@@ -6,7 +6,6 @@ import { isAddressList, isEmptyOrAddress, MAX_LISTED_ADDRESSES } from './address
 import { isHostList, MAX_LISTED_HOSTS } from './list-checks.js'
 import { isEmptyOrProxyAddress } from './proxy-checks.js'
 import { isEmptyOrAbsolutePath } from './path-checks.js'
-import { DEFAULT_LOAD_ORDER, encodeLoadOrder, isLoadOrderText } from '../../protocols/resolution/load-order.js'
 import { DEFAULT_SEARCH_ENGINE, DEFAULT_SEARCH_MODE, DEFAULT_WEB3_SEARCH_ENGINE, MAX_ENGINE_ID_LENGTH, SEARCH_MODES, isEngineChoice, isValidSearchTemplate } from '../browsing/search-engines.js'
 
 export type SettingSpec =
@@ -94,8 +93,6 @@ const SPECS = {
   'updates.check': { kind: 'bool', default: true },
   // Whether `.eth` names are proven by a light client that runs on this computer. Applied at once.
   'web3.lightClient': { kind: 'bool', default: true },
-  // The sources a name's content loads from, in the person's order, and what each does (on, ask, off): `web3.loadOrder` in the load-order module spells it. Applied at once.
-  'web3.loadOrder': { kind: 'text', default: encodeLoadOrder(DEFAULT_LOAD_ORDER), maxLength: 512, check: isLoadOrderText },
   // Whether the node may ask a lookup service, as well as the IPFS network, who holds a site. Applied at once; read only while the IPFS node row is not Off.
   'web3.ipfsLookupService': { kind: 'bool', default: true },
   // Whether the Swarm node Orivon runs on this computer may start. Off stops it and a bzz:// address says Swarm is off. Applied at once.

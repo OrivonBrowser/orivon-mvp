@@ -4,12 +4,15 @@
 // A private window changes order and state for itself only, and adds or removes nothing.
 import { INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { IntegrationType } from '../../contracts/index.js'
-import { backToBuiltIn, makeDefault, move, replaceActive, setState } from '../../integrations/registry-edit.js'
+import { backToBuiltIn, makeDefault, move, moveInList, replaceActive, setState } from '../../integrations/registry-edit.js'
 import type { RegistryEdit, RegistryReplacement } from '../../integrations/registry-edit.js'
 import { DEFAULTED_TYPES, ENTRY_STATES, GROUP_BY_TYPE, findEntry } from '../../integrations/registry-model.js'
+import { loadTableOf } from '../../protocols/resolution/load-order.js'
+import type { LoadMode, LoadRow } from '../../protocols/resolution/load-order.js'
 import type { EntryState, IntegrationEntry } from '../../integrations/registry-model.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
+import { applyLoadOrder } from './builtins/loading.js'
 import { MAX_ROWS } from './entry-codec.js'
 import { entryCommands } from './entry-commands.js'
 import type { DetailFacts } from './entry-detail.js'
@@ -58,6 +61,20 @@ const isText = (value: unknown, max: number): value is string => typeof value ==
 const isType = (value: unknown): value is IntegrationType => typeof value === 'string' && (INTEGRATION_TYPES as readonly string[]).includes(value)
 const isState = (value: unknown): value is EntryState => typeof value === 'string' && (ENTRY_STATES as readonly string[]).includes(value)
 const isPosition = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < MAX_ROWS
+
+const isMode = (value: unknown): value is LoadMode => value === 'on' || value === 'ask' || value === 'off'
+
+/** The rows of a request to arrange the load order: a list of `{ id, mode }`, each id once. */
+function loadRowsOf (value: unknown): LoadRow[] | undefined {
+  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_ROWS) return undefined
+  const rows: LoadRow[] = []
+  for (const item of value as unknown[]) {
+    const { id, mode } = (typeof item === 'object' && item !== null ? item : {}) as { id?: unknown, mode?: unknown }
+    if (!isText(id, MAX_ID_LENGTH) || !isMode(mode) || rows.some((row) => row.id === id)) return undefined
+    rows.push({ id, mode })
+  }
+  return rows
+}
 
 const INVALID: DomainReply = { ok: false, reason: 'invalid-request' }
 const reply = (refusal: ChangeRefusal): DomainReply => ({ ok: false, reason: refusal })
@@ -118,12 +135,35 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const toIndex = request.toIndex
           return change((entries) => move(entries, ref, toIndex))
         }
+        case 'moveInList': {
+          // The place counts among every row of the type, which is how the load order is one table across record types.
+          const ref = refOf(request)
+          if (ref === undefined || !isPosition(request.toIndex)) return INVALID
+          const toIndex = request.toIndex
+          return change((entries) => moveInList(entries, ref, toIndex))
+        }
+        case 'arrangeLoading': {
+          // Modes and places for the rows named; a row the registry does not hold, and a mode the row does not allow, make the whole request fail.
+          const rows = loadRowsOf(request.rows)
+          if (rows === undefined) return INVALID
+          const known = loadTableOf(service.entries())
+          for (const row of rows) {
+            const source = known.find((each) => each.row.id === row.id)?.source
+            if (source === undefined) return reply('unknown-entry')
+            if (row.mode !== 'off' && turnedOff(source)) return TURNED_OFF
+            if (loadTableOf([{ ...source, state: row.mode }])[0]?.row.mode !== row.mode) return reply('wrong-state')
+          }
+          return change(applyLoadOrder(rows))
+        }
         case 'setState': {
           const ref = refOf(request)
           if (ref === undefined || !isState(request.state)) return INVALID
           const state = request.state
           const row = findEntry(service.entries(), ref)
           if (state !== 'off' && row !== undefined && turnedOff(row)) return TURNED_OFF
+          // A row of the load order is a source of content: the owner's own record is loaded or not, never asked about.
+          const effective = row?.type === 'data-gathering' ? loadTableOf([{ ...row, state }])[0]?.row.mode : undefined
+          if (effective !== undefined && effective !== state) return reply('wrong-state')
           return change((entries) => setState(entries, ref, state))
         }
         case 'makeDefault':

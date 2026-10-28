@@ -5,7 +5,7 @@
 import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
-import { BUILTIN_ROW_IDS } from '../../protocols/resolution/load-order.js'
+import { isRowId } from '../../protocols/resolution/load-order.js'
 import { HELD_TRANSPORTS } from '../../protocols/resolution/walk.js'
 import type { HeldTransport } from '../../protocols/resolution/walk.js'
 import type { HostLoadChoice, LoadChoice } from '../../protocols/verifier-host/protocol.js'
@@ -35,8 +35,6 @@ interface Stored {
   /** `<transport> <grantKey>`, oldest first, each once; absent when none. */
   confirmedGrants?: string[]
 }
-
-const isRow = (value: unknown): value is string => typeof value === 'string' && (BUILTIN_ROW_IDS as readonly string[]).includes(value)
 
 const isGrantKey = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= MAX_GRANT_KEY
 
@@ -82,7 +80,8 @@ export class LoadChoicesStore {
   private readonly writer: DebouncedWriter | null
   private loaded = false
 
-  constructor (private readonly filePath: string | null) {
+  /** `knownRow` says whether a row is one of the load order's now: the registry's data-gathering rows. Without it any row id the table can spell is. */
+  constructor (private readonly filePath: string | null, private readonly knownRow: (row: string) => boolean = isRowId) {
     this.writer = filePath === null ? null : new DebouncedWriter(async () => { this.writeNow() })
   }
 
@@ -95,12 +94,13 @@ export class LoadChoicesStore {
     this.load()
     const stored = this.sites.get(origin)
     if (stored === undefined) return NO_CHOICE
-    return { ...(stored.from !== undefined && { from: stored.from }), crossCheck: stored.crossCheck === true }
+    // A source the person removed since they chose it is no choice: the site follows their order again.
+    return { ...(stored.from !== undefined && this.knownRow(stored.from) && { from: stored.from }), crossCheck: stored.crossCheck === true }
   }
 
   /** Loads the site from `row` rather than by the person's order; undefined goes back to the order. A row that is not one of the table's is refused. */
   setFrom (origin: string, row: string | undefined): boolean {
-    if (!isOrigin(origin) || (row !== undefined && !isRow(row))) return false
+    if (!isOrigin(origin) || (row !== undefined && !this.knownRow(row))) return false
     this.load()
     const stored = this.sites.get(origin) ?? {}
     if (stored.from === row) return true
@@ -221,7 +221,7 @@ export class LoadChoicesStore {
       if (!isOrigin(origin) || typeof entry !== 'object' || entry === null || Array.isArray(entry)) continue
       const { from, crossCheck, confirmedGrants } = entry as { from?: unknown, crossCheck?: unknown, confirmedGrants?: unknown }
       const confirmations = keptConfirmations(confirmedGrants)
-      const kept: Stored = { ...(isRow(from) && { from }), ...(crossCheck === true && { crossCheck: true as const }), ...(confirmations.length > 0 && { confirmedGrants: confirmations }) }
+      const kept: Stored = { ...(isRowId(from) && { from }), ...(crossCheck === true && { crossCheck: true as const }), ...(confirmations.length > 0 && { confirmedGrants: confirmations }) }
       if (!isEmpty(kept)) this.sites.set(origin, kept)
     }
     this.trim()
