@@ -14,6 +14,10 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `registry-assembly.ts` | puts the files and the built-ins this build ships together at start-up, and repairs what a hand-edited file would break |
 | `integrations-service.ts` | `IntegrationsService`: the rows, `providersFor`, `onChange`, `seedBuiltIns`, `change`, `install`, `uninstall`, `setPrivateWindows` and the grant store |
 | `integrations-subsystem.ts` | creates the service and publishes it as `ctx.integrations` |
+| `install-plan.ts` | `buildInstallPlan` (what installing a site's integrations would do, and why a declaration is refused) and `checkDeclaration` (the checks of one declaration, which use on the fly runs too) |
+| `install-refusals.ts` | the words and the code of every refusal an install makes |
+| `planned-uses.ts`, `reach-checks.ts`, `reach-tables.ts` | the rows of the codes a declaration uses, the reach-class refusals, and the tables they read (the reach class of each type, the verdict on each official function) |
+| `code-governance.ts`, `cycle-check.ts` | who may define a code and which codes a type may provide; whether a declaration closes a cycle |
 
 **Tied to Electron?** Only `integrations-subsystem.ts`, which publishes into the subsystem context. The rest is plain
 TypeScript over `node:fs` and runs under plain vitest.
@@ -22,6 +26,8 @@ TypeScript over `node:fs` and runs under plain vitest.
 [`src/contracts/`](../../contracts/), [`src/broker/policy/`](../../broker/policy/) (principals, origins, the standard-code rules),
 [`src/broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts), and
 [`src/loader/manifest/integrations.ts`](../../loader/manifest/integrations.ts) (the reader of a pinned declaration and its hash).
+The install plan also reads the types of [`src/loader/`](../../loader/) (the first-visit read of a manifest), [`src/standards/`](../../standards/)
+(the modules, the risk table), [`../consent/score-softening.ts`](../consent/score-softening.ts) and [`../standards/`](../standards/) (types only).
 
 **What it must never import.** `electron`, and anything that opens a connection or a window.
 
@@ -64,3 +70,19 @@ beside it, as it is after that row is removed; a group whose built-ins are all o
 **The namespaces before Electron is ready.** `readInstalledNamespacesBeforeReady` reads `installed.json` synchronously, by the
 same checks as the service, and answers the keys of the name-resolution rows that are not off. It does not check them
 against the namespace grammar or the reserved list: a caller that composes them into a command-line switch has to.
+
+**A call is judged by where its arguments go, not by its `effect`.** Every function of a network code has the effect
+`network`, reads included, so the effect cannot tell a balance read from a name lookup. `reach-tables.ts` holds a verdict
+for each function of each module Orivon ships: `free` (the arguments stay with the provider the person ordered), `sends` (a
+read whose argument picks the party it reaches: a name lookup can be read at the name's own gateway, an IPFS or Swarm read
+reaches peers the argument chooses) and `writes` (a group in section `write`). A type that holds keys or addresses refuses
+anything but `free`; another logic type is let in and the prompt names the channel. A function with no verdict is
+unclassified and counts as sending data out, and a test over `src/standards/official/` fails on a function the table leaves out,
+so a new official function is judged when it is added. The Ethereum read group counts as `free` on one condition: the calls an
+integration makes follow no off-chain lookup, which the channel that carries an integration's calls has to switch off (provisional
+until that channel exists).
+
+**The plan is a read, and refusals are listed, not thrown.** `buildInstallPlan` writes nothing and answers a plan whose items each carry
+their refusals, so a site that offers three integrations can be added in part. Only what stops the whole read (a private window, a site
+that cannot be read, nothing offered, an integration the site does not offer) answers a refusal in place of a plan. The private-window
+check is the first line, before the loader is asked for anything.

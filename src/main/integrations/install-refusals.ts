@@ -1,0 +1,101 @@
+// The words of every refusal an install makes, and a stable code for each so a page and a test can tell them apart.
+import type { IntegrationType, StandardCode } from '../../contracts/index.js'
+import type { ModuleKind } from '../../standards/module-format.js'
+
+export type RefusalCode =
+  | 'private-window'
+  | 'unreadable'
+  | 'no-integrations'
+  | 'unknown-integration'
+  | 'unsafe-origin'
+  | 'not-runnable'
+  | 'cycle'
+  | 'wrong-kind'
+  | 'core-answered'
+  | 'egress-keys'
+  | 'sends-out'
+  | 'not-orivons-code'
+  | 'official-code'
+  | 'bare-code'
+  | 'foreign-definer'
+
+export interface Refusal {
+  readonly code: RefusalCode
+  readonly words: string
+}
+
+const TYPE_WORDS: Readonly<Record<IntegrationType, string>> = {
+  account: 'account',
+  crypto: 'crypto',
+  'address-list': 'address list',
+  payment: 'payment',
+  'network-node': 'network node',
+  tunnel: 'tunnel',
+  'name-resolution': 'name resolution',
+  'data-gathering': 'data gathering',
+  'web3-score': 'Web3 Score',
+  extension: 'extension',
+  library: 'library',
+  standard: 'standard',
+  catalogue: 'catalogue',
+  dashboard: 'dashboard',
+  search: 'search',
+  'link-scheme': 'link scheme'
+}
+
+/** What a module kind is called when a code is defined for it: the kind is the type that implements the code. */
+const KIND_WORDS = (kind: ModuleKind): string => kind === 'core' ? 'Orivon' : TYPE_WORDS[kind]
+
+const refusal = (code: RefusalCode, words: string): Refusal => ({ code, words })
+
+const article = (word: string): string => /^[aeiou]/i.test(word) ? 'An' : 'A'
+
+const subject = (type: IntegrationType): string => `${article(TYPE_WORDS[type])} ${TYPE_WORDS[type]}`
+
+export const typeWords = (type: IntegrationType): string => TYPE_WORDS[type]
+
+export const privateWindow = (): Refusal =>
+  refusal('private-window', 'Integrations cannot be added in a private window. Add them in a normal window.')
+
+export const unreadable = (origin: string, reason: string): Refusal =>
+  refusal('unreadable', `Orivon could not read what ${origin} offers: ${reason}`)
+
+export const noIntegrations = (origin: string): Refusal =>
+  refusal('no-integrations', `${origin} does not offer any integrations.`)
+
+export const unknownIntegration = (origin: string, id: string): Refusal =>
+  refusal('unknown-integration', `${origin} does not offer an integration called ${id}.`)
+
+export const unsafeOrigin = (origin: string): Refusal =>
+  refusal('unsafe-origin', `${origin} cannot offer integrations: its address cannot name a publisher.`)
+
+export const notRunnable = (type: IntegrationType): Refusal =>
+  refusal('not-runnable', `This version of Orivon cannot run ${TYPE_WORDS[type]} integrations yet.`)
+
+export const cycle = (names: readonly string[]): Refusal =>
+  refusal('cycle', `These integrations would need each other, so none of them could start: ${names.join(' needs ')}.`)
+
+export const wrongKind = (type: IntegrationType, code: StandardCode, kind: ModuleKind): Refusal =>
+  refusal('wrong-kind', `${code} is defined for ${KIND_WORDS(kind)} integrations, not for ${article(TYPE_WORDS[type]).toLowerCase()} ${TYPE_WORDS[type]}.`)
+
+export const coreAnswered = (code: StandardCode): Refusal =>
+  refusal('core-answered', `Orivon answers ${code} itself. No integration can provide it.`)
+
+export const egressKeys = (type: IntegrationType, code: StandardCode): Refusal =>
+  refusal('egress-keys', `${subject(type)} cannot use your keys or payments (${code}).`)
+
+/** `channel` is the prompt's words for the group, which begin with "Can ". */
+export const sendsOut = (type: IntegrationType, code: StandardCode, channel: string): Refusal =>
+  refusal('sends-out', `${subject(type)} cannot use ${code}, which can ${channel.replace(/^Can /, '')}.`)
+
+export const notOrivonsCode = (type: IntegrationType, code: StandardCode): Refusal =>
+  refusal('not-orivons-code', `${subject(type)} can use only the codes Orivon itself defines, and ${code} is not one of them.`)
+
+export const officialCode = (code: StandardCode): Refusal =>
+  refusal('official-code', `${code} is one of Orivon's own codes. A site cannot define it.`)
+
+export const bareCode = (code: StandardCode, host: string): Refusal =>
+  refusal('bare-code', `${code} names no definer, so only Orivon can define it. A site defines its own code as ${code}@${host}.`)
+
+export const foreignDefiner = (code: StandardCode, definer: string, host: string): Refusal =>
+  refusal('foreign-definer', `${code} can be defined only by ${definer}, and this site is ${host}.`)
