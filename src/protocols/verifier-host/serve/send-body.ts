@@ -2,6 +2,7 @@
 // against a per-partition budget before a byte is written, large ones are
 // streamed, and a file whose leaf the caller named is checked first.
 
+import { createHash } from 'node:crypto'
 import type { ServerResponse } from 'node:http'
 import type { GatheredFile } from '../../resolution/providers.js'
 import { DDOC_MISMATCH, FAILURE_HEADER } from '../../../loader/fetch/content-root.js'
@@ -159,7 +160,18 @@ async function writeBufferedChunks (res: ServerResponse, chunks: Uint8Array[], d
   }
 }
 
-export async function sendBody (res: ServerResponse, status: number, headers: Record<string, string>, file: GatheredFile, reopen: () => Promise<GatheredFile>, length: number, budget: BufferBudget, partition: string | undefined, bufferedResponseDeadlineMs: number, forInstall: boolean, plan: ReadPlan): Promise<void> {
+/** The SHA-256 of `chunks`, in hex. */
+function digestOf (chunks: readonly Uint8Array[]): string {
+  const hash = createHash('sha256')
+  for (const chunk of chunks) hash.update(chunk)
+  return hash.digest('hex')
+}
+
+/**
+ * `whole`, when given, is told the SHA-256 of a file that was read whole and sent, once the response is over and its share of the
+ * buffer budget is given back: a streamed file (an install, or one past `MAX_BUFFERED_BYTES`) is never told.
+ */
+export async function sendBody (res: ServerResponse, status: number, headers: Record<string, string>, file: GatheredFile, reopen: () => Promise<GatheredFile>, length: number, budget: BufferBudget, partition: string | undefined, bufferedResponseDeadlineMs: number, forInstall: boolean, plan: ReadPlan, whole?: (digest: string) => void): Promise<void> {
   // An install is streamed whatever the size: it checks every byte itself and
   // refuses a short body, and it gives up on a response that sends nothing for
   // a while, which a file gathered whole from slow gateways would do.
@@ -168,6 +180,7 @@ export async function sendBody (res: ServerResponse, status: number, headers: Re
       res.writeHead(503, { 'content-type': 'text/plain', 'cache-control': 'no-store', 'retry-after': '1' }).end('the verifier is holding too many responses right now')
       return
     }
+    let sent: Uint8Array[] | undefined
     try {
       // Read (and, in doing so, verify) the whole body before anything is
       // written, so a failure past this point is still caught below and
@@ -176,9 +189,11 @@ export async function sendBody (res: ServerResponse, status: number, headers: Re
       const chunks = await readWithRetries(async (n) => await collect((n === 0 ? file : await reopen()).body), plan.route, plan.left, plan.retries)
       res.writeHead(status, headers)
       await writeBufferedChunks(res, chunks, bufferedResponseDeadlineMs)
+      sent = chunks
     } finally {
       budget.release(partition, length)
     }
+    if (whole !== undefined && sent !== undefined) whole(digestOf(sent))
     return
   }
   // Too large to hold: stream it, and cut the connection on a failure, so

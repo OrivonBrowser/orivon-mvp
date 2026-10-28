@@ -3,7 +3,7 @@ import { chevronDownIcon, warningIcon } from './icons.js'
 import { choiceNote, failedLines, LOAD_FROM_TITLE, USE_MY_ORDER } from './loading-model.js'
 
 // The Loaded from block of the site-info main page, for a page the verifier served: which source loaded it and what stands behind
-// its bytes, the record, the sources that failed first, and the way to the Load from page. The words are `loading-model.ts`'s and
+// its bytes, the record, the sources that failed first, what comparing its files with a second source found, and the way to the Load from page. The words are `loading-model.ts`'s and
 // the verifier's (`LoadedFrom`); nothing here comes from anything a site wrote except through them.
 
 export interface LoadedFromCallbacks {
@@ -69,6 +69,16 @@ export function renderLoadedFrom (trust: SiteTrust | null, callbacks: LoadedFrom
     block.append(row)
   }
   if (more > 0) block.append(line('loaded-record', `and ${String(more)} more tried before it`))
+
+  if (loaded.crossCheck !== undefined) {
+    const row = document.createElement('p')
+    row.className = `loaded-cross ${loaded.crossCheck.tone}`
+    const message = document.createElement('span')
+    message.textContent = loaded.crossCheck.text
+    if (loaded.crossCheck.tone === 'danger') row.append(warningIcon())
+    row.append(message)
+    block.append(row)
+  }
 
   const chosen = trust.loading === undefined ? undefined : choiceNote(loaded, trust.loading.choice)
   if (chosen !== undefined) {

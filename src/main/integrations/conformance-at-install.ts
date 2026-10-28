@@ -63,7 +63,7 @@ async function checkDecoder (module: StandardModule, deps: ConformanceDeps): Pro
     return { refusal: decoderFailed(decoder.file, why) }
   }
   const count = decoder.vectors.length
-  return { report: { passed: count, answered: 0, ran: count, skipped: 0, failed: [] } }
+  return { report: { passed: count, answered: count, ran: count, skipped: 0, failed: [] } }
 }
 
 /**

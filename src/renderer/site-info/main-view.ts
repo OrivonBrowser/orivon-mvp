@@ -10,6 +10,7 @@ import type { PermissionsCallbacks, PermissionsModel } from './permissions-view.
 import { homeLine, originHost } from '../../trust/home-line.js'
 import { renderUpdateCard } from './update-card.js'
 import { renderLoadedFrom } from './loaded-from.js'
+import { summaryWords, usesOn } from './uses-model.js'
 
 // The site-info popup's main page -- Chrome's own layout (a connection
 // row, then one switch per permission the site actually asked for), with
@@ -39,6 +40,7 @@ export interface MainPageCallbacks {
   readonly onOpenSupport: () => void
   readonly onOpenLoadFrom: () => void
   readonly onUseMyOrder: () => void
+  readonly onOpenUses: () => void
   readonly permissions: PermissionsCallbacks
 }
 
@@ -216,7 +218,7 @@ export function renderMainPage (
 
   container.append(document.createElement('hr'))
 
-  if (info.capabilityRows.length === 0 && permissions === null) {
+  if (info.capabilityRows.length === 0 && permissions === null && info.uses.length === 0) {
     const empty = document.createElement('p')
     empty.className = 'empty-state'
     empty.textContent = isFile ? "This file hasn't been allowed to use Orivon permissions." : "This site hasn't asked for any permissions."
@@ -247,6 +249,19 @@ export function renderMainPage (
       turnOff.addEventListener('click', () => { for (const capRow of info.capabilityRows) if (capRow.on) callbacks.onToggle(capRow.capability, false) })
       container.append(turnOff)
     }
+  }
+
+  // What the site borrows from the browser by standard code: one row that leads to the page with a switch for each.
+  if (info.uses.length > 0) {
+    const usesRow = document.createElement('button')
+    usesRow.type = 'button'
+    usesRow.id = 'uses-summary'
+    usesRow.className = 'nav-row'
+    const usesLabel = document.createElement('span')
+    usesLabel.textContent = summaryWords(usesOn(info.uses))
+    usesRow.append(usesLabel, chevronIcon())
+    usesRow.addEventListener('click', callbacks.onOpenUses)
+    container.append(usesRow)
   }
 
   if (permissions !== null) container.append(renderSitePermissions(permissions, callbacks.permissions))

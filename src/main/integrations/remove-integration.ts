@@ -17,7 +17,7 @@ export interface RemoveDeps {
   readonly integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'uninstall'>
   readonly bundles: Pick<IntegrationBundles, 'release'>
   readonly registry: Pick<LiveRegistry, 'uninstall'>
-  readonly use: Pick<BrokerUseMethods, 'forgetPrincipal'>
+  readonly use: Pick<BrokerUseMethods, 'forgetPrincipal' | 'forgetCodeEverywhere'>
   /** Stops the integration's host and resolves once it is gone and its storage is cleared. Resolves at once for an integration that has no host. */
   readonly endHost: (principal: Principal) => Promise<void>
 }
@@ -47,9 +47,22 @@ export async function removeIntegration (deps: RemoveDeps, id: string): Promise<
   }
   const removed = deps.integrations.uninstall(id)
   if (!removed.ok) return refused(removed.reason === 'built-in' ? 'built-in' : removed.reason === 'private-session' ? 'private-session' : removed.reason === 'unknown-entry' ? 'unknown' : 'not-saved')
-  if (declaration?.type === 'standard') deps.registry.uninstall(declaration.code, { official: false, host: origin })
+  if (declaration?.type === 'standard') {
+    // No grant on the code outlives its definition: a later module for the same code would take on the old rows' meaning.
+    try {
+      deps.use.forgetCodeEverywhere(declaration.code)
+    } catch (error) {
+      console.warn(`[integrations] the grants on ${declaration.code} could not be removed: ${String(error)}`)
+    }
+    deps.registry.uninstall(declaration.code, { official: false, host: origin })
+  }
   const remains = deps.integrations.entries().some((entry) => !entry.builtIn && entry.origin === origin)
   if (remains) return { ok: true, bundleReleased: false }
-  await deps.bundles.release(origin)
+  try {
+    await deps.bundles.release(origin)
+  } catch (error) {
+    console.warn(`[integrations] the files of ${origin} could not be removed: ${String(error)}`)
+    return { ok: true, bundleReleased: false }
+  }
   return { ok: true, bundleReleased: true }
 }

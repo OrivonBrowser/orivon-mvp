@@ -322,8 +322,8 @@ orivon.app.isSchemeHandler(s)        // => Promise<boolean>
 orivon.site.*                        // => the same object as orivon.app
 
 // --- standard codes: what the browser provides, without naming who provides it ---
-orivon.use(code | codes[], opts?)    // => Promise<CodeHandle | null>, or an array of them in the order
-                                      //   asked; one prompt for every code in the call
+orivon.use(code | codes[], opts?)    // => Promise<CodeHandle | null>, or a frozen array of them in the
+                                      //   order asked; one prompt for every code in the call
 
 // --- net ---
 orivon.net.connect({ host, port, signal? }) // => Promise<TcpSocket>
@@ -495,8 +495,8 @@ if (net) {
 
 **The call.**
 
-- `orivon.use(code)` resolves one handle, `orivon.use([a, b])` an array in the order asked. At most 8 codes
-  in one call.
+- `orivon.use(code)` resolves one handle, `orivon.use([a, b])` a frozen array in the order asked. At most 8
+  codes in one call.
 - `UseOptions.groups` narrows the request to named groups of a code's functions (for example only the read
   group). Omitted, the call asks for every group the code defines. The list applies to every code in the
   call; a name a code does not define is ignored for that code.
@@ -535,7 +535,9 @@ if (net) {
 
 More codes than the first row rejects `'invalid'`; arguments or a result past their byte limit reject
 `'invalid'`; a call past its time rejects `'timeout'`; a call while 16 are in flight on that code rejects
-`'limit'`.
+`'limit'`. A call still in flight when its group stops being granted (the person switched it off, an Only this
+time grant ended with the visit, or the site was forgotten) is withdrawn: the provider's signal fires and the call
+rejects `'denied'`, as every later call of that group does.
 
 **Scores.** `orivon.trust.websiteScore` keeps working as it is. The browser routes it as the Web3 Score code
 `WEB3_SCORE_0_1`, so the person's chosen provider answers whichever name the page uses.

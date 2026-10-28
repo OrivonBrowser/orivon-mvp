@@ -1,4 +1,4 @@
-// Puts back, at each start, the standards the person's installed integrations define: the live registry begins with the official
+// Puts back, at each start, the standards the person's installed integrations define, whether the integration is on or off (a standard is a definition, and install defines it whatever the switch says): the live registry begins with the official
 // modules only, and the module of each installed standard is read again from the site's bundle held for it, from the file its
 // pinned declaration names and hashes.
 import { createHash } from 'node:crypto'
@@ -21,7 +21,7 @@ export async function restoreInstalledStandards (deps: RestoreDeps): Promise<rea
   const restored: string[] = []
   for (const entry of deps.integrations.entries()) {
     const { declaration, origin } = entry
-    if (entry.builtIn || entry.state !== 'on' || origin === undefined || declaration?.type !== 'standard' || restored.includes(entry.id)) continue
+    if (entry.builtIn || origin === undefined || declaration?.type !== 'standard' || restored.includes(entry.id)) continue
     try {
       const bytes = await deps.bundles.readFile(origin, declaration.module)
       if (bytes === undefined || bytes.byteLength > MAX_MODULE_BYTES) throw new Error(`${declaration.module} is not among the files held for ${origin}`)
