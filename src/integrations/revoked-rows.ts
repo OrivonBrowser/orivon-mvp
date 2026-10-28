@@ -1,0 +1,43 @@
+// What a revocation does to the rows of the registry: an installed row the list names is off, and stays off until the list
+// no longer names it. Nothing here reads a file or the clock.
+
+import { GROUP_BY_TYPE, entriesOf } from './registry-model.js'
+import type { IntegrationEntry } from './registry-model.js'
+import { setState } from './registry-edit.js'
+import { subjectOfEntry } from './revocations.js'
+import type { RevocationIndex } from './revocations.js'
+
+export const TURNED_OFF_BY_ORIVON = 'Turned off by Orivon'
+
+/** Why Orivon turned the row off, or undefined when the list does not name it. A built-in is never named. */
+export function revocationReasonOf (index: RevocationIndex, entry: IntegrationEntry): string | undefined {
+  const subject = subjectOfEntry(entry)
+  return subject === undefined ? undefined : index.reasonFor(subject)
+}
+
+/** The words a health card shows beside a revoked row. */
+export const turnedOffWords = (reason: string): string => `${TURNED_OFF_BY_ORIVON}: ${reason}`
+
+/** Whether some revoked row is on, idle or asking. The registry refuses a change that leaves one. */
+export function leavesRevokedRowRunning (entries: readonly IntegrationEntry[], index: RevocationIndex): boolean {
+  return entries.some((entry) => entry.state !== 'off' && revocationReasonOf(index, entry) !== undefined)
+}
+
+/**
+ * `entries` with every revoked row off. A row that was the active one of an exclusive group hands the place to the
+ * built-in that waits beside it, so a code is never left with nothing behind it. The same array when no row changes.
+ */
+export function turnOffRevoked (entries: readonly IntegrationEntry[], index: RevocationIndex): readonly IntegrationEntry[] {
+  let rows = entries
+  for (const entry of entries) {
+    if (entry.state === 'off' || revocationReasonOf(index, entry) === undefined) continue
+    const off = setState(rows, entry, 'off')
+    if (!off.ok) continue
+    rows = off.entries
+    if (entry.state !== 'on' || GROUP_BY_TYPE[entry.type] !== 'exclusive') continue
+    const standby = entriesOf(rows, entry.type, entry.key).find((member) => member.builtIn && member.state === 'idle')
+    const back = standby === undefined ? undefined : setState(rows, standby, 'on')
+    if (back?.ok === true) rows = back.entries
+  }
+  return rows
+}

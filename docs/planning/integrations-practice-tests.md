@@ -1454,6 +1454,45 @@ PT-S2-13-1  The first-visit question with declared codes reads well beside capab
 
 ### S2-14 Kill switch: revocation list of hashes, origins and codes; reserved namespaces
 
+```
+PT-S2-14-1  The real revocation name answers, and the browser takes the list it serves
+  Added:     2026-10-28, S2-14, branch wip/int-S2-14
+  Check:     The browser fetches the revocation list from the Orivon name it is built to ask, through the light client and IPFS, and keeps it.
+  Why here:  The end-to-end spec serves the list from a loopback address in the test build; only the real name shows the light client proving it, the content read from IPFS gateways and checked against its hash, and the route Orivon's own requests take.
+  Setup:     The ordinary build (no test environment variables), a profile with the light client on, the name `revocations.orivonstack.eth` published with a list newer than the one in `resources/integrations/revocations.json`, and a way to read the profile's `integrations/` folder.
+  Steps:     1. Start the browser. 2. Wait two minutes. 3. Read `integrations/revocations.json` and `integrations/revocations-checked.json` in the profile folder. 4. Turn the whole browser to a tunnel in Settings and restart. 5. Wait two minutes and read the same two files.
+  Expected:  Step 3: `revocations.json` holds the published list (same `issued` date and entries) and `revocations-checked.json` holds a recent `answeredAt`. Step 5: the files are unchanged, or newer if the publisher issued a newer list; the browser shows no question and no error about the list.
+  Failure:   No file after two minutes means the name or the fetch did not work (read the log for 'the revocation list could not be fetched'); a file whose `issued` is older than the published list means a stale gateway answer was accepted; a question about the list means the person was asked something they should not be.
+  Evidence:  The two files, and the log lines about the revocation list
+  Status:    open
+```
+
+```
+PT-S2-14-2  An installed integration the list names is off with the reason, and cannot be switched on
+  Added:     2026-10-28, S2-14, branch wip/int-S2-14
+  Check:     A revoked integration shows as turned off by Orivon with its reason, its switch does not turn it on, and adding it again is refused with the same words.
+  Why here:  The unit tests and the end-to-end spec read the registry files and the hook outcome; only a person looking at the Integrations page sees the wording, the switch that will not move and that no question opens on a refused add.
+  Setup:     The ordinary build, an integration installed from a real site, a revocation list that names its declaration hash with a reason (published at the real name, or placed in the profile's `integrations/revocations.json` with a newer `issued` date than the one in the build before the browser starts), and the Integrations page and health view present.
+  Steps:     1. Start the browser. 2. Open the Integrations page and find the integration. 3. Try to switch it on. 4. Open its detail page and read its health. 5. Open the site that offers it and use Add to browser on it again.
+  Expected:  Step 2: the row is off. Step 3: the switch stays off and the page says it cannot be turned on. Step 4: the health reads 'Turned off by Orivon: <reason>'. Step 5: no question opens and the refusal reads 'Orivon has turned this integration off: <reason>'. Other integrations of the same site are untouched.
+  Failure:   The row is on or idle, the switch turns it on, the health shows another reason, or a question opens for an integration the list names.
+  Evidence:  Screenshots of the row, the detail page and the refusal
+  Status:    open
+```
+
+```
+PT-S2-14-3  A private window runs on the profile's list and asks for nothing
+  Added:     2026-10-28, S2-14, branch wip/int-S2-14
+  Check:     A private window turns off what the profile's kept list names without fetching a list of its own.
+  Why here:  The end-to-end spec counts requests to a loopback server and compares files; only a real private window with a revoked integration allowed in it shows the integration missing from the page that uses it.
+  Setup:     The ordinary build, an integration allowed in private windows, and the profile's `integrations/revocations.json` naming it. A way to watch the network (a proxy log or the log of the machine's firewall) to see which names the process looks up.
+  Steps:     1. Open a private window. 2. Use the feature that integration provides in a private window. 3. Watch the network for two minutes.
+  Expected:  The feature that integration provides is not available in the private window (its code is answered by the built-in or by nothing, as when the integration is off). No request for `revocations.orivonstack.eth` leaves the private window's process.
+  Failure:   The integration answers in the private window, or the private window's process looks up the revocation name.
+  Evidence:  The network log and a screenshot of the feature in the private window
+  Status:    open
+```
+
 ### S2-15a Web3 Score Warnings and Security: format note, parser, mixer, UI
 
 ### S2-15b Filter verdicts: provider block lists, union with a per-provider off switch, enforced
