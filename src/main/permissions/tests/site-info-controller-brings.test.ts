@@ -3,6 +3,7 @@ import type { Integration, Manifest } from '../../../contracts/index.js'
 import type { SubsystemContext } from '../../registry.js'
 import { createSiteInfoController } from '../site-info-controller.js'
 import type { SiteTrustSources } from '../site-info-controller.js'
+import { mixedVerdict } from '../../../trust/score-mix.js'
 
 // What a site brings that the browser does not have, on the info of its popover: read from the manifest the broker holds, so a
 // popover that is only looked at asks no one, and the add handed to the install with the id of the integration.
@@ -15,7 +16,7 @@ const NO_TRUST: SiteTrustSources = {
   levelOverrideFor: () => undefined,
   deliveryOverrideFor: () => undefined,
   localDdocHashFor: async () => undefined,
-  providerVerdictFor: async () => ({ status: 'off' })
+  providerVerdictFor: async () => mixedVerdict([{ status: 'off' }], true)
 }
 const SCORE: Integration = { type: 'web3-score', id: 'score', name: 'Site score', address: 'scoreprov.eth' }
 const SEARCH: Integration = { type: 'search', id: 'search', name: 'Site search', url: 'https://search.example/?q=%s' }
