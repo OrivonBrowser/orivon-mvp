@@ -308,10 +308,17 @@ for (const scheme of SCHEMES) {
           audit: { pages: [chrome] },
           ignore: [FIXTURE_ADDRESS, LOADING_BAR, TAB_ICON]
         })
-        // The least room a window has: the words give way before the address does.
+        // A narrower window: the words are cut short, then the chip is the ring alone, and at the floor it takes the level mark's place.
+        await prepareWindow(app, { width: 700, height: 500 })
+        checkState(check, await captureState(app, `toolbar-integration-chip-mid-${scheme}`, {
+          expected: 'At 700 by 500 the toolbar is one row and the address pill still shows its address at the start: the shield, the key and the address text, which is cut short. At the right end of the pill, after the orange "Web2" mark and before the tunnel button, the chip is there with its ring and its words cut short with an ellipsis ("Asking your..."), level with the mark, with nothing overlapping, cut or pushed out of the pill. The loading screen is centred in the page area.',
+          action: 'Shrank the window to 700 by 500 while the chip showed.',
+          audit: { pages: [chrome] },
+          ignore: [FIXTURE_ADDRESS, TAB_ICON, { x: 260, y: 281, width: 180, height: 24 }]
+        }))
         await prepareWindow(app, { width: 500, height: 400 })
         checkState(check, await captureState(app, `toolbar-integration-chip-narrow-${scheme}`, {
-          expected: 'At 500 by 400 the toolbar is still one row, and the address pill still shows its address and its marks. The chip is there with its ring and its words cut short with an ellipsis ("Asking your...") so that it takes little room; it sits inside the pill after the "Web2" mark, level with it, with nothing overlapping, cut or pushed out of the pill, and the address field keeps room to read an address in. The loading screen fills the page area.',
+          expected: 'At 500 by 400, the least room a window has, the toolbar is still one row. In the address pill the shield and the key come first, and at its right end the "Web2" mark is gone: the chip, a small rounded plate holding only its ring (held still), stands in its place before the tunnel button, with no words drawn. The pill holds everything inside its border, and the tunnel button, the Extensions button, the side-panel button and the menu button follow it without one covering another. The loading screen fills the page area.',
           action: 'Shrank the window to its smallest size, 500 by 400, while the chip showed.',
           audit: { pages: [chrome] },
           ignore: [FIXTURE_ADDRESS, TAB_ICON, { x: 160, y: 230, width: 180, height: 24 }]

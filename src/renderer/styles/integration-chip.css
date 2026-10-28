@@ -45,6 +45,24 @@
 @media (prefers-reduced-motion: reduce) {
   .integration-chip-spinner { animation: none; border-top-color: color-mix(in srgb, currentColor 30%, transparent); }
 }
-@container (max-width: 640px) {
+/* A narrower window gives the address field the room: the words are cut shorter, then (as search-mode.css does, at the same
+   640px) the chip is the ring alone. The words stay in the live region for a screen reader and in the tooltip. */
+@container (max-width: 900px) {
   .integration-chip-text { max-width: 12ch; }
+}
+@container (max-width: 640px) {
+  .integration-chip-btn { gap: 0; padding: 0 6px; }
+  .integration-chip-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    max-width: none;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+/* At the floor the pill has no room for the level mark beside the chip (toolbar.css, the same 540px): the mark gives way
+   while the chip shows. */
+@container (max-width: 540px) {
+  .addressbar-trailing:has(.integration-chip-btn:not([hidden])) .web3-mark { display: none; }
 }
