@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { defaultHealth, expectedKeys, headingFor, pageList } from '../page-rows.js'
 import type { ModuleFacts } from '../page-rows.js'
+import { askEachTimeRow } from '../builtins/link-schemes.js'
 import { OTHER_ORIGIN, builtIn, cryptoDeclaration, installed, nodeDeclaration, seeded } from './support.js'
 
 const MODULES: readonly ModuleFacts[] = [
@@ -81,6 +82,15 @@ describe('pageList', () => {
     expect(group).toMatchObject({ canGoBack: true, backWords: 'Ask each time', kind: 'exclusive' })
     const additive = seeded(builtIn('ublock', 'extension', 'extension'))
     expect(pageList(additive, MODULES).groups.find((each) => each.type === 'extension')?.canGoBack).toBe(false)
+  })
+
+  it('reads the way back of a link scheme as asking each time when that row is its first built-in, and as the built-in when an app of the browser\'s own comes first', () => {
+    const asking = seeded(askEachTimeRow('mailto'), installed({ type: 'link-scheme', id: 'mail', name: 'Mail', schemes: ['mailto'] }, 'mailto', OTHER_ORIGIN))
+    const chosen = asking.map((entry) => entry.builtIn ? { ...entry, state: 'idle' as const } : { ...entry, state: 'on' as const })
+    expect(pageList(chosen, MODULES).groups.find((each) => each.key === 'mailto')).toMatchObject({ canGoBack: true, backWords: 'Ask each time' })
+    const own = seeded(builtIn('torrents', 'link-scheme', 'magnet'), askEachTimeRow('magnet'), installed({ type: 'link-scheme', id: 'seedbox', name: 'Seedbox', schemes: ['magnet'] }, 'magnet', OTHER_ORIGIN))
+    const seedbox = own.map((entry) => entry.builtIn ? { ...entry, state: 'idle' as const } : { ...entry, state: 'on' as const })
+    expect(pageList(seedbox, MODULES).groups.find((each) => each.key === 'magnet')).toMatchObject({ canGoBack: true, backWords: 'Back to built-in' })
   })
 
   it('marks the default of a key that keeps one', () => {

@@ -5,6 +5,7 @@ import { INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { IntegrationType } from '../../contracts/index.js'
 import { formatStandardCode, parseStandardCode } from '../../broker/policy/standard-code.js'
 import { backToBuiltIn } from '../../integrations/registry-edit.js'
+import { askEachTimeId } from './builtins/link-schemes.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import { BROWSER_SCOPE, DEFAULTED_TYPES, GROUP_BY_TYPE, KEY_KIND_BY_TYPE, entriesOf, allowedInPrivateWindows } from '../../integrations/registry-model.js'
 import type { EntryState, GroupKind, IntegrationEntry } from '../../integrations/registry-model.js'
@@ -114,11 +115,13 @@ export function expectedKeys (type: IntegrationType, modules: readonly ModuleFac
 
 function groupOf (entries: readonly IntegrationEntry[], type: IntegrationType, key: string, modules: readonly ModuleFacts[]): PageGroup {
   const rows = entriesOf(entries, type, key)
-  const hasBuiltIn = rows.some((row) => row.builtIn)
+  const firstBuiltIn = rows.find((row) => row.builtIn)
   const back = backToBuiltIn(entries, type, key)
   const changes = back.ok && JSON.stringify(entriesOf(back.entries, type, key)) !== JSON.stringify(rows)
-  // A link scheme with no built-in goes back to asking each time; any other group with none has nothing to go back to.
-  const canGoBack = changes && (hasBuiltIn || type === 'link-scheme')
+  // A link scheme goes back to asking each time unless a built-in app of the browser's own comes before that row; any
+  // other group with no built-in has nothing to go back to.
+  const asks = type === 'link-scheme' && (firstBuiltIn === undefined || firstBuiltIn.id === askEachTimeId(key))
+  const canGoBack = changes && (firstBuiltIn !== undefined || type === 'link-scheme')
   return {
     type,
     key,
@@ -127,7 +130,7 @@ function groupOf (entries: readonly IntegrationEntry[], type: IntegrationType, k
     heading: headingFor(type, key, modules),
     empty: rows.length === 0,
     canGoBack,
-    backWords: hasBuiltIn ? 'Back to built-in' : 'Ask each time'
+    backWords: asks ? 'Ask each time' : 'Back to built-in'
   }
 }
 
