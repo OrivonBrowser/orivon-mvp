@@ -86,7 +86,9 @@ a last label that is not all digits so an IPv4 literal never counts and is neith
 `orivon`, 253 characters at most),
 `ipns://<k51 key>` or `ipns://<DNSLink host>`. A client more lenient than the provider would count a
 level at a name nobody judged it for; a client that rejected an unknown form would hide the whole
-evaluation from an older Orivon the day a provider adds one. Only ASCII capitals are lowercased, because
+evaluation from an older Orivon the day a provider adds one. A non-empty list that leaves no name (past 16, or every
+entry unknown) sets `namesUnusable` on the evaluation, so it counts at no name and does not fall back to the
+manifest rule: a provider that listed names must not read as one that bound nothing. Only ASCII capitals are lowercased, because
 a full Unicode lowercase maps the Kelvin sign to a "k". [`name-binding.ts`](name-binding.ts) imports
 nothing, and knows nothing of how a name is resolved or read from an address.
 

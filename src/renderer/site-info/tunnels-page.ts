@@ -22,6 +22,8 @@ export interface TunnelsPageDeps {
   readonly setInfo: (info: SiteInfo) => void
   /** Draws the page again from what it now holds. */
   readonly redraw: () => void
+  /** The way back to the page that led here, when one did. */
+  readonly back?: () => (() => void) | undefined
 }
 
 export interface TunnelsPage {
@@ -102,7 +104,9 @@ export function createTunnelsPage (deps: TunnelsPageDeps): TunnelsPage {
   return {
     render: (container, info) => {
       const view = { notice: notice?.profile ?? null, pending: notice === null ? undefined : notice.choice, failed }
+      const onBack = deps.back?.()
       renderTunnelsPage(container, info, tunnelListModel(info, { pending: view.pending, editor, test }), view, {
+        ...(onBack === undefined ? {} : { onBack }),
         onToggle: (kind, next) => {
           failed = false
           // The proxy has no address yet: its switch asks for one, and saving it is what turns the proxy on.

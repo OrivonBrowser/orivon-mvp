@@ -24,6 +24,8 @@ that is tied to the running browser: which origins (apps and websites) the perso
 | `nym-status.ts`, `nym-test-seam.ts` | What Nym is doing, as plain data; and, in a test build only, a stand-in module run in place of the pinned one |
 | `isolation-secret.ts` | The secret the SOCKS5 user names are made under: the profile's own, kept with the one the verifier keeps for the IPFS node's store keys (`../verifier/verifier-store.ts`) so a new profile has its own and clearing browsing data replaces it; the names last for the run only if it cannot be kept |
 | `forget-watch.ts` | Clears the route of an app the broker no longer knows, and lets go of its front and sessions |
+| `integration-identity.ts` | Pure: an integration principal taken apart, and the key its route is made under (`integration:` and a digest of the offering origin and declaration id) |
+| `integration-test-seam.ts` | In a test build only: whether `ORIVON_TEST_INTEGRATION_LOOPBACK=1` lets an integration reach this machine |
 | `route-domain.ts` | What the Settings page may ask: whether the proxy answers (never from a window held to Nym) |
 | `lookup-session.ts` | The session the browser's own lookups about a routed app, a tunnelled website, or a site a temporary routed tab shows, go through (a tab icon from another host, the Web3 Score provider), the session a lookup about a website set to off uses while the whole browser is on the tunnel, and the answer to the front's proxy challenge for a request made from main |
 | `routed-fetch.ts` | A GET made by main through that session, as a `Response`, by `net.request` so that it can answer the challenge itself (`../../loader/electron/request-fetch.ts`) |
@@ -34,7 +36,7 @@ that is tied to the running browser: which origins (apps and websites) the perso
 | `leave-decision.ts` | Pure: whether a page of a routed app opening an address needs the person asked first (not its own origin, not an installed app whose route is on; a page with no web address counts as the app whose session it runs in), and as what: a website, an installed app, or a page Orivon serves itself |
 | `served-origin.ts` | Pure over the protocol registry: whether an address is one Orivon's own nodes fetch (a protocol's scheme, a host the verifier answers for), and how a person reads it |
 | `temporary-routes.ts` | The in-memory session a website opened "through my tunnel" runs in: announced as a website session first (a tab is refused if any control cannot be installed on it), then pointed at a front and tunnel sign-in of its own, leaving by the tunnel of the page that opened it, released with its last tab |
-| `route-switch.ts` | Sending an origin through a tunnel or through none (`choose`), why it cannot be (`blockedFor`), and whether a website is to be told first (`noticeFor`), shared by the app card, the site-info popover, the Settings list and the question below; also the list of origins with a setting or storage of their own, and clearing a website's storage |
+| `route-switch.ts` | Sending an origin through a tunnel or through none (`choose`), why it cannot be (`blockedFor`), and whether a website is to be told first (`noticeFor`), shared by the app card, the site-info popover, the Settings list and the question below; also the list of origins with a setting or storage of their own, and clearing a website's storage, which lets go of the pins the website kept in the IPFS node under that profile too (`../verifier/code-partitions.ts`), and keeps the profile listed when it could not |
 | `site-partition.ts` | Pure: the profile an entry puts a website in (a tunnel entry is that tunnel's profile, `off` the direct one), the name of a profile's session (`persist:tunnel-profile` for Nym, `persist:proxy-profile` for the proxy, `persist:direct-profile`, or the same with `-memory` for an origin that may not be written to disk) and which origins can be switched |
 | `site-routes.ts` | What the shell reads to put a tab in its profile's session, supplied once by `route-subsystem.ts`, the call that makes the session ready before a view is made in it, whether a session sends an address as its own session would (the same tunnel included), and the rule every session's main-frame guard applies |
 | `site-sessions.ts` | Says which profile sessions this run has made, so a clear of site data reaches the memory ones without making any, and makes a profile's session ready: fits it with the controls every website session carries, points it at its front (or leaves the direct profile on the system's proxy), loads the person's extensions into it, and holds its requests until then |
@@ -45,7 +47,7 @@ that is tied to the running browser: which origins (apps and websites) the perso
 [`../settings/proxy-checks.ts`](../settings/proxy-checks.ts), [`../../broker/grants/origin-hash.ts`](../../broker/grants/origin-hash.ts), [`../../broker/policy/origin.ts`](../../broker/policy/origin.ts), [`../../protocols/builtin.ts`](../../protocols/builtin.ts) (which addresses Orivon serves),
 [`../../broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts),
 [`../../loader/electron/request-fetch.ts`](../../loader/electron/request-fetch.ts) (the `fetch` that signs in to a front itself), and `electron` for types, except
-`route-subsystem.ts`, which also reaches [`../extensions/`](../extensions/) (the person's extensions in a profile) and [`../verifier/`](../verifier/) (the host restarts when the setting flips).
+`route-subsystem.ts`, which also reaches [`../extensions/`](../extensions/) (the person's extensions in a profile) and [`../verifier/`](../verifier/) (the host restarts when the setting flips, and a website's separate storage is removed together with the pins it kept in the IPFS node under that profile).
 
 **What it must never import.** [`../shell/tabs.ts`](../shell/tabs.ts) or [`../shell/tab-view.ts`](../shell/tab-view.ts).
 Nothing here dials a destination itself: a stream to a destination comes from the route's provider and from nowhere else.
@@ -143,3 +145,19 @@ or the site goes back to the default with nothing stored. Setting the entry agai
 `NYM_SWITCHED_OFF`, so a route to Nym fails closed like any other unavailable Nym: an app, a website or the whole browser set to
 use the tunnel is stopped, never sent direct. Switching it on clears that refusal at once. The subsystem also keeps the last
 `instances` report (`tunnels()`: connecting and open) and names its process (`processInfo()`) for the Available networks popup.
+
+**An integration has a route identity of its own, and the site that offers it decides whether it is routed.** `route-hub.ts`'s
+`routeFor` takes an `integration:` principal before it looks for a site: whether it goes through a tunnel, and which one,
+follows the entry (or the default) of the origin that offers it, but the route is built under the integration's own key. On
+SOCKS5 and on Nym that key gives it its own user name, so the tunnel's exit and circuits are not the offering site's, and
+two integrations of one site are not each other's either. A tunnel that has no address yet is a refusing route, never a
+direct one. The one exemption is the integration that provides a tunnel: `activeTunnelPrincipal(kind)` names it, and it
+alone leaves directly, because it cannot be carried by the tunnel it is. Nothing provides a tunnel yet, so the seam
+answers nobody.
+
+**A socket an integration holds ends when its route moves.** The controller drops handles of installed apps and reloads the
+tabs of apps and of the shared identity, but a socket opened direct would otherwise outlive the whole browser going on a
+tunnel. `route-service.ts` listens to the hub's changes and asks the broker to end the sockets of the integrations the
+change reaches: those offered by the origin whose route moved, and, for a change of the browser-wide route, those offered by
+an origin that follows it (no entry of its own, or an entry list that cannot be read). The sockets end with `revoked`, and
+the next connect is made on the new route.

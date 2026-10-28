@@ -1,0 +1,109 @@
+// What the site-info popover says a site borrows from the browser: one row for each group of a standard code the site holds,
+// and the choices the browser makes for the site that are not switches (its tunnel). Pure: the registry and the providers are
+// read through the `UseFactsOf` handed in, so the rows read the same for any set of grants.
+
+import type { CodeGrant, CodeGrantDuration } from '../../broker/grants/code-grant-storage.js'
+import { codeFactsOf } from '../consent/code-grant-facts.js'
+import type { CodeIcon } from '../consent/code-grant-words.js'
+import type { StandardsService } from '../standards/standards-service.js'
+
+/** A standard code group a site holds, as the Uses page draws it. */
+export interface CodeUseRow {
+  readonly code: string
+  readonly group: string
+  readonly icon: CodeIcon
+  /** The module and the group: "Ethereum network (read)". */
+  readonly words: string
+  /** What the group lets the site do, in the plain words of the question that granted it; absent when this browser no longer describes the group. */
+  readonly detail?: string
+  /** The code as the site asked for it, drawn small under the words. */
+  readonly tag: string
+  /** Who would answer it now: "Helios (this computer)", or that nothing does. */
+  readonly provider: string
+  readonly duration: CodeGrantDuration
+  /** False for a row the person switched off in this popover: it stays in the list until the popover closes, so the switch can be put back. */
+  readonly on: boolean
+}
+
+/** A choice the browser makes for a site that has one answer rather than a switch each: the page that changes it. */
+export interface ExclusiveRow {
+  readonly id: 'tunnel'
+  readonly label: string
+  readonly value: string
+  readonly page: 'tunnels'
+}
+
+/** What the registry and the provider table say of one group of a code: undefined for a code or group no module describes. */
+export type UseFactsOf = (code: string, group: string) => { readonly title: string, readonly icon: CodeIcon, readonly detail: string, readonly provider: string | undefined } | undefined
+
+/** The tunnel choice `chosenRowsFor` needs: the same fields as `SiteTunnel`, which this file does not import. */
+export interface TunnelChoice {
+  readonly via: 'nym' | 'socks5' | null
+  readonly following: boolean
+  readonly fixed?: 'temporary' | 'opened'
+}
+
+const NO_PROVIDER = 'No provider yet'
+const UNDESCRIBED = 'A standard this browser does not describe'
+const TUNNEL_NAMES = { nym: 'Nym', socks5: 'Your proxy' } as const
+
+export function useFactsOf (standards: Pick<StandardsService, 'view' | 'providers' | 'connectionLevels'>): UseFactsOf {
+  const facts = codeFactsOf(standards)
+  return (code, group) => {
+    const described = standards.view.describe(code)
+    const entry = facts(code)
+    const words = described?.groups.find((candidate) => candidate.id === group)?.words
+    if (entry === undefined || words === undefined) return undefined
+    const answering = entry.answeredBy[group]
+    return { title: entry.title, icon: entry.icon, detail: words, provider: answering === undefined ? undefined : `${answering.name} (${answering.where})` }
+  }
+}
+
+function rowOf (grant: CodeGrant, factsOf: UseFactsOf): CodeUseRow {
+  const facts = factsOf(grant.code, grant.group)
+  const base = { code: grant.code, group: grant.group, tag: grant.code, duration: grant.duration, on: true }
+  if (facts === undefined) return { ...base, icon: 'code-network', words: UNDESCRIBED, provider: NO_PROVIDER }
+  return { ...base, icon: facts.icon, words: `${facts.title} (${grant.group})`, detail: facts.detail, provider: facts.provider ?? NO_PROVIDER }
+}
+
+const compare = (a: string, b: string): number => a < b ? -1 : a > b ? 1 : 0
+const byCodeThenGroup = (a: CodeUseRow, b: CodeUseRow): number => compare(a.code, b.code) || compare(a.group, b.group)
+
+/** One row for each group the site holds, by code and then group. */
+export function codeUseRows (grants: readonly CodeGrant[], factsOf: UseFactsOf): readonly CodeUseRow[] {
+  return grants.map((grant) => rowOf(grant, factsOf)).sort(byCodeThenGroup)
+}
+
+/** The rows the person switched off while this popover has been open, which are no longer grants. */
+export interface SwitchedOffUses {
+  /** Remembers a row that was switched off, as it was drawn. */
+  off (row: CodeUseRow): void
+  /** Forgets it: the row was switched back on. */
+  on (code: string, group: string): void
+  has (code: string, group: string): boolean
+  /** `granted` with the rows switched off added back, off. A row the site was granted again meanwhile is the grant's and is forgotten here. */
+  merge (granted: readonly CodeUseRow[]): readonly CodeUseRow[]
+}
+
+const keyOf = (code: string, group: string): string => `${code}\n${group}`
+
+export function switchedOffUses (): SwitchedOffUses {
+  const held = new Map<string, CodeUseRow>()
+  return {
+    off: (row) => { held.set(keyOf(row.code, row.group), { ...row, on: false }) },
+    on: (code, group) => { held.delete(keyOf(code, group)) },
+    has: (code, group) => held.has(keyOf(code, group)),
+    merge (granted) {
+      for (const row of granted) held.delete(keyOf(row.code, row.group))
+      return held.size === 0 ? granted : [...granted, ...held.values()].sort(byCodeThenGroup)
+    }
+  }
+}
+
+/** The choices of the browser for this site that the Uses page lists beside its switches. `held` is a private window kept to Nym. */
+export function chosenRowsFor (tunnel: TunnelChoice | undefined, held: boolean): readonly ExclusiveRow[] {
+  if (tunnel === undefined) return []
+  const name = tunnel.via === null ? 'None' : TUNNEL_NAMES[tunnel.via]
+  const note = held ? ' (this private window)' : tunnel.fixed !== undefined ? ' (set by the app that opened it)' : tunnel.following ? ' (browser default)' : ''
+  return [{ id: 'tunnel', label: 'Tunnel', value: `${name}${note}`, page: 'tunnels' }]
+}

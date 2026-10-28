@@ -140,10 +140,11 @@ cookie the site set for its parent domain (`Domain=example.com`) is therefore no
 read it.
 
 **Delete lets go of what the site's code kept in the IPFS node.** A site with the store group of `IPFS_0_1` pins files in a
-partition of the node that is its own (`code:<principal>`, `../verifier/code-partitions.ts`), exempt from eviction and counted
-against the pin budget. `keptFilesStep` runs once, after the site's grants are gone, for the site's own principal and each
-integration of it that asked the node to keep something: it lets go of every pin the node lists for the principal, listing
-again until none, and then retires the principal's partition, so blocks the node holds as cache (what the site read, what an
+partition of the node that is its own (`code:<principal>`, or `code:<profile>:<principal>` in a tunnel's profile,
+`../verifier/code-partitions.ts`), exempt from eviction and counted against the pin budget. `keptFilesStep` runs once, after
+the site's grants are gone, for the site's own principal and each integration of it that asked the node to keep something: it
+lets go of every pin the node lists for the principal in the shared partition and in each profile's, whatever profile the site
+runs in now, listing again until none, and then retires the principal's partition, so blocks the node holds as cache (what the site read, what an
 unpinned file leaves) are no longer under a name the site can ask for. The node is reached only for a principal recorded as
 having asked it to keep something, because asking starts the verifier host and the node: a plain page's delete never does. The
 step is named *files kept through IPFS* when it fails, and the partition is retired even then. The partition of the website

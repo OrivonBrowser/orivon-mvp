@@ -13,6 +13,18 @@ import type { DialSecure } from './secure-dial-contracts.js'
 import type { Bind, Dial, Listen, ProxyProbe } from './broker-contracts.js'
 import type { LookupAddress } from '../contracts/index.js'
 
+/** What the net path asks of main to serve an integration (`integration:<origin>#<declarationId>`) as a caller. */
+export interface IntegrationEgress {
+  /**
+   * Whether the integration holds a network grant now: it is installed, switched on and of a type that reaches the
+   * network (Network node, Data gathering or Tunnel). Read on every call. Whoever turns it false calls
+   * `Broker.revokeIntegrations` too, because a socket already open is not asked again.
+   */
+  readonly holds: (principal: string) => boolean
+  /** Test builds only: this machine is reachable too. It widens loopback and nothing else, never the local network. */
+  readonly allowLoopback?: boolean
+}
+
 export interface CreateBrokerOptions extends RouteBrokerOptions {
   readonly dial: Dial
   readonly dialSecure: DialSecure
@@ -22,6 +34,8 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
   readonly proxyConfigured: ProxyProbe
   /** True for a loopback port Orivon listens on (verifier, local node, route front): `connect` refuses this machine there whatever the grant says. Read per call. */
   readonly ownLoopbackPort?: (port: number) => boolean
+  /** Which integrations may use `orivon.net`, and whether a test build may reach this machine. Omitted, none may. */
+  readonly integrationEgress?: IntegrationEgress
   /** `orivon.net.lookup`'s real DNS call (d-0030) -- ../adapters/node-adapters.ts's `resolveLookup`. */
   readonly resolveLookup: (hostname: string) => Promise<readonly LookupAddress[]>
   /** Clock, read once per grant -- `Grant.grantedAt`. Injected so a test can freeze it. */

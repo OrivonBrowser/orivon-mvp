@@ -4,7 +4,6 @@ import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import type { StandardModule } from '../../../standards/module-format.js'
 import { dashboardSource } from './dashboard.js'
 import { extensionsSource } from './extensions.js'
-import type { ExtensionFacts } from './extensions.js'
 import { loadingSource } from './loading.js'
 import { nameResolutionSource } from './name-resolution.js'
 import { networkNodesSource } from './network-nodes.js'
@@ -14,10 +13,6 @@ import { tunnelsSource } from './tunnels.js'
 
 /** What a source may read when it describes its rows. */
 export interface BuiltinEnv {
-  /** A private session registers the rows it allows there, as its registry is a copy. */
-  readonly privateSession: boolean
-  /** The extensions installed in this profile. */
-  readonly extensions: ExtensionFacts
   /** The official Standard boundary modules. */
   readonly modules: readonly Pick<StandardModule, 'code' | 'title'>[]
 }

@@ -10,6 +10,7 @@ import type { ProviderVerdict } from '../../trust/score-provider.js'
 import type { HomeFacts } from '../../trust/domain-binding.js'
 import type { ManifestAtRoot } from '../../loader/fetch/manifest-at-root.js'
 import type { ShownAt } from '../../trust/name-binding.js'
+import type { Assessable } from '../../trust/website-level.js'
 import { homeAt, listsNames } from './site-trust.js'
 import type { Home, Placement } from './site-trust.js'
 
@@ -21,26 +22,29 @@ function judgedAbove2 (verdict: ProviderVerdict): boolean {
 }
 
 /**
- * `liveCid` is the root of the content shown now, when it came from IPFS. Never throws: a read
- * that fails, or does not answer within `waitMs`, binds nothing, and is marked `pending` in the
- * second case so a caller asks again.
+ * `live` is what the content shown now is known by. A CID has its manifest at its root; a hash
+ * tree does not, because its files came from a web server the name's record chose, so a judged
+ * Level 3 or 4 filed under it has no home to bind to. Never throws: a read that fails, or does
+ * not answer within `waitMs`, binds nothing, and is marked `pending` in the second case so a
+ * caller asks again.
  */
-export async function readHome (source: HomeSource, origin: string, pin: PinRecord | null, liveCid: string | undefined, verdict: ProviderVerdict, waitMs: number): Promise<Home> {
+export async function readHome (source: HomeSource, origin: string, pin: PinRecord | null, live: Assessable | undefined, verdict: ProviderVerdict, waitMs: number): Promise<Home> {
   if (pin !== null) {
     const pinned = await source.manifestFor(origin).catch(() => undefined)
     return homeAt(origin, pinned === undefined ? { kind: 'unread' } : { kind: 'app', domain: pinned.domain })
   }
-  if (liveCid === undefined) return homeAt(origin, { kind: 'website' })
-  return await readHomeAtRoot(source.manifestAt, origin, liveCid, verdict, waitMs)
+  if (live === undefined) return homeAt(origin, { kind: 'website' })
+  if (live.kind !== 'cid') return homeAt(origin, judgedAbove2(verdict) ? { kind: 'unread' } : { kind: 'website' })
+  return await readHomeAtRoot(source.manifestAt, origin, live.value, verdict, waitMs)
 }
 
 /**
  * What decides whether the judged level counts at `origin`: where it is shown, for an evaluation
  * that lists names and for a local origin in developer mode; the manifest otherwise.
  */
-export async function placementOf (source: HomeSource, origin: string, pin: PinRecord | null, liveCid: string | undefined, verdict: ProviderVerdict, at: ShownAt, waitMs: number): Promise<Placement> {
+export async function placementOf (source: HomeSource, origin: string, pin: PinRecord | null, live: Assessable | undefined, verdict: ProviderVerdict, at: ShownAt, waitMs: number): Promise<Placement> {
   if (listsNames(verdict) || at.kind === 'developer-mode') return { rule: 'names', at }
-  return { rule: 'home', home: await readHome(source, origin, pin, liveCid, verdict, waitMs) }
+  return { rule: 'home', home: await readHome(source, origin, pin, live, verdict, waitMs) }
 }
 
 /**

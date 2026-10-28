@@ -1,0 +1,195 @@
+import { describe, expect, it } from 'vitest'
+import type { Integration } from '../../../contracts/index.js'
+import { declarationHashOf } from '../../../loader/manifest/integrations.js'
+import { integrationGrantRow } from '../../../standards/risk-table.js'
+import { createLiveRegistry } from '../../standards/live-registry.js'
+import { createStandardsService } from '../../standards/standards-service.js'
+import { buildInstallPlan, checkDeclaration, privateRefusal } from '../install-plan.js'
+import type { InstallPlan } from '../install-plan.js'
+import { ROOT, SHA, manifestRead, planDeps, providerTable, standardsWith, withUses } from './plan-support.js'
+import { ORIGIN, nodeDeclaration, resolverDeclaration } from './support.js'
+
+const score: Integration = { type: 'web3-score', id: 'score', name: 'Site score', address: 'ipfs://bafy' }
+const search: Integration = { type: 'search', id: 'search', name: 'Search', url: 'https://s.example/?q=%s' }
+const catalogue: Integration = { type: 'catalogue', id: 'cat', name: 'Catalogue', feed: 'https://feed.example/a.json' }
+const standard: Integration = { type: 'standard', id: 'std', name: 'Std', code: 'TRADE_0_1@site.example', module: 'std.json', hash: SHA }
+
+async function planOf (integrations: readonly Integration[] | undefined, ids?: readonly string[]): Promise<InstallPlan> {
+  const result = await buildInstallPlan(planDeps(manifestRead(integrations)).deps, { hintedUrl: ORIGIN, ids })
+  if (!result.ok) throw new Error(result.refusal.words)
+  return result.plan
+}
+
+describe('the plan of a site that offers integrations', () => {
+  it('has an item for each declaration, with its hash, principal and one row for each key', async () => {
+    const plan = await planOf([score, search, standard])
+    expect(plan.origin).toBe(ORIGIN)
+    expect(plan.items.map((item) => item.declaration.id)).toEqual(['score', 'search', 'std'])
+    const [first] = plan.items
+    expect(first?.id).toBe(`${ORIGIN}#score`)
+    expect(first?.principal).toBe(`integration:${ORIGIN}#score`)
+    expect(first?.declarationHash).toBe(declarationHashOf(score))
+    expect(first?.entries).toEqual([{ builtIn: false, origin: ORIGIN, declaration: score, declarationHash: declarationHashOf(score), key: 'web3-score', installedAt: 77 }])
+    expect(plan.items.every((item) => item.refusals.length === 0)).toBe(true)
+  })
+
+  it('has a row for each code, namespace, record type or scheme a declaration lists', async () => {
+    const plan = await planOf([nodeDeclaration('n', ['BTC_NET_0_1', 'BTC_PRICE_0_1']), resolverDeclaration('r', ['.sol', '.bonk'])])
+    expect(plan.items.map((item) => item.entries.map((entry) => entry.key))).toEqual([['BTC_NET_0_1', 'BTC_PRICE_0_1'], ['.sol', '.bonk']])
+  })
+
+  it('plans only the declarations asked for', async () => {
+    const plan = await planOf([score, search, catalogue], ['cat', 'score'])
+    expect(plan.items.map((item) => item.declaration.id)).toEqual(['score', 'cat'])
+  })
+
+  it('lists the grant of the type from the risk table, mandatory, and background as an optional one', async () => {
+    const plan = await planOf([score, { ...search, background: true }])
+    expect(plan.items[0]?.grants).toEqual([{ id: 'web3-score', ...integrationGrantRow('web3-score'), optional: false }])
+    expect(plan.items[1]?.grants).toEqual([
+      { id: 'search', ...integrationGrantRow('search'), optional: false },
+      { id: 'background', risk: 6, words: 'Runs while the browser runs', optional: true }
+    ])
+  })
+
+  it('carries the root the declarations were read at, and the manifest read there', async () => {
+    const plan = await planOf([score])
+    expect(plan.root).toBe(ROOT)
+    expect(plan.read.canonicalOrigin).toBe(ORIGIN)
+    expect(plan.read.content).toBe(plan.root)
+  })
+
+  it('carries the site\'s score as a consent surface reads it', async () => {
+    expect((await planOf([score])).score).toEqual({ level: undefined, badge: { level: 3 } })
+    const failing = planDeps(manifestRead([score]), { softeningFor: async () => { throw new Error('no shield') } })
+    const result = await buildInstallPlan(failing.deps, { hintedUrl: ORIGIN })
+    expect(result.ok && result.plan.score).toEqual({ level: undefined, badge: undefined })
+  })
+})
+
+describe('the declarations that need files at run time', () => {
+  it('lists the paths of a page, a component, a runner and a panel, and nothing for a declaration that runs from itself', async () => {
+    const plan = await planOf([
+      { ...score, panel: 'panel.html' },
+      { type: 'network-node', id: 'page', name: 'Page', codes: ['BTC_NET_0_1'], entry: 'node.html', runner: 'runner.html' },
+      { ...nodeDeclaration('wasm', ['BTC_PRICE_0_1']), hosting: 'component', module: 'node.wasm', hash: SHA },
+      search
+    ])
+    expect(plan.items.map((item) => item.files)).toEqual([['panel.html'], ['node.html', 'runner.html'], ['node.wasm'], []])
+  })
+
+  it('asks for the bundle only when an item that can be installed needs a file', async () => {
+    expect((await planOf([{ ...score, panel: 'panel.html' }])).needsBundle).toBe(true)
+    expect((await planOf([score, search])).needsBundle).toBe(false)
+    expect((await planOf([{ ...nodeDeclaration('page', ['BTC_NET_0_1']), entry: 'node.html' }])).needsBundle).toBe(false)
+  })
+})
+
+describe('the uses a declaration lists', () => {
+  const providers = providerTable({ id: 'helios', name: 'Helios', where: 'this computer', codes: ['ETH_NET_0_1'], call: async () => null })
+
+  it('has a row for each, with the groups the person would grant and who answers it now', async () => {
+    const declaration = withUses(search, { code: 'ETH_NET_0_1_READONLY', optional: true }, 'IPFS_0_1')
+    const result = await buildInstallPlan(planDeps(manifestRead([declaration]), { standards: standardsWith(undefined, providers) }).deps, { hintedUrl: ORIGIN })
+    const uses = result.ok ? result.plan.items[0]?.uses : undefined
+    expect(uses?.map((use) => [use.code, use.optional, use.groups.map((group) => group.id)])).toEqual([
+      ['ETH_NET_0_1_READONLY', true, ['read']],
+      ['IPFS_0_1', false, ['read', 'store']]
+    ])
+    expect(uses?.[0]?.answeredBy).toEqual([{ id: 'helios', name: 'Helios', where: 'this computer' }])
+    expect(uses?.[1]?.answeredBy).toEqual([])
+    expect(uses?.[0]?.groups[0]).toMatchObject({ section: 'read', risk: 2, reach: 'free' })
+  })
+
+  it('reads them from the standards service of the process, the person\'s order included', async () => {
+    const service = createStandardsService({ registry: createLiveRegistry() })
+    service.providers.add({ id: 'dallas', name: 'Dallas node', where: 'a server', codes: ['ETH_NET_0_1'], call: async () => null })
+    service.providers.add({ id: 'helios', name: 'Helios', where: 'this computer', codes: ['ETH_NET_0_1'], call: async () => null })
+    service.providers.order('ETH_NET_0_1', ['helios', 'dallas'])
+    const result = await buildInstallPlan(planDeps(manifestRead([withUses(search, 'ETH_NET_0_1_READONLY')]), { standards: service }).deps, { hintedUrl: ORIGIN })
+    expect(result.ok && result.plan.items[0]?.uses[0]?.answeredBy.map((answerer) => answerer.id)).toEqual(['helios', 'dallas'])
+  })
+
+  it('names the browser as the answerer of a code the browser answers itself', async () => {
+    const providers = providerTable({ id: 'browser', name: 'Orivon', where: 'this computer', codes: ['CRYPTO_ACCESS_0_1'], call: async () => null }, { id: 'other', name: 'Other', where: 'a server', codes: ['CRYPTO_ACCESS_0_1'], call: async () => null })
+    const result = await buildInstallPlan(planDeps(manifestRead([withUses(search, 'CRYPTO_ACCESS_0_1')]), { standards: standardsWith(undefined, providers) }).deps, { hintedUrl: ORIGIN })
+    expect(result.ok && result.plan.items[0]?.uses[0]?.answeredBy.map((answerer) => answerer.id)).toEqual(['browser'])
+  })
+
+  it('has no groups for a code nobody defines, and says so', async () => {
+    const plan = await planOf([withUses(search, 'UNHEARD_0_1@site.example')])
+    expect(plan.items[0]?.uses[0]).toMatchObject({ defined: false, official: false, groups: [], answeredBy: [] })
+  })
+
+  it('names what a logic integration can send out, and nothing for a read that stays with its provider', async () => {
+    const payment: Integration = withUses({ type: 'payment', id: 'p', name: 'P', legs: ['atomic-swap:BTC>XMR'] }, 'ETH_NET_0_1_READONLY', 'IPFS_0_1', 'NAMES_0_1', 'BTC_NET_0_1')
+    const plan = await planOf([payment])
+    expect(plan.items[0]?.uses.map((use) => use.flags)).toEqual([
+      [],
+      ['Can send what it sees out through IPFS reads', 'Can send data out through IPFS (add)'],
+      ['Can send what it sees out through name lookups'],
+      ['Can send data out through Bitcoin (broadcast)']
+    ])
+  })
+
+  it('names nothing for the types that act as a site does, whatever they call', async () => {
+    const plan = await planOf([withUses(search, 'NAMES_0_1', 'IPFS_0_1')])
+    expect(plan.items[0]?.uses.map((use) => use.flags)).toEqual([[], []])
+  })
+})
+
+describe('the refusals on an item', () => {
+  it('sit on the item that earns them, and leave the others installable', async () => {
+    const plan = await planOf([score, nodeDeclaration('n', ['BTC_NET_0_1']), withUses(search, 'XMR_0_1')])
+    expect(plan.items.map((item) => item.refusals.map((refusal) => refusal.code))).toEqual([[], ['not-runnable'], []])
+  })
+
+  it('refuses a score provider that asks for scores, and not the provider beside it', async () => {
+    const asking = withUses({ ...score, id: 'asking' }, 'WEB3_SCORE_0_1')
+    const plan = await planOf([asking, { ...score, id: 'plain' }])
+    expect(plan.items.map((item) => item.refusals.map((refusal) => refusal.code))).toEqual([['cycle'], []])
+  })
+
+  it('refuses an item when the site\'s address cannot name a publisher', async () => {
+    const result = await buildInstallPlan(planDeps(manifestRead([score], 'not an origin')).deps, { hintedUrl: ORIGIN })
+    expect(result.ok && result.plan.items[0]?.refusals.map((refusal) => refusal.code)).toEqual(['unsafe-origin'])
+    expect(result.ok && result.plan.items[0]?.principal).toBeNull()
+  })
+})
+
+describe('what stops a plan before any item', () => {
+  it('is a site that offers nothing, one that is not an app, one that cannot be read, and an integration it does not offer', async () => {
+    const stops = async (read: Parameters<typeof planDeps>[0], ids?: readonly string[]): Promise<string | undefined> => {
+      const result = await buildInstallPlan(planDeps(read).deps, { hintedUrl: ORIGIN, ids })
+      return result.ok ? undefined : result.refusal.code
+    }
+    expect(await stops(manifestRead(undefined))).toBe('no-integrations')
+    expect(await stops({ kind: 'website' })).toBe('no-integrations')
+    expect(await stops({ kind: 'unread', reason: 'the name did not resolve' })).toBe('unreadable')
+    expect(await stops(manifestRead([score]), ['score', 'missing'])).toBe('unknown-integration')
+  })
+})
+
+describe('a private window', () => {
+  it('refuses an install before anything is read, in the words the person is told', async () => {
+    const { deps, reads } = planDeps(manifestRead([score]), { integrations: { entries: () => [], privateSession: true } })
+    const result = await buildInstallPlan(deps, { hintedUrl: ORIGIN })
+    expect(result).toEqual({ ok: false, refusal: { code: 'private-window', words: 'Integrations cannot be added in a private window. Add them in a normal window.' } })
+    expect(reads).toEqual([])
+  })
+
+  it('is refused by the one check every entry point makes first', () => {
+    expect(privateRefusal({ privateSession: true })?.code).toBe('private-window')
+    expect(privateRefusal({ privateSession: false })).toBeNull()
+  })
+
+  it('does not stop the checks of one declaration, so use on the fly runs them in a private window', () => {
+    expect(checkDeclaration(score, { origin: ORIGIN, entries: [], standards: standardsWith() })).toEqual([])
+  })
+
+  it('plans the same site in a normal window', async () => {
+    const { deps, reads } = planDeps(manifestRead([score]))
+    expect((await buildInstallPlan(deps, { hintedUrl: `${ORIGIN}/page` })).ok).toBe(true)
+    expect(reads).toEqual([`${ORIGIN}/page`])
+  })
+})

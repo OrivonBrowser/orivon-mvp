@@ -109,3 +109,20 @@ names two `closed` outcomes: reject `'revoked'`, resolve on an idle close. A tim
 `'timeout'`, the code `evaluate` itself rejects with. Resolving would file the one signal that a
 script needs to be faster under routine recycling. A caller's shorter `timeoutMs` closes the
 context the same way.
+
+### `net-egress.ts` and `egress-callers.ts`: an integration reaches the public internet, and ends with its route
+
+`net.ts`, `net-connect-secure.ts` and `lookup` ask `egress-callers.ts` who the caller is before they look at a grant. A
+site's origin passes through unchanged. An `integration:<origin>#<id>` principal that the host says holds the egress
+grant (`CreateBrokerOptions.integrationEgress.holds`) gets a caller key and a grant id of its own; one that does not is
+`denied`, and a malformed one is `internal`. Everything such a caller does is planned in `net-egress.ts` by
+[`egress-reach.ts`](../policy/egress-reach.ts)'s rule: the system-proxy probe first (T20), then one resolution,
+then a dial of the checked addresses only, then a second check of the address the socket ended up connected to. A
+caller on a route sends names unresolved to the route, so no lookup leaves this machine outside the tunnel.
+
+The grant id carries an epoch (`egress#<n>`) because a revoked grant id is spent for good in the handle table.
+`revokeIntegrations` bumps the epoch and ends the sockets of the principals it matches, so the next connect of the same
+integration is a new grant and an in-flight dial is cancelled; sites are never touched. `src/main/route/route-service.ts`
+calls it when the route of the site that offers an integration moves.
+
+Integrations have no listen and no UDP in this build: both read the shared origin key and answer `internal`.

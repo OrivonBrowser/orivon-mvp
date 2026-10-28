@@ -9,6 +9,8 @@ import { renderSitePermissions } from './permissions-view.js'
 import type { PermissionsCallbacks, PermissionsModel } from './permissions-view.js'
 import { homeLine, originHost } from '../../trust/home-line.js'
 import { renderUpdateCard } from './update-card.js'
+import { renderLoadedFrom } from './loaded-from.js'
+import { summaryWords, usesOn } from './uses-model.js'
 
 // The site-info popup's main page -- Chrome's own layout (a connection
 // row, then one switch per permission the site actually asked for), with
@@ -36,15 +38,24 @@ export interface MainPageCallbacks {
   readonly onApplyUpdate: (cid: string) => void
   readonly onOpenHome: () => void
   readonly onOpenSupport: () => void
+  readonly onOpenLoadFrom: () => void
+  readonly onUseMyOrder: () => void
+  readonly onOpenUses: () => void
   readonly permissions: PermissionsCallbacks
 }
 
-function connectionLabel (connection: SiteTrust['connection']): string {
+/** `httpsOrigin`: an `insecure` connection under an https origin can only be a page the verifier fetched over plain HTTP. */
+export function connectionLabel (connection: SiteTrust['connection'], httpsOrigin: boolean): string {
   switch (connection) {
     case 'cached': return 'Running from local cache, pinned'
     case 'secure': return 'Connection is secure'
-    case 'insecure': return 'Connection is not secure'
+    case 'insecure': return httpsOrigin ? 'Connection is not secure: this page came over plain HTTP' : 'Connection is not secure'
   }
+}
+
+/** The certificate is Orivon's own for a name the verifier serves, so a page that came over plain HTTP has none to show. */
+export function showsCertificate (origin: string, trust: SiteTrust | null): boolean {
+  return origin.startsWith('https://') && trust?.connection !== 'insecure'
 }
 
 /** One short line naming the displayed Website level and Delivery level;
@@ -172,7 +183,7 @@ export function renderMainPage (
     connectionText.className = 'connection-text'
     const connectionLabelEl = document.createElement('span')
     connectionLabelEl.className = 'connection-label'
-    connectionLabelEl.textContent = trust === null ? 'Web3 Score' : connectionLabel(trust.connection)
+    connectionLabelEl.textContent = trust === null ? 'Web3 Score' : connectionLabel(trust.connection, info.origin.startsWith('https://'))
     const connectionGlanceEl = document.createElement('span')
     connectionGlanceEl.className = 'connection-glance'
     connectionGlanceEl.textContent = trustGlance(trust)
@@ -182,8 +193,12 @@ export function renderMainPage (
     container.append(connectionRow)
   }
 
+  // Which source loaded the page, for a page the verifier served.
+  const loadedFrom = isFile ? undefined : renderLoadedFrom(trust, { onOpenLoadFrom: callbacks.onOpenLoadFrom, onUseMyOrder: callbacks.onUseMyOrder })
+  if (loadedFrom !== undefined) container.append(loadedFrom)
+
   // The certificate only exists for a page that came over https.
-  if (info.origin.startsWith('https://')) {
+  if (showsCertificate(info.origin, trust)) {
     const certificateRow = document.createElement('button')
     certificateRow.type = 'button'
     certificateRow.className = 'nav-row certificate-row'
@@ -203,7 +218,7 @@ export function renderMainPage (
 
   container.append(document.createElement('hr'))
 
-  if (info.capabilityRows.length === 0 && permissions === null) {
+  if (info.capabilityRows.length === 0 && permissions === null && info.uses.length === 0) {
     const empty = document.createElement('p')
     empty.className = 'empty-state'
     empty.textContent = isFile ? "This file hasn't been allowed to use Orivon permissions." : "This site hasn't asked for any permissions."
@@ -234,6 +249,19 @@ export function renderMainPage (
       turnOff.addEventListener('click', () => { for (const capRow of info.capabilityRows) if (capRow.on) callbacks.onToggle(capRow.capability, false) })
       container.append(turnOff)
     }
+  }
+
+  // What the site borrows from the browser by standard code: one row that leads to the page with a switch for each.
+  if (info.uses.length > 0) {
+    const usesRow = document.createElement('button')
+    usesRow.type = 'button'
+    usesRow.id = 'uses-summary'
+    usesRow.className = 'nav-row'
+    const usesLabel = document.createElement('span')
+    usesLabel.textContent = summaryWords(usesOn(info.uses))
+    usesRow.append(usesLabel, chevronIcon())
+    usesRow.addEventListener('click', callbacks.onOpenUses)
+    container.append(usesRow)
   }
 
   if (permissions !== null) container.append(renderSitePermissions(permissions, callbacks.permissions))

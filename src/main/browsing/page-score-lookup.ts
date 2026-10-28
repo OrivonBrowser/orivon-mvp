@@ -10,7 +10,7 @@ import { createTokenBucketLimiter } from '../../broker/transport/token-bucket.js
 import { canonicalCid } from '../../protocols/ipfs/names.js'
 import { parseReference, referenceCid } from '../../protocols/swarm/reference.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
-import { scoreIdOf } from '../../trust/score-provider.js'
+import { evaluationListsNames, scoreIdOf } from '../../trust/score-provider.js'
 import type { ProviderVerdict } from '../../trust/score-provider.js'
 import { judgedLevelCounts } from '../../trust/domain-binding.js'
 import { judgedLevelCountsAt, nameBinding } from '../../trust/name-binding.js'
@@ -110,7 +110,7 @@ export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup {
    */
   async function counts (verdict: Extract<ProviderVerdict, { status: 'judged' }>, named: Named | undefined, content: { cid: string, origin: string }, routed: boolean): Promise<boolean> {
     const names = verdict.evaluation.names
-    if (names.length > 0) {
+    if (evaluationListsNames(verdict.evaluation)) {
       const at: ShownAt = named?.kind === 'eth' ? { kind: 'name', name: named.host } : { kind: 'own-address' }
       return judgedLevelCountsAt(nameBinding(names, at))
     }

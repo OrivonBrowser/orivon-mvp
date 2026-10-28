@@ -22,8 +22,23 @@ export interface UseCapabilityOptions {
 /** One uniform refusal: a denial that varied by reason would make the boundary a probe. */
 const denied = (): Error => fail('denied', 'this code is not granted to this caller')
 
+/** A call the broker let through and has not released: its group, and what stops it when the group is taken away. */
+interface OpenCall {
+  readonly code: string
+  readonly group: string
+  readonly controller: AbortController
+}
+
 export function createUseCapability ({ ledger, standards, now, canonical }: UseCapabilityOptions): BrokerUseMethods {
   const inFlight = new Map<string, number>()
+  const open = new Map<Principal, Set<OpenCall>>()
+
+  // Every way a grant ends (a revoke, the end of the visit, forgetting the site) goes through the ledger, so a call whose group is gone is withdrawn here.
+  ledger.onChange((principal) => {
+    for (const held of open.get(principal) ?? []) {
+      if (!ledger.has(principal, held.code, held.group)) held.controller.abort()
+    }
+  })
 
   /** The groups of `code` a page may use: not browser-only, and (when the page narrowed) among `wanted`. */
   function pageGroups (code: string, wanted?: readonly string[]): readonly string[] {
@@ -106,9 +121,13 @@ export function createUseCapability ({ ledger, standards, now, canonical }: UseC
       const shape = standards.checkCall(code, fn, args)
       if (!shape.ok) throw fail('invalid', `${fn}: ${shape.reason}`)
       const key = `${principal}\n${code}`
-      const open = inFlight.get(key) ?? 0
-      if (open >= USE_LIMITS.inFlightPerCode) throw fail('limit', 'too many calls in flight on this code')
-      inFlight.set(key, open + 1)
+      const openCalls = inFlight.get(key) ?? 0
+      if (openCalls >= USE_LIMITS.inFlightPerCode) throw fail('limit', 'too many calls in flight on this code')
+      inFlight.set(key, openCalls + 1)
+      const held: OpenCall = { code, group, controller: new AbortController() }
+      const calls = open.get(principal) ?? new Set<OpenCall>()
+      calls.add(held)
+      open.set(principal, calls)
       let released = false
       const authorization: UseAuthorization = {
         caller: principal,
@@ -116,9 +135,12 @@ export function createUseCapability ({ ledger, standards, now, canonical }: UseC
         fn,
         deadlineAt: topLevel(principal, now(), spec?.[fn]?.deadlineMs ?? USE_LIMITS.maxCallMs).deadlineAt,
         stillGranted: () => ledger.has(principal, code, group),
+        signal: held.controller.signal,
         release () {
           if (released) return
           released = true
+          calls.delete(held)
+          if (calls.size === 0 && open.get(principal) === calls) open.delete(principal)
           const left = (inFlight.get(key) ?? 1) - 1
           if (left <= 0) inFlight.delete(key)
           else inFlight.set(key, left)

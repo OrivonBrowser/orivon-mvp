@@ -468,6 +468,13 @@ export interface Broker {
    */
   dropOrigin(origin: string): Promise<void>
   /**
+   * Ends every socket and call in flight of the integrations that `match` accepts (all that ever connected when omitted),
+   * `revoked`, and files their next connect under a new grant. For a change under a live socket: the route of the site that
+   * offers the integration or of the whole browser moved, or the integration was removed or lost its network grant.
+   * Resolves once they are told, as `revoke` does.
+   */
+  revokeIntegrations(match?: (principal: string) => boolean): Promise<void>
+  /**
    * The origin's last document closed: what its site was given for this visit only (a code grant answered
    * Only this time, a Not now) ends. A remembered grant stays, and so does everything of an integration the
    * site offers.
