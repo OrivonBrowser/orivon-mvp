@@ -13,7 +13,7 @@ export type WorkerRequest = WorkerAsk & { readonly id: number }
 
 /** `handles` answers a `use` (a lone code answers a one-entry list); `value` answers a `call`; `error` is the code the Worker's call rejected with. */
 export type WorkerReply =
-  | { readonly id: number, readonly handles: ReadonlyArray<SeenHandle | null>, readonly list: boolean }
+  | { readonly id: number, readonly handles: ReadonlyArray<SeenHandle | null>, readonly list: boolean, readonly listFrozen: boolean }
   | { readonly id: number, readonly value: unknown }
   | { readonly id: number, readonly error: string }
 
@@ -33,7 +33,7 @@ async function answer (request: WorkerRequest): Promise<WorkerReply> {
     const answered = await use(request.use, request.groups === undefined ? undefined : { groups: request.groups })
     const list = Array.isArray(answered)
     held = list ? answered as Array<Handle | null> : [answered as Handle | null]
-    return { id: request.id, handles: held.map(seen), list }
+    return { id: request.id, handles: held.map(seen), list, listFrozen: Object.isFrozen(answered) }
   }
   const handle = held[request.call.index]
   const fn = handle?.[request.call.name]

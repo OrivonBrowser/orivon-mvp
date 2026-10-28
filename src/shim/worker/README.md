@@ -114,7 +114,7 @@ namespaces of calls; `use` is the only one today, and the Worker's synchronous t
 `orivon.use` answers handles that are frozen, have no prototype and hold only `code` and functions
 ([`../../preload/surface/`](../../preload/surface/)), which structured clone cannot copy, so the server
 (`orivon-server.ts`'s `isCodeHandle`) describes one as a `HandleDescriptor` with `code: true`, its function names and its
-`code` as data, and the client rebuilds it frozen, with no prototype, `code` and one function per name, each calling the
+`code` as data, and the client freezes the list it answers and rebuilds each handle frozen, with no prototype, `code` and one function per name, each calling the
 page by the descriptor's number. A code handle has no `close` and no `closed`: it holds nothing open, so it never keeps
 a forked child alive and nothing closes it before the port is disposed (`dispose()` skips it even when one of its functions
 is called `close`). A handle's functions only ask the page for that code's function, so the server gives one number to every
