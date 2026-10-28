@@ -1,6 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { codeGrantStorageFor, nodeCodeGrantStorage } from '../../../broker/grants/node-code-grant-storage.js'
 import { originHash } from '../../../broker/grants/origin-hash.js'
@@ -9,6 +9,9 @@ import type { Integration } from '../../../contracts/index.js'
 import { bundleFolder } from '../../integrations/bundle-folder.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import type { IntegrationsService } from '../../integrations/integrations-service.js'
+import { declarationHashOf } from '../../../loader/manifest/integrations.js'
+import type { RevocationList } from '../../../integrations/revocations.js'
+import { readCachedRevocations, revocationsInForce, writeCachedRevocations } from '../../integrations/revocation-store.js'
 import { cryptoDeclaration, grantFor, installed, nodeDeclaration } from '../../integrations/tests/support.js'
 import { copyPrivateIntegrations } from '../private-integrations.js'
 
@@ -216,5 +219,52 @@ describe('the integrations a private session starts with', () => {
     copyPrivateIntegrations(from, into, { log })
     expect(existsSync(join(bundleFolder(into, ORIGIN), 'assets', 'link.txt'))).toBe(false)
     expect(existsSync(join(bundleFolder(into, ORIGIN), 'assets', 'std', 'module.json'))).toBe(true)
+  })
+})
+
+describe('the revocation list a private session starts with', () => {
+  const listAt = (issued: number, ...hashes: string[]): RevocationList => ({ issued, entries: hashes.map((value) => ({ kind: 'hash', value, reason: 'It sent addresses away.' })) })
+  const startedOn = (bundled: RevocationList): IntegrationsService => createIntegrationsService({ userData: into, privateSession: true, log, revocations: revocationsInForce(into, bundled, log) })
+
+  it('is the one the profile fetched, copied beside the integrations, and turns off a row the profile has not yet turned off', () => {
+    install(node, 'IPFS_0_1', { allow: true })
+    writeCachedRevocations(from, listAt(20, declarationHashOf(node)))
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual(['https://site.example#node'])
+    expect(readCachedRevocations(into)?.issued).toBe(20)
+    const session = startedOn(listAt(10))
+    expect(session.entries().map((entry) => entry.state)).toEqual(['off'])
+  })
+
+  it('is the build\'s when that is newer than the copy', () => {
+    install(node, 'IPFS_0_1', { allow: true })
+    writeCachedRevocations(from, listAt(20))
+    copyPrivateIntegrations(from, into, { log })
+    const session = startedOn(listAt(30, declarationHashOf(node)))
+    expect(session.revocations().issued).toBe(30)
+    expect(session.entries().map((entry) => entry.state)).toEqual(['off'])
+  })
+
+  it('is copied when no integration is, and is not made up when the profile has none', () => {
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual([])
+    expect(existsSync(join(into, 'integrations', 'revocations.json'))).toBe(false)
+    writeCachedRevocations(from, listAt(20))
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual([])
+    expect(readCachedRevocations(into)?.issued).toBe(20)
+  })
+
+  it('does not keep a private window from opening when it cannot be copied, and says so', () => {
+    install(node, 'IPFS_0_1', { allow: true })
+    writeCachedRevocations(from, listAt(20))
+    const copied = copyPrivateIntegrations(from, into, {
+      log,
+      copyFile: (source, target) => {
+        if (target.endsWith('revocations.json')) throw new Error('EBUSY')
+        mkdirSync(dirname(target), { recursive: true })
+        copyFileSync(source, target)
+      }
+    })
+    expect(copied).toEqual(['https://site.example#node'])
+    expect(messages.some((message) => message.includes('revocation list could not be copied'))).toBe(true)
+    expect(existsSync(join(into, 'integrations', 'revocations.json'))).toBe(false)
   })
 })

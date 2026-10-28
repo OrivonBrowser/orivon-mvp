@@ -14,7 +14,7 @@ export interface RegistryProviders extends ProviderTable {
 }
 
 export interface RegistryProvidersOptions {
-  readonly integrations: Pick<IntegrationsService, 'entries' | 'grants'>
+  readonly integrations: Pick<IntegrationsService, 'entries' | 'grants' | 'revocationOf'>
   /** The providers added for a module code (`ProviderBook.held`): those a row answers through, and those no row stands for. */
   readonly held: (code: string) => readonly CodeProvider[]
   readonly coreFor: (code: string) => readonly CodeProvider[]
@@ -36,10 +36,13 @@ function restrictedTo (entry: IntegrationEntry, provider: CodeProvider): CodePro
 export function createRegistryProviders ({ integrations, held, coreFor }: RegistryProvidersOptions): RegistryProviders {
   const bound = new Map<string, string>()
 
-  /** The rows that are on, that stand for a provider and provide the module code, in the person's order. Ask rows answer no call: asking belongs to loading. */
+  /**
+   * The rows that are on, that stand for a provider and provide the module code, in the person's order. Ask rows answer no call:
+   * asking belongs to loading. A row Orivon turned off answers none, whatever state it is read in.
+   */
   function rowsFor (code: string): IntegrationEntry[] {
     return integrations.entries()
-      .filter((entry) => entry.state === 'on' && bound.has(entry.id) && entryProvides(entry).some((provided) => moduleOf(provided) === code))
+      .filter((entry) => entry.state === 'on' && bound.has(entry.id) && integrations.revocationOf(entry) === undefined && entryProvides(entry).some((provided) => moduleOf(provided) === code))
       .sort((a, b) => a.order - b.order)
   }
 

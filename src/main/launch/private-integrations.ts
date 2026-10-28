@@ -14,7 +14,7 @@ import { bundleFolder } from '../integrations/bundle-folder.js'
 import { serializeInstalled } from '../integrations/entry-codec.js'
 import { readStoredGrants, serializeGrants } from '../integrations/grant-store.js'
 import { readInstalledEntries } from '../integrations/registry-store.js'
-import { GRANTS_FILE, INSTALLED_FILE, INTEGRATIONS_DIR } from '../integrations/stored-file.js'
+import { GRANTS_FILE, INSTALLED_FILE, INTEGRATIONS_DIR, REVOCATIONS_FILE } from '../integrations/stored-file.js'
 
 export interface PrivateIntegrationsOptions {
   readonly log?: (message: string) => void
@@ -58,16 +58,30 @@ function copyBundle (from: string, to: string): void {
   })
 }
 
+/** The newest revocation list the profile fetched, so a private session turns off what the profile does. Without it the session starts on the build's list. */
+function copyRevocations (from: string, into: string, copy: (from: string, to: string) => void, log: (message: string) => void): void {
+  const source = join(from, INTEGRATIONS_DIR, REVOCATIONS_FILE)
+  if (!isFile(source)) return
+  const target = join(into, INTEGRATIONS_DIR, REVOCATIONS_FILE)
+  try {
+    copy(source, target)
+  } catch (error) {
+    rmSync(target, { force: true })
+    log(`[private] the revocation list could not be copied, so this private window starts on the list the build carries: ${String(error)}`)
+  }
+}
+
 /**
  * Gives the private session folder `into` the installed integrations of the profile folder `from` that allow private
- * windows and are not off. Returns the ids copied and never throws. An integration whose code grants cannot be copied is
- * left out whole, and when the files that list the rest cannot be written none is carried over.
+ * windows and are not off, and the revocation list the profile fetched. Returns the ids copied and never throws. An integration
+ * whose code grants cannot be copied is left out whole, and when the files that list the rest cannot be written none is carried over.
  */
 export function copyPrivateIntegrations (from: string, into: string, options: PrivateIntegrationsOptions = {}): string[] {
   const log = options.log ?? ((message: string) => { console.warn(message) })
   const copy = options.copyFile ?? copyOne
   const copyFolder = options.copyFolder ?? copyBundle
   try {
+    copyRevocations(from, into, copy, log)
     const kept = new Map<string, { readonly principal: string, readonly rows: IntegrationEntry[] }>()
     for (const entry of readInstalledEntries(from, log)) {
       if (!allowedInPrivateWindows(entry) || entry.state === 'off' || entry.principal === undefined) continue

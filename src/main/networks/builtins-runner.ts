@@ -49,6 +49,7 @@ export function startBuiltins (settings: SettingsStore, ctx: SubsystemContext): 
     swarm: swarmNode,
     nym,
     entries: () => integrations.entries(),
+    revocationOf: integrations.revocationOf,
     hasProvider: (code, caller) => ctx.standards?.router.hasProvider(code, caller) ?? false,
     onChange: (listener) => {
       const stops = [

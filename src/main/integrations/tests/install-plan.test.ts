@@ -178,7 +178,7 @@ describe('what stops a plan before any item', () => {
 
 describe('a private window', () => {
   it('refuses an install before anything is read, in the words the person is told', async () => {
-    const { deps, reads } = planDeps(manifestRead([score]), { integrations: { entries: () => [], privateSession: true } })
+    const { deps, reads } = planDeps(manifestRead([score]), { integrations: { entries: () => [], privateSession: true, revocationFor: () => undefined } })
     const result = await buildInstallPlan(deps, { hintedUrl: ORIGIN })
     expect(result).toEqual({ ok: false, refusal: { code: 'private-window', words: 'Integrations cannot be added in a private window. Add them in a normal window.' } })
     expect(reads).toEqual([])
