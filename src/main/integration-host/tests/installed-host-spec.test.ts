@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
+import { BROWSER_SCOPE } from '../../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { LoaderStorage } from '../../../loader/index.js'
 import { BACKGROUND_GRANT_ID } from '../../../standards/risk-table.js'
@@ -32,6 +33,7 @@ describe('installedHostSpec', () => {
       allowedInPrivate: false,
       background: false,
       egress: true,
+      tunnel: false,
       entryUrl: `${ORIGIN}/node.html`,
       source: { storage: BUNDLES, bundleHash: HASH }
     })
@@ -80,6 +82,15 @@ describe('installedHostSpec', () => {
     const second: IntegrationEntry = { ...row!, id: `${row!.id}-2`, key: 'ETH_NET_0_1', privateWindows: false }
     expect(specOf([{ ...row!, privateWindows: true }, second])?.allowedInPrivate).toBe(false)
     expect(specOf([{ ...row!, privateWindows: true }, { ...second, state: 'off' }])?.allowedInPrivate).toBe(true)
+  })
+
+  it('marks a tunnel that holds its reach, and no other type, so only its host is given provideTunnel and opens streams', () => {
+    const relay: Integration = { type: 'tunnel', id: 'node', name: 'Relay', kinds: ['tcp'], entry: 'relay.html' }
+    const tunnelRows = seeded(installed(relay, BROWSER_SCOPE))
+    expect(specOf(tunnelRows, grantFor(relay, ORIGIN, { bundleHash: HASH }))).toMatchObject({ egress: true, tunnel: true })
+    const withheld = grantFor(relay, ORIGIN, { bundleHash: HASH, grants: [{ id: 'tunnel', risk: 8, optional: false, on: false }] })
+    expect(specOf(tunnelRows, withheld)).toMatchObject({ egress: false, tunnel: false })
+    expect(specOf(rows())).toMatchObject({ egress: true, tunnel: false })
   })
 
   it('runs in the background only when the declaration asks to and the person left that switch on', () => {

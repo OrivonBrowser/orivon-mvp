@@ -29,6 +29,7 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
   if (grant?.bundleHash === undefined) return null
   const path = entryCanonicalPath(parsed.origin, declaration.entry)
   if (path === null) return null
+  const egress = holdsEgress(integrations, principal)
   return {
     principal,
     origin: parsed.origin,
@@ -36,7 +37,8 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
     kind: 'installed',
     allowedInPrivate: rows.filter((row) => row.state !== 'off').every(allowedInPrivateWindows),
     background: declaration.background === true && grant.grants.some((item) => item.id === BACKGROUND_GRANT_ID && item.on),
-    egress: holdsEgress(integrations, principal),
+    egress,
+    tunnel: egress && first.type === 'tunnel',
     entryUrl: `${parsed.origin}${path}`,
     source: { storage: bundles, bundleHash: grant.bundleHash }
   }

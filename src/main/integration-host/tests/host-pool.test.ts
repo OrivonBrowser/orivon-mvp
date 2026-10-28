@@ -17,6 +17,7 @@ function specOf (id: string, extra: Partial<HostSpec> = {}): HostSpec {
     allowedInPrivate: true,
     background: false,
     egress: false,
+    tunnel: false,
     entryUrl: `${ORIGIN}/${id}.html`,
     source: { storage: undefined as never, bundleHash: 'h' },
     ...extra

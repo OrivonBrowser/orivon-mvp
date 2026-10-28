@@ -2,6 +2,7 @@
 // Hosts are started on demand and by nothing at launch. Must be listed after integrationsSubsystem and routeSubsystem, and
 // before integrationInstallSubsystem, which ends a host before it removes the integration.
 import { MessageChannelMain, app } from 'electron'
+import type { MessagePortMain, WebContents } from 'electron'
 import { join } from 'node:path'
 import { fail } from '../../broker/errors.js'
 import type { Broker } from '../../broker/broker-contracts.js'
@@ -9,10 +10,13 @@ import type { Principal } from '../../broker/policy/principal.js'
 import { createControlLimiter } from '../../broker/transport/control-limiter.js'
 import { realPortPair } from '../../broker/transport/ipc-subsystem.js'
 import { nodeLoaderStorageIn } from '../../loader/cache/node-storage.js'
-import { INTEGRATION_HOST_NET_CHANNEL } from '../channels.js'
+import { INTEGRATION_HOST_NET_CHANNEL, INTEGRATION_HOST_TUNNEL_PORT_CHANNEL } from '../channels.js'
 import { bundlesRoot } from '../integrations/bundle-folder.js'
 import { holdsEgress } from '../integrations/egress-grant.js'
 import { publishIntegrationHost } from '../registry.js'
+import { createIntegrationTunnels } from '../route/integration-tunnel-server.js'
+import type { IntegrationTunnels } from '../route/integration-tunnel-server.js'
+import { profileIsolationSecret } from '../route/isolation-secret.js'
 import type { Subsystem } from '../registry.js'
 import { hostPartition } from './host-partition.js'
 import { createHostPool } from './host-pool.js'
@@ -24,6 +28,8 @@ import { openedHostOf, openHostView } from './host-view.js'
 import { installedHostSpec } from './installed-host-spec.js'
 import { createHostNet } from './net-bridge.js'
 import type { HostNetDeps } from './net-bridge.js'
+import { createTunnelBridge } from './tunnel-bridge.js'
+import type { TunnelBridge } from './tunnel-bridge.js'
 
 /** The pool, and the one way an installed integration's host is started. */
 export interface IntegrationHost extends HostPool {
@@ -31,10 +37,13 @@ export interface IntegrationHost extends HostPool {
   start: (principal: Principal) => Promise<AcquireResult>
   /** Calls `observer` with the principal and the adapter of every host the pool forks, before the document is opened. The channel of the host is made there. */
   onFork: (observer: (principal: Principal, adapter: HostProcessAdapter) => unknown) => void
+  /** The loopback SOCKS5 server of each tunnel integration that carries something now, over the streams its host opens. */
+  readonly tunnels: IntegrationTunnels
 }
 
 export function createIntegrationHostSubsystem (): Subsystem {
   let pool: HostPool | undefined
+  let servers: IntegrationTunnels | undefined
   return {
     name: 'integration-host',
     afterReady: (ctx) => {
@@ -48,6 +57,8 @@ export function createIntegrationHostSubsystem (): Subsystem {
       const preload = join(import.meta.dirname, '../preload/integration-host.js')
       const observers: Array<(principal: Principal, adapter: HostProcessAdapter) => unknown> = []
       const views = new Set<unknown>()
+      /** The streams a tunnel host carries; a host that is no tunnel's has none. */
+      const bridges = new WeakMap<HostProcessAdapter, TunnelBridge>()
       /** The broker's sockets, read when a host asks: this subsystem starts before the broker is published. */
       const liveNet = (): Broker['net'] => {
         if (ctx.broker === undefined) throw fail('internal', 'the broker is not published yet')
@@ -68,6 +79,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
       const made = createHostPool({
         privateSession: ctx.privateSession,
         fork: (spec) => {
+          let hostContents: WebContents | undefined
           const adapter = createHostProcess({
             open: async () => {
               const host = await openHostView({
@@ -78,7 +90,9 @@ export function createIntegrationHostSubsystem (): Subsystem {
                 preload,
                 tunnelOf: (target) => routes.controller.tunnelOf(target),
                 egress: spec.egress,
+                tunnel: spec.tunnel,
                 beforeLoad: (contents) => {
+                  hostContents = contents
                   if (!spec.egress) return
                   const hostNet = createHostNet({ principal: spec.principal, mainFrame: () => contents.mainFrame, net, createPortPair: realPortPair, limiter, log: (message) => { console.warn(message) } })
                   contents.ipc.handle(INTEGRATION_HOST_NET_CHANNEL, async (event, envelope) => await hostNet.handle(event, envelope))
@@ -93,6 +107,28 @@ export function createIntegrationHostSubsystem (): Subsystem {
             channel: () => new MessageChannelMain() as unknown as HostChannel,
             log: (message) => { console.warn(message) }
           })
+          if (spec.tunnel) {
+            const bridge = createTunnelBridge({
+              principal: spec.principal,
+              send: (message) => { adapter.postMessage(message); return !adapter.exited },
+              // A port is a bearer capability: only the host's main frame is handed it, and nothing else holds the other end.
+              deliver: (id, port) => {
+                if (hostContents === undefined || hostContents.isDestroyed()) return false
+                try {
+                  hostContents.mainFrame.postMessage(INTEGRATION_HOST_TUNNEL_PORT_CHANNEL, { handleId: String(id) }, [port as MessagePortMain])
+                  return true
+                } catch {
+                  return false
+                }
+              },
+              createPortPair: realPortPair,
+              log: (message) => { console.warn(message) }
+            })
+            bridges.set(adapter, bridge)
+            adapter.on('message', (data) => { bridge.receive(data) })
+            // Every stream ends in the turn the host does, so a connection routed through it never outlives the tunnel.
+            adapter.on('exit', () => { bridge.close() })
+          }
           for (const observe of observers) observe(spec.principal, adapter)
           return adapter
         },
@@ -103,13 +139,42 @@ export function createIntegrationHostSubsystem (): Subsystem {
         log: (message) => { console.warn(message) }
       })
       pool = made
+      const specOf = (principal: Principal): ReturnType<typeof installedHostSpec> => installedHostSpec(integrations, bundles, principal)
+      const tunnels = createIntegrationTunnels({
+        profileSecret: profileIsolationSecret(userData),
+        canRun: (principal) => specOf(principal)?.tunnel === true,
+        openThrough: async (principal, host, port, isolation, signal) => {
+          const started = await made.acquire(principal, () => specOf(principal))
+          if (!started.ok) throw fail('unreachable', 'the tunnel integration cannot be started')
+          const bridge = bridges.get(started.adapter)
+          if (bridge === undefined) throw fail('unreachable', 'this integration is not a tunnel')
+          made.touch(principal)
+          return await bridge.openThrough(host, port, isolation, signal)
+        }
+      })
+      servers = tunnels
+      // A server of a tunnel that stopped being one the person allowed does not keep listening.
+      const stopUnheldTunnels = (): void => {
+        tunnels.stopWhere((principal) => specOf(principal)?.tunnel !== true).catch((error: unknown) => { console.warn(`[integration-host] stopping the tunnel of an integration failed: ${String(error)}`) })
+      }
+      integrations.onChange(stopUnheldTunnels)
+      integrations.grants.onChange(stopUnheldTunnels)
       publishIntegrationHost(ctx, {
         ...made,
-        start: async (principal) => await made.acquire(principal, () => installedHostSpec(integrations, bundles, principal)),
-        onFork: (observer) => { observers.push(observer) }
+        start: async (principal) => await made.acquire(principal, () => specOf(principal)),
+        // The server goes first, so no connection is accepted for a host that is on its way out.
+        end: async (principal) => {
+          await tunnels.stop(principal)
+          await made.end(principal)
+        },
+        onFork: (observer) => { observers.push(observer) },
+        tunnels
       })
     },
-    beforeQuit: async () => { await pool?.shutdown() }
+    beforeQuit: async () => {
+      await servers?.stopAll()
+      await pool?.shutdown()
+    }
   }
 }
 

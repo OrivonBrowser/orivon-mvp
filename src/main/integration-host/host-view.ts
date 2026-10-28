@@ -4,7 +4,7 @@
 import { WebContentsView } from 'electron'
 import type { MessagePortMain, Session, WebContents } from 'electron'
 import { originFromUrl } from '../../broker/policy/origin.js'
-import { INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_NET_ARGUMENT, INTEGRATION_HOST_PORT_CHANNEL, INTEGRATION_HOST_READY_CHANNEL } from '../channels.js'
+import { INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_NET_ARGUMENT, INTEGRATION_HOST_PORT_CHANNEL, INTEGRATION_HOST_READY_CHANNEL, INTEGRATION_HOST_TUNNEL_ARGUMENT } from '../channels.js'
 import { lockNavigation } from '../shell/lock-navigation.js'
 import { assertHostConfined, openHostSession } from './host-session.js'
 import type { HostSessionSpec } from './host-session.js'
@@ -20,6 +20,8 @@ export interface HostViewSpec extends HostSessionSpec {
   readonly preload?: string
   /** The declaration reaches the network and holds that reach: its preload is told so, and stands `orivonIntegration.net` and the routed fetch. */
   readonly egress?: boolean
+  /** The declaration is a tunnel with that reach: its preload is also told so, and stands `orivonIntegration.provideTunnel`. */
+  readonly tunnel?: boolean
   /** Called with the web contents before the first load, so whatever answers a request of the document is in place when its script first runs. */
   readonly beforeLoad?: (contents: WebContents) => void
 }
@@ -85,7 +87,7 @@ export async function openHostView (spec: HostViewSpec): Promise<HostView> {
   const view = new WebContentsView({
     webPreferences: {
       session: hostSession,
-      ...(spec.preload === undefined ? {} : { preload: spec.preload, additionalArguments: [`${INTEGRATION_HOST_ENTRY_ARGUMENT}${spec.entryUrl}`, ...(spec.egress === true ? [INTEGRATION_HOST_NET_ARGUMENT] : [])] }),
+      ...(spec.preload === undefined ? {} : { preload: spec.preload, additionalArguments: [`${INTEGRATION_HOST_ENTRY_ARGUMENT}${spec.entryUrl}`, ...(spec.egress === true ? [INTEGRATION_HOST_NET_ARGUMENT] : []), ...(spec.egress === true && spec.tunnel === true ? [INTEGRATION_HOST_TUNNEL_ARGUMENT] : [])] }),
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,

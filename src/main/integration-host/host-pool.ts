@@ -24,6 +24,8 @@ export interface HostSpec {
   readonly background: boolean
   /** Whether the declaration is of a type that reaches the network and holds that reach: only its host is given `orivonIntegration.net`. */
   readonly egress: boolean
+  /** Whether it is a tunnel that holds that reach: only its host is given `orivonIntegration.provideTunnel`, and the browser opens streams in it. */
+  readonly tunnel: boolean
   /** The declared entry document, as an address. */
   readonly entryUrl: string
   readonly source: HostSource
