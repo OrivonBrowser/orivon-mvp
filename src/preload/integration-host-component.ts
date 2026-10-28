@@ -43,7 +43,7 @@ export function installProvidedCallSeam (runtime: Pick<HostRuntime, 'provided' |
     workers: () => workersStarted,
     call: async (code, fn, args, deadlineMs, answers = {}) => {
       const implementation = runtime.provided().get(code)?.[fn]
-      if (typeof implementation !== 'function') throw new Error(`${code} ${fn} is not provided`)
+      if (typeof implementation !== 'function') return { ok: false, code: 'unavailable', message: `${code} ${fn} is not provided` }
       const use = (async (asked: string) => answers[asked] === undefined ? await runtime.surface.use(asked) : Object.fromEntries(Object.entries(answers[asked]).map(([name, value]) => [name, async () => value]))) as unknown as OrivonUse
       const context: ProvidedCallContext = { depth: 1, deadlineAt: Date.now() + deadlineMs, signal: new AbortController().signal, use }
       try {

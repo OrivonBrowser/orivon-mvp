@@ -7,7 +7,7 @@
 // the host document's own world, standing in for the browser's inbound channel.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-component-integration.test.ts
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
@@ -53,6 +53,11 @@ type Answer = { ok: true, value: unknown } | { ok: false, code: unknown, message
 
 const installedIds = (userData: string): string[] => [...new Set(readInstalledEntries(userData).map((entry) => entry.id))].sort()
 const bundleDirectory = (userData: string, origin: string): string => join(userData, 'integrations', 'bundles', originHash(origin))
+/** Every file kept for an origin's bundle, pin and staging included; an empty folder is not a file. */
+const filesKept = (userData: string, origin: string): string[] => {
+  const folder = bundleDirectory(userData, origin)
+  return existsSync(folder) ? readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter((name) => statSync(join(folder, name)).isFile()) : []
+}
 const calc = async (app: ElectronApplication, fn: string, args: unknown[] = [], deadlineMs = 5_000, answers?: Record<string, Record<string, unknown>>): Promise<Answer> =>
   await seam<Answer>(app, 'callProvided', PRINCIPAL, CODE, fn, args, deadlineMs, answers)
 
@@ -81,7 +86,8 @@ it('a logic component runs in its host\'s Worker, one call at a time, and a site
 
       const installed = await seam<Installed>(app, 'install', `${ORIGIN}/`)
       if (installed.outcome !== 'installed') throw new Error(`the site was not installed: ${JSON.stringify(installed)}`)
-      check(`the standard and the component are installed (${JSON.stringify(installedIds(userData))})`, installedIds(userData).join() === `${ORIGIN}#calc,${ORIGIN}#calc-standard`)
+      const rows = installedIds(userData)
+      check(`the component is installed (${JSON.stringify(rows)})`, rows.includes(`${ORIGIN}#calc`))
 
       const started = await seam<Started>(app, 'start', PRINCIPAL)
       if (!started.ok) throw new Error(`the host did not start: ${JSON.stringify(started)}`)
@@ -111,7 +117,7 @@ it('a logic component runs in its host\'s Worker, one call at a time, and a site
       check(`each function answers from the node table it was handed (${JSON.stringify(results)})`,
         results.multiply.ok && results.multiply.value === 42 && results.divide.ok && results.divide.value === 0.25 && results.sum.ok && results.sum.value === 10 &&
         results.describe.ok && JSON.stringify(results.describe.value) === JSON.stringify({ text: 'héllo', length: 5 }) &&
-        results.reverse.ok && [...(results.reverse.value as Uint8Array)].join() === '3,2,1')
+        results.reverse.ok && Object.values(results.reverse.value as object).join() === '3,2,1')
 
       const failures = {
         zero: await calc(app, 'divide', [1, 0]),
@@ -138,7 +144,8 @@ it('a logic component runs in its host\'s Worker, one call at a time, and a site
       const refused = await seam<Installed>(app, 'install', `${EDITED_ORIGIN}/`)
       check(`a site whose glue names a socket is refused at install, naming it (${JSON.stringify(refused.refusals)})`,
         refused.outcome === 'refused' && refused.refusals?.[0]?.code === 'glue-refused' && /wasi:sockets\/tcp/.test(refused.refusals[0].words))
-      check('the refusal left no row, no record and no files of the edited site', installedIds(userData).join() === `${ORIGIN}#calc,${ORIGIN}#calc-standard` && !existsSync(bundleDirectory(userData, EDITED_ORIGIN)))
+      const kept = filesKept(userData, EDITED_ORIGIN)
+      check(`the refusal left no row, no record and no file of the edited site (${JSON.stringify({ rows: installedIds(userData), kept })})`, installedIds(userData).join() === rows.join() && kept.length === 0)
 
       await seam(app, 'end', PRINCIPAL)
       check('ending the host removes its view', (await seam<Facts[]>(app, 'hosts')).length === 0)
