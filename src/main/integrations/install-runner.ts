@@ -25,6 +25,8 @@ import { checkItem } from './item-checks.js'
 import type { ProviderCheckDeps } from './provider-checks.js'
 import { alreadyAdded, bundleUnavailable, declaredDifferently, fileMissing, moduleInvalid, notSaved, otherBundle, tooLarge, tooMany } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
+import { offerRestart } from './restart-offer.js'
+import type { RestartOffer } from './restart-offer.js'
 import { createTurns } from './turns.js'
 import type { Turns } from './turns.js'
 
@@ -36,6 +38,8 @@ export interface InstallRunDeps extends InstallPlanDeps {
   readonly provider: ProviderCheckDeps
   readonly decoders?: ConformanceDeps['decoders']
   readonly invokeFor?: ConformanceDeps['invokeFor']
+  /** Offers the restart a new namespace needs. Absent in a build that cannot start again, which offers none. */
+  readonly restartOffer?: RestartOffer
   /** Asks in the calling tab's panel (`askCaller`). */
   readonly ask: (caller: DialogCaller | undefined, spec: QuestionSpec, signal?: AbortSignal) => Promise<QuestionResult>
 }
@@ -49,7 +53,7 @@ export interface InstallRunRequest extends InstallPlanRequest {
 
 export type InstallRunResult =
   /** Every integration asked about is added. `bundleHash` is set when the site's files were pinned for them. */
-  | { readonly outcome: 'installed', readonly ids: readonly string[], readonly bundleHash: string | undefined }
+  | { readonly outcome: 'installed', readonly ids: readonly string[], readonly bundleHash: string | undefined, readonly restartFor?: readonly string[] }
   /** The person did not press 'Add to browser'. Nothing was written. */
   | { readonly outcome: 'cancelled' }
   /** Nothing was asked or written, for these reasons. */
@@ -243,7 +247,7 @@ async function installOnce (deps: InstallRunDeps, request: InstallRunRequest): P
     try {
       const result = await write(deps, { plan, items, answers: new Map(answer.items.map((given) => [given.id, given])), bundle, checked }, undo)
       if (result.outcome !== 'installed') await takeBack(undo)
-      return result
+      return result.outcome === 'installed' ? await withRestartOffer(deps, request, items, result) : result
     } catch (error) {
       console.warn(`[integrations] an install was taken back: ${String(error)}`)
       await takeBack(undo)
@@ -252,6 +256,13 @@ async function installOnce (deps: InstallRunDeps, request: InstallRunRequest): P
   } finally {
     if (bundle !== undefined && !handedOver) await bundle.discard()
   }
+}
+
+/** The result of an install that wrote, with the namespaces that open after a restart when the person was told. Asked after the write: what the answer is never undoes it. */
+async function withRestartOffer (deps: InstallRunDeps, request: InstallRunRequest, items: readonly PlanItem[], result: Extract<InstallRunResult, { outcome: 'installed' }>): Promise<InstallRunResult> {
+  if (deps.restartOffer === undefined) return result
+  const restartFor = await offerRestart(deps.restartOffer, deps.ask, items, request.caller, request.signal)
+  return restartFor.length === 0 ? result : { ...result, restartFor }
 }
 
 async function takeBack (undo: readonly (() => void | Promise<void>)[]): Promise<void> {
