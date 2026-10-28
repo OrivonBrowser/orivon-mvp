@@ -13,6 +13,13 @@ const MAX_ARGS = 16
 const MAX_PROVIDED = 64
 const MAX_GROUPS = 16
 const MAX_HOST_LENGTH = 253
+const MAX_ISOLATION_LENGTH = 128
+
+/**
+ * The sizes of a tunnel stream, which the browser enforces and the host document keeps to: the bytes either side may have sent that
+ * the other has not taken, and the most one frame carries. A stream's bytes travel on a port of its own, not on this channel.
+ */
+export const TUNNEL_STREAM = { windowBytes: 256 * 1024, frameBytes: 64 * 1024 } as const
 
 /** The browser asks the integration to answer a call, to stop one, hands back an answer to a request of its own, or opens a tunnel stream. */
 export type ToIntegration =
@@ -20,7 +27,7 @@ export type ToIntegration =
   | { readonly type: 'cancel', readonly id: number }
   | { readonly type: 'answer', readonly id: number, readonly ok: true, readonly value: unknown }
   | { readonly type: 'answer', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode }
-  | { readonly type: 'tunnel-open', readonly id: number, readonly host: string, readonly port: number }
+  | { readonly type: 'tunnel-open', readonly id: number, readonly host: string, readonly port: number, readonly isolation: string }
 
 /**
  * What the integration says. `id` of a `reply` is the id of the `call` it answers; the `id` of `use` and `call-code` is the
@@ -28,7 +35,7 @@ export type ToIntegration =
  * answering, which this request is made inside.
  */
 export type FromIntegration =
-  | { readonly type: 'ready', readonly provides: readonly string[] }
+  | { readonly type: 'ready', readonly provides: readonly string[], readonly tunnel?: true }
   | { readonly type: 'reply', readonly id: number, readonly ok: true, readonly value: unknown }
   | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode }
   | { readonly type: 'use', readonly id: number, readonly codes: readonly string[], readonly groups?: readonly string[] }
@@ -83,10 +90,12 @@ export function parseFromIntegration (data: unknown): Parsed<FromIntegration> {
   const { type, id } = data
   switch (type) {
     case 'ready': {
-      const extra = keysOnly(data, ['type', 'provides'])
+      const extra = keysOnly(data, ['type', 'provides', 'tunnel'])
       if (extra !== undefined) return refuse(undefined, extra)
       if (!Array.isArray(data.provides) || data.provides.length > MAX_PROVIDED || !data.provides.every((code) => typeof code === 'string' && parseStandardCode(code) !== null)) return refuse(undefined, 'provides is a list of standard codes')
-      return { ok: true, message: { type, provides: [...data.provides as string[]] } }
+      if (data.tunnel === undefined) return { ok: true, message: { type, provides: [...data.provides as string[]] } }
+      if (data.tunnel !== true) return refuse(undefined, 'tunnel is true when the integration registered its opener')
+      return { ok: true, message: { type, provides: [...data.provides as string[]], tunnel: true } }
     }
     case 'reply': {
       const extra = keysOnly(data, ['type', 'id', 'ok', 'value', 'code'])
@@ -151,11 +160,12 @@ export function parseToIntegration (data: unknown): Parsed<ToIntegration> {
       return { ok: true, message: { type, id, ok: false, code: replyCodeOf(data.code) } }
     }
     case 'tunnel-open': {
-      const extra = keysOnly(data, ['type', 'id', 'host', 'port'])
+      const extra = keysOnly(data, ['type', 'id', 'host', 'port', 'isolation'])
       if (extra !== undefined) return refuse(id, extra)
-      const { host, port } = data
+      const { host, port, isolation } = data
       if (typeof host !== 'string' || host.length === 0 || host.length > MAX_HOST_LENGTH || typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65_535) return refuse(id, 'tunnel-open names a host and a port')
-      return { ok: true, message: { type, id, host, port } }
+      if (typeof isolation !== 'string' || isolation.length === 0 || isolation.length > MAX_ISOLATION_LENGTH) return refuse(id, 'tunnel-open carries the isolation token of the connection')
+      return { ok: true, message: { type, id, host, port, isolation } }
     }
     default:
       return refuse(id, 'an unknown message type')
