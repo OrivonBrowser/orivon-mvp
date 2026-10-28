@@ -187,7 +187,12 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         return found === null || record === undefined ? undefined : { key: record, tabs: found.window.tabs, tabId: found.tabId, print: () => { services.commands.run('page.print', found.window) } }
       }
     }),
-    integrations: integrationsDomain({ service: integrations, modules: OFFICIAL_MODULES, ...(health === undefined ? {} : { healthOf: health.healthOf }) }),
+    integrations: integrationsDomain({
+      service: integrations,
+      modules: OFFICIAL_MODULES,
+      scoreMix: { get: () => services.settings.get('web3.scoreMix'), set: (on) => services.settings.set('web3.scoreMix', on).ok },
+      ...(health === undefined ? {} : { healthOf: health.healthOf })
+    }),
     pages: pagesDomain(services.windows),
     passwords: passwordsDomainFor(services),
     extensions: extensionsDomain({
@@ -263,6 +268,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   const integrationsChanged = (): void => { services.internalPages.publish('integrations.changed', undefined, ['integrations']) }
   integrations.onChange(integrationsChanged)
   health?.onChange(integrationsChanged)
+  // The Scores list shows the switch of `web3.scoreMix`, whoever changed it.
+  services.settings.onChange((change) => { if (change.key === 'web3.scoreMix') integrationsChanged() })
   onVerifierChange(() => { services.internalPages.publish('web3.changed', verifierView(), ['settings']) })
   // Reaches 'extensions' too: it reads and writes 'extensions.developerMode' through this same domain. And 'import',
   // whose history box follows 'history.remember'.

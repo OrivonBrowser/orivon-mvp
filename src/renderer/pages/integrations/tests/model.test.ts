@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countOf, dropIndex, groupsOf, healthWords, movedWords, needsAttention, nudgedIndex, refusalWords, rowKey, rowsOf } from '../model.js'
+import { countOf, dropIndex, groupsOf, healthWords, mixDetail, movedWords, needsAttention, nudgedIndex, refusalWords, rowKey, rowsOf } from '../model.js'
 import type { IntegrationGroup, IntegrationRow, Snapshot } from '../types.js'
 
 function row (id: string, key: string, order: number, extra: Partial<IntegrationRow> = {}): IntegrationRow {
@@ -81,5 +81,15 @@ describe('the words', () => {
     expect(refusalWords('built-in')).toContain('never removed')
     expect(refusalWords('failed', 'This site declares no integrations')).toBe('This site declares no integrations')
     expect(refusalWords('wrong-state')).toBe('That could not be done.')
+  })
+})
+
+describe('mixDetail: what the Scores switch changes', () => {
+  it('says the first provider that answers sets the level while mixing is on, and what a softer colour needs', () => {
+    expect(mixDetail(true)).toBe('The first provider that answers sets the level you see. Softer colours and automatic connection need the first provider and no warnings.')
+  })
+
+  it('says only the first is asked, and that the others learn nothing, while it is off', () => {
+    expect(mixDetail(false)).toBe('Only the first provider is asked, so the others learn nothing about the sites you visit. Softer colours and automatic connection need the first provider and no warnings.')
   })
 })

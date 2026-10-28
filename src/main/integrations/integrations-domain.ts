@@ -1,5 +1,6 @@
 // What the Integrations page may ask of the registry: the rows with their groups, and the changes a person makes to
-// them (move, switch, make default, go back to the built-in, remove, add from a site). Every request is data from a
+// them (move, switch, make default, go back to the built-in, remove, add from a site) and whether the Web3 Score providers
+// are mixed. Every request is data from a
 // document, so each field is checked here; the registry's own refusals come back as a reason the page puts in words.
 // A private window changes order and state for itself only, and adds or removes nothing.
 import { INTEGRATION_TYPES } from '../../contracts/index.js'
@@ -37,6 +38,8 @@ export interface IntegrationsDomainDeps {
   readonly installFrom?: (address: string, caller: InternalCaller) => Promise<DomainReply>
   /** Opens the sheet that finds a provider for a code. Without it an unserved code is only said. */
   readonly findOne?: (code: string, caller: InternalCaller) => void
+  /** The switch of `web3.scoreMix`, which makes every Web3 Score provider that is on be asked. `set` answers whether the setting took it. Without it the page has no switch. */
+  readonly scoreMix?: { readonly get: () => boolean, readonly set: (on: boolean) => boolean }
 }
 
 interface Request {
@@ -87,7 +90,12 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
             canFindOne: deps.findOne !== undefined
           }
         case 'list':
-          return pageList(service.entries(), deps.modules, deps.healthOf ?? defaultHealth)
+          return { ...pageList(service.entries(), deps.modules, deps.healthOf ?? defaultHealth), ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }) }
+        case 'setScoreMix': {
+          if (typeof request.on !== 'boolean') return INVALID
+          if (deps.scoreMix === undefined) return { ok: false, reason: 'unavailable' }
+          return deps.scoreMix.set(request.on) ? { ok: true } : { ok: false, reason: 'failed' }
+        }
         case 'move': {
           const ref = refOf(request)
           if (ref === undefined || !isPosition(request.toIndex)) return INVALID

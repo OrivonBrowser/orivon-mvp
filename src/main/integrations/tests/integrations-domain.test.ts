@@ -194,6 +194,41 @@ describe('the integrations domain: adding from a site', () => {
   })
 })
 
+describe('the integrations domain: mixing several Web3 Score providers', () => {
+  const switchOf = (on: boolean, accepts = true): NonNullable<IntegrationsDomainDeps['scoreMix']> & { now: () => boolean } => {
+    const state = { on }
+    return { now: () => state.on, get: () => state.on, set: (next) => { if (accepts) state.on = next; return accepts } }
+  }
+
+  it('lists whether mixing is on when the build has the switch, and says nothing of it when it has not', async () => {
+    expect(await listOf(domainOver(open(), { scoreMix: switchOf(true) }))).toMatchObject({ scoreMix: true })
+    expect(await listOf(domainOver(open(), { scoreMix: switchOf(false) }))).toMatchObject({ scoreMix: false })
+    expect('scoreMix' in await listOf(domainOver(open()))).toBe(false)
+  })
+
+  it('turns mixing on and off, and lists it as it was set', async () => {
+    const mixing = switchOf(true)
+    const ask = domainOver(open(), { scoreMix: mixing })
+    expect(await ask({ type: 'setScoreMix', on: false })).toEqual({ ok: true })
+    expect(mixing.now()).toBe(false)
+    expect(await listOf(ask)).toMatchObject({ scoreMix: false })
+    expect(await ask({ type: 'setScoreMix', on: true })).toEqual({ ok: true })
+    expect(mixing.now()).toBe(true)
+  })
+
+  it('refuses a value that is not true or false, and changes nothing', async () => {
+    const mixing = switchOf(true)
+    const ask = domainOver(open(), { scoreMix: mixing })
+    for (const on of [undefined, 'false', 0, null, {}]) expect(await ask({ type: 'setScoreMix', on })).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(mixing.now()).toBe(true)
+  })
+
+  it('says the control is unavailable in a build without the switch, and failed when the setting would not take it', async () => {
+    expect(await domainOver(open())({ type: 'setScoreMix', on: false })).toEqual({ ok: false, reason: 'unavailable' })
+    expect(await domainOver(open(), { scoreMix: switchOf(true, false) })({ type: 'setScoreMix', on: false })).toEqual({ ok: false, reason: 'failed' })
+  })
+})
+
 describe('the integrations domain: in a private window', () => {
   /** A profile with the built-ins and one installed integration the person allowed there, opened as a private session over a copy. */
   function privateOver (): { ask: (command: unknown) => Promise<unknown>, userData: string } {

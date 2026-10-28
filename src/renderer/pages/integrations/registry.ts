@@ -6,6 +6,7 @@ import type { Place } from './router.js'
 import type { EntrySection, IntegrationType, PageView, SidebarItem, TypeInfo, TypeView } from './types.js'
 import { entryView } from './views/entry-shell.js'
 import { pendingView } from './views/pending.js'
+import { scoresView } from './views/scores-header.js'
 import { typeListView } from './views/type-list.js'
 
 export type { EntrySection, PageContext, PageView, SidebarItem, TypeInfo, TypeView } from './types.js'
@@ -47,7 +48,9 @@ export const SIDEBAR: ReadonlyArray<SidebarItem | 'separator'> = [
 ]
 
 /** A type that needs more than the generic list gets its own view here, one line each. */
-export const TYPE_VIEWS: Readonly<Partial<Record<IntegrationType, TypeView>>> = {}
+export const TYPE_VIEWS: Readonly<Partial<Record<IntegrationType, TypeView>>> = {
+  'web3-score': scoresView
+}
 
 /** One per line; shown sorted by `order`. */
 export const ENTRY_SECTIONS: readonly EntrySection[] = []
