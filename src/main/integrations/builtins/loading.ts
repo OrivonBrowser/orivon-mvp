@@ -36,7 +36,7 @@ export function followLoadOrder (rows: readonly LoadRow[]): (entries: readonly I
       const slots = group.flatMap((entry, index) => isLoadingRow(entry) ? [index] : [])
       const wanted = rows.flatMap((row) => recordTypeOf(row.id) === key ? group.filter((entry) => entry.id === loadEntryId(row.id)) : [])
       const sequence = [...wanted, ...group.filter((entry) => isLoadingRow(entry) && !wanted.includes(entry))]
-      const target = group.map((entry, index) => slots.includes(index) ? sequence[slots.indexOf(index)] : entry)
+      const target = group.map((entry, index) => slots.includes(index) ? sequence[slots.indexOf(index)] ?? entry : entry)
       for (const [index, entry] of target.entries()) {
         const placed = move(current, { id: entry.id, key }, index)
         if (!placed.ok) return placed
