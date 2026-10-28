@@ -3,7 +3,7 @@
 import type { ShellInstaller } from '../shell/shell-installers.js'
 import { installSealSeamGlobal } from './seal-test-seam.js'
 
-export const installSealSeam: ShellInstaller = {
+export const installIntegrationHostSealSeam: ShellInstaller = {
   name: 'integration-host-seal-seam',
   install: (_app, _services, ctx) => {
     installSealSeamGlobal((target) => {
