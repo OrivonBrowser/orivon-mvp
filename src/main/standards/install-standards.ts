@@ -39,7 +39,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, verifie
   }
   rateBuiltins(standards.connectionLevels)
 
-  // A node answers while its row in the registry is on, and in the place the person gave it. The Web3 Score provider has no row yet and answers as before.
+  // A node answers while its row in the registry is on, and in the place the person gave it. The Web3 Score provider has no row, so it answers after the rows.
   if (ctx.integrations !== undefined) {
     const table = createRegistryProviders({ integrations: ctx.integrations, held: (code) => standards.providers.held(code), coreFor: (code) => standards.providers.coreFor(code) })
     table.bind(HELIOS_ID, ETH_NET_PROVIDER_ID)

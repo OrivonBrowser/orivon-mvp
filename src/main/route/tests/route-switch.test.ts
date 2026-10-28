@@ -199,6 +199,34 @@ describe('removing a website\'s separate storage', () => {
     expect(routeSwitch.noticeFor(SITE, 'nym')).toBe('nym')
   })
 
+  it('lets go of what the website kept in the IPFS node under each profile it clears, and under no other', async () => {
+    const removeSiteStorage = vi.fn(async () => {})
+    const forgetKeptFiles = vi.fn(async () => {})
+    const { routeSwitch, store } = setup({ world: { removeSiteStorage, forgetKeptFiles } })
+    store.keepApart(SITE, 'nym')
+    store.keepApart(SITE, 'direct')
+    expect(await routeSwitch.removeSiteStorage(SITE)).toBe(true)
+    expect(forgetKeptFiles.mock.calls).toEqual([[SITE, 'nym'], [SITE, 'direct']])
+    expect(removeSiteStorage).toHaveBeenCalledTimes(2)
+    expect(store.isApart(SITE, 'nym')).toBe(false)
+    expect(store.isApart(SITE, 'direct')).toBe(false)
+  })
+
+  it('clears the rest and says so when the node may still hold files kept in a profile, and keeps that profile listed so the removal can be repeated', async () => {
+    const removeSiteStorage = vi.fn(async () => {})
+    const forgetKeptFiles = vi.fn(async (_origin: string, profile: string) => { if (profile === 'nym') throw new Error('the IPFS node is off') })
+    const { routeSwitch, store } = setup({ world: { removeSiteStorage, forgetKeptFiles } })
+    store.keepApart(SITE, 'nym')
+    store.keepApart(SITE, 'socks5')
+    await expect(routeSwitch.removeSiteStorage(SITE)).rejects.toThrow('the IPFS node is off')
+    expect(removeSiteStorage).toHaveBeenCalledTimes(2)
+    expect(store.isApart(SITE, 'nym')).toBe(true)
+    expect(store.isApart(SITE, 'socks5')).toBe(false)
+    forgetKeptFiles.mockImplementation(async () => {})
+    expect(await routeSwitch.removeSiteStorage(SITE)).toBe(true)
+    expect(store.isApart(SITE, 'nym')).toBe(false)
+  })
+
   it('refuses an origin that has no storage of its own, an installed app among them', async () => {
     const removeSiteStorage = vi.fn(async () => {})
     const { routeSwitch } = setup({ world: { removeSiteStorage } })

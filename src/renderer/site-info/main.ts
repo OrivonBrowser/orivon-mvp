@@ -7,6 +7,7 @@ import type { ApplyOutcome } from '../../main/install/app-updates.js'
 import { renderMainPage } from './main-view.js'
 import { renderWeb3Page } from './web3-view.js'
 import { renderDataPage } from './data-view.js'
+import { renderLoadingPage } from './loading-view.js'
 import { createTunnelsPage } from './tunnels-page.js'
 import type { SitePermissionsView } from '../../main/site-settings/site-permissions-view.js'
 import type { SiteKind } from '../../main/site-settings/kinds.js'
@@ -39,6 +40,9 @@ interface OrivonSiteInfo {
   clearCookies: () => Promise<void>
   reload: () => Promise<void>
   reviewPermissions: () => Promise<void>
+  setLoadFrom: (row: string | null) => Promise<boolean>
+  setCrossCheck: (on: boolean) => Promise<boolean>
+  openLoadOrder: () => Promise<void>
   openSiteSettings: () => Promise<void>
   openTunnelSettings: (everywhere: boolean) => Promise<void>
   openExtensions: () => Promise<void>
@@ -73,8 +77,9 @@ const mainSection = must(document.querySelector<HTMLElement>('#main-page'), '#ma
 const web3Section = must(document.querySelector<HTMLElement>('#web3-page'), '#web3-page missing')
 const dataSection = must(document.querySelector<HTMLElement>('#data-page'), '#data-page missing')
 const tunnelsSection = must(document.querySelector<HTMLElement>('#tunnels-page'), '#tunnels-page missing')
+const loadingSection = must(document.querySelector<HTMLElement>('#loading-page'), '#loading-page missing')
 
-type Page = 'main' | 'web3' | 'data' | 'tunnels'
+type Page = 'main' | 'web3' | 'data' | 'tunnels' | 'loading'
 
 let page: Page = bridge.initialPage
 let info: SiteInfo | null = null
@@ -96,6 +101,8 @@ const touchedKinds = new Set<SiteKind>()
 let permissionsMoreOpen = false
 let permissionsChanged = false
 let dataView: DataPageView = { cookiesOpen: false, armed: null, deleted: false }
+/** The Load from page was just opened: its first drawing puts the keyboard on the lit radio. */
+let loadingOpened = false
 let disarmTimer: ReturnType<typeof setTimeout> | undefined
 /** A second press within this long confirms a delete. */
 const ARM_MS = 4000
@@ -127,6 +134,7 @@ function renderCurrent (): void {
   web3Section.hidden = page !== 'web3'
   dataSection.hidden = page !== 'data'
   tunnelsSection.hidden = page !== 'tunnels'
+  loadingSection.hidden = page !== 'loading'
 
   if (page === 'main' && info !== null) {
     const permissions = sitePermissions === null ? null : { view: sitePermissions, touched: touchedKinds, moreOpen: permissionsMoreOpen, changed: permissionsChanged }
@@ -155,10 +163,20 @@ function renderCurrent (): void {
       onReviewPermissions: () => { void bridge.reviewPermissions() },
       onApplyUpdate: (cid) => { void applyUpdate(cid) },
       onOpenHome: () => { void bridge.openHome() },
-      onOpenSupport: () => { void bridge.openSupport() }
+      onOpenSupport: () => { void bridge.openSupport() },
+      onOpenLoadFrom: () => { page = 'loading'; loadingOpened = true; renderCurrent() },
+      onUseMyOrder: () => { void chooseLoadFrom(null) }
     }, updateFailure)
   } else if (page === 'tunnels' && info !== null) {
     tunnelsPage.render(tunnelsSection, info)
+  } else if (page === 'loading' && info !== null) {
+    renderLoadingPage(loadingSection, info, trust, {
+      onBack: () => { page = 'main'; renderCurrent() },
+      onChoose: (row) => { void chooseLoadFrom(row) },
+      onCrossCheck: (on) => { void chooseCrossCheck(on) },
+      onOpenOrder: () => { void bridge.openLoadOrder() }
+    }, loadingOpened)
+    loadingOpened = false
   } else if (page === 'web3') {
     renderWeb3Page(web3Section, trust, () => { page = 'main'; renderCurrent() }, () => { void bridge.openScoreHelp() })
   } else if (page === 'data' && info !== null) {
@@ -200,6 +218,22 @@ async function refreshPendingTrust (): Promise<void> {
   trust = await bridge.trust()
   renderCurrent()
   if (trust?.judged.status === 'pending' || trust?.homePending === true) setTimeout(() => { void refreshPendingTrust() }, PENDING_RETRY_MS)
+}
+
+/** Stores where this site loads from and reloads the tab, which closes this popup; one that stays reads what loads the page now. */
+async function chooseLoadFrom (row: string | null): Promise<void> {
+  const stored = await bridge.setLoadFrom(row)
+  page = 'main'
+  renderCurrent()
+  if (!stored) return
+  trust = await bridge.trust()
+  renderCurrent()
+}
+
+async function chooseCrossCheck (on: boolean): Promise<void> {
+  if (await bridge.setCrossCheck(on)) return
+  // Main refused: the switch goes back to what is stored.
+  renderCurrent()
 }
 
 async function openWeb3 (): Promise<void> {

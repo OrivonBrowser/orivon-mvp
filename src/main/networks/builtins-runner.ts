@@ -5,7 +5,7 @@
 import { session } from 'electron'
 import { createBuiltinHealth } from '../integrations/builtin-health.js'
 import type { HealthSettingKey } from '../integrations/builtin-health.js'
-import { builtinEnvFor, mirrorBuiltins } from '../integrations/seed-builtins.js'
+import { mirrorBuiltins } from '../integrations/seed-builtins.js'
 import { publishIntegrationHealth } from '../registry.js'
 import type { SubsystemContext } from '../registry.js'
 import type { SettingsStore } from '../settings/settings-store.js'
@@ -39,7 +39,7 @@ export function startBuiltins (settings: SettingsStore, ctx: SubsystemContext): 
       }
     }
   }
-  mirrorBuiltins(integrations, builtinEnvFor(ctx), { settings: { get: (key) => settings.get(key), onChange: (listener) => settings.onChange(listener) }, extensions })
+  mirrorBuiltins(integrations, { settings: { get: (key) => settings.get(key), onChange: (listener) => settings.onChange(listener) }, extensions })
 
   const nym = nymSourceFor(ctx)
   publishIntegrationHealth(ctx, createBuiltinHealth({

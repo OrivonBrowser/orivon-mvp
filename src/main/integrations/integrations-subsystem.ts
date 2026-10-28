@@ -5,7 +5,7 @@ import { publishIntegrations } from '../registry.js'
 import type { Subsystem, SubsystemContext } from '../registry.js'
 import { createIntegrationsService } from './integrations-service.js'
 import type { IntegrationsService } from './integrations-service.js'
-import { builtinEnvFor, seedBuiltins } from './seed-builtins.js'
+import { builtinEnv, seedBuiltins } from './seed-builtins.js'
 
 export function createIntegrationsSubsystem (make: (ctx: SubsystemContext) => IntegrationsService = (ctx) => createIntegrationsService({ userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession })): Subsystem {
   return {
@@ -13,7 +13,7 @@ export function createIntegrationsSubsystem (make: (ctx: SubsystemContext) => In
     afterReady: (ctx: SubsystemContext) => {
       const service = make(ctx)
       publishIntegrations(ctx, service)
-      seedBuiltins(service, builtinEnvFor(ctx))
+      seedBuiltins(service, builtinEnv())
     }
   }
 }
