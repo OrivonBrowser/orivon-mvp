@@ -1,3 +1,5 @@
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { entriesOf } from '../../../integrations/registry-model.js'
@@ -63,6 +65,9 @@ describe('the rows of asking each time', () => {
     const normal = open(dir)
     start(normal)
     expect(normal.change((entries) => chooseHandler(entries, { scheme: 'magnet', origin: APP, name: 'torrent.example', now: 1 })).ok).toBe(true)
+    // As the copier leaves the folder: the chosen app stays behind and the file names the scheme whose active row that was.
+    const file = join(dir, 'integrations', 'installed.json')
+    writeFileSync(file, JSON.stringify({ ...(JSON.parse(readFileSync(file, 'utf8')) as object), handBack: [{ type: 'link-scheme', key: 'magnet' }] }))
     const privateSession = open(dir, true)
     start(privateSession)
     expect(rows(privateSession, 'magnet')).toEqual([`${ASK_EACH_TIME}:on`])
