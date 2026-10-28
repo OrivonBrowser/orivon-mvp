@@ -15,6 +15,7 @@ import type { NameEvidence } from '../../verifier/name-evidence.js'
 
 const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
 const WAIT = 20
+const LIVE = { kind: 'cid', value: CID } as const
 const LISTED: ShownAt = { kind: 'name', name: 'listed.eth' }
 const OTHER: ShownAt = { kind: 'name', name: 'other.eth' }
 
@@ -36,7 +37,7 @@ const appNaming = (domain: string): ManifestAtRoot => ({ kind: 'app', bytes: new
 
 async function trustAt (origin: string, at: ShownAt, verdict: ProviderVerdict, read: ManifestAtRoot = { kind: 'website' }): Promise<{ trust: ReturnType<typeof withProviderVerdict>, reads: number }> {
   const src = source(read)
-  const placement = await placementOf(src, origin, null, CID, verdict, at, WAIT)
+  const placement = await placementOf(src, origin, null, LIVE, verdict, at, WAIT)
   return { trust: withProviderVerdict(liveTrust(origin), verdict, placement), reads: src.rootReads }
 }
 
@@ -74,10 +75,37 @@ describe('an evaluation that lists names', () => {
   it('shows the shield from the page\'s real origin: the shown name decides, not the provider id alone', async () => {
     const trust = liveTrust('https://listed.eth')
     const at = shownAt('https://listed.eth', providerIdFor(trust), false)
-    expect(withProviderVerdict(trust, verdict, await placementOf(source({ kind: 'website' }), 'https://listed.eth', null, CID, verdict, at, WAIT)).displayedLevel).toBe(4)
+    expect(withProviderVerdict(trust, verdict, await placementOf(source({ kind: 'website' }), 'https://listed.eth', null, LIVE, verdict, at, WAIT)).displayedLevel).toBe(4)
     const elsewhere = liveTrust('https://evil.eth')
     const evil = shownAt('https://evil.eth', providerIdFor(elsewhere), false)
-    expect(withProviderVerdict(elsewhere, verdict, await placementOf(source({ kind: 'website' }), 'https://evil.eth', null, CID, verdict, evil, WAIT)).displayedLevel).toBe(2)
+    expect(withProviderVerdict(elsewhere, verdict, await placementOf(source({ kind: 'website' }), 'https://evil.eth', null, LIVE, verdict, evil, WAIT)).displayedLevel).toBe(2)
+  })
+})
+
+describe('an evaluation of Level 1 or 2 that lists names', () => {
+  it.each([1, 2])('is this page\'s own account at a listed name, and another page\'s at an unlisted one (Level %i)', async (level) => {
+    const verdict = judged(level, ['listed.eth'])
+    expect((await trustAt('https://listed.eth', LISTED, verdict)).trust).toMatchObject({ displayedLevel: 2, judgedShown: false, judgedElsewhere: false, nameBinding: 'listed' })
+    const elsewhere = (await trustAt('https://other.eth', OTHER, verdict)).trust
+    expect(elsewhere).toMatchObject({ displayedLevel: 2, judgedShown: false, judgedElsewhere: true, nameBinding: 'unlisted' })
+    expect(web3Score(elsewhere)).toMatchObject({ level: 2, judgedBy: undefined, unscored: false })
+  })
+})
+
+describe('an evaluation that lists names this client cannot use', () => {
+  const unusable = (): ProviderVerdict => {
+    const verdict = judged(4, [])
+    return verdict.status === 'judged' ? { ...verdict, evaluation: { ...verdict.evaluation, namesUnusable: true } } : verdict
+  }
+
+  it('counts at no name, and reads no manifest, for manifest-less content', async () => {
+    const { trust, reads } = await trustAt('https://attacker.eth', { kind: 'name', name: 'attacker.eth' }, unusable())
+    expect(reads).toBe(0)
+    expect(trust).toMatchObject({ displayedLevel: 2, judgedShown: false, judgedElsewhere: true, nameBinding: 'unlisted' })
+  })
+
+  it('still counts at the content\'s own address', async () => {
+    expect((await trustAt(`https://${CID}.ipfs.orivon`, { kind: 'own-address' }, unusable())).trust).toMatchObject({ displayedLevel: 4, nameBinding: 'own-address' })
   })
 })
 

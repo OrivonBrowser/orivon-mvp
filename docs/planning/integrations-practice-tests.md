@@ -606,6 +606,48 @@ PT-P2-16-1  The Load from page fits the 380 px popover with a long server host n
   Status:    open
 ````
 
+### FX-07 Scores and site info tell the truth: a bundle-hash judgement counts only at its names, a plain-HTTP page is never secure, an unlisted name shows no provider detail
+
+````
+PT-FX-07-1  A name that serves a judged app's files from its own server shows Level 2, not the judged level
+  Added:     2026-10-27, FX-07, branch wip/int-FX-07
+  Check:     Two .eth names serve the same files checked against one DDOC hash tree, one of them the app's home, and a score provider has judged that tree at Level 4 with no names listed. Neither name shows Level 4, and the Web3 Score page of each says the provider's judgement is not counted there.
+  Why here:  The unit tests build the evidence by hand; only a real name record, a real https mount that checks every file against the tree, and a provider file served over the real route show that the site info of the mirror reads Level 2 and not the judged level.
+  Setup:     A build with the test seam's fixture names and a fixture score provider (the Web3 Score provider setting pointed at it). Two fixture names, wallet.eth and evil.eth, each with a content.https record for a fixture server that serves the same app files, and a content.ddoc record naming the tree's bundle hash. The provider file holds an evaluation of that bundle hash at Level 4 with no names and a summary. A fresh profile.
+  Steps:     1. Open https://wallet.eth, press the shield, open the Web3 Score page and read the Website level and the disclaimer line.
+             2. Do the same for https://evil.eth.
+  Expected:  Both pages read Website level 2 with the line saying the provider judged these files but its manifest names no home, or could not be read, so the judged level is not counted here and the level shown is what this browser observed. Neither shows the provider's summary, and the toolbar mark reads Web2.5.
+  Failure:   A name showing Level 4 with the provider's name: the judgement was borrowed by a name that only serves the files.
+  Evidence:  A screenshot of the Web3 Score page for each name.
+  Status:    open
+````
+
+````
+PT-FX-07-2  Site info for a page that came over plain HTTP says so, offers no Certificate, and reads the same with a DDOC tree
+  Added:     2026-10-27, FX-07, branch wip/int-FX-07
+  Check:     A name whose only usable record is content.http, with the HTTP row of Load sites from turned On, opens, and its site info reads "Connection is not secure: this page came over plain HTTP" with no Certificate row; the same holds when the name also names a DDOC tree the files are checked against.
+  Why here:  The unit tests build the evidence by hand and the Certificate row is drawn by the popover's own page; only a real popover over a real plain-HTTP load shows the words fit the row, the Certificate row is gone and the address pill's Unprotected mark agrees with it. It needs the verifier to serve https and http records under the name, which the automated specs do not yet do end to end.
+  Setup:     A build that serves https and http records (the test seam's fixture names), a loopback fixture web server, a fixture name shop.eth with content.http pointing at it and, for the second pass, a content.ddoc record naming the tree of the fixture files. A fresh profile with the HTTP row set to On in Settings, Web3, Load sites from.
+  Steps:     1. Open https://shop.eth and read the address pill. 2. Open site info (the key button), read the top row and look for a Certificate row below the Loaded from block. 3. Add the content.ddoc record, reload, and read the same rows again. 4. Turn the HTTP row Off and open a name with an https record: read the top row and the Certificate row.
+  Expected:  Steps 1 and 2: the pill shows Unprotected in red, the top row reads Connection is not secure: this page came over plain HTTP and fits the popover on two lines at most, and there is no Certificate row. Step 3: the same words and no Certificate row, with the Loaded from block saying the files were checked against the tree. Step 4: the top row reads Connection is secure and the Certificate row opens Orivon's certificate.
+  Failure:   Connection is secure over a plain-HTTP load, or a Certificate row on it, means the transport was lost on the way to site info; a missing Certificate row on the https page means the row is hidden too widely.
+  Evidence:  A screenshot of the popover for steps 2, 3 and 4.
+  Status:    open
+````
+
+````
+PT-FX-07-3  The Web3 Score page of a name the provider does not list shows nothing of the provider's account of other files
+  Added:     2026-10-27, FX-07, branch wip/int-FX-07
+  Check:     A provider has judged a website at Level 2, listing one name, with a summary and Operations and Connections rows. At a second name that points at the same content, the Web3 Score page shows the observed level, says the provider judged the content for other names, and prints no summary, Operations or Connections.
+  Why here:  The unit tests check the flag the page reads; only the real popover shows that the summary and the two lists are gone from the page, not only dimmed.
+  Setup:     A fixture score provider serving an evaluation at Level 2 with names ["listed.eth"], a summary, and one operation and one connection; two fixture names, listed.eth and other.eth, with the same contenthash. A fresh profile with the provider setting pointed at the fixture.
+  Steps:     1. Open https://listed.eth, press the shield, open the Web3 Score page and read it. 2. Do the same for https://other.eth.
+  Expected:  Step 1: Website level 2 with the provider's summary, an Operations block and a Connections block, each judged by the provider. Step 2: Website level 2 with the line naming listed.eth as the name the provider judged, and none of the summary, Operations or Connections. The toolbar mark reads Web2.5 at both.
+  Failure:   The summary or either block at other.eth: the provider's account of listed.eth was shown at a name it does not list.
+  Evidence:  A screenshot of the Web3 Score page for each name.
+  Status:    open
+````
+
 ### P2-17 Cross-check two sources by SHA-256
 
 ### P2-18a Broad grants, the question and confirmed grants
