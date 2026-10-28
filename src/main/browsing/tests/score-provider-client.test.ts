@@ -354,3 +354,84 @@ describe('providerName', () => {
     expect(await named({ [`${BASE}/provider.json`]: ok({ standard: 'other' }) }, BASE)).toBe(BASE)
   })
 })
+
+describe('the connection of an installed integration', () => {
+  const PINNED = 'sha256:' + 'ab'.repeat(32)
+  const PINNED_BUCKET = bucketOf(PINNED, 2)
+  const connection = (level: number): FetchedJson => ok({
+    standard: SCORE_STANDARD,
+    subject: 'connection',
+    bucket: PINNED_BUCKET,
+    entries: [{ id: PINNED, name: 'Bitcoin node', evaluated: '2026-10-03', trustlessity: { level } }]
+  })
+  const withConnection = (level: number): Record<string, FetchedJson> => ({ [`${BASE}/provider.json`]: ok(DESCRIPTOR), [`${BASE}/connection/${PINNED_BUCKET}.json`]: connection(level) })
+
+  function connectionClient (files: Record<string, FetchedJson>, clock = { t: 0 }) {
+    const provider = fakeProvider(files)
+    const made = createScoreProviderClient({ providerAddress: () => BASE, isDevEthName: () => false, fetchJson: provider.fetchJson, now: () => clock.t })
+    return { ...made, asked: provider.asked, clock }
+  }
+
+  it('reads the connection bucket of the identifier, after the description, and no website bucket', async () => {
+    const { connectionVerdictFor, asked } = connectionClient(withConnection(2))
+    expect(await connectionVerdictFor(PINNED)).toMatchObject({ status: 'judged', provider: { name: 'Test provider', address: BASE }, evaluation: { id: PINNED, trustlessity: { level: 2, privacy: false } } })
+    expect(asked).toEqual([`${BASE}/provider.json`, `${BASE}/connection/${PINNED_BUCKET}.json`])
+  })
+
+  it('asks only for the bucket, never the identifier', async () => {
+    const { connectionVerdictFor, asked } = connectionClient(withConnection(2))
+    await connectionVerdictFor(PINNED)
+    expect(asked.some((url) => url.includes(PINNED.slice(7)))).toBe(false)
+  })
+
+  it('reports no score for a bucket the provider lacks, and unreachable for one it served wrongly', async () => {
+    expect(await connectionClient({ [`${BASE}/provider.json`]: ok(DESCRIPTOR) }).connectionVerdictFor(PINNED)).toEqual({ status: 'no-score', provider: { name: 'Test provider', address: BASE } })
+    const website = ok({ standard: SCORE_STANDARD, subject: 'website', bucket: PINNED_BUCKET, entries: [] })
+    expect(await connectionClient({ [`${BASE}/provider.json`]: ok(DESCRIPTOR), [`${BASE}/connection/${PINNED_BUCKET}.json`]: website }).connectionVerdictFor(PINNED))
+      .toMatchObject({ status: 'unreachable', reason: expect.stringMatching(/different bucket/) })
+  })
+
+  it('asks nobody about no identifier, and nobody when no provider is set', async () => {
+    const { connectionVerdictFor, asked } = connectionClient(withConnection(2))
+    expect(await connectionVerdictFor(undefined)).toEqual({ status: 'not-assessable', address: BASE })
+    expect(asked).toEqual([])
+    const off = createScoreProviderClient({ providerAddress: () => ' ', isDevEthName: () => false, fetchJson: async () => ({ kind: 'missing' }) })
+    expect(await off.connectionVerdictFor(PINNED)).toEqual({ status: 'off' })
+  })
+
+  it('shares the description and its cache with the website lookups, but keeps the two subjects apart for one identifier', async () => {
+    const files: Record<string, FetchedJson> = {
+      ...withConnection(1),
+      [`${BASE}/website/${PINNED_BUCKET}.json`]: ok({ standard: SCORE_STANDARD, subject: 'website', bucket: PINNED_BUCKET, entries: [{ id: PINNED, name: 'Site', evaluated: '2026-10-03', trustlessity: { level: 4 } }] })
+    }
+    const { connectionVerdictFor, verdictFor, asked } = connectionClient(files)
+    expect(await verdictFor(PINNED)).toMatchObject({ evaluation: { trustlessity: { level: 4 } } })
+    expect(await connectionVerdictFor(PINNED)).toMatchObject({ evaluation: { trustlessity: { level: 1 } } })
+    expect(asked.filter((url) => url.endsWith('provider.json'))).toHaveLength(1)
+    expect(asked).toHaveLength(3)
+  })
+
+  it('keeps what the provider last settled while it cannot be asked, and shows it without asking', async () => {
+    const files = withConnection(2)
+    const { connectionVerdictFor, connectionSettled, clock } = connectionClient(files)
+    expect(connectionSettled(PINNED)).toBeUndefined()
+    await connectionVerdictFor(PINNED)
+    expect(connectionSettled(PINNED)).toMatchObject({ status: 'judged', evaluation: { trustlessity: { level: 2 } } })
+    files[`${BASE}/provider.json`] = { kind: 'failed', reason: 'down' }
+    clock.t = 11 * 60_000
+    expect(await connectionVerdictFor(PINNED)).toMatchObject({ status: 'judged', evaluation: { trustlessity: { level: 2 } } })
+    files[`${BASE}/provider.json`] = ok(DESCRIPTOR)
+    files[`${BASE}/connection/${PINNED_BUCKET}.json`] = connection(1)
+    clock.t = 22 * 60_000
+    await connectionVerdictFor(PINNED)
+    expect(connectionSettled(PINNED)).toMatchObject({ evaluation: { trustlessity: { level: 1 } } })
+  })
+
+  it('forgets what it settled when asked to forget', async () => {
+    const { connectionVerdictFor, connectionSettled, forget } = connectionClient(withConnection(3))
+    await connectionVerdictFor(PINNED)
+    expect(connectionSettled(PINNED)).toMatchObject({ status: 'judged' })
+    forget()
+    expect(connectionSettled(PINNED)).toBeUndefined()
+  })
+})

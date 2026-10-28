@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SCORE_STANDARD, findEvaluation, parseDescriptor, scoreIdOf, scoreIdOfReported, verdictToShow } from '../score-provider.js'
+import { SCORE_STANDARD, connectionIdOf, findEvaluation, parseDescriptor, scoreIdOf, scoreIdOfReported, verdictToShow } from '../score-provider.js'
 import type { ProviderVerdict } from '../score-provider.js'
 
 const HASH = 'sha256:' + 'ab'.repeat(32)
@@ -242,5 +242,55 @@ describe('names', () => {
     expect(namesOf(['vitalik.eth'], 'operation')).toEqual([])
     const file = bucketFile([entry({ names: ['a.eth'], security: { level: 9 } })])
     expect(findEvaluation(file, 'website', '4c', HASH)).toMatchObject({ kind: 'found', evaluation: { names: ['a.eth'] } })
+  })
+})
+
+describe('connectionIdOf', () => {
+  it('files an integration under the identifier its website evaluation uses: a bundle hash, or a CID under cid:', () => {
+    expect(connectionIdOf(HASH)).toBe(HASH)
+    expect(connectionIdOf(`cid:${CID}`)).toBe(`cid:${CID}`)
+  })
+
+  it('refuses text that names no pinned content, or names it in a shape the standard does not', () => {
+    expect(connectionIdOf('')).toBeUndefined()
+    expect(connectionIdOf('ab'.repeat(32))).toBeUndefined()
+    expect(connectionIdOf('sha256:' + 'AB'.repeat(32))).toBeUndefined()
+    expect(connectionIdOf('cid:QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG')).toBeUndefined()
+    expect(connectionIdOf(CID)).toBeUndefined()
+    expect(connectionIdOf(`arw:${ARW}`)).toBeUndefined()
+    expect(connectionIdOf('https://site.example')).toBeUndefined()
+  })
+})
+
+describe('a connection bucket', () => {
+  const connectionFile = (entries: unknown[], overrides: Record<string, unknown> = {}): Record<string, unknown> => bucketFile(entries, { subject: 'connection', ...overrides })
+  const connectionLookup = (entries: unknown[], overrides: Record<string, unknown> = {}, id = HASH): ReturnType<typeof findEvaluation> =>
+    findEvaluation(connectionFile(entries, overrides), 'connection', '4c', id)
+
+  it('holds an evaluation of the connection of the integration pinned from the content the identifier names', () => {
+    expect(connectionLookup([entry({ name: 'Bitcoin node', trustlessity: { level: 2, privacy: false } })])).toMatchObject({
+      kind: 'found',
+      evaluation: { id: HASH, name: 'Bitcoin node', trustlessity: { level: 2, privacy: false }, operations: [], connections: [], names: [] }
+    })
+    const cid = `cid:${CID}`
+    expect(connectionLookup([entry({ id: cid })], {}, cid)).toMatchObject({ kind: 'found', evaluation: { id: cid } })
+  })
+
+  it('is on the connection scale: 1 to 3, privacy only at 3', () => {
+    expect(connectionLookup([entry({ trustlessity: { level: 4 } })])).toEqual({ kind: 'none' })
+    expect(connectionLookup([entry({ trustlessity: { level: 0 } })])).toEqual({ kind: 'none' })
+    expect(connectionLookup([entry({ trustlessity: { level: 2, privacy: true } })])).toEqual({ kind: 'none' })
+    expect(connectionLookup([entry({ trustlessity: { level: 3, privacy: true } })]).kind).toBe('found')
+  })
+
+  it('reads only the fields of a connection, leaving a website\'s parts, names and a reserved field unread', () => {
+    const found = connectionLookup([entry({ operations: [{ name: 'Op', trustlessity: { level: 9 } }], names: ['a.eth'], security: { level: 9 }, integration: 'sha256:other' })])
+    expect(found).toMatchObject({ kind: 'found', evaluation: { operations: [], connections: [], names: [] } })
+  })
+
+  it('has no entry for an identifier it does not list, and is not the website file of the same bucket', () => {
+    expect(connectionLookup([entry({ id: `cid:${CID}` })])).toEqual({ kind: 'none' })
+    expect(connectionLookup([entry()], { subject: 'website' }).kind).toBe('malformed')
+    expect(findEvaluation(bucketFile([entry()]), 'connection', '4c', HASH).kind).toBe('malformed')
   })
 })
