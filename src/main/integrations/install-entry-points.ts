@@ -54,8 +54,9 @@ export interface ProvidedIntegration {
   readonly typeWords: string
 }
 
-/** The integrations installed from `origin`, once each (a row is kept for every key a declaration lists), in the order the registry lists them. Never a built-in. */
-export function providedBy (integrations: Pick<IntegrationsService, 'entries'>, origin: string): readonly ProvidedIntegration[] {
+/** The integrations installed from `origin`, once each (a row is kept for every key a declaration lists), in the order the registry lists them. Never a built-in. A private window lists none: the profile's integrations are neither shown nor removed there. */
+export function providedBy (integrations: Pick<IntegrationsService, 'entries' | 'privateSession'>, origin: string): readonly ProvidedIntegration[] {
+  if (integrations.privateSession) return []
   const seen = new Set<string>()
   const provided: ProvidedIntegration[] = []
   for (const entry of integrations.entries()) {

@@ -50,14 +50,18 @@ describe('providedBy', () => {
       installed(nodeDeclaration('node', ['BTC_NET_0_1']), 'BTC_NET_0_1'),
       installed(cryptoDeclaration('theirs'), 'XMR_0_1', OTHER_ORIGIN)
     )
-    expect(providedBy({ entries: () => entries }, ORIGIN)).toEqual([
+    expect(providedBy({ entries: () => entries, privateSession: false }, ORIGIN)).toEqual([
       { id: `${ORIGIN}#gold`, name: 'GOLD', typeWords: 'crypto' },
       { id: `${ORIGIN}#node`, name: 'NODE', typeWords: 'network node' }
     ])
   })
 
   it('lists nothing for an origin that added nothing', () => {
-    expect(providedBy({ entries: () => seeded(installed(cryptoDeclaration('gold'), 'XMR_0_1')) }, OTHER_ORIGIN)).toEqual([])
+    expect(providedBy({ entries: () => seeded(installed(cryptoDeclaration('gold'), 'XMR_0_1')), privateSession: false }, OTHER_ORIGIN)).toEqual([])
+  })
+
+  it('lists nothing in a private window, whatever the profile holds', () => {
+    expect(providedBy({ entries: () => seeded(installed(cryptoDeclaration('gold'), 'XMR_0_1')), privateSession: true }, ORIGIN)).toEqual([])
   })
 })
 
