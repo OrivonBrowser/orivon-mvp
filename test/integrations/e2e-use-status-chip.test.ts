@@ -1,0 +1,204 @@
+// The toolbar's status chip for a page that waits on the browser: a call to the person's Web3 Score provider that takes two
+// seconds shows "Asking your Web3 Score provider..." from half a second in and is gone when the answer comes, and a call that
+// answers sooner never shows it; a `.eth` name whose resolution is slow shows "Asking your Ethereum node..." on the tab
+// that is loading it, not on another tab, and the chip goes when the page loads. The chip is read from the chrome's own
+// page, and a recorder watches it change so that "never" and "within" are about every moment of the run, not one look.
+//
+//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-status-chip.test.ts
+import { afterAll, expect, it } from 'vitest'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { ElectronApplication, Page } from 'playwright'
+import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
+import { answerQuestion, waitQuestion } from '../support/question-support.js'
+import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
+import { launchShell, QA_TEST_TIMEOUT_MS, startServer, visit } from '../support/qa-helpers.js'
+import type { FixtureServer } from '../support/qa-helpers.js'
+import { delay, tabIds, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { askUseTracked, closeSiteInfo, readUses, registerBareSite, startAppServer } from './use-support.js'
+import { pageCall } from '../app-behaviours/app-behaviour-support.js'
+import type { AppServer } from './use-support.js'
+
+/** How long the chip waits before it shows. */
+const SHOW_AFTER_MS = 500
+const PROVIDER_DELAY_MS = 2_000
+/** The name's resolution is held longer than the steps that look at the chip on each tab take. */
+const NAME_DELAY_MS = 6_000
+const SCORE_WORDS = 'Asking your Web3 Score provider...'
+const ETH_WORDS = 'Asking your Ethereum node...'
+/** Two valid CIDs, so the second ask is not answered from what the first one learned. */
+const FIRST_ADDRESS = 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+const SECOND_ADDRESS = 'ipfs://bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy'
+/** The answer reaches the chrome through a state push. */
+const HIDES_WITHIN_MS = 500
+
+const servers: Array<Pick<FixtureServer, 'close'>> = []
+afterAll(async () => {
+  await Promise.all(servers.map(async (server) => { await server.close() }))
+  expect(await assertNoElectronSurvivors()).toEqual([])
+})
+
+interface ChipChange { readonly at: number, readonly shown: boolean, readonly text: string }
+
+/** Records every time the chip appears or goes, with the words it carried and the time. */
+async function recordChip (chrome: Page): Promise<void> {
+  await chrome.evaluate(() => {
+    const log: ChipChange[] = []
+    ;(window as unknown as { __chipLog: ChipChange[] }).__chipLog = log
+    const button = document.querySelector<HTMLButtonElement>('#integration-chip button')
+    const words = document.querySelector<HTMLElement>('#integration-chip .integration-chip-text')
+    if (button === null || words === null) throw new Error('the chip is not in the chrome')
+    let last = !button.hidden
+    new MutationObserver(() => {
+      const shown = !button.hidden
+      if (shown === last) return
+      last = shown
+      log.push({ at: Date.now(), shown, text: words.textContent ?? '' })
+    }).observe(button, { attributes: true, attributeFilter: ['hidden'], childList: true, subtree: true, characterData: true })
+  })
+}
+
+async function chipLog (chrome: Page): Promise<ChipChange[]> {
+  return await chrome.evaluate(() => (window as unknown as { __chipLog: ChipChange[] }).__chipLog.slice())
+}
+
+async function chipNow (chrome: Page): Promise<{ shown: boolean, text: string }> {
+  return await chrome.evaluate(() => {
+    const button = document.querySelector<HTMLButtonElement>('#integration-chip button')
+    return { shown: button !== null && !button.hidden, text: document.querySelector('#integration-chip .integration-chip-text')?.textContent ?? '' }
+  })
+}
+
+const chipShows = async (chrome: Page, text: string): Promise<boolean> => await waitFor(async () => {
+  const now = await chipNow(chrome)
+  return now.shown && now.text === text
+}, 5_000)
+
+const chipGone = async (chrome: Page): Promise<boolean> => await waitFor(async () => !(await chipNow(chrome)).shown, 5_000)
+
+/** The page asks its Web3 Score provider about `address` and reports when it asked and when the answer came. */
+async function askScore (site: AppServer, view: Page, address: string): Promise<{ started: number, settled: number, answer: unknown }> {
+  return await pageCall(site, view, async (about: string) => {
+    const orivon = (window as unknown as { orivon: { use: (codes: string[]) => Promise<Array<Record<string, (address: string) => Promise<unknown>> | null>> } }).orivon
+    const started = Date.now()
+    const [handle] = await orivon.use(['WEB3_SCORE_0_1'])
+    const answer = await handle?.['websiteScore']?.(about)
+    return { started, settled: Date.now(), answer }
+  }, address)
+}
+
+it('[app:use-wait-chip] a slow answer from the Web3 Score provider shows the chip after half a second and hides it on the answer; a quick one never shows it', async () => {
+  let slow = true
+  const asked: string[] = []
+  const provider = await startServer((req, res) => {
+    asked.push(req.url ?? '')
+    const answer = (): void => {
+      if (req.url === '/score/provider.json') res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ standard: 'orivon-web3-score/1', name: 'E2E provider', bucketHexChars: 2 }))
+      else res.writeHead(404).end()
+    }
+    if (slow && (req.url ?? '').startsWith('/score/website/')) setTimeout(answer, PROVIDER_DELAY_MS)
+    else answer()
+  })
+  servers.push(provider)
+  const address = `${provider.origin}/score`
+  const { app, chrome } = await launchShell({
+    seedProfile: async (dir: string) => {
+      await mkdir(dir, { recursive: true })
+      await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.scoreProvider': address } }))
+    }
+  })
+  try {
+    const site = await startAppServer()
+    servers.push(site)
+    await registerBareSite(app, site.origin, 'use-status-chip')
+    const view = await visit(app, chrome, `${site.origin}/`)
+
+    // The chip is a polite live region from the start, and nothing shows before there is something to say.
+    const region = await chrome.evaluate(() => {
+      const el = document.getElementById('integration-chip')
+      return { role: el?.getAttribute('role'), live: el?.getAttribute('aria-live') }
+    })
+    expect(region).toEqual({ role: 'status', live: 'polite' })
+    expect((await chipNow(chrome)).shown).toBe(false)
+
+    // The first ask is the question; Allow on this site is remembered, so the timed calls below ask nothing.
+    const allowed = askUseTracked(site, view, ['WEB3_SCORE_0_1'])
+    await waitQuestion(app)
+    await answerQuestion(app, 'Allow on this site')
+    expect(await allowed.outcome).toMatchObject({ handles: [{ code: 'WEB3_SCORE_0_1' }] })
+    await recordChip(chrome)
+
+    const slowCall = askScore(site, view, FIRST_ADDRESS)
+    expect(await chipShows(chrome, SCORE_WORDS)).toBe(true)
+
+    // A click on the chip opens the site info popup on its Uses page, where the page's ask for the standard is listed.
+    await chrome.click('#integration-chip button')
+    expect(await waitFor(async () => app.windows().some((w) => w.url().includes('/site-info/') && !w.isClosed())), 'the site info popup opened').toBe(true)
+    const popup = app.windows().find((w) => w.url().includes('/site-info/') && !w.isClosed()) as Page
+    await popup.waitForSelector('#uses-list .use-row')
+    expect((await readUses(popup)).map((row) => row.code)).toContain('WEB3_SCORE_0_1')
+    await closeSiteInfo(app, popup)
+    const slowDone = await slowCall
+    expect(slowDone.answer).toMatchObject({ level: null })
+    expect(await chipGone(chrome)).toBe(true)
+    const slowLog = await chipLog(chrome)
+    expect(slowLog.map((change) => change.shown)).toEqual([true, false])
+    expect(slowLog[0]?.text).toBe(SCORE_WORDS)
+    expect((slowLog[0]?.at ?? 0) - slowDone.started, 'the chip waited half a second before it showed').toBeGreaterThanOrEqual(SHOW_AFTER_MS)
+    expect((slowLog[1]?.at ?? Infinity) - slowDone.settled, 'it went when the answer came').toBeLessThan(HIDES_WITHIN_MS)
+    expect(slowDone.settled - slowDone.started, 'the provider held the answer').toBeGreaterThanOrEqual(PROVIDER_DELAY_MS)
+
+    // A quick answer is over before the chip would show: nothing appears, not even for a frame.
+    slow = false
+    const quick = await askScore(site, view, SECOND_ADDRESS)
+    expect(quick.settled - quick.started).toBeLessThan(SHOW_AFTER_MS)
+    await delay(SHOW_AFTER_MS + 300)
+    expect((await chipLog(chrome)).length, `the chip changed for a quick call (provider asked: ${asked.join(', ')})`).toBe(2)
+    expect((await chipNow(chrome)).shown).toBe(false)
+  } finally {
+    await app.close().catch(() => {})
+  }
+}, QA_TEST_TIMEOUT_MS * 2)
+
+it('[app:use-wait-chip-name] a .eth name that resolves slowly shows the chip on the tab loading it and on no other, and the page loading ends it', async () => {
+  const gateway = await startFixtureGateway({ slow: { 'index.html': '<!doctype html><meta charset="utf-8"><title>slow name fixture</title><body>slow name</body>' } })
+  servers.push(gateway)
+  const plain = await startServer((_req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><meta charset="utf-8"><title>plain fixture</title><body>plain</body>')
+  })
+  servers.push(plain)
+  const { app, chrome } = await launchShell({
+    env: {
+      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'slow.eth': { contenthash: `ipfs://${gateway.roots['slow']!}`, delayMs: String(NAME_DELAY_MS) } }),
+      ORIVON_TEST_IPFS_GATEWAYS: gateway.url
+    }
+  })
+  try {
+    const listening = await waitFor(async () => await app.evaluate(() => {
+      const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures
+      seam?.start?.()
+      return seam?.listening === true
+    }), 20_000)
+    expect(listening, 'the verifier host is listening').toBe(true)
+    await visit(app, chrome, `${plain.origin}/`)
+    await recordChip(chrome)
+
+    // A second tab starts the load. Its chip shows after half a second; the first tab, in front again, shows none.
+    await chrome.click('#new-tab')
+    await clickAddressBarRetrying(chrome, 'https://slow.eth/')
+    const [first, second] = (await tabIds(chrome)) as string[]
+    expect(await chipShows(chrome, ETH_WORDS)).toBe(true)
+    await chrome.click(`.tab[data-id="${first}"]`)
+    expect(await chipGone(chrome), 'another tab of the window').toBe(true)
+    await chrome.click(`.tab[data-id="${second}"]`)
+    expect(await chipShows(chrome, ETH_WORDS), 'the tab that is loading, in front again').toBe(true)
+
+    // The page loads: the chip is gone by then.
+    expect((await waitForTab(chrome, { title: 'slow name fixture' }, NAME_DELAY_MS + 10_000)).ok).toBe(true)
+    expect(await chipGone(chrome)).toBe(true)
+    expect((await chipLog(chrome)).map((change) => change.shown)).toEqual([true, false, true, false])
+  } finally {
+    await app.close().catch(() => {})
+  }
+}, QA_TEST_TIMEOUT_MS * 2)

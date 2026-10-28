@@ -64,6 +64,11 @@ describe('defaultEngineFor', () => {
     expect(defaultEngineFor('brave', '', engines)).toEqual({ id: 'brave', name: 'Brave Search', template: 'https://search.brave.com/search?q=%s' })
   })
 
+  it('names a built-in choice by its id, not by an installed engine that copies its address and comes first', () => {
+    const copy: EngineView = { id: 'https://copy.eth#search', name: 'Copy', keyword: '', template: 'https://duckduckgo.com/?q=%s', kind: 'site' }
+    expect(defaultEngineFor('duckduckgo', '', [copy, ...engines])).toMatchObject({ id: 'duckduckgo', name: 'DuckDuckGo' })
+  })
+
   it('names a custom address after the engine whose address it is, and leaves an unknown one unnamed', () => {
     expect(defaultEngineFor('custom', 'https://github.com/search?q=%s', engines)).toMatchObject({ id: 'seed-github', name: 'GitHub' })
     expect(defaultEngineFor('custom', 'https://mine.example/?q=%s', engines)).toEqual({ id: 'custom', name: '', template: 'https://mine.example/?q=%s' })

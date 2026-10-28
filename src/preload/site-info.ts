@@ -138,7 +138,7 @@ if (expectedUrl !== undefined && location.href === expectedUrl) {
      * before the first `get()` round trip resolves. Both come from the
      * SAME argv main already fixed the popup's origin from; nothing here
      * is a claim the page itself gets to make. */
-    initialPage: page === 'web3' || page === 'tunnels' ? page : 'main',
+    initialPage: page === 'web3' || page === 'tunnels' || page === 'uses' ? page : 'main',
     origin: origin ?? null
   })
 }

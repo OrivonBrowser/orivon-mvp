@@ -1147,6 +1147,19 @@ PT-S1-15-1  Five rows with long provider names fit the 380 px popover in both th
 
 ### S1-16 Toolbar status chip for outstanding integration calls, including ENS loads
 
+````
+PT-S1-16-1  Opening a .eth name through the real light client shows 'Asking your Ethereum node...' on that tab only, and it goes within 100 ms of the answer
+  Added:     2026-10-27, S1-16, branch wip/int-S1-16
+  Check:     With a real, syncing light client, a .eth name that takes more than half a second to resolve shows the chip in the address pill of the tab loading it and of no other tab, and the chip is gone within 100 ms of the name resolving
+  Why here:  The e2e uses a fixture name held by a timer; only the real light client against mainnet takes an unpredictable time and reports its wait through the host's own messages, so only it shows that the chip rides the real wait, not the fixture's
+  Setup:     A real build (npm run build) on a machine with internet, the light client switched on in Settings, and an ordinary profile; two tabs, the first on any website
+  Steps:     1. In the second tab type a .eth name never opened on this profile and press Enter. 2. Watch the address pill until the page appears, noting when the chip shows and goes. 3. While it shows, switch to the first tab and back. 4. Screen-record the pill if possible
+  Expected:  The chip reads 'Asking your Ethereum node...' about half a second after Enter, only on the second tab (the first shows none), and is gone the moment the name resolves, within 100 ms in the recording; a name that resolves in under half a second shows no chip at all
+  Failure:   The chip shows on the first tab too (the match is by window, not by tab), stays after the page appears (the wait is not ended on a failed or cancelled resolution), or never shows for a slow name (the wait is not reported by the real resolver path)
+  Evidence:  A screen recording of the address pill, or two screenshots (chip shown, chip gone) with the times
+  Status:    open
+````
+
 ### S1-17a Standard code coverage guard and catalogue section; dev code-grant hook
 
 ### S1-17b Code e2e specs: Web3 Score, IPFS, Swarm, ETH_NET read-only, call shape; their catalogue
@@ -1167,6 +1180,19 @@ PT-S1-18-1  The import question with several code rows, a long code and a code t
 ````
 
 ### S1-19 NAMES_0_1 and CRYPTO_ACCESS_0_1 answered by the browser
+
+````
+PT-S1-19-1  NAMES_0_1.resolve('vitalik.eth') through the real light client is proven by Helios at a block
+  Added:     2026-10-28, S1-19, branch wip/int-S1-19
+  Check:     With the light client on and synced, a site that was let look up names is answered the records of vitalik.eth, and the provenance names Helios, says the answer was proven, and gives a block number
+  Why here:  The unit tests and the e2e spec answer from fixture names, whose provenance says fixture and unproven; only the real light client against mainnet shows that the node named is the one that answered and that the block is the one it proved
+  Setup:     A real build (npm run build) on a machine with internet, the light client switched on in Settings and synced, an ordinary profile, and a local test page served over loopback that calls orivon.use(['NAMES_0_1']) and then handle.resolve('vitalik.eth') and shows the JSON it gets
+  Steps:     1. Open the test page and answer the question (it reads "Look up names such as bisq.eth and what they point to", with "Connection L2 · Orivon") with Allow on this site. 2. Read the JSON the page shows. 3. Switch the light client off in Settings, reload the page and call resolve again. 4. Read the main log for a line saying a node could not answer
+  Expected:  Step 2: ownerDefault holds a type and a value written as an address (ipfs://, ipns:// or bzz://), records lists any text records the name has, and provenance reads { by: "Helios", proven: true, block: N } with N close to the current mainnet block. Step 3: the call rejects with unavailable and the page learns no reason. The log has no line about asking the next Ethereum node in step 2
+  Failure:   proven false or by "fixture" means a fixture resolver answered in a real build; a missing block means the record lost it between the host and main; records that include an entry of type contenthash or link mean the host's filter changed; a value that is not an address means the pointer was not written; a reason in the rejection of step 3 means the router's wording was bypassed
+  Evidence:  The JSON of step 2, a screenshot of the question, and the main log lines mentioning Ethereum
+  Status:    open
+````
 
 ### S1-20 Step 1 close-out: gate, adversarial review of the broker and preload diff
 
@@ -1338,11 +1364,48 @@ PT-S2-08a-2  A profile that held its own provider keeps it, alone, after the upd
 
 ### S2-08b Connection levels from the score provider's connection subject; 'not rated' otherwise
 
+```
+PT-S2-08b-1  A real provider's connection rating shows, named, for an installed integration, and goes when the provider is turned off
+  Added:     2026-10-28, S2-08b, branch wip/int-S2-08b
+  Check:     an integration installed from a real Web3site reads "Connection L1 · <provider>" in the code-grant prompt of a site that asks for the integration's code, and "Connection not rated" once that provider is off
+  Why here:  the unit and end-to-end tests serve the provider from this machine; whether a provider on a public host, with its connection bucket filed under the identifier the install pinned, is found by a real install is only seen on the network
+  Setup:     the branch's build; a Web3 Score provider on a public https host whose connection bucket rates the bundle hash of a real Web3site's integration at Level 1; that provider installed and on, the official one on after it
+  Steps:     1. Install the integration from its Web3site. 2. Open a site that asks for the integration's code and read the connection line in the code-grant prompt. 3. Turn the provider off and ask again. 4. Read the Ethereum light client's line in the same kind of prompt.
+  Expected:  step 2 reads "Connection L1 · " and the provider's name; step 3 reads "Connection not rated"; step 4 reads "Connection L2 · Orivon"
+  Failure:   a level shown that no provider published, the integration's own wording of a level, a level that stays after the provider is off, or a built-in's line changed by the provider
+  Evidence:  a screenshot of the prompt for steps 2 to 4, and the Network list of the report page after step 2 (one description file and one connection bucket per provider on)
+  Status:    open
+
+PT-S2-08b-2  The official provider publishes no connection subject: a third-party integration reads "not rated", and nothing breaks
+  Added:     2026-10-28, S2-08b, branch wip/int-S2-08b
+  Check:     with only the official provider on, an installed third-party integration reads "Connection not rated", and the request for its connection bucket that the provider does not have is no error
+  Why here:  the official provider is read from IPFS through an ENS name; whether its missing connection folder answers quickly as "no rating" rather than hanging the prompt is only seen with the real name
+  Setup:     the branch's build on a profile that never chose a provider; an integration installed from a real Web3site
+  Steps:     1. Open a site that asks for the integration's code. 2. Read the connection line in the code-grant prompt. 3. Read the Network list of the report page.
+  Expected:  the line reads "Connection not rated" within a few seconds of the page drawing; the Network list shows the description file and one connection bucket asked of the official provider, and no error
+  Failure:   the prompt waits on the lookup, a level appears with no provider behind it, or the missing bucket is reported as a provider that did not answer
+  Evidence:  a screenshot of the line, and the Network list
+  Status:    open
+```
+
 ### S2-09 Score disagreement UI: site info header, Web3 Score page, mark tooltip, Scores view
 
 ### S2-10 Catalogue integrations: content-addressed feeds matched locally; built-in Featured
 
 ### S2-11 Search provider integration type
+
+```
+PT-S2-11-1  A real site's search engine, made the default, is searched by the address bar and asked for suggestions through the tunnel
+  Added:     2026-10-28, S2-11, branch wip/int-S2-11
+  Check:     A search engine offered by a real site at a real name can be added, made the default, searched from the address bar, and, with suggestions on, asked for suggestions only through the tunnel while the whole browser is on it.
+  Why here:  The end-to-end spec serves the engine from a fixture site and reads the suggestion request off a local server; only a real engine shows its real answers parsed into rows, and only a running tunnel shows the request leaving by it.
+  Setup:     The ordinary build, a profile with Nym built in reachable, and a real site that declares a search integration with a `suggest` address (a SearXNG or Whoogle instance published as a Web3site, or one at an https address).
+  Steps:     1. Add the engine from the site and answer Add to browser. 2. Settings > Search: find it under 'Search a site from the address bar' and press Make default; set the address bar to the Web2 and switch on the suggestions. 3. Type two words in the address bar and read the dropdown; press Enter. 4. Turn on Settings > Tunnels > 'Send all of Orivon's traffic through the default tunnel', type again, and read the dropdown. 5. Turn the Nym tunnel off in Settings > Tunnels and type again.
+  Expected:  Step 2: the row reads 'from <the site>', has no keyword and no pencil, and the line under the suggestions switch says 'Orivon sends what you type to <the engine>.'. Step 3: the first row reads 'Search <the engine>', suggestions from the engine follow it, and Enter loads the engine's results page. Step 4: the same suggestions arrive, and the engine's site sees the tunnel's address. Step 5: no suggestions arrive, only the history, bookmarks and open tabs, and no request leaves.
+  Failure:   The suggestions arrive in step 5 (the request left outside the tunnel), the first row names another engine, or the row offers Edit or Remove.
+  Evidence:  A screenshot of the engines list and of the dropdown, and the engine site's log of the addresses that asked
+  Status:    open
+```
 
 ### S2-12a Link-scheme handlers fold into the integration registry behind the SchemeChoices
 
@@ -1362,6 +1425,19 @@ PT-S2-12b-1  A real page's bitcoin: and nostr: links reach the question only whe
 ```
 
 ### S2-13 First-visit panel shows pre-declared codes
+
+````
+PT-S2-13-1  The first-visit question with declared codes reads well beside capability rows, in light and dark, at the smallest window
+  Added:     2026-10-27, S2-13, branch wip/int-S2-13
+  Check:     A published Web3site whose manifest declares one capability and two standard codes (BTC_NET_0_1, WEB3_SCORE_0_1) gets one first-visit panel whose code rows are as readable as the capability row, whichever scheme and window size
+  Why here:  The visual state draws the question built from fixture facts at the default window; only a real first visit at the smallest window the shell allows shows that three code rows with their provider lines stay inside the panel, scroll their rows rather than push Grant all and Close out of view, and keep the chip, the code and the switch apart
+  Setup:     A real build, a Web3site published to a fixture gateway (test/apps/ipfs-gateway) with `capabilities: { fs: {} }` and `standards: ["BTC_NET_0_1", "WEB3_SCORE_0_1"]`, a fresh profile, the window at its minimum size, once with the system in light and once in dark
+  Steps:     1. Visit the site's ipfs:// address. 2. Look at the panel. 3. Scroll the rows with the wheel and with the keyboard. 4. Switch the Web3 Score row on with the keyboard alone and press Close
+  Expected:  The first row is the capability, the next ones carry a grey code under their words and a chip; every switch is off; Grant all and Close stay in view; the row can be switched with the keyboard, and Close lets the site in holding the capability row left off and the score group on
+  Failure:   A button below the fold, a code or a chip drawn over a switch, a switch that is on at the start, or a row that cannot be reached with the keyboard
+  Evidence:  A screenshot of the panel at the top and at the bottom of its rows in each scheme
+  Status:    open
+````
 
 ### S2-14 Kill switch: revocation list of hashes, origins and codes; reserved namespaces
 
@@ -1466,6 +1542,20 @@ PT-S4-01-1  A real component builds against the integration WIT world and transp
 ````
 
 ### S4-02a Sealed host session and view serving the integration's own bundle, proven by the full
+
+````
+PT-S4-02a-1  The seal probe under a whole-browser Nym tunnel: the discard proxy is not overwritten and nothing reaches the front
+  Added:     2026-10-28, S4-02a, branch wip/int-S4-02a
+  Check:     With the whole browser on the Nym tunnel, a sealed host's session still answers the discard port for a loopback address and a name, its entry loads, and the probe page's every attempt leaves nothing at the tunnel's front or at any loopback probe
+  Why here:  The e2e spec proves the seal against a SOCKS5 fixture standing in for the tunnel; only a real Nym circuit shows that the tunnel's own stop of a new session cannot land after the host's rule and open the loopback bypass, and that nothing a host sends reaches the front it would otherwise be pointed at
+  Setup:     The e2e build; a profile whose settings have network.tunnel.everywhere on with the Nym tunnel and Nym running; the seal probe site pinned by test/integrations/e2e-host-seal.test.ts's helpers (seal-probe-support.ts) into a loader store, and the front's listener (route/front.ts) watched for connections, for instance with ss -tnp on its port
+  Steps:     1. Start the host through __orivonDevIntegrationHostSeal.open with mode sealed. 2. Read resolveProxy for http://127.0.0.1:65000/ and https://example.test/ and tunnelOf. 3. Run every kind of the probe page and type into its field. 4. Wait three seconds and read the probe's arrivals and the front's connections
+  Expected:  Step 2 answers PROXY 127.0.0.1:9 for both addresses and tunnelOf reads held. Step 4 shows no arrival at any probe port and no new connection at the front's port from the host's process
+  Failure:   A resolveProxy answer that names the front or DIRECT: the tunnel's adoption of the session overwrote the discard rule and the host can reach what the tunnel reaches. An arrival at a probe: a kind the seal does not stop, to be named in docs/architecture/egress.md
+  Evidence:  The resolveProxy answers, the probe's arrivals and the front's connection list
+  Status:    open
+````
+
 
 ### S4-02b Host pool, HostProcess adapter, cap, preload entry check, never attributed, busy check
 
@@ -2094,6 +2184,20 @@ PT-S1-14b-3  A sheet for a tab the person has left waits for the tab and is show
   Status:    open
 ````
 
+### FX-24 A private window hands an exclusive group back to its built-in only when the row the person had active was left out
+
+```
+PT-FX-24-1  A currency the person left with nothing active has no provider in a private window, and one whose active wallet stayed behind has the built-in
+  Added:     2026-10-28, FX-24, branch wip/int-FX-24
+  Check:     With the built-in wallet and an installed wallet for one currency, a private window has the built-in wallet active when the installed wallet was active and not allowed there, and has no active wallet when the person had switched the installed one to idle with the built-in idle too.
+  Why here:  The unit tests build the private folder with the copier over temporary folders; only a real second launch reads the file the copier wrote and answers a call from a real page, and shows that the person's normal windows and the private window agree.
+  Setup:     The e2e build; a profile with the built-in wallet and an installed wallet for BTC_0_1, a second currency with a built-in wallet and an installed one, an https fixture page that calls each currency.
+  Steps:     1. Make the installed wallet active for the first currency, its Allow in private windows switch off, and leave the second currency with both wallets idle. 2. Open a private window and call both currencies from the fixture page. 3. In a normal window call both currencies. 4. Turn the first installed wallet's switch on, open a new private window and call the first currency again.
+  Expected:  Step 2: the first currency is answered by the built-in wallet, the second has no provider. Step 3: the first is answered by the installed wallet, the second has no provider. Step 4: the installed wallet answers.
+  Failure:   The second currency is answered by the built-in in step 2 (the private window does more than the person chose), or the first has no provider in step 2 (the group was not handed back).
+  Evidence:  The provider that answered each call in each step
+  Status:    open
+```
 ### FX-22 A Worker an extension's content script starts on a code-grant site is never handed orivon, nor counted as the site's page code
 
 ````
@@ -2129,5 +2233,31 @@ PT-FX-23-2  Remove its separate storage in Settings, Sites lets go of the pins t
   Expected:  Step 2 lists 10; step 3 lists none. In step 4 the row stays listed and says its storage could not be removed
   Failure:   Step 2 lists none: the removal reached the partition outside the profile. Step 3 lists 10: the pins in the profile were not let go of. Step 4 removes the row though the node was not reached: the failure was swallowed
   Evidence:  The three lists as text and a screenshot of the row after step 4
+  Status:    open
+````
+
+### FX-19b The IPFS node with add and pin, rebuilt on the node's source that fetches through a circuit relay
+
+````
+PT-FX-19b-1  A page loads content whose only provider is behind a relay, through the shipped node, on Windows and macOS
+  Added:     2026-10-28, FX-19b, branch wip/int-FX-19b
+  Check:     With the node folder pinned in resources/ipfs-node/ipfs-node.json running, an ipfs:// address whose only provider record carries a /p2p-circuit address loads, and the node's process holds a TCP connection to that relay
+  Why here:  The node's native tests fetch a block through a relay on loopback; no spec runs the shipped WebAssembly node against a public relay, and Windows and macOS differ in how the host opens the node's sockets
+  Setup:     A relay you run on a public address: Kubo with Swarm.RelayService.Enabled true and Swarm.RelayService.ConnectionDataLimit and ConnectionDurationLimit raised well past the file (for example 1 GiB and 1h), because a public relay's defaults end a relayed connection after 128 KiB or 2 minutes. A Kubo node on a computer behind a router that refuses incoming connections, with Swarm.RelayClient.Enabled true, Swarm.RelayClient.StaticRelays set to that relay and Routing.Type auto, so that it holds a reservation on it; a file of 1 MB added there and provided (ipfs routing provide <cid>), with ipfs id showing a /p2p-circuit address. A Windows computer and a macOS computer with a test build of this branch and the node's files from the manifest; a fresh profile on each, not on that router's network; netstat -ano (Windows) or lsof -nP -i (macOS)
+  Steps:     1. Launch through the system's headless launcher and open ipfs://<the file's CID>. 2. Get the node's process id from app.getAppMetrics(), the entry whose serviceName is 'Orivon IPFS node'. 3. While the page loads and once it has loaded, list that process id's TCP sockets. 4. Quit Orivon
+  Expected:  The page shows the 1 MB file within about a minute. The node's process held a TCP connection to the relay's address (the host in the /p2p-circuit address) and no UDP socket
+  Failure:   A page that never loads while the same address loads from a public gateway: the node did not dial the relay; read the node's log for a circuit address it rejected. A transfer that stops after about 128 KiB means the relay is limited, not that the node failed. A UDP socket means the node dials over datagrams, and the egress rules (docs/architecture/egress.md) no longer describe it
+  Evidence:  The kept socket lines, the node's process id and a screenshot of the loaded page
+  Status:    open
+
+PT-FX-19b-2  A provider record whose relay does not answer delays no load
+  Added:     2026-10-28, FX-19b, branch wip/int-FX-19b
+  Check:     When a provider's record names a relay that is down besides a direct address, the page loads from the direct address in about the time it takes without the relay, because circuit addresses rank after every direct one
+  Why here:  The native tests prove the ranking and the refusal of an unusable circuit address; how long a relay that never answers holds a real lookup depends on the network and on the system's TCP connect timeout
+  Setup:     A Kubo node with a public address that holds a file of 1 MB and provides it. On that node set Addresses.AppendAnnounce to a circuit address through a public IP you control that silently drops SYNs, for example a VM whose firewall DROPs tcp/4001: /ip4/<that IP>/tcp/4001/p2p/<any peer id>/p2p-circuit. The DHT and both lookup services then return the dead relay next to the direct address (a reserved range such as 192.0.2.1 is refused at once and measures nothing). A test build of this branch on Windows and on macOS with the node's files from the manifest; a fresh profile
+  Steps:     1. Open ipfs://<the file's CID> and time the load. 2. Clear the site's data and repeat three times. 3. Remove AppendAnnounce, restart the node and provide the file again, then time three more loads
+  Expected:  The loads of step 1 and 2 take no more than a few seconds longer than those of step 3
+  Failure:   Every load of step 1 and 2 waits tens of seconds: the dial of the dead relay is attempted before the direct address, or blocks it
+  Evidence:  The six timings and the announced addresses (ipfs id)
   Status:    open
 ````
