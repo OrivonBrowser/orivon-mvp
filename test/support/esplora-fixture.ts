@@ -30,6 +30,8 @@ export async function startEsploraFixture (): Promise<EsploraFixture> {
   const server: Server = createServer((request, response) => {
     const url = request.url ?? ''
     requests.push({ method: request.method ?? '', url, host: request.headers.host ?? '' })
+    // A real explorer answers any page; whether the page's fetch asks for it is not what the specs measure.
+    response.setHeader('access-control-allow-origin', '*')
     if (url === `/address/${KNOWN_ADDRESS}/utxo`) {
       response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify([CONFIRMED_COIN, POOL_COIN]))
     } else if (/^\/address\/[A-Za-z0-9]+\/utxo$/.test(url)) {
