@@ -6,7 +6,7 @@ import { gripIcon, moreIcon } from '../../shared/icons.js'
 import { letterTile } from '../../shared/letter-tile.js'
 import { openRowMenu } from '../../shared/row-menu.js'
 import type { MenuItem } from '../../shared/row-menu.js'
-import { healthWords, rowKey } from '../model.js'
+import { healthWords, offersControls, rowKey, showsRemove, turnedOffWords } from '../model.js'
 import { pathFor } from '../router.js'
 import type { IntegrationGroup, IntegrationRow, PageContext } from '../types.js'
 import { command } from './command.js'
@@ -28,8 +28,9 @@ function nameCell (row: IntegrationRow, ctx: PageContext): HTMLElement {
 }
 
 function healthCell (row: IntegrationRow): HTMLElement {
-  const words = healthWords(row.health)
+  const words = row.turnedOff === undefined ? healthWords(row.health) : turnedOffWords(row.turnedOff)
   const cell = h('span', { className: 'row-health' }, h('span', { className: `dot ${DOT_BY_STATUS[row.health.status]}` }), h('span', { textContent: words }))
+  if (row.turnedOff !== undefined) cell.title = words
   if (row.state === 'ask') cell.append(h('span', { className: 'muted', textContent: ' · Asks first' }))
   return cell
 }
@@ -62,7 +63,23 @@ function defaultButton (row: IntegrationRow, ctx: PageContext): HTMLElement {
   return button
 }
 
+/** The way out of a row Orivon turned off, on the row itself: Remove, then the second press. */
+function removeCell (row: IntegrationRow, ctx: PageContext): HTMLElement {
+  const armed = isArmed(removeKey(row))
+  const button = h('button', {
+    className: armed ? 'btn danger small armed' : 'btn danger small',
+    type: 'button',
+    textContent: armed ? 'Click again to remove' : 'Remove',
+    onclick: () => { press(removeKey(row), () => { command(ctx, 'remove', { id: row.id }) }) }
+  })
+  button.setAttribute('aria-label', armed ? `Confirm removing ${row.name}` : `Remove ${row.name}`)
+  button.dataset['focus'] = `${rowKey(row)}:remove`
+  return button
+}
+
 function controls (row: IntegrationRow, group: IntegrationGroup, ctx: PageContext): HTMLElement {
+  // A row Orivon turned off has no switch, Default or Make default: it cannot be turned on again.
+  if (!offersControls(row)) return h('div', { className: 'row-control' }, showsRemove(row, ctx.isPrivate) ? removeCell(row, ctx) : null)
   if (group.kind === 'exclusive') return h('div', { className: 'row-control' }, activeCell(row, ctx))
   return h('div', { className: 'row-control' },
     group.keepsDefault ? (row.isDefault ? h('span', { className: 'badge ok default-badge', textContent: 'Default' }) : defaultButton(row, ctx)) : null,
@@ -76,15 +93,15 @@ function menuItems (row: IntegrationRow, group: IntegrationGroup, rows: readonly
   if (group.kind === 'ordered' && at > 0) moves.push({ label: 'Move to top', run: () => { command(ctx, 'move', { id: row.id, key: row.key, toIndex: 0 }) } })
   if (group.kind === 'ordered' && at !== -1 && at < rows.length - 1) moves.push({ label: 'Move to bottom', run: () => { command(ctx, 'move', { id: row.id, key: row.key, toIndex: rows.length - 1 }) } })
   if (moves.length > 0) items.push({ label: '', run: () => {}, separator: true }, ...moves)
-  // A built-in is turned off, never removed; a private window removes nothing.
-  if (!row.builtIn && !ctx.isPrivate) items.push({ label: '', run: () => {}, separator: true }, { label: 'Remove', danger: true, run: () => { arm(removeKey(row)) } })
+  // A built-in is turned off, never removed; a private window removes nothing; a row Orivon turned off has Remove on the row.
+  if (!row.builtIn && !ctx.isPrivate && offersControls(row)) items.push({ label: '', run: () => {}, separator: true }, { label: 'Remove', danger: true, run: () => { arm(removeKey(row)) } })
   return items
 }
 
 export const removeKey = (row: Pick<IntegrationRow, 'id'>): string => `remove:${row.id}`
 
 function menuCell (row: IntegrationRow, group: IntegrationGroup, rows: readonly IntegrationRow[], ctx: PageContext): HTMLElement {
-  if (isArmed(removeKey(row))) {
+  if (isArmed(removeKey(row)) && !showsRemove(row, ctx.isPrivate)) {
     const confirm = h('button', {
       className: 'btn danger small armed',
       type: 'button',
@@ -117,7 +134,8 @@ function gripCell (row: IntegrationRow, group: IntegrationGroup, rows: readonly 
 
 /** A row's `li`. `rows` are the rows of its group in order. */
 export function integrationRow (row: IntegrationRow, group: IntegrationGroup, rows: readonly IntegrationRow[], ctx: PageContext): HTMLElement {
-  const item = h('li', { className: row.state === 'off' ? 'irow off' : 'irow' },
+  const className = row.turnedOff !== undefined ? 'irow off turned-off' : row.state === 'off' ? 'irow off' : 'irow'
+  const item = h('li', { className },
     gripCell(row, group, rows),
     letterTile(row.name, 'row-tile', 'div'),
     nameCell(row, ctx),

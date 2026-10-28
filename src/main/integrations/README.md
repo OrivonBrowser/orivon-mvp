@@ -13,8 +13,8 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `grant-store.ts` | `integrations/grants.json`, the record of what the person accepted, by principal |
 | `registry-assembly.ts` | puts the files and the built-ins this build ships together at start-up, and repairs what a hand-edited file would break |
 | `integrations-service.ts` | `IntegrationsService`: the rows, `providersFor`, `onChange`, `seedBuiltIns`, `change`, `install`, `uninstall`, `setPrivateWindows` and the grant store |
-| `page-rows.ts` | the rows of the registry as `orivon://integrations` is sent them: each with its health and place, and one record per group with its heading and whether it can go back to the built-in |
-| `integrations-domain.ts` | what that page may ask: list, move, switch, make default, go back to the built-in, remove, add from a site. Each field is checked here; the registry's refusals come back as a reason |
+| `page-rows.ts` | the rows of the registry as `orivon://integrations` is sent them: each with its health, its place and why Orivon turned it off, if it did, and one record per group with its heading and whether it can go back to the built-in |
+| `integrations-domain.ts` | what that page may ask: list, move, switch, make default, go back to the built-in, remove, add from a site. Each field is checked here; the registry's refusals come back as a reason. A row Orivon turned off is not switched on or made the default, and a link scheme's default or way back also forgets the rows that only remembered a choice |
 | `integrations-subsystem.ts` | creates the service, publishes it as `ctx.integrations` and registers the built-ins |
 | `builtins/` | the rows this build ships, one source for each feature (`network-nodes`, `name-resolution`, `tunnels`, `loading`, `dashboard`, `extensions`, `search`, `standards`, `scores`, `link-schemes`); `index.ts` lists them in `BUILTIN_SOURCES`, where a feature that ships a built-in appends one line |
 | `link-scheme-rows.ts` | What the rows of the `link-scheme` type mean: the app chosen for a scheme, choosing one, taking the choice back, and the installed integrations that declare a scheme |

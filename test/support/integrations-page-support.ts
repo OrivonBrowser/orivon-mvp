@@ -54,6 +54,21 @@ export async function describeBuiltIns (app: ElectronApplication, builtIns: read
   }, builtIns)
 }
 
+/** Marks rows as turned off by Orivon, by id with the reason, as a revocation list would; the page shows it when it draws again. */
+export async function turnOff (app: ElectronApplication, reasons: Readonly<Record<string, string>>): Promise<void> {
+  await app.evaluate((_, marked) => {
+    const hook = (globalThis as unknown as { __orivonDevIntegrations?: { turnOff: (reasons: unknown) => void } }).__orivonDevIntegrations
+    if (hook === undefined) throw new Error('the integrations hook is not in this build -- run node scripts/build-e2e.mjs')
+    hook.turnOff(marked)
+  }, reasons)
+}
+
+/** Draws the page again, as a new document, once it is open. */
+export async function redraw (page: Page): Promise<void> {
+  await page.reload()
+  await page.waitForSelector('.layout .side-item')
+}
+
 /** How many integrations of `type` the browser holds, one for each id: what the sidebar counts. */
 export async function countHeld (app: ElectronApplication, type: string): Promise<number> {
   return await app.evaluate((_, wanted) => new Set((globalThis as unknown as { __orivonDevIntegrations: { entries: () => Array<{ id: string, type: string }> } }).__orivonDevIntegrations

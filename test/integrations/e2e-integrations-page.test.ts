@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
-import { ALL_BUILT_INS, CODE, FEEDS, MINE, builtIn, countHeld, describeBuiltIns, dragBefore, installedRow, namesUnder, openIntegrations, seedInstalled } from '../support/integrations-page-support.js'
+import { ALL_BUILT_INS, CODE, FEEDS, MINE, builtIn, countHeld, describeBuiltIns, dragBefore, installedRow, namesUnder, openIntegrations, redraw, seedInstalled, turnOff } from '../support/integrations-page-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
 
@@ -228,6 +228,45 @@ it('removes an installed integration on a second press and its record with it, a
   }
 }, QA_TEST_TIMEOUT_MS)
 
+it('reads a row Orivon turned off with the reason, offers it no switch, and removes an installed one on a second press', async () => {
+  const MINE_ID = 'https://site.example#mine'
+  const { app, chrome } = await launch(withMine)
+  try {
+    const page = await openIntegrations(app, chrome)
+    await turnOff(app, { [MINE_ID]: 'It sent addresses away.', 'builtin:beta-feed': 'Its provider was compromised.' })
+    await redraw(page)
+
+    expect(await row(page, 'My feed').locator('.row-health').textContent()).toBe('Turned off by Orivon: It sent addresses away.')
+    expect(await row(page, 'My feed').locator('.switch').count()).toBe(0)
+    expect(await row(page, 'My feed').getByRole('button', { name: 'Remove My feed' }).count()).toBe(1)
+    expect(await menuOf(page, 'My feed')).toEqual(['Details', 'Move to top'])
+    await page.keyboard.press('Escape')
+
+    // A built-in Orivon turned off stays: it has the words and no switch, and nothing to remove it with.
+    expect(await row(page, 'Beta feed').locator('.row-health').textContent()).toBe('Turned off by Orivon: Its provider was compromised.')
+    expect(await row(page, 'Beta feed').locator('.switch').count()).toBe(0)
+    expect(await row(page, 'Beta feed').getByRole('button', { name: /^Remove/ }).count()).toBe(0)
+    expect(await menuOf(page, 'Beta feed')).toEqual(['Details', 'Move to top', 'Move to bottom'])
+    await page.keyboard.press('Escape')
+    expect(await row(page, 'Alpha feed').locator('.switch').count()).toBe(1)
+
+    // Main refuses what the page does not offer.
+    expect(await request(page, { type: 'setState', id: MINE_ID, key: CODE, state: 'on' })).toEqual({ ok: false, reason: 'turned-off' })
+    expect(await request(page, { type: 'setState', id: 'builtin:beta-feed', key: CODE, state: 'on' })).toEqual({ ok: false, reason: 'turned-off' })
+
+    await row(page, 'My feed').getByRole('button', { name: 'Remove My feed' }).click()
+    const confirm = row(page, 'My feed').getByRole('button', { name: 'Confirm removing My feed' })
+    expect(await confirm.textContent()).toBe('Click again to remove')
+    expect(await row(page, 'My feed').locator('.btn.icon').count()).toBe(1)
+    await confirm.click()
+    expect(await waitFor(async () => !(await namesUnder(page, FEEDS)).includes('My feed'))).toBe(true)
+    expect(await namesUnder(page, FEEDS)).toEqual(['Alpha feed', 'Beta feed', 'Gamma feed'])
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
 it('lists what runs in a private window under the words that say why nothing is added or removed there, and moves rows for that window only', async () => {
   const files = ['builtins.json', 'installed.json']
   const readHome = (home: string): Array<string | undefined> => files.map((name) => existsSync(join(home, 'integrations', name)) ? readFileSync(join(home, 'integrations', name), 'utf8') : undefined)
@@ -250,6 +289,13 @@ it('lists what runs in a private window under the words that say why nothing is 
 
     expect(await request(page, { type: 'remove', id: 'https://site.example#mine' })).toEqual({ ok: false, reason: 'private-session' })
     expect(await request(page, { type: 'remove', id: 'builtin:alpha-feed' })).toEqual({ ok: false, reason: 'private-session' })
+
+    // A row Orivon turned off is told in words there too, and there is nothing to remove it with.
+    await turnOff(app, { 'https://site.example#mine': 'It sent addresses away.' })
+    await redraw(page)
+    expect(await row(page, 'My feed').locator('.row-health').textContent()).toBe('Turned off by Orivon: It sent addresses away.')
+    expect(await row(page, 'My feed').locator('.switch').count()).toBe(0)
+    expect(await row(page, 'My feed').getByRole('button', { name: /^Remove/ }).count()).toBe(0)
     await delay(1000)
     expect(readHome(home)).toEqual(before)
     expect(mainOutput(app)).not.toContain('uncaught exception')

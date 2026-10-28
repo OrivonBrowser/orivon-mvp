@@ -27,6 +27,8 @@ export interface IntegrationRow {
   readonly isDefault: boolean
   readonly health: RowHealth
   readonly privateWindows: boolean
+  /** Why Orivon turned the row off, when it did. */
+  readonly turnedOff?: string
 }
 
 export interface IntegrationGroup {

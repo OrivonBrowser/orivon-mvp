@@ -47,6 +47,15 @@ export function movedWords (name: string, toIndex: number, total: number): strin
   return `${name} moved to ${String(toIndex + 1)} of ${String(total)}`
 }
 
+/** The words for a row Orivon switched off: they replace the health words, and the row offers no switch. */
+export const turnedOffWords = (reason: string): string => `Turned off by Orivon: ${reason}`
+
+/** Whether the row has a switch, Default or Make default: not one Orivon turned off. */
+export const offersControls = (row: Pick<IntegrationRow, 'turnedOff'>): boolean => row.turnedOff === undefined
+
+/** Whether a Remove is shown on the row itself, which is the way out of a row Orivon turned off: installed, in a normal window. */
+export const showsRemove = (row: Pick<IntegrationRow, 'turnedOff' | 'builtIn'>, isPrivate: boolean): boolean => row.turnedOff !== undefined && !row.builtIn && !isPrivate
+
 /** What a row says of its health: a word for a working one, the reason for one that needs the person or that is not the one in use. */
 export function healthWords (health: RowHealth): string {
   switch (health.status) {
@@ -63,6 +72,7 @@ export function refusalWords (reason: string, detail?: string): string {
   switch (reason) {
     case 'private-session': return 'Integrations are added, removed and allowed in a normal window.'
     case 'built-in': return 'A built-in can be turned off, but it is never removed.'
+    case 'turned-off': return 'Orivon turned this off, so it cannot be turned on.'
     case 'unknown-entry': return 'That integration is no longer here.'
     case 'not-saved': return 'That change could not be saved.'
     case 'unavailable': return 'This cannot be done in this build.'

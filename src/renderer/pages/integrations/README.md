@@ -50,6 +50,11 @@ registry to say where the row went before it moves anything, and takes one keybo
 **A built-in is turned off, never removed.** A built-in row has a switch and a menu without Remove, and the domain's
 `remove` refuses it, so no one can lock themselves out of the ecosystem from this page.
 
+**A row Orivon turned off cannot be turned on from here.** A row that carries `turnedOff` (main's `revocationOf` dep of
+the domain, the reason the revocation list gave) reads 'Turned off by Orivon: <reason>' in full strength, has no switch,
+Default or Make default, and shows Remove on the row itself when it is installed and the window is normal. Main refuses
+`setState` to on and `makeDefault` for it (`turned-off`), whatever a page asks.
+
 **A private window lists what runs there and changes none of it for good.** The page then draws a banner saying
 'Integrations are added, removed and allowed in a normal window.', the rows without Remove and no 'Add from a site...'.
 Moves and switches still work and last until that window closes.
