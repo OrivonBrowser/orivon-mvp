@@ -10,30 +10,15 @@ import { call, TIMEOUT_MS } from './control-call.js'
 import type { OnAbandon } from './control-call.js'
 import { createSocketBridge } from '../ports/socket-bridge.js'
 import type { IpcRendererLike } from '../ports/socket-bridge.js'
-import { createSocketPort, wrapPort } from '../ports/socket.js'
+import { wrapPort } from '../ports/socket.js'
 import { createDatagramPort } from '../ports/datagram.js'
 import type { PortLike } from '../ports/socket.js'
 import { createServerPort } from '../ports/server.js'
 import type { AcceptedConnection } from '../ports/server.js'
 import type { MainWorldServerBridge, MainWorldSocketBridge, MainWorldUdpBridge } from './main-world-bridges.js'
-import type { BindScope, LookupAddress, SecureConnectOptions, SecureHandshake } from '../../contracts/index.js'
-
-/**
- * What `net.connect`'s CONTROL_CHANNEL reply actually carries -- deliberately
- * NOT imported from ../../broker/transport/relay/port-transport.ts's SocketDescriptor: this
- * directory's own README forbids importing src/broker/ at all (a preload
- * runs in the renderer process; broker logic cannot run there), so the
- * shape is repeated at this trust boundary rather than shared across it.
- */
-interface SocketDescriptor {
-  readonly id: string
-  readonly remoteAddress: string
-  readonly remotePort: number
-  readonly localAddress: string
-  readonly localPort: number
-  /** net.connectSecure's reply only. */
-  readonly tls?: SecureHandshake
-}
+import { buildSocketBridge } from './socket-bridge-result.js'
+import type { SocketControl, SocketDescriptor } from './socket-bridge-result.js'
+import type { BindScope, LookupAddress, SecureConnectOptions } from '../../contracts/index.js'
 
 /** `net.udpBind`'s reply. Repeated at this trust boundary for the same reason SocketDescriptor is. */
 interface UdpSocketDescriptor {
@@ -98,38 +83,11 @@ export async function netConnectSecureBridge (opts: Omit<SecureConnectOptions, '
   }
 }
 
-function buildBridgeResult (descriptor: SocketDescriptor, port: PortLike): MainWorldSocketBridge {
-  const socketPort = createSocketPort({ handleId: descriptor.id, port })
+/** Close, setNoDelay and setKeepAlive of a page's socket go over CONTROL_CHANNEL. */
+const control: SocketControl = async (method, payload) => await call(method, payload, TIMEOUT_MS.net)
 
-  return {
-    id: descriptor.id,
-    remoteAddress: descriptor.remoteAddress,
-    remotePort: descriptor.remotePort,
-    localAddress: descriptor.localAddress,
-    localPort: descriptor.localPort,
-    ...(descriptor.tls === undefined ? {} : { tls: descriptor.tls }),
-    onData: socketPort.onData,
-    onReadEnd: socketPort.onReadEnd,
-    reportConsumed: socketPort.reportConsumed,
-    write: socketPort.write,
-    endWrite: socketPort.endWrite,
-    abortWrite: socketPort.abortWrite,
-    onFatal: socketPort.onFatal,
-    closed: socketPort.closed,
-    close: async () => {
-      await call('net.close', { id: descriptor.id }, TIMEOUT_MS.net)
-      socketPort.dispose()
-    },
-    setNoDelay: async (on) => { await call('net.setNoDelay', { id: descriptor.id, on }, TIMEOUT_MS.net) },
-    setKeepAlive: async (on, initialDelayMs) => {
-      // exactOptionalPropertyTypes: an explicit `initialDelayMs: undefined`
-      // is not the same as omitting the key.
-      const payload = initialDelayMs === undefined
-        ? { id: descriptor.id, on }
-        : { id: descriptor.id, on, initialDelayMs }
-      await call('net.setKeepAlive', payload, TIMEOUT_MS.net)
-    }
-  }
+function buildBridgeResult (descriptor: SocketDescriptor, port: PortLike): MainWorldSocketBridge {
+  return buildSocketBridge(descriptor, port, control)
 }
 
 /**
