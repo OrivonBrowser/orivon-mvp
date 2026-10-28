@@ -18,8 +18,9 @@ import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
 import { removeThroughBubble } from '../support/bookmark-bubble-helpers.js'
 import { clickAddressBarRetrying, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../support/launch-electron.mjs'
+import { openLoadedFrom } from '../support/site-info-support.js'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit, type FixtureServer } from '../support/qa-helpers.js'
-import { ABSENCE_SETTLE_MS, bookmarksBarMatches, bookmarkUrls, delay, popoverShown, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { ABSENCE_SETTLE_MS, bookmarksBarMatches, bookmarkUrls, delay, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 
 let server: FixtureServer
 beforeAll(async () => {
@@ -83,25 +84,6 @@ it('a bookmark starred through the toolbar is on disk, survives a restart, and u
 }, QA_TEST_TIMEOUT_MS)
 
 const pairPage = (title: string): string => `<!doctype html><meta charset="utf-8"><title>${title}</title><body>${title}</body>`
-const siteInfoOf = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().includes('/site-info/'))
-
-/** The site info popover on its main page with the Loaded from block drawn; a popover the shell closes as the page settles is opened again. */
-async function openLoadedFrom (app: ElectronApplication, chrome: Page): Promise<Page> {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      await chrome.waitForTimeout(600)
-      await chrome.click('#web3-score-btn')
-      if (!await waitFor(async () => await popoverShown(app, '/site-info/'), 8_000)) throw new Error('the site info popover did not open')
-      const popup = siteInfoOf(app) as Page
-      await popup.locator('#web3-page .back-row').click({ timeout: 8_000 })
-      await popup.locator('#loaded-from').waitFor({ timeout: 15_000 })
-      return popup
-    } catch (error) {
-      if (attempt >= 3) throw error
-      await waitFor(async () => !(await popoverShown(app, '/site-info/')), 3_000)
-    }
-  }
-}
 
 it('a name with two records opens from its owner record, and its site info says so and offers the other record', async () => {
   const node = await startFixtureGateway({ pair: { 'index.html': pairPage('pair ipfs') } })
@@ -127,6 +109,9 @@ it('a name with two records opens from its owner record, and its site info says 
       const record = (await popup.locator('#loaded-from .loaded-record').first().textContent()) ?? ''
       check('and that the record was the owner\'s own', record === 'Site Owner Default record', record)
       check('a Load from button leads to the name\'s other record', await popup.locator('#load-from-open').count() === 1)
+      await popup.locator('#load-from-open').click()
+      await popup.locator('#loading-page .radio-group').waitFor()
+      check('the Load from page lists the Swarm row for the name\'s content.bzz record', await popup.locator('#loading-page [role="radio"][data-row="swarm-node"]').count() === 1)
     })
   } finally {
     await closeElectron(app)

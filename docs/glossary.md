@@ -157,7 +157,7 @@ is a `link`, shown and never loaded. A `ddoc` record is a check on the files, no
 
 **Site Owner Default**: the one record the owner set to say where the site is: an ENS name's contenthash,
 or the first `/ipfs/` or `/ipns/` DNSLink value of a DNS name in DNSLink's sort order. Every other record
-is one the person has chosen to accept. Its row in Load sites from is the first.
+is one the person has chosen to accept. Its row is the first in the recommended order of Load sites from.
 
 **Source row**: one line of the table under Load sites from in Settings > Web3: the Site Owner Default,
 Orivon's IPFS node, Orivon's Swarm node, the public IPFS gateways, a site's server over HTTPS, a site's server
