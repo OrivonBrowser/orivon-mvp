@@ -19,9 +19,20 @@ import { readRows } from './use-support.js'
 
 const STANDARDS = ['BTC_NET_0_1', 'WEB3_SCORE_0_1']
 
+/** The app's own script: it marks the page, and calls `orivon.use` for the codes a message names. The call is made from here because a page reaches `orivon` only from a script it loaded itself. */
+const APP_SCRIPT = `document.body.dataset.app = 'ran'
+window.addEventListener('message', (event) => {
+  const codes = event.data && event.data.useCodes
+  if (!Array.isArray(codes)) return
+  orivon.use(codes).then(
+    (handles) => { window.__use = { handles: handles.map((h) => h === null ? null : { code: h.code, functions: Object.keys(h).filter((n) => n !== 'code') }) } },
+    (e) => { window.__use = { error: e.code || String(e), message: String(e.message) } }
+  )
+})`
+
 const files = (name: string, id: string, capabilities: Record<string, unknown>, standards: string[]): Record<string, string> => ({
   'index.html': `<!doctype html><meta charset="utf-8"><title>${name}</title><link rel="orivon-manifest" href="/.well-known/orivon.json"><body>${name}<script src="app.js"></script></body>`,
-  'app.js': 'document.body.dataset.app = "ran"',
+  'app.js': APP_SCRIPT,
   '.well-known/orivon.json': JSON.stringify({ orivonApiVersion: 0, id, name, version: '1.0.0', entry: 'index.html', assets: ['app.js'], capabilities, standards })
 })
 
@@ -41,14 +52,15 @@ function savedCodeGrants (userData: string, origin: string): Array<{ row: string
 
 type Running = Awaited<ReturnType<typeof launchElectron>>
 
-/** The page's own `orivon.use(codes)`, started now; read what it came to with `useOutcome`. */
+/** The page's own `orivon.use(codes)`, started now once the page has become the app; read what it came to with `useOutcome`. */
 async function startUse (app: Running, url: string, codes: readonly string[]): Promise<void> {
-  const started = await pageValue(app, url, `window.__use = undefined; orivon.use(${JSON.stringify(codes)}).then((handles) => { window.__use = { handles: handles.map((h) => h === null ? null : { code: h.code, functions: Object.keys(h).filter((n) => n !== 'code') }) } }, (e) => { window.__use = { error: e.code ?? String(e) } }); 1`)
-  expect(started).toBe(1)
+  const isApp = await waitFor(async () => await pageValue(app, url, 'typeof window.orivon === "object"') === true, 30_000)
+  expect(isApp).toBe(true)
+  expect(await pageValue(app, url, `window.__use = undefined; window.postMessage({ useCodes: ${JSON.stringify(codes)} }, '*'); 1`)).toBe(1)
 }
 
 /** What the started call came to, or undefined while it is still waiting for the person. */
-async function useOutcome (app: Running, url: string): Promise<{ handles?: Array<{ code: string, functions: string[] } | null>, error?: string } | undefined> {
+async function useOutcome (app: Running, url: string): Promise<{ handles?: Array<{ code: string, functions: string[] } | null>, error?: string, message?: string } | undefined> {
   let outcome: unknown
   await waitFor(async () => { outcome = await pageValue(app, url, 'JSON.stringify(window.__use ?? null)'); return typeof outcome === 'string' && outcome !== 'null' }, 15_000)
   return typeof outcome === 'string' && outcome !== 'null' ? JSON.parse(outcome) as never : undefined
