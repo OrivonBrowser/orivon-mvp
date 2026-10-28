@@ -7,7 +7,7 @@ import type { IntegrationHealth } from '../../integrations/health.js'
 import { entryProvides, entryUses } from '../../integrations/dependency-graph.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { LocalNodeState } from '../../protocols/local-node/protocol.js'
-import { DEFAULT_LOAD_ORDER, parseLoadOrder } from '../../protocols/resolution/load-order.js'
+import { DEFAULT_LOAD_ORDER, LOAD_ORDER_PLACE, parseLoadOrder } from '../../protocols/resolution/load-order.js'
 import type { NymState } from '../route/nym-status.js'
 import type { LightClientView } from '../verifier/status-view.js'
 import { HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from './builtins/network-nodes.js'
@@ -37,6 +37,8 @@ export interface BuiltinHealth {
 }
 
 export const TURNED_OFF = 'Turned off in Settings'
+/** The IPFS node is switched where the load order is. */
+export const IPFS_TURNED_OFF = `Turned off in ${LOAD_ORDER_PLACE.words}`
 
 type Own =
   | { readonly status: 'working' | 'starting' }
@@ -65,8 +67,8 @@ export function nounFor (code: string): string {
   return NOUNS[parseStandardCode(code)?.name ?? ''] ?? `provider of ${code}`
 }
 
-function nodeHealth (switchedOn: boolean, state: LocalNodeState): Own {
-  if (!switchedOn) return needsSetup(TURNED_OFF)
+function nodeHealth (switchedOn: boolean, state: LocalNodeState, turnedOff: string = TURNED_OFF): Own {
+  if (!switchedOn) return needsSetup(turnedOff)
   switch (state.state) {
     case 'ready': return WORKING
     case 'starting': return STARTING
@@ -114,7 +116,7 @@ function ipfsEnabled (sources: HealthSources): boolean {
 /** The row's own condition, before what it uses. */
 function ownHealth (entry: IntegrationEntry, sources: HealthSources): Own {
   switch (entry.id) {
-    case IPFS_NODE_ID: return nodeHealth(ipfsEnabled(sources), sources.ipfs.state())
+    case IPFS_NODE_ID: return nodeHealth(ipfsEnabled(sources), sources.ipfs.state(), IPFS_TURNED_OFF)
     case SWARM_NODE_ID: return nodeHealth(sources.settings.get('web3.swarmNode') === true, sources.swarm.state())
     case HELIOS_ID: return lightClientHealth(sources)
     case NYM_ID: return nymHealth(sources)

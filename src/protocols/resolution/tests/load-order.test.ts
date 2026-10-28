@@ -104,8 +104,9 @@ describe('editing the order', () => {
 })
 
 describe('the one name of the table', () => {
-  it('opens the row list of the Web3 page', () => {
-    expect(LOAD_ORDER_PLACE.settingsPath).toBe('/web3#web3-load-order')
+  it('opens the Loading view of the Integrations page', () => {
+    expect(LOAD_ORDER_PLACE.url).toBe('orivon://integrations/loading')
+    expect(LOAD_ORDER_PLACE.words).toBe('Integrations, under Loading')
   })
 
   it.each(BUILTIN_ROW_IDS)('words the row %s, with a hint that names the table', (id) => {
