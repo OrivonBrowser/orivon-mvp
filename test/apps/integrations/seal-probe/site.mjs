@@ -24,7 +24,7 @@ export function sealProbeFiles () {
  * @returns {Record<string, string>} path -> content
  */
 export function sealProbeSiteFiles ({ version = '1.0.0' } = {}) {
-  const files = sealProbeFiles()
+  const { '.well-known/orivon.json': _bundleManifest, ...files } = sealProbeFiles()
   return {
     ...files,
     '.well-known/orivon.json': JSON.stringify({
