@@ -20,7 +20,8 @@ function start (userData: string, privateSession = false): IntegrationsService {
   return service
 }
 
-const migrate = (service: IntegrationsService, settings: ReturnType<typeof settingsHolding>) => migrateScoreProvider({ service, settings, isDevEthName: () => false, now: () => 5, log: () => {} })
+const migrateFully = (service: IntegrationsService, settings: ReturnType<typeof settingsHolding>) => migrateScoreProvider({ service, settings, isDevEthName: () => false, now: () => 5, log: () => {} })
+const migrate = (service: IntegrationsService, settings: ReturnType<typeof settingsHolding>) => migrateFully(service, settings).outcome
 const providers = (service: IntegrationsService): string[] => scoreSourcesOf(service.entries()).map((source) => source.address)
 const attila = (service: IntegrationsService) => service.entries().find((row) => row.id === ATTILA_ID)!
 
@@ -128,13 +129,38 @@ describe('the Web3 Score provider the settings file held', () => {
     expect(settings.dropped()).toBe(true)
   })
 
-  it('does nothing in a private session, whose registry it cannot change, and keeps the key for the profile', () => {
+  it('asks the providers the retired value names in a private session, and leaves the registry alone', () => {
     const dir = profile()
     start(dir)
     const service = start(dir, true)
-    const settings = settingsHolding('https://scores.example/score')
-    expect(migrate(service, settings)).toBe('private-session')
+    const none = migrateFully(service, settingsHolding(''))
+    expect(none).toEqual({ outcome: 'private-session', override: [] })
+    const custom = migrateFully(service, settingsHolding('https://scores.example/score'))
+    expect(custom.override?.map((source) => [source.name, source.address])).toEqual([['Your provider', 'https://scores.example/score']])
+    expect(migrateFully(service, settingsHolding(ATTILA_ADDRESS)).override).toBeUndefined()
+    expect(migrateFully(service, settingsHolding()).override).toBeUndefined()
     expect(providers(service)).toEqual([ATTILA_ADDRESS])
+  })
+
+  it('does not drop the key in a private session', () => {
+    const service = start(profile(), true)
+    const settings = settingsHolding('https://scores.example/score')
+    migrate(service, settings)
     expect(settings.dropped()).toBe(false)
+  })
+
+  it('lets the person take the list over when the provider is only on this computer: the key goes at their first change', () => {
+    const dir = profile()
+    const address = 'http://127.0.0.1:8123/score'
+    let held: unknown = address
+    const settings = { retiredValue: () => held, dropRetired: () => { held = undefined } }
+    const first = start(dir)
+    migrateScoreProvider({ service: first, settings, isDevEthName: () => false, now: () => 5, log: () => {} })
+    expect(held).toBe(address)
+    first.change((entries) => ({ ok: true, entries: entries.map((row) => row.id === ATTILA_ID ? { ...row, state: 'on' as const } : row) }))
+    expect(held).toBeUndefined()
+    const restarted = start(dir)
+    migrateScoreProvider({ service: restarted, settings, isDevEthName: () => false, now: () => 5, log: () => {} })
+    expect(attila(restarted).state).toBe('on')
   })
 })

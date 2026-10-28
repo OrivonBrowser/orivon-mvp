@@ -31,3 +31,17 @@ export function scoreSourcesOf (entries: readonly IntegrationEntry[]): ScoreSour
 
 /** The providers to ask, from a registry that may not have started. */
 export const scoreSourcesFrom = (integrations: { readonly entries: () => readonly IntegrationEntry[] } | undefined): ScoreSource[] => integrations === undefined ? [] : scoreSourcesOf(integrations.entries())
+
+/**
+ * The providers to ask: the registry's list, or, in a private session that started over a retired setting, the list that
+ * setting names (the session's registry is a copy it cannot change).
+ */
+export interface ScoreSources {
+  readonly list: () => ScoreSource[]
+  readonly override: (sources: ScoreSource[] | undefined) => void
+}
+
+export function createScoreSources (integrations: () => { readonly entries: () => readonly IntegrationEntry[] } | undefined): ScoreSources {
+  let overridden: ScoreSource[] | undefined
+  return { list: () => overridden ?? scoreSourcesFrom(integrations()), override: (sources) => { overridden = sources } }
+}

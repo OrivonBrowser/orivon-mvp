@@ -70,13 +70,14 @@ export function mixVerdicts (ordered: readonly ProviderVerdict[], mixOn: boolean
   const lead = judged[0]
   const level = lead?.evaluation.trustlessity.level
   const others = judged.slice(1)
+  const warnings: MixWarning[] = []
   return {
     shown: lead === undefined || level === undefined ? null : { level, by: lead.provider.name },
     agreeing: others.filter((verdict) => verdict.evaluation.trustlessity.level === level).map((verdict) => verdict.provider.name),
     disagreeing: others.filter((verdict) => verdict.evaluation.trustlessity.level !== level).map((verdict) => ({ by: verdict.provider.name, level: verdict.evaluation.trustlessity.level })),
-    warnings: [],
+    warnings,
     security: null,
-    unlock: first !== undefined && isJudged(first) && first.evaluation.trustlessity.level === 4,
+    unlock: warnings.length === 0 && first !== undefined && isJudged(first) && first.evaluation.trustlessity.level === 4,
     pendingFirst: first?.status === 'pending'
   }
 }
