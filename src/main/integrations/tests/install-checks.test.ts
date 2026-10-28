@@ -16,6 +16,12 @@ const score = (id = 'score'): Integration => ({ type: 'web3-score', id, name: id
 const crypto = (id: string, ...uses: string[]): Integration => withUses({ type: 'crypto', id, name: id, codes: ['XMR_0_1'] }, ...uses)
 const standard = (code: string): Integration => ({ type: 'standard', id: 'std', name: 'Std', code, module: 'std.json', hash: SHA })
 
+describe('a site that cannot name a publisher', () => {
+  it('is refused by the check on one declaration, as by the plan', () => {
+    expect(codesOf(score(), { origin: 'not an origin' })).toEqual(['unsafe-origin'])
+  })
+})
+
 describe('the runnable gate', () => {
   it('lets in the types this build runs from their declaration alone', () => {
     const runnable: Integration[] = [
@@ -85,6 +91,14 @@ describe('cycles', () => {
     const entries = seeded(installed(node('same', ['A_NET_0_1'], 'B_NET_0_1'), 'A_NET_0_1'))
     expect(codesOf(node('same', ['A_NET_0_1']), { entries })).not.toContain('cycle')
     expect(codesOf(node('same', ['B_NET_0_1'], 'A_NET_0_1'), { entries })).not.toContain('cycle')
+  })
+
+  it('finds the cycle through the declaration though another cycle shares its rows', () => {
+    const entries = seeded(
+      installed(node('x', ['X_NET_0_1'], 'Y_NET_0_1', 'Z_NET_0_1'), 'X_NET_0_1'),
+      installed(node('y', ['Y_NET_0_1'], 'X_NET_0_1'), 'Y_NET_0_1')
+    )
+    expect(codesOf(node('d', ['Z_NET_0_1'], 'X_NET_0_1'), { entries })).toContain('cycle')
   })
 
   it('leaves a cycle the registry already holds to the install that made it', () => {
@@ -182,9 +196,21 @@ describe('an integration that has the network', () => {
     expect(words).toBe('A network node cannot use your keys or payments (XMR_0_1@bisq.eth).')
   })
 
-  it('may use a code that reads, an optional one included, and a code nobody defines yet', () => {
-    expect(refusedFor(node('ETH_NET_0_1_READONLY', 'QUOTE_0_1@bisq.eth', 'NAMES_0_1', 'UNHEARD_0_1@bisq.eth'))).toEqual([])
+  it('may use a code that reads, an optional one included', () => {
+    expect(refusedFor(node('ETH_NET_0_1_READONLY', 'QUOTE_0_1@bisq.eth', 'NAMES_0_1'))).toEqual([])
     expect(refusedFor(node('IPFS_0_1'))).toEqual([])
+  })
+
+  it('cannot use a code nobody defines yet, since what it reaches is not known', () => {
+    expect(refusedFor(node('UNHEARD_0_1@bisq.eth'))).toEqual(['unknown-reach'])
+    const words = checkDeclaration(node('UNHEARD_0_1@bisq.eth'), CTX).find((refusal) => refusal.code === 'unknown-reach')?.words
+    expect(words).toBe('A network node cannot use UNHEARD_0_1@bisq.eth yet: Orivon does not know what it reaches.')
+  })
+
+  it('cannot use a code a standard of the same step defines but the registry does not hold yet', () => {
+    const defining = standard('KEYS_0_1@site.example')
+    expect(refusedFor(node('KEYS_0_1@site.example'))).toEqual(['unknown-reach'])
+    expect(codesOf(node('KEYS_0_1@site.example'), { alongside: [defining] })).toContain('unknown-reach')
   })
 })
 

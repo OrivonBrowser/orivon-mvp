@@ -74,6 +74,15 @@ function flagsOf (code: StandardCode, moduleCode: string | undefined, groups: re
   return [...new Set(words)]
 }
 
+/** Who answers the code now, as the router picks: the browser for a code or group it answers itself, else the providers in the person's order. */
+function answerersOf (view: StandardRegistryView, providers: ProviderTable | undefined, moduleCode: string, code: StandardCode, groups: readonly PlannedGroup[]): readonly Answerer[] {
+  if (providers === undefined) return []
+  const asks = groups.length === 0 ? [view.isCoreAnswered(code)] : groups.map((group) => view.isCoreAnswered(code, group.id))
+  const rows = asks.flatMap((core) => core ? providers.coreFor(moduleCode) : providers.providersFor(moduleCode))
+  const seen = new Set<string>()
+  return rows.filter(({ id }) => !seen.has(id) && seen.add(id)).map(({ id, name, where }) => ({ id, name, where }))
+}
+
 export function plannedUses (declaration: Integration, standards: StandardsRead): readonly PlannedUse[] {
   const { view, providers } = standards
   const logic = REACH_CLASS_BY_TYPE[declaration.type] === 'logic'
@@ -92,7 +101,7 @@ export function plannedUses (declaration: Integration, standards: StandardsRead)
       reachesKeys: reachesKeys(view, use.code, groups),
       groups,
       flags: logic ? flagsOf(use.code, module?.code, groups, defined) : [],
-      answeredBy: module === null ? [] : (providers?.providersFor(module.code) ?? []).map(({ id, name, where }) => ({ id, name, where }))
+      answeredBy: module === null ? [] : answerersOf(view, providers, module.code, use.code, groups)
     }
   })
 }

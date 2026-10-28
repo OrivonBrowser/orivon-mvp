@@ -106,6 +106,11 @@ so a new official function is judged when it is added. The Ethereum read group c
 integration makes follow no off-chain lookup, which the channel that carries an integration's calls has to switch off (provisional
 until that channel exists).
 
+**A code with no definition fails closed.** A type that has the network is refused a use of a code the browser holds no
+definition of, as a type that holds keys is: what the code reaches is not known, and a standard offered in the same plan is
+not in the registry until it is installed. A code grant to an integration principal has to re-run `reachRefusals` against the
+live registry, since the plan's check ran before the definition existed.
+
 **The plan is a read, and refusals are listed, not thrown.** `buildInstallPlan` writes nothing and answers a plan whose items each carry
 their refusals, so a site that offers three integrations can be added in part. Only what stops the whole read (a private window, a site
 that cannot be read, nothing offered, an integration the site does not offer) answers a refusal in place of a plan. The private-window

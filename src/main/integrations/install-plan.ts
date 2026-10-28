@@ -52,6 +52,7 @@ function runnableRefusal (declaration: Integration): Refusal | null {
 
 function checksOf (declaration: Integration, context: DeclarationContext, uses: readonly PlannedUse[]): readonly Refusal[] {
   const { origin, entries, standards, alongside = [] } = context
+  if (integrationPrincipal(origin, declaration.id) === null) return [unsafeOrigin(origin)]
   const gate = runnableRefusal(declaration)
   const cycle = cycleRefusal(declaration, origin, entries, alongside)
   return [
@@ -160,9 +161,7 @@ function itemOf (declaration: Integration, others: readonly Integration[], read:
   const principal = integrationPrincipal(origin, declaration.id)
   const declarationHash = declarationHashOf(declaration)
   const uses = plannedUses(declaration, deps.standards)
-  const refusals = principal === null
-    ? [unsafeOrigin(origin)]
-    : checksOf(declaration, { origin, entries: deps.integrations.entries(), standards: deps.standards, alongside: others }, uses)
+  const refusals = checksOf(declaration, { origin, entries: deps.integrations.entries(), standards: deps.standards, alongside: others }, uses)
   return {
     id: registryIdOf(origin, declaration),
     principal,

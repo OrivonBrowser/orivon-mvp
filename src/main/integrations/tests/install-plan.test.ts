@@ -110,6 +110,12 @@ describe('the uses a declaration lists', () => {
     expect(result.ok && result.plan.items[0]?.uses[0]?.answeredBy.map((answerer) => answerer.id)).toEqual(['helios', 'dallas'])
   })
 
+  it('names the browser as the answerer of a code the browser answers itself', async () => {
+    const providers = providerTable({ id: 'browser', name: 'Orivon', where: 'this computer', codes: ['CRYPTO_ACCESS_0_1'], call: async () => null }, { id: 'other', name: 'Other', where: 'a server', codes: ['CRYPTO_ACCESS_0_1'], call: async () => null })
+    const result = await buildInstallPlan(planDeps(manifestRead([withUses(search, 'CRYPTO_ACCESS_0_1')]), { standards: standardsWith(undefined, providers) }).deps, { hintedUrl: ORIGIN })
+    expect(result.ok && result.plan.items[0]?.uses[0]?.answeredBy.map((answerer) => answerer.id)).toEqual(['browser'])
+  })
+
   it('has no groups for a code nobody defines, and says so', async () => {
     const plan = await planOf([withUses(search, 'UNHEARD_0_1@site.example')])
     expect(plan.items[0]?.uses[0]).toMatchObject({ defined: false, official: false, groups: [], answeredBy: [] })

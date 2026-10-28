@@ -41,7 +41,10 @@ export function standardsWith (extra: readonly StandardModule[] = Object.values(
 }
 
 export function providerTable (...providers: CodeProvider[]): ProviderTable {
-  return { providersFor: (code) => providers.filter((provider) => provider.codes.includes(code)), coreFor: () => [] }
+  return {
+    providersFor: (code) => providers.filter((provider) => provider.codes.includes(code) && provider.id !== 'browser'),
+    coreFor: (code) => providers.filter((provider) => provider.codes.includes(code) && provider.id === 'browser')
+  }
 }
 
 export const ROOT: ContentAddress = { cid: 'bafyroot', via: 'ipfs', pointersVerified: true }

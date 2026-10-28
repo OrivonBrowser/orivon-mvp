@@ -13,6 +13,7 @@ export type RefusalCode =
   | 'wrong-kind'
   | 'core-answered'
   | 'egress-keys'
+  | 'unknown-reach'
   | 'sends-out'
   | 'not-orivons-code'
   | 'official-code'
@@ -83,6 +84,9 @@ export const coreAnswered = (code: StandardCode): Refusal =>
 
 export const egressKeys = (type: IntegrationType, code: StandardCode): Refusal =>
   refusal('egress-keys', `${subject(type)} cannot use your keys or payments (${code}).`)
+
+export const unknownReach = (type: IntegrationType, code: StandardCode): Refusal =>
+  refusal('unknown-reach', `${subject(type)} cannot use ${code} yet: Orivon does not know what it reaches.`)
 
 /** `channel` is the prompt's words for the group, which begin with "Can ". */
 export const sendsOut = (type: IntegrationType, code: StandardCode, channel: string): Refusal =>
