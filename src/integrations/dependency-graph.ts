@@ -62,13 +62,44 @@ export function declarationNode (id: string, declaration: Integration): GraphNod
   return { id, provides: providesOf(declaration), uses: usesOf(declaration).map((use) => use.code) }
 }
 
+const successorsOf = (nodes: readonly GraphNode[]): number[][] => nodes.map((node) => nodes.flatMap((other, index) =>
+  node.uses.some((used) => other.provides.some((provided) => satisfiesCode(provided, used))) ? [index] : []))
+
+/** The ids along a cycle that runs through the node `id`, starting and ending at it, or null. Cycles beside it are not its business. */
+export function findCycleThrough (nodes: readonly GraphNode[], id: string): readonly string[] | null {
+  const origin = nodes.findIndex((node) => node.id === id)
+  if (origin < 0) return null
+  const successors = successorsOf(nodes)
+  const seen = new Set<number>()
+  const path = [origin]
+  const next = [0]
+  while (path.length > 0) {
+    const top = path.length - 1
+    const edges = successors[path[top] ?? 0] ?? []
+    const at = next[top] ?? 0
+    if (at >= edges.length) {
+      path.pop()
+      next.pop()
+      continue
+    }
+    next[top] = at + 1
+    const to = edges[at] ?? 0
+    if (to === origin) return [...path, origin].map((index) => nodes[index]?.id ?? '')
+    if (!seen.has(to)) {
+      seen.add(to)
+      path.push(to)
+      next.push(0)
+    }
+  }
+  return null
+}
+
 /**
  * The ids along a cycle, the first repeated at the end, or null. A use that the integration can do without still
  * counts: the call can be made, so the chain can close.
  */
 export function findCycle (nodes: readonly GraphNode[]): readonly string[] | null {
-  const successors = nodes.map((node) => nodes.flatMap((other, index) =>
-    node.uses.some((used) => other.provides.some((provided) => satisfiesCode(provided, used))) ? [index] : []))
+  const successors = successorsOf(nodes)
   const visiting = 1
   const finished = 2
   const mark = new Uint8Array(nodes.length)

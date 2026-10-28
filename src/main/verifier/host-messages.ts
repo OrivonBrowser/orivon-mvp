@@ -6,9 +6,9 @@
 // or a 'reply's `value` as the `SiteProvenance`/`LightClientState` its
 // request's kind promises -- merely because `protocol.ts` says it is one.
 
-import { BLOCK_ROOT_PATTERN, ETH_READONLY_CODE, MAX_CODE_READ_BYTES, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, MAX_HELD_SERVER, MAX_LOAD_ROWS, MAX_ON_BEHALF_OF, MAX_PINS, MAX_POINTER_URL, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE } from '../../protocols/verifier-host/protocol.js'
+import { BLOCK_ROOT_PATTERN, ETH_READONLY_CODE, MAX_CODE_READ_BYTES, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, MAX_HELD_SERVER, MAX_LOAD_ROWS, MAX_ON_BEHALF_OF, MAX_PINS, MAX_POINTER_URL, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE } from '../../protocols/verifier-host/protocol.js'
 import { BUNDLE_HASH_PATTERN } from '../../broker/policy/pin.js'
-import type { EthRpcReply, FromHost, HostReplies, HostRequest, LightClientState, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
+import type { CrossCheckReport, EthRpcReply, FromHost, HostReplies, HostRequest, LightClientState, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 import { DNSLINK_VALUE_TEXT, IDENTITY_TEXT, MAX_NODE_NAME, MAX_RECORD_KEY, RECORD_TYPES } from '../../protocols/resolution/records.js'
 import type { AnsweredBy, ContentIdentity, ContentPointer, ContentRoot, NameRecord, PointerStep, Provenance, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from '../../protocols/resolution/records.js'
 import type { DdocReport, Refusal, ServedFrom } from '../../protocols/resolution/providers.js'
@@ -150,6 +150,16 @@ function isSiteRow (value: unknown): boolean {
   return isRecord(value) && isShortString(value['row'], MAX_SOURCE_ID) && isRecordType(value['record'])
 }
 
+/** A report of comparing a site's files with a second source: counts within the caps, and paths the person is shown that carry no control character. */
+function isCrossCheckReport (value: unknown): value is CrossCheckReport {
+  return isRecord(value) &&
+    (value['with'] === undefined || isShortString(value['with'], MAX_SOURCE_ID)) &&
+    Number.isInteger(value['compared']) && (value['compared'] as number) >= 0 && (value['compared'] as number) <= MAX_CROSS_CHECKS &&
+    Array.isArray(value['differed']) && value['differed'].length <= MAX_CROSS_CHECK_DIFFERED &&
+    value['differed'].every((entry) => isRecord(entry) && isShortString(entry['path'], MAX_CROSS_CHECK_PATH) && !UNSHOWABLE.test(entry['path'])) &&
+    (value['failed'] === undefined || (typeof value['failed'] === 'string' && value['failed'].length <= MAX_SOURCE_MESSAGE))
+}
+
 function isSiteProvenance (value: unknown): value is SiteProvenance {
   return isRecord(value) &&
     typeof value['host'] === 'string' &&
@@ -160,7 +170,8 @@ function isSiteProvenance (value: unknown): value is SiteProvenance {
     typeof value['mountedAt'] === 'number' &&
     (value['servedFrom'] === undefined || isServedFrom(value['servedFrom'])) &&
     (value['rows'] === undefined || (Array.isArray(value['rows']) && value['rows'].length <= MAX_LOAD_ROWS && value['rows'].every(isSiteRow))) &&
-    (value['recordTypes'] === undefined || (Array.isArray(value['recordTypes']) && value['recordTypes'].length <= MAX_LOAD_ROWS && value['recordTypes'].every(isRecordType)))
+    (value['recordTypes'] === undefined || (Array.isArray(value['recordTypes']) && value['recordTypes'].length <= MAX_LOAD_ROWS && value['recordTypes'].every(isRecordType))) &&
+    (value['crossCheck'] === undefined || isCrossCheckReport(value['crossCheck']))
 }
 
 function isLightClientState (value: unknown): value is LightClientState {

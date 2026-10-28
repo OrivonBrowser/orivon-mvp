@@ -7,7 +7,7 @@
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
-import { ACCOUNT, ANSWER, BALANCE, CODE as CONTRACT_BYTECODE, CONTRACT, GATEWAY_ANSWER, HEAD, LOOKUP_CALL, NONCE, PLAIN_CALL, REVERTING_CALL, REVERT_DATA, SLOT_ZERO, startEthRpcFixture } from '../support/eth-rpc-fixture.js'
+import { ACCOUNT, ANSWER, BALANCE, BLOCK_HASH, CODE as CONTRACT_BYTECODE, CONTRACT, GATEWAY_ANSWER, HEAD, LOOKUP_CALL, NONCE, PLAIN_CALL, REVERTING_CALL, REVERT_DATA, SLOT_ZERO, startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -72,9 +72,21 @@ it('[app:eth-net-readonly-allowlist] the read profile answers the reads of the m
     { fn: 'call', args: [{ to: CONTRACT, data: { $hex: LOOKUP_CALL.slice(2) } }, 'latest', { ccipRead: false }] },
     { fn: 'sendRawTransaction', args: [bytesOf('00')] },
     { fn: 'eth_sendRawTransaction', args: [bytesOf('00')] },
-    { fn: 'request', args: [{ method: 'eth_sendRawTransaction', params: ['0x00'] }] }
+    { fn: 'request', args: [{ method: 'eth_sendRawTransaction', params: ['0x00'] }] },
+    { fn: 'getBlock', args: ['latest'] },
+    { fn: 'getTransaction', args: [BLOCK_HASH] },
+    { fn: 'getTransactionReceipt', args: [BLOCK_HASH] },
+    { fn: 'getLogs', args: [{ fromBlock: '0x0', toBlock: 'latest' }] },
+    { fn: 'getProof', args: [ACCOUNT, []] },
+    { fn: 'estimateGas', args: [{ to: CONTRACT }] },
+    { fn: 'gasPrice' },
+    { fn: 'maxPriorityFeePerGas' },
+    { fn: 'feeHistory', args: [1, 'latest'] }
   ])
-  const [chainId, blockNumber, balance, nonce, code, slot, plain, reverting, lookup, unfollowed, send, sendByMethod, request] = run.steps
+  const [chainId, blockNumber, balance, nonce, code, slot, plain, reverting, lookup, unfollowed, send, sendByMethod, request, ...otherReads] = run.steps
+  // Every other read of the module answers, so the endpoint sees the JSON-RPC method of each function.
+  expect(otherReads.map((step) => step.ok)).toEqual(otherReads.map(() => true))
+  expect(otherReads).toHaveLength(9)
   expect(chainId).toEqual({ ok: true, value: 1 })
   expect(blockNumber).toEqual({ ok: true, value: Number(HEAD) })
   expect(balance).toEqual({ ok: true, value: BALANCE })

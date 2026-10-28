@@ -1,6 +1,6 @@
 // What a page gets from WEB3_SCORE_0_1 through orivon.use, from a real page in the real shell: the name of the Web3 Score provider
-// the person chose and the Website level it judged for an `ipfs://` address or a `.eth` name, counted only at the names an
-// evaluation lists, and level null (still naming the provider) for anything the provider cannot judge. With no provider chosen
+// the person chose and the Website level it judged for an `ipfs://` address or a `.eth` name, counted at a name only as the
+// evaluation allows, and level null (still naming the provider) for anything the provider cannot judge. With no provider chosen
 // the answer is null for both and nothing is asked of any provider. The provider is a static server on loopback and the `.eth` names
 // resolve through the fixture gateway, so nothing leaves the machine; its log proves it was asked for buckets and never for a site.
 //
@@ -93,8 +93,17 @@ async function launch (chosen: boolean): Promise<{ app: ElectronApplication, chr
   return shell
 }
 
-it('[app:web3-score-code-answers] answers the chosen provider\'s name and the Website level it judged for an ipfs:// address or a .eth name, counted only at listed names, and level null for what it cannot judge', async () => {
+it('[app:web3-score-code-answers] answers the chosen provider\'s name and the Website level it judged for an ipfs:// address or a .eth name, counted at a name only as the evaluation allows, and level null for what it cannot judge', async () => {
   const { app, chrome } = await launch(true)
+  try {
+    await firstTest(app, chrome)
+  } finally {
+    await closeElectron(app).catch(() => {})
+    launched.splice(launched.indexOf(app), 1)
+  }
+}, QA_TEST_TIMEOUT_MS * 2)
+
+async function firstTest (app: ElectronApplication, chrome: Page): Promise<void> {
   const { site, view } = await openSite(app, chrome, 'score-code', [{ code: CODE, groups: ['read'] }])
   servers.push(site)
   const roots = gateway.roots
@@ -136,7 +145,7 @@ it('[app:web3-score-code-answers] answers the chosen provider\'s name and the We
   const named = Object.values(roots).flatMap((root) => [root, root.slice(-12)])
   expect(asked.filter((url) => named.some((part) => url.includes(part)) || url.includes('eth'))).toEqual([])
   expect(await noNativeDialogs(app)).toEqual([])
-}, QA_TEST_TIMEOUT_MS * 2)
+}
 
 it('answers provider null and level null when no Web3 Score provider is chosen, and asks no provider', async () => {
   const before = asked.length

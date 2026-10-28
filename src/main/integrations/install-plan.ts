@@ -1,0 +1,210 @@
+// What installing the integrations a site offers would do, and what refuses it. The plan reads the declarations
+// through the loader at the root the site's name leads to now, never from a page, and writes nothing.
+import type { Integration, IntegrationHosting, IntegrationType } from '../../contracts/index.js'
+import { integrationPrincipal } from '../../broker/policy/principal.js'
+import type { Principal } from '../../broker/policy/principal.js'
+import type { ContentAddress } from '../../broker/policy/pin.js'
+import { keysOf } from '../../integrations/registry-model.js'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import type { NewInstalled } from '../../integrations/registry-edit.js'
+import type { FirstManifestApp, Loader } from '../../loader/index.js'
+import { declarationHashOf, effectiveHosting } from '../../loader/manifest/integrations.js'
+import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, integrationGrantRow } from '../../standards/risk-table.js'
+import type { SofteningAnswer, SofteningLookup } from '../consent/score-softening.js'
+import { governanceRefusals } from './code-governance.js'
+import { cycleRefusal, registryIdOf } from './cycle-check.js'
+import { noIntegrations, notRunnable, privateWindow, unknownIntegration, unreadable, unsafeOrigin } from './install-refusals.js'
+import type { Refusal } from './install-refusals.js'
+import type { IntegrationsService } from './integrations-service.js'
+import { plannedUses } from './planned-uses.js'
+import type { PlannedUse, StandardsRead } from './planned-uses.js'
+import { reachRefusals } from './reach-checks.js'
+
+export type { Refusal, RefusalCode } from './install-refusals.js'
+export type { PlannedGroup, PlannedUse, StandardsRead } from './planned-uses.js'
+
+/**
+ * The hostings this build can run, by type; `none` is a type that runs as an extension. A declaration of a type or a
+ * hosting not listed is refused until the build can run it, however sound it is.
+ */
+const RUNNABLE: Readonly<Partial<Record<IntegrationType, readonly (IntegrationHosting | 'none')[]>>> = {
+  'web3-score': ['data'],
+  catalogue: ['data'],
+  search: ['data'],
+  standard: ['data']
+}
+
+/** What the site's declarations are checked against. */
+export interface DeclarationContext {
+  /** The site that offers it: the canonical origin its name leads to. */
+  readonly origin: string
+  /** The registry's rows now. */
+  readonly entries: readonly IntegrationEntry[]
+  readonly standards: StandardsRead
+  /** The other declarations installed in the same step, which count beside the registry's rows. */
+  readonly alongside?: readonly Integration[]
+}
+
+function runnableRefusal (declaration: Integration): Refusal | null {
+  const hosting = effectiveHosting(declaration) ?? 'none'
+  return RUNNABLE[declaration.type]?.includes(hosting) === true ? null : notRunnable(declaration.type)
+}
+
+function checksOf (declaration: Integration, context: DeclarationContext, uses: readonly PlannedUse[]): readonly Refusal[] {
+  const { origin, entries, standards, alongside = [] } = context
+  if (integrationPrincipal(origin, declaration.id) === null) return [unsafeOrigin(origin)]
+  const gate = runnableRefusal(declaration)
+  const cycle = cycleRefusal(declaration, origin, entries, alongside)
+  return [
+    ...(gate === null ? [] : [gate]),
+    ...governanceRefusals(declaration, origin, standards.view),
+    ...reachRefusals(declaration, uses),
+    ...(cycle === null ? [] : [cycle])
+  ]
+}
+
+/**
+ * Every reason `declaration` may not be installed or run for its site, in words. Install and on-the-fly use both ask it;
+ * only an install also refuses a private window (`buildInstallPlan`).
+ */
+export function checkDeclaration (declaration: Integration, context: DeclarationContext): readonly Refusal[] {
+  return checksOf(declaration, context, plannedUses(declaration, context.standards))
+}
+
+/** A grant the install prompt lists for the integration itself, with its risk from the one table. */
+export interface PlannedGrant {
+  readonly id: string
+  readonly risk: number
+  readonly words: string
+  readonly optional: boolean
+}
+
+export interface PlanItem {
+  /** The registry id: the site's origin, then the declaration's id. */
+  readonly id: string
+  /** Null only when the site's address cannot name a publisher, which refuses the item. */
+  readonly principal: Principal | null
+  readonly declaration: Integration
+  /** SHA-256 of the declaration as read, which the grant record pins. */
+  readonly declarationHash: string
+  /** The rows to add, one for each key the declaration lists. */
+  readonly entries: readonly NewInstalled[]
+  readonly grants: readonly PlannedGrant[]
+  readonly uses: readonly PlannedUse[]
+  /** The paths in the site's bundle that the integration needs at run time; empty when it runs from its declaration alone. */
+  readonly files: readonly string[]
+  /** Why the item cannot be installed; empty when it can. */
+  readonly refusals: readonly Refusal[]
+}
+
+export interface InstallPlan {
+  /** The canonical origin of the offering site. */
+  readonly origin: string
+  /** The root the declarations were read at, which the bundle is pinned at. Absent for a site not served from content. */
+  readonly root: ContentAddress | undefined
+  /** The manifest read, so the bundle is fetched from the same root and the same manifest. */
+  readonly read: FirstManifestApp
+  /** The offering site's score, as a consent surface reads it. */
+  readonly score: SofteningAnswer
+  readonly items: readonly PlanItem[]
+  /** Some item that can be installed needs files from the site at run time. */
+  readonly needsBundle: boolean
+}
+
+export type InstallPlanResult =
+  | { readonly ok: true, readonly plan: InstallPlan }
+  | { readonly ok: false, readonly refusal: Refusal }
+
+export interface InstallPlanDeps {
+  readonly loader: Pick<Loader, 'readManifest'>
+  readonly integrations: Pick<IntegrationsService, 'entries' | 'privateSession'>
+  readonly standards: StandardsRead
+  readonly softeningFor: SofteningLookup
+  readonly now: () => number
+}
+
+export interface InstallPlanRequest {
+  /** Any address of the offering site; its origin is what is read. */
+  readonly hintedUrl: string
+  /** The declarations to plan, by id. Omitted, every declaration the site makes. */
+  readonly ids?: readonly string[] | undefined
+  /** Stops waiting for the manifest after this many milliseconds. */
+  readonly boundMs?: number | undefined
+}
+
+/** Integrations are added in a normal window only. The first line of every entry point that reads. */
+export function privateRefusal (integrations: Pick<IntegrationsService, 'privateSession'>): Refusal | null {
+  return integrations.privateSession ? privateWindow() : null
+}
+
+function filesOf (declaration: Integration): readonly string[] {
+  const hosting = effectiveHosting(declaration)
+  const paths = [
+    hosting === 'page' ? declaration.entry : undefined,
+    hosting === 'component' ? declaration.module : undefined,
+    declaration.type === 'network-node' ? declaration.runner : undefined,
+    declaration.panel
+  ]
+  return [...new Set(paths.filter((path): path is string => path !== undefined))]
+}
+
+function grantsOf (declaration: Integration): readonly PlannedGrant[] {
+  const own = integrationGrantRow(declaration.type)
+  return [
+    { id: declaration.type, risk: own.risk, words: own.words, optional: false },
+    ...(declaration.background === true ? [{ id: BACKGROUND_GRANT_ID, risk: BACKGROUND_EXECUTION.risk, words: BACKGROUND_EXECUTION.words, optional: true }] : [])
+  ]
+}
+
+function itemOf (declaration: Integration, others: readonly Integration[], read: FirstManifestApp, deps: InstallPlanDeps): PlanItem {
+  const origin = read.canonicalOrigin
+  const principal = integrationPrincipal(origin, declaration.id)
+  const declarationHash = declarationHashOf(declaration)
+  const uses = plannedUses(declaration, deps.standards)
+  const refusals = checksOf(declaration, { origin, entries: deps.integrations.entries(), standards: deps.standards, alongside: others }, uses)
+  return {
+    id: registryIdOf(origin, declaration),
+    principal,
+    declaration,
+    declarationHash,
+    entries: keysOf(declaration).map((key): NewInstalled => ({ builtIn: false, origin, declaration, declarationHash, key, installedAt: deps.now() })),
+    grants: grantsOf(declaration),
+    uses,
+    files: filesOf(declaration),
+    refusals
+  }
+}
+
+async function scoreOf (deps: InstallPlanDeps, origin: string): Promise<SofteningAnswer> {
+  try {
+    return await deps.softeningFor(origin, true)
+  } catch {
+    return { level: undefined, badge: undefined }
+  }
+}
+
+export async function buildInstallPlan (deps: InstallPlanDeps, request: InstallPlanRequest): Promise<InstallPlanResult> {
+  const refusedHere = privateRefusal(deps.integrations)
+  if (refusedHere !== null) return { ok: false, refusal: refusedHere }
+  const read = await deps.loader.readManifest(request.hintedUrl, request.boundMs)
+  if (read.kind === 'unread') return { ok: false, refusal: unreadable(request.hintedUrl, read.reason) }
+  if (read.kind === 'website') return { ok: false, refusal: noIntegrations(request.hintedUrl) }
+  const origin = read.canonicalOrigin
+  const declared = read.manifest.integrations ?? []
+  if (declared.length === 0) return { ok: false, refusal: noIntegrations(origin) }
+  const missing = (request.ids ?? []).find((id) => !declared.some((declaration) => declaration.id === id))
+  if (missing !== undefined) return { ok: false, refusal: unknownIntegration(origin, missing) }
+  const chosen = request.ids === undefined ? declared : declared.filter((declaration) => request.ids?.includes(declaration.id) === true)
+  const items = chosen.map((declaration) => itemOf(declaration, chosen, read, deps))
+  return {
+    ok: true,
+    plan: {
+      origin,
+      root: read.content,
+      read,
+      score: await scoreOf(deps, origin),
+      items,
+      needsBundle: items.some((item) => item.refusals.length === 0 && item.files.length > 0)
+    }
+  }
+}

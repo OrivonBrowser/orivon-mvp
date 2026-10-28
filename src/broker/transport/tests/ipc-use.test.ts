@@ -422,6 +422,24 @@ describe('use.call', () => {
     for (const slot of held) slot.release()
   })
 
+  it('stops a call in flight when its grant is revoked: the router\'s signal aborts, the slot frees and the call answers denied', async () => {
+    const w = world()
+    grantRead(w)
+    const signals: AbortSignal[] = []
+    const ctx = ctxWith({ standards: { hasProvider: () => true, call: async (_c, signal) => { signals.push(signal); return await new Promise(() => {}) } } })
+    const running = handleControlRequest(w.broker, frameFor(APP), call('c1', height), w.transport, undefined, ctx)
+    await tick()
+    expect(signals[0]?.aborted).toBe(false)
+
+    w.real.revoke(APP, NET, 'read')
+
+    expect(await running).toMatchObject({ ok: false, code: 'denied' })
+    expect(signals[0]?.aborted).toBe(true)
+    grantRead(w)
+    const held = Array.from({ length: USE_LIMITS.inFlightPerCode }, () => w.real.authorize(APP, NET, 'getBlockHeight', []))
+    for (const slot of held) slot.release()
+  })
+
   it('stops a call that the envelope\'s own budget abandoned, and frees its slot', async () => {
     const w = world()
     grantRead(w)

@@ -1,0 +1,128 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { SiteInfoController } from '../../permissions/site-info-controller.js'
+import type { SiteInfo } from '../../permissions/site-info.js'
+import type { CodeUseRow } from '../../permissions/site-uses.js'
+
+// The Uses page's switch over the site-info popup's channel: it moves the popup's own origin only, off for a row the site holds
+// and on only for a row the person switched off in this popup, and a row switched off stays in the list, off, until the popup closes.
+
+const handlers = new Map<string, (event: unknown, command: unknown) => unknown>()
+
+vi.mock('../../permissions/site-data-runner.js', () => ({
+  orivonStorageFor: vi.fn(async () => ({ filesBytes: 0, filesQuotaBytes: undefined, codeBytes: 0, codeVersion: undefined })),
+  browserStorageEstimateFor: vi.fn(async () => null)
+}))
+
+const { registerSiteInfoIpc } = await import('../site-info-ipc.js')
+const { SITE_INFO_COMMAND_CHANNEL } = await import('../../channels.js')
+
+const POPUP_URL = 'app://orivon/site-info/index.html'
+const FRAME = { url: POPUP_URL }
+const webContents = { mainFrame: FRAME, ipc: { handle: (channel: string, fn: (event: unknown, command: unknown) => unknown) => { handlers.set(channel, fn) } } } as unknown as import('electron').WebContents
+const ORIGIN = 'https://app.example'
+const BASE: SiteInfo = { origin: ORIGIN, displayOrigin: ORIGIN, claimedName: undefined, homeDomain: undefined, update: undefined, asked: false, capabilityRows: [], pickedPathRows: [], consentGranularity: 'all-or-nothing', extensionsOnSite: [], uses: [], chosen: [] }
+
+const row = (code: string, group: string): CodeUseRow => ({ code, group, icon: 'code-network', words: `${code} (${group})`, tag: code, provider: 'No provider yet', duration: 'remembered', on: true })
+const READ = row('ETH_NET_0_1', 'read')
+const STORE = row('IPFS_0_1', 'store')
+
+/** A controller that holds `rows` as grants and moves them as the real one does. */
+function controllerHolding (rows: CodeUseRow[], outcome: 'ok' | 'refused' = 'ok'): SiteInfoController {
+  const held = [...rows]
+  return {
+    siteInfoFor: vi.fn(async () => ({ ...BASE, uses: [...held] })),
+    inSession: vi.fn((info: SiteInfo) => info),
+    usesFor: vi.fn(() => [...held]),
+    useSwitch: vi.fn((_origin: string, code: string, group: string, on: boolean) => {
+      if (outcome === 'refused') return 'refused' as const
+      const at = held.findIndex((entry) => entry.code === code && entry.group === group)
+      if (!on && at >= 0) held.splice(at, 1)
+      if (on && at < 0) held.push(row(code, group))
+      return 'ok' as const
+    })
+  } as unknown as SiteInfoController
+}
+
+function open (controller: SiteInfoController): void {
+  registerSiteInfoIpc(webContents, POPUP_URL, controller, ORIGIN, '/tmp/orivon-test-userdata', () => undefined, () => {}, () => {}, () => {})
+}
+
+async function dispatch (command: unknown, senderFrame: unknown = FRAME): Promise<{ ok: boolean, info: SiteInfo } | undefined> {
+  const handle = handlers.get(SITE_INFO_COMMAND_CHANNEL)
+  if (handle === undefined) throw new Error('registerSiteInfoIpc did not register a handler')
+  return await handle({ senderFrame }, command) as { ok: boolean, info: SiteInfo } | undefined
+}
+
+const states = (reply: { info: SiteInfo } | undefined): string[] => (reply?.info.uses ?? []).map((entry) => `${entry.code} ${entry.group} ${entry.on ? 'on' : 'off'}`)
+
+describe('registerSiteInfoIpc -- useSwitch', () => {
+  it('takes a held row back for the popup\'s fixed origin, whatever origin the command names, and keeps the row in the list, off', async () => {
+    const controller = controllerHolding([READ, STORE])
+    open(controller)
+    const reply = await dispatch({ type: 'useSwitch', code: 'ETH_NET_0_1', group: 'read', on: false, origin: 'https://evil.example' })
+    expect(controller.useSwitch).toHaveBeenCalledWith(ORIGIN, 'ETH_NET_0_1', 'read', false)
+    expect(reply?.ok).toBe(true)
+    expect(states(reply)).toEqual(['ETH_NET_0_1 read off', 'IPFS_0_1 store on'])
+  })
+
+  it('puts a row back on after it was switched off here, and draws it as the grant then is', async () => {
+    const controller = controllerHolding([READ])
+    open(controller)
+    await dispatch({ type: 'useSwitch', code: 'ETH_NET_0_1', group: 'read', on: false })
+    const reply = await dispatch({ type: 'useSwitch', code: 'ETH_NET_0_1', group: 'read', on: true })
+    expect(controller.useSwitch).toHaveBeenLastCalledWith(ORIGIN, 'ETH_NET_0_1', 'read', true)
+    expect(states(reply)).toEqual(['ETH_NET_0_1 read on'])
+  })
+
+  it('does not switch on a row that was not switched off in this popup, so no code can be granted from here by name', async () => {
+    const controller = controllerHolding([])
+    open(controller)
+    const reply = await dispatch({ type: 'useSwitch', code: 'IPFS_0_1', group: 'store', on: true })
+    expect(reply?.ok).toBe(false)
+    expect(controller.useSwitch).not.toHaveBeenCalled()
+    expect(states(reply)).toEqual([])
+  })
+
+  it('does not switch off a row the site does not hold', async () => {
+    const controller = controllerHolding([READ])
+    open(controller)
+    expect((await dispatch({ type: 'useSwitch', code: 'IPFS_0_1', group: 'store', on: false }))?.ok).toBe(false)
+    expect(controller.useSwitch).not.toHaveBeenCalled()
+  })
+
+  it('leaves a row as it was when the controller refuses, and does not remember it as switched off', async () => {
+    const controller = controllerHolding([READ], 'refused')
+    open(controller)
+    const reply = await dispatch({ type: 'useSwitch', code: 'ETH_NET_0_1', group: 'read', on: false })
+    expect(reply?.ok).toBe(false)
+    expect(states(reply)).toEqual(['ETH_NET_0_1 read on'])
+  })
+
+  it('refuses a code or group that is not one, or a switch that is not a boolean, without reaching the controller', async () => {
+    const controller = controllerHolding([READ])
+    open(controller)
+    for (const bad of [
+      { code: 'not a code', group: 'read', on: false },
+      { code: 'ETH_NET_0_1', group: 'Read Everything', on: false },
+      { code: 'ETH_NET_0_1', group: 'read', on: 'yes' },
+      { code: 7, group: 'read', on: false },
+      { code: 'ETH_NET_0_1', on: false }
+    ]) expect((await dispatch({ type: 'useSwitch', ...bad }))?.ok).toBe(false)
+    expect(controller.useSwitch).not.toHaveBeenCalled()
+  })
+
+  it('answers nothing to a frame that is not the popup\'s own', async () => {
+    const controller = controllerHolding([READ])
+    open(controller)
+    expect(await dispatch({ type: 'useSwitch', code: 'ETH_NET_0_1', group: 'read', on: false }, { url: POPUP_URL })).toBeUndefined()
+    expect(controller.useSwitch).not.toHaveBeenCalled()
+  })
+
+  it('starts each popup with no row switched off', async () => {
+    open(controllerHolding([READ]))
+    await dispatch({ type: 'useSwitch', code: 'ETH_NET_0_1', group: 'read', on: false })
+    open(controllerHolding([]))
+    const info = await dispatch({ type: 'get' }) as unknown as SiteInfo
+    expect(info.uses).toEqual([])
+  })
+})
