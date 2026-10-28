@@ -36,25 +36,4 @@ export function componentImports (options: ComponentHostOptions): Record<string,
   }
 }
 
-/**
- * Every import this host answers with a promise, in jco's selector form. A
- * port transpiles with exactly these as `--async-imports`; one left out would
- * receive a promise where it expects a value. A function with no result,
- * such as wasi:cli/exit's, must stay synchronous: jco's glue treats a throw
- * from an asynchronous one as a trap it never reports.
- */
-export const ASYNC_IMPORTS: readonly string[] = [
-  'wasi:io/poll#poll',
-  'wasi:io/poll#[method]pollable.block',
-  ...['blocking-read', 'blocking-skip'].map((name) => `wasi:io/streams#[method]input-stream.${name}`),
-  ...['blocking-write-and-flush', 'blocking-flush', 'blocking-write-zeroes-and-flush', 'blocking-splice'].map((name) => `wasi:io/streams#[method]output-stream.${name}`),
-  'wasi:sockets/tcp#[method]tcp-socket.finish-listen',
-  'wasi:sockets/udp#[method]udp-socket.finish-bind',
-  ...[
-    'sync-data', 'sync', 'set-size', 'read', 'write', 'read-directory', 'create-directory-at', 'stat', 'stat-at',
-    'readlink-at', 'open-at', 'remove-directory-at', 'rename-at', 'unlink-file-at', 'metadata-hash', 'metadata-hash-at'
-  ].map((name) => `wasi:filesystem/types#[method]descriptor.${name}`)
-]
-
-/** The one export a command component is entered through; it must be asynchronous so the imports above can suspend. */
-export const ASYNC_EXPORTS: readonly string[] = ['wasi:cli/run#run']
+export { ASYNC_EXPORTS, ASYNC_IMPORTS } from './jco-output.js'

@@ -4,68 +4,12 @@
 // export (a reactor, which stays instantiated and is called more than once).
 
 import { ComponentExit } from './basics.js'
-import { ASYNC_EXPORTS, ASYNC_IMPORTS } from './imports.js'
+import { ASYNC_EXPORTS, REACTOR_EXPORT, REACTOR_IMPORT, isJcoOutput, reactorTranspileCommand, transpileCommand, unmarkedAsyncImports } from './jco-output.js'
+
+export { REACTOR_EXPORT, REACTOR_IMPORT, isJcoOutput, reactorTranspileCommand, transpileCommand, unmarkedAsyncImports }
 
 export type GetCoreModule = (name: string) => Promise<WebAssembly.Module>
 export type Instantiate = (getCoreModule: GetCoreModule, imports: Record<string, unknown>) => Promise<Record<string, unknown>>
-
-/**
- * jco's glue names each import it lowers `<interface>@<version>#<camelCaseName>`
- * and marks an asynchronous one right after; the pattern survives a minifier.
- */
-const TRAMPOLINE = /([\w$]+)\.fnName\s*=\s*(['"])([^'"@]+)@[^'"#]*#([^'"]+)\2\s*[;,]?\s*(\1\.manuallyAsync\s*=\s*(?:true|!0))?/g
-
-function camelCase (name: string): string {
-  return name.replace(/-([a-z])/g, (_match, letter: string) => letter.toUpperCase())
-}
-
-/** `wasi:io/poll#[method]pollable.block` as the glue names it: `wasi:io/poll#block`. */
-function glueName (selector: string): string {
-  const [iface = '', fn = ''] = selector.split('#')
-  return `${iface}#${camelCase(fn.slice(fn.lastIndexOf('.') + 1))}`
-}
-
-const ASYNC_GLUE_NAMES = new Set(ASYNC_IMPORTS.map(glueName))
-
-/** What a logic component imports of the browser and exports for it to call (resources/wit/orivon-integration.wit). */
-export const REACTOR_IMPORT = 'orivon:integration/uses'
-export const REACTOR_EXPORT = 'orivon:integration/provider'
-const REACTOR_ASYNC_IMPORTS: readonly string[] = [`${REACTOR_IMPORT}#call`]
-const REACTOR_ASYNC_EXPORTS: readonly string[] = [`${REACTOR_EXPORT}#call`]
-const REACTOR_GLUE_NAMES = new Set([...ASYNC_GLUE_NAMES, ...REACTOR_ASYNC_IMPORTS.map(glueName)])
-
-/** Whether `text` is jco's instantiation-mode output at all: a fallback page served for a missing file is not. */
-export function isJcoOutput (text: string): boolean {
-  return /export\s*(?:async\s+)?function\s+instantiate\b|export\s*\{[^}]*\binstantiate\b/.test(text) && new RegExp(TRAMPOLINE.source).test(text)
-}
-
-/**
- * The imports the host answers asynchronously that `glue` lowers synchronously: each would receive a promise. A reactor's glue
- * is also checked for the one import its world has beyond the command's.
- */
-export function unmarkedAsyncImports (glue: string, reactor = false): string[] {
-  const names = reactor ? REACTOR_GLUE_NAMES : ASYNC_GLUE_NAMES
-  const unmarked: string[] = []
-  for (const [, , , iface, fn, marked] of glue.matchAll(TRAMPOLINE)) {
-    const name = `${iface}#${fn}`
-    if (names.has(name) && marked === undefined) unmarked.push(name)
-  }
-  return unmarked
-}
-
-/** The command a port transpiles a component with, for the message that refuses output made otherwise. */
-export function transpileCommand (component: string): string {
-  const name = component.replace(/^.*\//, '').replace(/\.wasm$/, '')
-  return `jco transpile ${component} --name ${name} -o ${name}.p2 --instantiation async --async-mode jspi --no-nodejs-compat ` +
-    `--async-exports wasi:cli/run#run ${ASYNC_IMPORTS.map((selector) => `--async-imports '${selector}'`).join(' ')}`
-}
-
-/** The command `transpileCommand` names, for a logic component: its one import and its one export are asynchronous as well. */
-export function reactorTranspileCommand (component: string): string {
-  const name = component.replace(/^.*\//, '').replace(/\.wasm$/, '')
-  return `jco transpile ${component} --name ${name} -o ${name}.p2 --instantiation async --async-mode jspi --no-nodejs-compat ` +
-    [...REACTOR_ASYNC_EXPORTS.map((selector) => `--async-exports '${selector}'`), ...[...ASYNC_IMPORTS, ...REACTOR_ASYNC_IMPORTS].map((selector) => `--async-imports '${selector}'`)].join(' ')
-}
 
 /** jco makes an export it was told is asynchronous an async function; any other would trap at its first suspending import. */
 function runExport (exports: Record<string, unknown>): () => Promise<unknown> {
