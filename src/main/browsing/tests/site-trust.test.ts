@@ -294,10 +294,11 @@ describe('a Web3 Score provider\'s verdict', () => {
     expect(installed().mix).toBe(NO_MIX)
   })
 
-  it('carries the providers that judged another level beside the one named, and nobody when the level shown is the one this browser observed', () => {
+  it('carries the providers that judged another level beside the level shown, and nobody when the level shown is not the first provider\'s', () => {
     const mix = { ...NO_MIX, shown: { level: 3, by: 'Test provider' }, disagreeing: [{ by: 'Kann', level: 2 }] }
     expect(web3Score(withProviderVerdict(installed(), judged(3), HOME, mix))?.disagreeing).toEqual([{ by: 'Kann', level: 2 }])
-    expect(web3Score(withProviderVerdict(installed(), judged(2), HOME, { ...mix, shown: { level: 2, by: 'Test provider' } }))?.disagreeing).toEqual([])
+    expect(web3Score(withProviderVerdict(installed(), judged(2), HOME, { ...mix, shown: { level: 2, by: 'Test provider' } }))?.disagreeing).toEqual([{ by: 'Kann', level: 2 }])
+    expect(web3Score(withProviderVerdict(installed(), judged(2), HOME, mix))?.disagreeing).toEqual([])
     expect(web3Score(withProviderVerdict(installed(), judged(3), HOME))?.disagreeing).toEqual([])
     expect(web3Score(installed())?.disagreeing).toEqual([])
   })
