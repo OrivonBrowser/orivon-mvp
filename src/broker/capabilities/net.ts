@@ -16,6 +16,9 @@ import { NO_RESOLVER, checkRoutedConnect, isLoopbackTarget, routedStillAuthorise
 import { dialThroughRoute } from '../route/routed-socket.js'
 import { checkLookup } from '../policy/lookup.js'
 import { createConnectSecure } from './net-connect-secure.js'
+import { createEgressNet } from './net-egress.js'
+import type { EgressCallers } from './egress-callers.js'
+import type { EgressReachOptions } from '../policy/egress-reach.js'
 import { createListen } from './net-listen.js'
 import { createUdpBind } from './net-udp.js'
 import type { ListenerRegistry } from './listener-registry.js'
@@ -61,10 +64,13 @@ export interface NetCapabilityOptions {
   readonly socketAllowance?: (origin: string) => number
   /** Where each successful `listen` is recorded for `web.embed`'s local pattern (ADR-0047). */
   readonly listeners: ListenerRegistry
+  /** Who the net path serves as an integration (./egress-callers.ts): `connect`, `connectSecure` and `lookup` check it before `canonical`; `udpBind` and `listen` never do, so a principal is refused there. */
+  readonly egress: EgressCallers
 }
 
 /** Builds `Broker['net']` -- see this file's header for why it takes the broker's own state rather than owning any of it. */
-export function createNetCapability ({ deps, handleTable, ledger, canonical, listeners, socketAllowance = (origin) => ledger.socketAllowance(origin) }: NetCapabilityOptions): Broker['net'] {
+export function createNetCapability ({ deps, handleTable, ledger, canonical, listeners, egress, socketAllowance = (origin) => ledger.socketAllowance(origin) }: NetCapabilityOptions): Broker['net'] {
+  const reach: EgressReachOptions = deps.integrationEgress?.allowLoopback === true ? { allowLoopback: true } : {}
   /**
    * Builds a `FailableTcpSocket` over an already-registered handle entry --
    * shared by `connect`'s own direct acquisition and `listen`'s
@@ -88,7 +94,11 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
     }
   }
 
+  const egressNet = createEgressNet({ deps, handleTable, reach, socketAllowance, toFailableSocket })
+
   async function connect (origin: string, opts: ConnectOptions): Promise<FailableTcpSocket> {
+    const integration = egress.callerOf(origin)
+    if (integration !== undefined) return await egressNet.connect(integration, opts)
     const key = canonical(origin)
 
     // THE NARROWING. `current.patterns` is what the user granted; nothing
@@ -182,7 +192,7 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
   }
 
   /** `orivon.net.connectSecure` (ADR-0017) -- ./net-connect-secure.ts, sharing this file's state and `toFailableSocket`. */
-  const connectSecure = createConnectSecure({ deps, handleTable, ledger, canonical, socketAllowance, toFailableSocket })
+  const connectSecure = createConnectSecure({ deps, handleTable, ledger, canonical, socketAllowance, toFailableSocket, egress, reach })
 
   /** `orivon.net.udpBind` -- ./net-udp.ts, sharing this file's state. */
   const udpBind = createUdpBind({ deps, handleTable, ledger, canonical, socketAllowance })
@@ -214,6 +224,8 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
    * finished connecting.
    */
   async function lookup (origin: string, opts: { hostname: string }): Promise<readonly LookupAddress[]> {
+    const integration = egress.callerOf(origin)
+    if (integration !== undefined) return await egressNet.lookup(integration, opts)
     const key = canonical(origin)
 
     let grantId: string | undefined

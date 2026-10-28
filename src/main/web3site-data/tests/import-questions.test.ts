@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { archiveReplaceQuestion, fileCountWords, folderReplaceQuestion, importChoiceQuestion, permissionsQuestion, sizeWords } from '../import-questions.js'
+import type { CodeGrantPlan, PlanCode, PlanGroup } from '../../../broker/use-contracts.js'
+import type { CodeFacts } from '../../consent/code-grant-words.js'
+import { normaliseSpec } from '../../shell/question/question-spec.js'
+import { archiveReplaceQuestion, archivedCodeOffer, fileCountWords, folderReplaceQuestion, importChoiceQuestion, permissionsQuestion, sizeWords } from '../import-questions.js'
 
 describe('folderReplaceQuestion', () => {
   it('asks in the warning style, with Replace guarded and Cancel the way out', () => {
@@ -68,5 +71,91 @@ describe('permissionsQuestion', () => {
   it('says what is not offered and what is not restored', () => {
     const spec = permissionsQuestion('site.example', { rows, notOffered: 2, linkSchemes: ['magnet', 'ipfs'] })
     expect(spec.detail).toBe('Not offered: 2 permissions this version does not ask for.\nNot restored: the kinds of link it opened (magnet, ipfs); it asks again when it needs them.')
+  })
+})
+
+const group = (id: string, risk: number, over: Partial<PlanGroup> = {}): PlanGroup => ({ id, words: `words of ${id}`, risk, section: 'read', alreadyGranted: false, ...over })
+const planCode = (code: string, groups: PlanGroup[], over: Partial<PlanCode> = {}): PlanCode => ({ code, known: groups.length > 0, groups, declined: false, ...over })
+const planOf = (...codes: PlanCode[]): CodeGrantPlan => ({ origin: 'https://site.example', codes, unasked: true })
+const SCORE: CodeFacts = { title: 'Web3 Score', icon: 'code-score', learns: { read: 'the sites you ask about' }, answeredBy: {} }
+const NET: CodeFacts = { title: 'Ethereum network', icon: 'code-network', learns: { read: 'the addresses you ask about', broadcast: 'the transactions you send' }, answeredBy: {} }
+const facts = (code: string): CodeFacts | undefined => ({ WEB3_SCORE_0_1: SCORE, ETH_NET_0_1: NET })[code]
+
+describe('archivedCodeOffer', () => {
+  const archived = [{ code: 'ETH_NET_0_1', groups: ['read', 'broadcast'] }, { code: 'WEB3_SCORE_0_1', groups: ['read'] }]
+
+  it('has a row per archived group the registry describes, with the words of the code prompt and its risk, each on', () => {
+    const offer = archivedCodeOffer(archived, planOf(planCode('ETH_NET_0_1', [group('read', 2), group('broadcast', 8)]), planCode('WEB3_SCORE_0_1', [group('read', 3)])), facts, 30)
+    expect(offer.choices).toMatchObject([
+      { id: 'r0', icon: 'code-network', message: 'words of read', tag: 'ETH_NET_0_1', risk: 'low', on: true },
+      { id: 'r1', icon: 'code-network', message: 'words of broadcast', tag: 'ETH_NET_0_1', risk: 'high', on: true },
+      { id: 'r2', icon: 'code-score', message: 'words of read', tag: 'WEB3_SCORE_0_1', risk: 'low', on: true }
+    ])
+    expect(offer.rows).toEqual([{ code: 'ETH_NET_0_1', group: 'read' }, { code: 'ETH_NET_0_1', group: 'broadcast' }, { code: 'WEB3_SCORE_0_1', group: 'read' }])
+    expect(offer.undescribed).toEqual([])
+  })
+
+  it('offers only the groups the archive held, never more of the code than it had', () => {
+    const offer = archivedCodeOffer([{ code: 'ETH_NET_0_1', groups: ['read'] }], planOf(planCode('ETH_NET_0_1', [group('read', 2), group('broadcast', 8)])), facts, 30)
+    expect(offer.rows).toEqual([{ code: 'ETH_NET_0_1', group: 'read' }])
+  })
+
+  it('leaves out a group the site holds already, and a code with nothing left to give', () => {
+    const offer = archivedCodeOffer(archived, planOf(planCode('ETH_NET_0_1', [group('read', 2, { alreadyGranted: true }), group('broadcast', 8)]), planCode('WEB3_SCORE_0_1', [group('read', 3, { alreadyGranted: true })])), facts, 30)
+    expect(offer.rows).toEqual([{ code: 'ETH_NET_0_1', group: 'broadcast' }])
+    expect(offer.undescribed).toEqual([])
+  })
+
+  it('names a code the registry does not describe, a code it describes none of the archived groups of and one with no facts, and offers no row for them', () => {
+    const offer = archivedCodeOffer(
+      [{ code: 'WIDGET_0_1', groups: ['draw'] }, { code: 'ETH_NET_0_1', groups: ['sign'] }, { code: 'IPFS_0_1', groups: ['get'] }, { code: 'WEB3_SCORE_0_1', groups: ['read'] }],
+      planOf(planCode('WIDGET_0_1', []), planCode('ETH_NET_0_1', [group('read', 2)]), planCode('IPFS_0_1', [group('get', 2)]), planCode('WEB3_SCORE_0_1', [group('read', 3)])), facts, 30)
+    expect(offer.undescribed).toEqual(['WIDGET_0_1', 'ETH_NET_0_1', 'IPFS_0_1'])
+    expect(offer.rows).toEqual([{ code: 'WEB3_SCORE_0_1', group: 'read' }])
+  })
+
+  it('offers a code whose Not now it has ended, because pressing Give is a new answer', () => {
+    const offer = archivedCodeOffer(archived, planOf(planCode('WEB3_SCORE_0_1', [group('read', 3)], { declined: true })), facts, 30)
+    expect(offer.rows).toEqual([{ code: 'WEB3_SCORE_0_1', group: 'read' }])
+  })
+
+  it('never shows a high level lower than the table has it, whatever the score of the site', () => {
+    const offer = archivedCodeOffer([{ code: 'ETH_NET_0_1', groups: ['broadcast'] }], planOf(planCode('ETH_NET_0_1', [group('broadcast', 8)])), facts, 30)
+    expect(offer.choices[0]?.risk).toBe('high')
+  })
+
+  it('keeps to the room the question has for rows', () => {
+    const offer = archivedCodeOffer(archived, planOf(planCode('ETH_NET_0_1', [group('read', 2), group('broadcast', 8)]), planCode('WEB3_SCORE_0_1', [group('read', 3)])), facts, 2)
+    expect(offer.rows).toHaveLength(2)
+    expect(offer.choices).toHaveLength(2)
+  })
+})
+
+describe('permissionsQuestion with code grants', () => {
+  const rows = [{ capability: 'fs', message: 'Keep files', warning: false }]
+  const offer = archivedCodeOffer([{ code: 'ETH_NET_0_1', groups: ['read', 'broadcast'] }], planOf(planCode('ETH_NET_0_1', [group('read', 2), group('broadcast', 8)])), facts, 29)
+
+  it('puts the code rows after the capability rows, and makes Give a double press while a red row is on', () => {
+    const spec = permissionsQuestion('site.example', { rows, notOffered: 0, linkSchemes: [], codeChoices: offer.choices, undescribedCodes: [] })
+    expect(spec.choices?.map((choice) => choice.id)).toEqual(['fs', 'r0', 'r1'])
+    expect(spec.doublePressWhenRisky).toEqual([0])
+    const normalised = normaliseSpec(spec)
+    expect(normalised.choices?.[2]).toMatchObject({ risk: 'high', tag: 'ETH_NET_0_1' })
+  })
+
+  it('keeps a question with no code row as it was', () => {
+    const spec = permissionsQuestion('site.example', { rows, notOffered: 0, linkSchemes: [] })
+    expect(spec.doublePressWhenRisky).toBeUndefined()
+  })
+
+  it('lists the codes it cannot describe, dimly, under the message', () => {
+    const spec = permissionsQuestion('site.example', { rows, notOffered: 1, linkSchemes: [], codeChoices: [], undescribedCodes: ['WIDGET_0_1', 'ETH_NET_0_2'] })
+    expect(spec.detail).toBe('Not offered: 1 permission this version does not ask for.\nWIDGET_0_1 · not described by this browser\nETH_NET_0_2 · not described by this browser')
+  })
+
+  it('names at most a few codes it cannot describe and counts the rest', () => {
+    const many = Array.from({ length: 9 }, (_, index) => `CODE${String(index)}_0_1`)
+    const lines = (permissionsQuestion('site.example', { rows, notOffered: 0, linkSchemes: [], undescribedCodes: many }).detail ?? '').split('\n')
+    expect(lines).toEqual([...many.slice(0, 5).map((code) => `${code} · not described by this browser`), '4 more · not described by this browser'])
   })
 })

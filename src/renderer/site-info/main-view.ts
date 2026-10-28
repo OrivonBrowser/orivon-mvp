@@ -9,6 +9,7 @@ import { renderSitePermissions } from './permissions-view.js'
 import type { PermissionsCallbacks, PermissionsModel } from './permissions-view.js'
 import { homeLine, originHost } from '../../trust/home-line.js'
 import { renderUpdateCard } from './update-card.js'
+import { renderLoadedFrom } from './loaded-from.js'
 
 // The site-info popup's main page -- Chrome's own layout (a connection
 // row, then one switch per permission the site actually asked for), with
@@ -36,6 +37,8 @@ export interface MainPageCallbacks {
   readonly onApplyUpdate: (cid: string) => void
   readonly onOpenHome: () => void
   readonly onOpenSupport: () => void
+  readonly onOpenLoadFrom: () => void
+  readonly onUseMyOrder: () => void
   readonly permissions: PermissionsCallbacks
 }
 
@@ -181,6 +184,10 @@ export function renderMainPage (
     connectionRow.addEventListener('click', callbacks.onOpenWeb3)
     container.append(connectionRow)
   }
+
+  // Which source loaded the page, for a page the verifier served.
+  const loadedFrom = isFile ? undefined : renderLoadedFrom(trust, { onOpenLoadFrom: callbacks.onOpenLoadFrom, onUseMyOrder: callbacks.onUseMyOrder })
+  if (loadedFrom !== undefined) container.append(loadedFrom)
 
   // The certificate only exists for a page that came over https.
   if (info.origin.startsWith('https://')) {

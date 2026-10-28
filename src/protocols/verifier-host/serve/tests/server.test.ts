@@ -15,8 +15,8 @@ import { createRunCertificate } from '../certificate.js'
 import { DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER } from '../../../../loader/fetch/content-root.js'
 import { leafOf } from '../../../../loader/leaf-hash.js'
 import { MAX_BUFFERED_BYTES, createVerifierServer } from '../server.js'
-import { RoutedSites, Sites } from '../sites.js'
-import type { SiteSource } from '../sites.js'
+import { RoutedSites, SITE_TTL_MS, Sites } from '../sites.js'
+import type { ServedSites, SiteRecord } from '../sites.js'
 import type { SourceHeldNotice } from '../../protocol.js'
 import { BlockSource } from '../../../ipfs/blockstore.js'
 import { DEFAULT_LIMITS } from '../../../ipfs/limits.js'
@@ -153,10 +153,10 @@ afterAll(() => { server.close() })
 
 interface Reply { status: number, headers: Record<string, string | string[] | undefined>, body: Buffer, error?: string }
 
-async function get (path: string, options: { host?: string, servername?: string, method?: string, headers?: Record<string, string> } = {}): Promise<Reply> {
+async function get (path: string, options: { host?: string, servername?: string, method?: string, headers?: Record<string, string>, port?: number } = {}): Promise<Reply> {
   const host = options.host ?? 'site.eth'
   return await new Promise((resolve) => {
-    const req = request({ host: '127.0.0.1', port, path, method: options.method ?? 'GET', servername: options.servername ?? host, rejectUnauthorized: false, headers: { host, ...options.headers } }, (res) => {
+    const req = request({ host: '127.0.0.1', port: options.port ?? port, path, method: options.method ?? 'GET', servername: options.servername ?? host, rejectUnauthorized: false, headers: { host, ...options.headers } }, (res) => {
       const chunks: Buffer[] = []
       res.on('data', (c: Buffer) => chunks.push(c))
       res.on('end', () => { resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) }) })
@@ -238,6 +238,35 @@ describe('the .eth loopback server', () => {
     const moved = await get('/app.js', { headers: { 'x-orivon-content-root': 'bafkqaaa' } })
     expect(moved.status).toBe(409)
     expect(moved.body.toString()).toContain(`now points to ${ROOT}`)
+  })
+
+  it("serves a page's own requests from the root its document came from after the name moved, and an install's read from where the name points now", async () => {
+    const NEXT = 'bafkqaab'
+    const clock = { now: 0 }
+    let points = ROOT
+    const moving: DataGatherer = { id: 'stub', supports: () => true, mount: async () => ({ ...site, root: { kind: 'ipfs', cid: points } }) }
+    const resolves: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [{ type: 'contenthash', pointer: { kind: 'ipfs', cid: points }, provenance: { via: 'fixture' } }] }
+    const movingRegistry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolves], sources: [{ row: 'ipfs-node', gatherer: moving }] }), defineProtocol(IPFS, { resolvers: createIpfsAddressResolvers({ resolveTxt: async () => { throw new Error('this test resolves no DNS name') } }) })])
+    const movingServer = createVerifierServer(movingRegistry, new RoutedSites(new Sites(movingRegistry, () => clock.now), () => new Sites(movingRegistry)), certificate)
+    await new Promise<void>((resolve) => movingServer.listen(0, '127.0.0.1', resolve))
+    try {
+      const at = (movingServer.address() as AddressInfo).port
+      const page = { 'sec-fetch-site': 'same-origin' }
+      expect((await get('/app.js', { port: at, headers: page })).headers.etag).toBe(`"${ROOT}"`)
+      points = NEXT
+      clock.now = SITE_TTL_MS + 1
+      await get('/app.js', { port: at, headers: page })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect((await get('/app.js', { port: at, headers: page })).headers.etag).toBe(`"${ROOT}"`)
+      const install = await get('/app.js', { port: at, headers: { 'x-orivon-content-root': NEXT } })
+      expect(install.status).toBe(200)
+      expect(install.headers.etag).toBe(`"${NEXT}"`)
+      const fromPage = await get('/app.js', { port: at, headers: { ...page, 'x-orivon-content-root': NEXT } })
+      expect(fromPage.status).toBe(409)
+      expect(fromPage.body.toString()).toContain(`now points to ${ROOT}`)
+    } finally {
+      movingServer.close()
+    }
   })
 
   it('serves a request pinned to a root from the mount held to the record that root came from', async () => {
@@ -634,12 +663,14 @@ describe('the loopback server, for a file whose leaf the caller expects', () => 
 describe('the loopback server, for a site held back from a source nothing can check', () => {
   const notices: Array<Omit<SourceHeldNotice, 'type'>> = []
   const mounted: Array<{ host: string, hold: readonly string[] | undefined }> = []
-  const sites: SiteSource = {
-    get: async (host, _partition, _route, _retry, _fresh, choice) => {
-      mounted.push({ host, hold: choice?.holdUnchecked })
-      if (choice?.holdUnchecked !== undefined) throw new SourceHeld('https', 'the https row is a source Orivon cannot check', 'pick.example.org')
-      return { site, resolver: 'stub', mountedAt: Date.now(), candidates: [], recordTypes: [] }
-    }
+  const getHeldSite = async (host: string, choice?: { readonly holdUnchecked?: readonly string[] }): Promise<SiteRecord> => {
+    mounted.push({ host, hold: choice?.holdUnchecked })
+    if (choice?.holdUnchecked !== undefined) throw new SourceHeld('https', 'the https row is a source Orivon cannot check', 'pick.example.org')
+    return { site, resolver: 'stub', mountedAt: Date.now(), candidates: [], recordTypes: [] }
+  }
+  const sites: ServedSites = {
+    get: async (host, _partition, _route, _retry, _fresh, choice) => await getHeldSite(host, choice),
+    latest: async (host, _partition, _route, _retry, choice) => await getHeldSite(host, choice)
   }
   let heldServer: Server
   let heldPort: number

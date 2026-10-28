@@ -2,7 +2,7 @@
 
 **What lives here.** What the toolbar's Available networks button shows and does: a card for each node Orivon runs
 on this computer (the Ethereum light client, the IPFS node, the Swarm node, the Nym tunnel), with a status word, a switch,
-one sentence on what the node does for the person, and the figures known of it. Five files, from the facts to the window:
+one sentence on what the node does for the person, and the figures known of it. Six files, from the facts to the window:
 
 | File | What it is |
 |---|---|
@@ -10,18 +10,21 @@ one sentence on what the node does for the person, and the figures known of it. 
 | `networks-source.ts` | gathers the facts from injected sources, builds the view, and moves a card's switch by the setting Settings uses for the same thing; Electron-free |
 | `nym-watch.ts` | Nym as the popup reads it: joins the routes' Nym on the first read or subscription that finds the routes published, so a subscription made earlier is not lost; Electron-free |
 | `networks-runner.ts` | the one file that touches live things: the verifier, the two nodes, Nym and `app.getAppMetrics()` |
+| `builtins-runner.ts` | the same live things for the built-in integrations: the rows that mirror a setting or an extension, and the health every row reports (`ctx.integrationHealth`) |
 | `networks-panel.ts` | the popup, on `../permissions/popover-view.ts`, with its IPC (`../ipc/networks-ipc.ts`) |
 
-**Tied to Electron.** `networks-runner.ts` and `networks-panel.ts` import `electron`; the other three are pure and run under
+**Tied to Electron.** `networks-runner.ts`, `builtins-runner.ts` and `networks-panel.ts` import `electron`; the other three are pure and run under
 plain vitest.
 
 **What it depends on.** [`../verifier/`](../verifier/) (the light client view, the node subsystems, the traffic the
 verifier host counted, process info), [`../route/`](../route/) (Nym's state, tunnels and process, as types and through
 `ctx.routes`), [`../settings/`](../settings/) (the store and the keys), [`../permissions/popover-view.ts`](../permissions/popover-view.ts),
-`../ipc/networks-ipc.ts`, `../shell/theme-colors.ts`, [`../../protocols/local-node/`](../../protocols/local-node/) (types).
+`../ipc/networks-ipc.ts`, `../shell/theme-colors.ts`, [`../../protocols/local-node/`](../../protocols/local-node/) (types), and, for `builtins-runner.ts`,
+[`../integrations/`](../integrations/) (the registry, the health and the mirrors it starts).
 
 **What it must never import.** The broker, the loader, or anything that opens a connection: it reads what the nodes
-report and writes a setting, nothing else.
+report and writes a setting, nothing else; `builtins-runner.ts` also starts the registry's mirrors of settings and extensions, which write rows of the
+registry and never a setting.
 
 **Owner stream.** `shell`.
 

@@ -3,7 +3,11 @@ import { describe, expect, it, vi } from 'vitest'
 import type { WebsiteScore } from '../../../contracts/index.js'
 import { topLevel } from '../../../standards/call-context.js'
 import type { PageScoreLookup } from '../../browsing/page-score-lookup.js'
-import { createSubsystemContext, publishRoutes, publishStandards, type SubsystemContext } from '../../registry.js'
+import { setState } from '../../../integrations/registry-edit.js'
+import { createIntegrationsService } from '../../integrations/integrations-service.js'
+import { seedBuiltins } from '../../integrations/seed-builtins.js'
+import { profile } from '../../integrations/tests/support.js'
+import { createSubsystemContext, publishIntegrations, publishRoutes, publishStandards, type SubsystemContext } from '../../registry.js'
 import type { RouteService } from '../../route/route-service.js'
 import type { BuiltinVerifier } from '../builtin-providers/environment.js'
 import { installStandards } from '../install-standards.js'
@@ -18,11 +22,16 @@ function routesOf (apps: readonly string[], routed: readonly string[]): RouteSer
   return { hub: { isApp: (origin: string) => apps.includes(origin), isRouted: (origin: string) => routed.includes(origin) } } as unknown as RouteService
 }
 
-function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider: 'Web3 Score', level: 3 }), routes?: RouteService) {
+function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider: 'Web3 Score', level: 3 }), routes?: RouteService, withRegistry = false) {
   const ctx: SubsystemContext = createSubsystemContext({} as unknown as App)
   const standards = createStandardsService()
   publishStandards(ctx, standards)
   if (routes !== undefined) publishRoutes(ctx, routes)
+  const integrations = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
+  if (withRegistry) {
+    publishIntegrations(ctx, integrations)
+    seedBuiltins(integrations, { modules: [] })
+  }
   const verifier: BuiltinVerifier = {
     verifierEthRpc: vi.fn(async () => ({ ok: true as const, result: '0x1', answeredBy: { provider: 'helios' as const, proven: true } })),
     verifierNameRecords: vi.fn(async () => ({ ok: true as const, ownerDefault: null, records: [], provenance: { by: 'Helios', proven: true, block: 3 } })),
@@ -34,7 +43,7 @@ function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider
   }
   const lookup = vi.fn(score)
   installStandards(ctx, { websiteScore: { websiteScore: lookup }, verifier })
-  return { ctx, standards, verifier, lookup }
+  return { ctx, standards, verifier, lookup, integrations }
 }
 
 const call = (code: string, fn: string, args: unknown[] = [], caller = SITE) => ({ ...topLevel(caller, Date.now(), 10_000), code, fn, args })
@@ -117,5 +126,34 @@ describe('installing the standards', () => {
     expect(await code(standards.useRouter.call(call('IPFS_0_1', 'pins'), never))).toBe('unavailable')
     expect(await code(standards.useRouter.call(call('SWARM_0_1', 'get', ['ab'.repeat(32)]), never))).toBe('unavailable')
     expect(await code(standards.useRouter.call(call('ETH_NET_0_1', 'sendRawTransaction', [new Uint8Array([1])]), never))).toBe('unavailable')
+  })
+
+  it('puts the registry in charge of the nodes: a node answers while its row is on, and the score provider, which has no row, always does', async () => {
+    const { standards, integrations } = setup(undefined, undefined, true)
+    const row = { id: 'builtin:swarm-node', key: 'SWARM_0_1' }
+    expect(standards.useRouter.hasProvider('SWARM_0_1', SITE)).toBe(true)
+    integrations.change((entries) => setState(entries, row, 'off'))
+    expect(standards.useRouter.hasProvider('SWARM_0_1', SITE)).toBe(false)
+    expect(standards.providers.providersFor('SWARM_0_1')).toEqual([])
+    expect(standards.useRouter.hasProvider('WEB3_SCORE_0_1', SITE)).toBe(true)
+    integrations.change((entries) => setState(entries, row, 'on'))
+    expect(standards.useRouter.hasProvider('SWARM_0_1', SITE)).toBe(true)
+    expect(await standards.useRouter.call(call('ETH_NET_0_1_READONLY', 'chainId'), never)).toBe(1)
+  })
+
+  it('puts the registry in charge of the ENS resolver too, and lists the cryptocurrencies whose rows are on', async () => {
+    const { standards, integrations } = setup(undefined, undefined, true)
+    const ens = { id: 'builtin:ens', key: '.eth' }
+    expect(standards.useRouter.hasProvider('NAMES_0_1', SITE)).toBe(true)
+    integrations.change((entries) => setState(entries, ens, 'off'))
+    expect(standards.useRouter.hasProvider('NAMES_0_1', SITE)).toBe(false)
+    integrations.change((entries) => setState(entries, ens, 'on'))
+    expect(standards.useRouter.hasProvider('NAMES_0_1', SITE)).toBe(true)
+
+    expect(await standards.useRouter.call(call('CRYPTO_ACCESS_0_1', 'supported'), never)).toEqual([])
+    integrations.seedBuiltIns([{ builtIn: true, id: 'builtin:test-xmr', type: 'crypto', key: 'XMR_0_1', name: 'Monero', installedAt: 0 }])
+    expect(await standards.useRouter.call(call('CRYPTO_ACCESS_0_1', 'supported'), never)).toEqual(['XMR_0_1'])
+    integrations.change((entries) => setState(entries, { id: 'builtin:test-xmr', key: 'XMR_0_1' }, 'off'))
+    expect(await standards.useRouter.call(call('CRYPTO_ACCESS_0_1', 'supported'), never)).toEqual([])
   })
 })

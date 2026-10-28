@@ -127,6 +127,15 @@ be turned off and is never removed. An installed integration runs in a private w
 'Allow in private windows' switch is on; so does an Account, built in or not; any other built-in
 does unless the person turns it off.
 
+A profile keeps its registry in `integrations/` of its folder: `builtins.json` holds what the person
+chose for each built-in, `installed.json` the installed rows with the declaration each was accepted
+under, and `grants.json` the grant records. A row, or a record, of an integration offered from a
+loopback or plain-`http` origin is held until the browser quits and never written. A private window
+starts from copies: the built-ins' choices, and for each installed integration that is not off and has
+the switch on, its rows, its record and the code grants of its own principal, never a site's. It runs
+the built-ins whose own switch is on, holds every change in memory, and refuses an install, a removal
+and a change to the switch.
+
 What a person accepted for an installed integration is its grant record, asked at install and at
 update only: the grants listed with their risk, the codes it uses and the groups granted, the
 providers chosen for those codes for it alone, the hash of the declaration and of the site's bundle
@@ -137,6 +146,34 @@ An install is refused when the codes the integration provides and uses close a c
 the integrations already there, built-ins included. A node and a crypto integration provide the
 codes they list, a resolver provides `NAMES_0_1` and a score provider `WEB3_SCORE_0_1`; an address
 list and a standard provide none.
+
+### Built-ins
+
+The browser registers the rows below at each start; a row that is already there keeps the order, state and answers the
+person gave it, and a row can be switched off but never removed.
+
+| Row | Type (group), key | Provides, uses | Where its state comes from |
+|---|---|---|---|
+| `builtin:ipfs-node` | Network node (ordered), `IPFS_0_1` | provides `IPFS_0_1` | its row in the registry |
+| `builtin:swarm-node` | Network node (ordered), `SWARM_0_1` | provides `SWARM_0_1` | its row in the registry |
+| `builtin:helios` | Network node (ordered), `ETH_NET_0_1_READONLY` | provides `ETH_NET_0_1_READONLY` | its row in the registry |
+| `builtin:ens` | Name resolution (ordered), `.eth` | provides `NAMES_0_1`, uses `ETH_NET_0_1_READONLY` | its row in the registry |
+| `builtin:nym`, `builtin:socks5` | Tunnel (exclusive), `browser` | none | `network.route.kind`, which Settings under Tunnels alone writes |
+| `builtin:load-<source>`, one for each source of 'Load sites from' | Data gathering (ordered), the record type the source loads | none | `web3.loadOrder`, which Settings alone writes |
+| `builtin:newtab` | Dashboard (exclusive), `dashboard` | none | its row in the registry |
+| `builtin:ublock` | Extension (additive), `extension` | none | the extension: on while it is installed and enabled, off otherwise |
+| `builtin:std-<CODE>`, one for each official module | Standard (additive), `standard` | none: a standard defines a code | its row in the registry |
+
+A call of a code goes to the rows that provide it and are on, in the person's order. A row that asks answers no call
+(asking belongs to loading), and a provider the browser ships with no row of its own, such as the Web3 Score
+provider, answers after the rows. An integration that named a row for a code in its own record is answered by that row
+alone while it is on.
+
+**Health.** Each row reports `working`, `starting`, `needs setup` or `failing`. A node, the light client and a tunnel
+read their switch in Settings first ('Turned off in Settings'), then what the node says ('still syncing' for a light
+client that has not caught up). A row that works on its own but uses a code that nothing which is on and works can
+answer needs setup for that code: ENS reads 'no Ethereum node' while the light client is off, and the Health view
+offers to find one for the code.
 
 ## Hosting shapes
 

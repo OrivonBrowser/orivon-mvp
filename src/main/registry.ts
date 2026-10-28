@@ -35,6 +35,8 @@ import type { SofteningLookup } from './consent/score-softening.js'
 import type { PrivateTunnel } from './launch/launch-context.js'
 import type { RouteService } from './route/route-service.js'
 import type { StandardsService } from './standards/standards-service.js'
+import type { BuiltinHealth } from './integrations/builtin-health.js'
+import type { IntegrationsService } from './integrations/integrations-service.js'
 import { createPublishedSlot } from './published-slot.js'
 
 export interface SubsystemContext {
@@ -163,6 +165,19 @@ export interface SubsystemContext {
    */
   readonly standards: StandardsService | undefined
   /**
+   * The registry of this profile's integrations (`./integrations/`): the built-ins and the installed integrations in the
+   * person's order, and what they accepted for each. Published by `integrationsSubsystem`, which is listed below the
+   * loader; a private session's holds only the built-ins it allows and the copies the person allowed, and keeps its
+   * changes in memory. A reader treats `undefined` as routine early in startup.
+   */
+  readonly integrations: IntegrationsService | undefined
+  /**
+   * What each row of the registry reports about itself: working, starting, needs setup or failing. Published once the
+   * settings are read (`../main/networks/builtins-runner.ts`), as it reads them and the nodes; a reader treats `undefined`
+   * as a row with nothing to report.
+   */
+  readonly integrationHealth: BuiltinHealth | undefined
+  /**
    * The question `orivon.use` puts to the person before a site may use a standard (`./consent/code-grant-subsystem.ts`): drawn in
    * the asking tab's panel, one per site at a time, and answered with the groups left on. Published by `codeGrantSubsystem`, which
    * is listed after the broker; `../broker/transport/ipc.ts` reads it live on every `use.request`, so a request that arrives
@@ -243,6 +258,8 @@ const scoreSofteningForSlot = createPublishedSlot<SofteningLookup>('scoreSofteni
 const websiteScoreSlot = createPublishedSlot<(origin: string, address: string) => Promise<WebsiteScore>>('websiteScore', 'a second one would keep a second set of per-caller caches, and a page could tell them apart')
 const schemeHostSlot = createPublishedSlot<SchemeHost>('schemeHost', 'a second one would keep a second queue of links, and an app would hear each link from only one of them')
 const routesSlot = createPublishedSlot<RouteService>('routes', 'a second one would keep a second set of fronts, and a session could be pointed at one the broker does not know')
+const integrationsSlot = createPublishedSlot<IntegrationsService>('integrations', 'a second one would hold a second registry of the person\'s integrations, and a change made to one would not reach what the other keeps')
+const integrationHealthSlot = createPublishedSlot<BuiltinHealth>('integrationHealth', 'a second one would report a row working that the first reports needing setup')
 const standardsSlot = createPublishedSlot<StandardsService>('standards', 'a second one would hold a second registry and a second set of providers, and a call could be answered by a provider the person never ordered')
 const showNoticeSlot = createPublishedSlot<(notice: { readonly title: string, readonly message: string }) => void>('showNotice', 'a second one could draw a message somewhere the first does not')
 
@@ -307,6 +324,14 @@ class SubsystemContextImpl implements SubsystemContext {
 
   get standards (): StandardsService | undefined {
     return standardsSlot.get(this)
+  }
+
+  get integrations (): IntegrationsService | undefined {
+    return integrationsSlot.get(this)
+  }
+
+  get integrationHealth (): BuiltinHealth | undefined {
+    return integrationHealthSlot.get(this)
   }
 
   get showNotice (): ((notice: { readonly title: string, readonly message: string }) => void) | undefined {
@@ -425,6 +450,16 @@ export function publishRoutes (ctx: SubsystemContext, routes: RouteService): voi
 /** The one sanctioned way to set `ctx.standards` -- see `publishBroker`'s own doc; same guarantee, same reason. */
 export function publishStandards (ctx: SubsystemContext, standards: StandardsService): void {
   standardsSlot.publish(ctx, standards)
+}
+
+/** The one sanctioned way to set `ctx.integrations` -- see `publishBroker`'s own doc; same guarantee, same reason. */
+export function publishIntegrations (ctx: SubsystemContext, integrations: IntegrationsService): void {
+  integrationsSlot.publish(ctx, integrations)
+}
+
+/** The one sanctioned way to set `ctx.integrationHealth` -- see `publishBroker`'s own doc; same guarantee, same reason. */
+export function publishIntegrationHealth (ctx: SubsystemContext, health: BuiltinHealth): void {
+  integrationHealthSlot.publish(ctx, health)
 }
 
 export {

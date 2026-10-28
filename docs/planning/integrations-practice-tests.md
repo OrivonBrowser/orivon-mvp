@@ -590,6 +590,22 @@ PT-P2-15-1  A real name with both a contenthash and content.ipfs: moving only th
 
 ### P2-16 Site info: the 'Loaded from' row and a 'Load from' page
 
+````
+PT-P2-16-1  The Load from page fits the 380 px popover with a long server host name and five candidates, works by keyboard alone (Tab, arrows, Space), and the tab reloads once per choice
+  Added:     2026-10-27, P2-16, branch wip/int-P2-16
+  Check:     A name whose server has a very long host name is loaded from that server, and its site info shows the Loaded from block and a Load from page with five radios, all readable inside the popover's width. The page is used with the keyboard alone, and each choice reloads the tab once.
+  Why here:  The automated specs run at one window size on short fixture names; only a real popover with a long host name, five rows and real key presses shows wrapping, clipping, a lost Tab stop, or a second reload from arrowing past a radio.
+  Setup:     A build with the test seam's fixture names: one name with a content.https record whose host is about 60 characters long (a fixture server on a loopback alias), an IPFS contenthash, a Swarm record and a content.http record, so the page lists five rows with the Gateways and HTTP rows Off in the order. A fresh profile, light and then dark.
+  Steps:     1. Open the name (it loads from IPFS), press the key button and read the Loaded from block.
+             2. Press Load from. Read every radio's two lines and look for text cut at the edge or running under the scroll bar.
+             3. Using only the keyboard, press Tab until a radio holds the keyboard (one Tab stop for the group), press Down and Up through all five radios, then Space on the Swarm one. Count the reloads of the tab.
+             4. Open the popover again and press Use my order with the keyboard. Switch Check with a second source on with Space, then open the popover again.
+  Expected:  Step 1: the block reads Loaded from, the source in its tone, the record on a muted line. Step 2: every line wraps inside the popover, the long host name breaks instead of widening it, and the five radios and the intro fit with the page scrolling inside the popover only if it must. Step 3: the arrows move the keyboard without choosing or reloading, Space chooses and the tab reloads exactly once, from Swarm. Step 4: Use my order reloads once, from IPFS; the switch stays on after the popover is opened again.
+  Failure:   Text cut at the popover's edge, a horizontal scroll bar, the keyboard lost after a redraw, more than one reload for a choice, a radio chosen by passing over it, or a switch that comes back off.
+  Evidence:  A screenshot of the popover in each scheme at step 2, and the count of reloads (the tab's loading indicator, or the fixture servers' request logs) after step 3.
+  Status:    open
+````
+
 ### P2-17 Cross-check two sources by SHA-256
 
 ### P2-18a Broad grants, the question and confirmed grants
@@ -1053,6 +1069,19 @@ PT-S1-14a-2  Six rows from three codes stay readable and scroll inside the panel
 
 ### S1-18 Code grants carried by the P1 site archive
 
+````
+PT-S1-18-1  The import question with several code rows, a long code and a code the browser does not describe fits its panel in light and dark
+  Added:     2026-10-27, S1-18, branch wip/int-S1-18
+  Check:     The permissions question of an import that carries code grants shows the permission rows, then one row per code group with its code tag and risk chip, then the dim lines for codes this browser does not describe, and none of it is cut or pushes the buttons out of the 440px panel
+  Why here:  The e2e spec reads the question's text and chips from the DOM; whether a 96 character code, three chips and two dim lines sit inside the panel in both themes is a matter of pixels that a person has to look at
+  Setup:     A test build launched sandboxed, once per theme. A fixture site granted fs and, through its own prompt, remembered WEB3_SCORE_0_1, ETH_NET_0_1 and IPFS_0_1. Its export, with the manifest's permissions.codeGrants edited to add WIDGET_0_1 and a code of 96 characters such as TRADE_0_1@ followed by a long label under a .eth name
+  Steps:     1. Export the site, delete it, register the fixture again with the same fs grant. 2. Import the edited export from the site's row and press Replace. 3. Read the permissions question and screenshot it at the top and, scrolled, at the bottom. 4. Switch the rows off and on and read the buttons. 5. Press Not now. 6. Repeat in the other theme
+  Expected:  The rows follow the permission row in the order of the archive's codes; each code row wears its tag and chip; two lines under the message read "WIDGET_0_1 · not described by this browser" and the same for the long code, which wraps inside the panel rather than running past it; every line and both buttons are inside the panel in both themes
+  Failure:   A cut tag or chip: the row's layout does not hold the code. A button pushed out of the panel: the dim lines or the rows need a height budget. A switch for WIDGET_0_1 or the long code: a code the registry does not describe was offered
+  Evidence:  Screenshots of the question per theme, top and bottom
+  Status:    open
+````
+
 ### S1-19 NAMES_0_1 and CRYPTO_ACCESS_0_1 answered by the browser
 
 ````
@@ -1104,7 +1133,86 @@ PT-S2-03a-1  Each integration type's row in the install prompt reads in its word
 
 ### S2-03b Registry stores, service, ctx.integrations; private windows: built-ins plus the copies
 
+```
+PT-S2-03b-1  A private window runs the integrations the person allowed, with their grants, and leaves the profile's files as they were
+  Added:     2026-10-27, S2-03b, branch wip/int-S2-03b
+  Check:     A private window opened from a profile with two installed integrations, one with 'Allow in private windows' on and one off, runs the first with its accepted record and code grants and has no trace of the second, and nothing done in the window changes a file of the profile.
+  Why here:  The unit tests cover the copier, the stores and the private storage one at a time over temporary folders; only a real private process, started by the real opener, shows that the folder it was given is the one the registry reads and that nothing it does reaches the profile. The install flow and the integrations page that set the switch are built later, so until they land the profile's files are written by hand.
+  Setup:     The e2e build; a profile folder whose integrations/installed.json, grants.json and grants/<principal hash>/codes.json hold two integrations offered from https fixture origins (the files S2-05b writes, or ones written with the service), only the first with "privateWindows": true; a copy of the profile folder kept to compare with afterwards.
+  Steps:     1. Launch the profile through node scripts/run-headless.mjs and open a private window. 2. In the private session's folder, read integrations/installed.json, grants.json and the grants folder. 3. In the private window use the Integrations page (S2-06) to reorder a built-in and to try to turn the first integration off, and open a fixture site that asks for a code, answering Always. 4. Close the private window, and compare the profile folder with the copy.
+  Expected:  Step 2: only the first integration's rows, its record and its principal's codes.json are in the private folder, and no code grants file of any site. In step 3 the reorder holds in the window, turning the integration off is refused with the private-window words, and no file in the private folder is written. Step 4: the profile folder is byte-identical, and the private folder is gone after the process ends.
+  Failure:   The second integration or a site's code grants are in the private folder (the copier ignored the switch or the principal kind), a file in the private folder changes after step 2 (a store wrote in a private session), or the profile folder differs (the private session wrote to the profile).
+  Evidence:  The listing of the private folder after step 2 and step 3, and the diff of the profile folder
+  Status:    open
+```
+
+```
+PT-S2-03b-2  The order and state of the built-ins carry into a private window, and a change made there does not come back
+  Added:     2026-10-27, S2-03b, branch wip/int-S2-03b
+  Check:     A built-in node reordered below an installed one and a built-in resolver turned off in a normal window are in that order and state in a new private window, and a change made in the private window is gone from the next normal window.
+  Why here:  The unit tests prove builtins.json is copied with the preferences and that the service keeps the person's place; only the real shell, restarted, shows that the place survives a restart next to an installed row and that the private window's memory-only changes do not leak back through the shared folder.
+  Setup:     The e2e build; a profile with one installed network node for IPFS_0_1 and the built-in IPFS node, the Integrations page (S2-06) or the service used to put the built-in below it and to turn the built-in Ethereum name resolver off.
+  Steps:     1. In a normal window make the two changes. 2. Quit and start again, and read the order and state. 3. Open a private window and read the same. 4. In the private window turn the resolver on. 5. Close the private window and read the normal window's state.
+  Expected:  Step 2 and step 3: the installed node first and the built-in below it, the resolver off. Step 5: the resolver is still off.
+  Failure:   The built-in is back above the installed node after the restart (builtins.json was not written with installed.json), the private window shows the defaults (builtins.json is not in the snapshot), or the resolver is on in the normal window (the private session wrote the profile).
+  Evidence:  The two lists read at step 2 and step 3, and builtins.json before and after
+  Status:    open
+```
+
+```
+PT-S2-03b-3  An active installed row that is not allowed in private windows leaves its code to the built-in there
+  Added:     2026-10-27, S2-03b, branch wip/int-S2-03b
+  Check:     With an installed wallet active for a currency and the built-in wallet idle beside it, a private window answers a call for that currency with the built-in wallet, and with the installed one only once its 'Allow in private windows' switch is on.
+  Why here:  The unit tests cover the registry over temporary folders; only a real page calling the code in a real private window shows which provider answered, and that the choice does not depend on the order the files were read.
+  Setup:     The e2e build; a profile with the built-in wallet idle and one installed wallet active for the same code, offered from an https fixture origin, its switch off.
+  Steps:     1. Open a private window and call the code from a fixture page. 2. In a normal window turn the installed wallet's switch on, open a new private window and call it again.
+  Expected:  Step 1: the built-in answers and the installed wallet is never asked. Step 2: the installed wallet answers.
+  Failure:   The call finds no provider in step 1 (the idle built-in was not handed the group), or the installed wallet answers in step 1 (the switch was ignored).
+  Evidence:  The provider that answered in each step
+  Status:    open
+```
+
+
 ### S2-04 Built-ins registered; router reads the registry; health incl. unmet uses
+
+```
+PT-S2-04-1  Turning the IPFS node off shows 'Needs setup: Turned off in Settings' within two seconds, and working again once the node answers
+  Added:     2026-10-28, S2-04, branch wip/int-S2-04
+  Check:     The IPFS node's row reads needs setup, in the words of Settings, within two seconds of the person turning the node off, and reads working again after it is turned on and its /health answers.
+  Why here:  The unit tests feed the health table fake node states and settings; only the real shell shows that the node's own state, the setting and the page reach each other in time, and that the node, started again, reports ready only once /health answers.
+  Setup:     The ordinary build with the real IPFS node (not the e2e build, which serves IPFS from its own endpoints); the Integrations page (S2-06) and its Health view (S2-07b), or ctx.integrationHealth read from the main process, for the row 'builtin:ipfs-node'.
+  Steps:     1. Open the Integrations page and read the IPFS node's row. 2. In Settings, under Web3, 'Load sites from', set the IPFS node row to Off. 3. Read the row again within two seconds. 4. Set it to On and open an ipfs:// address so the node starts. 5. Read the row while the node starts and after.
+  Expected:  Step 1: working (or starting). Step 3: Needs setup: Turned off in Settings. Step 5: starting while the node starts, then working once /health answers.
+  Failure:   The row still reads working after two seconds (the page does not hear the setting change), the row reads failing in step 3 (the setting did not come first), or it reads working while the node is still starting.
+  Evidence:  A screenshot of the row in each step, with the time of each read
+  Status:    open
+```
+
+```
+PT-S2-04-2  With the light client off, ENS reads 'Needs setup: no Ethereum node' and 'Find one' opens the sheet for the code
+  Added:     2026-10-28, S2-04, branch wip/int-S2-04
+  Check:     Turning the Ethereum light client off makes the built-in ENS row read 'no Ethereum node' with the code ETH_NET_0_1_READONLY attached, the Health card offers 'Find one', and pressing it opens the missing-provider sheet for that code.
+  Why here:  The unit tests cover the table that finds an unmet use and the sheet separately; only the real shell shows the two joined by the card, and that the sheet opens for the code the health carries.
+  Setup:     The ordinary build with ORIVON_ETH_LIGHT_CLIENT=on for the first read; the Health view (S2-07b) of the Integrations page, and the sheet of S1-14b.
+  Steps:     1. Open the Health view with the light client on and synced: ENS is not listed. 2. In Settings, under Web3, turn the light client off. 3. Read the Health view. 4. Press 'Find one' on the ENS card. 5. Turn the light client on and read the view again.
+  Expected:  Step 3: a card for ENS reading Needs setup: no Ethereum node, with 'Find one'. Step 4: the sheet for ETH_NET_0_1_READONLY opens. Step 5: the card is gone once the client has synced; while it syncs the Ethereum light client's own card reads still syncing.
+  Failure:   ENS keeps working with the light client off (the unmet use looks only at the router, which still has the row), the card names no code (the sheet cannot open), or ENS stays on the card after the client has synced.
+  Evidence:  A screenshot of the card before and after, and the sheet's title
+  Status:    open
+```
+
+```
+PT-S2-04-3  The tunnel, the load order and uBlock Origin chosen elsewhere show in the registry, and a built-in cannot be removed
+  Added:     2026-10-28, S2-04, branch wip/int-S2-04
+  Check:     In the Integrations page the active tunnel, the order and mode of the 'Load sites from' sources and the switch of uBlock Origin match what Settings and the Extensions page say, and no built-in row offers Remove.
+  Why here:  The unit tests drive the mirrors with fake settings and extension events; only the real shell shows the settings store and the session's extension events reaching them, and a profile that has never seen the registry starting with every row in place.
+  Setup:     The ordinary build, a new profile (uBlock Origin is installed into it).
+  Steps:     1. Open the Integrations page and read Tunnel, Loading and Extensions. 2. In Settings, under Tunnels, choose your own SOCKS5 address. 3. In Settings, under Web3, move the IPFS gateways row above the IPFS node and set the HTTP row to On. 4. In the Extensions page turn uBlock Origin off, then remove it. 5. Read the Integrations page after each step, and again after a restart.
+  Expected:  Step 1: Nym active, the sources in their default order, uBlock Origin on. Step 2: the SOCKS5 row active and Nym idle. Step 3: the gateways above the node, HTTP on. Step 4: uBlock Origin off, and still listed, off, after the removal. The same after the restart, uBlock Origin still listed and off. No built-in row has a Remove button.
+  Failure:   A row keeps its old state after the setting changed (a mirror is not started or not listening), or a built-in row disappears.
+  Evidence:  A screenshot of the page after each step
+  Status:    open
+```
 
 ### S2-05a Install plan and its checks: reach class, governance, runnable gate, cycles, private
 
@@ -1219,6 +1327,46 @@ PT-S4-01-1  A real component builds against the integration WIT world and transp
 ### S4-04 Socketless WASI component runner in the host's Worker
 
 ### S4-05a Integration principal on the broker net path: egress reach rule and own route identity
+
+````
+PT-S4-05a-1  A real SOCKS5 proxy sees one sign-in name for a site, another for its integration and a third for a second declaration
+  Added:     2026-10-27, S4-05a, branch wip/int-S4-05a
+  Check:     With a site set to go through a SOCKS5 proxy, the proxy is signed in to under a different user name by the site's pages, by an egress integration the site offers, and by a second egress integration of the same site
+  Why here:  The unit tests read the user name from a fixture proxy that the test itself wrote; only a proxy that logs its sign-ins, reached by a running host that opens a socket for an installed integration, shows that the name on the wire differs and does not leak the offering origin
+  Setup:     Runs once an egress integration can be installed (the egress fixture of S4-05b). A SOCKS5 proxy that logs the user name of each sign-in (for example ssh -D with a logging wrapper, or a small script). A site offering two egress integrations with different declaration ids. The site set to Through the proxy in Tunnels
+  Steps:     1. Load a page of the site that fetches a public address. 2. Make the first integration open a socket to a public echo address. 3. Make the second integration do the same. 4. Read the proxy's log
+  Expected:  Three sign-ins with three different user names, each 32 hexadecimal characters, none containing the site's address; repeating step 2 signs in under the same name as the first time
+  Failure:   Two of the names equal: the integration shares an identity with the site or its sibling and the proxy can link them. A name that reads as the origin: the key is not hashed. A sign-in that is missing: the integration left directly while the site was routed
+  Evidence:  The proxy's log with the three sign-ins
+  Status:    open
+````
+
+````
+PT-S4-05a-2  A socket an integration opened direct ends when the whole browser is sent through a real tunnel, and its next socket leaves by the tunnel
+  Added:     2026-10-27, S4-05a, branch wip/int-S4-05a
+  Check:     An integration of a site that follows the browser's default holds an open socket to a public address; turning on Send everything through the tunnel ends that socket with revoked, and the integration's next socket leaves through the tunnel
+  Why here:  The unit tests call the broker's revoke by hand and drive the hub with a fake store; only a real Nym or SOCKS5 tunnel shows that the browser-wide switch reaches a socket opened before it, and that the new socket's exit address is the tunnel's
+  Setup:     Runs once an egress integration can be installed (the egress fixture of S4-05b). A real Nym tunnel or a SOCKS5 proxy on a second machine. A public echo service that answers with the caller's address. The site offering the integration has no route entry of its own
+  Steps:     1. Make the integration open a socket to the echo service and note the address it answers with. 2. Leave the socket open and turn on Send everything through the tunnel in Settings. 3. Read the socket's closed result. 4. Make the integration open a new socket to the echo service
+  Expected:  Step 3 reports revoked, not an idle close. Step 4 answers with the tunnel's exit address, not the one from step 1. With the site set to off in Tunnels, step 2 leaves the socket open
+  Failure:   The socket stays open after step 2: a direct connection outlives the tunnel and the person's address is still in use. Step 4 answers the first address: the integration was not routed after the switch
+  Evidence:  The two echoed addresses and the closed result
+  Status:    open
+````
+
+````
+PT-S4-05a-3  Real names that answer with this machine's or the local network's addresses are refused by an integration, and a public one is reached
+  Added:     2026-10-27, S4-05a, branch wip/int-S4-05a
+  Check:     Through the system resolver, an integration's connect to a name that resolves to 127.0.0.1, to a private address, or to both a public and a private address is denied, and a connect to a name that resolves only to public addresses succeeds
+  Why here:  The unit tests give the broker a resolver stub; only the machine's real resolver shows what real wildcard-DNS names answer, how a name with a public and a private record is returned, and that no second lookup happens between the check and the dial
+  Setup:     Runs once an egress integration can be installed (the egress fixture of S4-05b), on a machine with internet. Names: one that answers 127.0.0.1 (a wildcard-DNS service), one that answers 192.168.1.1, and a DNS zone the tester controls with one name holding a public and a private record. A public host that accepts a TCP connection
+  Steps:     1. Make the integration connect to each name on port 80. 2. Connect to the public host. 3. Connect to the literal address ::ffff:127.0.0.1 and to the decimal spelling of 127.0.0.1 (2130706433)
+  Expected:  Step 1 and step 3 are all denied, and a listener on the machine's port 80 sees no connection. Step 2 connects
+  Failure:   A connection reaches the listener: the reach rule or its re-check after the dial is open. A denial for the public host: the rule is too narrow
+  Evidence:  The result of each connect and the listener's log
+  Status:    open
+````
+
 
 ### S4-05b Egress integrations: sockets over the channel, routed fetch in the host, fixture
 
@@ -1796,5 +1944,31 @@ PT-S1-14b-3  A sheet for a tab the person has left waits for the tab and is show
   Expected:  Step 2: no panel over the second tab. Step 3: the sheet for BTC_NET_0_1 appears in the site's tab. The page's printed value is [null] from step 1 on
   Failure:   A panel over the second tab names the wrong tab as its asker. No sheet on return means the wait for the tab ended it. A page still waiting means the sheet is held to the answer
   Evidence:  Screenshots of the second tab at step 2 and of the site's tab at step 3
+  Status:    open
+````
+
+### FX-23 Delete in Web3sites forgets what a site kept on the IPFS node in every profile, not only outside one
+
+````
+PT-FX-23-1  A site that pinned files inside a tunnel's profile leaves none in the real node after Delete, and keeps the pins of a site that was not deleted
+  Added:     2026-10-27, FX-23, branch wip/int-FX-23
+  Check:     After Delete of a site that pinned in a SOCKS5 tunnel's profile, the real node lists no pin for that site's partition in the profile and none outside it, and the pins of a second site in the same profile are all still there
+  Why here:  The unit tests and the end-to-end spec use a node that answers from a table keyed by the partition header; only the shipped node shows that its DELETE /orivon/pin/<cid> lets go of a pin listed under a profile's key, and that its own pin count falls
+  Setup:     The rebuilt IPFS node that advertises add,pin in x-orivon-node-features. Two test pages on http origins that resolve to this computer (a host resolver rule), each granted the IPFS_0_1 store group and remembered. A SOCKS5 proxy the build can use (a local one will do). Settings: Use tunnel to run network nodes off
+  Steps:     1. For each page, with the proxy tunnel turned on for it in the site info popover, add 40 different random strings and pin each; list pins: 40 each. 2. Turn the tunnel off for the first page and pin 5 more strings: list pins: 5. 3. Close both tabs. 4. In Settings, Web3sites, open the first page's row and press Delete twice. 5. Read the node's own pin count (its status page or database) and the second page's list of pins after opening it again in the tunnel
+  Expected:  The row's notice reads "Deleted ...: its files, browser storage, permissions and offline copy." The node's pin count has fallen by 45 and holds the second page's 40 pins; the second page lists 40
+  Failure:   A count short of 45 by 40: the pins kept inside the profile were not let go of (the log names "files kept through IPFS"); the second page lists fewer than 40: a forget reached a partition that is not the deleted site's
+  Evidence:  The node's pin count before step 4 and after step 5, and the second page's list as text
+  Status:    open
+
+PT-FX-23-2  Remove its separate storage in Settings, Sites lets go of the pins the site kept in that profile and leaves those it kept outside it
+  Added:     2026-10-27, FX-23, branch wip/int-FX-23
+  Check:     Removing the separate storage a site has in a tunnel's profile leaves the node with no pin under that profile's key for the site and every pin it kept outside the profile
+  Why here:  The unit tests give the removal a world that records its calls; only a real tab in a real profile session, the real node and the Settings button show the three agree about which partition is meant
+  Setup:     As PT-FX-23-1 with one page. The page has pinned 10 strings outside the tunnel and 10 inside the proxy's profile, and its tabs are closed
+  Steps:     1. In Settings, Sites, find the page's row, which lists the proxy profile, and press Remove its separate storage. 2. Open the page without the tunnel and list pins. 3. Turn the tunnel on for it again and list pins. 4. Stop the node, press Remove its separate storage again on a page that still has storage in a profile, and read the row
+  Expected:  Step 2 lists 10; step 3 lists none. In step 4 the row stays listed and says its storage could not be removed
+  Failure:   Step 2 lists none: the removal reached the partition outside the profile. Step 3 lists 10: the pins in the profile were not let go of. Step 4 removes the row though the node was not reached: the failure was swallowed
+  Evidence:  The three lists as text and a screenshot of the row after step 4
   Status:    open
 ````
