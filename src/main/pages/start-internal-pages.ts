@@ -8,6 +8,8 @@ import { extensionsDomain } from '../extensions/extensions-domain.js'
 import { extensionHost } from '../extensions/extension-host.js'
 import { devTurnedOffOf } from '../dev/dev-integrations.js'
 import { integrationsDomain } from '../integrations/integrations-domain.js'
+import { FILTER_OFF_SETTING, filterOffIds, withFilterSwitch } from '../browsing/score-filter-switch.js'
+import { listNote } from '../../trust/filter-words.js'
 import { OFFICIAL_MODULES } from '../../standards/official/index.js'
 import { readExtensionFacts } from '../extensions/extensions-view-runner.js'
 import { pickExtensionFile, pickExtensionFolder } from '../extensions/extensions-picker-runner.js'
@@ -193,6 +195,14 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       modules: OFFICIAL_MODULES,
       revocationOf: devTurnedOffOf,
       scoreMix: { get: () => services.settings.get('web3.scoreMix'), set: (on) => services.settings.set('web3.scoreMix', on).ok },
+      scoreFilters: {
+        isOn: (id) => !filterOffIds(services.settings.get(FILTER_OFF_SETTING)).has(id),
+        set: (id, on) => {
+          const next = withFilterSwitch(services.settings.get(FILTER_OFF_SETTING), id, on)
+          return next !== undefined && services.settings.set(FILTER_OFF_SETTING, next).ok
+        },
+        noteOf: (id) => listNote(services.scoreFilters.status(id))
+      },
       ...(health === undefined ? {} : { healthOf: health.healthOf })
     }),
     pages: pagesDomain(services.windows),
@@ -270,8 +280,9 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   const integrationsChanged = (): void => { services.internalPages.publish('integrations.changed', undefined, ['integrations']) }
   integrations.onChange(integrationsChanged)
   health?.onChange(integrationsChanged)
-  // The Scores list shows the switch of `web3.scoreMix`, whoever changed it.
-  services.settings.onChange((change) => { if (change.key === 'web3.scoreMix') integrationsChanged() })
+  // The Scores list shows the switch of `web3.scoreMix` and each provider's block list switch, whoever changed them, and what the browser holds of each list.
+  services.settings.onChange((change) => { if (change.key === 'web3.scoreMix' || change.key === FILTER_OFF_SETTING) integrationsChanged() })
+  services.scoreFilters.onChange(integrationsChanged)
   onVerifierChange(() => { services.internalPages.publish('web3.changed', verifierView(), ['settings']) })
   // Reaches 'extensions' too: it reads and writes 'extensions.developerMode' through this same domain. And 'import',
   // whose history box follows 'history.remember'.

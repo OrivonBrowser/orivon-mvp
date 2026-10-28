@@ -81,6 +81,9 @@ export function refusalWords (reason: string, detail?: string): string {
   }
 }
 
+/** The switch on a Web3 Score provider's row that says whether the block list it publishes is used. */
+export const BLOCK_LIST_TITLE = 'Use its block list'
+
 /** The title of the Scores list's switch, and what it changes for the person, in either state. */
 export const MIX_TITLE = 'Mix several providers'
 
