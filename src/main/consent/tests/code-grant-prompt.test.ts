@@ -161,3 +161,23 @@ describe('createCodeGrantPrompt: the answer', () => {
     expect((askQuestion.mock.calls[0]?.[2] as { signal: AbortSignal }).signal.aborted).toBe(true)
   })
 })
+
+describe('createCodeGrantPrompt: connection levels', () => {
+  it('waits for the connection of the first provider to be rated before it reads the facts', async () => {
+    askQuestion.mockResolvedValueOnce(pressed(0))
+    let rated = false
+    const refreshConnections = vi.fn(async () => { rated = true })
+    const seen: boolean[] = []
+    const facts: FactsOf = () => { seen.push(rated); return NET }
+    await createCodeGrantPrompt({ factsOf: facts, refreshConnections })(ORIGIN, plan([['read', 2]]), caller(), signal())
+    expect(refreshConnections).toHaveBeenCalledWith(['ETH_NET_0_1'])
+    expect(seen.length).toBeGreaterThan(0)
+    expect(seen.every(Boolean)).toBe(true)
+  })
+
+  it('still asks when the refresh fails', async () => {
+    askQuestion.mockResolvedValueOnce(pressed(0))
+    await createCodeGrantPrompt({ factsOf, refreshConnections: async () => { throw new Error('down') } })(ORIGIN, plan([['read', 2]]), caller(), signal())
+    expect(askQuestion).toHaveBeenCalledTimes(1)
+  })
+})

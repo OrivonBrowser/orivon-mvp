@@ -5,11 +5,18 @@ import type { EngineView } from '../../../main/browsing/search-resolve.js'
 import type { OrivonInternal } from '../shared/bridge.js'
 import type { Draft, Refusal } from './engines-form.js'
 
+export interface EngineChoice {
+  readonly value: string
+  readonly label: string
+}
+
 interface ListReply {
   readonly engines: readonly EngineView[]
   readonly defaultId: string | null
   readonly defaultName: string
   readonly suggestable: boolean
+  readonly web3Choices: readonly EngineChoice[]
+  readonly web2Choices: readonly EngineChoice[]
   readonly isPrivate: boolean
 }
 
@@ -23,6 +30,9 @@ export class EnginesState {
   /** The default engine's name, or empty when the default is an address that is none of the engines. */
   defaultName = ''
   suggestable = false
+  /** The engines each mode can search with: the ones open in the registry, and for the Web2 the person's own address. */
+  web3Choices: readonly EngineChoice[] = []
+  web2Choices: readonly EngineChoice[] = []
   isPrivate = false
 
   constructor (private readonly bridge: OrivonInternal, private readonly changed: () => void) {}
@@ -34,6 +44,8 @@ export class EnginesState {
     this.defaultId = reply.defaultId
     this.defaultName = reply.defaultName
     this.suggestable = reply.suggestable
+    this.web3Choices = reply.web3Choices
+    this.web2Choices = reply.web2Choices
     this.isPrivate = reply.isPrivate
     this.changed()
   }
@@ -42,7 +54,7 @@ export class EnginesState {
   handle (topic: string, payload: unknown): boolean {
     if (topic === 'searchEngines.changed') { void this.load(); return true }
     const key = topic === 'settings.changed' ? (payload as { key?: unknown } | null)?.key : undefined
-    if (key === 'search.engine' || key === 'search.customUrl') void this.load()
+    if (key === 'search.engine' || key === 'search.customUrl' || key === 'search.mode' || key === 'search.web3Engine') void this.load()
     return false
   }
 

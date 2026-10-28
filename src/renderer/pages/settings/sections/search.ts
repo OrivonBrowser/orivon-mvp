@@ -16,13 +16,13 @@ export const search: Section = {
       id: 'search-web3-engine',
       label: 'Web3 search engine',
       keywords: ['web3', 'explore', 'ipfs', 'ens', 'decentralised', 'address bar', 'omnibox'],
-      control: { type: 'choice', key: 'search.web3Engine' }
+      control: { type: 'choice', key: 'search.web3Engine', options: (state) => state.engines.web3Choices }
     },
     {
       id: 'search-engine',
       label: 'Web2 search engine',
       keywords: ['web2', 'duckduckgo', 'google', 'bing', 'brave', 'startpage', 'address bar', 'omnibox'],
-      control: { type: 'choice', key: 'search.engine' }
+      control: { type: 'choice', key: 'search.engine', options: (state) => state.engines.web2Choices }
     },
     {
       id: 'search-custom-url',
