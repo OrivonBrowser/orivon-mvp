@@ -12,15 +12,17 @@ import type { Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
-import { answerQuestion, askDevQuestion, devQuestionResults, noNativeDialogs, readQuestion, stubNativeDialogs, switchRow, waitDoubleNote, waitQuestion } from '../support/question-support.js'
+import { answerQuestion, askDevQuestion, devQuestionResults, noNativeDialogs, readQuestion, readSwitches, stubNativeDialogs, switchRow, waitDoubleNote, waitQuestion } from '../support/question-support.js'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit, type FixtureServer } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import type { QuestionSpec } from '../../src/main/shell/question/question-spec.js'
 import type { CodeGrantPlan } from '../../src/broker/use-contracts.js'
+import { manifestWith } from '../../src/broker/tests/index.test-helpers.js'
 import { codeGrantQuestion, describeCodeGrant } from '../../src/main/consent/code-grant-words.js'
 import type { CodeFacts } from '../../src/main/consent/code-grant-words.js'
+import { describeInstallPanel, installConsentQuestion } from '../../src/main/consent/install-consent-panel.js'
 import { missingProviderQuestion } from '../../src/main/consent/missing-provider-sheet.js'
 import { describeInstall } from '../../src/main/integrations/install-prompt.js'
 import type { PromptItem } from '../../src/main/integrations/install-prompt.js'
@@ -136,6 +138,31 @@ function installQuestion (): QuestionSpec {
     conformance: { passed: 12, answered: 0, ran: 12, skipped: 0, failed: [] }
   }
   return describeInstall({ origin: 'https://score.example', score: { level: undefined, badge: { level: 3, by: 'Attila' } }, items: [item] }).question
+}
+
+/** The first-visit question of a site that asks for a permission and declares two codes: built by the same functions the browser asks with, so what is drawn is what a first visit draws. */
+function firstVisitCodeQuestion (): QuestionSpec {
+  const group = (id: string, words: string, risk: number): CodeGrantPlan['codes'][number]['groups'][number] => ({ id, words, risk, section: 'read', alreadyGranted: false })
+  const plan: CodeGrantPlan = {
+    origin: 'https://bisq.eth',
+    unasked: true,
+    codes: [
+      { code: 'ETH_NET_0_1', known: true, declined: false, groups: [group('read', 'Read your Ethereum balances and contract state', 2), group('broadcast', 'Send transactions you have signed', 4)] },
+      { code: 'WEB3_SCORE_0_1', known: true, declined: false, groups: [group('read', 'See what your Web3 Score provider says about sites', 2)] }
+    ]
+  }
+  const network: CodeFacts = {
+    title: 'Ethereum network',
+    icon: 'code-network',
+    learns: { read: 'the addresses and contracts this site asks about', broadcast: 'the transactions you send' },
+    answeredBy: {
+      read: { name: 'Helios', where: 'this computer', connection: { level: 2, by: 'Orivon' } },
+      broadcast: { name: 'Helios', where: 'this computer', connection: { level: 2, by: 'Orivon' } }
+    }
+  }
+  const score: CodeFacts = { title: 'Web3 Score', icon: 'code-score', learns: { read: 'the sites you ask about' }, answeredBy: { read: { name: 'Attila', where: 'the provider you chose', connection: { level: 3, by: 'Attila' } } } }
+  const content = describeInstallPanel('https://bisq.eth', { ...manifestWith({ fs: {} }), name: 'Bisq' }, ['fs'], undefined, [], true, { plan, factsOf: (code) => code === 'ETH_NET_0_1' ? network : score })
+  return installConsentQuestion(content.title, content, content.detail, { level: undefined, badge: { level: 4, by: 'Attila' } })
 }
 
 const OPTIONS_QUESTION: QuestionSpec = {
@@ -388,6 +415,48 @@ for (const scheme of SCHEMES) {
     } finally {
       await closeElectron(app)
       await gateway.close()
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
+  it(`the first-visit question draws a row for each group of a declared code after the permission rows, every switch off (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme })
+    try {
+      await stubNativeDialogs(app)
+      await runPhase('visual state of the first-visit question with declared codes', async (check) => {
+        await visit(app, chrome, `${server.origin}/`)
+        await askDevQuestion(app, firstVisitCodeQuestion())
+        const panel = await waitQuestion(app)
+        await panel.waitForSelector('.q:not(.arming)')
+        const said = await readQuestion(panel)
+        check('the message asks what the site wants, and the origin is named once', said.message === 'This Web3site wants to:' && said.origin === 'https://bisq.eth', JSON.stringify(said))
+        check('four rows: a permission, then the two groups of the network code and the score group', said.choices.length === 4 && said.risks.join('|') === 'Low|Low|Medium|Low', JSON.stringify(said))
+        check('every switch starts off', (await readSwitches(panel)).every((row) => !row.on), JSON.stringify(await readSwitches(panel)))
+        check('each code row says who would answer it and what it learns', (await panel.locator('.q-choice-detail').allTextContents()).slice(-3).every((line) => line.startsWith('Answered by ') && line.includes('\nWhat it learns: ')))
+        check('no line about pressing twice while no row is high', said.doubleNote === '')
+        const fit = await panelFits(panel)
+        check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
+        await state(check, app, `first-visit-code-rows-${scheme}`, {
+          expected: 'A question panel floats under the address pill, its top edge crossing into the toolbar. Its header names "https://bisq.eth" and, at the right end of the same line, a small green shield with "L4 · Attila". Under it, in bold, "This Web3site wants to:", then a list of rows that scrolls (a thin scrollbar at its right edge). Each row has a round icon, its words, and at the right end a rounded chip and a switch that is off. The first row is "Store files in a private folder for this site on this device" with a grey "Low" chip. The second, "Read your Ethereum balances and contract state", has a network icon, the code "ETH_NET_0_1" in small grey type under its words, two dim lines "Answered by Helios (this computer) · Connection L2 · Orivon" and "What it learns: the addresses and contracts this site asks about", and a grey "Low" chip. The third row, "Send transactions you have signed" with the same code, is cut off by the bottom of the list. Below the list a dim line "This Web3site asked for these together; turning one off may break it.", then the dim lines \'Claims to be "Bisq".\' and "If you allow anything, Orivon keeps it offline: its checked files stay on this computer." (wrapping to two lines). At the bottom right two buttons: Close as plain text and Grant all filled. Both buttons sit inside the card with room below them; nothing at the card\'s lower edge is cut. There is no line about pressing twice, and no chip, switch or row is green.',
+          action: 'Asked the panel the question a first visit draws for a site that asks for one permission and declares two codes, through the test hook.',
+          ignore: [FIXTURE_ADDRESS]
+        })
+        await panel.locator('.q-choice-list').evaluate((list) => { list.scrollTop = list.scrollHeight })
+        const bottom = await panel.evaluate(() => { const list = document.querySelector('.q-choice-list') as HTMLElement; return list.scrollTop + list.clientHeight >= list.scrollHeight - 1 })
+        check('scrolling the rows to the end shows the last row, and the buttons stay in view', bottom && (await panelFits(panel)).fits)
+        await state(check, app, `first-visit-code-rows-scrolled-${scheme}`, {
+          expected: 'The same panel with its list of rows scrolled to the end. The rows now in view are "Send transactions you have signed" (network icon, the code "ETH_NET_0_1", the dim line "Answered by Helios (this computer) · Connection L2 · Orivon" and "What it learns: the transactions you send", an amber "Medium" chip) and "See what your Web3 Score provider says about sites" (a score icon, the code "WEB3_SCORE_0_1", the dim lines "Answered by Attila (the provider you chose) · Connection L3 · Attila" and "What it learns: the sites you ask about", a grey "Low" chip). Every switch is off. The lines below the list and the Close and Grant all buttons are in the same place as before, inside the card.',
+          action: 'Scrolled the rows of the same question to the end.',
+          pointer: 'keep',
+          ignore: [FIXTURE_ADDRESS]
+        })
+        await switchRow(panel, 'use1')
+        await answerQuestion(app, 'Close')
+        expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
+        check('Close answers with the rows switched on, named as the browser reads them', JSON.stringify((await devQuestionResults(app))[0]?.chosen) === JSON.stringify(['use1']), JSON.stringify((await devQuestionResults(app))[0]))
+        check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+      })
+    } finally {
+      await closeElectron(app)
     }
   }, QA_TEST_TIMEOUT_MS)
 

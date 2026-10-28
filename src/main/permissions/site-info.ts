@@ -146,6 +146,8 @@ export interface SiteInfo {
   readonly chosen: readonly ExclusiveRow[]
   /** Set for an app Orivon was never let into -- its first-visit question was dismissed (`later`) or closed with nothing switched on (`declined`) -- so the popup can offer the question back. */
   readonly notLetIn?: 'later' | 'declined'
+  /** With `notLetIn`: the codes its manifest declares, as "Title (CODE)", which the review card lists. Absent when it declares none. */
+  readonly notLetInCodes?: readonly string[]
 }
 
 /**

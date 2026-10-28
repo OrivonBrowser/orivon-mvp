@@ -241,7 +241,12 @@ they are published under.
 `Manifest.integrations` lists the integrations a Web3site ships, `Manifest.standards` the standard codes
 it expects to ask for, and `Manifest.widgets` the views it offers a dashboard. All three are optional, and
 declaring any of them grants nothing and installs nothing: a person installs an integration from the site,
-and every code is still asked for when `orivon.use` runs. An older Orivon ignores the fields; one that
+and every code is still asked for when `orivon.use` runs. The first-visit panel shows the codes in `standards`
+beside the capability rows, a row (off to start with) for each group of each code this browser describes, drawn as
+the question `orivon.use` asks is drawn. Grant all grants every row, and Close the rows switched on; a group allowed
+there is remembered, as the same answer to `orivon.use` would be. A group left off is not refused: the site's own
+`orivon.use` asks for it, as it would without the declaration. A code this browser does not describe has no row, and
+a panel holds at most 30 rows, capabilities first, so a row that does not fit is asked at `orivon.use` too. An older Orivon ignores the fields; one that
 does not know an integration's `type` skips that entry. The types, their members and their bounds are
 written in [`integrations.md`](integrations.md) and declared in `src/contracts/integrations.ts`. A code in
 `standards`, in an integration's `uses` or `codes` is a well-formed standard code (section `orivon.use`).
