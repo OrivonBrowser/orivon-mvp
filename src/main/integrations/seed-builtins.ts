@@ -28,9 +28,12 @@ export interface MirrorSources {
   readonly extensions: ExtensionFacts & { readonly onChange: (listener: () => void) => () => void }
 }
 
-/** What the sources describe from: the modules this build defines. */
-export function builtinEnv (): BuiltinEnv {
-  return { modules: OFFICIAL_MODULES }
+/** What the sources describe from: the modules this build defines, and the schemes the registry already holds a row for. */
+export function builtinEnv (service?: Pick<IntegrationsService, 'entries'>): BuiltinEnv {
+  return {
+    modules: OFFICIAL_MODULES,
+    linkSchemes: () => (service?.entries() ?? []).filter((row) => row.type === 'link-scheme').map((row) => row.key)
+  }
 }
 
 /** Registers every built-in. Safe to repeat: a row that is there keeps the person's choices. */

@@ -122,6 +122,12 @@ and idle, one click back. 'Back to the built-in' makes an exclusive key's built-
 leaves a key with none asking each time, and puts an ordered key's built-ins back on above every
 installed row.
 
+A link scheme is keyed by the scheme, and its built-in row is 'Ask each time', active while no app is chosen: a link then
+asks which app should open it. An app the person picks in that question, with 'Always' ticked, becomes the active row; a row
+made only to remember such a choice goes when the choice is taken back, and an integration the person installed stays,
+idle. For every scheme, an integration added never becomes the active row by arriving: a scheme
+that has no built-in row gets 'Ask each time' when the first app declaring it is added.
+
 Every built-in is an integration like any other and can be replaced, reordered and switched. It can
 be turned off and is never removed. An installed integration runs in a private window only when its
 'Allow in private windows' switch is on; so does an Account, built in or not; any other built-in

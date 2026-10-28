@@ -228,6 +228,7 @@ it('[app:scheme-link-always-skips-the-question] [app:scheme-link-malformed-is-re
       const card = await openWeb3site(settings, new URL(torrent.origin).port)
       await shoot(app, chrome, settings, 'scheme-link-settings-card')
       check('[app:scheme-link-always-skips-the-question] Settings lists the default in the site\'s permissions panel under Settings, Web3sites', /Opens magnet links/.test(await card.innerText()), await card.innerText())
+      check('[app:scheme-link-always-skips-the-question] the card points to the Integrations page, where the app each kind of link opens in is chosen for every site', await card.locator('button[data-action="open-link-schemes"]').count() === 1)
       await card.locator('li', { hasText: 'Opens magnet links' }).locator('.switch').click()
       check('[app:scheme-link-always-skips-the-question] switching it off in Settings takes the choice back', await waitFor(async () => !/Opens magnet links/.test(await card.innerText())))
 

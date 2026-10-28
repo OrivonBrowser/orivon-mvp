@@ -1409,6 +1409,19 @@ PT-S2-11-1  A real site's search engine, made the default, is searched by the ad
 
 ### S2-12a Link-scheme handlers fold into the integration registry behind the SchemeChoices
 
+```
+PT-S2-12a-1  A real bitcoin: link with three handlers shows the list; Always remembers; back to the built-in asks again
+  Added:     2026-10-28, S2-12a, branch wip/int-S2-12a
+  Check:     a link of a scheme three apps can take is a list to pick from, the app picked with Always ticked takes the next link with no question, and putting the built-in back makes the link ask again
+  Why here:  the unit and e2e tests drive the list with loopback apps; how the list reads with real names, and whether the way back in Integrations feels like the way out, is only seen by a person with the apps they use
+  Setup:     a build of the branch; three apps that list bitcoin: in their manifest and hold a grant (any three of the ported wallets, or three copies of a test app on different ports); a page with a well-formed bitcoin: link
+  Steps:     1. Click the link. 2. Read the list. 3. Pick the second app, tick Always, press Open. 4. Click the link again. 5. Open Integrations, under Link schemes, and make Ask each time the active row. 6. Click the link again.
+  Expected:  step 2 shows "Open bitcoin: link with", the three apps by name with their address beneath, then Your system's app, selected; step 3 opens the second app with the link; step 4 opens it again with no question; step 6 shows the list again
+  Failure:   the list shows a name without its address, the third app is missing, the system's app is not selected, step 4 asks, or step 6 still goes to the second app
+  Evidence:  a screenshot of the list, and of the Link schemes list at step 5
+  Status:    open
+```
+
 ### S2-12b Durable bitcoin: and nostr: parsers, wired as strict grammars
 
 ```
