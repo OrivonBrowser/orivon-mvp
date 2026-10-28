@@ -3,6 +3,7 @@
 // the browser's own call take different doors: only `callInternal` reaches a browser-only function, and the
 // router the broker holds has no way to make one. The router never tells a caller which provider answered.
 
+import { domainToASCII } from 'node:url'
 import { fail } from '../../broker/errors.js'
 import { isInternalPrincipal, type Principal } from '../../broker/policy/principal.js'
 import { USE_LIMITS, type OrivonErrorCode } from '../../contracts/index.js'
@@ -116,11 +117,11 @@ const wordsFor = (code: OrivonErrorCode): string => WORDS[code] ?? WORDS.unavail
 
 interface Bucket { tokens: number, at: number, capacity: number }
 
-/** The last label of a name in lower case with a dot before it, or null when the name has none (empty, or only dots). */
+/** The last label of a name in lower case with a dot before it, or null when the name has none (empty, only dots) or the label cannot be one. */
 function namespaceOf (name: string): string | null {
   const bare = name.endsWith('.') ? name.slice(0, -1) : name
-  const label = bare.slice(bare.lastIndexOf('.') + 1).toLowerCase()
-  return label.length === 0 ? null : `.${label}`
+  const label = domainToASCII(bare.slice(bare.lastIndexOf('.') + 1).toLowerCase())
+  return /^[a-z0-9-]+$/.test(label) ? `.${label}` : null
 }
 
 export function createStandardRouter ({ registry, providers, now, tracker }: StandardRouterOptions): StandardRouter {

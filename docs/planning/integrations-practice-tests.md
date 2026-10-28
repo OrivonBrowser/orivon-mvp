@@ -1168,6 +1168,19 @@ PT-S1-18-1  The import question with several code rows, a long code and a code t
 
 ### S1-19 NAMES_0_1 and CRYPTO_ACCESS_0_1 answered by the browser
 
+````
+PT-S1-19-1  NAMES_0_1.resolve('vitalik.eth') through the real light client is proven by Helios at a block
+  Added:     2026-10-28, S1-19, branch wip/int-S1-19
+  Check:     With the light client on and synced, a site that was let look up names is answered the records of vitalik.eth, and the provenance names Helios, says the answer was proven, and gives a block number
+  Why here:  The unit tests and the e2e spec answer from fixture names, whose provenance says fixture and unproven; only the real light client against mainnet shows that the node named is the one that answered and that the block is the one it proved
+  Setup:     A real build (npm run build) on a machine with internet, the light client switched on in Settings and synced, an ordinary profile, and a local test page served over loopback that calls orivon.use(['NAMES_0_1']) and then handle.resolve('vitalik.eth') and shows the JSON it gets
+  Steps:     1. Open the test page and answer the question (it reads "Look up names such as bisq.eth and what they point to", with "Connection L2 · Orivon") with Allow on this site. 2. Read the JSON the page shows. 3. Switch the light client off in Settings, reload the page and call resolve again. 4. Read the main log for a line saying a node could not answer
+  Expected:  Step 2: ownerDefault holds a type and a value written as an address (ipfs://, ipns:// or bzz://), records lists any text records the name has, and provenance reads { by: "Helios", proven: true, block: N } with N close to the current mainnet block. Step 3: the call rejects with unavailable and the page learns no reason. The log has no line about asking the next Ethereum node in step 2
+  Failure:   proven false or by "fixture" means a fixture resolver answered in a real build; a missing block means the record lost it between the host and main; records that include an entry of type contenthash or link mean the host's filter changed; a value that is not an address means the pointer was not written; a reason in the rejection of step 3 means the router's wording was bypassed
+  Evidence:  The JSON of step 2, a screenshot of the question, and the main log lines mentioning Ethereum
+  Status:    open
+````
+
 ### S1-20 Step 1 close-out: gate, adversarial review of the broker and preload diff
 
 ### S2-01 Contracts: integrations declaration, pre-declared standards
@@ -2114,5 +2127,31 @@ PT-FX-23-2  Remove its separate storage in Settings, Sites lets go of the pins t
   Expected:  Step 2 lists 10; step 3 lists none. In step 4 the row stays listed and says its storage could not be removed
   Failure:   Step 2 lists none: the removal reached the partition outside the profile. Step 3 lists 10: the pins in the profile were not let go of. Step 4 removes the row though the node was not reached: the failure was swallowed
   Evidence:  The three lists as text and a screenshot of the row after step 4
+  Status:    open
+````
+
+### FX-19b The IPFS node with add and pin, rebuilt on the node's source that fetches through a circuit relay
+
+````
+PT-FX-19b-1  A page loads content whose only provider is behind a relay, through the shipped node, on Windows and macOS
+  Added:     2026-10-28, FX-19b, branch wip/int-FX-19b
+  Check:     With the node folder pinned in resources/ipfs-node/ipfs-node.json running, an ipfs:// address whose only provider record carries a /p2p-circuit address loads, and the node's process holds a TCP connection to that relay
+  Why here:  The node's native tests fetch a block through a relay on loopback; no spec runs the shipped WebAssembly node against a public relay, and Windows and macOS differ in how the host opens the node's sockets
+  Setup:     A relay you run on a public address: Kubo with Swarm.RelayService.Enabled true and Swarm.RelayService.ConnectionDataLimit and ConnectionDurationLimit raised well past the file (for example 1 GiB and 1h), because a public relay's defaults end a relayed connection after 128 KiB or 2 minutes. A Kubo node on a computer behind a router that refuses incoming connections, with Swarm.RelayClient.Enabled true, Swarm.RelayClient.StaticRelays set to that relay and Routing.Type auto, so that it holds a reservation on it; a file of 1 MB added there and provided (ipfs routing provide <cid>), with ipfs id showing a /p2p-circuit address. A Windows computer and a macOS computer with a test build of this branch and the node's files from the manifest; a fresh profile on each, not on that router's network; netstat -ano (Windows) or lsof -nP -i (macOS)
+  Steps:     1. Launch through the system's headless launcher and open ipfs://<the file's CID>. 2. Get the node's process id from app.getAppMetrics(), the entry whose serviceName is 'Orivon IPFS node'. 3. While the page loads and once it has loaded, list that process id's TCP sockets. 4. Quit Orivon
+  Expected:  The page shows the 1 MB file within about a minute. The node's process held a TCP connection to the relay's address (the host in the /p2p-circuit address) and no UDP socket
+  Failure:   A page that never loads while the same address loads from a public gateway: the node did not dial the relay; read the node's log for a circuit address it rejected. A transfer that stops after about 128 KiB means the relay is limited, not that the node failed. A UDP socket means the node dials over datagrams, and the egress rules (docs/architecture/egress.md) no longer describe it
+  Evidence:  The kept socket lines, the node's process id and a screenshot of the loaded page
+  Status:    open
+
+PT-FX-19b-2  A provider record whose relay does not answer delays no load
+  Added:     2026-10-28, FX-19b, branch wip/int-FX-19b
+  Check:     When a provider's record names a relay that is down besides a direct address, the page loads from the direct address in about the time it takes without the relay, because circuit addresses rank after every direct one
+  Why here:  The native tests prove the ranking and the refusal of an unusable circuit address; how long a relay that never answers holds a real lookup depends on the network and on the system's TCP connect timeout
+  Setup:     A Kubo node with a public address that holds a file of 1 MB and provides it. On that node set Addresses.AppendAnnounce to a circuit address through a public IP you control that silently drops SYNs, for example a VM whose firewall DROPs tcp/4001: /ip4/<that IP>/tcp/4001/p2p/<any peer id>/p2p-circuit. The DHT and both lookup services then return the dead relay next to the direct address (a reserved range such as 192.0.2.1 is refused at once and measures nothing). A test build of this branch on Windows and on macOS with the node's files from the manifest; a fresh profile
+  Steps:     1. Open ipfs://<the file's CID> and time the load. 2. Clear the site's data and repeat three times. 3. Remove AppendAnnounce, restart the node and provide the file again, then time three more loads
+  Expected:  The loads of step 1 and 2 take no more than a few seconds longer than those of step 3
+  Failure:   Every load of step 1 and 2 waits tens of seconds: the dial of the dead relay is attempted before the direct address, or blocks it
+  Evidence:  The six timings and the announced addresses (ipfs id)
   Status:    open
 ````
