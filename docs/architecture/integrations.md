@@ -102,6 +102,79 @@ each device is still asked.
 A standard's kind in [`standard-boundary-module.md`](standard-boundary-module.md) is the type that
 implements its code: every kind except `core` is one of the types above.
 
+## Registry
+
+A profile keeps one registry of its integrations, built in or installed. A row has a type, a key, an
+origin, an order and a state (`on`, `off`, `ask` or `idle`). A declaration that lists several codes,
+namespaces, record types or schemes has one row for each, so a row is told apart by its id and its
+key. What an installed row provides, uses and is shown as comes from the declaration pinned when
+the person accepted it, never from the site's current manifest.
+
+| Group | Rows | Types, by what they are keyed on |
+|---|---|---|
+| Exclusive | One row is active; a row added beside an active one is idle | `crypto` per code, `tunnel` per scope, `dashboard`, `link-scheme` per scheme |
+| Ordered | Tried in the person's order; a new row lands below the last | `network-node` per code, `name-resolution` per namespace, `data-gathering` per record type, `web3-score` |
+| Additive | Every row that is on is available | `account`, `address-list` per code, `payment`, `extension`, `library`, `standard`, `catalogue`, `search` |
+
+An address list keeps one default per crypto code and search keeps one: the list a site gets unless
+the person picks another. Replacing the active row of an exclusive key leaves the old one installed
+and idle, one click back. 'Back to the built-in' makes an exclusive key's built-in active again, or
+leaves a key with none asking each time, and puts an ordered key's built-ins back on above every
+installed row.
+
+Every built-in is an integration like any other and can be replaced, reordered and switched. It can
+be turned off and is never removed. An installed integration runs in a private window only when its
+'Allow in private windows' switch is on; so does an Account, built in or not; any other built-in
+does unless the person turns it off.
+
+A profile keeps its registry in `integrations/` of its folder: `builtins.json` holds what the person
+chose for each built-in, `installed.json` the installed rows with the declaration each was accepted
+under, and `grants.json` the grant records. A row, or a record, of an integration offered from a
+loopback or plain-`http` origin is held until the browser quits and never written. A private window
+starts from copies: the built-ins' choices, and for each installed integration that is not off and has
+the switch on, its rows, its record and the code grants of its own principal, never a site's. It runs
+the built-ins whose own switch is on, holds every change in memory, and refuses an install, a removal
+and a change to the switch.
+
+What a person accepted for an installed integration is its grant record, asked at install and at
+update only: the grants listed with their risk, the codes it uses and the groups granted, the
+providers chosen for those codes for it alone, the hash of the declaration and of the site's bundle
+pinned for it, and the conformance run made at install. The risk of each grant is a row of the one
+risk table by type. An integration reports `working`, `starting`, `needs setup`, `failing` or `off`.
+
+An install is refused when the codes the integration provides and uses close a cycle with those of
+the integrations already there, built-ins included. A node and a crypto integration provide the
+codes they list, a resolver provides `NAMES_0_1` and a score provider `WEB3_SCORE_0_1`; an address
+list and a standard provide none.
+
+### Built-ins
+
+The browser registers the rows below at each start; a row that is already there keeps the order, state and answers the
+person gave it, and a row can be switched off but never removed.
+
+| Row | Type (group), key | Provides, uses | Where its state comes from |
+|---|---|---|---|
+| `builtin:ipfs-node` | Network node (ordered), `IPFS_0_1` | provides `IPFS_0_1` | its row in the registry |
+| `builtin:swarm-node` | Network node (ordered), `SWARM_0_1` | provides `SWARM_0_1` | its row in the registry |
+| `builtin:helios` | Network node (ordered), `ETH_NET_0_1_READONLY` | provides `ETH_NET_0_1_READONLY` | its row in the registry |
+| `builtin:ens` | Name resolution (ordered), `.eth` | provides `NAMES_0_1`, uses `ETH_NET_0_1_READONLY` | its row in the registry |
+| `builtin:nym`, `builtin:socks5` | Tunnel (exclusive), `browser` | none | `network.route.kind`, which Settings under Tunnels alone writes |
+| `builtin:load-<source>`, one for each source of 'Load sites from' | Data gathering (ordered), the record type the source loads | none | `web3.loadOrder`, which Settings alone writes |
+| `builtin:newtab` | Dashboard (exclusive), `dashboard` | none | its row in the registry |
+| `builtin:ublock` | Extension (additive), `extension` | none | the extension: on while it is installed and enabled, off otherwise |
+| `builtin:std-<CODE>`, one for each official module | Standard (additive), `standard` | none: a standard defines a code | its row in the registry |
+
+A call of a code goes to the rows that provide it and are on, in the person's order. A row that asks answers no call
+(asking belongs to loading), and a provider the browser ships with no row of its own, such as the Web3 Score
+provider, answers after the rows. An integration that named a row for a code in its own record is answered by that row
+alone while it is on.
+
+**Health.** Each row reports `working`, `starting`, `needs setup` or `failing`. A node, the light client and a tunnel
+read their switch in Settings first ('Turned off in Settings'), then what the node says ('still syncing' for a light
+client that has not caught up). A row that works on its own but uses a code that nothing which is on and works can
+answer needs setup for that code: ENS reads 'no Ethereum node' while the light client is off, and the Health view
+offers to find one for the code.
+
 ## Hosting shapes
 
 - **Page-hosted.** A hidden page at the integration's own origin, answering the browser through a
@@ -149,3 +222,4 @@ on the Electron shell.
 | The manifest fields | `src/contracts/manifest.ts` (`integrations`, `standards`, `widgets`) |
 | The grammar of a standard code | `src/broker/policy/standard-code.ts`; a code in `standards`, in `uses`, in `codes` and in `standard` is checked with it |
 | The loader | `src/loader/manifest/integrations.ts`, `standards.ts` and `widgets.ts` validate the three fields; `declarationHashOf` is the hash of one declaration's canonical JSON; `src/loader/update-route.ts` tells an update what changed in them |
+| The registry | `src/integrations/`: the entries and their changes, health, the grant record and the dependency graph; the risk of each grant is `integrationGrantRow` in `src/standards/risk-table.ts` |

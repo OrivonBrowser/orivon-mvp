@@ -51,6 +51,8 @@ export interface RunningProtocols {
   /** What answers a page's read of Ethereum on the direct route: the same light client and the same CCIP-Read fence as a `.eth` name's, unless that client leaves outside the whole browser's tunnel, when a client of its own that leaves by the tunnel answers. */
   readonly eth: EthSource
   readonly stores: SharedStores
+  /** The IPFS node's row alone, on the direct route: what reads back the bytes an add stored, so the read-back never walks the person's load order. Absent when the person reads IPFS from gateways. */
+  readonly nodeGatherer?: DataGatherer
   /** The route the host's own requests travel: slower than a direct connection when the whole browser is on a tunnel. */
   readonly route: RoutePace
 }
@@ -109,7 +111,7 @@ export interface HostControls {
   lookupService: boolean
 }
 
-function startIpfs (config: HostConfig, deps: HostDeps, node: NodeLink | undefined, controls: HostControls, stores: SharedStores, route: RoutePace): Protocol {
+function startIpfs (config: HostConfig, deps: HostDeps, node: NodeLink | undefined, controls: HostControls, stores: SharedStores, route: RoutePace): { readonly protocol: Protocol, readonly node?: DataGatherer } {
   const dohFetch = allowlisted(config.dnsOverHttps, deps.fetch, 'DNS-over-HTTPS')
   // A251 (docs/open-questions.md): only for a gateway main found to have no
   // proxy in front of it, and only once net.fetch has already failed it
@@ -131,12 +133,16 @@ function startIpfs (config: HostConfig, deps: HostDeps, node: NodeLink | undefin
     ipnsNameServices: config.ipnsNameServices,
     ...common
   }
-  if (config.ipfsNode === undefined || node === undefined) return ipfsProtocol(viaGateways)
+  if (config.ipfsNode === undefined || node === undefined) return { protocol: ipfsProtocol(viaGateways) }
   const nameServiceFetch = allowlisted(config.ipnsNameServices, reach, 'the IPFS gatherer')
-  return ipfsProtocolOf({
-    node: ipfsNodeSource({ config, ipfsNode: config.ipfsNode, node, nodeFetch: allowlisted([config.ipfsNode.endpoint], deps.fetch, 'the IPFS node'), nameServiceFetch, common, controls, nodeRoute: nodeRouteOf(config, route) }),
-    gateways: createIpfsGatherer(viaGateways)
-  }, common.resolveTxt)
+  const nodeRow = ipfsNodeSource({ config, ipfsNode: config.ipfsNode, node, nodeFetch: allowlisted([config.ipfsNode.endpoint], deps.fetch, 'the IPFS node'), nameServiceFetch, common, controls, nodeRoute: nodeRouteOf(config, route) })
+  return {
+    protocol: ipfsProtocolOf({
+      node: nodeRow,
+      gateways: createIpfsGatherer(viaGateways)
+    }, common.resolveTxt),
+    node: nodeRow
+  }
 }
 
 /** The route a local node's reads wait for: the host's route when the node runs through the tunnel, a direct connection's otherwise. */
@@ -199,6 +205,7 @@ function startSwarm (config: HostConfig, deps: HostDeps, node: NodeLink | undefi
     endpoints: config.swarmEndpoints,
     route: config.swarmNode === true && node !== undefined ? nodeRouteOf(config, route) : route,
     feedIndexes: stores.swarmFeedIndexes,
+    log: (line) => { console.error(`[verifier] ${line}`) },
     ...(config.swarmNode === true && node !== undefined && { beforeMount: node.ensure })
   })
 }
@@ -262,12 +269,14 @@ export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: Node
   const ipfsNode = nodes?.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS)
   const swarmNode = nodes?.to(SWARM_NODE_IDENTITY, SWARM_NODE_WORDS)
   const stores: SharedStores = { ipnsSequences: sequenceStore(config.ipnsSequences, deps.post), swarmFeedIndexes: feedIndexStore(config.swarmFeedIndexes, deps.post), recordBytes: new BufferBudget() }
+  const ipfs = startIpfs(config, deps, ipfsNode, controls, stores, route)
   return {
-    protocols: [withRecords(config, deps, ens.protocol, stores), startIpfs(config, deps, ipfsNode, controls, stores, route), startSwarm(config, deps, swarmNode, stores, route)],
+    protocols: [withRecords(config, deps, ens.protocol, stores), ipfs.protocol, startSwarm(config, deps, swarmNode, stores, route)],
     ens: ens.protocol,
     lightClient: ens.lightClient,
     eth: ens.eth,
     stores,
+    ...(ipfs.node !== undefined && { nodeGatherer: ipfs.node }),
     route
   }
 }

@@ -198,6 +198,19 @@ describe('sources of entries', () => {
     expect(report).toHaveBeenCalledWith('a source of the missing-provider sheet failed', expect.any(Error))
   })
 
+  it('asks the sheet with only Explore and Not now when a source never settles', async () => {
+    vi.useFakeTimers()
+    try {
+      const { sheet, ask } = build({ sources: [() => new Promise<readonly SheetEntry[]>(() => {})] })
+      const done = sheet.afterAllow(ORIGIN, [BTC], caller())
+      await vi.advanceTimersByTimeAsync(10_000)
+      await done
+      expect(specOf(ask).options?.map((option) => option.id)).toEqual(['explore', 'not-now'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('keeps room for Explore and Not now however many entries a source offers', async () => {
     const many = Array.from({ length: 20 }, (_, index) => candidate(`c${String(index)}`))
     const { sheet, ask } = build({ sources: [() => many] })

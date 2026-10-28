@@ -1,0 +1,430 @@
+import { describe, expect, it } from 'vitest'
+import { integrationPrincipal } from '../../broker/policy/principal.js'
+import type { Integration } from '../../contracts/index.js'
+import { OFFICIAL_MODULES } from '../../standards/official/index.js'
+import { add, backToBuiltIn, makeDefault, move, remove, removeIntegration, replaceActive, setPrivateWindows, setState } from '../registry-edit.js'
+import { activeFor, defaultFor, entriesOf } from '../registry-model.js'
+import type { IntegrationEntry } from '../registry-model.js'
+import { HASH, ORIGIN, accepted, addressListDeclaration, builtIn, cryptoDeclaration, installed, installedId, nodeDeclaration, orElse, seeded } from './fixtures.js'
+
+const ETH = 'ETH_NET_0_1_READONLY'
+
+/** The rows of a key as 'name:state', in order. */
+const rowsOf = (entries: readonly IntegrationEntry[], type: Integration['type'], key: string): string[] =>
+  entriesOf(entries, type, key).map((entry) => `${entry.name}:${entry.state}`)
+
+describe('add', () => {
+  it('lands an ordered row below the last row of its key and moves nothing above it', () => {
+    const before = seeded(builtIn('helios', 'network-node', ETH), builtIn('ipfs', 'network-node', 'IPFS_0_1'))
+    const after = accepted(add(before, installed(nodeDeclaration('drpc', [ETH]), ETH)))
+    expect(rowsOf(after, 'network-node', ETH)).toEqual(['HELIOS:on', 'DRPC:on'])
+    expect(entriesOf(after, 'network-node', ETH).map((entry) => entry.order)).toEqual([0, 1])
+    for (const row of before) expect(after).toContainEqual(row)
+  })
+
+  it('keeps the keys apart: a row for one code leaves the rows of another where they are', () => {
+    const before = seeded(builtIn('helios', 'network-node', ETH), builtIn('esplora', 'network-node', 'BTC_NET_0_1'))
+    const after = accepted(add(before, installed(nodeDeclaration('drpc', [ETH]), ETH)))
+    expect(entriesOf(after, 'network-node', 'BTC_NET_0_1')).toEqual(entriesOf(before, 'network-node', 'BTC_NET_0_1'))
+  })
+
+  it('makes an exclusive row active only when none is, and idle otherwise', () => {
+    const first = seeded(installed(cryptoDeclaration('first', ['XMR_0_1']), 'XMR_0_1'))
+    expect(rowsOf(first, 'crypto', 'XMR_0_1')).toEqual(['FIRST:on'])
+    const second = accepted(add(first, installed(cryptoDeclaration('second', ['XMR_0_1']), 'XMR_0_1')))
+    expect(rowsOf(second, 'crypto', 'XMR_0_1')).toEqual(['FIRST:on', 'SECOND:idle'])
+    const off = accepted(setState(first, { id: installedId('first'), key: 'XMR_0_1' }, 'off'))
+    expect(rowsOf(accepted(add(off, installed(cryptoDeclaration('second', ['XMR_0_1']), 'XMR_0_1'))), 'crypto', 'XMR_0_1')).toEqual(['FIRST:off', 'SECOND:on'])
+  })
+
+  it('turns an additive row on, and makes the first address list of a code the default of that code', () => {
+    const entries = seeded(
+      installed(addressListDeclaration('first', ['BTC_0_1', 'ETH_0_1']), 'BTC_0_1'),
+      installed(addressListDeclaration('first', ['BTC_0_1', 'ETH_0_1']), 'ETH_0_1'),
+      installed(addressListDeclaration('second', ['BTC_0_1']), 'BTC_0_1')
+    )
+    expect(rowsOf(entries, 'address-list', 'BTC_0_1')).toEqual(['FIRST:on', 'SECOND:on'])
+    expect(defaultFor(entries, 'address-list', 'BTC_0_1')?.id).toBe(installedId('first'))
+    expect(defaultFor(entries, 'address-list', 'ETH_0_1')?.id).toBe(installedId('first'))
+    expect(entriesOf(entries, 'address-list', 'BTC_0_1').map((entry) => entry.isDefault)).toEqual([true, undefined])
+  })
+
+  it('keeps no default for an additive type that has none', () => {
+    const entries = seeded(installed({ type: 'catalogue', id: 'feed', name: 'Feed', feed: 'https://feed.example/a.json' }, 'catalogue'))
+    expect(entries.every((entry) => entry.isDefault === undefined)).toBe(true)
+  })
+
+  it('builds the principal of an installed row with integrationPrincipal, and the id from the origin and the declaration id', () => {
+    const [row] = seeded(installed(nodeDeclaration('drpc', [ETH]), ETH))
+    expect(row?.id).toBe(`${ORIGIN}#drpc`)
+    expect(row?.principal).toBe(integrationPrincipal(ORIGIN, 'drpc'))
+    expect(row).toMatchObject({ builtIn: false, origin: ORIGIN, declarationHash: HASH, scope: 'browser', installedAt: 2 })
+    expect(row?.declaration).toEqual(nodeDeclaration('drpc', [ETH]))
+  })
+
+  it('gives a built-in no principal and no origin, and keeps the lists it provides and uses', () => {
+    const uses = [{ code: ETH }, { code: 'IPFS_0_1', optional: true }]
+    const [row] = seeded(builtIn('ens', 'name-resolution', '.eth', { provides: ['NAMES_0_1'], uses }))
+    expect(row).toMatchObject({ builtIn: true, id: 'builtin:ens', provides: ['NAMES_0_1'], uses })
+    expect(row).not.toHaveProperty('principal')
+    expect(row).not.toHaveProperty('origin')
+  })
+
+  it('refuses an installed row whose origin or declaration id cannot make a principal', () => {
+    const entries: readonly IntegrationEntry[] = []
+    for (const origin of ['https://site.example/path', 'https://site.example#frag', 'not an origin', 'http://Site.example:80']) {
+      expect(add(entries, installed(nodeDeclaration('drpc', [ETH]), ETH, { origin })), origin).toEqual({ ok: false, reason: 'invalid-principal' })
+    }
+    expect(add(entries, installed(nodeDeclaration('Bad Id', [ETH]), ETH))).toEqual({ ok: false, reason: 'invalid-principal' })
+  })
+
+  it('refuses a key the declaration does not list, a hash that is not a SHA-256, a repeat of the same row and a built-in id of the wrong shape', () => {
+    const one = seeded(installed(nodeDeclaration('drpc', [ETH]), ETH))
+    expect(add(one, installed(nodeDeclaration('drpc', [ETH]), 'BTC_NET_0_1'))).toEqual({ ok: false, reason: 'invalid-entry' })
+    expect(add([], installed(nodeDeclaration('drpc', [ETH]), ETH, { declarationHash: 'abc' }))).toEqual({ ok: false, reason: 'invalid-entry' })
+    expect(add(one, installed(nodeDeclaration('drpc', [ETH]), ETH))).toEqual({ ok: false, reason: 'duplicate' })
+    expect(add([], builtIn('x', 'network-node', ETH, { id: 'helios' }))).toEqual({ ok: false, reason: 'invalid-entry' })
+    expect(add([], builtIn('x', 'network-node', ETH, { id: 'builtin:Helios' }))).toEqual({ ok: false, reason: 'invalid-entry' })
+    expect(add([], builtIn('x', 'network-node', 'not a code'))).toEqual({ ok: false, reason: 'invalid-entry' })
+    expect(add([], builtIn('x', 'crypto', 'BTC_0_1', { installedAt: Number.NaN }))).toEqual({ ok: false, reason: 'invalid-entry' })
+    expect(add([], builtIn('x', 'dashboard', 'newtab'))).toEqual({ ok: false, reason: 'invalid-entry' })
+  })
+
+  it('accepts the built-in id of every official module, whose codes are upper case', () => {
+    for (const module of OFFICIAL_MODULES) {
+      const edit = add([], builtIn('x', 'standard', 'standard', { id: `builtin:std-${module.code}` }))
+      expect(edit.ok, module.code).toBe(true)
+    }
+  })
+
+  it('refuses one id under two types, or under one type twice for the same key', () => {
+    const before = seeded(builtIn('btc', 'crypto', 'BTC_0_1'))
+    expect(add(before, builtIn('btc', 'address-list', 'BTC_0_1'))).toEqual({ ok: false, reason: 'duplicate' })
+    expect(add(before, builtIn('btc', 'address-list', 'ETH_0_1'))).toEqual({ ok: false, reason: 'duplicate' })
+    const two = seeded(installed(nodeDeclaration('drpc', [ETH, 'BTC_NET_0_1']), ETH))
+    expect(add(two, installed(nodeDeclaration('drpc', [ETH, 'BTC_NET_0_1']), 'BTC_NET_0_1')).ok).toBe(true)
+    expect(add(two, installed(cryptoDeclaration('drpc', ['BTC_0_1']), 'BTC_0_1'))).toEqual({ ok: false, reason: 'duplicate' })
+  })
+
+  it('gives a tunnel the scope its key names', () => {
+    const entries = seeded(builtIn('nym', 'tunnel', 'browser'), builtIn('nym-site', 'tunnel', 'https://bisq.example'))
+    expect(entries.map((entry) => entry.scope)).toEqual(['browser', { origin: 'https://bisq.example' }])
+    expect(add([], builtIn('nym', 'tunnel', 'https://bisq.example/path'))).toEqual({ ok: false, reason: 'invalid-entry' })
+  })
+
+  it('never sets Allow in private windows', () => {
+    const entries = seeded(builtIn('helios', 'network-node', ETH), installed(nodeDeclaration('drpc', [ETH]), ETH))
+    expect(entries.some((entry) => 'privateWindows' in entry)).toBe(false)
+  })
+})
+
+describe('a declaration that lists two codes', () => {
+  const both = (id: string, make: (id: string, codes: readonly string[]) => Integration): Array<ReturnType<typeof installed>> =>
+    ['BTC_0_1', 'ETH_0_1'].map((key) => installed(make(id, ['BTC_0_1', 'ETH_0_1']), key))
+
+  it('has a row for each code under one id, and a default made for one code leaves the other code\'s default alone', () => {
+    const entries = seeded(
+      builtIn('btc-list', 'address-list', 'BTC_0_1'),
+      builtIn('eth-list', 'address-list', 'ETH_0_1'),
+      ...both('vanity', addressListDeclaration)
+    )
+    const changed = accepted(makeDefault(entries, { id: installedId('vanity'), key: 'BTC_0_1' }))
+    expect(defaultFor(changed, 'address-list', 'BTC_0_1')?.id).toBe(installedId('vanity'))
+    expect(defaultFor(changed, 'address-list', 'ETH_0_1')?.id).toBe('builtin:eth-list')
+    expect(entriesOf(changed, 'address-list', 'ETH_0_1')).toEqual(entriesOf(entries, 'address-list', 'ETH_0_1'))
+  })
+
+  it('goes idle for one code and stays active for the other', () => {
+    const entries = seeded(
+      builtIn('btc', 'crypto', 'BTC_0_1'),
+      builtIn('eth', 'crypto', 'ETH_0_1'),
+      ...both('both', cryptoDeclaration)
+    )
+    expect(rowsOf(entries, 'crypto', 'BTC_0_1')).toEqual(['BTC:on', 'BOTH:idle'])
+    const replaced = accepted(replaceActive(entries, { id: installedId('both'), key: 'BTC_0_1' }))
+    expect(rowsOf(replaced, 'crypto', 'BTC_0_1')).toEqual(['BTC:idle', 'BOTH:on'])
+    expect(rowsOf(replaced, 'crypto', 'ETH_0_1')).toEqual(['ETH:on', 'BOTH:idle'])
+    const idle = accepted(setState(replaced, { id: installedId('both'), key: 'BTC_0_1' }, 'idle'))
+    expect(rowsOf(idle, 'crypto', 'ETH_0_1')).toEqual(['ETH:on', 'BOTH:idle'])
+    expect(entriesOf(idle, 'crypto', 'ETH_0_1')).toEqual(entriesOf(replaced, 'crypto', 'ETH_0_1'))
+  })
+
+  it('is removed from every code by one uninstall, and from one code by removing that row', () => {
+    const entries = seeded(builtIn('btc', 'crypto', 'BTC_0_1'), builtIn('eth', 'crypto', 'ETH_0_1'), ...both('both', cryptoDeclaration))
+    expect(accepted(removeIntegration(entries, installedId('both'))).map((entry) => entry.id)).toEqual(['builtin:btc', 'builtin:eth'])
+    const row = accepted(remove(entries, { id: installedId('both'), key: 'BTC_0_1' }))
+    expect(row.filter((entry) => entry.id === installedId('both')).map((entry) => entry.key)).toEqual(['ETH_0_1'])
+  })
+})
+
+describe('move', () => {
+  const entries = seeded(
+    builtIn('helios', 'network-node', ETH),
+    installed(nodeDeclaration('a', [ETH]), ETH),
+    installed(nodeDeclaration('b', [ETH]), ETH),
+    builtIn('esplora', 'network-node', 'BTC_NET_0_1')
+  )
+
+  it('puts a row at the place asked, renumbers the key from 0 and leaves other keys alone', () => {
+    const up = accepted(move(entries, { id: installedId('b'), key: ETH }, 0))
+    expect(rowsOf(up, 'network-node', ETH)).toEqual(['B:on', 'HELIOS:on', 'A:on'])
+    expect(entriesOf(up, 'network-node', ETH).map((entry) => entry.order)).toEqual([0, 1, 2])
+    expect(entriesOf(up, 'network-node', 'BTC_NET_0_1')).toEqual(entriesOf(entries, 'network-node', 'BTC_NET_0_1'))
+    const down = accepted(move(entries, { id: 'builtin:helios', key: ETH }, 2))
+    expect(rowsOf(down, 'network-node', ETH)).toEqual(['A:on', 'B:on', 'HELIOS:on'])
+  })
+
+  it('clamps a place past the end and refuses one that is not a place', () => {
+    expect(rowsOf(accepted(move(entries, { id: 'builtin:helios', key: ETH }, 99)), 'network-node', ETH)).toEqual(['A:on', 'B:on', 'HELIOS:on'])
+    for (const place of [-1, 1.5, Number.NaN]) expect(move(entries, { id: 'builtin:helios', key: ETH }, place)).toEqual({ ok: false, reason: 'invalid-position' })
+    expect(move(entries, { id: 'builtin:nope', key: ETH }, 0)).toEqual({ ok: false, reason: 'unknown-entry' })
+  })
+
+  it('does not change the array it was given', () => {
+    const copy = structuredClone(entries)
+    move(entries, { id: installedId('b'), key: ETH }, 0)
+    expect(entries).toEqual(copy)
+  })
+})
+
+describe('setState', () => {
+  it('lets an ordered row be on, asking or off, and refuses idle', () => {
+    const entries = seeded(builtIn('helios', 'network-node', ETH))
+    const ref = { id: 'builtin:helios', key: ETH }
+    for (const state of ['ask', 'off', 'on'] as const) expect(rowsOf(accepted(setState(entries, ref, state)), 'network-node', ETH)).toEqual([`HELIOS:${state}`])
+    expect(setState(entries, ref, 'idle')).toEqual({ ok: false, reason: 'wrong-state' })
+  })
+
+  it('lets an additive row be on or off, and refuses ask and idle', () => {
+    const entries = seeded(installed({ type: 'payment', id: 'swap', name: 'Swap', legs: ['atomic-swap:BTC>XMR'] }, 'payment'))
+    const ref = { id: installedId('swap'), key: 'payment' }
+    expect(rowsOf(accepted(setState(entries, ref, 'off')), 'payment', 'payment')).toEqual(['Swap:off'])
+    expect(setState(entries, ref, 'ask')).toEqual({ ok: false, reason: 'wrong-state' })
+    expect(setState(entries, ref, 'idle')).toEqual({ ok: false, reason: 'wrong-state' })
+  })
+
+  it('refuses ask in an exclusive group, and makes the row that was on idle when another goes on', () => {
+    const entries = seeded(installed({ type: 'dashboard', id: 'home', name: 'Home' }, 'dashboard'), installed({ type: 'dashboard', id: 'other', name: 'Other' }, 'dashboard'))
+    expect(rowsOf(entries, 'dashboard', 'dashboard')).toEqual(['Home:on', 'Other:idle'])
+    expect(setState(entries, { id: installedId('home'), key: 'dashboard' }, 'ask')).toEqual({ ok: false, reason: 'wrong-state' })
+    const next = accepted(setState(entries, { id: installedId('other'), key: 'dashboard' }, 'on'))
+    expect(rowsOf(next, 'dashboard', 'dashboard')).toEqual(['Home:idle', 'Other:on'])
+  })
+
+  it('refuses a row that does not exist', () => {
+    expect(setState([], { id: 'builtin:x', key: 'x' }, 'off')).toEqual({ ok: false, reason: 'unknown-entry' })
+  })
+})
+
+describe('the default of a key', () => {
+  const lists = seeded(
+    builtIn('default-list', 'address-list', 'BTC_0_1'),
+    installed(addressListDeclaration('vanity', ['BTC_0_1']), 'BTC_0_1'),
+    installed(addressListDeclaration('safe', ['BTC_0_1']), 'BTC_0_1')
+  )
+  const key = (id: string) => ({ id, key: 'BTC_0_1' })
+
+  it('is the first row, and makeDefault moves it to another row and turns that row on', () => {
+    expect(defaultFor(lists, 'address-list', 'BTC_0_1')?.id).toBe('builtin:default-list')
+    const off = accepted(setState(lists, key(installedId('vanity')), 'off'))
+    const moved = accepted(makeDefault(off, key(installedId('vanity'))))
+    expect(defaultFor(moved, 'address-list', 'BTC_0_1')?.id).toBe(installedId('vanity'))
+    expect(entriesOf(moved, 'address-list', 'BTC_0_1').filter((entry) => entry.isDefault === true)).toHaveLength(1)
+    expect(rowsOf(moved, 'address-list', 'BTC_0_1')).toEqual(['DEFAULT-LIST:on', 'VANITY:on', 'SAFE:on'])
+  })
+
+  it('is one for search as a whole', () => {
+    const engines = seeded(
+      installed({ type: 'search', id: 'one', name: 'One', url: 'https://one.example/?q=%s' }, 'search'),
+      installed({ type: 'search', id: 'two', name: 'Two', url: 'https://two.example/?q=%s' }, 'search')
+    )
+    expect(defaultFor(engines, 'search', 'search')?.id).toBe(installedId('one'))
+    expect(defaultFor(accepted(makeDefault(engines, { id: installedId('two'), key: 'search' })), 'search', 'search')?.id).toBe(installedId('two'))
+  })
+
+  it('is refused for a type that keeps no default', () => {
+    const nodes = seeded(builtIn('helios', 'network-node', ETH))
+    expect(makeDefault(nodes, { id: 'builtin:helios', key: ETH })).toEqual({ ok: false, reason: 'no-default' })
+    expect(makeDefault(nodes, { id: 'builtin:nope', key: ETH })).toEqual({ ok: false, reason: 'unknown-entry' })
+  })
+
+  it('passes to the next row that is on when the default is turned off, and stays when no other row is on', () => {
+    const passed = accepted(setState(lists, key('builtin:default-list'), 'off'))
+    expect(defaultFor(passed, 'address-list', 'BTC_0_1')?.id).toBe(installedId('vanity'))
+    const alone = accepted(setState(accepted(setState(passed, key(installedId('vanity')), 'off')), key(installedId('safe')), 'off'))
+    expect(entriesOf(alone, 'address-list', 'BTC_0_1').filter((entry) => entry.isDefault === true)).toHaveLength(1)
+    expect(defaultFor(alone, 'address-list', 'BTC_0_1')).toBeUndefined()
+    expect(defaultFor(accepted(setState(alone, key(installedId('safe')), 'on')), 'address-list', 'BTC_0_1')?.id).toBe(installedId('safe'))
+  })
+
+  it('passes to the next row when the default is removed', () => {
+    const removed = accepted(remove(accepted(makeDefault(lists, key(installedId('vanity')))), key(installedId('vanity'))))
+    expect(entriesOf(removed, 'address-list', 'BTC_0_1').map((entry) => `${entry.name}:${String(entry.isDefault)}`)).toEqual(['DEFAULT-LIST:true', 'SAFE:undefined'])
+  })
+})
+
+describe('replaceActive', () => {
+  const entries = seeded(builtIn('btc', 'crypto', 'BTC_0_1'), installed(cryptoDeclaration('other', ['BTC_0_1']), 'BTC_0_1'))
+
+  it('makes the row active, keeps the old one installed and idle, and names it', () => {
+    const edit = replaceActive(entries, { id: installedId('other'), key: 'BTC_0_1' })
+    if (!edit.ok) throw new Error(edit.reason)
+    expect(rowsOf(edit.entries, 'crypto', 'BTC_0_1')).toEqual(['BTC:idle', 'OTHER:on'])
+    expect(edit.replaced?.id).toBe('builtin:btc')
+    expect(activeFor(edit.entries, 'crypto', 'BTC_0_1')?.id).toBe(installedId('other'))
+  })
+
+  it('names nothing when the row is already the active one', () => {
+    const edit = replaceActive(entries, { id: 'builtin:btc', key: 'BTC_0_1' })
+    expect(edit).toMatchObject({ ok: true, replaced: undefined })
+  })
+
+  it('is refused outside an exclusive group', () => {
+    const nodes = seeded(builtIn('helios', 'network-node', ETH))
+    expect(replaceActive(nodes, { id: 'builtin:helios', key: ETH })).toEqual({ ok: false, reason: 'not-switchable' })
+  })
+})
+
+describe('backToBuiltIn', () => {
+  it('makes the built-in of an exclusive key active again and the row that was active idle', () => {
+    const entries = seeded(builtIn('btc', 'crypto', 'BTC_0_1'), installed(cryptoDeclaration('other', ['BTC_0_1']), 'BTC_0_1'))
+    const replaced = replaceActive(entries, { id: installedId('other'), key: 'BTC_0_1' })
+    if (!replaced.ok) throw new Error(replaced.reason)
+    expect(rowsOf(accepted(backToBuiltIn(replaced.entries, 'crypto', 'BTC_0_1')), 'crypto', 'BTC_0_1')).toEqual(['BTC:on', 'OTHER:idle'])
+  })
+
+  it('turns a built-in that was off back on', () => {
+    const entries = seeded(builtIn('btc', 'crypto', 'BTC_0_1'))
+    const off = accepted(setState(entries, { id: 'builtin:btc', key: 'BTC_0_1' }, 'off'))
+    expect(rowsOf(accepted(backToBuiltIn(off, 'crypto', 'BTC_0_1')), 'crypto', 'BTC_0_1')).toEqual(['BTC:on'])
+  })
+
+  it('leaves a link scheme with no built-in asking each time', () => {
+    const entries = seeded(installed({ type: 'link-scheme', id: 'torrent', name: 'Torrent', schemes: ['magnet'] }, 'magnet'))
+    expect(activeFor(entries, 'link-scheme', 'magnet')?.id).toBe(installedId('torrent'))
+    const asking = accepted(backToBuiltIn(entries, 'link-scheme', 'magnet'))
+    expect(activeFor(asking, 'link-scheme', 'magnet')).toBeUndefined()
+    expect(rowsOf(asking, 'link-scheme', 'magnet')).toEqual(['Torrent:idle'])
+  })
+
+  it('puts the built-ins of an ordered key back on, above every installed row, and leaves the installed rows as they were', () => {
+    const entries = seeded(
+      builtIn('helios', 'network-node', ETH),
+      installed(nodeDeclaration('a', [ETH]), ETH),
+      installed(nodeDeclaration('b', [ETH]), ETH),
+      builtIn('light', 'network-node', ETH)
+    )
+    const arranged = accepted(setState(accepted(setState(entries, { id: 'builtin:helios', key: ETH }, 'off')), { id: installedId('b'), key: ETH }, 'ask'))
+    expect(rowsOf(arranged, 'network-node', ETH)).toEqual(['HELIOS:off', 'A:on', 'B:ask', 'LIGHT:on'])
+    const back = accepted(backToBuiltIn(arranged, 'network-node', ETH))
+    expect(rowsOf(back, 'network-node', ETH)).toEqual(['HELIOS:on', 'LIGHT:on', 'A:on', 'B:ask'])
+    expect(entriesOf(back, 'network-node', ETH).map((entry) => entry.order)).toEqual([0, 1, 2, 3])
+  })
+
+  it('is refused for an additive type', () => {
+    expect(backToBuiltIn([], 'account', 'account')).toEqual({ ok: false, reason: 'not-switchable' })
+  })
+})
+
+describe('remove', () => {
+  it('takes an installed row out and renumbers the key', () => {
+    const entries = seeded(builtIn('helios', 'network-node', ETH), installed(nodeDeclaration('a', [ETH]), ETH), installed(nodeDeclaration('b', [ETH]), ETH))
+    const after = accepted(remove(entries, { id: installedId('a'), key: ETH }))
+    expect(rowsOf(after, 'network-node', ETH)).toEqual(['HELIOS:on', 'B:on'])
+    expect(entriesOf(after, 'network-node', ETH).map((entry) => entry.order)).toEqual([0, 1])
+    expect(remove(entries, { id: installedId('nope'), key: ETH })).toEqual({ ok: false, reason: 'unknown-entry' })
+  })
+
+  it('hands an exclusive key back to the built-in that was idle beside the active row it removes', () => {
+    const entries = seeded(builtIn('btc', 'crypto', 'BTC_0_1'), installed(cryptoDeclaration('other', ['BTC_0_1']), 'BTC_0_1'))
+    const replaced = replaceActive(entries, { id: installedId('other'), key: 'BTC_0_1' })
+    if (!replaced.ok) throw new Error(replaced.reason)
+    expect(rowsOf(accepted(remove(replaced.entries, { id: installedId('other'), key: 'BTC_0_1' })), 'crypto', 'BTC_0_1')).toEqual(['BTC:on'])
+  })
+
+  it('does not revive a built-in the person turned off', () => {
+    const entries = seeded(builtIn('btc', 'crypto', 'BTC_0_1'), installed(cryptoDeclaration('other', ['BTC_0_1']), 'BTC_0_1'))
+    const off = accepted(setState(entries, { id: 'builtin:btc', key: 'BTC_0_1' }, 'off'))
+    const replaced = accepted(setState(off, { id: installedId('other'), key: 'BTC_0_1' }, 'on'))
+    expect(rowsOf(accepted(remove(replaced, { id: installedId('other'), key: 'BTC_0_1' })), 'crypto', 'BTC_0_1')).toEqual(['BTC:off'])
+  })
+})
+
+describe('a built-in', () => {
+  const start = seeded(
+    builtIn('helios', 'network-node', ETH),
+    builtIn('ens', 'name-resolution', '.eth'),
+    builtIn('btc', 'crypto', 'BTC_0_1'),
+    builtIn('btc-list', 'address-list', 'BTC_0_1'),
+    builtIn('nym', 'tunnel', 'browser'),
+    builtIn('newtab', 'dashboard', 'dashboard'),
+    builtIn('search-one', 'search', 'search'),
+    installed(nodeDeclaration('a', [ETH]), ETH),
+    installed(cryptoDeclaration('other', ['BTC_0_1']), 'BTC_0_1'),
+    installed(addressListDeclaration('vanity', ['BTC_0_1']), 'BTC_0_1')
+  )
+  const builtInIds = (entries: readonly IntegrationEntry[]): string[] => entries.filter((entry) => entry.builtIn).map((entry) => entry.id).sort()
+
+  it('is never removed: the registry refuses it row by row and as a whole integration', () => {
+    for (const row of start.filter((entry) => entry.builtIn)) {
+      expect(remove(start, { id: row.id, key: row.key }), row.id).toEqual({ ok: false, reason: 'built-in' })
+      expect(removeIntegration(start, row.id), row.id).toEqual({ ok: false, reason: 'built-in' })
+    }
+  })
+
+  it('can be turned off, and is then still there to be turned on', () => {
+    const off = accepted(setState(start, { id: 'builtin:helios', key: ETH }, 'off'))
+    expect(rowsOf(off, 'network-node', ETH)[0]).toBe('HELIOS:off')
+    expect(builtInIds(off)).toEqual(builtInIds(start))
+    expect(rowsOf(accepted(setState(off, { id: 'builtin:helios', key: ETH }, 'on')), 'network-node', ETH)[0]).toBe('HELIOS:on')
+  })
+
+  it('survives every operation, however they are chained', () => {
+    const refs = start.map((entry) => ({ id: entry.id, key: entry.key }))
+    let entries = start
+    type Step = (current: readonly IntegrationEntry[], ref: { id: string, key: string }, index: number) => readonly IntegrationEntry[]
+    const steps: Step[] = [
+      (current, ref) => accepted(setState(current, ref, 'off')),
+      (current, ref) => orElse(replaceActive(current, ref), current),
+      (current, ref) => orElse(remove(current, ref), current),
+      (current, ref) => orElse(removeIntegration(current, ref.id), current),
+      (current, ref, index) => orElse(move(current, ref, index), current),
+      (current, ref) => {
+        const type = current.find((entry) => entry.id === ref.id)?.type
+        return type === undefined ? current : orElse(backToBuiltIn(current, type, ref.key), current)
+      },
+      (current, ref) => orElse(makeDefault(current, ref), current),
+      (current, ref) => accepted(setPrivateWindows(current, ref.id, false))
+    ]
+    for (const [round, step] of steps.entries()) {
+      for (const [index, ref] of refs.entries()) {
+        if (!entries.some((entry) => entry.id === ref.id && entry.key === ref.key)) continue
+        entries = step(entries, ref, (index + round) % 3)
+        expect(builtInIds(entries), `step ${String(round)} on ${ref.id}`).toEqual(builtInIds(start))
+      }
+    }
+  })
+})
+
+describe('setPrivateWindows', () => {
+  it('records the person\'s answer on every row of one integration and on no other', () => {
+    const entries = seeded(
+      builtIn('helios', 'network-node', ETH),
+      installed(nodeDeclaration('drpc', [ETH, 'BTC_NET_0_1']), ETH),
+      installed(nodeDeclaration('drpc', [ETH, 'BTC_NET_0_1']), 'BTC_NET_0_1')
+    )
+    const allowed = accepted(setPrivateWindows(entries, installedId('drpc'), true))
+    expect(allowed.map((entry) => entry.privateWindows)).toEqual([undefined, true, true])
+    expect(setPrivateWindows(entries, installedId('nope'), true)).toEqual({ ok: false, reason: 'unknown-entry' })
+  })
+
+  it('refuses a payment, which is never available in a private window', () => {
+    const entries = seeded(builtIn('direct', 'payment', 'payment'))
+    expect(setPrivateWindows(entries, 'builtin:direct', true)).toEqual({ ok: false, reason: 'not-switchable' })
+  })
+
+  it('can be given to a built-in, which the person may keep out of a private window', () => {
+    const entries = seeded(builtIn('orivon-mnemonic', 'account', 'account'))
+    expect(accepted(setPrivateWindows(entries, 'builtin:orivon-mnemonic', true))[0]?.privateWindows).toBe(true)
+  })
+})

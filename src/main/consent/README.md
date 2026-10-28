@@ -35,13 +35,13 @@ question.
 [`../../trust/app-update-trust.ts`](../../trust/app-update-trust.ts) (`reasonText`),
 [`../../trust/home-line.ts`](../../trust/home-line.ts) (`homeLine`, `originHost`, the manifest's home as information on a question),
 [`../../protocols/builtin.ts`](../../protocols/builtin.ts) (the displayed address of a protocol
-origin), [`../../protocols/ens/record-keys.ts`](../../protocols/ens/record-keys.ts) (`RECORD_KEYS`, the text key
+origin, and the served address of the Explore search in `./missing-provider-sheet.ts`), [`../../protocols/ens/record-keys.ts`](../../protocols/ens/record-keys.ts) (`RECORD_KEYS`, the text key
 an update offer names its record by), [`../dev/score-levels.ts`](../dev/score-levels.ts) (wired in at
 `../install/app-install-subsystem.ts` and `./request-grant-subsystem.ts`),
 [`../extensions/site-reach-runner.ts`](../extensions/site-reach-runner.ts)'s
 `extensionNamesForOrigin` (the extensions disclosure, wired in at the same two places),
 [`../shell/question/`](../shell/question/)'s `askQuestion` and [`../shell/navigation-hold.ts`](../shell/navigation-hold.ts)'s
-`holdNavigation` (`./ask-caller.ts` only), [`../standards/`](../standards/)'s `StandardsService` and `ConnectionRating` (`./code-grant-facts.ts` and `./code-grant-words.ts`, types only), [`../../broker/use-contracts.ts`](../../broker/use-contracts.ts) (the plan, the answer and the caller of a code grant) [`../browsing/search-engines.ts`](../browsing/search-engines.ts) (the Explore engine's template, `./missing-provider-sheet.ts` only) and the top-level `registry.ts`.
+`holdNavigation` (`./ask-caller.ts` only), [`../standards/`](../standards/)'s `StandardsService` and `ConnectionRating` (`./code-grant-facts.ts` and `./code-grant-words.ts`, types only), [`../../broker/use-contracts.ts`](../../broker/use-contracts.ts) (the plan, the answer and the caller of a code grant), [`../browsing/search-engines.ts`](../browsing/search-engines.ts) (the Explore engine's template, `./missing-provider-sheet.ts` only) and the top-level `registry.ts`.
 
 **What it must never import.** `electron`, in any file. The three `*-prompt.ts` files reach the
 panel only through `./ask-caller.ts`, so every file here is unit-tested with `askQuestion`
@@ -196,8 +196,9 @@ holds on the Settings page. Both subsystems install the same note, and the first
 **[`broad-grants.ts`](broad-grants.ts): a broad grant is one the risk table calls broad.** A grant given while a site's
 files were checked is asked about once more the first time the site loads from a server, if it is high risk. `isBroadGrant`
 asks `../../standards/risk-table.ts` for the grant's risk and answers from the broad risk (8), the table the prompts read, so
-the question and the colour of a row cannot disagree; `tests/risk-table-agreement.test.ts` fails when the table and the wording
-of a grant do. A narrow grant (a named host, a private folder, a camera asked for again each time) is not asked about. The
+the colour of a row and the question cannot disagree about a grant the table calls broad; `tests/risk-table-agreement.test.ts`
+fails when the table and the wording of a grant do. A narrow grant (a named host, a private folder, a screen share chosen again each time) is not asked about; a camera
+or a microphone is, although the table keeps its row below broad, because a held grant of either is used with no question. The
 thresholds of the table are *provisional* until a real prompt has shown them to people
 (`ADR-TBD-four-risk-levels-and-softening-by-web3-score`). `grantKey` names a grant for confirmation as its kind and its sorted
 patterns, each once, written as a JSON list so a pattern holding a comma cannot read as two; past 256 characters the patterns are

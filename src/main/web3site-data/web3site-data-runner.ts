@@ -11,11 +11,12 @@ import { appDataRoot, partitionFor } from '../../broker/grants/origin-hash.js'
 import { appRootDirectoryName } from '../../loader/index.js'
 import { nodeLoaderStorage } from '../../loader/cache/node-storage.js'
 import { forgetServingFor, holdsFsGrant, isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
+import { codeFactsOf } from '../consent/code-grant-facts.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import { firstVisitNow } from '../app-setup/tab-setup-ref.js'
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
 import type { SubsystemContext } from '../registry.js'
-import { forgetCodeFiles, loadChoices, principalsKeepingFor } from '../verifier/verifier-subsystem.js'
+import { forgetCodeFiles, loadChoices, principalsKeepingFor, siteDataForgotten } from '../verifier/verifier-subsystem.js'
 import { madeSiteSessions } from '../route/site-routes.js'
 import { PROFILES, profilePartitionsToClear } from '../route/site-partition.js'
 import type { ShellServices } from '../shell/shell-services.js'
@@ -89,7 +90,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       }
     },
     loadChoicesStep((origin) => { loadChoices().forget(origin) }),
-    confirmedGrantsStep((origin) => { loadChoices().forgetConfirmedGrants(origin) }),
+    confirmedGrantsStep((origin) => { loadChoices().forgetConfirmedGrants(origin); siteDataForgotten() }),
     browserStorageStep({
       // Only an origin that has a partition: asking for any other would make an empty one.
       ownSession: async (origin) => servedBefore.delete(origin) || (await nodeLoaderStorage(userDataPath).listPinnedOrigins()).includes(origin) ? session.fromPartition(partitionFor(origin)) : undefined,
@@ -120,6 +121,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
     exportStorage: async (origin, sink, options) => await exportSiteStorage(origin, sink, options),
     writeArchive,
     grants: async (origin) => await ctx.broker?.app.grants(origin) ?? [],
+    codeGrants: (origin) => ctx.broker?.use.granted(origin) ?? [],
     declined: async (origin) => await ctx.broker?.declinedCapabilitiesFor(origin),
     linkSchemes: (origin) => services.schemeChoices.schemesOf(origin),
     pin: async (origin) => await ctx.loader?.pinFor(origin) ?? null,
@@ -155,6 +157,20 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
     },
     givePermission: async (origin, row) => await switches.set(origin, row.capability, true, row.patterns) === 'ok',
     recordDeclined: async (origin, capabilities) => { for (const capability of capabilities) if (ctx.broker !== undefined) await addDeclinedCapability(ctx.broker, origin, capability) },
+    // A browser holding no broker or no standards defines no code: every archived one is then listed as not described.
+    codeGrantPlan: (origin, codes) => ctx.broker?.use.plan(origin, codes) ?? { origin, unasked: true, codes: codes.map((code) => ({ code, known: false, groups: [], declined: false })) },
+    codeFactsOf: (code) => ctx.standards === undefined ? undefined : codeFactsOf(ctx.standards)(code),
+    giveCodeGrant: (origin, code, groups) => {
+      if (ctx.broker === undefined) return false
+      try {
+        // The same record the Allow on this site button makes: remembered, for exactly the groups the person left on.
+        ctx.broker.use.grant(origin, ctx.broker.use.plan(origin, [code], groups), { decision: 'remembered', groups: [{ code, groups }] })
+        return true
+      } catch (error) {
+        console.error('[web3site-data] a code grant could not be restored', error)
+        return false
+      }
+    },
     keptOffline: async (origin) => (await ctx.loader?.pinFor(origin) ?? null) !== null,
     changed: () => { services.internalPages.publish('apps.changed', undefined, ['settings']) }
   })

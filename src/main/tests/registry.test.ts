@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
-  createSubsystemContext, criticalFailureMessage, publishBroker, publishInstallApp, publishAskCodeGrant, publishLoader, publishRequestGrant, runAfterReady, runBeforeQuit, runBeforeReady,
+  createSubsystemContext, criticalFailureMessage, publishBroker, publishInstallApp, publishAskCodeGrant, publishIntegrationHealth, publishIntegrations, publishLoader, publishRequestGrant, runAfterReady, runBeforeQuit, runBeforeReady,
   type Subsystem
 } from '../registry.js'
 import type { App } from 'electron'
+import type { BuiltinHealth } from '../integrations/builtin-health.js'
+import type { IntegrationsService } from '../integrations/integrations-service.js'
 import type { Broker } from '../../broker/broker-contracts.js'
 import type { Loader, LoadResult } from '../../loader/index.js'
 import type { CapabilityRequest } from '../../contracts/index.js'
@@ -243,6 +245,36 @@ describe('publishRequestGrant', () => {
     expect(fresh.broker).toBe(fakeBroker)
     expect(fresh.loader).toBe(fakeLoader)
     expect(fresh.requestGrant).toBe(fakeRequestGrant)
+  })
+})
+
+describe('publishIntegrations', () => {
+  const service = { privateSession: false } as unknown as IntegrationsService
+
+  it('sets ctx.integrations so a later reader sees it, and leaves it undefined when nothing publishes', () => {
+    const fresh = createSubsystemContext(fakeApp)
+    expect(fresh.integrations).toBeUndefined()
+    publishIntegrations(fresh, service)
+    expect(fresh.integrations).toBe(service)
+  })
+
+  it('throws if a registry was already published, so a change is never made to a second one', () => {
+    const fresh = createSubsystemContext(fakeApp)
+    publishIntegrations(fresh, service)
+    expect(() => publishIntegrations(fresh, { privateSession: true } as unknown as IntegrationsService)).toThrow(/second registry/)
+    expect(fresh.integrations).toBe(service)
+  })
+})
+
+describe('publishIntegrationHealth', () => {
+  const health = { healthOf: () => ({ status: 'working' }), onChange: () => () => {} } as BuiltinHealth
+
+  it('sets ctx.integrationHealth once, and refuses a second', () => {
+    const fresh = createSubsystemContext(fakeApp)
+    expect(fresh.integrationHealth).toBeUndefined()
+    publishIntegrationHealth(fresh, health)
+    expect(fresh.integrationHealth).toBe(health)
+    expect(() => { publishIntegrationHealth(fresh, { ...health }) }).toThrow(/second one/)
   })
 })
 

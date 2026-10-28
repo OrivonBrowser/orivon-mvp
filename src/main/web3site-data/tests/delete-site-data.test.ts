@@ -3,7 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { HostReplies } from '../../../protocols/verifier-host/protocol.js'
-import { CodePartitions, createCodeFilesForgetter } from '../../verifier/code-partitions.js'
+import { PROFILES } from '../../route/site-partition.js'
+import type { Profile } from '../../route/site-partition.js'
+import { CodePartitions, createCodeFilesForgetter, createOriginProfileForgetter } from '../../verifier/code-partitions.js'
 import { LoadChoicesStore } from '../../verifier/load-choices.js'
 import { codePartition } from '../../verifier/verifier-requests.js'
 import { confirmedGrantsStep, deleteSiteData, keptFilesStep, loadChoicesStep } from '../delete-site-data.js'
@@ -115,20 +117,20 @@ describe('the step that forgets the grants a site confirmed for loading from its
   it('leaves the site no confirmed grant, and no other site loses one', async () => {
     const choices = new LoadChoicesStore(null)
     choices.setFrom(ORIGIN, 'swarm-node')
-    choices.confirmGrants(ORIGIN, [KEY])
-    choices.confirmGrants('https://other.example', [KEY])
+    choices.confirmGrants(ORIGIN, [KEY], 'https')
+    choices.confirmGrants('https://other.example', [KEY], 'https')
     const report = await deleteSiteData({ refusals: [], steps: stepsFor(choices) }, ORIGIN)
     expect(report).toEqual({ ok: true, failed: [] })
     expect(choices.get(ORIGIN)).toEqual({ crossCheck: false })
-    expect(choices.confirmedGrants(ORIGIN)).toEqual([])
-    expect(choices.confirmedGrants('https://other.example')).toEqual([KEY])
+    expect(choices.confirmedGrants(ORIGIN, 'https')).toEqual([])
+    expect(choices.confirmedGrants('https://other.example', 'https')).toEqual([KEY])
   })
 
   it('forgets the grants of a site that chose no source', async () => {
     const choices = new LoadChoicesStore(null)
-    choices.confirmGrants(ORIGIN, [KEY])
+    choices.confirmGrants(ORIGIN, [KEY], 'https')
     await deleteSiteData({ refusals: [], steps: stepsFor(choices) }, ORIGIN)
-    expect(choices.confirmedGrants(ORIGIN)).toEqual([])
+    expect(choices.confirmedGrants(ORIGIN, 'https')).toEqual([])
   })
 
   it('is its own step, named apart from the choice of where the site loads from', () => {
@@ -146,20 +148,20 @@ describe('the step that forgets the grants a site confirmed for loading from its
 
   it('names the choice step alone when only that one fails, and still forgets the grants', async () => {
     const choices = new LoadChoicesStore(null)
-    choices.confirmGrants(ORIGIN, [KEY])
+    choices.confirmGrants(ORIGIN, [KEY], 'https')
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     const report = await deleteSiteData({ refusals: [], steps: [loadChoicesStep(() => { throw new Error('read-only profile') }), confirmedGrantsStep((origin) => { choices.forgetConfirmedGrants(origin) })] }, ORIGIN)
     error.mockRestore()
     expect(report).toEqual({ ok: false, failed: [loadChoicesStep(() => {}).name] })
-    expect(choices.confirmedGrants(ORIGIN)).toEqual([])
+    expect(choices.confirmedGrants(ORIGIN, 'https')).toEqual([])
   })
 
   it('is refused with the rest when the site is in use, and forgets nothing', async () => {
     const choices = new LoadChoicesStore(null)
-    choices.confirmGrants(ORIGIN, [KEY])
+    choices.confirmGrants(ORIGIN, [KEY], 'https')
     const report = await deleteSiteData({ refusals: [() => 'a tab of this site is open'], steps: stepsFor(choices) }, ORIGIN)
     expect(report.ok).toBe(false)
-    expect(choices.confirmedGrants(ORIGIN)).toEqual([KEY])
+    expect(choices.confirmedGrants(ORIGIN, 'https')).toEqual([KEY])
   })
 })
 
@@ -205,23 +207,24 @@ describe('a site that kept files in the IPFS node, deleted and visited again', (
     const parts = new CodePartitions(dir, () => 'a'.repeat(64))
     const pinned = new Map<string, Set<string>>()
     const cached = new Map<string, Set<string>>()
-    const at = (map: Map<string, Set<string>>, principal: string): Set<string> => {
-      const name = codePartition(principal, parts.generationOf(principal))
+    const at = (map: Map<string, Set<string>>, principal: string, profile?: Profile): Set<string> => {
+      const name = codePartition(principal, parts.generationOf(principal, profile), profile)
       const set = map.get(name) ?? new Set<string>()
       map.set(name, set)
       return set
     }
-    // What a site's code does through IPFS_0_1: keep (recorded, then pinned and so cached), fetch (cached), read what is cached, list.
+    // What a site's code does through IPFS_0_1, in the shared partition or in a profile's: keep (recorded, then pinned and so cached), fetch (cached), read what is cached, list.
     const site = {
-      pin: (principal: string, cid: string) => { parts.noteKept(principal); at(pinned, principal).add(cid); at(cached, principal).add(cid) },
-      fetch: (principal: string, cid: string) => { at(cached, principal).add(cid) },
-      read: (principal: string, cid: string) => at(cached, principal).has(cid),
-      list: (principal: string) => [...at(pinned, principal)]
+      pin: (principal: string, cid: string, profile?: Profile) => { parts.noteKept(principal); at(pinned, principal, profile).add(cid); at(cached, principal, profile).add(cid) },
+      fetch: (principal: string, cid: string, profile?: Profile) => { at(cached, principal, profile).add(cid) },
+      read: (principal: string, cid: string, profile?: Profile) => at(cached, principal, profile).has(cid),
+      list: (principal: string, profile?: Profile) => [...at(pinned, principal, profile)]
     }
-    const pins = vi.fn(async (principal: string): Promise<HostReplies['ipfs-pins']> => ({ ok: true, pins: site.list(principal).map((cid) => ({ cid })) }))
-    const unpin = vi.fn(async (principal: string, cid: string): Promise<HostReplies['ipfs-pin']> => at(pinned, principal).delete(cid) ? { ok: true, pin: { cid } } : { ok: false, failure: 'not-found', reason: 'no such pin' })
-    const step = keptFilesStep({ principalsOf: (origin) => parts.principalsOf(origin), forget: createCodeFilesForgetter({ partitions: () => parts, pins, unpin }) })
-    return { parts, site, step, pinned, pins, unpin }
+    const pins = vi.fn(async (principal: string, profile?: Profile): Promise<HostReplies['ipfs-pins']> => ({ ok: true, pins: site.list(principal, profile).map((cid) => ({ cid })) }))
+    const unpin = vi.fn(async (principal: string, profile: Profile | undefined, cid: string): Promise<HostReplies['ipfs-pin']> => at(pinned, principal, profile).delete(cid) ? { ok: true, pin: { cid } } : { ok: false, failure: 'not-found', reason: 'no such pin' })
+    const step = keptFilesStep({ principalsOf: (origin) => parts.principalsOf(origin), forget: createCodeFilesForgetter({ partitions: () => parts, profiles: [undefined, ...PROFILES], pins, unpin }) })
+    const forgetInProfile = createOriginProfileForgetter({ partitions: () => parts, pins, unpin })
+    return { parts, site, step, pinned, pins, unpin, forgetInProfile }
   }
 
   it('finds none of its pins, and none of the blocks cached for it, so it cannot recognise the person', async () => {
@@ -242,6 +245,33 @@ describe('a site that kept files in the IPFS node, deleted and visited again', (
     for (const cid of ['a', 'b', 'c']) site.pin(ORIGIN, cid)
     await deleteSiteData({ refusals: [], steps: [step] }, ORIGIN)
     expect([...pinned.values()].reduce((total, set) => total + set.size, 0)).toBe(0)
+  })
+
+  it('lets go of the pins a site kept inside a tunnel profile, so none is left counted against the budget under a retired name', async () => {
+    const { site, step, pinned } = world()
+    site.pin(ORIGIN, 'shared')
+    site.pin(ORIGIN, 'in-nym', 'nym')
+    site.pin(ORIGIN, 'in-proxy', 'socks5')
+    site.pin(ORIGIN, 'in-direct', 'direct')
+    site.pin(INTEGRATION, 'integration-in-nym', 'nym')
+    site.pin('https://other.example', 'theirs', 'nym')
+    expect(await deleteSiteData({ refusals: [], steps: [step] }, ORIGIN)).toEqual({ ok: true, failed: [] })
+    expect([...pinned.entries()].filter(([name]) => !name.includes('other.example')).reduce((total, [, set]) => total + set.size, 0)).toBe(0)
+    expect(site.list('https://other.example', 'nym')).toEqual(['theirs'])
+    expect(site.read(ORIGIN, 'in-nym', 'nym')).toBe(false)
+  })
+
+  it('makes what a site cached inside a profile unreachable there once the profile\'s storage is removed, and leaves its other partitions as they were', async () => {
+    const { site, forgetInProfile } = world()
+    site.pin(ORIGIN, 'in-nym', 'nym')
+    site.fetch(ORIGIN, 'read-in-nym', 'nym')
+    site.pin(ORIGIN, 'shared')
+    site.pin(ORIGIN, 'in-proxy', 'socks5')
+    await forgetInProfile(ORIGIN, 'nym')
+    expect(site.read(ORIGIN, 'in-nym', 'nym')).toBe(false)
+    expect(site.read(ORIGIN, 'read-in-nym', 'nym')).toBe(false)
+    expect(site.list(ORIGIN)).toEqual(['shared'])
+    expect(site.list(ORIGIN, 'socks5')).toEqual(['in-proxy'])
   })
 
   it('leaves another site\'s pins and cache alone', async () => {

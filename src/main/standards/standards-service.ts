@@ -20,6 +20,10 @@ export interface ProviderBook extends ProviderTable {
   remove (id: string): boolean
   /** Puts the providers named by `ids` first, in that order (a repeated id counts once), for one module code, never a profile; the others follow as they were added. */
   order (code: string, ids: readonly string[]): void
+  /** The providers added for a module code, in the order `order` gave them, whatever table is in charge of `providersFor`. */
+  held (code: string): readonly CodeProvider[]
+  /** Puts `table` in charge of `providersFor`, for the router and for everyone who asks who would answer; `undefined` gives it back to the order kept here. */
+  govern (table: ProviderTable | undefined): void
 }
 
 export interface StandardsService {
@@ -46,7 +50,14 @@ function createProviderBook (registry: StandardRegistryView): ProviderBook {
   const ordinary: CodeProvider[] = []
   const core: CodeProvider[] = []
   const orders = new Map<string, readonly string[]>()
+  let governing: ProviderTable | undefined
   const serving = (list: readonly CodeProvider[], code: string): readonly CodeProvider[] => list.filter((provider) => provider.codes.includes(code))
+  const held = (code: string): readonly CodeProvider[] => {
+    const added = serving(ordinary, code)
+    const ids = orders.get(code) ?? []
+    const first = ids.flatMap((id) => added.filter((provider) => provider.id === id))
+    return [...first, ...added.filter((provider) => !ids.includes(provider.id))]
+  }
   return {
     add (provider, options = {}) {
       if (typeof provider.id !== 'string' || provider.id.length === 0) throw new Error('a provider needs an id')
@@ -74,12 +85,11 @@ function createProviderBook (registry: StandardRegistryView): ProviderBook {
       if (parseStandardCode(code)?.profile !== undefined) throw new Error(`${code} is a profile: order the module's code`)
       orders.set(code, [...new Set(ids)])
     },
-    providersFor (code) {
-      const held = serving(ordinary, code)
-      const ids = orders.get(code) ?? []
-      const first = ids.flatMap((id) => held.filter((provider) => provider.id === id))
-      return [...first, ...held.filter((provider) => !ids.includes(provider.id))]
+    held,
+    govern (table) {
+      governing = table
     },
+    providersFor: (code, caller) => governing === undefined ? held(code) : governing.providersFor(code, caller),
     coreFor: (code) => serving(core, code)
   }
 }

@@ -6,8 +6,11 @@ import { CID } from 'multiformats/cid'
 import { sha256 } from 'multiformats/hashes/sha2'
 import { startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
 import { MAX_ADD_BYTES } from '../protocol.js'
+import { PARTITION_HEADER } from '../../ipfs-node/protocol.js'
 import type { CodeReply, FromHost, HostConfig, IpfsPin } from '../protocol.js'
 import { partitionStoreKey } from '../partition-key.js'
+import { LOCAL_NODE_PARTITION_CONCURRENCY } from '../../ipfs/gatherer.js'
+import { DEFAULT_LOAD_ORDER, moveRow, setMode } from '../../resolution/load-order.js'
 import { PinTurns } from '../ipfs-keep.js'
 import { startHost } from '../service.js'
 import type { HostDeps, RunningHost } from '../service.js'
@@ -160,6 +163,61 @@ describe('adding bytes to the node', () => {
     host.node({ type: 'node', node: 'ipfs-node', state: 'off', reason: 'a proxy is configured' })
     expect(failure(await asked)).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('a proxy is configured') })
     expect(node.requests).toEqual([])
+  })
+})
+
+describe('the read-back after an add goes to the node alone', () => {
+  /** Answers every request to the public gateway of the test configuration with a 404 of its own, and keeps what was asked, so nothing leaves the test. */
+  function watchedGateway (): { intercept: Intercept, readonly asked: string[] } {
+    const asked: string[] = []
+    return {
+      asked,
+      intercept: async (url) => {
+        if (url.origin !== 'https://a.gateway') return undefined
+        asked.push(url.pathname)
+        return new Response('not here', { status: 404 })
+      }
+    }
+  }
+  const gatewaysAboveNode = moveRow(setMode(DEFAULT_LOAD_ORDER, 'ipfs-gateways', 'on'), 'ipfs-gateways', 1)
+  const nodeAsksAboveGateways = setMode(setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', 'ask'), 'ipfs-gateways', 'on')
+
+  it('does not send the CID of what was added to a public gateway, though the person put the gateways above the node', async () => {
+    const gateway = watchedGateway()
+    const { host } = await started({ features: 'add,pin', intercept: gateway.intercept, config: { loadOrder: gatewaysAboveNode } })
+    const added = await add(host, bytes('a note that is nobody else\'s'))
+    expect(added.ok).toBe(true)
+    expect(gateway.asked).toEqual([])
+  })
+
+  it('adds and reads back through the node when its row is set to ask and the gateways are on, which the load order alone would stop at', async () => {
+    const gateway = watchedGateway()
+    const { host, node } = await started({ features: 'add,pin', intercept: gateway.intercept, config: { loadOrder: nodeAsksAboveGateways } })
+    const added = await add(host, bytes('a note kept while the node row asks'))
+    expect(added.ok).toBe(true)
+    const cid = added.ok ? added.cid : ''
+    expect(node.requests.some((request) => request.startsWith(`/ipfs/${cid}`))).toBe(true)
+    expect(gateway.asked).toEqual([])
+  })
+
+  it('still compares what the node returns with what was sent', async () => {
+    const gateway = watchedGateway()
+    const { host, node } = await started({ features: 'add,pin', intercept: gateway.intercept, config: { loadOrder: gatewaysAboveNode } })
+    node.lieOnNextAdd(node.roots['other'])
+    expect(failure(await add(host, bytes('what the page sent')))).toMatchObject({ failure: 'unverifiable', reason: expect.stringContaining('other bytes') })
+  })
+
+  it('reads the bytes back in the partition of the principal that added them', async () => {
+    const keys = new Set<string>()
+    const { host } = await started({
+      features: 'add,pin',
+      intercept: async (url, init) => {
+        if (url.pathname.startsWith('/ipfs/')) keys.add(new Headers(init?.headers).get(PARTITION_HEADER) ?? '')
+        return undefined
+      }
+    })
+    expect((await add(host, bytes('kept in its own partition'))).ok).toBe(true)
+    expect([...keys]).toEqual([partitionStoreKey(SALT, PARTITION)])
   })
 })
 
@@ -404,22 +462,68 @@ describe('pins take their turns', () => {
 })
 
 describe('reads of the code of one site', () => {
-  it('leave another site\'s read an answer well inside one mount timeout while the first asks for CIDs nobody has', async () => {
+  /** A node that never answers a block of the CIDs added to `dead`, and ends the request only when its caller gives up. */
+  const deadNode = (): { dead: Set<string>, hang: Intercept } => {
     const dead = new Set<string>()
     const hang: Intercept = async (url, init) => {
       if (init?.signal === undefined || ![...dead].some((cid) => url.pathname.includes(cid))) return undefined
       return await new Promise<Response>((_resolve, reject) => { init.signal?.addEventListener('abort', () => { reject(init.signal?.reason as Error) }, { once: true }) })
     }
+    return { dead, hang }
+  }
+  const nobodyHas = async (count: number, dead: Set<string>): Promise<string[]> => {
+    for (let i = 0; i < count; i++) dead.add(CID.createV1(0x55, await sha256.digest(bytes(`nobody has ${String(i)}`))).toString())
+    return [...dead]
+  }
+  type Read = CodeReply<{ readonly bytes: Uint8Array }>
+  const get = async (host: RunningHost, cid: string, partition: string, cancelled?: AbortSignal): Promise<Read> =>
+    await host.answer({ kind: 'ipfs-get', cid, partition, maxBytes: 1024 }, cancelled) as Read
+
+  it('leave another site\'s read an answer well inside one mount timeout while the first asks for CIDs nobody has', async () => {
+    const { dead, hang } = deadNode()
     const { host } = await started({ features: 'add,pin', intercept: hang })
     const served = await added(host, 'content a victim reads')
-    for (let i = 0; i < 8; i++) dead.add(CID.createV1(0x55, await sha256.digest(bytes(`nobody has ${String(i)}`))).toString())
-    const evil = [...dead].map(async (cid) => await host.answer({ kind: 'ipfs-get', cid, partition: 'code:evil.example', maxBytes: 1024 }))
+    const evil = (await nobodyHas(16, dead)).map(async (cid) => await get(host, cid, 'code:evil.example'))
     await new Promise((resolve) => setTimeout(resolve, 100))
     const began = Date.now()
-    const read = await host.answer({ kind: 'ipfs-get', cid: served, partition: 'code:victim.example', maxBytes: 1024 }) as CodeReply<{ readonly bytes: Uint8Array }>
-    expect(read.ok).toBe(true)
+    const read = await Promise.race([get(host, served, 'code:victim.example'), new Promise<'too slow'>((resolve) => setTimeout(() => { resolve('too slow') }, 5_000))])
+    expect(read).toMatchObject({ ok: true })
     expect(Date.now() - began).toBeLessThan(5_000)
     host.server.close()
     void Promise.allSettled(evil)
   }, 20_000)
+
+  it('stop holding a share of the node when the shell cancels them, so the site\'s next read starts at once', async () => {
+    const { dead, hang } = deadNode()
+    const { host } = await started({ features: 'add,pin', intercept: hang })
+    const served = await added(host, 'content the site reads after')
+    const shell = new AbortController()
+    const evil = (await nobodyHas(16, dead)).map(async (cid) => await get(host, cid, 'code:evil.example', shell.signal))
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    shell.abort()
+    expect(await Promise.all(evil.map(async (read) => await read.catch(() => 'stopped')))).toHaveLength(16)
+    const began = Date.now()
+    expect(await get(host, served, 'code:evil.example')).toMatchObject({ ok: true })
+    expect(Date.now() - began).toBeLessThan(5_000)
+  }, 20_000)
+
+  it('answer every read of a site that reads alone, at most a share of the node\'s slots at a time', async () => {
+    let open = 0
+    let peak = 0
+    const watch: Intercept = async (url) => {
+      if (!url.pathname.startsWith('/ipfs/')) return undefined
+      open++
+      peak = Math.max(peak, open)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      open--
+      return undefined
+    }
+    const { host } = await started({ features: 'add,pin', intercept: watch })
+    const cids: string[] = []
+    for (let i = 0; i < 24; i++) cids.push(await added(host, `content ${String(i)}`))
+    peak = 0
+    const reads = await Promise.all(cids.map(async (cid) => await get(host, cid, 'code:alone.example')))
+    expect(reads.every((read) => read.ok)).toBe(true)
+    expect(peak).toBe(LOCAL_NODE_PARTITION_CONCURRENCY)
+  })
 })

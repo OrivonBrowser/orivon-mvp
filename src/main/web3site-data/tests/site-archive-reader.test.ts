@@ -168,11 +168,30 @@ describe('readSiteArchive', () => {
   it('ignores what it does not know and reports it: members, permission lists, capabilities and folders', async () => {
     const manifest = JSON.parse(manifestJson()) as Record<string, unknown>
     manifest['future'] = { x: 1 }
-    manifest['permissions'] = { capabilities: [{ capability: 'fs', patterns: [] }, { capability: 'teleport', patterns: [] }], declined: [], linkSchemes: [], codeGrants: [{ any: true }] }
+    manifest['permissions'] = { capabilities: [{ capability: 'fs', patterns: [] }, { capability: 'teleport', patterns: [] }], declined: [], linkSchemes: [], futureList: [{ any: true }] }
     const read = await readSiteArchive(zipOf([...GOOD, { name: 'extras/readme.txt', data: 'hi' }], JSON.stringify(manifest)), ORIGIN)
     if (!read.ok) throw new Error(read.detail)
-    expect([...read.archive.notUnderstood].sort()).toEqual(['folder.extras', 'future', 'permissions.capabilities.teleport', 'permissions.codeGrants'])
+    expect([...read.archive.notUnderstood].sort()).toEqual(['folder.extras', 'future', 'permissions.capabilities.teleport', 'permissions.futureList'])
     expect(read.archive.manifest.permissions.capabilities).toEqual([{ capability: 'fs', patterns: [] }])
+  })
+
+  it('carries the code grants of the manifest, whether or not this build defines the code', async () => {
+    const manifest = JSON.parse(manifestJson()) as Record<string, unknown>
+    manifest['permissions'] = { capabilities: [], declined: [], linkSchemes: [], codeGrants: [{ code: 'WEB3_SCORE_0_1', groups: ['read'] }, { code: 'WIDGET_0_1', groups: ['draw', 'save'] }] }
+    const read = await readSiteArchive(zipOf(GOOD, JSON.stringify(manifest)), ORIGIN)
+    if (!read.ok) throw new Error(read.detail)
+    expect(read.archive.manifest.permissions.codeGrants).toEqual([{ code: 'WEB3_SCORE_0_1', groups: ['read'] }, { code: 'WIDGET_0_1', groups: ['draw', 'save'] }])
+    expect(read.archive.notUnderstood).toEqual([])
+  })
+
+  it.each([
+    ['a code that is not a standard code', [{ code: 'web3 score', groups: ['read'] }]],
+    ['an entry with no groups', [{ code: 'WEB3_SCORE_0_1', groups: [] }]],
+    ['more codes than a site can hold', Array.from({ length: 65 }, (_, index) => ({ code: `CODE${String(index)}_0_1`, groups: ['read'] }))]
+  ])('refuses an archive whose manifest has %s as damaged, before anything is asked', async (_name, codeGrants) => {
+    const manifest = JSON.parse(manifestJson()) as Record<string, unknown>
+    manifest['permissions'] = { capabilities: [], declined: [], linkSchemes: [], codeGrants }
+    expect(await readSiteArchive(zipOf(GOOD, JSON.stringify(manifest)), ORIGIN)).toEqual({ ok: false, reason: 'damaged', detail: 'a code grant in the manifest is malformed' })
   })
 
   it('never overwrites a file already in the folder it writes to', async () => {

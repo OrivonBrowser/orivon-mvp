@@ -18,7 +18,7 @@ import { PARTITION_HEADER, ROUTE_HEADER } from '../../loader/fetch/content-root.
 import { installFileFailureWatch, installPartitionStamp } from './partition-stamp.js'
 import { forEachWebsiteSession, websiteSessions } from '../sessions/website-sessions.js'
 import { createVerifierRequests } from './verifier-requests.js'
-import { createCodeFilesForgetter } from './code-partitions.js'
+import { createCodeFilesForgetter, createOriginProfileForgetter } from './code-partitions.js'
 import { hostFieldsOf, LoadChoicesStore } from './load-choices.js'
 import { createChoiceWorkers } from './choice-workers.js'
 import type { ChoiceWorkers } from './choice-workers.js'
@@ -45,6 +45,9 @@ import { createSiteEvidence } from './site-evidence.js'
 import { createCodeWaits } from './code-waits.js'
 import { buildHostConfig, effectiveLoadOrder, ipfsNodeRowUsed, swarmEndpoints } from './host-config.js'
 import type { HostConfigInputs } from './host-config.js'
+import { createSiteDataHold } from './site-data-hold.js'
+import type { SiteDataHold } from './site-data-hold.js'
+import { createStampedChoice } from './stamped-choice.js'
 import { anyTabOnVerifiedOrigin } from './tab-on-verified-origin.js'
 import type { TabsOfWindow } from './tab-on-verified-origin.js'
 import { provideVerifierAccess } from './verifier-access.js'
@@ -54,6 +57,7 @@ import type { LocalNodeSubsystem } from './local-node-subsystem.js'
 import { IPFS_NODE_IDENTITY } from '../../protocols/ipfs-node/protocol.js'
 import { SWARM_NODE_IDENTITY } from '../../protocols/swarm-node/protocol.js'
 import type { RouteService } from '../route/route-service.js'
+import { PROFILES } from '../route/site-partition.js'
 import type { StandardsService } from '../standards/standards-service.js'
 import { configureNodeRoute } from './node-route.js'
 
@@ -109,9 +113,10 @@ export function tunnelDefaultChanged (): void {
 }
 
 /** Lets the person's setting, and not only the environment, switch the light client off. Read each time the host builds its config and each time a view is drawn, so a change reaches the next start; `lightClientSettingChanged` makes that next start now. */
-export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, loadOrder?: () => readonly LoadRow[], ipfsLookupService?: () => boolean, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean }): void {
+export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], ipfsLookupService?: () => boolean, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean }): void {
   if (options.nodesFollowTunnel !== undefined) configureNodeRoute({ followTunnel: options.nodesFollowTunnel, nodesTunnel: () => routesOf()?.defaultKind() ?? 'nym' })
   if (options.loadOrder !== undefined) loadOrderChoice = options.loadOrder
+  if (options.siteKeepsData !== undefined) siteData = createSiteDataHold({ probe: options.siteKeepsData })
   nodeRowWasOff = rowMode('ipfs-node') === 'off'
   if (options.ipfsLookupService !== undefined) ipfsLookupServiceChoice = options.ipfsLookupService
   configureIpfsNode({ lookupService: () => ipfsLookupServiceChoice(), readFromNode: () => rowMode('ipfs-node') !== 'off', gatewaysOn: () => rowMode('ipfs-gateways') === 'on' })
@@ -211,14 +216,17 @@ export const lightClientForcedOff = (): boolean => process.env['ORIVON_ETH_LIGHT
 
 const lightClientSwitchedOff = (): boolean => lightClientForcedOff() || !enabledByPerson()
 
-function changed (): void {
-  for (const listener of listeners) listener()
-}
+function changed (): void { for (const listener of listeners) listener() }
 
 /** What the person chose for each site about where it loads from. Exists from the moment the shell is ready; kept in memory only in a private session. */
 export function loadChoices (): LoadChoicesStore {
   if (choices === undefined) throw new Error('the verifier has not started')
   return choices
+}
+
+/** Drops what is known of what the sites keep in this browser: after Delete or Clear browsing data, the next page load reads it afresh. */
+export function siteDataForgotten (): void {
+  siteData?.forgetAll()
 }
 
 /** Resolves once the service workers a change of the site's choice took off are gone; at once when none is being taken off. */
@@ -237,11 +245,14 @@ export function configureUncheckedSource<Tab extends Reloadable> (deps: Omit<Unc
   uncheckedSource = createUncheckedSource({ ...deps, choices: loadChoices() })
 }
 
-/** What the site at `origin` is loaded under: the person's choice for it, and the hold when it has one. */
-const choiceOf = (origin: string): LoadChoice => {
-  const choice = loadChoices().get(origin)
-  return uncheckedSource?.holds(origin) === true ? { ...choice, holdUnchecked: true } : choice
-}
+/** What the sites keep in this browser, read while the plain http row is On; none until the reader exists. */
+let siteData: SiteDataHold | undefined
+const { choiceOf, stampedChoiceOf } = createStampedChoice({
+  chosen: (origin) => loadChoices().get(origin),
+  held: (origin) => uncheckedSource?.holds(origin) ?? [],
+  httpRowOn: () => hostLoadOrder().some((row) => row.id === 'http' && row.mode === 'on'),
+  siteData: () => siteData
+})
 
 /** The choice of the site at `origin`, as a request to the host carries it; none before the store exists. */
 const choiceFieldsOf = (origin: string): HostLoadChoice => choices === undefined ? {} : hostFieldsOf(choiceOf(origin))
@@ -269,15 +280,16 @@ const hostConfigInputs: HostConfigInputs = {
 const { routeOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), choiceOf: choiceFieldsOf, summary: () => verifierView().summary })
 export { siteProvenance, verifierNameEvidence }
 
-const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierSwarmGet } = createVerifierRequests({
+const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsUnpinIn, verifierSwarmGet } = createVerifierRequests({
   startHost: () => { startHost() },
   listeningGate,
   supervisor: () => supervisor,
   routeOf: (origin) => routeOf(origin),
   choiceOf: choiceFieldsOf,
+  profileOf: (origin) => routesOf()?.hub.profileFor(origin),
   pinnedRecordOf: async (origin) => await pinnedRecordChoice(origin),
   throughTunnel: () => hostThroughTunnel,
-  generationOf: (principal) => verifierStore().codePartitions.generationOf(principal),
+  generationOf: (principal, profile) => verifierStore().codePartitions.generationOf(principal, profile),
   noteKept: (principal) => { verifierStore().codePartitions.noteKept(principal) }
 })
 export { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierSwarmGet }
@@ -285,12 +297,10 @@ export { requestHost, verifierContentAddress, verifierEthContentCid, verifierEth
 /** The principals of the site at `origin` whose files in the IPFS node Delete forgets: the site's own, and each integration of it that asked the node to keep something. */
 export const principalsKeepingFor = (origin: string): string[] => verifierStore().codePartitions.principalsOf(origin)
 
-/** Lets go of what one principal's code kept in the IPFS node and makes what the node cached for it unreachable; throws when something may remain. */
-export const forgetCodeFiles = createCodeFilesForgetter({
-  partitions: () => verifierStore().codePartitions,
-  pins: verifierIpfsPins,
-  unpin: async (principal, cid, deadlineMs) => await verifierIpfsPin(principal, cid, true, deadlineMs)
-})
+/** What Delete and the removal of a profile's storage let go of in the IPFS node: every partition of a principal, and one profile of a site; each throws when something may remain. */
+const keptInTheNode = { partitions: () => verifierStore().codePartitions, pins: verifierIpfsPinsIn, unpin: verifierIpfsUnpinIn }
+export const forgetCodeFiles = createCodeFilesForgetter({ ...keptInTheNode, profiles: [undefined, ...PROFILES] })
+export const forgetKeptFilesInProfile = createOriginProfileForgetter(keptInTheNode)
 
 /** What the verifier host has read from each local node this session (`traffic-ledger.ts`): reads in flight now, and bytes in all, those of earlier hosts included. */
 const ledger = new TrafficLedger(new Set(NODES.keys()))
@@ -354,7 +364,7 @@ export const verifierSubsystem: Subsystem = {
     BUILTIN_ADDRESSES.learnSchemes((name) => verifierStore().nameScheme(name))
     installCertificateCheck(session.defaultSession, sessionHooks)
     // The shared session and each session of its own a website gets: any of them can load a `.eth` page.
-    forEachWebsiteSession((target, tunnel) => { installPartitionStamp(target, tunnel, choiceOf); installFileFailureWatch(target); installListeningGate(target, sessionHooks) })
+    forEachWebsiteSession((target, tunnel) => { installPartitionStamp(target, tunnel, stampedChoiceOf); installFileFailureWatch(target); installListeningGate(target, sessionHooks) })
     const host = new HostSupervisor({
       fork: () => utilityProcess.fork(join(__dirname, 'verifier-host.js'), [], { serviceName: 'Orivon verifier' }),
       config: async () => await buildHostConfig(hostConfigInputs),

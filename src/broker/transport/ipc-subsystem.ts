@@ -11,13 +11,14 @@ import type { CreateBrokerOptions } from '../broker-contracts.js'
 import { dialTcp, listenTcp, nodeFs } from '../adapters/node-adapters.js'
 import { dialTls } from '../adapters/tls-adapter.js'
 import { bindUdp } from '../adapters/udp-adapter.js'
-import { optionalCodeGrantStorage } from '../grants/node-code-grant-storage.js'
+import { codeGrantStorageFor } from '../grants/node-code-grant-storage.js'
 import { nodeLedgerStorage } from '../grants/node-ledger-storage.js'
 import { cachingProxyProbe } from './proxy-probe.js'
 import { systemProxyFor } from '../../main/route/system-proxy.js'
 import { chromiumResolvers } from '../../main/privacy/chromium-resolver.js'
 import { heldNodePorts, loopbackPort } from '../../main/verifier/loopback-port.js'
 import { ownLoopbackPortCheck } from './own-loopback-ports.js'
+import { integrationLoopbackAllowed } from '../../main/route/integration-test-seam.js'
 import { liveRegistry } from '../../main/standards/live-registry.js'
 import { createWebContextHost } from '../../main/sessions/web-context-host.js'
 import { createElectronKeychain } from '../../main/keyring/electron-keychain.js'
@@ -101,6 +102,8 @@ export const brokerIpcSubsystem: Subsystem = {
       resolveLookup: resolvers.resolveLookup,
       // An app the person routed is carried by its route and by nothing else; the others keep the direct path and T20.
       routeFor: routes.hub.routeFor,
+      // No integration is served yet: whatever hosts one answers `holds` once it holds a network grant. A test build may reach loopback (the local network never).
+      integrationEgress: { holds: () => false, ...(integrationLoopbackAllowed(process.env) && { allowLoopback: true }) },
       // T20's fail-closed check (security-model.md, docs/open-questions.md
       // A263): does the SYSTEM's proxy apply to this destination? Asked of a
       // session that only ever follows the system (../../main/route/system-proxy.ts),
@@ -118,8 +121,8 @@ export const brokerIpcSubsystem: Subsystem = {
       now: realNow,
       fs: nodeFs(ctx.app.getPath('userData')),
       ledgerStorage: nodeLedgerStorage(ctx.app.getPath('userData')),
-      // A private window keeps what it was given in memory only.
-      ...optionalCodeGrantStorage(ctx.app.getPath('userData'), ctx.privateSession),
+      // A private window keeps what it was given in memory only, bar the integrations the person allowed there, whose code grants it reads.
+      codeGrantStorage: codeGrantStorageFor(ctx.app.getPath('userData'), ctx.privateSession),
       // The standards a page may ask for with orivon.use: the read side of the process's one registry, never the registry itself.
       standards: liveRegistry().view,
       // orivon.fs.userSelected's real OS picker (L5-userselected), worded and
