@@ -30,7 +30,7 @@ A name may carry more than one record, and the person sets the order in which Or
 - **Never a made-up root.** A source that vouches for no identity of the content reports no root. Nothing invents a CID to fill the field, so no cache, ETag or score is keyed by one.
 - **The Web2 mark** comes from observed Level 1, not from the record type.
 
-The types are in `src/protocols/resolution/` (`records.ts`, `providers.ts`, `load-order.ts`): the model is landed first and the walk follows.
+The types are in `src/protocols/resolution/` (`records.ts`, `providers.ts`, `load-order.ts`), and `walk.ts` there plans the walk.
 
 ## Context
 

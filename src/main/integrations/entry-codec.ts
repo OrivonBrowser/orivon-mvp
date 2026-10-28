@@ -1,7 +1,7 @@
 // How the registry's rows are written to disk and read back. Both files are untrusted on the way in: a row survives only
 // if every field has the type and the value it must have, and an installed row is rebuilt from its pinned declaration,
 // which is read again by the loader's own reader and must hash to the hash the row carries.
-import type { Integration } from '../../contracts/index.js'
+import type { Integration, IntegrationType } from '../../contracts/index.js'
 import { isolationKeyFromUrl } from '../../broker/policy/origin.js'
 import { integrationPrincipal } from '../../broker/policy/principal.js'
 import { BROWSER_SCOPE, ENTRY_STATES, GROUP_BY_TYPE, KEY_KIND_BY_TYPE, STATES_BY_GROUP, keysOf, scopeOfKey } from '../../integrations/registry-model.js'
@@ -79,7 +79,34 @@ function storedInstalled (entry: IntegrationEntry): Record<string, unknown> {
 
 export const serializeBuiltInChoices = (choices: readonly BuiltInChoice[]): string => JSON.stringify({ version: 1, entries: choices })
 
-export const serializeInstalled = (entries: readonly IntegrationEntry[]): string => JSON.stringify({ version: 1, entries: entries.map(storedInstalled) })
+/** An exclusive group, by the type and the key its rows share. */
+export interface GroupRef {
+  readonly type: IntegrationType
+  readonly key: string
+}
+
+/**
+ * `handBack` is the groups a private session's copy left without the row the person had active, so the built-in beside it
+ * may stand in; a profile's own file never has one.
+ */
+export const serializeInstalled = (entries: readonly IntegrationEntry[], handBack: readonly GroupRef[] = []): string =>
+  JSON.stringify({ version: 1, entries: entries.map(storedInstalled), ...(handBack.length > 0 ? { handBack } : {}) })
+
+/** The exclusive groups a file lists, in file order; anything else, or a repeat of an earlier one, is dropped. A file without the list names none. */
+export function parseHandBack (list: unknown): GroupRef[] {
+  if (!Array.isArray(list)) return []
+  const groups: GroupRef[] = []
+  const seen = new Set<string>()
+  for (const item of list.slice(0, MAX_ROWS) as unknown[]) {
+    if (!isRecord(item)) continue
+    const { type, key } = item
+    if (typeof type !== 'string' || !Object.hasOwn(GROUP_BY_TYPE, type) || GROUP_BY_TYPE[type as IntegrationType] !== 'exclusive') continue
+    if (typeof key !== 'string' || key.length === 0 || key.length > MAX_KEY_LENGTH || seen.has(`${type}\n${key}`)) continue
+    seen.add(`${type}\n${key}`)
+    groups.push({ type: type as IntegrationType, key })
+  }
+  return groups
+}
 
 function keyFits (declaration: Integration, key: string): boolean {
   if (key.length === 0 || key.length > MAX_KEY_LENGTH) return false

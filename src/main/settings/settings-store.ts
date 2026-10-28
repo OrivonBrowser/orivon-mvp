@@ -7,7 +7,8 @@ import { dirname } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { DebouncedWriter } from '../storage/debounced-writer.js'
 import { SETTINGS, isSettingKey, validateSetting } from './schema.js'
-import { SETTINGS_FILE_VERSION, isSettingsFile, settingsFromFile } from './settings-file.js'
+import { SETTINGS_FILE_VERSION, isSettingsFile, retiredFromFile, settingsFromFile } from './settings-file.js'
+import type { KeptRetiredKey } from './settings-file.js'
 import type { SettingKey, SettingValue, SettingsValues } from './schema.js'
 
 export type SetResult = { readonly ok: true } | { readonly ok: false, readonly reason: 'unknown-key' | 'invalid-value' | 'locked' }
@@ -25,6 +26,7 @@ export interface SettingsSnapshot {
 
 export class SettingsStore {
   private readonly overrides = new Map<SettingKey, SettingValue>()
+  private readonly retired = new Map<KeptRetiredKey, unknown>()
   private readonly listeners = new Set<(change: SettingChange) => void>()
   private loading: Promise<void> | null = null
   private atStart: Readonly<Record<SettingKey, SettingValue>> | null = null
@@ -66,6 +68,7 @@ export class SettingsStore {
     }
     const { overrides, dropped } = settingsFromFile(parsed)
     for (const [key, value] of overrides) this.overrides.set(key, value)
+    for (const [key, value] of retiredFromFile(parsed)) this.retired.set(key, value)
     if (dropped > 0) console.warn(`[orivon] ${String(dropped)} setting(s) in the settings file were not valid and were ignored`)
   }
 
@@ -92,6 +95,16 @@ export class SettingsStore {
   get<K extends SettingKey>(key: K): SettingsValues[K] {
     // Every value that reaches the map passed validateSetting for this key.
     return (this.held.get(key) ?? this.overrides.get(key) ?? SETTINGS[key].default) as SettingsValues[K]
+  }
+
+  /** What the file held under a key the registry of integrations has taken over, as the file gave it; undefined when it held none. Read-only: nothing in the Settings page can change it. */
+  retiredValue (key: KeptRetiredKey): unknown {
+    return this.retired.get(key)
+  }
+
+  /** The key's owner has acted on it for good: the file is written without it. */
+  dropRetired (key: KeptRetiredKey): void {
+    if (this.retired.delete(key)) this.writer.schedule()
   }
 
   isDefault (key: SettingKey): boolean {
@@ -154,7 +167,7 @@ export class SettingsStore {
   private writeNow (): void {
     try {
       mkdirSync(dirname(this.filePath), { recursive: true })
-      writeFileAtomic(this.filePath, JSON.stringify({ version: SETTINGS_FILE_VERSION, values: Object.fromEntries(this.overrides) }, null, 2))
+      writeFileAtomic(this.filePath, JSON.stringify({ version: SETTINGS_FILE_VERSION, values: { ...Object.fromEntries(this.retired), ...Object.fromEntries(this.overrides) } }, null, 2))
     } catch (error) {
       console.error('[orivon] failed to persist settings:', error)
       throw error

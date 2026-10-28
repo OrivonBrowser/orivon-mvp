@@ -20,6 +20,7 @@ import type { ItemAnswer, PromptItem } from './install-prompt.js'
 import type { Refusal } from './install-refusals.js'
 import type { FetchedBundle, IntegrationBundles } from './integration-bundles.js'
 import type { IntegrationsService } from './integrations-service.js'
+import { withAskEachTime } from './link-scheme-rows.js'
 import { checkItem } from './item-checks.js'
 import type { ProviderCheckDeps } from './provider-checks.js'
 import { alreadyAdded, bundleUnavailable, declaredDifferently, fileMissing, moduleInvalid, notSaved, otherBundle, tooLarge, tooMany } from './run-refusals.js'
@@ -193,6 +194,10 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
     let edit: RegistryEdit = { ok: true, entries: rows }
     for (const input of items.flatMap((item) => item.entries)) {
       if (!edit.ok) break
+      if (!input.builtIn && input.declaration.type === 'link-scheme') {
+        edit = withAskEachTime(edit.entries, input.key)
+        if (!edit.ok) break
+      }
       edit = add(edit.entries, input)
     }
     return edit

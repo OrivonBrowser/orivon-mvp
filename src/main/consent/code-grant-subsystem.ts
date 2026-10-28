@@ -12,7 +12,7 @@ import { scoreLevelOverrideFor } from '../dev/score-levels.js'
 import { extensionNamesForOrigin } from '../extensions/site-reach-runner.js'
 import { isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
 import { askCaller, watchCaller } from './ask-caller.js'
-import { codeFactsOf } from './code-grant-facts.js'
+import { codeFactsOf, connectionsRefresherOf } from './code-grant-facts.js'
 import { createCodeGrantPrompt } from './code-grant-prompt.js'
 import { createCodeGrantAsker } from './code-grant-request.js'
 import { createMissingProviderSheet } from './missing-provider-sheet.js'
@@ -35,7 +35,7 @@ export const codeGrantSubsystem: Subsystem = {
       return extensions === undefined ? [] : await extensionNamesForOrigin(extensions, origin, isOriginServedFromCacheSync)
     }
     const factsOf = codeFactsOf(standards)
-    const show = createCodeGrantPrompt({ softeningFor: softeningLookupFromContext(ctx, scoreLevelOverrideFor), extensionsOnSite, factsOf })
+    const show = createCodeGrantPrompt({ softeningFor: softeningLookupFromContext(ctx, scoreLevelOverrideFor), extensionsOnSite, refreshConnections: connectionsRefresherOf(standards), factsOf })
     // Offered after the page has its answer, for a code the person allowed and nothing here provides. The tabs are read when a sheet is answered, not now: the shell is built after this runs.
     const sheet = createMissingProviderSheet({
       granted: (origin) => broker.use.granted(origin),

@@ -7,10 +7,10 @@ export const web3: Section = {
   rows: [
     {
       id: 'web3-score-provider',
-      label: 'Web3 Score provider',
-      help: 'Where Orivon reads judged Web3 Score levels, such as whether a site\'s code is open source. Any address Orivon opens works: https://, ipfs:// or a .eth name. Orivon asks for a group of scores named by the start of a hash, one of at most 256, so the provider learns the group, never the site, though one that scores only a few sites can guess. Unless you change it, Orivon\'s own provider is used; empty asks nobody.',
-      keywords: ['web3 score', 'score', 'provider', 'trustlessity', 'judged', 'level', 'privacy'],
-      control: { type: 'text', key: 'web3.scoreProvider', placeholder: 'None', problem: 'Enter an address, like https://example.com/score' }
+      label: 'Web3 Score providers',
+      help: 'Where Orivon reads judged Web3 Score levels, such as whether a site\'s code is open source. Which providers it asks, and in which order, are set in Integrations (orivon://integrations/type/web3-score). Orivon asks each provider for a group of scores named by the start of a hash, one of at most 256, so a provider learns the group, never the site, though one that scores only a few sites can guess. Unless you change it, Orivon\'s own provider is used.',
+      keywords: ['web3 score', 'score', 'provider', 'providers', 'trustlessity', 'judged', 'level', 'privacy', 'integrations', 'attila', 'mix'],
+      control: { type: 'info', text: () => 'Change in Integrations, under Scores' }
     },
     {
       id: 'web3-soften-level-4',

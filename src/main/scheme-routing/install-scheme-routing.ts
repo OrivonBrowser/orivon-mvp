@@ -7,6 +7,7 @@ import type { SubsystemContext } from '../registry.js'
 import { publishSchemeHost } from '../registry.js'
 import { chooseLinkApp, confirmSchemeDefault } from '../shell/external-link-prompt.js'
 import type { ShellServices } from '../shell/shell-services.js'
+import { declaredHandlers } from '../integrations/link-scheme-rows.js'
 import { createAppDirectory } from './app-directory.js'
 import { OpenUrlQueue } from './open-url-queue.js'
 import { createSchemeRouting } from './scheme-routing.js'
@@ -14,7 +15,7 @@ import { showApp } from './show-app.js'
 
 export function installSchemeRouting (ctx: SubsystemContext, shell: Pick<ShellServices, 'schemeChoices' | 'windows'>): void {
   const { routing, host } = createSchemeRouting<BaseWindow>({
-    apps: createAppDirectory(() => ctx.broker),
+    apps: createAppDirectory(() => ctx.broker, (scheme) => declaredHandlers(ctx.integrations?.entries() ?? [], scheme)),
     choices: shell.schemeChoices,
     queue: new OpenUrlQueue(),
     chooseApp: async (_window, question, apps, tab) => await chooseLinkApp({ contents: tab }, question, apps),

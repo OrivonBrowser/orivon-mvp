@@ -12,10 +12,10 @@ import { shownRisk } from './risk-scale.js'
 
 /** What the shield shows for an origin, as far as softening needs it. */
 export interface ShownScore {
-  /** A Web3 Score provider judged the page and the level shown is that judgement: not what this browser observed, not a lookup under way. */
+  /** The Web3 Score provider first in the person's order judged the page and the level shown is that judgement: not what this browser observed, not a lookup under way, not a later provider's word. */
   readonly judged: boolean
   readonly level: ScoreLevel
-  /** Any chosen provider warns about the page. Always false while the one provider has no warning to give. */
+  /** Any provider the person has on warns about the page. */
   readonly anyWarning: boolean
   /** What the badge beside the origin says: the level and the provider that judged it, or `Not rated` once a provider answered with nothing. Absent while the score is pending, unreachable or no provider is chosen. */
   readonly badge: QuestionBadge | undefined

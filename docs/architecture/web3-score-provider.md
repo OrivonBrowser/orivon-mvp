@@ -91,8 +91,8 @@ An identifier is `<type>:<value>`, ASCII with no whitespace.
 
 | Type | Value | Subject | Looked up by Orivon in this build |
 |---|---|---|---|
-| `sha256` | 64 lowercase hex: an Orivon bundle hash ([bundle-hash.md](bundle-hash.md)) | `website` | yes |
-| `cid` | A CIDv1 in lowercase base32: the root of IPFS content | `website` | yes |
+| `sha256` | 64 lowercase hex: an Orivon bundle hash ([bundle-hash.md](bundle-hash.md)) | `website`; `connection`, for an installed integration ([below](#connection-identifiers)) | yes |
+| `cid` | A CIDv1 in lowercase base32: the root of IPFS content | `website`; `connection`, for an installed integration (provisional, [below](#connection-identifiers)) | yes |
 | `arw` | An Arweave transaction id: 43 characters of base64url, exactly | `website` | no |
 | `btmh` | A torrent's SHA-256 multihash in lowercase hex: `1220` and 64 hex characters, 68 in all | `website` | no |
 | `btih` | A torrent's SHA-1 info-hash in lowercase hex: 40 characters. An older, weaker hash than `btmh` | `website` | no |
@@ -104,8 +104,22 @@ An identifier is written exactly as its row says: another case, length, padding 
 that type, and a value that breaks its form is not looked up. A provider that does not know a type simply has no entry for it, and a client that does not
 know a type never asks for it, so a provider may add types without breaking an older client.
 
-A provider may publish operation and connection subjects now; this build of Orivon reads only
-`website` buckets, and reads a website's operations and connections from inside its evaluation.
+A provider may publish operation and connection subjects now; this build of Orivon reads `website`
+buckets and, for an installed integration, `connection` buckets
+([Connection levels](#connection-levels)). It reads a website's operations and connections from inside
+its evaluation, and no operation bucket.
+
+### Connection identifiers
+
+A connection evaluation may be about an integration a person installed, named by the identifier of the
+content it was pinned from. In this build that identifier is always the `sha256:` bundle hash
+([bundle-hash.md](bundle-hash.md)) of the files Orivon pinned at install, also for a site served from IPFS. A `cid:` root is
+*provisional* for this subject: it will be read once the install record carries the root, and a provider that files an
+integration's rating under `cid:` is not found until then. Its `id` is that identifier and it sits in the bucket of the
+SHA-256 of that identifier, like any other entry. The evaluation says how well connected the integration
+is on the connection scale, and nothing else of it is read. A reader that does not know the pairing never
+asks for such a bucket, and a provider that has no connection subject answers 404, which is "no
+rating". No field is added to version 1, and a version 1 reader that finds the entry ignores it.
 
 ## The evaluation
 
@@ -217,7 +231,7 @@ grant is the person's consent to that pattern.
 
 What follows bounds this build of Orivon, not the standard.
 
-- **Orivon's own provider until changed.** Settings, Web3, "Web3 Score provider" holds the official provider's address, `ipfs://attila.orivonstack.eth/score`, in a profile with none saved; a person who clears it saves the empty value and asks nothing of anyone, and one who types another address asks that one (`ADR-0056`).
+- **Orivon's own provider until changed.** The registry of integrations lists the providers (Integrations, under Scores). A profile with none chosen has Attila, whose address is `ipfs://attila.orivonstack.eth/score`, on; a person who turns it off asks nothing of anyone, and one who installs another provider asks that one as well, or alone once Attila is off (`ADR-0056`, [Several providers](#several-providers)).
 - **Only over DDOC.** A site is looked up only when its observed Website level is 2, so the files
   shown are the files the identifier names: an installed app's bundle hash, or the CID a `.eth`
   name or an `ipfs://` address resolved to. On a local origin in developer mode, the bundle hash
@@ -256,8 +270,8 @@ What follows bounds this build of Orivon, not the standard.
   `domain` when the evaluation lists no names) and the pointers verified, turns the notice
   into the question "switch to the new version?". No evaluation, no provider or an unreachable one
   leaves the notice and the key icon's Trust & Force update (`ADR-0056`).
-- **Softens a high-risk colour, never what a site may do.** When the first provider's judged Level 4 is what the
-  shield shows, no provider warns and `consent.softenForLevel4` is on (the default), a site's high-risk requests
+- **Softens a high-risk colour, never what a site may do.** When the judged Level 4 the shield shows is the first
+  provider's in the person's order, no provider warns and `consent.softenForLevel4` is on (the default), a site's high-risk requests
   show in amber instead of red and without the double press. Severe requests never change, a lookup that is pending
   or unreachable never softens, and the broker grants the same either way
   (`ADR-TBD-four-risk-levels-and-softening-by-web3-score`).
@@ -283,3 +297,47 @@ What follows bounds this build of Orivon, not the standard.
   resolved in a verifier partition of that origin's own, so one page cannot learn from timing a lookup
   which sites the person opened or which another page asked about. Lookups are limited per origin to a
   burst of 128 refilling at 2 a second; past that the call rejects `limit`.
+
+## Several providers
+
+What follows bounds this build of Orivon, not the standard: a provider cannot tell how many others the person has on.
+
+The providers that are on are asked about every page, in the person's order, each with a cache of its own, and what they
+say is mixed (`src/trust/score-mix.ts`).
+
+- **Showing takes one voice.** The level shown is the first provider in the order that judged the page, named. A provider
+  that is unreachable, has no score for the page, or has not answered yet is passed over; while the first is still being
+  asked, the shield asks again soon. The Web3 Score page and the site's mark name the provider whose level they show.
+- **Unlocking takes agreement.** What a mix may loosen (a high-risk colour shown softer) needs the first provider in the order to
+  have judged Level 4 and no provider to warn. A Level 4 from a later provider, shown because the first did not answer, loosens
+  nothing. An update at a name is verified by the first provider alone.
+- **Mixing can be turned off.** With `web3.scoreMix` off only the first provider is asked, so a second one learns nothing, and
+  the level shown is the first's or none.
+- **What each provider learns.** Each provider that is asked learns what the one provider did: a bucket, and the address the
+  request came from, for every page looked up ([What the provider learns](#what-the-provider-learns)). A page that holds
+  `trust.score` makes every provider on learn the pattern of buckets one page load produces.
+- **A settings file that holds the retired key.** The address under `web3.scoreProvider` is read into the registry at each start while
+  the file holds it: it becomes the installed provider "Your provider", the only one on, with Attila installed and off.
+  A provider on this computer lives until the browser quits, so its address stays in the file and the row is rebuilt at the next
+  start.
+
+## Connection levels
+
+What follows bounds this build of Orivon, not the standard. A connection level says how well connected an integration is: the
+code-grant prompt shows it as "Connection L1 · Attila", or as "Connection not rated". The install prompt and the integration's page
+will show it too (*provisional*: the install prompt draws no connection line yet, and the integration's page does not exist yet).
+
+- **What Orivon ships keeps Orivon's own level**, named "Orivon": the Ethereum light client, the IPFS node and the Swarm node, set
+  after reading what each connects to. In this build they have no pinned content a provider could file a rating under, so no
+  provider is asked about them.
+- **An installed integration is rated by a Web3 Score provider, or not at all.** The browser asks the providers that are on for the
+  `connection` bucket of the identifier of the content the integration was pinned from, as its install record holds it
+  ([Connection identifiers](#connection-identifiers)). The level shown is the first provider in the person's order that rated it,
+  named; with `web3.scoreMix` off only the first provider is asked. No rating, no provider on, nothing pinned, and a provider that
+  has not been reached yet all read "Connection not rated". A provider that rated it and then cannot be asked keeps its rating for as long as the client keeps its last answers (the most recent 64 integrations).
+- **Never the integration's word.** The level comes from the provider's file and the person's install record. The integration's
+  declaration, manifest and answers are not read for it, so an integration cannot rate its own connection.
+- **On the connection scale**: 1 to 3, as [Scales](#scales) gives it. A provider that publishes no connection subject leaves every
+  third-party integration "not rated".
+- **What a provider learns**: a bucket of the SHA-256 of the pinned content's identifier, and the address the request came from,
+  when the code-grant prompt that shows the level is opened. Never the identifier, and no site the person visited.

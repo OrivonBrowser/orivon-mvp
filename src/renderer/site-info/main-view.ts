@@ -86,19 +86,26 @@ function row (kind: Parameters<typeof grantIcon>[0], message: string, warning: b
 }
 
 /** A Web3site that asked for permissions and was never let in: what that means for the page, and the way back to the question. */
-function renderReviewCard (onReview: () => void): HTMLElement {
+function renderReviewCard (codes: readonly string[], onReview: () => void): HTMLElement {
   const card = document.createElement('div')
   card.className = 'review-card'
   const text = document.createElement('p')
   text.className = 'review-text'
   text.textContent = 'This Web3site asked for permissions. They are not granted, so parts of it may not work.'
+  card.append(text)
+  if (codes.length > 0) {
+    const asks = document.createElement('p')
+    asks.className = 'review-text review-codes'
+    asks.textContent = `It also asks to use: ${codes.join(', ')}`
+    card.append(asks)
+  }
   const button = document.createElement('button')
   button.type = 'button'
   button.id = 'review-permissions'
   button.className = 'btn-primary'
   button.textContent = 'Review permissions'
   button.addEventListener('click', onReview)
-  card.append(text, button)
+  card.append(button)
   return card
 }
 
@@ -167,7 +174,7 @@ export function renderMainPage (
     }
   }
   container.append(header)
-  if (info.notLetIn !== undefined) container.append(renderReviewCard(callbacks.onReviewPermissions))
+  if (info.notLetIn !== undefined) container.append(renderReviewCard(info.notLetInCodes ?? [], callbacks.onReviewPermissions))
   if (info.update !== undefined) container.append(renderUpdateCard(info.update, updateFailure, { onApply: callbacks.onApplyUpdate }))
 
   if (isFile) {

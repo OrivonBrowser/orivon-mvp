@@ -3,8 +3,10 @@
 // `../integrations/builtin-health.ts`'s and `../integrations/seed-builtins.ts`'s.
 
 import { session } from 'electron'
+import { useEngineSource } from '../browsing/search-engines.js'
 import { createBuiltinHealth } from '../integrations/builtin-health.js'
 import type { HealthSettingKey } from '../integrations/builtin-health.js'
+import { engineSourceOver, enginesSignature } from '../integrations/builtins/search.js'
 import { mirrorBuiltins } from '../integrations/seed-builtins.js'
 import { publishIntegrationHealth } from '../registry.js'
 import type { SubsystemContext } from '../registry.js'
@@ -18,11 +20,20 @@ const HEALTH_SETTINGS: ReadonlySet<string> = new Set<HealthSettingKey>(['web3.li
 
 /**
  * Registers the rows that follow a setting or an extension and publishes the health every row reports. The session's loaded
- * extensions are the truth for what is enabled: an extension loads before the registry file says so.
+ * extensions are the truth for what is enabled: an extension loads before the registry file says so. The search engines the
+ * address bar offers are the registry's rows from here, and `searchEnginesChanged` is told when those change.
  */
-export function startBuiltins (settings: SettingsStore, ctx: SubsystemContext): void {
+export function startBuiltins (settings: SettingsStore, ctx: SubsystemContext, searchEnginesChanged: () => void): void {
   const { integrations } = ctx
   if (integrations === undefined) return
+  useEngineSource(engineSourceOver(() => integrations.entries()))
+  let engines = enginesSignature(integrations.entries())
+  integrations.onChange(() => {
+    const next = enginesSignature(integrations.entries())
+    if (next === engines) return
+    engines = next
+    searchEnginesChanged()
+  })
   const loaded = session.defaultSession.extensions
   const extensions = {
     list: () => {
@@ -39,7 +50,7 @@ export function startBuiltins (settings: SettingsStore, ctx: SubsystemContext): 
       }
     }
   }
-  mirrorBuiltins(integrations, { settings: { get: (key) => settings.get(key), onChange: (listener) => settings.onChange(listener) }, extensions })
+  mirrorBuiltins(integrations, { settings: { get: (key) => settings.get(key), set: (key, value) => { settings.set(key, value) }, onChange: (listener) => settings.onChange(listener) }, extensions })
 
   const nym = nymSourceFor(ctx)
   publishIntegrationHealth(ctx, createBuiltinHealth({
@@ -49,6 +60,7 @@ export function startBuiltins (settings: SettingsStore, ctx: SubsystemContext): 
     swarm: swarmNode,
     nym,
     entries: () => integrations.entries(),
+    revocationOf: integrations.revocationOf,
     hasProvider: (code, caller) => ctx.standards?.router.hasProvider(code, caller) ?? false,
     onChange: (listener) => {
       const stops = [
