@@ -312,9 +312,9 @@ and the spec replaces the line.
 | `BTC_NET_0_1` | `use-null-without-provider` |
 | `BTC_PRICE_0_1` | `use-null-without-provider` |
 | `CRYPTO_ACCESS_0_1` | `crypto-access-code-answers` |
-| `ETH_NET_0_1` | not covered: no spec asks for this code from a page |
+| `ETH_NET_0_1` | not covered: no spec calls this code's functions from a page |
 | `ETH_PRICE_0_1` | `use-null-without-provider` |
-| `IPFS_0_1` | not covered: no spec asks for this code from a page |
+| `IPFS_0_1` | not covered: no spec calls this code's functions from a page |
 | `NAMES_0_1` | `names-code-resolves` |
-| `SWARM_0_1` | not covered: no spec asks for this code from a page |
-| `WEB3_SCORE_0_1` | not covered: no spec asks for this code from a page |
+| `SWARM_0_1` | not covered: no spec calls this code's functions from a page |
+| `WEB3_SCORE_0_1` | not covered: no spec calls this code's functions from a page |
