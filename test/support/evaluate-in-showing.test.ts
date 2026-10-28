@@ -3,13 +3,13 @@ import { describe, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { evaluateInShowing } from './e2e-helpers.js'
 
-const URL = 'https://site.example/'
+const ADDRESS = 'https://site.example/'
 const chrome = { url: () => 'file:///app/out/renderer/index.html' } as unknown as Page
 
 interface FakeView { url: () => string, isClosed: () => boolean, evaluate: () => Promise<unknown> }
-const view = (answer: () => Promise<unknown>, url = URL): FakeView => ({ url: () => url, isClosed: () => false, evaluate: answer })
+const view = (answer: () => Promise<unknown>, url = ADDRESS): FakeView => ({ url: () => url, isClosed: () => false, evaluate: answer })
 const appOf = (views: () => FakeView[]): ElectronApplication => ({ windows: () => [chrome, ...views()] }) as unknown as ElectronApplication
-const read = async (app: ElectronApplication, timeoutMs?: number): Promise<unknown> => await evaluateInShowing(app, chrome, URL, () => 'unused', timeoutMs)
+const read = async (app: ElectronApplication, timeoutMs?: number): Promise<unknown> => await evaluateInShowing(app, chrome, ADDRESS, () => 'unused', timeoutMs)
 
 describe('evaluateInShowing', () => {
   it('answers with what the page showing the address says', async () => {
@@ -40,7 +40,7 @@ describe('evaluateInShowing', () => {
   })
 
   it('names the address and gives up when the page is never there, or never answers', async () => {
-    await expect(read(appOf(() => []), 300)).rejects.toThrow(`no page showing ${URL} answered within 300ms`)
-    await expect(read(appOf(() => [view(async () => await new Promise(() => {}))]), 300)).rejects.toThrow(`the page showing ${URL} did not answer within 300ms`)
+    await expect(read(appOf(() => []), 300)).rejects.toThrow(`no page showing ${ADDRESS} answered within 300ms`)
+    await expect(read(appOf(() => [view(async () => await new Promise(() => {}))]), 300)).rejects.toThrow(`the page showing ${ADDRESS} did not answer within 300ms`)
   })
 })
