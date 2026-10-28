@@ -25,12 +25,12 @@ const good: ConformanceInvoke = async (fn, args) => {
 describe('runConformance', () => {
   it('skips live vectors by default and runs the rest', async () => {
     const report = await runConformance(moduleJson() as StandardModule, good)
-    expect(report).toEqual({ passed: 1, ran: 1, skipped: 1, failed: [] })
+    expect(report).toEqual({ passed: 1, answered: 0, ran: 1, skipped: 1, failed: [] })
   })
 
   it('runs live vectors when asked', async () => {
     const report = await runConformance(moduleJson() as StandardModule, good, { includeLive: true })
-    expect(report).toEqual({ passed: 2, ran: 2, skipped: 0, failed: [] })
+    expect(report).toEqual({ passed: 2, answered: 1, ran: 2, skipped: 0, failed: [] })
   })
 
   it('hands bytes to the implementation for a hexadecimal vector argument', async () => {
@@ -45,7 +45,7 @@ describe('runConformance', () => {
     const module = moduleWith([{ fn: 'getUTXOs', args: ['not hex'], expect: { kind: 'error', code: 'invalid' } }])
     const report = await runConformance(module, async () => { called = true; return [] })
     expect(called).toBe(false)
-    expect(report).toEqual({ passed: 1, ran: 1, skipped: 0, failed: [] })
+    expect(report).toEqual({ passed: 1, answered: 0, ran: 1, skipped: 0, failed: [] })
   })
 
   it('fails a vector whose arguments break the shape unless it expects invalid', async () => {
@@ -146,20 +146,31 @@ describe('runConformance', () => {
     const calls: string[] = []
     const report = await runConformance(module as StandardModule, async (fn) => { calls.push(fn); throw new Coded('unavailable') })
     expect(calls).toEqual(['broadcastTransaction'])
-    expect(report).toEqual({ passed: 1, ran: 1, skipped: 1, failed: [] })
+    expect(report).toEqual({ passed: 1, answered: 0, ran: 1, skipped: 1, failed: [] })
   })
 
   it('skips every vector of a core-answered module', async () => {
     const module = moduleJson()
     module.coreAnswered = true
     const report = await runConformance(module as StandardModule, async () => { throw new Error('must not be called') })
-    expect(report).toEqual({ passed: 0, ran: 0, skipped: 2, failed: [] })
+    expect(report).toEqual({ passed: 0, answered: 0, ran: 0, skipped: 2, failed: [] })
   })
 
   it('counts a vector naming a function the module lacks as failed', async () => {
     const module = moduleWith([{ fn: 'constructor', args: [], expect: { kind: 'shape' } }])
     const report = await runConformance(module, good)
     expect(report).toMatchObject({ ran: 1, passed: 0, failed: [{ fn: 'constructor' }] })
+  })
+
+  it('counts as answered only a passed vector that expected a value or a shape', async () => {
+    const module = moduleWith([
+      { fn: 'getBlockHeight', args: [], expect: { kind: 'equals', value: 840000 } },
+      { fn: 'getUTXOs', args: ['76a914'], expect: { kind: 'shape' } },
+      { fn: 'getUTXOs', args: ['not hex'], expect: { kind: 'error', code: 'invalid' } },
+      { fn: 'getBlockHeight', args: [], expect: { kind: 'equals', value: 1 } }
+    ])
+    const report = await runConformance(module, good)
+    expect(report).toMatchObject({ ran: 4, passed: 3, answered: 2 })
   })
 
   it('reports every failing vector', async () => {
