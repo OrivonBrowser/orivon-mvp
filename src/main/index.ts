@@ -3,6 +3,7 @@ import { app, BaseWindow, dialog, nativeTheme, screen, session } from 'electron'
 import { createShellWindow, resolveDashboardUrl } from './shell/window.js'
 import { fileProtocolFuse } from './local-files/file-fuse.js'
 import { answerLaunch } from './shell/opener.js'
+import { openBeside } from './shell/open-beside.js'
 import { createShellServices } from './shell/shell-services.js'
 import { createShellSoftening } from './shell/shell-softening.js'
 import { runShellInstallers } from './shell/shell-installers.js'
@@ -41,7 +42,6 @@ import { handleOpenUrl } from './os/open-url.js'
 import { handleOpenFile } from './os/open-file.js'
 import { removeAfterExit, removePrivateDir, sweepPrivateDirs } from './launch/private-session.js'
 import { copyPrivateExtensions } from './launch/private-extensions.js'
-import { copyPrivateIntegrations } from './launch/private-integrations.js'
 import { copyPrivatePicture } from './launch/private-picture.js'
 import { loadFetchStack } from './startup/fetch-stack.js'
 import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
@@ -53,6 +53,7 @@ import { dialogCallerFor } from './install/dialog-caller.js'
 import { DEFAULT_LOAD_ORDER, parseLoadOrder } from '../protocols/resolution/load-order.js'
 import { createPageScoreLookup } from './browsing/page-score-lookup.js'
 import { installStandards } from './standards/install-standards.js'
+import { startBuiltins } from './networks/builtins-runner.js'
 import { installSchemeRouting } from './scheme-routing/install-scheme-routing.js'
 import { netFetchJson } from './browsing/score-provider-client.js'
 import { isDevEthName } from './dev/eth-resolver.js'
@@ -185,9 +186,8 @@ export function boot (runtime: Runtime): void {
   })
 
   void app.whenReady().then(async () => {
-    // A private session this process made for itself gets its extensions and integrations now, before any subsystem reads its folder; no window exists to hold up.
+    // A private session this process made for itself gets its extensions now, before any subsystem reads its folder; no window exists to hold up.
     if (runtime.extensionsFrom !== undefined) {
-      copyPrivateIntegrations(runtime.extensionsFrom, runtime.dir)
       await Promise.all([copyPrivateExtensions(runtime.extensionsFrom, runtime.dir), copyPrivatePicture(runtime.extensionsFrom, runtime.dir)])
     }
     const ctx = createSubsystemContext(app, runtime.isPrivate, runtime.launch.kind === 'private' ? runtime.launch.tunnel ?? null : null)
@@ -221,7 +221,11 @@ export function boot (runtime: Runtime): void {
     // is about to show one.
     publishWindowForSender(ctx, (sender) => shell.windows.findTab(sender)?.window.window)
     // The same lateness: the app-update offers look at open tabs and ask the chosen Web3 Score provider.
-    publishOpenTabs(ctx, { on: (origin) => shell.windows.liveTabsOn(origin), origins: () => shell.windows.liveTabOrigins() })
+    publishOpenTabs(ctx, {
+      on: (origin) => shell.windows.liveTabsOn(origin),
+      origins: () => shell.windows.liveTabOrigins(),
+      open: (url, from) => { openBeside(shell.windows, url, from) }
+    })
     publishScoreVerdictFor(ctx, shell.scoreProvider.verdictFor)
     // Asked by every consent surface, long after this line: whether a site's high-risk rows are shown softened.
     publishScoreSofteningFor(ctx, createShellSoftening({ siteTrustFor: (origin) => shell.windows.liveTabsOn(origin).length === 0 ? undefined : shell.windows.focused()?.siteTrustFor?.(origin), enabled: () => shell.settings.get('consent.softenForLevel4') }))
@@ -254,6 +258,8 @@ export function boot (runtime: Runtime): void {
     applyThemeSetting(shell.settings, nativeTheme)
     // The proxy an app can be routed through is the saved one until now; from here the setting itself.
     ctx.routes?.followSettings(shell.settings)
+    // The built-in integrations that mirror a setting or an extension follow it from here, and report the health of the nodes the settings switch.
+    startBuiltins(shell.settings, ctx)
     // The host starts only when a .eth address is needed, by which time the settings have been read: the person's choice reaches it.
     configureVerifier({
       lightClientEnabled: () => shell.settings.get('web3.lightClient'),

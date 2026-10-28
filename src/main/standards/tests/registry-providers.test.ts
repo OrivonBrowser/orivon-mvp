@@ -1,0 +1,124 @@
+import { describe, expect, it } from 'vitest'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { move, setState } from '../../../integrations/registry-edit.js'
+import { topLevel } from '../../../standards/call-context.js'
+import { createIntegrationsService } from '../../integrations/integrations-service.js'
+import type { IntegrationsService } from '../../integrations/integrations-service.js'
+import { ORIGIN, builtIn, grantFor, installed, nodeDeclaration, profile } from '../../integrations/tests/support.js'
+import { createRegistryProviders } from '../registry-providers.js'
+import type { RegistryProviders } from '../registry-providers.js'
+import type { CodeProvider } from '../standard-router.js'
+import { createStandardsService } from '../standards-service.js'
+import type { StandardsService } from '../standards-service.js'
+
+const never = new AbortController().signal
+const READ = 'ETH_NET_0_1_READONLY'
+const SITE = 'https://bisq.eth'
+
+const provider = (id: string, answer: unknown, extra: Partial<CodeProvider> = {}): CodeProvider =>
+  ({ id, name: id, where: 'this computer', codes: ['ETH_NET_0_1'], call: async () => answer, ...extra })
+const node = (name: string) => builtIn(name, 'network-node', READ, { provides: [READ] })
+const ref = (name: string, key = READ): { id: string, key: string } => ({ id: `builtin:${name}`, key })
+
+interface Setup { readonly service: IntegrationsService, readonly standards: StandardsService, readonly table: RegistryProviders }
+
+/** Two built-in nodes in the registry, each answered by a provider of the same name, with the table in charge of the book. */
+function setup (names: readonly string[] = ['a', 'b']): Setup {
+  const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
+  service.seedBuiltIns(names.map(node))
+  const standards = createStandardsService({ now: Date.now })
+  const table = createRegistryProviders({ integrations: service, held: (code) => standards.providers.held(code), coreFor: (code) => standards.providers.coreFor(code) })
+  standards.providers.govern(table)
+  names.forEach((name, index) => {
+    standards.providers.add(provider(name, 100 + index))
+    table.bind(`builtin:${name}`, name)
+  })
+  return { service, standards, table }
+}
+
+const ids = (standards: StandardsService, code = 'ETH_NET_0_1', caller?: string): string[] => standards.providers.providersFor(code, caller as never).map((entry) => entry.id)
+const blockNumber = { code: READ, fn: 'blockNumber', args: [] as unknown[] }
+const ask = async (standards: StandardsService): Promise<unknown> => await standards.useRouter.call({ ...topLevel(SITE, Date.now(), 10_000), ...blockNumber }, never)
+
+describe('the providers of the registry', () => {
+  it('answer in the order of the rows, follow a reorder, and skip a row that is off or asks', async () => {
+    const { service, standards } = setup()
+    expect(ids(standards)).toEqual(['a', 'b'])
+    await expect(ask(standards)).resolves.toBe(100)
+
+    service.change((entries) => move(entries, ref('b'), 0))
+    expect(ids(standards)).toEqual(['b', 'a'])
+    await expect(ask(standards)).resolves.toBe(101)
+
+    service.change((entries) => setState(entries, ref('b'), 'off'))
+    expect(ids(standards)).toEqual(['a'])
+    service.change((entries) => setState(entries, ref('a'), 'ask'))
+    expect(ids(standards)).toEqual([])
+    expect(standards.useRouter.hasProvider(READ, SITE)).toBe(false)
+    await expect(ask(standards)).rejects.toMatchObject({ code: 'unavailable' })
+
+    service.change((entries) => setState(entries, ref('a'), 'on'))
+    await expect(ask(standards)).resolves.toBe(100)
+  })
+
+  it('leave a provider silent while its row is not in the registry, and let a provider no row stands for answer after the rows', () => {
+    const { standards, table } = setup(['a'])
+    standards.providers.add(provider('stray', 7))
+    table.bind('builtin:missing', 'stray-too')
+    standards.providers.add(provider('stray-too', 8))
+    expect(ids(standards)).toEqual(['a', 'stray'])
+  })
+
+  it('follow an installed row among the built-ins by its place, through the provider bound to its id', () => {
+    const { service, standards, table } = setup(['a'])
+    const declaration = nodeDeclaration('mine', [READ])
+    expect(service.install(installed(declaration, READ)).ok).toBe(true)
+    standards.providers.add(provider('mine-adapter', 300))
+    table.bind(`${ORIGIN}#mine`, 'mine-adapter')
+    expect(ids(standards)).toEqual(['a', 'mine-adapter'])
+    service.change((entries) => move(entries, { id: `${ORIGIN}#mine`, key: READ }, 0))
+    expect(ids(standards)).toEqual(['mine-adapter', 'a'])
+  })
+
+  it('serve a namespace by its row, so each row answers only the names of its key', () => {
+    const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
+    const standards = createStandardsService({ now: Date.now })
+    const table = createRegistryProviders({ integrations: service, held: (code) => standards.providers.held(code), coreFor: (code) => standards.providers.coreFor(code) })
+    standards.providers.govern(table)
+    service.seedBuiltIns([builtIn('ens', 'name-resolution', '.eth', { provides: ['NAMES_0_1'] }), builtIn('sol', 'name-resolution', '.sol', { provides: ['NAMES_0_1'] })])
+    standards.providers.add(provider('resolver', 1, { codes: ['NAMES_0_1'] }))
+    table.bind('builtin:ens', 'resolver')
+    table.bind('builtin:sol', 'resolver')
+    const served = standards.providers.providersFor('NAMES_0_1')
+    expect(served.map((entry) => entry.keys)).toEqual([['.eth'], ['.sol']])
+    service.change((entries) => setState(entries, { id: 'builtin:sol', key: '.sol' }, 'off'))
+    expect(standards.providers.providersFor('NAMES_0_1').map((entry) => entry.keys)).toEqual([['.eth']])
+  })
+
+  it('give an integration the row it named for its own calls, and the person\'s order again once that row is off', () => {
+    const { service, standards } = setup()
+    const declaration = nodeDeclaration('caller', [READ])
+    service.install(installed(declaration, READ))
+    const principal = integrationPrincipal(ORIGIN, 'caller')
+    if (principal === null) throw new Error('no principal')
+    service.grants.put(grantFor(declaration, ORIGIN, { providerOverrides: { [READ]: 'builtin:b' } }))
+    expect(ids(standards, 'ETH_NET_0_1', principal)).toEqual(['b'])
+    expect(ids(standards, 'ETH_NET_0_1', SITE)).toEqual(['a', 'b'])
+    service.change((entries) => setState(entries, ref('b'), 'off'))
+    expect(ids(standards, 'ETH_NET_0_1', principal)).toEqual(['a'])
+  })
+
+  it('keep the core\'s own providers apart', () => {
+    const { standards, table } = setup(['a'])
+    standards.providers.add(provider('core', 1, { codes: ['CRYPTO_ACCESS_0_1'] }), { core: true })
+    expect(table.coreFor('CRYPTO_ACCESS_0_1').map((entry) => entry.id)).toEqual(['core'])
+    expect(table.providersFor('CRYPTO_ACCESS_0_1')).toEqual([])
+  })
+
+  it('give the order back to the book when the table is released', () => {
+    const { standards } = setup()
+    standards.providers.govern(undefined)
+    standards.providers.add(provider('c', 102))
+    expect(ids(standards)).toEqual(['a', 'b', 'c'])
+  })
+})

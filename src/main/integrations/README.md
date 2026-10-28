@@ -7,13 +7,16 @@ checks, keeps and announces every change. The model, the changes and the record'
 
 | File | What it is |
 |---|---|
-| `stored-file.ts` | reads a JSON file of the stores as untrusted text; a file that cannot be used is copied beside itself as `<name>.corrupt` |
+| `stored-file.ts` | reads a JSON file of the stores as untrusted text; a file that cannot be used is copied beside itself as `<name>.corrupt` when a store may write over it (the readers that only look never copy), and one over the size limit is left alone |
 | `entry-codec.ts` | how a built-in's choices and an installed row are written and read back; an installed row is rebuilt from its pinned declaration and must hash to the hash it carries |
 | `registry-store.ts` | `integrations/builtins.json` and `integrations/installed.json`; `readInstalledNamespacesBeforeReady` for the verifier's start |
 | `grant-store.ts` | `integrations/grants.json`, the record of what the person accepted, by principal |
 | `registry-assembly.ts` | puts the files and the built-ins this build ships together at start-up, and repairs what a hand-edited file would break |
 | `integrations-service.ts` | `IntegrationsService`: the rows, `providersFor`, `onChange`, `seedBuiltIns`, `change`, `install`, `uninstall`, `setPrivateWindows` and the grant store |
-| `integrations-subsystem.ts` | creates the service and publishes it as `ctx.integrations` |
+| `integrations-subsystem.ts` | creates the service, publishes it as `ctx.integrations` and registers the built-ins |
+| `builtins/` | the rows this build ships, one source for each feature (`network-nodes`, `name-resolution`, `tunnels`, `loading`, `dashboard`, `extensions`, `standards`); `index.ts` lists them in `BUILTIN_SOURCES`, where a feature that ships a built-in appends one line |
+| `seed-builtins.ts` | registers the sources at each start, and keeps the rows that mirror a setting or an extension level with it |
+| `builtin-health.ts` | what each row reports about itself, from the switch in Settings, the node or tunnel, and the codes it uses |
 | `install-plan.ts` | `buildInstallPlan` (what installing a site's integrations would do, and why a declaration is refused) and `checkDeclaration` (the checks of one declaration, which use on the fly runs too) |
 | `install-refusals.ts` | the words and the code of every refusal an install makes |
 | `planned-uses.ts`, `reach-checks.ts`, `reach-tables.ts` | the rows of the codes a declaration uses, the reach-class refusals, and the tables they read (the reach class of each type, the verdict on each official function) |
@@ -25,9 +28,14 @@ TypeScript over `node:fs` and runs under plain vitest.
 **What it depends on.** [`src/integrations/`](../../integrations/) (the model, the changes, the record),
 [`src/contracts/`](../../contracts/), [`src/broker/policy/`](../../broker/policy/) (principals, origins, the standard-code rules),
 [`src/broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts), and
-[`src/loader/manifest/integrations.ts`](../../loader/manifest/integrations.ts) (the reader of a pinned declaration and its hash).
-The install plan also reads the types of [`src/loader/`](../../loader/) (the first-visit read of a manifest), [`src/standards/`](../../standards/)
-(the modules, the risk table), [`../consent/score-softening.ts`](../consent/score-softening.ts) and [`../standards/`](../standards/) (types only).
+[`src/loader/manifest/integrations.ts`](../../loader/manifest/integrations.ts) (the reader of a pinned declaration and its hash),
+[`src/standards/official/`](../../standards/official/) (the modules a row is registered for) and
+[`src/protocols/resolution/load-order.ts`](../../protocols/resolution/load-order.ts) (the sources of 'Load sites from'). It reads the
+types of the nodes, the light client and Nym from [`../verifier/`](../verifier/), [`../route/`](../route/) and
+[`../../protocols/local-node/`](../../protocols/local-node/), and nothing else of them. The install plan reads the types of
+[`src/loader/`](../../loader/) (the first-visit read of a manifest), the modules and the risk table of [`src/standards/`](../../standards/),
+and the type of the score lookup in [`../consent/score-softening.ts`](../consent/score-softening.ts) and of the providers in
+[`../standards/standard-router.ts`](../standards/standard-router.ts).
 
 **What it must never import.** `electron`, and anything that opens a connection or a window.
 
@@ -64,12 +72,28 @@ choices copied with the preferences, and the installed rows, records and code gr
 carried over for the integrations the person allowed), runs the built-ins whose own switch is on, and holds every change
 in memory. It refuses what would make it another registry: `install`, `uninstall` and `setPrivateWindows` answer
 `private-session`, and so does a `change` that adds or drops a row or touches the switch. The switch is the person's, set
-in a normal window. An exclusive group whose active row was not let in is served there by the built-in that sat idle
-beside it, as it is after that row is removed; a group whose built-ins are all off has nothing active.
+in a normal window. An exclusive group with no active row among those let in is served there by its idle built-in, including
+one the person left with nothing active in a normal window; a group whose built-ins are all off has nothing active.
 
 **The namespaces before Electron is ready.** `readInstalledNamespacesBeforeReady` reads `installed.json` synchronously, by the
 same checks as the service, and answers the keys of the name-resolution rows that are not off. It does not check them
 against the namespace grammar or the reserved list: a caller that composes them into a command-line switch has to.
+
+**A built-in is registered by the browser at each start, and its choices are the person's.** `describeBuiltins` lists
+every row from `BUILTIN_SOURCES` and `seedBuiltIns` adds the ones that are not there, so a row keeps the order, state
+and answer to 'Allow in private windows' the person gave it. A source is a pure function of `BuiltinEnv`, which is why a
+private session leaves out a row by describing less. No row is ever removed: the service refuses an edit that drops a
+built-in, whichever path asks, and a row that is not described at a start keeps its remembered choices.
+
+**A row that mirrors something else is read through, never written.** The tunnel is chosen in Settings
+(`network.route.kind`), the load order in Settings (`web3.loadOrder`) and uBlock Origin in the Extensions page, and each of
+those stays the one writer. `mirrorBuiltins` puts the rows where those say, at start and at each change, and applies an edit
+only when it would change a row. An installed tunnel the person made active is left alone. The extension's own switch,
+not the registry file, is what 'enabled' means for uBlock Origin, because an extension loads before the file is written.
+
+**Health is its own row's condition first, then what the row uses.** A node reads its switch in Settings before what the node
+says, so 'Turned off in Settings' wins over a stale state. A use is unmet when no row that is on and works provides it; when
+no row stands for the code at all, the router's answer decides. Health reads state and never calls a provider, so a cycle of uses cannot make it loop.
 
 **A call is judged by where its arguments go, not by its `effect`.** Every function of a network code has the effect
 `network`, reads included, so the effect cannot tell a balance read from a name lookup. `reach-tables.ts` holds a verdict

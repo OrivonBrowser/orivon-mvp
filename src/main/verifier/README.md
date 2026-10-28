@@ -202,15 +202,22 @@ host: the running host is sent `ipfs-lookup` and asks a name service for an IPNS
 `forgetIpfsNodeData` (clearing cached data or all history) stops the node, deletes its database once the process has
 exited, and replaces the partition salt (`verifier-store.ts`).
 
-**A principal's code reads and keeps in a partition named with a generation.** `codePartition(principal, generation)`
-(`verifier-requests.ts`) names it: `code:<principal>` at generation 0, `code:<principal>#<generation>` after. A site principal
-holds no `#` and an integration's declaration id cannot, so no name is another principal's. Delete raises a site's generation
-(`CodePartitions.retire`, kept in `verifier/code-partitions.json`, keyed by a salted hash so the file names no site), so
-what the IPFS node cached for the code under the old name can no longer be asked for; the node has no call that drops a partition,
-and an unpin leaves its blocks as cache. The same file records each principal that asked the node to keep something, before the ask is sent (an
-ask that times out can still land), because those are the only ones whose pins Delete has to let go of, and the node is not
-started for any other. `createCodeFilesForgetter` is the per-principal forget (unpin every pin, then retire), called by the Delete of a site for each
-principal of it. Both records are emptied with the salt. The name is built in main, so the host
+**A principal's code reads and keeps in a partition named with its profile and a generation.** `codePartition(principal,
+generation, profile)` (`verifier-requests.ts`) names it for every request of `verifierIpfsGet`, `verifierSwarmGet`,
+`verifierIpfsAdd`, `verifierIpfsPin` and `verifierIpfsPins`. The profile is the one `RouteHub.profileFor` gives the origin the code runs for:
+`code:<principal>` for a website that follows the default session, and `code:<profile>:<principal>` for one in the profile `nym`,
+`socks5` or `direct`, so a site the person moves into a profile with storage of its own finds none of what the same principal kept
+outside it, and none of what it keeps there is found outside. Generation 0 is that name and a later one appends `#<generation>`. A
+site principal holds no `#` and an integration's declaration id cannot, so no name is another principal's. Delete raises a site's
+generation (`CodePartitions.retire`, kept in `verifier/code-partitions.json`, keyed by a salted hash so the file names no site),
+which belongs to the principal and so renames its partition in every profile at once; what the IPFS node cached for the code under
+the old name can no longer be asked for; the node has no call that drops a partition, and an unpin leaves its blocks as cache. The same
+file records each principal that asked the node to keep something, before the ask is sent (an ask that times out can still land),
+because those are the only ones whose pins Delete has to let go of, and the node is not started for any other.
+`createCodeFilesForgetter` is the per-principal forget (unpin every pin, then retire), called by the Delete of a site for each
+principal of it. It asks with no origin, so it lists the shared partition's pins and none of a profile's: a pin kept inside a
+profile is not let go of, and under the retired name it counts against the pin budget until cached data is cleared; Remove of a
+profile's separate storage reaches nothing a principal kept on the node. Both records are emptied with the salt. The name is built in main, so the host
 needs no restart. The partition of the website itself (its mounts, `<origin>`) is named in five places, one of them in the host,
 and is not retired.
 
