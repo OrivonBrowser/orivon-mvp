@@ -86,6 +86,8 @@ export interface ImportDeps<C> {
   /** What the registry says of these codes for the site (`broker.use.plan`): which it defines, with which groups, and which the site holds. */
   readonly codeGrantPlan: (origin: string, codes: readonly string[]) => CodeGrantPlan
   readonly codeFactsOf: FactsOf
+  /** Asks the score providers to rate the connection of what would answer each code, so the question reads settled levels; a failure leaves the question as it stands. */
+  readonly refreshConnections: (codes: readonly string[]) => Promise<void>
   /** Remembers `groups` of `code` for the site, as the Allow button of the code prompt does; false when the broker refused. */
   readonly giveCodeGrant: (origin: string, code: string, groups: readonly string[]) => boolean
   /** Whether Orivon holds an offline copy of the site now. */
@@ -227,6 +229,7 @@ async function restorePermissions<C> (deps: ImportDeps<C>, origin: string, archi
 
   const held = new Set(archived.capabilities.map((entry) => entry.capability))
   const offered = rows.filter((row) => held.has(row.capability) && (row.canTurnOn || row.on))
+  if (archivedCodes.length > 0) await deps.refreshConnections(archivedCodes.map((entry) => entry.code)).catch(() => {})
   const codes = archivedCodes.length === 0
     ? { choices: [], rows: [], undescribed: [] }
     : archivedCodeOffer(archivedCodes, deps.codeGrantPlan(origin, archivedCodes.map((entry) => entry.code)), deps.codeFactsOf, MAX_CHOICES - offered.length)
