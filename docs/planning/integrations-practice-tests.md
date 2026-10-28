@@ -1175,6 +1175,45 @@ PT-S2-03b-3  An active installed row that is not allowed in private windows leav
 
 ### S2-04 Built-ins registered; router reads the registry; health incl. unmet uses
 
+```
+PT-S2-04-1  Turning the IPFS node off shows 'Needs setup: Turned off in Settings' within two seconds, and working again once the node answers
+  Added:     2026-10-28, S2-04, branch wip/int-S2-04
+  Check:     The IPFS node's row reads needs setup, in the words of Settings, within two seconds of the person turning the node off, and reads working again after it is turned on and its /health answers.
+  Why here:  The unit tests feed the health table fake node states and settings; only the real shell shows that the node's own state, the setting and the page reach each other in time, and that the node, started again, reports ready only once /health answers.
+  Setup:     The ordinary build with the real IPFS node (not the e2e build, which serves IPFS from its own endpoints); the Integrations page (S2-06) and its Health view (S2-07b), or ctx.integrationHealth read from the main process, for the row 'builtin:ipfs-node'.
+  Steps:     1. Open the Integrations page and read the IPFS node's row. 2. In Settings, under Web3, 'Load sites from', set the IPFS node row to Off. 3. Read the row again within two seconds. 4. Set it to On and open an ipfs:// address so the node starts. 5. Read the row while the node starts and after.
+  Expected:  Step 1: working (or starting). Step 3: Needs setup: Turned off in Settings. Step 5: starting while the node starts, then working once /health answers.
+  Failure:   The row still reads working after two seconds (the page does not hear the setting change), the row reads failing in step 3 (the setting did not come first), or it reads working while the node is still starting.
+  Evidence:  A screenshot of the row in each step, with the time of each read
+  Status:    open
+```
+
+```
+PT-S2-04-2  With the light client off, ENS reads 'Needs setup: no Ethereum node' and 'Find one' opens the sheet for the code
+  Added:     2026-10-28, S2-04, branch wip/int-S2-04
+  Check:     Turning the Ethereum light client off makes the built-in ENS row read 'no Ethereum node' with the code ETH_NET_0_1_READONLY attached, the Health card offers 'Find one', and pressing it opens the missing-provider sheet for that code.
+  Why here:  The unit tests cover the table that finds an unmet use and the sheet separately; only the real shell shows the two joined by the card, and that the sheet opens for the code the health carries.
+  Setup:     The ordinary build with ORIVON_ETH_LIGHT_CLIENT=on for the first read; the Health view (S2-07b) of the Integrations page, and the sheet of S1-14b.
+  Steps:     1. Open the Health view with the light client on and synced: ENS is not listed. 2. In Settings, under Web3, turn the light client off. 3. Read the Health view. 4. Press 'Find one' on the ENS card. 5. Turn the light client on and read the view again.
+  Expected:  Step 3: a card for ENS reading Needs setup: no Ethereum node, with 'Find one'. Step 4: the sheet for ETH_NET_0_1_READONLY opens. Step 5: the card is gone once the client has synced; while it syncs the Ethereum light client's own card reads still syncing.
+  Failure:   ENS keeps working with the light client off (the unmet use looks only at the router, which still has the row), the card names no code (the sheet cannot open), or ENS stays on the card after the client has synced.
+  Evidence:  A screenshot of the card before and after, and the sheet's title
+  Status:    open
+```
+
+```
+PT-S2-04-3  The tunnel, the load order and uBlock Origin chosen elsewhere show in the registry, and a built-in cannot be removed
+  Added:     2026-10-28, S2-04, branch wip/int-S2-04
+  Check:     In the Integrations page the active tunnel, the order and mode of the 'Load sites from' sources and the switch of uBlock Origin match what Settings and the Extensions page say, and no built-in row offers Remove.
+  Why here:  The unit tests drive the mirrors with fake settings and extension events; only the real shell shows the settings store and the session's extension events reaching them, and a profile that has never seen the registry starting with every row in place.
+  Setup:     The ordinary build, a new profile (uBlock Origin is installed into it).
+  Steps:     1. Open the Integrations page and read Tunnel, Loading and Extensions. 2. In Settings, under Tunnels, choose your own SOCKS5 address. 3. In Settings, under Web3, move the IPFS gateways row above the IPFS node and set the HTTP row to On. 4. In the Extensions page turn uBlock Origin off, then remove it. 5. Read the Integrations page after each step, and again after a restart.
+  Expected:  Step 1: Nym active, the sources in their default order, uBlock Origin on. Step 2: the SOCKS5 row active and Nym idle. Step 3: the gateways above the node, HTTP on. Step 4: uBlock Origin off, and still listed, off, after the removal. The same after the restart, uBlock Origin still listed and off. No built-in row has a Remove button.
+  Failure:   A row keeps its old state after the setting changed (a mirror is not started or not listening), or a built-in row disappears.
+  Evidence:  A screenshot of the page after each step
+  Status:    open
+```
+
 ### S2-05a Install plan and its checks: reach class, governance, runnable gate, cycles, private
 
 ### S2-05b Install prompt and runner: grant record, integration-principal code grants, conformance
@@ -1288,6 +1327,46 @@ PT-S4-01-1  A real component builds against the integration WIT world and transp
 ### S4-04 Socketless WASI component runner in the host's Worker
 
 ### S4-05a Integration principal on the broker net path: egress reach rule and own route identity
+
+````
+PT-S4-05a-1  A real SOCKS5 proxy sees one sign-in name for a site, another for its integration and a third for a second declaration
+  Added:     2026-10-27, S4-05a, branch wip/int-S4-05a
+  Check:     With a site set to go through a SOCKS5 proxy, the proxy is signed in to under a different user name by the site's pages, by an egress integration the site offers, and by a second egress integration of the same site
+  Why here:  The unit tests read the user name from a fixture proxy that the test itself wrote; only a proxy that logs its sign-ins, reached by a running host that opens a socket for an installed integration, shows that the name on the wire differs and does not leak the offering origin
+  Setup:     Runs once an egress integration can be installed (the egress fixture of S4-05b). A SOCKS5 proxy that logs the user name of each sign-in (for example ssh -D with a logging wrapper, or a small script). A site offering two egress integrations with different declaration ids. The site set to Through the proxy in Tunnels
+  Steps:     1. Load a page of the site that fetches a public address. 2. Make the first integration open a socket to a public echo address. 3. Make the second integration do the same. 4. Read the proxy's log
+  Expected:  Three sign-ins with three different user names, each 32 hexadecimal characters, none containing the site's address; repeating step 2 signs in under the same name as the first time
+  Failure:   Two of the names equal: the integration shares an identity with the site or its sibling and the proxy can link them. A name that reads as the origin: the key is not hashed. A sign-in that is missing: the integration left directly while the site was routed
+  Evidence:  The proxy's log with the three sign-ins
+  Status:    open
+````
+
+````
+PT-S4-05a-2  A socket an integration opened direct ends when the whole browser is sent through a real tunnel, and its next socket leaves by the tunnel
+  Added:     2026-10-27, S4-05a, branch wip/int-S4-05a
+  Check:     An integration of a site that follows the browser's default holds an open socket to a public address; turning on Send everything through the tunnel ends that socket with revoked, and the integration's next socket leaves through the tunnel
+  Why here:  The unit tests call the broker's revoke by hand and drive the hub with a fake store; only a real Nym or SOCKS5 tunnel shows that the browser-wide switch reaches a socket opened before it, and that the new socket's exit address is the tunnel's
+  Setup:     Runs once an egress integration can be installed (the egress fixture of S4-05b). A real Nym tunnel or a SOCKS5 proxy on a second machine. A public echo service that answers with the caller's address. The site offering the integration has no route entry of its own
+  Steps:     1. Make the integration open a socket to the echo service and note the address it answers with. 2. Leave the socket open and turn on Send everything through the tunnel in Settings. 3. Read the socket's closed result. 4. Make the integration open a new socket to the echo service
+  Expected:  Step 3 reports revoked, not an idle close. Step 4 answers with the tunnel's exit address, not the one from step 1. With the site set to off in Tunnels, step 2 leaves the socket open
+  Failure:   The socket stays open after step 2: a direct connection outlives the tunnel and the person's address is still in use. Step 4 answers the first address: the integration was not routed after the switch
+  Evidence:  The two echoed addresses and the closed result
+  Status:    open
+````
+
+````
+PT-S4-05a-3  Real names that answer with this machine's or the local network's addresses are refused by an integration, and a public one is reached
+  Added:     2026-10-27, S4-05a, branch wip/int-S4-05a
+  Check:     Through the system resolver, an integration's connect to a name that resolves to 127.0.0.1, to a private address, or to both a public and a private address is denied, and a connect to a name that resolves only to public addresses succeeds
+  Why here:  The unit tests give the broker a resolver stub; only the machine's real resolver shows what real wildcard-DNS names answer, how a name with a public and a private record is returned, and that no second lookup happens between the check and the dial
+  Setup:     Runs once an egress integration can be installed (the egress fixture of S4-05b), on a machine with internet. Names: one that answers 127.0.0.1 (a wildcard-DNS service), one that answers 192.168.1.1, and a DNS zone the tester controls with one name holding a public and a private record. A public host that accepts a TCP connection
+  Steps:     1. Make the integration connect to each name on port 80. 2. Connect to the public host. 3. Connect to the literal address ::ffff:127.0.0.1 and to the decimal spelling of 127.0.0.1 (2130706433)
+  Expected:  Step 1 and step 3 are all denied, and a listener on the machine's port 80 sees no connection. Step 2 connects
+  Failure:   A connection reaches the listener: the reach rule or its re-check after the dial is open. A denial for the public host: the rule is too narrow
+  Evidence:  The result of each connect and the listener's log
+  Status:    open
+````
+
 
 ### S4-05b Egress integrations: sockets over the channel, routed fetch in the host, fixture
 

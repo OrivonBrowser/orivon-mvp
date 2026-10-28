@@ -61,6 +61,16 @@ export function principalKind (text: string): ParsedPrincipal['kind'] | null {
 }
 
 /**
+ * The key `orivon.net` and the handle table file an integration's sockets under: the principal itself when it is exactly an
+ * integration principal, else null. Net-only on purpose. The broker's shared origin key (`isolationKeyFromUrl`) never answers
+ * for a principal, so the capabilities that read it (fs, id, secrets, web, embed, trust) refuse one; only the net path asks
+ * this, and only with a principal main built.
+ */
+export function integrationNetKey (text: string): Principal | null {
+  return parsePrincipal(text)?.kind === 'integration' ? text : null
+}
+
+/**
  * The origin of a site principal; null for every other kind. An integration is
  * never its offering site: grants given to the site do not reach it.
  */
