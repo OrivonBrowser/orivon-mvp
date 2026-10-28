@@ -12,6 +12,8 @@
 
 import { net } from 'electron'
 import { createRequestFetch } from '../../loader/electron/request-fetch.js'
+import { BUILTIN_ADDRESSES } from '../builtin.js'
+import { installedNamesDescriptor } from '../installed-names.js'
 import { createDirectFetch } from './direct-fetch.js'
 import { RECORD_FETCH_OPTIONS } from './record-fetch-options.js'
 import { lookup } from 'node:dns/promises'
@@ -45,6 +47,8 @@ function main (): void {
     if (message.type === 'start') {
       if (host !== undefined) return
       const { front } = message.config
+      // The same names main routes, so a record naming one is fenced as a `.eth` name is; this process starts once per host.
+      BUILTIN_ADDRESSES.learnNamespaces(installedNamesDescriptor(message.config.namespaces ?? []))
       const tunnelFetch = front === undefined ? undefined : createRequestFetch({ net, answer: answerForFront(front) })
       host = startHost(message.config, {
         // No HTTP cache: one would answer a block another site's pages fetched faster, and so tell a page where the person has been (A256).

@@ -5,17 +5,19 @@ import { integrationPrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { ContentAddress } from '../../broker/policy/pin.js'
 import { keysOf } from '../../integrations/registry-model.js'
+import { isReservedNamespace } from '../../integrations/reserved.js'
 import { subjectOfDeclaration } from '../../integrations/revocations.js'
 import type { RevocationSubject } from '../../integrations/revocations.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { NewInstalled } from '../../integrations/registry-edit.js'
 import type { FirstManifestApp, Loader } from '../../loader/index.js'
 import { declarationHashOf, effectiveHosting } from '../../loader/manifest/integrations.js'
+import { installedNamesDescriptor } from '../../protocols/installed-names.js'
 import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, integrationGrantRow } from '../../standards/risk-table.js'
 import type { SofteningAnswer, SofteningLookup } from '../consent/score-softening.js'
 import { governanceRefusals } from './code-governance.js'
 import { cycleRefusal, registryIdOf } from './cycle-check.js'
-import { noIntegrations, notRunnable, privateWindow, revoked, unknownIntegration, unreadable, unsafeOrigin } from './install-refusals.js'
+import { noIntegrations, notRunnable, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { plannedUses } from './planned-uses.js'
@@ -30,6 +32,7 @@ export type { PlannedGroup, PlannedUse, StandardsRead } from './planned-uses.js'
  * hosting not listed is refused until the build can run it, however sound it is.
  */
 const RUNNABLE: Readonly<Partial<Record<IntegrationType, readonly (IntegrationHosting | 'none')[]>>> = {
+  'name-resolution': ['page', 'component'],
   'web3-score': ['data'],
   catalogue: ['data'],
   search: ['data'],
@@ -56,6 +59,15 @@ function runnableRefusal (declaration: Integration): Refusal | null {
   return RUNNABLE[declaration.type]?.includes(hosting) === true ? null : notRunnable(declaration.type)
 }
 
+/** Each namespace a resolver claims that the internet or Orivon keeps, or that Orivon could not route (a name the host-resolver rules and the certificate check would otherwise mishandle). */
+function namespaceRefusals (declaration: Integration): readonly Refusal[] {
+  if (declaration.type !== 'name-resolution') return []
+  return declaration.namespaces.flatMap((namespace): Refusal[] => {
+    if (isReservedNamespace(namespace)) return [reservedNamespace(namespace)]
+    return installedNamesDescriptor([namespace], []) === undefined ? [unroutableNamespace(namespace)] : []
+  })
+}
+
 function checksOf (declaration: Integration, context: DeclarationContext, uses: readonly PlannedUse[]): readonly Refusal[] {
   const { origin, entries, standards, alongside = [] } = context
   if (integrationPrincipal(origin, declaration.id) === null) return [unsafeOrigin(origin)]
@@ -66,6 +78,7 @@ function checksOf (declaration: Integration, context: DeclarationContext, uses: 
   return [
     ...(gate === null ? [] : [gate]),
     ...governanceRefusals(declaration, origin, standards.view),
+    ...namespaceRefusals(declaration),
     ...reachRefusals(declaration, uses),
     ...(cycle === null ? [] : [cycle])
   ]
