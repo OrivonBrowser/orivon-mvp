@@ -3,8 +3,7 @@ import { ATTILA_ADDRESS, ATTILA_ID, scoreSourcesOf } from '../builtins/scores.js
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { migrateScoreProvider } from '../migrate-score-provider.js'
-import { seedBuiltins } from '../seed-builtins.js'
-import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
+import { builtinEnv, seedBuiltins } from '../seed-builtins.js'
 import { profile } from './support.js'
 
 /** The key the settings file still holds, and what `SettingsStore` does with it. */
@@ -14,12 +13,10 @@ function settingsHolding (value?: unknown): { retiredValue: () => unknown, dropR
   return { retiredValue: () => held, dropRetired: () => { held = undefined; dropped = true }, dropped: () => dropped }
 }
 
-const env = { privateSession: false, extensions: { list: () => [] }, modules: OFFICIAL_MODULES }
-
 /** A start of the browser over the profile folder `userData`: the registry read from disk, the built-ins seeded. */
 function start (userData: string, privateSession = false): IntegrationsService {
   const service = createIntegrationsService({ userData, privateSession, log: () => {} })
-  seedBuiltins(service, { ...env, privateSession })
+  seedBuiltins(service, builtinEnv())
   return service
 }
 

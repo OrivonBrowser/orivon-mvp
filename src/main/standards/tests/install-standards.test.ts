@@ -46,7 +46,7 @@ function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider
   const integrations = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
   if (withRegistry) {
     publishIntegrations(ctx, integrations)
-    seedBuiltins(integrations, { privateSession: false, extensions: { list: () => [] }, modules: [] })
+    seedBuiltins(integrations, { modules: [] })
   }
   const verifier: BuiltinVerifier = {
     verifierEthRpc: vi.fn(async () => ({ ok: true as const, result: '0x1', answeredBy: { provider: 'helios' as const, proven: true } })),

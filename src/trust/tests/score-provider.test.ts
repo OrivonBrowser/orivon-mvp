@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SCORE_STANDARD, connectionIdOf, findEvaluation, parseDescriptor, scoreIdOf, scoreIdOfReported, verdictToShow } from '../score-provider.js'
+import { SCORE_STANDARD, connectionIdOf, evaluationListsNames, findEvaluation, parseDescriptor, scoreIdOf, scoreIdOfReported, verdictToShow } from '../score-provider.js'
 import type { ProviderVerdict } from '../score-provider.js'
 
 const HASH = 'sha256:' + 'ab'.repeat(32)
@@ -227,15 +227,38 @@ describe('names', () => {
     expect(namesOf(['a.eth', 'A.ETH', 'a.eth'])).toEqual(['a.eth'])
   })
 
-  it('ignores the field when it is not a list or lists more than 16 names, and still reads the evaluation', () => {
+  const listsOf = (value: unknown): boolean | undefined => {
+    const result = findEvaluation(bucketFile([entry({ names: value })]), 'website', '4c', HASH)
+    return result.kind === 'found' ? evaluationListsNames(result.evaluation) : undefined
+  }
+
+  it('ignores a field that is not a list, and still reads the evaluation', () => {
     expect(namesOf('vitalik.eth')).toEqual([])
     expect(namesOf({ 0: 'vitalik.eth' })).toEqual([])
-    expect(namesOf(Array.from({ length: 17 }, (_, i) => `n${i}.eth`))).toEqual([])
+    expect(listsOf('vitalik.eth')).toBe(false)
+    expect(listsOf({ 0: 'vitalik.eth' })).toBe(false)
+  })
+
+  it('reads a list past 16 names as listing names, none of which counts: a provider that tried to bind is never read as binding nothing', () => {
+    const many = Array.from({ length: 17 }, (_, i) => `n${i}.eth`)
+    expect(namesOf(many)).toEqual([])
+    expect(listsOf(many)).toBe(true)
     expect(namesOf(Array.from({ length: 16 }, (_, i) => `n${i}.eth`))).toHaveLength(16)
   })
 
-  it('reads an evaluation whose names are all unknown forms', () => {
+  it('reads an evaluation whose names are all unknown forms as listing names it cannot use', () => {
     expect(namesOf(['bzz://abc'])).toEqual([])
+    expect(listsOf(['bzz://abc'])).toBe(true)
+    expect(listsOf(['ar://abc', 10, null])).toBe(true)
+  })
+
+  it('lists no names for an absent field and an empty list', () => {
+    expect(listsOf(undefined)).toBe(false)
+    expect(listsOf([])).toBe(false)
+  })
+
+  it('lists names when one of them is a form it knows', () => {
+    expect(listsOf(['vitalik.eth', 'bzz://abc'])).toBe(true)
   })
 
   it('belongs to a website evaluation only, and a reserved security field is ignored', () => {

@@ -219,11 +219,17 @@ describe('createPageScoreLookup', () => {
       expect(h.manifestReads).toEqual([])
     })
 
-    it('ignores a name in a form this client does not know, which then lists none and keeps the manifest rule', async () => {
-      let reads = 0
-      const h = harness(provided(`cid:${ETH_CID}`, 4, ['https://scored.eth', 'ipfs://scored.eth']), { manifestAt: async () => { reads += 1; return appNaming('other.eth') } })
+    it('counts a name in a form this client does not know at no name, and reads no manifest: the provider listed names', async () => {
+      const h = harness(provided(`cid:${ETH_CID}`, 4, ['https://scored.eth', 'ipfs://scored.eth']), { manifestAt: async () => appNaming('scored.eth') })
       expect(await h.lookup.websiteScore(CALLER_A, 'scored.eth')).toEqual({ provider: 'Test provider', level: null })
-      expect(reads).toBe(1)
+      expect(h.manifestReads).toEqual([])
+    })
+
+    it('counts an evaluation that lists more than 16 names at no name, a manifest-less website included', async () => {
+      const many = Array.from({ length: 17 }, (_, i) => `n${i}.eth`)
+      const h = harness(provided(`cid:${ETH_CID}`, 4, many))
+      expect(await h.lookup.websiteScore(CALLER_A, 'scored.eth')).toEqual({ provider: 'Test provider', level: null })
+      expect(await h.lookup.websiteScore(CALLER_A, `ipfs://${ETH_CID}`)).toEqual({ provider: 'Test provider', level: 4 })
     })
   })
 

@@ -1,5 +1,5 @@
 // One row for each Standard boundary module Orivon defines. A standard defines a code without answering it, so a row
-// provides nothing; it is there so the person sees which codes exist and can turn one off.
+// provides nothing; it is there so the person sees which codes exist.
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import type { BuiltinEnv } from './index.js'
 
