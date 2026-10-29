@@ -5,12 +5,14 @@
 // the built-in tunnel at once, with their pick and their profile where they were. The person chooses the tunnel where they choose
 // the others: Settings > Tunnels lists it as the default tunnel's third option (after a question about what Orivon's own requests then
 // depend on), the site-info tunnel page lists it beside Nym and the proxy and sends one site through it, and after the removal both
-// say which tunnel went and where sites go now.
+// say which tunnel went and where sites go now. With the whole browser on the installed tunnel, a site with no pick and the gateway a
+// `.eth` name is read from leave through it alone, and a site it cannot reach fails with no fallback to the built-in tunnel or a direct one.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-tunnel.test.ts
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
+import { createServer as createSocketServer } from 'node:net'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -26,7 +28,6 @@ import { clickAddressBarRetrying, navigateToFixture } from '../support/e2e-helpe
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { delay, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { devGrant, grantRequest, manifestOf, openSettings } from '../support/web3sites-kept-support.js'
-import { formatOriginForDisplay } from '../../src/main/consent/grant-prompt-origin.js'
 import { startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
@@ -37,11 +38,15 @@ const TUNNEL_ORIGIN = `https://${TUNNEL_SITE}`
 const RELAY = integrationPrincipal(TUNNEL_ORIGIN, 'relay') ?? ''
 const WEB = 'integration-site.test'
 const PLAIN = 'plain-site.test'
+/** Sites with no pick of their own, for the whole browser on the installed tunnel: one the tunnel reaches, one it cannot. */
+const NOPICK = 'no-pick-site.test'
+const BROKEN = 'broken-relay-site.test'
 const ETH_SITE = 'integsite.eth'
+const PLAIN_ETH = 'plaineth.eth'
 const GATEWAY = 'gw.third.test'
 const NAME = 'Relay tunnel'
-/** The site the tunnel came from as the pages write it. */
-const FROM = formatOriginForDisplay(TUNNEL_ORIGIN)
+/** The site the tunnel came from as the pages write it: a `.eth` site is shown as the address a person types. */
+const FROM = `ipfs://${TUNNEL_SITE}`
 const ETH_PAGE = { 'index.html': '<!doctype html><meta charset="utf-8"><title>eth fixture</title><body>eth fixture</body>' }
 
 interface Hosted { readonly port: number, readonly hits: () => number, readonly close: () => Promise<void> }
@@ -62,6 +67,9 @@ let realWeb: Hosted
 let nymWeb: Hosted
 let pickedWeb: Hosted
 let plain: Hosted
+let nopickDecoy: Hosted
+let nopickReal: Hosted
+let brokenDecoy: Hosted
 let app: ElectronApplication
 let chrome: Page
 let nymLog: string
@@ -120,11 +128,18 @@ beforeAll(async () => {
   nymWeb = await host('through-nym')
   pickedWeb = await host('through-integration-picked')
   plain = await host('plain-direct')
+  nopickDecoy = await host('direct-leak-nopick')
+  nopickReal = await host('through-integration-nopick')
+  brokenDecoy = await host('direct-leak-broken')
+  // A port nothing listens on: the tunnel is asked for the site and cannot reach what it maps it to.
+  const closedPort = await new Promise<number>((resolve) => { const probe = createSocketServer(); probe.listen(0, '127.0.0.1', () => { const { port } = probe.address() as AddressInfo; probe.close(() => { resolve(port) }) }) })
   real = await startFixtureGateway({ tunnelled: ETH_PAGE })
   // The gateway name the browser reads is the rig's, which holds the tunnel's own site and not the `.eth` page: a read of that page that did not go through the tunnel finds nothing.
   rig = await startRig({ v1: await withDeclaredTree(namedRelayTunnelSiteFiles({ names: {
     [WEB]: { host: '127.0.0.1', port: realWeb.port },
     [PLAIN]: { host: '127.0.0.1', port: pickedWeb.port },
+    [NOPICK]: { host: '127.0.0.1', port: nopickReal.port },
+    [BROKEN]: { host: '127.0.0.1', port: closedPort },
     [GATEWAY]: { host: '127.0.0.1', port: Number(new URL(real.url).port) }
   } })) }, {})
   nymLog = join(dir, 'fake.log')
@@ -132,18 +147,18 @@ beforeAll(async () => {
   const nymConfig = join(dir, 'fake.json')
   writeFileSync(nymConfig, JSON.stringify({ log: nymLog, targets: { [`${WEB}:${String(decoyWeb.port)}`]: { host: '127.0.0.1', port: nymWeb.port } } }))
   const gatewayPort = new URL(rig.gateway.url).port
-  cleanups.push(async () => { await decoyWeb.close(); await realWeb.close(); await nymWeb.close(); await pickedWeb.close(); await plain.close(); await real.close(); await rig.close() }, () => { rmSync(dir, { recursive: true, force: true }) })
+  cleanups.push(async () => { await decoyWeb.close(); await realWeb.close(); await nymWeb.close(); await pickedWeb.close(); await plain.close(); await nopickDecoy.close(); await nopickReal.close(); await brokenDecoy.close(); await real.close(); await rig.close() }, () => { rmSync(dir, { recursive: true, force: true }) })
 
   const launched = await launchShell({
     env: {
       ORIVON_TEST_NYM_MODULE: moduleDir,
       ORIVON_TEST_NYM_FAKE: nymConfig,
       ORIVON_TEST_INTEGRATION_LOOPBACK: '1',
-      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ [TUNNEL_SITE]: `ipfs://${rig.gateway.roots['v1']!}`, [ETH_SITE]: `ipfs://${real.roots['tunnelled']!}` }),
+      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ [TUNNEL_SITE]: `ipfs://${rig.gateway.roots['v1']!}`, [ETH_SITE]: `ipfs://${real.roots['tunnelled']!}`, [PLAIN_ETH]: `ipfs://${real.roots['tunnelled']!}` }),
       ORIVON_TEST_IPFS_GATEWAYS: `http://${GATEWAY}:${gatewayPort}`,
       ORIVON_TEST_DOH: `http://${GATEWAY}:${gatewayPort}/dns-query`
     },
-    args: [`--host-resolver-rules=MAP ${WEB} 127.0.0.1, MAP ${PLAIN} 127.0.0.1, MAP ${GATEWAY} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
+    args: [`--host-resolver-rules=MAP ${WEB} 127.0.0.1, MAP ${PLAIN} 127.0.0.1, MAP ${NOPICK} 127.0.0.1, MAP ${BROKEN} 127.0.0.1, MAP ${GATEWAY} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
     seedProfile: async (userDataDir: string) => {
       // The browser is on no tunnel as a whole; the two sites that picked the third-party tunnel say so in the routes file, as a person's picks are saved.
       writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 2, values: { 'web3.scoreProvider': rig.providerAddress } }))
@@ -263,6 +278,47 @@ it('[third-party-tunnel] the site-info tunnel page lists the installed tunnel be
   expect(await lit.locator('#tunnel-switch-nym').getAttribute('aria-checked')).toBe('false')
   await closeTunnelPage()
 }, 6 * QA_TEST_TIMEOUT_MS)
+
+it('[third-party-tunnel] with the whole browser on the installed tunnel, a site with no pick and the .eth names Orivon reads leave through it alone, and when it cannot carry a site the load fails with no fallback', async () => {
+  const settings = await openSettings(app, chrome, 'tunnels')
+  await settings.waitForSelector('#row-route-kind select')
+  await settings.selectOption('#row-route-kind select', 'nym')
+  expect(await waitFor(() => savedSetting('network.route.kind') === 'nym', 20_000), 'the default tunnel is Nym first').toBe(true)
+  await settings.locator('#row-route-everywhere input[type=checkbox]').click()
+  expect(await waitFor(() => savedSetting('network.tunnel.everywhere') === true, 20_000), 'the whole browser is on the default tunnel').toBe(true)
+  await settings.selectOption('#row-route-kind select', 'integration')
+  await settings.click('#route-installed-use')
+  expect(await waitFor(() => savedSetting('network.route.kind') === 'integration', 20_000), 'the whole browser is on the installed tunnel').toBe(true)
+  await settings.close()
+  const nymBefore = nymLines().length
+
+  const noPickUrl = `${urlOf(NOPICK, nopickDecoy.port)}whole-browser`
+  await open(noPickUrl, 'through-integration-nopick')
+  const reached = (await asked()).find((entry) => entry.host === NOPICK)
+  expect(reached, 'a site with no pick of its own reached the tunnel').toBeDefined()
+  expect(reached?.dialed, 'which dialled the address it maps the name to').toEqual({ host: '127.0.0.1', port: nopickReal.port })
+  expect(nopickDecoy.hits(), 'nothing went direct').toBe(0)
+  expect(nymLines().length, 'and nothing went through the built-in tunnel').toBe(nymBefore)
+
+  const gatewayAsked = (await asked()).filter((entry) => entry.host === GATEWAY).length
+  await navigateToFixture(app, `https://${PLAIN_ETH}/`, 'eth fixture')
+  expect((await asked()).filter((entry) => entry.host === GATEWAY).length, 'the gateway the verifier host reads a .eth name from was reached through the tunnel').toBeGreaterThan(gatewayAsked)
+  expect(nymLines().length, 'and not through the built-in one').toBe(nymBefore)
+
+  const brokenUrl = urlOf(BROKEN, brokenDecoy.port)
+  await clickAddressBarRetrying(chrome, brokenUrl)
+  expect(await waitFor(async () => (await asked()).some((entry) => entry.host === BROKEN), 30_000), 'the tunnel was asked for the site it cannot reach').toBe(true)
+  expect((await waitForTab(chrome, { address: brokenUrl, title: 'direct-leak-broken' }, 8_000)).ok, 'the load fails').toBe(false)
+  await delay(500)
+  expect(brokenDecoy.hits(), 'it did not go direct').toBe(0)
+  expect(nymLines().length, 'and it did not fall back to the built-in tunnel').toBe(nymBefore)
+
+  const again = await openSettings(app, chrome, 'tunnels')
+  await again.waitForSelector('#row-route-everywhere input[type=checkbox]')
+  await again.locator('#row-route-everywhere input[type=checkbox]').click()
+  expect(await waitFor(() => savedSetting('network.tunnel.everywhere') === false, 20_000), 'the whole browser is off the tunnel again').toBe(true)
+  await again.close()
+}, 8 * QA_TEST_TIMEOUT_MS)
 
 it('[third-party-tunnel] removing the tunnel sends what picked it through the built-in tunnel at once, with its pick and its profile where they were', async () => {
   const nymBefore = nymLines().filter((line) => line.includes(WEB)).length

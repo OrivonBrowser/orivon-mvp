@@ -1895,6 +1895,17 @@ PT-S4-12c-1  Settings > Tunnels and the site-info tunnel page read right with a 
   Failure:   A name running under a switch or out of the popup, a horizontal scrollbar, or a third option that stays after the removal means the layout or the list did not follow; a box that says nothing about Orivon's own requests means the question is missing; direct traffic after step 6 is a security failure
   Evidence:  A screenshot of each step in each theme and the window size, and the name used
   Status:    open
+
+PT-S4-12c-2  The Available networks popup and a Web3site's tunnel choice name the installed tunnel, and say Nym again after it goes
+  Added:     2026-10-29, S4-12c, branch wip/int-S4-12c
+  Check:     With a tunnel integration installed and active, the Available networks popup names it where the nodes and the Nym card talk about "your tunnel", and a Web3site's tunnel drop-down lists it; after the integration is removed the same places say Nym, never "your tunnel" or the proxy
+  Why here:  The cards and the drop-down are read from the routes while the integration comes and goes; whether the words follow a removal on a real profile with a real node running, on each system, is read by eye
+  Setup:     A build on each system with a Web3site kept offline, the IPFS node switched on, and a tunnel integration installed from a site (Settings > Integrations) and made the active tunnel; Settings > Tunnels set to send all of Orivon's traffic through the default tunnel and the nodes through it too
+  Steps:     1. Choose the installed tunnel as the default tunnel (Use). 2. Open the Available networks popup and read the IPFS card and the Nym card. 3. Open Settings > Web3sites, open the kept site and read its Tunnel for this site drop-down. 4. Choose the installed tunnel for the site. 5. Set the default tunnel to your proxy (with an address saved) and read the Nym card again. 6. Choose the installed tunnel as the default again, remove the integration from Settings > Integrations, and read the IPFS card, the Nym card and the Web3site's drop-down again
+  Expected:  Step 2: the IPFS card says it is connected through the installed tunnel by its name and the Nym card says Nym is not in use and that the tunnel is the installed one. Step 3: the drop-down lists Off, Nym, Your proxy and the installed tunnel (its name and the site it came from). Step 4: the line under the drop-down says the site's traffic leaves through the installed tunnel. Step 5: the Nym card names the proxy and says the installed tunnel carries the sites that chose it. Step 6: the IPFS card says it is connected through Nym, the Nym card is in use, the drop-down lists three options and shows the site on Nym
+  Failure:   "your tunnel" on the IPFS card after step 6, the proxy named on the Nym card while the installed tunnel is the default, or a third option that stays in the drop-down after the removal; any direct connection after step 6 is a security failure
+  Evidence:  A screenshot of each step and the integration's name
+  Status:    open
 ````
 
 ### S4-13a Third-party Name resolution: reserved namespaces, install gate lifted
