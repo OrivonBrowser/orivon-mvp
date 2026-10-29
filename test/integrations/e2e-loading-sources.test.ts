@@ -1,13 +1,13 @@
-// A source an installed integration brought is a row of the load order below the last row of its type, and a name whose earlier rows
-// cannot load it loads from that row: an IPFS endpoint the integration names is asked for blocks, every block checked against its hash.
-//   - the Loading view lists the row below the IPFS gateways, with the IPFS badge, the name its declaration gave, a note that says it is
-//     verified and which server sees what is opened, and On;
-//   - a name the gateways do not have loads from the installed source, and the site info names that source as the one that loaded it and
-//     the gateways as tried first;
+// A source an installed integration brought is a row of the load order, and a name whose earlier rows cannot serve it loads from that row:
+// an IPFS endpoint the integration names is asked for the name's IPNS record and then for blocks, every one checked against its hash.
+//   - the Loading view lists the row, which the person moves below the IPFS gateways, with the IPFS badge, the name its declaration gave,
+//     a note that says it is verified and which server sees what is opened, and On;
+//   - a name whose IPNS key the gateways do not serve loads from the installed source, and the site info names that source as the one that
+//     loaded it and the gateways as tried first;
 //   - a block the installed source changed is refused and its bytes never reach the page;
-//   - with the row set to Off the next load does not ask the server at all.
-// The sources are fixtures: the gateways row is a plain gateway on loopback that has no site of the mirror's, and the installed source is a
-// TLS gateway on loopback (a test build lets an endpoint be on this computer, and Chromium is told to trust that gateway's key).
+//   - with the row set to Off a name only that server serves does not load, and the server is not asked at all.
+// The sources are fixtures: the gateways row is a plain gateway on loopback that serves none of the keys, and the installed source is a TLS
+// gateway on loopback (a test build lets an endpoint be on this computer, and Chromium is told to trust that gateway's key).
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -29,6 +29,8 @@ const LOAD_TIMEOUT_MS = 90_000
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 16 + APP_CLOSE_RACE_MS * 2 + LOAD_TIMEOUT_MS * 4
 const ROW = `${SITE}#mirror`
 const SOURCE_NAME = 'Example mirror'
+const MOVE_LIMIT = 8
+const ERROR_TITLE = /^(Nothing here|Cannot (check|verify) this (site|name))/
 
 const page = (title: string): string => `<!doctype html><meta charset="utf-8"><title>${title}</title><body>${title}</body>`
 
@@ -56,16 +58,17 @@ async function drawnRows (view: Page): Promise<LoadingRow[]> {
   })), ROWS)
 }
 
-it('[app:eth-name-loads-from-installed-source] loads a name from the IPFS source an installed integration brought when the rows above it cannot, checks every block, and asks its server for nothing once its row is Off', async () => {
+it('[app:eth-name-loads-from-installed-source] loads a name from the IPFS source an installed integration brought when the rows above it cannot serve its IPNS key, checks every block, and asks its server for nothing once its row is Off', async () => {
   await runPhase('loading-sources', async (check) => {
     const dir = mkdtempSync(join(tmpdir(), 'orivon-loading-sources-'))
     const tls = selfSigned(dir, ['127.0.0.1'])
-    const mirror = await startFixtureGateway({ mirrored: { 'index.html': page('mirrored page') }, tampered: { 'index.html': page('tampered page') } }, { tls })
+    const mirror = await startFixtureGateway({ mirrored: { 'index.html': page('mirrored page') }, tampered: { 'index.html': page('tampered page') }, second: { 'index.html': page('second page') } }, { tls, ipnsKeys: ['mirrored', 'tampered', 'second'] })
     const gateways = await startFixtureGateway({ elsewhere: { 'index.html': page('elsewhere page') } })
     const declaration: Integration = { type: 'data-gathering', id: 'mirror', name: SOURCE_NAME, records: ['ipfs'], endpoint: mirror.url }
     const fixtures = JSON.stringify({
-      'mirrored.eth': { contenthash: `ipfs://${mirror.roots['mirrored']!}` },
-      'tampered.eth': { contenthash: `ipfs://${mirror.roots['tampered']!}` }
+      'mirrored.eth': { contenthash: `ipns://${mirror.keys['mirrored']!}` },
+      'tampered.eth': { contenthash: `ipns://${mirror.keys['tampered']!}` },
+      'second.eth': { contenthash: `ipns://${mirror.keys['second']!}` }
     })
     let running: ElectronApplication | undefined
     try {
@@ -87,11 +90,18 @@ it('[app:eth-name-loads-from-installed-source] loads a name from the IPFS source
         return { ok, title: seen }
       }
 
-      // The row is below the last IPFS row, drawn the way a source is.
+      // The row is drawn the way a source is, and the person moves it below the last IPFS row.
       const loading = await openIntegrations(app, chrome, '/loading')
+      await loading.locator(`${ROWS}[data-id="${ROW}"] .drag-grip`).focus()
+      for (let presses = 0; presses < MOVE_LIMIT; presses++) {
+        const before = (await drawnRows(loading)).map((row) => row.id)
+        if (before.indexOf(ROW) === before.indexOf('ipfs-gateways') + 1) break
+        await loading.keyboard.press('Alt+ArrowDown')
+        await waitFor(async () => (await drawnRows(loading)).map((row) => row.id).join() !== before.join(), 10_000)
+      }
       const rows = await drawnRows(loading)
       const ids = rows.map((row) => row.id)
-      check(`the installed row is the one right below the IPFS gateways row (${ids.join(', ')})`, ids.indexOf(ROW) >= 0 && ids.indexOf(ROW) === ids.indexOf('ipfs-gateways') + 1)
+      check(`the installed row sits right below the IPFS gateways row (${ids.join(', ')})`, ids.indexOf(ROW) >= 0 && ids.indexOf(ROW) === ids.indexOf('ipfs-gateways') + 1)
       const drawn = rows.find((row) => row.id === ROW)
       const host = new URL(mirror.url).host
       check(`it reads the IPFS badge, the name its declaration gave, a verified note naming the server, and On (${JSON.stringify(drawn)})`, drawn?.badge === 'IPFS' && drawn.source === SOURCE_NAME && drawn.note.startsWith('Verified.') && drawn.note.includes(host) && drawn.mode === 'On')
@@ -100,8 +110,8 @@ it('[app:eth-name-loads-from-installed-source] loads a name from the IPFS source
       // A name the gateways do not have loads from the installed source.
       const loaded = await open('mirrored.eth', 'mirrored page')
       check(`mirrored.eth loads (${loaded.title})`, loaded.ok)
-      check('the gateways row was asked first, and had no block of it', gateways.requests.some((request) => request.startsWith('/ipfs/')), JSON.stringify(gateways.requests))
-      check(`the installed source was asked for blocks only (${JSON.stringify(mirror.requests.slice(0, 4))})`, mirror.requests.length > 0 && mirror.requests.every((request) => request.startsWith('/ipfs/')))
+      check('the gateways row was asked first, and had no record of it', gateways.requests.some((request) => request.startsWith('/ipns/')), JSON.stringify(gateways.requests))
+      check(`the installed source was asked for its IPNS record and for blocks, nothing else (${JSON.stringify(mirror.requests.slice(0, 4))})`, mirror.requests.length > 0 && mirror.requests.every((request) => request.startsWith('/ipfs/') || request.startsWith('/ipns/')))
       const view = findViewShowing(app, chrome, 'https://mirrored.eth/')
       check('the page runs at the name\'s own origin', view !== undefined && await evaluateRetrying(view, () => location.origin) === 'https://mirrored.eth')
       const info = await readSiteInfo(app, chrome)
@@ -112,19 +122,20 @@ it('[app:eth-name-loads-from-installed-source] loads a name from the IPFS source
       // A block the installed source changed is refused.
       mirror.tamper('tampered', 'index.html')
       const requestsBefore = mirror.requests.length
-      const refused = await open('tampered.eth', /^Cannot (verify|check) this site/)
+      const refused = await open('tampered.eth', /^Cannot verify this site/)
       check(`tampered.eth ends in an error page, not the site (${refused.title})`, refused.ok)
       check('and the server was asked for the block it changed', mirror.requests.length > requestsBefore)
       const errorView = findViewShowing(app, chrome, 'https://tampered.eth/')
       const shown = errorView === undefined ? '' : await evaluateRetrying(errorView, () => document.body.innerText)
       check(`its bytes never reach the page (${shown.slice(0, 200).replaceAll('\n', ' | ')})`, !shown.includes('tampered page'))
 
-      // Off: the next load does not ask the server.
-      await loading.locator(`${ROWS}[data-id="${ROW}"] .segmented button`, { hasText: 'Off' }).click()
-      check('the row reads Off', await waitFor(async () => (await drawnRows(loading)).find((row) => row.id === ROW)?.mode === 'Off', 10_000))
+      // Off: a name only that server has does not load, and the server is not asked.
+      const again = await openIntegrations(app, chrome, '/loading')
+      await again.locator(`${ROWS}[data-id="${ROW}"] .segmented button`, { hasText: 'Off' }).click()
+      check('the row reads Off', await waitFor(async () => (await drawnRows(again)).find((row) => row.id === ROW)?.mode === 'Off', 10_000))
       const requestsOff = mirror.requests.length
-      const offLoad = await open('mirrored.eth', /^(Nothing here|Cannot check this site)/)
-      check(`with the row Off mirrored.eth does not load (${offLoad.title})`, offLoad.ok)
+      const offLoad = await open('second.eth', ERROR_TITLE)
+      check(`with the row Off second.eth does not load (${offLoad.title})`, offLoad.ok)
       check('and the server was asked for nothing', mirror.requests.length === requestsOff, JSON.stringify(mirror.requests.slice(requestsOff)))
     } finally {
       if (running !== undefined) await closeElectronApp(running)

@@ -116,9 +116,10 @@ A data-gathering declaration for IPFS or Swarm that names an `https:` endpoint b
 `HostConfig.endpointSources` (the row's registry id, its record type, the endpoint, the name the declaration gave it), and `startIpfs` and `startSwarm`, on the
 direct route and in a tunnel's set alike, add one source for each beside the built-in rows: the same `createIpfsGatherer` or `createSwarmGatherer`, with the
 endpoint as its only gateway or Bee API and no IPNS name service. Every block is checked against its CID and every chunk against its address by the gatherer, as
-the built-in rows' are, so the server is trusted for whether it has the content and for nothing else; a block it alters fails the row, and the walk moves on
-to the next. The row sits in the one ordered list the walk reads, so the per-row share of the mount's time (`subDeadlineMs`) is the same as any other row's
-and a server that never answers costs its share and no more. The endpoint is a stranger's server, so it passes the fence a CCIP-Read URL passes (`url-fence.ts`)
+the built-in rows' are, so the server is trusted for whether it has the content and for nothing else; a block it alters ends the page in the error that names
+it. The row sits in the one ordered list the walk reads. A CID or a Swarm reference names its root, so a row mounts without asking its server and the first On
+row of the type serves the name: a row below it is reached when the rows above are Off, or cannot mount, as when an IPNS key is not served by an earlier source,
+and then a server that never answers costs its share of the mount's time (`subDeadlineMs`) as any other row's does and no more. The endpoint is a stranger's server, so it passes the fence a CCIP-Read URL passes (`url-fence.ts`)
 before every request: `https:` on the default port, every address public unicast, no host that only means something on a local network, no protocol host of this
 browser, no redirect, and no URL of another origin than the declared one. Where no proxy applies the request is dialled at the address the fence checked; under
 a proxy or the tunnel the name is resolved by the one that is in the way, and in the tunnel's set not on this computer at all. A server on this computer is allowed
