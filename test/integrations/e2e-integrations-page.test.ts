@@ -64,8 +64,8 @@ it('lists the types with their counts and the built-ins under their key, in thei
 
     // A code the browser knows a module for and nothing answers is listed, and says so.
     const empty = page.locator('section.group', { has: page.locator('h3.group-head', { hasText: 'Bitcoin network · BTC_NET_0_1_READONLY' }) })
-    expect(await empty.locator('.empty-key').textContent()).toBe('Nobody provides this yet')
-    expect(await page.getByRole('button', { name: /^Find one/ }).count()).toBe(0)
+    expect(await empty.locator('.empty-key span').textContent()).toBe('Nobody provides this yet')
+    expect(await empty.getByRole('button', { name: /^Find one/ }).count()).toBe(1)
 
     // A built-in's menu names where it can move, and has no Remove.
     expect(await menuOf(page, 'Alpha feed')).toEqual(['Details', 'Move to bottom'])
