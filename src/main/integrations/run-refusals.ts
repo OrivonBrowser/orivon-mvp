@@ -17,6 +17,9 @@ export type RunRefusalCode =
   | 'decoder-unchecked'
   | 'decoder-failed'
   | 'conformance-failed'
+  | 'node-unchecked'
+  | 'node-not-started'
+  | 'node-not-stopped'
   | 'other-bundle'
   | 'already-added'
   | 'declared-differently'
@@ -70,8 +73,17 @@ export const decoderUnchecked = (path: string): RunRefusal =>
 export const decoderFailed = (path: string, why: string): RunRefusal =>
   refusal('decoder-failed', `The decoder in ${path} ${why}.`)
 
-export const conformanceFailed = (name: string, failed: number, ran: number): RunRefusal =>
-  refusal('conformance-failed', `${name} did not pass ${String(failed)} of its ${String(ran)} tests, so it is not added.`)
+export const conformanceFailed = (name: string, code: string, failed: number, ran: number): RunRefusal =>
+  refusal('conformance-failed', `${name} did not pass the tests for ${code}: ${String(failed)} of ${String(ran)} failed.`)
+
+export const nodeUnchecked = (name: string): RunRefusal =>
+  refusal('node-unchecked', `This version of Orivon cannot test ${name} yet, so it does not add it.`)
+
+export const nodeNotStarted = (name: string): RunRefusal =>
+  refusal('node-not-started', `Orivon could not start ${name} to test it, so it is not added.`)
+
+export const nodeNotStopped = (name: string): RunRefusal =>
+  refusal('node-not-stopped', `Orivon could not stop ${name} after testing it, so it is not added.`)
 
 export const otherBundle = (origin: string): RunRefusal =>
   refusal('other-bundle', `Update the integrations of ${origin} first: they run another version of its files.`)

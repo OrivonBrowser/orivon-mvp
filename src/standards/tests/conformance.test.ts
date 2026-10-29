@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { runConformance, type ConformanceInvoke } from '../conformance.js'
 import type { StandardModule } from '../module-format.js'
+import { OFFICIAL_MODULES } from '../official/index.js'
 import { moduleJson } from './module-fixture.js'
 
 class Coded extends Error {
@@ -182,5 +183,31 @@ describe('runConformance', () => {
     const report = await runConformance(module, good)
     expect(report).toMatchObject({ ran: 3, passed: 1 })
     expect(report.failed).toHaveLength(2)
+  })
+})
+
+describe('runConformance for a profile', () => {
+  const eth = OFFICIAL_MODULES.find((module) => module.code === 'ETH_NET_0_1') as StandardModule
+  const refusing: ConformanceInvoke = async (fn) => { throw new Coded(fn === 'getLogs' ? 'limit' : 'invalid') }
+
+  it('runs the vectors of the groups it is given and counts none of the others', async () => {
+    const asked: string[] = []
+    const report = await runConformance(eth, async (fn, args) => { asked.push(fn); return await refusing(fn, args) }, { groups: ['read'] })
+    expect(asked).toEqual(['getBalance', 'getLogs'])
+    expect(report).toEqual({ passed: 2, answered: 0, ran: 2, skipped: 4, failed: [] })
+  })
+
+  it('runs every vector of a module when it is given every group, or none', async () => {
+    expect(await runConformance(eth, refusing, { groups: ['read', 'broadcast'] })).toMatchObject({ passed: 3, ran: 3, skipped: 4 })
+    expect(await runConformance(eth, refusing)).toMatchObject({ passed: 3, ran: 3, skipped: 4 })
+  })
+
+  it('does not count a vector of a group the implementation never claimed, so a node that answers a read only is not failed for a send', async () => {
+    const readOnly: ConformanceInvoke = async (fn) => {
+      if (fn === 'sendRawTransaction') return `0x${'11'.repeat(32)}`
+      throw new Coded(fn === 'getLogs' ? 'limit' : 'invalid')
+    }
+    expect((await runConformance(eth, readOnly, { groups: ['read'] })).failed).toEqual([])
+    expect((await runConformance(eth, readOnly)).failed).toEqual([{ fn: 'sendRawTransaction', reason: 'answered, expected invalid' }])
   })
 })
