@@ -58,6 +58,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
   const front = await tunnelFront(routesOf())
   inputs.throughTunnel(front !== undefined)
   const stored = inputs.store()
+  const swarmChunks = stored.swarmChunks()
   const lightClient = await lightClientConfig({ switchedOff: inputs.lightClientSwitchedOff(), renewing, renewal, servers: inputs.ethServers.forHost() })
   const gateways = seam?.gateways ?? DEFAULT_ENDPOINTS.gateways
   const loadOrder = effectiveLoadOrder(inputs.loadOrder(), seam)
@@ -80,6 +81,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     tunnelSitesReadNodes: { nym: nodesMayServeTunnelSites('nym'), socks5: nodesMayServeTunnelSites('socks5'), integration: nodesMayServeTunnelSites('integration') }, ...(nodesRunThroughTunnel() && { nodesRouted: true }), ...(await ethereumOutsideTunnel(front !== undefined) && { ethereumOutside: true }),
     ...(ipfsNodeRowUsed(loadOrder) && { ipfsNode: { endpoint: ipfsNodeEndpoint(), partitionSalt: stored.partitionSalt(), lookupService: inputs.ipfsLookupServiceChoice(), ...(seam?.ipfsNode?.retryWaitMs !== undefined && { retryWaitMs: seam.ipfsNode.retryWaitMs }) } }),
     swarmFeedIndexes: stored.swarmFeedIndexes(),
+    ...(swarmChunks !== undefined && { swarmChunks }),
     ...(seam === undefined ? {} : { fixtures: seam.fixtures }),
     ...(seam?.recordUrlsOnLoopback === true && { recordUrlsOnLoopback: true as const }),
     ...(seam?.ethRpc !== undefined && { fixtureEthRpc: seam.ethRpc })
