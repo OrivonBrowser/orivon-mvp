@@ -2,12 +2,13 @@
 // accepted: the declared entry, the files it may read and the hash they must have. No Electron, so the rules run under plain vitest.
 import { integrationPrincipal, parsePrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
-import type { Integration } from '../../contracts/index.js'
+import type { Integration, NetworkNodeIntegration } from '../../contracts/index.js'
 import type { LoaderStorage } from '../../loader/index.js'
 import { gluePathOf, outputFolderOf } from '../../integrations/component-files.js'
 import { providesOf } from '../../integrations/dependency-graph.js'
 import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
+import type { StandardRegistryView } from '../../standards/registry.js'
 import { allowedInPrivateWindows } from '../../integrations/registry-model.js'
 import { BACKGROUND_GRANT_ID } from '../../standards/risk-table.js'
 import { holdsEgress } from '../integrations/egress-grant.js'
@@ -19,6 +20,27 @@ import type { HostSpec } from './host-pool.js'
 
 /** The names of the functions a code's module defines and the integration is to implement; empty when the browser has no such code. */
 export type FunctionsOf = (code: string) => readonly string[]
+
+/** What the registry holds that a host needs to name the functions of a code. */
+export type ProvidesRegistry = Pick<StandardRegistryView, 'groupsFor' | 'functionsFor' | 'isCoreAnswered'>
+
+/** The functions of the groups of a code the integration answers: the groups the browser answers itself are left out. */
+export function functionsAnsweredBy (registry: ProvidesRegistry): FunctionsOf {
+  return (code) => registry.functionsFor(code, registry.groupsFor(code).filter((group) => !registry.isCoreAnswered(code, group)))
+}
+
+/**
+ * Each code the declaration provides with the functions the official module defines for the groups its page answers. A code the browser
+ * knows no function of is left out, so a host whose page may provide nothing fails closed.
+ */
+export function hostProvides (declaration: Integration, functionsOf: FunctionsOf): Readonly<Record<string, readonly string[]>> {
+  const named: Record<string, readonly string[]> = {}
+  for (const code of providesOf(declaration)) {
+    const names = functionsOf(code)
+    if (names.length > 0) named[code] = names
+  }
+  return named
+}
 
 /** What a component's host document runs: its glue, and the functions of each code it provides. Null when a code of the declaration has none. */
 function componentLaunch (origin: string, modulePath: string, declaration: Integration, background: boolean, functionsOf: FunctionsOf): ComponentLaunch | null {
@@ -70,5 +92,30 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
   if (declaration.entry === undefined) return null
   const path = entryCanonicalPath(parsed.origin, declaration.entry)
   if (path === null) return null
-  return { ...common, entryUrl: `${parsed.origin}${path}`, source: { storage: bundles, bundleHash: grant.bundleHash } }
+  return { ...common, provides: hostProvides(declaration, functionsOf), entryUrl: `${parsed.origin}${path}`, source: { storage: bundles, bundleHash: grant.bundleHash } }
+}
+
+/**
+ * The spec of the host an install starts to test a page node before anything of the node is written: the declaration as the site
+ * offers it, over the bundle just pinned. It has no network and no reach of its own, and it is not the host a later start of the
+ * installed node makes. Null when the origin or the declaration cannot name a host, or the node names no page.
+ */
+export function checkedHostSpec (origin: string, declaration: NetworkNodeIntegration, bundles: LoaderStorage, bundleHash: string, functionsOf: FunctionsOf = () => []): HostSpec | null {
+  const principal = integrationPrincipal(origin, declaration.id)
+  if (principal === null || declaration.entry === undefined) return null
+  const path = entryCanonicalPath(origin, declaration.entry)
+  if (path === null) return null
+  return {
+    principal,
+    origin,
+    declarationId: declaration.id,
+    kind: 'install-check',
+    allowedInPrivate: false,
+    background: false,
+    egress: false,
+    tunnel: false,
+    provides: hostProvides(declaration, functionsOf),
+    entryUrl: `${origin}${path}`,
+    source: { storage: bundles, bundleHash }
+  }
 }

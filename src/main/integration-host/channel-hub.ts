@@ -32,15 +32,21 @@ export interface ChannelHub {
   attach: (principal: Principal, adapter: HostProcessAdapter) => HostProcessAdapter
   /** The channel of the host of `principal`, starting the host when none runs. Rejects `unavailable` when it cannot be reached. */
   channelFor: (principal: Principal) => Promise<IntegrationChannel>
+  /**
+   * What the declaration of `principal` provides and uses, for a host started before any row of it exists (an install testing a
+   * node); read when the pool forks the host, so it is given first. Returns the withdrawal.
+   */
+  expecting: (principal: Principal, declared: NonNullable<ReturnType<ChannelHubDeps['declared']>>) => () => void
 }
 
 export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
   const channels = new WeakMap<HostProcessAdapter, IntegrationChannel>()
+  const expected = new Map<Principal, NonNullable<ReturnType<ChannelHubDeps['declared']>>>()
 
   function attach (principal: Principal, adapter: HostProcessAdapter): HostProcessAdapter {
     const broker = deps.broker()
     const router = deps.router()
-    const declared = deps.declared(principal)
+    const declared = expected.get(principal) ?? deps.declared(principal)
     if (broker === undefined || router === undefined || declared === undefined) {
       deps.log?.(`[integration-host] ${principal} has no channel: the broker, the router or its declaration is not there`)
       return adapter
@@ -69,6 +75,10 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
 
   return {
     attach,
+    expecting (principal, declared) {
+      expected.set(principal, declared)
+      return () => { if (expected.get(principal) === declared) expected.delete(principal) }
+    },
     async channelFor (principal) {
       const started = await deps.start(principal)
       if (!started.ok) throw fail('unavailable', 'the integration cannot be started')

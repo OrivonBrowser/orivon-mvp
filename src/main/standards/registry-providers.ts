@@ -31,10 +31,14 @@ export interface RegistryProvidersOptions {
   readonly skip?: (principal: Principal) => boolean
 }
 
-/** A row that serves one namespace or record type answers only for it, whatever else its provider serves. */
+/**
+ * A row that serves one namespace or record type answers only for it, whatever else its provider serves. What the provider says it
+ * answers in each group of a code (`CodeProvider.groups`: a node declared for a profile) goes with it, or the router would hand the
+ * node every function of the module, a broadcast included.
+ */
 function restrictedTo (entry: IntegrationEntry, provider: CodeProvider): CodeProvider {
   if (entry.type !== 'name-resolution' && entry.type !== 'data-gathering') return provider
-  return { id: provider.id, name: provider.name, where: provider.where, codes: provider.codes, keys: [entry.key], call: (code, fn, args, context) => provider.call(code, fn, args, context) }
+  return { id: provider.id, name: provider.name, where: provider.where, codes: provider.codes, keys: [entry.key], ...(provider.groups === undefined ? {} : { groups: provider.groups }), call: (code, fn, args, context) => provider.call(code, fn, args, context) }
 }
 
 export function createRegistryProviders ({ integrations, held, coreFor, hosted, skip }: RegistryProvidersOptions): RegistryProviders {

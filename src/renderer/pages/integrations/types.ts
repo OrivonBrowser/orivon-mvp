@@ -13,6 +13,10 @@ export type HealthStatus = 'working' | 'starting' | 'needs-setup' | 'failing' | 
 export interface RowHealth {
   readonly status: HealthStatus
   readonly reason?: string
+  /** The code a row that needs setup is missing a provider of. */
+  readonly code?: string
+  /** When a failing row started to fail (milliseconds since the epoch). */
+  readonly since?: number
 }
 
 export interface IntegrationRow {

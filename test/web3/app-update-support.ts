@@ -85,7 +85,7 @@ export interface PhaseOptions {
   /** The profile a former phase kept; absent for the first launch. */
   readonly reuse?: string
   readonly env?: Record<string, string>
-  /** The colour scheme the shell runs in; absent leaves the machine's. */
+  /** The colour scheme the shell runs in; a launch with none follows the system. */
   readonly scheme?: 'light' | 'dark'
 }
 
@@ -96,6 +96,7 @@ export async function launchPhase (rig: Rig, { names, reuse, env = {}, scheme }:
   const app = await launchElectron({
     appPath: '.',
     args: [HERMETIC_RESOLVER],
+    ...(scheme === undefined ? {} : { scheme }),
     ...(reuse === undefined ? {} : { reuseProfile: reuse }),
     ...(scheme === undefined ? {} : { scheme }),
     seedProfile: async (dir: string) => {
