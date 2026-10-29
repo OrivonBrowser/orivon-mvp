@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { app, session, utilityProcess } from 'electron'
 import type { Subsystem } from '../registry.js'
 import { devEthNames, isDevEthName } from '../dev/eth-resolver.js'
-import type { EndpointSource, HostLoadChoice, LightClientState, LoadChoice, NodeNotice } from '../../protocols/verifier-host/protocol.js'
+import type { EndpointSource, GatherSource, HostLoadChoice, LightClientState, LoadChoice, NodeNotice } from '../../protocols/verifier-host/protocol.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { DEFAULT_LOAD_ORDER, isRowId } from '../../protocols/resolution/load-order.js'
 import type { InstalledRows, LoadRow } from '../../protocols/resolution/load-order.js'
@@ -45,6 +45,8 @@ import { installCertificateCheck, installListeningGate } from './session-hooks.j
 import type { SessionHookInputs } from './session-hooks.js'
 import { createSiteEvidence } from './site-evidence.js'
 import { createCodeWaits } from './code-waits.js'
+import { createGatherAnswerer } from './gather-answerer.js'
+import type { GatherSourceFacts } from './gather-answerer.js'
 import { buildHostConfig, effectiveLoadOrder } from './host-config.js'
 import type { HostConfigInputs } from './host-config.js'
 import { createSiteDataHold } from './site-data-hold.js'
@@ -77,6 +79,18 @@ let hostDown: string | undefined
 /** The waits on a code the host reported, recorded in the call tracker; read through the standards service once it exists. */
 let standardsOf: () => StandardsService | undefined = () => undefined
 const codeWaits = createCodeWaits({ tracker: () => standardsOf()?.tracker, waitWords: (code) => standardsOf()?.view.lookup(code)?.waitWords })
+/** The installed source behind a row of the load order that runs as a page; none until the registry says. */
+let gatherSourceOf: (row: string) => GatherSourceFacts | undefined = () => undefined
+/** Which host the calls to sources are for: a mount of one host is read by no other. */
+let hostGeneration = 0
+const gathers = createGatherAnswerer({
+  call: async (principal, code, fn, args, options) => {
+    const standards = standardsOf()
+    if (standards === undefined) throw Object.assign(new Error('the standards have not started'), { code: 'unavailable' })
+    return await standards.router.callInternal(principal, code, fn, args, options)
+  },
+  sourceOf: (row) => gatherSourceOf(row)
+})
 /** The nodes the host may ask for, by name. */
 const NODES: ReadonlyMap<string, LocalNodeSubsystem> = new Map([[SWARM_NODE_IDENTITY.name, swarmNode], [IPFS_NODE_IDENTITY.name, ipfsNode]])
 /** The node asks being answered, which later asks for the same node share. */
@@ -116,10 +130,11 @@ export function tunnelDefaultChanged (): void {
 }
 
 /** Lets the person's setting, and not only the environment, switch the light client off. Read each time the host builds its config and each time a view is drawn, so a change reaches the next start; `lightClientSettingChanged` makes that next start now. */
-export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], installedRows?: () => InstalledRows, ipfsLookupService?: () => boolean, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean, ethServers?: () => EthServers }): void {
+export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], gatherSources?: () => readonly GatherSource[], gatherSourceOf?: (row: string) => GatherSourceFacts | undefined, installedRows?: () => InstalledRows, ipfsLookupService?: () => boolean, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean, ethServers?: () => EthServers }): void {
   if (options.nodesFollowTunnel !== undefined) configureNodeRoute({ followTunnel: options.nodesFollowTunnel, nodesTunnel: () => routesOf()?.defaultKind() ?? 'nym' })
   if (options.loadOrder !== undefined) loadOrderChoice = options.loadOrder
   installedSources.configure(options)
+  if (options.gatherSourceOf !== undefined) gatherSourceOf = options.gatherSourceOf
   if (options.siteKeepsData !== undefined) siteData = createSiteDataHold({ probe: options.siteKeepsData })
   nodeRowWasOff = rowMode('ipfs-node') === 'off'
   if (options.ipfsLookupService !== undefined) ipfsLookupServiceChoice = options.ipfsLookupService
@@ -374,6 +389,8 @@ export const verifierSubsystem: Subsystem = {
         starting: () => {
           resetFirstContacts()
           ledger.open()
+          hostGeneration++
+          gathers.forget()
           hostAsleep = false
           listeningGate.starting()
           changed()
@@ -384,6 +401,7 @@ export const verifierSubsystem: Subsystem = {
           fingerprint = undefined
           hostDown = undefined
           codeWaits.clear()
+          gathers.forget()
           hostAsleep = true
           lightClient = { state: 'off' }
           for (const node of NODES.values()) node.verifierIdle()
@@ -405,6 +423,7 @@ export const verifierSubsystem: Subsystem = {
           ledger.fold()
           fingerprint = undefined
           codeWaits.clear()
+          gathers.forget()
           hostAsleep = false
           hostDown = reason
           noteVerifierListening(false)
@@ -436,6 +455,15 @@ export const verifierSubsystem: Subsystem = {
         },
         nodeTraffic: (name, active, bytes) => { ledger.record(name, active, bytes) },
         codeWait: (wait) => { codeWaits.note(wait) },
+        gatherCall: (message) => {
+          const generation = hostGeneration
+          void gathers.answer(message, generation).then((answer) => {
+            // A host that was replaced while the source was answering is told nothing: its calls were stopped with it.
+            if (generation !== hostGeneration) return
+            host.send(answer.ok ? { type: 'gather-reply', id: message.id, ok: true, value: answer.value } : { type: 'gather-reply', id: message.id, ok: false, code: answer.code })
+          })
+        },
+        gatherCancel: (id) => { gathers.cancel(id) },
         sourceHeld: (notice) => {
           uncheckedSource?.held(notice).catch((error: unknown) => { console.error('[verifier] could not ask about a held source:', error) })
         },

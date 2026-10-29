@@ -67,7 +67,7 @@ describe('buildHostConfig', () => {
   const store = { ipnsSequences: () => ({}), partitionSalt: () => 'salt', swarmFeedIndexes: () => ({}) } as unknown as VerifierStore
   const inputs = (ipfsSource: 'node' | 'gateways'): HostConfigInputs => ({
     loadOrder: () => withIpfsSource(DEFAULT_LOAD_ORDER, ipfsSource),
-    installedSources: { forHost: () => [] },
+    installedSources: { forHost: () => [], gatherForHost: () => [] },
     ipfsLookupServiceChoice: () => true,
     routesOf: () => undefined,
     renewal: { start: () => undefined } as unknown as CheckpointRenewal,
@@ -128,9 +128,20 @@ describe('buildHostConfig', () => {
   it('hands the host the sources installed integrations brought that load by asking a server, and nothing when there are none', async () => {
     expect((await buildHostConfig(inputs('node'))).endpointSources).toBeUndefined()
     const sources = [{ row: 'https://source.example#mirror', record: 'ipfs' as const, endpoint: 'https://gateway.example', name: 'Example mirror' }]
-    expect((await buildHostConfig({ ...inputs('node'), installedSources: { forHost: () => sources } })).endpointSources).toEqual(sources)
+    expect((await buildHostConfig({ ...inputs('node'), installedSources: { forHost: () => sources, gatherForHost: () => [] } })).endpointSources).toEqual(sources)
     vi.mocked(ethTestSeam).mockReturnValue(seam())
-    expect((await buildHostConfig({ ...inputs('node'), installedSources: { forHost: () => sources } })).endpointSources, 'a test build serves them too').toEqual(sources)
+    expect((await buildHostConfig({ ...inputs('node'), installedSources: { forHost: () => sources, gatherForHost: () => [] } })).endpointSources, 'a test build serves them too').toEqual(sources)
+  })
+
+  it('hands the host the sources that run as pages with the salt their keys are made with, and nothing when there are none', async () => {
+    expect((await buildHostConfig(inputs('node'))).gather).toBeUndefined()
+    const sources = [{ row: 'https://source.example#arw', record: 'arw' as const, name: 'Example Arweave source' }]
+    expect((await buildHostConfig({ ...inputs('node'), installedSources: { forHost: () => [], gatherForHost: () => sources } })).gather).toEqual({ sources, partitionSalt: 'salt' })
+  })
+
+  it('says for each tunnel whether the sources that run as pages may serve its websites', async () => {
+    const config = await buildHostConfig(inputs('node'))
+    expect(Object.keys(config.tunnelSitesReadIntegrations ?? {}).sort()).toEqual(['nym', 'socks5'])
   })
 
   it('gives no node when the person reads IPFS from gateways', async () => {

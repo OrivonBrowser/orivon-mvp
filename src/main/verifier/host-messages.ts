@@ -6,7 +6,7 @@
 // or a 'reply's `value` as the `SiteProvenance`/`LightClientState` its
 // request's kind promises -- merely because `protocol.ts` says it is one.
 
-import { BLOCK_ROOT_PATTERN, ETH_READONLY_CODE, LISTED_RECORD_TYPES, MAX_ANSWERED_BY, MAX_CODE_READ_BYTES, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, MAX_HELD_SERVER, MAX_LOAD_ROWS, MAX_NAME_PROTOCOL, MAX_NAME_RECORDS, MAX_NAME_RECORD_VALUE, MAX_ON_BEHALF_OF, MAX_PINS, MAX_POINTER_URL, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME } from '../../protocols/verifier-host/protocol.js'
+import { BLOCK_ROOT_PATTERN, ETH_READONLY_CODE, GATHER_RECORD_TYPES, LISTED_RECORD_TYPES, MAX_GATHER_MS, MAX_GATHER_PARTITION, MAX_GATHER_PATH, MAX_GATHER_READ_BYTES, MAX_GATHER_VALUE, MAX_MOUNT_ID, MAX_ANSWERED_BY, MAX_CODE_READ_BYTES, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, MAX_HELD_SERVER, MAX_LOAD_ROWS, MAX_NAME_PROTOCOL, MAX_NAME_RECORDS, MAX_NAME_RECORD_VALUE, MAX_ON_BEHALF_OF, MAX_PINS, MAX_POINTER_URL, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME } from '../../protocols/verifier-host/protocol.js'
 import { BUNDLE_HASH_PATTERN } from '../../broker/policy/pin.js'
 import type { CrossCheckReport, EthRpcReply, FromHost, HostReplies, HostRequest, LightClientState, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 import { DNSLINK_VALUE_TEXT, IDENTITY_TEXT, MAX_NODE_NAME, MAX_RECORD_KEY, RECORD_TYPES } from '../../protocols/resolution/records.js'
@@ -15,7 +15,7 @@ import type { DdocReport, Refusal, ServedFrom } from '../../protocols/resolution
 import { MAX_FAILURE_MESSAGE } from '../../protocols/local-node/protocol.js'
 import type { FromNode } from '../../protocols/local-node/protocol.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
-import { BUILTIN_ROW_IDS } from '../../protocols/resolution/load-order.js'
+import { BUILTIN_ROW_IDS, isRowId } from '../../protocols/resolution/load-order.js'
 import { DECIMAL } from './verifier-store.js'
 
 function isRecord (value: unknown): value is Record<string, unknown> {
@@ -96,12 +96,15 @@ function isContentRoot (value: unknown): value is ContentRoot | ContentIdentity 
   return (value.kind === 'ipfs' || value.kind === 'swarm') && typeof value['cid'] === 'string'
 }
 
+/** The name of the installed source that said it followed a hop: absent, or a short string the person can be shown. */
+const isViaSource = (value: unknown): boolean => value === undefined || (isShortString(value, MAX_SOURCE_NAME) && !UNSHOWABLE.test(value))
+
 function isPointerStep (value: unknown): value is PointerStep {
   if (!isRecord(value)) return false
   switch (value.step) {
     case 'contenthash': return typeof value['name'] === 'string' && isContentPointer(value['pointer']) && isProvenance(value['provenance']) && (value['record'] === undefined || isRecordType(value['record']))
-    case 'ipns-record': return typeof value['key'] === 'string' && typeof value['sequence'] === 'bigint' && typeof value['target'] === 'string'
-    case 'dnslink': return typeof value['domain'] === 'string' && typeof value['target'] === 'string'
+    case 'ipns-record': return typeof value['key'] === 'string' && typeof value['sequence'] === 'bigint' && typeof value['target'] === 'string' && isViaSource(value['viaSource'])
+    case 'dnslink': return typeof value['domain'] === 'string' && typeof value['target'] === 'string' && isViaSource(value['viaSource'])
     case 'swarm-feed': return typeof value['owner'] === 'string' && typeof value['topic'] === 'string' && typeof value['index'] === 'bigint' && typeof value['target'] === 'string'
     default: return false
   }
@@ -261,6 +264,33 @@ function isOnBehalfOfLoad (value: unknown): value is string {
   return typeof value === 'string' && value.length <= MAX_ON_BEHALF_OF && /^load of [a-z0-9.-]{1,253}$/.test(value)
 }
 
+const MOUNT_ID = /^[\x21-\x7e]+$/
+const PARTITION_KEY = /^[A-Za-z0-9_-]+$/
+
+/** One call to a source that runs as a page, in the shapes of the gather group of `DATA_GATHERING_0_1`. */
+function isGatherCall (value: unknown): boolean {
+  if (!isRecord(value)) return false
+  const mountId = (): boolean => isShortString(value['mountId'], MAX_MOUNT_ID) && MOUNT_ID.test(value['mountId'])
+  switch (value.fn) {
+    case 'mount': return (GATHER_RECORD_TYPES as readonly unknown[]).includes(value['recordType']) && isShortString(value['value'], MAX_GATHER_VALUE) &&
+      isShortString(value['partition'], MAX_GATHER_PARTITION) && PARTITION_KEY.test(value['partition'])
+    case 'read': return mountId() && isShortString(value['path'], MAX_GATHER_PATH) && value['path'].startsWith('/') && isCount(value['offset']) &&
+      isCount(value['length']) && value['length'] >= 1 && value['length'] <= MAX_GATHER_READ_BYTES
+    case 'report': return mountId()
+    default: return false
+  }
+}
+
+/** A call the host makes to a source: a row of the load order, a load it serves, the space it is for, a time to answer in, and one call. */
+function isGatherAsk (message: Record<string, unknown>): boolean {
+  if (!isCount(message['id']) || !isRowId(message['row']) || !isOnBehalfOfLoad(message['onBehalfOf'])) return false
+  if (!isShortString(message['partition'], MAX_GATHER_PARTITION) || !PARTITION_KEY.test(message['partition'])) return false
+  if (!isCount(message['deadlineMs']) || message['deadlineMs'] < 1 || message['deadlineMs'] > MAX_GATHER_MS || !isGatherCall(message['call'])) return false
+  const call = message['call'] as { readonly fn: string, readonly partition?: string }
+  // A mount names the space in its own arguments too, and the two are the one key.
+  return call.fn !== 'mount' || call.partition === message['partition']
+}
+
 /** A top-level-domain name in the spelling `servedName` reads it as. */
 function isServedName (host: unknown): host is string {
   if (typeof host !== 'string') return false
@@ -325,6 +355,8 @@ export function isFromHost (message: unknown): message is FromHost {
     case 'name-scheme': return isNameScheme(message['host'], message['scheme'])
     case 'source-held': return isSourceHeld(message)
     case 'code-wait': return isCount(message['id']) && message['code'] === ETH_READONLY_CODE && isOnBehalfOfLoad(message['onBehalfOf']) && (message['state'] === 'start' || message['state'] === 'end')
+    case 'gather-call': return isGatherAsk(message)
+    case 'gather-cancel': return isCount(message['id'])
     case 'reply':
       if (typeof message['id'] !== 'number') return false
       if (message['ok'] === true) return 'value' in message

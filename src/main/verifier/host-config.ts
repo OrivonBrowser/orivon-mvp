@@ -17,7 +17,7 @@ import { lightClientConfig } from './light-client-config.js'
 import type { ListeningGate } from './listening-gate.js'
 import { loopbackPort } from './loopback-port.js'
 import { swarmEndpoints } from './node-endpoints.js'
-import { ethereumOutsideTunnel, nodesMayServeTunnelSites, nodesRunThroughTunnel } from './node-route.js'
+import { ethereumOutsideTunnel, integrationsMayServeTunnelSites, nodesMayServeTunnelSites, nodesRunThroughTunnel } from './node-route.js'
 import { ethTestSeam } from './test-seam.js'
 import type { EthTestSeam } from './test-seam.js'
 import type { VerifierStore } from './verifier-store.js'
@@ -26,7 +26,7 @@ import type { VerifierStore } from './verifier-store.js'
 export interface HostConfigInputs {
   readonly loadOrder: () => readonly LoadRow[]
   /** The sources installed integrations brought that load by asking a server, read once for each host built. */
-  readonly installedSources: Pick<InstalledSources, 'forHost'>
+  readonly installedSources: Pick<InstalledSources, 'forHost' | 'gatherForHost'>
   readonly ipfsLookupServiceChoice: () => boolean
   readonly routesOf: () => RouteService | undefined
   readonly renewal: CheckpointRenewal
@@ -65,11 +65,13 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
   const gateways = seam?.gateways ?? DEFAULT_ENDPOINTS.gateways
   const loadOrder = effectiveLoadOrder(inputs.loadOrder(), seam)
   const endpointSources = inputs.installedSources.forHost()
+  const gatherSources = inputs.installedSources.gatherForHost()
   return {
     port: loopbackPort(),
     ...lightClient,
     loadOrder,
     ...(endpointSources.length > 0 && { endpointSources }),
+    ...(gatherSources.length > 0 && { gather: { sources: gatherSources, partitionSalt: stored.partitionSalt() } }),
     gateways,
     // Through the tunnel nothing is reached around it, whatever the proxy check answers.
     unproxiedGateways: front === undefined ? await unproxiedGatewaysFor(gateways, seam !== undefined) : [],
@@ -82,7 +84,8 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     ipnsSequences: stored.ipnsSequences(),
     swarmEndpoints: swarmEndpoints(seam),
     ...(seam === undefined && { swarmNode: true }),
-    tunnelSitesReadNodes: { nym: nodesMayServeTunnelSites('nym'), socks5: nodesMayServeTunnelSites('socks5') }, ...(nodesRunThroughTunnel() && { nodesRouted: true }), ...(await ethereumOutsideTunnel(front !== undefined) && { ethereumOutside: true }),
+    tunnelSitesReadNodes: { nym: nodesMayServeTunnelSites('nym'), socks5: nodesMayServeTunnelSites('socks5') },
+    tunnelSitesReadIntegrations: { nym: integrationsMayServeTunnelSites('nym'), socks5: integrationsMayServeTunnelSites('socks5') }, ...(nodesRunThroughTunnel() && { nodesRouted: true }), ...(await ethereumOutsideTunnel(front !== undefined) && { ethereumOutside: true }),
     ...(ipfsNodeRowUsed(loadOrder) && { ipfsNode: { endpoint: ipfsNodeEndpoint(), partitionSalt: stored.partitionSalt(), lookupService: inputs.ipfsLookupServiceChoice(), ...(seam?.ipfsNode?.retryWaitMs !== undefined && { retryWaitMs: seam.ipfsNode.retryWaitMs }) } }),
     swarmFeedIndexes: stored.swarmFeedIndexes(),
     ...(seam === undefined ? {} : { fixtures: seam.fixtures }),

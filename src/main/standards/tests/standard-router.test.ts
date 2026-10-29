@@ -745,6 +745,19 @@ describe('the token buckets', () => {
     expect(score.calls).toHaveLength(128)
   })
 
+  it('gives the browser\'s own load through a source that runs as a page a burst sized to a load, and a page that asks for the same code 64', async () => {
+    const LOAD = 'DATA_GATHERING_0_1'
+    const gatherer = provider('gatherer', (fn) => fn === 'read' ? { found: false, bytes: new Uint8Array(0) } : { bytes: new Uint8Array(0), identity: null }, { codes: [LOAD] })
+    const { router } = build(table({ [LOAD]: [gatherer] }), [OFFICIAL_MODULES.find((module) => module.code === LOAD) as StandardModule])
+    const load = { onBehalfOf: 'load of bisq.eth', provider: 'gatherer' }
+    for (let index = 0; index < 1024; index++) await router.callInternal('internal:verifier', LOAD, 'read', ['m1', '/', 0, 1024], load)
+    expect(await code(router.callInternal('internal:verifier', LOAD, 'read', ['m1', '/', 0, 1024], load))).toBe('limit')
+    expect(gatherer.calls).toHaveLength(1024)
+    expect(await code(router.callInternal('internal:verifier', LOAD, 'read', ['m1', '/', 0, 1024], { ...load, onBehalfOf: 'load of other.eth' })), 'another load has a bucket of its own').toBe('resolved')
+    for (let index = 0; index < 64; index++) expect(await code(router.call(useCall(LOAD, 'fetch', ['arw', 'A'.repeat(43)]), never)), String(index)).not.toBe('limit')
+    expect(await code(router.call(useCall(LOAD, 'fetch', ['arw', 'A'.repeat(43)]), never))).toBe('limit')
+  })
+
   it('refills 8 a second', async () => {
     const { router } = build(table({ [NET]: [provider('p', () => 7)] }))
     for (let index = 0; index < 64; index++) await router.call(useCall(NET, 'getBlockHeight', []), never)

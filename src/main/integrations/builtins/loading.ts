@@ -10,7 +10,10 @@ import { BUILTIN_ROWS, DEFAULT_LOAD_ORDER, encodeLoadOrder, loadEntryId, loadTab
 import type { InstalledRow, InstalledRows, LoadRow } from '../../../protocols/resolution/load-order.js'
 import { RECORD_TYPES } from '../../../protocols/resolution/records.js'
 import type { RecordType } from '../../../protocols/resolution/records.js'
-import type { EndpointSource } from '../../../protocols/verifier-host/protocol.js'
+import { GATHER_RECORD_TYPES } from '../../../protocols/verifier-host/protocol.js'
+import type { EndpointSource, GatherRecordType, GatherSource } from '../../../protocols/verifier-host/protocol.js'
+import { effectiveHosting } from '../../../loader/manifest/integrations.js'
+import type { GatherSourceFacts } from '../../verifier/gather-answerer.js'
 
 export { loadEntryId }
 
@@ -65,6 +68,32 @@ export function endpointSourcesOf (entries: readonly IntegrationEntry[]): Endpoi
   })
 }
 
+const gatherRecordOf = (key: string): GatherRecordType | undefined => GATHER_RECORD_TYPES.find((record) => record === key)
+
+/**
+ * The installed rows that load by asking a page: a declaration that runs as a page and gathers a record type the host can ask a source for. The host builds
+ * one gatherer for each, in any mode, so a row set Off or Ask is already in place when the person turns it On.
+ */
+export function gatherSourcesOf (entries: readonly IntegrationEntry[]): GatherSource[] {
+  return loadTableOf(entries).flatMap(({ row, source }) => {
+    const declaration = source.declaration
+    const record = gatherRecordOf(source.key)
+    if (source.builtIn || declaration?.type !== 'data-gathering' || declaration.endpoint !== undefined || effectiveHosting(declaration) !== 'page' || record === undefined) return []
+    return [{ row: row.id, record, name: source.name }]
+  })
+}
+
+/**
+ * The source behind `row`, for the host's call to it: an installed page-hosted source Orivon has not turned off and the person has not set Off. An Ask row is
+ * included, since a load the person said yes to for this one time still goes through it.
+ */
+export function gatherSourceFacts (entries: readonly IntegrationEntry[], row: string): GatherSourceFacts | undefined {
+  const found = loadTableOf(entries).find((each) => each.row.id === row)
+  if (found === undefined || found.source.state === 'off' || found.source.principal === undefined) return undefined
+  const listed = gatherSourcesOf(entries).find((each) => each.row === row)
+  return listed === undefined ? undefined : { provider: found.source.principal, record: listed.record }
+}
+
 /**
  * Puts each row of `rows` in its mode and the rows in the order `rows` gives them. The rows listed take the places that
  * listed rows hold, so a source `rows` does not name (one an installed integration brought) keeps its place, and a row this
@@ -103,7 +132,7 @@ export const useIpfsSource = (source: 'node' | 'gateways') => (entries: readonly
 
 /** Calls `listener` when the load order changes, a mode or a place, or a source that loads by asking a server is added, removed or points elsewhere, and for no other change of the registry. Returns the removal. */
 export function watchLoadOrder (service: { readonly entries: () => readonly IntegrationEntry[], readonly onChange: (listener: () => void) => () => void }, listener: () => void): () => void {
-  const read = (): string => `${encodeLoadOrder(loadOrderOf(service.entries()))}\n${JSON.stringify(endpointSourcesOf(service.entries()))}`
+  const read = (): string => `${encodeLoadOrder(loadOrderOf(service.entries()))}\n${JSON.stringify(endpointSourcesOf(service.entries()))}\n${JSON.stringify(gatherSourcesOf(service.entries()))}`
   let seen = read()
   return service.onChange(() => {
     const next = read()
