@@ -3,7 +3,7 @@
 // start, the standards the installed integrations define. Kept apart from the runner, which stays free of Electron, as
 // app-install-subsystem.ts is from app-install.ts.
 //
-// Must be listed after loaderSubsystem, brokerIpcSubsystem, standardsSubsystem and integrationsSubsystem.
+// Must be listed after loaderSubsystem, brokerIpcSubsystem, standardsSubsystem and integrationsSubsystem (and librariesSubsystem, which sits above the loader).
 import type { Principal } from '../../broker/policy/principal.js'
 import { installIntegrationHostSeam } from '../dev/dev-integration-install.js'
 import { isDevEthName } from '../dev/eth-resolver.js'
@@ -47,6 +47,7 @@ export const integrationInstallSubsystem: Subsystem = {
       use: broker.use,
       provider: { fetchJson: netFetchJson, isDevEthName },
       decoders,
+      ...(ctx.libraries === undefined ? {} : { libraries: ctx.libraries }),
       ask: askCaller,
       // Before any grant, record or file of the integration is touched: the host stops, its session is cleared, and only then does the removal go on.
       endHost: async (principal: Principal) => { await ctx.integrationHost?.end(principal) }

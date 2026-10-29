@@ -20,6 +20,7 @@ export type RefusalCode =
   | 'bare-code'
   | 'foreign-definer'
   | 'revoked'
+  | 'library-source'
 
 export interface Refusal {
   readonly code: RefusalCode
@@ -110,3 +111,6 @@ export const foreignDefiner = (code: StandardCode, definer: string, host: string
 
 export const revoked = (reason: string): Refusal =>
   refusal('revoked', `Orivon has turned this integration off: ${reason}`)
+
+export const libraryNeedsKeptSite = (origin: string): Refusal =>
+  refusal('library-source', `${origin} can add a library only while you keep it offline, or once you have added one of its integrations.`)
