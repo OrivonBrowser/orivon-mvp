@@ -11,7 +11,8 @@ import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { ethNodePageSiteFiles } from '../apps/integrations/eth-node-page/site.mjs'
 
-export const SITE = 'nodesite.eth'
+/** A DNSLink name: a node of Ethereum cannot be served from a `.eth` name, which is read through a node. */
+export const SITE = 'nodesite.example'
 export const ORIGIN = `https://${SITE}`
 export const NODE = integrationPrincipal(ORIGIN, 'node') ?? ''
 /** The sites whose chains the specs serve. */
@@ -50,7 +51,8 @@ export async function launchNode (options: { readonly recordScores?: boolean } =
   const rig = await startRig({ v1: await withDeclaredTree(ethNodePageSiteFiles()) }, {})
   let app: ElectronApplication | undefined
   try {
-    app = await launchPhase(rig, { names: { [SITE]: 'v1' } })
+    rig.dnslinks[SITE] = 'v1'
+    app = await launchPhase(rig, { names: {} })
     await devGrant(app, grantRequest(ORIGIN, manifestOf('app.orivon.integrations.channel', 'Node site')))
     const installed = await seam<{ outcome: string }>(app, 'install', `${ORIGIN}/`, ['node'])
     if (installed.outcome !== 'installed') throw new Error(`the node was not installed: ${JSON.stringify(installed)}`)
