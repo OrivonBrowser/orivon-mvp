@@ -1882,6 +1882,58 @@ PT-S4-12a-3  A real Tor circuit per identity when the tunnel integration speaks 
 
 ### S4-08a Network nodes from third parties: install gate lifted, conformance at install
 
+````
+PT-S4-08a-1  A real third-party Ethereum node: it passes the offline tests, answers from the first place, and the badge is not shown for refusals alone
+  Added:     2026-10-29, S4-08a, branch wip/int-S4-08a
+  Check:     A page node that reads a real Ethereum endpoint is added from a site, passes the tests of ETH_NET_0_1_READONLY at install, is moved above the browser's own node, and answers a wallet's balance read
+  Why here:  The fixture answers from a static map. Only a real endpoint shows the codes a real node reports for a wide range of logs and for text that is no address, and whether the page's own fetch is routed as the install expects
+  Setup:     A site at a name of its own that offers test/apps/integrations/eth-node-page/ reading a public Ethereum JSON-RPC endpoint in place of its static map; the person's Web3 Score providers off
+  Steps:     1. Add the node from the site and read the question. 2. Add it. 3. In Settings > Integrations move it above the browser's own Ethereum node. 4. Open a site that reads a balance
+  Expected:  The question says 'Checked: 2 tests passed' and 'Connection: Not rated'. The detail page shows no 'Verified implementation' chip. The balance the site reads is the endpoint's
+  Failure:   A refusal with a count such as '1 of 2 failed': the endpoint reports another code for a range that is too wide, and the page must map it. A chip shown for refusals alone: the predicate lost its 'answered' count
+  Evidence:  The question's facts, the detail page, and the balance the site shows
+  Status:    open
+````
+
+````
+PT-S4-08a-2  The install's test host on Windows and macOS: it starts over the pinned files, ends, and leaves nothing when the node fails
+  Added:     2026-10-29, S4-08a, branch wip/int-S4-08a
+  Check:     On a Windows and a macOS build, adding the passing node and the failing node of the spec leaves what the spec checks on Linux: no host, no row, no record and no files for the failing node, and a cleared session for both test hosts
+  Why here:  The spec runs on this machine's Electron only. Clearing a session and removing the folder of a pinned bundle behave differently where a file is held open, so a leftover partition or folder shows only on those systems
+  Setup:     node scripts/ci/cross-os.mjs for the branch with test/integrations/e2e-third-party-node.test.ts added to its run
+  Steps:     1. Run the spec on each system. 2. Read the checks named 'it is refused for failing its tests', 'none of its files were kept' and 'no host of it is left'. 3. Look in the profile for a Partitions folder named for the failing node
+  Expected:  Every check passes on each system, and no folder of the failing node is in the profile
+  Failure:   A folder of the bundle left on Windows: a file held by the closing host stopped its removal, and a later add of the same site is refused as 'Update the integrations of <site> first'
+  Evidence:  The spec's JSON report from each system and the profile folder listing
+  Status:    open
+````
+
+````
+PT-S4-08a-3  A node page that never provides its code, or hangs a call: the install refuses it in about the call's deadline and does not wait for ever
+  Added:     2026-10-29, S4-08a, branch wip/int-S4-08a
+  Check:     A node whose page never calls provide, and one whose getBalance never settles, are each refused at install with the count of tests that failed, and the person is never asked
+  Why here:  The unit tests drive the host with a fake that answers at once. A page that is silent shows how long a person waits behind 'Adding...' and whether the host is stopped when the install gives up
+  Setup:     The e2e build; two copies of the eth-node-page fixture, one whose node.js never calls provide and one whose getBalance returns a promise that never settles; each offered by a site at a name of its own
+  Steps:     1. Start an install of the first site through __orivonDevIntegrationInstall and time it. 2. Do the same for the second. 3. List the hosts with __orivonDevIntegrationHosting.hosts
+  Expected:  Each install ends as refused ('did not pass the tests for ETH_NET_0_1_READONLY') within the function's deadline plus the wait for a young host, no question opens, and the list of hosts is empty
+  Failure:   An install that outlives the deadline: the channel waits for the page and the install holds its turn, so no other add or removal can run. A host left in the list: the end of the test host was skipped on the way out
+  Evidence:  The two outcomes with their durations and the list of hosts
+  Status:    open
+````
+
+````
+PT-S4-08a-4  A node whose content a Web3 Score provider rated: the question shows that level and who gave it
+  Added:     2026-10-29, S4-08a, branch wip/int-S4-08a
+  Check:     With a Web3 Score provider on that files a connection evaluation under the hash of the node's bundle, the question for the node says 'Connection: L<n> by <provider>', and the row of the added node shows the same level in the Integrations page
+  Why here:  The unit tests hand the runner a rating. Only a real provider, asked over the network while the files are fetched, shows whether the three-second wait is enough and whether the level comes back for the hash the files are pinned under
+  Setup:     A score provider whose connection bucket holds an entry for the sha256 hash of test/apps/integrations/eth-node-page/ as published, switched on in Settings; the eth-node-page site
+  Steps:     1. Add the node and read the question's facts. 2. Add it and open its row in the Integrations page
+  Expected:  The fact reads the provider's level and name in the question, and the row reads the same level. With the provider off, both read 'Not rated'
+  Failure:   'Not rated' with the provider on: the ask is made under another identifier than the one the provider files the content under, or the wait is shorter than the provider's answer
+  Evidence:  The question's facts and the row, with the provider on and off
+  Status:    open
+````
+
 ### S4-08b ENS reads through the person's first Ethereum node; CCIP-Read in the node path
 
 ### S4-09a Third-party data sources: DATA_GATHERING_0_1 module, gather protocol, install gate
