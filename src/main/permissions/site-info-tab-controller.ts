@@ -56,16 +56,17 @@ export function createTabTunnelController (facts: TabControllerFacts): TabTunnel
       // The route the tab's websites share: their tunnel's profile when the tab chose one or the settings cannot be read, the shared one while it follows the browser.
       const route = via === null ? 'off' : routes.hub.state(tab.choice === undefined && unreadableKind === undefined ? SHARED_ORIGIN : profileOrigin(via))
       const integration = thirdPartyTunnelView(routes.activeTunnel())
+      const shownVia = via === null ? null : shown(routes, via)
       const tunnel = tabTunnel({ choice: tab.choice, everywhere, defaultKind, unreadable: routes.hub.unreadable(), ...(unreadableKind === undefined ? {} : { unreadableKind }), blocked: blocked(routes), proxy: { address: facts.proxyAddress(), users: facts.proxyUsers(routes) }, ...(integration === undefined ? {} : { integration }) }, (kind) => shown(routes, kind))
       return {
         ...facts.empty(),
         displayOrigin: THIS_TAB,
-        tunnelKind: shown(routes, via ?? defaultKind),
+        tunnelKind: shownVia ?? shown(routes, defaultKind),
         everywhere,
         tunnel,
         ...(ctx.privateTunnel === 'nym' ? { tunnelHeld: 'nym' as const } : {}),
         ...(route === 'off' ? {} : { route }),
-        ...(via === 'nym' ? { nym: routes.nym.state() } : {})
+        ...(shownVia === 'nym' ? { nym: routes.nym.state() } : {})
       }
     },
 

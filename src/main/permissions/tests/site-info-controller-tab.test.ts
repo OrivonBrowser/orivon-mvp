@@ -114,6 +114,7 @@ describe('createSiteInfoController -- the tunnel of a tab', () => {
       const info = controllerFor(routesFor({ defaultKind: 'socks5' }), tabs('integration')).tabInfoFor('t1')
       expect(info).toMatchObject({ tunnelKind: 'socks5', tunnel: { via: 'socks5', tabChoice: 'integration' } })
       expect(info?.tunnel?.integration).toBeUndefined()
+      expect(controllerFor(routesFor(), tabs('integration')).tabInfoFor('t1')?.nym, 'Nym carries it, so what Nym is doing is told').toEqual({ state: 'ready' })
     })
   })
 
