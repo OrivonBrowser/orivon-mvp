@@ -227,6 +227,20 @@ export const INTEGRATION_HOST_PORT_CHANNEL = 'orivon-integration-host:port'
 
 /** The launch argument that tells a sealed integration host's preload which document it is declared to run: the entry's address. */
 export const INTEGRATION_HOST_ENTRY_ARGUMENT = '--orivon-integration-entry='
+
+/** The launch argument that gives a sealed integration host's preload the network of its type: set only for a host whose own declaration reaches the network and holds that reach (src/main/integration-host/host-view.ts). */
+export const INTEGRATION_HOST_NET_ARGUMENT = '--orivon-integration-net'
+
+/**
+ * A sealed integration host's preload -> main, request and reply (`ipcRenderer.invoke`): the `net.*` calls of `orivonIntegration.net`,
+ * in the envelope of CONTROL_CHANNEL. Answered on the host's own web contents, for the integration that host runs for and for no other
+ * (src/main/integration-host/net-bridge.ts).
+ */
+export const INTEGRATION_HOST_NET_CHANNEL = 'orivon-integration-host:net'
+
+/** Main -> a sealed integration host's main frame: one socket's port, tagged with the handle id its `net.connect` reply carries; PORT_CHANNEL's counterpart for a host. */
+export const INTEGRATION_HOST_NET_PORT_CHANNEL = 'orivon-integration-host:net-port'
+
 /** The launch argument that carries the glue and codes of a component's host document; set by main only, read by the host's preload. */
 export const INTEGRATION_HOST_COMPONENT_ARGUMENT = '--orivon-integration-component='
 

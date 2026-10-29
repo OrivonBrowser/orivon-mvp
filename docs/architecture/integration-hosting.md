@@ -112,6 +112,15 @@ that holds the grant, and is typed to the three operations that open traffic. A 
 codes, and its session refuses every request that is not its own bundle. The person's route for the
 integration's origin lies beneath `net`, so the integration can add a layer and never remove it.
 
+The page's own `fetch`, `XMLHttpRequest`, `EventSource` and `WebSocket` in that host are the routed ones
+([`src/preload/routed/`](../../src/preload/routed/)), dialling through `net`, so a node that is a page speaks
+HTTP the way any page does while every byte leaves on a broker socket. The sockets are not carried on the host's channel: a
+request arrives on a channel of the host's web contents of its own and is answered
+([`src/main/integration-host/net-bridge.ts`](../../src/main/integration-host/net-bridge.ts)) for the principal the pool bound
+to the host, only from its main frame; each socket's bytes travel on a port that only that frame receives. A host is given
+`net` only when it is started, from the declaration's type and the grant then held; the broker reads the grant at every call, and
+a change that takes it away ends the sockets already open. A datagram socket and a listening server are refused.
+
 **Tunnels.** An integration whose type is `tunnel` calls `provideTunnel(open)` once. The browser calls
 `open({ host, port })` for each connection routed through it and takes back the stream: `readable` and
 `writable` carrying plaintext bytes, as a `TcpSocket`'s do. The target is all the integration is told

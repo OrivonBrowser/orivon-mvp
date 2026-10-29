@@ -26,6 +26,7 @@ import { callerKeyFromSenderFrame, isAttributedSession } from '../policy/origin.
 import { fail } from '../errors.js'
 import type { PendingDial } from './pending-dials.js'
 import { toFailureResponse } from './response-envelope.js'
+import { withTimeout } from './with-timeout.js'
 import { dispatchApp } from './dispatch/app.js'
 import { dispatchFs } from './dispatch/fs.js'
 import type { FsTransport } from './dispatch/fs.js'
@@ -151,31 +152,6 @@ async function dispatch (
       throw fail('internal', `unrouted control method: ${unrouted as string}`)
     }
   }
-}
-
-/**
- * Races `work` against `timeoutMs`. ../../contracts/ipc.ts's rule 2: this
- * transport fails by SILENCE, and `timeoutMs` is a required field precisely
- * so nothing on this path can forget to bound the wait. The underlying
- * broker call is not cancelled when the timer wins; it is left to settle on
- * its own and its result is discarded. What matters is that the CALLER is
- * never left waiting past its own stated budget. `abandoned` fires when the
- * timer wins, so a call that produces a resource the caller will now never
- * hear about can release it (transport/dispatch/fs.ts's `fs.userSelected`).
- */
-async function withTimeout<T> (work: (abandoned: AbortSignal) => Promise<T>, timeoutMs: number): Promise<T> {
-  const abandoned = new AbortController()
-  return await new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      abandoned.abort()
-      reject(fail('timeout', `control call exceeded its ${timeoutMs}ms budget`))
-    }, timeoutMs)
-    timer.unref()
-    work(abandoned.signal).then(
-      (value) => { clearTimeout(timer); resolve(value) },
-      (error: unknown) => { clearTimeout(timer); reject(error) }
-    )
-  })
 }
 
 /** The cancel handle of a request a page may withdraw later: a dial (`net.cancel`) or a use call (`use.cancel`). */
