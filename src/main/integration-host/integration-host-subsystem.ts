@@ -16,6 +16,7 @@ import type { HostChannel, HostProcessAdapter } from './host-process.js'
 import { clearHostPartition } from './host-session.js'
 import { openedHostOf, openHostView } from './host-view.js'
 import { installedHostSpec } from './installed-host-spec.js'
+import type { FunctionsOf } from './installed-host-spec.js'
 
 /** The pool, and the one way an installed integration's host is started. */
 export interface IntegrationHost extends HostPool {
@@ -23,6 +24,8 @@ export interface IntegrationHost extends HostPool {
   start: (principal: Principal) => Promise<AcquireResult>
   /** Calls `observer` with the principal and the adapter of every host the pool forks, before the document is opened. The channel of the host is made there. */
   onFork: (observer: (principal: Principal, adapter: HostProcessAdapter) => unknown) => void
+  /** Sets how the functions a standard names for a code are read, which a component's host needs to know what to provide. The standards hand it over: this subsystem never reaches them. */
+  functionsFrom: (read: FunctionsOf) => void
 }
 
 export function createIntegrationHostSubsystem (): Subsystem {
@@ -39,6 +42,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
       const bundles = nodeLoaderStorageIn(bundlesRoot(userData))
       const preload = join(import.meta.dirname, '../preload/integration-host.js')
       const observers: Array<(principal: Principal, adapter: HostProcessAdapter) => unknown> = []
+      let functionsOf: FunctionsOf = () => []
       const views = new Set<unknown>()
       const made = createHostPool({
         privateSession: ctx.privateSession,
@@ -72,16 +76,11 @@ export function createIntegrationHostSubsystem (): Subsystem {
         log: (message) => { console.warn(message) }
       })
       pool = made
-      const registry = ctx.standards?.registry.view
-      const functionsOf = (code: string): readonly string[] => {
-        if (registry === undefined) return []
-        const own = (registry.describe(code)?.groups ?? []).filter((group) => !group.coreAnswered).map((group) => group.id)
-        return registry.functionsFor(code, own)
-      }
       publishIntegrationHost(ctx, {
         ...made,
-        start: async (principal) => await made.acquire(principal, () => installedHostSpec(integrations, bundles, principal, functionsOf)),
-        onFork: (observer) => { observers.push(observer) }
+        start: async (principal) => await made.acquire(principal, () => installedHostSpec(integrations, bundles, principal, (code) => functionsOf(code))),
+        onFork: (observer) => { observers.push(observer) },
+        functionsFrom: (read) => { functionsOf = read }
       })
     },
     beforeQuit: async () => { await pool?.shutdown() }
