@@ -10,12 +10,13 @@ import { parseProxyAddress } from '../settings/proxy-checks.js'
 import type { ThirdPartyTunnelView, TunnelRemoved } from '../permissions/site-info.js'
 import type { NymState, NymTestResult } from './nym-status.js'
 import type { RouteSwitch } from './route-switch.js'
+import type { TunnelKind } from './route-state.js'
 
 export interface RouteDomainDeps {
   /** The `network.route.proxy` setting as saved. */
   readonly proxy: () => string
   /** The `network.route.kind` setting as saved. */
-  readonly kind: () => 'nym' | 'socks5'
+  readonly kind: () => TunnelKind
   readonly probe: (target: { readonly host: string, readonly port: number }) => Promise<Socks5Probe>
   readonly nym: { readonly state: () => NymState, readonly test: () => Promise<NymTestResult> }
   readonly routeSwitch: Pick<RouteSwitch, 'rows' | 'removeSiteStorage'>
@@ -64,8 +65,11 @@ export function routeDomain (deps: RouteDomainDeps): InternalDomain {
           const removed = thirdParty === undefined ? deps.removed?.() : undefined
           return { nym: deps.nym.state(), unreadable: deps.settingsUnreadable?.() === true, ...(thirdParty === undefined ? {} : { thirdParty }), ...(removed === undefined ? {} : { removed }) }
         }
-        // The tunnel asked about, or the one chosen for everything when the page names none.
-        case 'test': return await testTunnel(request.kind === 'nym' || request.kind === 'socks5' ? request.kind : deps.kind(), deps)
+        // The tunnel asked about, or the one chosen for everything when the page names none. A tunnel integration is not tested from here: it answers when a site uses it.
+        case 'test': {
+          const asked = request.kind === 'nym' || request.kind === 'socks5' ? request.kind : deps.kind()
+          return asked === 'integration' ? undefined : await testTunnel(asked, deps)
+        }
         case 'list':
           return { rows: deps.routeSwitch.rows() }
         case 'removeStorage': {

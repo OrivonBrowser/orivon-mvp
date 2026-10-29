@@ -16,8 +16,7 @@ import { offerCapability } from '../consent/capability-row.js'
 import { patternSetFromCapabilities } from '../../broker/policy/manifest-patterns.js'
 import { describeCapabilityGrant, formatOriginForDisplay } from '../consent/grant-prompt-render.js'
 import { integrationOf } from '../route/integration-identity.js'
-import { shownAsBuiltIn } from '../route/route-state.js'
-import type { TunnelKind } from '../route/route-state.js'
+import type { BuiltInTunnel } from '../route/route-state.js'
 import { summaryAtLevel } from '../consent/grant-level.js'
 import { describePickedPath } from './permissions.js'
 import type { PickedPathRow } from './permissions.js'
@@ -67,7 +66,7 @@ export interface SiteUpdate {
 export type SiteRoute = 'idle' | 'ok' | 'down' | 'no-proxy' | 'temporary' | 'moving'
 
 /** A tunnel Orivon provides itself. */
-export type BuiltInTunnelKind = 'nym' | 'socks5'
+export type BuiltInTunnelKind = BuiltInTunnel
 
 /** A tunnel a website or an installed app can be sent through: the two built in, or the tunnel integration the person made active. */
 export type SiteTunnelKind = BuiltInTunnelKind | 'integration'
@@ -84,11 +83,6 @@ export interface TunnelRemoved {
   readonly builtIn: BuiltInTunnelKind
   /** The integration is still installed, switched off or turned off by Orivon, so it was not removed. */
   readonly stillInstalled?: true
-}
-
-/** The last fall back of `fell` as a page tells it; undefined when there is none. A fall back to a built-in tunnel is never named as the third-party one. */
-export function tunnelRemoved (fell: { readonly name: string, readonly builtIn: TunnelKind, readonly stillInstalled?: true } | undefined): TunnelRemoved | undefined {
-  return fell === undefined ? undefined : { name: fell.name, builtIn: shownAsBuiltIn(fell.builtIn), ...(fell.stillInstalled === true ? { stillInstalled: true as const } : {}) }
 }
 
 /** The active tunnel integration (`integration:<origin>#<declarationId>`) as a page names it; undefined when none is active or the principal is not an integration's. */

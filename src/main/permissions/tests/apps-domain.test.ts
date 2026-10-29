@@ -20,7 +20,7 @@ const APP = { origin: 'https://app.example', appName: 'App', rows: [], pickedPat
 const NO_DEVICES = { rows: () => [], forget: () => false }
 const DEVICE = { key: 'k1', label: 'Nano X (USB 2c97:4011)' }
 
-const NO_ROUTES: Parameters<typeof appsDomain>[0]['routes'] = { stateOf: () => 'off' as const, kindOf: () => null, unreadable: () => false, blockedFor: () => undefined, set: () => {} }
+const NO_ROUTES: Parameters<typeof appsDomain>[0]['routes'] = { stateOf: () => 'off' as const, kindOf: () => null, unreadable: () => false, blockedFor: () => undefined, integration: () => undefined, set: () => {} }
 
 const NO_SHOWN = { keptOffline: async () => null, iconFor: () => null, keptName: async () => null, pinnedOrigins: async () => [] as readonly string[] }
 
@@ -163,9 +163,29 @@ describe('the apps domain', () => {
 
 describe('the per-app route', () => {
   it('lists what each app\'s route is doing, the tunnel it uses and why each tunnel cannot be chosen', async () => {
-    const blockedFor = (_origin: string, kind: 'nym' | 'socks5') => kind === 'socks5' ? 'no-proxy' as const : undefined
+    const blockedFor = (_origin: string, kind: string) => kind === 'socks5' ? 'no-proxy' as const : undefined
     const { call } = setup(NO_DEVICES, new SchemeChoices(null), { ...NO_ROUTES, stateOf: () => 'down', kindOf: () => 'nym', blockedFor })
     expect(await call({ type: 'list' })).toMatchObject({ apps: [{ origin: 'https://app.example', route: { state: 'down', via: 'nym', blocked: { socks5: 'no-proxy' }, unreadable: false } }] })
+  })
+
+  it('offers the tunnel integration as a third choice only while one is active, and says which tunnel an app that picked it uses', async () => {
+    const tor = { name: 'Tor', origin: 'https://tor.example' }
+    const blockedFor = (_origin: string, kind: 'nym' | 'socks5' | 'integration') => kind === 'integration' ? 'not-cached' as const : undefined
+    const without = setup(NO_DEVICES, new SchemeChoices(null), { ...NO_ROUTES, blockedFor })
+    expect((await without.call({ type: 'list' }) as { apps: Array<{ route: Record<string, unknown> }> }).apps[0]?.route, 'none active: nothing to choose, nothing to explain').toEqual({ state: 'off', via: null, blocked: {}, unreadable: false })
+    const active = setup(NO_DEVICES, new SchemeChoices(null), { ...NO_ROUTES, stateOf: () => 'ok', kindOf: () => 'integration', integration: () => tor, blockedFor })
+    expect(await active.call({ type: 'list' })).toMatchObject({ apps: [{ route: { state: 'ok', via: 'integration', integration: tor, blocked: { integration: 'not-cached' } } }] })
+  })
+
+  it('sends an app through the tunnel integration only when it can, and refuses it with the word of its own when none is active', async () => {
+    const set = vi.fn()
+    const open = setup(NO_DEVICES, new SchemeChoices(null), { ...NO_ROUTES, integration: () => ({ name: 'Tor', origin: 'https://tor.example' }), set })
+    expect(await open.call({ type: 'setRoute', origin: 'https://app.example', kind: 'integration' })).toEqual({ ok: true })
+    expect(set.mock.calls).toEqual([['https://app.example', 'integration']])
+    set.mockClear()
+    const none = setup(NO_DEVICES, new SchemeChoices(null), { ...NO_ROUTES, blockedFor: (_origin, kind) => kind === 'integration' ? 'no-integration' : undefined, set })
+    expect(await none.call({ type: 'setRoute', origin: 'https://app.example', kind: 'integration' })).toEqual({ ok: false })
+    expect(set).not.toHaveBeenCalled()
   })
 
   it('says so when the list of routed apps could not be read', async () => {

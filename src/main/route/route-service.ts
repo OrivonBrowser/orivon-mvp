@@ -220,7 +220,7 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
           for (const listener of [...movedListeners]) listener()
         }
         if (next !== undefined) routeSwitch.clearFallback()
-        else if (before !== undefined && used) routeSwitch.noteFallback({ name: before.name, builtIn: hub.kindOf(THIRD_PARTY_PROFILE_ORIGIN) ?? 'nym', ...(tunnels.installed?.(before.principal) === true ? { stillInstalled: true as const } : {}) })
+        else if (before !== undefined && used) routeSwitch.noteFallback({ name: before.name, builtIn: hub.kindOf(THIRD_PARTY_PROFILE_ORIGIN) === 'socks5' ? 'socks5' : 'nym', ...(tunnels.installed?.(before.principal) === true ? { stillInstalled: true as const } : {}) })
         announceActive()
       }
       // What chose the third-party tunnel was waiting on the registry, and now goes where it says.

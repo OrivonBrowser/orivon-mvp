@@ -6,7 +6,7 @@ import type { SubsystemContext } from '../registry.js'
 import { NYM_SWITCHED_OFF } from '../route/nym-subsystem.js'
 import { canTunnel } from '../route/site-partition.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
-import { thirdPartyTunnelView, tunnelRemoved } from './site-info.js'
+import { thirdPartyTunnelView } from './site-info.js'
 import type { BuiltInTunnelKind, SiteTunnel, SiteTunnelKind, SiteTunnelProfile, TunnelRemoved } from './site-info.js'
 
 export type Routes = NonNullable<SubsystemContext['routes']>
@@ -34,7 +34,7 @@ function proxyUsers (routes: Routes, isCachedApp: (origin: string) => boolean): 
 /** The tunnel integration's fall back, for an origin whose own pick it was and that no integration carries now. */
 function removedFor (routes: Routes, origin: string): TunnelRemoved | undefined {
   if (routes.activeTunnel() !== undefined || routes.store.stateOf(origin) !== 'integration') return undefined
-  return tunnelRemoved(routes.routeSwitch.fallback())
+  return routes.routeSwitch.fallback()
 }
 
 export interface TunnelSources {

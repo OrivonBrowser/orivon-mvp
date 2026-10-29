@@ -4,7 +4,7 @@ import type { TunnelFallback } from '../../route/route-switch.js'
 import { chosenRowsFor } from '../site-uses.js'
 import { tunnelFor } from '../site-info-tunnel.js'
 import type { Routes } from '../site-info-tunnel.js'
-import { thirdPartyTunnelView, tunnelRemoved } from '../site-info.js'
+import { thirdPartyTunnelView } from '../site-info.js'
 
 const SITE = 'https://news.example'
 const TOR: ActiveTunnel = { principal: 'integration:https://tor.example#tunnel', name: 'Tor' }
@@ -76,12 +76,6 @@ describe('how a page names the tunnel integration', () => {
     expect(thirdPartyTunnelView(TOR)).toEqual({ name: 'Tor', origin: 'https://tor.example' })
     expect(thirdPartyTunnelView({ principal: 'https://tor.example', name: 'Tor' })).toBeUndefined()
     expect(thirdPartyTunnelView(undefined)).toBeUndefined()
-  })
-
-  it('never names a fall back to the third-party tunnel itself, and keeps what says it was not removed', () => {
-    expect(tunnelRemoved({ name: 'Tor', builtIn: 'integration' })).toEqual({ name: 'Tor', builtIn: 'nym' })
-    expect(tunnelRemoved({ name: 'Tor', builtIn: 'socks5', stillInstalled: true })).toEqual({ name: 'Tor', builtIn: 'socks5', stillInstalled: true })
-    expect(tunnelRemoved(undefined)).toBeUndefined()
   })
 
   it('is the name the Uses page reads for the tunnel a site goes through', () => {

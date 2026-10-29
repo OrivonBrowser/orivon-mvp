@@ -75,7 +75,8 @@ describe('where the third-party tunnel leaves', () => {
     const { routes } = service('nym')
     routes.followThirdPartyTunnels(tunnels(undefined).source)
     expect(routes.targetOf('integration')).toBeUndefined()
-    expect(routes.routeSwitch.blockedFor(SITE, 'integration')).toBe('no-proxy')
+    expect(routes.routeSwitch.blockedFor(SITE, 'integration'), 'with a word of its own, not the proxy\'s').toBe('no-integration')
+    expect(routes.routeSwitch.blockedFor(SITE, 'nym')).toBeUndefined()
   })
 
   it('is signed in to with the isolation name of the identity and the server\'s secret, and the active integration is the one asked', async () => {
