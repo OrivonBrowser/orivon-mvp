@@ -77,7 +77,7 @@ for (const scheme of SCHEMES) {
         const listed = await popup.locator('.provider-row').evaluateAll((rows) => rows.map((each) => `${each.querySelector('.provider-name')?.textContent ?? ''}${each.querySelector('.provider-first') === null ? '' : '*'}: ${each.querySelector('.provider-says')?.textContent ?? ''}`).join('|'))
         check('three providers are listed in the person\'s order, the first marked', listed === 'Orion*: Level 4|Kann: Level 2|Mira: Level 4', listed)
         await state(check, app, `site-info-score-providers-${scheme}`, {
-          expected: 'The Web3 Score page scrolled to its "Every provider" list: three rows in the person\'s order, Orion with a "first" tag saying Level 4, Kann saying Level 2 and Mira saying Level 4, each with its own shield.',
+          expected: 'The Web3 Score page, the popup as tall as the window allows, with its "Every provider" list in view under the Developer mode note and the observed-level lines: three rows in the person\'s order, Orion with a "first" tag saying Level 4, Kann saying Level 2 and Mira saying Level 4, each with its own shield.',
           action: 'Pressed the connection row to open the Web3 Score page.',
           ignore: [FIXTURE_ADDRESS, PROVIDER_URL]
         })
