@@ -52,12 +52,12 @@ for (const scheme of SCHEMES) {
     try {
       await runPhase('visual state of the Dashboard type page', async (check) => {
         const page = await openIntegrations(app, chrome, '/type/dashboard')
-        check('the choices are drawn', await waitFor(async () => await page.locator('input[name="dashboard-choice"]').count() >= 3, 20_000))
+        check('the choices are drawn', await waitFor(async () => await page.locator('input[name="dashboard-choice"]').count() === 2, 20_000))
         check('Use is off while the choice in use is the one picked', await page.locator('[data-focus="dashboard:use"]').isDisabled())
         await page.mouse.move(1230, 420)
         await state(check, app, `integrations-dashboard-choice-${scheme}`, {
-          expected: 'orivon://integrations is open on the Dashboard type; the window, its tab strip and the address stay as they are. The page shows the heading of the type and its one-sentence blurb, and under the blurb a boxed group titled "A new tab opens" with three rows, each a radio button and a name: "Quiet tab (built in)" with its radio filled, "Calm tab (built in)" and "Harbour board (site.example)" with theirs empty. Under the group a small button "Use" drawn dim, as it is off. Below that the type\'s usual list of rows. Nothing overlaps or is cut at a side, the dim text is readable in this colour scheme, and no row is lit as if the pointer were on it.',
-          action: 'Opened the Dashboard type of orivon://integrations on a profile with two built-in dashboards and one installed.'
+          expected: 'orivon://integrations is open on the Dashboard type; the window, its tab strip and the address stay as they are. At the left the column of types with "Dashboard" lit and the count 2. The pane shows the heading "Dashboard" and its one-sentence blurb, and under the blurb a boxed group titled "A new tab opens" with two rows, each a radio button and a name: "Orivon new tab (built in)" with its radio filled, and "Harbour board (site.example)" with its radio empty. At the right end of the group a small button "Use" drawn dim, as it is off. Below the group the usual boxed list of two rows: "Harbour board" with the site under it, "Not the one in use" and a button "Make default"; and "Orivon new tab" with "Built in" under it, a green dot and "Working", and a green "Default" chip. Nothing overlaps or is cut at a side, the dim text is readable in this colour scheme, and no row is lit as if the pointer were on it.',
+          action: 'Opened the Dashboard type of orivon://integrations on a profile with the built-in new tab and one installed dashboard.'
         })
       })
     } finally {
@@ -70,7 +70,8 @@ for (const scheme of SCHEMES) {
     try {
       await runPhase('visual state of the new tab banner', async (check) => {
         await runCommand(chrome, 'tab.new')
-        const banner = (): Promise<boolean> => Promise.all(app.windows().map(async (window) => window.url().includes('/newtab/') && await window.locator('#dashboard-notice').isVisible().catch(() => false))).then((each) => each.includes(true))
+        // The page of the tab in front: a page of a tab behind has the banner too, and is not painted.
+        const banner = (): Promise<boolean> => Promise.all(app.windows().map(async (window) => window.url().includes('/newtab/') && await window.evaluate(() => document.visibilityState === 'visible' && document.getElementById('dashboard-notice')?.hidden === false).catch(() => false))).then((each) => each.includes(true))
         check('the banner is shown', await waitFor(banner, 30_000))
         await state(check, app, `integrations-dashboard-banner-${scheme}`, {
           expected: 'Orivon\'s own new tab in the window: the search box and the featured apps as on any start. Above them a banner in a calm warning colour across the content width with the words "Your dashboard (site.example) could not load. Showing Orivon\'s new tab." at the left and two small buttons at the right, "Try again" and "Change". The banner is not red, does not cover the search box, and its words are not cut. Nothing overlaps or is cut at a side, the dim text is readable in this colour scheme, and nothing is lit as if the pointer were on it.',
