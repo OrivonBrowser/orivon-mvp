@@ -55,11 +55,11 @@ describe('the runnable gate', () => {
     expect(checkDeclaration(nodeDeclaration('n', ['BTC_NET_0_1']), CTX)[0]?.words).toBe('This version of Orivon cannot run network node integrations yet.')
   })
 
-  it('runs the types that reach the network from a component, the ones that have a socket binding, and no other hosting of them yet', () => {
-    expect(codesOf({ ...nodeDeclaration('n', ['BTC_NET_0_1']), hosting: 'component', module: 'n.wasm', hash: SHA })).not.toContain('not-runnable')
-    expect(codesOf({ type: 'data-gathering', id: 'd', name: 'D', records: ['arw'], hosting: 'component', module: 'd.wasm', hash: SHA })).not.toContain('not-runnable')
-    expect(codesOf({ ...nodeDeclaration('n', ['BTC_NET_0_1']), hosting: 'page', entry: 'n.html' })).toContain('not-runnable')
+  it('refuses a component-hosted network node, data gathering and tunnel until their conformance runs through the component runner', () => {
+    expect(codesOf({ ...nodeDeclaration('n', ['BTC_NET_0_1']), hosting: 'component', module: 'n.wasm', hash: SHA })).toContain('not-runnable')
+    expect(codesOf({ type: 'data-gathering', id: 'd', name: 'D', records: ['arw'], hosting: 'component', module: 'd.wasm', hash: SHA })).toContain('not-runnable')
     expect(codesOf({ type: 'tunnel', id: 't', name: 'T', kinds: ['tcp'], hosting: 'component', module: 't.wasm', hash: SHA })).toContain('not-runnable')
+    expect(codesOf({ ...nodeDeclaration('n', ['BTC_NET_0_1']), hosting: 'page', entry: 'n.html' })).toContain('not-runnable')
   })
 
   it('refuses a runnable type hosted another way', () => {

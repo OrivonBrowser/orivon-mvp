@@ -214,6 +214,8 @@ the practice tests. The component has no listener and no datagram socket at any 
 makes this computer reachable from anything. A taken-back grant ends every socket `'revoked'`, which stops the component where
 it is rather than letting it retry, and the Worker's end closes every socket it held. The background instance is given sockets
 the same way, so a node can sync there.
+In this build a site's component node installs only through the test build's install seam: the install gate refuses it until its
+conformance vectors run through the component runner.
 
 A component may also export `orivon:integration/background`, `run`, which keeps it working between calls. The browser starts it once, only
 under the integration's Background execution grant, in a second instance that shares the host's files with the instance serving
