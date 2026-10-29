@@ -35,7 +35,7 @@ export interface ComposeInput {
   readonly order?: (a: Route, b: Route) => number
 }
 
-export type AcceptRefusal = 'unsupported-asset' | 'malformed' | 'too-precise' | 'zero' | 'too-large'
+export type AcceptRefusal = 'unsupported-asset' | 'malformed' | 'too-precise' | 'zero' | 'too-large' | 'too-many' | 'duplicate'
 
 export interface ComposeResult {
   readonly routes: readonly Route[]
@@ -62,10 +62,30 @@ function untilAborted<T>(pending: Promise<T>, signal: AbortSignal | undefined): 
   if (signal === undefined) return pending
   return new Promise<T>((resolve, reject) => {
     const stop = (): void => reject(new Error('aborted'))
+    const settled = pending.then(resolve, reject)
     if (signal.aborted) return stop()
     signal.addEventListener('abort', stop, { once: true })
-    pending.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop))
+    void settled.finally(() => signal.removeEventListener('abort', stop))
   })
+}
+
+/** The first `room` requests taking one from each node in turn, so the cap never starves the nodes late in the list. */
+function interleave<T extends { readonly node: Node }>(pending: readonly T[], room: number): T[] {
+  if (pending.length <= room) return [...pending]
+  const lanes = new Map<Node, T[]>()
+  for (const item of pending) lanes.set(item.node, [...(lanes.get(item.node) ?? []), item])
+  const out: T[] = []
+  for (let round = 0; out.length < room; round++) {
+    let any = false
+    for (const lane of lanes.values()) {
+      const item = lane[round]
+      if (item === undefined) continue
+      any = true
+      if (out.length < room) out.push(item)
+    }
+    if (!any) break
+  }
+  return out
 }
 
 function routeIdOf(legs: readonly Leg[]): string {
@@ -90,9 +110,16 @@ function readAccepts(ask: PaymentAsk, supported: readonly SupportedAsset[]): { r
   const roots: Node[] = []
   const refused: { asset: AssetRef; reason: AcceptRefusal }[] = []
   const seen = new Set<string>()
-  for (const accept of ask.accepts.slice(0, MAX_ACCEPTS)) {
+  for (const [index, accept] of ask.accepts.entries()) {
+    if (index >= MAX_ACCEPTS) {
+      refused.push({ asset: accept.asset, reason: 'too-many' })
+      continue
+    }
     const key = assetKey(accept.asset)
-    if (seen.has(key)) continue
+    if (seen.has(key)) {
+      refused.push({ asset: accept.asset, reason: 'duplicate' })
+      continue
+    }
     seen.add(key)
     const known = supported.find((entry) => sameAsset(entry.asset, accept.asset))
     if (known === undefined) {
@@ -129,18 +156,22 @@ export async function composeRoutes(input: ComposeInput): Promise<ComposeResult>
       const used = new Set(node.legs.flatMap((leg) => [assetKey(leg.from), assetKey(leg.to)]))
       for (const { asset } of sources) {
         if (depth > 1 && (sameAsset(asset, node.asset) || used.has(assetKey(asset)))) continue
-        for (const quoter of askable) pending.push({ node, request: { from: asset, to: node.asset, amount: node.amount }, quoter })
+        for (const quoter of askable) {
+          if (quoter.serves?.(asset, node.asset) === false) continue
+          pending.push({ node, request: { from: asset, to: node.asset, amount: node.amount }, quoter })
+        }
       }
     }
     const room = Math.max(0, limits.maxQuoteCalls - calls)
     if (pending.length > room) capped = true
-    const batch = pending.slice(0, room)
+    const batch = interleave(pending, room)
     calls += batch.length
     const answers = await Promise.all(
       batch.map(async ({ node, request, quoter }) => {
         const legs: Leg[] = []
         let raw: unknown
         try {
+          if (input.signal?.aborted === true) throw new Error('aborted')
           raw = await untilAborted(quoter.quote(request, input.signal), input.signal)
         } catch {
           dropped['quoter-failed']++

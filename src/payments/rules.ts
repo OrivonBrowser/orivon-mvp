@@ -67,11 +67,13 @@ function breaks(rule: Rule, route: Route, context: RuleContext): boolean {
       return limit === undefined || fee === undefined || fee > limit
     }
     case 'only-facilitators':
-      return route.legs.some((leg) => !rule.ids.includes(leg.facilitator))
+      return !Array.isArray(rule.ids) || route.legs.some((leg) => !rule.ids.includes(leg.facilitator))
     case 'always-shield-through':
-      return !route.legs.some((leg) => leg.protocol === rule.protocol)
+      return typeof rule.protocol !== 'string' || rule.protocol === '' || !route.legs.some((leg) => leg.protocol === rule.protocol)
     case 'prefer-lightning':
       return false
+    default:
+      return true
   }
 }
 

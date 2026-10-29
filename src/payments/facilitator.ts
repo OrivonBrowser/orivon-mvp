@@ -1,4 +1,4 @@
-import type { Leg, LegFee, LegRequest, Mechanism, QuotedLeg } from './types.js'
+import type { AssetRef, Leg, LegFee, LegRequest, Mechanism, QuotedLeg } from './types.js'
 
 /**
  * What the route planner asks of a facilitator. `quote` takes the pair and the amount and
@@ -11,6 +11,12 @@ export interface FacilitatorQuoter {
   /** The facilitator's origin; every leg it quotes is attributed to this, whatever the answer says. */
   readonly origin: string
   readonly mechanisms: readonly Mechanism[]
+  /**
+   * Whether the facilitator can serve the pair at all. A pure read of what it supports, never of
+   * the person's holdings, so the set of requests stays the same whatever the person holds.
+   * Absent means it may be asked about any pair.
+   */
+  serves?(from: AssetRef, to: AssetRef): boolean
   quote(request: LegRequest, signal?: AbortSignal): Promise<readonly QuotedLeg[]>
 }
 
@@ -46,9 +52,9 @@ export type PreparedChange = 'input' | 'output' | 'fee' | 'target'
  */
 export function changesOnPrepare(quoted: Leg, prepared: PreparedLeg): readonly PreparedChange[] {
   const changes: PreparedChange[] = []
-  if (prepared.input !== quoted.input) changes.push('input')
-  if (prepared.output < quoted.output) changes.push('output')
-  if (prepared.fee.amount !== quoted.fee.amount || prepared.fee.asset.code !== quoted.fee.asset.code || prepared.fee.asset.asset !== quoted.fee.asset.asset) changes.push('fee')
+  if (typeof prepared.input !== 'bigint' || prepared.input !== quoted.input) changes.push('input')
+  if (!(typeof prepared.output === 'bigint' && prepared.output >= quoted.output)) changes.push('output')
+  if (prepared.fee?.amount !== quoted.fee.amount || prepared.fee?.asset?.code !== quoted.fee.asset.code || prepared.fee?.asset?.asset !== quoted.fee.asset.asset) changes.push('fee')
   if (quoted.target !== undefined && prepared.target !== quoted.target) changes.push('target')
   return changes
 }

@@ -47,9 +47,9 @@ describe('score, fee and time', () => {
     const b = one('b', { score: 4, fee: { asset: ETH, amount: 9n } }, { score: 4 })
     const c = one('c', { score: 4, fee: { asset: ETH, amount: 2n } }, { score: 4 })
     expect(ids([a, b, c])).toEqual(['c', 'b', 'a'])
-    const slow = one('slow', { duration: { expected: 600, worst: 700 } })
-    const fast = one('fast', { duration: { expected: 60, worst: 70 } })
-    expect(ids([slow, fast])).toEqual(['fast', 'slow'])
+    const slow = one('a-slow', { duration: { expected: 600, worst: 700 } }, { duration: { expected: 600, worst: 700 } })
+    const fast = one('z-fast', { duration: { expected: 60, worst: 70 } }, { duration: { expected: 60, worst: 70 } })
+    expect(ids([slow, fast])).toEqual(['z-fast', 'a-slow'])
     expect(ids([one('y'), one('x')])).toEqual(['x', 'y'])
   })
 
@@ -96,12 +96,12 @@ describe('rules', () => {
   })
 
   it('prefer-lightning lifts a route that uses Lightning above an equal-priority one, and not above a better priority', () => {
-    const lightning = route([leg({ mechanism: 'lightning', from: LN, facilitator: 'boltz' })], { id: 'ln' })
-    const plain = one('plain')
+    const lightning = route([leg({ mechanism: 'lightning', from: LN, facilitator: 'boltz' })], { id: 'z-ln' })
+    const plain = one('a-plain')
     const ctx = context({ rules: { ...NO_RULES, ethereum: [{ kind: 'prefer-lightning' }] } })
-    expect(ids([plain, lightning], ctx)).toEqual(['ln', 'plain'])
-    expect(ids([plain, lightning], context())).toEqual(['ln', 'plain'].sort())
-    expect(ids([plain, lightning], { ...ctx, priority: ['plain', 'boltz'] })).toEqual(['plain', 'ln'])
+    expect(ids([plain, lightning], ctx)).toEqual(['z-ln', 'a-plain'])
+    expect(ids([plain, lightning], context())).toEqual(['a-plain', 'z-ln'])
+    expect(ids([plain, lightning], { ...ctx, priority: ['a-plain', 'boltz'] })).toEqual(['a-plain', 'z-ln'])
   })
 
   it('gives the same order through routeOrder as through rankRoutes', () => {

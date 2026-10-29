@@ -23,3 +23,13 @@ describe('what preparing a leg may change', () => {
     expect(changesOnPrepare(noTarget, same)).toEqual([])
   })
 })
+
+describe('a malformed prepared answer counts as a change', () => {
+  it('reports NaN, undefined and a missing fee', () => {
+    expect(changesOnPrepare(quotedLeg, { ...same, input: undefined as never })).toContain('input')
+    expect(changesOnPrepare(quotedLeg, { ...same, output: Number.NaN as never })).toContain('output')
+    expect(changesOnPrepare(quotedLeg, { ...same, output: undefined as never })).toContain('output')
+    expect(changesOnPrepare(quotedLeg, { ...same, fee: undefined as never })).toContain('fee')
+    expect(changesOnPrepare(quotedLeg, { ...same, fee: { amount: 5n } as never })).toContain('fee')
+  })
+})

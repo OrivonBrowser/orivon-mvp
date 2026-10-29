@@ -83,6 +83,22 @@ describe('only-facilitators and always-shield-through', () => {
   })
 })
 
+describe('a rule that cannot be evaluated breaks the route', () => {
+  const bad: [string, unknown][] = [
+    ['an unknown kind', { kind: 'brand-new' }],
+    ['a missing protocol', { kind: 'always-shield-through' }],
+    ['an empty protocol', { kind: 'always-shield-through', protocol: '' }],
+    ['missing ids', { kind: 'only-facilitators' }],
+  ]
+  for (const [name, rule] of bad) {
+    it(`breaks every route for ${name}`, () => {
+      for (const one of [route([leg()]), route([leg({ protocol: undefined })])]) {
+        expect(judgeRoute(one, rules('ethereum', rule as Rule), ctx).broken).toHaveLength(1)
+      }
+    })
+  }
+})
+
 describe('ignoreOnce', () => {
   const stack = rules('ethereum', { kind: 'never-custodial' }, { kind: 'only-facilitators', ids: ['x'] })
   const bad = route([leg({ custody: 'custodial' })])

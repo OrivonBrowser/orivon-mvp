@@ -239,3 +239,54 @@ describe('a quoter that does not answer', () => {
     expect(seen.requests).toHaveLength(SUPPORTED.length)
   })
 })
+
+describe('an already-aborted ask', () => {
+  it('leaves no unhandled rejection from a quoter that rejects on the aborted signal', async () => {
+    const seen: unknown[] = []
+    const listener = (reason: unknown): void => void seen.push(reason)
+    process.on('unhandledRejection', listener)
+    try {
+      const controller = new AbortController()
+      controller.abort()
+      const rejecting = { ...quoter('fetchy', []), quote: (_request: LegRequest, signal?: AbortSignal) => (signal?.aborted ? Promise.reject(new Error('AbortError')) : Promise.resolve([])) }
+      await composeRoutes({ ...base, quoters: [rejecting], holdings: [], signal: controller.signal })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    } finally {
+      process.off('unhandledRejection', listener)
+    }
+    expect(seen).toEqual([])
+  })
+})
+
+describe('quoters that declare the pairs they serve', () => {
+  it('never asks a quoter a pair it does not serve, and asks the same whatever the holdings', async () => {
+    const run = async (holdings: ReturnType<typeof hold>[]) => {
+      const boltz = { ...quoter('boltz', [pair(LN, BTC)]), serves: (from: AssetRef, to: AssetRef) => assetKey(from) === assetKey(LN) && assetKey(to) === assetKey(BTC) }
+      await composeRoutes({ ...base, ask: { ...ASK, accepts: [{ asset: BTC, amount: '0.001' }] }, quoters: [boltz], holdings })
+      return boltz.requests.map(key)
+    }
+    const rich = await run([hold(LN, 10n ** 9n)])
+    expect(rich.length).toBeGreaterThan(0)
+    for (const asked of rich) expect(asked.startsWith(`${assetKey(LN)}>${assetKey(BTC)}:`)).toBe(true)
+    expect(await run([])).toEqual(rich)
+  })
+
+  it('shares a short call budget across the accepts instead of spending it on the first', async () => {
+    const seen = quoter('any', [])
+    const accepts = [{ asset: USDC, amount: '1' }, { asset: ETH, amount: '1' }, { asset: BTC, amount: '1' }]
+    await composeRoutes({ ...base, ask: { ...ASK, accepts }, quoters: [seen], holdings: [], limits: { maxQuoteCalls: 6 } })
+    expect(new Set(seen.requests.map((request) => assetKey(request.to)))).toEqual(new Set(accepts.map((one) => assetKey(one.asset))))
+  })
+})
+
+describe('accepts that are not read', () => {
+  it('names an accept past the eighth and a repeated asset', async () => {
+    const accepts = Array.from({ length: 9 }, () => ({ asset: USDC, amount: '1' }))
+    const wide = [...Array.from({ length: 8 }, (_, i) => ({ asset: { code: `ETH_0_1`, asset: `T${i}` }, amount: '1' })), { asset: BTC, amount: '1' }]
+    const dup = await composeRoutes({ ...base, ask: { ...ASK, accepts }, quoters: [], holdings: [] })
+    expect(dup.refused.filter((one) => one.reason === 'duplicate')).toHaveLength(7)
+    const many = await composeRoutes({ ...base, ask: { ...ASK, accepts: wide }, quoters: [], holdings: [] })
+    expect(many.refused.filter((one) => one.reason === 'too-many')).toEqual([{ asset: BTC, reason: 'too-many' }])
+  })
+})
+
