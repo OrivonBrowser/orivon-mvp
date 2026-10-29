@@ -10,9 +10,12 @@ import { afterAll, expect, it } from 'vitest'
 import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
+import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { seedFixture, waitRecovered } from '../extensions/extensions-e2e-helpers.js'
+
+/** The address text of the details page: it ends in the extension's id, which changes on every run. */
+const ADDRESS: Rect = { x: 215, y: 46, width: 420, height: 22 }
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
@@ -38,9 +41,10 @@ async function openDetails (app: ElectronApplication, chrome: Page, id: string):
   return page
 }
 
-/** Brings the card to the top of the window, clear of the details above it, which carry an id that changes on every run. */
+/** Leaves out the About card, which carries the extension's id and the folder it was loaded from: both change on every run. */
 async function showCard (page: Page): Promise<void> {
-  await page.locator('#section-site-access').evaluate((card) => { card.scrollIntoView({ block: 'start' }); window.scrollBy(0, -16) })
+  await page.addStyleTag({ content: '#section-about { display: none; }' })
+  await page.evaluate(() => { window.scrollTo(0, 0) })
   await page.mouse.move(1230, 420)
 }
 
@@ -59,8 +63,9 @@ for (const scheme of SCHEMES) {
         check('no list is drawn for all sites', await page.locator('#section-site-access .site-editor').count() === 0)
         await showCard(page)
         await state(check, app, `extension-site-access-all-${scheme}`, {
-          expected: 'orivon://extensions is open on the details of an extension, scrolled so that a card titled "Site access" is at the top of the page. Inside it a two-part switch reads "All sites" (chosen: tinted, bold) and "Only these sites"; under it a dim line "The extension can read and change every site it asks for." and, last, a dim line "Changing this reloads the extension.". The cards below it (Private windows and the like) start under it. Nothing overlaps or is cut at a side, and the dim text is readable in this colour scheme.',
-          action: 'Seeded the content-marker extension, which asks for every site, and opened its details page.'
+          expected: 'orivon://extensions is open on the details page of "Orivon E2E Content Marker": a link "All extensions", its tile, name and "Version 1.0.0", and its on and off switch with Remove at the right. Under them a card titled "Site access" (the About card is hidden for this capture, since its id and folder change on every run). Inside it a two-part switch reads "All sites" (chosen: tinted, bold) and "Only these sites"; under it a dim line "The extension can read and change every site it asks for." and, last, a dim line "Changing this reloads the extension.". Below it a card "Private windows" with one switch that is off. Nothing overlaps or is cut at a side, and the dim text is readable in this colour scheme.',
+          action: 'Seeded the content-marker extension, which asks for every site, opened its details page and left out the About card.',
+          ignore: [ADDRESS]
         })
 
         await page.locator('#section-site-access .segmented button', { hasText: 'Only these sites' }).click()
@@ -80,8 +85,9 @@ for (const scheme of SCHEMES) {
         check('a site that is no site is refused in words under the field', (await page.locator('#section-site-access .site-access-problem').textContent())?.includes('is not a site') === true)
         await showCard(page)
         await state(check, app, `extension-site-access-sites-${scheme}`, {
-          expected: 'The same details page with the "Site access" card at the top of the page, now with "Only these sites" chosen (tinted, bold) and "All sites" plain. Under the switch the dim line "The extension can read and change only the sites below, and no other." Then one boxed list of two rows, "example.com" and "news.example.org and its subdomains", each with a small button "Remove" at its right end. Under the list a wide text field holding the words "not a site" with a button "Add a site" at its right, and under the field a line of red text (pale red in the dark scheme) reading `"not a site" is not a site. Use a name such as example.com.`. Last, the dim line "Changing this reloads the extension.". Nothing overlaps or is cut at a side, and the dim text is readable in this colour scheme.',
-          action: 'Chose Only these sites, added example.com and *.news.example.org, then typed a text that is no site and pressed Add a site.'
+          expected: 'The same details page, the head as before and the About card left out, with the "Site access" card under the head, now with "Only these sites" chosen (tinted, bold) and "All sites" plain. Under the switch the dim line "The extension can read and change only the sites below, and no other." Then one boxed list of two rows, "example.com" and "news.example.org and its subdomains", each with a small button "Remove" at its right end. Under the list a wide text field holding the words "not a site" with a button "Add a site" at its right, and under the field a line of red text (pale red in the dark scheme) reading `"not a site" is not a site. Use a name such as example.com.`. Last, the dim line "Changing this reloads the extension.", and the "Private windows" card under the card. Nothing overlaps or is cut at a side, and the dim text is readable in this colour scheme.',
+          action: 'Chose Only these sites, added example.com and *.news.example.org, then typed a text that is no site and pressed Add a site.',
+          ignore: [ADDRESS]
         })
       })
     } finally {

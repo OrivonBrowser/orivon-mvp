@@ -97,6 +97,8 @@ it('runs the content script only on the listed site, keeps that across a relaunc
 
     expect(await ask(app, chrome, { type: 'setSiteAccess', id, mode: 'sites', sites: [SITE_A] })).toEqual({ ok: true })
     expect(await waitFor(async () => JSON.stringify(await loadedMatches(app, id)) === JSON.stringify([[`*://${SITE_A}/*`]]), 20_000), 'the extension reloaded with the cut-down matches').toBe(true)
+    // The store writes after a short delay.
+    expect(await waitFor(() => siteAccessOf(profile)?.mode === 'sites', 10_000), 'the choice is saved in the profile').toBe(true)
     expect(siteAccessOf(profile)).toEqual({ mode: 'sites', sites: [`*://${SITE_A}/*`] })
     expect(await marked(app, chrome, urlA), 'limited: runs on the listed site').toBe(true)
     expect(await marked(app, chrome, urlB), 'limited: does not run off the list').toBe(false)

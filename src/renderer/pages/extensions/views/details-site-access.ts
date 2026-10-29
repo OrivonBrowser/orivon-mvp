@@ -27,7 +27,7 @@ function accessOf (details: DetailsPayload): SiteAccess | null {
 }
 
 function modeButtons (access: SiteAccess, details: DetailsPayload, ctx: PageContext): HTMLElement {
-  const buttons = access.modes.map((mode) => {
+  const buttons: HTMLButtonElement[] = access.modes.map((mode) => {
     const button = h('button', {
       type: 'button',
       textContent: MODE_LABELS[mode],
