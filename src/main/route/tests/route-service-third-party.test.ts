@@ -206,6 +206,31 @@ describe('the third-party tunnel goes away', () => {
     expect(routes.routeSwitch.fallback()).toBeUndefined()
   })
 
+  it('says nothing when the third-party tunnel was the setting but the whole browser was not on it', () => {
+    const { routes } = service('integration', false)
+    const asked = tunnels(TOR)
+    routes.followThirdPartyTunnels(asked.source)
+    const told = vi.fn()
+    routes.routeSwitch.onFallback(told)
+
+    asked.set(undefined)
+
+    expect(told).not.toHaveBeenCalled()
+    expect(routes.routeSwitch.fallback()).toBeUndefined()
+  })
+
+  it('moves a temporary session that picked the integration to the built-in tunnel once it is removed', () => {
+    const { routes } = service('nym', true)
+    const asked = tunnels(TOR)
+    routes.followThirdPartyTunnels(asked.source)
+    expect(routes.presentTargetOf('integration')).toEqual(INTEGRATION_TUNNEL_TARGET)
+
+    asked.set(undefined)
+
+    expect(routes.presentTargetOf('integration')).toEqual(NYM_TARGET)
+    expect(routes.targetOf('integration')).toBeUndefined()
+  })
+
   it('says it when the whole browser was on it, and forgets it once an integration is active again', () => {
     const { routes } = service('integration', true)
     const asked = tunnels(TOR)

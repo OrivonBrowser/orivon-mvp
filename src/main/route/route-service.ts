@@ -39,6 +39,8 @@ export interface RouteService {
   proxy: () => RouteTarget | undefined
   /** Where traffic of the tunnel `kind` leaves now: Nym's target, the SOCKS5 address saved (undefined when none is set or it is not one), or the active tunnel integration's server (undefined when none is active). */
   targetOf: (kind: TunnelKind) => RouteTarget | undefined
+  /** Like `targetOf`, but the third-party tunnel with none active reads as the built-in tunnel that carries what chose it: for sessions that fixed their kind when they opened. */
+  presentTargetOf: (kind: TunnelKind) => RouteTarget | undefined
   /** Whether the whole browser goes through the tunnel unless an origin is set to off: the setting as it stands now. */
   everywhere: () => boolean
   /** The tunnel the person chose for everything that has no choice of its own: the setting as it stands now. A choice of the third-party tunnel reads as Nym while no tunnel integration is active. */
@@ -114,6 +116,7 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
   /** The third-party tunnel is Nym while no tunnel integration is active: the setting is saved as chosen, and read as the default only here. */
   const defaultKind = (): TunnelKind => kind === 'integration' && thirdParty !== undefined && active === undefined ? 'nym' : kind
   const proxy = (): RouteTarget | undefined => targetOf(defaultKind())
+  const presentTargetOf = (which: TunnelKind): RouteTarget | undefined => which === 'integration' && thirdParty !== undefined && active === undefined ? targetOf(defaultKind() !== 'integration' && targetOf(defaultKind()) !== undefined ? defaultKind() : 'nym') : targetOf(which)
   // The user name is the same hash of the key the SOCKS5 provider sends, so Nym isolates by app as a SOCKS5 proxy would.
   const isolation = isolationCredentials(undefined, options.isolationSecret)
   const integrationEndpoint = async (): Promise<IntegrationTunnelEndpoint> => {
@@ -174,10 +177,10 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
     options.integrationBroker?.()?.revokeIntegrations(affected).catch((error: unknown) => { console.error('[route] could not end the sockets of integrations on a moved route:', error) })
   })
   const routeSwitch = createRouteSwitch({ targetOf, defaultKind, store: options.store, controller, hub }, options.switchWorld ?? { isPinned: () => false, isPersistable: () => false })
-  /** Whether anything went through the third-party tunnel: the whole browser by the setting, or an origin by its entry. */
   const activeListeners = new Set<() => void>()
   const announceActive = (): void => { for (const listener of [...activeListeners]) listener() }
-  const chosenThirdParty = (): boolean => kind === 'integration' || options.store.entries().some(([, entry]) => entry === 'integration')
+  /** Whether anything went through the third-party tunnel: the whole browser by the setting, or an origin by its entry. */
+  const chosenThirdParty = (): boolean => (kind === 'integration' && everywhere()) || options.store.entries().some(([, entry]) => entry === 'integration')
   return {
     hub,
     controller,
@@ -185,6 +188,7 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
     routeSwitch,
     proxy,
     targetOf,
+    presentTargetOf,
     everywhere,
     defaultKind,
     providerFor,
