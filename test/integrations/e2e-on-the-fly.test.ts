@@ -88,22 +88,29 @@ async function stateAt (app: ElectronApplication, url: string): Promise<PageStat
   return typeof text === 'string' ? JSON.parse(text) as PageState : undefined
 }
 
-async function settled (app: ElectronApplication, url: string, field: 'handles' | 'price'): Promise<PageState | undefined> {
+const hasSettled = (state: PageState | undefined, field: 'handles' | 'price'): boolean => state !== undefined && (state[field] !== null || state.error !== null)
+
+async function settled (app: ElectronApplication, url: string, field: 'handles' | 'price', ms = 45_000): Promise<PageState | undefined> {
   let found: PageState | undefined
-  await waitFor(async () => { found = await stateAt(app, url); return found !== undefined && (found[field] !== null || found.error !== null) }, 45_000)
+  await waitFor(async () => { found = await stateAt(app, url); return hasSettled(found, field) }, ms)
   return found
 }
 
 /**
  * The page's `orivon.use` for the price code, with the person's Allow: given to the question when `allow` is true, and when it is
- * `maybe` only if one comes. A page that was replaced after the message was posted never asks, so a question that does not come is
- * asked for again.
+ * `maybe` only if one comes. A page that was replaced after the message was posted never asks and never answers, so a message the
+ * page does not settle is posted again.
  */
 async function usePrice (app: ElectronApplication, url: string, allow: boolean | 'maybe'): Promise<PageState | undefined> {
   let asked = false
   for (let attempt = 0; attempt < 3 && !asked; attempt += 1) {
     await post(app, url, { op: 'use', codes: [PRICE] })
-    if (allow === false) break
+    if (allow === false) {
+      const state = await settled(app, url, 'handles', 12_000)
+      if (hasSettled(state, 'handles')) return state
+      console.log(`[on-the-fly] no answer from ${url} after attempt ${String(attempt + 1)}: ${JSON.stringify(state)}`)
+      continue
+    }
     asked = await waitFor(async () => !(await questionGone(app)), allow === true ? 12_000 : 6_000)
     if (!asked && allow === true) console.log(`[on-the-fly] no question for ${url} after attempt ${String(attempt + 1)}: ${JSON.stringify(await stateAt(app, url))}`)
     if (!asked && allow === 'maybe') break
