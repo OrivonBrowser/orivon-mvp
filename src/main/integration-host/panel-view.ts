@@ -67,7 +67,6 @@ export async function createPanelView (spec: PanelViewSpec): Promise<PanelView> 
     webContents.setAudioMuted(true)
     webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
     lockNavigation(webContents)
-    webContents.on('render-process-gone', (_event, details) => { console.error(`[orivon][integration-host panel] the renderer died: ${details.reason} (exit ${String(details.exitCode)})`) })
     await assertHostConfined(session, spec.tunnelOf)
     await webContents.loadURL(url)
     if (webContents.getURL() !== new URL(url).href) throw new Error('the panel did not settle at the address it was asked for')
@@ -130,6 +129,11 @@ export async function createPanelView (spec: PanelViewSpec): Promise<PanelView> 
 
   parent.once('closed', onParentClosed)
   webContents.once('destroyed', () => { finish('gone') })
+  // A crashed renderer leaves the view standing and fires no 'destroyed': end the panel here so its owner hears and the dead rectangle goes.
+  webContents.on('render-process-gone', (_event, details) => {
+    console.error(`[orivon][integration-host panel] the renderer died: ${details.reason} (exit ${String(details.exitCode)})`)
+    finish('gone')
+  })
   const held = open.get(parent) ?? new Set<PanelView>()
   held.add(panel)
   open.set(parent, held)

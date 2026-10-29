@@ -62,17 +62,17 @@ describe('the plan of a site that offers integrations', () => {
       return result.plan.items[0]?.grants ?? []
     }
 
-    it('is its own optional row beside the type\'s when a code the node answers defines the group share, at the floor of its section', async () => {
+    it('is its own fixed line beside the type\'s when a code the node answers defines the group share, at the floor of its section', async () => {
       expect(await grantsOf(nodeDeclaration('seed', ['SEED_NET_0_1@seeds.eth']))).toEqual([
         { id: 'network-node', ...integrationGrantRow('network-node'), optional: false },
-        { id: 'share', risk: 4, words: 'Shares your bandwidth and storage with the network', optional: true }
+        { id: 'share', risk: 4, words: 'Shares your bandwidth and storage with the network', optional: false }
       ])
     })
 
     it('is asked once for a node that answers several such codes, at the highest risk among them', async () => {
       const second = { ...sharingModuleJson('SEED_PIN_0_1@seeds.eth'), groups: { ...sharingModuleJson().groups, share: { ...sharingModuleJson().groups.share, risk: 7 } } } as unknown as StandardModule
       const result = await buildInstallPlan(planDeps(manifestRead([nodeDeclaration('seed', ['SEED_NET_0_1@seeds.eth', 'SEED_PIN_0_1@seeds.eth'])]), { standards: standardsWith([sharing, second]) }).deps, { hintedUrl: ORIGIN })
-      expect(result.ok && result.plan.items[0]?.grants.filter((grant) => grant.id === 'share')).toEqual([{ id: 'share', risk: 7, words: 'Shares your bandwidth and storage with the network', optional: true }])
+      expect(result.ok && result.plan.items[0]?.grants.filter((grant) => grant.id === 'share')).toEqual([{ id: 'share', risk: 7, words: 'Shares your bandwidth and storage with the network', optional: false }])
     })
 
     it('is not asked of a node whose profile leaves the group out, of a code without the group, or of a type that is not a network node', async () => {

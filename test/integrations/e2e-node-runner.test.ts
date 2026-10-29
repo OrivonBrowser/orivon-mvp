@@ -11,7 +11,7 @@ import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { NODE_STATUS } from '../apps/integrations/runner-node/site.mjs'
 import { seam } from './channel-support.js'
-import { RUNNER_NODE, RUNNER_ORIGIN, RUNNER_URL, askDomain, drawn, entryIdOf, hostsOf, launchRunnerSite, openRunner, pageAt, sheetOf } from './runner-support.js'
+import { RUNNER_NODE, RUNNER_ORIGIN, RUNNER_URL, askDomain, drawn, entryIdOf, hostsOf, launchRunnerSite, openRunner, pageAt, panelPlace, sheetOf } from './runner-support.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -98,6 +98,61 @@ it('offers no runner for a node whose declaration names none, and refuses to ope
     expect(await entry.locator('#section-runner').count()).toBe(0)
     expect(sheetOf(run.app)).toBeUndefined()
     expect(await seam<readonly string[]>(run.app, 'live')).toEqual([])
+  } finally {
+    await run.close()
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('shrinks the sheet in a short window so the page stays whole inside it, and grows it back with the window', async () => {
+  const run = await launchRunnerSite()
+  try {
+    const entry = await run.openEntry()
+    await run.app.evaluate(({ BaseWindow }) => { BaseWindow.getAllWindows()[0]?.setContentSize(700, 500) })
+    const panel = await openRunner(run, entry)
+    expect(await waitFor(async () => (await drawn(panel)).percent === String(NODE_STATUS.percent))).toBe(true)
+    const fits = async (): Promise<boolean> => {
+      const place = await panelPlace(run.app, RUNNER_URL)
+      return place !== null && place.visible && place.y >= 0 && place.x >= 0 && place.x + place.width <= place.contentWidth && place.y + place.height <= place.contentHeight
+    }
+    expect(await waitFor(fits)).toBe(true)
+    const small = await panelPlace(run.app, RUNNER_URL)
+
+    await run.app.evaluate(({ BaseWindow }) => { BaseWindow.getAllWindows()[0]?.setContentSize(1280, 800) })
+    expect(await waitFor(async () => (await fits()) && ((await panelPlace(run.app, RUNNER_URL))?.height ?? 0) > (small?.height ?? 0))).toBe(true)
+    expect(mainOutput(run.app)).not.toContain('uncaught exception')
+  } finally {
+    await run.close()
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('closes the sheet and its panel when the tab goes to another address', async () => {
+  const run = await launchRunnerSite()
+  try {
+    const entry = await run.openEntry()
+    await openRunner(run, entry)
+    expect(sheetOf(run.app)).toBeDefined()
+    await entry.evaluate(() => { window.location.href = 'orivon://settings/' }).catch(() => undefined)
+    expect(await waitFor(async () => sheetOf(run.app) === undefined && (await panelPlace(run.app, RUNNER_URL)) === null && pageAt(run.app, RUNNER_URL) === undefined)).toBe(true)
+  } finally {
+    await run.close()
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('offers a component node that runs in the background a sheet with its status and no page', async () => {
+  const run = await launchRunnerSite({ component: true })
+  try {
+    const entry = await run.openEntry()
+    expect(await askDomain(entry, { type: 'runner', id: entryIdOf(entry) })).toEqual({ ok: true, runner: true })
+    await entry.locator('#section-runner').getByRole('button', { name: 'Open node runner' }).click()
+    expect(await waitFor(() => sheetOf(run.app) !== undefined, 20_000)).toBe(true)
+    const sheet = sheetOf(run.app)!
+    expect(await sheet.locator('.runner-title').textContent()).toBe('Echo node · Node runner')
+    expect(await sheet.locator('.runner-message').textContent()).toBe('This node runs as a component and has no page of its own')
+    expect(((await sheet.locator('.runner-status').textContent()) ?? '').length).toBeGreaterThan(0)
+    expect((await hostsOf(run.app)).filter((each) => each.url.includes('runner'))).toEqual([])
+    await sheet.getByRole('button', { name: 'Close' }).click()
+    expect(await waitFor(() => sheetOf(run.app) === undefined)).toBe(true)
+    expect(mainOutput(run.app)).not.toContain('uncaught exception')
   } finally {
     await run.close()
   }

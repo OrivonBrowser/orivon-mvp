@@ -213,6 +213,17 @@ describe('a panel of an integration', () => {
     expect(second.window.children).toEqual([])
   })
 
+  it('ends when its renderer crashes, which fires no destroyed event, and takes its view out of the window', async () => {
+    const { spec, window, closed } = opened()
+    const panel = await createPanelView(spec)
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
+    lastView().webContents.listeners.get('render-process-gone')?.forEach((listener) => { listener({}, { reason: 'crashed', exitCode: 11 }) })
+    quiet.mockRestore()
+    expect(closed).toEqual(['gone'])
+    expect(panel.isOpen()).toBe(false)
+    expect(window.children).toEqual([])
+  })
+
   it('is not left listening to a window it has left', async () => {
     const { spec, window } = opened()
     const panel = await createPanelView(spec)

@@ -182,7 +182,7 @@ function grantsOf (declaration: Integration, standards: StandardsRead): readonly
   return [
     { id: declaration.type, risk: own.risk, words: own.words, optional: false },
     ...(declaration.background === true ? [{ id: BACKGROUND_GRANT_ID, risk: BACKGROUND_EXECUTION.risk, words: BACKGROUND_EXECUTION.words, optional: true }] : []),
-    ...(sharing === undefined ? [] : [{ id: SHARE_GRANT_ID, risk: sharing, words: RESOURCE_SHARING_WORDS, optional: true }])
+    ...(sharing === undefined ? [] : [{ id: SHARE_GRANT_ID, risk: sharing, words: RESOURCE_SHARING_WORDS, optional: false }])
   ]
 }
 

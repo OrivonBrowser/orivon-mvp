@@ -88,19 +88,23 @@ Open node runner. The button opens a sheet over that tab. The sheet is the brows
 runs, and a Close button. The runner page is a panel laid over the sheet's body, in the session of the node's own declaration, so it hears
 the node's hosted document on a `BroadcastChannel` and asks it to pause or resume. The runner page decides
 what it shows (sync progress, peers, disk use) and the browser decides nothing about it but where it sits: the sheet reports where its body
-is, main works out the rectangle and the panel host validates it. Opening the sheet starts the host if it does not run, and the sheet
-keeps the host counted as in use while it shows, so the idle timer does not put the node to sleep under a person who is watching it. A
+is, main works out the rectangle and the panel host validates it. Opening the sheet starts the host if it does not run (not one the supervisor gave up on, which the sheet reports as failing), and while the sheet
+shows, the host is marked busy to the pool and the lifetime manager, so neither the idle timer nor a full pool takes it from a person who is watching it. A
 node with Background execution runs with or without the sheet, and the sheet says so. Closing the sheet closes the panel and does
 not stop the host. A node that is removed or has no `runner` offers no sheet, and an open sheet closes when the node's record changes
 to one without it.
-In this build a node that runs as a component offers no runner either: its host answers only the component's checked files, so
-a page of the bundle cannot be loaded in its session, and nothing carries its state to a page.
+A node that runs as a component has no page to show: its host answers only the component's checked files, so a page of the bundle cannot
+be loaded in its session. When it declares a background instance it still has a Node runner section, and its sheet is the status line alone
+("Running in the background", or "Failing" with the reason) over the words "This node runs as a component and has no page of its own". A
+component without a background instance offers no runner. A short window shrinks the sheet down to 320 pixels high; a window too short for
+a usable body hides the page and the sheet asks for a larger window. The sheet closes when the tab it covers navigates.
 
 ### Sharing resources
 
 A network node that seeds, relays or provides storage or bandwidth to the network says so with the `share` group of its code
-([`standard-boundary-module.md`](standard-boundary-module.md) section Sharing resources). The install question shows it as a row of its own,
-"Shares your bandwidth and storage with the network", on by default and switchable off, separate from the rows for the codes it answers.
+([`standard-boundary-module.md`](standard-boundary-module.md) section Sharing resources). The install question shows it as a fixed line of its own,
+"Shares your bandwidth and storage with the network", separate from the rows for the codes it answers. It is not a switch: nothing in the
+browser tells a node to stop sharing, so the line says what the node does.
 
 ## The page-hosted API
 

@@ -46,8 +46,19 @@ describe('the runner page of an installed network node', () => {
     expect(pageOf([{ ...row!, builtIn: true } as unknown as IntegrationEntry])).toBeNull()
   })
 
-  it('is none for a node that runs as a component, whose host answers only the component\'s own files', () => {
+  it('is none for a node that runs as a component without a background instance, whose host answers only the component\'s own files', () => {
     expect(pageOf(rows({ ...node, hosting: 'component' }))).toBeNull()
+  })
+
+  it('is a runner with no page for a node that runs as a component with a background instance, needing neither a runner nor a bundle', () => {
+    const { runner: _none, ...plain } = node
+    const component: Integration = { ...plain, hosting: 'component', background: true } as Integration
+    const withGrant = grantOf(component, { grants: [{ id: 'network-node', risk: 5, optional: false, on: true }, { id: 'background', risk: 6, optional: true, on: true }] })
+    const { bundleHash: _unpinned, ...unpinned } = withGrant
+    expect(pageOf(rows(component), unpinned)).toEqual({ principal, origin: ORIGIN, declarationId: 'node', name: 'Seed node', url: null, background: true })
+    expect(pageOf(rows(component), grantOf(component))?.background).toBe(false)
+    const [row] = rows(component)
+    expect(pageOf([{ ...row!, state: 'off' }], withGrant)).toBeNull()
   })
 
   it('is none for a row the registry does not know, with no record of what was accepted, or with no bundle pinned', () => {

@@ -10,6 +10,7 @@ import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-su
 import { launchPhase, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
+import { ECHO_NET_SITE, echoNetIntegrations, echoNetSiteFiles } from '../apps/integrations/echo-net-component/site.mjs'
 import { runnerNodeSiteFiles } from '../apps/integrations/runner-node/site.mjs'
 import { seam } from './channel-support.js'
 
@@ -18,6 +19,9 @@ export const RUNNER_ORIGIN = `https://${RUNNER_SITE}`
 export const RUNNER_URL = `${RUNNER_ORIGIN}/runner.html`
 export const RUNNER_NODE = integrationPrincipal(RUNNER_ORIGIN, 'node') ?? ''
 export const NODE_NAME = 'Chain node'
+/** The component node of the echo site, which asks for Background execution and has no page. */
+export const COMPONENT_NODE_NAME = 'Echo node'
+export const COMPONENT_ORIGIN = `https://${ECHO_NET_SITE}`
 
 export interface RunnerRun {
   readonly app: ElectronApplication
@@ -25,6 +29,8 @@ export interface RunnerRun {
   readonly rig: Rig
   /** The Integrations tab on the integration's own page, its runner not yet opened. */
   openEntry: () => Promise<Page>
+  /** The name the node has in the Integrations tab. */
+  readonly nodeName: string
   close: () => Promise<void>
 }
 
@@ -32,13 +38,20 @@ export interface RunnerRun {
 export const pageAt = (app: ElectronApplication, prefix: string): Page | undefined => app.windows().find((window) => window.url().startsWith(prefix))
 
 /** Launches the shell on a site that offers the node with its runner, installs the node and leaves its host stopped. */
-export async function launchRunnerSite (options: { readonly scheme?: 'light' | 'dark', readonly runner?: string | null } = {}): Promise<RunnerRun> {
-  const rig = await startRig({ v1: await withDeclaredTree(runnerNodeSiteFiles(options.runner === undefined ? {} : { runner: options.runner })) }, {})
+export async function launchRunnerSite (options: { readonly scheme?: 'light' | 'dark', readonly runner?: string | null, readonly component?: boolean } = {}): Promise<RunnerRun> {
+  const component = options.component === true
+  const site = component ? ECHO_NET_SITE : RUNNER_SITE
+  const origin = component ? COMPONENT_ORIGIN : RUNNER_ORIGIN
+  const nodeName = component ? COMPONENT_NODE_NAME : NODE_NAME
+  const files = component
+    ? echoNetSiteFiles({ integrations: echoNetIntegrations('node').map((each) => (each as { id: string }).id === 'echo' ? { ...each, background: true } : each) })
+    : runnerNodeSiteFiles(options.runner === undefined ? {} : { runner: options.runner })
+  const rig = await startRig({ v1: await withDeclaredTree(files) }, {})
   let app: ElectronApplication | undefined
   try {
-    app = await launchPhase(rig, { names: { [RUNNER_SITE]: 'v1' }, ...(options.scheme === undefined ? {} : { scheme: options.scheme }) })
-    await devGrant(app, grantRequest(RUNNER_ORIGIN, manifestOf('app.orivon.integrations.runner', 'Runner site')))
-    const installed = await seam<{ outcome: string }>(app, 'install', `${RUNNER_ORIGIN}/`, ['node'])
+    app = await launchPhase(rig, { names: { [site]: 'v1' }, ...(options.scheme === undefined ? {} : { scheme: options.scheme }) })
+    await devGrant(app, grantRequest(origin, manifestOf('app.orivon.integrations.runner', 'Runner site')))
+    const installed = await seam<{ outcome: string }>(app, 'install', `${origin}/`, [component ? 'echo' : 'node'])
     if (installed.outcome !== 'installed') throw new Error(`the node was not installed: ${JSON.stringify(installed)}`)
   } catch (error) {
     if (app !== undefined) await closeElectron(app)
@@ -51,9 +64,10 @@ export async function launchRunnerSite (options: { readonly scheme?: 'light' | '
     app: running,
     chrome,
     rig,
+    nodeName,
     openEntry: async () => {
       const page = await openIntegrations(running, chrome)
-      await page.locator('.irow', { hasText: NODE_NAME }).locator('.btn.icon').click()
+      await page.locator('.irow', { hasText: nodeName }).locator('.btn.icon').click()
       await page.locator('.row-menu .row-menu-item', { hasText: 'Details' }).click()
       await page.waitForSelector('.entry-head')
       return page
@@ -80,6 +94,20 @@ export async function openRunner (run: RunnerRun, entry: Page): Promise<Page> {
   const panel = pageAt(run.app, RUNNER_URL) as Page
   await panel.waitForLoadState('load')
   return panel
+}
+
+/** Where the panel at `url` sits in the first window's content, whether it is shown, and the size of that content; null when no such view is attached. */
+export async function panelPlace (app: ElectronApplication, url: string): Promise<{ x: number, y: number, width: number, height: number, visible: boolean, contentWidth: number, contentHeight: number } | null> {
+  return await app.evaluate(({ BaseWindow }, address) => {
+    const win = BaseWindow.getAllWindows()[0]
+    if (win === undefined) return null
+    const [contentWidth = 0, contentHeight = 0] = win.getContentSize()
+    for (const child of win.contentView.children) {
+      const contents = (child as unknown as { webContents?: { getURL: () => string } }).webContents
+      if (contents?.getURL() === address) return { ...child.getBounds(), visible: (child as unknown as { getVisible: () => boolean }).getVisible(), contentWidth, contentHeight }
+    }
+    return null
+  }, url)
 }
 
 /** The sheet the browser draws around the panel. */
