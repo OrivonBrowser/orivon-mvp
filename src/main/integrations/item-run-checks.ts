@@ -6,6 +6,7 @@ import { checkComponent } from './component-checks.js'
 import type { ConformanceDeps } from './conformance-at-install.js'
 import type { InstallPlan, PlanItem } from './install-plan.js'
 import type { FetchedBundle, IntegrationBundles } from './integration-bundles.js'
+import { REACH_CLASS_BY_TYPE } from './reach-tables.js'
 import { checkItem } from './item-checks.js'
 import type { ProviderCheckDeps } from './provider-checks.js'
 import type { RunRefusal } from './run-refusals.js'
@@ -34,7 +35,7 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
   const modules = new Map<string, StandardModule>()
   const reports = new Map<string, ConformanceReport>()
   for (const item of items) {
-    const refused = await checkComponent(item.declaration, conformance.files)
+    const refused = await checkComponent(item.declaration, conformance.files, REACH_CLASS_BY_TYPE[item.declaration.type] === 'egress')
     if (refused !== undefined) return { refusal: refused }
     const checked = await checkItem(item.declaration, { provider: deps.provider, conformance })
     if (!checked.ok) return { refusal: checked.refusal }

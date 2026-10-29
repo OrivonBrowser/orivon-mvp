@@ -53,6 +53,7 @@ export function componentLogicIntegrations ({ uses = [] } = {}) {
  * The site as a bundle: every file under files/, an entry page, and the manifest that declares both integrations.
  * @returns {Record<string, string | Uint8Array>} path -> content
  */
+/** @param {{ version?: string, uses?: string[], integrations?: object[] }} [options] */
 export function componentLogicSiteFiles ({ version = '1.0.0', uses = [], integrations = componentLogicIntegrations({ uses }) } = {}) {
   const files = componentLogicFiles()
   const entry = new TextEncoder().encode('<!doctype html><meta charset="utf-8"><title>Calculator</title><p>A site whose integration computes in a WebAssembly component.</p>')

@@ -7,7 +7,7 @@ export interface ComponentLaunch {
   readonly glue: string
   /** The folder of the glue's core modules. */
   readonly base: string
-  /** Whether the component's type holds its egress grant. */
+  /** Whether the component's type reaches the network. Whether it holds that reach now is asked at each start of its Worker. */
   readonly egress: boolean
   /** Whether the person's Background execution switch is on for the integration: the document then also starts the component's background instance, which a component that exports `background.run` runs in. */
   readonly background: boolean

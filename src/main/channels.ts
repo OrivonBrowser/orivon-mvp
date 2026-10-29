@@ -249,3 +249,10 @@ export const INTEGRATION_HOST_TUNNEL_PORT_CHANNEL = 'orivon-integration-host:tun
 
 /** The launch argument that carries the glue and codes of a component's host document; set by main only, read by the host's preload. */
 export const INTEGRATION_HOST_COMPONENT_ARGUMENT = '--orivon-integration-component='
+
+/**
+ * A component's host document -> main, request and reply (`ipcRenderer.invoke`): whether the integration holds its network now,
+ * asked at each start of the component's Worker. Answered on the host's own web contents from the browser's record, for the
+ * integration that host runs for (src/main/integration-host/component-egress.ts).
+ */
+export const INTEGRATION_HOST_EGRESS_CHANNEL = 'orivon-integration-host:egress'

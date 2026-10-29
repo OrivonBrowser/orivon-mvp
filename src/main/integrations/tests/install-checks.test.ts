@@ -75,8 +75,14 @@ describe('the runnable gate', () => {
     expect(checkDeclaration(tunnel, CTX)[0]?.words).toContain('only datagrams')
   })
 
-  it('refuses a component-hosted node, and a runnable type hosted another way', () => {
+  it('refuses a component-hosted network node, data gathering and tunnel until their conformance runs through the component runner', () => {
     expect(codesOf({ ...nodeDeclaration('n', ['BTC_NET_0_1']), hosting: 'component', module: 'n.wasm', hash: SHA })).toContain('not-runnable')
+    expect(codesOf({ type: 'data-gathering', id: 'd', name: 'D', records: ['arw'], hosting: 'component', module: 'd.wasm', hash: SHA })).toContain('not-runnable')
+    expect(codesOf({ type: 'tunnel', id: 't', name: 'T', kinds: ['tcp'], hosting: 'component', module: 't.wasm', hash: SHA })).toContain('not-runnable')
+    expect(codesOf({ ...nodeDeclaration('n', ['BTC_NET_0_1']), hosting: 'page', entry: 'n.html' })).toContain('not-runnable')
+  })
+
+  it('refuses a runnable type hosted another way', () => {
     expect(codesOf({ ...score(), hosting: 'page', entry: 'score.html' })).toContain('not-runnable')
   })
 })
