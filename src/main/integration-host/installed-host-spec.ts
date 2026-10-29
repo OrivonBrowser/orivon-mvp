@@ -48,6 +48,7 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
   if (hosting !== 'page' && hosting !== 'component') return null
   const grant = integrations.grants.get(principal)
   if (grant?.bundleHash === undefined) return null
+  const egress = holdsEgress(integrations, principal)
   const common = {
     principal,
     origin: parsed.origin,
@@ -55,7 +56,8 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
     kind: 'installed' as const,
     allowedInPrivate: rows.filter((row) => row.state !== 'off').every(allowedInPrivateWindows),
     background: declaration.background === true && grant.grants.some((item) => item.id === BACKGROUND_GRANT_ID && item.on),
-    egress: holdsEgress(integrations, principal)
+    egress,
+    tunnel: egress && first.type === 'tunnel' && hosting === 'page'
   }
   if (hosting === 'component') {
     if (declaration.module === undefined || declaration.hash === undefined) return null
