@@ -23,6 +23,9 @@ afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 /** An installed node that calls a code nothing answers, so it cannot answer until the person acts. */
 const NEEDY: Integration = { type: 'network-node', id: 'mine', name: 'My feed', codes: [CODE], uses: [{ code: 'XMR_0_1', why: 'Pays in Monero' }] }
 const NEEDY_ID = `${SITE}#mine`
+/** The same node asking for a code a module of this browser describes, so the sheet that finds a provider has a title to read. */
+const DESCRIBED_CODE = 'BTC_NET_0_1_READONLY'
+const NEEDS_DESCRIBED: Integration = { ...NEEDY, uses: [{ code: DESCRIBED_CODE, why: 'Reads balances' }] }
 const IPFS_NODE = 'builtin:ipfs-node'
 
 type Launch = Parameters<typeof launchShell>[0]
@@ -110,7 +113,7 @@ it('offers an installed integration that cannot answer the built-in instead, on 
 }, QA_TEST_TIMEOUT_MS)
 
 it('opens the sheet that finds a provider for the code when Find one is pressed', async () => {
-  const { app, chrome } = await launch({ seedProfile: (dir: string) => { seedInstalled(dir, [installedRow(NEEDY, CODE)]) } })
+  const { app, chrome } = await launch({ seedProfile: (dir: string) => { seedInstalled(dir, [installedRow(NEEDS_DESCRIBED, CODE)]) } })
   try {
     const page = await openIntegrations(app, chrome, '/health')
     expect(await waitFor(async () => (await buttons(page, NEEDY_ID)).includes('Find one'))).toBe(true)
@@ -119,7 +122,7 @@ it('opens the sheet that finds a provider for the code when Find one is pressed'
     const opened = await waitFor(async () => {
       try {
         seen = (await readQuestion(await waitQuestion(app, 3_000))).title
-        return seen.startsWith('Your browser has no provider for ') && seen.endsWith('(XMR_0_1) yet.')
+        return seen.startsWith('Your browser has no provider for ') && seen.endsWith(`(${DESCRIBED_CODE}) yet.`)
       } catch {
         return false
       }
