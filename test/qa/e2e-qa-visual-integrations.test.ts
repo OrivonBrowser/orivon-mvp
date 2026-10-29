@@ -707,12 +707,18 @@ for (const scheme of SCHEMES) {
         expect(await waitFor(async () => (await integrationCardsOf(popup)).length === 1)).toBe(true)
         const cards = await integrationCardsOf(popup)
         check('one card names the integration, what it is, why it fails and the button', cards[0]?.name === 'Chain node' && cards[0].type === 'network node' && cards[0].state === 'Failing: did not answer 3 times' && cards[0].button === 'Open in Integrations', JSON.stringify(cards))
-        const fit = await popup.evaluate(() => { const root = document.documentElement; return { scrolls: root.scrollHeight > root.clientHeight || root.scrollWidth > root.clientWidth } })
-        check('the popup shows every card whole: nothing scrolls', !fit.scrolls, JSON.stringify(fit))
+        // The window is short for five groups of cards, so the popup scrolls inside itself: it is read at its end, where the group is.
+        await popup.evaluate(() => { const page = document.querySelector('.page'); page?.scrollTo(0, page.scrollHeight) })
         await popup.mouse.move(1, 1)
+        const seen = await popup.evaluate(() => {
+          const card = document.querySelector('#integrations .integration-card')?.getBoundingClientRect()
+          const button = document.querySelector('#integrations .open-integrations')?.getBoundingClientRect()
+          return { whole: card !== undefined && button !== undefined && card.top >= 0 && button.bottom <= window.innerHeight }
+        })
+        check('the card and its button are whole inside the popup once it is scrolled to its end', seen.whole, JSON.stringify(seen))
         await state(check, app, `networks-integrations-card-${scheme}`, {
-          expected: 'The Available networks popup hangs under the toolbar button. Its heading "Available networks" and one grey sentence come first, then the four node cards (Ethereum light client, IPFS node, Swarm node, Nym tunnel), each with its name, a status pill and a switch. Under them a heading "Integrations" with the grey line "Installed from a site, and not working now." and one card: the name "Chain node" on the left and "network node" in grey on the right, under them in bold red "Failing: did not answer 3 times", and under that an outlined button in the accent colour, "Open in Integrations". The toolbar button of the popup carries an amber dot. Nothing is cut at the popup edge, nothing overlaps and the popup does not scroll.',
-          action: 'Installed a site\'s network node, counted three missed deadlines against it through the test build\'s seam, and opened the Available networks popup from the toolbar.',
+          expected: 'The Available networks popup hangs under the toolbar button and is scrolled to its end, so its own scrollbar sits at the bottom of the right edge. The end of the Nym tunnel card is at the top. Under it a heading "Integrations" with the grey line "Installed from a site, and not working now." and one card: the name "Chain node" on the left and "network node" in grey on the right, under them in bold red "Failing: did not answer 3 times", and under that an outlined button in the accent colour, "Open in Integrations", whole and above the popup\'s bottom edge. The toolbar button of the popup carries an amber dot. Nothing overlaps and no text is cut.',
+          action: 'Installed a site\'s network node, counted three missed deadlines against it through the test build\'s seam, opened the Available networks popup from the toolbar and scrolled it to its end.',
           pointer: 'keep'
         })
       })
