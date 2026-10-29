@@ -25,7 +25,8 @@ import { openWeb3site } from '../support/web3sites-support.js'
 import { devGrant, gatewayEnv, grantRequest, keepOffline, keptSiteFiles, manifestOf, openSettings, startVerifierHost } from '../support/web3sites-kept-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
-import { seedInstalledIntegrations } from '../integrations/seed-support.js'
+import { feedText } from '../integrations/catalogue-support.js'
+import { keepCatalogueFeed, seedInstalledIntegrations } from '../integrations/seed-support.js'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
@@ -131,9 +132,10 @@ for (const scheme of SCHEMES) {
     const { app, chrome } = await launchShell({
       scheme,
       seedProfile: async (dir: string) => {
+        const feed = await keepCatalogueFeed(dir, feedText('Atlas picks', [{ address: 'fixture.eth', name: 'Fixture entry' }]))
         seedInstalledIntegrations(dir, ATLAS, [
           { type: 'web3-score', id: 'score', name: 'Atlas score', address: 'atlas.eth' },
-          { type: 'catalogue', id: 'picks', name: 'Atlas picks', feed: 'https://atlas.example/catalogue.json' }
+          { type: 'catalogue', id: 'picks', name: 'Atlas picks', feed }
         ])
       }
     })

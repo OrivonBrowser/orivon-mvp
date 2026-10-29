@@ -74,6 +74,7 @@ export function refusalWords (reason: string, detail?: string): string {
     case 'built-in': return 'A built-in can be turned off, but it is never removed.'
     case 'turned-off': return 'Orivon turned this off, so it cannot be turned on.'
     case 'unknown-entry': return 'That integration is no longer here.'
+    case 'not-switchable': return 'A payment is never available in a private window.'
     case 'host-running': return 'It is still running for a site. Close that site and try again.'
     case 'not-saved': return 'That change could not be saved.'
     case 'unavailable': return 'This cannot be done in this build.'
