@@ -15,9 +15,10 @@ standing framing, which this directory does not change.
 
 **Status: the app works, and its player says what stops a stream.** Served by a plain static
 file server at its own URL, granted per-origin, with nothing installed to disk: search, channels,
-watch metadata and thumbnails work, reaching live YouTube through the broker. Video plays only
-from a host the manifest names (section Wall 1), and only when YouTube serves a stream at all,
-which for most videos it will not (section Wall 2). Proven by
+watch metadata and thumbnails work, reaching live YouTube through the broker. Video would play only
+from a host the manifest names (section Wall 1; provisional, never measured because every public
+Invidious instance was unreachable), and only when YouTube serves a stream at all, which for most
+videos it will not (section Wall 2). Proven by
 `test/ported-apps/e2e-freetube-live-origin.test.ts`.
 
 Opening its URL raises the real consent prompt, and accepting it is the last step -- see section Consent
@@ -86,7 +87,7 @@ Verified by `node verify.mjs`, 11/11 passing on 2026-09-17 against live YouTube:
 | Running with a refused `fs` grant | Works: every collection falls back to memory and says so |
 | Running with a refused `https` grant | Works: the app loads and names what is missing |
 | Stream URL resolution | Works for videos YouTube will answer for -- see wall 2 |
-| **Video playback** | Plays when the stream comes from a host the manifest names (an Invidious instance's own proxy). Refused by the page's own policy when it comes from YouTube's rotating CDN host, installed or only granted at its URL -- see section Wall 1. Whether YouTube serves a stream at all is wall 2 |
+| **Video playback** | Would play from a host the manifest names (route 1, an Invidious instance's own `?local=true` proxy): provisional, never measured, because every public instance was unreachable (wall 2). Refused by the page's own policy when it comes from YouTube's rotating CDN host, installed or only granted at its URL -- see section Wall 1. Whether YouTube serves a stream at all is wall 2 |
 
 ## The two walls
 

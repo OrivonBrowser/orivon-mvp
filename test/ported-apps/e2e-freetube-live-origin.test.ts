@@ -157,7 +157,7 @@ it.skipIf(!LIVE)(
 
         // With that policy, a stream from a host the manifest cannot name is
         // blocked, and the player has to say so: it reports the wall it hit
-        // rather than going blank. A stream from a host the manifest names plays.
+        // rather than going blank. A stream from a host the manifest names would play (unmeasured).
         const playback = await evaluateRetrying(view, async () => {
           globalThis.location.hash = '#/watch/dQw4w9WgXcQ'
           const deadline = Date.now() + 60_000
