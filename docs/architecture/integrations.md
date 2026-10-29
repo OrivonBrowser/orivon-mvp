@@ -150,8 +150,9 @@ risk table by type. An integration reports `working`, `starting`, `needs setup`,
 
 An install is refused when the codes the integration provides and uses close a cycle with those of
 the integrations already there, built-ins included. A node and a crypto integration provide the
-codes they list, a resolver provides `NAMES_0_1` and a score provider `WEB3_SCORE_0_1`; an address
-list and a standard provide none.
+codes they list, a resolver provides `NAMES_0_1`, a score provider `WEB3_SCORE_0_1` and a data
+gatherer that runs a page `DATA_GATHERING_0_1`; an address list, a standard and a data gatherer that
+asks a server provide none.
 
 ### Data gathering
 
@@ -179,6 +180,36 @@ writes it. A private window reads the order from its copy of `builtins.json`, an
 The verifier host builds the order it walks from the registry, the Load from page of the site info lists the registry's
 rows the walk can load the site from, and the second source of a cross-check is the next row in the registry that is On and can load the site. The verifier
 re-reads the order when a mode or a place changes, and for no other change of the registry.
+
+### A data source that runs as a page
+
+A data-gathering integration with an `entry` and no `endpoint` is a page the browser hosts, and it provides the gather group
+of `DATA_GATHERING_0_1` (`src/standards/official/data-gathering-0-1.json`) for the record types it declares. The group is
+browser-only: no site reaches it.
+
+| Call | What the source answers |
+|---|---|
+| `mount(recordType, value, partition)` | The record's value (an Arweave transaction id, a magnet info-hash, a content identifier) is opened. The answer is a mount id, the identity it says it loaded (`arw:<id>`), up to four hops it followed through a mutable pointer, and what it checked of the site's declared files |
+| `read(mountId, path, offset, length)` | One range, at most 1 MiB, of one file, with the size of the file and the path it was served under |
+| `report(mountId)` | What it has checked of the site's declared files so far, asked again after each body |
+
+The verifier host is the party that asks and does not believe the answer. It builds the first step of the pointer chain itself
+from the record, so the source never names where a load started; it keeps only the hops a record of that type allows (a record
+that names its content by hash allows none, because the hash already fixes the identity) and files each as the source's word,
+which the chain never counts as verified; it takes the source's identity as a claim and runs the identity check of the record
+type on it, so a source that says it loaded another site's content is refused with a source fault; and it checks the files
+against the declared tree itself when a site anchors one, so the source's report can lower the result and never raise it.
+Chunks come back checked for bounds, for the path they were served under, and for size and progress between reads.
+
+Main answers the host's calls (`gather-call`) as the verifier, on behalf of the load, to the provider of the row alone. A row is
+asked only while it is an installed data-gathering entry of the record type, not Off (an Ask row the person answered yes to
+for the load is asked), and a mount id belongs to the provider, host generation and profile space it was minted for.
+
+The `partition` every call carries is not the profile space but a key made from it and the profile's salt, so a source can file
+what it caches under one space and tell two spaces apart, and cannot read the name of either. A load with no profile space gets
+a new key each time. A website in a tunnel's profile is not read through such a source unless the whole browser is on that
+tunnel, because the page's own connection is outside the tunnel otherwise; the load fails with a message that says so. The
+`fetch` group of the same code is answered by the browser and never by a source; nothing above depends on it.
 
 ### Built-ins
 
