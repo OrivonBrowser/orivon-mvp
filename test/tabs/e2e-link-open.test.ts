@@ -68,7 +68,7 @@ function selfReplicatePage (): string {
   return `<!doctype html><meta charset="utf-8"><title>self-replicate fixture</title><body>
 <a id="self-link" href="${ORIGIN_A}${SELF_REPLICATE_PATH}">self</a>
 <script>
-  setInterval(() => {
+  window.__replicate = setInterval(() => {
     document.getElementById('self-link').dispatchEvent(new MouseEvent('click', { shiftKey: true, bubbles: true, cancelable: true }))
   }, 250)
 </script>
@@ -332,6 +332,18 @@ for (const { label, modifiers } of POST_MODIFIERS) {
   }, 60_000)
 }
 
+/**
+ * Ends the replicating in every window and tab the page reached. Once the bound is proven the pages have nothing left to show,
+ * and a score of windows each firing four opens a second keeps the machine so busy that the shell's own page stops answering
+ * the reads that follow.
+ */
+async function stopReplicating (app: ElectronApplication): Promise<void> {
+  const replicas = app.windows().filter((page) => page.url() === `${ORIGIN_A}${SELF_REPLICATE_PATH}`)
+  await Promise.all(replicas.map(async (page) => {
+    await evaluateRetrying(page, () => { clearInterval((window as unknown as { __replicate: number }).__replicate) }, 5_000).catch(() => undefined)
+  }))
+}
+
 /** How many tabs every window of `app` holds, in all. */
 async function tabsInAllWindows (app: ElectronApplication): Promise<number> {
   const counts = await Promise.all(chromePages(app).map(async (page) => (await tabIds(page)).length))
@@ -359,6 +371,7 @@ it('a page that shift-clicks itself in every window and tab it opens stops at wh
     expect(windowCount).toBeLessThanOrEqual(MAX_NEW_WINDOWS_PER_MINUTE_PROCESS + 1) // never past the window budget (+1: the original window)
     expect(bound).toBeGreaterThan(windowCount) // and some of it fell back to tabs
     expect(mainOutput(app).split(SELF_REPLICATE_REFUSAL).length - 1, 'the refusal is said once, not once per refused open').toBe(1)
+    await stopReplicating(app)
 
     // The bound is on what a page opens by itself: the + button and a middle click are the person's, even
     // on the origin that has used up its share.
