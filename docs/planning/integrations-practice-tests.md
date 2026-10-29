@@ -1980,6 +1980,19 @@ PT-S4-14-1  A real component node in the host's Worker syncs headers from the Bi
 
 ### S5-20 WEBAUTHN_0_1 passkey spike and practice test
 
+````
+PT-S5-20-1  webauthn.io and a GitHub passkey sign-in through the probe: record what each site checks
+  Added:     2026-10-29, S5-20, branch wip/int-S5-20
+  Check:     A real relying party accepts a passkey registered and used through the dev-only probe, and the run records which of its checks the probe's attestation 'none', flags, counter and client data passed
+  Why here:  test/apps/webauthn-rp checks what the WebAuthn specification asks of a relying party; a real site adds its own rules (a relying party id it expects, a backup-eligibility flag, a transport hint, a user-verification demand, a fallback when the platform authenticator is reported absent) that only the live site shows
+  Setup:     A test build (node scripts/build-e2e.mjs) launched through node scripts/run-headless.mjs with ORIVON_DEV_WEBAUTHN_PROBE=1, a fresh profile, and the network on. A throwaway GitHub account the tester owns, signed in, with no passkey yet. Nothing here uses the owner's accounts
+  Steps:     1. Open https://webauthn.io and read the page's own capability line (platform authenticator, conditional mediation). 2. Register a username with the platform authenticator choice, then sign in with it, then sign in a second time and read the counter the page shows. 3. Open https://github.com/settings/security as the throwaway account, add a passkey, name it, and sign out. 4. Open https://github.com/login, choose the passkey sign-in, and, on the username field, check whether the passkey is offered for autofill (conditional mediation). 5. From the Electron main process read globalThis.__orivonDevWebauthnProbe.credentials() and write down each site's relying party id, the flags byte of its registration (the probe sends 0x45) and the checks each site made. 6. Remove the passkey from the GitHub account
+  Expected:  webauthn.io registers and signs in twice and shows a rising counter; GitHub adds the passkey and accepts it at sign-in. The run records, per site, whether the page reports the authenticator as available, whether it offers conditional mediation, whether it accepts a credential that is not backup eligible, and any message it shows about the authenticator
+  Failure:   A site refuses the registration or the sign-in: the message and the step name the check the probe fails (a flag, the counter, the transport, the attestation format), which docs/planning/spike-results/webauthn-account-passkeys.md then lists as a requirement of an Account-backed passkey. A site that never offers the platform choice: it reads a capability the probe does not answer
+  Evidence:  The two sites' pages after each step as screenshots, the credentials() output, and a line per site in the spike result
+  Status:    open
+````
+
 ### S5-21 bitcoin: links open the built-in payment sheet
 
 ### S5-22 Step 5 close-out: merge gate, live docs, practice-test re-read, ledger, merge to main
