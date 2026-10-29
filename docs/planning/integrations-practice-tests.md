@@ -1771,6 +1771,19 @@ PT-S4-08a-4  A node whose content a Web3 Score provider rated: the question show
 
 ### S4-08b ENS reads through the person's first Ethereum node; CCIP-Read in the node path
 
+````
+PT-S4-08b-1  A real third-party Ethereum node above Helios: the name reads "As <node> said, not proven" with a lower level, and Helios back restores "Proven by Helios"
+  Added:     2026-10-29, S4-08b, branch wip/int-S4-08b
+  Check:     With a real Ethereum node added from a site and moved above the browser's own node, a name with a contenthash opens, its site information reads "As <node> said, not proven" and a lower level, and moving Helios back above the node reads "Proven by Helios" again for the same name without waiting for anything to expire
+  Why here:  The fixture node answers from a static table and follows one scripted lookup. Only a real node shows the time a real first hop costs inside the 45 second mount budget, the revert data a real resolver gives for an offchain name, and that a name already open shows the new order at its next load
+  Setup:     A real Ethereum node added as a page node (for example the page of PT-S4-08a-1 reading a public JSON-RPC endpoint); a name whose contenthash is onchain, and one whose resolver answers by CCIP-Read (a name under an offchain resolver); Helios synced; no site holding broad grants
+  Steps:     1. Open the onchain name and read its site information. 2. Open the offchain name and read it. 3. In Settings > Integrations move the node above Helios, reload both names and read them. 4. Move Helios back above the node, reload both names and read them. 5. Move the node above Helios again and turn the node's endpoint off, then reload a name
+  Expected:  Step 1 and 2 read "Proven by Helios". Step 3 reads "As <node> said, not proven" for both with a lower level, and the offchain name loads with the lookups made by the node. Step 4 reads "Proven by Helios" at once. Step 5 loads the name through Helios after the node's share of the time, and reads "Proven by Helios"
+  Failure:   A name that stays "Proven by Helios" after step 3: the mount made under the old order was served again. A name that reads "not proven" after step 4: the order did not reach the host. A load that fails in step 5: the first node was given all of the time, or its failure was final
+  Evidence:  The site information of each name after each step, and the time step 5 took
+  Status:    open
+````
+
 ### S4-09a Third-party data sources: DATA_GATHERING_0_1 module, gather protocol, install gate
 
 ### S4-09b Page-visible data gathering: DATA_GATHERING_0_1 fetch answered by the browser through
