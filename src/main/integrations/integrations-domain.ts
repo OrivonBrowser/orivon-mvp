@@ -8,6 +8,7 @@ import { backToBuiltIn, makeDefault, move, moveInList, replaceActive, setState }
 import type { RegistryEdit, RegistryReplacement } from '../../integrations/registry-edit.js'
 import { DEFAULTED_TYPES, ENTRY_STATES, GROUP_BY_TYPE, findEntry } from '../../integrations/registry-model.js'
 import { loadTableOf } from '../../protocols/resolution/load-order.js'
+import { recordTypeDefinition } from '../../standards/record-types/index.js'
 import type { LoadMode, LoadRow } from '../../protocols/resolution/load-order.js'
 import type { EntryState, IntegrationEntry } from '../../integrations/registry-model.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
@@ -48,6 +49,8 @@ export interface IntegrationsDomainDeps {
   readonly installFrom?: (address: string, caller: InternalCaller) => Promise<DomainReply>
   /** Opens the sheet that finds a provider for a code. Without it an unserved code is only said. */
   readonly findOne?: (code: string, caller: InternalCaller) => void
+  /** Opens the sheet that finds a source for a record type nobody gathers. Without it a 'no source yet' row only says so. */
+  readonly findSource?: (recordType: string, caller: InternalCaller) => void
   /** What an integration's own page reads of the browser. Without it the page has none. */
   readonly detail?: DetailFacts
 }
@@ -125,7 +128,8 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           return {
             isPrivate: service.privateSession,
             canAddFromSite: !service.privateSession && deps.installFrom !== undefined,
-            canFindOne: deps.findOne !== undefined
+            canFindOne: deps.findOne !== undefined,
+            canFindSource: deps.findSource !== undefined
           }
         case 'list':
           return pageList(service.entries(), deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf)
@@ -206,6 +210,13 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           if (!isText(request.code, MAX_KEY_LENGTH)) return INVALID
           if (deps.findOne === undefined) return { ok: false, reason: 'unavailable' }
           deps.findOne(request.code, caller)
+          return { ok: true }
+        }
+        case 'findSource': {
+          // The type must be one a site can be loaded from, since the page's word is all main has for it.
+          if (!isText(request.recordType, MAX_KEY_LENGTH) || recordTypeDefinition(request.recordType) === undefined) return INVALID
+          if (deps.findSource === undefined) return { ok: false, reason: 'unavailable' }
+          deps.findSource(request.recordType, caller)
           return { ok: true }
         }
         default:

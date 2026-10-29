@@ -8,6 +8,7 @@ import { extensionsDomain } from '../extensions/extensions-domain.js'
 import { extensionHost } from '../extensions/extension-host.js'
 import { devTurnedOffOf } from '../dev/dev-integrations.js'
 import { detailDeps } from '../integrations/detail-deps.js'
+import { dialogCallerFor } from '../install/dialog-caller.js'
 import { loadOrderFacts, watchLoadOrder } from '../integrations/builtins/loading.js'
 import { integrationsDomain } from '../integrations/integrations-domain.js'
 import { OFFICIAL_MODULES } from '../../standards/official/index.js'
@@ -190,7 +191,15 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         return found === null || record === undefined ? undefined : { key: record, tabs: found.window.tabs, tabId: found.tabId, print: () => { services.commands.run('page.print', found.window) } }
       }
     }),
-    integrations: integrationsDomain({ service: integrations, modules: OFFICIAL_MODULES, revocationOf: devTurnedOffOf, ...(health === undefined ? {} : { healthOf: health.healthOf }), ...detailDeps(ctx) }),
+    integrations: integrationsDomain({
+      service: integrations,
+      modules: OFFICIAL_MODULES,
+      revocationOf: devTurnedOffOf,
+      ...(health === undefined ? {} : { healthOf: health.healthOf }),
+      // The sheet opens in the tab of the Integrations page that asked; the catalogues are published after the pages start, so they are read at the press.
+      findSource: (recordType, caller) => { ctx.catalogue?.findSource(recordType, dialogCallerFor(caller.contents)).catch((error: unknown) => { console.error('[integrations] the sheet that finds a source failed:', error) }) },
+      ...detailDeps(ctx)
+    }),
     pages: pagesDomain(services.windows),
     passwords: passwordsDomainFor(services),
     extensions: extensionsDomain({

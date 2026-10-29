@@ -14,7 +14,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `registry-assembly.ts` | puts the files and the built-ins this build ships together at start-up, and repairs what a hand-edited file would break |
 | `integrations-service.ts` | `IntegrationsService`: the rows, `providersFor`, `onChange`, `seedBuiltIns`, `change`, `install`, `uninstall`, `setPrivateWindows` and the grant store |
 | `page-rows.ts` | the rows of the registry as `orivon://integrations` is sent them: each with its health, its place and why Orivon turned it off, if it did, and one record per group with its heading and whether it can go back to the built-in |
-| `integrations-domain.ts` | what that page may ask: list, move, switch, make default, go back to the built-in, remove, add from a site, and for one integration's page its detail, a provider of its own for a code, an optional grant, 'Allow in private windows' and a restart. Each field is checked here; the registry's refusals come back as a reason. A row Orivon turned off is not switched on or made the default, and a link scheme's default or way back also forgets the rows that only remembered a choice |
+| `integrations-domain.ts` | what that page may ask: list, move, switch, make default, go back to the built-in, remove, add from a site, and for one integration's page its detail, a provider of its own for a code, an optional grant, 'Allow in private windows' and a restart, and the sheet that finds a source for a record type nobody gathers. Each field is checked here; the registry's refusals come back as a reason. A row Orivon turned off is not switched on or made the default, and a link scheme's default or way back also forgets the rows that only remembered a choice |
 | `entry-detail.ts`, `entry-commands.ts` | the page of one integration, sent whole (who it is, what it provides and whether its install tests earn the badge, its health, grants, uses and who answers each, the sites that use it, its update and its private-windows answer), built from the rows, its record and the facts handed in; and the changes that page makes to its record |
 | `detail-facts.ts`, `detail-deps.ts` | the browser's facts the detail reads (a code's title, the connection levels, the offering site's score, the codes sites hold, health, which nodes restart), and the wiring that takes them from the running subsystems |
 | `integrations-subsystem.ts` | creates the service, publishes it as `ctx.integrations` and registers the built-ins |
@@ -39,7 +39,8 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `catalogue-feed-url.ts` | the address a feed at `ipfs://<cid>` is fetched at, since a request from the main process reaches no `ipfs:` handler |
 | `catalogue-feeds.ts` | `createCatalogueFeeds`: the feed files of the catalogue rows, fetched by content identifier ahead of any need, kept as `integrations/feeds/<cid>.json`, and handed to the matcher; a file no row names any more is deleted |
 | `catalogue-service.ts` | `createCatalogueService`: who provides a code, record type, namespace or type, matched on this computer, scored by the Web3 Score level of the matches and ranked; the object published as `ctx.catalogue` |
-| `catalogue-sheet-source.ts` | the candidates the missing-provider sheet lists above Explore, and what choosing one does (the install question of that site) |
+| `catalogue-sheet-source.ts` | the candidates a sheet lists for a need (a code, or a record type), and what choosing one does (the install question of that site) |
+| `find-source-sheet.ts` | the sheet a 'Find one' on a 'no source yet' row of Loading opens: the sources the catalogues list for a record type as a pick-one list with 'Not now' last, or a notice when none is listed or the window is private |
 | `catalogue-subsystem.ts`, `catalogue-test-hook.ts` | starts the feeds and the service, publishes `ctx.catalogue`, and the dev-only hook `__orivonDevCatalogue` the end-to-end specs read the cache and a card's 'Find one' through |
 
 **Tied to Electron?** Only `integrations-subsystem.ts` and `catalogue-subsystem.ts`, which publish into the subsystem context (the second also hands `net.fetch` to the feeds). The rest is plain
@@ -50,7 +51,7 @@ TypeScript over `node:fs` and runs under plain vitest; `integrations-domain.ts` 
 [`src/contracts/`](../../contracts/), [`src/broker/policy/`](../../broker/policy/) (principals, origins, the standard-code rules),
 [`src/broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts), and
 [`src/loader/manifest/integrations.ts`](../../loader/manifest/integrations.ts) (the reader of a pinned declaration and its hash),
-[`src/standards/official/`](../../standards/official/) (the modules a row is registered for) and
+[`src/standards/official/`](../../standards/official/) (the modules a row is registered for), [`src/standards/record-types/`](../../standards/record-types/) (the record types Loading lists even when no source gathers one) and
 [`src/protocols/resolution/load-order.ts`](../../protocols/resolution/load-order.ts) (the sources of the load order, under Loading in Integrations) and [`src/protocols/builtin.ts`](../../protocols/builtin.ts) (the address a content identifier is served at). It reads the
 types of the nodes, the light client and Nym from [`../verifier/`](../verifier/), [`../route/`](../route/) and
 [`../../protocols/local-node/`](../../protocols/local-node/), and nothing else of them. The install plan reads the types of
