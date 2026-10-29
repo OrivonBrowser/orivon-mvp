@@ -108,9 +108,9 @@ for (const scheme of SCHEMES) {
         await prepareWindow(app)
         await settings.evaluate(() => { document.getElementById('row-web3-load-order')?.scrollIntoView({ block: 'start' }); const active = document.activeElement; if (active instanceof HTMLElement) active.blur() })
         await settings.mouse.move(1270, 20)
-        check('the order is one line and the button leads to Integrations', await settings.locator('#row-web3-load-order .value').count() === 1 && await settings.locator('#row-web3-load-order .lo-row').count() === 0)
+        check('the order is one value and the button leads to Integrations', await settings.locator('#row-web3-load-order .value').count() === 1 && await settings.locator('#row-web3-load-order .lo-row').count() === 0)
         await state(check, app, `settings-web3-load-order-line-${scheme}`, {
-          expected: 'orivon://settings/web3 is open with the row "Load sites from" at the top of the page: its help text, which says the order is set in Integrations, under Loading, and on the right one grey line that names the sources in use, in order, separated by ", then " (starting "Site Owner Default, then Orivon\'s IPFS node" and ending "HTTPS The site\'s server"), cut with an ellipsis if it is long, and a button "Change in Integrations" beside it. No table of rows, no grips and no On / Ask / Off controls are drawn. The rows below (lookup service, your IPFS node, the Swarm switch) follow under it.',
+          expected: 'orivon://settings/web3 is open with the row "Load sites from" at the top of the page: its help text, which says the order is set in Integrations, under Loading, and on the right one grey paragraph that names the sources in use, in order, separated by ", then " (starting "Site Owner Default, then Orivon\'s IPFS node" and ending "HTTPS The site\'s server"), written out whole over several lines with no ellipsis, and a button "Change in Integrations" beside it. No table of rows, no grips and no On / Ask / Off controls are drawn. The rows below (lookup service, your IPFS node, the Swarm switch) follow under it.',
           action: 'Opened orivon://settings/web3 on a fresh profile and scrolled the Load sites from row to the top.'
         })
       })

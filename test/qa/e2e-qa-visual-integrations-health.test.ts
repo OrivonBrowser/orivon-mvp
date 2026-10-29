@@ -9,7 +9,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import type { Integration } from '../../src/contracts/index.js'
 import { runPhase } from '../support/e2e-helpers.js'
-import { ALL_BUILT_INS, CODE, MINE, SITE, describeBuiltIns, installedRow, openIntegrations, seedInstalled, turnOff } from '../support/integrations-page-support.js'
+import { ALL_BUILT_INS, CODE, MINE, SITE, describeBuiltIns, installedRow, openIntegrations, redraw, seedInstalled, turnOff } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
@@ -69,6 +69,7 @@ for (const scheme of SCHEMES) {
         await describeBuiltIns(app, ALL_BUILT_INS)
         const page = await openIntegrations(app, chrome, '/health')
         await turnOff(app, { [`${SITE}#mine`]: 'It sent addresses away.', 'builtin:beta-feed': 'Its provider was compromised.' })
+        await redraw(page)
         check('both rows have a card', await waitFor(async () => {
           const ids = await cardIds(page)
           return ids.includes(`${SITE}#mine`) && ids.includes('builtin:beta-feed')

@@ -26,7 +26,7 @@ export interface DevIntegrationsHook {
   entries: () => readonly IntegrationEntry[]
   /** Present once the standards have started. */
   routing?: DevRoutingHook
-  /** Marks rows as Orivon turned them off, by id with the reason, as a revocation list would, and tells the registry's listeners; replaces the earlier marks. */
+  /** Marks rows as Orivon turned them off, by id with the reason, as a revocation list would; replaces the earlier marks. */
   turnOff: (reasons: Readonly<Record<string, string>>) => void
 }
 
@@ -48,8 +48,6 @@ export function devIntegrationsHook (service: IntegrationsService): DevIntegrati
     turnOff: (reasons) => {
       turnedOff.clear()
       for (const [id, reason] of Object.entries(reasons)) turnedOff.set(id, reason)
-      // A revocation list that changes is announced like any other change, so an open page reads the rows again.
-      service.change((entries) => ({ ok: true, entries }))
     }
   }
 }

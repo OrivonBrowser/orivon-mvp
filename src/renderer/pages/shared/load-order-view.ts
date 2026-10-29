@@ -178,8 +178,6 @@ function createView (): LoadOrderView {
     const note = words === undefined ? installedNote(row) : NOTES[row.id as typeof BUILTIN_ROW_IDS[number]]
     const name = words?.name ?? row.name
     const grip = h('button', { className: 'drag-grip', type: 'button', ariaLabel: `Move ${name}`, title: 'Drag, or press Alt+Up / Alt+Down' }, gripIcon())
-    // The page that hosts the table puts the keyboard back by this key when it redraws after a move (`redrawKeepingFocus`).
-    grip.dataset['focus'] = `load-order:${row.id}:grip`
     const noteText = h('span', { className: 'lo-note-text', textContent: note })
     const noteBox = h('span', { className: 'lo-note', title: note }, row.id === 'http' ? h('span', { className: 'badge danger', textContent: 'Unprotected' }) : null, noteText)
     const buttons = new Map<LoadMode, HTMLButtonElement>()

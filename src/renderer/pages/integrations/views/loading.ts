@@ -96,9 +96,12 @@ export const loadingView: PageView = {
     settings ??= new LoadingSettings(internalBridge(), () => { ctx.refresh() })
     // A read that fails leaves the notes as the table draws them before it has the settings.
     void settings.load().catch(() => {})
+    const focused = root.contains(document.activeElement) ? document.activeElement as HTMLElement : null
     replaceChildren(root,
       h('h2', { className: 'type-title', textContent: 'Loading' }),
       h('p', { className: 'type-blurb', textContent: BLURB }),
       renderLoadOrder(registryTable(ctx, settings), ctx.holdRedraws))
+    // The table is one element kept across redraws, and putting it back drops the keyboard from the control that had it.
+    if (focused !== null && document.activeElement !== focused && root.contains(focused)) focused.focus({ preventScroll: true })
   }
 }

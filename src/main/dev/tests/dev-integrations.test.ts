@@ -16,14 +16,6 @@ describe('the integrations seam', () => {
     expect(registry.entries()).toBe(hook.entries())
   })
 
-  it('announces the rows it marks, so an open page reads the registry again', () => {
-    const registry = service()
-    const heard: string[] = []
-    registry.onChange(() => { heard.push('changed') })
-    devIntegrationsHook(registry).turnOff({ 'builtin:ipfs-node': 'It sent addresses away.' })
-    expect(heard).toEqual(['changed'])
-  })
-
   it('turns no row off in a build that does not carry the seam, whatever was marked', () => {
     devIntegrationsHook(service()).turnOff({ 'builtin:ipfs-node': 'It sent addresses away.' })
     expect(devTurnedOffOf({ id: 'builtin:ipfs-node' })).toBeUndefined()
