@@ -30,7 +30,7 @@ export const OFFICIAL_MODULE_SHA256: Readonly<Record<string, string>> = {
   IPFS_0_1: '1d59aa7bb074f406e3419157e58db5be6fa5d9181fe8bd7703554ab1b5ca12d5',
   NAMES_0_1: 'af1cf7e2a5ef9fe03bb61eadff3a25d396cd58ef91ad83df76704fe69d514d05',
   SWARM_0_1: '9d188c5d16d02cf360ab14f36eda4a1a95bd807e4e81af65bb5801ef1078de20',
-  WEB3_SCORE_0_1: '671a24e31195b5438a7e1c92f577533368dcaeeae2a689ac6dbca015327647c6'
+  WEB3_SCORE_0_1: 'c03a756772eaaf1b0894bb95a6bc2b63e3de4be91f3c6264005e3e25b8260f9f'
 }
 
 /** A registry holding the official modules; throws when one does not validate. */
