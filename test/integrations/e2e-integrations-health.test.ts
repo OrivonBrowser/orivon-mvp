@@ -10,7 +10,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import type { Integration } from '../../src/contracts/index.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
-import { ALL_BUILT_INS, CODE, MINE, SITE, describeBuiltIns, installedRow, openIntegrations, seedInstalled, turnOff } from '../support/integrations-page-support.js'
+import { ALL_BUILT_INS, CODE, MINE, SITE, describeBuiltIns, installedRow, openIntegrations, redraw, seedInstalled, turnOff } from '../support/integrations-page-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 
@@ -110,6 +110,7 @@ it('reads Turned off by Orivon with Remove on a second press and no switch, and 
   try {
     const page = await openIntegrations(app, chrome, '/health')
     await turnOff(app, { [`${SITE}#mine`]: 'It sent addresses away.', 'builtin:beta-feed': 'Its provider was compromised.' })
+    await redraw(page)
     expect(await waitFor(async () => (await cardIds(page)).includes(`${SITE}#mine`))).toBe(true)
     const ids = await cardIds(page)
     expect(ids.slice(0, 2).sort()).toEqual(['builtin:beta-feed', `${SITE}#mine`].sort())
