@@ -37,7 +37,7 @@ export function createNodeHosting (deps: NodeHostingDeps): NodeHosting {
       if (host === undefined || hub === undefined || spec === null) return { ok: false, reason: 'no host can be started for it' }
       const { principal } = spec
       // Given before the host is forked, which is when its channel is made.
-      const withdraw = hub.expecting(principal, { provides: providesOf(declaration), uses: usesOf(declaration).map((use) => use.code) })
+      const withdraw = hub.expecting(principal, { provides: providesOf(declaration), uses: usesOf(declaration).map((use) => use.code) }, (code) => registry.functionsFor(code))
       const leaving = new AbortController()
       const end = async (): Promise<void> => {
         leaving.abort()

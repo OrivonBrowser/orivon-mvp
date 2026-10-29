@@ -25,11 +25,13 @@ interface Rig {
   readonly hosting: ReturnType<typeof createNodeHosting>
   readonly events: string[]
   readonly calls: InboundCall[]
+  readonly functionsRead: Array<readonly string[]>
 }
 
 function rig (over: { start?: AcquireResult, channel?: () => Promise<IntegrationChannel>, end?: () => Promise<void>, answer?: (call: InboundCall) => Promise<unknown> } = {}): Rig {
   const events: string[] = []
   const calls: InboundCall[] = []
+  const functionsRead: Array<readonly string[]> = []
   const channel: IntegrationChannel = {
     call: async (call) => { calls.push(call); return await (over.answer ?? (async () => 'answer'))(call) },
     receive: () => {},
@@ -37,7 +39,7 @@ function rig (over: { start?: AcquireResult, channel?: () => Promise<Integration
     provided: () => []
   }
   const hub: Pick<ChannelHub, 'channelFor' | 'expecting'> = {
-    expecting: (who, declared) => { events.push(`expect ${who} ${declared.provides.join()} | ${declared.uses.join()}`); return () => { events.push('withdraw') } },
+    expecting: (who, declared, functionsOf) => { events.push(`expect ${who} ${declared.provides.join()} | ${declared.uses.join()}`); functionsRead.push(...declared.provides.map((code) => functionsOf?.(code) ?? [])); return () => { events.push('withdraw') } },
     channelFor: async (who) => { events.push(`channel ${who}`); return await (over.channel ?? (async () => channel))() }
   }
   const hosting = createNodeHosting({
@@ -50,7 +52,7 @@ function rig (over: { start?: AcquireResult, channel?: () => Promise<Integration
     registry,
     now: () => 1_000
   })
-  return { hosting, events, calls }
+  return { hosting, events, calls, functionsRead }
 }
 
 const CALC = 'CALC_0_1@site.example'
@@ -76,6 +78,12 @@ describe('a component node started for the tests of an install', () => {
       `start install-check ${ORIGIN}/.orivon-integration/component.html egress=false`,
       `channel ${integrationPrincipal(ORIGIN, 'wasm')}`
     ])
+  })
+
+  it('gives the channel the functions the site\'s own registry names, not the browser\'s', async () => {
+    const { hosting, functionsRead } = rig()
+    await hosting.start({ origin: ORIGIN, declaration: componentNode, bundleHash: HASH, registry: siteRegistry })
+    expect(functionsRead).toEqual([['add']])
   })
 
   it('reads the deadline of a function from the registry it was started with', async () => {

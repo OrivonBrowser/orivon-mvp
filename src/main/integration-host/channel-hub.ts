@@ -31,19 +31,26 @@ export interface ChannelHub {
   channelFor: (principal: Principal) => Promise<IntegrationChannel>
   /**
    * What the declaration of `principal` provides and uses, for a host started before any row of it exists (an install testing a
-   * node); read when the pool forks the host, so it is given first. Returns the withdrawal.
+   * node); read when the pool forks the host, so it is given first. `functionsOf` names the functions of a code where the browser's
+   * own standards do not hold it yet: a code the node's site defines in the same install. Returns the withdrawal.
    */
-  expecting: (principal: Principal, declared: NonNullable<ReturnType<ChannelHubDeps['declared']>>) => () => void
+  expecting: (principal: Principal, declared: NonNullable<ReturnType<ChannelHubDeps['declared']>>, functionsOf?: (code: string) => readonly string[]) => () => void
+}
+
+interface Expected {
+  readonly declared: NonNullable<ReturnType<ChannelHubDeps['declared']>>
+  readonly functionsOf: ((code: string) => readonly string[]) | undefined
 }
 
 export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
   const channels = new WeakMap<HostProcessAdapter, IntegrationChannel>()
-  const expected = new Map<Principal, NonNullable<ReturnType<ChannelHubDeps['declared']>>>()
+  const expected = new Map<Principal, Expected>()
 
   function attach (principal: Principal, adapter: HostProcessAdapter): HostProcessAdapter {
     const broker = deps.broker()
     const router = deps.router()
-    const declared = expected.get(principal) ?? deps.declared(principal)
+    const awaited = expected.get(principal)
+    const declared = awaited?.declared ?? deps.declared(principal)
     if (broker === undefined || router === undefined || declared === undefined) {
       deps.log?.(`[integration-host] ${principal} has no channel: the broker, the router or its declaration is not there`)
       return adapter
@@ -58,7 +65,7 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
         checkResult: (code, fn, value) => broker.checkResult(code, fn, value)
       },
       declared,
-      functionsOf: (code) => deps.registry.functionsFor(code),
+      functionsOf: awaited?.functionsOf ?? ((code) => deps.registry.functionsFor(code)),
       moduleOf: moduleCodeOf,
       strike: (reason) => { deps.strike(principal, reason) },
       connected: adapter.opened
@@ -71,9 +78,10 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
 
   return {
     attach,
-    expecting (principal, declared) {
-      expected.set(principal, declared)
-      return () => { if (expected.get(principal) === declared) expected.delete(principal) }
+    expecting (principal, declared, functionsOf) {
+      const held: Expected = { declared, functionsOf }
+      expected.set(principal, held)
+      return () => { if (expected.get(principal) === held) expected.delete(principal) }
     },
     async channelFor (principal) {
       const started = await deps.start(principal)
