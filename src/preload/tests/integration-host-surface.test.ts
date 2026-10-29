@@ -76,7 +76,7 @@ describe('the channel end the document keeps', () => {
 
 describe('provide', () => {
   it('takes a code once, reports the codes provided, and refuses a second provide, a malformed one and a missing function', () => {
-    const runtime = createHostRuntime({ [CODE]: ['chainId'] })
+    const runtime = createHostRuntime({ [CODE]: ['chainId'], BTC_NET_0_1: ['chainId'] })
     const port = end()
     runtime.accept(port)
     provideOne(runtime.bridge)
@@ -155,7 +155,7 @@ describe('a call from the browser', () => {
   })
 
   it('replies the code the function threw, and unavailable for any other spelling or a dispatcher that fails', async () => {
-    const runtime = createHostRuntime({ [CODE]: ['chainId'] })
+    const runtime = createHostRuntime({ [CODE]: ['chainId'], B_0_1: ['f'] })
     const port = end()
     runtime.accept(port)
     const answers: unknown[] = [{ ok: false, code: 'invalid' }, { ok: false, code: 'bogus' }, { ok: false }, null]

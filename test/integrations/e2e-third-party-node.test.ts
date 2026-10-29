@@ -25,8 +25,7 @@ import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNative
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
-import { callCode } from './use-support.js'
-import { openSite } from './code-support.js'
+import { openSite, runCode } from './code-support.js'
 import { NODE_ADDRESSES, ethNodePageSiteFiles } from '../apps/integrations/eth-node-page/site.mjs'
 import { badEthNodePageSiteFiles } from '../apps/integrations/bad-eth-node-page/site.mjs'
 
@@ -124,8 +123,9 @@ it('[app:integration-node-tested-at-install] a node a site offers as a page is t
       // A site holding the read group of the code asks through orivon.use; the node answers it.
       const reader = await openSite(app, findChrome(app), 'node-reader', [{ code: 'ETH_NET_0_1', groups: ['read'] }])
       try {
-        const answered = await callCode(reader.site, reader.view, 'ETH_NET_0_1', 'getBalance', [NODE_ADDRESSES.known])
-        check(`a site's call for a balance is answered by the node (${JSON.stringify(answered)})`, 'value' in answered && answered.value === '0x2a')
+        const run = await runCode(reader.site, reader.view, 'ETH_NET_0_1', [{ fn: 'getBalance', args: [NODE_ADDRESSES.known] }], { groups: ['read'] })
+        const answered = run.steps[0]
+        check(`a site's call for a balance is answered by the node (${JSON.stringify(run)})`, answered?.ok === true && answered.value === '0x2a')
       } finally {
         await reader.site.close()
       }
