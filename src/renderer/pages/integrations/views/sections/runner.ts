@@ -3,6 +3,7 @@
 import { h } from '../../../shared/dom.js'
 import type { EntrySection, PageContext, Snapshot } from '../../types.js'
 import { command } from '../command.js'
+import { frame, line } from './frame.js'
 
 /** What main last said of each integration, and the snapshot it was last asked against: a new snapshot asks again and the last answer stays drawn meanwhile. */
 const known = new Map<string, { readonly snapshot: Snapshot, readonly runner: boolean }>()
@@ -34,9 +35,6 @@ export const runnerSection: EntrySection = {
       textContent: 'Open node runner',
       onclick: () => { command(ctx, 'openRunner', { id: first.id }) }
     })
-    return h('section', { className: 'entry-section', id: 'section-runner' },
-      h('h3', { className: 'entry-section-title', textContent: 'Node runner' }),
-      h('p', { className: 'entry-line', textContent: 'See how this node is doing and run it, in a simple panel it offers.' }),
-      open)
+    return frame('runner', 'Node runner', line('See how this node is doing and run it, in a simple panel it offers.'), open)
   }
 }
