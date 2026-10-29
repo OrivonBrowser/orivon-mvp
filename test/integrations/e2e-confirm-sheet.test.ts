@@ -4,7 +4,7 @@
 // them, while the same input before and after reaches the page. The sheet is then driven as a person drives it: its
 // real buttons, after its guard, twice at high risk.
 import { afterAll, expect, it } from 'vitest'
-import type { Page } from 'playwright'
+import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { focusWebContents, underVirtualDisplay } from '../support/focus-helpers.js'
 import {
@@ -94,7 +94,7 @@ const HIGH: ConfirmSpec = {
 }
 const LOW: ConfirmSpec = { ...HIGH, risk: 'low', verb: 'sign a message', facts: { headline: 'Sign a message', rows: [], chips: [] }, operationScore: 'not rated' }
 
-const coverShown = async (app: Parameters<typeof popoverShown>[0]): Promise<boolean> => await popoverShown(app, 'overlay=confirm-cover')
+const coverShown = async (app: ElectronApplication): Promise<boolean> => await popoverShown(app, 'overlay=confirm-cover')
 
 it('the sheet draws the asker, the facts and the buttons over a dimmed page, signs only on a pair of presses at high risk, and gives the page back', async () => {
   const origin = await serveCountingPage()
@@ -256,7 +256,7 @@ it('a confirmation with no tab opens the wallet activity page and asks there, an
 interface Box { x: number, y: number, width: number, height: number }
 
 /** Where the wash and the tabs in front are in the window (content coordinates), and the tabs' centres on the screen. */
-async function layoutOf (app: Parameters<typeof popoverShown>[0], origin: string): Promise<{ wash: Box | undefined, tabs: Box[], centres: Array<{ x: number, y: number }> }> {
+async function layoutOf (app: ElectronApplication, origin: string): Promise<{ wash: Box | undefined, tabs: Box[], centres: Array<{ x: number, y: number }> }> {
   return await app.evaluate(({ BaseWindow }, part) => {
     const [win] = [...BaseWindow.getAllWindows()].sort((a, b) => a.id - b.id)
     const content = win?.getContentBounds() ?? { x: 0, y: 0 }
