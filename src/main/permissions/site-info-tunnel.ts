@@ -20,7 +20,7 @@ export function nymSwitchedOff (routes: Routes): boolean {
 }
 
 /** What goes through the person's proxy now: the sites and apps that picked it, and the whole browser when it is on the proxy. */
-function proxyUsers (routes: Routes, isCachedApp: (origin: string) => boolean): SiteTunnel['proxy']['users'] {
+export function proxyUsers (routes: Routes, isCachedApp: (origin: string) => boolean): SiteTunnel['proxy']['users'] {
   let sites = 0
   let apps = 0
   for (const [origin, entry] of routes.store.entries()) {

@@ -4,6 +4,8 @@ import { proxyTestWords } from '../pages/shared/proxy-words.js'
 import type { ProxyTestResult } from '../pages/shared/proxy-words.js'
 import { removedTunnelWords } from '../pages/shared/tunnel-words.js'
 import { routeLineWords } from './route-line.js'
+import type { RouteSubject } from './route-line.js'
+import { tabNotes } from './tab-words.js'
 import { extensionsHint, tunnelHint } from './tunnel-view.js'
 
 // What the tunnel list of the site-info popup shows, as data: one row for each tunnel a website or a Web3site kept offline can go
@@ -138,9 +140,9 @@ export function addressChangeWords (users: SiteTunnel['proxy']['users']): string
 }
 
 /** What the tunnel in use is doing for the page, as one line. */
-function inUseLine (info: SiteInfo): TunnelLine {
+function inUseLine (info: SiteInfo, subject: RouteSubject): TunnelLine {
   const route = info.route ?? 'idle'
-  return { text: routeLineWords(route, info.nym), down: route === 'down' || route === 'no-proxy' || route === 'moving' || info.nym?.state === 'failed' || info.nym?.state === 'unavailable' }
+  return { text: routeLineWords(route, info.nym, subject), down: route === 'down' || route === 'no-proxy' || route === 'moving' || info.nym?.state === 'failed' || info.nym?.state === 'unavailable' }
 }
 
 /**
@@ -193,18 +195,20 @@ export function tunnelListModel (info: SiteInfo, view: TunnelView): TunnelListMo
       address,
       canTest,
       testLine,
-      state: using ? inUseLine(info) : blocked !== undefined && !on && !pressOpensEditor ? blocked.line : { text: '', down: false },
+      state: using ? inUseLine(info, tunnel.subject === 'tab' ? 'tab' : 'site') : blocked !== undefined && !on && !pressOpensEditor ? blocked.line : { text: '', down: false },
       from: kind.from ?? null,
       settingsLink: blocked?.link !== undefined && blocked.link !== null && !on && !fixed ? blocked.link : null
     }
   })
   const hintText = tunnelHint(tunnel)
+  const forTab = tunnel.subject === 'tab' ? tabNotes(tunnel, everywhere, fixed) : []
   const reach = tunnel.subject === 'site' ? extensionsHint(info.extensionsOnSite, tunnel.profile) : undefined
   const notes: TunnelLine[] = [
     ...(held ? [{ text: HELD_LINE, down: false }] : []),
     ...(tunnel.fixed === 'opened' && tunnel.via !== null ? [{ text: openedLine(tunnel.via, tunnel.integration), down: false }] : []),
     ...(tunnel.removed === undefined ? [] : [{ text: removedTunnelWords(tunnel.removed), down: false }]),
     ...(hintText === undefined ? [] : [{ text: hintText, down: tunnel.unreadable }]),
+    ...forTab.map((text) => ({ text, down: false })),
     ...(reach === undefined ? [] : [{ text: reach, down: false }]),
     ...(tunnel.subject === 'app' && shown !== null && !held ? [{ text: APP_UPDATES_NOTE, down: false }] : [])
   ]

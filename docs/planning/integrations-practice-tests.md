@@ -1933,6 +1933,17 @@ PT-S4-12c-2  The Available networks popup and a Web3site's tunnel choice name th
   Failure:   "your tunnel" on the IPFS card after step 6, the proxy named on the Nym card while the installed tunnel is the default, or a third option that stays in the drop-down after the removal; any direct connection after step 6 is a security failure
   Evidence:  A screenshot of each step and the integration's name
   Status:    open
+
+PT-S4-12c-3  The tunnel button of a tab lists the installed tunnel and lights it for the tab that took it
+  Added:     2026-10-29, S4-12c, branch wip/int-S4-12c
+  Check:     With a tunnel integration installed and active, the tunnel button on a tab lists it under "This tab" next to Nym and the proxy; the switch sends the tab's sites through it and the tab's own words name it; once the integration is removed the tab reads as the built-in tunnel that carries it
+  Why here:  The tab's list is built from the tab's choice and the routes while the integration comes and goes; whether the list, the lit switch and the note follow a removal on a real profile, on each system, is read by eye
+  Setup:     A build on each system with a tunnel integration installed from a site (Settings > Integrations) and made the active tunnel, and two open tabs
+  Steps:     1. Press the tunnel button on a tab. 2. Turn on the installed tunnel's switch. 3. Open a site in the tab and press the button again. 4. Remove the integration (Settings > Integrations) with the popup closed, and press the button on the same tab.
+  Expected:  Step 1: the list shows Nym, your proxy and the installed tunnel by name and origin. Step 2: only that switch is lit, the note under the list names the installed tunnel and says it holds until the tab is closed. Step 3: the button reads "Set for this tab" and the line under the switch says the tab's traffic goes through your tunnel. Step 4: the list shows two tunnels, and the lit switch is Nym (or the proxy when that is the default tunnel with an address), never none
+  Failure:   A third switch that cannot be turned on, the installed tunnel named in the other tab, no lit switch after the removal, or the tab's traffic reaching a site directly at any step
+  Evidence:  A screenshot of each step
+  Status:    open
 ````
 
 ### S4-13a Third-party Name resolution: reserved namespaces, install gate lifted
