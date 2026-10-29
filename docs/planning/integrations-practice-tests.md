@@ -1484,6 +1484,20 @@ PT-S2-08b-2  The official provider publishes no connection subject: a third-part
 
 ### S2-10 Catalogue integrations: content-addressed feeds matched locally; built-in Featured
 
+```
+PT-S2-10-1  A real catalogue feed pinned by its content identifier is read ahead of time, and the sheet for BTC_NET_0_1 lists its candidates with scores
+  Added:     2026-10-28, S2-10, branch wip/int-S2-10
+  Check:     A catalogue added from a real site names its feed as ipfs://<cid>; once the feed has been fetched, a site that asks for BTC_NET_0_1 with nothing providing it gets a sheet whose rows read 'Add <name> to the browser', with 'from <catalogue name> · Score L<n>' and the shield, in the order of the catalogue and then of the score.
+  Why here:  The unit tests and the end-to-end spec serve the feed from a fixture gateway and score entries with a fixture provider; only a feed pinned on the real IPFS network shows the fetch through the verifier, the cache file and the real scores of real entries arriving in time.
+  Setup:     The ordinary build with ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_SECURE_DNS=on; a real catalogue site (Explore, once it publishes a feed) whose manifest declares an integration of the type catalogue with the feed ipfs://<cid>; a fixture page that calls orivon.use for BTC_NET_0_1 with the light client's network node off.
+  Steps:     1. Open the catalogue's site and add the catalogue from its panel; confirm the question names the feed as an ipfs:// address. 2. Wait a minute, then look for integrations/feeds/<cid>.json in the profile folder. 3. Open the fixture page and allow its request. 4. Read the sheet that follows. 5. Press Continue on the first row and read the install question. 6. Repeat step 3 with the network turned off.
+  Expected:  Step 2: the file is in the profile and holds the feed. Step 4: up to five rows above 'Look for one in Explore', each with the catalogue's name from the registry row, a shield and a level or 'Not rated', rated entries before unrated ones of the same catalogue. Step 5: the install question of that entry's site. Step 6: the same rows, with no request to the catalogue's publisher or to the feed's gateways at the time of the request.
+  Failure:   No file after a minute means the fetch did not run or the verifier refused a block; rows without a shield mean the score lookup did not answer within 1.5 seconds; a row naming the feed's own name instead of the registry row's means a feed can pass for another catalogue; a request seen in step 6 means a need is not matched locally.
+  Evidence:  The cache file, a screenshot of the sheet, and the network log of step 6
+  Status:    open
+```
+
+
 ### S2-11 Search provider integration type
 
 ```

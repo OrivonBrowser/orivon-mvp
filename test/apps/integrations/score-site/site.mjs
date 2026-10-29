@@ -5,7 +5,7 @@ const SUBJECTS = ['website', 'operation', 'connection']
 
 /**
  * @param {{ version?: string, scoreAddress: string, feedUrl: string, searchUrl?: string, suggestUrl?: string, scoreName?: string, standard?: { code: string, file: string, body: string, hash: string }, declare?: string[] }} options
- *   `scoreAddress`: where the provider answers; `feedUrl`: the catalogue's feed; `standard`: the module the site defines, with the SHA-256 of its file; `declare`: the ids to declare, by default all of them
+ *   `scoreAddress`: where the provider answers; `feedUrl`: the catalogue's feed, as `ipfs://<cid>`; `standard`: the module the site defines, with the SHA-256 of its file; `declare`: the ids to declare, by default all of them
  * @returns {Record<string, string>} path -> content
  */
 export function scoreSiteFiles (options) {
@@ -35,14 +35,13 @@ export function scoreSiteFiles (options) {
 }
 
 /**
- * The files of the site a provider and a feed are published at: in the Web3 Score format, a descriptor and an empty bucket for
- * each output under `score/`, as a build of the provider's tooling lays them out, and the catalogue's feed.
+ * The files of the site a provider is published at: in the Web3 Score format, a descriptor and an empty bucket for
+ * each output under `score/`, as a build of the provider's tooling lays them out.
  * @returns {Record<string, string>} path -> content
  */
 export function providerFiles (name = 'Fixture provider') {
   return {
     'score/provider.json': JSON.stringify({ standard: 'orivon-web3-score/1', name, bucketHexChars: 1 }),
-    ...Object.fromEntries(SUBJECTS.map((subject) => [`score/${subject}/0.json`, JSON.stringify({ standard: 'orivon-web3-score/1', subject, bucket: '0', entries: [] })])),
-    'catalogue.json': JSON.stringify({ format: 'orivon-catalogue/1', entries: [{ address: 'ipfs://bafyfixture', name: 'Fixture entry' }] })
+    ...Object.fromEntries(SUBJECTS.map((subject) => [`score/${subject}/0.json`, JSON.stringify({ standard: 'orivon-web3-score/1', subject, bucket: '0', entries: [] })]))
   }
 }

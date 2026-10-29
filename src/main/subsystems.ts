@@ -39,6 +39,7 @@ import { childrenSubsystem } from './children/children-subsystem.js'
 import { loaderSubsystem } from '../loader/subsystem.js'
 import { integrationsSubsystem } from './integrations/integrations-subsystem.js'
 import { integrationInstallSubsystem } from './install/integration-install-subsystem.js'
+import { catalogueSubsystem } from './integrations/catalogue-subsystem.js'
 import { localNodePortGateSubsystem } from './sessions/local-node-port-gate.js'
 import { ownListenerMediaGateSubsystem } from './sessions/own-listener-media-gate.js'
 import { appFilesByUrlSubsystem } from './sessions/app-files-by-url.js'
@@ -85,6 +86,7 @@ export const subsystems: Subsystem[] = [
   loaderSubsystem, // build step 4: loader -> src/loader/
   integrationsSubsystem, // the registry of integrations: built-ins and installed ones, and what the person accepted for each -> src/main/integrations/. Publishes ctx.integrations. Reads neither ctx.broker nor ctx.loader; listed below loaderSubsystem for the packages that install through both.
   integrationInstallSubsystem, // adding and removing the integrations a site offers -> src/main/install/. Publishes ctx.integrationInstall. Reads ctx.broker, ctx.loader, ctx.standards AND ctx.integrations -- must stay below all four.
+  catalogueSubsystem, // the catalogue feeds and who provides what -> src/main/integrations/. Publishes ctx.catalogue. Reads ctx.integrations, ctx.standards AND ctx.broker -- must stay below integrationsSubsystem and codeGrantSubsystem's dependencies.
   appInstallSubsystem, // queue item S4-4: install-time consent -> src/main/app-install.ts. Reads ctx.broker AND ctx.loader -- must stay below both brokerIpcSubsystem and loaderSubsystem.
   // S4-2: the discovery trigger -> src/main/manifest-hint.ts. Reads BOTH
   // ctx.broker and ctx.loader, and must stay below appInstallSubsystem too:
