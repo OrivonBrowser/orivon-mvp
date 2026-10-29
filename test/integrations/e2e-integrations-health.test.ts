@@ -124,7 +124,7 @@ it('opens the sheet that finds a provider for the code when Find one is pressed'
         return false
       }
     }, 30_000)
-    expect(opened, `the last question read was "${seen}"`).toBe(true)
+    expect(opened, `the last question read was "${seen}"; main said: ${mainOutput(app).split('\n').filter((line) => line.includes('[integrations]') || line.includes('[consent]')).join(' | ')}`).toBe(true)
     await answerQuestion(app, 'Cancel')
     expect(await waitFor(async () => await questionGone(app))).toBe(true)
     expect(mainOutput(app)).not.toContain('uncaught exception')
