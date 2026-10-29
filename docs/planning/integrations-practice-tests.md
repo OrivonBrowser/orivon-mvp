@@ -2724,3 +2724,18 @@ PT-FX-38-1  A page of a site calls a code that a component of its own site provi
   Evidence:  What the page recorded for each call, and the host's log lines for its start and exit
   Status:    open
 ````
+
+### FX-39 A component integration's relayed call brings the provider's answer back, and the consent words name a component host in plain words
+
+````
+PT-FX-39-1  A component that holds no keys returns the text a page of its own site answered, and the first visit's question names the component's host in plain words, on Windows and macOS
+  Added:     2026-10-29, FX-39, branch wip/int-FX-39
+  Check:     A logic component declared as a network node, which uses a code that a hidden page of the same site provides, returns the text that page answered to a call of its own; a text the page refuses reaches the caller as unavailable; the first visit's question and the site's Uses page say "a hidden program of <the site's name>" for the component
+  Why here:  The end-to-end spec runs on Linux; the call crosses two hidden hosts (the component's Worker and the page's document) and whether both start and answer in order on Windows and macOS, and whether the words fit their rows at those systems' fonts, is only seen there
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, run through the headless launcher. The site test/apps/integrations/component-logic/ built with echo: true (the spec test/integrations/e2e-component-integration.test.ts shows how), served as a fixture .eth name and installed with the install seam in two steps: first the ids calc-standard, echo-standard and relay-standard, then calc, echo and relay; then start the Relay integration's host with the seam's start
+  Steps:     1. With the test build's seam call the relay function of the Relay integration, asking ECHO_0_1@component-logic.eth for echo with the text "héllo". 2. Call it again with the text "refuse". 3. Open the site in a tab for the first time and read the dim line under the row of CALC_0_1@component-logic.eth in the question. 4. Answer Grant all, call add from the page, then open the key button and the Uses row
+  Expected:  Step 1 answers "echo:héllo". Step 2 fails with unavailable. Step 3 reads "Answered by Calculator (a hidden program of component-logic.eth)" followed by the connection rating, whole inside the card. Step 4 lists the same words as the provider of the row, inside its row
+  Failure:   Step 1 answering unavailable: the component did not accept the page's text answer, or the router found no provider for the echo code. Step 3 or 4 naming "code of" or "run sealed": the words of an older build. An install refused as "Orivon does not know what it reaches": the standards were not installed first
+  Evidence:  The answers of steps 1 and 2, and a screenshot of the question and of the Uses page
+  Status:    open
+````
