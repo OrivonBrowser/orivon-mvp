@@ -42,8 +42,8 @@ answer it, and a change there costs every site that already calls it.
   be a probe worth one click and one bit, and a page could read a balance by bisecting the amount. The sheet tells the
   person why; the page is told only that it was not paid, the same word `'denied'` has for every other refusal
   (`errors.ts`).
-- **A card entry in `accepts`.** Rejected: every entry names a standard code and a card is not one; there is no card
-  facilitator.
+- **A card entry in `accepts`.** Rejected: a card is a way the person may pay (a source leg a facilitator could offer), never a way
+  the site receives, so it has no place in `accepts`; every entry names a standard code.
 - **Work from every context that has `orivon`, a child process included.** Rejected for now: a child process of an app
   reaches the browser from the app's hidden host, which belongs to no tab, so it has no page to show a sheet in and no
   click to borrow. Looking up the page that started it, or using any page's click, would let a payment start with no
@@ -65,7 +65,10 @@ against this contract breaks.
 - A site cannot learn that the person has nothing to pay with. It sees a payment that stayed `'asking'` for as long as
   the person looked at the sheet and then ended `'denied'`.
 - A payment that fails after the person confirmed it ends `'failed'` and `done` rejects `'unreachable'`. That code is
-  provisional until a site needs to tell a late payment from a failed one.
+  provisional until a site needs to tell a late payment from a failed one. The rejection carries one message and no
+  `platformCode` or other field, as `'denied'` does, so an engine's detail never names the route. `closed` never
+  rejects. The `'failed'` outcome is a carve-out from "every unpaid pay answers `'denied'`": it applies only after the
+  person confirmed a route, which the page already knows.
 - A ported app whose payment code runs in a child process cannot pay until the limit above is lifted.
 
 ## Reversibility

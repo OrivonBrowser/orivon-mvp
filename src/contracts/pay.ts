@@ -37,14 +37,19 @@ export interface PaymentAccept {
   /**
    * Where it is received, in the address form of `code`'s chain. The browser
    * checks the form before the sheet opens and a malformed one is `'invalid'`;
-   * it never pays an address it could not read.
+   * it never pays an address it could not read. PROVISIONAL: required even
+   * when `lightning` is given, so a Lightning-only payee cannot be expressed
+   * yet; the first site that needs one settles it.
    */
   readonly to: string
   /** The network of `code` by the name the browser lists, such as a test network. Absent: its main network. */
   readonly chain?: string
   /**
-   * A Lightning payment request that is this same payment by another way, for
-   * a Bitcoin `code` only. The sheet may offer it as a route of this entry.
+   * A BOLT11 invoice (`'lnbc..'`) that is this same payment by another way,
+   * for a Bitcoin `code` only. The sheet may offer it as a route of this
+   * entry. When the invoice carries its own amount, `PaymentRequest.amount`
+   * still names the price and the browser offers the route only if the two
+   * agree.
    */
   readonly lightning?: string
 }
@@ -85,14 +90,20 @@ export type PaymentStatus = 'asking' | 'paying' | 'paid' | 'denied' | 'failed'
  * Proof the site was paid, for the entry that was. Exactly one of `txid` and
  * `preimage` is present.
  */
-export interface PaymentReceipt {
-  /** The index in `PaymentRequest.accepts` of the entry that was paid. */
-  readonly accepted: number
-  /** The transaction that paid the payee, on the chain of that entry, in that chain's own spelling. */
-  readonly txid?: string
-  /** The preimage a Lightning payment proves itself with, as 64 lowercase hex characters. */
-  readonly preimage?: string
-}
+export type PaymentReceipt =
+  | {
+      /** The index in `PaymentRequest.accepts` of the entry that was paid. */
+      readonly accepted: number
+      /** The transaction that paid the payee, on the chain of that entry, in that chain's own spelling. */
+      readonly txid: string
+      readonly preimage?: never
+    }
+  | {
+      readonly accepted: number
+      /** The preimage a Lightning payment proves itself with, as 64 lowercase hex characters. */
+      readonly preimage: string
+      readonly txid?: never
+    }
 
 /**
  * A payment the page asked for. It is returned as soon as the request is
@@ -102,7 +113,12 @@ export interface PaymentReceipt {
  *
  * `close()` releases this page's view of the payment and nothing else. It
  * does not withdraw a sheet that is open, stop a payment the person
- * confirmed, or open anything again.
+ * confirmed, or open anything again. After it, `done` still settles as it
+ * would have.
+ *
+ * `closed` resolves when `close()` is called or the payment reaches `'paid'`,
+ * `'denied'` or `'failed'`, and never rejects, so it tells a page nothing the
+ * status does not and a page that never reads it sees no unhandled rejection.
  */
 export interface PaymentHandle extends Handle {
   /** Names this payment; unguessable, and meaningful to the asking origin only. */
@@ -111,7 +127,9 @@ export interface PaymentHandle extends Handle {
   /**
    * Resolves with the receipt when the site has been paid. Rejects `'denied'`
    * with the one message and no other field when the payment ends `'denied'`,
-   * and `'unreachable'` when it ends `'failed'`. A page that never reads
+   * and `'unreachable'` when it ends `'failed'`, also with one message and no
+   * `platformCode` or other field, so an engine's detail (a swap refund, say)
+   * never tells the page which route, and so which asset, the person used. A page that never reads
    * `done` sees no unhandled rejection from it.
    */
   readonly done: Promise<PaymentReceipt>
@@ -125,8 +143,11 @@ export interface PaymentHandle extends Handle {
  * about the person's holdings.
  *
  * Needs a transient user activation, as `fs.userSelected` does, and the
- * person's permission for the site to ask for payments, which is asked once
- * per site. A call without either rejects `'denied'` and opens no sheet.
+ * person's permission for the site to ask for payments. The first call from
+ * a site with no answer on record asks the person, in the panel, for the
+ * `request` group of `PAY_0_1` before the sheet opens. A call without a
+ * transient activation, or from a site whose permission was refused,
+ * rejects `'denied'` and opens no sheet.
  *
  * The call resolves a `PaymentHandle` once the request is accepted for
  * asking; the person's answer comes through the handle. Rejects:

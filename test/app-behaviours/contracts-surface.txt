@@ -864,11 +864,17 @@ export interface PaymentRequest {
   readonly deadline?: string
 }
 export type PaymentStatus = 'asking' | 'paying' | 'paid' | 'denied' | 'failed'
-export interface PaymentReceipt {
-  readonly accepted: number
-  readonly txid?: string
-  readonly preimage?: string
-}
+export type PaymentReceipt =
+  | {
+      readonly accepted: number
+      readonly txid: string
+      readonly preimage?: never
+    }
+  | {
+      readonly accepted: number
+      readonly preimage: string
+      readonly txid?: never
+    }
 export interface PaymentHandle extends Handle {
   readonly id: string
   status(): Promise<PaymentStatus>

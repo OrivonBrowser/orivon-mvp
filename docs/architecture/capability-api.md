@@ -560,7 +560,7 @@ const payment = await orivon.pay({
   amount: { value: '25.00', unit: 'USD' },
   accepts: [
     { code: 'ETH_0_1', asset: 'USDC', to: '0x12..ab' },
-    { code: 'BTC_0_1', to: 'bc1q..', lightning: 'lno1..' }
+    { code: 'BTC_0_1', to: 'bc1q..', lightning: 'lnbc..' }
   ],
   reference: 'order-1042',
   deadline: '2026-10-18T20:00Z'
@@ -574,8 +574,10 @@ const receipt = await payment.done     // { accepted: 0, txid: '0x..' }
   price, not something received: what the site receives is always one of `accepts`.
 - `accepts` lists at least one and at most 8 (`PAY_LIMITS.accepts`) ways to be paid. Each names the `code` of the
   receiving chain and the address `to` in that chain's own form, and may name an `asset` (absent: the chain's own
-  coin), a `chain` (absent: its main network) and, for a Bitcoin code, a `lightning` payment request that is the same
-  payment by another way. There is no card entry: every entry names a code, and a card is not one.
+  coin), a `chain` (absent: its main network) and, for a Bitcoin code, a `lightning` BOLT11 invoice (`lnbc..`) that is the same
+  payment by another way. When the invoice carries its own amount, `amount` still names the price and the route is
+  offered only if they agree. *Provisional*: `to` is required even with `lightning`, so a Lightning-only payee
+  cannot be expressed yet. There is no card entry: every entry names a code, and a card is not one.
 - `reference` is the site's own label, shown to the person and read by nothing else. `deadline` is an ISO 8601 UTC
   time after which the site no longer accepts the payment: the browser offers no route it expects to finish after it
   and pays nothing once it has passed.
@@ -584,7 +586,9 @@ const receipt = await payment.done     // { accepted: 0, txid: '0x..' }
 answered, so a page that is slow, timed out or closed cannot ask a second time unaware that the first sheet is still
 on screen. `id` names the payment; it is unguessable and means something to the asking origin only. `status()` reads
 where the payment is, `done` settles with the receipt, and `close()` releases the page's view and nothing else: it
-does not withdraw a sheet that is open or stop a payment the person confirmed.
+does not withdraw a sheet that is open or stop a payment the person confirmed. After it, `done` still settles as it
+would have. `closed` resolves when `close()` is called or the payment reaches `'paid'`, `'denied'` or `'failed'`, and
+never rejects.
 
 | Status | Means |
 |---|---|
@@ -609,14 +613,16 @@ bisecting the amount.
 **The call.**
 
 - Needs a transient user activation, as `fs.userSelected` does, and the person's permission for the site to ask for
-  payments, asked once per site: the `request` group of the code `PAY_0_1`, shown in the panel with any other code's
-  groups. A call without either rejects `'denied'` and opens no sheet. `orivon.use('PAY_0_1')` resolves `null` whatever
-  the person granted: payments are asked through `orivon.pay` alone.
+  payments, the first call from a site with no answer on record asks the person, in the panel, for the `request` group of
+  `PAY_0_1` before the sheet opens. A call without a transient activation, or from a site whose permission was
+  refused, rejects `'denied'` and opens no sheet. `orivon.use('PAY_0_1')` resolves `null` whatever the person
+  granted: payments are asked through `orivon.pay` alone.
 - Rejects `'invalid'` for a request that breaks the shape above, a unit the browser does not list, a code it has no
   address form for, or an address that is not in its chain's form; `'limit'` while the same tab's earlier payment still has its sheet open;
   `'unavailable'` for a caller that cannot be shown a sheet at all, decided before anything about the person is
   read.
-- A payment the person confirmed that does not complete ends `'failed'`, and `done` rejects `'unreachable'`.
+- A payment the person confirmed that does not complete ends `'failed'`, and `done` rejects `'unreachable'` with one
+  message and no `platformCode` or other field, so no engine detail names the route the person paid from.
 
 **Where it can be called from** (*provisional*: the first ported app whose payment logic must run in a child
 process settles it). `orivon.pay` works from a page and from a Worker the page itself started, a dedicated one or a
