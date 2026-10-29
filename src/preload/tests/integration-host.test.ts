@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_NET_ARGUMENT, INTEGRATION_HOST_PORT_CHANNEL, INTEGRATION_HOST_READY_CHANNEL } from '../../main/channels.js'
+import { componentLaunchArgument } from '../../main/integration-host/component-launch.js'
 import { installHostNet } from '../integration-host-net-world.js'
 import { installHostApi } from '../integration-host-world.js'
 import { installStreamBuilders } from '../surface/main-world-streams.js'
@@ -26,11 +27,11 @@ vi.mock('electron', () => ({
 const ENTRY = 'https://offer.example/host.html'
 const original = { argv: process.argv, isMainFrame: (process as { isMainFrame?: boolean }).isMainFrame }
 
-async function load (options: { href: string, mainFrame: boolean, argument?: string, net?: boolean }): Promise<void> {
+async function load (options: { href: string, mainFrame: boolean, argument?: string, net?: boolean, extra?: string[] }): Promise<void> {
   vi.resetModules()
   vi.stubGlobal('location', { href: options.href })
   Object.assign(process, { isMainFrame: options.mainFrame })
-  process.argv = ['electron', ...(options.argument === undefined ? [] : [options.argument]), ...(options.net === true ? [INTEGRATION_HOST_NET_ARGUMENT] : [])]
+  process.argv = ['electron', ...(options.argument === undefined ? [] : [options.argument]), ...(options.net === true ? [INTEGRATION_HOST_NET_ARGUMENT] : []), ...(options.extra ?? [])]
   await import('../integration-host.js')
 }
 
@@ -133,5 +134,14 @@ describe('an integration host that reaches the network', () => {
     await load({ href: ENTRY, mainFrame: true, argument: declared })
 
     expect(electron.installed.map((script) => String(script.func))).toEqual([String(installHostApi)])
+  })
+
+  it('gets no network and no surface when it is a component\'s document, even launched with the argument', async () => {
+    const launch = { glue: 'https://offer.example/logic/c.p2/c.js', base: 'https://offer.example/logic/c.p2/', egress: false, codes: { 'CALC_0_1@offer.example': ['add'] } }
+    vi.stubGlobal('Worker', class { postMessage (): void {} terminate (): void {} })
+    await load({ href: ENTRY, mainFrame: true, argument: declared, net: true, extra: [componentLaunchArgument(launch)] })
+
+    expect(electron.installed).toEqual([])
+    expect(electron.sent).toEqual([INTEGRATION_HOST_READY_CHANNEL])
   })
 })

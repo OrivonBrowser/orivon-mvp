@@ -1654,6 +1654,19 @@ PT-S4-03-4  A hostile page tries to speak as another declaration, forge a reply 
 
 ### S4-04 Socketless WASI component runner in the host's Worker
 
+````
+PT-S4-04-1  A hand-edited glue that names a socket is refused at install, and a component that reads and writes many files answers in the Worker within a call's deadline
+  Added:     2026-10-28, S4-04, branch wip/int-S4-04
+  Check:     Glue edited by hand to import wasi:sockets or wasi:http is refused when the site is installed, whatever the component's hash says, and a component that does many file operations per call still answers inside the deadline of its function when it runs in the host's Worker over the origin's private file system
+  Why here:  The unit tests read the glue as text and run the committed fixture, which touches no file; only a real site with a real component that does disk work shows whether a refusal is reached in a real install and what a file operation costs in a Worker over OPFS
+  Setup:     The e2e build, __orivonDevIntegrationHosting, the site test/apps/integrations/component-logic/ served as a fixture .eth name, and a second copy of it whose glue has one line added that reads imports['wasi:sockets/tcp']. A component that stores and reads back a few hundred small files per call (any component built against the integration WIT that uses wasi:filesystem), installed the same way
+  Steps:     1. Install the edited copy with install and read the refusal. 2. Install the disk-heavy component and start its host. 3. Call its function that writes and reads 300 files, ten times, through callProvided, and note each call's time. 4. Read the host's time to answer the first call (the Worker starting) and the calls after it
+  Expected:  Step 1 is outcome refused with code glue-refused, the edited glue named, and no row, no record and no folder of the site. Step 3 answers every call, each well inside the function's deadlineMs. Step 4 gives the cost of starting the Worker and of a call, to put in the hosting document
+  Failure:   Step 1 installs: the check reads only part of what the glue can name and a socket reaches the Worker. A call past its deadline in step 3: file operations over OPFS cost more than a deadline of a few seconds allows, and a component that stores a database needs a deadline, a cache or a batch call decided before one is published
+  Evidence:  The refusal's words, the list of installed ids, and the time of each call
+  Status:    open
+````
+
 ### S4-05a Integration principal on the broker net path: egress reach rule and own route identity
 
 ````
@@ -2363,5 +2376,20 @@ PT-FX-19b-2  A provider record whose relay does not answer delays no load
   Expected:  The loads of step 1 and 2 take no more than a few seconds longer than those of step 3
   Failure:   Every load of step 1 and 2 waits tens of seconds: the dial of the dead relay is attempted before the direct address, or blocks it
   Evidence:  The six timings and the announced addresses (ipfs id)
+  Status:    open
+````
+
+### FX-29 Every question that draws a connection line waits for the providers' rating first
+
+````
+PT-FX-29-1  The first visit's question for a code the site declares reads a provider's connection rating, named, on the first draw
+  Added:     2026-10-28, FX-29, branch wip/int-FX-29
+  Check:     When a site declares a code that an installed integration answers, the first visit's question draws the row's line as "Connection L1 · <provider>" the first time it opens, not "Connection not rated" until a later one
+  Why here:  The unit tests give the question a rating that arrives when asked; whether a provider on a public host answers inside the wait the question allows (1.5 seconds), with the question in a real tab, is only seen on the network
+  Setup:     The branch's build on a fresh profile. A Web3 Score provider on a public https host whose connection bucket rates the bundle hash of a real Web3site's integration at Level 1, installed and on. That integration installed from its Web3site. A test page whose manifest declares, in `standards`, the code the integration answers
+  Steps:     1. Open the test page for the first time. 2. Read the row the question draws for that code
+  Expected:  Step 2 reads "Answered by <the integration> (<where>) · Connection L1 · <provider>"
+  Failure:   Step 2 reads "Connection not rated" while a second opening of the page reads a level: the question was drawn before the providers were asked
+  Evidence:  A screenshot of the question, and the Network list of the report page after step 2 (one connection bucket per provider on)
   Status:    open
 ````

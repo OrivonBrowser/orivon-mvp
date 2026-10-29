@@ -2,6 +2,7 @@
 // host is injected, so the cap, the sleep order, the private-window rule and the end of a host run under plain vitest.
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
+import type { ComponentLaunch } from './component-launch.js'
 import type { HostSource } from './host-handler.js'
 import { HostSupervisor } from './host-process.js'
 import type { HostMessage, HostPort, HostProcessAdapter } from './host-process.js'
@@ -24,9 +25,11 @@ export interface HostSpec {
   readonly background: boolean
   /** Whether the declaration is of a type that reaches the network and holds that reach: only its host is given `orivonIntegration.net`. */
   readonly egress: boolean
-  /** The declared entry document, as an address. */
+  /** The declared entry document, as an address; for a component, the host's own document. */
   readonly entryUrl: string
   readonly source: HostSource
+  /** Set for a component integration: what its host document runs and answers. */
+  readonly component?: ComponentLaunch
 }
 
 export type AcquireRefusal = 'unknown' | 'private-window' | 'at-capacity' | 'ending' | 'restarting' | 'closed'

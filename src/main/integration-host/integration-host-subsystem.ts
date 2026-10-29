@@ -59,15 +59,22 @@ export function createIntegrationHostSubsystem (): Subsystem {
         lookup: async (...args) => await liveNet().lookup(...args)
       }
       const limiter = createControlLimiter(() => Date.now())
+      /** Whether each live host was started with the network, so a grant switched on later ends a host that started without it. */
+      const netAtFork = new Map<Principal, boolean>()
       // A socket that is open is not asked again: when a change takes an integration's network grant away, its sockets end.
       const revokeUnheld = (): void => {
         ctx.broker?.revokeIntegrations((principal) => !holdsEgress(integrations, principal)).catch((error: unknown) => { console.warn(`[integration-host] ending the sockets of an integration failed: ${String(error)}`) })
+        // The next start forks the host with the network it now holds.
+        for (const principal of pool?.live() ?? []) {
+          if (netAtFork.get(principal) === false && holdsEgress(integrations, principal)) pool?.end(principal).catch((error: unknown) => { console.warn(`[integration-host] restarting a host for its network failed: ${String(error)}`) })
+        }
       }
       integrations.onChange(revokeUnheld)
       integrations.grants.onChange(revokeUnheld)
       const made = createHostPool({
         privateSession: ctx.privateSession,
         fork: (spec) => {
+          netAtFork.set(spec.principal, spec.egress)
           const adapter = createHostProcess({
             open: async () => {
               const host = await openHostView({
@@ -78,16 +85,20 @@ export function createIntegrationHostSubsystem (): Subsystem {
                 preload,
                 tunnelOf: (target) => routes.controller.tunnelOf(target),
                 egress: spec.egress,
+                ...(spec.component === undefined ? {} : { component: spec.component }),
                 beforeLoad: (contents) => {
-                  if (!spec.egress) return
-                  const hostNet = createHostNet({ principal: spec.principal, mainFrame: () => contents.mainFrame, net, createPortPair: realPortPair, limiter, log: (message) => { console.warn(message) } })
+                  if (!spec.egress || spec.component !== undefined) return
+                  const hostNet = createHostNet({ principal: spec.principal, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame), net, createPortPair: realPortPair, limiter, log: (message) => { console.warn(message) } })
                   contents.ipc.handle(INTEGRATION_HOST_NET_CHANNEL, async (event, envelope) => await hostNet.handle(event, envelope))
                   contents.once('destroyed', () => { hostNet.close().catch(() => undefined) })
                 }
               })
               // Nothing else refers to the view, and a view that is collected takes its contents with it: the host would vanish while in use.
               views.add(host.view)
-              host.webContents.once('destroyed', () => { views.delete(host.view) })
+              host.webContents.once('destroyed', () => {
+                views.delete(host.view)
+                netAtFork.delete(spec.principal)
+              })
               return openedHostOf(host)
             },
             channel: () => new MessageChannelMain() as unknown as HostChannel,
@@ -103,9 +114,15 @@ export function createIntegrationHostSubsystem (): Subsystem {
         log: (message) => { console.warn(message) }
       })
       pool = made
+      const registry = ctx.standards?.registry.view
+      const functionsOf = (code: string): readonly string[] => {
+        if (registry === undefined) return []
+        const own = (registry.describe(code)?.groups ?? []).filter((group) => !group.coreAnswered).map((group) => group.id)
+        return registry.functionsFor(code, own)
+      }
       publishIntegrationHost(ctx, {
         ...made,
-        start: async (principal) => await made.acquire(principal, () => installedHostSpec(integrations, bundles, principal)),
+        start: async (principal) => await made.acquire(principal, () => installedHostSpec(integrations, bundles, principal, functionsOf)),
         onFork: (observer) => { observers.push(observer) }
       })
     },

@@ -68,14 +68,14 @@ describe('the plan of a site that offers integrations', () => {
 })
 
 describe('the declarations that need files at run time', () => {
-  it('lists the paths of a page, a component, a runner and a panel, and nothing for a declaration that runs from itself', async () => {
+  it('lists the paths of a page, a component with the glue beside its module, a runner and a panel, and nothing for a declaration that runs from itself', async () => {
     const plan = await planOf([
       { ...score, panel: 'panel.html' },
       { type: 'network-node', id: 'page', name: 'Page', codes: ['BTC_NET_0_1'], entry: 'node.html', runner: 'runner.html' },
       { ...nodeDeclaration('wasm', ['BTC_PRICE_0_1']), hosting: 'component', module: 'node.wasm', hash: SHA },
       search
     ])
-    expect(plan.items.map((item) => item.files)).toEqual([['panel.html'], ['node.html', 'runner.html'], ['node.wasm'], []])
+    expect(plan.items.map((item) => item.files)).toEqual([['panel.html'], ['node.html', 'runner.html'], ['node.wasm', 'node.p2/node.js'], []])
   })
 
   it('lists the module file of a standard, which the browser reads once at install and again when it starts', async () => {

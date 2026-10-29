@@ -240,3 +240,6 @@ export const INTEGRATION_HOST_NET_CHANNEL = 'orivon-integration-host:net'
 
 /** Main -> a sealed integration host's main frame: one socket's port, tagged with the handle id its `net.connect` reply carries; PORT_CHANNEL's counterpart for a host. */
 export const INTEGRATION_HOST_NET_PORT_CHANNEL = 'orivon-integration-host:net-port'
+
+/** The launch argument that carries the glue and codes of a component's host document; set by main only, read by the host's preload. */
+export const INTEGRATION_HOST_COMPONENT_ARGUMENT = '--orivon-integration-component='
