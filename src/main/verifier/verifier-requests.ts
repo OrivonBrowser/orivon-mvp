@@ -18,10 +18,11 @@ export interface VerifierRequestInputs {
   readonly startHost: () => void
   readonly listeningGate: ListeningGate
   readonly supervisor: () => HostSupervisor | undefined
+  /** The route a request made for the website at `origin` leaves by: the tunnel of `profileOf(origin)`, none for the direct profile. */
   readonly routeOf: (origin: string) => { readonly route?: TunnelRoute }
   /** What the person chose for the site at `origin` about where it loads from: a mount follows it, so an install or an update check reads the source the tab does. */
   readonly choiceOf: (origin: string) => HostLoadChoice
-  /** The profile (session) the website at `origin` runs in, or undefined for one that follows the default session. */
+  /** The profile (session) the website at `origin` runs in, its tab's tunnel choice first and its own entry after, or undefined for one that follows the default session. */
   readonly profileOf: (origin: string) => Profile | undefined
   /**
    * The record an installed app at `origin` was installed from (`contenthash` for the owner's), or undefined for an origin with no
@@ -133,11 +134,12 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
 
   /** What a request for a principal's code names besides the request itself: its partition, which is its own (in the profile of the origin it runs for, when it runs for one) and no website's, and that origin's route. */
   async function forCode (principal: string, origin: string | undefined): Promise<{ readonly supervisor: HostSupervisor, readonly partition: string, readonly route: { readonly route?: TunnelRoute } }> {
-    // Named before the wait: a call keeps the partition it had when it started, even if Delete retires it meanwhile.
+    // Named before the wait, together: a call keeps the partition and the route it had when it started, even if Delete retires the partition or the tab shows another tunnel meanwhile, so a read never leaves by a route its partition is not the profile of.
     const profile = origin === undefined ? undefined : inputs.profileOf(origin)
+    const route = origin === undefined ? {} : inputs.routeOf(origin)
     const partition = codePartition(principal, inputs.generationOf(principal, profile), profile)
     const supervisor = await readySupervisor()
-    return { supervisor, partition, route: origin === undefined ? {} : inputs.routeOf(origin) }
+    return { supervisor, partition, route }
   }
 
   /** One file of IPFS content, every block checked, for the code of `principal` (running for `origin`, whose tunnel the read follows). A failure of the read is the reply; a host that is down or silent rejects. */
