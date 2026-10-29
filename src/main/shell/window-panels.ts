@@ -22,6 +22,7 @@ import { siteSettingsControllerFor } from '../site-settings/site-settings-runner
 import type { SubsystemContext } from '../registry.js'
 import type { OverlayHostHandle } from '../overlays/overlay-host.js'
 import { extensionPopupPanel } from '../extensions/extension-popup-host.js'
+import { restackPanelViews } from '../integration-host/panel-view.js'
 import type { ShellServices } from './shell-services.js'
 import type { TabManager } from './tabs.js'
 import { reloadFromCard } from './reload-from-card.js'
@@ -123,5 +124,7 @@ export function createWindowPanels ({ ctx, win, services, tabs, overlays, dirnam
   // An extension's popup is a view in this window: lifted above the bars with each state push, never closed by the host.
   const extensionPopup = extensionPopupPanel(win)
   overlays.adopt(extensionPopup, extensionPopup.restack)
+  // An integration's panel is a view in this window: lifted above the bars with each state push, never closed by the host.
+  overlays.adopt({ close: () => {} }, () => { restackPanelViews(win) })
   return { networks, siteInfo, siteInfoController }
 }
