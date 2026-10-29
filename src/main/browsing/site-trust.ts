@@ -93,6 +93,8 @@ export interface Web3Score {
   readonly warnings: readonly MixWarning[]
   /** The provider was still being asked; asking again soon gets its answer. */
   readonly pending: boolean
+  /** A provider is still being asked and may yet warn. */
+  readonly asking: boolean
   readonly delivery: DeliveryLevel
   readonly deliveryOverridden: boolean
   /** The level rests on a DDOC counted only because a local origin is running in developer mode. */
@@ -121,6 +123,7 @@ export function web3Score (trust: SiteTrust | null): Web3Score | null {
     disagreeing: trust.judged.status === 'judged' && !overridden && (trust.judgedShown || trust.mix.shown?.level === trust.displayedLevel) ? trust.mix.disagreeing : [],
     warnings: trust.mix.warnings,
     pending: trust.judged.status === 'pending' || trust.mix.pendingFirst || trust.homePending,
+    asking: trust.mix.providers.some((p) => p.says === 'asking'),
     delivery: trust.displayedDelivery,
     deliveryOverridden: trust.deliveryOverride !== undefined,
     localDev: trust.ddoc.status === 'local-dev',

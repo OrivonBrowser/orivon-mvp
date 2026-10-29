@@ -202,17 +202,17 @@ describe('web3Score -- the toolbar shield IPC\'s reply, the smallest slice of Si
 
   it('carries the displayed level and delivery, and whether each is overridden', () => {
     const trust = buildSiteTrust(ORIGIN, null, false, undefined, undefined, 2_000, undefined, 4, 3)
-    expect(web3Score(trust)).toEqual({ level: 4, overridden: true, judgedBy: undefined, disagreeing: [], warnings: [], pending: false, delivery: 3, deliveryOverridden: true, localDev: false, unscored: false, noProvider: true, unreachable: false, unprotected: false, server: undefined })
+    expect(web3Score(trust)).toEqual({ level: 4, overridden: true, judgedBy: undefined, disagreeing: [], warnings: [], pending: false, asking: false, delivery: 3, deliveryOverridden: true, localDev: false, unscored: false, noProvider: true, unreachable: false, unprotected: false, server: undefined })
   })
 
   it('overridden is false on each axis when nothing was overridden', () => {
     const trust = buildSiteTrust(ORIGIN, null, false, undefined, undefined, 2_000)
-    expect(web3Score(trust)).toEqual({ level: 1, overridden: false, judgedBy: undefined, disagreeing: [], warnings: [], pending: false, delivery: 1, deliveryOverridden: false, localDev: false, unscored: false, noProvider: true, unreachable: false, unprotected: false, server: undefined })
+    expect(web3Score(trust)).toEqual({ level: 1, overridden: false, judgedBy: undefined, disagreeing: [], warnings: [], pending: false, asking: false, delivery: 1, deliveryOverridden: false, localDev: false, unscored: false, noProvider: true, unreachable: false, unprotected: false, server: undefined })
   })
 
   it('localDev names a level that rests on a developer-mode local DDOC', () => {
     const trust = buildSiteTrust('http://127.0.0.1:8875', null, false, undefined, undefined, 2_000, undefined, undefined, undefined, LOCAL_HASH)
-    expect(web3Score(trust)).toEqual({ level: 2, overridden: false, judgedBy: undefined, disagreeing: [], warnings: [], pending: false, delivery: 1, deliveryOverridden: false, localDev: true, unscored: true, noProvider: true, unreachable: false, unprotected: false, server: undefined })
+    expect(web3Score(trust)).toEqual({ level: 2, overridden: false, judgedBy: undefined, disagreeing: [], warnings: [], pending: false, asking: false, delivery: 1, deliveryOverridden: false, localDev: true, unscored: true, noProvider: true, unreachable: false, unprotected: false, server: undefined })
   })
 })
 

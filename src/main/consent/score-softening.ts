@@ -68,7 +68,12 @@ export function createScoreSoftening (sources: SofteningSources): SofteningLooku
   const waitMs = sources.waitMs ?? DEFAULT_WAIT_MS
   return async (origin, badge = false) => {
     const forced = sources.developerOverride(origin)
-    if (forced !== undefined) return { level: forced, badge: { level: forced } }
+    if (forced !== undefined) {
+      // A developer override changes the level and not the warnings: a provider's warning still leads the question, and nothing softens under it.
+      const shown = badge ? await within((async () => await sources.shownScore(origin))(), waitMs).catch(() => undefined) : undefined
+      const warnings = shown?.warnings ?? []
+      return { level: warnings.length > 0 ? undefined : forced, badge: { level: forced }, ...(warnings.length > 0 ? { warnings } : {}) }
+    }
     const enabled = sources.enabled()
     // A surface that only draws rows at a level has no use for the shield while softening is off.
     if (!enabled && !badge) return NOTHING

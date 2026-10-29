@@ -7,7 +7,7 @@ import { badgeOf, createShellSoftening, shownScoreOf } from '../shell-softening.
 const SITE = 'https://site.eth'
 
 const SCORE: Web3Score = {
-  level: 4, overridden: false, judgedBy: 'Attila', disagreeing: [], warnings: [], pending: false, delivery: 3, deliveryOverridden: false, localDev: false,
+  level: 4, overridden: false, judgedBy: 'Attila', disagreeing: [], warnings: [], pending: false, asking: false, delivery: 3, deliveryOverridden: false, localDev: false,
   unscored: false, noProvider: false, unreachable: false, unprotected: false, server: undefined
 }
 

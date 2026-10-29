@@ -77,7 +77,7 @@ function warnedQuestion (warnings: NonNullable<Parameters<typeof codeGrantQuesti
     learns: { read: 'the addresses and contracts this site asks about', broadcast: 'the transactions you send' },
     answeredBy: { read: answered, broadcast: answered }
   }
-  const softening = { enabled: true, firstPriorityLevel4: false, anyWarning: warnings.length > 0 }
+  const softening = { enabled: true, firstPriorityLevel4: true, anyWarning: warnings.length > 0 }
   return codeGrantQuestion('bisq.eth', describeCodeGrant('bisq.eth', plan, () => facts, softening), { level: undefined, badge: { level: 4, by: 'Attila' }, warnings }, [])
 }
 

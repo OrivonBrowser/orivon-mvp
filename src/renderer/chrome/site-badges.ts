@@ -80,7 +80,7 @@ export function createSiteBadges (): ChromeModule {
       if (shieldRequestUrl !== url) return // the active tab moved on; this answer is stale
       applyShield(score)
       // A slow provider (a cold ipfs:// fetch) answers after the page has stopped pushing state; one that could not be reached is tried again a few times.
-      const again = score?.pending === true ? PENDING_RETRY_MS : score?.unreachable === true && unreachableRetries < UNREACHABLE_RETRIES ? score.retryMs ?? UNREACHABLE_RETRY_MS : undefined
+      const again = score?.pending === true || score?.asking === true ? PENDING_RETRY_MS : score?.unreachable === true && unreachableRetries < UNREACHABLE_RETRIES ? score.retryMs ?? UNREACHABLE_RETRY_MS : undefined
       if (again === undefined) return
       clearTimeout(pendingRetry)
       pendingRetry = setTimeout(() => {
