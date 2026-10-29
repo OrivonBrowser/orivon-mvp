@@ -278,7 +278,8 @@ export function boot (runtime: Runtime): void {
       ipfsLookupService: () => shell.settings.get('web3.ipfsLookupService'),
       swarmNodeEnabled: () => shell.settings.get('web3.swarmNode'),
       nodesFollowTunnel: () => shell.settings.get('network.tunnel.nodes'),
-      ethServers: () => ethServers()
+      ethServers: () => ethServers(),
+      ethTestnets: () => shell.settings.get('developer.ethTestnets')
     })
     // A site holding a broad grant it was not asked about for a server's files is held back from one, and asked about when it is opened: the broker exists now.
     if (ctx.broker !== undefined) configureUncheckedSource({ broker: ctx.broker, tabsOn: (origin) => shell.windows.liveTabsOn(origin), callerFor: (tab) => dialogCallerFor(tab, (sender) => ctx.windowForSender?.(sender as never)) })
@@ -286,7 +287,7 @@ export function boot (runtime: Runtime): void {
     shell.settings.onChange(({ key }) => {
       if (key === 'web3.loadOrder') loadOrderSettingChanged()
       else if (key === 'web3.ipfsLookupService') ipfsSettingsChanged('lookupService')
-      else if (key === 'web3.lightClient') lightClientSettingChanged()
+      else if (key === 'web3.lightClient' || key === 'developer.ethTestnets') lightClientSettingChanged()
       // The exact keys: `web3.ethGatewayRedirect` starts with the same letters and has nothing to do with the servers.
       else if (key === 'web3.ethServers' || key === 'web3.ethRpcs' || key === 'web3.ethBeacon') { noteEthServers(); ethServersChanged() }
       else if (key === 'web3.swarmNode') swarmSettingChanged()

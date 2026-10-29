@@ -118,6 +118,8 @@ const SPECS = {
   // Every tab's page can be inspected unless the person turns it off; where the tools open is theirs too.
   'developer.tools': { kind: 'bool', default: true },
   'developer.dock': { kind: 'enum', options: ['right', 'bottom', 'undocked'], default: 'right' },
+  // Whether the Sepolia and Hoodi test networks can be read: each starts a light client of its own at its first use, which costs memory. Applied at once.
+  'developer.ethTestnets': { kind: 'bool', default: false },
   // What a launch opens: the new-tab page, the last session, or a list of pages (one address per line, at most eight).
   'startup.mode': { kind: 'enum', options: ['newTab', 'continue', 'pages'], default: 'newTab' },
   // Room for the most addresses at their longest (2048 each), one per line.

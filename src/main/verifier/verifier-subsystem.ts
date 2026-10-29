@@ -116,7 +116,7 @@ export function tunnelDefaultChanged (): void {
 }
 
 /** Lets the person's setting, and not only the environment, switch the light client off. Read each time the host builds its config and each time a view is drawn, so a change reaches the next start; `lightClientSettingChanged` makes that next start now. */
-export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], ipfsLookupService?: () => boolean, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean, ethServers?: () => EthServers }): void {
+export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], ipfsLookupService?: () => boolean, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean, ethServers?: () => EthServers, ethTestnets?: () => boolean }): void {
   if (options.nodesFollowTunnel !== undefined) configureNodeRoute({ followTunnel: options.nodesFollowTunnel, nodesTunnel: () => routesOf()?.defaultKind() ?? 'nym' })
   if (options.loadOrder !== undefined) loadOrderChoice = options.loadOrder
   if (options.siteKeepsData !== undefined) siteData = createSiteDataHold({ probe: options.siteKeepsData })
@@ -125,6 +125,7 @@ export function configureVerifier (options: { lightClientEnabled: () => boolean,
   configureIpfsNode({ lookupService: () => ipfsLookupServiceChoice(), readFromNode: () => rowMode('ipfs-node') !== 'off', gatewaysOn: () => rowMode('ipfs-gateways') === 'on' })
   if (options.swarmNodeEnabled !== undefined) configureSwarmNode({ enabled: options.swarmNodeEnabled })
   if (options.ethServers !== undefined) ethServers.configure(options.ethServers)
+  if (options.ethTestnets !== undefined) hostConfigInputs.ethTestnets = options.ethTestnets
   enabledByPerson = options.lightClientEnabled
   tabsOnVerifiedOrigin = () => anyTabOnVerifiedOrigin(options.windows(), options.servedFromCache)
 }
@@ -189,10 +190,10 @@ export async function restartLightClient (): Promise<void> {
 }
 
 /**
- * The person switched the light client on or off: applied at once. The host builds its config when it starts, so it sleeps
- * and its next request rebuilds it with the new choice. A host that sleeps stops the IPFS and Swarm nodes with it, as it
- * does after ten idle minutes: each starts again at the next ask. A `.eth` page open now says why it cannot load until the
- * light client is on again.
+ * The person switched the light client or the Ethereum test networks on or off: applied at once. The host builds its config
+ * when it starts, so it sleeps (the test networks' light clients live in it and give their memory back) and its next request
+ * rebuilds it with the new choice. A host that sleeps stops the IPFS and Swarm nodes with it, as it does after ten idle minutes:
+ * each starts again at the next ask. A `.eth` page open now says why it cannot load until the light client is on again.
  */
 export function lightClientSettingChanged (): void {
   idleHost()
@@ -485,7 +486,7 @@ export const verifierSubsystem: Subsystem = {
       ready: async () => { await listeningGate.whenSettled() },
       servesName: (name) => isDevEthName(name) || ethTestSeam()?.fixtures[name] !== undefined || renewal.canStart()
     })
-    exposeVerifierStart(() => { startHost() }, () => { host.idle() })
+    exposeVerifierStart(() => { startHost() }, () => { host.idle() }, async (network, method, params) => await verifierEthRpc('https://test-network.invalid', method, params, 60_000, undefined, undefined, network))
     lifecycle.refreshAtLaunch()
     app.on('will-quit', () => {
       lifecycle.dispose()

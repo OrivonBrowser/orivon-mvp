@@ -20,3 +20,23 @@ export const DEFAULT_ENDPOINTS = {
   ipnsNameServices: ['https://name.web3.storage'],
   dnsOverHttps: ['https://cloudflare-dns.com/dns-query', 'https://dns.google/resolve']
 } as const
+
+/**
+ * The servers a test network's light client asks, used only while the person has test networks on (Settings > Developer). The same
+ * trust as DEFAULT_ENDPOINTS: availability only, every answer proven. The person's own servers (Settings > Web3) are for mainnet and are
+ * not used here. The checkpoint is the one the release ships (`sepolia-checkpoint.json`, `hoodi-checkpoint.json`), and no fresh one is fetched at run time.
+ * Sepolia's beacon server is Lodestar's because publicnode serves no light-client data for it. `checkpointBeaconApis` are the two that
+ * scripts/refresh-eth-checkpoint.mjs asks for each; a test keeps the script's list and this one the same.
+ */
+export const TESTNET_ENDPOINTS = {
+  sepolia: {
+    executionRpcs: ['https://ethereum-sepolia-rpc.publicnode.com', 'https://rpc.sepolia.ethpandaops.io'],
+    consensusRpc: 'https://lodestar-sepolia.chainsafe.io',
+    checkpointBeaconApis: ['https://lodestar-sepolia.chainsafe.io', 'https://ethereum-sepolia-beacon-api.publicnode.com']
+  },
+  hoodi: {
+    executionRpcs: ['https://ethereum-hoodi-rpc.publicnode.com', 'https://rpc.hoodi.ethpandaops.io', 'https://hoodi.drpc.org'],
+    consensusRpc: 'https://ethereum-hoodi-beacon-api.publicnode.com',
+    checkpointBeaconApis: ['https://ethereum-hoodi-beacon-api.publicnode.com', 'https://lodestar-hoodi.chainsafe.io']
+  }
+} as const

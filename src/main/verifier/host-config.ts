@@ -18,6 +18,7 @@ import { loopbackPort } from './loopback-port.js'
 import { swarmEndpoints } from './node-endpoints.js'
 import { ethereumOutsideTunnel, nodesMayServeTunnelSites, nodesRunThroughTunnel } from './node-route.js'
 import { swarmSwitchedOff } from './swarm-node-subsystem.js'
+import { ethTestnetsConfig } from './testnet-config.js'
 import { ethTestSeam } from './test-seam.js'
 import type { EthTestSeam } from './test-seam.js'
 import type { VerifierStore } from './verifier-store.js'
@@ -33,6 +34,8 @@ export interface HostConfigInputs {
   readonly store: () => VerifierStore
   readonly listeningGate: ListeningGate
   readonly lightClientSwitchedOff: () => boolean
+  /** Whether the person has the Ethereum test networks on (`developer.ethTestnets`), read once for each host built. */
+  ethTestnets?: () => boolean
   /** Told whether the host starts behind a tunnel's front, as soon as that is known. */
   readonly throughTunnel: (through: boolean) => void
 }
@@ -86,6 +89,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     ...(swarmChunks !== undefined && { swarmChunks }),
     ...(seam === undefined ? {} : { fixtures: seam.fixtures }),
     ...(seam?.recordUrlsOnLoopback === true && { recordUrlsOnLoopback: true as const }),
-    ...(seam?.ethRpc !== undefined && { fixtureEthRpc: seam.ethRpc })
+    ...(seam?.ethRpc !== undefined && { fixtureEthRpc: seam.ethRpc }),
+    ...(inputs.ethTestnets?.() === true && { ethTestnets: ethTestnetsConfig({ switchedOff: inputs.lightClientSwitchedOff(), seam, nowSeconds: Math.floor(Date.now() / 1000) }) })
   }
 }
