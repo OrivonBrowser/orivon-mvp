@@ -1,0 +1,54 @@
+// The network nodes the main process ships under their own names, each as a row of the registry, the provider that answers for the
+// row and Orivon's own connection level for it. A node appends one entry to NETWORK_NODES: the rows, the providers and the
+// levels all come from this list.
+
+import type { NewBuiltIn } from '../../integrations/registry-edit.js'
+import type { WebFetch } from '../../protocols/gateways/allowlisted-fetch.js'
+import type { TunnelKind } from '../route/route-state.js'
+import type { ConnectionRating } from '../standards/connection-levels.js'
+import type { BuiltinEnvironment } from '../standards/builtin-providers/environment.js'
+import type { CodeProvider } from '../standards/standard-router.js'
+import { ESPLORA_NODE_NAME, createEsploraProvider } from './esplora-node.js'
+
+export const ESPLORA_NODE_ID = 'builtin:esplora'
+
+/** What the main process hands the nodes: how each reaches the network and which tunnel sites it may serve. */
+export interface NodeSources {
+  /** The fetch of the node named `name`. */
+  readonly fetchFor: (name: string) => WebFetch
+  readonly mayServeTunnelSite: (tunnel: TunnelKind) => boolean
+  /** The Esplora servers, in the order they are asked; a test build names its own. */
+  readonly esplora: readonly string[]
+}
+
+export interface NodeEnvironment extends BuiltinEnvironment, NodeSources {
+  readonly siteTunnel: (origin: string) => TunnelKind | undefined
+}
+
+interface NetworkNode {
+  readonly row: NewBuiltIn
+  readonly rating: Pick<ConnectionRating, 'level'>
+  readonly create: (env: NodeEnvironment) => CodeProvider
+}
+
+const ESPLORA: NetworkNode = {
+  row: { builtIn: true, id: ESPLORA_NODE_ID, type: 'network-node', key: 'BTC_NET_0_1', name: 'mempool.space (Bitcoin)', provides: ['BTC_NET_0_1'], installedAt: 0 },
+  // A public server answers, and nothing checks what it says.
+  rating: { level: 1 },
+  create: (env) => createEsploraProvider({ ...env, fetch: env.fetchFor(ESPLORA_NODE_NAME), endpoints: env.esplora })
+}
+
+export const NETWORK_NODES: readonly NetworkNode[] = [ESPLORA]
+
+/** The rows of the nodes, for the registry's built-ins. */
+export const networkNodeRows = (): readonly NewBuiltIn[] => NETWORK_NODES.map((node) => node.row)
+
+export interface MadeNode {
+  readonly rowId: string
+  readonly provider: CodeProvider
+  readonly rating: Pick<ConnectionRating, 'level'>
+}
+
+export function createNetworkNodes (env: NodeEnvironment): readonly MadeNode[] {
+  return NETWORK_NODES.map((node) => ({ rowId: node.row.id, provider: node.create(env), rating: node.rating }))
+}

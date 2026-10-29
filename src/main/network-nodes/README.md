@@ -1,0 +1,35 @@
+# `src/main/network-nodes/`: the network nodes the main process runs under their own names
+
+**What lives here.** Orivon's built-in network nodes that are not a process of their own: a node that asks a public service in the
+main process. [`builtins.ts`](builtins.ts) is the list, `NETWORK_NODES`, one entry per node: its row of the registry, the provider
+that answers for the row, and Orivon's own connection level for it. A node adds one entry. [`esplora-node.ts`](esplora-node.ts) is
+the Bitcoin node (`mempool.space (Bitcoin)`, `BTC_NET_0_1`, Connection L1) over [`../../protocols/esplora/`](../../protocols/esplora/).
+[`node-fetch.ts`](node-fetch.ts) is how a node reaches the network, and [`main-nodes.ts`](main-nodes.ts) gives it Electron's
+sessions and the tunnel's route.
+
+**Tied to Electron.** Only `main-nodes.ts`. The rest runs under plain vitest, over the fetch it is given.
+
+**What it depends on.** [`../standards/`](../standards/) (the provider type and the environment of a built-in provider),
+[`../route/`](../route/) (`own-requests.ts`, the tunnel's route for a node), [`../verifier/node-route.ts`](../verifier/node-route.ts)
+(the setting that sends the nodes through the tunnel), [`../../protocols/`](../../protocols/) and [`../../broker/`](../../broker/)
+(a SOCKS5 provider).
+
+**What it must never import.** The verifier host's code, or anything that opens a connection by itself: a node reaches the network
+through `node-fetch.ts` and nothing else.
+
+**Owner stream.** `broker`.
+
+## Design notes
+
+**A node has an identity of its own.** The fetch of a node is HTTPS over a SOCKS5 route signed in as `local-node:<name>` while the
+whole browser is on the tunnel and "Use tunnel to run network nodes" is on, as the local IPFS and Swarm nodes are, and it has no way
+out when that route is gone. It never rides the shared identity of Orivon's own requests, nor a site's or an integration's. Otherwise
+it leaves as the local nodes do beside the tunnel: the session that follows the system's proxy alone while the browser is on the
+tunnel, the ordinary one when it is not, so a proxy the system sets is never gone around.
+
+**A call serves a site only where the verifier would.** A call made for a website on a tunnel of its own is answered only while
+`nodesMayServeTunnelSites` holds for that tunnel, and `unavailable` otherwise; one made for an app routed through a tunnel is
+`unavailable`, since the node would leave by its own route and not the app's.
+
+**The level is Orivon's, and a score provider's replaces it.** Connection L1 is the label of a public server nobody checks. A score
+provider's connection subject for the same content replaces it when published; a node a third party installs never labels itself.
