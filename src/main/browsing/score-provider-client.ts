@@ -45,7 +45,7 @@ export interface ScoreProviderClient {
   readonly connectionVerdictFor: (id: string | undefined, waitMs?: number, origin?: string) => Promise<ProviderVerdict>
   /** What the provider last settled for that connection, without asking; undefined before it did, and after `forget`. */
   readonly connectionSettled: (id: string, origin?: string) => ProviderVerdict | undefined
-  /** The verdict on the contract an operation calls, by its CAIP-10 account (`caip10For`), from the provider's `operation/` buckets; a value that is not a CAIP-10 account is `not-assessable`, never asked about. Asked, kept and answered as `verdictFor` is, the kept files apart for each app asked for, and no earlier rating carried over a lookup that does not answer. */
+  /** The verdict on the contract an operation calls, by its CAIP-10 account (`caip10For`), from the provider's `operation/` buckets; a value that is not a CAIP-10 account is `not-assessable`, never asked about. Asked and kept as `verdictFor` is, except that no earlier rating is carried over an ask that does not answer. */
   readonly operationVerdictFor: (id: string | undefined, waitMs?: number, origin?: string) => Promise<ProviderVerdict>
   /** The chosen provider's own name; its address when its description cannot be read; undefined with none chosen. Never throws. */
   readonly providerName: (origin?: string) => Promise<string | undefined>

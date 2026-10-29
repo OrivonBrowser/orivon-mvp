@@ -1,7 +1,6 @@
-// The Web3 Score of the contract an operation calls, asked of every provider that is on for the confirmation of a
-// signature or a payment leg (docs/architecture/web3-score-provider.md section Operation scores). The per-provider
-// clients, their caches and the order of the providers are mixed-score-client.ts's; this is the contract to subject step
-// and the wait.
+// The Web3 Score of the contract an operation calls, for the confirmation of a signature or a payment leg
+// (docs/architecture/web3-score-provider.md section Operation scores). The providers, their caches and their order are
+// mixed-score-client.ts's; this turns the contract into its subject and bounds the wait.
 import { NOT_RATED } from '../../trust/operation-mix.js'
 import type { OperationMix } from '../../trust/operation-mix.js'
 import { caip10For } from '../../trust/operation-subject.js'
