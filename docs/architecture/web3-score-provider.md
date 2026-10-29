@@ -96,7 +96,7 @@ An identifier is `<type>:<value>`, ASCII with no whitespace.
 | `arw` | An Arweave transaction id: 43 characters of base64url, exactly | `website` | no |
 | `btmh` | A torrent's SHA-256 multihash in lowercase hex: `1220` and 64 hex characters, 68 in all | `website` | no |
 | `btih` | A torrent's SHA-1 info-hash in lowercase hex: 40 characters. An older, weaker hash than `btmh` | `website` | no |
-| `caip10` | A CAIP-10 account, such as `eip155:1:0xab…`: the contract an operation calls | `operation` | no |
+| `caip10` | A CAIP-10 account of an EVM contract: `eip155:`, the chain's number without leading zeros, `:`, and `0x` with 40 lowercase hex characters (`eip155:1:0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48`). The contract an operation calls; another namespace is not looked up | `operation` | yes |
 | `caip2` | A CAIP-2 chain, such as `eip155:1`: a network a connection reaches | `connection` | no |
 | `origin` | An `https://host[:port]` origin: a service a connection reaches | `connection` | no |
 
@@ -105,9 +105,9 @@ that type, and a value that breaks its form is not looked up. A provider that do
 know a type never asks for it, so a provider may add types without breaking an older client.
 
 A provider may publish operation and connection subjects now; this build of Orivon reads `website`
-buckets and, for an installed integration, `connection` buckets
-([Connection levels](#connection-levels)). It reads a website's operations and connections from inside
-its evaluation, and no operation bucket.
+buckets, for an installed integration `connection` buckets ([Connection levels](#connection-levels)), and
+for the contract a confirmation concerns `operation` buckets ([Operation scores](#operation-scores)). It reads a
+website's operations and connections from inside its evaluation, and no other operation bucket.
 
 ### Connection identifiers
 
@@ -351,6 +351,28 @@ say is mixed (`src/trust/score-mix.ts`).
   the file holds it: it becomes the installed provider "Your provider", the only one on, with Attila installed and off.
   A provider on this computer lives until the browser quits, so its address stays in the file and the row is rebuilt at the next
   start.
+
+## Operation scores
+
+What follows bounds this build of Orivon, not the standard. A confirmation of a signature or a payment leg shows "Operation L3 · Attila"
+or "Operation not rated", the Web3 Score of the contract the operation calls.
+
+- **Asked of every provider that is on**, in the person's order, each through its own client and cache, for the `operation` bucket of
+  the CAIP-10 account of the contract ([Identifiers](#identifiers)); with `web3.scoreMix` off only the first is asked. An operation
+  whose chain is not an EVM chain, or whose address is not a `0x` address, has no subject in this build and reads "not rated".
+- **Weakest voice.** Unlike a page, where one voice shows, the level shown is the lowest any provider that answered gave, the first in the
+  order when two tie, named, and every provider's answer is listed with it (`src/trust/operation-mix.ts`). A confirmation that read
+  better than one provider's word would let a signature through on a level that provider disputes. `privacy` is claimed only when every
+  provider at the shown level claims it. No provider answered reads "not rated".
+- **Never blocks.** A provider that has not answered after 1.5 seconds is passed over: the confirmation shows what the others said, or
+  "not rated", and the lookup carries on to answer the next ask. No verdict is kept for an operation; the files fetched are kept
+  10 minutes like any provider file, so inside that window a repeat ask reads the same answer, and after it a provider that cannot be
+  asked leaves "not rated", never the level it gave earlier.
+- **Per app.** A lookup made for an app that is routed leaves through that app's route, and its answers are kept apart from every other app's.
+- **A provider that publishes no operation bucket** answers 404, which is "no rating": every confirmation then reads "Operation not rated".
+- **What a provider learns**: a bucket of the SHA-256 of the contract's CAIP-10 account, and the address the request came from, when a
+  confirmation is shown. Never the account, and not what the operation does. A bucket names which contracts may be in view, and a provider
+  that knows few contracts can guess which one it means.
 
 ## Connection levels
 
