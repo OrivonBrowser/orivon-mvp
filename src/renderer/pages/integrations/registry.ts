@@ -4,8 +4,17 @@
 import { countOf, needsAttention } from './model.js'
 import type { Place } from './router.js'
 import type { EntrySection, IntegrationType, PageView, SidebarItem, TypeInfo, TypeView } from './types.js'
-import { entryView } from './views/entry-shell.js'
+import { entryView } from './views/entry.js'
 import { pendingView } from './views/pending.js'
+import { aboutSection } from './views/sections/about.js'
+import { actionsSection } from './views/sections/actions.js'
+import { grantsSection } from './views/sections/grants.js'
+import { healthSection } from './views/sections/health.js'
+import { privateWindowsSection } from './views/sections/private-windows.js'
+import { providesSection } from './views/sections/provides.js'
+import { updatesSection } from './views/sections/updates.js'
+import { usedBySection } from './views/sections/used-by.js'
+import { usesSection } from './views/sections/uses.js'
 import { scoresView } from './views/scores-header.js'
 import { runnerSection } from './views/sections/runner.js'
 import { typeListView } from './views/type-list.js'
@@ -55,6 +64,15 @@ export const TYPE_VIEWS: Readonly<Partial<Record<IntegrationType, TypeView>>> = 
 
 /** One per line; shown sorted by `order`. */
 export const ENTRY_SECTIONS: readonly EntrySection[] = [
+  aboutSection,
+  providesSection,
+  healthSection,
+  grantsSection,
+  usesSection,
+  usedBySection,
+  updatesSection,
+  privateWindowsSection,
+  actionsSection,
   runnerSection
 ]
 
