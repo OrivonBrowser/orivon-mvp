@@ -134,6 +134,11 @@ export interface BrokerUseMethods {
   /** Everything stored and held for an integration's principal, its remembered grants and the stored file included. Main's alone; throws `internal` for any other principal, and when the file cannot be removed. */
   forgetPrincipal (principal: Principal): void
   /**
+   * The end of an integration's run for its site (the site's last page closed): the grants it was given only this time and its Not now
+   * answers go, the ones remembered stay. Main's alone; throws `internal` for any other principal. No transport calls it.
+   */
+  endIntegrationVisit (principal: Principal): void
+  /**
    * Every row any site or integration holds on `code`, for a standard whose definition is removed: a grant remembered on it
    * would otherwise meet whatever module later defines the same code. Main's alone, no transport calls it.
    */
