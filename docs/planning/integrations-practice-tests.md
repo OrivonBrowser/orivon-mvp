@@ -1725,6 +1725,19 @@ PT-S4-05a-3  Real names that answer with this machine's or the local network's a
 
 ### S4-05b Egress integrations: sockets over the channel, routed fetch in the host, fixture
 
+````
+PT-S4-05b-1  Nym on for the whole browser: an egress integration's connections use a different SOCKS5 user name than its site's tabs
+  Added:     2026-10-28, S4-05b, branch wip/int-S4-05b
+  Check:     With Send everything through the tunnel on and a real Nym tunnel, the connections of an installed Bitcoin node reach the tunnel's front under a user name of their own, not the user name of the tabs of the site that offered it
+  Why here:  The e2e spec reads the user name at a SOCKS5 fixture that accepts any sign-in; only a real Nym front shows whether it gives the two names separate circuits, and whether a node that runs for hours keeps its circuit apart from the site's tabs
+  Setup:     A build with a Nym tunnel set up and Send everything through the tunnel on; a Web3site that offers a Bitcoin node (test/apps/integrations/btc-node-page/ published, with a real block explorer address in its config.js) and one open tab of that site
+  Steps:     1. Install the node and let it answer a balance request. 2. Open the front log of the tunnel and read the sign-in names of the connections to the explorer and of the connections the site's tab made. 3. Close the tab and ask the node for a balance again
+  Expected:  The explorer is reached under one name that no connection of the tab uses, before and after the tab closes; the tab's connections use another name
+  Failure:   One name for both: the integration shares the circuit of the site's tabs and the explorer can link the node's addresses to the person's browsing. A name that changes between requests of the node: its circuit is rebuilt for each connection and the node is slow
+  Evidence:  The front log lines for both names and the node's two answers
+  Status:    open
+````
+
 ### S4-06 Lifetime manager, Background execution, health strikes, fallback, health surfaces
 
 ### S4-07 On-the-fly integrations scoped to their origin, ended with the site's last page, also

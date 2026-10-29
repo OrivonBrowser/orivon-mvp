@@ -2,7 +2,7 @@
 
 **What lives here.** The `orivon.*` exposure every ordinary tab gets: `orivon.ts`
 (`exposeOrivon()`, shared by `../app.ts` and `../newtab.ts`'s fallback, so there is one
-definition), `control-call.ts` (the `CONTROL_CHANNEL` call and timeout machinery), `net.ts`,
+definition), `control-call.ts` (the call and timeout machinery: `call` on `CONTROL_CHANNEL`, `callOn` on any channel, which the host of an integration uses for its own), `net.ts`, `socket-bridge-result.ts` (a socket's descriptor and port as the closures the main world gets, shared with an integration host),
 `web.ts` and `use.ts` (bridge closures), and `main-world-socket.ts`, the one function serialised into the
 main world, with its types in `main-world-bridges.ts`. `main-world-streams.ts` is the second function
 serialised into the main world: it builds the socket, server and datagram streams `main-world-socket.ts` hands the page.

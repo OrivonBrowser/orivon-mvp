@@ -3,9 +3,15 @@
 // before integrationInstallSubsystem, which ends a host before it removes the integration.
 import { MessageChannelMain, app } from 'electron'
 import { join } from 'node:path'
+import { fail } from '../../broker/errors.js'
+import type { Broker } from '../../broker/broker-contracts.js'
 import type { Principal } from '../../broker/policy/principal.js'
+import { createControlLimiter } from '../../broker/transport/control-limiter.js'
+import { realPortPair } from '../../broker/transport/ipc-subsystem.js'
 import { nodeLoaderStorageIn } from '../../loader/cache/node-storage.js'
+import { INTEGRATION_HOST_NET_CHANNEL } from '../channels.js'
 import { bundlesRoot } from '../integrations/bundle-folder.js'
+import { holdsEgress } from '../integrations/egress-grant.js'
 import { publishIntegrationHost } from '../registry.js'
 import type { Subsystem } from '../registry.js'
 import { hostPartition } from './host-partition.js'
@@ -17,6 +23,8 @@ import { clearHostPartition } from './host-session.js'
 import { openedHostOf, openHostView } from './host-view.js'
 import { installedHostSpec } from './installed-host-spec.js'
 import type { FunctionsOf } from './installed-host-spec.js'
+import { createHostNet } from './net-bridge.js'
+import type { HostNetDeps } from './net-bridge.js'
 
 /** The pool, and the one way an installed integration's host is started. */
 export interface IntegrationHost extends HostPool {
@@ -44,9 +52,33 @@ export function createIntegrationHostSubsystem (): Subsystem {
       const observers: Array<(principal: Principal, adapter: HostProcessAdapter) => unknown> = []
       let functionsOf: FunctionsOf = () => []
       const views = new Set<unknown>()
+      /** The broker's sockets, read when a host asks: this subsystem starts before the broker is published. */
+      const liveNet = (): Broker['net'] => {
+        if (ctx.broker === undefined) throw fail('internal', 'the broker is not published yet')
+        return ctx.broker.net
+      }
+      const net: HostNetDeps['net'] = {
+        connect: async (...args) => await liveNet().connect(...args),
+        connectSecure: async (...args) => await liveNet().connectSecure(...args),
+        lookup: async (...args) => await liveNet().lookup(...args)
+      }
+      const limiter = createControlLimiter(() => Date.now())
+      /** Whether each live host was started with the network, so a grant switched on later ends a host that started without it. */
+      const netAtFork = new Map<Principal, boolean>()
+      // A socket that is open is not asked again: when a change takes an integration's network grant away, its sockets end.
+      const revokeUnheld = (): void => {
+        ctx.broker?.revokeIntegrations((principal) => !holdsEgress(integrations, principal)).catch((error: unknown) => { console.warn(`[integration-host] ending the sockets of an integration failed: ${String(error)}`) })
+        // The next start forks the host with the network it now holds.
+        for (const principal of pool?.live() ?? []) {
+          if (netAtFork.get(principal) === false && holdsEgress(integrations, principal)) pool?.end(principal).catch((error: unknown) => { console.warn(`[integration-host] restarting a host for its network failed: ${String(error)}`) })
+        }
+      }
+      integrations.onChange(revokeUnheld)
+      integrations.grants.onChange(revokeUnheld)
       const made = createHostPool({
         privateSession: ctx.privateSession,
         fork: (spec) => {
+          netAtFork.set(spec.principal, spec.egress)
           const adapter = createHostProcess({
             open: async () => {
               const host = await openHostView({
@@ -55,12 +87,22 @@ export function createIntegrationHostSubsystem (): Subsystem {
                 source: spec.source,
                 entryUrl: spec.entryUrl,
                 preload,
+                tunnelOf: (target) => routes.controller.tunnelOf(target),
+                egress: spec.egress,
                 ...(spec.component === undefined ? {} : { component: spec.component }),
-                tunnelOf: (target) => routes.controller.tunnelOf(target)
+                beforeLoad: (contents) => {
+                  if (!spec.egress || spec.component !== undefined) return
+                  const hostNet = createHostNet({ principal: spec.principal, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame), net, createPortPair: realPortPair, limiter, log: (message) => { console.warn(message) } })
+                  contents.ipc.handle(INTEGRATION_HOST_NET_CHANNEL, async (event, envelope) => await hostNet.handle(event, envelope))
+                  contents.once('destroyed', () => { hostNet.close().catch(() => undefined) })
+                }
               })
               // Nothing else refers to the view, and a view that is collected takes its contents with it: the host would vanish while in use.
               views.add(host.view)
-              host.webContents.once('destroyed', () => { views.delete(host.view) })
+              host.webContents.once('destroyed', () => {
+                views.delete(host.view)
+                netAtFork.delete(spec.principal)
+              })
               return openedHostOf(host)
             },
             channel: () => new MessageChannelMain() as unknown as HostChannel,
