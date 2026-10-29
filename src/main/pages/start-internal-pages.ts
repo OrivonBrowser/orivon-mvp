@@ -202,7 +202,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         if (install === undefined) return { ok: false, reason: 'unavailable' }
         return await install.installFrom(address, dialogCallerFor(caller.contents, (sender) => ctx.windowForSender?.(sender as never)))
       },
-      findOne: (code) => { void ctx.catalogue?.findOne(code) },
+      findOne: (code) => { ctx.catalogue?.findOne(code).catch((error: unknown) => { console.error('[integrations] could not open the sheet that finds a provider:', error) }) },
       ...(health === undefined ? {} : { healthOf: health.healthOf })
     }),
     pages: pagesDomain(services.windows),

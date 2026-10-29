@@ -167,7 +167,8 @@ describe('the integrations domain: a row Orivon turned off', () => {
     const ask = domainOver(withMine(), { remove })
     expect(await ask({ type: 'remove', id: MINE_ID })).toEqual({ ok: false, reason: 'host-running' })
     expect(remove).toHaveBeenCalledWith(MINE_ID)
-    expect(await domainOver(withMine(), { remove: undefined })({ type: 'remove', id: MINE_ID })).toEqual({ ok: false, reason: 'unavailable' })
+    const bare = integrationsDomain({ service: withMine(), modules: MODULES })
+    expect(await bare.handle({ type: 'remove', id: MINE_ID }, caller)).toEqual({ ok: false, reason: 'unavailable' })
   })
 
   it('never removes a built-in it turned off', async () => {

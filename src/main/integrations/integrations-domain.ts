@@ -41,7 +41,7 @@ export interface IntegrationsDomainDeps {
   /** Why Orivon turned a row off, if it did. Without it no row is. */
   readonly revocationOf?: (entry: Parameters<typeof defaultHealth>[0]) => string | undefined
   /** Removes an installed integration with everything its install put in the browser (grants, host, standards, bundle), in line with the installs. Without it a removal is unavailable. */
-  readonly remove?: (id: string) => Promise<RemoveResult>
+  readonly remove?: (id: string) => Promise<RemoveResult | { readonly ok: false, readonly reason: 'unavailable' }>
   /** Installs the integrations a site declares. Without it the page offers no 'Add from a site...'. */
   readonly installFrom?: (address: string, caller: InternalCaller) => Promise<DomainReply>
   /** Opens the sheet that finds a provider for a code. Without it an unserved code is only said. */
@@ -138,6 +138,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           if (deps.remove === undefined) return { ok: false, reason: 'unavailable' }
           const result = await deps.remove(request.id)
           if (result.ok) return { ok: true }
+          if (result.reason === 'unavailable') return { ok: false, reason: 'unavailable' }
           return result.reason === 'unknown' ? reply('unknown-entry') : { ok: false, reason: result.reason }
         }
         case 'installFrom': {
