@@ -2463,5 +2463,17 @@ PT-FX-29-1  The first visit's question for a code the site declares reads a prov
   Expected:  Step 2 reads "Answered by <the integration> (<where>) · Connection L1 · <provider>"
   Failure:   Step 2 reads "Connection not rated" while a second opening of the page reads a level: the question was drawn before the providers were asked
   Evidence:  A screenshot of the question, and the Network list of the report page after step 2 (one connection bucket per provider on)
+### FX-25 Two fetches of one Web3site's bundle never share a staging area, so one clearing it cannot delete the other's staged files
+
+````
+PT-FX-25-1  A Web3site opened twice while its first download runs is kept offline whole, on Windows and macOS
+  Added:     2026-10-28, FX-25, branch wip/int-FX-25
+  Check:     When a second tab asks for the same Web3site while the first visit's download is still staging files, the site is kept offline with every file byte-identical to the published one, and no staged file is left in its folder
+  Why here:  The unit tests run the two fetches against a temporary folder on the machine that runs them; whether deleting one fetch's staged files can reach the other's depends on how the system removes a folder whose files are open or being scanned, which differs on Windows and macOS
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile. A Web3site of 40 files of about 1 MB each besides its manifest (which declares a capability, so the first visit asks), published to a gateway the build reaches (the fixture gateway of test/support/web3sites-kept-support.ts will do) and slowed to about 1 MB per second, for example with a throttling proxy in front of it. A file hash tool (sha256sum, shasum -a 256 or Get-FileHash)
+  Steps:     1. Launch through the system's headless launcher and open ipfs://<the site's root> in one tab; the question appears. 2. Open the same address in a second tab; do not answer yet. 3. Answer Grant all in the first tab, and 5 seconds later reload the second tab. 4. Wait until Settings, Web3sites lists the site as kept offline, or 3 minutes. 5. Quit Orivon and list the site's folder in the profile (apps/<sha256 of the origin>/): its code/ and staging/ folders. 6. Hash every file under code/ and compare with the published files
+  Expected:  Step 4 lists the site. Step 5 shows no staging/ folder, or an empty one. Step 6 shows 41 files (40 and the manifest), each equal to its published bytes. The log has no line naming a staging area that could not be cleared, and none with ENOTEMPTY
+  Failure:   A site never listed, with a log line "the bundle for ... could not be written to local storage": a fetch lost its staged files to the other one. A staging/ folder that still holds folders: an area nobody ended; read the log for the install that did not reach its clear. A file whose hash differs: the other fetch's bytes were committed under this one's tree
+  Evidence:  The log lines for the origin, the listing of staging/ and the hash comparison
   Status:    open
 ````
