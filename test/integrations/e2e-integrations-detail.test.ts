@@ -217,7 +217,7 @@ it('says why Orivon turned an integration off, and gives it no switch and no way
   try {
     await turnOff(app, { [DESK_ID]: 'It sent addresses away.' })
     const page = await openEntry(app, chrome, DESK_ID)
-    expect(await page.locator('.turned-off').textContent()).toBe('Turned off by Orivon: It sent addresses away.')
+    expect(await page.locator('.entry-turned-off').textContent()).toBe('Turned off by Orivon: It sent addresses away.')
     expect(await page.locator('#section-health .entry-state').count()).toBe(0)
     expect(await page.locator('#section-grants .switch').count()).toBe(0)
     expect(await page.locator('#section-private-windows').count()).toBe(0)
