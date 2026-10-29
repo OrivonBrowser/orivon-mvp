@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { EthProviderEntry } from '../../../protocols/verifier-host/protocol.js'
 import type { CodeProvider } from '../../standards/standard-router.js'
-import { createEthereumNodes } from '../ethereum-nodes.js'
+import { createEthereumNodes, ethNodeStateFrom } from '../ethereum-nodes.js'
+import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 
 const provider = (id: string, name: string, change: Partial<CodeProvider> = {}): CodeProvider => ({ id, name, where: 'this computer', codes: ['ETH_NET_0_1'], call: async () => null, ...change })
 
@@ -101,5 +102,16 @@ describe('the Ethereum nodes the host is told of', () => {
     nodes.changed()
     expect(sent.length).toBe(1)
     expect(sent[0]?.[0]).not.toHaveProperty('state')
+  })
+
+  it('reads a node\'s state from its row\'s health: starting is starting, needing setup is syncing, working and failing are neither', () => {
+    const row = { id: 'a#node' } as IntegrationEntry
+    const health = (status: string) => ({ healthOf: () => ({ status }) as never })
+    expect(ethNodeStateFrom(row, health('starting'))).toBe('starting')
+    expect(ethNodeStateFrom(row, health('needs-setup'))).toBe('syncing')
+    expect(ethNodeStateFrom(row, health('working'))).toBeUndefined()
+    expect(ethNodeStateFrom(row, health('failing'))).toBeUndefined()
+    expect(ethNodeStateFrom(undefined, health('starting'))).toBeUndefined()
+    expect(ethNodeStateFrom(row, undefined)).toBeUndefined()
   })
 })

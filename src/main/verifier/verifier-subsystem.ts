@@ -43,7 +43,7 @@ import { installCertificateCheck, installListeningGate } from './session-hooks.j
 import type { SessionHookInputs } from './session-hooks.js'
 import { createSiteEvidence } from './site-evidence.js'
 import { createCodeWaits } from './code-waits.js'
-import { createEthereumNodeService } from './ethereum-nodes.js'
+import { createEthereumNodeService, ethNodeStateFrom } from './ethereum-nodes.js'
 import { createNodeAsks } from './node-asks.js'
 import { buildHostConfig, effectiveLoadOrder, ipfsNodeRowUsed, swarmEndpoints } from './host-config.js'
 import type { HostConfigInputs } from './host-config.js'
@@ -370,11 +370,7 @@ export const verifierSubsystem: Subsystem = {
     choiceWorkers = workers
     choices.onChange((origin) => { if (origin !== null) workers.drop(origin) })
     standardsOf = () => ctx.standards
-    ethNodeStateOf = (id) => {
-      const row = ctx.integrations?.entries().find((entry) => entry.id === id)
-      const health = row === undefined ? undefined : ctx.integrationHealth?.healthOf(row)
-      return health?.status === 'starting' ? 'starting' : health?.status === 'needs-setup' ? 'syncing' : undefined
-    }
+    ethNodeStateOf = (id) => ethNodeStateFrom(ctx.integrations?.entries().find((entry) => entry.id === id), ctx.integrationHealth)
     BUILTIN_ADDRESSES.learnSchemes((name) => verifierStore().nameScheme(name))
     installCertificateCheck(session.defaultSession, sessionHooks)
     // The shared session and each session of its own a website gets: any of them can load a `.eth` page.

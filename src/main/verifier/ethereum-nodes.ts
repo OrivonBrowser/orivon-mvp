@@ -7,6 +7,8 @@ import { createHash } from 'node:crypto'
 import { MAX_NODE_NAME } from '../../protocols/resolution/records.js'
 import { MAX_ETH_PROVIDERS } from '../../protocols/verifier-host/protocol.js'
 import type { EthNodeState, EthProviderEntry, ToHost } from '../../protocols/verifier-host/protocol.js'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import type { BuiltinHealth } from '../integrations/builtin-health.js'
 import { ETH_NET_PROVIDER_ID } from '../standards/builtin-providers/eth-net.js'
 import type { CodeProvider, ProviderTable } from '../standards/standard-router.js'
 import type { StandardsService } from '../standards/standards-service.js'
@@ -33,6 +35,12 @@ export interface EthereumNodes {
   readonly changed: () => void
   /** The provider behind a handle of the list last handed out. */
   readonly providerOf: (handle: string) => string | undefined
+}
+
+/** Why the node behind `row` cannot answer yet, read from its health: still starting, or needing something done before it answers (a node still syncing). */
+export function ethNodeStateFrom (row: IntegrationEntry | undefined, health: Pick<BuiltinHealth, 'healthOf'> | undefined): EthNodeState | undefined {
+  const status = row === undefined ? undefined : health?.healthOf(row).status
+  return status === 'starting' ? 'starting' : status === 'needs-setup' ? 'syncing' : undefined
 }
 
 const handleOf = (id: string): string => `n${createHash('sha256').update(id).digest('hex').slice(0, 12)}`
