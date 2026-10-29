@@ -49,6 +49,7 @@ import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
 import { configureUncheckedSource, configureVerifier, ethServersChanged, ipfsSettingsChanged, lightClientSettingChanged, loadOrderSettingChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsAdd, verifierIpfsGet, verifierIpfsPin, verifierIpfsPins, verifierNameRecords, verifierSwarmGet } from './verifier/verifier-subsystem.js'
 import { effectiveEthServers, noteEthSecrets } from './verifier/eth-servers.js'
 import { noteSecret } from './diagnostics/secret-scrub.js'
+import { nameResolverLink } from './verifier/name-resolver-link.js'
 import { dialogCallerFor } from './install/dialog-caller.js'
 import { DEFAULT_LOAD_ORDER, parseLoadOrder } from '../protocols/resolution/load-order.js'
 import { createPageScoreLookup } from './browsing/page-score-lookup.js'
@@ -241,6 +242,8 @@ export function boot (runtime: Runtime): void {
       manifestAt: async (origin, cid) => await ctx.loader?.manifestAt(origin, cid) ?? { kind: 'unread', reason: 'the loader is not running' }
     })
     installStandards(ctx, { websiteScore, connectionScores: shell.scoreProvider, verifier: { verifierEthRpc, verifierIpfsAdd, verifierIpfsGet, verifierIpfsPin, verifierIpfsPins, verifierNameRecords, verifierSwarmGet } })
+    // The verifier host asks the installed name resolvers in the person's order, so it follows every change of the registry that can move one.
+    ctx.integrations?.onChange(nameResolverLink.changed)
     // A link of a scheme an app declares can open in that app, once the windows that show it exist.
     installSchemeRouting(ctx, shell)
     // A refusal the person should read, drawn in the window they are using.

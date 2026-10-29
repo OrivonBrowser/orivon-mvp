@@ -43,6 +43,7 @@ import { installCertificateCheck, installListeningGate } from './session-hooks.j
 import type { SessionHookInputs } from './session-hooks.js'
 import { createSiteEvidence } from './site-evidence.js'
 import { createCodeWaits } from './code-waits.js'
+import { nameResolverLink } from './name-resolver-link.js'
 import { buildHostConfig, effectiveLoadOrder } from './host-config.js'
 import type { HostConfigInputs } from './host-config.js'
 import { createSiteDataHold } from './site-data-hold.js'
@@ -75,6 +76,7 @@ let hostDown: string | undefined
 /** The waits on a code the host reported, recorded in the call tracker; read through the standards service once it exists. */
 let standardsOf: () => StandardsService | undefined = () => undefined
 const codeWaits = createCodeWaits({ tracker: () => standardsOf()?.tracker, waitWords: (code) => standardsOf()?.view.lookup(code)?.waitWords })
+const hostGone = (): void => { codeWaits.clear(); nameResolverLink.hostGone() }
 /** The nodes the host may ask for, by name. */
 const NODES: ReadonlyMap<string, LocalNodeSubsystem> = new Map([[SWARM_NODE_IDENTITY.name, swarmNode], [IPFS_NODE_IDENTITY.name, ipfsNode]])
 /** The node asks being answered, which later asks for the same node share. */
@@ -280,6 +282,7 @@ const hostConfigInputs: HostConfigInputs = {
   ipfsLookupServiceChoice: () => ipfsLookupServiceChoice(),
   routesOf: () => routesOf(),
   namespaces: () => BUILTIN_ADDRESSES.learnedNamespaces(),
+  nameResolvers: () => nameResolverLink.entries(),
   renewal,
   ethServers,
   store: verifierStore,
@@ -374,7 +377,7 @@ export const verifierSubsystem: Subsystem = {
           ledger.fold()
           fingerprint = undefined
           hostDown = undefined
-          codeWaits.clear()
+          hostGone()
           hostAsleep = true
           lightClient = { state: 'off' }
           for (const node of NODES.values()) node.verifierIdle()
@@ -395,7 +398,7 @@ export const verifierSubsystem: Subsystem = {
         down: (reason) => {
           ledger.fold()
           fingerprint = undefined
-          codeWaits.clear()
+          hostGone()
           hostAsleep = false
           hostDown = reason
           noteVerifierListening(false)
@@ -427,6 +430,7 @@ export const verifierSubsystem: Subsystem = {
         },
         nodeTraffic: (name, active, bytes) => { ledger.record(name, active, bytes) },
         codeWait: (wait) => { codeWaits.note(wait) },
+        ...nameResolverLink.events,
         sourceHeld: (notice) => {
           uncheckedSource?.held(notice).catch((error: unknown) => { console.error('[verifier] could not ask about a held source:', error) })
         },
@@ -444,6 +448,7 @@ export const verifierSubsystem: Subsystem = {
       }
     })
     supervisor = host
+    nameResolverLink.attach({ standards: () => ctx.standards, integrations: () => ctx.integrations?.entries() ?? [], send: (message) => { host.send(message) } })
     idleHost = () => { host.idle() }
     /** Tells the host what a node is doing; it holds a mount that reads from the node on the answer. */
     function tellHost (name: string, node: LocalNodeSubsystem): void {

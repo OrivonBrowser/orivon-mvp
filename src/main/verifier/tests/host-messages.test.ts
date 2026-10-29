@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { isFromHost, isHostReplyValue, isNameRecord } from '../host-messages.js'
-import { MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE } from '../../../protocols/verifier-host/protocol.js'
+import { MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_NAMES_CALL_MS, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE } from '../../../protocols/verifier-host/protocol.js'
 import { clampServedFrom } from '../../../protocols/verifier-host/provenance-limits.js'
 
 describe('isFromHost name-scheme', () => {
@@ -402,5 +402,55 @@ describe('isFromHost status, for a failure that is the person\'s servers\'', () 
 
   it.each([false, 'yes', 1, null])('refuses ownServersFailed %j', (ownServersFailed) => {
     expect(isFromHost({ type: 'status', status: { ...failed, ownServersFailed } })).toBe(false)
+  })
+})
+
+describe('isNameRecord, for a record an installed resolver said', () => {
+  const said = (provenance: unknown): unknown => ({ type: 'contenthash', pointer: { kind: 'ipfs', cid: 'bafy' }, provenance })
+
+  it('accepts the unproven provenance of a resolver under its own name', () => {
+    expect(isNameRecord(said({ via: 'integration', provider: 'Fixture names', proven: false }))).toBe(true)
+  })
+
+  it.each([
+    ['claiming to be proven', { via: 'integration', provider: 'Fixture names', proven: true }],
+    ['with no word on proof', { via: 'integration', provider: 'Fixture names' }],
+    ['under the name of the light client', { via: 'integration', provider: 'Helios', proven: false }],
+    ['under a spaced name of the light client', { via: 'integration', provider: 'H e l i o s', proven: false }],
+    ['with no name', { via: 'integration', proven: false }],
+    ['with an empty name', { via: 'integration', provider: '', proven: false }],
+    ['with a name too long to show', { via: 'integration', provider: 'x'.repeat(65), proven: false }],
+    ['with a bidi override in the name', { via: 'integration', provider: 'Fixture\u202e names', proven: false }]
+  ])('refuses a provenance %s', (_what, provenance) => {
+    expect(isNameRecord(said(provenance))).toBe(false)
+  })
+})
+
+describe('isFromHost names-call and names-cancel', () => {
+  const call = { type: 'names-call', id: 4, name: 'site.fixturens', deadlineMs: 20_000, onBehalfOf: 'load of site.fixturens', provider: 'r1a2b3c' }
+
+  it('accepts a call to a resolver by its handle, and a cancel of a count', () => {
+    expect(isFromHost(call)).toBe(true)
+    expect(isFromHost({ type: 'names-cancel', id: 4 })).toBe(true)
+    expect(isFromHost({ ...call, deadlineMs: MAX_NAMES_CALL_MS })).toBe(true)
+  })
+
+  it.each([
+    ['a deadline past the longest a call may take', { deadlineMs: MAX_NAMES_CALL_MS + 1 }],
+    ['a deadline of nothing', { deadlineMs: 0 }],
+    ['a deadline that is not whole', { deadlineMs: 1500.5 }],
+    ['a deadline that is not a number', { deadlineMs: '5000' }],
+    ['a party that is not a load', { onBehalfOf: 'the page at https://evil.example' }],
+    ['a load of a name with a bidi override', { onBehalfOf: 'load of a‮b.fixturens' }],
+    ['a name outside the punycode spelling', { name: 'Site.fixturens' }],
+    ['an empty name', { name: '' }],
+    ['a name past the longest a host name may be', { name: `${'a'.repeat(254)}` }],
+    ['a handle with a capital', { provider: 'R1' }],
+    ['a handle that is an id of a principal', { provider: 'integration:abc' }],
+    ['no handle', { provider: undefined }],
+    ['an id that is not a count', { id: -1 }]
+  ])('refuses %s', (_what, fields) => {
+    expect(isFromHost({ ...call, ...fields })).toBe(false)
+    if ('id' in fields) expect(isFromHost({ type: 'names-cancel', ...fields })).toBe(false)
   })
 })

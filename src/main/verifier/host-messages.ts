@@ -6,10 +6,10 @@
 // or a 'reply's `value` as the `SiteProvenance`/`LightClientState` its
 // request's kind promises -- merely because `protocol.ts` says it is one.
 
-import { BLOCK_ROOT_PATTERN, ETH_READONLY_CODE, LISTED_RECORD_TYPES, MAX_ANSWERED_BY, MAX_CODE_READ_BYTES, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, MAX_HELD_SERVER, MAX_LOAD_ROWS, MAX_NAME_PROTOCOL, MAX_NAME_RECORDS, MAX_NAME_RECORD_VALUE, MAX_ON_BEHALF_OF, MAX_PINS, MAX_POINTER_URL, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE } from '../../protocols/verifier-host/protocol.js'
+import { BLOCK_ROOT_PATTERN, ETH_READONLY_CODE, LISTED_RECORD_TYPES, MAX_ANSWERED_BY, MAX_CODE_READ_BYTES, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, MAX_HELD_SERVER, MAX_LOAD_ROWS, MAX_NAME_PROTOCOL, MAX_NAME_RECORDS, MAX_NAMES_CALL_MS, NAME_HANDLE_PATTERN, MAX_NAME_RECORD_VALUE, MAX_ON_BEHALF_OF, MAX_PINS, MAX_POINTER_URL, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE } from '../../protocols/verifier-host/protocol.js'
 import { BUNDLE_HASH_PATTERN } from '../../broker/policy/pin.js'
 import type { CrossCheckReport, EthRpcReply, FromHost, HostReplies, HostRequest, LightClientState, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
-import { DNSLINK_VALUE_TEXT, IDENTITY_TEXT, MAX_NODE_NAME, MAX_RECORD_KEY, RECORD_TYPES } from '../../protocols/resolution/records.js'
+import { DNSLINK_VALUE_TEXT, IDENTITY_TEXT, MAX_NODE_NAME, MAX_RECORD_KEY, RECORD_TYPES, isBuiltinSourceName } from '../../protocols/resolution/records.js'
 import type { AnsweredBy, ContentIdentity, ContentPointer, ContentRoot, NameRecord, PointerStep, Provenance, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from '../../protocols/resolution/records.js'
 import type { DdocReport, Refusal, ServedFrom } from '../../protocols/resolution/providers.js'
 import { MAX_FAILURE_MESSAGE } from '../../protocols/local-node/protocol.js'
@@ -85,6 +85,8 @@ function isProvenance (value: unknown): value is Provenance {
     case 'dns': return typeof value['domain'] === 'string'
     case 'address': return true
     case 'fixture': return true
+    // Only a record an installed resolver said, which proves nothing, and under a name that does not pass for one of Orivon's own sources.
+    case 'integration': return value['proven'] === false && typeof value['provider'] === 'string' && isAnsweredBy({ id: value['provider'], provider: value['provider'], proven: false }) && !isBuiltinSourceName(value['provider'])
     default: return false
   }
 }
@@ -270,6 +272,14 @@ function isHeldServer (value: unknown): boolean {
   return isShortString(value, MAX_HELD_SERVER) && !UNSHOWABLE.test(value)
 }
 
+/** A call to an installed name resolver: a name in its punycode spelling, the resolver by its handle, the load it serves, and a deadline the host may not stretch. */
+function isNamesCall (message: Record<string, unknown>): boolean {
+  const { deadlineMs } = message
+  return isCount(message['id']) && typeof message['name'] === 'string' && /^[a-z0-9.-]{1,253}$/.test(message['name']) &&
+    typeof deadlineMs === 'number' && Number.isInteger(deadlineMs) && deadlineMs > 0 && deadlineMs <= MAX_NAMES_CALL_MS &&
+    isOnBehalfOfLoad(message['onBehalfOf']) && typeof message['provider'] === 'string' && NAME_HANDLE_PATTERN.test(message['provider'])
+}
+
 /** The row of a load that was held and the name it was for: a row of the table, and a name the host serves. */
 function isSourceHeld (message: Record<string, unknown>): boolean {
   return isServedName(message['host']) && typeof message['row'] === 'string' && (BUILTIN_ROW_IDS as readonly string[]).includes(message['row']) &&
@@ -316,6 +326,8 @@ export function isFromHost (message: unknown): message is FromHost {
     case 'swarm-feed-index': return typeof message['feed'] === 'string' && isDecimal(message['index'])
     case 'name-scheme': return isNameScheme(message['host'], message['scheme'])
     case 'source-held': return isSourceHeld(message)
+    case 'names-call': return isNamesCall(message)
+    case 'names-cancel': return isCount(message['id'])
     case 'code-wait': return isCount(message['id']) && message['code'] === ETH_READONLY_CODE && isOnBehalfOfLoad(message['onBehalfOf']) && (message['state'] === 'start' || message['state'] === 'end')
     case 'reply':
       if (typeof message['id'] !== 'number') return false

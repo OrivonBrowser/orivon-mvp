@@ -24,6 +24,10 @@ export interface SupervisorEvents extends ProcessEvents {
   codeWait?: (wait: { readonly id: number, readonly code: string, readonly onBehalfOf: string, readonly state: 'start' | 'end' }) => void
   /** What the host has read from a local node, by its name: reads in flight and bytes read this session. */
   nodeTraffic?: (node: string, active: number, bytes: number) => void
+  /** The host asks an installed name resolver main reaches for it (`names-call`); the answer goes back as `names-reply`. */
+  namesCall?: (call: Omit<Extract<FromHost, { type: 'names-call' }>, 'type'>) => void
+  /** The host no longer waits for the answer to a call it asked. */
+  namesCancel?: (id: number) => void
 }
 
 export type SupervisorDeps = ProcessDeps<HostConfig, SupervisorEvents>
@@ -115,6 +119,12 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
       case 'name-scheme': events.nameScheme(message.host, message.scheme); break
       case 'source-held': events.sourceHeld?.(message); break
       case 'code-wait': events.codeWait?.({ id: message.id, code: message.code, onBehalfOf: message.onBehalfOf, state: message.state }); break
+      case 'names-call': {
+        const { type: _type, ...call } = message
+        events.namesCall?.(call)
+        break
+      }
+      case 'names-cancel': events.namesCancel?.(message.id); break
       case 'reply': {
         const pending = this.pending.get(message.id)
         if (pending === undefined) return

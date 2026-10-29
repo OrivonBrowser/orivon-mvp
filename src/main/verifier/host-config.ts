@@ -5,7 +5,7 @@
 
 import { withIpfsSource } from '../../protocols/resolution/load-order.js'
 import type { LoadRow } from '../../protocols/resolution/load-order.js'
-import type { HostConfig } from '../../protocols/verifier-host/protocol.js'
+import type { HostConfig, NameResolverEntry } from '../../protocols/verifier-host/protocol.js'
 import type { RouteService } from '../route/route-service.js'
 import type { CheckpointRenewal } from './checkpoint-renewal.js'
 import { DEFAULT_ENDPOINTS } from './endpoints.js'
@@ -28,6 +28,8 @@ export interface HostConfigInputs {
   readonly routesOf: () => RouteService | undefined
   /** The namespaces installed resolvers claim, as learned at launch with the resolver rules. */
   readonly namespaces: () => readonly string[]
+  /** The installed name resolvers of those namespaces and of `.eth`, in the person's order; none until the standards exist. */
+  readonly nameResolvers: () => readonly NameResolverEntry[]
   readonly renewal: CheckpointRenewal
   /** The Ethereum servers the light client asks, read once for each host built. */
   readonly ethServers: Pick<EthServersSource, 'forHost'>
@@ -66,6 +68,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
   return {
     port: loopbackPort(),
     namespaces: inputs.namespaces(),
+    nameResolvers: inputs.nameResolvers(),
     ...lightClient,
     loadOrder,
     gateways,
