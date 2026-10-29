@@ -49,15 +49,30 @@ export function componentLogicIntegrations ({ uses = [] } = {}) {
   ]
 }
 
+/** The entry page's script: it calls a function of a code through `orivon.use` when told to by a message, and keeps what came of it for the spec to read. */
+const APP_SCRIPT = `document.body.dataset.app = 'ran'
+window.addEventListener('message', (event) => {
+  const ask = event.data && event.data.call
+  if (!ask) return
+  window.__call = undefined
+  orivon.use([ask.code]).then(([handle]) => handle[ask.fn](...ask.args)).then(
+    (value) => { window.__call = { value } },
+    (error) => { window.__call = { error: error.code || String(error), message: String(error.message) } }
+  )
+})`
+
 /**
- * The site as a bundle: every file under files/, an entry page, and the manifest that declares both integrations.
+ * The site as a bundle: every file under files/, an entry page that asks for a code on request, and the manifest that declares both integrations.
  * @returns {Record<string, string | Uint8Array>} path -> content
  */
+/** @param {{ version?: string, uses?: string[], integrations?: object[] }} [options] */
 export function componentLogicSiteFiles ({ version = '1.0.0', uses = [], integrations = componentLogicIntegrations({ uses }) } = {}) {
   const files = componentLogicFiles()
-  const entry = new TextEncoder().encode('<!doctype html><meta charset="utf-8"><title>Calculator</title><p>A site whose integration computes in a WebAssembly component.</p>')
+  const entry = new TextEncoder().encode('<!doctype html><meta charset="utf-8"><title>Calculator</title><link rel="orivon-manifest" href="/.well-known/orivon.json"><body>A site whose integration computes in a WebAssembly component.<script src="app.js"></script></body>')
+  const page = { 'app.js': new TextEncoder().encode(APP_SCRIPT) }
   return {
     ...files,
+    ...page,
     'index.html': entry,
     '.well-known/orivon.json': JSON.stringify({
       orivonApiVersion: 0,
@@ -65,8 +80,9 @@ export function componentLogicSiteFiles ({ version = '1.0.0', uses = [], integra
       name: 'Calculator site',
       version,
       entry: 'index.html',
-      assets: Object.keys(files),
+      assets: [...Object.keys(files), ...Object.keys(page)],
       capabilities: {},
+      standards: [COMPONENT_LOGIC_CODE],
       integrations
     })
   }

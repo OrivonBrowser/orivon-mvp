@@ -4,6 +4,8 @@ import type { OrivonUse } from '../contracts/standards.js'
 import type { ComponentLaunch } from '../main/integration-host/component-launch.js'
 import { createComponentHost } from '../shim/worker/integration-component-host.js'
 import type { ComponentHost, ComponentWorker, ProvidedCallContext } from '../shim/worker/integration-component-host.js'
+import { createNetSession } from '../shim/worker/integration-component-net.js'
+import type { ComponentNetBridge } from '../shim/worker/integration-component-net.js'
 import { createChildWorker } from '../shim/worker/launch.js'
 import type { HostRuntime } from './integration-host-surface.js'
 import { installHostApi } from './integration-host-world.js'
@@ -16,6 +18,13 @@ let workersStarted = 0
 const defaultWorker = (): ComponentWorker => {
   workersStarted += 1
   return createChildWorker('integration-component') as unknown as ComponentWorker
+}
+
+/** What a component of a type that reaches the network is given: the browser's sockets for its integration, and the question of whether it holds them now. */
+export interface ComponentNetwork {
+  readonly bridge: ComponentNetBridge
+  /** Asked of the browser at each Worker start. */
+  readonly holds: () => Promise<boolean>
 }
 
 /** A function of a provided code, as the page's `provide` takes it. */
@@ -32,14 +41,15 @@ export interface ProvidedComponent {
 /**
  * Provides every code of `launch` on `runtime`, and returns the host that owns the component's Worker. The surface is made by the
  * installer a page host gets in its main world, on an object only this isolated world holds: the dispatching, the context a
- * function is handed and the code a failure carries are the same in both.
+ * function is handed and the code a failure carries are the same in both. With `network`, a Worker started while the browser says the
+ * integration holds its network is given sockets, and no other is.
  */
-export function provideComponent (runtime: Pick<HostRuntime, 'bridge'>, launch: ComponentLaunch, createWorker: () => ComponentWorker = defaultWorker): ProvidedComponent {
+export function provideComponent (runtime: Pick<HostRuntime, 'bridge'>, launch: ComponentLaunch, createWorker: () => ComponentWorker = defaultWorker, network?: ComponentNetwork): ProvidedComponent {
   const held: { orivonIntegration?: unknown } = {}
   installHostApi(runtime.bridge, held)
   const surface = held.orivonIntegration as { provide: (code: string, implementation: object) => void, use: unknown }
   const use = surface.use as OrivonUse
-  const host = createComponentHost({ createWorker, start: { glue: launch.glue, base: launch.base, egress: launch.egress }, use })
+  const host = createComponentHost({ createWorker, start: { glue: launch.glue, base: launch.base }, use, ...(network === undefined ? {} : { egress: network.holds, net: () => createNetSession(network.bridge) }) })
   const implementations = new Map<string, Record<string, ProvidedFunction>>()
   for (const [code, names] of Object.entries(launch.codes)) {
     const implementation: Record<string, ProvidedFunction> = Object.fromEntries(names.map((name) => [name, async (context: ProvidedCallContext, ...args: unknown[]) => await host.call(code, name, args, context)]))

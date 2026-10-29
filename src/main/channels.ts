@@ -227,5 +227,32 @@ export const INTEGRATION_HOST_PORT_CHANNEL = 'orivon-integration-host:port'
 
 /** The launch argument that tells a sealed integration host's preload which document it is declared to run: the entry's address. */
 export const INTEGRATION_HOST_ENTRY_ARGUMENT = '--orivon-integration-entry='
+
+/** The launch argument that gives a sealed integration host's preload the network of its type: set only for a host whose own declaration reaches the network and holds that reach (src/main/integration-host/host-view.ts). */
+export const INTEGRATION_HOST_NET_ARGUMENT = '--orivon-integration-net'
+
+/**
+ * A sealed integration host's preload -> main, request and reply (`ipcRenderer.invoke`): the `net.*` calls of `orivonIntegration.net`,
+ * in the envelope of CONTROL_CHANNEL. Answered on the host's own web contents, for the integration that host runs for and for no other
+ * (src/main/integration-host/net-bridge.ts).
+ */
+export const INTEGRATION_HOST_NET_CHANNEL = 'orivon-integration-host:net'
+
+/** Main -> a sealed integration host's main frame: one socket's port, tagged with the handle id its `net.connect` reply carries; PORT_CHANNEL's counterpart for a host. */
+export const INTEGRATION_HOST_NET_PORT_CHANNEL = 'orivon-integration-host:net-port'
+
+/** The launch argument that gives a sealed integration host's preload `provideTunnel`: set only for a host whose own declaration is of type tunnel and holds that grant, so it also carries `INTEGRATION_HOST_NET_ARGUMENT` (src/main/integration-host/host-view.ts). */
+export const INTEGRATION_HOST_TUNNEL_ARGUMENT = '--orivon-integration-tunnel'
+
+/** Main -> a tunnel integration's host main frame: one tunnel stream's port, tagged with the stream id its `tunnel-open` carries (src/main/integration-host/tunnel-bridge.ts). */
+export const INTEGRATION_HOST_TUNNEL_PORT_CHANNEL = 'orivon-integration-host:tunnel-port'
+
 /** The launch argument that carries the glue and codes of a component's host document; set by main only, read by the host's preload. */
 export const INTEGRATION_HOST_COMPONENT_ARGUMENT = '--orivon-integration-component='
+
+/**
+ * A component's host document -> main, request and reply (`ipcRenderer.invoke`): whether the integration holds its network now,
+ * asked at each start of the component's Worker. Answered on the host's own web contents from the browser's record, for the
+ * integration that host runs for (src/main/integration-host/component-egress.ts).
+ */
+export const INTEGRATION_HOST_EGRESS_CHANNEL = 'orivon-integration-host:egress'
