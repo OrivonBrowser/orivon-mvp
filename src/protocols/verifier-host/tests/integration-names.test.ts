@@ -142,14 +142,15 @@ describe('an installed resolver of a namespace a built-in resolver serves, in th
     return { id: 'built-in', namespaces: ['.eth'], resolve: outcome, ...(available !== undefined && { available }) }
   }
 
-  async function resolveWith (builtIn: NameResolver, reply: unknown = { ownerDefault: null, records: RECORDS }): Promise<{ readonly records: unknown, readonly asked: number }> {
+  async function resolveWith (builtIn: NameResolver, reply: unknown = { ownerDefault: null, records: RECORDS }): Promise<{ readonly records: unknown, readonly asked: number, readonly resolver?: string }> {
     let asked = 0
     const names = createIntegrationNames([ETH_ENTRY], (message) => { POSTED.push(message) })
     const asker = { ask: async () => { asked++; return reply } }
     const [protocol] = withIntegrationNames([defineProtocol(ETH, { resolvers: [builtIn] })], { ...names, asker: asker as never }, { tunnelled: false, allowLoopback: false, budgetMs: () => 5000 })
     const registry = new ProtocolRegistry([protocol as Protocol])
     try {
-      return { records: (await registry.resolve('bisq.eth')).records, asked }
+      const resolved = await registry.resolve('bisq.eth')
+      return { records: resolved.records, resolver: resolved.resolver, asked }
     } catch (error) {
       return { records: error, asked }
     }
@@ -161,6 +162,12 @@ describe('an installed resolver of a namespace a built-in resolver serves, in th
       expect(found.asked).toBe(1)
       expect(found.records).toHaveLength(1)
     }
+  })
+
+  it('reports the built-in resolver that answered, and the installed one only when it did', async () => {
+    const built = await resolveWith(resolverOf(async () => [{ type: 'ipfs', key: 'contenthash', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'fixture' } } as unknown as NameRecord]))
+    expect(built).toMatchObject({ asked: 0, resolver: 'built-in' })
+    expect(await resolveWith(resolverOf(async () => []))).toMatchObject({ asked: 1, resolver: 'name-resolver' })
   })
 
   it.each(['unverifiable', 'invalid-name', 'unsupported', 'not-synced', 'unavailable'] as const)('is not asked when the built-in resolver failed with %s, and that failure is what is read', async (failure) => {

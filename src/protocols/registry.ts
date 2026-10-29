@@ -134,7 +134,7 @@ export class ProtocolRegistry {
     for (const resolver of candidates) {
       try {
         const records = await resolver.resolve(served.name, signal)
-        if (records.length > 0) return { name: served.name, resolver: resolver.id, records }
+        if (records.length > 0) return { name: served.name, resolver: resolver.answeredBy?.(records) ?? resolver.id, records }
         attempts.push({ provider: resolver.id, failure: 'not-found', message: 'no usable record', sourceFault: false })
       } catch (error) {
         attempts.push(attemptOf(resolver.id, error))

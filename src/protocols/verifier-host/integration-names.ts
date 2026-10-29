@@ -64,11 +64,13 @@ function failureOf (error: unknown): ResolutionError {
  * of one that detected a lie or could not be asked. The registry alone would pass to it after any failure.
  */
 function afterBuiltIn (builtIn: readonly NameResolver[], installed: NameResolver): NameResolver {
+  const answered = new WeakMap<object, string>()
   const canonicalName = builtIn.find((resolver) => resolver.canonicalName !== undefined)?.canonicalName
   return {
     id: installed.id,
     namespaces: installed.namespaces,
     ...(canonicalName !== undefined && { canonicalName }),
+    answeredBy: (records) => answered.get(records) ?? installed.id,
     available: () => installed.available?.() !== false || builtIn.some((resolver) => resolver.available?.() !== false),
     async resolve (name, signal = new AbortController().signal) {
       const failures: ResolutionError[] = []
@@ -76,7 +78,10 @@ function afterBuiltIn (builtIn: readonly NameResolver[], installed: NameResolver
         if (resolver.available?.() === false) continue
         try {
           const records = await resolver.resolve(name, signal)
-          if (records.length > 0) return records
+          if (records.length > 0) {
+            answered.set(records, resolver.id)
+            return records
+          }
         } catch (error) {
           signal.throwIfAborted()
           failures.push(failureOf(error))

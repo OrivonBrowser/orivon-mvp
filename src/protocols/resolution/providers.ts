@@ -25,6 +25,8 @@ export interface NameResolver {
   resolve: (name: string, signal?: AbortSignal) => Promise<NameRecord[]>
   /** False while the resolver has nothing to ask (no installed resolver is on for its namespace): the registry then does not count it among the resolvers that failed. Absent: always available. */
   available?: () => boolean
+  /** The id to report for the list `resolve` returned, for a resolver made of several (the built-in ones, then an installed one): the one that answered. Absent: `id`. */
+  answeredBy?: (records: readonly NameRecord[]) => string
 }
 
 /** Inclusive offsets, as an HTTP Range and src/loader/serve/range.ts's ByteRange are. */
