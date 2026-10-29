@@ -4,7 +4,7 @@
 // tables it is handed with the failure kind the component returned, a call that will not yield is stopped at its deadline and
 // the next call is served by a fresh Worker, and a component's own call of a code is awaited and answered. A site whose glue was
 // edited by hand to name sockets is refused at install and leaves nothing behind. The functions are exercised by the test build's
-// seam in the host document's own world; CALC_0_1 is asked of the integration over the host's channel, and the component's own call of a code the integration declares lands on a real provider.
+// seam in the host document's own world; a page of the site asks for CALC_0_1 with `orivon.use`, over the router and the host's channel, and a host that was stopped is started by the next ask. The component's own call of a code the integration declares lands on a real provider and the provider's text comes back through the component.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-component-integration.test.ts
 import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
@@ -30,10 +30,10 @@ const ORIGIN = `https://${SITE}`
 const EDITED_ORIGIN = `https://${EDITED_SITE}`
 const PRINCIPAL = integrationPrincipal(ORIGIN, 'calc') ?? ''
 const CODE = 'CALC_0_1@component-logic.eth'
-/** A code the browser does not give this integration: the component's call of it is refused. */
-const ECHO = 'ECHO_0_1@component-logic.eth'
 /** A code the integration declares, answered by a recording provider in the browser. */
 const SCORE = 'WEB3_SCORE_0_1'
+/** A code the browser does not give this integration: the component's call of it is refused. */
+const ECHO = 'ECHO_0_1@component-logic.eth'
 const GLUE = 'logic/component-logic.p2/component-logic.js'
 const COMPONENT_DOCUMENT = `${ORIGIN}/.orivon-integration/component.html`
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + APP_CLOSE_RACE_MS * 3 + 600_000
@@ -136,9 +136,11 @@ it('a logic component runs in its host\'s Worker, one call at a time, and a site
 
       await seam(app, 'recordScores', true)
       const relayed = await calc(app, 'relay', [SCORE, 'websiteScore', 'example.test'])
-      const scored = await seam<Array<{ fn: string, caller?: string, depth: number }>>(app, 'scoreCalls')
+      const scored = await seam<Array<{ fn: string, address?: unknown, caller?: string, depth: number }>>(app, 'scoreCalls')
       check(`a call that suspends in a call of its own to a code it declares lands on the provider as the integration (${JSON.stringify([relayed, scored])})`,
-        scored.length === 1 && scored[0]?.fn === 'websiteScore' && scored[0].caller === PRINCIPAL)
+        scored.length === 1 && scored[0]?.fn === 'websiteScore' && scored[0].address === 'example.test' && scored[0].caller === PRINCIPAL)
+      // The component answers a text and nothing else, and the provider's answer is a record: the component reads it and fails.
+      check('and the answer came back into the component, which fails the call as it does for an answer that is not a text', !relayed.ok && relayed.code === 'unavailable')
       // The entry declares no `uses` of this code, so the browser refuses it as one the integration does not declare.
       const unanswered = await calc(app, 'relay', [ECHO, 'echo', 'hi'])
       check(`the browser's refusal reaches the component, which returns it as a failure (${JSON.stringify(unanswered)})`, !unanswered.ok && unanswered.code === 'denied')
@@ -168,6 +170,12 @@ it('a logic component runs in its host\'s Worker, one call at a time, and a site
       check(`a call that never yields is stopped at its deadline and fails as timed out (${JSON.stringify(spinning)} after ${String(spunMs)} ms)`, !spinning.ok && spinning.code === 'timeout' && spunMs < SPIN_DEADLINE_MS + SPIN_TOLERANCE_MS)
       const after = await calc(app, 'add', [20, 22])
       check(`the next call is served by a fresh Worker (${JSON.stringify(after)})`, after.ok && after.value === 42 && await seam<number>(running, 'componentWorkers', PRINCIPAL) === 2)
+
+      // A host that was stopped is started by the next ask, at the first call, and the page is answered as before.
+      await seam(app, 'end', PRINCIPAL)
+      check('a stopped host holds no view', (await seam<Facts[]>(app, 'hosts')).length === 0)
+      const restarted = await ask('add', [20, 22])
+      check(`the page's next ask starts the host again and is answered (${JSON.stringify(restarted)})`, restarted?.value === 42 && (await seam<Facts[]>(app, 'hosts')).length === 1)
 
       const refused = await seam<Installed>(app, 'install', `${EDITED_ORIGIN}/`)
       check(`a site whose glue names a socket is refused at install, naming it (${JSON.stringify(refused.refusals)})`,
