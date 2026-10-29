@@ -31,7 +31,7 @@ need more than a name, a state and a switch (Accounts, Crypto, Address lists) ge
 domain's commands; the types the page hides are the ones `TYPES` leaves out.
 
 **Every request is answered in main.** A page asks for a thing by name (`context`, `list`, `move`, `setState`,
-`makeDefault`, `backToBuiltIn`, `remove`, `installFrom`, `findOne`, and for one integration's page `entry`, `override`,
+`makeDefault`, `backToBuiltIn`, `remove`, `installFrom`, `findOne`, `findSource`, and for one integration's page `entry`, `override`,
 `setGrant`, `setPrivateWindows`, `restart`) and main validates each field again and answers
 `{ ok: true }` or a reason; the page decides nothing about what an integration may do. A refusal is put in words by
 `refusalWords`, never shown as a code.
@@ -87,4 +87,6 @@ them from the page's snapshot (`registryTable`) and sends each change, a mode (`
 arrangement (`arrangeLoading`), to the integrations domain, which is where the order is kept. `LoadingSettings` follows the two
 settings its notes depend on (the Swarm node's switch and the lookup service's) and writes none, because they are also changed
 from Settings and from the toolbar's Available networks. A redraw that arrives while a row is dragged waits for the drop, as it
-does in a type's list.
+does in a type's list. A record type no row gathers arrives as an empty group of the type (`noSourceTypes`), and the table draws it
+after the sources as a 'No source yet' row, which is not a source: it has no grip, no mode and no place. Its 'Find one' sends
+`findSource` when this build has the sheet (`canFindSource`), and the row is gone once a source for the type is installed.

@@ -16,7 +16,7 @@ import type { Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
-import { answerQuestion, askDevQuestion, devQuestionResults, noNativeDialogs, readQuestion, readSwitches, stubNativeDialogs, switchRow, waitDoubleNote, waitQuestion } from '../support/question-support.js'
+import { answerQuestion, askDevQuestion, devQuestionResults, noNativeDialogs, panelFits, readQuestion, readSwitches, stubNativeDialogs, switchRow, waitDoubleNote, waitQuestion } from '../support/question-support.js'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit, type FixtureServer } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
@@ -69,16 +69,6 @@ const row = (page: Page, name: string) => page.locator('.irow', { hasText: name 
 async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec): Promise<void> {
   await prepareWindow(app)
   checkState(check, await captureState(app, name, spec))
-}
-
-/** The panel's card sits whole inside its own view: nothing is clipped at an edge and nothing scrolls. */
-async function panelFits (panel: Page): Promise<{ fits: boolean, detail: string }> {
-  const m = await panel.evaluate(() => {
-    const card = (document.querySelector('.q') as HTMLElement).getBoundingClientRect()
-    const root = document.documentElement
-    return { left: card.left, top: card.top, right: window.innerWidth - card.right, bottom: window.innerHeight - card.bottom, scrolls: root.scrollHeight > root.clientHeight || root.scrollWidth > root.clientWidth }
-  })
-  return { fits: m.left >= 0 && m.top >= 0 && m.right >= 0 && m.bottom >= 0 && !m.scrolls, detail: JSON.stringify(m) }
 }
 
 /** The colour the badge's shield is drawn in, as the page computes it. */

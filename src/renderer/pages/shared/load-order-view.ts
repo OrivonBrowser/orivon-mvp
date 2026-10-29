@@ -9,6 +9,7 @@ import {
   BUILTIN_ROWS, BUILTIN_ROW_IDS, DEFAULT_LOAD_ORDER, loadTableOf, moveRow, nudgeRow, rowWordsOf
 } from '../../../protocols/resolution/load-order.js'
 import type { LoadMode, LoadRow, TableSource } from '../../../protocols/resolution/load-order.js'
+import { recordTypeName, recordsOf } from '../../../protocols/resolution/record-type-words.js'
 
 /** One row of the table, as the registry holds it: the row, its mode and the words a source it does not know is drawn with. */
 export interface LoadOrderRow extends LoadRow {
@@ -32,6 +33,10 @@ export interface LoadOrderState {
   move: (id: string, toIndex: number) => Promise<string | null>
   /** Puts the rows in this order, each in its mode. */
   arrange: (rows: readonly LoadRow[]) => Promise<string | null>
+  /** The record types no source gathers, drawn after the rows as 'no source yet'. Absent, there are none. */
+  unsourced?: () => readonly string[]
+  /** Looks for a source of a record type nobody gathers. Absent, such a row has no button. */
+  findSource?: (recordType: string) => void
 }
 
 /** The rows of the table from what the Integrations page holds of the registry. */
@@ -88,6 +93,12 @@ export function loadOrderSummary (rows: readonly SummaryRow[]): string {
 /** Whether the node Orivon runs is in use: its row is not Off, whether On or Ask. */
 export const ipfsNodeInUse = (rows: readonly LoadRow[]): boolean => rows.find((row) => row.id === 'ipfs-node')?.mode !== 'off'
 
+/** The row of a record type no source gathers. It is not a source: it has no grip, no mode and no place in the order. */
+interface Gap {
+  readonly item: HTMLElement
+  readonly find: HTMLButtonElement
+}
+
 interface Entry {
   readonly item: HTMLElement
   readonly grip: HTMLElement
@@ -114,6 +125,7 @@ function createView (): LoadOrderView {
   let armed: { readonly id: string, readonly mode: LoadMode } | null = null
   let armTimer: ReturnType<typeof setTimeout> | undefined
   const entries = new Map<string, Entry>()
+  const gaps = new Map<string, Gap>()
 
   const list = h('ul', { className: 'lo-list', role: 'list' })
   const warning = h('p', { className: 'lo-warning', textContent: HTTP_WARNING })
@@ -174,7 +186,7 @@ function createView (): LoadOrderView {
     if (held !== undefined) return held
     const words = rowWordsOf(row.id)
     const builtin = BUILTIN_ROWS.find((each) => each.id === row.id)
-    const badge = row.id === 'owner' ? null : words?.badge ?? (row.kind ?? '').toUpperCase()
+    const badge = row.id === 'owner' ? null : words?.badge ?? recordTypeName(row.kind ?? '')
     const note = words === undefined ? installedNote(row) : NOTES[row.id as typeof BUILTIN_ROW_IDS[number]]
     const name = words?.name ?? row.name
     const grip = h('button', { className: 'drag-grip', type: 'button', ariaLabel: `Move ${name}`, title: 'Drag, or press Alt+Up / Alt+Down' }, gripIcon())
@@ -198,6 +210,30 @@ function createView (): LoadOrderView {
     return entry
   }
 
+  /** The row that says nothing gathers `recordType` yet, with the button that looks for a source of it. */
+  function gapFor (recordType: string): Gap {
+    const held = gaps.get(recordType)
+    if (held !== undefined) return held
+    const find = h('button', { className: 'btn small lo-find', type: 'button', textContent: 'Find one', ariaLabel: `Find one for ${recordsOf(recordType)}`, onclick: () => { state?.findSource?.(recordType) } })
+    const item = h('li', { className: 'lo-empty' },
+      h('span', { className: 'badge lo-badge', textContent: recordTypeName(recordType) }),
+      h('span', { className: 'lo-source', textContent: 'No source yet' }),
+      find)
+    item.dataset['recordType'] = recordType
+    const gap: Gap = { item, find }
+    gaps.set(recordType, gap)
+    return gap
+  }
+
+  /** Draws the rows of the record types nobody gathers after the sources, and takes away the one of a type that has a source now. */
+  function paintGaps (): void {
+    const wanted = (state?.unsourced?.() ?? []).map((recordType) => gapFor(recordType))
+    const drawn = [...list.querySelectorAll(':scope > .lo-empty')]
+    if (wanted.length === drawn.length && wanted.every((gap, index) => drawn[index] === gap.item)) return
+    for (const item of drawn) item.remove()
+    list.append(...wanted.map((gap) => gap.item))
+  }
+
   function paint (rows: readonly LoadOrderRow[]): void {
     const swarmOff = state?.value('web3.swarmNode') === false
     const lookupOn = state?.value('web3.ipfsLookupService') !== false
@@ -206,8 +242,6 @@ function createView (): LoadOrderView {
     const wanted = rows.map((row) => entryFor(row))
     if (rows.length !== drawn.length || wanted.some((entry, index) => drawn[index] !== entry.item)) {
       list.replaceChildren(...wanted.map((entry) => entry.item))
-      // A moved node loses the keyboard; the grip that had it takes it back.
-      if (focused !== null && document.activeElement !== focused) focused.focus({ preventScroll: true })
     }
     for (const row of rows) {
       const entry = entryFor(row)
@@ -229,6 +263,10 @@ function createView (): LoadOrderView {
         entry.note.title = entry.noteText.textContent
       }
     }
+    paintGaps()
+    for (const gap of gaps.values()) gap.find.hidden = state?.findSource === undefined
+    // A moved node loses the keyboard; the grip or the button that had it takes it back.
+    if (focused !== null && document.activeElement !== focused) focused.focus({ preventScroll: true })
     warning.hidden = !rows.some((row) => row.id === 'http' && row.mode !== 'off')
     restore.hidden = rows.filter((row) => row.builtIn).map((row) => row.id).join(' ') === BUILTIN_ROW_IDS.join(' ')
   }
