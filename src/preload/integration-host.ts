@@ -8,14 +8,14 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { INTEGRATION_HOST_EGRESS_CHANNEL, INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_NET_ARGUMENT, INTEGRATION_HOST_PORT_CHANNEL, INTEGRATION_HOST_READY_CHANNEL } from '../main/channels.js'
 import { LIMITS } from '../contracts/index.js'
-import { exposeHostRoutedNetwork } from './expose-fetch-route.js'
 import { parseComponentLaunch } from '../main/integration-host/component-launch.js'
+import { exposeHostRoutedNetwork } from './expose-fetch-route.js'
 import { inMainFrame } from './frame.js'
 import { createHostNetBridge } from './integration-host-net.js'
 import { installHostNet } from './integration-host-net-world.js'
-import { installHostApi } from './integration-host-world.js'
 import { installProvidedCallSeam, provideComponent } from './integration-host-component.js'
 import { createHostRuntime, declaredEntry, isDeclaredEntry } from './integration-host-surface.js'
+import { installHostApi } from './integration-host-world.js'
 import { installStreamBuilders } from './surface/main-world-streams.js'
 
 if (inMainFrame() && isDeclaredEntry(location.href, declaredEntry(process.argv, INTEGRATION_HOST_ENTRY_ARGUMENT))) {
@@ -44,10 +44,10 @@ if (inMainFrame() && isDeclaredEntry(location.href, declaredEntry(process.argv, 
           args: [createHostNetBridge(), { readWindowBytes: LIMITS.readWindowBytes, writeWindowBytes: LIMITS.writeWindowBytes, inboundDatagramWindow: LIMITS.inboundDatagramWindow, outboundDatagramWindow: LIMITS.outboundDatagramWindow }]
         })
       }
-      // A host with no way to stand the surface is not reported ready, so it never opens and is never given a channel.
       contextBridge.executeInMainWorld({ func: installHostApi, args: [runtime.bridge] })
       if (net) exposeHostRoutedNetwork()
     }
+    // A host with no way to stand the surface is not reported ready, so it never opens and is never given a channel.
     ipcRenderer.send(INTEGRATION_HOST_READY_CHANNEL)
   } catch (error) {
     console.error('[orivon] the integration surface was not installed', error)

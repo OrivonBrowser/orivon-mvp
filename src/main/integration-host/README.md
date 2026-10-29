@@ -34,7 +34,7 @@ is a page, a message channel and a session policy, which an engine without Elect
 bypass rule in [`../route/route-controller.ts`](../route/route-controller.ts), and [`../shell/lock-navigation.ts`](../shell/lock-navigation.ts).
 `channel.ts` and `channel-hub.ts` also use [`../../integrations/host-protocol.ts`](../../integrations/host-protocol.ts) (the messages and their validators),
 [`../../standards/call-context.ts`](../../standards/call-context.ts) (depth and deadline arithmetic), and from the broker the error and principal
-helpers, `untilEnded` and the result checks of the use transport ([`../../broker/transport/`](../../broker/transport/)), and the types of its use methods. `net-bridge.ts` also uses the broker's net dispatch, its pending dials, port registry and control limiter ([`../../broker/transport/`](../../broker/transport/)), so a host's sockets are the broker's own and not a second implementation.
+helpers, `untilEnded` and the result checks of the use transport ([`../../broker/transport/`](../../broker/transport/)), and the types of its use methods.
 
 **What it must never import.** The broker's capabilities, a grant, a reach or the app's own session (`channel.ts` takes the broker's two doors for an integration as functions and imports its helpers and types only): a host is handed nothing of the site
 it works for, and no arm of [`../sessions/session-attribution.ts`](../sessions/session-attribution.ts) may ever name a host's
