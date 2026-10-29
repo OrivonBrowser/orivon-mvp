@@ -9,6 +9,7 @@ import { installAppSetup } from '../app-setup/install-app-setup.js'
 import { installAuth } from '../auth/install-auth.js'
 import { installAutofill } from '../autofill/install-autofill.js'
 import { installChoosers } from '../devices/install-choosers.js'
+import { installConfirmations } from './confirm-sheet/install-confirmations.js'
 import { installDefaultBrowserAsk } from '../os/install-default-browser-ask.js'
 import { installDisplayCapture } from '../display-capture/install-display-capture.js'
 import { installDisplayUi } from '../display-capture/install-display-ui.js'
@@ -50,6 +51,7 @@ export const SHELL_INSTALLERS: readonly ShellInstaller[] = [
   installAuth,
   installAutofill,
   installChoosers,
+  installConfirmations,
   installContentSettings,
   installDefaultBrowserAsk,
   installDisplayCapture,

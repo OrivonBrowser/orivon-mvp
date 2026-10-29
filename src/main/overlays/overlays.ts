@@ -8,6 +8,7 @@ import { screenSharePickerOverlay } from '../display-capture/picker/picker-real.
 import { sharingBarOverlay } from '../display-capture/indicators/sharing-bar.js'
 import { chooserOverlay } from '../auth/chooser-overlay.js'
 import { caretConfirmOverlay } from '../focus/caret-confirm-overlay.js'
+import { confirmCoverOverlay } from '../shell/confirm-sheet/confirm-cover-overlay.js'
 import { downloadsOverlay, downloadsPeekOverlay } from '../downloads/downloads-overlay.js'
 import { extensionsMenuOverlay } from '../extensions/extensions-menu-overlay.js'
 import { permissionOverlay } from '../extensions/permission-prompt-overlay.js'
@@ -45,6 +46,7 @@ export const OVERLAYS: readonly OverlayDef[] = [
   certErrorOverlay,
   certificateOverlay,
   chooserOverlay,
+  confirmCoverOverlay,
   downloadsOverlay,
   downloadsPeekOverlay,
   extensionsMenuOverlay,

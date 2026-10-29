@@ -9,6 +9,7 @@ import { caretConfirmPage } from './caret-confirm/page.js'
 import { certErrorPage } from './cert-error/page.js'
 import { certificatePage } from './certificate/page.js'
 import { chooserPage } from './chooser/page.js'
+import { confirmCoverPage } from './confirm-cover/page.js'
 import { downloadsPage } from './downloads/page.js'
 import { extensionPermissionPage } from './extension-permission/page.js'
 import { extensionsMenuPage } from './extensions-menu/page.js'
@@ -46,6 +47,7 @@ export const OVERLAY_PAGES: Readonly<Record<string, OverlayPage>> = {
   'cert-error': certErrorPage,
   certificate: certificatePage,
   chooser: chooserPage,
+  'confirm-cover': confirmCoverPage,
   downloads: downloadsPage,
   'downloads-peek': downloadsPage,
   'extension-permission': extensionPermissionPage,
