@@ -15,6 +15,7 @@ import { providesSection } from './views/sections/provides.js'
 import { updatesSection } from './views/sections/updates.js'
 import { usedBySection } from './views/sections/used-by.js'
 import { usesSection } from './views/sections/uses.js'
+import { dashboardView } from './views/dashboard.js'
 import { scoresView } from './views/scores-header.js'
 import { typeListView } from './views/type-list.js'
 
@@ -58,7 +59,8 @@ export const SIDEBAR: ReadonlyArray<SidebarItem | 'separator'> = [
 
 /** A type that needs more than the generic list gets its own view here, one line each. */
 export const TYPE_VIEWS: Readonly<Partial<Record<IntegrationType, TypeView>>> = {
-  'web3-score': scoresView
+  'web3-score': scoresView,
+  dashboard: dashboardView
 }
 
 /** One per line; shown sorted by `order`. */

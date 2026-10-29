@@ -44,13 +44,21 @@ describe('the runnable gate', () => {
       { type: 'payment', id: 'p', name: 'P', legs: ['atomic-swap:BTC>XMR'] },
       { type: 'extension', id: 'e', name: 'E', crx: 'e.crx', hash: SHA },
       { type: 'library', id: 'lib', name: 'Lib', library: 'lib.a@1.0.0', module: 'a.wasm', hash: SHA },
-      { type: 'dashboard', id: 'dash', name: 'Dash' },
       { type: 'link-scheme', id: 'm', name: 'M', schemes: ['magnet'] }
     ]
     for (const declaration of others) {
       expect(codesOf(declaration), declaration.type).toContain('not-runnable')
     }
     expect(checkDeclaration(nodeDeclaration('n', ['BTC_NET_0_1']), CTX)[0]?.words).toBe('This version of Orivon cannot run network node integrations yet.')
+  })
+
+  it('lets in a dashboard that names its page, and refuses one that names none or another hosting', () => {
+    const dashboard: Integration = { type: 'dashboard', id: 'dash', name: 'Dash', entry: 'dash.html' }
+
+    expect(checkDeclaration(dashboard, CTX)).toEqual([])
+    expect(codesOf({ type: 'dashboard', id: 'dash', name: 'Dash' })).toEqual(['not-runnable'])
+    expect(checkDeclaration({ type: 'dashboard', id: 'dash', name: 'Dash' }, CTX)[0]?.words).toContain('names no page')
+    expect(codesOf({ ...dashboard, hosting: 'component', module: 'd.wasm', hash: SHA })).toEqual(['not-runnable'])
   })
 
   it('lets in a tunnel that a page hosts and carries TCP', () => {

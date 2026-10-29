@@ -72,6 +72,7 @@ export function refusalWords (reason: string, detail?: string): string {
   switch (reason) {
     case 'private-session': return 'Integrations are added, removed and allowed in a normal window.'
     case 'built-in': return 'A built-in can be turned off, but it is never removed.'
+    case 'declined': return 'Your dashboard stays as it was: you did not allow the new one to see your integrations.'
     case 'turned-off': return 'Orivon turned this off, so it cannot be turned on.'
     case 'unknown-entry': return 'That integration is no longer here.'
     case 'not-switchable': return 'A payment is never available in a private window.'

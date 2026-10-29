@@ -4,7 +4,8 @@
 [`fixture/`](fixture/), the minimal app the broker and loader tests drive,
 [`freetube/`](freetube/), a YouTube frontend written as an ordinary Orivon app, and
 [`app-update/`](app-update/), the app the update specs install at a `.eth` name and then move the
-name away from. Each carries its own `README.md`.
+name away from, and [`integrations/`](integrations/), the sites the integration specs add integrations
+from, one folder each ([`dashboard-fixture/`](integrations/dashboard-fixture/) offers a dashboard). Each carries its own `README.md`.
 
 **What it depends on.** `orivon.*` at runtime, and nothing else.
 
