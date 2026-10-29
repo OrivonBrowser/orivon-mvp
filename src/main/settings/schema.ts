@@ -62,7 +62,8 @@ const SPECS = {
   // Quad9 with this computer's own DNS as the fallback is the default: names are looked up over HTTPS, and a network that blocks Quad9 (a captive portal, say) still works. Cloudflare and Quad9 alone have no fallback.
   'privacy.secureDns': { kind: 'enum', options: ['quad9Fallback', 'off', 'automatic', 'cloudflare', 'quad9'], default: 'quad9Fallback' },
   // Where a routed app's traffic leaves: Nym, built in, or the SOCKS5 address below. Settings files from before this choice existed keep their address as the choice (settings-file.ts).
-  'network.route.kind': { kind: 'enum', options: ['nym', 'socks5'], default: 'nym', labels: { nym: 'Nym (built in)', socks5: 'Your own SOCKS5 address' } },
+  // 'integration' is the active tunnel integration. It is in the table so that a saved choice is kept whatever the registry says when the file is read; it is offered, and accepted when set, only while one is active (`useChoiceCheck`), and is read as Nym when none is (`../route/route-service.ts`).
+  'network.route.kind': { kind: 'enum', options: ['nym', 'socks5', 'integration'], default: 'nym', labels: { nym: 'Nym (built in)', socks5: 'Your own SOCKS5 address', integration: 'A tunnel you installed' } },
   // How much decoy traffic Nym's tunnels send. Balanced is the default: it costs a fraction of the processor time per open tunnel that strongest does (the host's README.md has the figures), and shows an observer of the connection roughly when the person is active (docs/architecture/security-model.md T85). Applied to tunnels started after a change.
   'network.nym.privacy': { kind: 'enum', options: ['balanced', 'strongest'], default: 'balanced', labels: { balanced: 'Balanced', strongest: 'Strongest' } },
   // Whether the Nym tunnel built into Orivon may run. Off stops it and refuses every app, website and browser-wide route that uses it (they are stopped, never sent direct); it matters only while the tunnel kind above is Nym. Applied at once.
@@ -183,6 +184,25 @@ export function validateSetting (spec: SettingSpec, value: unknown): SettingValu
   }
 }
 
+const choiceChecks = new Map<SettingKey, (value: string) => boolean>()
+
+/**
+ * Registers the check of a choice that holds only while something is there: the active tunnel integration for `network.route.kind`.
+ * It is asked when the person changes the setting and when the page is told the options, never when a saved file is read, because
+ * before the registry is up nothing is active and a saved choice would be dropped, and the next save would lose it. A choice that
+ * fails it at read time is read as the default by whoever uses it. Returns the removal.
+ */
+export function useChoiceCheck (key: SettingKey, check: (value: string) => boolean): () => void {
+  choiceChecks.set(key, check)
+  return () => { if (choiceChecks.get(key) === check) choiceChecks.delete(key) }
+}
+
+/** Whether `value` may be chosen for `key` now. Options with no registered check may always be; `network.route.kind`'s third-party tunnel may not until one is registered and answers yes. */
+export function isChoosable (key: SettingKey, value: unknown): boolean {
+  if (key === 'network.route.kind' && value === 'integration') return choiceChecks.get(key)?.(value) === true
+  return typeof value !== 'string' || choiceChecks.get(key)?.(value) !== false
+}
+
 /** What the Settings page is told about one setting: no functions, so it can cross IPC. */
 export type SettingDescription =
   | { readonly key: SettingKey, readonly kind: 'enum', readonly options: readonly string[], readonly default: string, readonly labels: Readonly<Record<string, string>> }
@@ -194,7 +214,7 @@ export function describeSettings (): SettingDescription[] {
   return (Object.keys(SPECS) as SettingKey[]).map((key): SettingDescription => {
     const spec = SETTINGS[key]
     switch (spec.kind) {
-      case 'enum': return { key, kind: 'enum', options: spec.options, default: spec.default, labels: spec.labels ?? {} }
+      case 'enum': return { key, kind: 'enum', options: spec.options.filter((option) => isChoosable(key, option)), default: spec.default, labels: spec.labels ?? {} }
       case 'bool': return { key, kind: 'bool', default: spec.default }
       case 'int': return { key, kind: 'int', default: spec.default, min: spec.min, max: spec.max }
       case 'text': return { key, kind: 'text', default: spec.default, maxLength: spec.maxLength }

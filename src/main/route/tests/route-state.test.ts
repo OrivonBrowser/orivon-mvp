@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { entryFor, isTunnelKind, tunnelStateOf } from '../route-state.js'
+import { entryFor, isTunnelKind, TUNNEL_KINDS, tunnelStateOf } from '../route-state.js'
 
 describe('the tunnel state of an origin', () => {
   it('follows the default when the origin has no entry: off, or the default tunnel while the whole browser is on one', () => {
@@ -7,6 +7,8 @@ describe('the tunnel state of an origin', () => {
     expect(tunnelStateOf(undefined, false, 'socks5')).toBe('off')
     expect(tunnelStateOf(undefined, true, 'nym')).toBe('nym')
     expect(tunnelStateOf(undefined, true, 'socks5')).toBe('socks5')
+    expect(tunnelStateOf(undefined, true, 'integration')).toBe('integration')
+    expect(tunnelStateOf(undefined, false, 'integration')).toBe('off')
   })
 
   it('takes its own entry over the default, either way, and over the default tunnel', () => {
@@ -22,6 +24,7 @@ describe('the entry that makes a website go through a tunnel or off', () => {
     for (const everywhere of [false, true]) {
       expect(entryFor('nym', everywhere), `nym ${String(everywhere)}`).toBe('nym')
       expect(entryFor('socks5', everywhere), `socks5 ${String(everywhere)}`).toBe('socks5')
+      expect(entryFor('integration', everywhere), `integration ${String(everywhere)}`).toBe('integration')
     }
   })
 
@@ -35,8 +38,9 @@ describe('the entry that makes a website go through a tunnel or off', () => {
 })
 
 describe('the tunnels', () => {
-  it('are nym and socks5, and nothing else', () => {
-    expect(['nym', 'socks5'].every(isTunnelKind)).toBe(true)
+  it('are nym, socks5 and the active third-party tunnel, and nothing else', () => {
+    expect(TUNNEL_KINDS).toEqual(['nym', 'socks5', 'integration'])
+    expect(['nym', 'socks5', 'integration'].every(isTunnelKind)).toBe(true)
     for (const other of ['off', 'on', 'tor', '', undefined, null, 1]) expect(isTunnelKind(other), String(other)).toBe(false)
   })
 })

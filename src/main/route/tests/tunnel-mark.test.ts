@@ -46,4 +46,11 @@ describe('what the tunnel button says about the tunnel the page goes through', (
   it('leaves a session held shut out of it: the origin\'s own tunnel and state are what is said', () => {
     expect(tunnelLookFor({ state: 'ok', temporary: false, own: 'nym', session: 'held' })).toEqual({ mark: 'on', via: 'nym' })
   })
+
+  it('names the third-party tunnel for a page that goes through it, as it names the others, and says down when that tunnel does not carry it', () => {
+    expect(tunnelLookFor({ state: 'ok', temporary: false, own: 'integration', session: 'integration' })).toEqual({ mark: 'on', via: 'integration' })
+    expect(tunnelLookFor({ state: 'down', temporary: false, own: 'integration', session: 'integration' })).toEqual({ mark: 'down', via: 'integration' })
+    expect(tunnelLookFor({ state: 'idle', temporary: false, own: 'integration', session: undefined }), 'a session not yet pointed at it is not on it').toEqual({ mark: 'down', via: 'integration' })
+    expect(tunnelLookFor({ state: 'off', temporary: false, own: undefined, session: 'integration' }), 'a popup adopted into an app\'s session goes where the app does').toEqual({ mark: 'on', via: 'integration' })
+  })
 })
