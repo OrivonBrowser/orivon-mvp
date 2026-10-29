@@ -8,6 +8,8 @@ import { entriesOfType } from '../../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { BUILTIN_ROWS, DEFAULT_LOAD_ORDER, encodeLoadOrder, loadEntryId, loadTableOf, rowNameOf, withIpfsSource } from '../../../protocols/resolution/load-order.js'
 import type { LoadRow } from '../../../protocols/resolution/load-order.js'
+import { recordTypeName } from '../../../protocols/resolution/record-type-words.js'
+import { RECORD_TYPES } from '../../../standards/record-types/index.js'
 
 export { loadEntryId }
 
@@ -23,6 +25,30 @@ export const loadingSource = (): readonly NewBuiltIn[] =>
     position,
     installedAt: 0
   }))
+
+/** The id of the stand-in that holds the place of the record type `recordType` in the load order. */
+export const gapEntryId = (recordType: string): string => `builtin:no-source-${recordType}`
+
+/**
+ * A stand-in row for each record type no built-in source gathers (Arweave, Torrent), in the order the build lists the types.
+ * It starts after every row, like any built-in a profile gains later, and is moved like a source; the row is not one, so
+ * the order the walk follows never has it. A source of its type installed later lands right after it, which takes its place.
+ */
+export const loadingGapsSource = (): readonly NewBuiltIn[] => {
+  const gathered = new Set<string>(BUILTIN_ROWS.map((row) => row.type))
+  return RECORD_TYPES
+    .filter((definition) => !gathered.has(definition.recordType))
+    .map((definition) => ({
+      builtIn: true,
+      id: gapEntryId(definition.recordType),
+      type: 'data-gathering',
+      key: definition.recordType,
+      name: recordTypeName(definition.recordType),
+      state: 'off',
+      placeholder: true,
+      installedAt: 0
+    }))
+}
 
 /** The person's load order as the registry holds it: every source in its place, with its mode. */
 export const loadOrderOf = (entries: readonly IntegrationEntry[]): LoadRow[] => loadTableOf(entries).map((each) => each.row)

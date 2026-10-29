@@ -127,6 +127,8 @@ export interface TableSource {
   readonly state: string
   readonly order: number
   readonly builtIn: boolean
+  /** A row that holds a place and gathers nothing: it is no source, so the table the walk follows has no row for it. */
+  readonly placeholder?: boolean
 }
 
 /** One row of the table, with the registry row it stands for. */
@@ -146,7 +148,7 @@ export const loadEntryId = (rowId: string): string => `${BUILTIN_ENTRY_PREFIX}${
  * not allow (it reads as Off), so what the table says is always something the walk can follow.
  */
 export function loadTableOf<T extends TableSource> (sources: readonly T[]): TableRow<T>[] {
-  const gathering = sources.filter((source) => source.type === 'data-gathering').sort((a, b) => a.order - b.order)
+  const gathering = sources.filter((source) => source.type === 'data-gathering' && source.placeholder !== true).sort((a, b) => a.order - b.order)
   const perId = new Map<string, number>()
   for (const source of gathering) perId.set(source.id, (perId.get(source.id) ?? 0) + 1)
   const table: TableRow<T>[] = []
@@ -160,6 +162,38 @@ export function loadTableOf<T extends TableSource> (sources: readonly T[]): Tabl
     table.push({ row: { id, mode: builtin !== undefined && !builtin.modes.includes(wanted) ? 'off' : wanted }, source })
   }
   return table
+}
+
+/** One place of the list the person orders: a source, or the stand-in for a record type no source gathers yet. */
+export interface TableSlot<T extends TableSource = TableSource> extends TableRow<T> {
+  /** The record type a stand-in holds the place of; absent for a source. Its row is Off and is never one the walk follows. */
+  readonly gap?: string
+}
+
+/**
+ * The places a surface draws, in the person's order: the table's rows, and a stand-in for each record type that has no
+ * source in `sources` (an Off source still gathers its type). A stand-in whose type has a source is not drawn, yet it keeps its
+ * place in the registry's list, so a place the person gave a type is there for it again once its last source goes.
+ */
+export function loadSlotsOf<T extends TableSource> (sources: readonly T[]): TableSlot<T>[] {
+  const gathering = sources.filter((source) => source.type === 'data-gathering')
+  const gathered = new Set(gathering.filter((source) => source.placeholder !== true).map((source) => source.key))
+  const rows = new Map(loadTableOf(sources).map((each) => [each.source, each]))
+  return gathering.sort((a, b) => a.order - b.order).flatMap((source): TableSlot<T>[] => {
+    if (source.placeholder === true) return gathered.has(source.key) ? [] : [{ row: { id: source.id, mode: 'off' }, source, gap: source.key }]
+    const row = rows.get(source)
+    return row === undefined ? [] : [row]
+  })
+}
+
+/**
+ * Where `moved` goes in the registry's whole list of data-gathering rows when a surface puts it at `toIndex` of the places it
+ * draws, counted without it. The two lists differ by the stand-ins a surface does not draw, which keep their places.
+ */
+export function listIndexFor<T extends TableSource> (sources: readonly T[], moved: T, toIndex: number): number {
+  const others = sources.filter((source) => source.type === 'data-gathering' && source !== moved).sort((a, b) => a.order - b.order)
+  const before = loadSlotsOf(sources).map((slot) => slot.source).filter((source) => source !== moved)[Math.max(0, Math.trunc(toIndex))]
+  return before === undefined ? others.length : others.indexOf(before)
 }
 
 /**

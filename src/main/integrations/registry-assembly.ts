@@ -11,7 +11,7 @@ import type { Log } from './stored-file.js'
 
 export const choiceKey = (ref: { readonly id: string, readonly key: string }): string => `${ref.id}\n${ref.key}`
 
-/** The built-in as the browser describes it, standing where the person put it and in the state they chose; without a choice, `fresh` is the place `add` gave it. */
+/** The built-in as the browser describes it, standing where the person put it and in the state they chose (a placeholder has none to choose); without a choice, `fresh` is the place `add` gave it. */
 function placed (fresh: IntegrationEntry, choice: BuiltInChoice | undefined): IntegrationEntry {
   if (choice === undefined) return fresh
   const { isDefault: _, privateWindows: __, ...rest } = fresh
@@ -19,7 +19,7 @@ function placed (fresh: IntegrationEntry, choice: BuiltInChoice | undefined): In
   return {
     ...rest,
     order: choice.order,
-    state: states.includes(choice.state) ? choice.state : fresh.state,
+    state: states.includes(choice.state) && fresh.placeholder !== true ? choice.state : fresh.state,
     ...(choice.isDefault === true ? { isDefault: true } : {}),
     ...(choice.privateWindows === undefined ? {} : { privateWindows: choice.privateWindows })
   }

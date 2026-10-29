@@ -46,6 +46,11 @@ refusal is a reason a page can say in words.
 **A built-in is turned off, never removed.** `remove` and `removeIntegration` refuse a built-in whatever asks, so a
 person cannot lock themselves out of what the browser ships. The model has no `removed` state to hide one behind.
 
+**A placeholder holds a place and gathers nothing.** A one-list type can list a built-in row with `placeholder` set: the
+stand-in for a record type no source gathers yet. It starts Off and `setState` refuses it, a key going back to its built-ins
+leaves it Off, and it moves like any row. A source of its key lands right after it, so it takes the place the placeholder held;
+the placeholder is never removed, so that place is there again once the last source goes.
+
 **Default rows.** An address list keeps one default per code, and search keeps one. The first row of a key becomes
 the default, `makeDefault` moves it and turns the row on, and a default that is turned off or removed passes to the
 next row that is on. A default that is off and alone stays flagged, so turning it on again restores it.

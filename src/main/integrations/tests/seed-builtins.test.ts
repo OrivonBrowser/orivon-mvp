@@ -124,7 +124,10 @@ describe('the rows that mirror a setting', () => {
     const service = open(profile())
     seedBuiltins(service, envOf())
     expect(loadOrderOf(service.entries())).toEqual(DEFAULT_LOAD_ORDER)
-    expect(entriesOfType(service.entries(), 'data-gathering').map((row) => row.order)).toEqual([0, 1, 2, 3, 4, 5])
+    // The six sources, then the places of the record types no source gathers (Arweave, Torrent), which are no sources.
+    const list = entriesOfType(service.entries(), 'data-gathering')
+    expect(list.map((row) => row.order)).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
+    expect(list.map((row) => row.placeholder === true)).toEqual([false, false, false, false, false, false, true, true])
     const sources = sourcesOf({ 'web3.loadOrder': encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'http', 'on')) }, [])
     mirrorBuiltins(service, sources)
     sources.set('web3.loadOrder', encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'https', 'off')))

@@ -40,6 +40,8 @@ export interface NewBuiltIn {
   /** Where the row starts when the person has no remembered choice for it; `position` is a place in the one list of a one-list type (`ONE_LIST_TYPES`). */
   readonly state?: EntryState
   readonly position?: number
+  /** A row that holds a place and gathers nothing (`IntegrationEntry.placeholder`); it starts Off and cannot be switched. */
+  readonly placeholder?: true
   readonly installedAt: number
 }
 
@@ -158,7 +160,7 @@ function commit (entries: readonly IntegrationEntry[], type: IntegrationType, ke
 }
 
 type Identity = Pick<IntegrationEntry, 'id' | 'name' | 'builtIn'> &
-Pick<Partial<IntegrationEntry>, 'principal' | 'origin' | 'declarationHash' | 'declaration' | 'provides' | 'uses'>
+Pick<Partial<IntegrationEntry>, 'principal' | 'origin' | 'declarationHash' | 'declaration' | 'provides' | 'uses' | 'placeholder'>
 
 /** Who the new row is, or why it cannot be a row of this type and key. */
 function identityOf (input: NewEntry, type: IntegrationType): Identity | RegistryRefusal {
@@ -168,6 +170,7 @@ function identityOf (input: NewEntry, type: IntegrationType): Identity | Registr
       id: input.id,
       name: input.name,
       builtIn: true,
+      ...(input.placeholder === true ? { placeholder: true as const } : {}),
       ...(input.provides === undefined ? {} : { provides: input.provides }),
       ...(input.uses === undefined ? {} : { uses: input.uses })
     }
@@ -239,6 +242,7 @@ export function moveInList (entries: readonly IntegrationEntry[], ref: EntryRef,
 export function setState (entries: readonly IntegrationEntry[], ref: EntryRef, state: EntryState): RegistryEdit {
   const row = findEntry(entries, ref)
   if (row === undefined) return refuse('unknown-entry')
+  if (row.placeholder === true) return refuse('not-switchable')
   const group = GROUP_BY_TYPE[row.type]
   if (!STATES_BY_GROUP[group].includes(state)) return refuse('wrong-state')
   const rows = entriesOf(entries, row.type, row.key).map((member) => {
@@ -292,8 +296,9 @@ export function backToBuiltIn (entries: readonly IntegrationEntry[], type: Integ
   if (group === 'additive') return refuse('not-switchable')
   const members = entriesOf(entries, type, key)
   if (group === 'ordered') {
-    const builtIns = members.filter((member) => member.builtIn).map((member) => member.state === 'on' ? member : { ...member, state: 'on' as const })
-    return done(commit(entries, type, key, [...builtIns, ...members.filter((member) => !member.builtIn)]))
+    const sources = members.filter((member) => member.placeholder !== true)
+    const builtIns = sources.filter((member) => member.builtIn).map((member) => member.state === 'on' ? member : { ...member, state: 'on' as const })
+    return done(commit(entries, type, key, [...builtIns, ...members.filter((member) => member.placeholder === true || !member.builtIn)]))
   }
   const target = members.find((member) => member.builtIn)
   const rows = members.map((member) => {

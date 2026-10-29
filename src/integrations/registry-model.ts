@@ -104,6 +104,11 @@ export interface IntegrationEntry {
   readonly isDefault?: boolean
   /** The person's answer to 'Allow in private windows'; unset, `allowedInPrivateWindows` gives the default. */
   readonly privateWindows?: boolean
+  /**
+   * A built-in row that holds a place in a one-list type and gathers nothing: the stand-in for a record type no source
+   * gathers yet. It is never on, a source of the same key lands right after it, and it stays in the list for good.
+   */
+  readonly placeholder?: true
   /** SHA-256 of the pinned declaration; an installed row only. */
   readonly declarationHash?: string
   readonly declaration?: Integration
