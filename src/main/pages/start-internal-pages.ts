@@ -239,6 +239,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         .map((app) => session.fromPartition(partitionFor(app.origin))),
       forgetNameSchemes,
       forgetLoadChoices: () => { loadChoices().forgetAll(); siteDataForgotten() },
+      forgetOnTheFly: async () => { await ctx.onTheFly?.forgetAll() },
+      endOnTheFlyHosts: async () => { await ctx.onTheFly?.endAll() },
       forgetNodeData: forgetIpfsNodeData,
       forgetEarnedLevels: () => { forgetKeptProvenance(); services.scoreProvider.forget() },
       now: Date.now
