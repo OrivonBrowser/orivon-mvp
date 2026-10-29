@@ -85,10 +85,56 @@ describe('readExtensionManifest', () => {
       wantOk: true
     },
     {
-      label: 'an orivon key, rejected not ignored',
+      label: 'an orivon key with a permission that is not a code, rejected not ignored',
       raw: { ...VALID_MV3, orivon: { permissions: ['self'] } },
       wantOk: false,
-      reason: 'Orivon permissions are not supported yet'
+      reason: 'Orivon permissions other than codes are not supported'
+    },
+    {
+      label: 'an orivon key with codes and another permission beside them',
+      raw: { ...VALID_MV3, orivon: { codes: ['ETH_NET_0_1_READONLY'], self: true } },
+      wantOk: false,
+      reason: 'Orivon permissions other than codes are not supported'
+    },
+    {
+      label: 'an orivon key that is not an object',
+      raw: { ...VALID_MV3, orivon: ['ETH_NET_0_1_READONLY'] },
+      wantOk: false,
+      reason: 'Orivon permissions other than codes are not supported'
+    },
+    {
+      label: 'an orivon key with no codes list',
+      raw: { ...VALID_MV3, orivon: {} },
+      wantOk: false,
+      reason: 'Orivon permissions other than codes are not supported'
+    },
+    {
+      label: 'an orivon.codes entry that is not a string',
+      raw: { ...VALID_MV3, orivon: { codes: ['ETH_NET_0_1_READONLY', 7] } },
+      wantOk: false,
+      reason: 'orivon.codes must be a list of strings'
+    },
+    {
+      label: 'an orivon.codes entry that is not a standard code',
+      raw: { ...VALID_MV3, orivon: { codes: ['not a code'] } },
+      wantOk: false,
+      reason: 'orivon.codes names "not a code", which is not a standard code'
+    },
+    {
+      label: 'seventeen orivon.codes entries',
+      raw: { ...VALID_MV3, orivon: { codes: Array.from({ length: 17 }, (_, i) => `CODE${String.fromCharCode(65 + i)}_0_1`) } },
+      wantOk: false,
+      reason: 'orivon.codes asks for 17 codes, more than the 16 an extension may ask for'
+    },
+    {
+      label: 'sixteen orivon.codes entries',
+      raw: { ...VALID_MV3, orivon: { codes: Array.from({ length: 16 }, (_, i) => `CODE${String.fromCharCode(65 + i)}_0_1`) } },
+      wantOk: true
+    },
+    {
+      label: 'an orivon key that asks for no codes',
+      raw: { ...VALID_MV3, orivon: { codes: [] } },
+      wantOk: true
     },
     {
       label: '__MSG_ names, kept as-is',
@@ -202,6 +248,19 @@ describe('readExtensionManifest', () => {
       expect(result.facts.updateUrl).toBe('https://example.com/update.xml')
       expect(result.facts.usesScripting).toBe(true)
     }
+  })
+
+  it('reports the codes orivon.codes asks for, sorted and without repeats, and none without the key', () => {
+    const asked = readExtensionManifest({ ...VALID_MV3, orivon: { codes: ['WEB3_SCORE_0_1', 'ETH_NET_0_1_READONLY', 'WEB3_SCORE_0_1'] } })
+    expect(asked.ok && asked.facts).toMatchObject({ orivonKey: true, requestedCodes: ['ETH_NET_0_1_READONLY', 'WEB3_SCORE_0_1'] })
+    const none = readExtensionManifest(VALID_MV3)
+    expect(none.ok && none.facts).toMatchObject({ orivonKey: false, requestedCodes: [] })
+  })
+
+  it('reads the key off the manifest object itself, never through its prototype', () => {
+    const raw = JSON.parse('{"manifest_version":3,"name":"x","version":"1.0.0","__proto__":{"orivon":{"codes":["ETH_NET_0_1_READONLY"]}}}') as unknown
+    const result = readExtensionManifest(raw)
+    expect(result.ok && result.facts.requestedCodes).toEqual([])
   })
 })
 
@@ -349,6 +408,14 @@ function factsOf (raw: unknown): ExtensionManifestFacts {
 }
 
 describe('describeExtensionInstall', () => {
+  it('lists what the codes it was handed mean, after the permissions, and says how many more past eight', () => {
+    const facts = factsOf({ manifest_version: 3, name: 'Reader', version: '1.0.0', permissions: ['tabs'], orivon: { codes: ['ETH_NET_0_1_READONLY'] } })
+    expect(describeExtensionInstall(facts, 'unpacked', ['Read from the Ethereum network']).detail).toBe(['Read your browsing history', '', 'It uses these from Orivon:', '- Read from the Ethereum network'].join('\n'))
+    const many = Array.from({ length: 10 }, (_, i) => `line ${String(i)}`)
+    expect(describeExtensionInstall(facts, 'unpacked', many).detail).toContain('- and 2 more')
+    expect(describeExtensionInstall(facts, 'unpacked').detail).not.toContain('from Orivon')
+  })
+
   it('says Chrome\'s own all-sites line and adds the Web3 line for <all_urls>', () => {
     const facts = factsOf({ manifest_version: 3, name: 'AllSites', version: '1.0.0', host_permissions: ['<all_urls>'] })
     const description = describeExtensionInstall(facts, 'unpacked')
@@ -504,6 +571,15 @@ describe('updateRequiresConsent', () => {
     const previous = factsOf({ manifest_version: 3, name: 'x', version: '1.0.0', permissions: ['storage'] })
     const next = factsOf({ manifest_version: 3, name: 'x', version: '1.0.1', permissions: ['storage', 'alarms'] })
     expect(updateRequiresConsent(previous, next)).toBe(false)
+  })
+
+  it('is true when the update asks for a code the installed version did not, false when it asks for fewer', () => {
+    const base = { manifest_version: 3, name: 'x', version: '1.0.0' }
+    const one = factsOf({ ...base, orivon: { codes: ['ETH_NET_0_1_READONLY'] } })
+    const two = factsOf({ ...base, version: '1.0.1', orivon: { codes: ['ETH_NET_0_1_READONLY', 'WEB3_SCORE_0_1'] } })
+    expect(updateRequiresConsent(one, two)).toBe(true)
+    expect(updateRequiresConsent(two, one)).toBe(false)
+    expect(updateRequiresConsent(factsOf(base), one)).toBe(true)
   })
 
   it('is false when a warning permission is only added to optional_permissions, not permissions', () => {
