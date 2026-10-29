@@ -1,0 +1,133 @@
+// What a page gets from BTC_NET_0_1 through orivon.use, from a real page in the real shell, against two Esplora fixtures standing in for
+// mempool.space and blockstream.info: the read profile answers the reads of the module in the shapes it declares from the first
+// explorer and the second answers when the first is down, the question names the built-in node with Connection L1, and a broadcast
+// is sent to the first explorer once and to no other, whatever the first answers.
+//
+//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-btc-net.test.ts
+import { afterAll, beforeAll, expect, it } from 'vitest'
+import type { ElectronApplication, Page } from 'playwright'
+import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
+import { BROADCAST_TXID, CONFIRMED_COIN, FEE_ESTIMATES, KNOWN_ADDRESS, KNOWN_TX_HEX, POOL_COIN, TIP_HEIGHT, startEsploraFixture } from '../support/esplora-fixture.js'
+import type { EsploraFixture } from '../support/esplora-fixture.js'
+import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { askUseTracked, bytesOf, hexOf, openSite, readRows, runCode } from './code-support.js'
+import type { AppServer } from './code-support.js'
+
+const READONLY = 'BTC_NET_0_1_READONLY'
+const FULL = 'BTC_NET_0_1'
+/** What the read group offers. */
+const READS = ['addressActivity', 'estimateFees', 'getAddressHistory', 'getBlockHeight', 'getTransaction', 'getUTXOs']
+const SIGNED = new Uint8Array([2, 0, 0, 0, 1, 0xff])
+const UNKNOWN_TX = 'e'.repeat(64)
+
+let app: ElectronApplication
+let chrome: Page
+let first: EsploraFixture
+let second: EsploraFixture
+const servers: AppServer[] = []
+
+beforeAll(async () => {
+  first = await startEsploraFixture()
+  second = await startEsploraFixture()
+  const launched = await launchShell({ env: { ORIVON_TEST_ESPLORA_URL: `http://127.0.0.1:${String(first.port)},http://127.0.0.1:${String(second.port)}` } })
+  app = launched.app
+  chrome = launched.chrome
+  await stubNativeDialogs(app)
+}, 120_000)
+
+afterAll(async () => {
+  await app.close().catch(() => {})
+  await Promise.all(servers.map(async (server) => { await server.close() }))
+  await first.close()
+  await second.close()
+  expect(await assertNoElectronSurvivors()).toEqual([])
+})
+
+it('[app:btc-net-0-1-reads-utxos-after-the-grant] the read profile answers the reads of the module from the built-in Bitcoin node and holds no way to send, and the question names the node with Connection L1', async () => {
+  const opened = await openSite(app, chrome, 'btc-readonly')
+  servers.push(opened.site)
+  const { site, view } = opened
+
+  // The person is asked about the read profile alone, and the row names who answers and how well connected it is.
+  const asked = askUseTracked(site, view, [READONLY])
+  const panel = await waitQuestion(app)
+  await panel.waitForSelector('.q:not(.arming)')
+  const rows = await readRows(panel)
+  expect(rows.map((row) => row.tag)).toEqual([READONLY])
+  expect(rows[0]?.detail).toContain('Answered by mempool.space (Bitcoin) (mempool.space, then blockstream.info) · Connection L1 · Orivon')
+  await answerQuestion(app, 'Allow on this site')
+  const outcome = await asked.outcome
+  expect(outcome).toMatchObject({ handles: [{ code: READONLY }] })
+  expect('handles' in outcome && outcome.handles[0]?.functions.slice().sort()).toEqual(READS)
+
+  const run = await runCode(site, view, READONLY, [
+    { fn: 'getUTXOs', args: [KNOWN_ADDRESS] },
+    { fn: 'getUTXOs', args: ['bc1qnothingatall000000000000000000000000'] },
+    { fn: 'getUTXOs', args: ['not an address'] },
+    { fn: 'getBlockHeight' },
+    { fn: 'estimateFees' },
+    { fn: 'getTransaction', args: [CONFIRMED_COIN.txid] },
+    { fn: 'getTransaction', args: [UNKNOWN_TX] },
+    { fn: 'getAddressHistory', args: [KNOWN_ADDRESS] },
+    { fn: 'addressActivity', args: [KNOWN_ADDRESS, CONFIRMED_COIN.status.block_height + 1] },
+    { fn: 'broadcastTransaction', args: [bytesOf(SIGNED)] }
+  ])
+  const [coins, none, malformed, height, fees, known, unknown, history, activity, send] = run.steps
+  expect(coins).toEqual({ ok: true, value: [{ txid: CONFIRMED_COIN.txid, index: 0, sats: CONFIRMED_COIN.value, height: CONFIRMED_COIN.status.block_height }, { txid: POOL_COIN.txid, index: 1, sats: POOL_COIN.value, height: null }] })
+  expect(none).toEqual({ ok: true, value: [] })
+  expect(malformed).toEqual({ ok: false, code: 'invalid' })
+  expect(height).toEqual({ ok: true, value: TIP_HEIGHT })
+  expect(fees).toEqual({ ok: true, value: { fastest: FEE_ESTIMATES[1], fast: FEE_ESTIMATES[3], normal: FEE_ESTIMATES[6], economy: FEE_ESTIMATES[144] } })
+  expect(known?.ok && hexOf((known.value as { raw: unknown }).raw)).toBe(KNOWN_TX_HEX)
+  expect(known?.ok && (known.value as { height: number, confirmations: number })).toMatchObject({ height: CONFIRMED_COIN.status.block_height, confirmations: TIP_HEIGHT - CONFIRMED_COIN.status.block_height + 1 })
+  expect(unknown).toEqual({ ok: true, value: null })
+  expect(history).toEqual({ ok: true, value: [{ txid: POOL_COIN.txid, height: null, sats: POOL_COIN.value }, { txid: CONFIRMED_COIN.txid, height: CONFIRMED_COIN.status.block_height, sats: CONFIRMED_COIN.value }] })
+  expect(activity).toEqual({ ok: true, value: [{ txid: POOL_COIN.txid, height: null }] })
+  // The read profile has no function that sends, however the page names it.
+  expect(send).toEqual({ ok: false, code: 'absent' })
+
+  // Only mempool.space was asked, by reads, and a malformed address never left this computer.
+  expect(second.requests).toEqual([])
+  expect(first.requests.every((request) => request.method === 'GET')).toBe(true)
+  expect(first.requests.map((request) => request.url).filter((url) => url.includes('not'))).toEqual([])
+
+  // With mempool.space down, blockstream.info answers the same read.
+  first.down = true
+  const failover = await runCode(site, view, READONLY, [{ fn: 'getBlockHeight' }, { fn: 'getUTXOs', args: [KNOWN_ADDRESS] }])
+  expect(failover.steps[0]).toEqual({ ok: true, value: TIP_HEIGHT })
+  expect(failover.steps[1]?.ok).toBe(true)
+  expect(second.requests.map((request) => request.url)).toEqual(['/blocks/tip/height', `/address/${KNOWN_ADDRESS}/utxo`])
+  first.down = false
+  expect(await questionGone(app)).toBe(true)
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS * 2)
+
+it('[app:btc-net-0-1-broadcast-sends-once] a granted broadcast posts the signed transaction to the first explorer once and answers its id; a refusal or an outage is answered as such and the second explorer never gets the transaction', async () => {
+  const opened = await openSite(app, chrome, 'btc-broadcast', [{ code: FULL, groups: ['read', 'broadcast'] }])
+  servers.push(opened.site)
+  const { site, view } = opened
+  first.requests.length = 0
+  second.requests.length = 0
+
+  const sent = await runCode(site, view, FULL, [{ fn: 'broadcastTransaction', args: [bytesOf(SIGNED)] }, { fn: 'getBlockHeight' }])
+  expect(sent.functions).toContain('broadcastTransaction')
+  expect(sent.steps).toEqual([{ ok: true, value: BROADCAST_TXID }, { ok: true, value: TIP_HEIGHT }])
+  expect(first.requests.filter((request) => request.method === 'POST')).toEqual([{ method: 'POST', url: '/tx', host: expect.stringContaining('127.0.0.1'), body: Buffer.from(SIGNED).toString('hex') }])
+
+  // An explorer that refuses the transaction says so once, and it is not offered to another.
+  first.broadcast = 'refuse'
+  const refused = await runCode(site, view, FULL, [{ fn: 'broadcastTransaction', args: [bytesOf(SIGNED)] }])
+  expect(refused.steps).toEqual([{ ok: false, code: 'invalid' }])
+  // One that is down is unavailable, and the transaction is still sent to no other.
+  first.broadcast = 'accept'
+  first.down = true
+  const down = await runCode(site, view, FULL, [{ fn: 'broadcastTransaction', args: [bytesOf(SIGNED)] }])
+  expect(down.steps).toEqual([{ ok: false, code: 'unavailable' }])
+  first.down = false
+
+  expect(first.requests.filter((request) => request.method === 'POST')).toHaveLength(3)
+  expect(second.requests.filter((request) => request.method === 'POST')).toEqual([])
+  expect(await questionGone(app)).toBe(true)
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS * 2)
