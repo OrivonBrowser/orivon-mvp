@@ -19,16 +19,20 @@ export interface RegistryProvidersOptions {
   readonly held: (code: string) => readonly CodeProvider[]
   readonly coreFor: (code: string) => readonly CodeProvider[]
   /**
-   * The provider of an installed row whose integration runs as a page in its own host, or undefined for any other row. It is asked
+   * The provider of an installed row whose integration runs as a page or a component in its own host, or undefined for any other row. It is asked
    * for each row each time the order is read, and the answer is kept while the row's pinned declaration is the same.
    */
   readonly hosted?: (entry: IntegrationEntry) => CodeProvider | undefined
 }
 
-/** A row that serves one namespace or record type answers only for it, whatever else its provider serves. */
+/**
+ * A row that serves one namespace or record type answers only for it, whatever else its provider serves. What the provider says it
+ * answers in each group of a code (`CodeProvider.groups`: a node declared for a profile) goes with it, or the router would hand the
+ * node every function of the module, a broadcast included.
+ */
 function restrictedTo (entry: IntegrationEntry, provider: CodeProvider): CodeProvider {
   if (entry.type !== 'name-resolution' && entry.type !== 'data-gathering') return provider
-  return { id: provider.id, name: provider.name, where: provider.where, codes: provider.codes, keys: [entry.key], call: (code, fn, args, context) => provider.call(code, fn, args, context) }
+  return { id: provider.id, name: provider.name, where: provider.where, codes: provider.codes, keys: [entry.key], ...(provider.groups === undefined ? {} : { groups: provider.groups }), call: (code, fn, args, context) => provider.call(code, fn, args, context) }
 }
 
 export function createRegistryProviders ({ integrations, held, coreFor, hosted }: RegistryProvidersOptions): RegistryProviders {

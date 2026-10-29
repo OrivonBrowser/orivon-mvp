@@ -11,6 +11,7 @@ import { createStandardsService } from '../../standards/standards-service.js'
 import type { DetailReply, EntryReply } from '../entry-commands.js'
 import type { DetailFacts } from '../entry-detail.js'
 import { integrationsDomain } from '../integrations-domain.js'
+import { removeIntegration as removeInstalled } from '../remove-integration.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { ORIGIN, builtIn, grantFor, installed, nodeDeclaration, profile } from './support.js'
@@ -227,7 +228,15 @@ describe('a built-in survives every way a person has to remove an integration', 
   it('is refused by the page\'s command, the service, the edit and a change that would drop it', async () => {
     const service = withWallet()
     const before = service.entries().map((row) => row.id)
-    expect(await ask(service)({ type: 'remove', id: 'builtin:a' })).toEqual({ ok: false, reason: 'built-in' })
+    const remove = (id: string) => removeInstalled({
+      integrations: service,
+      bundles: { release: vi.fn(async () => {}) },
+      registry: { uninstall: vi.fn() },
+      use: { forgetPrincipal: vi.fn(), forgetCodeEverywhere: vi.fn() },
+      endHost: async () => {}
+    }, id)
+    const domain = integrationsDomain({ service, modules: [], remove })
+    expect(await domain.handle({ type: 'remove', id: 'builtin:a' }, caller)).toEqual({ ok: false, reason: 'built-in' })
     expect(service.uninstall('builtin:a')).toEqual({ ok: false, reason: 'built-in' })
     expect(removeIntegration(service.entries(), 'builtin:a')).toEqual({ ok: false, reason: 'built-in' })
     expect(service.change((entries) => ({ ok: true, entries: entries.filter((row) => row.id !== 'builtin:a') }))).toEqual({ ok: false, reason: 'built-in' })

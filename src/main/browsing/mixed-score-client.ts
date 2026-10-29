@@ -1,6 +1,8 @@
 // Asks every Web3 Score provider the registry has on about a page and mixes what they answer (../../trust/score-mix.ts).
 // Each provider has a client of its own, so the files one provider served are never taken for another's, and a provider
 // that is turned off or removed takes its kept answers with it.
+import { mixOperation } from '../../trust/operation-mix.js'
+import type { OperationMix } from '../../trust/operation-mix.js'
 import { mixedVerdict } from '../../trust/score-mix.js'
 import type { MixedVerdict, ScoreSource } from '../../trust/score-mix.js'
 import { createScoreProviderClient } from './score-provider-client.js'
@@ -18,6 +20,8 @@ export interface MixedScoreClient {
   readonly verdictFor: (id: string | undefined, waitMs?: number, origin?: string) => Promise<MixedVerdict>
   /** What the providers say of the connection of an installed integration, by the identifier of the content it was pinned from (`connectionIdOf`), mixed as `verdictFor` mixes a website. Never throws. */
   readonly connectionFor: (id: string | undefined, waitMs?: number, origin?: string) => Promise<MixedVerdict>
+  /** What the providers say of the contract an operation calls, by its CAIP-10 account (`caip10For`), mixed by `mixOperation`: the lowest level any gave. Past `waitMs` a provider that has not answered is `pending` and its lookup carries on. Never throws. */
+  readonly operationFor: (id: string | undefined, waitMs?: number, origin?: string) => Promise<OperationMix>
   /** The first provider in the order that has rated that connection, from what the providers last settled; asks no one. Undefined when none has, and after `forget`. */
   readonly connectionKnown: (id: string, origin?: string) => { readonly level: number, readonly by: string } | undefined
   /** The first provider's own name; its address when its description cannot be read; undefined with none on. Never throws. */
@@ -45,10 +49,12 @@ export function createMixedScoreClient (deps: MixedScoreDeps): MixedScoreClient 
     })
   }
 
-  /** The clients to ask: every one in the person's order, or only the first when mixing is off. */
-  function askedClients (mixing: boolean): ScoreProviderClient[] {
-    const everyClient = clientsFor(sources())
-    return mixing ? everyClient : everyClient.slice(0, 1)
+  /** The providers to ask, each with its client: every one in the person's order, or only the first when mixing is off. */
+  function asked (mixing: boolean): { readonly clients: ScoreProviderClient[], readonly names: string[] } {
+    const listed = sources()
+    const everyClient = clientsFor(listed)
+    const count = mixing ? everyClient.length : 1
+    return { clients: everyClient.slice(0, count), names: listed.slice(0, count).map((source) => source.name) }
   }
 
   return {
@@ -58,16 +64,23 @@ export function createMixedScoreClient (deps: MixedScoreDeps): MixedScoreClient 
     },
     async verdictFor (id, waitMs, origin) {
       const mixing = mixOn()
-      const verdicts = await Promise.all(askedClients(mixing).map(async (client) => await client.verdictFor(id, waitMs, origin)))
-      return mixedVerdict(verdicts, mixing)
+      const { clients: asking, names } = asked(mixing)
+      const verdicts = await Promise.all(asking.map(async (client) => await client.verdictFor(id, waitMs, origin)))
+      return mixedVerdict(verdicts, mixing, names)
     },
     async connectionFor (id, waitMs, origin) {
       const mixing = mixOn()
-      const verdicts = await Promise.all(askedClients(mixing).map(async (client) => await client.connectionVerdictFor(id, waitMs, origin)))
-      return mixedVerdict(verdicts, mixing)
+      const { clients: asking, names } = asked(mixing)
+      const verdicts = await Promise.all(asking.map(async (client) => await client.connectionVerdictFor(id, waitMs, origin)))
+      return mixedVerdict(verdicts, mixing, names)
+    },
+    async operationFor (id, waitMs, origin) {
+      const { clients: asking, names } = asked(mixOn())
+      const verdicts = await Promise.all(asking.map(async (client) => await client.operationVerdictFor(id, waitMs, origin)))
+      return mixOperation(verdicts, names)
     },
     connectionKnown (id, origin) {
-      for (const client of askedClients(mixOn())) {
+      for (const client of asked(mixOn()).clients) {
         const settled = client.connectionSettled(id, origin)
         if (settled?.status === 'judged') return { level: settled.evaluation.trustlessity.level, by: settled.provider.name }
       }

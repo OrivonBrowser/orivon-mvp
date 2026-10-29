@@ -4,7 +4,7 @@
 // manifest itself (manifest.entry unioned with manifest.assets, ADR-0011)
 // once this file has fetched and parsed it, since the passive discovery
 // trigger this exists for (README.md) never has anything but hintedUrl to
-// start from. Every byte goes to the origin's staging area as it arrives
+// start from. Every byte goes to the fetch's own staging area as it arrives
 // and is hashed from there (fetch/asset.ts): nothing is held whole in
 // memory. The site's own published hash tree (ddoc-declaration.ts) is
 // fetched too and handed on beside the computed tree, never compared here:
@@ -42,7 +42,7 @@ export interface FetchBundleOk {
   readonly canonicalOrigin: string
   readonly manifest: Manifest
   readonly tree: BundleTree
-  /** Every leaf, manifest included, waiting in the origin's staging area -- see StagedAsset. */
+  /** Every leaf, manifest included, waiting in the fetch's staging area -- see StagedAsset. */
   readonly entries: readonly StagedAsset[]
   /** The manifest response's validators, for the next check to be conditional on. */
   readonly validators?: ManifestValidators
@@ -101,6 +101,7 @@ async function fetchManifest (
   canonicalOrigin: string,
   pinnedAddresses: readonly string[],
   storage: LoaderStorage,
+  area: string,
   budget: ByteBudget,
   bundleSignal: AbortSignal,
   validators: ManifestValidators | undefined,
@@ -128,7 +129,7 @@ async function fetchManifest (
   warnIgnoredFields(canonicalOrigin, parsed.ignoredFields)
   for (const note of parsed.ignoredIntegrations) console.warn(`[loader] ${canonicalOrigin}'s manifest: ${note}`)
   try {
-    const staged = await stageBytes(storage, canonicalOrigin, MANIFEST_PATH, bytes)
+    const staged = await stageBytes(storage, canonicalOrigin, area, MANIFEST_PATH, bytes)
     return { manifest: parsed.manifest, staged, validators: validatorsFrom(fetched.response) }
   } catch (error) {
     console.error('[loader] could not stage the manifest', canonicalOrigin, error)
@@ -150,9 +151,11 @@ function warnIgnoredFields (canonicalOrigin: string, ignored: readonly string[])
  * is read off the manifest itself, once it is fetched below, never supplied
  * by a caller. See README.md, Design notes.
  *
- * Empties `origin`'s staging area first; on success the staged entries are
- * the caller's (index.ts installs or discards them), on any rejection they
- * are cleared again here.
+ * Stages into a staging area of its own, so another fetch of the same origin
+ * running meanwhile neither sees nor deletes these files. On success the staged
+ * entries are the caller's (index.ts installs or discards them, either way
+ * ending the area with `clearStagingOf`); on any rejection the area is cleared
+ * here.
  *
  * `validators` (update-check.ts) makes the manifest request conditional; a
  * 304 then ends the fetch as `notModified`, before any asset is requested.
@@ -178,18 +181,11 @@ export async function fetchBundle (
   if (limits.signal?.aborted === true) bundleController.abort()
   limits.signal?.addEventListener('abort', forwardLeft, { once: true })
   const bundleTimer = setTimeout(() => { bundleController.abort() }, BUNDLE_TIMEOUT_MS)
-  let result: FetchBundleResult | undefined
   try {
-    result = await fetchStaged(fetchFn, canonicalOrigin, resolveFn, storage, limits, bundleController, validators)
-    return result
+    return await fetchStaged(fetchFn, canonicalOrigin, resolveFn, storage, limits, bundleController, validators)
   } finally {
     clearTimeout(bundleTimer)
     limits.signal?.removeEventListener('abort', forwardLeft)
-    if (result === undefined || !result.ok) {
-      await storage.clearStaging(canonicalOrigin).catch((error: unknown) => {
-        console.error('[loader] could not clear a failed fetch\'s staging area', canonicalOrigin, error)
-      })
-    }
   }
 }
 
@@ -217,18 +213,40 @@ async function fetchStaged (
   }
   if (!originResult.ok) return rejected(originResult.reason)
 
+  let area: string
   try {
-    await storage.clearStaging(canonicalOrigin)
+    area = await storage.beginStaging(canonicalOrigin)
   } catch (error) {
-    console.error('[loader] could not clear the staging area', canonicalOrigin, error)
+    console.error('[loader] could not open a staging area', canonicalOrigin, error)
     return rejected(`the bundle for ${canonicalOrigin} could not be written to local storage`)
   }
-
-  // The ONLY resolution this install performs: every fetch below gets these
+  // The ONLY resolution this install performs: every fetch from here on gets these
   // SAME validated literals, never a fresh, unguarded re-resolution.
-  const pinnedAddresses = originResult.addresses
+  let result: FetchBundleResult | undefined
+  try {
+    result = await fetchIntoArea(fetchFn, canonicalOrigin, originResult.addresses, storage, area, limits, bundleController, validators)
+    return result
+  } finally {
+    if (result === undefined || !result.ok) {
+      await storage.clearStaging(canonicalOrigin, area).catch((error: unknown) => {
+        console.error('[loader] could not clear a failed fetch\'s staging area', canonicalOrigin, error)
+      })
+    }
+  }
+}
+
+async function fetchIntoArea (
+  fetchFn: Fetch,
+  canonicalOrigin: string,
+  pinnedAddresses: readonly string[],
+  storage: LoaderStorage,
+  area: string,
+  limits: FetchLimits,
+  bundleController: AbortController,
+  validators: ManifestValidators | undefined
+): Promise<FetchBundleResult> {
   const budget = new ByteBudget(limits.bundleBytes)
-  const fetchedManifest = await fetchManifest(fetchFn, canonicalOrigin, pinnedAddresses, storage, budget, bundleController.signal, validators, retryBackoffFor(canonicalOrigin, limits.retryBackoffMs))
+  const fetchedManifest = await fetchManifest(fetchFn, canonicalOrigin, pinnedAddresses, storage, area, budget, bundleController.signal, validators, retryBackoffFor(canonicalOrigin, limits.retryBackoffMs))
   if ('ok' in fetchedManifest) return fetchedManifest
   const { manifest } = fetchedManifest
 
@@ -245,7 +263,7 @@ async function fetchStaged (
   if (fetchedDeclaration !== undefined && 'ok' in fetchedDeclaration) return fetchedDeclaration
   const declaration = fetchedDeclaration
 
-  const context = { fetchFn, canonicalOrigin, pinnedAddresses, storage, budget, assetCap: limits.assetBytes, bundleSignal: bundleController.signal, retryBackoffMs: retryBackoffFor(canonicalOrigin, limits.retryBackoffMs) }
+  const context = { fetchFn, canonicalOrigin, area, pinnedAddresses, storage, budget, assetCap: limits.assetBytes, bundleSignal: bundleController.signal, retryBackoffMs: retryBackoffFor(canonicalOrigin, limits.retryBackoffMs) }
   const assets = await forEachBounded(assetPaths, FETCH_CONCURRENCY, async (path) => await fetchAssetToStaging(context, path), () => { bundleController.abort() })
   if (!Array.isArray(assets)) return assets
   const entries = [fetchedManifest.staged, ...assets]

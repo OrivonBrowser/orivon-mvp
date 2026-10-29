@@ -41,7 +41,7 @@ function header (first: IntegrationRow, detail: EntryDetail | null, ctx: PageCon
         origin(first, detail),
         detail === null ? h('p', { className: 'muted', textContent: healthWords(first.health) }) : chips(detail))),
     detail?.turnedOffByOrivon === undefined ? null
-      : h('div', { className: 'banner turned-off', role: 'status', textContent: `Turned off by Orivon: ${detail.turnedOffByOrivon}` }))
+      : h('div', { className: 'banner entry-turned-off', role: 'status', textContent: `Turned off by Orivon: ${detail.turnedOffByOrivon}` }))
 }
 
 export function entryView (sections: readonly EntrySection[]): PageView {

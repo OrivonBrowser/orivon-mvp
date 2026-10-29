@@ -119,12 +119,36 @@ request arrives on a channel of the host's web contents of its own and is answer
 ([`src/main/integration-host/net-bridge.ts`](../../src/main/integration-host/net-bridge.ts)) for the principal the pool bound
 to the host, only from its main frame; each socket's bytes travel on a port that only that frame receives. A host is given
 `net` only when it is started, from the declaration's type and the grant then held; the broker reads the grant at every call, and
-a change that takes it away ends the sockets already open. A datagram socket and a listening server are refused.
+a change that takes it away ends the sockets already open. The host of a tunnel that holds the grant is also given `provideTunnel`, from the same two facts, and a change that takes the grant away stops that tunnel's server. A datagram socket and a listening server are refused.
 
 **Tunnels.** An integration whose type is `tunnel` calls `provideTunnel(open)` once. The browser calls
-`open({ host, port })` for each connection routed through it and takes back the stream: `readable` and
-`writable` carrying plaintext bytes, as a `TcpSocket`'s do. The target is all the integration is told
-of a connection. `open` carries the `tcp` kind; a `udp` kind has no opener on this surface yet (provisional: the first UDP tunnel integration settles its shape).
+`open({ host, port, isolation })` for each connection routed through it and takes back the stream: `readable` and
+`writable` carrying plaintext bytes, as a `TcpSocket`'s do. The target and its isolation token are all the integration is told
+of a connection. The token is the same for every connection of one identity the browser keeps apart (a site, a profile, a temporary
+session, a node) and differs between identities, and it names no origin: a tunnel that isolates its circuits by it, as Tor does by a
+SOCKS sign-in, gives each identity circuits of its own. The browser cannot check that a tunnel does; a Web3 Score judges that. `open` carries the `tcp` kind; a `udp` kind has no opener on this surface yet (provisional: the first UDP tunnel integration settles its shape), so an entry whose `kinds` lack `tcp` is not installed.
+
+The browser serves a tunnel integration on a SOCKS5 server of its own
+([`src/main/route/integration-tunnel-server.ts`](../../src/main/route/integration-tunnel-server.ts)), one per integration, so the
+route providers and fronts that carry a tunnel carry this one. It listens on loopback only and takes one password, a secret made for
+each start, so another program on this computer is never carried. The user name a stream signs in with is the isolation name the
+route made for its identity; the server keys it again under a secret of the profile with the integration's principal, which is the
+token `open` receives. Two identities get different tokens, one identity the same token on every stream, and two tunnel integrations
+never see the same one. A stream asked for a destination on the local network is refused by the broker when the integration dials it.
+
+A stream does not travel on the host's channel. The browser asks for one with `tunnel-open { id, host, port, isolation }` and the
+document answers `tunnel-opened { id, ok }`; the stream's bytes travel on a port made for it, which only the host's main frame
+receives, behind the credit windows a socket has (256 KiB each way, frames of at most 64 KiB). The page's `readable` and `writable`
+cannot cross the bridge between the host's two worlds, so the main world pipes them to the socket the isolated world built over that
+port, with the stream code `net` uses; only bytes cross. A chunk the page writes that is not bytes is refused, and the rest is copied
+and cut to frames before it is sent. The browser trusts nothing the document sends on that port
+([`src/main/integration-host/tunnel-bridge.ts`](../../src/main/integration-host/tunnel-bridge.ts)): it counts each stream's bytes
+against the credit it gave and errors the stream on an overrun, an oversize frame or a frame that is not one a stream may send, and it
+gives credit back only once the client of the loopback server has taken what the document sent. A host carries 64 streams at once,
+apart from the 32 calls of its channel. An open the document does not answer ends after 50 s; a stream with bytes owed to it that the
+document does not take ends after 120 s; a quiet stream with nothing owed never ends. When the host exits, is replaced or is removed,
+every stream ends and the client socket of each is destroyed in the same turn, and a stream the document opens after its client left is
+closed at once.
 
 ## The channel
 
@@ -139,10 +163,10 @@ is dropped and its ports are closed. The types and their validators are in
 | `call { id, code, fn, args, depth, deadlineAt }` | to the document | Answer this call. It carries what `context` carries and nothing about the asker. |
 | `cancel { id }` | to the document | The answer is no longer wanted: the deadline passed or the asker left. |
 | `reply { id, ok, value \| code }` | from the document | The answer to a `call`, or the code the function threw. |
-| `ready { provides }` | from the document | The codes `provide` has run for. It narrows the declaration's codes and never widens them. |
+| `ready { provides, tunnel? }` | from the document | The codes `provide` has run for. It narrows the declaration's codes and never widens them. `tunnel` says `provideTunnel` has run. |
 | `use { id, codes, groups? }`, `call-code { id, code, fn, args, serving? }` | from the document | The integration's `use` and the calls of its handles. |
 | `answer { id, ok, value \| code }` | to the document | The answer to a `use` or a `call-code`. |
-| `tunnel-open`, `tunnel-opened` | both | A connection routed through a tunnel integration. |
+| `tunnel-open { id, host, port, isolation }`, `tunnel-opened { id, ok }` | to the document, from the document | A connection routed through a tunnel integration, and whether the document opened it. The stream's bytes are on a port of their own. |
 
 - **Who speaks is the port.** A message that names a caller, an origin, a declaration, a depth, a deadline or a party is refused
   `'invalid'` and struck. The integration is sent its call's id, code, function, arguments, depth and deadline, and no party.
@@ -192,6 +216,8 @@ afterwards never runs, and one changed before it is refused. The document's prel
 makes the Worker at the first call, from the glue by its own address, so the page policy stays the loader's baseline: no `data:` or
 `blob:` module is ever imported. It stands the same `provide` and `use` a page host gets in its main world, on an object only the preload's isolated world holds, so a function is handed the same context and a failure carries its kind the same way. The Worker's files are the host session's, over its private file system.
 
+**Who asks.** The rows of a component are providers of the router, as the rows of a page are: the provider is made from the codes the pinned declaration provides, spelt as the declaration spells them (`CALC_0_1@component-logic.eth` with its definer, or a bare code), and answers a caller only after the broker has checked that caller's grant for the code (for an integration, its declared `uses`). A site's `orivon.use` of the code, and a call the browser makes for itself, reach the component through the host's channel. The host starts at the first call when none runs, and a failure of any kind reaches the asker as `'unavailable'`. The question that asks what a site may use and the site's Uses page name the answerer by its row's name and where it runs: a hidden page of the site's host for a page row, and a hidden program of the site's host for a component row.
+
 **What crosses.** A `value` becomes the browser's own: an integer is a safe integer (a number outside that range, or an integer
 beyond it, is `'invalid'`), a number is finite, bytes are a `Uint8Array`, an object is built without a prototype with each name once,
 and a table is walked to a depth of eight and at most 65,536 nodes. The provider's failure kind reaches the host document as the
@@ -202,6 +228,20 @@ document queues calls and sends the next only when the last has answered. A call
 inside (a loop in WebAssembly never yields), so the Worker is terminated, the call is `'timeout'`, and the next call starts a
 fresh Worker; a queued call whose deadline passes is dropped unsent. `serving` on `uses.call` names the call being served: it is
 answered through the `use` bound to that call, and any other value is `'invalid'`.
+
+**Sockets.** A component of a type that reaches the network (a network node, data gathering) is given `wasi:sockets` only while
+its integration holds that type's grant, and the answer is read from the browser's record at each Worker start, never from the
+bundle, the declaration or the host document: a Worker started after the grant was taken back has no sockets, and glue that names
+them is refused. The sockets are the integration's own broker sockets, filed under `integration:<origin>#<declarationId>` with its
+own route identity and the reach rule of an egress integration (no loopback, local network or link-local address), reached through
+the host document by one request and answer for each connect, lookup, read and write, and for each of a socket's other calls. A
+read asks for at most 64 KiB and a write sends at most 64 KiB, so a long transfer is many round trips; the cost is measured in
+the practice tests. The component has no listener and no datagram socket at any scope: a bind is refused, so a component never
+makes this computer reachable from anything. A taken-back grant ends every socket `'revoked'`, which stops the component where
+it is rather than letting it retry, and the Worker's end closes every socket it held. The background instance is given sockets
+the same way, so a node can sync there.
+In this build a site's component node installs only through the test build's install seam: the install gate refuses it until its
+conformance vectors run through the component runner.
 
 A component may also export `orivon:integration/background`, `run`, which keeps it working between calls. The browser starts it once, only
 under the integration's Background execution grant, in a second instance that shares the host's files with the instance serving

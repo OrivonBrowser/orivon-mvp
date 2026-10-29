@@ -155,6 +155,7 @@ export function socketErrorCode (error: unknown): string {
     case 'EADDRNOTAVAIL': return 'address-not-bindable'
     case 'EHOSTUNREACH': case 'ENETUNREACH': return 'remote-unreachable'
     case 'ETIMEDOUT': return 'timeout'
+    case 'ENOTSUP': return 'not-supported'
   }
   switch (code) {
     case 'denied': return 'access-denied'

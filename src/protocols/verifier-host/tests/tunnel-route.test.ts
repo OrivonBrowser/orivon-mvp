@@ -109,14 +109,16 @@ describe('the route a request takes', () => {
     expect(spied.direct).toEqual([])
   }, 40_000)
 
-  it('treats a mark a page could have forged as no mark at all when it is not exactly a tunnel', async () => {
+  it('refuses a mark that is not exactly a tunnel, which a page could have forged, and reads nothing for it, through a tunnel or direct', async () => {
     const spied = deps()
     const host = await startHost(config(), spied)
     running.push(host)
-    await new Promise<void>((resolve, reject) => {
-      request({ host: '127.0.0.1', port: host.port, path: '/', servername: 'fixture.eth', rejectUnauthorized: false, headers: { host: 'fixture.eth', 'x-orivon-partition': 'https://fixture.eth', 'x-orivon-route': 'Nym' } }, (res) => { res.resume(); res.on('end', resolve) }).on('error', reject).end()
+    const status = await new Promise<number>((resolve, reject) => {
+      request({ host: '127.0.0.1', port: host.port, path: '/', servername: 'fixture.eth', rejectUnauthorized: false, headers: { host: 'fixture.eth', 'x-orivon-partition': 'https://fixture.eth', 'x-orivon-route': 'Nym' } }, (res) => { res.resume(); res.on('end', () => { resolve(res.statusCode ?? 0) }) }).on('error', reject).end()
     })
+    expect(status).toBe(400)
     expect(spied.routed).toEqual([])
+    expect(spied.direct).toEqual([])
   })
 })
 
@@ -124,7 +126,7 @@ describe('two tunnels at once', () => {
   /** A host whose routed fetch is told apart by the tunnel it was made for, so each says what went through it. */
   function perTunnel () {
     const made: TunnelRoute[] = []
-    const through: Record<TunnelRoute, string[]> = { nym: [], socks5: [] }
+    const through: Record<TunnelRoute, string[]> = { nym: [], socks5: [], integration: [] }
     const gw = fakeGateways(dag.blocks)
     const spied = deps({
       routedFetch: (tunnel) => {
@@ -148,6 +150,30 @@ describe('two tunnels at once', () => {
     expect(through.nym.length, 'and the proxy\'s website never used Nym\'s').toBe(before)
     expect(spied.direct).toEqual([])
   })
+
+  it('reads a website of the third-party tunnel through its fetch alone, never another tunnel\'s and never direct', async () => {
+    const { spied, through, made } = perTunnel()
+    const host = await startHost(config(), spied)
+    running.push(host)
+    expect(await get(host.port, 'fixture.eth', 'integration')).toEqual({ status: 200, body: '<h1>fixture</h1>' })
+    expect(through.integration.length).toBeGreaterThan(0)
+    expect(through.nym).toEqual([])
+    expect(through.socks5).toEqual([])
+    expect(spied.direct).toEqual([])
+    expect(made).toEqual(['integration'])
+  })
+
+  it('fails the website of a third-party tunnel that is down without trying the built-in tunnels or the direct fetch', async () => {
+    const { spied, through } = perTunnel()
+    const down = deps({ routedFetch: (tunnel) => tunnel === 'integration' ? async () => { throw new TunnelUnavailable('the tunnel integration is down') } : spied.routedFetch(tunnel) })
+    const host = await startHost(config(), down)
+    running.push(host)
+    const answer = await get(host.port, 'fixture.eth', 'integration', '/', true)
+    expect(answer.status).toBeGreaterThanOrEqual(500)
+    expect(through.nym).toEqual([])
+    expect(through.socks5).toEqual([])
+    expect(down.direct).toEqual([])
+  }, 40_000)
 
   it('starts the protocols of a tunnel at the first request that names it, and no more than once', async () => {
     const { spied, made } = perTunnel()
@@ -190,7 +216,8 @@ describe('two tunnels at once', () => {
     await get(host.port, 'unknown.eth', 'nym')
     await get(host.port, 'unknown.eth', 'socks5')
     await get(host.port, 'other.eth', 'socks5')
-    expect(starts).toEqual([undefined, 'nym', 'socks5'])
+    await get(host.port, 'unknown.eth', 'integration')
+    expect(starts).toEqual([undefined, 'nym', 'socks5', 'integration'])
   })
 })
 

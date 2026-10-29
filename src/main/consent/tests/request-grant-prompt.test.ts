@@ -95,6 +95,13 @@ describe('createGrantPrompt', () => {
     expect(askQuestion).not.toHaveBeenCalled()
   })
 
+  it('leads the facts with the red line when a provider warns about the site', async () => {
+    askQuestion.mockResolvedValueOnce({ response: 1, checkboxChecked: false })
+    const consent = createGrantPrompt(brokerWithManifest(manifestWith({ fs: {} })), async () => ({ level: undefined, badge: undefined, warnings: [{ by: 'Kann', kind: 'phishing' }] }))
+    await consent(ORIGIN, 'fs', [])
+    expect((specOf() as { facts?: string[] }).facts?.[0]).toBe('Warning from Kann: phishing')
+  })
+
   it('a softening of 4 keeps the question out of the warning style for an unlimited declaration', async () => {
     askQuestion.mockResolvedValueOnce({ response: 1, checkboxChecked: false })
     const manifest = manifestWith({ net: { https: { connect: ['*:*'] } } })

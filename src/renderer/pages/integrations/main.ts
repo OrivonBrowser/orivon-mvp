@@ -49,7 +49,7 @@ function context (): PageContext {
     request: async <T>(type: string, body?: object) => await state.request<T>(type, body),
     navigate,
     refresh: () => { void reload() },
-    repaint: () => { redrawKeepingFocus(app, draw) },
+    repaint: () => { gate.request(() => { redrawKeepingFocus(app, draw) }) },
     holdRedraws: () => gate.hold(),
     announce: (words) => { live.textContent = words },
     say: (words) => {
@@ -120,7 +120,7 @@ async function start (): Promise<void> {
   const resolved = placeFor(location.pathname, location.search)
   place = resolved.place
   if (resolved.canonical !== null) history.replaceState(null, '', resolved.canonical)
-  onArmChange(() => { redrawKeepingFocus(app, draw) })
+  onArmChange(() => { gate.request(() => { redrawKeepingFocus(app, draw) }) })
   draw()
   window.addEventListener('popstate', () => {
     place = placeFor(location.pathname, location.search).place

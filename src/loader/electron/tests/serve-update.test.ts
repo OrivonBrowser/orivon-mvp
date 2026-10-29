@@ -2,7 +2,8 @@
 // previous bundle's files stay servable for the rest of the process (a page
 // still running it may lazily load one), and the next start prunes them.
 
-import { mkdtemp } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { mkdir, mkdtemp, readdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -10,6 +11,7 @@ import type { Session } from 'electron'
 import { bundleTree } from '../../../broker/policy/bundle-hash.js'
 import { fromBundleTree } from '../../../broker/policy/pin.js'
 import { nodeLoaderStorage } from '../../cache/node-storage.js'
+import { appRootDirectoryName } from '../../cache/storage.js'
 import type { AppRequestHandler } from '../../serve/serve.js'
 import { manifestJson, utf8 } from '../../tests/test-helpers.js'
 
@@ -84,11 +86,13 @@ describe('a cached bundle that fails verification', () => {
 describe('restorePinnedServing at the next start', () => {
   it('prunes the files the pin no longer declares, and clears leftover staging', async () => {
     const origin = 'https://prune-at-start.example'
-    const storage = nodeLoaderStorage(await mkdtemp(join(tmpdir(), 'orivon-prune-start-')))
+    const userData = await mkdtemp(join(tmpdir(), 'orivon-prune-start-'))
+    const storage = nodeLoaderStorage(userData)
     await pinFiles(storage, origin, { '/index.html': 'v2' })
     await storage.writeAsset(origin, '/chunk-old.js', utf8('left by v1'))
-    const leftover = await storage.openStaged(origin)
-    await leftover.close()
+    const leftoverArea = join(userData, 'apps', appRootDirectoryName(origin), 'staging', randomUUID())
+    await mkdir(leftoverArea, { recursive: true })
+    await writeFile(join(leftoverArea, randomUUID()), 'left by a run that crashed')
 
     const session = fakeSession()
     vi.doMock('electron', () => ({ session: { fromPartition: () => session } }))
@@ -97,7 +101,7 @@ describe('restorePinnedServing at the next start', () => {
 
     expect(await storage.readAsset(origin, '/chunk-old.js')).toBeUndefined()
     expect(await storage.readAsset(origin, '/index.html')).toBeDefined()
-    expect(await storage.readStaged(origin, leftover.id)).toBeUndefined()
+    await expect(readdir(join(userData, 'apps', appRootDirectoryName(origin), 'staging'))).rejects.toMatchObject({ code: 'ENOENT' })
 
     vi.doUnmock('electron')
   })

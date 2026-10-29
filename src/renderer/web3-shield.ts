@@ -9,7 +9,9 @@
 // (`styles/web3-level.css`). Painting only sets attributes, so a repaint never
 // rebuilds either element.
 
+import { differenceNote } from '../trust/mix-words.js'
 import { siteClassOfLevel } from '../trust/site-class.js'
+import { warningNote } from '../trust/warning-words.js'
 import type { ScoreLevel } from '../trust/website-level.js'
 import type { Web3Score } from '../main/browsing/site-trust.js'
 import { path, svg } from './icons.js'
@@ -41,16 +43,19 @@ export function paintShield (el: SVGSVGElement, level: ScoreLevel | null): void 
   else el.dataset['level'] = String(level)
 }
 
-/** Hidden with no level, so a new tab carries no mark at all. */
-export function paintMark (el: HTMLElement, level: ScoreLevel | null, unscored = false, unprotected = false): void {
+/** Hidden with no level, so a new tab carries no mark at all. `warned` puts the red "!" after the mark (styles/toolbar.css), whatever the level. */
+export function paintMark (el: HTMLElement, level: ScoreLevel | null, unscored = false, unprotected = false, warned = false): void {
   el.hidden = level === null
   if (level === null) {
     delete el.dataset['mark']
+    delete el.dataset['warned']
     el.textContent = ''
     return
   }
   const mark = web3Mark(level, unscored, unprotected)
   el.dataset['mark'] = mark
+  if (warned) el.dataset['warned'] = 'true'
+  else delete el.dataset['warned']
   el.textContent = mark
 }
 
@@ -63,7 +68,9 @@ function unscoredNote (score: Web3Score): string {
 }
 
 /** The tooltip/`aria-label` text: the Website level, and anything that
- * makes it less than observed, a provider's judgement included (ADR-0006).
+ * makes it less than observed, a provider's judgement included (ADR-0006),
+ * any provider that judged another level than the one shown, and every
+ * warning, named by the provider that gave it, last.
  * The popup's own connection row carries the fuller glance. */
 export function shieldLabel (score: Web3Score | null): string {
   if (score === null) return 'Web3 Score'
@@ -71,7 +78,12 @@ export function shieldLabel (score: Web3Score | null): string {
   const base = mark === 'Unprotected'
     ? `Website level 1 (Unprotected): loaded over plain HTTP from ${score.server ?? 'its server'}, so anyone on the network could have changed it`
     : `Website level ${String(score.level)} (${mark})${mark === 'Web?' ? unscoredNote(score) : ''}`
-  if (score.overridden) return `${base} (developer override)`
-  const judged = score.judgedBy === undefined ? base : `${base}, judged by ${score.judgedBy}`
-  return score.localDev ? `${judged} (developer mode)` : judged
+  const warned = warningNote(score.warnings)
+  const warning = warned === undefined ? '' : ` · ${warned}`
+  if (score.overridden) return `${base} (developer override)${warning}`
+  const others = differenceNote(score.disagreeing)
+  const judged = score.judgedBy === undefined
+    ? others === undefined ? base : `${base}; ${others}`
+    : `${base}, judged by ${score.judgedBy}${others === undefined ? '' : `; ${others}`}`
+  return `${score.localDev ? `${judged} (developer mode)` : judged}${warning}`
 }

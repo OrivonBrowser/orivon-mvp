@@ -39,6 +39,7 @@ import { declarationHashOf } from '../../src/loader/manifest/integrations.js'
 import { serializeBuiltInChoices } from '../../src/main/integrations/entry-codec.js'
 import { searchSource } from '../../src/main/integrations/builtins/search.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
+import { feedCid, feedText } from '../integrations/catalogue-support.js'
 import { askUseTracked, closeSiteInfo, dismissMissingProviderSheet, NAMED_HOST_RULES, openSiteInfo, readUses, registerBareSite, startAppServer, underName } from '../integrations/use-support.js'
 
 /** The address text of a fixture page: its port changes on every run. */
@@ -180,7 +181,7 @@ function firstVisitCodeQuestion (): QuestionSpec {
       broadcast: { name: 'Helios', where: 'this computer', connection: { level: 2, by: 'Orivon' } }
     }
   }
-  const score: CodeFacts = { title: 'Web3 Score', icon: 'code-score', learns: { read: 'the sites you ask about' }, answeredBy: { read: { name: 'Attila', where: 'the provider you chose', connection: { level: 3, by: 'Attila' } } } }
+  const score: CodeFacts = { title: 'Web3 Score', icon: 'code-score', learns: { read: 'the sites you ask about' }, answeredBy: { read: { name: 'Attila', where: 'the Web3 Score providers you have on', connection: { level: 3, by: 'Attila' } } } }
   const content = describeInstallPanel('https://bisq.eth', { ...manifestWith({ fs: {} }), name: 'Bisq' }, ['fs'], undefined, [], true, { plan, factsOf: (code) => code === 'ETH_NET_0_1' ? network : score })
   return installConsentQuestion(content.title, content, content.detail, { level: undefined, badge: { level: 4, by: 'Attila' } })
 }
@@ -570,7 +571,7 @@ for (const scheme of SCHEMES) {
         const bottom = await panel.evaluate(() => { const list = document.querySelector('.q-choice-list') as HTMLElement; return list.scrollTop + list.clientHeight >= list.scrollHeight - 1 })
         check('scrolling the rows to the end shows the last row, and the buttons stay in view', bottom && (await panelFits(panel)).fits)
         await state(check, app, `first-visit-code-rows-scrolled-${scheme}`, {
-          expected: 'The same panel with its list of rows scrolled to the end. The rows now in view are "Send transactions you have signed" (network icon, the code "ETH_NET_0_1", the dim line "Answered by Helios (this computer) · Connection L2 · Orivon" and "What it learns: the transactions you send", an amber "Medium" chip) and "See what your Web3 Score provider says about sites" (a score icon, the code "WEB3_SCORE_0_1", the dim lines "Answered by Attila (the provider you chose) · Connection L3 · Attila" and "What it learns: the sites you ask about", a grey "Low" chip). Every switch is off. The lines below the list and the Close and Grant all buttons are in the same place as before, inside the card.',
+          expected: 'The same panel with its list of rows scrolled to the end. The rows now in view are "Send transactions you have signed" (network icon, the code "ETH_NET_0_1", the dim line "Answered by Helios (this computer) · Connection L2 · Orivon" and "What it learns: the transactions you send", an amber "Medium" chip) and "See what your Web3 Score provider says about sites" (a score icon, the code "WEB3_SCORE_0_1", the dim lines "Answered by Attila (the Web3 Score providers you have on) · Connection L3 · Attila" and "What it learns: the sites you ask about", a grey "Low" chip). Every switch is off. The lines below the list and the Close and Grant all buttons are in the same place as before, inside the card.',
           action: 'Scrolled the rows of the same question to the end.',
           pointer: 'keep',
           ignore: [FIXTURE_ADDRESS]
@@ -717,9 +718,10 @@ for (const scheme of SCHEMES) {
       await stubNativeDialogs(app)
       await runPhase('visual state of the Brings its own section', async (check) => {
         const site = underName(served)
+        const feed = `ipfs://${await feedCid(feedText('Atlas picks', [{ address: 'fixture.eth', name: 'Fixture entry' }]))}`
         await registerBareSite(app, site.origin, 'visual-brings', [
           { type: 'web3-score', id: 'score', name: 'Atlas score', address: 'atlas.eth' },
-          { type: 'catalogue', id: 'picks', name: 'Atlas picks, a catalogue with a name long enough to wrap onto a second line', feed: 'https://atlas.example/catalogue.json' },
+          { type: 'catalogue', id: 'picks', name: 'Atlas picks, a catalogue with a name long enough to wrap onto a second line', feed },
           { type: 'search', id: 'find', name: 'Atlas search', url: 'https://search.example/?q=%s' }
         ])
         const view = await visit(app, chrome, `${site.origin}/`)

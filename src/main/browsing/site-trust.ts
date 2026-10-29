@@ -24,7 +24,7 @@ import { originHost } from '../../trust/home-line.js'
 import { canonicalCid } from '../../protocols/ipfs/names.js'
 import type { ProviderVerdict } from '../../trust/score-provider.js'
 import { NO_MIX } from '../../trust/score-mix.js'
-import type { Mix } from '../../trust/score-mix.js'
+import type { Mix, MixWarning } from '../../trust/score-mix.js'
 import type { PinRecord } from '../../broker/policy/pin.js'
 import type { EvidenceRow, LoadedFrom, NameEvidence } from '../verifier/name-evidence.js'
 import type { SiteLoading } from './site-loading.js'
@@ -52,7 +52,7 @@ export interface SiteTrust {
   readonly levelOverride: ScoreLevel | undefined
   /** What the Web3 Score provider whose level is shown said about this page's content identity; when none judged it, the most telling answer of the others. */
   readonly judged: ProviderVerdict
-  /** What the providers the person has on say together: who agrees, and whether the first one in their order unlocks. */
+  /** What the providers the person has on say together: who agrees, what each said, and whether the first one in their order unlocks. */
   readonly mix: Mix
   /** `displayedLevel` is that provider's judged Level 3 or 4, not what this browser observed. */
   readonly judgedShown: boolean
@@ -87,8 +87,14 @@ export interface Web3Score {
   readonly overridden: boolean
   /** The provider whose judgement `level` is, when it is one. */
   readonly judgedBy: string | undefined
+  /** The other providers that judged another level than the one `judgedBy` gave; empty unless `judgedBy` is set. */
+  readonly disagreeing: readonly { readonly by: string, readonly level: number }[]
+  /** What any provider the person has on warns this page of, each named by the provider; empty when none does. */
+  readonly warnings: readonly MixWarning[]
   /** The provider was still being asked; asking again soon gets its answer. */
   readonly pending: boolean
+  /** A provider is still being asked and may yet warn. */
+  readonly asking: boolean
   readonly delivery: DeliveryLevel
   readonly deliveryOverridden: boolean
   /** The level rests on a DDOC counted only because a local origin is running in developer mode. */
@@ -114,7 +120,10 @@ export function web3Score (trust: SiteTrust | null): Web3Score | null {
     level: trust.displayedLevel,
     overridden,
     judgedBy: trust.judgedShown && trust.judged.status === 'judged' ? trust.judged.provider.name : undefined,
+    disagreeing: trust.judged.status === 'judged' && !overridden && (trust.judgedShown || trust.mix.shown?.level === trust.displayedLevel) ? trust.mix.disagreeing : [],
+    warnings: trust.mix.warnings,
     pending: trust.judged.status === 'pending' || trust.mix.pendingFirst || trust.homePending,
+    asking: trust.mix.providers.some((p) => p.says === 'asking'),
     delivery: trust.displayedDelivery,
     deliveryOverridden: trust.deliveryOverride !== undefined,
     localDev: trust.ddoc.status === 'local-dev',
