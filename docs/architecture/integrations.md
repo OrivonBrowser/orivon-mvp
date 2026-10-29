@@ -165,7 +165,7 @@ person gave it, and a row can be switched off but never removed.
 | `builtin:helios` | Network node (ordered), `ETH_NET_0_1_READONLY` | provides `ETH_NET_0_1_READONLY` | its row in the registry |
 | `builtin:ens` | Name resolution (ordered), `.eth` | provides `NAMES_0_1`, uses `ETH_NET_0_1_READONLY` | its row in the registry |
 | `builtin:nym`, `builtin:socks5` | Tunnel (exclusive), `browser` | none | `network.route.kind`, which Settings under Tunnels alone writes |
-| `builtin:load-<source>`, one for each source of 'Load sites from' | Data gathering (ordered), the record type the source loads | none | `web3.loadOrder`, which Settings alone writes |
+| `builtin:load-<source>`, one for each source of 'Load sites from' | Data gathering (ordered), the record type the source loads | none | `web3.loadOrder`, written by Integrations, under Loading and by the IPFS switch of Available networks; the registry mirrors it |
 | `builtin:newtab` | Dashboard (exclusive), `dashboard` | none | its row in the registry |
 | `builtin:ublock` | Extension (additive), `extension` | none | the extension: on while it is installed and enabled, off otherwise |
 | `builtin:std-<CODE>`, one for each official module | Standard (additive), `standard` | none: a standard defines a code | its row in the registry |

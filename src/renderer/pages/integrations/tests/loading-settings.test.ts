@@ -61,10 +61,10 @@ describe('the settings the load order table reads and writes in the Integrations
     expect(changed).toHaveBeenCalledOnce()
   })
 
-  it('is empty, not broken, when main sends nothing', async () => {
+  it('stays not loaded, and tries again, when main sends nothing', async () => {
     const { settings } = setup(null)
-    await settings.load()
+    await expect(settings.load()).rejects.toThrow()
     expect(settings.value('web3.loadOrder')).toBeUndefined()
-    expect(settings.loaded).toBe(true)
+    expect(settings.loaded).toBe(false)
   })
 })

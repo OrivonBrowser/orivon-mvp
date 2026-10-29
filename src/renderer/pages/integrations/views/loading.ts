@@ -32,7 +32,7 @@ export class LoadingSettings implements LoadOrderSettings {
 
   /** Reads the settings once and starts following them. */
   async load (): Promise<void> {
-    this.reading ??= this.read()
+    this.reading ??= this.read().catch((error: unknown) => { this.reading = null; throw error })
     await this.reading
   }
 
@@ -52,7 +52,8 @@ export class LoadingSettings implements LoadOrderSettings {
 
   private async read (): Promise<void> {
     const reply = await this.bridge.request('settings', { type: 'get' }) as GetReply | undefined
-    for (const key of KEYS) if (reply?.values !== undefined && key in reply.values) this.values.set(key, reply.values[key])
+    if (reply?.values === undefined) throw new Error('settings sent no values')
+    for (const key of KEYS) if (key in reply.values) this.values.set(key, reply.values[key])
     this.bridge.onEvent((topic, payload) => {
       if (topic !== 'settings.changed') return
       const change = payload as { key?: unknown, value?: unknown } | null

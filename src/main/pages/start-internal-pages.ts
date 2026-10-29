@@ -188,7 +188,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         return found === null || record === undefined ? undefined : { key: record, tabs: found.window.tabs, tabId: found.tabId, print: () => { services.commands.run('page.print', found.window) } }
       }
     }),
-    integrations: integrationsDomain({ service: integrations, modules: OFFICIAL_MODULES, revocationOf: devTurnedOffOf, ...(health === undefined ? {} : { healthOf: health.healthOf }), ...detailDeps(ctx) }),
+    integrations: integrationsDomain({ service: integrations, modules: OFFICIAL_MODULES, revocationOf: (entry) => integrations.revocationOf(entry) ?? devTurnedOffOf(entry), findOne: (code) => { void ctx.catalogue?.findOne(code) }, ...(health === undefined ? {} : { healthOf: health.healthOf }), ...detailDeps(ctx) }),
     pages: pagesDomain(services.windows),
     passwords: passwordsDomainFor(services),
     extensions: extensionsDomain({

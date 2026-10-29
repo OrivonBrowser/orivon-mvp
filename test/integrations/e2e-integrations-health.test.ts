@@ -7,11 +7,15 @@
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integrations-health.test.ts
 import type { ElectronApplication, Page } from 'playwright'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import type { Integration } from '../../src/contracts/index.js'
+import { serializeRevocations } from '../../src/integrations/revocations.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
 import { ALL_BUILT_INS, CODE, MINE, SITE, describeBuiltIns, installedRow, openIntegrations, redraw, seedInstalled, turnOff } from '../support/integrations-page-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { answerQuestion, questionGone, readQuestion, waitQuestion } from '../support/question-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
@@ -86,19 +90,60 @@ it('offers an installed integration that cannot answer the built-in instead, on 
     expect(await card(page, NEEDY_ID).locator('.card-type').textContent()).toBe('Network node · site.example')
     expect(await card(page, NEEDY_ID).locator('.card-words').textContent()).toBe('Needs setup: no provider of XMR_0_1')
     // It comes after the built-ins, so there is nothing to put back yet.
-    expect(await buttons(page, NEEDY_ID)).toEqual(['Details'])
+    expect(await buttons(page, NEEDY_ID)).toEqual(['Details', 'Find one'])
 
     await moveToTop(page, NEEDY_ID)
-    expect(await waitFor(async () => (await buttons(page, NEEDY_ID)).join() === 'Details,Use the built-in instead')).toBe(true)
+    expect(await waitFor(async () => (await buttons(page, NEEDY_ID)).join() === 'Details,Use the built-in instead,Find one')).toBe(true)
     await card(page, NEEDY_ID).getByRole('button', { name: /^Use the built-in instead/ }).click()
     expect(await card(page, NEEDY_ID).locator('.btn.armed').textContent()).toBe('Press again to use the built-in')
     await card(page, NEEDY_ID).locator('.btn.armed').click()
     // The built-ins are above it again, so the way back is gone and the card stays: it still cannot answer.
-    expect(await waitFor(async () => (await buttons(page, NEEDY_ID)).join() === 'Details')).toBe(true)
+    expect(await waitFor(async () => (await buttons(page, NEEDY_ID)).join() === 'Details,Find one')).toBe(true)
     await page.locator('.side-item', { hasText: 'Network nodes' }).click()
     await page.waitForSelector('section.group')
     const names = await page.locator('section.group', { has: page.locator('h3.group-head', { hasText: CODE }) }).locator('.irow .row-name').allTextContents()
     expect(names).toEqual(['Alpha feed', 'Beta feed', 'Gamma feed', 'My feed'])
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('opens the sheet that finds a provider for the code when Find one is pressed', async () => {
+  const { app, chrome } = await launch({ seedProfile: (dir: string) => { seedInstalled(dir, [installedRow(NEEDY, CODE)]) } })
+  try {
+    const page = await openIntegrations(app, chrome, '/health')
+    expect(await waitFor(async () => (await buttons(page, NEEDY_ID)).includes('Find one'))).toBe(true)
+    await card(page, NEEDY_ID).getByRole('button', { name: 'Find one' }).click()
+    expect(await waitFor(async () => {
+      try {
+        const title = (await readQuestion(await waitQuestion(app, 3_000))).title
+        return title.startsWith('Your browser has no provider for ') && title.endsWith('(XMR_0_1) yet.')
+      } catch {
+        return false
+      }
+    }, 30_000)).toBe(true)
+    await answerQuestion(app, 'Cancel')
+    expect(await waitFor(async () => await questionGone(app))).toBe(true)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('reads Turned off by Orivon for an installed integration the revocation list names, with Details and Remove and no switch', async () => {
+  const seedProfile = (dir: string): void => {
+    seedInstalled(dir, [installedRow(MINE, CODE)])
+    mkdirSync(join(dir, 'integrations'), { recursive: true })
+    writeFileSync(join(dir, 'integrations', 'revocations.json'), serializeRevocations({ issued: Date.now() - 3_600_000, entries: [{ kind: 'origin', value: SITE, reason: 'It sent addresses away.' }] }))
+  }
+  const { app, chrome } = await launch({ seedProfile })
+  try {
+    const page = await openIntegrations(app, chrome, '/health')
+    expect(await waitFor(async () => (await cardIds(page)).includes(`${SITE}#mine`))).toBe(true)
+    expect(await card(page, `${SITE}#mine`).locator('.card-words').textContent()).toBe('Turned off by Orivon: It sent addresses away.')
+    expect(await buttons(page, `${SITE}#mine`)).toEqual(['Details', 'Remove'])
+    expect(await card(page, `${SITE}#mine`).locator('.switch, input[type=checkbox]').count()).toBe(0)
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)
