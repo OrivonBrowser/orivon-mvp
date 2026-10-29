@@ -1,7 +1,7 @@
 // What several Web3 Score providers say together, given their verdicts on one page in the person's order. Showing a
 // level takes one voice, unlocking takes agreement (docs/architecture/web3-score-provider.md section Several providers).
 // Pure: asking the providers is ../main/browsing/mixed-score-client.ts's job.
-import type { ProviderVerdict } from './score-provider.js'
+import type { ProviderVerdict, WarningKind } from './score-provider.js'
 
 /** A Web3 Score provider to ask: the row of the registry it is, the name the person sees and the address its results are read from. */
 export interface ScoreSource {
@@ -13,7 +13,7 @@ export interface ScoreSource {
 /** A warning a provider gave about a page, named by the provider that gave it. */
 export interface MixWarning {
   readonly by: string
-  readonly kind: string
+  readonly kind: WarningKind
   readonly note?: string
 }
 
@@ -21,6 +21,9 @@ export interface MixWarning {
 export interface MixSecurity {
   readonly by: string
   readonly level: number
+  readonly note?: string
+  /** How many providers gave a level: the one here is the lowest of them when more than one did. */
+  readonly answered: number
 }
 
 /** What one provider said of the page, for the page that lists every provider. */
@@ -39,11 +42,11 @@ export interface Mix {
   readonly agreeing: readonly string[]
   /** The other providers that judged another level. */
   readonly disagreeing: readonly { readonly by: string, readonly level: number }[]
-  /** Every provider's warnings, in the order of the providers. */
+  /** Every provider's warnings, in the order of the providers, whichever level it judged; a warning is never hidden by where the page is shown. */
   readonly warnings: readonly MixWarning[]
-  /** The lowest Security level any provider gave, or `null`. */
+  /** The lowest Security level any provider gave, the first in the order when two tie, or `null`. */
   readonly security: MixSecurity | null
-  /** The first provider in the order judged Level 4 and no provider warns: the one condition on which a mix may loosen anything. */
+  /** The first provider in the order judged Level 4, no provider warns and none is still being asked, since it may yet warn: the one condition on which a mix may loosen anything. */
   readonly unlock: boolean
   /** The first provider in the order is still being asked, so the level shown may change when it answers. */
   readonly pendingFirst: boolean
@@ -89,23 +92,33 @@ function providerRow (verdict: ProviderVerdict, index: number, names: readonly s
   }
 }
 
+/** The lowest Security level among `judged`, the first of them when two tie. */
+function lowestSecurity (judged: readonly Judged[]): MixSecurity | null {
+  const given = judged.flatMap((verdict) => verdict.evaluation.security === undefined ? [] : [{ by: verdict.provider.name, security: verdict.evaluation.security }])
+  const lowest = given.reduce<(typeof given)[number] | undefined>((low, next) => low === undefined || next.security.level < low.security.level ? next : low, undefined)
+  if (lowest === undefined) return null
+  const { by, security } = lowest
+  return { by, level: security.level, ...(security.note === undefined ? {} : { note: security.note }), answered: given.length }
+}
+
 /** `names` are the registry's names of the providers, in the order of `ordered`; a provider that did not answer has no name of its own. */
 export function mixVerdicts (ordered: readonly ProviderVerdict[], mixOn: boolean, names: readonly string[] = []): Mix {
-  const judged = consideredOf(ordered, mixOn).filter(isJudged)
+  const considered = consideredOf(ordered, mixOn)
+  const judged = considered.filter(isJudged)
   const first = ordered[0]
   const lead = judged[0]
   const level = lead?.evaluation.trustlessity.level
   const others = judged.slice(1)
-  const warnings: MixWarning[] = []
+  const warnings = judged.flatMap((verdict) => (verdict.evaluation.warnings ?? []).map((warning): MixWarning => ({ by: verdict.provider.name, kind: warning.kind, ...(warning.note === undefined ? {} : { note: warning.note }) })))
   return {
     shown: lead === undefined || level === undefined ? null : { level, by: lead.provider.name },
     agreeing: others.filter((verdict) => verdict.evaluation.trustlessity.level === level).map((verdict) => verdict.provider.name),
     disagreeing: others.filter((verdict) => verdict.evaluation.trustlessity.level !== level).map((verdict) => ({ by: verdict.provider.name, level: verdict.evaluation.trustlessity.level })),
     warnings,
-    security: null,
-    unlock: warnings.length === 0 && first !== undefined && isJudged(first) && first.evaluation.trustlessity.level === 4,
+    security: lowestSecurity(judged),
+    unlock: warnings.length === 0 && !considered.some((verdict) => verdict.status === 'pending') && first !== undefined && isJudged(first) && first.evaluation.trustlessity.level === 4,
     pendingFirst: first?.status === 'pending',
-    providers: consideredOf(ordered, mixOn).flatMap((verdict, index) => providerRow(verdict, index, names) ?? [])
+    providers: considered.flatMap((verdict, index) => providerRow(verdict, index, names) ?? [])
   }
 }
 

@@ -61,8 +61,11 @@ bar for each, costs one rule and keeps a provider that is newly added from chang
 - No cap is set on the number of providers, built-in or installed. Each one multiplies the lookups of a page by one; the person
   weighs that in installing it, and the page lookup's own limit per caller still bounds a page that asks about many sites.
 - A private window asks Attila as its copy of the choices says, and the installed providers the person allowed there.
-- A warning from any provider and a Security level are fields of the mix that no evaluation carries yet; a format that adds
-  them reads them there.
+- A warning from any provider shows, named, and a Security level is the lowest any provider gave: both are optional fields of a
+  website evaluation (`docs/architecture/web3-score-provider.md` section Warnings and security), read into the mix. A warning
+  keeps a mix from unlocking, and so does a provider still being asked, since it may yet warn; a warning is shown at every
+  address the page is shown, whether or not the evaluation's names list it. Warnings from names rather than content (a list of
+  known phishing names) have no field yet. The Security levels are provisional.
 
 ## Reversibility
 
