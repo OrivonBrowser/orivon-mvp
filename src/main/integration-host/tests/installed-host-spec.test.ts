@@ -203,7 +203,7 @@ describe('checkedHostSpec for a component', () => {
   const wasm: NetworkNodeIntegration = { type: 'network-node', id: 'wasm', name: 'Wasm', codes: [CODE], hosting: 'component', module: 'node/calc.wasm', hash: HASH }
   const functions = (code: string): readonly string[] => code === CODE ? ['add', 'multiply'] : []
 
-  it('is the host document of its own over the bundle just pinned, with no network granted and none asked for', () => {
+  it('is the host document of its own over the bundle just pinned, with no network granted and none asked for, its sockets refused', () => {
     expect(checkedHostSpec(ORIGIN, wasm, BUNDLES, 'c'.repeat(64), functions)).toEqual({
       principal: integrationPrincipal(ORIGIN, 'wasm'),
       origin: ORIGIN,
@@ -215,7 +215,7 @@ describe('checkedHostSpec for a component', () => {
       tunnel: false,
       entryUrl: `${ORIGIN}/.orivon-integration/component.html`,
       source: { storage: BUNDLES, bundleHash: 'c'.repeat(64), component: { module: 'node/calc.wasm', hash: HASH } },
-      component: { glue: `${ORIGIN}/node/calc.p2/calc.js`, base: `${ORIGIN}/node/calc.p2/`, egress: false, codes: { [CODE]: ['add', 'multiply'] } }
+      component: { glue: `${ORIGIN}/node/calc.p2/calc.js`, base: `${ORIGIN}/node/calc.p2/`, egress: false, offline: true, codes: { [CODE]: ['add', 'multiply'] } }
     })
   })
 

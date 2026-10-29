@@ -84,7 +84,9 @@ it('[app:integration-component-node-tested-at-install] a node a site offers as a
 
       // The tests run before the question, and the question says what they found.
       await startInstall(app, GOOD_ORIGIN)
-      const page = await waitQuestion(app, 90_000)
+      const page = await waitQuestion(app, 90_000).catch(async (error: unknown) => {
+        throw new Error(`no question was asked; the installs so far ended with ${JSON.stringify(await outcomes(app))} (${String(error)})`)
+      })
       await page.waitForSelector('.q:not(.arming)')
       const asked = await readQuestion(page)
       check(`the question offers the standard and the node together (${asked.title})`, asked.title === `Add 2 integrations from ${COMPONENT_NODE_SITE} to your browser?`)

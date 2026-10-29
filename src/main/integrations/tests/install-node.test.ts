@@ -295,6 +295,6 @@ describe('adding a node that runs as a component', () => {
     made.registry.install(JSON.parse(standardFile()), { official: false, host: ORIGIN })
     const fake = fakeNodes(made, heightIs(7))
     await runnerOf(made, fake).install({ hintedUrl: ORIGIN, ids: ['wasm'] })
-    expect(fake.started[0]?.registry?.list().filter((module) => module.code === TRADE)).toHaveLength(1)
+    expect(fake.started[0]?.registry?.lookup(TRADE)?.code).toBe(TRADE)
   })
 })
