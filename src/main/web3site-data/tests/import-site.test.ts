@@ -70,6 +70,7 @@ function rig (answers: Answers = {}, over: Partial<ImportDeps<null>> = {}): { de
     recordDeclined: async (_origin, capabilities) => { log.push(`declined ${capabilities.join(',')}`) },
     codeGrantPlan: (_origin, codes) => { log.push(`plan ${codes.join(',')}`); return planOf(codes) },
     codeFactsOf: (code) => FACTS[code],
+    refreshConnections: async () => {},
     giveCodeGrant: (_origin, code, groups) => { log.push(`give ${code} ${groups.join(',')}`); return true },
     keptOffline: async () => false,
     changed: () => { log.push('changed') },
@@ -403,6 +404,31 @@ describe('createImporter: code grants in an export', () => {
     const { deps, log } = rig({ ...exportChoice, 'site.example': { response: 0, clicked: true, chosen: ['r0'] } }, { ...withCodes(SCORE_ARCHIVED), permissionRows: async () => [] })
     expect(await createImporter(deps)(ORIGIN, null)).toMatchObject({ ok: true, permissions: 1 })
     expect(log).toContain('give WEB3_SCORE_0_1 read')
+  })
+
+  it('waits for the connections of the archived codes to be rated before it reads what answers them', async () => {
+    let rated = false
+    const refreshConnections = vi.fn(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); rated = true })
+    const seen: boolean[] = []
+    const { deps } = rig(exportChoice, { ...withCodes(SCORE_ARCHIVED), permissionRows: async () => [], refreshConnections, codeFactsOf: (code) => { seen.push(rated); return FACTS[code] } })
+    await createImporter(deps)(ORIGIN, null)
+    expect(refreshConnections).toHaveBeenCalledWith(['WEB3_SCORE_0_1'])
+    expect(seen.length).toBeGreaterThan(0)
+    expect(seen.every(Boolean)).toBe(true)
+  })
+
+  it('rates nothing when every archived group is already granted', async () => {
+    const held: PlanCode = { ...(REGISTRY['WEB3_SCORE_0_1'] as PlanCode), groups: [{ id: 'read', words: 'w', risk: 3, section: 'read', alreadyGranted: true }] }
+    const refreshConnections = vi.fn(async () => {})
+    const { deps } = rig(exportChoice, { ...withCodes(SCORE_ARCHIVED), permissionRows: async () => [], refreshConnections, codeGrantPlan: () => ({ origin: ORIGIN, unasked: false, codes: [held] }) })
+    await createImporter(deps)(ORIGIN, null)
+    expect(refreshConnections).not.toHaveBeenCalled()
+  })
+
+  it('asks the person all the same when the connections cannot be rated', async () => {
+    const { deps, log } = rig(exportChoice, { ...withCodes(SCORE_ARCHIVED), permissionRows: async () => [], refreshConnections: async () => { throw new Error('down') } })
+    await createImporter(deps)(ORIGIN, null)
+    expect(log).toContain('ask site.example')
   })
 
   it('gives nothing, of any kind, on Not now or when a way out answers', async () => {

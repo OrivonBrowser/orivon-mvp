@@ -57,7 +57,6 @@ import type { LocalNodeSubsystem } from './local-node-subsystem.js'
 import { IPFS_NODE_IDENTITY } from '../../protocols/ipfs-node/protocol.js'
 import { SWARM_NODE_IDENTITY } from '../../protocols/swarm-node/protocol.js'
 import type { RouteService } from '../route/route-service.js'
-import { PROFILES } from '../route/site-partition.js'
 import type { StandardsService } from '../standards/standards-service.js'
 import { configureNodeRoute } from './node-route.js'
 
@@ -299,7 +298,7 @@ export const principalsKeepingFor = (origin: string): string[] => verifierStore(
 
 /** What Delete and the removal of a profile's storage let go of in the IPFS node: every partition of a principal, and one profile of a site; each throws when something may remain. */
 const keptInTheNode = { partitions: () => verifierStore().codePartitions, pins: verifierIpfsPinsIn, unpin: verifierIpfsUnpinIn }
-export const forgetCodeFiles = createCodeFilesForgetter({ ...keptInTheNode, profiles: [undefined, ...PROFILES] })
+export const forgetCodeFiles = createCodeFilesForgetter(keptInTheNode)
 export const forgetKeptFilesInProfile = createOriginProfileForgetter(keptInTheNode)
 
 /** What the verifier host has read from each local node this session (`traffic-ledger.ts`): reads in flight now, and bytes in all, those of earlier hosts included. */

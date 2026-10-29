@@ -1,11 +1,11 @@
 # `src/preload/`: the privilege boundary
 
-**What lives here.** Twelve preload scripts at twelve privilege levels (`app.ts`, `shell.ts`, `newtab.ts`,
+**What lives here.** Thirteen preload scripts at thirteen privilege levels (`app.ts`, `shell.ts`, `newtab.ts`,
 `permissions.ts`, `site-info.ts`, `overlay.ts`, `split-frame.ts`, `drop-catcher.ts`, `internal.ts`, `embed.ts`,
-`child-host.ts` and `extension-api.ts`), the
+`child-host.ts`, `integration-host.ts` and `extension-api.ts`), the
 app-tab wiring they share (`manifest-hint.ts`, `expose-shim-globals.ts`, `expose-fetch-route.ts`,
 `page-buffer.ts`, `embed-event-relay.ts`, `page-visibility.ts`, `no-drag-regions.ts`, `display-capture.ts`, `hid-announce.ts`, `permission-query.ts`, `ordinary-tab.ts`), the sign-in form watcher (`form-watch.ts`, with
-the decisions it makes in `login-fields.ts`), the app-tab key report (`page-keys.ts`, `find-chord.ts`), and
+the decisions it makes in `login-fields.ts`), the app-tab key report (`page-keys.ts`, `find-chord.ts`), the integration host's surface (`integration-host-surface.ts`: which document it is declared to run in, and the members `window.orivonIntegration` carries), and
 `orivon-error.ts`, the plain-object error shape [`surface/`](surface/) and [`ports/`](ports/)
 share. The narrowest and most security-critical surface in the repository. Tied to Electron,
 entirely.

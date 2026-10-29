@@ -32,7 +32,7 @@ function isBadge (value: unknown): boolean {
 
 function isOptionList (value: unknown): boolean {
   return value === undefined || (Array.isArray(value) && value.length > 0 && value.every((entry) => isRecord(entry) && typeof entry['id'] === 'string' && typeof entry['message'] === 'string' &&
-    optionalString(entry['detail']) && optionalString(entry['tag']) && optionalBoolean(entry['selected'])))
+    optionalString(entry['detail']) && optionalString(entry['tag']) && (entry['score'] === undefined || entry['score'] === null || LEVELS.includes(entry['score'])) && optionalBoolean(entry['selected'])))
 }
 
 function isChoiceList (value: unknown): boolean {

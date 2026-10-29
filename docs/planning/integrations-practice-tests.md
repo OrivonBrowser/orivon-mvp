@@ -1330,6 +1330,19 @@ PT-S2-05b-1  Installing a second real score provider shows its badge, no network
 
 ### S2-05c Install entry points: site info 'Brings its own', Add from a site, Delete of a site
 
+```
+PT-S2-05c-1  Deleting a real site that provides a score provider names the provider on the armed Delete, and then neither the site's data nor the provider remains
+  Added:     2026-10-28, S2-05c, branch wip/int-S2-05c
+  Check:     With a real site's Web3 Score provider added from that site, the armed Delete in Settings > Web3sites names the provider, and after the second press neither the site's data nor the provider is left in the browser.
+  Why here:  The end-to-end spec uses a fixture site and a provider the test serves on this computer; only a provider published at a real name shows the removal against the host, the files and the grants a real site leaves.
+  Setup:     The ordinary build; a real site that offers a Web3 Score provider, opened once and allowed so that Settings > Web3sites lists it; the provider added from the site's panel (the key, Uses, Brings its own, Add to browser).
+  Steps:     1. Open Settings > Web3sites and open the site's row with no tab of the site open. 2. Press Delete once and read the line under the buttons. 3. Press it again. 4. Open the Integrations page, and look in the folder the browser keeps for the site.
+  Expected:  Step 2: the button reads 'Click again to delete' and one red line reads 'Press again to delete. This also removes what <site> added to your browser: <the provider's name>.' Step 3: the row leaves the list. Step 4: the provider is not listed, Web3 Score settings no longer offer it, and the site's folder and its files held for the provider are gone.
+  Failure:   The line does not name the provider, the provider stays listed or still answers, or its files remain.
+  Evidence:  A screenshot of the armed row and of the Integrations page afterwards
+  Status:    open
+```
+
 ### S2-06 orivon://integrations page: types sidebar, per-type lists with drag order, back to
 
 ### S2-07a Integration detail page with provider overrides, verified badge, connection level
@@ -1391,6 +1404,20 @@ PT-S2-08b-2  The official provider publishes no connection subject: a third-part
 ### S2-09 Score disagreement UI: site info header, Web3 Score page, mark tooltip, Scores view
 
 ### S2-10 Catalogue integrations: content-addressed feeds matched locally; built-in Featured
+
+```
+PT-S2-10-1  A real catalogue feed pinned by its content identifier is read ahead of time, and the sheet for BTC_NET_0_1 lists its candidates with scores
+  Added:     2026-10-28, S2-10, branch wip/int-S2-10
+  Check:     A catalogue added from a real site names its feed as ipfs://<cid>; once the feed has been fetched, a site that asks for BTC_NET_0_1 with nothing providing it gets a sheet whose rows read 'Add <name> to the browser', with 'from <catalogue name> · Score L<n>' and the shield, in the order of the catalogue and then of the score.
+  Why here:  The unit tests and the end-to-end spec serve the feed from a fixture gateway and score entries with a fixture provider; only a feed pinned on the real IPFS network shows the fetch through the verifier, the cache file and the real scores of real entries arriving in time.
+  Setup:     The ordinary build with ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_SECURE_DNS=on; a real catalogue site (Explore, once it publishes a feed) whose manifest declares an integration of the type catalogue with the feed ipfs://<cid>; a fixture page that calls orivon.use for BTC_NET_0_1 with the light client's network node off.
+  Steps:     1. Open the catalogue's site and add the catalogue from its panel; confirm the question names the feed as an ipfs:// address. 2. Wait a minute, then look for integrations/feeds/<cid>.json in the profile folder. 3. Open the fixture page and allow its request. 4. Read the sheet that follows. 5. Press Continue on the first row and read the install question. 6. Repeat step 3 with the network turned off.
+  Expected:  Step 2: the file is in the profile and holds the feed. Step 4: up to five rows above 'Look for one in Explore', each with the catalogue's name from the registry row, a shield and a level or 'Not rated', rated entries before unrated ones of the same catalogue. Step 5: the install question of that entry's site. Step 6: the same rows, with no request to the catalogue's publisher or to the feed's gateways at the time of the request.
+  Failure:   No file after a minute means the fetch did not run or the verifier refused a block; rows without a shield mean the score lookup did not answer within 1.5 seconds; a row naming the feed's own name instead of the registry row's means a feed can pass for another catalogue; a request seen in step 6 means a need is not matched locally.
+  Evidence:  The cache file, a screenshot of the sheet, and the network log of step 6
+  Status:    open
+```
+
 
 ### S2-11 Search provider integration type
 
@@ -1572,9 +1599,35 @@ PT-S4-02a-1  The seal probe under a whole-browser Nym tunnel: the discard proxy 
 
 ### S4-02b Host pool, HostProcess adapter, cap, preload entry check, never attributed, busy check
 
+````
+PT-S4-02b-1  Memory of an idle host with four hosts live stays under 100 MB each
+  Added:     2026-10-28, S4-02b, branch wip/int-S4-02b
+  Check:     With the cap of four hosts reached and nothing running in any of them, each host's renderer holds under 100 MB, so the cap is a limit the machine can carry
+  Why here:  The unit tests count hosts and the e2e spec runs one; only a real run of four renderers on the person's machine, with a page like a real integration's, shows what the cap costs in memory
+  Setup:     The e2e build; a profile with four installed integrations that host a page, from the probe site or four sites, installed through __orivonDevIntegrationHosting.install; a system monitor, or app.getAppMetrics() read through Playwright
+  Steps:     1. Start the host of each of the four with __orivonDevIntegrationHosting.start. 2. Wait a minute with no call into any. 3. Read the working set of each host's process (the pid from __orivonDevIntegrationHosting.hosts) and of the browser process. 4. Start a fifth and read __orivonDevIntegrationHosting.live
+  Expected:  Step 3 shows each host under 100 MB. Step 4 shows four hosts live, the one used least recently gone
+  Failure:   A host over 100 MB at rest: the cap is too high for a machine with little memory, or the host page loads more than the integration's own files, and MAX_LIVE_HOSTS or the page needs changing. A fifth host live beside four: the cap does not hold
+  Evidence:  The working set of each process and the list of live principals
+  Status:    open
+````
+
 ### S4-03 Inbound channel over a port; nested calls with on-behalf-of, remaining deadline, depth
 
 ### S4-04 Socketless WASI component runner in the host's Worker
+
+````
+PT-S4-04-1  A hand-edited glue that names a socket is refused at install, and a component that reads and writes many files answers in the Worker within a call's deadline
+  Added:     2026-10-28, S4-04, branch wip/int-S4-04
+  Check:     Glue edited by hand to import wasi:sockets or wasi:http is refused when the site is installed, whatever the component's hash says, and a component that does many file operations per call still answers inside the deadline of its function when it runs in the host's Worker over the origin's private file system
+  Why here:  The unit tests read the glue as text and run the committed fixture, which touches no file; only a real site with a real component that does disk work shows whether a refusal is reached in a real install and what a file operation costs in a Worker over OPFS
+  Setup:     The e2e build, __orivonDevIntegrationHosting, the site test/apps/integrations/component-logic/ served as a fixture .eth name, and a second copy of it whose glue has one line added that reads imports['wasi:sockets/tcp']. A component that stores and reads back a few hundred small files per call (any component built against the integration WIT that uses wasi:filesystem), installed the same way
+  Steps:     1. Install the edited copy with install and read the refusal. 2. Install the disk-heavy component and start its host. 3. Call its function that writes and reads 300 files, ten times, through callProvided, and note each call's time. 4. Read the host's time to answer the first call (the Worker starting) and the calls after it
+  Expected:  Step 1 is outcome refused with code glue-refused, the edited glue named, and no row, no record and no folder of the site. Step 3 answers every call, each well inside the function's deadlineMs. Step 4 gives the cost of starting the Worker and of a call, to put in the hosting document
+  Failure:   Step 1 installs: the check reads only part of what the glue can name and a socket reaches the Worker. A call past its deadline in step 3: file operations over OPFS cost more than a deadline of a few seconds allows, and a component that stores a database needs a deadline, a cache or a batch call decided before one is published
+  Evidence:  The refusal's words, the list of installed ids, and the time of each call
+  Status:    open
+````
 
 ### S4-05a Integration principal on the broker net path: egress reach rule and own route identity
 
@@ -2309,5 +2362,17 @@ PT-FX-26-3  The rebuilt node still adds, pins and reads back after a restart on 
   Expected:  Every test passes on both systems; the add, pin and read-back test needs no network
   Failure:   The node never answers /health: the component does not instantiate on that system; read the utility process log. A missing pin after the restart: the store or its lock directory behaves differently there
   Evidence:  The vitest output of each system
+### FX-29 Every question that draws a connection line waits for the providers' rating first
+
+````
+PT-FX-29-1  The first visit's question for a code the site declares reads a provider's connection rating, named, on the first draw
+  Added:     2026-10-28, FX-29, branch wip/int-FX-29
+  Check:     When a site declares a code that an installed integration answers, the first visit's question draws the row's line as "Connection L1 · <provider>" the first time it opens, not "Connection not rated" until a later one
+  Why here:  The unit tests give the question a rating that arrives when asked; whether a provider on a public host answers inside the wait the question allows (1.5 seconds), with the question in a real tab, is only seen on the network
+  Setup:     The branch's build on a fresh profile. A Web3 Score provider on a public https host whose connection bucket rates the bundle hash of a real Web3site's integration at Level 1, installed and on. That integration installed from its Web3site. A test page whose manifest declares, in `standards`, the code the integration answers
+  Steps:     1. Open the test page for the first time. 2. Read the row the question draws for that code
+  Expected:  Step 2 reads "Answered by <the integration> (<where>) · Connection L1 · <provider>"
+  Failure:   Step 2 reads "Connection not rated" while a second opening of the page reads a level: the question was drawn before the providers were asked
+  Evidence:  A screenshot of the question, and the Network list of the report page after step 2 (one connection bucket per provider on)
   Status:    open
 ````

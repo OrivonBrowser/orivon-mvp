@@ -19,7 +19,7 @@ import { summaryAtLevel } from '../consent/grant-level.js'
 import { describePickedPath } from './permissions.js'
 import type { PickedPathRow } from './permissions.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
-import type { CodeUseRow, ExclusiveRow } from './site-uses.js'
+import type { BringsRow, CodeUseRow, ExclusiveRow } from './site-uses.js'
 
 export interface SiteCapabilityRow {
   readonly capability: CapabilityKind
@@ -144,6 +144,8 @@ export interface SiteInfo {
   readonly uses: readonly CodeUseRow[]
   /** What the browser chooses for the site rather than the site asking for it, each with the page that changes it. */
   readonly chosen: readonly ExclusiveRow[]
+  /** The integrations the site's manifest declares that the browser does not have yet, which the Uses page offers to add. Absent when there are none. */
+  readonly brings?: readonly BringsRow[]
   /** Set for an app Orivon was never let into -- its first-visit question was dismissed (`later`) or closed with nothing switched on (`declined`) -- so the popup can offer the question back. */
   readonly notLetIn?: 'later' | 'declined'
   /** With `notLetIn`: the codes its manifest declares, as "Title (CODE)", which the review card lists. Absent when it declares none. */

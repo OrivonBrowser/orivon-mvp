@@ -1,0 +1,132 @@
+import { describe, expect, it, vi } from 'vitest'
+import { installAddress, providedBy, createInstallEntryPoints } from '../install-entry-points.js'
+import type { InstallRunResult } from '../install-runner.js'
+import { cryptoDeclaration, installed, nodeDeclaration, ORIGIN, OTHER_ORIGIN, builtIn, seeded } from './support.js'
+
+describe('installAddress', () => {
+  it.each([
+    ['bisq.eth', 'https://bisq.eth/'],
+    ['  bisq.eth  ', 'https://bisq.eth/'],
+    ['https://bisq.eth', 'https://bisq.eth/'],
+    ['https://site.example/some/page?x=1', 'https://site.example/'],
+    ['http://127.0.0.1:8080/x', 'http://127.0.0.1:8080/'],
+    ['Site.Example', 'https://site.example/'],
+    ['site.example:8443', 'https://site.example:8443/']
+  ])('reads %j as %j', (typed, address) => {
+    expect(installAddress(typed)).toEqual({ ok: true, address })
+  })
+
+  it.each([
+    '',
+    '   ',
+    'ftp://site.example',
+    'file:///etc/passwd',
+    'javascript:alert(1)',
+    'data:text/html,hi',
+    'https://user:pass@site.example/',
+    'two words.eth',
+    'site.example\nother.example',
+    'https://',
+    'not a host',
+    '//site.example',
+    `https://${'a'.repeat(3000)}.example`
+  ])('refuses %j', (typed) => {
+    const result = installAddress(typed)
+    expect(result.ok).toBe(false)
+  })
+
+  it('refuses what is not text', () => {
+    expect(installAddress(undefined).ok).toBe(false)
+    expect(installAddress(42).ok).toBe(false)
+  })
+})
+
+describe('providedBy', () => {
+  it('lists each integration an origin added once, with its type in words, and no built-in', () => {
+    const entries = seeded(
+      builtIn('wallet', 'crypto', 'BTC_0_1'),
+      installed(cryptoDeclaration('gold', ['XMR_0_1', 'LTC_0_1']), 'XMR_0_1'),
+      installed(cryptoDeclaration('gold', ['XMR_0_1', 'LTC_0_1']), 'LTC_0_1'),
+      installed(nodeDeclaration('node', ['BTC_NET_0_1']), 'BTC_NET_0_1'),
+      installed(cryptoDeclaration('theirs'), 'XMR_0_1', OTHER_ORIGIN)
+    )
+    expect(providedBy({ entries: () => entries, privateSession: false }, ORIGIN)).toEqual([
+      { id: `${ORIGIN}#gold`, name: 'GOLD', typeWords: 'crypto' },
+      { id: `${ORIGIN}#node`, name: 'NODE', typeWords: 'network node' }
+    ])
+  })
+
+  it('lists nothing for an origin that added nothing', () => {
+    expect(providedBy({ entries: () => seeded(installed(cryptoDeclaration('gold'), 'XMR_0_1')), privateSession: false }, OTHER_ORIGIN)).toEqual([])
+  })
+
+  it('lists nothing in a private window, whatever the profile holds', () => {
+    expect(providedBy({ entries: () => seeded(installed(cryptoDeclaration('gold'), 'XMR_0_1')), privateSession: true }, ORIGIN)).toEqual([])
+  })
+})
+
+describe('the entry points of an install', () => {
+  const installedResult: InstallRunResult = { outcome: 'installed', ids: [`${ORIGIN}#gold`], bundleHash: undefined }
+
+  function build (options: { isPrivate?: boolean, result?: InstallRunResult } = {}) {
+    const install = vi.fn(async (_request: unknown) => options.result ?? installedResult)
+    const points = createInstallEntryPoints({ install: { install }, integrations: { privateSession: options.isPrivate ?? false } })
+    return { install, points }
+  }
+
+  it('installFrom reads the typed address as an origin and asks the install for everything the site offers', async () => {
+    const { install, points } = build()
+    expect(await points.installFrom('site.example')).toEqual({ ok: true })
+    expect(install).toHaveBeenCalledWith({ hintedUrl: 'https://site.example/' })
+  })
+
+  it('installFrom passes the tab that asked, so the question opens there', async () => {
+    const { install, points } = build()
+    const caller = { window: () => undefined, stillOn: () => true, contents: {} } as never
+    await points.installFrom('site.example', caller)
+    expect(install).toHaveBeenCalledWith({ hintedUrl: 'https://site.example/', caller })
+  })
+
+  it('installFrom refuses an address that names no site, and asks nothing', async () => {
+    const { install, points } = build()
+    expect(await points.installFrom('ftp://site.example')).toMatchObject({ ok: false, reason: 'invalid-request' })
+    expect(install).not.toHaveBeenCalled()
+  })
+
+  it('installFrom in a private window refuses with the private words, and asks nothing', async () => {
+    const { install, points } = build({ isPrivate: true })
+    expect(await points.installFrom('site.example')).toEqual({ ok: false, reason: 'private-session', detail: 'Integrations cannot be added in a private window. Add them in a normal window.' })
+    expect(install).not.toHaveBeenCalled()
+  })
+
+  it('addOne asks for the one integration, by its id, of the origin the popup is about', async () => {
+    const { install, points } = build()
+    expect(await points.addOne(ORIGIN, 'gold')).toEqual({ outcome: 'installed' })
+    expect(install).toHaveBeenCalledWith({ hintedUrl: `${ORIGIN}/`, ids: ['gold'] })
+  })
+
+  it('addOne in a private window refuses with the private words, and asks nothing', async () => {
+    const { install, points } = build({ isPrivate: true })
+    expect(await points.addOne(ORIGIN, 'gold')).toEqual({ outcome: 'refused', words: 'Integrations cannot be added in a private window. Add them in a normal window.' })
+    expect(install).not.toHaveBeenCalled()
+  })
+
+  it('says what a person who declined, and a refusal, are told', async () => {
+    expect(await build({ result: { outcome: 'cancelled' } }).points.addOne(ORIGIN, 'gold')).toEqual({ outcome: 'cancelled' })
+    const refused: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'already-added', words: 'Gold is added already.' }, { code: 'not-saved', words: 'It could not be saved.' }] }
+    expect(await build({ result: refused }).points.addOne(ORIGIN, 'gold')).toEqual({ outcome: 'refused', words: 'Gold is added already. It could not be saved.' })
+    expect(await build({ result: refused }).points.installFrom('site.example')).toEqual({ ok: false, reason: 'failed', detail: 'Gold is added already. It could not be saved.' })
+  })
+
+  it('a cancelled installFrom is not a failure: nothing went wrong, nothing was added', async () => {
+    expect(await build({ result: { outcome: 'cancelled' } }).points.installFrom('site.example')).toEqual({ ok: true })
+  })
+
+  it('an install that throws is a failure with no words of its own', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const points = createInstallEntryPoints({ install: { install: async () => { throw new Error('disk') } }, integrations: { privateSession: false } })
+    expect(await points.installFrom('site.example')).toEqual({ ok: false, reason: 'failed' })
+    expect(await points.addOne(ORIGIN, 'gold')).toEqual({ outcome: 'refused', words: 'Orivon could not add it.' })
+    error.mockRestore()
+  })
+})
