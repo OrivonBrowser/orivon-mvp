@@ -12,9 +12,10 @@ import {
   setCover, setLoadingCover, tabCentre, useDisplayInputOn, waitConfirm
 } from '../support/confirm-support.js'
 import { stubNativeDialogs, noNativeDialogs } from '../support/question-support.js'
+import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { html, launchShell, startServer, visit } from '../support/qa-helpers.js'
 import type { FixtureServer } from '../support/qa-helpers.js'
-import { ABSENCE_SETTLE_MS, delay, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
+import { ABSENCE_SETTLE_MS, delay, popoverShown, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import type { ConfirmSpec } from '../../src/main/shell/confirm-sheet/confirm-spec.js'
 
 const E2E_TIMEOUT_MS = 180_000
@@ -247,6 +248,64 @@ it('a confirmation with no tab opens the wallet activity page and asks there, an
     expect(await waitFor(async () => (await anchoredResults(app)).length === 1)).toBe(true)
     expect(await anchoredResults(app)).toEqual(['reject'])
     expect(chrome.isClosed()).toBe(false)
+  } finally {
+    await closeElectron(app)
+  }
+}, E2E_TIMEOUT_MS)
+
+interface Box { x: number, y: number, width: number, height: number }
+
+/** Where the wash and the tabs in front are in the window (content coordinates), and the tabs' centres on the screen. */
+async function layoutOf (app: Parameters<typeof popoverShown>[0], origin: string): Promise<{ wash: Box | undefined, tabs: Box[], centres: Array<{ x: number, y: number }> }> {
+  return await app.evaluate(({ BaseWindow }, part) => {
+    const [win] = [...BaseWindow.getAllWindows()].sort((a, b) => a.id - b.id)
+    const content = win?.getContentBounds() ?? { x: 0, y: 0 }
+    const views = (win?.contentView.children ?? []).flatMap((child) => {
+      const url = (child as unknown as { webContents?: { getURL: () => string } }).webContents?.getURL() ?? ''
+      return child.getVisible() ? [{ url, bounds: child.getBounds() }] : []
+    })
+    const tabs = views.filter((view) => view.url.startsWith(part)).map((view) => view.bounds)
+    return {
+      wash: views.find((view) => view.url.includes('overlay=confirm-cover'))?.bounds,
+      tabs,
+      centres: tabs.map((box) => ({ x: content.x + box.x + box.width / 2, y: content.y + box.y + box.height / 2 }))
+    }
+  }, origin)
+}
+
+it('in a split window the wash lies over both panes, and neither page hears the display', async () => {
+  const origin = await serveCountingPage()
+  const { app, chrome } = await launchShell()
+  try {
+    await visit(app, chrome, `${origin}/a`)
+    await chrome.click('#new-tab')
+    await clickAddressBarRetrying(chrome, `${origin}/b`)
+    expect((await waitForTab(chrome, { address: `${origin}/b` })).ok).toBe(true)
+    await chrome.evaluate(() => { (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('split.toggle') })
+    expect(await waitFor(async () => (await layoutOf(app, origin)).tabs.length === 2)).toBe(true)
+    const pages = [`${origin}/a`, `${origin}/b`].map((url) => app.windows().find((candidate) => candidate.url() === url))
+    expect(pages.every((candidate) => candidate !== undefined)).toBe(true)
+
+    await askConfirm(app, HIGH)
+    await waitConfirm(app)
+    expect(await waitFor(async () => (await layoutOf(app, origin)).wash !== undefined)).toBe(true)
+    const { wash, tabs, centres } = await layoutOf(app, origin)
+    const left = Math.min(...tabs.map((box) => box.x))
+    const top = Math.min(...tabs.map((box) => box.y))
+    const right = Math.max(...tabs.map((box) => box.x + box.width))
+    const bottom = Math.max(...tabs.map((box) => box.y + box.height))
+    expect(wash).toBeDefined()
+    expect(wash?.x).toBeLessThanOrEqual(left)
+    expect(wash?.y).toBeLessThanOrEqual(top)
+    expect((wash?.x ?? 0) + (wash?.width ?? 0)).toBeGreaterThanOrEqual(right)
+    expect((wash?.y ?? 0) + (wash?.height ?? 0)).toBeGreaterThanOrEqual(bottom)
+
+    if (underVirtualDisplay()) {
+      const before = await Promise.all(pages.map(async (candidate) => await heard(candidate as Page)))
+      for (const centre of centres) useDisplayInputOn(centre)
+      await delay(ABSENCE_SETTLE_MS)
+      expect(await Promise.all(pages.map(async (candidate) => await heard(candidate as Page)))).toEqual(before)
+    }
   } finally {
     await closeElectron(app)
   }
