@@ -228,3 +228,38 @@ describe('the third-party tunnel is gone', () => {
     expect(built.at(-1)?.target).toEqual(INTEGRATION_TUNNEL_TARGET)
   })
 })
+
+describe('the built-in tunnel that carries the third-party tunnel\'s choosers follows the default and the address', () => {
+  it('tells the profile and a site whose entry is the integration when the default changes with none active', () => {
+    let kind: TunnelKind = 'nym'
+    const { hub, store } = setup({ active: { current: undefined }, defaultKind: () => kind })
+    store.setEntry(SITE, 'integration')
+    const told: string[] = []
+    hub.onChange((origin) => { told.push(origin) })
+
+    kind = 'socks5'
+    hub.defaultKindChanged('nym')
+
+    expect(told).toContain(THIRD_PARTY_PROFILE_ORIGIN)
+    expect(told).toContain(SITE)
+  })
+
+  it('tells them when the proxy address goes while socks5 is the default and none is active', () => {
+    let address: RouteTarget | undefined = PROXY
+    const { hub, store } = setup({
+      active: { current: undefined },
+      defaultKind: () => 'socks5',
+      targetOf: (kind) => kind === 'nym' ? NYM : kind === 'socks5' ? address : undefined
+    })
+    store.setEntry(SITE, 'integration')
+    const told: string[] = []
+    hub.onChange((origin) => { told.push(origin) })
+
+    address = undefined
+    hub.addressChanged()
+
+    expect(told).toContain(THIRD_PARTY_PROFILE_ORIGIN)
+    expect(told).toContain(SITE)
+    expect(hub.kindOf(SITE)).toBe('nym')
+  })
+})
