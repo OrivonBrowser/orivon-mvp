@@ -6,7 +6,7 @@
 // or a 'reply's `value` as the `SiteProvenance`/`LightClientState` its
 // request's kind promises -- merely because `protocol.ts` says it is one.
 
-import { BLOCK_ROOT_PATTERN, ETH_READONLY_CODE, LISTED_RECORD_TYPES, MAX_ANSWERED_BY, MAX_CODE_READ_BYTES, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, MAX_HELD_SERVER, MAX_LOAD_ROWS, MAX_NAME_PROTOCOL, MAX_NAME_RECORDS, MAX_NAME_RECORD_VALUE, MAX_ON_BEHALF_OF, MAX_PINS, MAX_POINTER_URL, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE } from '../../protocols/verifier-host/protocol.js'
+import { BLOCK_ROOT_PATTERN, ETH_READONLY_CODE, ETH_TEST_NETWORKS, LISTED_RECORD_TYPES, MAX_ANSWERED_BY, MAX_CODE_READ_BYTES, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, MAX_HELD_SERVER, MAX_LOAD_ROWS, MAX_NAME_PROTOCOL, MAX_NAME_RECORDS, MAX_NAME_RECORD_VALUE, MAX_ON_BEHALF_OF, MAX_PINS, MAX_POINTER_URL, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE } from '../../protocols/verifier-host/protocol.js'
 import { BUNDLE_HASH_PATTERN } from '../../broker/policy/pin.js'
 import type { CrossCheckReport, EthRpcReply, FromHost, HostReplies, HostRequest, LightClientState, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 import { DNSLINK_VALUE_TEXT, IDENTITY_TEXT, MAX_NODE_NAME, MAX_RECORD_KEY, RECORD_TYPES } from '../../protocols/resolution/records.js'
@@ -209,6 +209,7 @@ function isEthRpcReply (value: unknown): value is EthRpcReply {
   if (value['ok'] !== true || !isRecord(value['answeredBy'])) return false
   const by = value['answeredBy']
   if ((by['provider'] !== 'helios' && by['provider'] !== 'fixture') || typeof by['proven'] !== 'boolean' || (by['block'] !== undefined && !isCount(by['block']))) return false
+  if (by['network'] !== undefined && !ETH_TEST_NETWORKS.includes(by['network'] as never)) return false
   const lookup = value['offchainLookup']
   if (lookup !== undefined && (typeof lookup !== 'string' || lookup.length > MAX_REVERT_HEX || !HEX_DATA.test(lookup))) return false
   return isBoundedJson(value['result'], { nodes: 0 })

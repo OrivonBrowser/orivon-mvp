@@ -683,3 +683,32 @@ describe('startHeliosLightClient -- a second client for the tunnel', () => {
     expect(tunnel).not.toHaveBeenCalled()
   })
 })
+
+describe('startHeliosLightClient -- a client for each network', () => {
+  const answer = async (_url: string, _init?: RequestInit): Promise<Response> => new Response('{"jsonrpc":"2.0","id":1,"result":"0x1"}', { headers: { 'content-type': 'application/json' } })
+  const SEPOLIA: LightClientConfig = { executionRpcs: ['https://sepolia-rpc.example'], consensusRpc: 'https://sepolia-beacon.example', checkpoint: CHECKPOINT, network: 'sepolia' }
+
+  async function mainnetAndSepolia () {
+    vi.mocked(createHeliosProvider).mockResolvedValue(fakeHelios() as never)
+    const mainnet = vi.fn(answer)
+    const sepolia = vi.fn(answer)
+    await synced(startHeliosLightClient(CONFIG, mainnet as never, () => {}))
+    await synced(startHeliosLightClient(SEPOLIA, sepolia as never, () => {}))
+    const [one, two] = (vi.mocked(createHeliosProvider).mock.calls as unknown as Array<[{ executionRpc: string, consensusRpc: string, network: string }]>).map(([config]) => config) as [{ executionRpc: string, consensusRpc: string, network: string }, { executionRpc: string, consensusRpc: string, network: string }]
+    return { mainnet, sepolia, one, two }
+  }
+
+  it('tells Helios the network of the config, mainnet where the config names none, with names of its own for the servers', async () => {
+    const { one, two } = await mainnetAndSepolia()
+    expect(one).toEqual(expect.objectContaining({ network: 'mainnet', executionRpc: 'https://direct-execution.orivon.invalid' }))
+    expect(two).toEqual(expect.objectContaining({ network: 'sepolia', executionRpc: 'https://direct-sepolia-execution.orivon.invalid', consensusRpc: 'https://direct-sepolia-consensus.orivon.invalid' }))
+  })
+
+  it('keeps both clients alive in one process, each sending its requests to its own fetch and its own servers', async () => {
+    const { mainnet, sepolia, one, two } = await mainnetAndSepolia()
+    await globalThis.fetch(new Request(two.executionRpc, { method: 'POST', body: '{"jsonrpc":"2.0","id":1,"method":"eth_chainId"}' }))
+    await globalThis.fetch(`${one.consensusRpc}/eth/v1/beacon/headers`)
+    expect(sepolia.mock.calls.map(([url]) => url)).toEqual(['https://sepolia-rpc.example'])
+    expect(mainnet.mock.calls.map(([url]) => url)).toEqual(['https://beacon.example/eth/v1/beacon/headers'])
+  })
+})
