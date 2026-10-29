@@ -5,7 +5,7 @@
 
 import { domainToASCII } from 'node:url'
 import { fail } from '../../broker/errors.js'
-import { isInternalPrincipal, type Principal } from '../../broker/policy/principal.js'
+import { isInternalPrincipal, parsePrincipal, type Principal } from '../../broker/policy/principal.js'
 import { USE_LIMITS, type OrivonErrorCode } from '../../contracts/index.js'
 import { MAX_CALL_DEPTH, nested, topLevel, type CallContext } from '../../standards/call-context.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
@@ -235,7 +235,10 @@ export function createStandardRouter ({ registry, providers, now, tracker }: Sta
     if (!internal && registry.isBrowserOnly(code, found.group)) throw fail('denied', wordsFor('denied'))
     // A page is metered by who it is; the browser's own call by the request it serves, so one page cannot drive unmetered work
     // to the person's node and the browser's other work does not share its bucket. A call that serves no request is not metered.
-    const meter = internal ? (context.onBehalfOf === undefined ? null : `internal\n${principal}\n${context.onBehalfOf}\n${found.moduleCode}`) : `page\n${principal}\n${found.moduleCode}`
+    // An integration's call that serves a request is metered by the chain's root as well, or one site looping lookups through a
+    // resolver would empty the bucket every other site's nested reads through that resolver need.
+    const rooted = !internal && context.onBehalfOf !== undefined && parsePrincipal(principal)?.kind === 'integration' ? `${context.onBehalfOf}\n` : ''
+    const meter = internal ? (context.onBehalfOf === undefined ? null : `internal\n${principal}\n${context.onBehalfOf}\n${found.moduleCode}`) : `page\n${principal}\n${rooted}${found.moduleCode}`
     if (meter !== null && !take(meter, found.moduleCode)) throw fail('limit', wordsFor('limit'))
     const list = candidates(principal, code, fn, args, found.moduleCode, found.group, found.keyed, only)
     if (list.length === 0) throw fail('unavailable', wordsFor('unavailable'))
@@ -243,7 +246,7 @@ export function createStandardRouter ({ registry, providers, now, tracker }: Sta
     // calls in flight then bounds the work that can be started, not only the calls being waited for. The browser's own calls are
     // counted by principal and code, whatever request each serves, because a page can drive an internal caller (a payment or a
     // signing sheet) and the requests are as many as the page makes them.
-    const heldKey = internal ? `internal\n${principal}\n${found.moduleCode}` : `page\n${principal}\n${found.moduleCode}`
+    const heldKey = internal ? `internal\n${principal}\n${found.moduleCode}` : `page\n${principal}\n${rooted}${found.moduleCode}`
 
     const ticket = tracker?.start({
       caller: context.caller,

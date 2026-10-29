@@ -16,6 +16,10 @@ import type { IntegrationHost } from '../integration-host/integration-host-subsy
 import { ADD_TO_BROWSER } from '../integrations/install-prompt.js'
 import { createInstallRunner } from '../integrations/install-runner.js'
 import type { InstallRunDeps, InstallRunResult } from '../integrations/install-runner.js'
+import { hostedChannelsOf } from '../standards/hosted-providers.js'
+import type { StandardsService } from '../standards/standards-service.js'
+import { conformanceStandIn, createHostCallSeam } from './dev-integration-calls.js'
+import type { HostCallSeam } from './dev-integration-calls.js'
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
 const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __ORIVON_DEV_GRANT_ENABLED__ === true
@@ -29,7 +33,7 @@ export interface HostFacts {
   readonly storagePath: string | null
 }
 
-export interface IntegrationHostSeam {
+export interface IntegrationHostSeam extends HostCallSeam {
   /** Installs what the site at `url` offers, the question answered Add to browser. */
   install: (url: string, ids?: readonly string[]) => Promise<InstallRunResult>
   /** Starts the host of `principal` and resolves once its document is up. */
@@ -90,17 +94,19 @@ function contentsOf (host: IntegrationHost, principal: Principal): WebContents {
 }
 
 /** Installs the seam when this is a test build. `install` is what the ordinary install is made of. */
-export function installIntegrationHostSeam (install: InstallRunDeps, host: IntegrationHost | undefined): void {
+export function installIntegrationHostSeam (install: InstallRunDeps, host: IntegrationHost | undefined, standards: StandardsService): void {
   if (!SEAM_ENABLED || host === undefined) return
   const runner = createInstallRunner({
     ...install,
     skipRunnableGate: true,
+    invokeFor: conformanceStandIn(install.standards.view),
     ask: async (_caller, spec) => ({ response: ADD_TO_BROWSER, checkboxChecked: false, clicked: true, chosen: (spec.choices ?? []).map((choice) => choice.id) })
   })
   // Its own tracker over the same event the shell's is fed from, so a host that counted as a page would show here.
   const pages = createPageTracker()
   watchPages(app, pages)
   globalThis.__orivonDevIntegrationHosting = {
+    ...createHostCallSeam({ router: standards.router, providers: standards.providers, tracker: standards.tracker, channels: () => hostedChannelsOf(standards) }),
     install: async (url, ids) => await runner.install({ hintedUrl: url, ...(ids === undefined ? {} : { ids }) }),
     start: async (principal) => {
       const result = await host.start(principal)
