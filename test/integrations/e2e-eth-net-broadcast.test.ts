@@ -16,7 +16,7 @@ import type { AppServer } from './code-support.js'
 
 const RAW = '0x02f8b0018405f5e100'
 const CODE = 'ETH_NET_0_1'
-const sendOf = (raw: string): { fn: string, args: unknown[] } => ({ fn: 'sendRawTransaction', args: [bytesOf(raw.slice(2))] })
+const sendOf = (raw: string): { fn: string, args: unknown[] } => ({ fn: 'sendRawTransaction', args: [bytesOf(Buffer.from(raw.slice(2), 'hex'))] })
 
 let app: ElectronApplication
 let chrome: Page
