@@ -29,7 +29,7 @@ import { routeDomain } from '../route/route-domain.js'
 import { forgetChoicesWhenGrantEnds } from '../scheme-routing/grant-watch.js'
 import { identityKeyStorage } from '../keyring/electron-keychain.js'
 import { forgetKeptProvenance } from '../verifier/kept-provenance.js'
-import { forgetIpfsNodeData, forgetNameSchemes, lightClientForcedOff, loadChoices, onVerifierChange, siteDataForgotten, verifierView } from '../verifier/verifier-subsystem.js'
+import { forgetNameSchemes, forgetNodeData, lightClientForcedOff, loadChoices, onVerifierChange, siteDataForgotten, verifierView } from '../verifier/verifier-subsystem.js'
 import { web3Domain } from '../verifier/web3-domain.js'
 import { appDomain } from './app-domain.js'
 import { telemetryDomain } from './telemetry-domain.js'
@@ -242,7 +242,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       forgetLoadChoices: () => { loadChoices().forgetAll(); siteDataForgotten() },
       forgetOnTheFly: async () => { await ctx.onTheFly?.forgetAll() },
       endOnTheFlyHosts: async () => { await ctx.onTheFly?.endAll() },
-      forgetNodeData: forgetIpfsNodeData,
+      forgetNodeData,
       forgetEarnedLevels: () => { forgetKeptProvenance(); services.scoreProvider.forget() },
       now: Date.now
     }),

@@ -240,6 +240,20 @@ inside (a loop in WebAssembly never yields), so the Worker is terminated, the ca
 fresh Worker; a queued call whose deadline passes is dropped unsent. `serving` on `uses.call` names the call being served: it is
 answered through the `use` bound to that call, and any other value is `'invalid'`.
 
+**Sockets.** A component of a type that reaches the network (a network node, data gathering) is given `wasi:sockets` only while
+its integration holds that type's grant, and the answer is read from the browser's record at each Worker start, never from the
+bundle, the declaration or the host document: a Worker started after the grant was taken back has no sockets, and glue that names
+them is refused. The sockets are the integration's own broker sockets, filed under `integration:<origin>#<declarationId>` with its
+own route identity and the reach rule of an egress integration (no loopback, local network or link-local address), reached through
+the host document by one request and answer for each connect, lookup, read and write, and for each of a socket's other calls. A
+read asks for at most 64 KiB and a write sends at most 64 KiB, so a long transfer is many round trips; the cost is measured in
+the practice tests. The component has no listener and no datagram socket at any scope: a bind is refused, so a component never
+makes this computer reachable from anything. A taken-back grant ends every socket `'revoked'`, which stops the component where
+it is rather than letting it retry, and the Worker's end closes every socket it held. The background instance is given sockets
+the same way, so a node can sync there.
+In this build a site's component node installs only through the test build's install seam: the install gate refuses it until its
+conformance vectors run through the component runner.
+
 A component may also export `orivon:integration/background`, `run`, which keeps it working between calls. The browser starts it once, only
 under the integration's Background execution grant, in a second instance that shares the host's files with the instance serving
 `provider.call` and nothing else: no memory, no handle and no message crosses between them. A component without the export runs only inside calls,

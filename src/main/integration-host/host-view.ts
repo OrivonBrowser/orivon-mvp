@@ -20,7 +20,7 @@ export interface HostViewSpec extends HostSessionSpec {
    * is not open until that preload says so; absent only where a page is measured with no integration surface at all.
    */
   readonly preload?: string
-  /** The declaration reaches the network and holds that reach: its preload is told so, and stands `orivonIntegration.net` and the routed fetch. A component's document never has it. */
+  /** The declaration reaches the network and holds that reach: its preload is told so, and stands `orivonIntegration.net` and the routed fetch; a component's document is given the sockets for its Worker only. */
   readonly egress?: boolean
   /** The declaration is a tunnel with that reach: its preload is also told so, and stands `orivonIntegration.provideTunnel`. */
   readonly tunnel?: boolean
@@ -91,7 +91,7 @@ export async function openHostView (spec: HostViewSpec): Promise<HostView> {
   const view = new WebContentsView({
     webPreferences: {
       session: hostSession,
-      ...(spec.preload === undefined ? {} : { preload: spec.preload, additionalArguments: [`${INTEGRATION_HOST_ENTRY_ARGUMENT}${spec.entryUrl}`, ...(spec.component === undefined ? [] : [componentLaunchArgument(spec.component)]), ...(spec.egress === true && spec.component === undefined ? [INTEGRATION_HOST_NET_ARGUMENT] : []), ...(spec.egress === true && spec.component === undefined && spec.tunnel === true ? [INTEGRATION_HOST_TUNNEL_ARGUMENT] : [])] }),
+      ...(spec.preload === undefined ? {} : { preload: spec.preload, additionalArguments: [`${INTEGRATION_HOST_ENTRY_ARGUMENT}${spec.entryUrl}`, ...(spec.component === undefined ? [] : [componentLaunchArgument(spec.component)]), ...(spec.egress === true ? [INTEGRATION_HOST_NET_ARGUMENT] : []), ...(spec.egress === true && spec.component === undefined && spec.tunnel === true ? [INTEGRATION_HOST_TUNNEL_ARGUMENT] : [])] }),
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,

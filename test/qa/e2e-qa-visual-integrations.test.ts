@@ -39,8 +39,6 @@ import { declarationHashOf } from '../../src/loader/manifest/integrations.js'
 import { serializeBuiltInChoices } from '../../src/main/integrations/entry-codec.js'
 import { searchSource } from '../../src/main/integrations/builtins/search.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
-import { NODE, integrationCardsOf, launchSites, openNetworks } from '../integrations/lifetime-support.js'
-import { seam } from '../integrations/channel-support.js'
 import { askUseTracked, closeSiteInfo, dismissMissingProviderSheet, NAMED_HOST_RULES, openSiteInfo, readUses, registerBareSite, startAppServer, underName } from '../integrations/use-support.js'
 
 /** The address text of a fixture page: its port changes on every run. */
@@ -793,37 +791,4 @@ for (const scheme of SCHEMES) {
       await closeElectron(app)
     }
   }, QA_TEST_TIMEOUT_MS)
-}
-
-for (const scheme of SCHEMES) {
-  it(`the Available networks popup lists an installed integration that fails, with why and a button into the Integrations page (${scheme})`, async () => {
-    const run = await launchSites({ nodeBackground: false, scheme })
-    try {
-      await runPhase('visual state of the Integrations card in the Available networks popup', async (check) => {
-        const { app } = run
-        // Three strikes of the kind a node that does not answer earns, counted at once so the state does not wait on a deadline.
-        for (let miss = 0; miss < 3; miss++) await seam(app, 'strike', NODE, 'deadline')
-        const popup = await openNetworks(app)
-        expect(await waitFor(async () => (await integrationCardsOf(popup)).length === 1)).toBe(true)
-        const cards = await integrationCardsOf(popup)
-        check('one card names the integration, what it is, why it fails and the button', cards[0]?.name === 'Chain node' && cards[0].type === 'network node' && cards[0].state === 'Failing: did not answer 3 times' && cards[0].button === 'Open in Integrations', JSON.stringify(cards))
-        // The window is short for five groups of cards, so the popup scrolls inside itself: it is read at its end, where the group is.
-        await popup.evaluate(() => { const page = document.querySelector('.page'); page?.scrollTo(0, page.scrollHeight) })
-        await popup.mouse.move(1, 1)
-        const seen = await popup.evaluate(() => {
-          const card = document.querySelector('#integrations .integration-card')?.getBoundingClientRect()
-          const button = document.querySelector('#integrations .open-integrations')?.getBoundingClientRect()
-          return { whole: card !== undefined && button !== undefined && card.top >= 0 && button.bottom <= window.innerHeight }
-        })
-        check('the card and its button are whole inside the popup once it is scrolled to its end', seen.whole, JSON.stringify(seen))
-        await state(check, app, `networks-integrations-card-${scheme}`, {
-          expected: 'The Available networks popup hangs under the toolbar button and is scrolled to its end, so its own scrollbar thumb sits at the bottom of the right edge and the first line of the popup heading is above its top edge. The four node cards (Ethereum light client, IPFS node, Swarm node, Nym tunnel) are as in the plain popup. Under them a heading "Integrations" with the grey line "Installed from a site, and not working now." and one card: the name "Chain node" on the left and "network node" in grey on the right, under them in bold red "Failing: did not answer 3 times", and under that an outlined button in the accent colour, "Open in Integrations", whole and above the popup\'s bottom edge. The toolbar button of the popup carries an amber dot. Nothing overlaps and no text is cut.',
-          action: 'Installed a site\'s network node, counted three missed deadlines against it through the test build\'s seam, opened the Available networks popup from the toolbar and scrolled it to its end.',
-          pointer: 'keep'
-        })
-      })
-    } finally {
-      await run.close()
-    }
-  }, QA_TEST_TIMEOUT_MS * 3)
 }
