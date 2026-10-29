@@ -76,12 +76,12 @@ verdicts: the page and the integration made from the same content have one ident
 `connectionKnown` then reads, without a request, the first provider in the order whose last settled verdict rated it, so a prompt
 that draws at once shows a level an earlier ask found, and a provider turned off or forgotten takes its rating with it.
 
-**An operation's score is asked for each confirmation and never remembered.** `operation-score.ts` turns the contract an operation
+**No verdict is kept for an operation.** `operation-score.ts` turns the contract an operation
 calls into its CAIP-10 account (`../../trust/operation-subject.ts`) and asks `mixed-score-client.ts`'s `operationFor`, which asks
 every provider that is on and takes the lowest level (`../../trust/operation-mix.ts`). It waits 1500 ms: a provider that has not
 answered is passed over, and "not rated" is shown, so a slow provider never holds a signature. Unlike a page's or a connection's
 verdict, an operation's is not carried over a failed ask, because a confirmation must not read a level the provider has since lowered.
-The lookup carries on, so the next ask for the same contract is answered from the file it fetched.
+The files fetched are kept 10 minutes like any provider file, so inside that window a repeat ask reads the same answer, and after it a provider that cannot be asked leaves "not rated", never the level it gave earlier. The lookup carries on, so the next ask for the same contract is answered from the file it fetched.
 
 **A page's score lookups share nothing with the shell's, or with another page's.** `page-score-lookup.ts` keeps one
 `createMixedScoreClient` per calling origin (the sixteen most recent) and never uses `services.scoreProvider`:

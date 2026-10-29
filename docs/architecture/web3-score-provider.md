@@ -365,8 +365,9 @@ or "Operation not rated", the Web3 Score of the contract the operation calls.
   better than one provider's word would let a signature through on a level that provider disputes. `privacy` is claimed only when every
   provider at the shown level claims it. No provider answered reads "not rated".
 - **Never blocks.** A provider that has not answered after 1.5 seconds is passed over: the confirmation shows what the others said, or
-  "not rated", and the lookup carries on to answer the next ask. A provider that cannot be asked later leaves "not rated", never the
-  level it gave earlier, since a level since lowered must not be read from memory over a signature.
+  "not rated", and the lookup carries on to answer the next ask. No verdict is kept for an operation; the files fetched are kept
+  10 minutes like any provider file, so inside that window a repeat ask reads the same answer, and after it a provider that cannot be
+  asked leaves "not rated", never the level it gave earlier.
 - **Per app.** A lookup made for an app that is routed leaves through that app's route, and its answers are kept apart from every other app's.
 - **A provider that publishes no operation bucket** answers 404, which is "no rating": every confirmation then reads "Operation not rated".
 - **What a provider learns**: a bucket of the SHA-256 of the contract's CAIP-10 account, and the address the request came from, when a
