@@ -26,6 +26,7 @@ import { clickAddressBarRetrying, navigateToFixture } from '../support/e2e-helpe
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { delay, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { devGrant, grantRequest, manifestOf, openSettings } from '../support/web3sites-kept-support.js'
+import { formatOriginForDisplay } from '../../src/main/consent/grant-prompt-origin.js'
 import { startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
@@ -39,6 +40,8 @@ const PLAIN = 'plain-site.test'
 const ETH_SITE = 'integsite.eth'
 const GATEWAY = 'gw.third.test'
 const NAME = 'Relay tunnel'
+/** The site the tunnel came from as the pages write it. */
+const FROM = formatOriginForDisplay(TUNNEL_ORIGIN)
 const ETH_PAGE = { 'index.html': '<!doctype html><meta charset="utf-8"><title>eth fixture</title><body>eth fixture</body>' }
 
 interface Hosted { readonly port: number, readonly hits: () => number, readonly close: () => Promise<void> }
@@ -212,7 +215,7 @@ it('[third-party-tunnel] once the installed tunnel is the active one, the websit
 it('[third-party-tunnel] Settings > Tunnels lists the installed tunnel as the default tunnel\'s third option, and says what Orivon\'s own requests depend on before it is chosen', async () => {
   const settings = await openSettings(app, chrome, 'tunnels')
   await settings.waitForSelector('#row-route-kind select')
-  const label = `${NAME} \u00b7 from ${TUNNEL_ORIGIN}`
+  const label = `${NAME} \u00b7 from ${FROM}`
   expect(await settings.locator('#row-route-kind option').allTextContents(), 'the two built in, then the installed one with the site it came from').toEqual(['Nym (built in)', 'Your own SOCKS5 address', label])
 
   await settings.selectOption('#row-route-kind select', 'integration')
@@ -242,7 +245,7 @@ it('[third-party-tunnel] the site-info tunnel page lists the installed tunnel be
   const popover = await openTunnelPage()
   expect(await popover.locator('.tunnel-row').evaluateAll((rows) => rows.map((row) => (row as HTMLElement).dataset['tunnel'])), 'three tunnels, the installed one last').toEqual(['nym', 'socks5', 'integration'])
   expect(await popover.locator('.tunnel-row[data-tunnel="integration"] .tunnel-label').textContent()).toBe(NAME)
-  expect(await popover.locator('.tunnel-row[data-tunnel="integration"] .tunnel-from').textContent(), 'with the site it came from under its name').toBe(`from ${TUNNEL_ORIGIN}`)
+  expect(await popover.locator('.tunnel-row[data-tunnel="integration"] .tunnel-from').textContent(), 'with the site it came from under its name').toBe(`from ${FROM}`)
   expect(await popover.locator('#tunnel-switch-integration').getAttribute('aria-checked')).toBe('false')
 
   await popover.click('#tunnel-switch-integration')

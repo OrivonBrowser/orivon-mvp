@@ -6,15 +6,18 @@ import type { ElectronApplication, Page } from 'playwright'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { declarationHashOf } from '../../src/loader/manifest/integrations.js'
 import type { Integration } from '../../src/contracts/index.js'
+import { formatOriginForDisplay } from '../../src/main/consent/grant-prompt-origin.js'
 import type { ThirdPartyTunnelSeam } from '../../src/main/dev/dev-third-party-tunnel.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 
 export const TUNNEL_SITE = 'https://tunnels.long-named-site.example'
-/** A name long enough to wrap in a row, a list option and a sentence. */
-export const LONG_TUNNEL_NAME = 'Onion relay for people who need every connection of a tab to leave through a circuit of its own'
+/** The site the tunnel came from as the pages write it. */
+export const TUNNEL_FROM = formatOriginForDisplay(TUNNEL_SITE)
+/** A name of the full 60 characters a declaration may carry, long enough to wrap in a row, a list option and a sentence. */
+export const LONG_TUNNEL_NAME = 'Onion relay that gives every tab a circuit of its own, wider'
 export const TUNNEL_PRINCIPAL = integrationPrincipal(TUNNEL_SITE, 'tunnel') ?? ''
 
-const DECLARATION = { type: 'tunnel', id: 'tunnel', name: LONG_TUNNEL_NAME, kinds: ['tcp'], entry: 'index.html' } as Integration
+const DECLARATION = { type: 'tunnel', id: 'tunnel', name: LONG_TUNNEL_NAME, kinds: ['tcp'] } as Integration
 
 /** A profile with the tunnel installed and not yet active, and the whole browser's tunnel choice already saved when `chosen` says so. */
 export function seedInstalledTunnel (chosen = false): (dir: string) => Promise<void> {
