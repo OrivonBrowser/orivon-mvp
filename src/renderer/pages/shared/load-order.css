@@ -19,7 +19,7 @@
 
 .lo-row, .lo-empty {
   display: grid;
-  grid-template-columns: 24px 56px minmax(0, 170px) minmax(0, 1fr) auto;
+  grid-template-columns: 24px 68px minmax(0, 170px) minmax(0, 1fr) auto;
   align-items: center;
   column-gap: 10px;
   box-sizing: border-box;
