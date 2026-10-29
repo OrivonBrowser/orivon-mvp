@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { defaultHealth, expectedKeys, headingFor, pageList } from '../page-rows.js'
 import type { ModuleFacts } from '../page-rows.js'
 import { askEachTimeRow } from '../builtins/link-schemes.js'
+import { addWidget } from '../../../integrations/registry-edit.js'
 import { OTHER_ORIGIN, builtIn, cryptoDeclaration, installed, nodeDeclaration, seeded } from './support.js'
 
 const MODULES: readonly ModuleFacts[] = [
@@ -114,5 +115,15 @@ describe('pageList', () => {
     expect(pageList(off, MODULES).rows.find((row) => row.id === 'builtin:ens')?.health).toEqual({ status: 'off' })
     const failing = pageList(entries, MODULES, (entry) => entry.id === 'builtin:ens' ? { status: 'needs-setup', reason: 'no Ethereum node' } : defaultHealth(entry))
     expect(failing.rows.find((row) => row.id === 'builtin:ens')?.health).toEqual({ status: 'needs-setup', reason: 'no Ethereum node' })
+  })
+
+  it('shows a widget as its own additive group, flagged, never among the dashboards a new tab can open', () => {
+    const base = seeded(builtIn('newtab', 'dashboard', 'dashboard'))
+    const added = addWidget(base, { origin: OTHER_ORIGIN, widget: { id: 'weather', name: 'Weather', entry: 'w.html' }, installedAt: 3 })
+    if (!added.ok) throw new Error('refused')
+    const list = pageList(added.entries, MODULES)
+    expect(list.groups.filter((group) => group.type === 'dashboard').map((group) => [group.key, group.kind, group.keepsDefault, group.heading])).toEqual([['dashboard', 'exclusive', false, null], ['widget:weather', 'additive', false, 'Widget on a new tab · Weather']])
+    expect(list.rows.map((row) => [row.key, row.state, row.widget])).toEqual([['dashboard', 'on', undefined], ['widget:weather', 'on', true]])
+    expect('widget' in (list.rows[0] ?? {})).toBe(false)
   })
 })

@@ -9,6 +9,7 @@ import type { IntegrationsService } from '../integrations-service.js'
 import type { ModuleFacts, PageList } from '../page-rows.js'
 import { askEachTimeRow } from '../builtins/link-schemes.js'
 import { chooseHandler } from '../link-scheme-rows.js'
+import { addWidget } from '../../../integrations/registry-edit.js'
 import { entriesOf } from '../../../integrations/registry-model.js'
 import { builtIn, installed, nodeDeclaration, profile } from './support.js'
 
@@ -121,6 +122,21 @@ describe('the integrations domain: moving and switching', () => {
     const ask = domainOver(service)
     expect(await ask({ type: 'makeDefault', id: 'builtin:second', key: 'dashboard' })).toEqual({ ok: true })
     expect((await listOf(ask)).rows.filter((row) => row.type === 'dashboard').map((row) => [row.name, row.state])).toEqual([['FIRST', 'idle'], ['SECOND', 'on']])
+  })
+
+  it('switches a widget on and off without asking which dashboard a new tab opens, and leaves the dashboard as it is', async () => {
+    const service = open()
+    service.seedBuiltIns([builtIn('home', 'dashboard', 'dashboard')])
+    const widget = { id: 'weather', name: 'Weather', entry: 'weather.html' }
+    expect(service.change((rows) => addWidget(rows, { origin: 'https://weather.eth', widget, installedAt: 3 })).ok).toBe(true)
+    const useDashboard = vi.fn(async () => ({ ok: true as const }))
+    const ask = domainOver(service, { useDashboard })
+    const ref = { id: 'https://weather.eth#widget:weather', key: 'widget:weather' }
+    expect(await ask({ type: 'setState', ...ref, state: 'off' })).toEqual({ ok: true })
+    expect(await ask({ type: 'setState', ...ref, state: 'on' })).toEqual({ ok: true })
+    expect(await ask({ type: 'makeDefault', ...ref })).toMatchObject({ ok: false })
+    expect(useDashboard).not.toHaveBeenCalled()
+    expect((await listOf(ask)).rows.filter((row) => row.type === 'dashboard').map((row) => [row.key, row.state])).toEqual([['dashboard', 'on'], ['widget:weather', 'on']])
   })
 })
 

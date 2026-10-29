@@ -9,7 +9,7 @@ import { copyFileSync, cpSync, lstatSync, mkdirSync, rmSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { originHash } from '../../broker/grants/origin-hash.js'
-import { GROUP_BY_TYPE, allowedInPrivateWindows } from '../../integrations/registry-model.js'
+import { allowedInPrivateWindows, groupOf } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { bundleFolder } from '../integrations/bundle-folder.js'
 import { serializeInstalled } from '../integrations/entry-codec.js'
@@ -76,7 +76,7 @@ function copyRevocations (from: string, into: string, copy: (from: string, to: s
 
 /** The exclusive groups whose active installed row is not in the copy, with those the source already names (a private session's own copies carry them on). */
 function groupsLeftOut (source: InstalledFile, kept: ReadonlyMap<string, { readonly rows: readonly IntegrationEntry[] }>): GroupRef[] {
-  const left = source.entries.filter((entry) => entry.state === 'on' && GROUP_BY_TYPE[entry.type] === 'exclusive' && kept.get(entry.id)?.rows.includes(entry) !== true)
+  const left = source.entries.filter((entry) => entry.state === 'on' && groupOf(entry.type, entry.key) === 'exclusive' && kept.get(entry.id)?.rows.includes(entry) !== true)
   return [...new Map([...source.handBack, ...left].map((group) => [`${group.type}\n${group.key}`, { type: group.type, key: group.key }])).values()]
 }
 

@@ -1,7 +1,7 @@
 // Puts the registry together at start-up from three sources: the installed rows the person's files hold, the built-ins this
 // build ships, and what the person chose for each built-in. The files are untrusted, so the result is repaired until the
 // groups hold again, as if it had been reached by valid edits.
-import { DEFAULTED_TYPES, GROUP_BY_TYPE, STATES_BY_GROUP, allowedInPrivateWindows, entriesOf, findEntry } from '../../integrations/registry-model.js'
+import { DEFAULTED_TYPES, STATES_BY_GROUP, allowedInPrivateWindows, entriesOf, findEntry, groupOf } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { add } from '../../integrations/registry-edit.js'
 import type { NewBuiltIn } from '../../integrations/registry-edit.js'
@@ -15,7 +15,7 @@ export const choiceKey = (ref: { readonly id: string, readonly key: string }): s
 function placed (fresh: IntegrationEntry, choice: BuiltInChoice | undefined): IntegrationEntry {
   if (choice === undefined) return fresh
   const { isDefault: _, privateWindows: __, ...rest } = fresh
-  const states = STATES_BY_GROUP[GROUP_BY_TYPE[fresh.type]]
+  const states = STATES_BY_GROUP[groupOf(fresh.type, fresh.key)]
   return {
     ...rest,
     order: choice.order,
@@ -59,7 +59,7 @@ export function repaired (entries: readonly IntegrationEntry[]): IntegrationEntr
   for (const group of groups) {
     const [type, key] = group.split('\n') as [IntegrationEntry['type'], string]
     const rows = entriesOf(entries, type, key)
-    if (GROUP_BY_TYPE[type] === 'exclusive') {
+    if (groupOf(type, key) === 'exclusive') {
       for (const row of rows.filter((each) => each.state === 'on').slice(1)) fixed.set(row, { ...row, state: 'idle' })
     }
     if (DEFAULTED_TYPES.has(type)) {
@@ -83,7 +83,7 @@ export function privateView (entries: readonly IntegrationEntry[], handBack: rea
   const promoted = new Map<IntegrationEntry, IntegrationEntry>()
   const keptOut = entries.filter((entry) => entry.builtIn && entry.state === 'on' && !allowedInPrivateWindows(entry))
   for (const { type, key } of [...handBack, ...keptOut]) {
-    if (GROUP_BY_TYPE[type] !== 'exclusive') continue
+    if (groupOf(type, key) !== 'exclusive') continue
     const members = entriesOf(allowed, type, key)
     const standby = members.some((member) => member.state === 'on') ? undefined : members.find((member) => member.builtIn && member.state === 'idle')
     if (standby !== undefined) promoted.set(standby, { ...standby, state: 'on' })

@@ -7,7 +7,7 @@ import { formatStandardCode, parseStandardCode } from '../../broker/policy/stand
 import { backToBuiltIn } from '../../integrations/registry-edit.js'
 import { askEachTimeId } from './builtins/link-schemes.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
-import { BROWSER_SCOPE, DEFAULTED_TYPES, GROUP_BY_TYPE, KEY_KIND_BY_TYPE, entriesOf, allowedInPrivateWindows } from '../../integrations/registry-model.js'
+import { BROWSER_SCOPE, DEFAULTED_TYPES, KEY_KIND_BY_TYPE, entriesOf, allowedInPrivateWindows, groupOf as kindOf } from '../../integrations/registry-model.js'
 import type { EntryState, GroupKind, IntegrationEntry } from '../../integrations/registry-model.js'
 
 /** What the page needs of a standard module to head a group: its title, and the codes a node may answer under it. */
@@ -42,6 +42,8 @@ export interface PageRow {
   readonly privateWindows: boolean
   /** Why Orivon turned the row off, when it did: such a row cannot be switched on or made the default. */
   readonly turnedOff?: string
+  /** A widget a site offers, kept as a row of the dashboard type: it is never a dashboard a new tab can open. */
+  readonly widget?: true
 }
 
 export interface PageGroup {
@@ -125,9 +127,9 @@ function groupOf (entries: readonly IntegrationEntry[], type: IntegrationType, k
   return {
     type,
     key,
-    kind: GROUP_BY_TYPE[type],
+    kind: kindOf(type, key),
     keepsDefault: DEFAULTED_TYPES.has(type),
-    heading: headingFor(type, key, modules),
+    heading: rows[0]?.widget === undefined ? headingFor(type, key, modules) : `Widget on a new tab · ${rows[0].name}`,
     empty: rows.length === 0,
     canGoBack,
     backWords: asks ? 'Ask each time' : 'Back to built-in'
@@ -162,6 +164,7 @@ export function pageList (
       isDefault: entry.isDefault === true,
       health: 'reason' in health && health.reason !== undefined ? { status: health.status, reason: health.reason } : { status: health.status },
       privateWindows: allowedInPrivateWindows(entry),
+      ...(entry.widget === undefined ? {} : { widget: true as const }),
       ...(turnedOff === undefined ? {} : { turnedOff })
     }
   })

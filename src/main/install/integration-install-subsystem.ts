@@ -12,6 +12,7 @@ import { askCaller } from '../consent/ask-caller.js'
 import { createIntegrationBundles } from '../integrations/integration-bundles.js'
 import { createIntegrationInstall } from '../integrations/integration-install.js'
 import { restoreInstalledStandards } from '../integrations/restore-standards.js'
+import { createWidgetAdder } from '../dashboard/widget-entries.js'
 import { publishIntegrationInstall } from '../registry.js'
 import type { Subsystem } from '../registry.js'
 import { createDecoderHost } from '../standards/decoder-host/decoder-host-launch.js'
@@ -51,7 +52,8 @@ export const integrationInstallSubsystem: Subsystem = {
       // Before any grant, record or file of the integration is touched: the host stops, its session is cleared, and only then does the removal go on.
       endHost: async (principal: Principal) => { await ctx.integrationHost?.end(principal) }
     } satisfies Parameters<typeof createIntegrationInstall>[0]
-    const install = createIntegrationInstall(installDeps)
+    const widgets = createWidgetAdder({ loader, integrations, ask: askCaller, now: () => Date.now() })
+    const install = createIntegrationInstall({ ...installDeps, widgets })
     await restoreInstalledStandards({ integrations, bundles, registry: standards.registry })
     publishIntegrationInstall(ctx, install)
     installIntegrationInstallTestHook(install)

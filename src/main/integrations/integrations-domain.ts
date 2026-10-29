@@ -7,7 +7,7 @@ import { INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { IntegrationType } from '../../contracts/index.js'
 import { backToBuiltIn, makeDefault, move, replaceActive, setState } from '../../integrations/registry-edit.js'
 import type { RegistryEdit, RegistryReplacement } from '../../integrations/registry-edit.js'
-import { DEFAULTED_TYPES, ENTRY_STATES, GROUP_BY_TYPE, findEntry } from '../../integrations/registry-model.js'
+import { DEFAULTED_TYPES, ENTRY_STATES, findEntry, groupOf, isWidgetKey } from '../../integrations/registry-model.js'
 import type { EntryRef, EntryState, IntegrationEntry } from '../../integrations/registry-model.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
@@ -94,7 +94,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
     const row = findEntry(service.entries(), ref)
     if (row === undefined) return reply('unknown-entry')
     if (turnedOff(row)) return TURNED_OFF
-    if (GROUP_BY_TYPE[row.type] === 'exclusive') {
+    if (groupOf(row.type, row.key) === 'exclusive') {
       return change((entries) => {
         const replaced = replaceActive(entries, ref)
         if (!replaced.ok || row.type !== 'link-scheme') return replaced
@@ -136,7 +136,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           if (ref === undefined || !isState(request.state)) return INVALID
           const state = request.state
           const row = findEntry(service.entries(), ref)
-          if (state === 'on' && row?.type === 'dashboard' && deps.useDashboard !== undefined) return await deps.useDashboard(ref, caller)
+          if (state === 'on' && row?.type === 'dashboard' && !isWidgetKey(row.key) && deps.useDashboard !== undefined) return await deps.useDashboard(ref, caller)
           if (state !== 'off' && row !== undefined && turnedOff(row)) return TURNED_OFF
           return change((entries) => setState(entries, ref, state))
         }
@@ -144,7 +144,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const ref = refOf(request)
           const row = ref === undefined ? undefined : findEntry(service.entries(), ref)
           // A dashboard sees the whole list of what is installed, so choosing one asks first.
-          if (ref !== undefined && row?.type === 'dashboard' && deps.useDashboard !== undefined) return await deps.useDashboard(ref, caller)
+          if (ref !== undefined && row?.type === 'dashboard' && !isWidgetKey(row.key) && deps.useDashboard !== undefined) return await deps.useDashboard(ref, caller)
           return makeDefaultOf(request)
         }
         case 'useDashboard': {

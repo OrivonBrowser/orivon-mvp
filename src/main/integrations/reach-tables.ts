@@ -73,7 +73,11 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'IPFS_0_1.pins': 'writes',
   'NAMES_0_1.resolve': 'sends',
   'SWARM_0_1.get': 'sends',
-  'WEB3_SCORE_0_1.websiteScore': 'free'
+  'WEB3_SCORE_0_1.websiteScore': 'free',
+  'WIDGETS_0_1.list': 'free',
+  'WIDGETS_0_1.place': 'free',
+  'WIDGETS_0_1.move': 'free',
+  'WIDGETS_0_1.remove': 'free'
 }
 
 /** What the install prompt says of a group that can carry data out, by `CODE.group`. */
