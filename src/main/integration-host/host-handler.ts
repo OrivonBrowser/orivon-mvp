@@ -4,12 +4,16 @@ import { originFromUrl } from '../../broker/policy/origin.js'
 import type { LoaderStorage } from '../../loader/index.js'
 import { createAppRequestHandler, resolveVerifiedBundle } from '../../loader/serve/serve.js'
 import type { AppRequestHandler } from '../../loader/serve/serve.js'
+import { createComponentHandler } from './component-handler.js'
+import type { ComponentSource } from './component-handler.js'
 
 /** Where a host reads the integration's files, and the bundle it must find there. */
 export interface HostSource {
   readonly storage: LoaderStorage
   /** The hash the verified pin must carry. A pin with another hash is a bundle nobody accepted for this host, and is refused whole. */
   readonly bundleHash: string
+  /** Set for a host that runs a component: it then serves that component's checked files and its own document, not the bundle's pages. */
+  readonly component?: ComponentSource
 }
 
 const refusal = (reason: string): Response =>
@@ -24,6 +28,7 @@ const refusal = (reason: string): Response =>
  * worker serves never reaches this handler.
  */
 export async function createHostHandler (source: HostSource, origin: string): Promise<AppRequestHandler> {
+  if (source.component !== undefined) return await createComponentHandler(source, origin, source.component)
   const resolved = await resolveVerifiedBundle(source.storage, origin)
   if (!resolved.ok) return async () => refusal(resolved.reason)
   if (resolved.pin.bundleHash !== source.bundleHash) return async () => refusal('the files held for this integration are not the ones that were accepted')

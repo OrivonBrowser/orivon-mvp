@@ -23,9 +23,18 @@ An integration's logic runs in a sealed hidden host, and each hosted declaration
   popups, dialogs, downloads, permissions, devices are refused, WebRTC is limited to proxied UDP (so with the discard proxy it reaches nothing), the spellchecker is off and its dictionary address is on the
   dead port, and a service worker's script is refused.
 - **Components are socketless.** A WebAssembly component runs in a Worker of the host and its world imports no `wasi:sockets`.
+- **A component may keep running between calls.** Its world may also export `background.run`. The browser starts that once, only under
+  the integration's Background execution grant, in a second instance that shares only the host's files with the instance serving
+  calls; nothing else crosses between them. A component without the export runs only inside calls.
 - **Egress is on broker sockets.** A type that has the network (network node, data gathering, tunnel) reaches it only through the
   browser's socket path, under the integration's own route identity, never from the host's session. A host's session never carries a
-  proxy that reaches anything.
+  proxy that reaches anything. Only the host of a declaration of such a type that holds its network grant is started with a way to ask:
+  `orivonIntegration.net` (`connect`, `connectSecure`, `lookup`) and the routed `fetch`, `XMLHttpRequest`, `EventSource` and `WebSocket`
+  over it, which the host's page gets in place of its own. A request arrives on the host's own channel and is answered for the
+  principal the pool bound to that host, never one a message names, and only from the host's main frame; each socket is filed
+  under that principal in the broker, so the route, the allowance and the reach rule (public unicast addresses only) apply to it as to
+  a site's own, and its bytes travel on a port of its own that only that frame receives. A datagram socket and a listening server are
+  refused. The broker reads the grant at every call, and a change that takes it away ends the sockets already open.
 - **Never attributed.** A host session is recognised only by its exact name (`^persist:integration-[0-9a-f]{64}$`, or the in-memory
   form), never by a prefix, and is never attributed to a site the person browses.
 - **Starts empty.** The session outlives an uninstall, a reinstall and an update within a run and the partition is keyed by
@@ -74,6 +83,10 @@ the grant, the principal and the route identity already use.
 - Removing an integration, and an accepted update that changes a declaration's type, clear that declaration's session.
 - The host's proxy is a dead port, never a tunnel: an integration's traffic that is allowed to leave goes through the browser's
   socket path, which this decision does not change.
+- With the whole browser on a tunnel, an egress integration's connections sign in with a user name of its own, different from its
+  site's tabs and from its sibling declarations of the same site, so a tunnel that isolates by credentials keeps them apart.
+- A routed `fetch` hands a dial the broker refused to the page's native `fetch` (the app behaviour), which in a host is the dead
+  port; the refusal that counts is the broker's, which `test/integrations/e2e-egress-integration.test.ts` measures on `net` directly.
 - The measurement is part of the build: a kind that cannot be observed stays named as unmeasured, so a later reader does not take
   silence for a pass. On Electron 44 the control session is reached by every attempt but one: the page's DNS prefetch hint is not
   acted on even there, so a lookup that escaped could not be told from none, and a lookup the network context makes on its own is

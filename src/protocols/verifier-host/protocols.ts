@@ -41,6 +41,7 @@ import { DIRECT_ROUTE } from '../route-pace.js'
 import type { RoutePace } from '../route-pace.js'
 import { offEthSource } from './eth-rpc.js'
 import type { EthSource } from './eth-rpc.js'
+import { lightClientFetch } from './light-client/lane-fetch.js'
 
 export interface RunningProtocols {
   /** In the order their providers are tried. */
@@ -234,7 +235,9 @@ function pageCcipDeps (config: HostConfig, deps: HostDeps): CcipDeps {
  * says so); the addresses and contracts a page asks about must not, and nor must the URLs its calls' offchain lookups name.
  */
 function readsThroughFront (config: HostConfig, light: LightClientConfig, deps: HostDeps, tunnel: RoutePace): EthSource {
-  const { provider, status } = lazyLightClient(() => deps.startLightClient(light, allowlisted([...light.executionRpcs, light.consensusRpc], deps.fetch, 'the light client'), () => {}, 'front', { syncWaitMs: paceOn(tunnel).syncWaitMs, startAfterMs: 0 }))
+  const reach = lightClientFetch(light, deps.fetch, deps.localFetch, 'the light client')
+  if ('off' in reach) return offEthSource(`the Ethereum servers set in Settings cannot be used: ${reach.off}`)
+  const { provider, status } = lazyLightClient(() => deps.startLightClient(light, reach.send, () => {}, 'front', { syncWaitMs: paceOn(tunnel).syncWaitMs, startAfterMs: 0 }))
   const ccip = pageCcipDeps(config, deps)
   return { provider, status, ccipRequest: async (parameters, signal) => await guardedCcipRequest(parameters, ccip, DEFAULT_CCIP_LIMITS, signal), by: 'helios' }
 }
@@ -247,7 +250,15 @@ function startEns (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { pro
     return { protocol: defineProtocol(ENS, { resolvers }), lightClient: undefined, eth: offEthSource(config.lightClientOff ?? 'the Ethereum light client is not running') }
   }
   const route = ethereumRoute(config, deps, tunnel)
-  const lightClient = deps.startLightClient(config.lightClient, allowlisted([...config.lightClient.executionRpcs, config.lightClient.consensusRpc], route.web, 'the light client'), deps.post, undefined, lightClientPace(paceOn(route.pace)))
+  const reach = lightClientFetch(config.lightClient, route.web, deps.localFetch, 'the light client')
+  if ('off' in reach) {
+    // The main process logs a failed status and shows it on the status page and in a report; this host's own output reaches neither.
+    const why = `the Ethereum servers set in Settings cannot be used: ${reach.off}`
+    deps.post({ type: 'status', status: { state: 'failed', reason: why, retryAt: undefined } })
+    resolvers.push(offResolver(why))
+    return { protocol: defineProtocol(ENS, { resolvers }), lightClient: undefined, eth: offEthSource(why) }
+  }
+  const lightClient = deps.startLightClient(config.lightClient, reach.send, deps.post, undefined, lightClientPace(paceOn(route.pace)))
   const ccipRequest: CcipRequest = async (parameters, signal) => await guardedCcipRequest(parameters, route.ccip, DEFAULT_CCIP_LIMITS, signal)
   // Helios runs in this process and is the person's only Ethereum node here, so the resolver asks it directly; the wait is still reported, as a call of the code would be.
   resolvers.push(reportingEthWait(createEnsResolver({ ethNet: heliosOnly(lightClient.provider), ccipRequest, log: (line) => { console.error(`[verifier] ${line}`) } }), deps.post))

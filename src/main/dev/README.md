@@ -9,6 +9,8 @@ why it is safe; this table is what turns each one on.
 | `dev-code-grant.ts` | Gives a site the groups of a standard code, as an Allow on the question would, from Node code already in the process; installed by `dev-grant.ts` | Compiled out unless `ORIVON_ENABLE_DEV_GRANT=1` at build time |
 | `dev-display-chooser.ts` | Stands in for the screen-share picker: a spec binds it to pick the first screen, a tab by address or nothing, and reads back what the gate asked | Compiled out unless `ORIVON_ENABLE_DEV_GRANT=1` at build time |
 | `dev-integrations.ts` | Describes the built-ins a build ships, marks rows as turned off by Orivon and reads the registry of integrations back, so a spec has a set of built-ins it controls | Compiled out unless `ORIVON_ENABLE_DEV_GRANT=1` at build time |
+| `dev-integration-install.ts` | Installs an integration that hosts a page past the one check an ordinary build still makes (that it can run the hosting), and starts, calls and ends its host with no tab of its site open; the install is the real one, with the question answered Add to browser | Compiled out unless `ORIVON_ENABLE_DEV_GRANT=1` at build time (`scripts/check-dev-grant-absent.mjs` looks for its global in an ordinary build) |
+| `dev-integration-calls.ts` | The calls a spec of a hosted integration's channel makes: one integration asked through the router or straight at its host's channel, with a depth, a deadline and a moment the asker leaves chosen by the spec; a recording provider of `WEB3_SCORE_0_1`; the waits the status line shows; and the stand-in for install-time conformance that answers a node's refusal vectors. Handed in by `dev-integration-install.ts` | Compiled out with it |
 | `dev-mode.ts` | The one reader of developer mode | `ORIVON_DEV_ORIGINS=1`, set only by `scripts/dev.mjs` |
 | `eth-resolver.ts` | orivon-ports' developer `.eth` names (one or more labels, so `thelounge.orivonstack.eth` counts; the pattern is shared with `../install/grant-without-install.ts`), for [`../verifier/`](../verifier/)'s resolver rules | Developer mode and `ORIVON_ETH_NAMES_FILE` |
 | `score-levels.ts` | Overrides the displayed Website and Delivery level per origin ([`ADR-TBD`](../../../docs/decisions/ADR-TBD-four-risk-levels-and-softening-by-web3-score.md)) | Developer mode and `ORIVON_SCORE_LEVELS_FILE` |
@@ -27,6 +29,7 @@ needs no developer mode for that.
 [`../install/grant-without-install.ts`](../install/grant-without-install.ts),
 [`../browsing/favicon-fetch.ts`](../browsing/favicon-fetch.ts)'s `readCapped`,
 [`../../broker/`](../../broker/) (`broker-contracts.ts`, `policy/origin.ts`),
+[`../standards/`](../standards/) and [`../integration-host/`](../integration-host/) (the router, the provider book, the call tracker and the host's channel, for `dev-integration-calls.ts`),
 [`../../trust/`](../../trust/) (types), the top-level `registry.ts`.
 
 **What it must never import.** Nothing here may have a caller-chosen effect reachable from

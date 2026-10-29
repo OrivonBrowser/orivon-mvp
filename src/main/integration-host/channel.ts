@@ -1,0 +1,322 @@
+// The browser's end of one host's channel: calls to the integration, and the requests it makes back. Who is speaking is the
+// declaration the pool bound the port to, taken from `principal` and never from a message. Nothing here reaches `partiesOf`:
+// the adapter that asks for a call hands in the context the call serves, and the integration is sent its depth and deadline only.
+import { fail, isOrivonErrorLike } from '../../broker/errors.js'
+import type { Principal } from '../../broker/policy/principal.js'
+import { satisfiesCode } from '../../broker/policy/standard-code.js'
+import { untilEnded } from '../../broker/transport/dispatch/use.js'
+import { answerRuleBroken, measureClonedBytes } from '../../broker/transport/use-validation.js'
+import type { CodeHandleSpec, UseAuthorization, UseCall, UseRouter } from '../../broker/use-contracts.js'
+import { USE_LIMITS } from '../../contracts/index.js'
+import type { OrivonErrorCode } from '../../contracts/index.js'
+import { parseFromIntegration } from '../../integrations/host-protocol.js'
+import type { FromIntegration, ToIntegration } from '../../integrations/host-protocol.js'
+import { nested, topLevel } from '../../standards/call-context.js'
+import type { CallContext } from '../../standards/call-context.js'
+
+/** Calls to the integration, and requests from it, in flight at once. */
+export const MAX_IN_FLIGHT = 32
+/** The requests (`use` and `call-code`) the integration may make: a burst, then a steady rate. */
+export const REQUEST_BUCKET = { capacity: 128, perSecond: 64 } as const
+/** How long a call waits, after the host came up (its port connected), for the document to provide the code. */
+export const PROVIDE_WAIT_MS = 3_000
+
+/** The broker's doors for this host's principal, already bound to it. */
+export interface ChannelDoors {
+  handleFor (code: string, options: { readonly provided: boolean, readonly groups?: readonly string[] }): CodeHandleSpec | null
+  authorize (code: string, fn: string, args: readonly unknown[], chainRoot?: string): UseAuthorization
+  checkResult (code: string, fn: string, value: unknown): boolean
+}
+
+export interface ChannelDeps {
+  readonly principal: Principal
+  /** Posts a message to the document: a plain structured clone, no transfer list. */
+  readonly send: (message: ToIntegration) => void
+  /** The broker's router: it holds `hasProvider` and `call` and cannot make an internal call. */
+  readonly router: UseRouter
+  readonly doors: ChannelDoors
+  /** What the pinned declaration provides and uses: the document may narrow the first and never widen it. */
+  readonly declared: { readonly provides: readonly string[], readonly uses: readonly string[] }
+  /** The functions of a code, as the standard names them for the groups the code covers. */
+  readonly functionsOf: (code: string) => readonly string[]
+  /** The module code a provided code belongs to (a profile removed). */
+  readonly moduleOf: (code: string) => string | undefined
+  readonly strike: (reason: string) => void
+  readonly now?: () => number
+  readonly provideWaitMs?: number
+  /** Settles when the port is connected to the document: the provide-wait window starts then, not when the channel is made. */
+  readonly connected?: Promise<unknown>
+}
+
+/** A call the browser asks the integration to answer. */
+export interface InboundCall {
+  /** The module code the router routed. */
+  readonly code: string
+  readonly fn: string
+  readonly args: readonly unknown[]
+  readonly depth: number
+  readonly deadlineAt: number
+  /** Fires when the asker no longer wants the answer. */
+  readonly signal: AbortSignal
+  /** The call as the browser holds it: nested calls the integration makes while answering are made inside it. Never sent. */
+  readonly serves: CallContext
+}
+
+export interface IntegrationChannel {
+  /** Resolves to what the integration replied. Rejects with the code the integration reported, or `unavailable`, `timeout`, `closed` or `limit` from the browser's own checks. */
+  call (call: InboundCall): Promise<unknown>
+  /** Reads one message that arrived on the port. */
+  receive (data: unknown): void
+  /** The host is gone: every call in flight, in either direction, ends. */
+  close (): void
+  /** The declared codes the document has provided. */
+  provided (): readonly string[]
+}
+
+interface Pending {
+  readonly serves: CallContext
+  /** Aborts when the call ends in any way, which withdraws the calls made inside it. */
+  readonly ended: AbortController
+  readonly finish: (outcome: { readonly ok: true, readonly value: unknown } | { readonly ok: false, readonly error: unknown }) => void
+}
+
+const codeOf = (error: unknown): OrivonErrorCode => isOrivonErrorLike(error) ? error.code : 'unavailable'
+
+/**
+ * What an integration may ask of `ETH_NET_0_1.call`: never to follow an off-chain lookup. Reading the chain is free for any
+ * consumer only while the node reaches nothing but the chain, and a lookup is an address the contract chose.
+ */
+function withoutCcipRead (module: string | undefined, fn: string, args: readonly unknown[]): readonly unknown[] {
+  if (module !== 'ETH_NET_0_1' || fn !== 'call' || args.length === 0 || args.length > 3) return args
+  const options = args[2]
+  if (options !== undefined && (typeof options !== 'object' || options === null || Array.isArray(options))) return args
+  return [args[0], args[1] ?? 'latest', { ...(options as object | undefined), ccipRead: false }]
+}
+
+export function createChannel (deps: ChannelDeps): IntegrationChannel {
+  const { principal, router, doors, declared } = deps
+  const now = deps.now ?? Date.now
+  const opened = now()
+  const provideWaitMs = deps.provideWaitMs ?? PROVIDE_WAIT_MS
+  const pending = new Map<number, Pending>()
+  const outbound = new Set<number>()
+  const closing = new AbortController()
+  const waiters = new Set<() => void>()
+  // Without a connection to wait on the host is young from the start; with one, calls wait until it settles and then for the window.
+  let youngUntil = deps.connected === undefined ? opened + provideWaitMs : Infinity
+  let provides: readonly string[] = []
+  let nextId = 1
+  let closed = false
+  let tokens: number = REQUEST_BUCKET.capacity
+  let refilledAt = opened
+
+  const send = (message: ToIntegration): boolean => {
+    if (closed) return false
+    try {
+      deps.send(message)
+      return true
+    } catch (error) {
+      deps.strike(`a message could not be posted to the host: ${String(error)}`)
+      return false
+    }
+  }
+
+  const takeToken = (): boolean => {
+    const time = now()
+    tokens = Math.min(REQUEST_BUCKET.capacity, tokens + Math.max(0, time - refilledAt) * REQUEST_BUCKET.perSecond / 1000)
+    refilledAt = time
+    if (tokens < 1) return false
+    tokens -= 1
+    return true
+  }
+
+  /** The declared code the document provided that answers `fn` of the module `code`, or undefined. */
+  const providedFor = (code: string, fn: string): string | undefined =>
+    provides.find((candidate) => deps.moduleOf(candidate) === code && deps.functionsOf(candidate).includes(fn))
+
+  /** Waits for the document to provide the code, only while the host is young: a later call finds it provided or answers `unavailable`. */
+  async function awaitProvided (code: string, fn: string, deadlineAt: number): Promise<string | undefined> {
+    while (!closed && providedFor(code, fn) === undefined && now() < Math.min(deadlineAt, youngUntil)) {
+      const until = Math.min(deadlineAt, youngUntil)
+      await new Promise<void>((resolve) => {
+        const wake = (): void => { clearTimeout(timer); waiters.delete(wake); resolve() }
+        const timer = setTimeout(wake, Math.min(until - now(), 2 ** 31 - 1))
+        timer.unref?.()
+        waiters.add(wake)
+      })
+    }
+    return providedFor(code, fn)
+  }
+
+  function call (request: InboundCall): Promise<unknown> {
+    return (async () => {
+      if (closed) throw fail('unavailable', 'the host is gone')
+      const target = await awaitProvided(request.code, request.fn, request.deadlineAt)
+      if (closed) throw fail('unavailable', 'the host is gone')
+      if (target === undefined) throw fail('unavailable', 'the integration has not provided this code')
+      if (request.signal.aborted) throw fail('closed', 'the call is no longer wanted')
+      if (pending.size >= MAX_IN_FLIGHT) throw fail('limit', 'too many calls in flight on this host')
+      const id = nextId++
+      return await new Promise<unknown>((resolve, reject) => {
+        const ended = new AbortController()
+        let timer: ReturnType<typeof setTimeout> | undefined
+        const finish: Pending['finish'] = (outcome) => {
+          if (!pending.delete(id)) return
+          clearTimeout(timer)
+          request.signal.removeEventListener('abort', onAbandoned)
+          ended.abort()
+          if (outcome.ok) resolve(outcome.value)
+          else reject(outcome.error)
+        }
+        const cancel = (error: unknown): void => {
+          finish({ ok: false, error })
+          send({ type: 'cancel', id })
+        }
+        const onAbandoned = (): void => { cancel(fail('closed', 'the call is no longer wanted')) }
+        pending.set(id, { serves: request.serves, ended, finish })
+        timer = setTimeout(() => { cancel(fail('timeout', 'the call took too long')) }, Math.max(0, request.deadlineAt - now()))
+        timer.unref?.()
+        request.signal.addEventListener('abort', onAbandoned, { once: true })
+        if (!send({ type: 'call', id, code: target, fn: request.fn, args: [...request.args], depth: request.depth, deadlineAt: request.deadlineAt })) {
+          finish({ ok: false, error: fail('unavailable', 'the call could not be posted to the host') })
+        }
+      })
+    })()
+  }
+
+  function answer (id: number, outcome: { readonly ok: true, readonly value: unknown } | { readonly ok: false, readonly code: OrivonErrorCode }): void {
+    send(outcome.ok ? { type: 'answer', id, ok: true, value: outcome.value } : { type: 'answer', id, ok: false, code: outcome.code })
+  }
+
+  /** Whether the entry declares `code` in `uses`, or declares a code that serves it. */
+  const declaresUse = (code: string): boolean => declared.uses.some((used) => satisfiesCode(used, code))
+
+  function onReply (message: Extract<FromIntegration, { type: 'reply' }>): void {
+    const held = pending.get(message.id)
+    if (held === undefined) {
+      // A call that ended already (the deadline, a cancel) is answered late by an honest page; an id never issued is not.
+      if (message.id >= nextId) deps.strike('a reply to a call the browser never made')
+      return
+    }
+    if (!message.ok) {
+      held.finish({ ok: false, error: fail(message.code, 'the integration reported a failure') })
+      return
+    }
+    if (measureClonedBytes(message.value, USE_LIMITS.resultBytes) === null) {
+      deps.strike('a reply that is not plain data within the size a result may have')
+      held.finish({ ok: false, error: fail('unavailable', 'the reply was not data the browser accepts') })
+      return
+    }
+    held.finish({ ok: true, value: message.value })
+  }
+
+  function onUse (message: Extract<FromIntegration, { type: 'use' }>): void {
+    try {
+      if (message.codes.some((code) => !declaresUse(code))) throw fail('denied', 'this code is not one the integration declares')
+      const specs = message.codes.map((code) => doors.handleFor(code, { provided: router.hasProvider(code, principal), ...(message.groups === undefined ? {} : { groups: message.groups }) }))
+      answer(message.id, { ok: true, value: specs })
+    } catch (error) {
+      answer(message.id, { ok: false, code: codeOf(error) })
+    }
+  }
+
+  async function onCallCode (message: Extract<FromIntegration, { type: 'call-code' }>): Promise<void> {
+    let authorization: UseAuthorization | undefined
+    try {
+      if (!declaresUse(message.code)) throw fail('denied', 'this code is not one the integration declares')
+      // A request is nested only inside a call this host is answering now; a `serving` it was never sent is a call on its own behalf.
+      const parent = message.serving === undefined ? undefined : pending.get(message.serving)
+      const started = now()
+      let context = topLevel(principal, started, USE_LIMITS.maxCallMs)
+      let chainRoot: string | undefined
+      if (parent !== undefined) {
+        const next = nested(parent.serves, principal, started)
+        if (!next.ok) throw fail(next.code, 'the call cannot be made inside this one')
+        chainRoot = parent.serves.onBehalfOf ?? parent.serves.caller
+        context = { ...next.context, onBehalfOf: chainRoot }
+      }
+      if (measureClonedBytes(message.args, USE_LIMITS.callPayloadBytes) === null) throw fail('invalid', 'the arguments are not plain data within the size a call may have')
+      const args = withoutCcipRead(deps.moduleOf(message.code), message.fn, message.args)
+      authorization = doors.authorize(message.code, message.fn, args, chainRoot)
+      const deadlineAt = Math.min(context.deadlineAt, authorization.deadlineAt)
+      const routed: UseCall = { ...context, deadlineAt, code: message.code, fn: message.fn, args: [...args] }
+      const granted = authorization
+      let value: unknown
+      try {
+        value = await untilEnded(deadlineAt - now(), [closing.signal, granted.signal, parent?.ended.signal], async (stop) => await router.call(routed, stop))
+      } catch (error) {
+        if (!granted.stillGranted()) throw fail('denied', 'this code is not granted to this caller')
+        throw error
+      }
+      if (!granted.stillGranted()) throw fail('denied', 'this code is not granted to this caller')
+      if (!doors.checkResult(message.code, message.fn, value)) throw fail('unavailable', `${message.fn}: the answer did not have the shape the standard defines`)
+      if (answerRuleBroken(message.code, message.fn, value)) throw fail('invalid', `${message.fn}: the answer must set exactly one of its fields`)
+      answer(message.id, { ok: true, value })
+    } catch (error) {
+      answer(message.id, { ok: false, code: codeOf(error) })
+    } finally {
+      authorization?.release()
+      outbound.delete(message.id)
+    }
+  }
+
+  function onReady (message: Extract<FromIntegration, { type: 'ready' }>): void {
+    if (message.provides.some((code) => !declared.provides.includes(code))) deps.strike('it provides a code its declaration does not name')
+    provides = declared.provides.filter((code) => message.provides.includes(code))
+    for (const wake of [...waiters]) wake()
+  }
+
+  function receive (data: unknown): void {
+    if (closed) return
+    const parsed = parseFromIntegration(data)
+    if (!parsed.ok) {
+      deps.strike(`a message the browser cannot read: ${parsed.reason}`)
+      const type = typeof data === 'object' && data !== null ? (data as { type?: unknown }).type : undefined
+      if (parsed.id !== undefined && (type === 'use' || type === 'call-code')) answer(parsed.id, { ok: false, code: 'invalid' })
+      return
+    }
+    const { message } = parsed
+    switch (message.type) {
+      case 'ready': onReady(message); return
+      case 'reply': onReply(message); return
+      case 'tunnel-opened': return
+      case 'use':
+      case 'call-code': {
+        if (outbound.has(message.id)) {
+          deps.strike('a request with the id of one still in flight')
+          answer(message.id, { ok: false, code: 'invalid' })
+          return
+        }
+        if (outbound.size >= MAX_IN_FLIGHT || !takeToken()) {
+          answer(message.id, { ok: false, code: 'limit' })
+          return
+        }
+        if (message.type === 'use') {
+          onUse(message)
+          return
+        }
+        outbound.add(message.id)
+        onCallCode(message).catch((error: unknown) => { deps.strike(`a request could not be answered: ${String(error)}`) })
+      }
+    }
+  }
+
+  const wakeAll = (): void => { for (const wake of [...waiters]) wake() }
+  deps.connected?.then(
+    () => { youngUntil = now() + provideWaitMs; wakeAll() },
+    () => { youngUntil = 0; wakeAll() }
+  )
+
+  return {
+    call,
+    receive,
+    provided: () => provides,
+    close () {
+      if (closed) return
+      closed = true
+      closing.abort()
+      for (const held of [...pending.values()]) held.finish({ ok: false, error: fail('unavailable', 'the host is gone') })
+      for (const wake of [...waiters]) wake()
+    }
+  }
+}

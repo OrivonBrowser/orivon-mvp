@@ -1,0 +1,97 @@
+# Catalogue feeds
+
+**Audience: anyone publishing a catalogue, or writing a client that reads one.** This page is the
+format precise enough to implement without reading Orivon's code, and the rules by which Orivon
+reads it. A catalogue is an integration of the type `catalogue`
+([integrations.md](integrations.md)); its feed is the list of integrations it suggests.
+
+The format is `orivon-catalogue/1`.
+
+## What a catalogue is for
+
+A site asks for a standard code that nothing in the browser provides, or a record names a type
+that nothing gathers. The browser then offers the person the entries of their catalogues that
+provide it: the sheet that follows an Allow, and the same sheet for a code alone (`ctx.catalogue.findOne`, which a Health card's 'Find one' calls). Any Web3site can publish
+a catalogue. The browser ships one of its own, Orivon Featured, whose entries are
+the apps of the new-tab page and are listed from memory, with no feed.
+
+## The feed
+
+One JSON file of at most 1 MiB:
+
+```json
+{
+  "format": "orivon-catalogue/1",
+  "name": "Explore",
+  "entries": [
+    {
+      "address": "bitcoin-node.orivonstack.eth",
+      "name": "Bitcoin node",
+      "summary": "Reads the Bitcoin network over Esplora.",
+      "provides": { "codes": ["BTC_NET_0_1"], "types": ["network-node"] }
+    }
+  ]
+}
+```
+
+| Field | Required | Meaning |
+|---|---|---|
+| `format` | yes | Exactly `orivon-catalogue/1` |
+| `name` | yes | 1 to 80 characters |
+| `entries` | yes | At most 2000 entries; a longer list refuses the whole feed |
+| `entries[].address` | yes | The site that offers the integration, as an ENS name (`bitcoin-node.orivonstack.eth`) or `ipfs://<cid>`. `ipfs://name.eth` and `https://name.eth` are read as the name |
+| `entries[].name` | yes | 1 to 80 characters, one line |
+| `entries[].summary` | no | At most 280 characters, one line |
+| `entries[].provides` | no | What the entry answers. Each list holds at most 16 values and is optional |
+
+`provides` lists: `codes` (standard codes such as `BTC_NET_0_1`, matched by the rules of standard
+codes, so an entry that provides `BTC_NET_0_2` serves a request for `BTC_NET_0_1` only where those
+rules say so), `recordTypes` (`arw`, `magnet`), `namespaces` (`.sol`), and `types` (an
+integration type such as `network-node`). A value of the wrong kind is dropped; an entry that
+cannot be read is left out and the rest of the feed stays; a second entry at an address already
+listed is left out.
+
+**There is no field for payment.** A reader copies only the fields above, so a feed that carries
+`sponsored`, `paid`, `rank` or `weight` carries nothing a match can see.
+
+## How it is read
+
+- **By content identifier only.** A catalogue row names its feed as `ipfs://<cid>`, the
+  identifier of the file itself. An IPNS key, a web address and an ENS name are refused, both when
+  a site offers the catalogue and when the row is read, because each can be made to say something
+  else tomorrow. What a person added is what they get, until they add something else.
+- **Ahead of any need.** The file is fetched through the verifier, which checks every block
+  against the identifier, a while after the browser starts and when the rows change. It is kept in
+  the profile as `integrations/feeds/<cid>.json` and used for as long as a row declares that
+  identifier; a row that declares another identifier is another file, fetched once. A file no row
+  declares any more is deleted. A feed that could not be fetched is asked for again after ten
+  minutes at the soonest, on a later read.
+- **Matched on this computer.** A need is answered from the files already held. Nothing is sent to
+  any catalogue or to its publisher when a need arises, so a catalogue never learns what a person
+  needed or which site asked.
+- **Never in a private window.** A private window reads no feed and offers no candidate, because
+  nothing found there could be added.
+
+## How it is offered
+
+Entries are taken catalogue by catalogue in the person's order, and in each feed's own order. Within one catalogue the entry with the higher Web3 Score level comes first,
+an entry nobody rates after the rated, ties in the feed's order. A score never moves an entry
+ahead of an earlier catalogue, and the order has no input a publisher can pay for. The sheet lists
+at most five.
+
+- A row reads 'Add <name> to the browser', with 'from <catalogue> · Score L4' beneath and the
+  shield beside it. The catalogue named is the row's name, which the person saw when they added
+  it, never the name the feed gives itself.
+- Continue opens the install question of the site at that name, which shows what it would be
+  given. The catalogue's word decides nothing there.
+- The score is read like any other (`web3-score-provider.md`): by the identifier of the site's
+  content, in a bucket. At most twelve matches are looked up, and one that has not answered in 1.5
+  seconds is listed unrated.
+- An entry at `ipfs://<cid>` is read and matched but not offered in the sheet: adding a site reads
+  its manifest at an https origin, which a content address does not have in this build.
+
+## Neutrality
+
+Sponsored placement is outside the browser: no field, no ranking input and no default belongs to
+a catalogue. A catalogue is additive, so turning one on adds suggestions and never replaces what
+answers a trust decision.

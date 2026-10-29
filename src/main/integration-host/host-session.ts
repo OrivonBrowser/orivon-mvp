@@ -1,6 +1,8 @@
 // The session of one sealed host. It answers the integration's own pinned bundle itself, lets nothing else leave it, and
 // points at a port nothing listens on, so what escapes both still reaches nowhere. See README.md's Design notes for the order
 // these steps run in and why each is needed.
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { session as electronSession } from 'electron'
 import type { Session } from 'electron'
 import { markOwnProxy } from '../route/own-proxy.js'
@@ -122,4 +124,15 @@ export async function clearHostStorage (target: Session): Promise<void> {
   await target.closeAllConnections()
   await target.clearStorageData()
   await target.clearData()
+}
+
+/**
+ * Clears the session of the partition `partition`, for an integration that is being removed. A persistent partition no host ever
+ * made in `userData` has nothing to clear and none is made for it; an in-memory one is cleared whether or not it was made this run.
+ */
+export async function clearHostPartition (partition: string, userData: string): Promise<void> {
+  if (partition.startsWith('persist:') && !existsSync(join(userData, 'Partitions', partition.slice('persist:'.length)))) return
+  const target = electronSession.fromPartition(partition, { cache: false })
+  markOwnProxy(target)
+  await clearHostStorage(target)
 }

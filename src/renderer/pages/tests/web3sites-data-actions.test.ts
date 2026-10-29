@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ARM_MS, STATUS_POLL_MS, Web3sitesPart } from '../settings/web3sites/web3sites-part.js'
-import { dataBusyWords, deleteFailureWords, deletedWords, exportFailureWords, exportedWords, importedWords, importFailureWords, noExportWords, noFolderWords, noImportWords, openFolderFailureWords, refusedWords } from '../settings/web3sites/web3sites-model.js'
+import { armedDeleteWords, dataBusyWords, deleteFailureWords, deletedWords, exportFailureWords, exportedWords, importedWords, importFailureWords, noExportWords, noFolderWords, noImportWords, openFolderFailureWords, refusedWords } from '../settings/web3sites/web3sites-model.js'
 import type { SiteDataStatus, SiteRow } from '../settings/web3sites/web3sites-model.js'
 import type { OrivonInternal } from '../shared/bridge.js'
 
@@ -169,6 +169,22 @@ describe('the words of the data actions', () => {
     expect(deleteFailureWords(['permissions'])).toBe('Orivon could not delete everything: permissions. Try again.')
     expect(refusedWords('a tab is open')).toBe('Orivon did not delete anything: a tab is open.')
     expect(openFolderFailureWords('no such file')).toBe('Orivon could not open the folder: no such file.')
+  })
+})
+
+describe('the line under an armed Delete', () => {
+  const status = (providedIntegrations: NonNullable<SiteDataStatus['providedIntegrations']>): SiteDataStatus => ({ busy: null, filesFolder: 'none', private: false, providedIntegrations })
+  const site = { display: 'https://scoresite.eth' }
+
+  it('names what the site added to the browser', () => {
+    expect(armedDeleteWords(site, status([{ id: `${ORIGIN}#score`, name: 'Site score', typeWords: 'Web3 Score' }, { id: `${ORIGIN}#feed`, name: 'Site feed', typeWords: 'catalogue' }])))
+      .toBe('Press again to delete. This also removes what scoresite.eth added to your browser: Site score, Site feed.')
+  })
+
+  it('says nothing for a site that added nothing, or when the status is not known yet', () => {
+    expect(armedDeleteWords(site, status([]))).toBeUndefined()
+    expect(armedDeleteWords(site, { busy: null, filesFolder: 'none', private: false })).toBeUndefined()
+    expect(armedDeleteWords(site, undefined)).toBeUndefined()
   })
 })
 

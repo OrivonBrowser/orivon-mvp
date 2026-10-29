@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { SITE_INFO_COMMAND_CHANNEL } from '../main/channels.js'
-import type { ApplyResult, ProxyAddressResult, SiteDataSnapshot, SiteInfoCommand, TunnelResult, UseSwitchResult } from '../main/ipc/site-info-ipc.js'
+import type { AddIntegrationResult, ApplyResult, ProxyAddressResult, SiteDataSnapshot, SiteInfoCommand, TunnelResult, UseSwitchResult } from '../main/ipc/site-info-ipc.js'
 import type { SiteInfo } from '../main/permissions/site-info.js'
 import type { SitePermissionsView } from '../main/site-settings/site-permissions-view.js'
 import type { SiteTrust } from '../main/browsing/site-trust.js'
@@ -55,6 +55,11 @@ if (expectedUrl !== undefined && location.href === expectedUrl) {
     useSwitch: async (code: string, group: string, on: boolean): Promise<UseSwitchResult | null> => {
       const result: unknown = await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'useSwitch', code, group, on } satisfies SiteInfoCommand)
       return (result ?? null) as UseSwitchResult | null
+    },
+    /** Adds an integration this site brings. Main asks the person in the tab, refuses an id the popup did not list, and answers how it ended with the info after. */
+    addIntegration: async (id: string): Promise<AddIntegrationResult | null> => {
+      const result: unknown = await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'addIntegration', id } satisfies SiteInfoCommand)
+      return (result ?? null) as AddIntegrationResult | null
     },
     /** Takes the update offered to this origin; main refuses any `cid` but the pending offer's. */
     applyUpdate: async (cid: string): Promise<ApplyOutcome> => {

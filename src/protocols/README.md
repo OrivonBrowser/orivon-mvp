@@ -12,6 +12,11 @@ that runs a node of Orivon's own on this computer; [`swarm-node/`](swarm-node/) 
 [`ipfs-node/`](ipfs-node/), the Swarm light node and the IPFS node that run in it; and [`nym-tunnel/`](nym-tunnel/), the
 process that runs Nym's mixnet client and offers it to the tunnel for apps as a SOCKS5 server.
 
+Two top-level files are small shared facts: [`reserved-names.ts`](reserved-names.ts), the top-level domains no protocol
+or integration may claim (also read by [`src/integrations/reserved.ts`](../integrations/reserved.ts)), and
+[`installed-names.ts`](installed-names.ts), `installedNamesDescriptor`, which turns the namespaces of installed
+name-resolution integrations into one protocol descriptor and drops each entry that is malformed or already declared.
+
 **Durable**, except `verifier-host/`, `local-node/` and `nym-tunnel/`, which are tied to Electron.
 
 **What it depends on.** The top-level files (`route-pace.ts`, the wait every step of the load path derives from its route, among them) depend only on [`resolution/`](resolution/) and on

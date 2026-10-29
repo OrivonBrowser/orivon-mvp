@@ -1,6 +1,6 @@
 import type { SiteInfo } from '../../main/permissions/site-info.js'
 import type { SiteTrust } from '../../main/browsing/site-trust.js'
-import type { ApplyResult, ProxyAddressResult, SiteDataSnapshot, TunnelResult, UseSwitchResult } from '../../main/ipc/site-info-ipc.js'
+import type { AddIntegrationResult, ApplyResult, ProxyAddressResult, SiteDataSnapshot, TunnelResult, UseSwitchResult } from '../../main/ipc/site-info-ipc.js'
 import type { CapabilityKind, Pattern } from '../../contracts/index.js'
 import { closeOnEscape } from '../pages/shared/escape-closes.js'
 import type { ApplyOutcome } from '../../main/install/app-updates.js'
@@ -10,7 +10,9 @@ import { renderDataPage } from './data-view.js'
 import { renderLoadingPage } from './loading-view.js'
 import { createTunnelsPage } from './tunnels-page.js'
 import { renderUsesPage } from './uses-view.js'
-import type { CodeUseRow } from '../../main/permissions/site-uses.js'
+import type { AddNotice } from './uses-view.js'
+import { notAddedWords } from './uses-model.js'
+import type { BringsRow, CodeUseRow } from '../../main/permissions/site-uses.js'
 import type { SitePermissionsView } from '../../main/site-settings/site-permissions-view.js'
 import type { SiteKind } from '../../main/site-settings/kinds.js'
 import type { DataPageView } from './data-view.js'
@@ -31,6 +33,7 @@ interface OrivonSiteInfo {
   setSitePermission: (kind: string, value: string) => Promise<SitePermissionsView | null>
   revokePickedPath: (pickId: string) => Promise<SiteInfo | null>
   useSwitch: (code: string, group: string, on: boolean) => Promise<UseSwitchResult | null>
+  addIntegration: (id: string) => Promise<AddIntegrationResult | null>
   applyUpdate: (cid: string) => Promise<ApplyOutcome>
   setTunnel: (kind: 'nym' | 'socks5' | null) => Promise<TunnelResult | null>
   setProxyAddress: (text: string) => Promise<ProxyAddressResult | null>
@@ -110,6 +113,9 @@ let loadingOpened = false
 let disarmTimer: ReturnType<typeof setTimeout> | undefined
 /** A second press within this long confirms a delete. */
 const ARM_MS = 4000
+
+/** Why the last Add to browser did not add what it was pressed for, drawn under the Brings its own list. */
+let addNotice: AddNotice | null = null
 
 /** The tunnels page was opened from the Uses page, so it has a way back there; the address bar's tunnel button opens it with none. */
 let tunnelsFromUses = false
@@ -191,8 +197,9 @@ function renderCurrent (): void {
     renderUsesPage(usesSection, info, {
       onBack: () => { page = 'main'; renderCurrent() },
       onToggle: (row, next) => { void switchUse(row, next) },
-      onChange: (target) => { tunnelsFromUses = true; page = target; renderCurrent() }
-    })
+      onChange: (target) => { tunnelsFromUses = true; page = target; renderCurrent() },
+      onAdd: (row) => { void addIntegration(row) }
+    }, addNotice ?? undefined)
   } else if (page === 'web3') {
     renderWeb3Page(web3Section, trust, () => { page = 'main'; renderCurrent() }, () => { void bridge.openScoreHelp() })
   } else if (page === 'data' && info !== null) {
@@ -256,6 +263,15 @@ async function chooseCrossCheck (on: boolean): Promise<void> {
 async function switchUse (row: CodeUseRow, next: boolean): Promise<void> {
   const result = await bridge.useSwitch(row.code, row.group, next)
   if (result !== null) info = result.info
+  renderCurrent()
+}
+
+/** Starts the install of one integration the site brings. Main asks the question in the tab and answers how it ended; the popup may already be closed by then. */
+async function addIntegration (row: BringsRow): Promise<void> {
+  addNotice = null
+  const result = await bridge.addIntegration(row.id)
+  if (result !== null) info = result.info
+  if (result === null || result.outcome === 'refused') addNotice = { id: row.id, words: notAddedWords(row.name, result?.words) }
   renderCurrent()
 }
 
