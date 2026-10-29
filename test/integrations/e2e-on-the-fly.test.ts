@@ -287,7 +287,7 @@ it('[app:integration-on-the-fly-private] offers a site\'s own integration in a p
       const chrome = findChrome(app)
       const profile = profileOf(app)
       const privateData = await userDataOf(app)
-      await registerBareSite(app, ORIGIN, 'onthefly-private', [DECLARATIONS.price, DECLARATIONS.plain])
+      await registerBareSite(app, ORIGIN, 'onthefly-private', [DECLARATIONS.price, DECLARATIONS.plain] as never)
       await registerBareSite(app, OTHER, 'onthefly-private-other')
       await visit(app, chrome, URL_OF_SITE)
 
