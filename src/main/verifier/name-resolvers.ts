@@ -31,6 +31,8 @@ export interface NameResolvers {
   readonly changed: () => void
   /** The provider and namespace behind a handle of the list last handed out. */
   readonly routeOf: (handle: string) => NamesRoute | undefined
+  /** The names the resolvers of the list last handed out are shown under: the only ones a record may be credited to. */
+  readonly names: () => ReadonlySet<string>
 }
 
 const handleOf = (id: string, namespace: string): string => `r${createHash('sha256').update(`${id}\n${namespace}`).digest('hex').slice(0, 12)}`
@@ -77,7 +79,8 @@ export function createNameResolvers (deps: NameResolversDeps): NameResolvers {
       keep(found)
       deps.send(found.list)
     },
-    routeOf: (handle) => behind.get(handle)
+    routeOf: (handle) => behind.get(handle),
+    names: () => new Set((handed ?? []).map((entry) => entry.name))
   }
 }
 

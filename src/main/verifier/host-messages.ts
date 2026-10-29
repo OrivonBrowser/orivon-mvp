@@ -176,6 +176,12 @@ function isSiteProvenance (value: unknown): value is SiteProvenance {
     (value['crossCheck'] === undefined || isCrossCheckReport(value['crossCheck']))
 }
 
+/** Whether a `provenance` or `mount` reply credits a record to an installed resolver that is not in `known`: the host says who answered, and main alone knows who was asked. */
+export function creditsUnknownResolver (kind: HostRequest['kind'], value: unknown, known: ReadonlySet<string>): boolean {
+  if ((kind !== 'provenance' && kind !== 'mount') || !isRecord(value) || !Array.isArray(value['pointers'])) return false
+  return value['pointers'].some((step) => isRecord(step) && isRecord(step['provenance']) && step['provenance']['via'] === 'integration' && !known.has(step['provenance']['provider'] as string))
+}
+
 function isLightClientState (value: unknown): value is LightClientState {
   if (!isRecord(value)) return false
   switch (value.state) {

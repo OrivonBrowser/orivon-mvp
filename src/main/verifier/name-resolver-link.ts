@@ -31,9 +31,12 @@ export const nameResolverLink = {
   changed: service.resolvers.changed,
   /** The host process is gone: every call it asked is stopped. */
   hostGone: service.calls.hostGone,
+  /** The names the list last given the host shows its resolvers under. */
+  names: service.resolvers.names,
   attach: (next: NameResolverLinkContext): void => { context = next },
   events: {
     namesCall: (call) => { service.calls.answer(call) },
-    namesCancel: (id) => { service.calls.cancel(id) }
-  } satisfies Pick<SupervisorEvents, 'namesCall' | 'namesCancel'>
+    namesCancel: (id) => { service.calls.cancel(id) },
+    integrationNames: service.resolvers.names
+  } satisfies Pick<SupervisorEvents, 'namesCall' | 'namesCancel' | 'integrationNames'>
 }

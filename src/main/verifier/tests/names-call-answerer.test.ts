@@ -40,6 +40,12 @@ describe('a call of the verifier host to an installed name resolver', () => {
     expect(replies).toEqual([{ type: 'names-reply', id: 1, ok: true, value: { ownerDefault: null, records: [] } }])
   })
 
+  it('is pinned to the resolver of the handle for a .eth name too, so the built-in names provider is never walked', () => {
+    const { answerer, callInternal } = harness()
+    answerer.answer(call({ provider: 'r2', name: 'bisq.eth', onBehalfOf: 'load of bisq.eth' }))
+    expect(callInternal).toHaveBeenCalledWith('internal:verifier', 'NAMES_0_1', 'resolve', ['bisq.eth'], expect.objectContaining({ provider: 'integration:https://other.example#names' }))
+  })
+
   it('is answered with the code of a failure the host may be told, and with unavailable for any other', async () => {
     const { answerer, opened, replies } = harness()
     answerer.answer(call({ id: 1 }))

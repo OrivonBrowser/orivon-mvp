@@ -33,6 +33,17 @@ describe('the installed name resolvers handed to the verifier host', () => {
     expect(resolvers.routeOf('r000000000000')).toBeUndefined()
   })
 
+  it('gives the names of the list last handed out, and only those', () => {
+    let rows = [provider(integration(1), 'Fixture names', ['.fixturens'])]
+    const { resolvers } = service(() => rows)
+    expect([...resolvers.names()]).toEqual([])
+    resolvers.entries()
+    expect([...resolvers.names()]).toEqual(['Fixture names'])
+    rows = [provider(integration(2), 'Second', ['.fixturens'])]
+    resolvers.changed()
+    expect([...resolvers.names()]).toEqual(['Second'])
+  })
+
   it('keeps the browser\'s own providers and a provider with no namespace out of the list', () => {
     const { resolvers } = service(() => [provider('internal:verifier', 'The verifier', ['.eth']), provider('internal:fixture', 'Fixture', ['.fixturens']), provider(integration(3), 'No keys', undefined)])
     expect(resolvers.entries()).toEqual([])

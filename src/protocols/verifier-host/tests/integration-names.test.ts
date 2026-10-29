@@ -5,6 +5,13 @@
 import { request } from 'node:https'
 import { afterEach, describe, expect, it } from 'vitest'
 import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
+import { defineProtocol, describeProtocol } from '../../protocol.js'
+import type { Protocol } from '../../protocol.js'
+import { ProtocolRegistry } from '../../registry.js'
+import { ResolutionError } from '../../resolution/records.js'
+import type { NameRecord } from '../../resolution/records.js'
+import type { NameResolver } from '../../resolution/providers.js'
+import { createIntegrationNames, withIntegrationNames } from '../integration-names.js'
 import type { FromHost, HostConfig, NameResolverEntry, TunnelRoute } from '../protocol.js'
 import { startHost } from '../service.js'
 import type { HostDeps, RunningHost } from '../service.js'
@@ -109,12 +116,11 @@ describe('a name of an installed resolver\'s namespace', () => {
 })
 
 describe('a resolver for a namespace a built-in protocol serves', () => {
-  it('is asked only after the built-in resolver has had its turn', async () => {
+  it('is not asked for a name the built-in resolver could not answer, such as every name while the light client is off', async () => {
     const { host, calls } = await hostWith({ nameResolvers: [ETH_ENTRY], fixtures: { 'fixture.eth': `ipfs://${CID}` } })
     expect((await get(host.port, 'fixture.eth')).status).toBe(200)
+    expect((await get(host.port, 'other.eth')).status).not.toBe(200)
     expect(calls).toHaveLength(0)
-    expect((await get(host.port, 'other.eth')).status).toBe(200)
-    expect(calls.map((call) => [call.provider, call.name])).toEqual([['r2', 'other.eth']])
   })
 
   it('changes nothing for a name when no installed resolver is on: the built-in failure is the one the person reads', async () => {
@@ -124,6 +130,49 @@ describe('a resolver for a namespace a built-in protocol serves', () => {
     expect(reply).toMatchObject({ ok: false, failure: 'unavailable' })
     expect(await other.host.answer({ kind: 'name-records', name: 'other.eth' })).toEqual(reply)
     expect(other.calls).toHaveLength(0)
+  })
+})
+
+describe('an installed resolver of a namespace a built-in resolver serves, in the protocol\'s own list', () => {
+  const ETH = describeProtocol({ id: 'eth-test', schemes: [], topLevelDomains: ['eth'] })
+  const POSTED: FromHost[] = []
+  const RECORDS = [{ type: 'ipfs', value: `ipfs://${CID}` }]
+
+  function resolverOf (outcome: () => Promise<NameRecord[]>, available?: () => boolean): NameResolver {
+    return { id: 'built-in', namespaces: ['.eth'], resolve: outcome, ...(available !== undefined && { available }) }
+  }
+
+  async function resolveWith (builtIn: NameResolver, reply: unknown = { ownerDefault: null, records: RECORDS }): Promise<{ readonly records: unknown, readonly asked: number }> {
+    let asked = 0
+    const names = createIntegrationNames([ETH_ENTRY], (message) => { POSTED.push(message) })
+    const asker = { ask: async () => { asked++; return reply } }
+    const [protocol] = withIntegrationNames([defineProtocol(ETH, { resolvers: [builtIn] })], { ...names, asker: asker as never }, { tunnelled: false, allowLoopback: false, budgetMs: () => 5000 })
+    const registry = new ProtocolRegistry([protocol as Protocol])
+    try {
+      return { records: (await registry.resolve('bisq.eth')).records, asked }
+    } catch (error) {
+      return { records: error, asked }
+    }
+  }
+
+  it('is asked when the built-in resolver found nothing, by an empty list or by not-found', async () => {
+    for (const outcome of [async () => [], async () => { throw new ResolutionError('not-found', 'no such name') }]) {
+      const found = await resolveWith(resolverOf(outcome))
+      expect(found.asked).toBe(1)
+      expect(found.records).toHaveLength(1)
+    }
+  })
+
+  it.each(['unverifiable', 'invalid-name', 'unsupported', 'not-synced', 'unavailable'] as const)('is not asked when the built-in resolver failed with %s, and that failure is what is read', async (failure) => {
+    const found = await resolveWith(resolverOf(async () => { throw new ResolutionError(failure, 'built-in said so') }))
+    expect(found.asked).toBe(0)
+    expect(found.records).toMatchObject({ failure, message: expect.stringContaining('built-in said so') })
+  })
+
+  it('is asked when no built-in resolver is available to be asked', async () => {
+    const found = await resolveWith(resolverOf(async () => { throw new Error('never called') }, () => false))
+    expect(found.asked).toBe(1)
+    expect(found.records).toHaveLength(1)
   })
 })
 

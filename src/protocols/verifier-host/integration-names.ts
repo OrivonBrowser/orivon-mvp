@@ -1,11 +1,11 @@
 // The installed name resolvers as the host holds them: the list main sent (`HostConfig.nameResolvers`, then `name-resolvers` while the host
-// runs), the way to ask them, and the resolver each top-level domain a protocol serves gets. A resolver for `.eth` joins the built-in
-// protocol's list after the built-in one; one for any other namespace joins the protocol that serves it (`installed-names`).
+// runs), the way to ask them, and the resolver each top-level domain a protocol serves gets. A resolver for `.eth` is asked after the built-in
+// protocol's own, and only when they found nothing; one for any other namespace joins the protocol that serves it (`installed-names`).
 
 import { defineProtocol } from '../protocol.js'
 import type { Protocol } from '../protocol.js'
-import { MAX_NODE_NAME, integrationSourceName } from '../resolution/records.js'
-import type { Namespace } from '../resolution/providers.js'
+import { MAX_NODE_NAME, ResolutionError, integrationSourceName, mostSpecificFailure } from '../resolution/records.js'
+import type { NameResolver, Namespace } from '../resolution/providers.js'
 import { createIntegrationResolver } from './integration-resolver.js'
 import { createNamesAsker } from './names-asker.js'
 import type { NamesAsker } from './names-asker.js'
@@ -52,14 +52,66 @@ export interface IntegrationNamesRoute {
   readonly budgetMs: () => number
 }
 
+/** What a built-in resolver's failure was, as an error: a bug is not an answer, so it counts as "could not answer". */
+function failureOf (error: unknown): ResolutionError {
+  return error instanceof ResolutionError ? error : new ResolutionError('unavailable', error instanceof Error ? error.message : String(error))
+}
+
+/**
+ * The built-in resolvers of a namespace and then the installed one, as one resolver. The installed resolver is asked only when every built-in one
+ * found nothing for the name (`not-found`, or an empty list): a failed proof (`unverifiable`), a light client that is off or not synced yet, and
+ * an answer about the name itself (`invalid-name`, `unsupported`) are final, because a resolver nothing proves would otherwise answer in place
+ * of one that detected a lie or could not be asked. The registry alone would pass to it after any failure.
+ */
+function afterBuiltIn (builtIn: readonly NameResolver[], installed: NameResolver): NameResolver {
+  const canonicalName = builtIn.find((resolver) => resolver.canonicalName !== undefined)?.canonicalName
+  return {
+    id: installed.id,
+    namespaces: installed.namespaces,
+    ...(canonicalName !== undefined && { canonicalName }),
+    available: () => installed.available?.() !== false || builtIn.some((resolver) => resolver.available?.() !== false),
+    async resolve (name, signal = new AbortController().signal) {
+      const failures: ResolutionError[] = []
+      for (const resolver of builtIn) {
+        if (resolver.available?.() === false) continue
+        try {
+          const records = await resolver.resolve(name, signal)
+          if (records.length > 0) return records
+        } catch (error) {
+          signal.throwIfAborted()
+          failures.push(failureOf(error))
+        }
+      }
+      if (failures.every((failure) => failure.failure === 'not-found') && installed.available?.() !== false) return await installed.resolve(name, signal)
+      const [first] = failures
+      if (first === undefined) return []
+      if (failures.length === 1) throw first
+      throw new ResolutionError(mostSpecificFailure(failures.map((failure) => failure.failure)), failures.map((failure) => failure.message).join('; '), failures.every((failure) => failure.sourceFault))
+    }
+  }
+}
+
 /**
  * `protocols`, each of whose top-level domains also has the resolver of the installed resolvers for it. The resolver is always there and
  * counts for nothing while no installed resolver is on for its namespace (`available`), so a resolver installed later is asked at once.
+ * Where the protocol has resolvers of its own for the namespace, the installed one comes after them in one resolver (`afterBuiltIn`).
  */
 export function withIntegrationNames (protocols: readonly Protocol[], names: IntegrationNames, route: IntegrationNamesRoute): readonly Protocol[] {
   return protocols.map((protocol) => {
     if (protocol.descriptor.topLevelDomains.length === 0) return protocol
-    const mine = protocol.descriptor.topLevelDomains.map((domain) => createIntegrationResolver({ namespace: `.${domain}` as Namespace, entries: names.entries, asker: names.asker, ...route }))
-    return defineProtocol(protocol.descriptor, { resolvers: [...protocol.resolvers, ...mine], sources: protocol.sources })
+    const wrapped = new Set<Namespace>()
+    const mine = protocol.descriptor.topLevelDomains.map((domain) => {
+      const namespace = `.${domain}` as Namespace
+      const installed = createIntegrationResolver({ namespace, entries: names.entries, asker: names.asker, ...route })
+      const builtIn = protocol.resolvers.filter((resolver) => resolver.namespaces.includes(namespace))
+      if (builtIn.length === 0) return installed
+      wrapped.add(namespace)
+      return afterBuiltIn(builtIn, installed)
+    })
+    const kept = protocol.resolvers.flatMap((resolver) => {
+      const left = resolver.namespaces.filter((namespace) => !wrapped.has(namespace))
+      return left.length === 0 ? [] : [{ ...resolver, namespaces: left }]
+    })
+    return defineProtocol(protocol.descriptor, { resolvers: [...kept, ...mine], sources: protocol.sources })
   })
 }

@@ -5,6 +5,7 @@ import type { Principal } from '../../broker/policy/principal.js'
 import { moduleCodeOf as moduleOf } from '../../broker/policy/standard-code.js'
 import { entryProvides } from '../../integrations/dependency-graph.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { integrationSourceName } from '../../protocols/resolution/records.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import type { CodeProvider, ProviderTable } from './standard-router.js'
 
@@ -25,10 +26,27 @@ export interface RegistryProvidersOptions {
   readonly hosted?: (entry: IntegrationEntry) => CodeProvider | undefined
 }
 
+/** A name an installed resolver gave is never proven, and says who gave it by the name of its row, whatever the resolver wrote in its reply. */
+function unprovenBy (entry: IntegrationEntry, result: unknown): unknown {
+  if (typeof result !== 'object' || result === null || Array.isArray(result)) return result
+  return { ...result, provenance: { by: integrationSourceName(entry.name), proven: false } }
+}
+
 /** A row that serves one namespace or record type answers only for it, whatever else its provider serves. */
 function restrictedTo (entry: IntegrationEntry, provider: CodeProvider): CodeProvider {
   if (entry.type !== 'name-resolution' && entry.type !== 'data-gathering') return provider
-  return { id: provider.id, name: provider.name, where: provider.where, codes: provider.codes, keys: [entry.key], call: (code, fn, args, context) => provider.call(code, fn, args, context) }
+  const names = entry.type === 'name-resolution' && !entry.builtIn
+  return {
+    id: provider.id,
+    name: provider.name,
+    where: provider.where,
+    codes: provider.codes,
+    keys: [entry.key],
+    call: async (code, fn, args, context) => {
+      const result = await provider.call(code, fn, args, context)
+      return names && moduleOf(code) === 'NAMES_0_1' && fn === 'resolve' ? unprovenBy(entry, result) : result
+    }
+  }
 }
 
 export function createRegistryProviders ({ integrations, held, coreFor, hosted }: RegistryProvidersOptions): RegistryProviders {

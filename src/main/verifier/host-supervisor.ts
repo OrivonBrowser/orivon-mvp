@@ -3,7 +3,7 @@
 // answer to it.
 
 import type { FromHost, HostConfig, HostReplies, HostRequest, LightClientState, SourceHeldNotice } from '../../protocols/verifier-host/protocol.js'
-import { isFromHost, isHostReplyValue } from './host-messages.js'
+import { creditsUnknownResolver, isFromHost, isHostReplyValue } from './host-messages.js'
 import { ProcessSupervisor } from './process-supervisor.js'
 import type { HostProcess, ProcessDeps, ProcessEvents } from './process-supervisor.js'
 
@@ -28,6 +28,8 @@ export interface SupervisorEvents extends ProcessEvents {
   namesCall?: (call: Omit<Extract<FromHost, { type: 'names-call' }>, 'type'>) => void
   /** The host no longer waits for the answer to a call it asked. */
   namesCancel?: (id: number) => void
+  /** The names main last gave the host's name resolvers: a record is credited only to one of them. Absent: none, so none is. */
+  integrationNames?: () => ReadonlySet<string>
 }
 
 export type SupervisorDeps = ProcessDeps<HostConfig, SupervisorEvents>
@@ -136,6 +138,11 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
         if (!isHostReplyValue(pending.kind, message.value)) {
           console.error(`[verifier] dropped a malformed ${pending.kind} reply from the host`)
           pending.reject(new Error(`the verifier host answered ${pending.kind} with something that is not one`))
+          break
+        }
+        if (creditsUnknownResolver(pending.kind, message.value, events.integrationNames?.() ?? new Set())) {
+          console.error(`[verifier] dropped a ${pending.kind} reply from the host that credits a record to a resolver main did not name`)
+          pending.reject(new Error(`the verifier host answered ${pending.kind} with a record from a resolver that is not installed`))
           break
         }
         pending.resolve(message.value)
