@@ -77,6 +77,9 @@ export const notRunnable = (type: IntegrationType): Refusal =>
 export const onlyDatagrams = (): Refusal =>
   refusal('not-runnable', 'This version of Orivon cannot run a tunnel integration that carries only datagrams yet: it opens TCP connections through a tunnel.')
 
+export const noDashboardPage = (): Refusal =>
+  refusal('not-runnable', 'This dashboard names no page to show, so a new tab would have nothing to open.')
+
 export const cycle = (names: readonly string[]): Refusal =>
   refusal('cycle', `These integrations would need each other, so none of them could start: ${names.join(' needs ')}.`)
 

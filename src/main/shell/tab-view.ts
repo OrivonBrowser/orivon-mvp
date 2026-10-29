@@ -21,7 +21,7 @@ import { repartitionBeforeCommit, repartitionOnFileBlock } from './pre-partition
 import { askBeforeLeavingRoute, chooseLeave, leaveForOpen } from './leaving-route.js'
 import { keepsOpenerSession, openerCutNeeded, popupTargetIsApp } from './popup-opener.js'
 import { DEFAULT_BACKGROUND } from './theme-colors.js'
-import { isDashboardUrl, sheetBackdropOf } from './sheet-backdrop.js'
+import { dashboardUrlOf, isDashboardUrl, sheetBackdropOf } from './sheet-backdrop.js'
 import { isShellSchemeUrl } from './shell-session.js'
 import { recordViewBackground } from './view-background-test-hook.js'
 import { watchBacking } from './tab-backing.js'
@@ -206,8 +206,9 @@ export function wireView (id: string, record: TabRecord): void {
     // dashboard treatment -- the direction TabRecord.isDashboardTab's own
     // one-way rule exists to protect.
     // By address, not origin: about:blank, data: and file: pages share the dashboard's opaque origin.
-    if (record.isDashboardTab && !isDashboardUrl(navigatedUrl, record.host.dashboardUrl)) {
+    if (record.isDashboardTab && !isDashboardUrl(navigatedUrl, dashboardUrlOf(record))) {
       record.isDashboardTab = false
+      delete record.dashboardUrl
       // The dashboard's own pre-paint colour (makeTabView's own doc) must not
       // bleed through a site with no CSS background of its own -- and a
       // navigation with nothing to swap partitions over (the common case:
@@ -277,9 +278,10 @@ export function wireView (id: string, record: TabRecord): void {
     if (!isMainFrame || code === -3 || wc.getURL() !== failedUrl || !shown()) return
     // A new tab whose first address failed shows that address, not the dashboard, as did-navigate says of one that loaded:
     // left set, a tunnel switched on for the site would never move the tab, and the tab would not be restored.
-    const leftDashboard = record.isDashboardTab && !isDashboardUrl(failedUrl, record.host.dashboardUrl)
+    const leftDashboard = record.isDashboardTab && !isDashboardUrl(failedUrl, dashboardUrlOf(record))
     if (leftDashboard) {
       record.isDashboardTab = false
+      delete record.dashboardUrl
       resetViewBackground(view)
     }
     if (faviconOnFailedLoad(record, failedUrl) || leftDashboard) record.host.emitState()

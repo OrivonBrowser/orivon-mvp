@@ -40,6 +40,7 @@ import { loaderSubsystem } from '../loader/subsystem.js'
 import { integrationsSubsystem } from './integrations/integrations-subsystem.js'
 import { integrationHostSubsystem } from './integration-host/integration-host-subsystem.js'
 import { thirdPartyTunnelSubsystem } from './integrations/third-party-tunnel-subsystem.js'
+import { dashboardSubsystem } from './dashboard/dashboard-subsystem.js'
 import { integrationInstallSubsystem } from './install/integration-install-subsystem.js'
 import { revocationSubsystem } from './integrations/revocation-subsystem.js'
 import { catalogueSubsystem } from './integrations/catalogue-subsystem.js'
@@ -90,6 +91,7 @@ export const subsystems: Subsystem[] = [
   integrationsSubsystem, // the registry of integrations: built-ins and installed ones, and what the person accepted for each -> src/main/integrations/. Publishes ctx.integrations. Reads neither ctx.broker nor ctx.loader; listed below loaderSubsystem for the packages that install through both.
   integrationHostSubsystem, // the sealed hosts the installed integrations run in, started on demand and ended before an integration is removed -> src/main/integration-host/. Publishes ctx.integrationHost. Reads ctx.integrations, ctx.routes AND ctx.standards (the functions of the codes a component provides) -- must stay below all three, and above integrationInstallSubsystem.
   thirdPartyTunnelSubsystem, // the active tunnel integration, handed to the routes, and the check on `network.route.kind` = `integration` -> src/main/integrations/. Reads ctx.routes, ctx.integrations AND ctx.integrationHost -- must stay below all three.
+  dashboardSubsystem, // what a fresh tab opens: Orivon's new tab or the dashboard the person chose -> src/main/dashboard/. Publishes ctx.dashboard. Reads ctx.integrations AND ctx.routes -- must stay below both and below integrationHostSubsystem.
   integrationInstallSubsystem, // adding and removing the integrations a site offers -> src/main/install/. Publishes ctx.integrationInstall. Reads ctx.broker, ctx.loader, ctx.standards AND ctx.integrations -- must stay below all four.
   revocationSubsystem, // the daily fetch of the list that switches integrations off -> src/main/integrations/. Reads ctx.integrations AND ctx.standards -- must stay below both. Fetches nothing in a private session.
   catalogueSubsystem, // the catalogue feeds and who provides what -> src/main/integrations/. Publishes ctx.catalogue. Reads ctx.integrations, ctx.standards AND ctx.broker -- must stay below integrationsSubsystem and codeGrantSubsystem's dependencies.

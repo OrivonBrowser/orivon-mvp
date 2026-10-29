@@ -45,6 +45,8 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
   const declaration = first?.declaration
   if (first === undefined || declaration === undefined || rows.every((row) => row.state === 'off')) return null
   if (integrationPrincipal(parsed.origin, parsed.declarationId) !== principal || first.origin !== parsed.origin || declaration.id !== parsed.declarationId) return null
+  // A dashboard's page is shown in a tab of its own (src/main/dashboard/), never run hidden.
+  if (first.type === 'dashboard') return null
   const hosting = effectiveHosting(declaration)
   if (hosting !== 'page' && hosting !== 'component') return null
   const grant = integrations.grants.get(principal)

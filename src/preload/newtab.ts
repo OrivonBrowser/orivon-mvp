@@ -58,7 +58,13 @@ if (topFrame && expectedUrl !== undefined && location.href === expectedUrl) {
      * view's own address bar does (src/main/tabs.ts's navigate()), so a
      * typed query and an absolute bookmark URL are both handled
      * correctly by the one mechanism, not two. */
-    navigate: (input: string): void => { send({ type: 'navigate', input }) }
+    navigate: (input: string): void => { send({ type: 'navigate', input }) },
+    /** Why the dashboard the person chose is not the page shown, or null when it is; the page checks the shape. */
+    getDashboardNotice: async (): Promise<unknown> => await ipcRenderer.invoke(NEWTAB_COMMAND_CHANNEL, { type: 'getDashboardNotice' }),
+    /** Asks for the person's own dashboard again, in this tab. */
+    tryDashboardAgain: (): void => { send({ type: 'tryDashboardAgain' }) },
+    /** Opens the Integrations page at the dashboards. */
+    changeDashboard: (): void => { send({ type: 'changeDashboard' }) }
   })
 } else if (topFrame) {
   // ./ordinary-tab.ts's own doc: the SAME surface preload/app.ts gives

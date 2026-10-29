@@ -28,7 +28,7 @@ export function buildTabState (id: string, record: TabRecord | undefined, wc: We
     loading: wc?.isLoading() ?? false,
     // The shell's own page carries the shell's icon for it, whatever the page declares.
     favicon: record?.internalPage != null ? internalPageIcon(record.internalPage) : record?.favicon ?? null,
-    isNewTab: url === BLANK_URL || (record?.isDashboardTab === true && url === env.dashboardUrl),
+    isNewTab: url === BLANK_URL || (record?.isDashboardTab === true && url === (record.dashboardUrl ?? env.dashboardUrl)),
     splitWith: env.partnerOf(id),
     isInternal: record?.internalPage != null,
     connection: 'none',

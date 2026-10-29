@@ -46,6 +46,7 @@ export class TabManager {
   private pendingPush: ReturnType<typeof setTimeout> | null = null
   /** The narrow surface tab-view.ts's per-view wiring calls back through. */
   private readonly viewHost: TabViewHost
+  private readonly factory: TabFactory
   private readonly panes: TabPanes
   private readonly opener: TabOpener
   private readonly navigation: NavigationEnv
@@ -124,6 +125,7 @@ export class TabManager {
       services: shell?.services,
       runCommand: (id) => { shell?.runCommand?.(id) }
     }
+    this.factory = new TabFactory(this.viewHost, () => ctx.broker, dashboardUrl, shell?.internalPages, () => ctx.dashboard)
     this.opener = new TabOpener({
       add: (id, record) => { this.add(id, record) },
       activate: (id) => { this.activateTab(id) },
@@ -133,7 +135,7 @@ export class TabManager {
       activeId: () => this.activeId,
       records: () => this.tabs,
       freshTabInFront: (id, contents) => { this.watchFreshTab(id, contents) }
-    }, new TabFactory(this.viewHost, () => ctx.broker, dashboardUrl, shell?.internalPages))
+    }, this.factory)
     this.splits = new SplitController({
       order: this.order,
       activate: (id) => { this.activateTab(id) },
@@ -224,6 +226,9 @@ export class TabManager {
 
   /** A new tab: `active`, `loadOptions` and `tunnelChoice` (the choice of the tab it is opened from) are tab-open.ts's. */
   createTab (url?: string, active = true, loadOptions?: LoadURLOptions, tunnelChoice?: TabTunnelChoice): string { return this.opener.createTab(url, active, loadOptions, tunnelChoice) }
+
+  /** A tab that shows the dashboard shows the one chosen now: the person asked to try theirs again, or it no longer loads. */
+  refreshDashboard (id: string): void { const record = this.tabs.get(id); if (record !== undefined) this.factory.refreshDashboard(id, record) }
 
   /** Tells a tab to send every website it opens through `choice` until it closes; `null` gives each website back its own entry (tab-tunnel-choice.ts). */
   setTunnelChoice (id: string, choice: TabTunnelChoice | null): void {

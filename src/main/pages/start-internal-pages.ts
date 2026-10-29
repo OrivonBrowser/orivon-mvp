@@ -9,6 +9,8 @@ import { extensionHost } from '../extensions/extension-host.js'
 import { devTurnedOffOf } from '../dev/dev-integrations.js'
 import { detailDeps } from '../integrations/detail-deps.js'
 import { dialogCallerFor } from '../install/dialog-caller.js'
+import { askCaller } from '../consent/ask-caller.js'
+import { dashboardCommands } from '../dashboard/dashboard-commands.js'
 import { integrationsDomain } from '../integrations/integrations-domain.js'
 import { OFFICIAL_MODULES } from '../../standards/official/index.js'
 import { readExtensionFacts } from '../extensions/extensions-view-runner.js'
@@ -205,6 +207,13 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         if (install === undefined) return { ok: false, reason: 'unavailable' }
         return await install.installFrom(address, dialogCallerFor(caller.contents, (sender) => ctx.windowForSender?.(sender as never)))
       },
+      useDashboard: dashboardCommands({
+        service: integrations,
+        dashboard: () => ctx.dashboard,
+        broker: () => ctx.broker,
+        ask: async (caller, spec) => await askCaller(dialogCallerFor(caller.contents, (sender) => ctx.windowForSender?.(sender as never)), spec),
+        turnedOff: (entry) => (integrations.revocationOf(entry) ?? devTurnedOffOf(entry)) !== undefined
+      }).use,
       findOne: (code) => { ctx.catalogue?.findOne(code).catch((error: unknown) => { console.error('[integrations] could not open the sheet that finds a provider:', error) }) },
       ...(health === undefined ? {} : { healthOf: health.healthOf }),
       ...detailDeps(ctx)
