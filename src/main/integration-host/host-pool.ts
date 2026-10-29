@@ -48,8 +48,8 @@ export interface HostPoolDeps {
   /** This process is a private session: it hosts the installed integrations the person allowed there and on-the-fly ones. */
   readonly privateSession: boolean
   readonly fork: (spec: HostSpec) => HostProcessAdapter
-  /** Takes everything the declaration's session holds, of every kind. */
-  readonly clearStorage: (origin: string, declarationId: string) => Promise<void>
+  /** Takes everything the declaration's session holds, of every kind. `kind` is the host's own when the pool holds one, else absent (the installed integration being removed). */
+  readonly clearStorage: (origin: string, declarationId: string, kind?: HostSpec['kind']) => Promise<void>
   readonly onMessage?: (principal: Principal, message: HostMessage) => void
   /** Told of each host's life, whether the host was started by an acquire or by the supervisor's restart. */
   readonly onEvent?: (principal: Principal, event: HostEvent) => void
@@ -266,7 +266,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
         entry.supervisor.stop()
         await exited(entry)
       }
-      await deps.clearStorage(parsed.origin, parsed.declarationId)
+      await deps.clearStorage(parsed.origin, parsed.declarationId, entry?.spec.kind)
       entries.delete(principal)
     })().finally(() => { endings.delete(principal) })
     endings.set(principal, work)

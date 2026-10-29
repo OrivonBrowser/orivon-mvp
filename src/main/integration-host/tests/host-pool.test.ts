@@ -27,6 +27,8 @@ interface Setup {
   readonly pool: HostPool
   readonly forks: ReturnType<typeof forkRig>
   readonly cleared: string[]
+  /** The kind of host each cleared session belonged to, in the order cleared; `undefined` for a declaration that had no host. */
+  readonly clearedKinds: Array<string | undefined>
   readonly timers: Array<() => void>
   readonly clock: { at: number }
 }
@@ -34,18 +36,19 @@ interface Setup {
 function setup (options: { privateSession?: boolean, exitWaitMs?: number, onEvent?: (principal: string, event: HostEvent) => void } = {}): Setup {
   const forks = forkRig()
   const cleared: string[] = []
+  const clearedKinds: Array<string | undefined> = []
   const timers: Array<() => void> = []
   const clock = { at: 1 }
   const pool = createHostPool({
     privateSession: options.privateSession ?? false,
     fork: forks.fork,
-    clearStorage: async (origin, id) => { cleared.push(`${origin}#${id}`) },
+    clearStorage: async (origin, id, kind) => { cleared.push(`${origin}#${id}`); clearedKinds.push(kind) },
     now: () => { clock.at += 1; return clock.at },
     setTimer: (callback) => { timers.push(callback); return 0 },
     exitWaitMs: options.exitWaitMs ?? 50,
     ...(options.onEvent === undefined ? {} : { onEvent: options.onEvent })
   })
-  return { pool, forks, cleared, timers, clock }
+  return { pool, forks, cleared, clearedKinds, timers, clock }
 }
 
 const acquire = async (pool: HostPool, id: string, extra: Partial<HostSpec> = {}) => await pool.acquire(principalOf(id), () => specOf(id, extra))
@@ -231,6 +234,16 @@ describe('ending a host', () => {
     await new Promise<void>((resolve) => { setImmediate(resolve) })
     expect(forks.fork).toHaveBeenCalledTimes(1)
     expect(pool.live()).toEqual([])
+  })
+
+  it('clears the session of the kind of host it ended, and of every kind when there was none', async () => {
+    const { pool, clearedKinds } = setup()
+    await acquire(pool, 'otf', { kind: 'on-the-fly' })
+    await pool.end(principalOf('otf'))
+    await acquire(pool, 'plain')
+    await pool.end(principalOf('plain'))
+    await pool.end(principalOf('never-started'))
+    expect(clearedKinds).toEqual(['on-the-fly', 'installed', undefined])
   })
 
   it('clears the session of a declaration that has no host, because a reinstall must start empty', async () => {

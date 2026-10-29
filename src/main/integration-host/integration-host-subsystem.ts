@@ -14,9 +14,9 @@ import { bundlesRoot } from '../integrations/bundle-folder.js'
 import { holdsEgress } from '../integrations/egress-grant.js'
 import { publishIntegrationHost } from '../registry.js'
 import type { Subsystem } from '../registry.js'
-import { hostPartition } from './host-partition.js'
+import { partitionOfKind } from './host-partition.js'
 import { createHostPool } from './host-pool.js'
-import type { AcquireResult, HostPool } from './host-pool.js'
+import type { AcquireResult, HostPool, HostSpec } from './host-pool.js'
 import { createHostProcess } from './host-process.js'
 import type { HostChannel, HostProcessAdapter } from './host-process.js'
 import { clearHostPartition } from './host-session.js'
@@ -41,6 +41,8 @@ export interface IntegrationHost extends HostPool {
   launch: () => Promise<void>
   /** Sets how the functions a standard names for a code are read, which a component's host needs to know what to provide. The standards hand it over: this subsystem never reaches them. */
   functionsFrom: (read: FunctionsOf) => void
+  /** Sets where the host of an integration its site brought for itself is read from, when the principal is not an installed one. The on-the-fly service hands it over: this subsystem never reaches it. */
+  onTheFlyFrom: (read: (principal: Principal) => HostSpec | null) => void
 }
 
 export function createIntegrationHostSubsystem (): Subsystem {
@@ -59,6 +61,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
       const preload = join(import.meta.dirname, '../preload/integration-host.js')
       const observers: Array<(principal: Principal, adapter: HostProcessAdapter) => unknown> = []
       let functionsOf: FunctionsOf = () => []
+      let onTheFlySpec: (principal: Principal) => HostSpec | null = () => null
       const views = new Set<unknown>()
       let manager: LifetimeManager | undefined
       /** The broker's sockets, read when a host asks: this subsystem starts before the broker is published. */
@@ -94,6 +97,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
               const host = await openHostView({
                 origin: spec.origin,
                 declarationId: spec.declarationId,
+                kind: spec.kind,
                 source: spec.source,
                 entryUrl: spec.entryUrl,
                 preload,
@@ -121,16 +125,19 @@ export function createIntegrationHostSubsystem (): Subsystem {
           for (const observe of observers) observe(spec.principal, adapter)
           return adapter
         },
-        clearStorage: async (origin, declarationId) => {
-          const partition = hostPartition(origin, declarationId)
-          if (partition !== null) await clearHostPartition(partition, userData)
+        // A host the pool no longer holds has no kind: both of its declaration's sessions are cleared, the one in memory costing nothing when it was never made.
+        clearStorage: async (origin, declarationId, kind) => {
+          for (const each of kind === undefined ? (['installed', 'on-the-fly'] as const) : [kind]) {
+            const partition = partitionOfKind(each, origin, declarationId)
+            if (partition !== null) await clearHostPartition(partition, userData)
+          }
         },
         log: (message) => { console.warn(message) }
       })
       pool = made
       manager = createLifetimeManager({
         pool: made,
-        specOf: (principal) => installedHostSpec(integrations, bundles, principal, (code) => functionsOf(code)),
+        specOf: (principal) => installedHostSpec(integrations, bundles, principal, (code) => functionsOf(code)) ?? onTheFlySpec(principal),
         installed: () => [...new Set(integrations.entries().flatMap((entry) => entry.builtIn || entry.principal === undefined ? [] : [entry.principal]))],
         ...(testIdleMs() === undefined ? {} : { idleMs: testIdleMs() as number }),
         log: (message) => { console.warn(message) }
@@ -151,6 +158,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
         onFork: (observer) => { observers.push(observer) },
         launch: kept.launch,
         functionsFrom: (read) => { functionsOf = read },
+        onTheFlyFrom: (read) => { onTheFlySpec = read },
         lifetime: {
           stateOf: kept.stateOf, failing: kept.failing, skipped: kept.skipped, conditionOf: kept.conditionOf, refusalOf: kept.refusalOf,
           strike: kept.strike, backgroundEnded: kept.backgroundEnded, outcomes: kept.outcomes, states: kept.states, onChange: kept.onChange
