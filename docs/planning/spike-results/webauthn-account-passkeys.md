@@ -22,7 +22,7 @@ Page at `http://localhost:<port>` (a secure context, relying party id `localhost
 | Question | Measured |
 |---|---|
 | `navigator.credentials.create` / `get` with `publicKey` | present; `create` was still pending after 4 s, with no prompt and no error |
-| A `get` while that `create` is pending | refused at once: `OperationError`, "A request is already pending." One abandoned call blocks every later WebAuthn call of the tab |
+| A `get` while that `create` is pending | refused at once: `OperationError`, "A request is already pending." A pending call blocks the tab's later WebAuthn calls |
 | `PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()` | `false`, as Electron's typings say until `app.configureWebAuthn` is called (macOS Touch ID only) |
 | `PublicKeyCredential.isConditionalMediationAvailable()` | `true`, with nothing behind it that could answer a conditional request |
 | `PublicKeyCredential.getClientCapabilities()` | `passkeyPlatformAuthenticator: true`, `userVerifyingPlatformAuthenticator: false`, `conditionalGet: true`, `hybridTransport: true`, `relatedOrigins: true`: a site that reads these instead of the two checks is told a platform passkey exists |
@@ -46,10 +46,11 @@ SPKI), `getPublicKeyAlgorithm()` (-7), `getAuthenticatorData()` and `toJSON()` w
 With the probe on, `isUserVerifyingPlatformAuthenticatorAvailable()`, `isConditionalMediationAvailable()` and the matching
 `getClientCapabilities()` fields answer `true`.
 
-Cases the probe also answered as the engine does: a second registration of a listed credential (`InvalidStateError`), a
+The probe refuses with the names the specification gives: a second registration of a listed credential (`InvalidStateError`), a
 request that lists no ES256 (`NotSupportedError`), a relying party id that is not a suffix of the origin or an origin that is an
 address (`SecurityError`), a request with no passkey held for the site (`NotAllowedError`), and an abort (`AbortError`, and the
-authenticator drops the request).
+authenticator drops the request). The spec measures the first, the address and the abort in a tab; the authenticator's unit tests
+hold the rest.
 
 **A conditional request is held until a person picks.** `mediation: 'conditional'` stays pending however long the page waits and
 whatever it does (checked for a second), and is answered only when the authenticator is told to choose; the spec does that from
@@ -58,9 +59,9 @@ main. Answering it on arrival would sign a person in with no gesture, so the pic
 ## What the probe could not settle
 
 - **Real sites.** `webauthn.io` and a GitHub sign-in add their own rules (backup-eligibility flags, transports, a required
-  attestation, a fallback when the platform is reported absent). The practice test PT-S5-20-1 records what each checks.
+  attestation, a fallback when the platform is reported absent). The Integrations practice test for `webauthn.io` and GitHub records what each checks.
 - **Backup flags.** The probe sends a device-bound credential (BE and BS clear). A passkey recoverable from a seed would claim
-  backup eligibility; whether a site treats that differently is for PT-S5-20-1.
+  backup eligibility; whether a site treats that differently is for the same practice test.
 - **Frames.** The shim comes from a tab's preload, which does not reach subframes, so a site that runs the ceremony in an iframe
   meets the engine's silence. Not measured.
 - **The engine's account chooser.** `select-webauthn-account` fires only for the macOS Touch ID authenticator once
@@ -76,7 +77,7 @@ main. Answering it on arrival would sign a person in with no gesture, so the pic
    is signed. The conditional pick comes from a list Orivon draws beside the field.
 2. **Keep the key in the Account.** The Account signs with `secp256r1` and the integration never sees a private key. The credential
    id must lead the Account back to the key: either a random id kept with its relying party id, user handle and name in the
-   Account's list of passkeys (the address list of section 9.3, and what enumerating discoverable credentials needs), or a key
+   Account's list of passkeys (one entry per site, and what enumerating discoverable credentials needs), or a key
    derived from the seed, the relying party id and the id.
 3. **Split the bytes from the signing.** The client data, the authenticator data, the attestation object and the COSE key have one
    shape for every provider. Orivon builds them, as the probe does; the integration's code takes a relying party id, a hash and a
