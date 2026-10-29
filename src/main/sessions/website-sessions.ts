@@ -10,7 +10,7 @@ import type { TunnelKind } from '../route/route-state.js'
 const announced = new Set<Session>()
 /** A session an installer failed on stays refused: running the installers again would put some of them on it twice. */
 const failed = new Map<Session, AggregateError>()
-/** The tunnel of each session that belongs to a tunnel profile (Nym's or the proxy's): what the verifier is told of the requests made in them. */
+/** The tunnel of each session that belongs to a tunnel profile (Nym's, the proxy's or the third-party tunnel's): what the verifier is told of the requests made in them. */
 const tunnelProfiles = new WeakMap<Session, TunnelKind>()
 /** `tunnel` is the tunnel of the session every website whose entry is that tunnel shares, one for each; undefined for any other session. */
 type Installer = (target: Session, tunnel: TunnelKind | undefined) => void

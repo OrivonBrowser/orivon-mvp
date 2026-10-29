@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { mixedVerdict, mixVerdicts } from '../score-mix.js'
-import type { Evaluation, ProviderVerdict } from '../score-provider.js'
+import type { Evaluation, ProviderVerdict, ScoreWarning } from '../score-provider.js'
 
-const evaluation = (level: number): Evaluation => ({
+const evaluation = (level: number, extra: Pick<Evaluation, 'warnings' | 'security'> = {}): Evaluation => ({
   id: 'sha256:' + 'a'.repeat(64),
   name: 'App',
   version: undefined,
@@ -12,10 +12,13 @@ const evaluation = (level: number): Evaluation => ({
   operations: [],
   connections: [],
   evidence: [],
-  names: []
+  names: [],
+  ...extra
 })
 
-const judged = (by: string, level: number): ProviderVerdict => ({ status: 'judged', provider: { name: by, address: `https://${by}.example/score` }, evaluation: evaluation(level) })
+const judged = (by: string, level: number, extra: Pick<Evaluation, 'warnings' | 'security'> = {}): ProviderVerdict => ({ status: 'judged', provider: { name: by, address: `https://${by}.example/score` }, evaluation: evaluation(level, extra) })
+const warns = (...kinds: Array<ScoreWarning['kind']>): Pick<Evaluation, 'warnings'> => ({ warnings: kinds.map((kind) => ({ kind, note: undefined })) })
+const secure = (level: number, note?: string): Pick<Evaluation, 'security'> => ({ security: { level, note } })
 const noScore = (by: string): ProviderVerdict => ({ status: 'no-score', provider: { name: by, address: `https://${by}.example/score` } })
 const unreachable = (by: string): ProviderVerdict => ({ status: 'unreachable', address: `https://${by}.example/score`, reason: 'down' })
 const pending = (by: string): ProviderVerdict => ({ status: 'pending', address: `https://${by}.example/score` })
@@ -84,10 +87,78 @@ describe('mixVerdicts: what may be unlocked', () => {
     expect(mixVerdicts([unreachable('Attila'), judged('Kann', 4)], false).unlock).toBe(false)
   })
 
-  it('carries no warning and no security level while no evaluation can', () => {
+  it('unlocks nothing while any provider warns, whichever it is and whatever level the first judged', () => {
+    expect(mixVerdicts([judged('Attila', 4, warns('phishing')), judged('Kann', 4)], true).unlock).toBe(false)
+    expect(mixVerdicts([judged('Attila', 4), judged('Kann', 4, warns('drainer'))], true).unlock).toBe(false)
+    expect(mixVerdicts([unreachable('Attila'), judged('Kann', 4, warns('malware'))], true).unlock).toBe(false)
+    expect(mixVerdicts([judged('Attila', 4, warns('web2'))], false).unlock).toBe(false)
+    expect(mixVerdicts([judged('Attila', 4, warns('other'))], true).shown).toEqual({ level: 4, by: 'Attila' })
+  })
+
+  it('waits for a provider still being asked, which may yet warn, but not for one that could not be reached', () => {
+    expect(mixVerdicts([judged('Attila', 4), pending('Kann')], true).unlock).toBe(false)
+    expect(mixVerdicts([judged('Attila', 4), pending('Kann')], false).unlock).toBe(true)
+    expect(mixVerdicts([judged('Attila', 4), unreachable('Kann'), noScore('Mira')], true).unlock).toBe(true)
+  })
+
+  it('carries no warning and no security level while no evaluation gives one', () => {
     const mix = mixVerdicts([judged('Attila', 4)], true)
     expect(mix.warnings).toEqual([])
     expect(mix.security).toBeNull()
+  })
+})
+
+describe('mixVerdicts: warnings are a union named by provider', () => {
+  it('lists every provider\'s warnings in the order of the providers, each named', () => {
+    const mix = mixVerdicts([judged('Attila', 4, warns('phishing', 'drainer')), noScore('Kann'), judged('Mira', 2, { warnings: [{ kind: 'malware', note: 'Ships a miner.' }] })], true)
+    expect(mix.warnings).toEqual([
+      { by: 'Attila', kind: 'phishing' },
+      { by: 'Attila', kind: 'drainer' },
+      { by: 'Mira', kind: 'malware', note: 'Ships a miner.' }
+    ])
+  })
+
+  it('shows a warning of a provider whose level is not the one shown', () => {
+    const mix = mixVerdicts([judged('Attila', 4), judged('Kann', 1, warns('phishing'))], true)
+    expect(mix.shown).toEqual({ level: 4, by: 'Attila' })
+    expect(mix.warnings).toEqual([{ by: 'Kann', kind: 'phishing' }])
+  })
+
+  it('reads only the first provider with mixing off', () => {
+    expect(mixVerdicts([judged('Attila', 4), judged('Kann', 1, warns('phishing'))], false).warnings).toEqual([])
+    expect(mixVerdicts([judged('Attila', 4, warns('phishing')), judged('Kann', 1)], false).warnings).toEqual([{ by: 'Attila', kind: 'phishing' }])
+  })
+
+  it('has none from a provider that did not judge the page', () => {
+    expect(mixVerdicts([unreachable('Attila'), pending('Kann'), noScore('Mira')], true).warnings).toEqual([])
+  })
+})
+
+describe('mixVerdicts: Security, the lowest wins', () => {
+  it('is the lowest level any provider gave, named, with how many gave one', () => {
+    const mix = mixVerdicts([judged('Attila', 4, secure(4)), judged('Kann', 4, secure(2, 'Unaudited admin key.')), judged('Mira', 4, secure(3))], true)
+    expect(mix.security).toEqual({ by: 'Kann', level: 2, note: 'Unaudited admin key.', answered: 3 })
+  })
+
+  it('names the first provider in the order when two give the lowest level', () => {
+    expect(mixVerdicts([judged('Attila', 4, secure(3)), judged('Kann', 4, secure(2)), judged('Mira', 4, secure(2))], true).security).toMatchObject({ by: 'Kann', level: 2 })
+  })
+
+  it('counts only providers that gave a level, and a level from one provider alone is that provider\'s', () => {
+    const mix = mixVerdicts([judged('Attila', 4), unreachable('Kann'), judged('Mira', 3, secure(3))], true)
+    expect(mix.security).toEqual({ by: 'Mira', level: 3, answered: 1 })
+  })
+
+  it('reads a level from a provider whose trustlessity level is not the one shown', () => {
+    expect(mixVerdicts([judged('Attila', 4, secure(4)), judged('Kann', 1, secure(1))], true).security).toMatchObject({ by: 'Kann', level: 1, answered: 2 })
+  })
+
+  it('reads only the first provider with mixing off', () => {
+    expect(mixVerdicts([judged('Attila', 4, secure(4)), judged('Kann', 4, secure(1))], false).security).toEqual({ by: 'Attila', level: 4, answered: 1 })
+  })
+
+  it('does not change what is unlocked', () => {
+    expect(mixVerdicts([judged('Attila', 4, secure(1))], true).unlock).toBe(true)
   })
 })
 

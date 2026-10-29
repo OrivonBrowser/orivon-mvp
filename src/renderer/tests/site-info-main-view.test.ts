@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { SiteTrust } from '../../main/browsing/site-trust.js'
 import { NO_MIX } from '../../trust/score-mix.js'
 import type { Mix } from '../../trust/score-mix.js'
-import { connectionLabel, showsCertificate, trustGlance } from '../site-info/main-view.js'
+import { connectionLabel, showsCertificate, trustGlance, warningGlance } from '../site-info/main-view.js'
 
 // The words and the rows the popover's main page decides; the DOM is covered by the end-to-end specs that open the popover.
 
@@ -92,5 +92,23 @@ describe('trustGlance: the line under the connection row', () => {
   it('keeps naming a developer override and developer mode, after the rest', () => {
     expect(text(judgedBy(4, [2], { levelOverride: 4 }))).toBe('Web3 Score · Website L4 · 1 of 2 says L2 · Delivery D2 · Connections ? (developer override)')
     expect(text(judgedBy(3, [], { ddoc: { status: 'local-dev' } } as unknown as Partial<SiteTrust>))).toBe('Web3 Score · Website L3 (judged by Attila) · Delivery D2 · Connections ? (developer mode)')
+  })
+})
+
+describe('warningGlance: the red line under the glance', () => {
+  const warned = (...warnings: Mix['warnings']): SiteTrust => ({ mix: { ...NO_MIX, warnings } }) as unknown as SiteTrust
+
+  it('is absent before the trust has arrived and while no provider warns', () => {
+    expect(warningGlance(null)).toBeUndefined()
+    expect(warningGlance(warned())).toBeUndefined()
+  })
+
+  it('names the provider and the kind', () => {
+    expect(warningGlance(warned({ by: 'Attila', kind: 'phishing' }))).toBe('Warning from Attila: phishing')
+  })
+
+  it('counts the warnings after the first, and cuts a long provider name to the header\'s room', () => {
+    expect(warningGlance(warned({ by: 'Attila', kind: 'phishing' }, { by: 'Kann', kind: 'drainer' }))).toBe('Warning from Attila: phishing (+1 more)')
+    expect(warningGlance(warned({ by: 'A provider with a long name', kind: 'malware' }))).toBe('Warning from A provider with…: malware')
   })
 })

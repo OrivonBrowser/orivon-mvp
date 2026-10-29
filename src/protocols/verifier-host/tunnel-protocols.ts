@@ -35,6 +35,7 @@ import { paceOn, routeFor } from './pace.js'
 import type { RoutePace } from '../route-pace.js'
 import { offEthSource } from './eth-rpc.js'
 import type { EthSource } from './eth-rpc.js'
+import { KeptChunkMemory } from './swarm-chunk-memory.js'
 
 /** What the person is told when a Swarm site is opened with the tunnel on for it, and "Use tunnel to run network nodes" is on. */
 export const SWARM_NOT_TUNNELLED = 'Swarm content loads only from the Swarm node Orivon runs on this computer. "Use tunnel to run network nodes" is on in Settings under Tunnels, and the node cannot send its traffic through the tunnel for one site, so this site is not opened while the tunnel is on for it. Turn the tunnel off for it, or turn that setting off, to open it.'
@@ -120,7 +121,7 @@ function startIpfs (config: HostConfig, deps: HostDeps, fetch: HostDeps['fetch']
   return ipfsProtocolOf({ node: nodeRow, gateways: createIpfsGatherer(viaGateways) }, common.resolveTxt)
 }
 
-function startSwarm (config: HostConfig, deps: HostDeps, node: NodeLink | undefined, stores: SharedStores, route: RoutePace, readsNodes: boolean): Protocol {
+function startSwarm (config: HostConfig, deps: HostDeps, node: NodeLink | undefined, stores: SharedStores, route: RoutePace, readsNodes: boolean, tunnel: TunnelRoute): Protocol {
   if (config.swarmNode !== true || node === undefined || !readsNodes) return refusedSwarm()
   const endpointFetch = allowlisted(config.swarmEndpoints, deps.fetch, 'the Swarm gatherer')
   return swarmProtocol({
@@ -129,7 +130,9 @@ function startSwarm (config: HostConfig, deps: HostDeps, node: NodeLink | undefi
     route: nodeRouteOf(config, route),
     feedIndexes: stores.swarmFeedIndexes,
     log: (line) => { console.error(`[verifier] ${line}`) },
-    beforeMount: node.ensure
+    ...(stores.swarmChunks !== undefined && { memory: new KeptChunkMemory(stores.swarmChunks, tunnel) }),
+    beforeMount: node.ensure,
+    ...(config.swarmSwitchedOff === true && { holdMounts: true })
   })
 }
 
@@ -144,5 +147,5 @@ export function startTunnelProtocols (config: HostConfig, deps: HostDeps, stores
   const ens = config.ethereumOutside === true ? shared : own
   // A website in a tunnel's profile reads its records through that tunnel alone.
   const names = withRecordSources(ens.protocol, tunnelCcipDeps(fetch), loopbackAllowed(config, deps), stores.recordBytes)
-  return { protocols: [names, startIpfs(config, deps, fetch, stores, ipfsNode, controls, route, readsNodes), startSwarm(config, deps, swarmNode, stores, route, readsNodes)], route, eth: own.eth }
+  return { protocols: [names, startIpfs(config, deps, fetch, stores, ipfsNode, controls, route, readsNodes), startSwarm(config, deps, swarmNode, stores, route, readsNodes, tunnel)], route, eth: own.eth }
 }

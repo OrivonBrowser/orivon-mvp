@@ -3,6 +3,7 @@
 // the providers know of a code is handed in, so the same plan reads the same whatever is installed, and the page
 // that asked never sees any of it.
 import type { CodeGrantPlan, PlanCode } from '../../broker/use-contracts.js'
+import { warningFacts } from '../../trust/warning-words.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
 import type { QuestionChoice, QuestionSpec } from '../shell/question/question-spec.js'
 import { softenedLine } from './grant-level.js'
@@ -165,7 +166,7 @@ export const ALLOW_ON_THIS_SITE = 2
  */
 export function codeGrantQuestion (display: string, content: CodeGrantContent, softening: SofteningAnswer, extensions: readonly string[]): QuestionSpec {
   const detail = extensionsOnSiteLine(extensions)
-  const facts = content.softened ? [softenedLine(display, softening.badge)] : []
+  const facts = [...warningFacts(softening.warnings ?? []), ...(content.softened ? [softenedLine(display, softening.badge)] : [])]
   return {
     kind: 'consent',
     origin: display,
