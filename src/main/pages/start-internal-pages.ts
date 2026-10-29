@@ -192,6 +192,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       service: integrations,
       modules: OFFICIAL_MODULES,
       revocationOf: (entry) => integrations.revocationOf(entry) ?? devTurnedOffOf(entry),
+      scoreMix: { get: () => services.settings.get('web3.scoreMix'), set: (on) => services.settings.set('web3.scoreMix', on).ok },
       // Read at call time: the install and the catalogue are published in afterReady, after this runs.
       remove: async (id) => {
         const install = ctx.integrationInstall
@@ -281,6 +282,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   const integrationsChanged = (): void => { services.internalPages.publish('integrations.changed', undefined, ['integrations']) }
   integrations.onChange(integrationsChanged)
   health?.onChange(integrationsChanged)
+  // The Scores list shows the switch of `web3.scoreMix`, whoever changed it.
+  services.settings.onChange((change) => { if (change.key === 'web3.scoreMix') integrationsChanged() })
   onVerifierChange(() => { services.internalPages.publish('web3.changed', verifierView(), ['settings']) })
   // Reaches 'extensions' too: it reads and writes 'extensions.developerMode' through this same domain. And 'import',
   // whose history box follows 'history.remember'.

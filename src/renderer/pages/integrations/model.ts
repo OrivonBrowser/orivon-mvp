@@ -81,3 +81,13 @@ export function refusalWords (reason: string, detail?: string): string {
     default: return 'That could not be done.'
   }
 }
+
+/** The title of the Scores list's switch, and what it changes for the person, in either state. */
+export const MIX_TITLE = 'Mix several providers'
+
+export function mixDetail (on: boolean): string {
+  const unlocks = 'Softer colours and automatic connection need the first provider and no warnings.'
+  return on
+    ? `The first provider that answers sets the level you see. ${unlocks}`
+    : `Only the first provider is asked, so the others learn nothing about the sites you visit. ${unlocks}`
+}

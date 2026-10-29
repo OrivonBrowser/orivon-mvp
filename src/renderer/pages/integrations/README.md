@@ -6,7 +6,7 @@ the type the address names. `main.ts` draws the header, the sidebar and the curr
 `model.ts` is what the views work out from it with no DOM, and `redraw-gate.ts` holds a redraw while a row is being
 dragged. `types.ts` says what a view, an integration's section and a sidebar line are, and `registry.ts` lists them:
 `TYPES`, `SIDEBAR`, `TYPE_VIEWS`, `ENTRY_SECTIONS` and `PAGE_VIEWS`, one line each. `views/` holds the sidebar, the
-generic list of a type (`type-list.ts`), its row (`row.ts`), 'Add from a site...', the two presses a removal and a way
+generic list of a type (`type-list.ts`), the Scores list with its mixing switch above it (`scores-header.ts`), its row (`row.ts`), 'Add from a site...', the two presses a removal and a way
 back ask for, and the page of one integration. The main side is
 [`../../../main/integrations/`](../../../main/integrations/)'s `integrations-domain.ts`.
 
@@ -29,7 +29,7 @@ need more than a name, a state and a switch (Accounts, Crypto, Address lists) ge
 domain's commands; the types the page hides are the ones `TYPES` leaves out.
 
 **Every request is answered in main.** A page asks for a thing by name (`context`, `list`, `move`, `setState`,
-`makeDefault`, `backToBuiltIn`, `remove`, `installFrom`, `findOne`) and main validates each field again and answers
+`makeDefault`, `backToBuiltIn`, `remove`, `installFrom`, `findOne`, `setScoreMix`) and main validates each field again and answers
 `{ ok: true }` or a reason; the page decides nothing about what an integration may do. A refusal is put in words by
 `refusalWords`, never shown as a code.
 

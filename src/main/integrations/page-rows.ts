@@ -61,6 +61,8 @@ export interface PageGroup {
 export interface PageList {
   readonly rows: readonly PageRow[]
   readonly groups: readonly PageGroup[]
+  /** `web3.scoreMix`, when this build has the switch: whether every Web3 Score provider that is on is asked. Set by the domain, not by `pageList`. */
+  readonly scoreMix?: boolean
 }
 
 /** The words for a row's health when nothing reports it: a switched-off row is off, any other works. */
