@@ -24,9 +24,10 @@ import { closeSiteInfo, openSiteInfo } from '../integrations/use-support.js'
 
 /** The address text of a fixture page: its port changes on every run. */
 const FIXTURE_ADDRESS: Rect = { x: 240, y: 44, width: 260, height: 24 }
-/** The key popup's title names the fixture site's random port; the Web3 Score page's first line, a provider's. */
+/** The key popup's title names the fixture site's random port. */
 const POPUP_ORIGIN: Rect = { x: 224, y: 86, width: 370, height: 22 }
-const PROVIDER_URL: Rect = { x: 224, y: 84, width: 370, height: 22 }
+/** The Web3 Score page's line that names the provider's address, where its random port is, once the page is whole under the popup's top. */
+const PROVIDER_URL: Rect = { x: 224, y: 456, width: 370, height: 22 }
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
