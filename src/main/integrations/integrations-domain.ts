@@ -12,6 +12,7 @@ import type { IntegrationHealth } from '../../integrations/health.js'
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
 import { MAX_ROWS } from './entry-codec.js'
 import type { ChangeRefusal, IntegrationsService } from './integrations-service.js'
+import type { RemoveRefusal, RemoveResult } from './remove-integration.js'
 import { forgetHandler, sweepIdleChoices } from './link-scheme-rows.js'
 import { defaultHealth, pageList } from './page-rows.js'
 import type { ModuleFacts } from './page-rows.js'
@@ -25,7 +26,7 @@ const MAX_ADDRESS_LENGTH = 2048
  * Why a request did not change anything. `unavailable` is a control whose feature this build does not have, and
  * `turned-off` a row Orivon switched off, which a person cannot switch on or make the default.
  */
-export type DomainRefusal = ChangeRefusal | 'invalid-request' | 'unavailable' | 'turned-off' | 'failed'
+export type DomainRefusal = ChangeRefusal | RemoveRefusal | 'invalid-request' | 'unavailable' | 'turned-off' | 'failed'
 
 export type DomainReply =
   | { readonly ok: true }
@@ -39,6 +40,8 @@ export interface IntegrationsDomainDeps {
   readonly healthOf?: (entry: Parameters<typeof defaultHealth>[0]) => IntegrationHealth
   /** Why Orivon turned a row off, if it did. Without it no row is. */
   readonly revocationOf?: (entry: Parameters<typeof defaultHealth>[0]) => string | undefined
+  /** Removes an installed integration with everything its install put in the browser (grants, host, standards, bundle), in line with the installs. Without it a removal is unavailable. */
+  readonly remove?: (id: string) => Promise<RemoveResult>
   /** Installs the integrations a site declares. Without it the page offers no 'Add from a site...'. */
   readonly installFrom?: (address: string, caller: InternalCaller) => Promise<DomainReply>
   /** Opens the sheet that finds a provider for a code. Without it an unserved code is only said. */
@@ -131,8 +134,11 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
         }
         case 'remove': {
           if (!isText(request.id, MAX_ID_LENGTH)) return INVALID
-          const result = service.uninstall(request.id)
-          return result.ok ? { ok: true } : reply(result.reason)
+          if (service.privateSession) return reply('private-session')
+          if (deps.remove === undefined) return { ok: false, reason: 'unavailable' }
+          const result = await deps.remove(request.id)
+          if (result.ok) return { ok: true }
+          return result.reason === 'unknown' ? reply('unknown-entry') : { ok: false, reason: result.reason }
         }
         case 'installFrom': {
           if (!isText(request.address, MAX_ADDRESS_LENGTH)) return INVALID
