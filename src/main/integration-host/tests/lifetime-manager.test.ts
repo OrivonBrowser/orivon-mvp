@@ -25,7 +25,7 @@ interface Rig {
   readonly logs: string[]
 }
 
-function rig (options: { backgrounds?: string[], refuse?: Record<string, AcquireResult>, installed?: string[] } = {}): Rig {
+function rig (options: { backgrounds?: string[], refuse?: Record<string, AcquireResult>, installed?: string[], busy?: (principal: string) => boolean } = {}): Rig {
   const time = { at: 100_000 }
   const timers: Rig['timers'] = []
   const logs: string[] = []
@@ -50,6 +50,7 @@ function rig (options: { backgrounds?: string[], refuse?: Record<string, Acquire
       return id === undefined ? null : specOf(id, background.has(id))
     },
     installed: () => installed.map(principalOf),
+    ...(options.busy === undefined ? {} : { busy: options.busy }),
     strikes: createStrikes({ now: () => time.at }),
     idleMs: IDLE,
     now: () => time.at,
@@ -153,6 +154,25 @@ describe('an on-demand host', () => {
     send('a', { kind: 'down', reason: 'exited with code 139', restarting: true })
     send('a', { kind: 'up' })
     time.at += IDLE
+    fire()
+    await settle()
+    expect(pool.slept).toEqual([principalOf('a')])
+  })
+
+  it('is not put to sleep while it carries something that would be cut, and sleeps an idle time after that is gone', async () => {
+    let busy = true
+    const { manager, pool, time, fire } = rig({ installed: ['a'], busy: () => busy })
+    await manager.start(principalOf('a'))
+    time.at += IDLE
+    fire()
+    await settle()
+    expect(pool.slept).toEqual([])
+    busy = false
+    time.at += IDLE - 1
+    fire()
+    await settle()
+    expect(pool.slept).toEqual([])
+    time.at += 1
     fire()
     await settle()
     expect(pool.slept).toEqual([principalOf('a')])

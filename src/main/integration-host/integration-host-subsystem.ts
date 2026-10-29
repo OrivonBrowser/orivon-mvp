@@ -2,6 +2,7 @@
 // Hosts are started on demand and by nothing at launch. Must be listed after integrationsSubsystem and routeSubsystem, and
 // before integrationInstallSubsystem, which ends a host before it removes the integration.
 import { MessageChannelMain, app } from 'electron'
+import type { MessagePortMain, WebContents } from 'electron'
 import { join } from 'node:path'
 import { fail } from '../../broker/errors.js'
 import type { Broker } from '../../broker/broker-contracts.js'
@@ -9,10 +10,13 @@ import type { Principal } from '../../broker/policy/principal.js'
 import { createControlLimiter } from '../../broker/transport/control-limiter.js'
 import { realPortPair } from '../../broker/transport/ipc-subsystem.js'
 import { nodeLoaderStorageIn } from '../../loader/cache/node-storage.js'
-import { INTEGRATION_HOST_NET_CHANNEL } from '../channels.js'
+import { INTEGRATION_HOST_NET_CHANNEL, INTEGRATION_HOST_TUNNEL_PORT_CHANNEL } from '../channels.js'
 import { bundlesRoot } from '../integrations/bundle-folder.js'
 import { holdsEgress } from '../integrations/egress-grant.js'
 import { publishIntegrationHost } from '../registry.js'
+import { createIntegrationTunnels } from '../route/integration-tunnel-server.js'
+import type { IntegrationTunnels } from '../route/integration-tunnel-server.js'
+import { profileIsolationSecret } from '../route/isolation-secret.js'
 import type { Subsystem } from '../registry.js'
 import { partitionOfKind } from './host-partition.js'
 import { createHostPool } from './host-pool.js'
@@ -28,6 +32,8 @@ import { testIdleMs } from '../dev/dev-integration-lifetime.js'
 import type { FunctionsOf } from './installed-host-spec.js'
 import { createHostNet } from './net-bridge.js'
 import type { HostNetDeps } from './net-bridge.js'
+import { createTunnelBridge } from './tunnel-bridge.js'
+import type { TunnelBridge } from './tunnel-bridge.js'
 
 /** The pool, and the one way an installed integration's host is started. */
 export interface IntegrationHost extends HostPool {
@@ -39,6 +45,8 @@ export interface IntegrationHost extends HostPool {
   readonly lifetime: IntegrationLifetime
   /** Starts the host of every integration given Background execution. Once the channels can be made (the standards' providers are installed), and never rejects. */
   launch: () => Promise<void>
+  /** The loopback SOCKS5 server of each tunnel integration that carries something now, over the streams its host opens. */
+  readonly tunnels: IntegrationTunnels
   /** Sets how the functions a standard names for a code are read, which a component's host needs to know what to provide. The standards hand it over: this subsystem never reaches them. */
   functionsFrom: (read: FunctionsOf) => void
   /** Sets where the host of an integration its site brought for itself is read from, when the principal is not an installed one. The on-the-fly service hands it over: this subsystem never reaches it. */
@@ -48,6 +56,7 @@ export interface IntegrationHost extends HostPool {
 export function createIntegrationHostSubsystem (): Subsystem {
   let pool: HostPool | undefined
   let lifetime: LifetimeManager | undefined
+  let servers: IntegrationTunnels | undefined
   return {
     name: 'integration-host',
     afterReady: (ctx) => {
@@ -64,6 +73,8 @@ export function createIntegrationHostSubsystem (): Subsystem {
       let onTheFlySpec: (principal: Principal) => HostSpec | null = () => null
       const views = new Set<unknown>()
       let manager: LifetimeManager | undefined
+      /** The streams a tunnel host carries; a host that is no tunnel's has none. */
+      const bridges = new WeakMap<HostProcessAdapter, TunnelBridge>()
       /** The broker's sockets, read when a host asks: this subsystem starts before the broker is published. */
       const liveNet = (): Broker['net'] => {
         if (ctx.broker === undefined) throw fail('internal', 'the broker is not published yet')
@@ -87,10 +98,17 @@ export function createIntegrationHostSubsystem (): Subsystem {
       }
       integrations.onChange(revokeUnheld)
       integrations.grants.onChange(revokeUnheld)
+      /** Whether a tunnel host carries open connections: putting it to sleep would reset them, so neither the pool nor the lifetime does. */
+      const carriesConnections = (principal: Principal): boolean => {
+        const adapter = made.adapterOf(principal)
+        return adapter !== undefined && (bridges.get(adapter)?.size() ?? 0) > 0
+      }
       const made = createHostPool({
         privateSession: ctx.privateSession,
         onEvent: (principal, event) => { manager?.onEvent(principal, event) },
+        busy: carriesConnections,
         fork: (spec) => {
+          let hostContents: WebContents | undefined
           netAtFork.set(spec.principal, spec.egress)
           const adapter = createHostProcess({
             open: async () => {
@@ -103,8 +121,10 @@ export function createIntegrationHostSubsystem (): Subsystem {
                 preload,
                 tunnelOf: (target) => routes.controller.tunnelOf(target),
                 egress: spec.egress,
+                tunnel: spec.tunnel,
                 ...(spec.component === undefined ? {} : { component: spec.component }),
                 beforeLoad: (contents) => {
+                  hostContents = contents
                   if (!spec.egress || spec.component !== undefined) return
                   const hostNet = createHostNet({ principal: spec.principal, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame), net, createPortPair: realPortPair, limiter, log: (message) => { console.warn(message) } })
                   contents.ipc.handle(INTEGRATION_HOST_NET_CHANNEL, async (event, envelope) => await hostNet.handle(event, envelope))
@@ -122,6 +142,30 @@ export function createIntegrationHostSubsystem (): Subsystem {
             channel: () => new MessageChannelMain() as unknown as HostChannel,
             log: (message) => { console.warn(message) }
           })
+          if (spec.tunnel) {
+            const bridge = createTunnelBridge({
+              principal: spec.principal,
+              send: (message) => { adapter.postMessage(message); return !adapter.exited },
+              // A port is a bearer capability: only the host's main frame is handed it, and nothing else holds the other end.
+              deliver: (id, port) => {
+                if (hostContents === undefined || hostContents.isDestroyed()) return false
+                try {
+                  hostContents.mainFrame.postMessage(INTEGRATION_HOST_TUNNEL_PORT_CHANNEL, { handleId: String(id) }, [port as MessagePortMain])
+                  return true
+                } catch {
+                  return false
+                }
+              },
+              createPortPair: realPortPair,
+              log: (message) => { console.warn(message) }
+            })
+            bridges.set(adapter, bridge)
+            // The wait for the document to register its opener counts from when the document is open, not from the fork.
+            adapter.opened.then((o) => { if (o.ok) bridge.hostOpened() }).catch(() => undefined)
+            adapter.on('message', (data) => { bridge.receive(data) })
+            // Every stream ends in the turn the host does, so a connection routed through it never outlives the tunnel.
+            adapter.on('exit', () => { bridge.close() })
+          }
           for (const observe of observers) observe(spec.principal, adapter)
           return adapter
         },
@@ -135,21 +179,43 @@ export function createIntegrationHostSubsystem (): Subsystem {
         log: (message) => { console.warn(message) }
       })
       pool = made
+      const specOf = (principal: Principal): ReturnType<typeof installedHostSpec> => installedHostSpec(integrations, bundles, principal, (code) => functionsOf(code))
       manager = createLifetimeManager({
         pool: made,
-        specOf: (principal) => installedHostSpec(integrations, bundles, principal, (code) => functionsOf(code)) ?? onTheFlySpec(principal),
+        specOf: (principal) => specOf(principal) ?? onTheFlySpec(principal),
+        busy: carriesConnections,
         installed: () => [...new Set(integrations.entries().flatMap((entry) => entry.builtIn || entry.principal === undefined ? [] : [entry.principal]))],
         ...(testIdleMs() === undefined ? {} : { idleMs: testIdleMs() as number }),
         log: (message) => { console.warn(message) }
       })
       lifetime = manager
       const kept = manager
+      const tunnels = createIntegrationTunnels({
+        profileSecret: profileIsolationSecret(userData),
+        canRun: (principal) => specOf(principal)?.tunnel === true,
+        openThrough: async (principal, host, port, isolation, signal) => {
+          const started = await kept.start(principal)
+          if (!started.ok) throw fail('unreachable', 'the tunnel integration cannot be started')
+          const bridge = bridges.get(started.adapter)
+          if (bridge === undefined) throw fail('unreachable', 'this integration is not a tunnel')
+          made.touch(principal)
+          return await bridge.openThrough(host, port, isolation, signal)
+        }
+      })
+      servers = tunnels
+      // A server of a tunnel that stopped being one the person allowed does not keep listening.
+      const stopUnheldTunnels = (): void => {
+        tunnels.stopWhere((principal) => specOf(principal)?.tunnel !== true).catch((error: unknown) => { console.warn(`[integration-host] stopping the tunnel of an integration failed: ${String(error)}`) })
+      }
+      integrations.onChange(stopUnheldTunnels)
+      integrations.grants.onChange(stopUnheldTunnels)
       publishIntegrationHost(ctx, {
         ...made,
         start: kept.start,
-        // An integration that is removed leaves nothing behind: not its host, its session, or the record of how it answered.
+        // The server goes first, so no connection is accepted for a host that is on its way out. An integration that is removed leaves nothing behind: not its host, its session, or the record of how it answered.
         end: async (principal) => {
           try {
+            await tunnels.stop(principal)
             await made.end(principal)
           } finally {
             kept.forget(principal)
@@ -162,10 +228,12 @@ export function createIntegrationHostSubsystem (): Subsystem {
         lifetime: {
           stateOf: kept.stateOf, failing: kept.failing, skipped: kept.skipped, conditionOf: kept.conditionOf, refusalOf: kept.refusalOf,
           strike: kept.strike, backgroundEnded: kept.backgroundEnded, outcomes: kept.outcomes, states: kept.states, onChange: kept.onChange
-        }
+        },
+        tunnels
       })
     },
     beforeQuit: async () => {
+      await servers?.stopAll()
       lifetime?.shutdown()
       await pool?.shutdown()
     }

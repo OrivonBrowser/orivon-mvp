@@ -26,6 +26,12 @@ describe('what the integration may say', () => {
     expect(parseFromIntegration({ type: 'background-ended', restarts: 4 })).toMatchObject({ ok: false })
   })
 
+  it('reads a ready that says the tunnel opener is registered, and refuses any other value of that field', () => {
+    expect(parseFromIntegration({ type: 'ready', provides: [], tunnel: true })).toEqual({ ok: true, message: { type: 'ready', provides: [], tunnel: true } })
+    expect(parseFromIntegration({ type: 'ready', provides: [], tunnel: false })).toMatchObject({ ok: false })
+    expect(parseFromIntegration({ type: 'ready', provides: [], tunnel: 'yes' })).toMatchObject({ ok: false })
+  })
+
   it('maps a code that is not one of the spellings to unavailable, and keeps the ones that are', () => {
     expect(parseFromIntegration({ type: 'reply', id: 3, ok: false, code: 'oops' })).toMatchObject({ message: { code: 'unavailable' } })
     expect(replyCodeOf('limit')).toBe('limit')
@@ -69,7 +75,7 @@ describe('what the browser may say, as the host document reads it', () => {
     expect(parseToIntegration({ type: 'cancel', id: 1 })).toMatchObject({ ok: true })
     expect(parseToIntegration({ type: 'answer', id: 1, ok: true, value: [null] })).toMatchObject({ ok: true })
     expect(parseToIntegration({ type: 'answer', id: 1, ok: false, code: 'denied' })).toMatchObject({ ok: true, message: { code: 'denied' } })
-    expect(parseToIntegration({ type: 'tunnel-open', id: 1, host: 'example.test', port: 443 })).toMatchObject({ ok: true })
+    expect(parseToIntegration({ type: 'tunnel-open', id: 1, host: 'example.test', port: 443, isolation: 'ab12' })).toEqual({ ok: true, message: { type: 'tunnel-open', id: 1, host: 'example.test', port: 443, isolation: 'ab12' } })
   })
 
   it('carries no caller, origin, declaration or party: a call that names one is refused', () => {
@@ -79,11 +85,18 @@ describe('what the browser may say, as the host document reads it', () => {
     }
   })
 
+  it('refuses a tunnel-open without the isolation token, with an oversized one, or with a field of the integration\'s kind', () => {
+    expect(parseToIntegration({ type: 'tunnel-open', id: 1, host: 'a.test', port: 443 })).toMatchObject({ ok: false, id: 1 })
+    expect(parseToIntegration({ type: 'tunnel-open', id: 1, host: 'a.test', port: 443, isolation: '' })).toMatchObject({ ok: false })
+    expect(parseToIntegration({ type: 'tunnel-open', id: 1, host: 'a.test', port: 443, isolation: 'a'.repeat(129) })).toMatchObject({ ok: false })
+    expect(parseToIntegration({ type: 'tunnel-open', id: 1, host: 'a.test', port: 443, isolation: 'ab', origin: 'https://x.test' })).toMatchObject({ ok: false })
+  })
+
   it('refuses a call without a usable depth or deadline, and a tunnel-open without a usable address', () => {
     expect(parseToIntegration({ type: 'call', id: 1, code: CODE, fn: 'chainId', args: [], depth: 0, deadlineAt: 1000 })).toMatchObject({ ok: false })
     expect(parseToIntegration({ type: 'call', id: 1, code: CODE, fn: 'chainId', args: [], depth: 1, deadlineAt: Number.NaN })).toMatchObject({ ok: false })
-    expect(parseToIntegration({ type: 'tunnel-open', id: 1, host: '', port: 443 })).toMatchObject({ ok: false })
-    expect(parseToIntegration({ type: 'tunnel-open', id: 1, host: 'a.test', port: 70_000 })).toMatchObject({ ok: false })
+    expect(parseToIntegration({ type: 'tunnel-open', id: 1, host: '', port: 443, isolation: 'ab12' })).toMatchObject({ ok: false })
+    expect(parseToIntegration({ type: 'tunnel-open', id: 1, host: 'a.test', port: 70_000, isolation: 'ab12' })).toMatchObject({ ok: false })
     expect(parseToIntegration({ type: 'cancel' })).toMatchObject({ ok: false })
     expect(parseToIntegration({ type: 'other', id: 1 })).toMatchObject({ ok: false })
   })

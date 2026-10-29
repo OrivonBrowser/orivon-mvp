@@ -188,6 +188,7 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
       allowedInPrivate: true,
       background: false,
       egress: false,
+      tunnel: false,
       entryUrl: `${origin}${entry}`,
       source: { storage: deps.bundles.bundleStorageFor(origin), bundleHash: pinned.bundleHash }
     }

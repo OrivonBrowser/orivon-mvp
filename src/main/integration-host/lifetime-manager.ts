@@ -53,6 +53,8 @@ export interface LifetimeDeps {
   readonly specOf: (principal: Principal) => HostSpec | null
   /** Every installed integration that runs in a host of its own. */
   readonly installed: () => readonly Principal[]
+  /** Whether the host carries something that putting it to sleep would cut (the connections of a tunnel): it counts as used. */
+  readonly busy?: (principal: Principal) => boolean
   readonly strikes?: Strikes
   /** How long a host that was not given Background execution may go unused. */
   readonly idleMs?: number
@@ -128,6 +130,7 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
     life.stopTimer = setTimer(() => {
       life.stopTimer = undefined
       if (life.state !== 'running' && life.state !== 'starting') return
+      if (deps.busy?.(principal) === true) life.lastUsed = now()
       if (dueToSleep({ background: life.background, lastUsed: life.lastUsed, now: now(), idleMs })) {
         step(principal, 'sleep')
         deps.pool.sleep(principal).catch((error: unknown) => { log(`[integration-host] ${principal} did not go to sleep: ${String(error)}`) })
