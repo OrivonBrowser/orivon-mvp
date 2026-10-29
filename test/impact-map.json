@@ -166,6 +166,7 @@
     { "prefix": "test/apps/integrations/seal-probe", "run": ["integrations"] },
     { "prefix": "test/apps/integrations/btc-node-page", "run": ["integrations"] },
     { "prefix": "test/apps/integrations/component-logic", "run": ["integrations"] },
+    { "prefix": "test/apps/integrations/echo-net-component", "run": ["integrations"] },
     { "prefix": "test/apps/integrations/relay-tunnel", "run": ["integrations"] },
     { "prefix": "test/apps/integrations/runner-node", "run": ["integrations", "qa"] },
     { "prefix": "test/apps", "run": ["@full"] },
