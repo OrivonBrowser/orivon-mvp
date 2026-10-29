@@ -52,12 +52,12 @@ export const MAX_NAME_RECORD_VALUE = 2048
 export const MAX_NAME_PROTOCOL = 32
 export const MAX_ANSWERED_BY = 80
 
-/** The tunnels a website can have: Nym, or the person's own SOCKS5 proxy. */
-export type TunnelRoute = 'nym' | 'socks5'
+/** The tunnels a website can have: Nym, the person's own SOCKS5 proxy, or the active third-party tunnel integration. */
+export type TunnelRoute = 'nym' | 'socks5' | 'integration'
 
 /**
  * How a request's fetches leave this process. `direct`: Electron's `net`, outside the tunnel unless the whole browser is on
- * it. `nym` and `socks5`: a website in that tunnel's profile, which only that profile's front carries
+ * it. `nym`, `socks5` and `integration`: a website in that tunnel's profile, which only that profile's front carries
  * (`HostConfig.profileFronts`).
  */
 export type FetchRoute = 'direct' | TunnelRoute

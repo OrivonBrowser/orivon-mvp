@@ -1,6 +1,6 @@
 // The sessions a website can run in besides the default one, named from the website's own tunnel entry. Pure.
 //
-// A website whose entry is a tunnel runs in that tunnel's profile (Nym's, or the person's proxy's) and one with an `off`
+// A website whose entry is a tunnel runs in that tunnel's profile (Nym's, the person's proxy's, or the third-party tunnel's) and one with an `off`
 // entry in the direct profile: one session each, shared by every website that has that entry, so the person's extensions
 // load once in each and not once per site. All are kept across restarts (`persist:`). An origin that may not be written to disk (plain http) gets the same
 // profile in a session with no `persist:` prefix, which Electron keeps in memory only.
@@ -11,7 +11,7 @@ import type { TunnelEntry, TunnelKind } from './route-state.js'
 /** Which profile an entry puts a website in: a tunnel's own for a tunnel, `direct` for `off`. */
 export type Profile = TunnelKind | 'direct'
 
-export const PROFILES: readonly Profile[] = ['nym', 'socks5', 'direct']
+export const PROFILES: readonly Profile[] = ['nym', 'socks5', 'integration', 'direct']
 
 /** The profile a website's own entry calls for, or undefined for a website that follows the default session. */
 export function profileOf (entry: TunnelEntry | undefined): Profile | undefined {
@@ -23,8 +23,11 @@ export function kindOfProfile (profile: Profile): TunnelKind | undefined {
   return profile === 'direct' ? undefined : profile
 }
 
-/** The profile's session name, without `persist:`. Nym's keeps the name it has always had, so the storage of the websites in it stays where it is. */
-const NAMES: Readonly<Record<Profile, string>> = { nym: 'tunnel-profile', socks5: 'proxy-profile', direct: 'direct-profile' }
+/**
+ * The profile's session name, without `persist:`. Nym's keeps the name it has always had, so the storage of the websites in it stays where it is.
+ * No name starts with `integration-`: only the session of an integration's host does (`../integration-host/host-partition.ts`), and the two are told apart by that exact form.
+ */
+const NAMES: Readonly<Record<Profile, string>> = { nym: 'tunnel-profile', socks5: 'proxy-profile', integration: 'third-party-tunnel-profile', direct: 'direct-profile' }
 const NAME = (profile: Profile): string => NAMES[profile]
 const MEMORY = (profile: Profile): string => `${NAME(profile)}-memory`
 
