@@ -22,7 +22,7 @@ import { assertNoElectronSurvivors, closeElectron } from '../support/launch-elec
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import { pageValue, watchPages, withDeclaredTree } from '../web3/first-visit-support.js'
-import { answerQuestion } from '../support/question-support.js'
+import { answerQuestion, answeringWith } from '../support/question-support.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { componentLogicFiles, componentLogicIntegrations, componentLogicSiteFiles } from '../apps/integrations/component-logic/site.mjs'
 
@@ -159,7 +159,8 @@ it('a logic component runs in its host\'s Worker, one call at a time, and a site
         await waitFor(async () => { outcome = await pageValue(running, pageUrl, 'JSON.stringify(window.__call ?? null)'); return typeof outcome === 'string' && outcome !== 'null' }, 30_000)
         return typeof outcome === 'string' && outcome !== 'null' ? JSON.parse(outcome) as { value?: unknown, error?: string } : undefined
       }
-      const fromPage = await ask('add', [2, 40])
+      // The page's first ask of the code opens the use question, which the person allows.
+      const fromPage = await answeringWith(app, 'Allow on this site', ask('add', [2, 40]))
       check(`the page's orivon.use(${CODE}).add(2, 40) is answered by the component (${JSON.stringify(fromPage)})`, fromPage?.value === 42)
       const refusedForPage = await ask('divide', [1, 0])
       check(`and a call the component fails is seen by the page as unavailable (${JSON.stringify(refusedForPage)})`, refusedForPage?.error === 'unavailable')
