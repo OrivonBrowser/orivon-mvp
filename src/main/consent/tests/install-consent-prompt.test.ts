@@ -288,5 +288,28 @@ describe('createInstallConsentPrompt', () => {
       expect(await prompt()(ORIGIN, FS, ['fs'], undefined, hot)).toBeNull()
       expect(specOf()).toMatchObject({ doublePress: [0], doublePressNote: 'Press Grant all twice: it grants every row, and one is high risk.' })
     })
+
+    describe('the connection of the provider that would answer a code', () => {
+      it('waits for the connections of the declared codes to be rated before it reads what answers them', async () => {
+        askQuestion.mockResolvedValueOnce(closeWith([]))
+        let rated = false
+        const refresh = vi.fn(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); rated = true })
+        const seen: boolean[] = []
+        const facts: FactsOf = (name) => { seen.push(rated); return factsOf(name) }
+        await createInstallConsentPrompt(undefined, undefined, () => false, undefined, facts, refresh)(ORIGIN, FS, ['fs'], undefined, PLAN)
+        expect(refresh).toHaveBeenCalledWith(['ETH_NET_0_1', 'WEB3_SCORE_0_1'])
+        expect(seen.length).toBeGreaterThan(0)
+        expect(seen.every(Boolean)).toBe(true)
+      })
+
+      it('asks no one when the manifest declares no code, and still asks the person when the rating fails', async () => {
+        askQuestion.mockResolvedValue(closeWith([]))
+        const refresh = vi.fn(async () => {})
+        await createInstallConsentPrompt(undefined, undefined, () => false, undefined, factsOf, refresh)(ORIGIN, FS, ['fs'])
+        expect(refresh).not.toHaveBeenCalled()
+        await createInstallConsentPrompt(undefined, undefined, () => false, undefined, factsOf, async () => { throw new Error('down') })(ORIGIN, FS, ['fs'], undefined, PLAN)
+        expect(askQuestion).toHaveBeenCalledTimes(2)
+      })
+    })
   })
 })

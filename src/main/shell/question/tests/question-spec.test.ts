@@ -186,6 +186,12 @@ describe('the rows a question may carry', () => {
     expect(normaliseSpec(spec({ options: [{ id: '', message: 'nameless' }] })).options).toBeUndefined()
   })
 
+  it('keeps an option\'s score when it is a level or null, and drops any other', () => {
+    const out = normaliseSpec(spec({ options: [{ id: 'a', message: 'A', score: 4 }, { id: 'b', message: 'B', score: null }, { id: 'c', message: 'C', score: 7 as never }, { id: 'd', message: 'D' }] })).options ?? []
+    expect(out.map((option) => option.score)).toEqual([4, null, undefined, undefined])
+    expect(out[2]).not.toHaveProperty('score')
+  })
+
   it('keeps the buttons that turn double-press inside the buttons, guarded, and not twice', () => {
     const out = normaliseSpec(spec({ buttons: ['Once', 'Allow', 'No'], cancelId: 2, doublePress: [1], doublePressWhenRisky: [0, 1, 7, 0] }))
     expect(out.doublePressWhenRisky).toEqual([0])

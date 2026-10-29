@@ -6,6 +6,7 @@ import type { Principal } from '../../broker/policy/principal.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import { entryProvides, entryUses } from '../../integrations/dependency-graph.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { turnedOffWords } from '../../integrations/revoked-rows.js'
 import type { LocalNodeState } from '../../protocols/local-node/protocol.js'
 import { DEFAULT_LOAD_ORDER, parseLoadOrder } from '../../protocols/resolution/load-order.js'
 import type { NymState } from '../route/nym-status.js'
@@ -23,6 +24,8 @@ export interface HealthSources {
   readonly swarm: { readonly state: () => LocalNodeState }
   readonly nym: { readonly state: () => NymState }
   readonly entries: () => readonly IntegrationEntry[]
+  /** Why Orivon turned a row off, if it did (`IntegrationsService.revocationOf`). */
+  readonly revocationOf: (entry: IntegrationEntry) => string | undefined
   /** Whether the router has a provider for a code (`UseRouter.hasProvider`). */
   readonly hasProvider: (code: string, caller: Principal) => boolean
   /** Called whenever any of the above may have changed. Returns the removal. */
@@ -141,6 +144,11 @@ export function createBuiltinHealth (sources: HealthSources): BuiltinHealth {
   return {
     onChange: sources.onChange,
     healthOf (entry) {
+      const turnedOff = sources.revocationOf(entry)
+      if (turnedOff !== undefined) {
+        failingSince.delete(entry.id)
+        return { status: 'off', reason: turnedOffWords(turnedOff) }
+      }
       if (entry.state === 'off' || entry.state === 'idle') {
         failingSince.delete(entry.id)
         return entry.state === 'off' ? { status: 'off' } : { status: 'off', reason: 'Not the one in use' }

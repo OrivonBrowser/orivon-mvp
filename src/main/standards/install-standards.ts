@@ -19,6 +19,7 @@ import { ENS_PROVIDER_ID, createEnsNamesProvider } from './builtin-providers/nam
 import { SWARM_PROVIDER_ID, createSwarmProvider } from './builtin-providers/swarm.js'
 import { createWeb3ScoreProvider } from './builtin-providers/web3-score.js'
 import { isConnectionLevel, type ConnectionSource } from './connection-levels.js'
+import { createHostedProviders } from './hosted-providers.js'
 import { createRegistryProviders } from './registry-providers.js'
 
 export interface InstallStandardsInputs {
@@ -58,7 +59,8 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
 
   // A node or the ENS resolver answers while its row in the registry is on, and in the place the person gave it. The Web3 Score rows are not bound here: the one provider above answers through the lookup, which asks every score row that is on, and it answers after the rows.
   if (ctx.integrations !== undefined) {
-    const table = createRegistryProviders({ integrations: ctx.integrations, held: (code) => standards.providers.held(code), coreFor: (code) => standards.providers.coreFor(code) })
+    const hosted = createHostedProviders(ctx, standards)
+    const table = createRegistryProviders({ integrations: ctx.integrations, held: (code) => standards.providers.held(code), coreFor: (code) => standards.providers.coreFor(code), hosted: hosted.providerFor })
     table.bind(HELIOS_ID, ETH_NET_PROVIDER_ID)
     table.bind(ENS_ID, ENS_PROVIDER_ID)
     table.bind(IPFS_NODE_ID, IPFS_PROVIDER_ID)
