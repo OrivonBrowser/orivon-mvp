@@ -170,7 +170,7 @@ describe('a chunk source over the chunk database', () => {
 })
 
 function recordFor (reference: string): NameRecord {
-  return { type: 'contenthash', pointer: { kind: 'swarm', cid: referenceCid(reference) }, provenance: { via: 'chain', block: 100, offchain: false } }
+  return { type: 'contenthash', pointer: { kind: 'swarm', cid: referenceCid(reference) }, provenance: { via: 'chain', block: 100, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
 }
 
 const feeds: FeedIndexStore = { highest: () => undefined, record: () => {} }
