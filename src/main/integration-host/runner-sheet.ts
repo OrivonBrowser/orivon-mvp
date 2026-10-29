@@ -219,7 +219,7 @@ export const runnerSheetOverlay: OverlayDef = {
           panel.reposition()
         } else if (opening !== turn) {
           opening = turn
-          void openPanel(current)
+          void openPanel(current) // orivon:floating-ok -- openPanel catches everything it can throw
         }
         return undefined
       },
