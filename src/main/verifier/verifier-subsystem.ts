@@ -182,6 +182,12 @@ export function ipfsSettingsChanged (setting: 'source' | 'lookupService'): void 
   changed()
 }
 
+/** Starts the host again, as a person's Restart on the light client's page asks. */
+export async function restartLightClient (): Promise<void> {
+  idleHost()
+  startHost()
+}
+
 /**
  * The person switched the light client on or off: applied at once. The host builds its config when it starts, so it sleeps
  * and its next request rebuilds it with the new choice. A host that sleeps stops the IPFS and Swarm nodes with it, as it

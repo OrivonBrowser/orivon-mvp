@@ -5,7 +5,6 @@
 // single god-object covering both the grant list and the per-site
 // popover (code-guidelines.md Rule 2).
 
-import { NYM_SWITCHED_OFF } from '../route/nym-subsystem.js'
 import type { CapabilityKind, Manifest, Pattern } from '../../contracts/index.js'
 import { isLocalFileKey, isolationKeyFromUrl, originFromUrl } from '../../broker/policy/origin.js'
 import type { SubsystemContext } from '../registry.js'
@@ -14,6 +13,10 @@ import { buildSiteInfo } from './site-info.js'
 import { declaredCodeNames } from './declared-code-names.js'
 import type { SiteInfo, SiteTunnel, SiteTunnelKind, SiteTunnelProfile, SiteUpdate } from './site-info.js'
 import { isGroupId, parseStandardCode } from '../../broker/policy/standard-code.js'
+import { NO_TABS } from './site-info-tab.js'
+import { createTabTunnelController, nymSwitchedOff } from './site-info-tab-controller.js'
+import type { Routes } from './site-info-tab-controller.js'
+import type { TabTunnels } from './site-info-tab.js'
 import { turnOffCapability, turnOnCapability } from './site-switches.js'
 import { bringsRows, chosenRowsFor, codeUseRows, useFactsOf } from './site-uses.js'
 import type { CodeUseRow } from './site-uses.js'
@@ -144,6 +147,10 @@ export interface SiteInfoController {
   addIntegration: (origin: string, id: string, caller?: DialogCaller) => Promise<AddOneReply>
   /** Takes the update offered for `origin` (`../install/app-updates.ts`): refused for any CID but the pending offer. */
   applyUpdate: (origin: string, cid: string, caller?: DialogCaller) => Promise<ApplyOutcome>
+  /** The tunnel popover's facts about the tab `tabId`: the tunnel its websites go through and what it is doing. Undefined for a tab that is not open, and while routes are not running. */
+  tabInfoFor: (tabId: string) => SiteInfo | undefined
+  /** Gives the tab the tunnel `kind` for every website it opens, or none (null): false when it could not be done (the tab is gone, the tunnel cannot be chosen, the settings cannot be read, a window held to Nym, or the tab could not move to the session the choice calls for). */
+  setTabTunnel: (tabId: string, kind: SiteTunnelKind | null) => boolean
   /** Sends a website or an installed app through the tunnel `kind`, or through none (null): false when it could not be done (no address for that tunnel, Nym switched off, this computer, or the choice could not be kept). */
   setTunnel: (origin: string, kind: SiteTunnelKind | null) => Promise<boolean>
   /** Saves the address of the person's proxy from the menu: refused in a window held to Nym, invalid when it is not host:port. */
@@ -172,17 +179,9 @@ export interface SiteInfoController {
   afterLoadChoice: (origin: string, front: object | undefined) => Promise<void>
 }
 
-type Routes = NonNullable<SubsystemContext['routes']>
-
-/** The person switched Nym off in Settings, so nothing can be sent through it until it is switched on again. */
-function nymSwitchedOff (routes: Routes): boolean {
-  const nym = routes.nym.state()
-  return nym.state === 'unavailable' && nym.reason === NYM_SWITCHED_OFF
-}
-
 const TUNNELS: readonly SiteTunnelKind[] = ['nym', 'socks5']
 
-export function createSiteInfoController (ctx: SubsystemContext, trustSources: SiteTrustSources, deleteLocalFile: (key: string) => Promise<boolean> = async () => false, entry: AppEntry = NO_ENTRY, proxySetup: ProxySetup = NO_PROXY_SETUP): SiteInfoController {
+export function createSiteInfoController (ctx: SubsystemContext, trustSources: SiteTrustSources, deleteLocalFile: (key: string) => Promise<boolean> = async () => false, entry: AppEntry = NO_ENTRY, proxySetup: ProxySetup = NO_PROXY_SETUP, tabTunnels: TabTunnels = NO_TABS): SiteInfoController {
   // The extensions disclosure (docs/planning/extensions-exploration.md) -- see
   // README.md's Design notes for why this is computed once, ahead of the
   // registered/unregistered branch `siteInfoFor` makes below.
@@ -240,6 +239,8 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     }
     return { sites, apps, everything: routes.hub.isEverywhere() && routes.defaultKind() === 'socks5' }
   }
+
+  const tabPart = createTabTunnelController({ ctx, tabTunnels, proxyAddress: () => proxySetup.address(), proxyUsers, empty: () => EMPTY_SITE_INFO('', []) })
 
   /** The tunnel switches of a website or an installed app; not for a local file or this computer. */
   function tunnelFor (origin: string): SiteTunnel | undefined {
@@ -413,6 +414,8 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     async testTunnel (kind) {
       return ctx.routes === undefined || ctx.privateTunnel === 'nym' ? null : await proxySetup.test(kind)
     },
+
+    ...tabPart,
 
     async setTunnel (origin, kind) {
       const routes = ctx.routes

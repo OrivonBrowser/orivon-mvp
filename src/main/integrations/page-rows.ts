@@ -96,7 +96,7 @@ export function defaultHealth (entry: IntegrationEntry): IntegrationHealth {
   return entry.state === 'off' ? { status: 'off' } : { status: 'working' }
 }
 
-function siteOf (origin: string): string {
+export function siteOf (origin: string): string {
   try {
     return new URL(origin).host
   } catch {

@@ -26,6 +26,7 @@ import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { providerFiles, scoreSiteFiles } from '../apps/integrations/score-site/site.mjs'
+import { feedCid, feedText } from './catalogue-support.js'
 
 const SITE = 'scoresite.eth'
 const PROVIDER = 'scoreprov.eth'
@@ -133,14 +134,15 @@ it('a list that names an installed integration turns it off while the browser ru
     module.code = TRADE
     const body = JSON.stringify(module)
     const standard = { code: TRADE, file: 'trade.json', body, hash: sha256(body) }
-    const site = await withDeclaredTree(scoreSiteFiles({ version: '1.0.0', scoreAddress: PROVIDER, feedUrl: `https://${PROVIDER}/catalogue.json`, standard }))
+    const feed = feedText('Fixture feed', [{ address: 'fixture.eth', name: 'Fixture entry' }])
+    const site = await withDeclaredTree(scoreSiteFiles({ version: '1.0.0', scoreAddress: PROVIDER, feedUrl: `ipfs://${await feedCid(feed)}`, standard }))
     const first = listAt(Date.now())
     const server = await serveList(first)
     cleanups.push(async () => { await server.close() })
     let rig: Rig | undefined
     let app: ElectronApplication | undefined
     try {
-      rig = await startRig({ v1: site, provider: providerFiles() }, {})
+      rig = await startRig({ v1: site, provider: providerFiles(), feed }, {})
       const env = { ORIVON_TEST_REVOCATIONS_URL: server.address }
       app = await launchPhase(rig, { names: { [SITE]: 'v1', [PROVIDER]: 'provider' }, env })
       await stubNativeDialogs(app)
