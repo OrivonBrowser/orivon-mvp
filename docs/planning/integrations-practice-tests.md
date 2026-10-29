@@ -1869,6 +1869,19 @@ PT-S4-12a-3  A real Tor circuit per identity when the tunnel integration speaks 
 
 ### S4-12b Tunnel kind 'integration' in the route layer: routes, partitions, sessions, setting
 
+````
+PT-S4-12b-1  A real Tor tunnel integration carries a website, and the site's other tabs and a site with no pick keep their own route
+  Added:     2026-10-29, S4-12b, branch wip/int-S4-12b
+  Check:     A website that picked the installed Tor tunnel integration shows a Tor exit address on check.torproject.org, a second tab of the same site is in the same profile and shows the same circuit, and a website with no pick shows the person's own address
+  Why here:  The e2e spec relays to a loopback server through a page that dials with its own sockets; whether a real Tor-over-WebAssembly integration builds circuits, carries the browser's TLS, and is told apart from the built-in tunnels in a real page needs the real network and the real integration
+  Setup:     A build on each system with a Tor tunnel integration installed from a site and made the active tunnel; a routes file (or the site-info tunnel page, once it lists the integration) that gives example.org the pick of the third-party tunnel; check.torproject.org reachable from the machine
+  Steps:     1. Open https://check.torproject.org in a tab of a website that picked the tunnel integration, and note the address and the sentence. 2. Open a second tab of the same website and reload the first. 3. Open the same page in a website with no pick of its own. 4. Remove the integration from Settings > Integrations and reload the first tab
+  Expected:  Step 1 reads that the browser is using Tor, with an exit address that is not the person's. Step 2 shows the same exit address in both tabs (one tunnel identity for the profile). Step 3 shows the person's own address and says Tor is not in use. Step 4 loads the page through the built-in tunnel (Nym, or the proxy when that is the default) and never directly. The notice of the removal is S4-12c's, so this entry does not look for it
+  Failure:   The person's own address in step 1: the site did not leave through the integration. A different exit for the second tab: the sessions of the profile do not share one identity. The person's own address in step 4: a removed tunnel left what picked it without a route
+  Evidence:  The page's text and address in each step and the integration's name and version
+  Status:    open
+````
+
 ### S4-12c Third-party tunnel in Settings > Tunnels and site info
 
 ### S4-13a Third-party Name resolution: reserved namespaces, install gate lifted
@@ -2574,6 +2587,9 @@ PT-FX-29-1  The first visit's question for a code the site declares reads a prov
   Expected:  Step 2 reads "Answered by <the integration> (<where>) · Connection L1 · <provider>"
   Failure:   Step 2 reads "Connection not rated" while a second opening of the page reads a level: the question was drawn before the providers were asked
   Evidence:  A screenshot of the question, and the Network list of the report page after step 2 (one connection bucket per provider on)
+  Status:    open
+````
+
 ### FX-25 Two fetches of one Web3site's bundle never share a staging area, so one clearing it cannot delete the other's staged files
 
 ````
