@@ -31,7 +31,7 @@ export interface RuleVerdict {
 
 /** The rules of the funds that leave the wallet, never of the accept: a page cannot pick which rules apply. */
 export function rulesOf(rules: PaymentRules, paymentType: PaymentType): readonly Rule[] {
-  return PAYMENT_TYPES.includes(paymentType) ? rules[paymentType] : []
+  return PAYMENT_TYPES.includes(paymentType) ? (rules[paymentType] ?? []) : []
 }
 
 /** The route's fees summed in the ask's unit, or `undefined` when any non-zero fee cannot be priced. */

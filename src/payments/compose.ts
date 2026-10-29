@@ -57,6 +57,17 @@ interface Node {
 
 const defaultOrder = (a: Route, b: Route): number => a.legs.length - b.legs.length || a.duration.expected - b.duration.expected || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
 
+/** A quoter that never answers cannot hold the ask past the caller's abort. */
+function untilAborted<T>(pending: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (signal === undefined) return pending
+  return new Promise<T>((resolve, reject) => {
+    const stop = (): void => reject(new Error('aborted'))
+    if (signal.aborted) return stop()
+    signal.addEventListener('abort', stop, { once: true })
+    pending.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop))
+  })
+}
+
 function routeIdOf(legs: readonly Leg[]): string {
   return legs.map((leg) => [leg.facilitator, leg.mechanism, assetKey(leg.from), assetKey(leg.to), leg.input.toString()].join('|')).join('>')
 }
@@ -106,6 +117,7 @@ export async function composeRoutes(input: ComposeInput): Promise<ComposeResult>
   const dropped = Object.fromEntries(DROP_REASONS.map((reason) => [reason, 0])) as Record<DropReason, number>
   const { roots, refused } = readAccepts(input.ask, input.supported)
   const askable = input.quoters.filter((quoter) => quoter.mechanisms.length > 0)
+  const sources = input.supported.filter((entry, index, all) => all.findIndex((other) => sameAsset(other.asset, entry.asset)) === index)
   const nodes: Node[] = []
   let frontier: readonly Node[] = roots
   let calls = 0
@@ -115,7 +127,7 @@ export async function composeRoutes(input: ComposeInput): Promise<ComposeResult>
     const pending: { node: Node; request: LegRequest; quoter: FacilitatorQuoter }[] = []
     for (const node of frontier) {
       const used = new Set(node.legs.flatMap((leg) => [assetKey(leg.from), assetKey(leg.to)]))
-      for (const { asset } of input.supported) {
+      for (const { asset } of sources) {
         if (depth > 1 && (sameAsset(asset, node.asset) || used.has(assetKey(asset)))) continue
         for (const quoter of askable) pending.push({ node, request: { from: asset, to: node.asset, amount: node.amount }, quoter })
       }
@@ -129,7 +141,7 @@ export async function composeRoutes(input: ComposeInput): Promise<ComposeResult>
         const legs: Leg[] = []
         let raw: unknown
         try {
-          raw = await quoter.quote(request, input.signal)
+          raw = await untilAborted(quoter.quote(request, input.signal), input.signal)
         } catch {
           dropped['quoter-failed']++
           return { node, legs }

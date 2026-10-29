@@ -221,3 +221,21 @@ describe('holdings are read after the quotes', () => {
     expect(result.routes).toEqual([])
   })
 })
+
+describe('a quoter that does not answer', () => {
+  it('is cut off by the abort signal and the rest of the ask still completes', async () => {
+    const hung = { ...quoter('hung', []), quote: () => new Promise<never>(() => {}) }
+    const good = quoter('uniswap', [pair(ETH, USDC)])
+    const controller = new AbortController()
+    const pending = composeRoutes({ ...base, quoters: [hung, good], holdings: [hold(ETH, 10n ** 20n)], signal: controller.signal })
+    controller.abort()
+    const result = await pending
+    expect(result.dropped['quoter-failed']).toBeGreaterThan(0)
+  })
+
+  it('asks a duplicated supported asset once', async () => {
+    const seen = quoter('uniswap', [])
+    await composeRoutes({ ...base, supported: [...SUPPORTED, ...SUPPORTED], quoters: [seen], holdings: [] })
+    expect(seen.requests).toHaveLength(SUPPORTED.length)
+  })
+})
