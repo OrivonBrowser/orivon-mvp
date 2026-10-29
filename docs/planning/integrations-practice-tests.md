@@ -1890,6 +1890,19 @@ PT-S4-12b-1  A real Tor tunnel integration carries a website, and the site's oth
 
 ### S4-14 Component-hosted egress: wasi:sockets bound to broker sockets under the integration
 
+````
+PT-S4-14-1  A real component node in the host's Worker syncs headers from the Bitcoin network through broker sockets, under the whole-browser tunnel
+  Added:     2026-10-29, S4-14, branch wip/int-S4-14
+  Check:     A Bitcoin node built as a WebAssembly component, installed from a site and holding its network grant, connects to public peers from inside the host's Worker, downloads block headers and answers BTC_NET_0_1 getBlockHeight from them, with every connection signed in to the tunnel as the integration
+  Why here:  The unit tests and the fixture drive the binding against a loopback echo; only a real peer-to-peer protocol with many connections, long reads and a real tunnel shows the throughput of a read and a write that each cost a round trip between the Worker and the host document, and whether a node can keep up with a few thousand headers
+  Setup:     A light Bitcoin node as a WASI 0.2 component of the orivon:integration world with jco output beside it (for example a rust-bitcoin header-sync client built for wasm32-wasip2), offered by a site as a network-node integration with hosting component. The e2e build with Send everything through the tunnel on and a SOCKS5 proxy that logs the user name of each sign-in and the destination. Network access to Bitcoin mainnet peers
+  Steps:     1. Install the site, grant its network and start the host. 2. Call getBlockHeight and wait for the node to report a height. 3. Note the time it took to download the first 5,000 headers and the number of connections it opened. 4. Read the proxy's log. 5. Take the network grant back in Settings while it syncs, then call getBlockHeight again
+  Expected:  Step 2 reports a height above 0 and rising. Step 3 gives a headers-per-second figure to put in the hosting document, to compare with the same node run directly. Step 4 shows every connection under one user name, the integration's, and no destination on the local network. Step 5 ends the sockets with revoked, the node stops instead of retrying, and the next call starts a Worker with no sockets
+  Failure:   A figure so low that a sync takes days: a round trip per read and write is too slow and the Worker needs a transferred stream or a larger read. A connection under another user name: the sockets are not filed under the integration. A node that keeps connecting after step 5: the take-back did not reach the Worker
+  Evidence:  The proxy's log, the figures of steps 2 and 3, and the node's answer after step 5
+  Status:    open
+````
+
 ### S4-15 Node-runner panel and the resource-sharing group convention
 
 ### S5-01 Wallet triage core: Account, Crypto, Address-list interfaces, address groups, per-site

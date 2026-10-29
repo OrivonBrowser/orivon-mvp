@@ -14,7 +14,7 @@ describe('buildDiagnostics', () => {
   })
 
   it('states how many tabs carry each tunnel choice, as counts and nothing else', () => {
-    expect(diagnostics.browser.tunnels).toEqual({ tabs: { nym: 1, socks5: 0, direct: 0 } })
+    expect(diagnostics.browser.tunnels).toEqual({ tabs: { nym: 1, socks5: 0, direct: 0, integration: 0 } })
     expect(Object.keys(diagnostics.browser.tunnels)).toEqual(['tabs'])
     expect(Object.values(diagnostics.browser.tunnels.tabs).every((count) => Number.isInteger(count))).toBe(true)
   })
