@@ -103,8 +103,8 @@ it('the sheet draws the asker, the facts and the buttons over a dimmed page, sig
     await stubNativeDialogs(app)
     const page = await visit(app, chrome, `${origin}/`)
     await focusWebContents(app, page.url())
-    const n = await askConfirm(app, HIGH)
     const idle = await inputListeners(app, origin)
+    const n = await askConfirm(app, HIGH)
 
     // A press inside the guard answers nothing.
     const sheet = await waitConfirm(app, false)
@@ -129,7 +129,7 @@ it('the sheet draws the asker, the facts and the buttons over a dimmed page, sig
 
     // The page behind is dimmed and takes nothing from the display's pointer or keys.
     expect(await waitFor(async () => await coverShown(app))).toBe(true)
-    expect((await inputListeners(app, origin)).keys).toBe(idle.keys)
+    expect(await waitFor(async () => { const now = await inputListeners(app, origin); return now.keys === idle.keys + 1 && now.mouse === idle.mouse + 1 })).toBe(true)
     if (underVirtualDisplay()) {
       const before = await heard(page)
       useDisplayInputOn(await tabCentre(app))
