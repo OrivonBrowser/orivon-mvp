@@ -94,10 +94,21 @@ async function settled (app: ElectronApplication, url: string, field: 'handles' 
   return found
 }
 
-/** The page's `orivon.use` for the price code, with the person's Allow: given to the question when `allow` is true, and when it is `maybe` only if one comes. */
+/**
+ * The page's `orivon.use` for the price code, with the person's Allow: given to the question when `allow` is true, and when it is
+ * `maybe` only if one comes. A page that was replaced after the message was posted never asks, so a question that does not come is
+ * asked for again.
+ */
 async function usePrice (app: ElectronApplication, url: string, allow: boolean | 'maybe'): Promise<PageState | undefined> {
-  await post(app, url, { op: 'use', codes: [PRICE] })
-  const asked = allow === 'maybe' ? await waitFor(async () => !(await questionGone(app)), 6_000) : allow
+  let asked = false
+  for (let attempt = 0; attempt < 3 && !asked; attempt += 1) {
+    await post(app, url, { op: 'use', codes: [PRICE] })
+    if (allow === false) break
+    asked = await waitFor(async () => !(await questionGone(app)), allow === true ? 12_000 : 6_000)
+    if (!asked && allow === true) console.log(`[on-the-fly] no question for ${url} after attempt ${String(attempt + 1)}: ${JSON.stringify(await stateAt(app, url))}`)
+    if (!asked && allow === 'maybe') break
+  }
+  expect(asked || allow !== true, `the page at ${url} asks to use the price`).toBe(true)
   if (asked) {
     await waitQuestion(app, 30_000)
     await answerQuestion(app, 'Allow on this site')
