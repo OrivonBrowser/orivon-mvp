@@ -72,7 +72,8 @@ export function chooseDashboard (inputs: DashboardInputs): DashboardChoice {
   const path = row.declaration.entry === undefined ? null : entryCanonicalPath(row.origin, row.declaration.entry)
   const partition = dashboardPartition(row.origin, row.declaration.id)
   if (bundleHash === undefined || path === null || partition === null) return BUILTIN
-  const notice = (reason: FallbackReason): DashboardChoice => ({ pick: { kind: 'builtin' }, notice: { id: row.id, name: row.name, origin: shown(row.origin), reason } })
+  const { origin } = row
+  const notice = (reason: FallbackReason): DashboardChoice => ({ pick: { kind: 'builtin' }, notice: { id: row.id, name: row.name, origin: shown(origin), reason } })
   if (inputs.failedToLoad.has(row.id)) return notice('did-not-load')
   if (inputs.healthOf(row).status === 'failing') return notice('failing')
   return { pick: { kind: 'integration', entry: row, origin: row.origin, declarationId: row.declaration.id, url: `${row.origin}${path}`, partition, bundleHash } }

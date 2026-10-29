@@ -143,6 +143,8 @@ it('[app:dashboard-integration-gets-no-newtab-bridge] [app:integration-list-0-1-
       await page.locator('[data-focus="dashboard:use"]').click()
       await answerQuestion(app, 'Use this dashboard')
       check('the code is granted to the site\'s origin', await waitFor(() => (codeGrantStorageFor(userData, false).read(ORIGIN) ?? []).some((grant) => grant.code === LIST && grant.group === 'read'), 20_000))
+      // The page says so once main has changed the registry and made the dashboard's session ready; a new tab opened before opens Orivon's own.
+      check('the page says the dashboard is chosen', await waitFor(async () => (await page.locator('p.visually-hidden[role="status"]').textContent().catch(() => '') ?? '').includes('is your dashboard'), 30_000))
 
       // ---- 3. a new tab opens the site's page, with the ordinary preload, and the page reads the list ----
       await runCommand(chrome, 'tab.new')
@@ -177,8 +179,8 @@ it('[app:dashboard-integration-gets-no-newtab-bridge] [app:integration-list-0-1-
       // ---- 5. a private window opens Orivon's new tab ----
       const privateWindow = await launchShell({ args: ['--orivon-private'], reuseProfile: userData })
       try {
-        check('a private window shows Orivon\'s new tab', await waitFor(() => showsNewTab(privateWindow.app), 30_000))
         await runCommand(privateWindow.chrome, 'tab.new')
+        check('a private window shows Orivon\'s new tab', await waitFor(() => showsNewTab(privateWindow.app), 30_000))
         await delay(1_000)
         check('and never the dashboard\'s page', !(await showsPage(privateWindow.app)))
       } finally {
