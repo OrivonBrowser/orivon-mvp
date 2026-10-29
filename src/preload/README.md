@@ -1,11 +1,11 @@
 # `src/preload/`: the privilege boundary
 
-**What lives here.** Twelve preload scripts at twelve privilege levels (`app.ts`, `shell.ts`, `newtab.ts`,
+**What lives here.** Thirteen preload scripts at thirteen privilege levels (`app.ts`, `shell.ts`, `newtab.ts`,
 `permissions.ts`, `site-info.ts`, `overlay.ts`, `split-frame.ts`, `drop-catcher.ts`, `internal.ts`, `embed.ts`,
-`child-host.ts` and `extension-api.ts`), the
+`child-host.ts`, `integration-host.ts` and `extension-api.ts`), the
 app-tab wiring they share (`manifest-hint.ts`, `expose-shim-globals.ts`, `expose-fetch-route.ts`,
 `page-buffer.ts`, `embed-event-relay.ts`, `page-visibility.ts`, `no-drag-regions.ts`, `display-capture.ts`, `hid-announce.ts`, `permission-query.ts`, `ordinary-tab.ts`), the sign-in form watcher (`form-watch.ts`, with
-the decisions it makes in `login-fields.ts`), the app-tab key report (`page-keys.ts`, `find-chord.ts`), and
+the decisions it makes in `login-fields.ts`), the app-tab key report (`page-keys.ts`, `find-chord.ts`), the integration host's surface (`integration-host-surface.ts`: which document it is declared to run in, and the isolated world's half of the host's channel; `integration-host-world.ts`: the one self-contained function that stands `window.orivonIntegration` in the main world, where a page's functions run and the code they throw is read; `integration-host-component.ts`: a component's document provides each code of its launch by handing every call to the component's Worker, through that same function; `integration-host-net.ts` and `integration-host-net-world.ts`, the same split for `orivonIntegration.net` in the host of an egress integration, given only to a page host launched with the net argument), and
 `orivon-error.ts`, the plain-object error shape [`surface/`](surface/) and [`ports/`](ports/)
 share. The narrowest and most security-critical surface in the repository. Tied to Electron,
 entirely.
@@ -36,7 +36,10 @@ unmodified, so [`vendor/`](../../vendor/) is a dependency of this directory too.
 process, where broker logic would fail or, worse, appear to work. Nothing under `src/main/`,
 with one exception: [`../main/channels.ts`](../main/channels.ts), a zero-dependency leaf of
 string constants, safe in either process and the one neutral home for a channel name shared
-across this boundary.
+across this boundary; and [`../integrations/host-protocol.ts`](../integrations/host-protocol.ts), the messages of an integration
+host's channel and their checks, which reads a code with the pure parser of
+[`../broker/policy/standard-code.ts`](../broker/policy/standard-code.ts) and a name with the rule of
+[`../standards/type-spec.ts`](../standards/type-spec.ts) (`isUsableName`), which imports only the contracts' limits, and holds no state and no Electron.
 
 **Owner stream.** `broker` for `app.ts`, `orivon-error.ts`, `surface/`, `ports/` and `routed/`;
 `shell` for `shell.ts` and `newtab.ts`.

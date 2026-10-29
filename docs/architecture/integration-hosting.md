@@ -35,12 +35,29 @@ A host:
   reaches nothing, the verifier and the local nodes included. WebRTC is limited to proxied UDP, so with the discard proxy it reaches nothing, the spellchecker is off with its dictionary
   address on the same dead port, and a service worker's script is refused.
 - **Shows nothing and asks nothing.** Navigation away, popups, dialogs, downloads, every permission and every device are refused.
-- **Is never attributed to a site the person browses**, and starts empty: `clearHostStorage` clears every kind of
-  data it holds, so a later integration at the same origin and declaration inherits nothing (provisional: nothing calls the clear yet, until removal ends the host).
+- **Is never attributed to a site the person browses.** Its session is no site's session, so the site's grants and the control
+  channel never reach it, and the shell's own windows, history, zoom and shortcuts never see its view.
+- **Starts empty.** Removing the integration ends its host and clears every kind of data its session holds, so a later integration
+  at the same origin and declaration inherits nothing.
 
-A page-hosted integration is the document of its `entry`; a component runs in a Worker of the same host. Both reach the browser
-through one channel the browser opens, and through nothing else a site's page has. The network is the browser's alone: a type of the
-egress class reaches it through the browser's socket path (`net`), under the integration's own route, and never from the host's session.
+A page-hosted integration is the document of its `entry`; a component runs in a Worker started from a document of its own, never
+from another declaration's. Each document holds exactly one channel, which the browser binds to its declaration's principal: who is
+speaking is the port a message arrived on, never the message or the frame's origin. The channel is the only thing a document has that a
+site's page has not. The network is the browser's alone: a type of the egress class reaches it through the browser's socket path
+(`net`), under the integration's own route, and never from the host's session.
+
+Which hosts run, and when:
+
+- **On demand.** Nothing starts a host at launch; one starts when something asks for it, and a crashed one is started again on
+  the supervisor's backoff.
+- **At most four.** `MAX_LIVE_HOSTS` counts hosts, so one origin's many integrations cannot pass it. A fifth puts the host used
+  least recently to sleep, unless every live host asked to run in the background, in which case the fifth is refused.
+- **Not an open page.** A host is no tab of its site: the Web3sites panel does not call a site open because an integration it
+  offers runs in the background, so Delete, Export's storage copy and Import still go ahead.
+- **Ended before anything else is removed.** Removing an integration stops its host and does not restart it, waits for the host to
+  exit, clears its session, and only then releases its grants, its record and the files it ran from.
+- **In a private window,** only what the person allowed there. A private session hosts the installed integrations they allowed in
+  private windows, from copies, in sessions kept in the private directory that go with it, and starts each with empty storage.
 
 ## The page-hosted API
 
@@ -74,7 +91,7 @@ checked against the module's shape:
 `depth` is 1 for a call a site or the browser made and one more for each call made inside it. This is everything the router hands any provider (`ProviderContext`). The integration is told neither
 the site, nor whom the chain serves, nor the code as the asker wrote it, so it learns what its own call
 carries and nothing of what the person browses. The browser checks the result against the shape the
-module defines before the asker sees it. A function that throws is answered `'unavailable'`, and so is a failure a component returns, of any kind: `'invalid'`, `'timeout'` and `'limit'` come only from the browser's own checks, so the router walks on to the next provider and a provider can never pass a `'denied'` off as the asker's revoked grant. The adapters that host a provider collapse its errors this way before they reach the router.
+module defines before the asker sees it. A function that throws is answered `'unavailable'`, and so is a failure a component returns, of any kind: `'invalid'`, `'timeout'` and `'limit'` come only from the browser's own checks, so the router walks on to the next provider and a provider can never pass a `'denied'` off as the asker's revoked grant. The adapters that host a provider collapse its errors this way before they reach the router. Beneath the adapter the channel carries the code the function threw (the kind a component returned, for a component), as one of `OrivonError`'s spellings and `'unavailable'` for anything else, so the vectors the browser runs at install read a function's `'invalid'` or `'limit'` as it reported it, while an asker only ever reads `'unavailable'`.
 
 **Using codes.** `use` has the rules of `orivon.use` (capability-api.md, section `orivon.use`) and one
 difference: the grants are the integration's own, the codes of its entry's `uses` as the person
@@ -95,10 +112,58 @@ that holds the grant, and is typed to the three operations that open traffic. A 
 codes, and its session refuses every request that is not its own bundle. The person's route for the
 integration's origin lies beneath `net`, so the integration can add a layer and never remove it.
 
+The page's own `fetch`, `XMLHttpRequest`, `EventSource` and `WebSocket` in that host are the routed ones
+([`src/preload/routed/`](../../src/preload/routed/)), dialling through `net`, so a node that is a page speaks
+HTTP the way any page does while every byte leaves on a broker socket. The sockets are not carried on the host's channel: a
+request arrives on a channel of the host's web contents of its own and is answered
+([`src/main/integration-host/net-bridge.ts`](../../src/main/integration-host/net-bridge.ts)) for the principal the pool bound
+to the host, only from its main frame; each socket's bytes travel on a port that only that frame receives. A host is given
+`net` only when it is started, from the declaration's type and the grant then held; the broker reads the grant at every call, and
+a change that takes it away ends the sockets already open. A datagram socket and a listening server are refused.
+
 **Tunnels.** An integration whose type is `tunnel` calls `provideTunnel(open)` once. The browser calls
 `open({ host, port })` for each connection routed through it and takes back the stream: `readable` and
 `writable` carrying plaintext bytes, as a `TcpSocket`'s do. The target is all the integration is told
 of a connection. `open` carries the `tcp` kind; a `udp` kind has no opener on this surface yet (provisional: the first UDP tunnel integration settles its shape).
+
+## The channel
+
+The browser and the document of a hosted declaration speak over one `MessageChannelMain` port, made when the pool forks the host
+and bound to the declaration's principal. The messages are plain structured clones with no transferable: one that carries a port
+is dropped and its ports are closed. The types and their validators are in
+[`src/integrations/host-protocol.ts`](../../src/integrations/host-protocol.ts); the browser's end is
+[`src/main/integration-host/channel.ts`](../../src/main/integration-host/channel.ts).
+
+| Message | Direction | What it says |
+|---|---|---|
+| `call { id, code, fn, args, depth, deadlineAt }` | to the document | Answer this call. It carries what `context` carries and nothing about the asker. |
+| `cancel { id }` | to the document | The answer is no longer wanted: the deadline passed or the asker left. |
+| `reply { id, ok, value \| code }` | from the document | The answer to a `call`, or the code the function threw. |
+| `ready { provides }` | from the document | The codes `provide` has run for. It narrows the declaration's codes and never widens them. |
+| `use { id, codes, groups? }`, `call-code { id, code, fn, args, serving? }` | from the document | The integration's `use` and the calls of its handles. |
+| `answer { id, ok, value \| code }` | to the document | The answer to a `use` or a `call-code`. |
+| `tunnel-open`, `tunnel-opened` | both | A connection routed through a tunnel integration. |
+
+- **Who speaks is the port.** A message that names a caller, an origin, a declaration, a depth, a deadline or a party is refused
+  `'invalid'` and struck. The integration is sent its call's id, code, function, arguments, depth and deadline, and no party.
+- **A nested call is made inside the call it serves, or it is not nested.** `serving` is honoured only for a call this channel is
+  answering now; any other value, one that ended, one never sent or one another host is answering, makes a call on the integration's
+  own behalf: depth 1, a fresh deadline, no party. A nested call takes depth plus one (refused `'limit'` past 4) and the deadline less
+  one hop, never more than its own function allows, and serves the root of the chain: whom the asker's call served, or the asker.
+- **The broker's check wraps every call.** The code must be one the entry declares in `uses`; the integration's own grant is
+  checked, its in-flight slot is held until the call ends, and the grant is checked again when the answer arrives. A slot of a
+  nested call belongs to the integration and the root of the chain, as the router's meter does, so one site's flood of requests
+  through a resolver leaves the slots and the calls another site's need.
+- **Every reply is checked before the router sees it.** A value that is not plain data within the size a result may have, breaks the
+  shape the module defines or sets other than exactly one field of `ETH_NET_0_1.call`'s answer becomes `'unavailable'` and a
+  strike, so a provider that answers wrongly cannot end the router's walk.
+- **A call to `ETH_NET_0_1.call` never asks for an off-chain lookup.** The channel sets `options.ccipRead` to `false` whatever the
+  integration wrote: a lookup is an address the contract chose, and reading the chain is free for any consumer only while a node reaches
+  nothing but the chain.
+- **Every wait ends.** A call to the document has a timer at its deadline; a request of the integration is withdrawn when the
+  call it serves ends; at most 32 calls are in flight each way; the integration's requests are metered with a burst of 128 and 64 a second;
+  and when the host exits every call in either direction ends. A reply to a call that has ended is dropped, and one to an id never
+  issued is struck. Strikes are logged; the integration's health record is what they are meant to feed (provisional).
 
 ## The component
 
@@ -110,6 +175,38 @@ recursive types. Every node except `root` is listed exactly once, by a container
 grants. The world imports no `wasi:sockets`: a component of a logic type has no way out but codes. A component of
 an egress type that holds its grant is given sockets that run through the browser's socket path, as `net` does for a
 page, and never ones of its own.
+
+**Where the files sit.** A component's `module` is a `.wasm` file of the offering site's bundle, and the jco output that runs it sits
+beside it: for `logic/calc.wasm`, the glue is `logic/calc.p2/calc.js` and the core modules it compiles are in `logic/calc.p2/`. The
+output is made as `reactorTranspileCommand` in `src/shim/wasi-p2/jco-output.ts` says (`jco transpile logic/calc.wasm --name calc -o calc.p2`, with the
+asynchronous imports and exports of the world named); a component that exports `background.run` names that export asynchronous too.
+`hash` is the SHA-256 of the module alone, so the output is held to the bundle's own tree: an install refuses a component whose
+module is not the file its declaration names, whose glue is not jco's output, lowers an import the host answers asynchronously as
+a synchronous one, names a core module the site does not publish, or names `wasi:sockets` or `wasi:http` (a socket only for a type
+that holds its egress grant), and a refusal leaves no row, no record and no file.
+
+**How it starts.** The host of a component is a document of the browser's own, `/.orivon-integration/component.html`, that runs no
+script of the site. When it starts, the browser reads the module and every file of the output folder once, checks each against its
+leaf in the pin and the module against the declared hash, and serves exactly those bytes for that run: a file changed on disk
+afterwards never runs, and one changed before it is refused. The document's preload provides each function of each declared code and
+makes the Worker at the first call, from the glue by its own address, so the page policy stays the loader's baseline: no `data:` or
+`blob:` module is ever imported. It stands the same `provide` and `use` a page host gets in its main world, on an object only the preload's isolated world holds, so a function is handed the same context and a failure carries its kind the same way. The Worker's files are the host session's, over its private file system.
+
+**What crosses.** A `value` becomes the browser's own: an integer is a safe integer (a number outside that range, or an integer
+beyond it, is `'invalid'`), a number is finite, bytes are a `Uint8Array`, an object is built without a prototype with each name once,
+and a table is walked to a depth of eight and at most 65,536 nodes. The provider's failure kind reaches the host document as the
+code of the rejection, unchanged.
+
+**One call at a time.** A component has one instance, and a call that waits on `uses.call` leaves memory mid-call, so the host
+document queues calls and sends the next only when the last has answered. A call that passes its deadline cannot be stopped from
+inside (a loop in WebAssembly never yields), so the Worker is terminated, the call is `'timeout'`, and the next call starts a
+fresh Worker; a queued call whose deadline passes is dropped unsent. `serving` on `uses.call` names the call being served: it is
+answered through the `use` bound to that call, and any other value is `'invalid'`.
+
+A component may also export `orivon:integration/background`, `run`, which keeps it working between calls. The browser starts it once, only
+under the integration's Background execution grant, in a second instance that shares the host's files with the instance serving
+`provider.call` and nothing else: no memory, no handle and no message crosses between them. A component without the export runs only inside calls,
+and its world is `integration`; one that has it is built against `integration-with-background`.
 
 ## Errors
 

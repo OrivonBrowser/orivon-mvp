@@ -14,10 +14,10 @@ type App = ElectronApplication
 const enc = (text: string): Uint8Array => new TextEncoder().encode(text)
 
 /** An app's files with `/.well-known/orivon-ddoc.json` added: the tree of the files as given, or of `declared` when the site declares files other than the ones it serves. */
-export async function withDeclaredTree (files: Record<string, string>, declared: Record<string, string> = files): Promise<Record<string, string>> {
+export async function withDeclaredTree <T extends string | Uint8Array> (files: Record<string, T>, declared: Record<string, string | Uint8Array> = files): Promise<Record<string, T | string>> {
   const entries = await Promise.all(Object.entries(declared).map(async ([path, content]) => {
     const canonical = `/${path}`
-    const bytes = enc(content)
+    const bytes = typeof content === 'string' ? enc(content) : content
     return { path: canonical, byteLength: bytes.length, leaf: await leafOf(canonical, bytes.length, [bytes]) }
   }))
   const tree = await bundleTreeFromLeaves(entries)

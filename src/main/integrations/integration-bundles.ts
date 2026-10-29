@@ -87,7 +87,6 @@ export function createIntegrationBundles (options: IntegrationBundlesOptions): I
       return path === null ? undefined : await storage.readAsset(origin, path)
     },
     release: async (origin) => {
-      await storage.clearStaging(origin)
       await rm(bundleFolder(options.userData, origin), { recursive: true, force: true })
     }
   }

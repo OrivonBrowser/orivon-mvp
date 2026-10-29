@@ -17,6 +17,8 @@ import { NYM_HELD_SETTINGS } from '../settings/settings-file.js'
 import { SettingsStore } from '../settings/settings-store.js'
 import { isDevEthName } from '../dev/eth-resolver.js'
 import type { UpdateOffer } from '../install/app-updates.js'
+import { createBrowserUpdate } from '../self-update/update-check-runner.js'
+import type { UpdateNotice } from '../self-update/update-notice.js'
 import { createMixedScoreClient } from '../browsing/mixed-score-client.js'
 import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
 import { netFetchJson } from '../browsing/score-provider-client.js'
@@ -79,6 +81,8 @@ const THUMBNAIL_WAIT_MS = 400
 
 export interface ShellServices {
   readonly bookmarks: BookmarkStore
+  /** A newer release of Orivon itself: what Settings shows of it, and the question that tells the person (`self-update/`). */
+  readonly browserUpdate: UpdateNotice
   /** The tabs and windows closed, newest first: what Reopen closed tab brings back. In memory. */
   readonly closedTabs: ClosedStack
   readonly commands: CommandBus
@@ -168,6 +172,7 @@ export function createShellServices (userDataPath: string, runtime: Runtime, ctx
   } catch {}
   const scoreSources = createScoreSources(() => ctx.integrations)
   return {
+    browserUpdate: createBrowserUpdate({ app, windows, kiosk }),
     bookmarks: new BookmarkStore(join(userDataPath, 'bookmarks.json'), undefined, undefined, startsFromDefaultProfile() ? () => defaultBookmarks(currentDefaultProfileDir()) : undefined),
     closedTabs,
     commands: new CommandBus(),

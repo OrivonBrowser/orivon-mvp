@@ -68,14 +68,14 @@ describe('the plan of a site that offers integrations', () => {
 })
 
 describe('the declarations that need files at run time', () => {
-  it('lists the paths of a page, a component, a runner and a panel, and nothing for a declaration that runs from itself', async () => {
+  it('lists the paths of a page, a component with the glue beside its module, a runner and a panel, and nothing for a declaration that runs from itself', async () => {
     const plan = await planOf([
       { ...score, panel: 'panel.html' },
       { type: 'network-node', id: 'page', name: 'Page', codes: ['BTC_NET_0_1'], entry: 'node.html', runner: 'runner.html' },
       { ...nodeDeclaration('wasm', ['BTC_PRICE_0_1']), hosting: 'component', module: 'node.wasm', hash: SHA },
       search
     ])
-    expect(plan.items.map((item) => item.files)).toEqual([['panel.html'], ['node.html', 'runner.html'], ['node.wasm'], []])
+    expect(plan.items.map((item) => item.files)).toEqual([['panel.html'], ['node.html', 'runner.html'], ['node.wasm', 'node.p2/node.js'], []])
   })
 
   it('lists the module file of a standard, which the browser reads once at install and again when it starts', async () => {
@@ -150,6 +150,17 @@ describe('the refusals on an item', () => {
     expect(plan.items.map((item) => item.refusals.map((refusal) => refusal.code))).toEqual([[], ['not-runnable'], []])
   })
 
+  it('leaves out the check that this build can run the hosting when a test build asks, and no other', async () => {
+    const page = { ...nodeDeclaration('n', ['BTC_NET_0_1']), entry: 'node.html' }
+    const refusals = async (over: { skipRunnableGate?: boolean }): Promise<string[]> => {
+      const result = await buildInstallPlan(planDeps(manifestRead([page, withUses({ ...score, id: 'asking' }, 'WEB3_SCORE_0_1')]), over).deps, { hintedUrl: ORIGIN })
+      if (!result.ok) throw new Error(result.refusal.words)
+      return result.plan.items.flatMap((item) => item.refusals.map((refusal) => refusal.code))
+    }
+    expect(await refusals({})).toEqual(['not-runnable', 'cycle'])
+    expect(await refusals({ skipRunnableGate: true })).toEqual(['cycle'])
+  })
+
   it('refuses a score provider that asks for scores, and not the provider beside it', async () => {
     const asking = withUses({ ...score, id: 'asking' }, 'WEB3_SCORE_0_1')
     const plan = await planOf([asking, { ...score, id: 'plain' }])
@@ -178,7 +189,7 @@ describe('what stops a plan before any item', () => {
 
 describe('a private window', () => {
   it('refuses an install before anything is read, in the words the person is told', async () => {
-    const { deps, reads } = planDeps(manifestRead([score]), { integrations: { entries: () => [], privateSession: true } })
+    const { deps, reads } = planDeps(manifestRead([score]), { integrations: { entries: () => [], privateSession: true, revocationFor: () => undefined } })
     const result = await buildInstallPlan(deps, { hintedUrl: ORIGIN })
     expect(result).toEqual({ ok: false, refusal: { code: 'private-window', words: 'Integrations cannot be added in a private window. Add them in a normal window.' } })
     expect(reads).toEqual([])
@@ -190,7 +201,7 @@ describe('a private window', () => {
   })
 
   it('does not stop the checks of one declaration, so use on the fly runs them in a private window', () => {
-    expect(checkDeclaration(score, { origin: ORIGIN, entries: [], standards: standardsWith() })).toEqual([])
+    expect(checkDeclaration(score, { origin: ORIGIN, entries: [], standards: standardsWith(), revocationFor: () => undefined })).toEqual([])
   })
 
   it('plans the same site in a normal window', async () => {

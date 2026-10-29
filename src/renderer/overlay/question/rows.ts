@@ -58,7 +58,7 @@ export function optionList (options: readonly QuestionOption[], picked: (id: str
     const row = h('button', { type: 'button', className: 'q-option' },
       h('span', { className: 'q-radio' }),
       h('span', { className: 'q-option-text' }, h('span', { className: 'q-option-message' }, option.message), option.detail === undefined ? null : h('span', { className: 'q-option-detail' }, option.detail)),
-      option.tag === undefined ? null : h('span', { className: 'q-option-tag' }, option.tag))
+      option.score !== undefined ? scoreBadge({ level: option.score }) : option.tag === undefined ? null : h('span', { className: 'q-option-tag' }, option.tag))
     row.setAttribute('role', 'radio')
     row.dataset['option'] = option.id
     return row

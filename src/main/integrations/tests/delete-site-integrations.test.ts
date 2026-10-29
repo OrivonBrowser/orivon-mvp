@@ -1,0 +1,93 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { validateModule } from '../../../standards/validate-module.js'
+import { deleteSiteData, integrationsStep } from '../../web3site-data/delete-site-data.js'
+import { providedBy } from '../install-entry-points.js'
+import { removeIntegration } from '../remove-integration.js'
+import type { RemoveDeps } from '../remove-integration.js'
+import { ORIGIN, TRADE, createRig, scoreDeclaration, searchDeclaration, standardDeclaration, tradeFile } from './install-rig.js'
+import type { Rig } from './install-rig.js'
+
+// The Delete of a site that added integrations, over the real install and the real removal: the step lists what the site added,
+// removes every integration with what it held, and a standard the site defined takes the grants on its code with it.
+
+const rigs: Rig[] = []
+afterEach(() => { for (const made of rigs.splice(0)) made.dispose() })
+
+const VISITOR = 'https://visitor.example'
+const principalOf = (id: string): string => integrationPrincipal(ORIGIN, id) ?? ''
+
+const depsOf = (made: Rig): RemoveDeps =>
+  ({ integrations: made.integrations, bundles: made.bundles, registry: made.registry, use: made.use, endHost: async () => {} })
+
+async function installedAll (): Promise<Rig> {
+  const file = tradeFile()
+  const made = createRig({ site: {
+    integrations: [scoreDeclaration(), searchDeclaration({ uses: [{ code: 'ETH_NET_0_1_READONLY', why: 'To read.' }] }), standardDeclaration(file)],
+    files: { 'trade.json': file }
+  } })
+  rigs.push(made)
+  expect((await made.runner.install({ hintedUrl: ORIGIN })).outcome).toBe('installed')
+  return made
+}
+
+const planOf = (made: Rig) => ({
+  refusals: [],
+  steps: [integrationsStep({ providedBy: (origin) => providedBy(made.integrations, origin), remove: async (id) => await removeIntegration(depsOf(made), id) })]
+})
+
+describe('Delete of a site that added integrations', () => {
+  it('lists what the site added, once each and by name', async () => {
+    const made = await installedAll()
+    expect(providedBy(made.integrations, ORIGIN).map((entry) => [entry.name, entry.typeWords])).toEqual([['Site score', 'Web3 Score'], ['Site search', 'search'], ['Trade', 'standard']])
+    expect(providedBy(made.integrations, 'https://other.example')).toEqual([])
+  })
+
+  it('removes every integration with its rows, record, code grants, defined standard and the files it ran from', async () => {
+    const made = await installedAll()
+    expect(made.ledger.granted(principalOf('search')).length).toBeGreaterThan(0)
+    expect(made.registry.view.lookup(TRADE)).not.toBeNull()
+    expect(await deleteSiteData(planOf(made), ORIGIN)).toEqual({ ok: true, failed: [] })
+    expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
+    expect(made.integrations.grants.list()).toEqual([])
+    for (const id of ['score', 'search', 'trade']) expect(made.ledger.granted(principalOf(id))).toEqual([])
+    expect(made.registry.view.lookup(TRADE)).toBeNull()
+    expect(await made.bundles.pinnedHash(ORIGIN)).toBeUndefined()
+  })
+
+  it('names integrations when one cannot be removed, and removes the others', async () => {
+    const made = await installedAll()
+    const plan = {
+      refusals: [],
+      steps: [integrationsStep({
+        providedBy: (origin) => providedBy(made.integrations, origin),
+        remove: async (id) => id.endsWith('#search') ? { ok: false as const, reason: 'host-running' } : await removeIntegration(depsOf(made), id)
+      })]
+    }
+    expect(await deleteSiteData(plan, ORIGIN)).toEqual({ ok: false, failed: ['integrations'] })
+    expect(providedBy(made.integrations, ORIGIN).map((entry) => entry.name)).toEqual(['Site search'])
+  })
+
+  it('leaves a redefined standard no grant of the site that held the old one: its call to a function moved into its group is denied', async () => {
+    const made = await installedAll()
+    // A visitor holds `read` of the standard the site defined, and not `broadcast`.
+    made.use.grant(VISITOR, made.use.plan(VISITOR, [TRADE]), { decision: 'remembered', groups: [{ code: TRADE, groups: ['read'] }] })
+    made.use.authorize(VISITOR, TRADE, 'getBlockHeight', []).release()
+    expect(() => made.use.authorize(VISITOR, TRADE, 'broadcastTransaction', [new Uint8Array(1)])).toThrow()
+
+    expect(await deleteSiteData(planOf(made), ORIGIN)).toEqual({ ok: true, failed: [] })
+
+    // The site offers the standard again with `broadcastTransaction` moved into `read`.
+    const moved = JSON.parse(tradeFile()) as { groups: Record<string, unknown>, functions: Record<string, { group: string }>, profiles?: unknown }
+    moved.functions['broadcastTransaction']!.group = 'read'
+    delete moved.groups['broadcast']
+    const checked = validateModule(moved)
+    expect(checked.ok).toBe(true)
+    if (!checked.ok) return
+    expect(made.registry.install(checked.module, { official: false, host: ORIGIN }).ok).toBe(true)
+
+    expect(made.ledger.has(VISITOR, TRADE, 'read')).toBe(false)
+    expect(() => made.use.authorize(VISITOR, TRADE, 'broadcastTransaction', [new Uint8Array(1)])).toThrow(/denied|not granted/i)
+    expect(() => made.use.authorize(VISITOR, TRADE, 'getBlockHeight', [])).toThrow()
+  })
+})
