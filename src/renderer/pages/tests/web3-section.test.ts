@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { web3 } from '../settings/sections/web3.js'
 import { SettingsState } from '../settings/state.js'
-import { ipfsNodeNote, loadOrderOf } from '../settings/load-order-view.js'
+import { ipfsNodeNote, loadOrderOf, loadOrderSummary } from '../shared/load-order-view.js'
 import { DEFAULT_LOAD_ORDER, encodeLoadOrder, setMode, withIpfsSource } from '../../../protocols/resolution/load-order.js'
 import type { OrivonInternal } from '../shared/bridge.js'
 import type { Row } from '../settings/model.js'
@@ -106,12 +106,28 @@ describe('the IPFS rows', () => {
     return state
   }
 
-  it('offers the load order as one wide custom row, found by search under the words a person would use', () => {
+  it('shows the order as a line and sends the person to Integrations, under Loading, to change it', async () => {
     const candidate = row('web3-load-order')
     expect(candidate.label).toBe('Load sites from')
-    expect(candidate.control.type === 'custom' && candidate.control.wide).toBe(true)
     expect(candidate.visible?.(withSource('node')) ?? true).toBe(true)
-    for (const word of ['ipfs', 'swarm', 'https', 'http', 'gateways', 'order', 'source', 'record', 'contenthash', 'site owner default', 'priority']) expect(candidate.keywords).toContain(word)
+    for (const word of ['ipfs', 'swarm', 'https', 'http', 'gateways', 'order', 'source', 'record', 'contenthash', 'site owner default', 'priority', 'integrations', 'loading']) expect(candidate.keywords).toContain(word)
+    expect(candidate.help).toContain('set in Integrations, under Loading')
+    const control = candidate.control
+    expect(control.type).toBe('action')
+    if (control.type !== 'action') return
+    expect(control.label).toBe('Change in Integrations')
+    expect(control.wrap).toBe(true)
+    expect(control.shows?.(withSource('node'))).toBe("Site Owner Default, then Orivon's IPFS node, then Orivon's Swarm node, then IPFS Public gateways (asks first), then HTTPS The site's server")
+    const state = withSource('node')
+    const openPage = vi.spyOn(state, 'openPage').mockResolvedValue()
+    await control.run(state)
+    expect(openPage).toHaveBeenCalledExactlyOnceWith('integrations', '/loading')
+  })
+
+  it('leaves out of the line a source that is Off, and says which ones ask first', () => {
+    const state = stateWith({ forcedOff: false })
+    vi.spyOn(state, 'value').mockImplementation((key: string) => (key === 'web3.loadOrder' ? encodeLoadOrder(setMode(setMode(DEFAULT_LOAD_ORDER, 'owner', 'off'), 'https', 'ask')) : undefined))
+    expect(loadOrderSummary(state)).toBe("Orivon's IPFS node, then Orivon's Swarm node, then IPFS Public gateways (asks first), then HTTPS The site's server (asks first)")
   })
 
   it('sits just before the lookup switch', () => {

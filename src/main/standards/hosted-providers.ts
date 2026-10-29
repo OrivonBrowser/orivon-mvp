@@ -72,7 +72,7 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
       return createIntegrationProvider({
         principal,
         name: entry.name,
-        where: `${hosting === 'component' ? 'code of' : 'a hidden page of'} ${entry.origin === undefined ? 'its site' : new URL(entry.origin).host}${hosting === 'component' ? ' run sealed on this computer' : ''}`,
+        where: `${hosting === 'component' ? 'a hidden program of' : 'a hidden page of'} ${entry.origin === undefined ? 'its site' : new URL(entry.origin).host}`,
         codes,
         groups: groupsProvided(provided, standards.view),
         channelFor: hub.channelFor,

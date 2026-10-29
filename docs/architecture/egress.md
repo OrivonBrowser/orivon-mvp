@@ -40,7 +40,9 @@ through the tunnel chosen in Settings ([`ADR-0089`](../decisions/ADR-0089-each-w
 [`ADR-0084`](../decisions/ADR-0084-the-tunnel-can-carry-the-whole-browser-and-a-website-with-an-entry-lives-in-one-of-two-shared-profiles.md));
 every other app and website is *not routed*, except in a tab that carries a tunnel choice: every website opened in that tab,
 and in tabs opened from it, runs in that tunnel's profile until the tab closes, and the requests Orivon makes for the tab
-(the lookups about the page, the address bar's suggestions, the verifier host's reads of names, Ethereum, IPFS and Swarm for the page) leave by the same tunnel or are not made
+(the lookups about the page, the address bar's suggestions, the verifier host's reads of names, Ethereum, IPFS and Swarm for the page) leave by the same tunnel or are not made; a tab set to direct
+keeps the tunnel a website has of its own, of any kind (Nym, the person's proxy or the tunnel integration), and sends only the others direct, and a
+tab set to the proxy or to the tunnel integration offers no private window, which cannot be held to either
 ([`ADR-0101`](../decisions/ADR-0101-a-tab-can-carry-a-tunnel-choice-that-holds-for-every-website-it-opens.md)).
 
 ## The broker's sockets (durable)

@@ -10,10 +10,10 @@ import type { Profile } from './site-partition.js'
 import { isTunnelKind } from './route-state.js'
 import type { TunnelKind } from './route-state.js'
 
-/** What a tab was told to do with the websites it opens: go through a tunnel, or go through none. */
+/** What a tab was told to do with the websites it opens: go through a tunnel (Nym, the proxy or the installed tunnel), or go through none. */
 export type TabTunnelChoice = TunnelKind | 'direct'
 
-/** Whether `value` is one of the three choices: for anything read back from a file. */
+/** Whether `value` is a choice (a tunnel kind or `direct`): for anything read back from a file. */
 export function isTabTunnelChoice (value: unknown): value is TabTunnelChoice {
   return value === 'direct' || isTunnelKind(value)
 }
@@ -33,15 +33,25 @@ export function choiceUnderHold (choice: TabTunnelChoice | undefined, held: Tunn
 }
 
 /**
+ * Whether a link from a tab with `choice` may open in a private window. A private window is a session of its own that can be held
+ * to Nym or to no tunnel, so a tab on any other tunnel (the proxy, an installed tunnel) offers none rather than open the link
+ * outside its tunnel.
+ */
+export function offersPrivateWindow (choice: TabTunnelChoice | undefined): boolean {
+  return choice === undefined || choice === 'direct' || choice === 'nym'
+}
+
+/**
  * The profile the website at `origin` runs in, in a tab with `choice`, given the profile its own entry calls for
- * (`ownProfile`, undefined for no entry). Undefined means the session the website would follow with no entry at all: an
- * origin that cannot go through a tunnel (this computer, anything that is not a web origin) is never in a profile.
+ * (`ownProfile`, undefined for no entry). A direct choice keeps a website's own tunnel of any kind and sends every other website
+ * direct. Undefined means the session the website would follow with no entry at all: an origin that cannot go through a tunnel
+ * (this computer, anything that is not a web origin) is never in a profile.
  */
 export function profileForTab (choice: TabTunnelChoice | undefined, origin: string, ownProfile: Profile | undefined): Profile | undefined {
   if (choice === undefined) return ownProfile
   if (!canTunnel(origin)) return undefined
   if (choice !== 'direct') return choice
-  return ownProfile !== undefined && ownProfile !== 'direct' ? ownProfile : 'direct'
+  return ownProfile ?? 'direct'
 }
 
 /** The tunnel a page at `origin` leaves by in a tab with `choice` (`profileForTab` over the website's own profile), or undefined when it leaves by none. */
