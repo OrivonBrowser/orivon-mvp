@@ -63,6 +63,8 @@ line per site mounted, one per file of 256 KiB or more and one per failure, so o
 Measured on a source run of the Swarm end-to-end spec (six Swarm sites mounted and one large file read in 13 s), the verifier host
 wrote 6 lines, 4 of them within one second, beside 3 of main's own; the smoke run, which loads no `.eth` name, made it write none,
 and the IPFS node, Swarm node and Nym hosts ran in neither. A real person's log would settle the number.
+The decoder host's own code prints nothing, so it asks for 8 a minute (`QUIET_HOST_LINES_PER_MINUTE`): the four hosts that talk at 60
+and this one together stay under a quarter of the ring, which `host-fork.test.ts` checks against the forks it finds.
 
 **The Nym tunnel's host writes only its own lines to the log.** The WebAssembly library the host runs passes its own strings to
 `console.error` and `console.warn`, and they can name where a Nym-routed app connects, which is what Nym exists to hide. Every line

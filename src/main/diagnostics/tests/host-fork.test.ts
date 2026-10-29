@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { hostForker } from '../host-fork.js'
-import { HOST_LINES_PER_MINUTE, HOST_TAIL_ENTRIES } from '../host-output.js'
+import { HOST_LINES_PER_MINUTE, HOST_TAIL_ENTRIES, QUIET_HOST_LINES_PER_MINUTE } from '../host-output.js'
 import { LOG_RING_LINES } from '../log-ring.js'
 
 class FakeUtility extends EventEmitter {
@@ -62,6 +62,17 @@ describe('hostForker', () => {
     first.stderr.emit('data', lines(40))
     second.stderr.emit('data', lines(40))
     expect(warn.mock.calls.filter(([text]) => String(text).startsWith('[verifier] line '))).toHaveLength(60)
+  })
+
+  it('gives a host that asked for the quiet allowance fewer lines a minute than the others, and none when its own log switch is on', () => {
+    vi.useFakeTimers()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const decoder = { module: '/app/decoder-host.js', serviceName: 'Orivon decoder host', prefix: '[decoder-host]', linesPerMinute: QUIET_HOST_LINES_PER_MINUTE }
+    ;(hostForker(decoder)() as unknown as FakeUtility).stderr.emit('data', lines(40))
+    expect(warn.mock.calls.filter(([text]) => String(text).startsWith('[decoder-host] line '))).toHaveLength(QUIET_HOST_LINES_PER_MINUTE)
+    warn.mockClear()
+    ;(hostForker({ ...decoder, unlimited: true })() as unknown as FakeUtility).stderr.emit('data', lines(40))
+    expect(warn).toHaveBeenCalledTimes(40)
   })
 
   it('writes the whole output of a host whose own log switch is on, a line that repeats included', () => {
@@ -128,9 +139,13 @@ describe('the forks in src/main', () => {
     // One fork call serves every kind of local node: each kind is a subsystem of its own.
     const nodes = sources.filter((path) => path !== 'verifier/local-node-subsystem.ts' && /\bcreateLocalNodeSubsystem\(\{/.test(read(path)))
     expect([...own, ...nodes].sort()).toEqual(['route/nym-launch.ts', 'standards/decoder-host/decoder-host-launch.ts', 'verifier/ipfs-node-subsystem.ts', 'verifier/swarm-node-subsystem.ts', 'verifier/verifier-subsystem.ts'])
+    // A host whose own code prints nothing asks for the quiet allowance, so the ring keeps its room for the hosts that talk.
+    const quiet = own.filter((path) => /linesPerMinute: QUIET_HOST_LINES_PER_MINUTE/.test(read(path)))
+    expect(quiet).toEqual(['standards/decoder-host/decoder-host-launch.ts'])
+    const talking = own.length - quiet.length + nodes.length
     // The marker and the count each add a line; the kept entries are taken as one line each (a stack is several).
-    const perHost = HOST_LINES_PER_MINUTE + 2 + HOST_TAIL_ENTRIES
-    expect(HOST_LINES_PER_MINUTE * (own.length + nodes.length)).toBeLessThan(LOG_RING_LINES / 4)
-    expect(perHost * (own.length + nodes.length)).toBeLessThan(LOG_RING_LINES / 3)
+    const written = (allowance: number): number => allowance + 2 + HOST_TAIL_ENTRIES
+    expect(HOST_LINES_PER_MINUTE * talking + QUIET_HOST_LINES_PER_MINUTE * quiet.length).toBeLessThan(LOG_RING_LINES / 4)
+    expect(written(HOST_LINES_PER_MINUTE) * talking + written(QUIET_HOST_LINES_PER_MINUTE) * quiet.length).toBeLessThan(LOG_RING_LINES / 3)
   })
 })
