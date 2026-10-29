@@ -84,7 +84,7 @@ lower-case hexadecimal digits.
 | `extension` | A Chrome extension that acts on websites | `crx`, `hash` | none: it runs as an extension |
 | `library` | A shared WebAssembly module with no state and no grants | `library` (`lib.<name>@<semver>`), `module`, `hash` (all required); `library` and `hash` name the shared copy | `component` |
 | `standard` | The definition of one standard code | `code`, `module`, `hash` | `data` |
-| `catalogue` | Browser-wide suggestions from a signed feed | `feed` | `data` |
+| `catalogue` | Browser-wide suggestions from a content-addressed feed ([catalogue-feed.md](catalogue-feed.md)) | `feed` (`ipfs://<cid>`) | `data` |
 | `dashboard` | The new-tab page | none | `page` |
 | `search` | An address-bar engine | `url` (with `%s` for the query), `suggest?` | `data` |
 | `link-scheme` | Opens links of schemes such as `magnet` | `schemes` | `page` |
@@ -220,7 +220,7 @@ store of their own (`integrations/bundles/<originHash>/`). They are pinned once 
 | Type | What is checked before the question |
 |---|---|
 | Web3 Score provider | `provider.json` answers in the `orivon-web3-score/1` format within 15 seconds, and one bucket of each output it declares parses ('This score provider did not answer.') |
-| Catalogue | The feed answers as a catalogue, with a bounded list of entries that each name an address and a name |
+| Catalogue | The feed is at the content identifier of its file and answers as a catalogue (`orivon-catalogue/1`, at most 2000 entries) |
 | Search | The address is one a search can be made with: `https`, with `%s` where the search goes |
 | Standard | The module is among the site's files, hashes to the declaration's hash, validates, defines the declared code, and a WebAssembly decoder it carries passes its own vectors in the decoder host |
 | Network node | A node that runs as a page names its page (an entry), and it is started as a host of its own over the files already pinned for it, so its tests run against what would be added. One that runs as a component is refused as a type this version cannot run yet |
@@ -285,6 +285,19 @@ Three places lead to the one install above, and none adds anything itself.
 - **The sheet that finds a provider for a code** adds a catalogue's candidate through the same address.
 
 Each entry point refuses a private window before it reads an address, with the install's own words.
+
+## The page
+
+`orivon://integrations` is where the registry is read and changed. A sidebar lists the types, each with how many integrations
+it holds, and Health last; the main pane shows the chosen type with its rows under a heading for each key, in the person's
+order. A row shows its place, name, who offered it (or 'Built in'), how it is doing, and the control its group asks for: a
+switch, or Default and Make default. Rows of an ordered group are moved by their grip or by Alt+Up and Alt+Down, and each
+exclusive or ordered key can go back to its built-in. A built-in can be switched off and never removed.
+
+Main answers `list`, `move`, `setState`, `makeDefault`, `backToBuiltIn`, `remove`, `installFrom` and `findOne` from the page
+(`src/main/integrations/integrations-domain.ts`) and checks every field again; the page decides nothing. A private window
+lists the built-ins and the integrations the person allowed there, lets the order and the states change for that window
+only, and offers no add, no remove and no change to the private-windows switch.
 
 ## The kill switch
 

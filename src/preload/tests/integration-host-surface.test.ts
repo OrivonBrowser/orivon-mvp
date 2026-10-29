@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createHostRuntime, declaredEntry, declaredProvides, isDeclaredEntry, REQUEST_TIMEOUT_MS } from '../integration-host-surface.js'
 import type { ChannelEnd, HostBridge } from '../integration-host-surface.js'
+import type { FromIntegration } from '../../integrations/host-protocol.js'
 
 const PREFIX = '--orivon-integration-entry='
 const CODE = 'ETH_NET_0_1_READONLY'
@@ -231,12 +232,37 @@ describe('a call from the browser', () => {
     expect(port.sent).toHaveLength(1)
   })
 
-  it('has no tunnel to open yet, and says so', () => {
+  it('has no stream to open in a host that is no tunnel\'s, and says so', () => {
     const runtime = createHostRuntime({ [CODE]: ['chainId'] })
     const port = end()
     runtime.accept(port)
-    port.arrive({ type: 'tunnel-open', id: 8, host: 'example.test', port: 443 })
+    port.arrive({ type: 'tunnel-open', id: 8, host: 'example.test', port: 443, isolation: 'token' })
     expect(port.sent).toEqual([{ type: 'tunnel-opened', id: 8, ok: false }])
+    expect(runtime.tunnel).toBeUndefined()
+  })
+
+  it('hands a tunnel host\'s tunnel the way to post and each tunnel-open it receives, and answers none itself', () => {
+    const opened: unknown[] = []
+    let post: ((message: FromIntegration) => void) | undefined
+    const bridge = { provide: () => {} }
+    const runtime = createHostRuntime({}, (poster) => { post = poster; return { bridge, open: (message) => { opened.push(message) } } })
+    const port = end()
+    runtime.accept(port)
+    port.arrive({ type: 'tunnel-open', id: 8, host: 'example.test', port: 443, isolation: 'token' })
+    expect(opened).toEqual([{ type: 'tunnel-open', id: 8, host: 'example.test', port: 443, isolation: 'token' }])
+    expect(port.sent).toEqual([])
+    expect(runtime.tunnel).toBe(bridge)
+    post?.({ type: 'tunnel-opened', id: 8, ok: true })
+    expect(port.sent).toEqual([{ type: 'tunnel-opened', id: 8, ok: true }])
+  })
+
+  it('drops a tunnel-open without the isolation token as a message it cannot read', () => {
+    const opened: unknown[] = []
+    const runtime = createHostRuntime({}, () => ({ bridge: { provide: () => {} }, open: (message) => { opened.push(message) } }))
+    const port = end()
+    runtime.accept(port)
+    port.arrive({ type: 'tunnel-open', id: 8, host: 'example.test', port: 443 })
+    expect(opened).toEqual([])
   })
 })
 

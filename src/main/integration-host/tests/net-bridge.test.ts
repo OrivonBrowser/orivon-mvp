@@ -149,6 +149,38 @@ describe('a request from anything but the host\'s main frame', () => {
   })
 })
 
+describe('a host that ends while a dial is in flight', () => {
+  it('delivers no port when its document is gone, closes the socket the dial finishes with, and aborts the dial', async () => {
+    let release!: () => void
+    let signal: AbortSignal | undefined
+    const socket = fakeTcpSocket()
+    const calls: BrokerCall[] = []
+    const ports = fakePortPair()
+    const event = frameFor('https://site.example')
+    let gone = false
+    const broker = stubBroker(calls, {
+      connect: async (_origin, opts) => {
+        signal = opts.signal
+        await new Promise<void>((resolve) => { release = resolve })
+        return socket.socket
+      }
+    })
+    const net = createHostNet({ principal: PRINCIPAL, mainFrame: () => (gone ? null : event.senderFrame), net: broker.net, createPortPair: () => ports.pair })
+    const pending = net.handle(event, request('net.connect', CONNECT))
+    await tick()
+
+    gone = true
+    await net.close()
+    expect(signal?.aborted).toBe(true)
+    release()
+    await pending
+    await tick()
+
+    expect(event.senderFrame?.postMessage).not.toHaveBeenCalled()
+    expect(socket.closeSpy.mock.calls.length + socket.failSpy.mock.calls.length + socket.abortSpy.mock.calls.length).toBeGreaterThan(0)
+  })
+})
+
 describe('a socket of the host', () => {
   it('is not closed by a tab of the site that offered the integration naming its id: the tab\'s transport holds no such socket and the close is a silent no-op', async () => {
     const { calls, event, net, socket, broker } = rig()
@@ -200,6 +232,17 @@ describe('the end of a host', () => {
     await net.close()
 
     expect(socket.closeSpy).toHaveBeenCalled()
+  })
+
+  it('does not close again a socket that was closed and released already', async () => {
+    const { event, net, socket } = rig()
+    await net.handle(event, request('net.connect', CONNECT))
+    await net.handle(event, request('net.close', { id: 'handle-1' }, 'c1'))
+    const closed = socket.closeSpy.mock.calls.length
+
+    await net.close()
+
+    expect(socket.closeSpy.mock.calls.length).toBe(closed)
   })
 
   it('has nothing to close when nothing was opened, and says nothing', async () => {

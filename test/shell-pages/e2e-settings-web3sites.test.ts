@@ -2,7 +2,7 @@
 // domain, the panel it opens onto, and what a row keeps while the page is drawn again. A site that holds a permission
 // is made with the test seam's grant; a site kept offline is a Web3site published to the fixture gateway, visited and
 // allowed on its first visit.
-import type { ElectronApplication, Page } from 'playwright'
+import type { ElectronApplication, Locator, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, launchElectron, mainOutput } from '../support/launch-electron.mjs'
 import { closeElectronApp, runPhase } from '../support/e2e-helpers.js'
@@ -33,6 +33,18 @@ async function devRevoke (app: ElectronApplication, origin: string, grantId: Gra
 
 const siteOf = (page: Page, list: 'kept' | 'permissions', text: string): ReturnType<Page['locator']> =>
   page.locator(`.w3s-list[data-list="${list}"] li.w3s-site`, { hasText: text })
+
+interface RowFit { nameInside: boolean, chevronInside: boolean, rowInsideList: boolean, nameCut: boolean, summaryWhole: boolean, widths: [number, number, number], pageScrolls: boolean, text: string | null }
+
+/** How a row sits in its list, read in one evaluate so every figure belongs to the same layout. */
+const measureRow = async (row: Locator): Promise<RowFit> => await row.locator('.w3s-toggle').evaluate((toggle) => {
+  const box = toggle.getBoundingClientRect()
+  const inside = (selector: string): boolean => { const r = (toggle.querySelector(selector) as HTMLElement).getBoundingClientRect(); return r.left >= box.left - 0.5 && r.right <= box.right + 0.5 }
+  const name = toggle.querySelector('.w3s-name') as HTMLElement
+  const pane = document.querySelector('main.content') as HTMLElement
+  const list = toggle.closest('.w3s-list') as HTMLElement
+  return { nameInside: inside('.w3s-name'), chevronInside: inside('.w3s-chevron'), rowInsideList: box.right <= list.getBoundingClientRect().right + 0.5, nameCut: name.scrollWidth > name.clientWidth, summaryWhole: (() => { const summary = toggle.querySelector('.w3s-summary') as HTMLElement; return summary.scrollWidth <= summary.clientWidth })(), widths: [name.scrollWidth, name.clientWidth, box.width] as [number, number, number], pageScrolls: pane.scrollWidth > pane.clientWidth, text: name.textContent }
+})
 
 it('lists a site that holds a permission with its name and domain, opens it onto its switch, keeps it open while the page is drawn again, and opens it from the keyboard', async () => {
   await runPhase('settings-web3sites-permissions', async (check) => {
@@ -122,16 +134,16 @@ it('cuts a long name with an ellipsis inside its row, leaves a short name whole,
       const page = await openSettings(app, chrome, '/apps')
       const row = page.locator(`li.w3s-site[data-origin="${origin}"]`)
       await row.waitFor()
-      // A row that is in the page may not have been laid out yet on a loaded machine; its width is measured once it has one.
-      check('the row has been laid out', await waitFor(async () => await row.locator('.w3s-toggle').evaluate((toggle) => toggle.getBoundingClientRect().width > 0)))
-      const fit = await row.locator('.w3s-toggle').evaluate((toggle) => {
-        const box = toggle.getBoundingClientRect()
-        const inside = (selector: string): boolean => { const r = (toggle.querySelector(selector) as HTMLElement).getBoundingClientRect(); return r.left >= box.left - 0.5 && r.right <= box.right + 0.5 }
-        const name = toggle.querySelector('.w3s-name') as HTMLElement
-        const pane = document.querySelector('main.content') as HTMLElement
-        const list = toggle.closest('.w3s-list') as HTMLElement
-        return { nameInside: inside('.w3s-name'), chevronInside: inside('.w3s-chevron'), rowInsideList: box.right <= list.getBoundingClientRect().right + 0.5, nameCut: name.scrollWidth > name.clientWidth, summaryWhole: (() => { const summary = toggle.querySelector('.w3s-summary') as HTMLElement; return summary.scrollWidth <= summary.clientWidth })(), widths: [name.scrollWidth, name.clientWidth, box.width], pageScrolls: pane.scrollWidth > pane.clientWidth, text: name.textContent }
+      // A row that is in the page may not be laid out yet on a loaded machine, or may be drawn again between two reads: each read
+      // is taken whole, and the one that counts is the first with a width.
+      const measured: { fit?: RowFit } = {}
+      const laidOut = await waitFor(async () => {
+        try { measured.fit = await measureRow(row) } catch { return false }
+        return measured.fit.widths[1] > 0 && measured.fit.widths[2] > 0
       })
+      check('the row has been laid out', laidOut)
+      const { fit } = measured
+      if (fit === undefined) throw new Error('the long name row could not be measured')
       check(`the long name is cut with an ellipsis inside the row and the summary stays whole (${JSON.stringify({ ...fit, text: undefined })})`, fit.nameInside && fit.chevronInside && fit.rowInsideList && fit.nameCut && fit.summaryWhole && !fit.pageScrolls)
       check('the whole long name is still in the row, as text', fit.text === name)
       const short = await page.locator('li.w3s-site', { hasText: 'Short fixture' }).locator('.w3s-name').evaluate((el) => el.scrollWidth > el.clientWidth)

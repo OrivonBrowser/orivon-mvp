@@ -3,6 +3,7 @@
 // panel is asked by the caller. Only a press of 'Add to browser' adds anything; Escape, a closed tab and Cancel add nothing.
 import { formatStandardCode, parseStandardCode } from '../../broker/policy/standard-code.js'
 import type { IntegrationType } from '../../contracts/index.js'
+import { warningFacts } from '../../trust/warning-words.js'
 import type { GrantedUse, IntegrationGrantItem } from '../../integrations/grant-record.js'
 import type { ConformanceReport } from '../../standards/conformance.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
@@ -91,7 +92,7 @@ const answeredLine = (use: PlannedUse): string => {
 }
 
 function softeningOf (score: SofteningAnswer): { readonly enabled: boolean, readonly firstPriorityLevel4: boolean, readonly anyWarning: boolean } {
-  return { enabled: true, firstPriorityLevel4: score.level === 4, anyWarning: false }
+  return { enabled: true, firstPriorityLevel4: score.level === 4, anyWarning: (score.warnings ?? []).length > 0 }
 }
 
 interface Built {
@@ -193,6 +194,7 @@ export function describeInstall (model: PromptModel, list: readonly PromptItem[]
   const connection = connectionFact(list)
   // The panel keeps the first MAX_FACTS: what a person decides on comes before the line that says nothing is used.
   const facts = [
+    ...warningFacts(model.score.warnings ?? []),
     scoreFact(model.score),
     ...(checked === undefined ? [] : [checked]),
     ...(connection === undefined ? [] : [connection]),

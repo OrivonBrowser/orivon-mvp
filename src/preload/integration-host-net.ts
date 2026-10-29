@@ -9,6 +9,7 @@ import type { LookupAddress, SecureConnectOptions } from '../contracts/index.js'
 import { createSocketBridge } from './ports/socket-bridge.js'
 import type { IpcRendererLike } from './ports/socket-bridge.js'
 import { wrapPort } from './ports/socket.js'
+import type { HostTunnelBridge } from './integration-host-tunnel.js'
 import { callOn, TIMEOUT_MS } from './surface/control-call.js'
 import type { OnAbandon } from './surface/control-call.js'
 import type { MainWorldSocketBridge } from './surface/main-world-bridges.js'
@@ -20,9 +21,11 @@ export interface HostNetBridge {
   readonly netConnect: (opts: { host: string, port: number }, onAbandon?: OnAbandon) => Promise<MainWorldSocketBridge>
   readonly netConnectSecure: (opts: Omit<SecureConnectOptions, 'signal'>, onAbandon?: OnAbandon) => Promise<MainWorldSocketBridge>
   readonly netLookup: (opts: { hostname: string }) => Promise<readonly LookupAddress[]>
+  /** Where `provideTunnel` ends; present only in the host of a tunnel integration. */
+  readonly tunnel?: HostTunnelBridge
 }
 
-export function createHostNetBridge (): HostNetBridge {
+export function createHostNetBridge (tunnel?: HostTunnelBridge): HostNetBridge {
   const ports = createSocketBridge({ ipcRenderer: ipcRenderer as unknown as IpcRendererLike, portChannel: INTEGRATION_HOST_NET_PORT_CHANNEL, wrapPort })
   const control: SocketControl = async (method, payload) => await callOn(INTEGRATION_HOST_NET_CHANNEL, method, payload, TIMEOUT_MS.net)
 
@@ -40,6 +43,7 @@ export function createHostNetBridge (): HostNetBridge {
   return {
     netConnect: async (opts, onAbandon) => await dial('net.connect', opts, onAbandon),
     netConnectSecure: async (opts, onAbandon) => await dial('net.connectSecure', opts, onAbandon),
-    netLookup: async (opts) => await callOn<readonly LookupAddress[]>(INTEGRATION_HOST_NET_CHANNEL, 'net.lookup', opts, TIMEOUT_MS.net)
+    netLookup: async (opts) => await callOn<readonly LookupAddress[]>(INTEGRATION_HOST_NET_CHANNEL, 'net.lookup', opts, TIMEOUT_MS.net),
+    ...(tunnel === undefined ? {} : { tunnel })
   }
 }

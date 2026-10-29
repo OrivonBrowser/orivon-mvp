@@ -45,10 +45,12 @@ export function createMixedScoreClient (deps: MixedScoreDeps): MixedScoreClient 
     })
   }
 
-  /** The clients to ask: every one in the person's order, or only the first when mixing is off. */
-  function askedClients (mixing: boolean): ScoreProviderClient[] {
-    const everyClient = clientsFor(sources())
-    return mixing ? everyClient : everyClient.slice(0, 1)
+  /** The providers to ask, each with its client: every one in the person's order, or only the first when mixing is off. */
+  function asked (mixing: boolean): { readonly clients: ScoreProviderClient[], readonly names: string[] } {
+    const listed = sources()
+    const everyClient = clientsFor(listed)
+    const count = mixing ? everyClient.length : 1
+    return { clients: everyClient.slice(0, count), names: listed.slice(0, count).map((source) => source.name) }
   }
 
   return {
@@ -58,16 +60,18 @@ export function createMixedScoreClient (deps: MixedScoreDeps): MixedScoreClient 
     },
     async verdictFor (id, waitMs, origin) {
       const mixing = mixOn()
-      const verdicts = await Promise.all(askedClients(mixing).map(async (client) => await client.verdictFor(id, waitMs, origin)))
-      return mixedVerdict(verdicts, mixing)
+      const { clients: asking, names } = asked(mixing)
+      const verdicts = await Promise.all(asking.map(async (client) => await client.verdictFor(id, waitMs, origin)))
+      return mixedVerdict(verdicts, mixing, names)
     },
     async connectionFor (id, waitMs, origin) {
       const mixing = mixOn()
-      const verdicts = await Promise.all(askedClients(mixing).map(async (client) => await client.connectionVerdictFor(id, waitMs, origin)))
-      return mixedVerdict(verdicts, mixing)
+      const { clients: asking, names } = asked(mixing)
+      const verdicts = await Promise.all(asking.map(async (client) => await client.connectionVerdictFor(id, waitMs, origin)))
+      return mixedVerdict(verdicts, mixing, names)
     },
     connectionKnown (id, origin) {
-      for (const client of askedClients(mixOn())) {
+      for (const client of asked(mixOn()).clients) {
         const settled = client.connectionSettled(id, origin)
         if (settled?.status === 'judged') return { level: settled.evaluation.trustlessity.level, by: settled.provider.name }
       }

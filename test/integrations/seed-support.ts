@@ -1,11 +1,16 @@
 // A profile that already holds integrations a site added, written the way an install writes them, for a spec that needs them
 // there without the install itself: its rows, its record and the code grants of each integration's own principal.
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { nodeCodeGrantStorage } from '../../src/broker/grants/node-code-grant-storage.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import type { Integration } from '../../src/contracts/index.js'
 import { keysOf } from '../../src/integrations/registry-model.js'
 import { declarationHashOf } from '../../src/loader/manifest/integrations.js'
+import { FEEDS_DIR } from '../../src/main/integrations/catalogue-feeds.js'
 import { createIntegrationsService } from '../../src/main/integrations/integrations-service.js'
+import { INTEGRATIONS_DIR } from '../../src/main/integrations/stored-file.js'
+import { feedCid } from './catalogue-support.js'
 
 /** Installs each declaration under `origin` (an https origin: a loopback row is never written) with a record and one code grant. */
 export function seedInstalledIntegrations (userData: string, origin: string, declarations: readonly Integration[]): void {
@@ -25,4 +30,16 @@ export function seedInstalledIntegrations (userData: string, origin: string, dec
       uses: [{ code: 'ETH_NET_0_1_READONLY', groups: ['read'] }], providerOverrides: {}, declarationHash, grantedAt: 3
     })
   }
+}
+
+/**
+ * Keeps a catalogue feed in the profile as a fetch of it would have, and returns the `ipfs://` address a catalogue declaration names it by.
+ * A profile that holds the file has nothing for the browser to fetch, so a seeded catalogue row never reaches for the network.
+ */
+export async function keepCatalogueFeed (userData: string, text: string): Promise<string> {
+  const cid = await feedCid(text)
+  const folder = join(userData, INTEGRATIONS_DIR, FEEDS_DIR)
+  await mkdir(folder, { recursive: true })
+  await writeFile(join(folder, `${cid}.json`), text)
+  return `ipfs://${cid}`
 }

@@ -22,14 +22,19 @@ const NO_EXTENSIONS: ExtensionsOnSite = async () => []
 /** What the browser knows of a code, wired to the real standards at the same place; it defaults to knowing none, which leaves a declared code without a row. */
 const NO_FACTS: FactsOf = () => undefined
 
+/** Asks the score providers to rate the connection of what would answer each code (`./code-grant-facts.ts`), wired at the same place; it defaults to asking no one. */
+type RefreshConnections = (codes: readonly string[]) => Promise<void>
+const NO_REFRESH: RefreshConnections = async () => {}
+
 /**
  * Builds the real InstallConsentPrompt ./app-install-subsystem.ts wires in. Grant all answers every row; Close answers
  * the rows switched on, which is none when the person switched nothing. Escape, a closed tab and a navigation answer
  * `null`, like a tab that moved on: the first visit reads that as "ask again next time" and records nothing.
  */
-export function createInstallConsentPrompt (softeningFor: SofteningLookup = NO_SOFTENING, extensionsOnSite: ExtensionsOnSite = NO_EXTENSIONS, firstOfProfile: () => boolean = takeFirstPromptNote, keepsOffline: (origin: string) => boolean = () => true, factsOf: FactsOf = NO_FACTS): InstallConsentPrompt {
+export function createInstallConsentPrompt (softeningFor: SofteningLookup = NO_SOFTENING, extensionsOnSite: ExtensionsOnSite = NO_EXTENSIONS, firstOfProfile: () => boolean = takeFirstPromptNote, keepsOffline: (origin: string) => boolean = () => true, factsOf: FactsOf = NO_FACTS, refreshConnections: RefreshConnections = NO_REFRESH): InstallConsentPrompt {
   return async (origin, manifest, capabilities, caller, codes) => {
-    const [names, softening] = await Promise.all([extensionsOnSite(origin), softeningFor(origin, true)])
+    // The rows read who answers each declared code, with how well that provider is connected: rated before they are read, and a rating that fails leaves the row as it stands.
+    const [names, softening] = await Promise.all([extensionsOnSite(origin), softeningFor(origin, true), codes === undefined ? undefined : refreshConnections(codes.codes.map((entry) => entry.code)).catch(() => {})])
     const { level } = softening
     // The tab that reported this hint may already have navigated away, or closed, by the time this runs: never show a question for a page the person is no longer looking at (request-grant.ts's `DialogCaller`).
     if (caller !== undefined && !caller.stillOn(origin)) return null

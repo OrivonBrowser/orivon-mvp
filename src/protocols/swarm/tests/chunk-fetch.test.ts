@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { BlockCache } from '../../gateways/cache.js'
+import type { BlockMemory } from '../../gateways/cache.js'
 import { GatewayPool } from '../../gateways/gateways.js'
 import type { Fetch } from '../../gateways/gateways.js'
 import { allowlisted } from '../../verifier-host/egress.js'
@@ -7,6 +8,8 @@ import type { Refusal } from '../../resolution/providers.js'
 import { bytesToHex } from 'viem'
 import { ChunkSource, QUARANTINE_MS, fetchVerifiedSoc, lookUpSoc } from '../chunk-fetch.js'
 import type { ChunkDeps, SubtreeLeaf } from '../chunk-fetch.js'
+import { checkHere } from '../chunk-check.js'
+import type { ChunkChecker } from '../chunk-check.js'
 import { DEFAULT_LIMITS } from '../limits.js'
 import { buildFile, legacyUpdate, makeChunk, signFeedUpdate, spanBytes } from '../../../../test/apps/swarm-gateway/encode.mjs'
 import { A, B, TEST_KEY, TOPIC, bytes, fakeSwarm, asWebFetch } from './swarm.test-helpers.js'
@@ -169,6 +172,41 @@ describe('ChunkSource.leaves', () => {
     expect(swarm.requests).toEqual([])
   })
 
+  it('keeps its /bytes request for a read that joined its leaves when the read that started it leaves', async () => {
+    const { store, parent, leaves, swarm } = subtree(6)
+    const fetch: Fetch = async (url, init) => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      if (init.signal.aborted) throw init.signal.reason
+      return await swarm.fetch(url, init)
+    }
+    const source = new ChunkSource({ fetch, pool: new GatewayPool([A], 6), limits: DEFAULT_LIMITS }, new BlockCache(), 'https://one.example')
+    const gone = new AbortController()
+    const first = source.leaves(parent, leaves, gone.signal, () => {})
+    const second = source.leaves(parent, leaves, signal, () => {})
+    gone.abort()
+    for (const answer of first) await expect(answer).rejects.toBeDefined()
+    expect(await Promise.all(second)).toEqual(leaves.map((leaf) => store.get(leaf.address)))
+    expect(swarm.requests).toEqual([`${A}/bytes/${parent}`])
+  })
+
+  it('abandons its /bytes request once no read wants the leaves it has still to give', async () => {
+    const { parent, leaves, swarm } = subtree(6)
+    let bulk: AbortSignal | undefined
+    const fetch: Fetch = async (url, init) => {
+      if (!url.includes('/bytes/')) return await swarm.fetch(url, init)
+      bulk = init.signal
+      return await new Promise<Response>((_resolve, reject) => { init.signal.addEventListener('abort', () => { reject(init.signal.reason) }) })
+    }
+    const source = new ChunkSource({ fetch, pool: new GatewayPool([A], 6), limits: DEFAULT_LIMITS }, new BlockCache(), 'https://one.example')
+    const gone = new AbortController()
+    const answers = source.leaves(parent, leaves, gone.signal, () => {})
+    await vi.waitFor(() => { expect(bulk).toBeDefined() })
+    gone.abort()
+    for (const answer of answers) await expect(answer).rejects.toBeDefined()
+    await vi.waitFor(() => { expect(bulk?.aborted).toBe(true) })
+    expect(swarm.requests).toEqual([])
+  })
+
   it('counts a leaf kept twice once, so the cache never thinks itself fuller than it is', () => {
     const memory = new BlockCache()
     const block = new Uint8Array(4096)
@@ -186,6 +224,134 @@ describe('ChunkSource.leaves', () => {
     const source = new ChunkSource({ fetch: cut, pool: new GatewayPool([A], 6), limits: DEFAULT_LIMITS })
     expect(await Promise.all(source.leaves(parent, leaves, signal, () => {}))).toEqual(leaves.map((leaf) => store.get(leaf.address)))
     expect(swarm.requests).toEqual([`${A}/bytes/${parent}`, ...leaves.slice(2).map((leaf) => `${A}/chunks/${leaf.address}`)])
+  })
+})
+
+/**
+ * A memory with a slower store behind its cache, as the verifier host's is: `kept` is what the store holds, and
+ * `recallKept` answers a macrotask after it is asked, as the host's does. `asked` is every key looked up there.
+ */
+function withStore (kept: ReadonlyMap<string, Uint8Array>, held?: { readonly key: string, readonly until: Promise<void> }) {
+  const cache = new BlockCache()
+  const asked: string[] = []
+  const remembered: string[] = []
+  const memory: BlockMemory = {
+    remember: (partition, key, block) => { remembered.push(key); cache.remember(partition, key, block) },
+    recall: (partition, key) => cache.recall(partition, key),
+    share: (partition, key, start) => cache.share(partition, key, start),
+    recallKept: async (_partition, key) => {
+      asked.push(key)
+      await new Promise<void>((resolve) => { setImmediate(resolve) })
+      if (held?.key === key) await held.until
+      return kept.get(key)
+    }
+  }
+  return { memory, asked, remembered }
+}
+
+describe('ChunkSource over a memory with a store behind its cache', () => {
+  function sourceOver (memory: BlockMemory, swarm: ReturnType<typeof subtree>['swarm']) {
+    return new ChunkSource({ fetch: swarm.fetch, pool: new GatewayPool([A], 6), limits: DEFAULT_LIMITS }, memory, 'https://one.example')
+  }
+
+  it('takes a chunk the store keeps without asking an endpoint, and one it does not from the endpoint', async () => {
+    const { store, leaves, swarm } = subtree(3)
+    const kept = new Map([[leaves[0]!.address, store.get(leaves[0]!.address)!]])
+    const { memory } = withStore(kept)
+    const source = sourceOver(memory, swarm)
+    expect(await source.get(leaves[0]!.address, signal, () => {})).toEqual(store.get(leaves[0]!.address))
+    expect(swarm.requests).toEqual([])
+    expect(await source.get(leaves[1]!.address, signal, () => {})).toEqual(store.get(leaves[1]!.address))
+    expect(swarm.requests).toEqual([`${A}/chunks/${leaves[1]!.address}`])
+  })
+
+  it('does not look in the store for a read already abandoned', async () => {
+    const { leaves, swarm } = subtree(2)
+    const { memory, asked } = withStore(new Map())
+    const gone = new AbortController()
+    gone.abort()
+    await expect(sourceOver(memory, swarm).get(leaves[0]!.address, gone.signal, () => {})).rejects.toBeDefined()
+    expect(asked).toEqual([])
+    expect(swarm.requests).toEqual([])
+  })
+
+  it('gives every leaf the store keeps, with the event loop turning between them and no request to an endpoint', async () => {
+    const { store, parent, leaves, swarm } = subtree(10, 100)
+    const { memory, asked } = withStore(new Map(leaves.map((leaf) => [leaf.address, store.get(leaf.address)!])))
+    const order: string[] = []
+    setImmediate(() => { order.push('another turn of the loop') })
+    const chunks = await Promise.all(sourceOver(memory, swarm).leaves(parent, leaves, signal, () => {}))
+    order.push('leaves done')
+    expect(chunks).toEqual(leaves.map((leaf) => store.get(leaf.address)))
+    expect(order).toEqual(['another turn of the loop', 'leaves done'])
+    expect(asked).toEqual(leaves.map((leaf) => leaf.address))
+    expect(swarm.requests).toEqual([])
+  })
+
+  it('hands over a leaf the store has as soon as it is read, without waiting for the lookup of the others', async () => {
+    const { store, parent, leaves, swarm } = subtree(4)
+    let open!: () => void
+    const until = new Promise<void>((resolve) => { open = resolve })
+    const { memory } = withStore(new Map(leaves.map((leaf) => [leaf.address, store.get(leaf.address)!])), { key: leaves[3]!.address, until })
+    const answers = sourceOver(memory, swarm).leaves(parent, leaves, signal, () => {})
+    expect(await answers[0]).toEqual(store.get(leaves[0]!.address))
+    expect(await Promise.race([answers[3], Promise.resolve('still looking')])).toBe('still looking')
+    open()
+    expect(await answers[3]).toEqual(store.get(leaves[3]!.address))
+    expect(swarm.requests).toEqual([])
+  })
+
+  it('reads one /bytes request for the leaves the store lacks, and uses the store for the others', async () => {
+    const { store, parent, leaves, swarm } = subtree(8)
+    const keptLeaves = [leaves[0]!, leaves[1]!, leaves[4]!]
+    const { memory, remembered } = withStore(new Map(keptLeaves.map((leaf) => [leaf.address, store.get(leaf.address)!])))
+    const chunks = await Promise.all(sourceOver(memory, swarm).leaves(parent, leaves, signal, () => {}))
+    expect(chunks).toEqual(leaves.map((leaf) => store.get(leaf.address)))
+    expect(swarm.requests).toEqual([`${A}/bytes/${parent}`])
+    expect(remembered.sort()).toEqual(leaves.filter((leaf) => !keptLeaves.includes(leaf)).map((leaf) => leaf.address).sort())
+  })
+
+  it('sends no /bytes request for a single leaf the store lacks, as it sends none without a store', async () => {
+    const { store, parent, leaves, swarm } = subtree(4)
+    const { memory } = withStore(new Map(leaves.slice(1).map((leaf) => [leaf.address, store.get(leaf.address)!])))
+    const chunks = await Promise.all(sourceOver(memory, swarm).leaves(parent, leaves, signal, () => {}))
+    expect(chunks).toEqual(leaves.map((leaf) => store.get(leaf.address)))
+    expect(swarm.requests).toEqual([`${A}/chunks/${leaves[0]!.address}`])
+  })
+
+  it('fetches every leaf when the store holds none, in the one /bytes request', async () => {
+    const { store, parent, leaves, swarm } = subtree(5)
+    const { memory } = withStore(new Map())
+    const chunks = await Promise.all(sourceOver(memory, swarm).leaves(parent, leaves, signal, () => {}))
+    expect(chunks).toEqual(leaves.map((leaf) => store.get(leaf.address)))
+    expect(swarm.requests).toEqual([`${A}/bytes/${parent}`])
+  })
+
+  it('asks nothing of the store or an endpoint for a read abandoned before it started, and none of an endpoint for one abandoned while the store was asked', async () => {
+    const { store, parent, leaves, swarm } = subtree(4)
+    const { memory, asked } = withStore(new Map([[leaves[0]!.address, store.get(leaves[0]!.address)!]]))
+    const source = sourceOver(memory, swarm)
+    const before = new AbortController()
+    before.abort()
+    for (const answer of source.leaves(parent, leaves, before.signal, () => {})) await expect(answer).rejects.toBeDefined()
+    expect(asked).toEqual([])
+
+    const during = new AbortController()
+    const answers = source.leaves(parent, leaves, during.signal, () => {})
+    during.abort()
+    const settled = await Promise.allSettled(answers)
+    expect(settled.map((result) => result.status)).toEqual(['fulfilled', 'rejected', 'rejected', 'rejected'])
+    expect(swarm.requests).toEqual([])
+  })
+
+  it('refuses a leaf that is not a chunk address as it does without a store, and serves the rest', async () => {
+    const { store, parent, leaves, swarm } = subtree(3)
+    const { memory } = withStore(new Map())
+    const odd = [leaves[0]!, { ...leaves[1]!, address: 'not an address' }, leaves[2]!]
+    const settled = await Promise.allSettled(sourceOver(memory, swarm).leaves(parent, odd, signal, () => {}))
+    expect(settled.map((result) => result.status)).toEqual(['fulfilled', 'rejected', 'fulfilled'])
+    expect(settled[0]).toEqual({ status: 'fulfilled', value: store.get(leaves[0]!.address) })
+    expect(settled[2]).toEqual({ status: 'fulfilled', value: store.get(leaves[2]!.address) })
   })
 })
 
@@ -279,5 +445,59 @@ describe('fetchVerifiedSoc', () => {
     swarm.tamper(update.address, [A])
     expect((await fetchVerifiedSoc(update.address, deps, signal, onRefusal)).owner).toBe(update.owner)
     expect(refusals).toEqual([{ source: A, resource: update.address }])
+  })
+})
+
+/** A checker that makes the real check after a delay of `delayOf(call)` ms, remembers each address it was given, in which order they answered, and how many had been asked when the first did. */
+function delayedChecker (delayOf: (call: number) => number = () => 0) {
+  const asked: string[] = []
+  const answered: string[] = []
+  const first: { askedBeforeAnswer?: number } = {}
+  const checker: ChunkChecker = {
+    verify: async (address, chunk, ran) => {
+      const call = asked.push(address) - 1
+      await new Promise<void>((resolve) => { setTimeout(resolve, delayOf(call)) })
+      first.askedBeforeAnswer ??= asked.length
+      answered.push(address)
+      ran?.(1)
+      return checkHere(address, chunk)
+    }
+  }
+  return { checker, asked, answered, first }
+}
+
+describe('ChunkSource with a checker of its own', () => {
+  function checked (count: number, checker: ChunkChecker) {
+    const made = subtree(count)
+    const source = new ChunkSource({ fetch: made.swarm.fetch, pool: made.pool, limits: DEFAULT_LIMITS, log: (line) => { made.logged.push(line) }, checker }, new BlockCache(), 'https://one.example')
+    return { ...made, source }
+  }
+
+  it('has every chunk it fetches checked there, a single chunk and the leaves of a bulk answer alike', async () => {
+    const { checker, asked } = delayedChecker()
+    const { store, parent, leaves, source } = checked(5, checker)
+    expect(await Promise.all(source.leaves(parent, leaves, signal, () => {}))).toEqual(leaves.map((leaf) => store.get(leaf.address)))
+    expect(asked).toEqual(leaves.map((leaf) => leaf.address))
+    asked.length = 0
+    const one = buildFile(bytes('another'), store).ref
+    expect(await source.get(one, signal, () => {})).toEqual(store.get(one))
+    expect(asked).toEqual([one])
+  })
+
+  it('starts the checks of the leaves it has whole together, and answers each leaf in order whichever check ends first', async () => {
+    const { checker, answered, first } = delayedChecker((call) => Math.max(0, 6 - call) * 15)
+    const { store, parent, leaves, source } = checked(6, checker)
+    expect(await Promise.all(source.leaves(parent, leaves, signal, () => {}))).toEqual(leaves.map((leaf) => store.get(leaf.address)))
+    expect(first.askedBeforeAnswer).toBe(6)
+    expect(answered).toEqual([...leaves].reverse().map((leaf) => leaf.address))
+  })
+
+  it('uses the leaves before a wrong one and fetches that leaf and the ones after it alone, however the checks end', async () => {
+    const { checker } = delayedChecker((call) => Math.max(0, 6 - call) * 10)
+    const { store, parent, leaves, swarm, source, logged } = checked(6, checker)
+    swarm.tamperedBytes.add(parent)
+    expect(await Promise.all(source.leaves(parent, leaves, signal, () => {}))).toEqual(leaves.map((leaf) => store.get(leaf.address)))
+    expect(swarm.requests).toEqual([`${A}/bytes/${parent}`, ...leaves.slice(1).map((leaf) => `${A}/chunks/${leaf.address}`)])
+    expect(logged).toEqual(['swarm: a bulk read gave 1 of 6 leaves (a leaf that failed its address); the rest are read one by one'])
   })
 })

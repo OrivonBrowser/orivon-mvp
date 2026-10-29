@@ -2,6 +2,7 @@
 // host is injected, so the cap, the sleep order, the private-window rule and the end of a host run under plain vitest.
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
+import type { ComponentLaunch } from './component-launch.js'
 import type { HostSource } from './host-handler.js'
 import { HostSupervisor } from './host-process.js'
 import type { HostMessage, HostPort, HostProcessAdapter } from './host-process.js'
@@ -29,9 +30,13 @@ export interface HostSpec {
   readonly egress: boolean
   /** What its page may provide: each code its declaration provides, with the functions the module defines for the groups a page answers. */
   readonly provides?: Readonly<Record<string, readonly string[]>>
-  /** The declared entry document, as an address. */
+  /** Whether it is a tunnel that holds that reach: only its host is given `orivonIntegration.provideTunnel`, and the browser opens streams in it. */
+  readonly tunnel: boolean
+  /** The declared entry document, as an address; for a component, the host's own document. */
   readonly entryUrl: string
   readonly source: HostSource
+  /** Set for a component integration: what its host document runs and answers. */
+  readonly component?: ComponentLaunch
 }
 
 export type AcquireRefusal = 'unknown' | 'private-window' | 'at-capacity' | 'ending' | 'restarting' | 'closed'
@@ -45,6 +50,8 @@ export interface HostPoolDeps {
   readonly privateSession: boolean
   readonly fork: (spec: HostSpec) => HostProcessAdapter
   /** Takes everything the declaration's session holds, of every kind. */
+  /** Whether the host of `principal` is carrying work that sleeping it would cut off; such a host is never the one put to sleep. */
+  readonly busy?: (principal: Principal) => boolean
   readonly clearStorage: (origin: string, declarationId: string) => Promise<void>
   readonly onMessage?: (principal: Principal, message: HostMessage) => void
   readonly log?: (message: string) => void
@@ -183,7 +190,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
 
   /** Puts the least recently used host that may sleep to sleep. False when every live host is a background one. */
   const sleepOne = async (except: Principal): Promise<boolean> => {
-    const candidates = [...entries.values()].filter((entry) => counts(entry) && !entry.spec.background && !entry.stopping && entry.spec.principal !== except)
+    const candidates = [...entries.values()].filter((entry) => counts(entry) && !entry.spec.background && !entry.stopping && entry.spec.principal !== except && deps.busy?.(entry.spec.principal) !== true)
     const victim = candidates.sort((a, b) => a.lastUsed - b.lastUsed)[0]
     if (victim === undefined) return false
     victim.supervisor.idle()

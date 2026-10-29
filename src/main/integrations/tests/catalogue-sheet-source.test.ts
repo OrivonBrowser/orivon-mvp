@@ -1,0 +1,91 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { CodeGrantCaller } from '../../../broker/use-contracts.js'
+import type { CatalogueEntry } from '../../../integrations/catalogue-feed.js'
+import type { SheetRequest } from '../../consent/missing-provider-sheet.js'
+import { missingProviderQuestion } from '../../consent/missing-provider-sheet.js'
+import { normaliseSpec } from '../../shell/question/question-spec.js'
+import { catalogueSheetSource } from '../catalogue-sheet-source.js'
+import type { CatalogueSheetDeps } from '../catalogue-sheet-source.js'
+import type { CatalogueService, OfferedCandidate } from '../catalogue-service.js'
+import type { InstallRunResult } from '../install-runner.js'
+
+const request: SheetRequest = { code: 'BTC_NET_0_1', title: 'Bitcoin network', origin: 'https://bisq.eth', isPrivate: false }
+const entry = (address: string, name: string): CatalogueEntry => ({ address, name, summary: '', provides: { codes: ['BTC_NET_0_1'], recordTypes: [], namespaces: [], types: [] } })
+const candidate = (address: string, name: string, level?: OfferedCandidate['level'], catalogue = 'Orivon Featured'): OfferedCandidate => ({ entry: entry(address, name), catalogue: { id: 'c', name: catalogue }, catalogueIndex: 0, position: 0, ...(level === undefined ? {} : { level }) })
+const caller: CodeGrantCaller = { window: () => undefined, stillOn: () => true }
+
+function build (offered: readonly OfferedCandidate[], install: CatalogueSheetDeps['install'] = () => undefined) {
+  const asked: Array<{ code: string, filtered: readonly string[] }> = []
+  const catalogue: Pick<CatalogueService, 'candidates'> = {
+    candidates: (query, options) => {
+      asked.push({ code: 'code' in query ? query.code : '', filtered: offered.filter((one) => options?.only?.(one.entry) !== false).map((one) => one.entry.address) })
+      return Promise.resolve(offered.filter((one) => options?.only?.(one.entry) !== false))
+    }
+  }
+  const refused = vi.fn<CatalogueSheetDeps['refused']>()
+  const source = catalogueSheetSource({ catalogue: () => catalogue, install, refused })
+  return { source, asked, refused }
+}
+
+describe('the catalogue\'s rows in the missing-provider sheet', () => {
+  it('lists an entry at a name as "Add <name> to the browser" with its catalogue and score in the dim line', async () => {
+    const { source } = build([candidate('btc-node.eth', 'Bitcoin node', 4, 'Explore')])
+    const [entry] = await source(request)
+    expect(entry?.option).toEqual({ id: 'catalogue-0', message: 'Add Bitcoin node to the browser', detail: 'from Explore · Score L4', score: 4 })
+  })
+
+  it('says Not rated for an entry the provider rates nowhere, and nothing about a score it could not ask for', async () => {
+    const { source } = build([candidate('a.eth', 'A', null), candidate('b.eth', 'B')])
+    const entries = await source(request)
+    expect(entries.map((one) => one.option.detail)).toEqual(['from Orivon Featured · Not rated', 'from Orivon Featured'])
+    expect(entries[1]?.option).not.toHaveProperty('score')
+  })
+
+  it('asks the catalogues for the code and for entries a site can be added from, which leaves out a content address', async () => {
+    const { source, asked } = build([candidate('ipfs://bafy' + 'a'.repeat(50), 'By content'), candidate('node.eth', 'By name')])
+    const entries = await source(request)
+    expect(asked).toEqual([{ code: 'BTC_NET_0_1', filtered: ['node.eth'] }])
+    expect(entries).toHaveLength(1)
+  })
+
+  it('offers nothing in a private window, and asks no catalogue', async () => {
+    const { source, asked } = build([candidate('node.eth', 'Node')])
+    expect(await source({ ...request, isPrivate: true })).toEqual([])
+    expect(asked).toEqual([])
+  })
+
+  it('offers nothing before the catalogues exist', async () => {
+    const source = catalogueSheetSource({ catalogue: () => undefined, install: () => undefined, refused: () => {} })
+    expect(await source(request)).toEqual([])
+  })
+
+  it('opens the install question of the site at the name, in the tab the sheet was asked in', async () => {
+    const install = vi.fn<(r: { hintedUrl: string, caller?: CodeGrantCaller | undefined }) => Promise<InstallRunResult>>(async () => ({ outcome: 'installed', ids: ['x'], bundleHash: undefined }))
+    const { source, refused } = build([candidate('btc-node.eth', 'Bitcoin node')], () => install)
+    const [entry] = await source(request)
+    await entry?.choose({ caller })
+    expect(install).toHaveBeenCalledWith({ hintedUrl: 'https://btc-node.eth/', caller })
+    expect(refused).not.toHaveBeenCalled()
+  })
+
+  it('tells the person why when the site cannot be added', async () => {
+    const install = async (): Promise<InstallRunResult> => ({ outcome: 'refused', refusals: [{ code: 'no-integrations', words: 'It offers nothing to add.' }, { code: 'provider-silent', words: 'It did not answer.' }] as never })
+    const { source, refused } = build([candidate('btc-node.eth', 'Bitcoin node')], () => install)
+    const [entry] = await source(request)
+    await entry?.choose({ caller })
+    expect(refused).toHaveBeenCalledWith('Bitcoin node', ['It offers nothing to add.', 'It did not answer.'])
+  })
+
+  it('adds nothing, quietly, when adding is not available yet', async () => {
+    const { source, refused } = build([candidate('btc-node.eth', 'Bitcoin node')])
+    const [entry] = await source(request)
+    await expect(entry?.choose({ caller })).resolves.toBeUndefined()
+    expect(refused).not.toHaveBeenCalled()
+  })
+
+  it('draws the sheet with the rows above Explore and a selected Not now, survives the panel\'s cleaning with the shield', async () => {
+    const { source } = build([candidate('a.eth', 'A', 4), candidate('b.eth', 'B', null)])
+    const spec = normaliseSpec(missingProviderQuestion(request, await source(request)))
+    expect(spec.options?.map((option) => [option.id, option.score, option.selected === true])).toEqual([['catalogue-0', 4, false], ['catalogue-1', null, false], ['explore', undefined, false], ['not-now', undefined, true]])
+  })
+})

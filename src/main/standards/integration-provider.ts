@@ -1,4 +1,4 @@
-// The provider an installed page-hosted integration answers through: it asks the host's channel, checks what comes back, and
+// The provider an installed integration that runs as a page or a component in a host of its own answers through: it asks the host's channel, checks what comes back, and
 // collapses every failure to `unavailable`, so the router walks on to the next provider. 'invalid', 'timeout' and 'limit' come
 // only from the browser's own checks; a provider can never pass a 'denied' off as the asker's revoked grant. Plain TypeScript.
 import { fail } from '../../broker/errors.js'

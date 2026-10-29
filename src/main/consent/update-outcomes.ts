@@ -23,7 +23,7 @@
 import type { PatternSet } from '../../broker/policy/update.js'
 import type { Broker } from '../../broker/broker-contracts.js'
 import type { CapabilityKind, Manifest } from '../../contracts/index.js'
-import type { LoadContext, LoadInstalled, LoadResult, LoadUpdateAvailable, Loader } from '../../loader/index.js'
+import type { LoadContext, LoadInstalled, LoadNeedsCapabilityPrompt, LoadNeedsReconsent, LoadNeedsRollbackChoice, LoadResult, LoadUpdateAvailable, Loader } from '../../loader/index.js'
 import { requestInstallConsent } from './install-consent.js'
 import type { InstallConsentPrompt } from './install-consent.js'
 import { grantChangedCapabilities } from './grant-changed-capabilities.js'
@@ -75,6 +75,12 @@ async function finishInstall (deps: UpdateOutcomeDeps, result: LoadInstalled, ca
   return result
 }
 
+/** A pending result nobody installs: its fetched bundle's staging area ends here, and the result is returned unchanged. */
+async function discarded<R extends LoadNeedsReconsent | LoadNeedsCapabilityPrompt | LoadNeedsRollbackChoice> (deps: UpdateOutcomeDeps, result: R): Promise<R> {
+  await deps.loader.discardFetched(result.canonicalOrigin, result.entries)
+  return result
+}
+
 /**
  * The one entry point ./app-install.ts calls with whatever `Loader.load()`
  * -- or, on an accepted rollback, `Loader.reconsider()` -- just returned.
@@ -101,7 +107,7 @@ export async function driveLoadResult (deps: UpdateOutcomeDeps, result: LoadResu
       return result
 
     case 'needs-reconsent': {
-      if (deps.reconsentPrompt === undefined) return result
+      if (deps.reconsentPrompt === undefined) return await discarded(deps, result)
       let accepted: boolean
       try {
         accepted = caller === undefined
@@ -109,13 +115,13 @@ export async function driveLoadResult (deps: UpdateOutcomeDeps, result: LoadResu
           : await deps.reconsentPrompt(result.canonicalOrigin, result.manifest, caller)
       } catch (error) {
         console.error('[app-install] the reconsent prompt threw; treating this update as declined', result.canonicalOrigin, error)
-        return result
+        return await discarded(deps, result)
       }
       // The tab that reported this update may be gone or elsewhere by now --
       // treated like a decline (nothing installed), with no record of one:
       // this outcome never writes a decline in the first place.
-      if (caller !== undefined && !caller.stillOn(result.canonicalOrigin)) return result
-      if (!accepted) return result
+      if (caller !== undefined && !caller.stillOn(result.canonicalOrigin)) return await discarded(deps, result)
+      if (!accepted) return await discarded(deps, result)
       // NO SECOND FETCH: `result.tree`/`result.entries` are exactly the
       // bytes the person was just shown -- see Loader.installFetched's own
       // doc for why re-fetching here would be a correctness defect, not a
@@ -125,7 +131,7 @@ export async function driveLoadResult (deps: UpdateOutcomeDeps, result: LoadResu
     }
 
     case 'needs-capability-prompt': {
-      if (deps.capabilityPrompt === undefined) return result
+      if (deps.capabilityPrompt === undefined) return await discarded(deps, result)
       let accepted: boolean
       try {
         accepted = caller === undefined
@@ -133,10 +139,10 @@ export async function driveLoadResult (deps: UpdateOutcomeDeps, result: LoadResu
           : await deps.capabilityPrompt(result.canonicalOrigin, result.manifest, result.requestedPatterns, caller)
       } catch (error) {
         console.error('[app-install] the capability prompt threw; treating this update as declined', result.canonicalOrigin, error)
-        return result
+        return await discarded(deps, result)
       }
-      if (caller !== undefined && !caller.stillOn(result.canonicalOrigin)) return result
-      if (!accepted) return result
+      if (caller !== undefined && !caller.stillOn(result.canonicalOrigin)) return await discarded(deps, result)
+      if (!accepted) return await discarded(deps, result)
       const installed = await deps.loader.installFetched(result.canonicalOrigin, result.manifest, result.tree, result.entries, result.declaration, result.content)
       if (installed.outcome !== 'installed') return installed
       // A172(3): `requestedPatterns` is the manifest's WHOLE current
@@ -159,7 +165,7 @@ export async function driveLoadResult (deps: UpdateOutcomeDeps, result: LoadResu
     }
 
     case 'needs-rollback-choice': {
-      if (deps.rollbackChoicePrompt === undefined) return result
+      if (deps.rollbackChoicePrompt === undefined) return await discarded(deps, result)
       let accepted: boolean
       try {
         accepted = caller === undefined
@@ -167,10 +173,10 @@ export async function driveLoadResult (deps: UpdateOutcomeDeps, result: LoadResu
           : await deps.rollbackChoicePrompt(result.canonicalOrigin, result.manifest, result.versionFloor, caller)
       } catch (error) {
         console.error('[app-install] the rollback choice prompt threw; treating this update as declined', result.canonicalOrigin, error)
-        return result
+        return await discarded(deps, result)
       }
-      if (caller !== undefined && !caller.stillOn(result.canonicalOrigin)) return result
-      if (!accepted) return result
+      if (caller !== undefined && !caller.stillOn(result.canonicalOrigin)) return await discarded(deps, result)
+      if (!accepted) return await discarded(deps, result)
       try {
         // A68/d-0017: acknowledges EXACTLY this version, never a per-origin
         // flag -- see GrantLedger.acknowledgeRollback's own doc for why a

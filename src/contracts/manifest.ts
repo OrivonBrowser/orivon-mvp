@@ -185,7 +185,7 @@ export interface Capabilities {
   readonly clipboard?: ClipboardCapability
   /** An origin-bound encrypt/decrypt pair backed by the OS keyring (ADR-0033). Presence-only: see `OrivonSecrets`. */
   readonly secrets?: SecretsCapability
-  /** What the person's Web3 Score provider says about other sites (ADR-0058). Presence-only, like `media`. */
+  /** What the Web3 Score providers the person has on say about other sites (ADR-0058). Presence-only, like `media`. */
   readonly trust?: TrustCapability
   /** USB HID devices, bounded by filters; each device is still asked (ADR-0068). See `devices.ts`. */
   readonly devices?: DevicesCapability

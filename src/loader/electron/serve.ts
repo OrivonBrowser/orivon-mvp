@@ -410,7 +410,7 @@ async function pruneToPin (storage: LoaderStorage, origin: string): Promise<void
   try {
     const pin = parsePinRecord(await storage.readPin(origin))
     if (pin !== null) await storage.pruneAssets(origin, pin.assets.map((asset) => asset.path))
-    await storage.clearStaging(origin)
+    await storage.sweepStaging(origin)
   } catch (error) {
     console.error('[loader] could not prune superseded files at start', origin, error)
   }

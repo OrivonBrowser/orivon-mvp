@@ -16,13 +16,16 @@ them, and ends one for good when its integration is removed.
 | `host-pool.ts` | `createHostPool`: the hosts that are live, one per hosted declaration, the cap, which one sleeps for room, the private-window rule and the end of a host. No Electron |
 | `channel.ts` | `createChannel`: the browser's end of one host's channel. A call to the integration with a timer at its deadline, and the `use` and `call-code` requests it makes back, each wrapped in the broker's doors for its principal. No Electron |
 | `channel-hub.ts` | `createChannelHub`: gives each host the pool forks its channel, closes it when the host exits, and finds the channel of an installed integration's host, starting the host when none runs. No Electron |
+| `component-handler.ts`, `component-launch.ts` | A component's host: `createComponentHandler` holds the module and the files of its jco output once, checks each against the pin and the module against the declared hash, and answers only those bytes, with the document of its own at `COMPONENT_DOCUMENT_PATH` (No Electron); `ComponentLaunch`, what main tells that document through a launch argument |
+| `component-egress.ts` | `answerEgressAsks`: a component host's question whether its integration holds its network now, answered from the browser's record at each start of the component's Worker and only to the host's main frame (No Electron) |
 | `installed-host-spec.ts` | `installedHostSpec`: what starts the host of an installed integration, read from the registry and the record of what the person accepted, and whether it is started with the network (`egress`); `checkedHostSpec`, the same for a node an install is testing, which has no row or record yet and runs with no network. No Electron |
 | `node-hosting.ts` | `createNodeHosting`: the host an install starts to test a page node over the bundle it just pinned, its channel expected before the host forks, and the end that stops the host and clears its storage. No Electron |
 | `net-bridge.ts` | `createHostNet`: the browser's end of `orivonIntegration.net` for one host of an egress integration. A request on the host's own web contents is answered for the principal the pool bound to the host, from its main frame only; each socket is the broker's own, filed under that principal, and its bytes travel on a port of its own. No Electron |
+| `tunnel-bridge.ts` | `createTunnelBridge`: the browser's end of the connections routed through one tunnel integration's host. Opens a stream with `tunnel-open`, hands the host's main frame the port of that stream, and relays its bytes behind the socket relay's credit windows, trusting nothing the document sends: an overrun, an oversize frame or a frame of another kind errors the stream. Streams are capped apart from the channel's calls. No Electron |
 | `integration-host-subsystem.ts` | Publishes `ctx.integrationHost`, the pool over this process's registry and routes, and stops every host when the browser quits |
 | `seal-test-seam.ts`, `install-seal-seam.ts` | Test builds only: opens the seal probe's page in a host or in a control session with none of its belts, for `test/integrations/e2e-host-seal.test.ts` |
 
-**Tied to Electron?** Every file but `host-partition.ts`, `host-handler.ts`, `host-process.ts`, `host-pool.ts`, `installed-host-spec.ts`, `node-hosting.ts`, `net-bridge.ts`, `channel.ts` and `channel-hub.ts`, which run under plain vitest. The host itself
+**Tied to Electron?** Every file but `host-partition.ts`, `host-handler.ts`, `component-handler.ts`, `component-launch.ts`, `component-egress.ts`, `host-process.ts`, `host-pool.ts`, `installed-host-spec.ts`, `node-hosting.ts`, `net-bridge.ts`, `tunnel-bridge.ts`, `channel.ts` and `channel-hub.ts`, which run under plain vitest. The host itself
 is a page, a message channel and a session policy, which an engine without Electron can supply
 ([`integration-hosting.md`](../../../docs/architecture/integration-hosting.md)).
 
@@ -33,7 +36,7 @@ is a page, a message channel and a session policy, which an engine without Elect
 bypass rule in [`../route/route-controller.ts`](../route/route-controller.ts), and [`../shell/lock-navigation.ts`](../shell/lock-navigation.ts).
 `channel.ts` and `channel-hub.ts` also use [`../../integrations/host-protocol.ts`](../../integrations/host-protocol.ts) (the messages and their validators),
 [`../../standards/call-context.ts`](../../standards/call-context.ts) (depth and deadline arithmetic), and from the broker the error and principal
-helpers, `untilEnded` and the result checks of the use transport ([`../../broker/transport/`](../../broker/transport/)), and the types of its use methods. `net-bridge.ts` also uses the broker's net dispatch, its pending dials, port registry and control limiter ([`../../broker/transport/`](../../broker/transport/)), so a host's sockets are the broker's own and not a second implementation.
+helpers, `untilEnded` and the result checks of the use transport ([`../../broker/transport/`](../../broker/transport/)), and the types of its use methods. `net-bridge.ts` also uses the broker's net dispatch, its pending dials, port registry and control limiter ([`../../broker/transport/`](../../broker/transport/)), so a host's sockets are the broker's own and not a second implementation. `tunnel-bridge.ts` uses the same relay's credit windows (`port-pump.ts`, `port-sink.ts`, `port-messages.ts`) for the bytes of a stream, and the subsystem also reaches [`../route/integration-tunnel-server.ts`](../route/integration-tunnel-server.ts) (the loopback server over the streams of a tunnel integration's host) and `../route/isolation-secret.ts` (the profile's secret).
 
 **What it must never import.** The broker's capabilities, a grant, a reach or the app's own session (`channel.ts` takes the broker's two doors for an integration as functions and imports its helpers and types only): a host is handed nothing of the site
 it works for, and no arm of [`../sessions/session-attribution.ts`](../sessions/session-attribution.ts) may ever name a host's
@@ -136,3 +139,10 @@ directory that holds only the copies of the integrations the person allowed in p
 installed integration whose rows are not all allowed there as well (`private-window`). A spec of kind `on-the-fly` (an
 integration its own site used with no install) never reads that switch; nothing resolves one yet. The host's sessions live in
 the private directory and go with it; a host never writes into the profile.
+
+**A component's host serves the bytes it checked, not the bundle.** The loader's handler hashes the pinned tree when it is built and
+does not hash again per request, which is right for a page and leaves a window for a component: its glue is code the browser runs
+in a Worker. `createComponentHandler` therefore reads the module and the output folder once when the host starts, checks every file
+against its leaf in the pin and the module against the hash the declaration states, and answers from those bytes alone. A path
+outside the output folder, and the module itself, are not served; the document is the browser's own and is not the bundle's file of
+the same name. The policy is the baseline for a bundle that holds nothing, so `script-src` stays `'self'`.

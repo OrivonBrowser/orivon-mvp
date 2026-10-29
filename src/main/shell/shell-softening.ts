@@ -39,7 +39,7 @@ export function badgeOf (score: Web3Score): QuestionBadge | undefined {
 export function shownScoreOf (score: Web3Score | null, mix: Mix = NO_MIX): ShownScore | undefined {
   if (score === null) return undefined
   const shown = score.judgedBy !== undefined && !score.overridden && !score.pending && !score.unreachable
-  return { judged: shown && mix.unlock, level: score.level, anyWarning: mix.warnings.length > 0, badge: badgeOf(score) }
+  return { judged: shown && mix.unlock, level: score.level, anyWarning: mix.warnings.length > 0, warnings: mix.warnings, badge: badgeOf(score) }
 }
 
 export function createShellSoftening (deps: ShellSofteningDeps): SofteningLookup {

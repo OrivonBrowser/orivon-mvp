@@ -37,11 +37,14 @@ import type { RouteService } from './route/route-service.js'
 import type { StandardsService } from './standards/standards-service.js'
 import type { BuiltinHealth } from './integrations/builtin-health.js'
 import type { IntegrationHost } from './integration-host/integration-host-subsystem.js'
+import type { CatalogueService } from './integrations/catalogue-service.js'
 import type { IntegrationInstall } from './integrations/integration-install.js'
 import type { IntegrationsService } from './integrations/integrations-service.js'
 import { createPublishedSlot } from './published-slot.js'
+import { integrationHealthSlot, integrationHostSlot, integrationInstallSlot, integrationsSlot, catalogueSlot, standardsSlot } from './registry-integrations.js'
+import type { IntegrationsContext } from './registry-integrations.js'
 
-export interface SubsystemContext {
+export interface SubsystemContext extends IntegrationsContext {
   readonly app: App
   /**
    * This process is a private session: it keeps nothing after it ends, so a subsystem that would
@@ -142,7 +145,7 @@ export interface SubsystemContext {
    */
   readonly showNotice: ((notice: { readonly title: string, readonly message: string }) => void) | undefined
   /**
-   * `orivon.trust.websiteScore`'s lookup (ADR-0058), which asks the person's Web3 Score provider through the shell's
+   * `orivon.trust.websiteScore`'s lookup (ADR-0058), which asks the person's Web3 Score providers through the shell's
    * settings and network stack. Published in `main/index.ts` once the shell exists, so a reader treats `undefined` as
    * routine early in startup and reads it at the moment of the call, as `../broker/transport/ipc.ts` does.
    */
@@ -159,33 +162,6 @@ export interface SubsystemContext {
    * critical and listed above the broker: an app flagged as routed whose route did not start would go direct.
    */
   readonly routes: RouteService | undefined
-  /**
-   * The standards of this process (`./standards/`): the registry of modules, the router that sends a call of a code to
-   * its provider, the tracker of calls waiting, the providers and their connection levels. Published by
-   * `standardsSubsystem`, which is critical (an official module that differs from its pin must stop the launch) and
-   * listed above the broker, so that what the broker is given from it exists first.
-   */
-  readonly standards: StandardsService | undefined
-  /**
-   * The registry of this profile's integrations (`./integrations/`): the built-ins and the installed integrations in the
-   * person's order, and what they accepted for each. Published by `integrationsSubsystem`, which is listed below the
-   * loader; a private session's holds only the built-ins it allows and the copies the person allowed, and keeps its
-   * changes in memory. A reader treats `undefined` as routine early in startup.
-   */
-  readonly integrations: IntegrationsService | undefined
-  /**
-   * What adds and removes the integrations a site offers: reads the site, checks it, asks the person once and writes (`./integrations/install-runner.ts`).
-   * Published by `integrationInstallSubsystem`, listed below the loader, the broker and the integrations; a reader treats `undefined` as routine early in startup.
-   */
-  readonly integrationInstall: IntegrationInstall | undefined
-  /** The pool of sealed hosts (`./integration-host/`): starts one on demand, ends one before its integration is removed. Published by `integrationHostSubsystem`; `undefined` is an integration with no host. */
-  readonly integrationHost: IntegrationHost | undefined
-  /**
-   * What each row of the registry reports about itself: working, starting, needs setup or failing. Published once the
-   * settings are read (`../main/networks/builtins-runner.ts`), as it reads them and the nodes; a reader treats `undefined`
-   * as a row with nothing to report.
-   */
-  readonly integrationHealth: BuiltinHealth | undefined
   /**
    * The question `orivon.use` puts to the person before a site may use a standard (`./consent/code-grant-subsystem.ts`): drawn in
    * the asking tab's panel, one per site at a time, and answered with the groups left on. Published by `codeGrantSubsystem`, which
@@ -267,11 +243,6 @@ const scoreSofteningForSlot = createPublishedSlot<SofteningLookup>('scoreSofteni
 const websiteScoreSlot = createPublishedSlot<(origin: string, address: string) => Promise<WebsiteScore>>('websiteScore', 'a second one would keep a second set of per-caller caches, and a page could tell them apart')
 const schemeHostSlot = createPublishedSlot<SchemeHost>('schemeHost', 'a second one would keep a second queue of links, and an app would hear each link from only one of them')
 const routesSlot = createPublishedSlot<RouteService>('routes', 'a second one would keep a second set of fronts, and a session could be pointed at one the broker does not know')
-const integrationsSlot = createPublishedSlot<IntegrationsService>('integrations', 'a second one would hold a second registry of the person\'s integrations, and a change made to one would not reach what the other keeps')
-const integrationInstallSlot = createPublishedSlot<IntegrationInstall>('integrationInstall', 'a second one would keep a second line of installs, and two of them could add the same integration at once')
-const integrationHostSlot = createPublishedSlot<IntegrationHost>('integrationHost', 'a second one would run a second set of hosts, so the cap on live hosts and the end of a host before its integration is removed would each cover only part of them')
-const integrationHealthSlot = createPublishedSlot<BuiltinHealth>('integrationHealth', 'a second one would report a row working that the first reports needing setup')
-const standardsSlot = createPublishedSlot<StandardsService>('standards', 'a second one would hold a second registry and a second set of providers, and a call could be answered by a provider the person never ordered')
 const showNoticeSlot = createPublishedSlot<(notice: { readonly title: string, readonly message: string }) => void>('showNotice', 'a second one could draw a message somewhere the first does not')
 
 class SubsystemContextImpl implements SubsystemContext {
@@ -347,6 +318,10 @@ class SubsystemContextImpl implements SubsystemContext {
 
   get integrationInstall (): IntegrationInstall | undefined {
     return integrationInstallSlot.get(this)
+  }
+
+  get catalogue (): CatalogueService | undefined {
+    return catalogueSlot.get(this)
   }
 
   get integrationHealth (): BuiltinHealth | undefined {
@@ -466,30 +441,15 @@ export function publishRoutes (ctx: SubsystemContext, routes: RouteService): voi
   routesSlot.publish(ctx, routes)
 }
 
-/** The one sanctioned way to set `ctx.standards` -- see `publishBroker`'s own doc; same guarantee, same reason. */
-export function publishStandards (ctx: SubsystemContext, standards: StandardsService): void {
-  standardsSlot.publish(ctx, standards)
-}
-
-/** The one sanctioned way to set `ctx.integrationHost` -- see `publishBroker`'s own doc; same guarantee, same reason. */
-export function publishIntegrationHost (ctx: SubsystemContext, host: IntegrationHost): void {
-  integrationHostSlot.publish(ctx, host)
-}
-
-/** The one sanctioned way to set `ctx.integrations` -- see `publishBroker`'s own doc; same guarantee, same reason. */
-export function publishIntegrations (ctx: SubsystemContext, integrations: IntegrationsService): void {
-  integrationsSlot.publish(ctx, integrations)
-}
-
-/** The one sanctioned way to set `ctx.integrationInstall` -- see `publishBroker`'s own doc; same guarantee, same reason. */
-export function publishIntegrationInstall (ctx: SubsystemContext, install: IntegrationInstall): void {
-  integrationInstallSlot.publish(ctx, install)
-}
-
-/** The one sanctioned way to set `ctx.integrationHealth` -- see `publishBroker`'s own doc; same guarantee, same reason. */
-export function publishIntegrationHealth (ctx: SubsystemContext, health: BuiltinHealth): void {
-  integrationHealthSlot.publish(ctx, health)
-}
+export {
+  publishCatalogue,
+  publishIntegrationHealth,
+  publishIntegrationHost,
+  publishIntegrationInstall,
+  publishIntegrations,
+  publishStandards
+} from './registry-integrations.js'
+export type { IntegrationsContext } from './registry-integrations.js'
 
 export {
   criticalFailureMessage,

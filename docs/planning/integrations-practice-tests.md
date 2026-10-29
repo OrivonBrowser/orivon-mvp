@@ -1373,6 +1373,33 @@ PT-S2-06-2  A row Orivon turned off reads its reason at a glance and offers only
 
 ### S2-07a Integration detail page with provider overrides, verified badge, connection level
 
+```
+PT-S2-07a-1  Helios's detail page reads right while syncing, after sync, and with the light client off
+  Added:     2026-10-28, S2-07a, branch wip/int-S2-07a
+  Check:     the page of the built-in Ethereum light client tells the truth about the node as it starts, as it is ready and as it is switched off, and its Health, connection line and private-windows answer follow
+  Why here:  the specs pin the words for a given health; only the real light client shows how long each state lasts, whether the page keeps up with it, and whether the connection line is still on screen when the rating comes back late
+  Setup:     the ordinary build with ORIVON_ETH_LIGHT_CLIENT=on, a profile that has never run the light client; the Integrations page open on the entry for the Ethereum light client
+  Steps:     1. Open orivon://integrations, choose Network nodes and open the Ethereum light client. Read Health at once. 2. Wait until the client has synced and read it again, and the connection line. 3. Turn the switch in Health off and read the page. 4. Turn it on again. 5. Open the page in a private window and read the Private windows part
+  Expected:  step 1 says it is starting and the switch is on; step 2 says Working, and the connection line names a level and who rated it (or says not rated); step 3 says Off, the line about what it provides stays, Restart is gone; step 4 goes back through starting to Working; step 5 says Orivon runs it there too and offers no switch
+  Failure:   the page keeps saying starting after the client is ready, the connection line is blank or shows an old level, Restart stays after the switch is off, or a private window offers the switch
+  Evidence:  a screenshot of the page in each state
+  Status:    open
+```
+
+```
+PT-S2-07a-2  A real private window opened from a profile with an allowed score provider: the provider answers for a site, and nothing changed there is in the profile after it closes
+  Added:     2026-10-28, S2-07a, branch wip/int-S2-07a
+  Check:     the provider the person allowed in private windows answers for a site there, and a move or a switch made there is gone with the window
+  Why here:  the spec proves the copy and the files; only a real window shows a score answered by the copy's provider for a real site, and that closing the window leaves the profile as it was
+  Setup:     the ordinary build; a profile with a Web3 Score provider installed from a site and allowed on its page, another installed integration of the same site left not allowed, and a reachable site to open
+  Steps:     1. Open a private window from the menu. 2. Open orivon://integrations, choose Scores and read the list. 3. Move the provider above the built-in and switch the built-in off. 4. Open the site and read its shield. 5. Close the private window and open a normal one on the profile. 6. Open the same list
+  Expected:  step 2 lists the built-in provider and the allowed one and no other integration of the site; step 4 shows a shield answered by the first provider; step 6 lists the providers in the order they had, with the built-in on, and the integration that was not allowed is listed
+  Failure:   the provider is missing in the private window, the engine of the same site is listed there, or the move or the switch is still there in the normal window
+  Evidence:  a screenshot of the list in each window, and the profile's integrations folder compared before and after
+  Status:    open
+```
+
+
 ### S2-07b Health view, Loading view moved, Settings 'Integrations' entry
 
 ### S2-08a Several Web3 Score providers: registry list, per-provider clients, pure mixer
@@ -1941,6 +1968,19 @@ PT-S4-12b-1  A real Tor tunnel integration carries a website, and the site's oth
 ### S4-13b Verifier resolves installed namespaces through NAMES_0_1 via S4-13a's fixture resolver
 
 ### S4-14 Component-hosted egress: wasi:sockets bound to broker sockets under the integration
+
+````
+PT-S4-14-1  A real component node in the host's Worker syncs headers from the Bitcoin network through broker sockets, under the whole-browser tunnel
+  Added:     2026-10-29, S4-14, branch wip/int-S4-14
+  Check:     A Bitcoin node built as a WebAssembly component, installed from a site and holding its network grant, connects to public peers from inside the host's Worker, downloads block headers and answers BTC_NET_0_1 getBlockHeight from them, with every connection signed in to the tunnel as the integration
+  Why here:  The unit tests and the fixture drive the binding against a loopback echo; only a real peer-to-peer protocol with many connections, long reads and a real tunnel shows the throughput of a read and a write that each cost a round trip between the Worker and the host document, and whether a node can keep up with a few thousand headers
+  Setup:     A light Bitcoin node as a WASI 0.2 component of the orivon:integration world with jco output beside it (for example a rust-bitcoin header-sync client built for wasm32-wasip2), offered by a site as a network-node integration with hosting component. The e2e build with Send everything through the tunnel on and a SOCKS5 proxy that logs the user name of each sign-in and the destination. Network access to Bitcoin mainnet peers
+  Steps:     1. Install the site, grant its network and start the host. 2. Call getBlockHeight and wait for the node to report a height. 3. Note the time it took to download the first 5,000 headers and the number of connections it opened. 4. Read the proxy's log. 5. Take the network grant back in Settings while it syncs, then call getBlockHeight again
+  Expected:  Step 2 reports a height above 0 and rising. Step 3 gives a headers-per-second figure to put in the hosting document, to compare with the same node run directly. Step 4 shows every connection under one user name, the integration's, and no destination on the local network. Step 5 ends the sockets with revoked, the node stops instead of retrying, and the next call starts a Worker with no sockets
+  Failure:   A figure so low that a sync takes days: a round trip per read and write is too slow and the Worker needs a transferred stream or a larger read. A connection under another user name: the sockets are not filed under the integration. A node that keeps connecting after step 5: the take-back did not reach the Worker
+  Evidence:  The proxy's log, the figures of steps 2 and 3, and the node's answer after step 5
+  Status:    open
+````
 
 ### S4-15 Node-runner panel and the resource-sharing group convention
 
@@ -2654,5 +2694,20 @@ PT-FX-25-1  A Web3site opened twice while its first download runs is kept offlin
   Expected:  Step 4 lists the site. Step 5 shows no staging/ folder, or an empty one. Step 6 shows 41 files (40 and the manifest), each equal to its published bytes. The log has no line naming a staging area that could not be cleared, and none with ENOTEMPTY
   Failure:   A site never listed, with a log line "the bundle for ... could not be written to local storage": a fetch lost its staged files to the other one. A staging/ folder that still holds folders: an area nobody ended; read the log for the install that did not reach its clear. A file whose hash differs: the other fetch's bytes were committed under this one's tree
   Evidence:  The log lines for the origin, the listing of staging/ and the hash comparison
+  Status:    open
+````
+
+### FX-38 An installed component integration answers the codes it provides to a page, through the router
+
+````
+PT-FX-38-1  A page of a site calls a code that a component of its own site provides, on Windows and macOS, and a failure of the component reaches it as unavailable
+  Added:     2026-10-29, FX-38, branch wip/int-FX-38
+  Check:     A page of a Web3site that defines a code and offers a logic component that provides it gets a handle from orivon.use, calls a function on it and is answered by the component; a call the component fails rejects with unavailable
+  Why here:  The end-to-end spec runs on Linux; whether a hidden host's Worker starts a WebAssembly component at the first call that arrives through the router, with the page's tab open, on Windows and macOS, is only seen there
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, run through the headless launcher. The site test/apps/integrations/component-logic/ served as a fixture .eth name (the spec test/integrations/e2e-component-integration.test.ts shows how), installed with the test build's install seam
+  Steps:     1. Open the site in a tab and answer Grant all on the first visit; wait until the tab has reloaded as the app. 2. From the tab's page script call orivon.use for CALC_0_1@component-logic.eth and call add(2, 40) on the handle. 3. Call divide(1, 0) on the same handle. 4. End the integration's host with the seam and call add(20, 22) again
+  Expected:  Step 2 answers 42. Step 3 rejects with unavailable. Step 4 answers 42 from a host started again by the call
+  Failure:   A null handle in step 2: the router has no provider for the component's row. A call that never settles in step 2: the Worker did not start on this system. Step 4 answering unavailable: the host is not started by a call that finds none
+  Evidence:  What the page recorded for each call, and the host's log lines for its start and exit
   Status:    open
 ````

@@ -2,7 +2,7 @@
 
 **What lives here.** `schema.ts` is every setting in one table: its default and what a value has to
 be to be accepted (an option from a list, a boolean, an integer in bounds, text of a limited length
-that passes a check). `settings-store.ts` holds the person's choices for this profile in memory and
+that passes a check). A setting whose choices depend on something the table cannot know registers a check with `useChoiceCheck`, which `set` and `describeSettings` ask and the parse of the file does not: `network.route.kind` keeps a saved `integration` whatever the registry says when the file is read, and offers and accepts it only while a tunnel integration is active. `settings-store.ts` holds the person's choices for this profile in memory and
 in `<userData>/settings.json`, tells listeners about each change, and validates everything it is
 given. `settings-file.ts` is what the file's text holds once validated, and `readSettingBeforeReady`, which
 reads one value ahead of everything for a setting Chromium takes at start (Global Privacy Control; the store
@@ -12,7 +12,7 @@ whose effect is not read on demand (today the theme).
 **What it depends on.** [`../browsing/search-engines.ts`](../browsing/search-engines.ts) (the
 custom search template's check, and the check of the engine each search mode uses, which reads the engines open in the registry), [`../storage/`](../storage/) (the debounced write) and
 [`../../broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts)
-(`writeFileAtomic`). `proxy-checks.ts` reads the `host:port` of the SOCKS5 proxy a routed app uses. No `electron` import: the theme applier is handed the object it sets.
+(`writeFileAtomic`). `proxy-checks.ts` reads the `host:port` of the SOCKS5 proxy a routed app uses. `rpc-checks.ts` holds the checks of the Ethereum server settings and asks [`../../protocols/verifier-host/light-client/server-address.ts`](../../protocols/verifier-host/light-client/server-address.ts) what an address may be: pure code, the one the Settings page asks too. A text setting may hold a key (the Ethereum server addresses do): it is never reported (a report states switches and choices only), and `NYM_HELD_SETTINGS` empties it for a private window held to Nym. No `electron` import: the theme applier is handed the object it sets.
 
 **What it must never import.** [`../shell/`](../shell/): the shell reads settings, never the reverse.
 

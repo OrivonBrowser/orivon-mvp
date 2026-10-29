@@ -3,6 +3,7 @@
 // set by the page being asked about.
 import { h } from '../../pages/shared/dom.js'
 import { stopIcon } from '../../pages/shared/icons.js'
+import { isWarningLine } from '../../../trust/warning-words.js'
 import { paintShield, web3Shield } from '../../web3-shield.js'
 import type { QuestionBadge, QuestionOption, RiskLevel } from '../../../main/shell/question/question-rows.js'
 
@@ -31,10 +32,11 @@ export function scoreBadge (badge: QuestionBadge): HTMLElement {
   return element
 }
 
-/** Short lines under the message, written `Label: value`: the label is the dim part. */
+/** Short lines under the message, written `Label: value`: the label is the dim part. A provider's warning is red, label and all. */
 export function factLines (facts: readonly string[]): HTMLElement | undefined {
   if (facts.length === 0) return undefined
   return h('ul', { className: 'q-facts' }, ...facts.map((fact) => {
+    if (isWarningLine(fact)) return h('li', { className: 'q-fact q-fact-warning' }, fact)
     const cut = fact.indexOf(': ')
     return cut < 1 ? h('li', { className: 'q-fact' }, fact) : h('li', { className: 'q-fact' }, h('span', { className: 'q-fact-label' }, `${fact.slice(0, cut)}: `), fact.slice(cut + 2))
   }))
@@ -56,7 +58,7 @@ export function optionList (options: readonly QuestionOption[], picked: (id: str
     const row = h('button', { type: 'button', className: 'q-option' },
       h('span', { className: 'q-radio' }),
       h('span', { className: 'q-option-text' }, h('span', { className: 'q-option-message' }, option.message), option.detail === undefined ? null : h('span', { className: 'q-option-detail' }, option.detail)),
-      option.tag === undefined ? null : h('span', { className: 'q-option-tag' }, option.tag))
+      option.score !== undefined ? scoreBadge({ level: option.score }) : option.tag === undefined ? null : h('span', { className: 'q-option-tag' }, option.tag))
     row.setAttribute('role', 'radio')
     row.dataset['option'] = option.id
     return row

@@ -14,6 +14,7 @@ import { createPendingDials } from '../../broker/transport/pending-dials.js'
 import { createPendingUses } from '../../broker/transport/pending-uses.js'
 import type { PortDeliveryOptions } from '../../broker/transport/relay/deliver-port.js'
 import { createPortRegistry } from '../../broker/transport/relay/port-registry.js'
+import type { PortRegistry } from '../../broker/transport/relay/port-registry.js'
 import type { ControlEvent, PortDeliveryFrame, PortPair, PortTransport, RegisteredSocket } from '../../broker/transport/relay/port-transport.js'
 import { toFailureResponse } from '../../broker/transport/response-envelope.js'
 import { withTimeout } from '../../broker/transport/with-timeout.js'
@@ -48,8 +49,21 @@ export interface HostNet {
 
 export function createHostNet (deps: HostNetDeps): HostNet {
   const { principal, mainFrame } = deps
-  const registry = createPortRegistry<RegisteredSocket>()
+  /** The ids of the sockets this host holds, so the end of the host can close what its ports have not; a socket the relay releases leaves it with the registry. */
   const open = new Map<string, () => Promise<void>>()
+  const ended = new AbortController()
+  const held = createPortRegistry<RegisteredSocket>()
+  const registry: PortRegistry<RegisteredSocket> = {
+    register: (owner, id, value) => {
+      held.register(owner, id, value)
+      open.set(id, value.close)
+    },
+    get: held.get,
+    remove: (owner, id) => {
+      held.remove(owner, id)
+      open.delete(id)
+    }
+  }
 
   /**
    * `deliverPort`'s counterpart for a host. A port is a bearer capability, so it is handed to the frame that asked only if that frame
@@ -70,21 +84,13 @@ export function createHostNet (deps: HostNetDeps): HostNet {
 
   const transport: PortTransport = { createPortPair: deps.createPortPair, registry, dials: createPendingDials(), uses: createPendingUses(), deliver }
 
-  /** The ids of the sockets this host holds, so the end of the host can close what its ports have not. */
-  const track = (id: string): void => {
-    const entry = registry.get(principal, id)
-    if (entry !== undefined) open.set(id, entry.close)
-  }
-
   async function run (event: ControlEvent, method: NetControlMethod, id: string, payload: unknown, timeoutMs: number): Promise<unknown> {
     const frame = event.senderFrame
     const pending = frame !== null && (method === 'net.connect' || method === 'net.connectSecure') ? transport.dials.begin(frame, principal, id) : undefined
     try {
       return await withTimeout(async (abandoned) => {
-        const dial = pending?.signal === undefined ? abandoned : AbortSignal.any([abandoned, pending.signal])
-        const result = await dispatchNet({ net: deps.net as Broker['net'] }, principal, method, payload, event, transport, dial)
-        if (typeof result === 'object' && result !== null && typeof (result as { id?: unknown }).id === 'string') track((result as { id: string }).id)
-        return result
+        const dial = AbortSignal.any([abandoned, ended.signal, ...(pending?.signal === undefined ? [] : [pending.signal])])
+        return await dispatchNet({ net: deps.net as Broker['net'] }, principal, method, payload, event, transport, dial)
       }, timeoutMs)
     } finally {
       pending?.end()
@@ -108,6 +114,7 @@ export function createHostNet (deps: HostNetDeps): HostNet {
       }
     },
     close: async () => {
+      ended.abort()
       const closing = [...open.values()]
       open.clear()
       await Promise.allSettled(closing.map(async (close) => { await close() }))
