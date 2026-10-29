@@ -9,6 +9,8 @@ export interface ComponentLaunch {
   readonly base: string
   /** Whether the component's type reaches the network. Whether it holds that reach now is asked at each start of its Worker. */
   readonly egress: boolean
+  /** Whether the host serves a run before any grant exists, so the component's glue may name sockets and every socket it opens is refused. */
+  readonly offline?: boolean
   /** The functions the component answers for each code it provides, by the names the code's module defines. */
   readonly codes: Readonly<Record<string, readonly string[]>>
 }
@@ -34,9 +36,9 @@ export function parseComponentLaunch (argv: readonly string[]): ComponentLaunch 
     return undefined
   }
   if (typeof parsed !== 'object' || parsed === null) return undefined
-  const { glue, base, egress, codes } = parsed as Record<string, unknown>
-  if (typeof glue !== 'string' || typeof base !== 'string' || typeof egress !== 'boolean' || typeof codes !== 'object' || codes === null || Array.isArray(codes)) return undefined
+  const { glue, base, egress, offline, codes } = parsed as Record<string, unknown>
+  if (typeof glue !== 'string' || typeof base !== 'string' || typeof egress !== 'boolean' || (offline !== undefined && typeof offline !== 'boolean') || typeof codes !== 'object' || codes === null || Array.isArray(codes)) return undefined
   const entries = Object.entries(codes)
   if (entries.length === 0 || entries.length > MAX_CODES || !entries.every(([, names]) => isNames(names))) return undefined
-  return { glue, base, egress, codes: Object.fromEntries(entries) as Record<string, string[]> }
+  return { glue, base, egress, ...(offline === true ? { offline } : {}), codes: Object.fromEntries(entries) as Record<string, string[]> }
 }

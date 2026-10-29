@@ -108,7 +108,8 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
 /**
  * The spec of the host an install starts to test a network node before anything of the node is written: the declaration as the site
  * offers it, over the bundle just pinned. A page node runs from its declared entry and a component from the host's own document. It has
- * no network and no reach of its own, a component's Worker included, and it is not the host a later start of the installed node makes.
+ * no network and no reach of its own: a component's Worker may name sockets in its glue, and every one it opens is refused. It is not
+ * the host a later start of the installed node makes.
  * Null when the origin or the declaration cannot name a host, the node names no page, or the module of a component is not one this
  * origin can serve or provides a code the browser knows no function of.
  */
@@ -127,7 +128,7 @@ export function checkedHostSpec (origin: string, declaration: NetworkNodeIntegra
   }
   if (effectiveHosting(declaration) === 'component') {
     const host = componentHost(origin, declaration, functionsOf, false)
-    return host === null ? null : { ...common, entryUrl: host.entryUrl, source: { storage: bundles, bundleHash, component: host.module }, component: host.component }
+    return host === null ? null : { ...common, entryUrl: host.entryUrl, source: { storage: bundles, bundleHash, component: host.module }, component: { ...host.component, offline: true } }
   }
   if (declaration.entry === undefined) return null
   const path = entryCanonicalPath(origin, declaration.entry)

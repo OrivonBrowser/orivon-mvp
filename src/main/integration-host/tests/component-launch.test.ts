@@ -14,6 +14,13 @@ describe('what a component\'s host document is told when it starts', () => {
     expect(parseComponentLaunch(['--no-sandbox', componentLaunchArgument(LAUNCH), '--other'])).toEqual(LAUNCH)
   })
 
+  it('carries an offline run only when it is one, and reads nothing from an offline that is not a boolean', () => {
+    const offline = { ...LAUNCH, offline: true }
+    expect(parseComponentLaunch([componentLaunchArgument(offline)])).toEqual(offline)
+    expect(parseComponentLaunch([componentLaunchArgument({ ...LAUNCH, offline: false })])).toEqual(LAUNCH)
+    expect(parseComponentLaunch([`--orivon-integration-component=${JSON.stringify({ ...LAUNCH, offline: 'yes' })}`])).toBeUndefined()
+  })
+
   it('has no launch when there is no argument: a host that is not a component\'s', () => {
     expect(parseComponentLaunch(['--no-sandbox'])).toBeUndefined()
   })

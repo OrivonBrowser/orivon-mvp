@@ -228,10 +228,11 @@ describe('checkedHostSpec for a component', () => {
   })
 
   it('is told no sockets even for a type that reaches the network, which an installed host of the same node is', () => {
-    expect(checkedHostSpec(ORIGIN, wasm, BUNDLES, HASH, functions)?.component?.egress).toBe(false)
+    expect(checkedHostSpec(ORIGIN, wasm, BUNDLES, HASH, functions)?.component).toMatchObject({ egress: false, offline: true })
     const grant = grantFor(wasm, ORIGIN, { bundleHash: HASH })
     const grants = { get: (asked: string) => (asked === grant.principal ? grant : undefined) }
     const installedSpec = installedHostSpec({ entries: () => seeded(installed(wasm, CODE)), grants } as unknown as Parameters<typeof installedHostSpec>[0], BUNDLES, integrationPrincipal(ORIGIN, 'wasm')!, functions)
     expect(installedSpec?.component?.egress).toBe(true)
+    expect(installedSpec?.component).not.toHaveProperty('offline')
   })
 })

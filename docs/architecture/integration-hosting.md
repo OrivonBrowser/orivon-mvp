@@ -241,11 +241,12 @@ makes this computer reachable from anything. A taken-back grant ends every socke
 it is rather than letting it retry, and the Worker's end closes every socket it held. The background instance is given sockets
 the same way, so a node can sync there.
 An install tests a component node in a host of its own before the person is asked, started like the host of an installed component
-but with no network: its Worker is built without sockets whatever the type, so glue that names them is refused there. The vectors of the
-node's codes go through the host's channel. A vector that the browser refuses before any call (arguments that break the declared
-shape) passes without the Worker, and a vector that needs an answer from the component fails when the component cannot start without
-sockets; a component that asks for sockets is held only to the vectors that need no answer from it. The host is ended and its
-storage cleared before the install goes on, and a component that fails a vector is never added.
+but with no network and no grant to read: its Worker is started `offline`, so glue that names `wasi:sockets` runs (a node that
+reaches the network always does) and the host document refuses every socket the component opens as `denied`, which a component
+reads as `PermissionDenied`. Glue that names `wasi:http` is refused there as everywhere. The vectors of the node's codes go through
+the host's channel, so a vector that expects an answer from the network fails the node unless the author marked it `live`, which an
+install skips. The host is ended and its storage cleared before the install goes on, and a component that fails a vector is never
+added.
 
 A component may also export `orivon:integration/background`, `run`, which keeps it working between calls. The browser starts it once, only
 under the integration's Background execution grant, in a second instance that shares the host's files with the instance serving
