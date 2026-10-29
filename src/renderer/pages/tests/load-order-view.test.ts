@@ -1,0 +1,29 @@
+import { describe, expect, it } from 'vitest'
+import { installedNote, loadOrderRowsOf } from '../shared/load-order-view.js'
+import type { LoadOrderRow } from '../shared/load-order-view.js'
+
+const row = (over: Partial<LoadOrderRow> = {}): LoadOrderRow => ({ id: 'https://source.example#mirror', mode: 'on', name: 'Example mirror', kind: 'ipfs', site: 'source.example', endpoint: 'https://gateway.example', builtIn: false, ...over })
+
+describe('what the table says of a row an installed integration brought', () => {
+  it('says an IPFS or Swarm row asking a server is verified, and which server learns what is opened', () => {
+    expect(installedNote(row())).toBe('Verified. Brought by source.example; gateway.example sees which content you open')
+    expect(installedNote(row({ kind: 'bzz', endpoint: 'https://bee.example:1633' }))).toBe('Verified. Brought by source.example; bee.example:1633 sees which content you open')
+  })
+
+  it('says only who brought a row that asks no server, or loads another kind of record', () => {
+    expect(installedNote(row({ endpoint: undefined }))).toBe('Brought by source.example')
+    expect(installedNote(row({ kind: 'arw' }))).toBe('Brought by source.example')
+    expect(installedNote(row({ site: undefined, endpoint: undefined }))).toBe('An integration you added')
+  })
+
+  it('does not call a row verified for an endpoint it cannot read', () => {
+    expect(installedNote(row({ endpoint: 'not a url' }))).toBe('Brought by source.example')
+  })
+})
+
+describe('loadOrderRowsOf', () => {
+  it('carries the endpoint of an installed row with the site that brought it', () => {
+    const source = { id: 'https://source.example#mirror', key: 'ipfs', type: 'data-gathering', state: 'on', order: 4, builtIn: false, name: 'Example mirror', site: 'source.example', endpoint: 'https://gateway.example' }
+    expect(loadOrderRowsOf([source])).toEqual([{ id: source.id, mode: 'on', name: 'Example mirror', builtIn: false, kind: 'ipfs', site: 'source.example', endpoint: 'https://gateway.example' }])
+  })
+})

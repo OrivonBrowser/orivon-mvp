@@ -126,4 +126,13 @@ describe('pageList', () => {
     expect(rows.find((row) => row.id === 'builtin:ipfs-node')?.health).toEqual({ status: 'failing', reason: 'It stopped', since: 1_700_000_000_000 })
     expect(rows.find((row) => row.id === 'https://other.example#mynode')?.health).toEqual({ status: 'working' })
   })
+
+  it('carries the endpoint of a data-gathering row that names one, and of no other row', () => {
+    const mirror = { type: 'data-gathering' as const, id: 'mirror', name: 'Example mirror', records: ['ipfs'], endpoint: 'https://gateway.example' }
+    const plain = { type: 'data-gathering' as const, id: 'plain', name: 'Plain', records: ['arw'] }
+    const rows = pageList(seeded(builtIn('ipfs-node', 'data-gathering', 'ipfs'), installed(mirror, 'ipfs'), installed(plain, 'arw')), MODULES).rows
+    expect(rows.find((row) => row.name === 'Example mirror')?.endpoint).toBe('https://gateway.example')
+    expect('endpoint' in (rows.find((row) => row.name === 'Plain') ?? {})).toBe(false)
+    expect('endpoint' in (rows.find((row) => row.builtIn) ?? {})).toBe(false)
+  })
 })

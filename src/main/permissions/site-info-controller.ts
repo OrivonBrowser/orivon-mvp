@@ -20,7 +20,7 @@ import type { TurnOnResult } from './site-switches.js'
 import { buildSiteTrust, providerIdFor, withProviderVerdict } from '../browsing/site-trust.js'
 import { buildSiteLoading } from '../browsing/site-loading.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
-import type { LoadRow } from '../../protocols/resolution/load-order.js'
+import type { InstalledRows, LoadRow } from '../../protocols/resolution/load-order.js'
 import type { LoadChoice } from '../../protocols/verifier-host/protocol.js'
 import { placementOf } from '../browsing/site-home.js'
 import { shownAt } from '../browsing/shown-name.js'
@@ -103,6 +103,8 @@ export interface LoadChoiceAccess {
   readonly setCrossCheck: (origin: string, on: boolean) => boolean
   /** The order the verifier loads by now. */
   readonly order: () => readonly LoadRow[]
+  /** What the rows an installed integration brought are called and load. */
+  readonly installedRows?: () => InstalledRows
   /** Resolves once the service workers a change of the site's choice took off are gone. */
   readonly workersDropped?: (origin: string) => Promise<void>
 }
@@ -365,7 +367,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
         trustSources.levelOverrideFor(origin), trustSources.deliveryOverrideFor(origin), localDevHash
       )
       const choices = trustSources.loadChoices
-      const loading = name === undefined || choices === undefined ? undefined : buildSiteLoading(choices.get(origin), choices.order(), name)
+      const loading = name === undefined || choices === undefined ? undefined : buildSiteLoading(choices.get(origin), choices.order(), name, choices.installedRows?.())
       const judgedId = providerIdFor(trust)
       const { verdict, mix } = await trustSources.providerVerdictFor(judgedId, PROVIDER_WAIT_MS, origin)
       const at = shownAt(origin, judgedId, localDevHash !== undefined)

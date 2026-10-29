@@ -5,7 +5,7 @@
 
 import { withIpfsSource } from '../../protocols/resolution/load-order.js'
 import type { LoadRow } from '../../protocols/resolution/load-order.js'
-import type { HostConfig } from '../../protocols/verifier-host/protocol.js'
+import type { EndpointSource, HostConfig } from '../../protocols/verifier-host/protocol.js'
 import type { RouteService } from '../route/route-service.js'
 import type { CheckpointRenewal } from './checkpoint-renewal.js'
 import { DEFAULT_ENDPOINTS } from './endpoints.js'
@@ -23,6 +23,8 @@ import type { VerifierStore } from './verifier-store.js'
 /** What `buildHostConfig` reads from the subsystem: its settings, routes and store as getters, so a later change reaches the next host start, and the renewal and listening gate it shares. */
 export interface HostConfigInputs {
   readonly loadOrder: () => readonly LoadRow[]
+  /** The installed sources the host loads through by asking a server. */
+  readonly endpointSources: () => readonly EndpointSource[]
   readonly ipfsLookupServiceChoice: () => boolean
   readonly routesOf: () => RouteService | undefined
   readonly renewal: CheckpointRenewal
@@ -72,10 +74,12 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
   }
   const gateways = seam?.gateways ?? DEFAULT_ENDPOINTS.gateways
   const loadOrder = effectiveLoadOrder(inputs.loadOrder(), seam)
+  const endpointSources = inputs.endpointSources()
   return {
     port: loopbackPort(),
     ...lightClient,
     loadOrder,
+    ...(endpointSources.length > 0 && { endpointSources }),
     gateways,
     // Through the tunnel nothing is reached around it, whatever the proxy check answers.
     unproxiedGateways: front === undefined ? await unproxiedGatewaysFor(gateways, seam !== undefined) : [],

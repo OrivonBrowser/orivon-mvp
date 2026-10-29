@@ -37,6 +37,8 @@ export interface PageRow {
   readonly builtIn: boolean
   /** The site that offered an installed row, as the address bar would show it; absent for a built-in. */
   readonly site?: string
+  /** The server an installed row of a data-gathering declaration asks for its records, when the declaration names one. */
+  readonly endpoint?: string
   readonly state: EntryState
   /** From 0, within the rows of its group. */
   readonly order: number
@@ -169,6 +171,7 @@ export function pageList (
       name: entry.name,
       builtIn: entry.builtIn,
       ...(entry.origin === undefined ? {} : { site: siteOf(entry.origin) }),
+      ...(entry.declaration?.type === 'data-gathering' && entry.declaration.endpoint !== undefined && { endpoint: entry.declaration.endpoint }),
       state: entry.state,
       order: entry.order,
       isDefault: entry.isDefault === true,

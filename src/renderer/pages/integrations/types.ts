@@ -26,6 +26,7 @@ export interface IntegrationRow {
   readonly name: string
   readonly builtIn: boolean
   readonly site?: string
+  readonly endpoint?: string
   readonly state: EntryState
   readonly order: number
   readonly isDefault: boolean
