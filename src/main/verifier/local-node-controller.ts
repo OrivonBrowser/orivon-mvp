@@ -185,6 +185,14 @@ export class LocalNodeController {
     return await this.settled()
   }
 
+  /** Stops the node, waits until its process is gone and asks for it again, forgetting a refusal remembered meanwhile. Answers as `ensure` does. */
+  async restart (): Promise<LocalNodeState> {
+    this.supervisor.idle()
+    await this.supervisor.whenGone()
+    this.refusedUntil = 0
+    return await this.ensure()
+  }
+
   /**
    * The person's switch for this node changed, or a reason it must not run did: a node that runs while it must not is
    * stopped and the state says why; one that may run again is asked for as usual, with no refusal remembered.
