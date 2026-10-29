@@ -30,10 +30,13 @@ export const SHARED_ORIGIN = 'orivon-shared-tunnel'
 export const NYM_PROFILE_ORIGIN = 'orivon-tunnel-profile'
 /** The identity of the proxy's profile: the same for every website whose entry is the person's proxy. Always on. */
 export const PROXY_PROFILE_ORIGIN = 'orivon-proxy-profile'
+/** The identity of the third-party tunnel's profile: the same for every website whose entry is the active tunnel integration. Always on. */
+export const THIRD_PARTY_PROFILE_ORIGIN = 'orivon-third-party-tunnel-profile'
 /** The identity of the direct profile: never routed, so its session is never pointed at a front. */
 export const DIRECT_PROFILE_ORIGIN = 'orivon-direct-profile'
 
-const PROFILE_ORIGINS: Readonly<Record<Profile, string>> = { nym: NYM_PROFILE_ORIGIN, socks5: PROXY_PROFILE_ORIGIN, direct: DIRECT_PROFILE_ORIGIN }
+const PROFILE_ORIGINS: Readonly<Record<Profile, string>> = { nym: NYM_PROFILE_ORIGIN, socks5: PROXY_PROFILE_ORIGIN, integration: THIRD_PARTY_PROFILE_ORIGIN, direct: DIRECT_PROFILE_ORIGIN }
+const PROFILE_ORIGIN_SET: ReadonlySet<string> = new Set(Object.values(PROFILE_ORIGINS))
 
 /** The identity a profile's session is prepared under. */
 export function profileOrigin (profile: Profile): string {
@@ -60,11 +63,18 @@ export interface RouteHubOptions {
   /** Builds the provider for one app and proxy where the proxy is not a SOCKS5 address (Nym); undefined falls back to SOCKS5 with a distinct username and password per app. */
   readonly providerFor?: (key: string, target: RouteTarget) => RouteProvider | undefined
   /**
-   * The integration (`integration:<origin>#<declarationId>`) that provides the tunnel `kind` now, or undefined. An integration
-   * whose own route is that tunnel leaves directly: it is the tunnel, and a route through itself would loop. Matched against the
-   * exact principal, so a sibling declaration or an integration active for another site is never exempt. Left out, no integration is.
+   * The integration (`integration:<origin>#<declarationId>`) that provides the tunnel `kind` now, or undefined: only the third-party
+   * tunnel has one, the active tunnel integration. An integration whose own route is that tunnel leaves directly: it is the tunnel,
+   * and a route through itself would loop. Matched against the exact principal, so a sibling declaration or an integration active
+   * for another site is never exempt. Left out, none is, and an origin that picked the third-party tunnel goes through the built-in one.
    */
   readonly activeTunnelPrincipal?: (kind: TunnelKind) => string | undefined
+  /**
+   * Whether it is not yet known if a tunnel integration is active (the registry is still starting). An origin that chose the
+   * third-party tunnel then waits on it: its route refuses, and does not go through the built-in tunnel, which the person did not
+   * choose for it. Left out, it is known.
+   */
+  readonly thirdPartyPending?: () => boolean
 }
 
 export interface RouteHub {
@@ -98,6 +108,11 @@ export interface RouteHub {
   closeTunnels: (origin: string) => void
   /** Called when an origin's route was switched on, off or to the other tunnel, and for every origin that goes through the proxy when its address changed. */
   onChange: (listener: (origin: string, routed: boolean, cause: RouteChangeCause) => void) => () => void
+  /**
+   * The active tunnel integration changed, or went: every origin that chose the third-party tunnel, by an entry or by the default as it
+   * was (`previousDefault`) or is, drops its connections and is told its route moved. Nothing is rewritten.
+   */
+  integrationChanged: (previousDefault?: TunnelKind) => void
   /** Resolves when the fronts of switched-off apps have stopped. */
   settled: () => Promise<void>
   dispose: () => Promise<void>
@@ -144,9 +159,10 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
    */
   const unreadableKind = (fallback: TunnelKind): TunnelKind => options.targetOf(fallback) !== undefined ? fallback : 'nym'
   /** The tunnel `origin` goes through when the default tunnel is `fallback` and the whole browser is `onEverywhere`, or undefined when it is not routed. */
-  const kindWith = (origin: string, fallback: TunnelKind, onEverywhere: boolean): TunnelKind | undefined => {
+  const chosenKind = (origin: string, fallback: TunnelKind, onEverywhere: boolean): TunnelKind | undefined => {
     if (origin === NYM_PROFILE_ORIGIN) return 'nym'
     if (origin === PROXY_PROFILE_ORIGIN) return 'socks5'
+    if (origin === THIRD_PARTY_PROFILE_ORIGIN) return 'integration'
     if (origin === DIRECT_PROFILE_ORIGIN) return undefined
     // The shared identity follows the browser-wide setting alone: an unreadable list puts every website in a tunnel profile, but Orivon's own requests do not change with it.
     if (origin === SHARED_ORIGIN) return onEverywhere ? fallback : undefined
@@ -154,6 +170,20 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
     const state = tunnelStateOf(store.stateOf(origin), onEverywhere, fallback)
     return state === 'off' ? undefined : state
   }
+  /**
+   * The built-in tunnel that carries what chose the third-party tunnel while none is active (it was removed, or switched off): the
+   * default tunnel when that is a built-in one with an address, else Nym. Never undefined and never direct, so a site's choice
+   * is not lost and nothing leaves unprotected for a moment.
+   */
+  const builtInKind = (): TunnelKind => {
+    const fallback = defaultKind()
+    return fallback !== 'integration' && options.targetOf(fallback) !== undefined ? fallback : 'nym'
+  }
+  /** Whether the third-party tunnel is carried by an integration now, or will be as soon as the registry says which. */
+  const integrationActive = (): boolean => options.activeTunnelPrincipal?.('integration') !== undefined || options.thirdPartyPending?.() === true
+  /** `kind` as it is carried now: the third-party tunnel is the integration while one is active, else the built-in tunnel. */
+  const present = (kind: TunnelKind | undefined): TunnelKind | undefined => kind === 'integration' && !integrationActive() ? builtInKind() : kind
+  const kindWith = (origin: string, fallback: TunnelKind, onEverywhere: boolean): TunnelKind | undefined => present(chosenKind(origin, fallback, onEverywhere))
   const kindOf = (origin: string): TunnelKind | undefined => kindWith(origin, defaultKind(), everywhere())
   const routed = (origin: string): boolean => kindOf(origin) !== undefined
   /** Where `origin`'s traffic leaves now, or undefined when it is not routed or its tunnel has no address. */
@@ -163,7 +193,7 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
   }
   /** Whose front and credentials carry `origin`'s traffic: an app its own; a website whose entry is a tunnel that tunnel's profile's, which every such website shares; any other website the shared one. */
   const identityOf = (origin: string): string => {
-    if (origin === SHARED_ORIGIN || origin === NYM_PROFILE_ORIGIN || origin === PROXY_PROFILE_ORIGIN || origin === DIRECT_PROFILE_ORIGIN || isApp(origin)) return origin
+    if (origin === SHARED_ORIGIN || PROFILE_ORIGIN_SET.has(origin) || isApp(origin)) return origin
     if (store.unreadable()) return profileOrigin(unreadableKind(defaultKind()))
     const entry = store.stateOf(origin)
     if (entry !== undefined && entry !== 'off') return profileOrigin(entry)
@@ -232,7 +262,7 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
       if (everywhere()) kinds.add(defaultKind())
       if (store.unreadable()) kinds.add(unreadableKind(defaultKind()))
       for (const [, entry] of store.entries()) if (entry !== 'off') kinds.add(entry)
-      return [...kinds]
+      return [...new Set([...kinds].map((kind) => present(kind) ?? kind))]
     },
     profileFor: (origin) => isApp(origin) ? undefined : store.unreadable() ? profileOf(unreadableKind(defaultKind())) : profileOf(store.stateOf(origin)),
     unreadable: () => store.unreadable(),
@@ -304,6 +334,16 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
         const is = routed(origin)
         if (!is) stopFront(origin)
         if (is !== was) emit(origin, is, 'switch')
+      }
+    },
+    integrationChanged: (previousDefault = defaultKind()) => {
+      health.clear()
+      // Every origin that chose the third-party tunnel, by an entry or by the default as it was or is now. An origin that chose another tunnel is where it was.
+      const candidates = new Set([SHARED_ORIGIN, THIRD_PARTY_PROFILE_ORIGIN, ...fronts.keys(), ...store.origins(), ...(options.installed?.() ?? [])])
+      for (const origin of candidates) {
+        if (chosenKind(origin, defaultKind(), everywhere()) !== 'integration' && chosenKind(origin, previousDefault, everywhere()) !== 'integration') continue
+        void fronts.get(origin)?.then((front) => { front.closeTunnels() }, () => {})
+        emit(origin, true, 'proxy')
       }
     },
     closeTunnels: (origin) => { void fronts.get(origin)?.then((front) => { front.closeTunnels() }, () => {}) },
