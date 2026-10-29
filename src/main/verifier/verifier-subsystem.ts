@@ -19,6 +19,7 @@ import { installFileFailureWatch, installPartitionStamp } from './partition-stam
 import { forEachWebsiteSession, websiteSessions } from '../sessions/website-sessions.js'
 import { createVerifierRequests } from './verifier-requests.js'
 import { createCodeFilesForgetter, createOriginProfileForgetter } from './code-partitions.js'
+import { createChunkDelivery } from './swarm-chunk-forgets.js'
 import { hostFieldsOf, LoadChoicesStore } from './load-choices.js'
 import { createChoiceWorkers } from './choice-workers.js'
 import type { ChoiceWorkers } from './choice-workers.js'
@@ -290,7 +291,7 @@ const hostConfigInputs: HostConfigInputs = {
 const { routeOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), choiceOf: choiceFieldsOf, summary: () => verifierView().summary })
 export { siteProvenance, verifierNameEvidence }
 
-const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsUnpinIn, verifierSwarmGet } = createVerifierRequests({
+const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget } = createVerifierRequests({
   startHost: () => { startHost() },
   listeningGate,
   supervisor: () => supervisor,
@@ -307,8 +308,11 @@ export { requestHost, verifierContentAddress, verifierEthContentCid, verifierEth
 /** The principals of the site at `origin` whose files in the IPFS node Delete forgets: the site's own, and each integration of it that asked the node to keep something. */
 export const principalsKeepingFor = (origin: string): string[] => verifierStore().codePartitions.principalsOf(origin)
 
+/** Sends the host the Swarm chunk rows a retirement queued for deletion, while it listens; at each start of the host too. */
+const deliverChunks = createChunkDelivery({ partitions: () => verifierStore().codePartitions, listening: () => fingerprint !== undefined, send: verifierSwarmForget, log: (line) => { console.error(`[verifier] ${line}`) } })
+
 /** What Delete and the removal of a profile's storage let go of in the IPFS node: every partition of a principal, and one profile of a site; each throws when something may remain. */
-const keptInTheNode = { partitions: () => verifierStore().codePartitions, pins: verifierIpfsPinsIn, unpin: verifierIpfsUnpinIn }
+const keptInTheNode = { partitions: () => verifierStore().codePartitions, pins: verifierIpfsPinsIn, unpin: verifierIpfsUnpinIn, deliverChunks }
 export const forgetCodeFiles = createCodeFilesForgetter(keptInTheNode)
 export const forgetKeptFilesInProfile = createOriginProfileForgetter(keptInTheNode)
 
@@ -392,6 +396,7 @@ export const verifierSubsystem: Subsystem = {
           hostAsleep = false
           noteVerifierListening(true)
           listeningGate.listening()
+          void deliverChunks()
           changed()
         },
         down: (reason) => {

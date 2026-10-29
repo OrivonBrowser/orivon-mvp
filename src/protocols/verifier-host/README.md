@@ -24,8 +24,8 @@ is the one file here that writes the profile, and only its own `swarm-chunks-*` 
 
 **What it must never import.** [`src/main/`](../../main/) beyond type-only imports: main starts it
 and talks to it over [`protocol.ts`](protocol.ts), and nothing else.
-[`../../main/verifier/`](../../main/verifier/) is its other side. The one exception runs the other way: four leaf files here
-(`light-client/endpoint-mask.ts`, `light-client/server-address.ts`, `local-rpc-fetch.ts`, `swarm-chunk-files.ts`) are imported by main, and the first two by the
+[`../../main/verifier/`](../../main/verifier/) is its other side. The one exception runs the other way: five leaf files here
+(`light-client/endpoint-mask.ts`, `light-client/server-address.ts`, `local-rpc-fetch.ts`, `swarm-chunk-files.ts`, `swarm-chunk-sites.ts`) are imported by main, and the first two by the
 Settings page, because each holds a rule main and the host must apply alike.
 
 **A local node is asked for before each mount that reads from it.** [`node-link.ts`](node-link.ts) serves any
@@ -115,6 +115,15 @@ data or all history replaces the salt, puts the host to sleep and deletes the fi
 (`main/verifier/forget-node-data.ts`), sparing the file of the salt in force then, or sparing none when the salt could not be replaced;
 the host deletes every `swarm-chunks-*` file ([`swarm-chunk-files.ts`](swarm-chunk-files.ts)) whose id is not its own salt's as it
 starts, before it opens anything, so a file main could not delete (Windows keeps an open file) goes at the next start.
+
+**Forgetting a partition's chunks.** The request `swarm-forget` names partition keys, not partitions: [`swarm-chunk-sites.ts`](swarm-chunk-sites.ts)'s
+`chunkStoreKeys(salt, partition)` gives the key of a partition's rows on the direct route and on each tunnel (the namespace
+[`swarm-chunk-memory.ts`](swarm-chunk-memory.ts) keeps them under), so main can queue a deletion on disk without writing a site's name in it. At most 256
+keys go in one request. `SwarmChunkDatabase.forget` deletes the rows of those keys (and their rows in the table that ages them) in one transaction, drops what
+still waits to be written for them, and takes their bytes off the count the cap is held against. It makes no file that does not exist, and a file that is
+damaged or of another layout is made again, which deletes the rows as well. Unlike the rest of the store it throws when rows may remain (a locked or
+unopenable file), because the person asked for them gone and main keeps the keys queued until the host answers. The chunks already in the host's memory stay
+until the process sleeps; the page a person deleted is not open (Delete refuses while it is), and a principal's code partition is renamed, so nothing asks for them.
 
 **Every request leaves through [`egress.ts`](egress.ts), over Electron's `net`, except a CCIP-Read
 request or a record's file when no proxy is configured, and the DNS-tamper fallback below.** A configured proxy
