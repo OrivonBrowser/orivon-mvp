@@ -38,6 +38,8 @@ function searchUrl (raw: Fields, path: string): string {
   return url
 }
 
+const ORIGIN_ONLY = /^https:\/\/[^/?#]+\/?$/
+
 /** Readers for every type but `account`, keyed by `type`. */
 export const TYPE_READERS: Readonly<Record<Exclude<IntegrationType, 'account'>, (raw: Fields, path: string) => Fields>> = {
   crypto: codes,
@@ -52,10 +54,13 @@ export const TYPE_READERS: Readonly<Record<Exclude<IntegrationType, 'account'>, 
   'name-resolution': (raw, path) => ({
     namespaces: stringList(raw, path, 'namespaces', (item, at) => { if (!NAMESPACE.test(item)) reject(`${at} must be a dot and a lower-case label such as ".sol", got ${describeValue(item)}`) }, true)
   }),
-  'data-gathering': (raw, path) => compact({
-    records: stringList(raw, path, 'records', (item, at) => { if (recordTypeDefinition(item) === undefined) skip(`${at} is not a record type this Orivon defines: ${describeValue(item)}`) }, true),
-    endpoint: httpsUrl(raw, path, 'endpoint')
-  }),
+  'data-gathering': (raw, path) => {
+    const records = stringList(raw, path, 'records', (item, at) => { if (recordTypeDefinition(item) === undefined) skip(`${at} is not a record type this Orivon defines: ${describeValue(item)}`) }, true)
+    const endpoint = httpsUrl(raw, path, 'endpoint')
+    // An IPFS or Swarm source is asked for blocks at paths of its own, so the declaration names the server, never a page of it.
+    if (endpoint !== undefined && records.some((record) => record === 'ipfs' || record === 'bzz') && !ORIGIN_ONLY.test(endpoint)) reject(`${path}.endpoint must be the address of a server alone, such as https://host or https://host:port, got ${describeValue(endpoint)}`)
+    return compact({ records, endpoint })
+  },
   'web3-score': (raw, path) => compact({
     address: address(raw, path, 'address'),
     outputs: stringList(raw, path, 'outputs', (item, at) => { if (!OUTPUT_KIND.test(item)) reject(`${at} must be a lower-case word, got ${describeValue(item)}`) }, false, MAX_OUTPUTS)

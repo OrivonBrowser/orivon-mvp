@@ -43,6 +43,16 @@ export function installedRowsOf (entries: readonly IntegrationEntry[]): Installe
   return rows
 }
 
+/** The entries Orivon has not turned off: a revoked source takes no part in loading, so no host is built for it and no stored choice of it holds. */
+export function unrevoked (entries: readonly IntegrationEntry[], revocationOf: (entry: IntegrationEntry) => string | undefined): IntegrationEntry[] {
+  return entries.filter((entry) => revocationOf(entry) === undefined)
+}
+
+/** Whether `row` is a row of the load order of `entries`, revoked sources left out. */
+export function isLoadableRow (entries: readonly IntegrationEntry[], revocationOf: (entry: IntegrationEntry) => string | undefined, row: string): boolean {
+  return loadTableOf(unrevoked(entries, revocationOf)).some((each) => each.row.id === row)
+}
+
 /**
  * The installed rows that load by asking a server: a declaration with an `endpoint` that gathers IPFS or Swarm content. The host builds one
  * verifying gatherer for each. A row in any mode is listed, so one set Off or Ask is already in place when the person turns it On.

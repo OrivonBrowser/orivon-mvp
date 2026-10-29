@@ -54,7 +54,7 @@ import { DEFAULT_LOAD_ORDER } from '../protocols/resolution/load-order.js'
 import { createPageScoreLookup } from './browsing/page-score-lookup.js'
 import { installStandards } from './standards/install-standards.js'
 import { startBuiltins } from './networks/builtins-runner.js'
-import { endpointSourcesOf, installedRowsOf, loadOrderOf, watchLoadOrder } from './integrations/builtins/loading.js'
+import { endpointSourcesOf, installedRowsOf, loadOrderOf, unrevoked, watchLoadOrder } from './integrations/builtins/loading.js'
 import { migrateLoadOrder } from './integrations/migrate-load-order.js'
 import { migrateScoreProvider } from './integrations/migrate-score-provider.js'
 import { installSchemeRouting } from './scheme-routing/install-scheme-routing.js'
@@ -280,7 +280,7 @@ export function boot (runtime: Runtime): void {
       servedFromCache: isOriginPinnedSync,
       siteKeepsData,
       loadOrder: () => ctx.integrations === undefined ? DEFAULT_LOAD_ORDER : loadOrderOf(ctx.integrations.entries()),
-      endpointSources: () => ctx.integrations === undefined ? [] : endpointSourcesOf(ctx.integrations.entries()),
+      endpointSources: () => ctx.integrations === undefined ? [] : endpointSourcesOf(unrevoked(ctx.integrations.entries(), ctx.integrations.revocationOf)),
       installedRows: () => ctx.integrations === undefined ? {} : installedRowsOf(ctx.integrations.entries()),
       ipfsLookupService: () => shell.settings.get('web3.ipfsLookupService'),
       swarmNodeEnabled: () => shell.settings.get('web3.swarmNode'),

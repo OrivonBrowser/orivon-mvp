@@ -392,8 +392,8 @@ describe('ProtocolRegistry.walk', () => {
 
   it.each([
     ['a different value follows the first value on both rows, and nothing follows the last', ['a', 'b'], ['a:true', 'b:true'], ['a:true', 'b:false']],
-    ['only the same value follows, on another row', ['a'], ['a:false'], ['a:false']]
-  ] as const)('tells a source that a different value follows only then (%s)', async (_case, targets, expectedNode, expectedGateways) => {
+    ['only the same value follows, on another row, which the first row is told and the last is not', ['a'], ['a:true'], ['a:false']]
+  ] as const)('tells a source that another row or a different value follows only then (%s)', async (_case, targets, expectedNode, expectedGateways) => {
     const values = targets.map((cid, index) => ({ type: index === 0 ? 'contenthash' : 'ipfs', key: 'dnslink', pointer: { kind: 'dnslink', domain: 'docs.example', target: `/ipfs/${cid}` }, provenance: { via: 'address' } } as NameRecord))
     const node = source('ipfs-node', fails('unavailable'))
     const gateways = source('ipfs-gateways', fails('unavailable'))

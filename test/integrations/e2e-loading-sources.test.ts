@@ -5,7 +5,8 @@
 //   - a name whose IPNS key the gateways do not serve loads from the installed source, and the site info names that source as the one that
 //     loaded it and the gateways as tried first;
 //   - a block the installed source changed is refused and its bytes never reach the page;
-//   - with the row set to Off a name only that server serves does not load, and the server is not asked at all.
+//   - with the row set to Off a name only that server serves does not load, and the server is not asked at all;
+//   - a name whose content id the gateways row never answers for loads from the installed source once the gateways row's share of the time is up.
 // The sources are fixtures: the gateways row is a plain gateway on loopback that serves none of the keys, and the installed source is a TLS
 // gateway on loopback (a test build lets an endpoint be on this computer, and Chromium is told to trust that gateway's key).
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -141,6 +142,40 @@ it('[app:eth-name-loads-from-installed-source] loads a name from the IPFS source
       if (running !== undefined) await closeElectronApp(running)
       await mirror.close()
       await gateways.close()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+}, TEST_TIMEOUT_MS)
+
+it('[app:eth-name-loads-from-installed-source] hands a content id the gateways row never answers for to the installed source within the first-load deadline, and the site info names it', async () => {
+  await runPhase('loading-sources-stalled', async (check) => {
+    const dir = mkdtempSync(join(tmpdir(), 'orivon-loading-sources-stalled-'))
+    const tls = selfSigned(dir, ['127.0.0.1'])
+    const mirror = await startFixtureGateway({ pinned: { 'index.html': page('pinned page') } }, { tls })
+    const stalled = await startFixtureGateway({}, { hang: true })
+    const declaration: Integration = { type: 'data-gathering', id: 'mirror', name: SOURCE_NAME, records: ['ipfs'], endpoint: mirror.url }
+    let running: ElectronApplication | undefined
+    try {
+      running = await launchElectron({
+        appPath: '.',
+        args: [HERMETIC_RESOLVER, `--ignore-certificate-errors-spki-list=${tls.spki}`],
+        seedProfile: async (profile: string) => { seedInstalled(profile, [installedRow(declaration, 'ipfs')], [], loadingSource()) },
+        env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'pinned.eth': { contenthash: `ipfs://${mirror.roots['pinned']!}` } }), ORIVON_TEST_IPFS_GATEWAYS: stalled.url, ORIVON_TEST_DOH: `${stalled.url}/dns-query`, ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '1' }
+      })
+      const app = running
+      await waitFor(() => app.windows().length === 2)
+      const chrome = findChrome(app)
+      await waitForAddressBarStable(chrome)
+      await clickAddressBarRetrying(chrome, 'pinned.eth')
+      const loaded = await waitFor(async () => String((await activeTabInfo(chrome)).title) === 'pinned page', LOAD_TIMEOUT_MS)
+      check('pinned.eth loads from the installed source', loaded)
+      check('the gateways row was asked first and never answered', stalled.requests.length > 0, JSON.stringify(stalled.requests))
+      const info = await readSiteInfo(app, chrome)
+      check(`the site info names the installed source as the one that loaded the page (${info.slice(0, 300).replaceAll('\n', ' | ')})`, info.includes('Loaded from') && info.includes(`IPFS ${SOURCE_NAME} · verified`))
+    } finally {
+      if (running !== undefined) await closeElectronApp(running)
+      await mirror.close()
+      await stalled.close()
       rmSync(dir, { recursive: true, force: true })
     }
   })

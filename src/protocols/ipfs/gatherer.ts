@@ -135,9 +135,9 @@ export function createIpfsGatherer (options: IpfsGathererOptions): DataGatherer 
       } catch (error) {
         throw new ResolutionError('unsupported', (error as Error).message)
       }
-      // With another value to fall back on, a DNSLink value is taken only once its root is served: the walk moves on only from a mount that fails.
-      if (hints?.fallback === true && record.pointer.kind === 'dnslink' && record.pointer.target !== undefined) {
-        const held = await probeRoot(source, root, record.pointer.target, signal, onRefusal)
+      // With another row or value to fall back on, content is taken only once its root is served: the walk moves on only from a mount that fails.
+      if (hints?.fallback === true) {
+        const held = await probeRoot(source, root, record.pointer.kind === 'dnslink' ? record.pointer.target : undefined, signal, onRefusal)
         if (partition === undefined) source = new BlockSource(fetch, pool, limits, holdingBlock(root.toString(), held), UNKEPT)
       }
       const pointers: PointerStep[] = [firstStep(name, record), ...steps]

@@ -18,8 +18,8 @@ export const MAX_ON_BEHALF_OF = 300
 
 /** The longest URL a pointer may carry, as a browser's own address limit is. */
 export const MAX_POINTER_URL = 2048
-/** The longest source or row identifier a message may carry. */
-export const MAX_SOURCE_ID = 128
+/** The longest source or row identifier a message may carry: the longest id a load-order row can have. */
+export const MAX_SOURCE_ID = 512
 /** The longest message a source failure may carry: a producer clamps to it, or main refuses the whole reply. */
 export const MAX_SOURCE_MESSAGE = 1024
 
@@ -109,7 +109,7 @@ export const MAX_ENDPOINT_SOURCE_NAME = 80
  * (`endpoint-sources.ts`).
  */
 export interface EndpointSource {
-  /** The row of the load order it is: the registry's id for it (`<origin>#<declarationId>`, and `@<record type>` when its declaration lists several). At most `MAX_SOURCE_ID` characters, since a reply names the row. */
+  /** The row of the load order it is: the registry's id for it (`<origin>#<declarationId>`, and `@<record type>` when its declaration lists several). Any id the load order accepts fits `MAX_SOURCE_ID`, since a reply names the row. */
   readonly row: string
   readonly record: 'ipfs' | 'bzz'
   /** An `https:` origin; the host checks it again before every request (`endpoint-fence.ts`). */

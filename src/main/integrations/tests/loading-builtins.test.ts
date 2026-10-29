@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { entriesOfType } from '../../../integrations/registry-model.js'
 import { BUILTIN_ROWS, DEFAULT_LOAD_ORDER, encodeLoadOrder, moveRow, setMode, withIpfsSource } from '../../../protocols/resolution/load-order.js'
-import { applyLoadOrder, endpointSourcesOf, installedRowsOf, loadEntryId, loadOrderFacts, loadOrderOf, loadingSource, useIpfsSource, watchLoadOrder } from '../builtins/loading.js'
+import { applyLoadOrder, endpointSourcesOf, installedRowsOf, loadEntryId, loadOrderFacts, loadOrderOf, isLoadableRow, loadingSource, unrevoked, useIpfsSource, watchLoadOrder } from '../builtins/loading.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { installed, profile } from './support.js'
@@ -110,6 +110,16 @@ describe('the sources that load by asking a server', () => {
     made.install(installed(MIRROR, 'ipfs', 'https://source.example'))
     expect(made.change(applyLoadOrder(setMode(loadOrderOf(made.entries()), MIRROR_ID, 'off'))).ok).toBe(true)
     expect(endpointSourcesOf(made.entries()).map((source) => source.row)).toEqual([MIRROR_ID])
+  })
+
+  it('leaves a revoked source out of the host and out of the rows a site may have chosen', () => {
+    const made = service()
+    made.install(installed(MIRROR, 'ipfs', 'https://source.example'))
+    const revoked = (entry: { name: string }): string | undefined => entry.name === 'Example mirror' ? 'turned off' : undefined
+    expect(isLoadableRow(made.entries(), () => undefined, MIRROR_ID)).toBe(true)
+    expect(isLoadableRow(made.entries(), revoked, MIRROR_ID)).toBe(false)
+    expect(endpointSourcesOf(unrevoked(made.entries(), revoked))).toEqual([])
+    expect(isLoadableRow(made.entries(), revoked, 'ipfs-gateways')).toBe(true)
   })
 
   it('lists none from the built-in rows, nor from a declaration that has no endpoint', () => {
