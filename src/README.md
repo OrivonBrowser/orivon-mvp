@@ -19,6 +19,7 @@ travels through them, and which are tied to Electron: [`ARCHITECTURE.md`](../ARC
 | [`trust/`](trust/) | The trust indicator, from observed behaviour | 7 |
 | [`nostr/`](nostr/) | `window.nostr` (NIP-07) backed by `orivon.id` | none: parked |
 | [`telemetry/`](telemetry/) | Collection, first-run disclosure, "what has been sent" | 8 |
+| [`libraries/`](libraries/) | What names a shared library: its id grammar and the reference that identifies one copy by hash | none |
 | [`shared/`](shared/) | Helpers needed on both sides of a trust boundary | none |
 
 ## The one rule that matters
