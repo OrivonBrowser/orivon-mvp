@@ -260,12 +260,12 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
       if (why === 'no-proxy' || why === 'not-cached') blocked[kind] = why === 'no-proxy' ? 'no-proxy' : 'not-kept'
       if (kind !== via) {
         const moves = routes.routeSwitch.noticeFor(origin, kind)
-        if (moves !== undefined) notices[kind] = moves
+        if (moves !== undefined) notices[kind] = shownAsBuiltIn(moves)
       }
     }
     if (via !== null) {
       const leaves = routes.routeSwitch.noticeFor(origin, null)
-      if (leaves !== undefined) notices.off = leaves
+      if (leaves !== undefined) notices.off = shownAsBuiltIn(leaves)
     }
     if (nymSwitchedOff(routes)) blocked.nym = 'nym-off'
     return {

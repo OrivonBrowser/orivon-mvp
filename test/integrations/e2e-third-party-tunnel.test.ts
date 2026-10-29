@@ -187,7 +187,9 @@ it('[third-party-tunnel] removing the tunnel sends what picked it through the bu
   const facts = await tunnel('facts', WEB_ORIGIN())
   expect(facts.profile, 'its profile is where it was').toBe('integration')
   expect(facts.fallback, 'the person is told which tunnel went and where the sites go now').toEqual({ name: 'Relay tunnel', builtIn: 'nym' })
-  const saved = JSON.parse(readFileSync(join(profileDirOf(app), 'routes.json'), 'utf8')) as { via: Record<string, string> }
+  const profile = profileDirOf(app)
+  if (profile === undefined) throw new Error('the launch has no profile directory')
+  const saved = JSON.parse(readFileSync(join(profile, 'routes.json'), 'utf8')) as { via: Record<string, string> }
   expect(saved.via[WEB_ORIGIN()], 'and its pick is still saved').toBe('integration')
 
   await open(`${urlOf(WEB, decoyWeb.port)}after-removal`, 'through-nym')
