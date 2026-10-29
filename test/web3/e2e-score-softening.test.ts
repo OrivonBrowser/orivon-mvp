@@ -1,7 +1,8 @@
 // The softening of a high-risk request by a real Web3 Score provider (ADR-TBD-four-risk-levels-and-softening-by-web3-score),
 // through the shipped wiring: the provider chosen in Settings rates one loopback app Level 4 and another Level 3, each
 // declaring an unlimited network request. The Level 4 app's question and site-info rows are drawn plain, the Level 3
-// app keeps its warning, and with `consent.softenForLevel4` off the Level 4 app warns again.
+// app keeps its warning, and with `consent.softenForLevel4` off the Level 4 app warns again. A Level 4 app the provider
+// also warns of (a drainer) is not softened: its question leads with the provider's warning and keeps every row's warning.
 //
 // RUN THIS WITH: node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-score-softening.test.ts
 import { afterAll, expect, it } from 'vitest'
@@ -22,6 +23,7 @@ afterAll(async () => {
 const TEST_TIMEOUT_MS = 120_000 + APP_CLOSE_RACE_MS * 2
 const FOUR = 'sha256:' + '4d'.repeat(32)
 const THREE = 'sha256:' + '5e'.repeat(32)
+const WARNED = 'sha256:' + '6f'.repeat(32)
 
 async function startApp (id: string, bundleHash: string): Promise<{ server: Server, url: string }> {
   const tree = JSON.stringify({ bundleHash, leaves: { '/index.html': 'sha256:' + 'c'.repeat(64) } })
@@ -39,6 +41,7 @@ async function startProvider (): Promise<{ server: Server, port: number }> {
     ['/score/provider.json', JSON.stringify({ standard: 'orivon-web3-score/1', name: 'E2E provider', bucketHexChars: 2 })]
   ])
   for (const [id, level] of [[FOUR, 4], [THREE, 3]] as const) files.set(`/score/website/${bucketOf(id)}.json`, bucketFile(id, level))
+  files.set(`/score/website/${bucketOf(WARNED)}.json`, bucketFile(WARNED, 4, undefined, { warnings: [{ kind: 'drainer' }] }))
   return await listen((req, res) => {
     const body = files.get(req.url ?? '')
     if (body === undefined) res.writeHead(404).end()
@@ -113,6 +116,27 @@ it('a real provider\'s Level 4 softens a high-risk request, Level 3 does not, an
     } finally {
       if (app !== undefined) await closeElectronApp(app)
       for (const { server } of [provider, four, three]) await new Promise<void>((resolve) => { server.close(() => { resolve() }) })
+    }
+  })
+}, TEST_TIMEOUT_MS)
+
+it('a Level 4 the provider also warns of is not softened: the question leads with the warning and every row keeps its own', async () => {
+  await runPhase('score-softening-warned', async (check) => {
+    const provider = await startProvider()
+    const warned = await startApp('app.orivon.fixture.soften-warned', WARNED)
+    const address = `http://127.0.0.1:${String(provider.port)}/score`
+    let app: ElectronApplication | undefined
+    try {
+      app = await launchWith(address, true)
+      const seen = await visit(app, warned.url)
+      check(`the shield still reads Level 4 (${String(seen.level)})`, seen.level === '4')
+      check(`its question keeps the warning (${JSON.stringify(seen.question)})`, seen.question.warning)
+      check(`its first fact is the provider's warning, named (${JSON.stringify(seen.question.facts)})`, seen.question.facts[0] === 'Warning from E2E provider: wallet drainer')
+      check(`no fact says a row was shown as Medium (${JSON.stringify(seen.question.facts)})`, !seen.question.facts.some((fact) => /medium|softened|lower/i.test(fact)))
+      check(`its site-info rows all keep the warning (${seen.warnedRows}/${seen.rows})`, seen.rows > 0 && seen.warnedRows === seen.rows)
+    } finally {
+      if (app !== undefined) await closeElectronApp(app)
+      for (const { server } of [provider, warned]) await new Promise<void>((resolve) => { server.close(() => { resolve() }) })
     }
   })
 }, TEST_TIMEOUT_MS)

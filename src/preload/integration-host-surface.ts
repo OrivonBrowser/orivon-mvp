@@ -6,6 +6,7 @@ import type { OrivonErrorCode } from '../contracts/errors.js'
 import { isStandardCode, parseToIntegration, replyCodeOf } from '../integrations/host-protocol.js'
 import type { FromIntegration, ToIntegration } from '../integrations/host-protocol.js'
 import { toOrivonError } from './orivon-error.js'
+import type { HostTunnel, HostTunnelBridge } from './integration-host-tunnel.js'
 
 /** The slice of a `MessagePort` the host keeps. */
 export interface ChannelEnd {
@@ -59,6 +60,8 @@ export interface HostBridge {
 
 export interface HostRuntime {
   readonly bridge: HostBridge
+  /** What `provideTunnel` ends in; present only in the host of a tunnel integration. */
+  readonly tunnel: HostTunnelBridge | undefined
   /** Keeps the one end of the channel the browser hands over; a second one is closed unread. True when it was kept. */
   readonly accept: (port: ChannelEnd) => boolean
   /** The codes the page has provided, with the names of the functions it gave. */
@@ -80,9 +83,9 @@ interface Waiting {
 /**
  * The runtime of one host document. The page can provide a code once, and cannot reach the channel: calls the browser sends are
  * run in the main world through the dispatcher `provide` handed over, and the answer goes back as a reply. A request made before
- * the port arrives is held and sent when it does.
+ * the port arrives is held and sent when it does. A tunnel host is given `makeTunnel`, which is handed the runtime's way to post.
  */
-export function createHostRuntime (): HostRuntime {
+export function createHostRuntime (makeTunnel?: (post: (message: FromIntegration) => void) => HostTunnel): HostRuntime {
   const provided = new Map<string, Provided>()
   const waiting = new Map<number, Waiting>()
   const queued: FromIntegration[] = []
@@ -101,6 +104,8 @@ export function createHostRuntime (): HostRuntime {
       throw refusal('invalid', 'the message is not plain data')
     }
   }
+
+  const tunnel = makeTunnel?.(post)
 
   const request = async (build: (id: number) => FromIntegration): Promise<unknown> => await new Promise<unknown>((resolve, reject) => {
     const id = nextId++
@@ -166,7 +171,8 @@ export function createHostRuntime (): HostRuntime {
       case 'cancel': for (const target of provided.values()) target.abort(message.id); return
       case 'answer': reply(message); return
       case 'tunnel-open':
-        // No opener is registered on this surface yet.
+        if (tunnel !== undefined) { tunnel.open(message); return }
+        // A host that is not a tunnel's has nothing to open a stream with.
         try { post({ type: 'tunnel-opened', id: message.id, ok: false }) } catch { /* the port is gone */ }
     }
   }
@@ -187,6 +193,7 @@ export function createHostRuntime (): HostRuntime {
 
   return {
     bridge,
+    tunnel: tunnel?.bridge,
     accept: (port) => {
       if (held !== undefined) {
         port.close()

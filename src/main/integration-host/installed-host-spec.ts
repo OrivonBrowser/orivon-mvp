@@ -10,7 +10,9 @@ import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import { allowedInPrivateWindows } from '../../integrations/registry-model.js'
 import { BACKGROUND_GRANT_ID } from '../../standards/risk-table.js'
+import { holdsEgress } from '../integrations/egress-grant.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
+import { REACH_CLASS_BY_TYPE } from '../integrations/reach-tables.js'
 import { COMPONENT_DOCUMENT_PATH, modulePathOf } from './component-handler.js'
 import type { ComponentLaunch } from './component-launch.js'
 import type { HostSpec } from './host-pool.js'
@@ -27,7 +29,7 @@ function componentLaunch (origin: string, modulePath: string, declaration: Integ
     codes[code] = names
   }
   if (Object.keys(codes).length === 0) return null
-  return { glue: `${origin}${gluePathOf(modulePath)}`, base: `${origin}${outputFolderOf(modulePath)}`, egress: false, codes }
+  return { glue: `${origin}${gluePathOf(modulePath)}`, base: `${origin}${outputFolderOf(modulePath)}`, egress: REACH_CLASS_BY_TYPE[declaration.type] === 'egress', codes }
 }
 
 /**
@@ -47,13 +49,16 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
   if (hosting !== 'page' && hosting !== 'component') return null
   const grant = integrations.grants.get(principal)
   if (grant?.bundleHash === undefined) return null
+  const egress = holdsEgress(integrations, principal)
   const common = {
     principal,
     origin: parsed.origin,
     declarationId: parsed.declarationId,
     kind: 'installed' as const,
     allowedInPrivate: rows.filter((row) => row.state !== 'off').every(allowedInPrivateWindows),
-    background: declaration.background === true && grant.grants.some((item) => item.id === BACKGROUND_GRANT_ID && item.on)
+    background: declaration.background === true && grant.grants.some((item) => item.id === BACKGROUND_GRANT_ID && item.on),
+    egress,
+    tunnel: egress && first.type === 'tunnel' && hosting === 'page'
   }
   if (hosting === 'component') {
     if (declaration.module === undefined || declaration.hash === undefined) return null

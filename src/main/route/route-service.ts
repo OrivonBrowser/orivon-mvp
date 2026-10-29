@@ -9,8 +9,10 @@ import { parseProxyAddress } from '../settings/proxy-checks.js'
 import { createRouteController } from './route-controller.js'
 import type { RouteController, RouteControllerDeps } from './route-controller.js'
 import { integrationOf } from './integration-identity.js'
-import { createRouteHub, SHARED_ORIGIN } from './route-hub.js'
+import { createRouteHub, SHARED_ORIGIN, THIRD_PARTY_PROFILE_ORIGIN } from './route-hub.js'
 import type { RouteHub } from './route-hub.js'
+import { createIntegrationTunnelProvider, INTEGRATION_TUNNEL_TARGET, isIntegrationTunnelTarget } from './integration-tunnel-server.js'
+import type { IntegrationTunnelEndpoint } from './integration-tunnel-server.js'
 import { createNymProvider, isNymTarget, NYM_TARGET } from './nym-provider.js'
 import type { NymEndpoint, NymSubsystem } from './nym-subsystem.js'
 import type { RouteEndpoint } from '../../protocols/local-node/protocol.js'
@@ -19,6 +21,7 @@ import { createRouteSwitch } from './route-switch.js'
 import type { RouteSwitch, RouteSwitchWorld } from './route-switch.js'
 import type { RouteStore } from './route-store.js'
 import type { TunnelKind } from './route-state.js'
+import type { ActiveTunnel, ThirdPartyTunnels } from './third-party-tunnels.js'
 
 /** The part of the settings store the proxy, the choice of tunnel and the browser-wide setting are read from. */
 export interface ProxySettings {
@@ -34,17 +37,19 @@ export interface RouteService {
   readonly routeSwitch: RouteSwitch
   /** Where traffic of the default tunnel leaves now: Nym's target, the SOCKS5 address, or undefined when the choice is an address and none is set or it is not one. Orivon's own requests and the local nodes leave here. */
   proxy: () => RouteTarget | undefined
-  /** Where traffic of the tunnel `kind` leaves now: Nym's target, or the SOCKS5 address saved (undefined when none is set or it is not one). */
+  /** Where traffic of the tunnel `kind` leaves now: Nym's target, the SOCKS5 address saved (undefined when none is set or it is not one), or the active tunnel integration's server (undefined when none is active). */
   targetOf: (kind: TunnelKind) => RouteTarget | undefined
+  /** Like `targetOf`, but the third-party tunnel with none active reads as the built-in tunnel that carries what chose it: for sessions that fixed their kind when they opened. */
+  presentTargetOf: (kind: TunnelKind) => RouteTarget | undefined
   /** Whether the whole browser goes through the tunnel unless an origin is set to off: the setting as it stands now. */
   everywhere: () => boolean
-  /** The tunnel the person chose for everything that has no choice of its own: the setting as it stands now. */
+  /** The tunnel the person chose for everything that has no choice of its own: the setting as it stands now. A choice of the third-party tunnel reads as Nym while no tunnel integration is active. */
   defaultKind: () => TunnelKind
   /** The provider for a target that is not a SOCKS5 address (Nym), or undefined for one that is. */
   providerFor: (key: string, target: RouteTarget) => RouteProvider | undefined
   /** Where the local node named `key` leaves while the whole browser is on the tunnel: the tunnel's SOCKS5 address with a sign-in of its own. Rejects, in words, when the tunnel cannot carry it. */
   nodeEndpoint: (key: string) => Promise<RouteEndpoint>
-  /** Called when an address `nodeEndpoint` handed out stops being the tunnel's. Returns the unsubscribe. */
+  /** Called when an address `nodeEndpoint` handed out stops being the tunnel's, Nym's or the active tunnel integration's. Returns the unsubscribe. */
   onNodeRouteMoved: (listener: () => void) => () => void
   /** The Nym tunnel: asked for by every route that leaves through it. */
   readonly nym: NymSubsystem
@@ -52,6 +57,11 @@ export interface RouteService {
   forget: (origin: string) => void
   /** Reads the proxy from the settings store from now on, and tells the hub when it changes. Call once the settings are read. */
   followSettings: (settings: ProxySettings) => void
+  /**
+   * Takes the tunnel integrations from now on: which one is active, and where its server listens. Until it is called the third-party
+   * tunnel waits on the registry, and what chose it refuses; after it, no active integration means the built-in tunnel. Call once.
+   */
+  followThirdPartyTunnels: (tunnels: ThirdPartyTunnels) => void
 }
 
 const KEY = 'network.route.proxy'
@@ -79,8 +89,6 @@ export interface RouteServiceOptions {
   readonly switchWorld?: RouteSwitchWorld
   /** The broker, told to end an integration's sockets when the route of the site that offers it changes (see `followIntegrations` below). */
   readonly integrationBroker?: () => Pick<Broker, 'revokeIntegrations'> | undefined
-  /** The integration that provides the tunnel `kind` now; it leaves directly. Unset until a tunnel can be an integration: then none does. */
-  readonly activeTunnelPrincipal?: (kind: TunnelKind) => string | undefined
   readonly electron: Omit<RouteControllerDeps, 'hub'>
 }
 
@@ -89,16 +97,48 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
   let kind = options.savedKind
   let everywhereNow = options.savedEverywhere ?? false
   const everywhere = options.everywhere ?? (() => everywhereNow)
-  const targetOf = (which: TunnelKind): RouteTarget | undefined => which === 'nym' ? NYM_TARGET : parseProxyAddress(current)
-  const proxy = (): RouteTarget | undefined => targetOf(kind)
+  /** The tunnel integrations, once the registry is up; until then it is not known whether one is active. */
+  let thirdParty: ThirdPartyTunnels | undefined
+  /** The active tunnel integration as the routes read it: changed only together with the hub being told, so the two always agree. */
+  let active: ActiveTunnel | undefined
+  const targetOf = (which: TunnelKind): RouteTarget | undefined => {
+    switch (which) {
+      case 'nym': return NYM_TARGET
+      case 'socks5': return parseProxyAddress(current)
+      // The server has no address of its own to name: each use asks for it. Until the registry says which is active it waits, so the routes refuse and nothing falls back.
+      case 'integration': return thirdParty === undefined || active !== undefined ? INTEGRATION_TUNNEL_TARGET : undefined
+    }
+  }
+  /** The third-party tunnel is Nym while no tunnel integration is active: the setting is saved as chosen, and read as the default only here. */
+  const defaultKind = (): TunnelKind => kind === 'integration' && thirdParty !== undefined && active === undefined ? 'nym' : kind
+  const proxy = (): RouteTarget | undefined => targetOf(defaultKind())
+  const presentTargetOf = (which: TunnelKind): RouteTarget | undefined => which === 'integration' && thirdParty !== undefined && active === undefined ? targetOf(defaultKind() !== 'integration' && targetOf(defaultKind()) !== undefined ? defaultKind() : 'nym') : targetOf(which)
   // The user name is the same hash of the key the SOCKS5 provider sends, so Nym isolates by app as a SOCKS5 proxy would.
   const isolation = isolationCredentials(undefined, options.isolationSecret)
-  const providerFor = (key: string, target: RouteTarget): RouteProvider | undefined => isNymTarget(target) ? createNymProvider(options.nym, isolation(key).userId) : undefined
+  const integrationEndpoint = async (): Promise<IntegrationTunnelEndpoint> => {
+    if (thirdParty === undefined || active === undefined) throw new Error('no tunnel integration is active')
+    return await thirdParty.endpoint(active.principal)
+  }
+  const providerFor = (key: string, target: RouteTarget): RouteProvider | undefined => {
+    if (isNymTarget(target)) return createNymProvider(options.nym, isolation(key).userId)
+    if (isIntegrationTunnelTarget(target)) return createIntegrationTunnelProvider({ endpoint: integrationEndpoint }, isolation(key).userId)
+    return undefined
+  }
   let handedOut: NymEndpoint | undefined
+  let handedOutIntegration: IntegrationTunnelEndpoint | undefined
+  const movedListeners = new Set<() => void>()
   const nodeEndpoint = async (key: string): Promise<RouteEndpoint> => {
     const target = proxy()
     if (target === undefined) throw new Error('the tunnel has no address set')
     const credentials = isolation(`local-node:${key}`)
+    if (isIntegrationTunnelTarget(target)) {
+      try {
+        handedOutIntegration = await integrationEndpoint()
+      } catch (error) {
+        throw new Error(error instanceof Error ? error.message : 'the tunnel integration is not available')
+      }
+      return { host: '127.0.0.1', port: handedOutIntegration.port, userId: credentials.userId, password: handedOutIntegration.secret }
+    }
     if (!isNymTarget(target)) return { host: target.host, port: target.port, userId: credentials.userId, password: credentials.password }
     try {
       handedOut = await options.nym.ensure()
@@ -107,13 +147,16 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
     }
     return { host: '127.0.0.1', port: handedOut.port, userId: credentials.userId, password: handedOut.secret }
   }
-  const onNodeRouteMoved = (listener: () => void): (() => void) => options.nym.onChange(() => {
-    if (handedOut === undefined || options.nym.endpoint() === handedOut) return
-    handedOut = undefined
-    listener()
-  })
-  const defaultKind = (): TunnelKind => kind
-  const hub = createRouteHub({ store: options.store, targetOf, defaultKind, providerFor, everywhere, ...(options.activeTunnelPrincipal === undefined ? {} : { activeTunnelPrincipal: options.activeTunnelPrincipal }), ...(options.isolationSecret === undefined ? {} : { isolationSecret: options.isolationSecret }), ...(options.electron.isApp === undefined ? {} : { isApp: options.electron.isApp }), ...(options.installed === undefined ? {} : { installed: options.installed }) })
+  const onNodeRouteMoved = (listener: () => void): (() => void) => {
+    movedListeners.add(listener)
+    const stopNym = options.nym.onChange(() => {
+      if (handedOut === undefined || options.nym.endpoint() === handedOut) return
+      handedOut = undefined
+      listener()
+    })
+    return () => { stopNym(); movedListeners.delete(listener) }
+  }
+  const hub = createRouteHub({ store: options.store, targetOf, defaultKind, providerFor, everywhere, activeTunnelPrincipal: (which) => which === 'integration' ? active?.principal : undefined, thirdPartyPending: () => thirdParty === undefined, ...(options.isolationSecret === undefined ? {} : { isolationSecret: options.isolationSecret }), ...(options.electron.isApp === undefined ? {} : { isApp: options.electron.isApp }), ...(options.installed === undefined ? {} : { installed: options.installed }) })
   const controller = createRouteController({ ...options.electron, hub })
   /**
    * A socket an integration holds keeps the route it was opened on, and nothing else closes it when that route moves: the
@@ -130,6 +173,8 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
     options.integrationBroker?.()?.revokeIntegrations(affected).catch((error: unknown) => { console.error('[route] could not end the sockets of integrations on a moved route:', error) })
   })
   const routeSwitch = createRouteSwitch({ targetOf, defaultKind, store: options.store, controller, hub }, options.switchWorld ?? { isPinned: () => false, isPersistable: () => false })
+  /** Whether anything went through the third-party tunnel: the whole browser by the setting, or an origin by its entry. */
+  const chosenThirdParty = (): boolean => (kind === 'integration' && everywhere()) || options.store.entries().some(([, entry]) => entry === 'integration')
   return {
     hub,
     controller,
@@ -137,12 +182,41 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
     routeSwitch,
     proxy,
     targetOf,
+    presentTargetOf,
     everywhere,
     defaultKind,
     providerFor,
     nodeEndpoint,
     onNodeRouteMoved,
     nym: options.nym,
+    followThirdPartyTunnels: (tunnels) => {
+      const waitingDefault = defaultKind()
+      thirdParty = tunnels
+      active = tunnels.active()
+      const read = (): void => {
+        const next = tunnels.active()
+        const before = active
+        if (next?.principal === before?.principal) {
+          // The same integration under another name: nothing leaves another way.
+          active = next
+          return
+        }
+        const previousDefault = defaultKind()
+        const used = chosenThirdParty()
+        active = next
+        hub.integrationChanged(previousDefault)
+        // A server a node was given belongs to the integration that was active; the node asks again.
+        if (handedOutIntegration !== undefined) {
+          handedOutIntegration = undefined
+          for (const listener of [...movedListeners]) listener()
+        }
+        if (next !== undefined) routeSwitch.clearFallback()
+        else if (before !== undefined && used) routeSwitch.noteFallback({ name: before.name, builtIn: hub.kindOf(THIRD_PARTY_PROFILE_ORIGIN) ?? 'nym' })
+      }
+      // What chose the third-party tunnel was waiting on the registry, and now goes where it says.
+      hub.integrationChanged(waitingDefault)
+      tunnels.onChange(read)
+    },
     forget: (origin) => {
       try {
         // An unreadable list holds no entry to clear, and cannot be written to.
@@ -158,11 +232,12 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
         const address = settings.get(KEY)
         const chosen = settings.get(KIND_KEY)
         if (address === current && chosen === kind) return
-        const previous = kind
+        const previous = defaultKind()
         const addressMoved = address !== current
         current = address
         kind = chosen
-        if (chosen !== previous) hub.defaultKindChanged(previous)
+        // A choice of the third-party tunnel with none active reads as Nym, so the choice may move without the default moving.
+        if (defaultKind() !== previous) hub.defaultKindChanged(previous)
         // Only what goes through the proxy hears of its address; an address typed while Nym is the only choice in use changes no route.
         if (addressMoved) hub.addressChanged()
       }

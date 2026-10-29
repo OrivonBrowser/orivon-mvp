@@ -310,6 +310,19 @@ asks nothing.
 **After a removal.** The row, the record and the grants go at once. The namespace stays mapped to the verifier until the next
 start, and a name under it answers 'Nothing here'.
 
+## The page
+
+`orivon://integrations` is where the registry is read and changed. A sidebar lists the types, each with how many integrations
+it holds, and Health last; the main pane shows the chosen type with its rows under a heading for each key, in the person's
+order. A row shows its place, name, who offered it (or 'Built in'), how it is doing, and the control its group asks for: a
+switch, or Default and Make default. Rows of an ordered group are moved by their grip or by Alt+Up and Alt+Down, and each
+exclusive or ordered key can go back to its built-in. A built-in can be switched off and never removed.
+
+Main answers `list`, `move`, `setState`, `makeDefault`, `backToBuiltIn`, `remove`, `installFrom` and `findOne` from the page
+(`src/main/integrations/integrations-domain.ts`) and checks every field again; the page decides nothing. A private window
+lists the built-ins and the integrations the person allowed there, lets the order and the states change for that window
+only, and offers no add, no remove and no change to the private-windows switch.
+
 ## The kill switch
 
 Orivon keeps a list of what it has turned off ([ADR-TBD](../decisions/ADR-TBD-the-browser-holds-a-kill-switch-for-integrations.md)).

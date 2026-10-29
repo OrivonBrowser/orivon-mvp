@@ -45,7 +45,7 @@ export interface ClearDeps {
   readonly appSessions: () => Promise<ReadonlyArray<Pick<Session, 'clearData'>>>
   /** The network each `.eth` name was last found on: a record of the names visited, forgotten with the cache and with all history. */
   readonly forgetNameSchemes: () => Promise<void>
-  /** What the IPFS node kept about the sites it served: stopped, and its block store deleted, with the cache and with all history. */
+  /** What the IPFS node and the verifier host kept about the sites they served (blocks, Swarm chunks): deleted with the cache and with all history. */
   readonly forgetNodeData?: () => Promise<void>
   /** What the person chose for each site about where it loads from: forgotten with site settings and with all history, since the choices name sites visited. */
   readonly forgetLoadChoices?: () => void
