@@ -2,6 +2,7 @@
 // route and show, and the providers the verifier host runs for them.
 // Rationale, and how to add one: README.md.
 
+import { RESERVED_TOP_LEVEL_DOMAINS } from './reserved-names.js'
 import { BUILTIN_ROW_IDS } from './resolution/load-order.js'
 import type { DataGatherer, NameResolver, Namespace } from './resolution/providers.js'
 
@@ -57,8 +58,6 @@ const RESERVED_SCHEMES: ReadonlySet<string> = new Set([
   'about', 'blob', 'chrome', 'data', 'devtools', 'file', 'filesystem', 'ftp', 'http', 'https',
   'javascript', 'mailto', 'view-source', 'ws', 'wss'
 ])
-/** Special-use names Chromium or the network already route elsewhere, and the address suffix itself. */
-const RESERVED_TOP_LEVEL_DOMAINS: ReadonlySet<string> = new Set(['internal', 'invalid', 'local', 'localhost', 'onion', 'test', ADDRESS_SUFFIX])
 
 export function namespacesOf (descriptor: ProtocolDescriptor): Namespace[] {
   return [

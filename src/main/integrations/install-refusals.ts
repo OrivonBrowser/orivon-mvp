@@ -19,6 +19,7 @@ export type RefusalCode =
   | 'official-code'
   | 'bare-code'
   | 'foreign-definer'
+  | 'revoked'
 
 export interface Refusal {
   readonly code: RefusalCode
@@ -103,3 +104,6 @@ export const bareCode = (code: StandardCode, host: string): Refusal =>
 
 export const foreignDefiner = (code: StandardCode, definer: string, host: string): Refusal =>
   refusal('foreign-definer', `${code} can be defined only by ${definer}, and this site is ${host}.`)
+
+export const revoked = (reason: string): Refusal =>
+  refusal('revoked', `Orivon has turned this integration off: ${reason}`)

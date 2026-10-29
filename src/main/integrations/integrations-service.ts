@@ -7,6 +7,9 @@ import { add, removeIntegration, setPrivateWindows } from '../../integrations/re
 import type { NewBuiltIn, NewInstalled, RegistryEdit, RegistryRefusal, RegistryReplacement } from '../../integrations/registry-edit.js'
 import { findEntry, providersFor } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { EMPTY_REVOCATIONS, indexRevocations } from '../../integrations/revocations.js'
+import type { RevocationList, RevocationSubject } from '../../integrations/revocations.js'
+import { leavesRevokedRowRunning, revocationReasonOf, turnOffRevoked } from '../../integrations/revoked-rows.js'
 import type { BuiltInChoice } from './entry-codec.js'
 import { GrantStore } from './grant-store.js'
 import { choiceKey, choicesToKeep, privateView, repaired, withBuiltIns } from './registry-assembly.js'
@@ -42,12 +45,25 @@ export interface IntegrationsService {
   uninstall: (id: string) => ChangeResult
   /** The person's answer to 'Allow in private windows'. Refused in a private session. */
   setPrivateWindows: (id: string, allowed: boolean) => ChangeResult
+  /** The revocation list in force now. */
+  revocations: () => RevocationList
+  /** Why Orivon turned this row off, or undefined when the list does not name its integration. A built-in is never named. */
+  revocationOf: (entry: IntegrationEntry) => string | undefined
+  /** Why Orivon has turned off what `subject` names, or undefined. */
+  revocationFor: (subject: RevocationSubject) => string | undefined
+  /**
+   * Takes `list` when it was issued after the one in force: every row it names is turned off, kept, and announced, and a row
+   * it names stays off whatever asks to turn it on. Returns whether the list was taken. In a private session the rows change in memory only.
+   */
+  setRevocations: (list: RevocationList) => boolean
 }
 
 export interface IntegrationsOptions {
   /** The profile folder (a private session's own). */
   readonly userData: string
   readonly privateSession: boolean
+  /** The list in force when the service starts: the newest of the build's and the profile's. Without one, none is. */
+  readonly revocations?: RevocationList
   readonly log?: Log
 }
 
@@ -66,8 +82,10 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
   const stored = store.load()
   const asMap = (choices: readonly BuiltInChoice[]): ReadonlyMap<string, BuiltInChoice> => new Map(choices.map((choice) => [choiceKey(choice), choice]))
   let remembered = asMap(stored.choices)
+  let revoked = indexRevocations(options.revocations ?? EMPTY_REVOCATIONS)
   let rows: readonly IntegrationEntry[] = repaired(stored.installed)
   if (privateSession) rows = privateView(rows, stored.handBack)
+  rows = turnOffRevoked(rows, revoked)
   const listeners = new Set<() => void>()
 
   const announce = (): void => {
@@ -85,6 +103,7 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
     if (!edit.ok) return refused(edit.reason)
     const next = edit.entries
     if (rows.some((entry) => entry.builtIn && findEntry(next, entry) === undefined)) return refused('built-in')
+    if (leavesRevokedRowRunning(next, revoked)) return refused('not-switchable')
     if (privateSession && !sameRows(rows, next)) return refused('private-session')
     if (!privateSession) {
       const choices = choicesToKeep(next, remembered)
@@ -134,6 +153,27 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
       }
       return result
     },
-    setPrivateWindows: (id, allowed) => privateSession ? refused('private-session') : apply(setPrivateWindows(rows, id, allowed))
+    setPrivateWindows: (id, allowed) => privateSession ? refused('private-session') : apply(setPrivateWindows(rows, id, allowed)),
+    revocations: () => revoked.list,
+    revocationOf: (entry) => revocationReasonOf(revoked, entry),
+    revocationFor: (subject) => revoked.reasonFor(subject),
+    setRevocations: (list) => {
+      if (list.issued <= revoked.list.issued) return false
+      revoked = indexRevocations(list)
+      const next = turnOffRevoked(rows, revoked)
+      if (next !== rows) {
+        // A row stays off in memory even when the disk refuses: the next start turns it off again from the list.
+        if (!privateSession) {
+          try {
+            store.save(choicesToKeep(next, remembered), next)
+          } catch (error) {
+            log(`[integrations] a row turned off by Orivon was not kept: ${String(error)}`)
+          }
+        }
+        rows = next
+      }
+      announce()
+      return true
+    }
   }
 }

@@ -1,0 +1,40 @@
+// What a spec asks of a hosted page: what it was handed and what it can reach. Loaded by the node and by the logic sibling of the
+// same site, so the two are measured with the same code. Each answer is plain data; a refusal says its code.
+const codeOf = (error) => (typeof error?.code === 'string' ? error.code : `threw ${String(error?.name)}: ${String(error?.message)}`)
+
+/** What `orivonIntegration` carries, and whether the page's own `fetch` was replaced by the routed one. */
+window.probeSurface = () => ({
+  keys: Object.keys(window.orivonIntegration ?? {}).sort(),
+  netKeys: Object.keys(window.orivonIntegration?.net ?? {}).sort(),
+  nativeFetch: /\[native code\]/.test(Function.prototype.toString.call(window.fetch))
+})
+
+/** One request for a socket or a lookup, made through `orivonIntegration.net`. A socket that opened is closed again. */
+window.probeNet = async ({ kind, host, port, hostname }) => {
+  const net = window.orivonIntegration?.net
+  if (net === undefined) return { ok: false, code: 'no net' }
+  try {
+    if (kind === 'lookup') return { ok: true, addresses: (await net.lookup({ hostname })).map((entry) => entry.address) }
+    const socket = kind === 'connectSecure' ? await net.connectSecure({ host, port }) : await net.connect({ host, port })
+    await socket.close()
+    return { ok: true }
+  } catch (error) {
+    return { ok: false, code: codeOf(error) }
+  }
+}
+
+/** A fetch of `url` by the page itself: the status and the start of the text, or why it failed. */
+window.probeFetch = async (url) => {
+  try {
+    const response = await fetch(url)
+    return { ok: true, status: response.status, text: (await response.text()).slice(0, 200) }
+  } catch (error) {
+    return { ok: false, error: `${String(error?.name)}: ${String(error?.message)}` }
+  }
+}
+
+/** Writes `value` to the page's storage when given one, and says what the storage holds: the sibling of one site reads the same key. */
+window.probeStore = (value) => {
+  if (typeof value === 'string') localStorage.setItem('probe', value)
+  return localStorage.getItem('probe')
+}

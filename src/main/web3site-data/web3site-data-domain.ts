@@ -1,6 +1,7 @@
 // What the Settings page may ask about a Web3site's own data: whether it is in use, its files folder, saving it as one archive, importing an export or a folder into it, opening it, and deleting it
 // all. The site is named by its canonical origin and checked as the apps domain checks it.
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
+import type { ProvidedIntegration } from '../integrations/install-entry-points.js'
 import { originOf } from '../permissions/apps-domain.js'
 import type { DeleteReport } from './delete-site-data.js'
 import type { FilesFolderState } from './site-files.js'
@@ -12,6 +13,8 @@ export interface SiteDataStatus {
   readonly busy: SiteBusy
   readonly filesFolder: FilesFolderState
   readonly private: boolean
+  /** What the site added to the browser (its integrations), which Delete takes away with it; the armed line names them. */
+  readonly providedIntegrations: readonly ProvidedIntegration[]
 }
 
 export type OpenFolderReply = { readonly ok: true } | { readonly ok: false, readonly reason: string }

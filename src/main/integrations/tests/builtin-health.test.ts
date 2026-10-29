@@ -21,6 +21,7 @@ interface World {
   nym: NymState
   providers: ReadonlySet<string>
   entries: readonly IntegrationEntry[]
+  revoked: ReadonlyMap<string, string>
 }
 
 const READY: LocalNodeState = { state: 'ready', peers: 3 }
@@ -34,7 +35,8 @@ function world (): World {
     swarm: READY,
     nym: { state: 'idle' },
     providers: new Set(),
-    entries: seeded(...describeBuiltins({ modules: [] }))
+    entries: seeded(...describeBuiltins({ modules: [] })),
+    revoked: new Map()
   }
 }
 
@@ -46,6 +48,7 @@ function healthOver (w: World, now = () => 1000) {
     swarm: { state: () => w.swarm },
     nym: { state: () => w.nym },
     entries: () => w.entries,
+    revocationOf: (entry) => w.revoked.get(entry.id),
     hasProvider: (code) => w.providers.has(code),
     onChange: () => () => {},
     now
@@ -53,6 +56,27 @@ function healthOver (w: World, now = () => 1000) {
   const health = createBuiltinHealth(sources)
   return (id: string) => health.healthOf(w.entries.find((entry) => entry.id === id) as IntegrationEntry)
 }
+
+describe('the health of a row Orivon turned off', () => {
+  it('is off, with the words of the list, whatever the row would report and whatever state it is in', () => {
+    const w = world()
+    const of = healthOver(w)
+    w.revoked = new Map([[IPFS_NODE_ID, 'It sent addresses away.']])
+    expect(of(IPFS_NODE_ID)).toEqual({ status: 'off', reason: 'Turned off by Orivon: It sent addresses away.' })
+    w.ipfs = { state: 'failed', reason: 'it stopped' }
+    expect(of(IPFS_NODE_ID)).toEqual({ status: 'off', reason: 'Turned off by Orivon: It sent addresses away.' })
+    expect(of(SWARM_NODE_ID)).toEqual({ status: 'working' })
+  })
+
+  it('reports the row as it is once the list no longer names it', () => {
+    const w = world()
+    const of = healthOver(w)
+    w.revoked = new Map([[IPFS_NODE_ID, 'No.']])
+    expect(of(IPFS_NODE_ID).status).toBe('off')
+    w.revoked = new Map()
+    expect(of(IPFS_NODE_ID)).toEqual({ status: 'working' })
+  })
+})
 
 describe('the health of a node', () => {
   it('works once it is ready and while it sleeps until a page needs it, and is starting while it starts', () => {

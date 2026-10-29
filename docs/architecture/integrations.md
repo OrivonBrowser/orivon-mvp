@@ -84,7 +84,7 @@ lower-case hexadecimal digits.
 | `extension` | A Chrome extension that acts on websites | `crx`, `hash` | none: it runs as an extension |
 | `library` | A shared WebAssembly module with no state and no grants | `library` (`lib.<name>@<semver>`), `module`, `hash` (all required); `library` and `hash` name the shared copy | `component` |
 | `standard` | The definition of one standard code | `code`, `module`, `hash` | `data` |
-| `catalogue` | Browser-wide suggestions from a signed feed | `feed` | `data` |
+| `catalogue` | Browser-wide suggestions from a content-addressed feed ([catalogue-feed.md](catalogue-feed.md)) | `feed` (`ipfs://<cid>`) | `data` |
 | `dashboard` | The new-tab page | none | `page` |
 | `search` | An address-bar engine | `url` (with `%s` for the query), `suggest?` | `data` |
 | `link-scheme` | Opens links of schemes such as `magnet` | `schemes` | `page` |
@@ -220,7 +220,7 @@ store of their own (`integrations/bundles/<originHash>/`), and are pinned only o
 | Type | What is checked before the question |
 |---|---|
 | Web3 Score provider | `provider.json` answers in the `orivon-web3-score/1` format within 15 seconds, and one bucket of each output it declares parses ('This score provider did not answer.') |
-| Catalogue | The feed answers as a catalogue, with a bounded list of entries that each name an address and a name |
+| Catalogue | The feed is at the content identifier of its file and answers as a catalogue (`orivon-catalogue/1`, at most 2000 entries) |
 | Search | The address is one a search can be made with: `https`, with `%s` where the search goes |
 | Standard | The module is among the site's files, hashes to the declaration's hash, validates, defines the declared code, and a WebAssembly decoder it carries passes its own vectors in the decoder host |
 
@@ -247,6 +247,55 @@ removed, a standard it defined leaves the live registry, and with the site's las
 A built-in is never removed. At each start the standards of the installed integrations are read again from their site's
 bundle into the live registry.
 
+**Deleting a site that added integrations.** The Delete of a site in Settings > Web3sites takes away what the site added. The
+armed Delete names it: 'Press again to delete. This also removes what <site> added to your browser: <names>.' The second press
+removes each integration through the removal above, after the site's own grants and choices and before its browser storage, so
+nothing it added runs on over data that is gone. A removal that is refused is named *integrations* among what the delete could
+not do, and the others are still removed. A site that added integrations but holds no permission and is not kept offline is
+not listed in Settings > Web3sites: its integrations are removed in the Integrations page.
+
+### Where an install starts
+
+Three places lead to the one install above, and none adds anything itself.
+
+- **The site info popover.** Its Uses page lists, under 'Brings its own', each integration the site's manifest declares that the
+  browser does not have: the name the site gave it, its type in words and an Add to browser button. The list is read from the
+  manifest the browser already holds for the site, so opening the popover asks the site nothing. The button starts an install
+  for that one integration, and the question opens in the tab. In a private window the rows are listed and the button is
+  replaced by 'Not available in a private window'.
+- **The Integrations page.** 'Add from a site...' takes an address typed by the person. It is read as the origin of a site (a
+  name such as `bisq.eth`, or an http or https address; one that carries a user name or a password is not an address), and the
+  install is asked for everything that site offers.
+- **The sheet that finds a provider for a code** adds a catalogue's candidate through the same address.
+
+Each entry point refuses a private window before it reads an address, with the install's own words.
+
+## The kill switch
+
+Orivon keeps a list of what it has turned off ([ADR-TBD](../decisions/ADR-TBD-the-browser-holds-a-kill-switch-for-integrations.md)).
+It is one file, `orivon-revocations/1`, of at most 4096 entries: a `hash` (a declaration's hash, or the hash of the module a
+standard points at), an `origin` (a site, and so all it offers) or a `code` (a standard code), each with a reason of at most
+100 characters. The build carries a list in `resources/integrations/revocations.json`, and a browser asks for a newer one at an
+Orivon `.eth` name about once a day, through the verifier and the route of Orivon's own requests. The list with the newer
+`issued` date is the one in force, and a profile keeps the newest it fetched in `integrations/revocations.json`.
+
+What a list does, with no question to the person:
+
+- **At start and when a newer list arrives,** every installed row it names is `off`, and its health reads 'Turned off by
+  Orivon: <reason>'. A revoked active row of an exclusive group hands its place to the built-in beside it. A built-in is
+  never named.
+- **A revoked row is not switched on,** made the active one or added again. The router and the providers of the standards
+  registry skip it. A standard whose code or module is named leaves the live registry at once.
+- **An install of a revoked integration is refused** with 'Orivon has turned this integration off: <reason>', before any
+  question is drawn. Removing it is allowed.
+- **A newer list that no longer names it** lets the row be switched on and the integration added again.
+
+A private window fetches nothing. It starts on the newer of the build's list and the copy of the profile's list it was given
+beside the integrations allowed there.
+
+`RESERVED_NAMESPACES` and `isReservedCode` (`src/integrations/reserved.ts`) say what an integration cannot claim: every ICANN
+top-level domain, the special-use names and `.orivon` as a namespace, and any code only Orivon may define. They are built on
+`RESERVED_TOP_LEVEL_DOMAINS` of `src/protocols/reserved-names.ts`, the one special-use list of the protocol layer.
 ## The page
 
 `orivon://integrations` is where the registry is read and changed. A sidebar lists the types, each with how many integrations
@@ -309,3 +358,4 @@ on the Electron shell.
 | The loader | `src/loader/manifest/integrations.ts`, `standards.ts` and `widgets.ts` validate the three fields; `declarationHashOf` is the hash of one declaration's canonical JSON; `src/loader/update-route.ts` tells an update what changed in them |
 | The registry | `src/integrations/`: the entries and their changes, health, the grant record and the dependency graph; the risk of each grant is `integrationGrantRow` in `src/standards/risk-table.ts` |
 | The install plan | `src/main/integrations/install-plan.ts` builds it and exports `checkDeclaration`, the checks of one declaration that on-the-fly use runs too; `install-refusals.ts` holds the words, `reach-tables.ts` the reach classes and the verdict on each official function |
+| The kill switch | `src/integrations/revocations.ts` (the format, parsing, the newer list wins, what a list names), `revoked-rows.ts` (turning rows off) and `reserved.ts`; `src/main/integrations/revocation-feed.ts` (the daily fetch), `revocation-store.ts` (the profile's copy), `bundled-revocations.ts`, `revocation-subsystem.ts` and `revoked-standards.ts`; the list the build carries is `resources/integrations/revocations.json` |

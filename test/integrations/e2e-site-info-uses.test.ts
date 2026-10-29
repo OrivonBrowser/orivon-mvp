@@ -13,7 +13,7 @@ import { delay, waitFor } from '../support/smoke-helpers.mjs'
 import { askUse, askUseTracked, callHeld, closeSiteInfo, dismissMissingProviderSheet, holdHandle, NAMED_HOST_RULES, openSiteInfo, readUses, registerBareSite, startAppServer, underName } from './use-support.js'
 import type { AppServer } from './use-support.js'
 
-const WEB3_SCORE_PROVIDER = 'Your Web3 Score provider (the provider you chose)'
+const WEB3_SCORE_PROVIDER = 'Your Web3 Score provider (the Web3 Score providers you have on)'
 const NO_PROVIDER = 'No provider yet'
 /** How long a question that must not appear is given to appear. */
 const ABSENCE_SETTLE_MS = 600

@@ -1,0 +1,380 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { USE_LIMITS } from '../../../contracts/index.js'
+import { HOP_MARGIN_MS } from '../../../standards/call-context.js'
+import type { InboundCall } from '../channel.js'
+import { MAX_IN_FLIGHT, PROVIDE_WAIT_MS, REQUEST_BUCKET } from '../channel.js'
+import { ETH, NET, NODE, OTHER_SITE, SITE, answersOf, callsOf, rig } from './channel-fakes.js'
+import type { Rig } from './channel-fakes.js'
+
+beforeEach(() => { vi.useFakeTimers({ now: 1_000_000 }) })
+afterEach(() => { vi.useRealTimers() })
+
+const settle = async (ms = 0): Promise<void> => { await vi.advanceTimersByTimeAsync(ms) }
+
+function inbound (overrides: Partial<Omit<InboundCall, 'serves'>> & { serves?: Partial<InboundCall['serves']> } = {}): InboundCall {
+  const deadlineAt = overrides.deadlineAt ?? Date.now() + 10_000
+  const { serves, ...rest } = overrides
+  const base = { code: NET, fn: 'getBlockHeight', args: [], depth: 1, deadlineAt, signal: new AbortController().signal, ...rest }
+  return { ...base, serves: { caller: SITE, depth: base.depth, deadlineAt: base.deadlineAt, ...serves } }
+}
+
+/** Asks the document for a call and waits until it was sent; returns the call's id. */
+async function ask (r: Rig, overrides: Parameters<typeof inbound>[0] = {}): Promise<{ id: number, settled: Promise<unknown> }> {
+  const before = callsOf(r.sent).length
+  const settled = r.channel.call(inbound(overrides))
+  settled.catch(() => {})
+  await settle()
+  const sent = callsOf(r.sent)
+  expect(sent.length).toBe(before + 1)
+  return { id: sent[sent.length - 1]?.id ?? 0, settled }
+}
+
+describe('a call to the integration', () => {
+  it('sends the code it provided, the function, the arguments, the depth and the deadline, and resolves what it replies', async () => {
+    const r = rig()
+    const deadlineAt = Date.now() + 10_000
+    const { id, settled } = await ask(r, { depth: 2, deadlineAt, args: [] })
+    expect(callsOf(r.sent)[0]).toEqual({ type: 'call', id, code: NET, fn: 'getBlockHeight', args: [], depth: 2, deadlineAt })
+    r.channel.receive({ type: 'reply', id, ok: true, value: 812 })
+    await expect(settled).resolves.toBe(812)
+  })
+
+  it('carries no caller, origin, declaration or party: a message to the document names only what the call itself carries', async () => {
+    const r = rig()
+    await ask(r, { serves: { caller: SITE, onBehalfOf: 'the load of bisq.eth' } })
+    expect(Object.keys(callsOf(r.sent)[0] ?? {}).sort()).toEqual(['args', 'code', 'deadlineAt', 'depth', 'fn', 'id', 'type'])
+    expect(JSON.stringify(r.sent)).not.toContain(SITE)
+    expect(JSON.stringify(r.sent)).not.toContain('bisq')
+  })
+
+  it('carries the code the integration reported, so a conformance check beneath the adapter can read it', async () => {
+    const r = rig()
+    const { id, settled } = await ask(r)
+    r.channel.receive({ type: 'reply', id, ok: false, code: 'invalid' })
+    await expect(settled).rejects.toMatchObject({ code: 'invalid' })
+    const next = await ask(r)
+    r.channel.receive({ type: 'reply', id: next.id, ok: false, code: 'nonsense' })
+    await expect(next.settled).rejects.toMatchObject({ code: 'unavailable' })
+  })
+
+  it('times out at the deadline, tells the document to stop, and drops its late reply', async () => {
+    const r = rig()
+    const { id, settled } = await ask(r, { deadlineAt: Date.now() + 5_000 })
+    await settle(5_000)
+    await expect(settled).rejects.toMatchObject({ code: 'timeout' })
+    expect(r.sent.at(-1)).toEqual({ type: 'cancel', id })
+    r.channel.receive({ type: 'reply', id, ok: true, value: 1 })
+    expect(r.strikes).toEqual([])
+  })
+
+  it('is closed and cancelled when the asker leaves', async () => {
+    const r = rig()
+    const controller = new AbortController()
+    const { id, settled } = await ask(r, { signal: controller.signal })
+    controller.abort()
+    await expect(settled).rejects.toMatchObject({ code: 'closed' })
+    expect(r.sent.at(-1)).toEqual({ type: 'cancel', id })
+  })
+
+  it('refuses a call whose asker has left already, and sends nothing', async () => {
+    const r = rig()
+    const controller = new AbortController()
+    controller.abort()
+    await expect(r.channel.call(inbound({ signal: controller.signal }))).rejects.toMatchObject({ code: 'closed' })
+    expect(callsOf(r.sent)).toEqual([])
+  })
+
+  it('refuses a reply that is not plain data within the size a result may have, as unavailable with a strike', async () => {
+    const r = rig()
+    const { id, settled } = await ask(r)
+    r.channel.receive({ type: 'reply', id, ok: true, value: new Uint8Array(USE_LIMITS.resultBytes + 1) })
+    await expect(settled).rejects.toMatchObject({ code: 'unavailable' })
+    expect(r.strikes).toHaveLength(1)
+    const next = await ask(r)
+    r.channel.receive({ type: 'reply', id: next.id, ok: true, value: { fn () {} } })
+    await expect(next.settled).rejects.toMatchObject({ code: 'unavailable' })
+    expect(r.strikes).toHaveLength(2)
+  })
+
+  it('strikes a reply to a call it was never sent, and a message it cannot read, and ignores a duplicate reply', async () => {
+    const r = rig()
+    const { id, settled } = await ask(r)
+    r.channel.receive({ type: 'reply', id, ok: true, value: 1 })
+    await settled
+    r.channel.receive({ type: 'reply', id, ok: true, value: 2 })
+    expect(r.strikes).toEqual([])
+    r.channel.receive({ type: 'reply', id: id + 50, ok: true, value: 1 })
+    expect(r.strikes).toHaveLength(1)
+    r.channel.receive({ type: 'nope' })
+    r.channel.receive('text')
+    expect(r.strikes).toHaveLength(3)
+  })
+
+  it('answers unavailable for a code the document has not provided, after waiting only while the host is young', async () => {
+    const r = rig({ provide: false, provideWaitMs: 1_000 })
+    const waiting = r.channel.call(inbound())
+    waiting.catch(() => {})
+    await settle(500)
+    r.channel.receive({ type: 'ready', provides: [NET] })
+    await settle()
+    expect(callsOf(r.sent)).toHaveLength(1)
+    const late = rig({ provide: false, provideWaitMs: 1_000 })
+    const refused = late.channel.call(inbound())
+    refused.catch(() => {})
+    await settle(1_000)
+    await expect(refused).rejects.toMatchObject({ code: 'unavailable' })
+    await settle(5_000)
+    const after = late.channel.call(inbound())
+    await expect(after).rejects.toMatchObject({ code: 'unavailable' })
+    expect(callsOf(late.sent)).toEqual([])
+    expect(PROVIDE_WAIT_MS).toBeGreaterThan(0)
+  })
+
+  it('starts the provide window when the port is connected, so a slow open does not refuse the first call', async () => {
+    let connect: () => void = () => {}
+    const r = rig({ provide: false, provideWaitMs: 1_000, connected: new Promise<void>((resolve) => { connect = resolve }) })
+    const first = r.channel.call(inbound({ deadlineAt: Date.now() + 60_000 }))
+    first.catch(() => {})
+    await settle(5_000)
+    connect()
+    await settle(50)
+    r.channel.receive({ type: 'ready', provides: [NET] })
+    await settle()
+    expect(callsOf(r.sent)).toHaveLength(1)
+  })
+
+  it('narrows what it provides to the declaration: a code the declaration does not name is never called, and is struck', async () => {
+    const r = rig({ provide: false })
+    r.channel.receive({ type: 'ready', provides: [NET, 'ETH_NET_0_1'] })
+    expect(r.channel.provided()).toEqual([NET])
+    expect(r.strikes).toHaveLength(1)
+    const none = rig({ provide: false, declared: { provides: [], uses: [] }, provideWaitMs: 0 })
+    none.channel.receive({ type: 'ready', provides: [NET] })
+    expect(none.channel.provided()).toEqual([])
+    await expect(none.channel.call(inbound())).rejects.toMatchObject({ code: 'unavailable' })
+  })
+
+  it('keeps at most 32 calls in flight, and ends every one when the host exits', async () => {
+    const r = rig()
+    const calls = []
+    for (let index = 0; index < MAX_IN_FLIGHT; index++) calls.push((await ask(r)).settled)
+    await expect(r.channel.call(inbound())).rejects.toMatchObject({ code: 'limit' })
+    r.channel.close()
+    for (const call of calls) await expect(call).rejects.toMatchObject({ code: 'unavailable' })
+    await expect(r.channel.call(inbound())).rejects.toMatchObject({ code: 'unavailable' })
+  })
+})
+
+async function request (r: Rig, message: Record<string, unknown>): Promise<void> {
+  r.channel.receive({ type: 'call-code', id: 1, code: NET, fn: 'getBlockHeight', args: [], ...message })
+  await settle()
+}
+
+describe('a request the integration makes while it answers', () => {
+  it('is a call inside the one it serves: its caller is the integration, it serves whom the chain serves, one level deeper, with less time', async () => {
+    const r = rig()
+    const deadlineAt = Date.now() + 10_000
+    const { id } = await ask(r, { depth: 1, deadlineAt })
+    await request(r, { serving: id })
+    expect(r.seen).toHaveLength(1)
+    expect(r.seen[0]?.context.depth).toBe(2)
+    expect(r.seen[0]?.context.deadlineAt).toBe(deadlineAt - HOP_MARGIN_MS)
+    expect(r.seen[0]?.parties).toEqual({ caller: NODE, onBehalfOf: SITE })
+    expect(answersOf(r.sent)).toEqual([{ type: 'answer', id: 1, ok: true, value: 7 }])
+  })
+
+  it('keeps the root of the chain at every depth, and refuses the fifth level as limit without reaching the router', async () => {
+    const r = rig()
+    const root = await ask(r, { depth: 3, serves: { caller: SITE, onBehalfOf: SITE, depth: 3 } })
+    await request(r, { id: 1, serving: root.id })
+    expect(r.seen.at(-1)?.context.depth).toBe(4)
+    expect(r.seen.at(-1)?.parties?.onBehalfOf).toBe(SITE)
+    const deepest = await ask(r, { depth: 4, serves: { caller: NODE, onBehalfOf: SITE, depth: 4 } })
+    const reached = r.seen.length
+    await request(r, { id: 2, serving: deepest.id })
+    expect(answersOf(r.sent).at(-1)).toEqual({ type: 'answer', id: 2, ok: false, code: 'limit' })
+    expect(r.seen).toHaveLength(reached)
+  })
+
+  it('refuses a request with no time left as timeout', async () => {
+    const r = rig()
+    const { id } = await ask(r, { deadlineAt: Date.now() + HOP_MARGIN_MS })
+    await request(r, { serving: id })
+    expect(answersOf(r.sent).at(-1)).toMatchObject({ ok: false, code: 'timeout' })
+    expect(r.seen).toHaveLength(0)
+  })
+
+  it('never outlasts the function\'s own deadline, whatever the parent has left', async () => {
+    const r = rig()
+    const { id } = await ask(r, { deadlineAt: Date.now() + 600_000 })
+    await request(r, { serving: id })
+    expect(r.seen[0]?.context.deadlineAt).toBeLessThanOrEqual(Date.now() + 10_000)
+  })
+
+  it('is a call on its own behalf when it names no call it is serving: depth 1, a fresh deadline, no party', async () => {
+    const r = rig()
+    await request(r, {})
+    expect(r.seen[0]?.context.depth).toBe(1)
+    expect(r.seen[0]?.parties).toEqual({ caller: NODE })
+  })
+
+  it('is a top-level call when it names a call it is not serving: one that ended, one never sent, and one another host is serving', async () => {
+    const r = rig()
+    const ended = await ask(r)
+    r.channel.receive({ type: 'reply', id: ended.id, ok: true, value: 1 })
+    await ended.settled
+    const other = rig()
+    const theirs = await ask(other)
+    for (const [index, serving] of [ended.id, 999, theirs.id].entries()) {
+      await request(r, { id: 10 + index, serving })
+      expect(r.seen[index]?.context.depth).toBe(1)
+      expect(r.seen[index]?.parties).toEqual({ caller: NODE })
+    }
+    expect(r.strikes).toEqual([])
+  })
+
+  it('is made as the integration whatever the message says: it cannot name a caller, an origin, a declaration, a depth, a deadline or a party', async () => {
+    const r = rig()
+    for (const [index, field] of ['caller', 'origin', 'declarationId', 'depth', 'deadlineAt', 'onBehalfOf'].entries()) {
+      await request(r, { id: 20 + index, [field]: field === 'depth' ? 1 : 'x' })
+      expect(answersOf(r.sent).at(-1)).toEqual({ type: 'answer', id: 20 + index, ok: false, code: 'invalid' })
+    }
+    expect(r.seen).toHaveLength(0)
+    expect(r.strikes).toHaveLength(6)
+  })
+
+  it('is denied for a code the declaration does not name in uses, and null for a declared code nobody granted', async () => {
+    const r = rig({ declared: { provides: [NET], uses: [NET] } })
+    await request(r, { code: 'ETH_NET_0_1' })
+    expect(answersOf(r.sent).at(-1)).toMatchObject({ ok: false, code: 'denied' })
+    r.channel.receive({ type: 'use', id: 2, codes: ['ETH_NET_0_1'] })
+    expect(answersOf(r.sent).at(-1)).toMatchObject({ id: 2, ok: false, code: 'denied' })
+    const none = rig({ granted: false })
+    none.channel.receive({ type: 'use', id: 3, codes: [NET] })
+    expect(answersOf(none.sent).at(-1)).toEqual({ type: 'answer', id: 3, ok: true, value: [null] })
+    await request(none, {})
+    expect(answersOf(none.sent).at(-1)).toMatchObject({ ok: false, code: 'denied' })
+    expect(none.seen).toHaveLength(0)
+  })
+
+  it('answers a use with the handle of what was granted, and a narrower request with fewer functions', async () => {
+    const r = rig()
+    r.channel.receive({ type: 'use', id: 4, codes: [NET] })
+    expect(answersOf(r.sent).at(-1)).toEqual({ type: 'answer', id: 4, ok: true, value: [{ code: NET, functions: ['getBlockHeight', 'getUTXOs'] }] })
+    r.channel.receive({ type: 'use', id: 5, codes: [NET], groups: ['broadcast'] })
+    expect(answersOf(r.sent).at(-1)).toEqual({ type: 'answer', id: 5, ok: true, value: [null] })
+  })
+
+  it('answers denied, and never reaches the router, for a code the person revoked or declined after install', async () => {
+    const r = rig()
+    r.ledger.revoke(NODE, NET, 'read')
+    await request(r, {})
+    expect(answersOf(r.sent).at(-1)).toMatchObject({ ok: false, code: 'denied' })
+    expect(r.seen).toHaveLength(0)
+    r.channel.receive({ type: 'use', id: 2, codes: [NET] })
+    expect(answersOf(r.sent).at(-1)).toEqual({ type: 'answer', id: 2, ok: true, value: [null] })
+  })
+
+  it('answers denied when the grant is revoked while the call is out, and withdraws the call', async () => {
+    const r = rig()
+    let withdrawn = false
+    r.answerWith((_fn, _args, context) => new Promise((_resolve, reject) => { context.signal.addEventListener('abort', () => { withdrawn = true; reject(new Error('stop')) }) }))
+    await request(r, {})
+    r.ledger.revoke(NODE, NET, 'read')
+    await settle()
+    expect(answersOf(r.sent).at(-1)).toMatchObject({ id: 1, ok: false, code: 'denied' })
+    expect(withdrawn).toBe(true)
+  })
+
+  it('answers unavailable for an answer that breaks the shape the standard defines, and invalid for the argument shape', async () => {
+    const r = rig()
+    r.answerWith(() => 'not a height')
+    await request(r, {})
+    expect(answersOf(r.sent).at(-1)).toMatchObject({ ok: false })
+    await request(r, { id: 2, fn: 'getUTXOs', args: ['not bytes'] })
+    expect(answersOf(r.sent).at(-1)).toEqual({ type: 'answer', id: 2, ok: false, code: 'invalid' })
+  })
+
+  it('holds its in-flight slot until the call ends, and frees it when it does', async () => {
+    const r = rig()
+    const finishers: Array<() => void> = []
+    r.answerWith(async () => await new Promise<number>((resolve) => { finishers.push(() => { resolve(7) }) }))
+    for (let index = 1; index <= USE_LIMITS.inFlightPerCode; index++) await request(r, { id: index })
+    await request(r, { id: 100 })
+    expect(answersOf(r.sent).at(-1)).toEqual({ type: 'answer', id: 100, ok: false, code: 'limit' })
+    for (const finish of finishers.splice(0)) finish()
+    await settle()
+    expect(answersOf(r.sent).filter((a) => a.ok)).toHaveLength(USE_LIMITS.inFlightPerCode)
+    await request(r, { id: 101 })
+    for (const finish of finishers.splice(0)) finish()
+    await settle()
+    expect(answersOf(r.sent).at(-1)).toEqual({ type: 'answer', id: 101, ok: true, value: 7 })
+  })
+
+  it('keeps one site\'s requests from taking the slots another site\'s need', async () => {
+    const r = rig()
+    r.answerWith(async () => await new Promise<number>(() => {}))
+    const a = await ask(r, { serves: { caller: SITE } })
+    const b = await ask(r, { serves: { caller: OTHER_SITE } })
+    for (let index = 1; index <= USE_LIMITS.inFlightPerCode; index++) await request(r, { id: index, serving: a.id })
+    await request(r, { id: 50, serving: a.id })
+    expect(answersOf(r.sent).at(-1)).toEqual({ type: 'answer', id: 50, ok: false, code: 'limit' })
+    const before = r.seen.length
+    await request(r, { id: 60, serving: b.id })
+    expect(r.seen.length).toBe(before + 1)
+    expect(r.seen.at(-1)?.parties).toEqual({ caller: NODE, onBehalfOf: OTHER_SITE })
+  })
+
+  it('asks no off-chain lookup of ETH_NET_0_1.call, whatever the integration wrote: the option is set false, and a lookup answer is passed on as an answer', async () => {
+    const r = rig({ eth: true })
+    r.answerWith(() => ({ data: null, revert: null, offchainLookup: new Uint8Array([1]) }))
+    const transaction = { to: '0xeeeeeeee14d718c2b47d9923deab1335e144eeee' }
+    const options = [undefined, { ccipRead: true }, {}] as const
+    for (const [index, given] of options.entries()) {
+      await request(r, { id: 10 + index, code: ETH, fn: 'call', args: given === undefined ? [transaction] : [transaction, '0x10', given] })
+    }
+    expect(r.seen.map((seen) => seen.args)).toEqual([
+      [transaction, 'latest', { ccipRead: false }],
+      [transaction, '0x10', { ccipRead: false }],
+      [transaction, '0x10', { ccipRead: false }]
+    ])
+    expect(answersOf(r.sent).map((answer) => answer.ok)).toEqual([true, true, true])
+  })
+
+  it('leaves the arguments of every other function, and of a call that is not shaped like one, as they are', async () => {
+    const r = rig({ eth: true })
+    r.answerWith(() => 7)
+    await request(r, { id: 20, code: ETH, fn: 'getBalance', args: ['0x0000000000000000000000000000000000000001'] })
+    await request(r, { id: 21, code: ETH, fn: 'call', args: [{ to: '0xeeeeeeee14d718c2b47d9923deab1335e144eeee' }, 'latest', 'not an object'] })
+    expect(r.seen.map((seen) => seen.args[1])).toEqual([undefined])
+    expect(answersOf(r.sent).at(-1)).toEqual({ type: 'answer', id: 21, ok: false, code: 'invalid' })
+  })
+
+  it('is withdrawn when the call it serves ends, and when the host exits', async () => {
+    const r = rig()
+    const seenSignals: AbortSignal[] = []
+    r.answerWith(async (_fn, _args, context) => { seenSignals.push(context.signal); return await new Promise<number>(() => {}) })
+    const parent = await ask(r)
+    await request(r, { id: 1, serving: parent.id })
+    await request(r, { id: 2 })
+    expect(seenSignals.map((signal) => signal.aborted)).toEqual([false, false])
+    r.channel.receive({ type: 'reply', id: parent.id, ok: true, value: 1 })
+    await settle()
+    expect(seenSignals.map((signal) => signal.aborted)).toEqual([true, false])
+    r.channel.close()
+    await settle()
+    expect(seenSignals.map((signal) => signal.aborted)).toEqual([true, true])
+  })
+
+  it('meters its requests: a burst, then a steady rate, and an id still in flight is refused', async () => {
+    const r = rig()
+    r.answerWith(async () => await new Promise<number>(() => {}))
+    for (let index = 0; index < MAX_IN_FLIGHT; index++) r.channel.receive({ type: 'use', id: 1000 + index, codes: [NET] })
+    expect(answersOf(r.sent).filter((a) => a.ok)).toHaveLength(MAX_IN_FLIGHT)
+    await request(r, { id: 5 })
+    await request(r, { id: 5 })
+    expect(answersOf(r.sent).at(-1)).toEqual({ type: 'answer', id: 5, ok: false, code: 'invalid' })
+    expect(r.strikes).toHaveLength(1)
+    expect(REQUEST_BUCKET.capacity).toBeGreaterThan(MAX_IN_FLIGHT)
+  })
+})

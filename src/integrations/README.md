@@ -3,11 +3,18 @@
 **What lives here.** The registry of one profile as plain data and the changes made to it
 (`registry-model.ts`, `registry-edit.ts`), what an integration reports about itself (`health.ts`), the record of
 what a person accepted when an integration was installed or updated (`grant-record.ts`) and the check that no
-integration needs one that needs it (`dependency-graph.ts`). The design is in
-[`integrations.md`](../../docs/architecture/integrations.md), section Registry.
+integration needs one that needs it (`dependency-graph.ts`) and the catalogue feed: its format, how an untrusted file
+is read, and how a need is matched and ranked (`catalogue-feed.ts`). The kill switch is here as data: the format and parsing of the
+revocation list and what it names (`revocations.ts`), the rows it turns off (`revoked-rows.ts`), and the namespaces and
+codes no integration may claim (`reserved.ts`). The messages a hosted integration and the browser exchange over a host's channel, and
+the checks on each, are `host-protocol.ts`. The design is in
+[`integrations.md`](../../docs/architecture/integrations.md), sections Registry and The kill switch.
 
 **What it depends on.** [`src/contracts/`](../contracts/), [`src/broker/policy/`](../broker/policy/) (principals,
-origins, the standard-code rules) and [`src/standards/`](../standards/) (the conformance report type). Nothing else.
+origins, the standard-code rules), [`src/standards/`](../standards/) (the conformance report type),
+[`src/protocols/reserved-names.ts`](../protocols/reserved-names.ts) (the special-use top-level domains), the type rules of
+[`src/standards/type-spec.ts`](../standards/type-spec.ts) (`host-protocol.ts`: what a function name may be) and the `tldts`
+package (which top-level domains the public suffix list holds). Nothing else.
 
 **What it must never import.** `electron`, `node:*`, `src/main/`, `src/loader/`, or anything that performs I/O. The
 hash of a declaration is computed by the loader and handed in; a file is read and written by `src/main/integrations/`.
@@ -61,3 +68,14 @@ under its crypto code and a standard defines a code without answering it, so nei
 **The verified badge is one predicate.** `isVerifiedImplementation` holds when every vector that ran passed and at
 least one passed vector expected a value or a shape. A run that passed only refusals installs with its count and
 without the badge.
+
+**A revocation turns a row off; it never removes one.** `turnOffRevoked` sets every installed row the list names to `off`
+and answers the same array when no row changes, so the service writes only a real change. A built-in is never named, and the
+`hash` an entry carries is read from the pinned declaration (`declarationHash`) and from the module a standard points at,
+so a site that changes what it serves cannot slip past an entry for what the person accepted. A revoked active row of an
+exclusive group hands its place to the built-in that waits beside it, so a code is never left with nothing behind it.
+
+**A list is bounded so it can always be read.** `parseRevocations` takes at most 4096 entries of at most 100 characters of
+value and of reason, so the largest list stays under the 1 MiB cap of the fetch; it leaves out an entry that does not hold
+and counts it, and refuses a list dated more than a day ahead, which a mistaken clock or a hostile server could use to make
+every later list look older.
