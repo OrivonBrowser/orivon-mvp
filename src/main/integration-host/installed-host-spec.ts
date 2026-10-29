@@ -10,6 +10,7 @@ import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import { allowedInPrivateWindows } from '../../integrations/registry-model.js'
 import { BACKGROUND_GRANT_ID } from '../../standards/risk-table.js'
+import { holdsEgress } from '../integrations/egress-grant.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import { COMPONENT_DOCUMENT_PATH, modulePathOf } from './component-handler.js'
 import type { ComponentLaunch } from './component-launch.js'
@@ -53,7 +54,8 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
     declarationId: parsed.declarationId,
     kind: 'installed' as const,
     allowedInPrivate: rows.filter((row) => row.state !== 'off').every(allowedInPrivateWindows),
-    background: declaration.background === true && grant.grants.some((item) => item.id === BACKGROUND_GRANT_ID && item.on)
+    background: declaration.background === true && grant.grants.some((item) => item.id === BACKGROUND_GRANT_ID && item.on),
+    egress: holdsEgress(integrations, principal)
   }
   if (hosting === 'component') {
     if (declaration.module === undefined || declaration.hash === undefined) return null
