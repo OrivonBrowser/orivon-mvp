@@ -3,6 +3,7 @@
 // and the Account type; this file holds the other fifteen, each returning only its own members.
 
 import type { IntegrationType } from '../../contracts/index.js'
+import { LIBRARY_ID_PATTERN } from '../../libraries/library-ref.js'
 import { recordTypeDefinition } from '../../standards/record-types/index.js'
 import { validateSchemeName } from './capabilities.js'
 import { address, bundlePath, checkStandardCode, compact, httpsUrl, present, sha256, skip, standardCode, stringList } from './integration-values.js'
@@ -11,7 +12,6 @@ import { describeValue, reject } from './manifest.js'
 
 const NAMESPACE = /^\.[a-z0-9-]{1,63}$/
 const LEG = /^[a-z][a-z0-9-]{0,31}:[A-Za-z0-9_.>-]{1,64}$/
-const LIBRARY_ID = /^lib\.[a-z][a-z0-9-]{0,39}@(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$/
 const OUTPUT_KIND = /^[a-z][a-z0-9-]{0,31}$/
 const MAX_OUTPUTS = 16
 
@@ -28,7 +28,7 @@ function codes (raw: Fields, path: string): Fields {
 
 function libraryId (raw: Fields, path: string): string {
   const value = present(raw, 'library')
-  if (typeof value !== 'string' || !LIBRARY_ID.test(value)) reject(`${path}.library must be lib.<name>@<semver>, got ${describeValue(value)}`)
+  if (typeof value !== 'string' || !LIBRARY_ID_PATTERN.test(value)) reject(`${path}.library must be lib.<name>@<semver>, got ${describeValue(value)}`)
   return value
 }
 
