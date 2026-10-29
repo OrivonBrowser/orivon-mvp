@@ -94,7 +94,7 @@ export interface DiagnosticsFacts {
     readonly tabs: number
     readonly privateSession: boolean
     /** How many tabs carry each tunnel choice: counts only. */
-    readonly tunnels: { readonly tabs: { readonly nym: number, readonly socks5: number, readonly direct: number } }
+    readonly tunnels: { readonly tabs: { readonly nym: number, readonly socks5: number, readonly direct: number, readonly integration: number } }
     readonly extensions: readonly ExtensionReading[]
     readonly appSockets: readonly AppSocketReading[]
     readonly settings: Readonly<Record<string, string | boolean>>
