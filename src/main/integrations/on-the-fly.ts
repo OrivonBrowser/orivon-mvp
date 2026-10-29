@@ -101,6 +101,7 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
     const result = (tails.get(origin) ?? Promise.resolve()).then(run)
     const tail = result.catch(() => undefined)
     tails.set(origin, tail)
+    // orivon:floating-ok -- `tail` never rejects, and the callback only reads and deletes from a map
     void tail.then(() => { if (tails.get(origin) === tail) tails.delete(origin) })
     return result
   }
