@@ -151,6 +151,14 @@ Measured on Electron 44 at about 5 microseconds a call:
 `docs/planning/spike-results/extension-stack-probe.json`'s `mainWorld` entries. This is a
 filter, not a sandbox -- what it does not catch is stated in the security model.
 
+**An extension's own page gets `orivon.use` from [`extension-orivon.ts`](extension-orivon.ts), which shares nothing with the
+website's installer.** `installExtensionOrivon` is serialised into the main world like `installOrivon`, so it declares every
+helper in its own body, but it builds a frozen `{ version, use }` and does not attribute callers: every script on a page of the
+extension is the extension's, and the broker derives `chrome-extension://<id>` from the sending frame. It installs only in the
+top frame of a `chrome-extension:` page that is not sandboxed and not a service worker, and a failure leaves no `orivon` at all.
+The website filter above is unchanged, so a content script in a website's main world is still refused, and one in the isolated
+world has no `window.orivon`. `tests/extension-orivon.test.ts` holds its handle logic to the website's.
+
 **A known remaining route: page code that itself evaluates a string an
 extension supplies.** If a page exposes an eval gadget of its own -- a function that runs a
 string an extension handed it, scheduled by a `setTimeout` the extension controls so the call
