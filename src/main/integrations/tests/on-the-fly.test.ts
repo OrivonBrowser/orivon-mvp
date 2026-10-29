@@ -188,7 +188,7 @@ describe('starting the host', () => {
     expect(r.otf.hostSpecOf(NODE)).toBeNull()
     await r.otf.prepare(NODE)
     const spec = r.otf.hostSpecOf(NODE) as HostSpec
-    expect(spec).toMatchObject({ principal: NODE, origin: ORIGIN, declarationId: 'price', kind: 'on-the-fly', allowedInPrivate: true, background: false, egress: false, entryUrl: `${ORIGIN}/node.html` })
+    expect(spec).toMatchObject({ principal: NODE, origin: ORIGIN, declarationId: 'price', kind: 'on-the-fly', allowedInPrivate: true, background: false, egress: false, tunnel: false, entryUrl: `${ORIGIN}/node.html` })
     expect(spec.source.bundleHash).toBe('f'.repeat(64))
     expect(r.otf.declaredOf(NODE)).toEqual({ provides: ['BTC_PRICE_0_1'], uses: [] })
   })

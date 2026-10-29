@@ -10,7 +10,7 @@ const principalOf = (id: string): string => integrationPrincipal(ORIGIN, id)!
 const IDLE = 1_000
 
 function specOf (id: string, background = false): HostSpec {
-  return { principal: principalOf(id), origin: ORIGIN, declarationId: id, kind: 'installed', allowedInPrivate: true, background, egress: false, entryUrl: `${ORIGIN}/${id}.html`, source: { storage: undefined as never, bundleHash: 'h' } }
+  return { principal: principalOf(id), origin: ORIGIN, declarationId: id, kind: 'installed', allowedInPrivate: true, background, egress: false, tunnel: false, entryUrl: `${ORIGIN}/${id}.html`, source: { storage: undefined as never, bundleHash: 'h' } }
 }
 
 interface Rig {
