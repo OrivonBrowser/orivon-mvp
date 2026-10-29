@@ -1345,6 +1345,32 @@ PT-S2-05c-1  Deleting a real site that provides a score provider names the provi
 
 ### S2-06 orivon://integrations page: types sidebar, per-type lists with drag order, back to
 
+````
+PT-S2-06-1  Dragging a row, and Alt+Up / Alt+Down, feel right in a list of six, in both themes
+  Added:     2026-10-28, S2-06, branch wip/int-S2-06
+  Check:     in a group of six rows a drag by the grip follows the pointer, the drop line shows the gap the row would land in, the row lands there, a drop line and a lifted row read in the light and the dark theme, and Escape puts everything back
+  Why here:  the specs prove that the order changes and persists; whether the gesture feels right (a threshold that is too small, a line hard to see, a lifted row that hides what is under it, a list that scrolls the wrong way) is only seen by a person using a pointer
+  Setup:     the e2e build; a profile whose built-ins include six network nodes for one code (describe them through the dev hook `__orivonDevIntegrations.seedBuiltIns` before opening the page), the system theme set to light and then to dark
+  Steps:     1. Open orivon://integrations and choose Network nodes. 2. Press on the grip of the fourth row, move up slowly and watch the drop line, then release over the gap above the second row. 3. Press on the grip of the first row and press Escape before releasing. 4. Focus the grip of the last row and press Alt+Up four times, then Alt+Down once, reading the page's announcements. 5. Reload the page. 6. Repeat 2 to 4 in the other theme
+  Expected:  the line appears only between rows and follows the pointer without lag; the fourth row ends second and the rows renumber 1 to 6; Escape leaves the order as it was and no row stays lifted; each Alt+Up moves the row one place and keeps the keyboard on its grip, and the announcement says where it went ("X moved to 5 of 6"); after the reload the order is the one last made; the line and the lifted row are clearly visible in both themes
+  Failure:   a row drops in the wrong place (the position is counted before the row is lifted out), a drag starts from a click or from a press on the name (the grip is the only handle), the keyboard is lost after a move (a control without its `data-focus` key), the page redraws under the pointer mid-drag (the redraw gate), or the line is invisible in one theme
+  Evidence:  a screenshot of the drag in each theme with the line showing, and one of the list after the drop
+  Status:    open
+````
+
+```
+PT-S2-06-2  A row Orivon turned off reads its reason at a glance and offers only Remove, in both themes
+  Added:     2026-10-28, S2-06, branch wip/int-S2-06
+  Check:     an installed integration and a built-in that Orivon turned off read 'Turned off by Orivon: <reason>' in text as strong as a working row's, have no switch, and the installed one has a Remove that takes two presses
+  Why here:  the specs prove the words, the missing switch and the refusal; whether a long reason wraps cleanly inside the row, reads as a warning and not as an ordinary 'Off', and whether the Remove is found where the switch used to be is only seen by a person looking at the page
+  Setup:     the e2e build; one installed network node and three built-ins for one code (describe them through `__orivonDevIntegrations.seedBuiltIns`), then mark the installed node and one built-in with `__orivonDevIntegrations.turnOff({ <id>: '<a reason of sixty characters or more>' })` and reload the page; the system theme set to light and then to dark
+  Steps:     1. Open orivon://integrations and choose Network nodes. 2. Read the two rows. 3. Press Tab through the rows and note where the keyboard stops on each. 4. Press Remove on the installed row once, wait five seconds, then press it twice. 5. Repeat in the other theme
+  Expected:  both rows read 'Turned off by Orivon: ' and the reason, wrapping onto a second line inside their own column without moving the other columns; neither has a switch; only the installed row has Remove, it reads 'Click again to remove' after the first press and goes back to 'Remove' after the wait, and the second press removes the row and keeps the built-in
+  Failure:   the words are dimmed like an ordinary Off row, the reason is cut with no way to read it (no title), a switch or Make default is offered, the built-in has a Remove, or the keyboard cannot reach Remove
+  Evidence:  a screenshot of the two rows in each theme, and one of the list after the removal
+  Status:    open
+```
+
 ### S2-07a Integration detail page with provider overrides, verified badge, connection level
 
 ### S2-07b Health view, Loading view moved, Settings 'Integrations' entry
@@ -1403,7 +1429,34 @@ PT-S2-08b-2  The official provider publishes no connection subject: a third-part
 
 ### S2-09 Score disagreement UI: site info header, Web3 Score page, mark tooltip, Scores view
 
+```
+PT-S2-09-1  Three real providers, one disagreeing: the header, the tooltip and the Web3 Score page read clearly, and the shield follows the level shown only
+  Added:     2026-10-28, S2-09, branch wip/int-S2-09
+  Check:     with three Web3 Score providers on and one rating a known site lower than the other two, the site info header reads "1 of 3 says L2" in amber, the shield's tooltip names the one that differs, the Web3 Score page lists the three, and the shield keeps the colour of the level shown
+  Why here:  the end-to-end and visual tests serve the providers from this machine with short names; how the words wrap in a 380 px popup with real provider names, how the amber reads next to the shield's colours on a real display in both colour schemes, and whether a person understands "says L2" without help is only seen on a real run
+  Setup:     the branch's build; three providers published on public https hosts, the first and the third rating a known site Level 4 and the second Level 2, one with a name of 20 or more characters; all three installed in Integrations, under Scores, in that order, and Mixing on; a light and a dark colour scheme
+  Steps:     1. Open the known site. 2. Read the shield's colour and hover it for its tooltip. 3. Open the key and read the line under "Connection is secure". 4. Press that row and read "Every provider". 5. Drag the second provider above the first and read steps 2 to 4 again. 6. Turn Mix several providers off at the top of Scores and read them once more. 7. Repeat in the other colour scheme
+  Expected:  step 2 the shield is green (Level 4) and the tooltip reads "Website level 4 (Web3), judged by <first>; <second> says L2"; step 3 the header reads "1 of 3 says L2" in amber, with the long name cut at 16 characters wherever a name is shown there; step 4 lists the three providers in order, the first marked "first", each with a shield in its level's colour; step 5 the shield turns orange (Level 2) because the provider that says L2 is now first, the header and the tooltip name no provider (a level this browser observes is not a provider's claim), and the list still shows all three with their own levels; step 6 the header says only the provider that is first judged it and the Web3 Score page has no "Every provider" list; step 7 the amber chip keeps its contrast in both schemes
+  Failure:   the shield changes colour for a provider that is not first, the header or the tooltip name a provider while the level shown is the observed one, the header counts a provider that did not judge the page, the amber chip is cut or unreadable, or the list shows a provider turned off
+  Evidence:  a screenshot of the popup header, of the Web3 Score page and of the tooltip for steps 2 to 6 in each scheme
+  Status:    open
+```
+
 ### S2-10 Catalogue integrations: content-addressed feeds matched locally; built-in Featured
+
+```
+PT-S2-10-1  A real catalogue feed pinned by its content identifier is read ahead of time, and the sheet for BTC_NET_0_1 lists its candidates with scores
+  Added:     2026-10-28, S2-10, branch wip/int-S2-10
+  Check:     A catalogue added from a real site names its feed as ipfs://<cid>; once the feed has been fetched, a site that asks for BTC_NET_0_1 with nothing providing it gets a sheet whose rows read 'Add <name> to the browser', with 'from <catalogue name> · Score L<n>' and the shield, in the order of the catalogue and then of the score.
+  Why here:  The unit tests and the end-to-end spec serve the feed from a fixture gateway and score entries with a fixture provider; only a feed pinned on the real IPFS network shows the fetch through the verifier, the cache file and the real scores of real entries arriving in time.
+  Setup:     The ordinary build with ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_SECURE_DNS=on; a real catalogue site (Explore, once it publishes a feed) whose manifest declares an integration of the type catalogue with the feed ipfs://<cid>; a fixture page that calls orivon.use for BTC_NET_0_1 with the light client's network node off.
+  Steps:     1. Open the catalogue's site and add the catalogue from its panel; confirm the question names the feed as an ipfs:// address. 2. Wait a minute, then look for integrations/feeds/<cid>.json in the profile folder. 3. Open the fixture page and allow its request. 4. Read the sheet that follows. 5. Press Continue on the first row and read the install question. 6. Repeat step 3 with the network turned off.
+  Expected:  Step 2: the file is in the profile and holds the feed. Step 4: up to five rows above 'Look for one in Explore', each with the catalogue's name from the registry row, a shield and a level or 'Not rated', rated entries before unrated ones of the same catalogue. Step 5: the install question of that entry's site. Step 6: the same rows, with no request to the catalogue's publisher or to the feed's gateways at the time of the request.
+  Failure:   No file after a minute means the fetch did not run or the verifier refused a block; rows without a shield mean the score lookup did not answer within 1.5 seconds; a row naming the feed's own name instead of the registry row's means a feed can pass for another catalogue; a request seen in step 6 means a need is not matched locally.
+  Evidence:  The cache file, a screenshot of the sheet, and the network log of step 6
+  Status:    open
+```
+
 
 ### S2-11 Search provider integration type
 
@@ -1507,6 +1560,41 @@ PT-S2-14-3  A private window runs on the profile's list and asks for nothing
 ```
 
 ### S2-15a Web3 Score Warnings and Security: format note, parser, mixer, UI
+
+````
+PT-S2-15a-1  Two real providers, one warning: the header line, the tooltip, the sign on the mark, the Web3 Score page and the question read clearly and none softens
+  Added:     2026-10-28, S2-15a, branch wip/int-S2-15a
+  Check:     with two Web3 Score providers on and one warning that a known Level 4 site is phishing, the site info header shows a red "Warning from <provider>: phishing" line, the shield's tooltip ends with the warning, the Web3 mark carries a red "!", the Web3 Score page lists it with its note and names the lowest Security level, and the question the site asks with orivon.use leads with the red line and shows no row softened
+  Why here:  the end-to-end and visual tests serve the providers from this machine with short names and one colour scheme at a time; how a long provider name and a long note wrap in a 380 px popup, whether the red "!" is seen on each mark colour (Web2, Web2.5, Web3, Web?, and the red Unprotected plate) in both colour schemes, and whether a person reads "(+1 more)" as another warning without help, is only seen on a real run
+  Setup:     the branch's build; two providers published on public https hosts that both rate a known site Level 4, the first warning of phishing with a note of about 120 characters and a name of 20 or more characters, the second giving Security level 2 with a note; both installed in Integrations, under Scores, in that order, with Mixing on; a light and a dark colour scheme; the site asks for a code with a high-risk group (a Web3site that declares a network permission)
+  Steps:     1. Open the known site and read the address pill's mark. 2. Hover the shield and read its tooltip. 3. Open the key and read the line under "Connection is secure". 4. Press that row and read the top of the Web3 Score page. 5. Let the site ask for its code and read the question's facts and the chips of its rows. 6. Add a second warning to the first provider's file and read steps 3 and 4 again. 7. Turn Mix several providers off at the top of Scores and read steps 2 and 3 once more. 8. Repeat in the other colour scheme
+  Expected:  step 1 the mark reads Web3 with a red round "!" after it, whole and not cut by the pill; step 2 the tooltip reads "Website level 4 (Web3), judged by <first> ... · Warning: phishing (<first>)"; step 3 a red chip reads "Warning from <first, cut at 16 characters>: phishing", left-aligned and wrapping inside the popup; step 4 the page opens on a "Warnings" list with the provider, the kind and the note, then the level, then "Security: Level 2 (lowest, from <second>)" with its note; step 5 the first fact is the red warning line and the rows keep their High chip with the double press; step 6 the chip and the list say "(+1 more)" and list both; step 7 only the first provider's warning remains; step 8 the red keeps its contrast in both schemes
+  Failure:   the shield changes colour because of the warning, a row of the question is shown amber while any provider warns, the warning shows no provider name, the sign is cut or unreadable on one of the marks, the chip stretches across the row or overflows the popup, or a provider that is off still warns
+  Evidence:  screenshots of the address pill, the tooltip, the popup header, the Web3 Score page and the question for steps 1 to 7 in each scheme
+  Status:    open
+
+PT-S2-15a-2  A provider still being asked holds back what a warning would forbid
+  Added:     2026-10-28, S2-15a, branch wip/int-S2-15a
+  Check:     with the first provider rating a site Level 4 and a second provider that answers slowly and warns about it, a question asked before the second answers shows its rows as they are, not softened, and the warning appears once it answers
+  Why here:  the unit tests prove that a mix with a provider still being asked does not unlock; how long a real provider takes over a cold IPFS fetch, and whether the shield and the question settle on the same answer, is only seen against a real slow provider
+  Setup:     the branch's build; the first provider on a public https host rating a known site Level 4; the second published on IPFS (a cold fetch of 5 seconds or more) rating it Level 4 with a drainer warning; both installed under Scores, the first above the second; the setting that softens a Level 4 on (the default); the known site declares a high-risk network permission
+  Steps:     1. Open the known site at once and let it ask its question while the second provider is still being fetched. 2. Read the row chips and the facts. 3. Answer Not now. 4. Wait for the second provider to answer and let the site ask again. 5. Read the chips and the facts
+  Expected:  step 2 the high-risk row reads High and no line says a row was shown as Medium; step 5 the row still reads High, the first fact is the red warning line naming the second provider, and the shield stays at the first provider's Level 4
+  Failure:   step 2 shows the row as Medium (a provider that had not answered was taken for one that did not warn), or step 5 shows no warning line
+  Evidence:  screenshots of both questions and the time the second provider took to answer
+  Status:    open
+
+PT-S2-15a-3  The question an app asks for its own high-risk grant leads with a provider's warning of a Level 4 site, and shows no row softened
+  Added:     2026-10-29, S2-15a, branch wip/int-S2-15a
+  Check:     an app the chosen provider rates Level 4 and warns is a wallet drainer asks for an unrestricted network grant; the panel opens with the red warning line and the rows stay as risky as they are, where the same app without the warning is shown softened
+  Why here:  the end-to-end test serves one short-named provider and reads the panel's text and the rows' warning marks; whether the red line is seen first, whether a provider name of 40 characters fits it, and whether a person reads the unsoftened rows as the provider's doing, is only seen on a real run
+  Setup:     the branch's build; one provider on a public https host with a name of 40 characters, rating a known app Level 4 with a drainer warning, chosen in Integrations under Scores; the setting that softens a Level 4 on (the default); the app's manifest asks for an unrestricted network permission; a second known app the provider rates Level 4 without a warning
+  Steps:     1. Open the warned app and read the panel it opens with. 2. Answer Not now and open the key, then read its rows. 3. Open the second app and read its panel
+  Expected:  step 1 the first fact is a red line "Warning from <the provider>: wallet drainer" that fits the panel on one line or wraps whole, and the network row keeps its High chip and warning colour; step 2 each row of the key carries the warning colour; step 3 the panel shows the rows as Medium with the line saying the provider rates the app Level 4
+  Failure:   a row of step 1 is shown as Medium, the red line is missing or cut, or step 3 is not softened (the warning of the first app leaked to the second)
+  Evidence:  screenshots of both panels and of the key's rows
+  Status:    open
+````
 
 ### S2-15b Filter verdicts: provider block lists, union with a per-provider off switch, enforced
 
@@ -1654,6 +1742,19 @@ PT-S4-03-4  A hostile page tries to speak as another declaration, forge a reply 
 
 ### S4-04 Socketless WASI component runner in the host's Worker
 
+````
+PT-S4-04-1  A hand-edited glue that names a socket is refused at install, and a component that reads and writes many files answers in the Worker within a call's deadline
+  Added:     2026-10-28, S4-04, branch wip/int-S4-04
+  Check:     Glue edited by hand to import wasi:sockets or wasi:http is refused when the site is installed, whatever the component's hash says, and a component that does many file operations per call still answers inside the deadline of its function when it runs in the host's Worker over the origin's private file system
+  Why here:  The unit tests read the glue as text and run the committed fixture, which touches no file; only a real site with a real component that does disk work shows whether a refusal is reached in a real install and what a file operation costs in a Worker over OPFS
+  Setup:     The e2e build, __orivonDevIntegrationHosting, the site test/apps/integrations/component-logic/ served as a fixture .eth name, and a second copy of it whose glue has one line added that reads imports['wasi:sockets/tcp']. A component that stores and reads back a few hundred small files per call (any component built against the integration WIT that uses wasi:filesystem), installed the same way
+  Steps:     1. Install the edited copy with install and read the refusal. 2. Install the disk-heavy component and start its host. 3. Call its function that writes and reads 300 files, ten times, through callProvided, and note each call's time. 4. Read the host's time to answer the first call (the Worker starting) and the calls after it
+  Expected:  Step 1 is outcome refused with code glue-refused, the edited glue named, and no row, no record and no folder of the site. Step 3 answers every call, each well inside the function's deadlineMs. Step 4 gives the cost of starting the Worker and of a call, to put in the hosting document
+  Failure:   Step 1 installs: the check reads only part of what the glue can name and a socket reaches the Worker. A call past its deadline in step 3: file operations over OPFS cost more than a deadline of a few seconds allows, and a component that stores a database needs a deadline, a cache or a batch call decided before one is published
+  Evidence:  The refusal's words, the list of installed ids, and the time of each call
+  Status:    open
+````
+
 ### S4-05a Integration principal on the broker net path: egress reach rule and own route identity
 
 ````
@@ -1708,6 +1809,43 @@ PT-S4-05b-1  Nym on for the whole browser: an egress integration's connections u
   Expected:  The explorer is reached under one name that no connection of the tab uses, before and after the tab closes; the tab's connections use another name
   Failure:   One name for both: the integration shares the circuit of the site's tabs and the explorer can link the node's addresses to the person's browsing. A name that changes between requests of the node: its circuit is rebuilt for each connection and the node is slow
   Evidence:  The front log lines for both names and the node's two answers
+  Status:    open
+````
+
+### S4-12a Third-party Tunnel bridge: provideTunnel streams, loopback SOCKS5 server, fixture tunnel
+
+````
+PT-S4-12a-1  The relay tunnel carries a large download from a public server on Windows and macOS, byte for byte
+  Added:     2026-10-29, S4-12a, branch wip/int-S4-12a
+  Check:     A 100 MB file fetched through the loopback SOCKS5 server of the relay tunnel on Windows and on macOS arrives with the checksum the server publishes, and the host's memory does not grow with the size of the file
+  Why here:  The e2e spec moves 10 MB over loopback on the CI machine; how fast MessagePortMain moves frames on each operating system, and whether the credit windows keep memory flat on a slow link, only shows on a real network and a real machine
+  Setup:     A build on each system with the relay tunnel installed (test/apps/integrations/relay-tunnel/ published as a Web3site) and its SOCKS5 address and password read from the test seam; a public HTTPS file of about 100 MB with a published SHA-256
+  Steps:     1. Run curl --socks5-hostname with the tunnel's user name and password on the file and write it to disk. 2. Compare the SHA-256. 3. Read the memory of the host's renderer process before the download, in the middle and after it
+  Expected:  The checksum matches and the host's memory in the middle is within a few MB of the memory before
+  Failure:   A wrong checksum: a frame was lost or reordered. Memory that grows with the download: the credit is returned before the client has taken the bytes. A stall: a credit that is never returned
+  Evidence:  The two checksums, the three memory readings and the time each system took
+  Status:    open
+
+PT-S4-12a-2  A quiet connection through the tunnel is not ended, and a host that dies ends the connections it carried at once
+  Added:     2026-10-29, S4-12a, branch wip/int-S4-12a
+  Check:     A WebSocket held open and silent for ten minutes through the relay tunnel is still open; when the relay tunnel's renderer is killed, the connection ends in the same moment and the next connection works
+  Why here:  The unit specs run the timers with a fake clock, and the e2e spec kills the host once on one system; how a real server, a real NAT and the operating system's own timeouts treat a silent connection, and what the person sees in the page, are measured by hand
+  Setup:     The relay tunnel installed, the whole browser sent through it, and a page of a site that opens a WebSocket to a public echo server and sends one message every ten minutes; the process monitor open
+  Steps:     1. Open the page and leave it for ten minutes. 2. Send a message from the page. 3. End the process of the tunnel's host in the process monitor. 4. Look at the page, then reload it
+  Expected:  The message of step 2 is echoed on the same connection; after step 3 the page shows its connection closed within a second and the reload loads through the tunnel again
+  Failure:   A connection closed in step 1 or 2: a quiet stream was ended by the idle timeout. A page that still shows the connection open after step 3, or a reload that loads directly: the stream or the route outlived its tunnel
+  Evidence:  The page's console, the times of each step and a screenshot of the page after the reload
+  Status:    open
+
+PT-S4-12a-3  A real Tor circuit per identity when the tunnel integration speaks to Tor
+  Added:     2026-10-29, S4-12a, branch wip/int-S4-12a
+  Check:     Two sites sent through a tunnel integration that isolates by the token it is given appear to a what-is-my-address service under different exit addresses, and one site keeps its address across its connections
+  Why here:  The browser hands the integration a token per identity and cannot check what the integration does with it; whether a real Tor integration gives each token a circuit of its own can only be seen against Tor
+  Setup:     A tunnel integration that speaks to Tor and passes the token as the SOCKS sign-in, installed; two sites in the tunnel profile, or two installed apps, each sent through it
+  Steps:     1. Open the address service in each site and note the exit address. 2. Reload each three times. 3. Open it in a third site
+  Expected:  The first two sites show different addresses, each keeps its own across the reloads, and the third differs from both
+  Failure:   One address for several sites: the integration ignores the token, and its Web3 Score should say so. An address that changes on every reload: the token changes between streams of one identity
+  Evidence:  The addresses seen by each site and the integration's version
   Status:    open
 ````
 
@@ -1782,6 +1920,19 @@ PT-S4-08a-4  A node whose content a Web3 Score provider rated: the question show
 ### S4-12a Third-party Tunnel bridge: provideTunnel streams, loopback SOCKS5 server, fixture
 
 ### S4-12b Tunnel kind 'integration' in the route layer: routes, partitions, sessions, setting
+
+````
+PT-S4-12b-1  A real Tor tunnel integration carries a website, and the site's other tabs and a site with no pick keep their own route
+  Added:     2026-10-29, S4-12b, branch wip/int-S4-12b
+  Check:     A website that picked the installed Tor tunnel integration shows a Tor exit address on check.torproject.org, a second tab of the same site is in the same profile and shows the same circuit, and a website with no pick shows the person's own address
+  Why here:  The e2e spec relays to a loopback server through a page that dials with its own sockets; whether a real Tor-over-WebAssembly integration builds circuits, carries the browser's TLS, and is told apart from the built-in tunnels in a real page needs the real network and the real integration
+  Setup:     A build on each system with a Tor tunnel integration installed from a site and made the active tunnel; a routes file (or the site-info tunnel page, once it lists the integration) that gives example.org the pick of the third-party tunnel; check.torproject.org reachable from the machine
+  Steps:     1. Open https://check.torproject.org in a tab of a website that picked the tunnel integration, and note the address and the sentence. 2. Open a second tab of the same website and reload the first. 3. Open the same page in a website with no pick of its own. 4. Remove the integration from Settings > Integrations and reload the first tab
+  Expected:  Step 1 reads that the browser is using Tor, with an exit address that is not the person's. Step 2 shows the same exit address in both tabs (one tunnel identity for the profile). Step 3 shows the person's own address and says Tor is not in use. Step 4 loads the page through the built-in tunnel (Nym, or the proxy when that is the default) and never directly. The notice of the removal is S4-12c's, so this entry does not look for it
+  Failure:   The person's own address in step 1: the site did not leave through the integration. A different exit for the second tab: the sessions of the profile do not share one identity. The person's own address in step 4: a removed tunnel left what picked it without a route
+  Evidence:  The page's text and address in each step and the integration's name and version
+  Status:    open
+````
 
 ### S4-12c Third-party tunnel in Settings > Tunnels and site info
 
@@ -2128,6 +2279,9 @@ PT-FX-04-3  A page that embeds another .eth site cannot tell from how it loads w
   Expected:  Step 2 and step 3 record the same thing: the image loads from the source the person's order gives it (IPFS here), the https server's log shows no request during evil.eth's load, and the timing does not differ between the two
   Failure:   The https server was asked while evil.eth loaded, or step 2 differs from step 3: the choice for good.eth reached a request made under evil.eth's partition
   Evidence:  The handlers' records for steps 2 and 3 and the https server's log
+  Status:    open
+````
+
 ### FX-17 Import checks what it shows and swaps only what no tab holds, and refuses every Windows device name
 
 ````
@@ -2166,6 +2320,9 @@ PT-FX-17-3  An export whose manifest understates its storage is asked about with
   Expected:  The line reads "Browser storage: 2 cookies, 1 database, 3 items", and the site holds 2 cookies, 3 items and the database with 5 records
   Failure:   The line reads zeros: the question is built from the manifest again and an export can hide what it plants. A line that matches the zip but a site that holds something else: the copy written differs from the copy checked
   Evidence:  A screenshot of the question and the storage read in step 3
+  Status:    open
+````
+
 ### FX-14 A site or app on a tunnel has every code call and record fetch on that tunnel, and the inventory lists what goes out
 
 ````
@@ -2204,6 +2361,9 @@ PT-FX-14-2  What the Swarm node sends matches its row in the inventory, and a si
   Expected:  Step 2: connections to Swarm peers, started after the address was opened, and none to a public gateway; the row 21 of docs/privacy/outbound-requests.md names these. Step 3: no connection to a peer and the page says Swarm is switched off
   Failure:   Connections to a host the row does not name (a gateway, a telemetry host) mean the row is incomplete or the node leaks. Connections in step 3 mean the switch does not stop the node
   Evidence:  The two destination lists
+  Status:    open
+````
+
 ### FX-15 Bytes no check covered never install, never register a service worker, and never outlive the choice of a checked source
 
 ````
@@ -2242,6 +2402,9 @@ PT-FX-13-1  A page that replicates itself into every window and tab it opens sto
   Expected:  Step 2: no more than 21 tabs and windows in all, some of them tabs of the first window, and exactly one log line beginning "refused a tab or window a page opened by itself". Step 3: the same count and still one line. Step 4: a tab for each, 23 in all. Step 5: the page opens new copies of itself until the count is back to what step 4 left, and the log gets a second line the next time it is refused
   Failure:   The count keeps growing in step 3: a tab or a window is not counted when it opens, or a destroyed tab is freed twice. A tab opened in step 4 is refused: the person's input is not read before the blocker spends it, or the + button reaches the page path. More than one log line before step 5: the line is not once per origin, and a flood fills the report's log
   Evidence:  The two counts, the log line, and the task manager showing the renderer count
+  Status:    open
+````
+
 ### FX-11 The Web3sites page and the load-order table cannot be spoofed by a site's name or version, and say truly what the IPFS node reveals
 
 ````
@@ -2291,6 +2454,9 @@ PT-FX-19-3  A clean checkout fetches the pinned folder by its CID and every file
   Expected:  The command exits 0 and the folder holds the seven files with the sizes and hashes of the manifest
   Failure:   A not-found from every gateway: the folder is not pinned where the gateways look. A size or hash mismatch with a found folder: the manifest and the published folder differ, usually a folder added with other chunker settings or from another build
   Evidence:  The command's output
+  Status:    open
+````
+
 ### FX-20 One Web3site's code reads cannot starve another's: a per-partition share of the local node's block fetches
 
 ````
@@ -2303,6 +2469,9 @@ PT-FX-20-1  A site with sixteen reads of CIDs nobody serves does not keep anothe
   Expected:  Every read of step 2 and 3 is ok in under 3 seconds. Step 4: each of the first page's calls ends unavailable (a lookup that finds nothing ends in 25 to 93 s, and the host asks again within about two minutes), none ok
   Failure:   A read of step 2 or 3 takes about 45 s or ends unavailable: the second page's fetch waited for a slot the first page's lookups held, so the partition does not reach the pool's share (`LOCAL_NODE_PARTITION_CONCURRENCY`, `partition-slots.ts`) or the node lets four hung lookups slow every other request
   Evidence:  The timings of the second page's reads and the node's request log, which shows at most four open requests carrying the first page's partition key at a time
+  Status:    open
+````
+
 ### S1-14b Missing-provider sheet, after Allow and never delaying the answer
 
 ````
@@ -2366,6 +2535,9 @@ PT-FX-22-1  A real extension's Worker on a site that holds a code grant finds no
   Expected:  Both lines print undefined and no question opens
   Failure:   A line that prints object or function means a Worker the extension starts is handed orivon, so an extension reaches the site's code grants without its own: stop and read the file the Worker's scope was built from. A line that never prints means the policy stopped the Worker (the owner's decision keeps these workers running)
   Evidence:  The two console lines and a screenshot of the tab with no question
+  Status:    open
+````
+
 ### FX-23 Delete in Web3sites forgets what a site kept on the IPFS node in every profile, not only outside one
 
 ````
@@ -2415,5 +2587,72 @@ PT-FX-19b-2  A provider record whose relay does not answer delays no load
   Expected:  The loads of step 1 and 2 take no more than a few seconds longer than those of step 3
   Failure:   Every load of step 1 and 2 waits tens of seconds: the dial of the dead relay is attempted before the direct address, or blocks it
   Evidence:  The six timings and the announced addresses (ipfs id)
+  Status:    open
+````
+
+### FX-26 The IPFS node with add and pin, rebuilt on the node source that finds a relayed provider and walks wider
+
+````
+PT-FX-26-1  A file announced a moment ago, whose only provider is behind a relay, opens in seconds through the shipped node on Windows and macOS
+  Added:     2026-10-28, FX-26, branch wip/int-FX-26
+  Check:     With the node folder pinned in resources/ipfs-node/ipfs-node.json running, an ipfs:// address of a file that was announced less than a minute ago, and whose only provider record carries a /p2p-circuit address, loads within about 30 seconds
+  Why here:  The node's native tests find a provider on loopback; how long a fresh announcement takes to reach a node on a home network depends on the public DHT and on a relay, and Windows and macOS differ in how the host opens the node's sockets
+  Setup:     The relay and the Kubo node of PT-FX-19b-1, with the relay limits raised and the Kubo node's ipfs id showing a /p2p-circuit address. Three files of 1 MB with random bytes, each added on the Kubo node and provided (ipfs routing provide <cid>) one after the other, just before it is opened. A Windows computer and a macOS computer with a test build of this branch and the node's files from the manifest; a fresh profile on each, not on the Kubo node's network
+  Steps:     1. Launch through the system's headless launcher. 2. Provide the first file, then at once open ipfs://<its CID> and time the load. 3. Clear the site's data, provide the second file, open it and time the load. 4. Repeat with the third file. 5. Quit Orivon
+  Expected:  Each of the three files shows within about 30 seconds (2 to 7 seconds on GitHub's runners), and none takes minutes
+  Failure:   A load that takes minutes, or never ends while the same address loads from a public gateway: the lookup returned the provider without its relay address and dropped it, so the node is not the build this manifest names. Read the node's log for the lookup it walked
+  Evidence:  The three timings, the provider addresses ipfs routing findprovs prints for each CID, and a screenshot of one loaded page
+  Status:    open
+
+PT-FX-26-2  The wider walk of a lookup that finds no provider stays inside the host's socket limit and leaves Orivon responsive on Windows and macOS
+  Added:     2026-10-28, FX-26, branch wip/int-FX-26
+  Check:     While the node walks the network for a CID nobody provides, its process holds at most 300 sockets (the limit the host sets for it), no UDP socket, and the browser answers clicks and tab switches meanwhile
+  Why here:  The walk asks 10 peers at a time and holds up to 64 connections and 32 dials for each lookup (the earlier build: 3, 16 and 8); the 300-socket limit and the cost of that many sockets differ by system and are not measured by a spec on Windows or macOS
+  Setup:     A Windows computer (netstat -ano) and a macOS computer (lsof -nP -i) with a test build of this branch and the node's files from the manifest; a fresh profile; the network up. A CID that no one provides: ipfs add --only-hash of 1 MB of random bytes
+  Steps:     1. Launch through the system's headless launcher and open ipfs://<that CID> in three tabs at once. 2. Get the node's process id from app.getAppMetrics(), the entry whose serviceName is 'Orivon IPFS node'. 3. Every second for 60 seconds count that process id's TCP sockets and list its UDP sockets, and switch between the tabs twice. 4. Quit Orivon
+  Expected:  The socket count never passes 300, there is no UDP socket in any sample, and every tab switch answers at once
+  Failure:   A count above 300 means the host's limit no longer bounds the walks together. A stuck tab switch means the node's sockets starve the shell on that system. Either one sends the build back to a narrower walk
+  Evidence:  The 60 samples (count and UDP lines) and the process id
+  Status:    open
+
+PT-FX-26-3  The rebuilt node still adds, pins and reads back after a restart on Windows and macOS
+  Added:     2026-10-28, FX-26, branch wip/int-FX-26
+  Check:     The node folder pinned in resources/ipfs-node/ipfs-node.json, now built on the source with the wider walk, answers /health with add and pin in x-orivon-node-features, and a 2 MB file added through POST /orivon/add and pinned reads back from the node's own store after a restart
+  Why here:  PT-FX-19-2 ran this with the earlier build; the WebAssembly differs, and the host's JSPI bridge behaves differently on each system
+  Setup:     A Windows computer and a macOS computer with this branch checked out, npm install run, and the node's files in resources/ipfs-node (copy the rebuilt folder, or set ORIVON_IPFS_NODE_DIR)
+  Steps:     1. On each system run ORIVON_IPFS_NODE_LIVE=1 npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-ipfs-node-live.test.ts through the system's headless launcher. 2. Read the results
+  Expected:  Every test passes on both systems; the add, pin and read-back test needs no network
+  Failure:   The node never answers /health: the component does not instantiate on that system; read the utility process log. A missing pin after the restart: the store or its lock directory behaves differently there
+  Evidence:  The vitest output of each system
+  Status:    open
+````
+
+### FX-29 Every question that draws a connection line waits for the providers' rating first
+
+````
+PT-FX-29-1  The first visit's question for a code the site declares reads a provider's connection rating, named, on the first draw
+  Added:     2026-10-28, FX-29, branch wip/int-FX-29
+  Check:     When a site declares a code that an installed integration answers, the first visit's question draws the row's line as "Connection L1 · <provider>" the first time it opens, not "Connection not rated" until a later one
+  Why here:  The unit tests give the question a rating that arrives when asked; whether a provider on a public host answers inside the wait the question allows (1.5 seconds), with the question in a real tab, is only seen on the network
+  Setup:     The branch's build on a fresh profile. A Web3 Score provider on a public https host whose connection bucket rates the bundle hash of a real Web3site's integration at Level 1, installed and on. That integration installed from its Web3site. A test page whose manifest declares, in `standards`, the code the integration answers
+  Steps:     1. Open the test page for the first time. 2. Read the row the question draws for that code
+  Expected:  Step 2 reads "Answered by <the integration> (<where>) · Connection L1 · <provider>"
+  Failure:   Step 2 reads "Connection not rated" while a second opening of the page reads a level: the question was drawn before the providers were asked
+  Evidence:  A screenshot of the question, and the Network list of the report page after step 2 (one connection bucket per provider on)
+  Status:    open
+````
+
+### FX-25 Two fetches of one Web3site's bundle never share a staging area, so one clearing it cannot delete the other's staged files
+
+````
+PT-FX-25-1  A Web3site opened twice while its first download runs is kept offline whole, on Windows and macOS
+  Added:     2026-10-28, FX-25, branch wip/int-FX-25
+  Check:     When a second tab asks for the same Web3site while the first visit's download is still staging files, the site is kept offline with every file byte-identical to the published one, and no staged file is left in its folder
+  Why here:  The unit tests run the two fetches against a temporary folder on the machine that runs them; whether deleting one fetch's staged files can reach the other's depends on how the system removes a folder whose files are open or being scanned, which differs on Windows and macOS
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile. A Web3site of 40 files of about 1 MB each besides its manifest (which declares a capability, so the first visit asks), published to a gateway the build reaches (the fixture gateway of test/support/web3sites-kept-support.ts will do) and slowed to about 1 MB per second, for example with a throttling proxy in front of it. A file hash tool (sha256sum, shasum -a 256 or Get-FileHash)
+  Steps:     1. Launch through the system's headless launcher and open ipfs://<the site's root> in one tab; the question appears. 2. Open the same address in a second tab; do not answer yet. 3. Answer Grant all in the first tab, and 5 seconds later reload the second tab. 4. Wait until Settings, Web3sites lists the site as kept offline, or 3 minutes. 5. Quit Orivon and list the site's folder in the profile (apps/<sha256 of the origin>/): its code/ and staging/ folders. 6. Hash every file under code/ and compare with the published files
+  Expected:  Step 4 lists the site. Step 5 shows no staging/ folder, or an empty one. Step 6 shows 41 files (40 and the manifest), each equal to its published bytes. The log has no line naming a staging area that could not be cleared, and none with ENOTEMPTY
+  Failure:   A site never listed, with a log line "the bundle for ... could not be written to local storage": a fetch lost its staged files to the other one. A staging/ folder that still holds folders: an area nobody ended; read the log for the install that did not reach its clear. A file whose hash differs: the other fetch's bytes were committed under this one's tree
+  Evidence:  The log lines for the origin, the listing of staging/ and the hash comparison
   Status:    open
 ````
