@@ -11,13 +11,13 @@ const APP = 'app.example'
 const SITE = 'https://shop.example'
 
 /** The verifier requests wired as the subsystem wires them: one answer, from the website's own entry and the tab that shows it, for the partition and the route. */
-function wired (entries: Readonly<Record<string, Profile>>, tabs: { choice: (origin: string) => TabTunnelChoice | undefined }, listening = true) {
+function wired (entries: Readonly<Record<string, Profile>>, tabs: { choice: (origin: string) => TabTunnelChoice | undefined, ofContents?: (id: number) => TabTunnelChoice | undefined }, listening = true) {
   const gate = new ListeningGate(10_000)
   gate.starting()
   if (listening) gate.listening()
   const request = vi.fn(async () => ({ ok: true }))
   const routes = { hub: { profileFor: (origin: string) => entries[origin] } } as unknown as RouteService
-  const evidence = createSiteEvidence({ supervisor: () => undefined, routesOf: () => routes, tabChoiceOf: tabs.choice, choiceOf: () => ({}), summary: () => '' })
+  const evidence = createSiteEvidence({ supervisor: () => undefined, routesOf: () => routes, tabChoiceOf: tabs.choice, ...(tabs.ofContents === undefined ? {} : { tabChoiceOfContents: tabs.ofContents }), choiceOf: () => ({}), summary: () => '' })
   const requests = createVerifierRequests({
     startHost: () => {},
     listeningGate: gate,
@@ -129,5 +129,18 @@ describe('the reads made for a page in a tab that carries a tunnel choice', () =
     gate.listening()
     await asked
     expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-get', cid: 'bafy', partition: `code:nym:${APP}`, maxBytes: 10, route: 'nym' }, 1_000, undefined)
+  })
+
+  it('follow the tab of the page that asked, never another tab that shows the same website', async () => {
+    const tabs = { choice: () => 'socks5' as const, ofContents: (id: number) => id === 7 ? 'socks5' as const : undefined }
+    const { request, requests } = wired({}, tabs)
+    await requests.verifierIpfsGet(APP, 'bafy', undefined, 10, 1_000, SITE, undefined, 8)
+    await requests.verifierEthRpc(SITE, 'eth_chainId', [], 1_000, undefined, undefined, 8)
+    await requests.verifierIpfsGet(APP, 'bafy', undefined, 10, 1_000, SITE, undefined, 7)
+    const sent = (request.mock.calls as unknown as Array<[{ kind: string, partition?: string, route?: string }]>).map(([one]) => one)
+    expect(sent[0]).toMatchObject({ kind: 'ipfs-get', partition: `code:${APP}` })
+    expect(sent[0]?.route).toBeUndefined()
+    expect(sent[1]?.route).toBeUndefined()
+    expect(sent[2]).toMatchObject({ partition: `code:socks5:${APP}`, route: 'socks5' })
   })
 })

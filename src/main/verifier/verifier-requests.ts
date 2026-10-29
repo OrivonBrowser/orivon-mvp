@@ -24,11 +24,11 @@ export interface VerifierRequestInputs {
   readonly listeningGate: ListeningGate
   readonly supervisor: () => HostSupervisor | undefined
   /** Whether a tab's tunnel choice covers the page at `origin` but cannot carry it (this computer's own pages): its reads fail as a stopped tunnel's do, and are never sent direct. */
-  readonly barredOf?: (origin: string) => boolean
+  readonly barredOf?: (origin: string, webContentsId?: number) => boolean
   /** What the person chose for the site at `origin` about where it loads from: a mount follows it, so an install or an update check reads the source the tab does. */
   readonly choiceOf: (origin: string) => HostLoadChoice
-  /** The profile (session) the website at `origin` runs in, its tab's tunnel choice first and its own entry after, or undefined for one that follows the default session. */
-  readonly profileOf: (origin: string) => Profile | undefined
+  /** The profile (session) the website at `origin` runs in for the page in the web contents `webContentsId` (none: for the tab that shows it first), its tab's tunnel choice first and its own entry after, or undefined for one that follows the default session. */
+  readonly profileOf: (origin: string, webContentsId?: number) => Profile | undefined
   /**
    * The record an installed app at `origin` was installed from (`contenthash` for the owner's), or undefined for an origin with no
    * pin of that kind: a mount for such an origin follows that record and no other, so an update check compares like with like.
@@ -117,9 +117,9 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
   }
 
   /** The profile a read made for `origin` leaves in; it throws when the tab's tunnel choice cannot carry the page, so nothing is sent direct. */
-  function profileFor (origin: string): Profile | undefined {
-    if (inputs.barredOf?.(origin) === true) throw new Error('unavailable: the tab\'s tunnel cannot carry this page')
-    return inputs.profileOf(origin)
+  function profileFor (origin: string, webContentsId?: number): Profile | undefined {
+    if (inputs.barredOf?.(origin, webContentsId) === true) throw new Error('unavailable: the tab\'s tunnel cannot carry this page')
+    return inputs.profileOf(origin, webContentsId)
   }
 
   /**
@@ -128,9 +128,9 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
    * up. `deadlineMs` bounds the whole wait, a first sync included. Rejects when the host is down or does not answer in time;
    * a refusal or a failure of the read itself is the reply.
    */
-  async function verifierEthRpc (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean, signal?: AbortSignal): Promise<EthRpcReply> {
+  async function verifierEthRpc (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean, signal?: AbortSignal, webContentsId?: number): Promise<EthRpcReply> {
     const supervisor = await readySupervisor()
-    return await supervisor.request({ kind: 'eth-rpc', method, params, ...routeForProfile(profileFor(origin)), ...(ccipRead === false && { ccipRead }) }, deadlineMs, signal)
+    return await supervisor.request({ kind: 'eth-rpc', method, params, ...routeForProfile(profileFor(origin, webContentsId)), ...(ccipRead === false && { ccipRead }) }, deadlineMs, signal)
   }
 
   /**
@@ -138,15 +138,15 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
    * name would read them. A name with no record is an answer with none; a resolution that fails is the reply's `failure`, and a host that is
    * down or silent rejects.
    */
-  async function verifierNameRecords (origin: string, name: string, deadlineMs: number, signal?: AbortSignal): Promise<HostReplies['name-records']> {
+  async function verifierNameRecords (origin: string, name: string, deadlineMs: number, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['name-records']> {
     const supervisor = await readySupervisor()
-    return await supervisor.request({ kind: 'name-records', name, ...routeForProfile(profileFor(origin)) }, deadlineMs, signal)
+    return await supervisor.request({ kind: 'name-records', name, ...routeForProfile(profileFor(origin, webContentsId)) }, deadlineMs, signal)
   }
 
   /** What a request for a principal's code names besides the request itself: its partition, which is its own (in the profile of the origin it runs for, when it runs for one) and no website's, and that origin's route. */
-  async function forCode (principal: string, origin: string | undefined): Promise<{ readonly supervisor: HostSupervisor, readonly partition: string, readonly route: { readonly route?: TunnelRoute } }> {
+  async function forCode (principal: string, origin: string | undefined, webContentsId: number | undefined): Promise<{ readonly supervisor: HostSupervisor, readonly partition: string, readonly route: { readonly route?: TunnelRoute } }> {
     // Named before the wait, together: a call keeps the partition and the route it had when it started, even if Delete retires the partition or the tab shows another tunnel meanwhile, so a read never leaves by a route its partition is not the profile of.
-    const profile = origin === undefined ? undefined : profileFor(origin)
+    const profile = origin === undefined ? undefined : profileFor(origin, webContentsId)
     const route = routeForProfile(profile)
     const partition = codePartition(principal, inputs.generationOf(principal, profile), profile)
     const supervisor = await readySupervisor()
@@ -154,31 +154,31 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
   }
 
   /** One file of IPFS content, every block checked, for the code of `principal` (running for `origin`, whose tunnel the read follows). A failure of the read is the reply; a host that is down or silent rejects. */
-  async function verifierIpfsGet (principal: string, cid: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal): Promise<HostReplies['ipfs-get']> {
-    const { supervisor, partition, route } = await forCode(principal, origin)
+  async function verifierIpfsGet (principal: string, cid: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['ipfs-get']> {
+    const { supervisor, partition, route } = await forCode(principal, origin, webContentsId)
     return await supervisor.request({ kind: 'ipfs-get', cid, ...(path !== undefined && { path }), partition, maxBytes, ...route }, deadlineMs, signal)
   }
 
-  async function verifierSwarmGet (principal: string, reference: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal): Promise<HostReplies['swarm-get']> {
-    const { supervisor, partition, route } = await forCode(principal, origin)
+  async function verifierSwarmGet (principal: string, reference: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['swarm-get']> {
+    const { supervisor, partition, route } = await forCode(principal, origin, webContentsId)
     return await supervisor.request({ kind: 'swarm-get', reference, ...(path !== undefined && { path }), partition, maxBytes, ...route }, deadlineMs, signal)
   }
 
-  async function verifierIpfsAdd (principal: string, bytes: Uint8Array, deadlineMs: number, origin?: string, signal?: AbortSignal): Promise<HostReplies['ipfs-add']> {
+  async function verifierIpfsAdd (principal: string, bytes: Uint8Array, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['ipfs-add']> {
     // Recorded before the ask goes out: one that times out here can still land in the node.
     inputs.noteKept(principal)
-    const { supervisor, partition, route } = await forCode(principal, origin)
+    const { supervisor, partition, route } = await forCode(principal, origin, webContentsId)
     return await supervisor.request({ kind: 'ipfs-add', partition, bytes, ...route }, deadlineMs, signal)
   }
 
-  async function verifierIpfsPin (principal: string, cid: string, unpin: boolean, deadlineMs: number, origin?: string, signal?: AbortSignal): Promise<HostReplies['ipfs-pin']> {
+  async function verifierIpfsPin (principal: string, cid: string, unpin: boolean, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['ipfs-pin']> {
     if (!unpin) inputs.noteKept(principal)
-    const { supervisor, partition, route } = await forCode(principal, origin)
+    const { supervisor, partition, route } = await forCode(principal, origin, webContentsId)
     return await supervisor.request({ kind: 'ipfs-pin', cid, partition, ...(unpin && { unpin }), deadlineMs, ...route }, deadlineMs, signal)
   }
 
-  async function verifierIpfsPins (principal: string, deadlineMs: number, origin?: string, signal?: AbortSignal): Promise<HostReplies['ipfs-pins']> {
-    const { supervisor, partition, route } = await forCode(principal, origin)
+  async function verifierIpfsPins (principal: string, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['ipfs-pins']> {
+    const { supervisor, partition, route } = await forCode(principal, origin, webContentsId)
     return await supervisor.request({ kind: 'ipfs-pins', partition, ...route }, deadlineMs, signal)
   }
 

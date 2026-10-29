@@ -161,9 +161,9 @@ export function createEthNetProvider (verifier: BuiltinVerifier, env: BuiltinEnv
     async call (_code, fn, args, context) {
       const read = Object.hasOwn(reads, fn) ? reads[fn] : undefined
       if (read === undefined) throw fail('unavailable', 'no provider can answer this call now')
-      const { caller } = servedForHost(env, context)
+      const { caller, sender } = servedForHost(env, context)
       const { method, params, ccipRead } = read.request(args)
-      const reply = await verifier.verifierEthRpc(originOf(caller) ?? caller, method, params, msLeft(env, context), ccipRead, context.signal)
+      const reply = await verifier.verifierEthRpc(originOf(caller) ?? caller, method, params, msLeft(env, context), ccipRead, context.signal, sender)
       if (fn === 'call') return callAnswer(reply)
       return reply.ok ? read.answer(reply.result) : failedAs(fn, reply)
     }

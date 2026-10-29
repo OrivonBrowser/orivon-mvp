@@ -39,7 +39,7 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
       try {
         const parties = options.partiesOf(context)
         if (parties === undefined) throw unavailable('the call is not one the browser made')
-        const serves: CallContext = { caller: parties.caller, ...(parties.onBehalfOf === undefined ? {} : { onBehalfOf: parties.onBehalfOf }), depth: context.depth, deadlineAt: context.deadlineAt }
+        const serves: CallContext = { caller: parties.caller, ...(parties.onBehalfOf === undefined ? {} : { onBehalfOf: parties.onBehalfOf }), ...(parties.sender === undefined ? {} : { sender: parties.sender }), depth: context.depth, deadlineAt: context.deadlineAt }
         const channel = await options.channelFor(principal)
         const value = await channel.call({ code, fn, args, depth: context.depth, deadlineAt: context.deadlineAt, signal: context.signal, serves })
         // The router would throw `invalid` outside its walk for an answer that breaks a rule the shape cannot state, and end the walk with it.
