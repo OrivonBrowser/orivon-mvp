@@ -92,7 +92,7 @@ describe('a rule that cannot be evaluated breaks the route', () => {
   ]
   for (const [name, rule] of bad) {
     it(`breaks every route for ${name}`, () => {
-      for (const one of [route([leg()]), route([leg({ protocol: undefined })])]) {
+      for (const one of [route([leg()]), route([leg({ mechanism: 'transfer' })])]) {
         expect(judgeRoute(one, rules('ethereum', rule as Rule), ctx).broken).toHaveLength(1)
       }
     })
