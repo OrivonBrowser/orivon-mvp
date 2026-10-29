@@ -194,7 +194,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       service: integrations,
       modules: OFFICIAL_MODULES,
       revocationOf: (entry) => integrations.revocationOf(entry) ?? devTurnedOffOf(entry),
-      findOne: (code) => { void ctx.catalogue?.findOne(code) },
+      findOne: (code) => { ctx.catalogue?.findOne(code).catch((error: unknown) => { console.error('[integrations] finding a provider failed:', error) }) },
       // The sheet opens in the tab of the Integrations page that asked; the catalogues are published after the pages start, so they are read at the press.
       findSource: (recordType, caller) => { ctx.catalogue?.findSource(recordType, dialogCallerFor(caller.contents)).catch((error: unknown) => { console.error('[integrations] the sheet that finds a source failed:', error) }) },
       ...(health === undefined ? {} : { healthOf: health.healthOf }),
