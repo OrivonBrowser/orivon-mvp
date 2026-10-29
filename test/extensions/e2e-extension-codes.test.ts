@@ -89,7 +89,7 @@ async function install (app: ElectronApplication): Promise<{ id: string, said: s
   return { id: outcome.entry.id, said: `${question.message}\n${question.detail}` }
 }
 
-const grantsFile = (userData: string, id: string): string => join(userData, 'grants', originHash(extensionPrincipal(id)), 'codes.json')
+const grantsFile = (userData: string, id: string): string => join(userData, 'grants', originHash(extensionPrincipal(id) as string), 'codes.json')
 
 /** Runs the fixture page's checks in a window of the extension's own page. */
 async function runOwnPage (app: ElectronApplication, id: string): Promise<PageReport> {

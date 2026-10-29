@@ -33,10 +33,10 @@ function isKeeper (principal: string): boolean {
   return parsed !== null && parsed.kind !== 'internal'
 }
 
-/** The origin a principal runs for, or undefined for one that is neither a site nor an integration. */
+/** The origin a principal runs for, or undefined for one that is neither a site nor an integration (an extension runs for no site). */
 function originOfKeeper (principal: string): string | undefined {
   const parsed = parsePrincipal(principal)
-  return parsed === null || parsed.kind === 'internal' ? undefined : parsed.origin
+  return parsed === null || parsed.kind === 'internal' || parsed.kind === 'extension' ? undefined : parsed.origin
 }
 
 export class CodePartitions {
