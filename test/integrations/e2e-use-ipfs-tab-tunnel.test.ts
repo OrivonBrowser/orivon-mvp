@@ -19,7 +19,7 @@ import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { EMPTY_WASM, FAKE_NYM_MODULE } from '../app-behaviours/nym-stand-in.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
-import { activeTabInfo, delay } from '../support/smoke-helpers.mjs'
+import { activeTabInfo, delay, waitFor } from '../support/smoke-helpers.mjs'
 import { grantCode, runCode, textOf, verifierListening } from './code-support.js'
 import type { AppServer } from './code-support.js'
 import { registerBareSite } from './use-support.js'
@@ -136,7 +136,7 @@ it('[app:tab-tunnel-page-reads-leave-through-the-tunnel] a page read from IPFS i
   const nymTab = (await activeTabInfo(chrome)).activeId as string
   await giveChoice(nymTab, 'nym')
   const nym = await openSite(SITE_NYM)
-  expect((await activeTabInfo(chrome)).title, 'the website in the Nym tab arrived through Nym').toBe(SITE_NYM)
+  expect(await waitFor(async () => (await activeTabInfo(chrome)).title === SITE_NYM, 30_000), 'the website in the Nym tab arrived through Nym').toBe(true)
   const fromNym = await runCode(nym.server, nym.view, CODE, [{ fn: 'get', args: [viaNym.roots['nym']!] }, { fn: 'get', args: [viaProxy.roots['proxy']!] }], READ)
   const [nymFile, notThere] = fromNym.steps
   expect(nymFile?.ok && textOf(nymFile.value), 'the file behind Nym was read').toBe(VIA_NYM)
@@ -147,7 +147,7 @@ it('[app:tab-tunnel-page-reads-leave-through-the-tunnel] a page read from IPFS i
   expect(proxyTab).not.toBe(nymTab)
   await giveChoice(proxyTab, 'socks5')
   const proxied = await openSite(SITE_PROXY)
-  expect((await activeTabInfo(chrome)).title, 'the website in the proxy tab arrived through the proxy').toBe(SITE_PROXY)
+  expect(await waitFor(async () => (await activeTabInfo(chrome)).title === SITE_PROXY, 30_000), 'the website in the proxy tab arrived through the proxy').toBe(true)
   const fromProxy = await runCode(proxied.server, proxied.view, CODE, [{ fn: 'get', args: [viaProxy.roots['proxy']!] }, { fn: 'get', args: [viaNym.roots['nym']!] }], READ)
   const [proxyFile, notBehind] = fromProxy.steps
   expect(proxyFile?.ok && textOf(proxyFile.value), 'the file behind the proxy was read').toBe(VIA_PROXY)
