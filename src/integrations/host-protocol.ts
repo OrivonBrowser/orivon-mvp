@@ -1,0 +1,166 @@
+// The messages the browser and a page-hosted integration exchange over the one channel of its host, and the checks on each.
+// Plain structured clones only: no function, no port, no object that is not data. Who is speaking is the port a message
+// arrived on, so no message names a caller, an origin or a declaration; the browser does not tell the integration whom a
+// call serves either (IntegrationCallContext).
+import { USE_LIMITS } from '../contracts/index.js'
+import type { OrivonErrorCode } from '../contracts/index.js'
+import { isGroupId, parseStandardCode } from '../broker/policy/standard-code.js'
+import { isUsableName } from '../standards/type-spec.js'
+
+/** Most arguments one call carries, the bound `use.call` has. */
+const MAX_ARGS = 16
+/** Most codes one `ready` lists. */
+const MAX_PROVIDED = 64
+const MAX_GROUPS = 16
+const MAX_HOST_LENGTH = 253
+
+/** The browser asks the integration to answer a call, to stop one, hands back an answer to a request of its own, or opens a tunnel stream. */
+export type ToIntegration =
+  | { readonly type: 'call', readonly id: number, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly depth: number, readonly deadlineAt: number }
+  | { readonly type: 'cancel', readonly id: number }
+  | { readonly type: 'answer', readonly id: number, readonly ok: true, readonly value: unknown }
+  | { readonly type: 'answer', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode }
+  | { readonly type: 'tunnel-open', readonly id: number, readonly host: string, readonly port: number }
+
+/**
+ * What the integration says. `id` of a `reply` is the id of the `call` it answers; the `id` of `use` and `call-code` is the
+ * integration's own, and the `answer` that comes back carries it. `serving` is the id of a `call` the integration is still
+ * answering, which this request is made inside.
+ */
+export type FromIntegration =
+  | { readonly type: 'ready', readonly provides: readonly string[] }
+  | { readonly type: 'reply', readonly id: number, readonly ok: true, readonly value: unknown }
+  | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode }
+  | { readonly type: 'use', readonly id: number, readonly codes: readonly string[], readonly groups?: readonly string[] }
+  | { readonly type: 'call-code', readonly id: number, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly serving?: number }
+  | { readonly type: 'tunnel-opened', readonly id: number, readonly ok: boolean }
+
+export type Parsed<Message> =
+  | { readonly ok: true, readonly message: Message }
+  /** `id` is the request's own when it could be read, so the refusal can reach it. */
+  | { readonly ok: false, readonly id: number | undefined, readonly reason: string }
+
+/** Fields the integration never sets: the browser takes them from its own record of the port, never from a message. */
+export const FORBIDDEN_FIELDS: readonly string[] = ['caller', 'origin', 'declarationId', 'depth', 'deadlineAt', 'onBehalfOf']
+
+const CODES: Readonly<Record<OrivonErrorCode, true>> = {
+  denied: true, revoked: true, unreachable: true, timeout: true, reset: true, closed: true,
+  limit: true, invalid: true, notFound: true, exists: true, internal: true, unavailable: true
+}
+
+/** The error code to carry for whatever a function threw: its own when it is one of the spellings, `unavailable` for anything else. */
+export function replyCodeOf (candidate: unknown): OrivonErrorCode {
+  return typeof candidate === 'string' && Object.hasOwn(CODES, candidate) ? candidate as OrivonErrorCode : 'unavailable'
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const isId = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+
+function keysOnly (message: Record<string, unknown>, allowed: readonly string[]): string | undefined {
+  for (const key of Reflect.ownKeys(message)) {
+    if (typeof key !== 'string') return 'a symbol key'
+    if (allowed.includes(key)) continue
+    return FORBIDDEN_FIELDS.includes(key) ? `${key} is the browser's to know, not the integration's to say` : `${key} is not a field of this message`
+  }
+  return undefined
+}
+
+const refuse = (id: unknown, reason: string): Parsed<never> => ({ ok: false, id: isId(id) ? id : undefined, reason })
+
+function isCodeList (value: unknown, max: number, each: (item: string) => boolean): value is readonly string[] {
+  return Array.isArray(value) && value.length > 0 && value.length <= max && value.every((item) => typeof item === 'string' && each(item))
+}
+
+function isArgs (value: unknown): value is readonly unknown[] {
+  return Array.isArray(value) && value.length <= MAX_ARGS
+}
+
+/** A message from the integration, or why it is refused. Nothing in it is trusted until this has read it. */
+/** Whether `code` is a standard code the browser accepts in a message. */
+export const isStandardCode = (code: unknown): boolean => typeof code === 'string' && parseStandardCode(code) !== null
+
+export function parseFromIntegration (data: unknown): Parsed<FromIntegration> {
+  if (!isRecord(data)) return refuse(undefined, 'not a message')
+  const { type, id } = data
+  switch (type) {
+    case 'ready': {
+      const extra = keysOnly(data, ['type', 'provides'])
+      if (extra !== undefined) return refuse(undefined, extra)
+      if (!Array.isArray(data.provides) || data.provides.length > MAX_PROVIDED || !data.provides.every((code) => typeof code === 'string' && parseStandardCode(code) !== null)) return refuse(undefined, 'provides is a list of standard codes')
+      return { ok: true, message: { type, provides: [...data.provides as string[]] } }
+    }
+    case 'reply': {
+      const extra = keysOnly(data, ['type', 'id', 'ok', 'value', 'code'])
+      if (extra !== undefined) return refuse(id, extra)
+      if (!isId(id)) return refuse(undefined, 'a reply names the call it answers')
+      if (data.ok === true) return Object.hasOwn(data, 'code') ? refuse(id, 'an answer carries no code') : { ok: true, message: { type, id, ok: true, value: data.value } }
+      if (data.ok !== false || Object.hasOwn(data, 'value')) return refuse(id, 'ok is true or false, and a failure carries a code only')
+      return { ok: true, message: { type, id, ok: false, code: replyCodeOf(data.code) } }
+    }
+    case 'use': {
+      const extra = keysOnly(data, ['type', 'id', 'codes', 'groups'])
+      if (extra !== undefined) return refuse(id, extra)
+      if (!isId(id)) return refuse(undefined, 'a request has an id')
+      if (!isCodeList(data.codes, USE_LIMITS.codesPerCall, (code) => parseStandardCode(code) !== null)) return refuse(id, 'codes is a list of standard codes')
+      if (data.groups === undefined) return { ok: true, message: { type, id, codes: [...data.codes] } }
+      if (!isCodeList(data.groups, MAX_GROUPS, isGroupId)) return refuse(id, 'groups is a list of group names')
+      return { ok: true, message: { type, id, codes: [...data.codes], groups: [...data.groups] } }
+    }
+    case 'call-code': {
+      const extra = keysOnly(data, ['type', 'id', 'code', 'fn', 'args', 'serving'])
+      if (extra !== undefined) return refuse(id, extra)
+      if (!isId(id)) return refuse(undefined, 'a request has an id')
+      if (typeof data.code !== 'string' || parseStandardCode(data.code) === null || !isUsableName(data.fn) || !isArgs(data.args)) return refuse(id, 'call-code names a code, a function and a list of arguments')
+      if (data.serving === undefined) return { ok: true, message: { type, id, code: data.code, fn: data.fn, args: [...data.args] } }
+      if (!isId(data.serving)) return refuse(id, 'serving is the id of a call')
+      return { ok: true, message: { type, id, code: data.code, fn: data.fn, args: [...data.args], serving: data.serving } }
+    }
+    case 'tunnel-opened': {
+      const extra = keysOnly(data, ['type', 'id', 'ok'])
+      if (extra !== undefined) return refuse(id, extra)
+      if (!isId(id) || typeof data.ok !== 'boolean') return refuse(id, 'tunnel-opened names the stream it answers and whether it opened')
+      return { ok: true, message: { type, id, ok: data.ok } }
+    }
+    default:
+      return refuse(id, 'an unknown message type')
+  }
+}
+
+/** A message from the browser, as the host document reads it. */
+export function parseToIntegration (data: unknown): Parsed<ToIntegration> {
+  if (!isRecord(data)) return refuse(undefined, 'not a message')
+  const { type, id } = data
+  if (!isId(id)) return refuse(undefined, 'a message names its request')
+  switch (type) {
+    case 'call': {
+      const extra = keysOnly(data, ['type', 'id', 'code', 'fn', 'args', 'depth', 'deadlineAt'])
+      if (extra !== undefined) return refuse(id, extra)
+      const { code, fn, args, depth, deadlineAt } = data
+      if (typeof code !== 'string' || parseStandardCode(code) === null || !isUsableName(fn) || !isArgs(args)) return refuse(id, 'call names a code, a function and a list of arguments')
+      if (typeof depth !== 'number' || !Number.isSafeInteger(depth) || depth < 1 || typeof deadlineAt !== 'number' || !Number.isFinite(deadlineAt)) return refuse(id, 'call carries its depth and its deadline')
+      return { ok: true, message: { type, id, code, fn, args: [...args], depth, deadlineAt } }
+    }
+    case 'cancel': {
+      const extra = keysOnly(data, ['type', 'id'])
+      return extra === undefined ? { ok: true, message: { type, id } } : refuse(id, extra)
+    }
+    case 'answer': {
+      const extra = keysOnly(data, ['type', 'id', 'ok', 'value', 'code'])
+      if (extra !== undefined) return refuse(id, extra)
+      if (data.ok === true) return Object.hasOwn(data, 'code') ? refuse(id, 'an answer carries no code') : { ok: true, message: { type, id, ok: true, value: data.value } }
+      if (data.ok !== false || Object.hasOwn(data, 'value')) return refuse(id, 'ok is true or false, and a failure carries a code only')
+      return { ok: true, message: { type, id, ok: false, code: replyCodeOf(data.code) } }
+    }
+    case 'tunnel-open': {
+      const extra = keysOnly(data, ['type', 'id', 'host', 'port'])
+      if (extra !== undefined) return refuse(id, extra)
+      const { host, port } = data
+      if (typeof host !== 'string' || host.length === 0 || host.length > MAX_HOST_LENGTH || typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65_535) return refuse(id, 'tunnel-open names a host and a port')
+      return { ok: true, message: { type, id, host, port } }
+    }
+    default:
+      return refuse(id, 'an unknown message type')
+  }
+}

@@ -29,11 +29,16 @@ export interface SheetRequest {
   readonly isPrivate: boolean
 }
 
+/** What an entry is told when it is chosen: the tab the sheet was asked in, where what it opens is asked too. */
+export interface SheetChoice {
+  readonly caller: CodeGrantCaller | undefined
+}
+
 /** One more way out of the sheet, offered by a source: the catalogue's candidates, the site's own copy. */
 export interface SheetEntry {
   readonly option: Omit<QuestionOption, 'selected'>
   /** Runs when the person picks the entry and presses Continue. */
-  readonly choose: () => void | Promise<void>
+  readonly choose: (choice: SheetChoice) => void | Promise<void>
 }
 
 /** Offers entries for a code; the sheet lists them above Explore, in the order the sources were given. */
@@ -140,7 +145,7 @@ export function createMissingProviderSheet (deps: MissingProviderDeps): MissingP
     const result = await deps.ask(caller, missingProviderQuestion(request, entries), signal)
     if (result.clicked !== true || result.response !== CONTINUE) return false
     if (result.option === EXPLORE_ID) deps.openTab(exploreSearchUrl(request.code), caller)
-    else await entries.find((entry) => entry.option.id === result.option)?.choose()
+    else await entries.find((entry) => entry.option.id === result.option)?.choose({ caller })
     return true
   }
 

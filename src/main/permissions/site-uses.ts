@@ -3,8 +3,11 @@
 // read through the `UseFactsOf` handed in, so the rows read the same for any set of grants.
 
 import type { CodeGrant, CodeGrantDuration } from '../../broker/grants/code-grant-storage.js'
+import type { Integration } from '../../contracts/index.js'
 import { codeFactsOf } from '../consent/code-grant-facts.js'
 import type { CodeIcon } from '../consent/code-grant-words.js'
+import { registryIdOf } from '../integrations/cycle-check.js'
+import { typeWords } from '../integrations/install-refusals.js'
 import type { StandardsService } from '../standards/standards-service.js'
 
 /** A standard code group a site holds, as the Uses page draws it. */
@@ -31,6 +34,18 @@ export interface ExclusiveRow {
   readonly label: string
   readonly value: string
   readonly page: 'tunnels'
+}
+
+/** An integration the site's manifest declares that the browser does not have yet, as the Uses page offers it under 'Brings its own'. */
+export interface BringsRow {
+  /** The declaration's id, which the install is asked for. */
+  readonly id: string
+  /** The name the site gave it. */
+  readonly name: string
+  /** The type in the words a person reads: "Web3 Score". */
+  readonly typeWords: string
+  /** False in a private window: the row is listed and cannot be added there. */
+  readonly addable: boolean
 }
 
 /** What the registry and the provider table say of one group of a code: undefined for a code or group no module describes. */
@@ -106,4 +121,20 @@ export function chosenRowsFor (tunnel: TunnelChoice | undefined, held: boolean):
   const name = tunnel.via === null ? 'None' : TUNNEL_NAMES[tunnel.via]
   const note = held ? ' (this private window)' : tunnel.fixed !== undefined ? ' (set by the app that opened it)' : tunnel.following ? ' (browser default)' : ''
   return [{ id: 'tunnel', label: 'Tunnel', value: `${name}${note}`, page: 'tunnels' }]
+}
+
+/**
+ * What the site brings that the browser does not have: each declaration of its manifest whose integration is not among the
+ * registry's rows yet, once, in the order the manifest lists them. `installed` holds the registry ids (`<origin>#<id>`). A
+ * declaration the browser cannot add yet is listed all the same; the install says why when the person presses Add to browser.
+ */
+export function bringsRows (origin: string, declared: readonly Integration[] | undefined, installed: ReadonlySet<string>, addable: boolean): readonly BringsRow[] {
+  const seen = new Set<string>()
+  const rows: BringsRow[] = []
+  for (const declaration of declared ?? []) {
+    if (seen.has(declaration.id) || installed.has(registryIdOf(origin, declaration))) continue
+    seen.add(declaration.id)
+    rows.push({ id: declaration.id, name: declaration.name, typeWords: typeWords(declaration.type), addable })
+  }
+  return rows
 }

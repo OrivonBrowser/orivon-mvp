@@ -1,0 +1,227 @@
+// The catalogue feed (docs/architecture/catalogue-feed.md): what a catalogue lists and how a need is matched against it.
+// A feed is untrusted text, so `parseCatalogueFeed` keeps only the fields it knows, bounds every one and drops an entry it
+// cannot read; `matchCatalogues` and `rankCandidates` are pure, so a need is answered on this computer from what was read
+// before it arose. Nothing here, in the feed or in the order of the answer, can be paid for.
+import { INTEGRATION_TYPES } from '../contracts/index.js'
+import type { IntegrationType } from '../contracts/index.js'
+import { CID_PATTERN } from '../broker/policy/pin.js'
+import { parseStandardCode, satisfiesCode } from '../broker/policy/standard-code.js'
+
+export const CATALOGUE_FORMAT = 'orivon-catalogue/1'
+export const MAX_FEED_ENTRIES = 2000
+/** The most a feed may weigh, as text. */
+export const MAX_FEED_BYTES = 1024 * 1024
+const MAX_FEED_NAME = 80
+const MAX_ENTRY_NAME = 80
+const MAX_SUMMARY = 280
+const MAX_PROVIDED = 16
+
+const CIDV0 = /^Qm[1-9A-HJ-NP-Za-km-z]{44}$/
+const ETH_NAME = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){1,8}eth$/
+const RECORD_TYPE = /^[a-z][a-z0-9-]{0,31}$/
+const NAMESPACE = /^\.[a-z0-9][a-z0-9-]{0,62}$/
+const UNSHOWABLE = /[\p{C}\p{Zl}\p{Zp}]/gu
+
+/** What an entry offers, each list bounded and holding only values of its own kind. */
+export interface CatalogueProvides {
+  readonly codes: readonly string[]
+  readonly recordTypes: readonly string[]
+  readonly namespaces: readonly string[]
+  readonly types: readonly IntegrationType[]
+}
+
+/**
+ * One suggestion. `address` is `ipfs://<cid>` or an ENS name (`bitcoin-node.eth`), whichever the feed wrote; the name forms
+ * `ipfs://name.eth` and `https://name.eth` are read as the name.
+ */
+export interface CatalogueEntry {
+  readonly address: string
+  readonly name: string
+  readonly summary: string
+  readonly provides: CatalogueProvides
+}
+
+export interface CatalogueFeed {
+  readonly name: string
+  readonly entries: readonly CatalogueEntry[]
+}
+
+export type FeedParse =
+  | { readonly ok: true, readonly feed: CatalogueFeed }
+  | { readonly ok: false, readonly reason: string }
+
+export type FeedAddress =
+  | { readonly ok: true, readonly cid: string }
+  | { readonly ok: false, readonly why: 'ipns' | 'web' | 'name' | 'invalid' }
+
+const isFields = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** The content identifier in `ipfs://<cid>`; a feed is read only by this form, since a name, an IPNS key or a web address can be made to say something else tomorrow. */
+export function contentAddress (address: string): FeedAddress {
+  if (typeof address !== 'string') return { ok: false, why: 'invalid' }
+  if (address.startsWith('ipfs://')) {
+    const rest = address.slice('ipfs://'.length)
+    if (CID_PATTERN.test(rest) || CIDV0.test(rest)) return { ok: true, cid: rest }
+    return { ok: false, why: ETH_NAME.test(rest.replace(/\/$/, '')) ? 'name' : 'invalid' }
+  }
+  if (address.startsWith('ipns://')) return { ok: false, why: 'ipns' }
+  if (address.startsWith('https://') || address.startsWith('http://')) return { ok: false, why: 'web' }
+  return { ok: false, why: ETH_NAME.test(address) ? 'name' : 'invalid' }
+}
+
+/**
+ * The address a site is added from: `https://<name>/` for an entry at a name. An entry at a content address has none in this
+ * build, because adding a site reads its manifest at an https origin and `ipfs://<cid>` is not one.
+ */
+export function addableUrl (address: string): string | undefined {
+  return ETH_NAME.test(address) ? `https://${address}/` : undefined
+}
+
+/** Printable text of one line within `max`, else null: a feed's words are shown to the person and are never trusted to fit. */
+function cleanText (value: unknown, max: number, required: boolean): string | null {
+  if (typeof value !== 'string') return required ? null : ''
+  const text = value.replace(UNSHOWABLE, ' ').replace(/\s+/g, ' ').trim()
+  if (text.length > max || (required && text === '')) return null
+  return text
+}
+
+/** The canonical address of an entry, or null when it is neither a CID nor a `.eth` name. */
+function entryAddress (value: unknown): string | null {
+  if (typeof value !== 'string' || value.length > 300) return null
+  const cid = contentAddress(value)
+  if (cid.ok) return `ipfs://${cid.cid}`
+  const name = /^(?:ipfs:\/\/|https:\/\/)?([^/]+)\/?$/.exec(value)?.[1]
+  return name !== undefined && ETH_NAME.test(name) ? name : null
+}
+
+function boundedList<T extends string> (value: unknown, accepts: (item: string) => item is T): readonly T[] {
+  if (!Array.isArray(value)) return []
+  const kept: T[] = []
+  for (const item of value as unknown[]) {
+    if (typeof item === 'string' && accepts(item) && !kept.includes(item)) kept.push(item)
+    if (kept.length === MAX_PROVIDED) break
+  }
+  return kept
+}
+
+const isCode = (item: string): item is string => parseStandardCode(item) !== null
+const isRecordType = (item: string): item is string => RECORD_TYPE.test(item)
+const isNamespace = (item: string): item is string => NAMESPACE.test(item)
+const isType = (item: string): item is IntegrationType => (INTEGRATION_TYPES as readonly string[]).includes(item)
+
+function providesOf (value: unknown): CatalogueProvides {
+  const fields = isFields(value) ? value : {}
+  return {
+    codes: boundedList(fields['codes'], isCode),
+    recordTypes: boundedList(fields['recordTypes'], isRecordType),
+    namespaces: boundedList(fields['namespaces'], isNamespace),
+    types: boundedList(fields['types'], isType)
+  }
+}
+
+function entryOf (raw: unknown): CatalogueEntry | null {
+  if (!isFields(raw)) return null
+  const address = entryAddress(raw['address'])
+  const name = cleanText(raw['name'], MAX_ENTRY_NAME, true)
+  const summary = cleanText(raw['summary'], MAX_SUMMARY, false)
+  if (address === null || name === null || summary === null) return null
+  return { address, name, summary, provides: providesOf(raw['provides']) }
+}
+
+/**
+ * A feed out of a value read from JSON. Refused whole when the format is not ours, the name is missing or the list is too
+ * long. An entry that cannot be read is left out and the rest stay; so is a second entry at an address already listed.
+ * Fields the format does not define are not copied, so a feed cannot carry a ranking or a payment through to a match.
+ */
+export function parseCatalogueFeed (value: unknown): FeedParse {
+  if (!isFields(value)) return { ok: false, reason: 'the feed is not an object' }
+  if (value['format'] !== CATALOGUE_FORMAT) return { ok: false, reason: `the feed's format is not ${CATALOGUE_FORMAT}` }
+  const name = cleanText(value['name'], MAX_FEED_NAME, true)
+  if (name === null) return { ok: false, reason: `the feed has no name of at most ${String(MAX_FEED_NAME)} characters` }
+  const raw = value['entries']
+  if (!Array.isArray(raw)) return { ok: false, reason: 'the feed has no list of entries' }
+  if (raw.length > MAX_FEED_ENTRIES) return { ok: false, reason: `the feed lists more than ${String(MAX_FEED_ENTRIES)} entries` }
+  const seen = new Set<string>()
+  const entries: CatalogueEntry[] = []
+  for (const item of raw as unknown[]) {
+    const entry = entryOf(item)
+    if (entry === null || seen.has(entry.address)) continue
+    seen.add(entry.address)
+    entries.push(entry)
+  }
+  return { ok: true, feed: { name, entries } }
+}
+
+/** `parseCatalogueFeed` over the text of a file; a file past the bound or that is not JSON is refused. */
+export function parseCatalogueFeedText (text: string): FeedParse {
+  if (text.length > MAX_FEED_BYTES) return { ok: false, reason: 'the feed is larger than 1 MiB' }
+  try {
+    return parseCatalogueFeed(JSON.parse(text))
+  } catch {
+    return { ok: false, reason: 'the feed is not JSON' }
+  }
+}
+
+/** The text a parsed feed is kept as. It parses back to the same feed. */
+export function serializeCatalogueFeed (feed: CatalogueFeed): string {
+  return JSON.stringify({ format: CATALOGUE_FORMAT, name: feed.name, entries: feed.entries })
+}
+
+/** What a need is: one code, record type, namespace or integration type to find a provider for. */
+export type CatalogueQuery =
+  | { readonly code: string }
+  | { readonly recordType: string }
+  | { readonly namespace: string }
+  | { readonly type: IntegrationType }
+
+/** A catalogue as the matcher reads it: where it stands in the person's order, and the feed it was read from. */
+export interface Catalogue {
+  /** The registry row it belongs to. */
+  readonly id: string
+  /** The row's name, the one the person saw when it was added: never the feed's own word for itself. */
+  readonly name: string
+  readonly feed: CatalogueFeed
+}
+
+export interface CatalogueCandidate {
+  readonly entry: CatalogueEntry
+  readonly catalogue: { readonly id: string, readonly name: string }
+  /** The place of its catalogue in the person's order, from 0. */
+  readonly catalogueIndex: number
+  /** The place of the entry in its feed, from 0. */
+  readonly position: number
+}
+
+function answers (provides: CatalogueProvides, query: CatalogueQuery): boolean {
+  if ('code' in query) return provides.codes.some((provided) => satisfiesCode(provided, query.code))
+  if ('recordType' in query) return provides.recordTypes.includes(query.recordType)
+  if ('namespace' in query) return provides.namespaces.includes(query.namespace)
+  return provides.types.includes(query.type)
+}
+
+/**
+ * The entries that provide what `query` asks, catalogue by catalogue in the order given and entry by entry in each feed's
+ * own order. An address listed by two catalogues counts for the first. Payment, a score and a sponsor take no part: the
+ * feed has no field for them.
+ */
+export function matchCatalogues (catalogues: readonly Catalogue[], query: CatalogueQuery): CatalogueCandidate[] {
+  const found: CatalogueCandidate[] = []
+  const seen = new Set<string>()
+  catalogues.forEach((catalogue, catalogueIndex) => {
+    catalogue.feed.entries.forEach((entry, position) => {
+      if (seen.has(entry.address) || !answers(entry.provides, query)) return
+      seen.add(entry.address)
+      found.push({ entry, catalogue: { id: catalogue.id, name: catalogue.name }, catalogueIndex, position })
+    })
+  })
+  return found
+}
+
+/**
+ * The candidates in the order they are offered: by catalogue in the person's order, and within a catalogue the higher Web3
+ * Score level first, an unrated entry after the rated, ties in the feed's order.
+ */
+export function rankCandidates (candidates: readonly CatalogueCandidate[], levelOf: (address: string) => number | undefined): CatalogueCandidate[] {
+  const level = (candidate: CatalogueCandidate): number => levelOf(candidate.entry.address) ?? -1
+  return [...candidates].sort((a, b) => a.catalogueIndex - b.catalogueIndex || level(b) - level(a) || a.position - b.position)
+}

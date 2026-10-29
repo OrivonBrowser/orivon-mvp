@@ -8,7 +8,7 @@ import type { Profile } from '../../route/site-partition.js'
 import { CodePartitions, createCodeFilesForgetter, createOriginProfileForgetter } from '../../verifier/code-partitions.js'
 import { LoadChoicesStore } from '../../verifier/load-choices.js'
 import { codePartition } from '../../verifier/verifier-requests.js'
-import { confirmedGrantsStep, deleteSiteData, keptFilesStep, loadChoicesStep } from '../delete-site-data.js'
+import { confirmedGrantsStep, deleteSiteData, integrationsStep, keptFilesStep, loadChoicesStep } from '../delete-site-data.js'
 import type { DeleteStep } from '../delete-site-data.js'
 
 const ORIGIN = 'https://site.example'
@@ -302,5 +302,59 @@ describe('a site that kept files in the IPFS node, deleted and visited again', (
     expect(await deleteSiteData({ refusals: [], steps: [step] }, ORIGIN)).toEqual({ ok: true, failed: [] })
     expect(site.list(ORIGIN)).toEqual([])
     expect(site.read(ORIGIN, 'after')).toBe(false)
+  })
+})
+
+describe('integrationsStep', () => {
+  const step = (provided: readonly string[], remove: (id: string) => ReturnType<Parameters<typeof integrationsStep>[0]['remove']>): DeleteStep =>
+    integrationsStep({ providedBy: (origin) => origin === ORIGIN ? provided.map((id) => ({ id })) : [], remove })
+
+  it('removes each integration the site added, in the registry\'s order, and none of another site', async () => {
+    const removed: string[] = []
+    const run = step([`${ORIGIN}#a`, `${ORIGIN}#b`], async (id) => { removed.push(id); return { ok: true } })
+    await run.run(ORIGIN)
+    await run.run('https://other.example')
+    expect(removed).toEqual([`${ORIGIN}#a`, `${ORIGIN}#b`])
+  })
+
+  it('is named integrations, and does nothing for a site that added none', async () => {
+    const remove = vi.fn(async () => ({ ok: true as const }))
+    const run = step([], remove)
+    expect(run.name).toBe('integrations')
+    await run.run(ORIGIN)
+    expect(remove).not.toHaveBeenCalled()
+  })
+
+  it('tries every integration when one is refused, then fails, naming the ones it could not remove', async () => {
+    const removed: string[] = []
+    const run = step([`${ORIGIN}#a`, `${ORIGIN}#b`, `${ORIGIN}#c`], async (id) => {
+      removed.push(id)
+      return id.endsWith('#b') ? { ok: false, reason: 'host-running' } : { ok: true }
+    })
+    await expect(run.run(ORIGIN)).rejects.toThrow(`${ORIGIN}#b (host-running)`)
+    expect(removed).toEqual([`${ORIGIN}#a`, `${ORIGIN}#b`, `${ORIGIN}#c`])
+  })
+
+  it('fails when a removal throws, and still removes the others', async () => {
+    const removed: string[] = []
+    const run = step([`${ORIGIN}#a`, `${ORIGIN}#b`], async (id) => {
+      removed.push(id)
+      if (id.endsWith('#a')) throw new Error('disk')
+      return { ok: true }
+    })
+    await expect(run.run(ORIGIN)).rejects.toThrow('disk')
+    expect(removed).toEqual([`${ORIGIN}#a`, `${ORIGIN}#b`])
+  })
+
+  it('is named integrations in the delete report when it fails, and the steps after it still run', async () => {
+    const { ran, step: recording } = recorder()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const report = await deleteSiteData({
+      refusals: [],
+      steps: [step([`${ORIGIN}#a`], async () => ({ ok: false, reason: 'not-saved' })), recording('after')]
+    }, ORIGIN)
+    error.mockRestore()
+    expect(report).toEqual({ ok: false, failed: ['integrations'] })
+    expect(ran).toEqual([`after:${ORIGIN}`])
   })
 })

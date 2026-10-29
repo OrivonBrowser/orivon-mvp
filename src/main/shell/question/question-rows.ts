@@ -32,6 +32,8 @@ export interface QuestionOption {
   readonly detail?: string
   /** A small badge at the entry's right edge: where it scores, or what it is. */
   readonly tag?: string
+  /** The Web3 Score the entry is rated at, drawn as the shield at its right edge; `null` is `Not rated`, and absent draws none. */
+  readonly score?: ScoreLevel | null
   readonly selected?: boolean
 }
 

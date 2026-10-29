@@ -137,7 +137,7 @@ async function call (
  * answer, `timeout` at the deadline and `closed` on a withdrawal -- so the caller's slot is freed even by a router that
  * ignores its signal.
  */
-async function untilEnded (remainingMs: number, ends: ReadonlyArray<AbortSignal | undefined>, work: (stop: AbortSignal) => Promise<unknown>): Promise<unknown> {
+export async function untilEnded (remainingMs: number, ends: ReadonlyArray<AbortSignal | undefined>, work: (stop: AbortSignal) => Promise<unknown>): Promise<unknown> {
   const controller = new AbortController()
   const cleanup: Array<() => void> = []
   const ended = new Promise<never>((_resolve, reject) => {

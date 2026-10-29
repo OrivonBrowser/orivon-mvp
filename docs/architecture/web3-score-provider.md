@@ -330,8 +330,10 @@ say is mixed (`src/trust/score-mix.ts`).
 ## Connection levels
 
 What follows bounds this build of Orivon, not the standard. A connection level says how well connected an integration is: the
-code-grant prompt shows it as "Connection L1 · Attila", or as "Connection not rated". The install prompt and the integration's page
-will show it too (*provisional*: the install prompt draws no connection line yet, and the integration's page does not exist yet).
+code-grant prompt shows it as "Connection L1 · Attila", or as "Connection not rated", and so do the first visit's rows for the codes a
+site declares and the question that gives back an archive's code grants. Each asks the providers first, so the line it draws is a
+settled level. An integration's install prompt and its page will show it too (*provisional*: the install prompt draws no connection
+line yet, and the integration's page does not exist yet).
 
 - **What Orivon ships keeps Orivon's own level**, named "Orivon": the Ethereum light client, the IPFS node and the Swarm node, set
   after reading what each connects to. In this build they have no pinned content a provider could file a rating under, so no
