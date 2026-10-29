@@ -1,9 +1,8 @@
 // Warnings and Security from several Web3 Score providers. A warning from any provider shows, named by the provider that gave it:
 // a red line under the glance of the site info header, a Warnings list on the Web3 Score page, the shield's tooltip, a red "!" on
 // the Web3 mark, and a red line among the facts of the question a site asks with `orivon.use`. A warning never changes the level
-// the shield shows, whichever provider gives it, and a Level 4 that would soften a request does not once any provider warns. The
-// Security level is the lowest any provider gave, named. The providers are two installed integrations of the registry, served over
-// TLS from loopback (Chromium is told to trust their key); the pages are loopback origins in developer mode, whose served DDOC
+// the shield shows, whichever provider gives it. The Security level is the lowest any provider gave, named. The providers are two installed
+// integrations of the registry, served over TLS from loopback (Chromium is told to trust their key); the pages are loopback origins in developer mode, whose served DDOC
 // tree gives them an identifier (src/main/dev/local-ddoc.ts). The profile seed names no provider, so the official one is off.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-score-warnings.test.ts
@@ -92,7 +91,7 @@ async function askedAbout (app: ElectronApplication, servers: AppServer[], id: s
   return { facts: said.facts, badge: said.badge, redFact: red.red, warnedFacts: red.count }
 }
 
-it('shows each provider\'s warning, named, beside a level it does not change, and the lowest Security level, and a warning keeps a request from being softened', async () => {
+it('shows each provider\'s warning, named, beside a level it does not change, and the lowest Security level', async () => {
   await runPhase('score-warnings', async (check) => {
     const dir = mkdtempSync(join(tmpdir(), 'orivon-score-warnings-'))
     const tls = selfSigned(dir, ['127.0.0.1'])

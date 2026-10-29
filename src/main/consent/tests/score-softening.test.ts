@@ -57,6 +57,13 @@ describe('createScoreSoftening', () => {
     expect(asked).toBe(0)
   })
 
+  it('keeps a provider\'s warning under a developer override and softens nothing then', async () => {
+    const warned: ShownScore = { ...FIRST_L4, anyWarning: true, warnings: [{ by: 'Kann', kind: 'phishing' }] }
+    const lookup = createScoreSoftening(sources({ developerOverride: () => 4, shownScore: async () => warned }))
+    expect(await lookup(SITE, true)).toEqual({ level: undefined, badge: { level: 4 }, warnings: [{ by: 'Kann', kind: 'phishing' }] })
+    expect(await createScoreSoftening(sources({ developerOverride: () => 4 }))(SITE, true)).toEqual({ level: 4, badge: { level: 4 } })
+  })
+
   it('passes an override below 4 through, as the surfaces read only Level 4', async () => {
     expect(await levelOf(sources({ developerOverride: () => 2, enabled: () => false }))(SITE)).toBe(2)
   })
