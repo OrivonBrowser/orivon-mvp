@@ -10,6 +10,7 @@ import type { SiteInfoController } from '../permissions/site-info-controller.js'
 import { deliveryLevelOverrideFor, scoreLevelOverrideFor } from '../dev/score-levels.js'
 import { softeningFromContext } from '../consent/score-softening.js'
 import { localDdocHashFor } from '../dev/local-ddoc.js'
+import { integrationActionsOf } from '../networks/integration-actions.js'
 import { createNetworksPanel } from '../networks/networks-panel.js'
 import { parseInternalUrl } from '../pages/internal-pages.js'
 import { createSiteInfoPanel } from '../permissions/site-info-panel.js'
@@ -68,7 +69,7 @@ export function createWindowPanels ({ ctx, win, services, tabs, overlays, dirnam
   const networks = createNetworksPanel(win, win.contentView, services.networks, dirname, () => tabs.activeWebContents(), () => {
     const health = parseInternalUrl(INTEGRATIONS_HEALTH_URL)
     if (health !== null) tabs.openInternal(health.page, health.path)
-  })
+  }, integrationActionsOf(ctx))
 
   const siteInfo = createSiteInfoPanel(
     win, win.contentView, siteInfoController, app.getPath('userData'),

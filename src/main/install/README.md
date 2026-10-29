@@ -16,7 +16,7 @@ presses records the file (`../local-files/`) and grants all it declares (`ADR-00
 applies the offered root on Yes or a confirmed Trust & Force, and reloads every tab on the origin. From the yes, every open tab of the origin is covered at once
 (`update-cover.ts`, over `../app-setup/tab-screens.ts`) with "Updating <app>" and both versions; an install reloads each tab from the network and takes the
 cover away when the new page is ready, and anything else takes it away at once, with the old version untouched.
-`update-watch.ts` looks again, every 30 minutes, at each origin with an open app tab, and
+`update-watch.ts` looks again, every 30 minutes, at each origin it is given: each origin with an open app tab, and, for the integrations a site offered, each origin one was added from whether or not a tab is open (`../integrations/integration-updates.ts`), leaving out an origin the person routed through a tunnel; and
 `dialog-caller.ts` is how a question finds the tab that raised it.
 
 `integration-install-subsystem.ts` builds the install of a site's integrations (`../integrations/`): the store of the bundles they run from, the decoder

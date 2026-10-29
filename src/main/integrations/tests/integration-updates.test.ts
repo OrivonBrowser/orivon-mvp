@@ -1,0 +1,322 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { ORIGIN, TRADE, createRig, scoreDeclaration, searchDeclaration, standardDeclaration, tradeFile } from './install-rig.js'
+import type { Rig } from './install-rig.js'
+import { ALICE, BOB, ens, updatesRig } from './updates-rig.js'
+import type { UpdatesRig } from './updates-rig.js'
+
+const rigs: Rig[] = []
+const start = (...args: Parameters<typeof createRig>): Rig => { const made = createRig(...args); rigs.push(made); return made }
+afterEach(() => { for (const made of rigs.splice(0)) made.dispose() })
+
+const principalOf = (id: string): string => integrationPrincipal(ORIGIN, id) ?? ''
+const rowOf = (made: Rig, id: string) => made.integrations.entries().find((entry) => entry.id === `${ORIGIN}#${id}`)
+
+/** A site with a score provider and a search engine, both added, then the site serving `next`. */
+async function installedThenServing (next: Parameters<Rig['serve']>[0], over: Parameters<typeof updatesRig>[1] = {}): Promise<{ made: Rig, up: UpdatesRig }> {
+  const made = start({ site: { integrations: [scoreDeclaration(), searchDeclaration()] } })
+  const up = updatesRig(made, over)
+  expect(await up.runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+  made.asked.length = 0
+  made.serve(next)
+  return { made, up }
+}
+
+describe('a new version of what a site offered', () => {
+  it('asks once for the site, listing only what is new, and moves every integration on Update', async () => {
+    const { made, up } = await installedThenServing({ integrations: [scoreDeclaration(), searchDeclaration({ background: true })] })
+    const outcome = await up.updates.check(ORIGIN)
+    expect(outcome).toMatchObject({ outcome: 'updated', ids: [`${ORIGIN}#score`, `${ORIGIN}#search`] })
+    expect(made.asked).toHaveLength(1)
+    const question = made.asked[0]
+    expect(question?.title).toBe('Update Site search?')
+    expect(question?.message).toBe(`Site search from ${ORIGIN} has a new version that asks for more.`)
+    expect(question?.buttons).toEqual(['Keep the old version', 'Update'])
+    expect(question?.choices?.map((choice) => choice.message)).toEqual(['Runs while the browser runs'])
+  })
+
+  it('records what was accepted: the new declaration and the new answer, beside the old', async () => {
+    const { made } = await installedThenServing({ integrations: [scoreDeclaration(), searchDeclaration({ background: true })] })
+    const up = updatesRig(made)
+    await up.updates.check(ORIGIN)
+    const record = made.integrations.grants.get(principalOf('search'))
+    expect(record?.grants.map((grant) => `${grant.id}:${String(grant.on)}`)).toEqual(['search:true', 'background:true'])
+    expect(rowOf(made, 'search')?.declaration).toMatchObject({ background: true })
+    expect(record?.declarationHash).toBe(rowOf(made, 'search')?.declarationHash)
+    expect(made.integrations.grants.get(principalOf('score'))?.declarationHash).toBe(rowOf(made, 'score')?.declarationHash)
+  })
+
+  it('stops the hosts of the site while it moves, and starts the background ones again after', async () => {
+    const { made, up } = await installedThenServing({ integrations: [scoreDeclaration(), searchDeclaration({ background: true })] })
+    await up.updates.check(ORIGIN)
+    expect(up.sleep.mock.calls.map(([principal]) => principal).sort()).toEqual([principalOf('score'), principalOf('search')].sort())
+    expect(up.end).not.toHaveBeenCalled()
+    expect(up.relaunch).toHaveBeenCalled()
+    expect(made.asked).toHaveLength(1)
+  })
+
+  it('asks nothing when the site declares what was accepted', async () => {
+    const { made, up } = await installedThenServing({ version: '1.1.0' })
+    expect(await up.updates.check(ORIGIN)).toEqual({ outcome: 'none' })
+    expect(made.asked).toHaveLength(0)
+  })
+
+  it('asks nothing when a version asks for no more than was accepted', async () => {
+    const { made, up } = await installedThenServing({ integrations: [scoreDeclaration({ name: 'Renamed score' }), searchDeclaration()] })
+    expect(await up.updates.check(ORIGIN)).toEqual({ outcome: 'none' })
+    expect(made.asked).toHaveLength(0)
+    expect(rowOf(made, 'score')?.declaration).toMatchObject({ name: 'Site score' })
+  })
+
+  it('leaves everything as it was on Keep the old version, and asks again only when the name moves again', async () => {
+    const { made, up } = await installedThenServing({ integrations: [scoreDeclaration(), searchDeclaration({ background: true })] })
+    made.script.press = 0
+    expect(await up.updates.check(ORIGIN)).toEqual({ outcome: 'kept' })
+    expect(made.integrations.grants.get(principalOf('search'))?.grants).toHaveLength(1)
+    expect(up.sleep).not.toHaveBeenCalled()
+    expect(await up.updates.check(ORIGIN)).toEqual({ outcome: 'kept' })
+    expect(made.asked).toHaveLength(1)
+    made.serve({ integrations: [scoreDeclaration({ name: 'Site score 1.2' }), searchDeclaration({ background: true })] })
+    made.script.press = 1
+    expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'updated' })
+    expect(made.asked).toHaveLength(2)
+  })
+
+  it('is not told Keep when the panel is closed: nothing changes and the next look asks again', async () => {
+    const { made, up } = await installedThenServing({ integrations: [scoreDeclaration(), searchDeclaration({ background: true })] })
+    const closed = updatesRig(made, { ask: async () => ({ response: 0, checkboxChecked: false }) })
+    expect(await closed.updates.check(ORIGIN)).toEqual({ outcome: 'cancelled' })
+    expect(closed.kept.has(ORIGIN, 'anything')).toBe(false)
+    expect(made.integrations.grants.get(principalOf('search'))?.grants).toHaveLength(1)
+    expect(up.sleep).not.toHaveBeenCalled()
+  })
+
+  it('asks again about an integration that is another type under the same id, under its own name', async () => {
+    const { made, up } = await installedThenServing({ integrations: [{ ...searchDeclaration(), id: 'score', name: 'Now a search' }, searchDeclaration()] })
+    const outcome = await up.updates.check(ORIGIN)
+    expect(outcome).toMatchObject({ outcome: 'updated' })
+    expect(made.asked[0]?.title).toBe('Update Now a search?')
+    expect(made.asked[0]?.detail).toContain('Its type changes from Web3 Score to search')
+    expect(up.end).toHaveBeenCalledWith(principalOf('score'))
+    expect(rowOf(made, 'score')?.type).toBe('search')
+    expect(made.integrations.grants.get(principalOf('score'))).toMatchObject({ type: 'search' })
+  })
+
+  it('never installs an id the site added: it is offered, not updated', async () => {
+    const { made, up } = await installedThenServing({ integrations: [scoreDeclaration(), searchDeclaration(), { ...searchDeclaration(), id: 'second', name: 'Second' }] })
+    expect(await up.updates.check(ORIGIN)).toEqual({ outcome: 'none' })
+    expect(rowOf(made, 'second')).toBeUndefined()
+    expect(made.asked).toHaveLength(0)
+  })
+
+  it('never offers a version that fails an install check', async () => {
+    const trade = tradeFile()
+    const made = start({ site: { integrations: [standardDeclaration(trade)], files: { 'trade.json': trade } } })
+    const up = updatesRig(made)
+    expect(await up.runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    made.asked.length = 0
+    const official = JSON.stringify({ ...JSON.parse(trade) as object, code: 'IPFS_0_1' })
+    made.serve({ integrations: [standardDeclaration(official, { code: 'IPFS_0_1' })], files: { 'trade.json': official } })
+    const outcome = await up.updates.check(ORIGIN)
+    expect(outcome.outcome).toBe('refused')
+    expect(made.asked).toHaveLength(0)
+    expect(rowOf(made, 'trade')?.declaration).toMatchObject({ code: TRADE })
+  })
+
+  it('does not look when the site is routed through a tunnel', async () => {
+    const { made, up } = await installedThenServing({ integrations: [scoreDeclaration(), searchDeclaration({ background: true })] }, { extras: { paused: () => true } })
+    const reads = up.publisher.mock.calls.length
+    const manifest = vi.spyOn(made.deps.loader, 'readManifest')
+    expect(await up.updates.check(ORIGIN)).toEqual({ outcome: 'paused' })
+    expect(up.publisher).toHaveBeenCalledTimes(reads)
+    expect(manifest).not.toHaveBeenCalled()
+    expect(made.asked).toHaveLength(0)
+  })
+
+  it('tells the pause whether the site supplies a tunnel, and does not look when the whole browser is on one', async () => {
+    const paused = vi.fn((_origin: string, suppliesTunnel: boolean) => suppliesTunnel)
+    const plain = start({ site: { integrations: [searchDeclaration()] } })
+    const plainUp = updatesRig(plain, { extras: { paused } })
+    expect(await plainUp.runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    expect(await plainUp.updates.check(ORIGIN)).toEqual({ outcome: 'none' })
+    expect(paused).toHaveBeenLastCalledWith(ORIGIN, false)
+
+    const tunnel = start({ site: { integrations: [{ type: 'tunnel', id: 'probe', name: 'Probe tunnel', kinds: ['tcp'], entry: 'index.html' }] } })
+    const tunnelUp = updatesRig(tunnel, { extras: { paused }, skipRunnableGate: true })
+    expect(await tunnelUp.runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    const reads = tunnelUp.publisher.mock.calls.length
+    expect(await tunnelUp.updates.check(ORIGIN)).toEqual({ outcome: 'paused' })
+    expect(paused).toHaveBeenLastCalledWith(ORIGIN, true)
+    expect(tunnelUp.publisher).toHaveBeenCalledTimes(reads)
+  })
+
+  it('looks at each origin an integration was installed from', async () => {
+    const { up } = await installedThenServing({})
+    expect(up.updates.origins()).toEqual([ORIGIN])
+  })
+})
+
+describe('a new version of the files', () => {
+  const trade = tradeFile()
+  const swap = tradeFile('SWAP_0_1')
+  const swapDeclaration = standardDeclaration(swap, { id: 'swap', name: 'Swap', code: (JSON.parse(swap) as { code: string }).code, module: 'swap.json' })
+  const site = { integrations: [standardDeclaration(trade)], files: { 'trade.json': trade } }
+  const next = { version: '2.0.0', integrations: [standardDeclaration(trade), swapDeclaration], files: { 'trade.json': trade, 'swap.json': swap } }
+
+  it('is asked first when a new integration needs files the installed ones run another version of', async () => {
+    const made = start({ site })
+    const up = updatesRig(made)
+    expect(await up.runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    const first = made.integrations.grants.get(principalOf('trade'))?.bundleHash
+    expect(first).toBeDefined()
+    made.asked.length = 0
+    made.serve(next)
+    const result = await up.runner.install({ hintedUrl: ORIGIN, ids: ['swap'] })
+    expect(result).toMatchObject({ outcome: 'installed', ids: [`${ORIGIN}#swap`] })
+    expect(made.asked.map((question) => question.title)).toEqual(['Update Trade?', 'Add Swap to your browser?'])
+    expect(made.asked[0]?.message).toBe(`Trade from ${ORIGIN} has a new version.`)
+    const moved = made.integrations.grants.get(principalOf('trade'))?.bundleHash
+    expect(moved).not.toBe(first)
+    expect(made.integrations.grants.get(principalOf('swap'))?.bundleHash).toBe(moved)
+  })
+
+  it('refuses the install as before when the old version is kept', async () => {
+    const made = start({ site })
+    const up = updatesRig(made)
+    await up.runner.install({ hintedUrl: ORIGIN })
+    const first = made.integrations.grants.get(principalOf('trade'))?.bundleHash
+    made.serve(next)
+    made.script.press = 0
+    const result = await up.runner.install({ hintedUrl: ORIGIN, ids: ['swap'] })
+    expect(result).toMatchObject({ outcome: 'refused', refusals: [{ code: 'other-bundle' }] })
+    expect(made.integrations.grants.get(principalOf('trade'))?.bundleHash).toBe(first)
+  })
+})
+
+describe('who publishes the site', () => {
+  it('records the publisher it read when the integrations are added', async () => {
+    const made = start({ site: { integrations: [searchDeclaration()] } })
+    const up = updatesRig(made)
+    up.publishes(ens(ALICE, 'k51abc'))
+    await up.runner.install({ hintedUrl: ORIGIN })
+    expect(made.integrations.grants.get(principalOf('search'))?.publisher).toEqual({ kind: 'ens', owner: ALICE, key: 'k51abc' })
+    expect(made.integrations.grants.get(principalOf('search'))?.stopped).toBeUndefined()
+  })
+
+  it('stops an integration whose name changed hands, ends its host, and asks nothing else', async () => {
+    const made = start({ site: { integrations: [searchDeclaration()] } })
+    const up = updatesRig(made)
+    up.publishes(ens(ALICE))
+    await up.runner.install({ hintedUrl: ORIGIN })
+    made.asked.length = 0
+    up.publishes(ens(BOB))
+    made.serve({ integrations: [searchDeclaration({ background: true })] })
+    expect(await up.updates.check(ORIGIN)).toEqual({ outcome: 'stopped' })
+    expect(made.integrations.grants.get(principalOf('search'))?.stopped).toMatchObject({ reason: 'new-publisher', seen: { kind: 'ens', owner: BOB } })
+    expect(rowOf(made, 'search')?.state).toBe('off')
+    expect(up.sleep).toHaveBeenCalledWith(principalOf('search'))
+    expect(made.asked).toHaveLength(0)
+    expect(made.integrations.grants.get(principalOf('search'))?.publisher).toEqual({ kind: 'ens', owner: ALICE })
+  })
+
+  it('stops an integration whose name keeps its owner but names another key', async () => {
+    const made = start({ site: { integrations: [searchDeclaration()] } })
+    const up = updatesRig(made)
+    up.publishes(ens(ALICE, 'k51one'))
+    await up.runner.install({ hintedUrl: ORIGIN })
+    up.publishes(ens(ALICE, 'k51two'))
+    expect(await up.updates.check(ORIGIN)).toEqual({ outcome: 'stopped' })
+  })
+
+  it('changes nothing when the publisher could not be proven', async () => {
+    const made = start({ site: { integrations: [searchDeclaration()] } })
+    const up = updatesRig(made)
+    up.publishes(ens(ALICE))
+    await up.runner.install({ hintedUrl: ORIGIN })
+    up.publishes({ ok: false, reason: 'the node did not prove its answer' })
+    expect(await up.updates.check(ORIGIN)).toEqual({ outcome: 'none' })
+    expect(made.integrations.grants.get(principalOf('search'))?.stopped).toBeUndefined()
+    expect(up.sleep).not.toHaveBeenCalled()
+  })
+
+  it('stops an integration that was added with no publisher recorded', async () => {
+    const made = start({ site: { integrations: [searchDeclaration()] } })
+    const up = updatesRig(made, { publisher: false })
+    await up.runner.install({ hintedUrl: ORIGIN })
+    expect(made.integrations.grants.get(principalOf('search'))?.publisher).toBeUndefined()
+    expect(await up.updates.check(ORIGIN)).toEqual({ outcome: 'stopped' })
+    expect(made.integrations.grants.get(principalOf('search'))?.stopped?.reason).toBe('not-recorded')
+  })
+
+  it('is stopped as soon as it is added when the publisher could not be proven then', async () => {
+    const made = start({ site: { integrations: [searchDeclaration()] } })
+    const up = updatesRig(made)
+    up.publishes({ ok: false, reason: 'no node answered' })
+    await up.runner.install({ hintedUrl: ORIGIN })
+    expect(made.integrations.grants.get(principalOf('search'))?.stopped?.reason).toBe('not-recorded')
+    expect(rowOf(made, 'search')?.state).toBe('off')
+  })
+
+  it('does not compare an address that cannot change hands, or one whose publisher cannot be read', async () => {
+    const made = start({ site: { integrations: [searchDeclaration()] } })
+    const up = updatesRig(made)
+    up.publishes({ ok: true, publisher: { kind: 'fixed' } })
+    await up.runner.install({ hintedUrl: ORIGIN })
+    expect(await up.updates.check(ORIGIN)).toEqual({ outcome: 'none' })
+  })
+
+  it('runs again only after Review: a proven read is recorded and the stop is cleared', async () => {
+    const made = start({ site: { integrations: [searchDeclaration()] } })
+    const up = updatesRig(made)
+    up.publishes(ens(ALICE))
+    await up.runner.install({ hintedUrl: ORIGIN })
+    up.publishes(ens(BOB))
+    await up.updates.check(ORIGIN)
+    made.asked.length = 0
+    expect(await up.updates.review(`${ORIGIN}#search`)).toEqual({ outcome: 'accepted' })
+    expect(made.asked[0]?.title).toBe('Accept the new publisher of Site search?')
+    expect(made.asked[0]?.facts?.[0]).toMatch(/^Was: the account 0xa1a1/)
+    expect(made.asked[0]?.facts?.[1]).toMatch(/^Now: the account 0xb2b2/)
+    const record = made.integrations.grants.get(principalOf('search'))
+    expect(record?.stopped).toBeUndefined()
+    expect(record?.publisher).toEqual({ kind: 'ens', owner: BOB })
+    expect(rowOf(made, 'search')?.state).toBe('on')
+  })
+
+  it('stays stopped when the person keeps it off, and when no proven read can be taken', async () => {
+    const made = start({ site: { integrations: [searchDeclaration()] } })
+    const up = updatesRig(made, { publisher: false })
+    await up.runner.install({ hintedUrl: ORIGIN })
+    await up.updates.check(ORIGIN)
+    up.publishes({ ok: false, reason: 'no node answered' })
+    expect(await up.updates.review(`${ORIGIN}#search`)).toEqual({ outcome: 'unproven', reason: 'no node answered' })
+    up.publishes(ens(BOB))
+    made.script.press = 0
+    expect(await up.updates.review(`${ORIGIN}#search`)).toEqual({ outcome: 'kept-off' })
+    expect(made.integrations.grants.get(principalOf('search'))?.stopped).toBeDefined()
+  })
+
+  it('records nothing when the publisher changed again while the question was open', async () => {
+    const made = start({ site: { integrations: [searchDeclaration()] } })
+    const answer = made.deps.ask
+    const up = updatesRig(made, {
+      publisher: false,
+      ask: async (caller, spec, signal) => {
+        if (spec.title?.startsWith('Accept the new publisher') === true) up.publishes(ens(BOB))
+        return await answer(caller, spec, signal)
+      }
+    })
+    await up.runner.install({ hintedUrl: ORIGIN })
+    await up.updates.check(ORIGIN)
+    up.publishes(ens(ALICE))
+    expect(await up.updates.review(`${ORIGIN}#search`)).toEqual({ outcome: 'changed' })
+    expect(made.integrations.grants.get(principalOf('search'))?.stopped).toBeDefined()
+  })
+
+  it('knows no integration that is not stopped', async () => {
+    const made = start({ site: { integrations: [searchDeclaration()] } })
+    const up = updatesRig(made)
+    await up.runner.install({ hintedUrl: ORIGIN })
+    expect(await up.updates.review(`${ORIGIN}#search`)).toEqual({ outcome: 'unknown' })
+  })
+})

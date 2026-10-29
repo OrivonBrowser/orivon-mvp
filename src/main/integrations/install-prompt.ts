@@ -156,7 +156,7 @@ function rowCount (list: readonly PromptItem[]): number {
 /** Whether the question for `list` shows every row. A row past the limit would be dropped, and a dropped required row is a grant never shown. */
 export const fits = (list: readonly PromptItem[]): boolean => rowCount(list) <= MAX_CHOICES
 
-const scoreFact = (score: SofteningAnswer): string => {
+export const scoreFact = (score: SofteningAnswer): string => {
   const badge = score.badge
   if (badge === undefined || badge.level === null) return 'Web3 Score: Not rated'
   return `Web3 Score: L${String(badge.level)}${badge.by === undefined ? '' : ` by ${badge.by}`}`

@@ -30,6 +30,10 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `install-prompt.ts` | the one question of an install: a row for each grant and each use, the facts shown, and the answer read back (nothing is added unless Add to browser was pressed) |
 | `install-runner.ts`, `run-refusals.ts` | `createInstallRunner`: fetch, check, ask, then write in an order that can be taken back; the words and codes of the refusals it adds to the plan's |
 | `integration-bundles.ts`, `bundle-folder.ts` | the loader over the store of the bundles integrations run from, one folder for each offering origin, and where that folder is |
+| `update-plan.ts`, `update-prompt.ts` | what the version a site's name leads to would do to the integrations installed from it (measured against the declaration the person accepted, with the install's refusals run again), and the question 'Update <name>?' that lists only what is new under the name it belongs to |
+| `update-apply.ts`, `update-kept.ts` | moves every installed integration of a site to the accepted version at once (check on the new files, stop the hosts, standards, bundle, grants, records, rows last), and remembers 'Keep the old version' for that version of that site (`integrations/update-kept.json`) |
+| `integration-updates.ts`, `publisher-reader.ts` | the standing look at the sites integrations came from: the publisher against the baseline recorded at the add (stop, `review`), then the offered version; `check`, `review`, `beforeInstall`; and the read of who publishes a site through the verifier |
+| `code-grant-plan.ts`, `item-run-checks.ts` | what the code-grant ledger is told about an integration's uses, and the checks each integration passes on its files before it is added or updated; both shared by the install and the update |
 | `remove-integration.ts` | `removeIntegration`: the host first, then the code grants, rows, record and the defined standard, and the bundle with the site's last integration |
 | `restore-standards.ts` | at each start, reads the standards of the installed integrations again from their bundle into the live registry |
 | `install-entry-points.ts` | where an install starts: the typed address of 'Add from a site...' read as a site's origin, the one integration the popover adds, both refused first in a private window; the integrations a site added, which its Delete names and removes |
@@ -188,3 +192,15 @@ schedule of a second when `ORIVON_TEST_REVOCATIONS_URL` names one, and nothing w
 fetch it did not set up. The variable is one of the markers `check:dev-grant-absent` looks for in an ordinary build.
 
 **A catalogue feed is read ahead of any need, by content identifier, and matched here.** `catalogue-feeds.ts` fetches the file a catalogue row names a while after start and when the rows change, keeps it as `integrations/feeds/<cid>.json`, and a need is answered from those files, so nothing is asked of a publisher when a site needs something. A feed at an IPNS key, a web address or an ENS name is refused where a site offers the catalogue (`provider-checks.ts`) and again where the row is read, because each can say something else tomorrow. A private session keeps nothing on disk and has no rows. The sheet names a catalogue by the registry row's name, never the feed's own word for itself, so a feed cannot pass for another catalogue. `ctx.catalogue.findOne(code)` opens the same sheet for a code alone; in this build only the test hook calls it. An entry at `ipfs://<cid>` is matched and not offered, because adding a site reads a manifest at an https origin. Design: [`catalogue-feed.md`](../../../docs/architecture/catalogue-feed.md).
+
+**A stopped integration is off in the service, like a revoked one.** While an integration's record holds `stopped` (its site's
+publisher changed, or none was recorded), `IntegrationsService.entries()` reads its rows as off, so the router, the registry's providers, the launch
+of Background execution and the install of its host all skip it with no check of their own, and `builtin-health.ts` reports it as
+needing the person's OK. Review clears the stop only with a proven read of the publisher taken at that moment, and the person's answer.
+The baseline it is compared with is `publisher` in the record, written by `install-runner.ts` from `publisher-reader.ts` and by nothing else.
+
+**An update moves the site's integrations together, and measures against what was accepted.** `update-plan.ts` compares each installed
+integration's snapshot with the offered declaration (`integrationWideningFrom`), never with the site's pin. The question is asked outside
+the queue of installs and removals; the press is applied inside it, after the plan is read again and found to be the same version
+(`integration-updates.ts`). An install that needs files the installed integrations run another version of asks the same update first.
+`update-apply.ts` fetches and checks the new files before anything stops or is written, and pins the bundle before the records move.
