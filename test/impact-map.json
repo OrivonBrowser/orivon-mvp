@@ -163,6 +163,7 @@
     { "prefix": "scripts/qa*", "run": ["qa"] },
     { "prefix": "scripts", "run": ["@full"] },
     { "prefix": "test/support", "run": ["@full"] },
+    { "prefix": "test/support/devnets", "run": ["integrations"] },
     { "prefix": "test/apps/integrations/seal-probe", "run": ["integrations"] },
     { "prefix": "test/apps/integrations/btc-node-page", "run": ["integrations"] },
     { "prefix": "test/apps/integrations/component-logic", "run": ["integrations"] },
