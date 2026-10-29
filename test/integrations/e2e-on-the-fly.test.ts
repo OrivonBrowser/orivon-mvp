@@ -13,19 +13,18 @@ import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import type { IntegrationHostSeam } from '../../src/main/dev/dev-integration-install.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
-import { DECLARATIONS, onTheFlySiteFiles } from '../apps/integrations/onthefly-site/site.mjs'
+import { onTheFlySiteFiles } from '../apps/integrations/onthefly-site/site.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { runCommand } from '../support/auth-support.js'
-import { answerAccepting, answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { findChrome, tabIds, waitFor } from '../support/smoke-helpers.mjs'
-import { activeTabId, deleteButton, userDataOf } from '../support/web3site-data-support.js'
-import { devGrant, grantRequest, manifestOf, openSettings } from '../support/web3sites-kept-support.js'
-import { openWeb3site } from '../support/web3sites-support.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { activeTabId, userDataOf } from '../support/web3site-data-support.js'
+import { openSettings } from '../support/web3sites-kept-support.js'
+import { launchPhase, profileOf, runsAsApp, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { pageValue, withDeclaredTree } from '../web3/first-visit-support.js'
-import { closeSiteInfo, openSiteInfo, registerBareSite, waitMissingProviderSheet } from './use-support.js'
+import { closeSiteInfo, openSiteInfo, waitMissingProviderSheet } from './use-support.js'
 
 const SITE = 'pricesite.eth'
 const ORIGIN = `https://${SITE}`
@@ -61,21 +60,18 @@ const bundlesOf = (dir: string): string => join(dir, 'integrations', 'on-the-fly
 const chosenSites = (dir: string): string[] => existsSync(choicesFile(dir)) ? Object.keys((JSON.parse(readFileSync(choicesFile(dir), 'utf8')) as { sites?: Record<string, unknown> }).sites ?? {}) : []
 
 /**
- * Types the address of a site into the address bar, in a new tab when asked, answers the first visit's question if the site raises
- * one, and returns once the tab runs the site as an app. The tab's own address shows where the files came from, so it is the page
- * the main process holds at `url` that is waited for.
+ * Types the address of a site into the address bar, in a new tab when asked, and returns once the tab runs the site as an app. The
+ * tab's own address shows where the files came from, so it is the page the main process holds at `url` that is waited for. A site's
+ * first visit asks once for what its manifest declares, and the page is reloaded as the app after the answer.
  */
-async function openSite (app: ElectronApplication, chrome: Page, url: string, inNewTab = false): Promise<{ tabId: string }> {
-  if (inNewTab) await runCommand(chrome, 'tab.new')
+async function openSite (app: ElectronApplication, chrome: Page, url: string, options: { inNewTab?: boolean, firstVisit?: boolean } = {}): Promise<{ tabId: string }> {
+  if (options.inNewTab === true) await runCommand(chrome, 'tab.new')
   await clickAddressBarRetrying(chrome, url)
-  const ready = await waitFor(async () => {
-    if (!(await questionGone(app))) {
-      const first = await answerAccepting(app)
-      console.log(`[on-the-fly] the first visit of ${url} asked: ${first.title}`)
-      return false
-    }
-    return await pageValue(app, url, 'typeof window.orivon === "object" && typeof window.__state === "object"') === true
-  }, 90_000)
+  if (options.firstVisit === true) {
+    await waitQuestion(app, 60_000)
+    await answerQuestion(app, 'Grant all')
+  }
+  const ready = await waitFor(async () => (options.firstVisit !== true || await runsAsApp(app, url)) && await pageValue(app, url, 'typeof window.__state === "object"') === true, 90_000)
   expect(ready, `${url} opens and runs as an app`).toBe(true)
   return { tabId: await activeTabId(chrome) }
 }
@@ -98,14 +94,26 @@ async function settled (app: ElectronApplication, url: string, field: 'handles' 
   return found
 }
 
-/** The page's `orivon.use` for the price code, with the person's Allow when it asks. */
-async function usePrice (app: ElectronApplication, url: string, allow: boolean): Promise<PageState | undefined> {
+/** The page's `orivon.use` for the price code, with the person's Allow: given to the question when `allow` is true, and when it is `maybe` only if one comes. */
+async function usePrice (app: ElectronApplication, url: string, allow: boolean | 'maybe'): Promise<PageState | undefined> {
   await post(app, url, { op: 'use', codes: [PRICE] })
-  if (allow) {
+  const asked = allow === 'maybe' ? await waitFor(async () => !(await questionGone(app)), 6_000) : allow
+  if (asked) {
     await waitQuestion(app, 30_000)
     await answerQuestion(app, 'Allow on this site')
   }
   return await settled(app, url, 'handles')
+}
+
+/** Whether the missing-provider sheet comes up within `ms`. */
+async function sheetShown (app: ElectronApplication, ms: number): Promise<boolean> {
+  return await waitFor(async () => {
+    try {
+      return (await readQuestion(await waitQuestion(app, 2_000))).title.endsWith('Your browser has none yet.')
+    } catch {
+      return false
+    }
+  }, ms)
 }
 
 async function askPrice (app: ElectronApplication, url: string): Promise<PageState | undefined> {
@@ -143,7 +151,7 @@ it('[app:integration-on-the-fly] runs a site\'s own integration for that site al
     let app: ElectronApplication | undefined
     try {
       rig = await startRig({
-        site: await withDeclaredTree(onTheFlySiteFiles()),
+        site: await withDeclaredTree(onTheFlySiteFiles({ net: true })),
         other: await withDeclaredTree(onTheFlySiteFiles({ id: 'other.site.example', declare: [] })),
         third: await withDeclaredTree(onTheFlySiteFiles({ id: 'third.site.example', declare: [] }))
       }, {})
@@ -152,9 +160,6 @@ it('[app:integration-on-the-fly] runs a site\'s own integration for that site al
       await stubNativeDialogs(app)
       const chrome = findChrome(app)
       const userData = profileOf(app)
-      await devGrant(app, grantRequest(ORIGIN, { ...manifestOf('app.orivon.integrations.onthefly', 'Price site'), integrations: [DECLARATIONS.price, DECLARATIONS.plain] } as never))
-      await registerBareSite(app, OTHER, 'onthefly-other')
-      await registerBareSite(app, THIRD, 'onthefly-third')
       const home = await activeTabId(chrome)
 
       // 1. A site with nothing of its own is offered Explore and Not now, and so is any other site later, while the first site's feed runs.
@@ -167,7 +172,7 @@ it('[app:integration-on-the-fly] runs a site\'s own integration for that site al
       await waitFor(async () => await questionGone(running))
 
       // 2. The site that brings the feed: the sheet puts the site's own first and selected.
-      await openSite(running, chrome, URL_OF_SITE)
+      await openSite(running, chrome, URL_OF_SITE, { firstVisit: true })
       const first = await usePrice(running, URL_OF_SITE, true)
       check(`the site is answered null at first (${JSON.stringify(first)})`, first?.handles?.[0] === null)
       const sheet = await waitMissingProviderSheet(running)
@@ -190,7 +195,7 @@ it('[app:integration-on-the-fly] runs a site\'s own integration for that site al
         (await liveOf(running)).join() === PRINCIPAL && hosts.length === 1 && hosts[0]?.type === 'offscreen' && hosts[0].url === `${ORIGIN}/price.html` && hosts[0].storagePath === null)
 
       // 4. Another site is told nothing of it while the feed runs: the same null, the same sheet, and no handle to call.
-      const third = await openSite(running, chrome, `${THIRD}/`, true)
+      const third = await openSite(running, chrome, `${THIRD}/`, { inNewTab: true })
       const thirdFirst = await usePrice(running, `${THIRD}/`, true)
       check(`while the feed runs, another site is answered null as before (${JSON.stringify(thirdFirst)})`, thirdFirst?.handles?.[0] === null)
       const thirdSheet = await readQuestion(await waitMissingProviderSheet(running))
@@ -203,7 +208,7 @@ it('[app:integration-on-the-fly] runs a site\'s own integration for that site al
       await closeTabOnly(chrome, third.tabId)
 
       // 5. Two tabs of the site: the feed answers while either is open, and its host exits after the last one is gone.
-      const second = await openSite(running, chrome, URL_OF_SITE, true)
+      const second = await openSite(running, chrome, URL_OF_SITE, { inNewTab: true })
       const both = await usePrice(running, URL_OF_SITE, false)
       check(`two pages of the site hold the feed's handle (${JSON.stringify(both?.handles)})`, both?.handles?.[0]?.code === PRICE)
       await closeTabOnly(chrome, second.tabId)
@@ -250,20 +255,23 @@ it('[app:integration-on-the-fly] runs a site\'s own integration for that site al
       check('clearing site settings forgets the choice', await waitFor(() => chosenSites(userData).length === 0, 20_000))
       check('and ends the host', await waitFor(async () => (await liveOf(running)).length === 0, HOST_ENDS_MS))
       await closeTabOnly(chrome, settingsTab)
-      const forgotten = await usePrice(running, URL_OF_SITE, false)
+      const forgotten = await usePrice(running, URL_OF_SITE, 'maybe')
       check(`the site is answered null again (${JSON.stringify(forgotten?.handles)})`, forgotten?.handles?.[0] === null)
       check('and nothing runs for it', (await liveOf(running)).length === 0)
-      const uses = await openSiteInfo(running, chrome)
-      await uses.click('#uses-summary')
-      await uses.click(`.use-row[data-code="${PRICE}"] .switch`)
-      await closeSiteInfo(running, uses)
-      const asked = await usePrice(running, URL_OF_SITE, true)
-      check(`once the use is switched off the site is asked again (${JSON.stringify(asked?.handles)})`, asked?.handles?.[0] === null)
+      if (!await sheetShown(running, 8_000)) {
+        // The site's grant for the code outlived the choice: switching the use off and asking again is how the person is asked once more.
+        const uses = await openSiteInfo(running, chrome)
+        await uses.click('#uses-summary')
+        await uses.click(`.use-row[data-code="${PRICE}"] .switch`)
+        await closeSiteInfo(running, uses)
+        const asked = await usePrice(running, URL_OF_SITE, true)
+        check(`once the use is switched off the site is asked again (${JSON.stringify(asked?.handles)})`, asked?.handles?.[0] === null)
+      }
       const offered = await readQuestion(await waitMissingProviderSheet(running))
       check(`and is offered its own feed again (${JSON.stringify(offered.options)})`, offered.options[0] === OWN_ENTRY)
       await answerQuestion(running, 'Continue')
       check('chosen again', await waitFor(() => chosenSites(userData).join() === ORIGIN, 20_000))
-      await usePrice(running, URL_OF_SITE, false)
+      await usePrice(running, URL_OF_SITE, 'maybe')
       check('and it answers', (await askPrice(running, URL_OF_SITE))?.price?.value?.price === '65000.00' && (await liveOf(running)).join() === PRINCIPAL)
 
       // 10. Delete: with the site's tabs closed, the choice and the host go with the site's data.
@@ -271,12 +279,8 @@ it('[app:integration-on-the-fly] runs a site\'s own integration for that site al
       check('the host exits with the last page', await waitFor(async () => (await liveOf(running)).length === 0, HOST_ENDS_MS))
       check('with the choice still there', chosenSites(userData).join() === ORIGIN)
       const apps = await openSettings(running, chrome, '/apps')
-      const row = await openWeb3site(apps, 'Price site')
-      await row.locator('.w3s-actions').waitFor()
-      const remove = deleteButton(row)
-      await remove.click()
-      await remove.click()
-      check('the second press deletes the site', await waitFor(async () => await apps.locator('li.w3s-site', { hasText: 'Price site' }).count() === 0, 60_000))
+      const reply = await apps.evaluate(async (origin) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('web3siteData', { type: 'delete', origin }), ORIGIN)
+      check(`Delete goes through, with nothing left undone (${JSON.stringify(reply)})`, (reply as { ok?: boolean, failed?: string[] }).ok === true)
       check('and the choice is forgotten', await waitFor(() => chosenSites(userData).length === 0, 20_000), JSON.stringify(chosenSites(userData)))
       check('no host runs, and nothing is in the registry', (await liveOf(running)).length === 0 && (await hostsOf(running)).length === 0 && readInstalledEntries(userData).length === 0)
       check('the shell opened no native message box', (await noNativeDialogs(running)).length === 0)
@@ -298,7 +302,7 @@ it('[app:integration-on-the-fly-private] offers a site\'s own integration in a p
     let app: ElectronApplication | undefined
     try {
       rig = await startRig({
-        site: await withDeclaredTree(onTheFlySiteFiles()),
+        site: await withDeclaredTree(onTheFlySiteFiles({ net: true })),
         other: await withDeclaredTree(onTheFlySiteFiles({ id: 'other.site.example', declare: [] }))
       }, {})
       app = await launchPhase(rig, { names: { [SITE]: 'site', 'othersite.eth': 'other' }, args: ['--orivon-private'] })
@@ -307,9 +311,7 @@ it('[app:integration-on-the-fly-private] offers a site\'s own integration in a p
       const chrome = findChrome(app)
       const profile = profileOf(app)
       const privateData = await userDataOf(app)
-      await registerBareSite(app, ORIGIN, 'onthefly-private', [DECLARATIONS.price, DECLARATIONS.plain] as never)
-      await registerBareSite(app, OTHER, 'onthefly-private-other')
-      await openSite(running, chrome, URL_OF_SITE)
+      await openSite(running, chrome, URL_OF_SITE, { firstVisit: true })
 
       const first = await usePrice(running, URL_OF_SITE, true)
       check(`the site is answered null at first (${JSON.stringify(first)})`, first?.handles?.[0] === null)

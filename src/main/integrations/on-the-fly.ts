@@ -89,6 +89,20 @@ interface Running {
 
 const unavailable = (why: string): Error => new Error(`the integration cannot run now: ${why}`)
 
+/** How long the sheet waits for the site's Web3 Score before it offers the integration without one: the sheet itself gives a source three seconds. */
+export const SCORE_WAIT_MS = 1500
+
+/** The level the lookup settles on within `SCORE_WAIT_MS`; undefined, which the sheet reads as unknown, when it fails or is slower. */
+async function scoreWithin (lookup: Promise<ScoreLevel | null | undefined>): Promise<ScoreLevel | null | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<undefined>((resolve) => { timer = setTimeout(resolve, SCORE_WAIT_MS, undefined) })
+  try {
+    return await Promise.race([lookup.catch(() => undefined), late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
   const log = deps.log ?? (() => {})
   const running = new Map<Principal, Running>()
@@ -249,7 +263,7 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
         const codes = providesOf(declaration).filter((provided) => moduleCodeOf(provided) === wanted)
         if (principal === null || declaration.onTheFly !== true || effectiveHosting(declaration) !== 'page' || codes.length === 0 || deps.isInstalled(principal)) continue
         if (deps.check(declaration, origin).length > 0) continue
-        level ??= await deps.levelOf(origin).catch(() => undefined)
+        level ??= await scoreWithin(deps.levelOf(origin))
         offers.push({
           declarationId: declaration.id,
           declarationHash: declarationHashOf(declaration),

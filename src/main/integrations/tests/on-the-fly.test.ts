@@ -10,7 +10,7 @@ import type { CodeProvider } from '../../standards/standard-router.js'
 import type { IntegrationBundles } from '../integration-bundles.js'
 import { createOnTheFlyChoices } from '../on-the-fly-choices.js'
 import type { OnTheFlyChoice } from '../on-the-fly-choices.js'
-import { createOnTheFly } from '../on-the-fly.js'
+import { SCORE_WAIT_MS, createOnTheFly } from '../on-the-fly.js'
 import type { OnTheFlyDeps } from '../on-the-fly.js'
 import { OTHER_ORIGIN, ORIGIN } from './support.js'
 
@@ -78,6 +78,20 @@ describe('what a site offers to run on the fly', () => {
   it('offers the declarations marked onTheFly that answer the code, with the site\'s score', async () => {
     const r = rig()
     expect(await r.otf.offersFor(ORIGIN, 'BTC_PRICE_0_1')).toEqual([{ declarationId: 'price', declarationHash: declarationHashOf(PRICE), name: 'Price node', codes: ['BTC_PRICE_0_1'], level: 3 }])
+  })
+
+  it('offers the integration with no score when the lookup is slow or fails, so the sheet is not held up by it', async () => {
+    vi.useFakeTimers()
+    try {
+      const slow = rig({ levelOf: () => new Promise(() => {}) })
+      const waiting = slow.otf.offersFor(ORIGIN, 'BTC_PRICE_0_1')
+      await vi.advanceTimersByTimeAsync(SCORE_WAIT_MS)
+      expect((await waiting).map((offer) => offer.level)).toEqual([undefined])
+    } finally {
+      vi.useRealTimers()
+    }
+    const failing = rig({ levelOf: async () => { throw new Error('offline') } })
+    expect((await failing.otf.offersFor(ORIGIN, 'BTC_PRICE_0_1')).map((offer) => offer.level)).toEqual([undefined])
   })
 
   it('offers a code asked with a profile for its module', async () => {

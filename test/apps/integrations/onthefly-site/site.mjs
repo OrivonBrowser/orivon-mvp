@@ -20,11 +20,11 @@ function walk (directory) {
 }
 
 /**
- * @param {{ id?: string, version?: string, declare?: Array<keyof typeof DECLARATIONS> | Array<Record<string, unknown>> }} [options]
- *   `id`: the app id, so several sites of one run differ; `declare`: which declarations the manifest carries, by id or written out, all by default and none for a site that brings nothing
+ * @param {{ id?: string, version?: string, net?: boolean, declare?: Array<keyof typeof DECLARATIONS> | Array<Record<string, unknown>> }} [options]
+ *   `id`: the app id, so several sites of one run differ; `net`: the manifest declares one `https.connect` capability, so the first visit asks and the site is registered as an app; `declare`: which declarations the manifest carries, by id or written out, all by default and none for a site that brings nothing
  * @returns {Record<string, string>} path (no leading slash) -> content
  */
-export function onTheFlySiteFiles ({ id = 'price.site.example', version = '1.0.0', declare = ['price', 'plain'] } = {}) {
+export function onTheFlySiteFiles ({ id = 'price.site.example', version = '1.0.0', net = false, declare = ['price', 'plain'] } = {}) {
   const files = Object.fromEntries(walk(ROOT).map((path) => [relative(ROOT, path).split('\\').join('/'), readFileSync(path, 'utf8')]))
   const integrations = declare.map((each) => typeof each === 'string' ? DECLARATIONS[each] : each)
   return {
@@ -36,7 +36,7 @@ export function onTheFlySiteFiles ({ id = 'price.site.example', version = '1.0.0
       version,
       entry: 'index.html',
       assets: Object.keys(files).filter((path) => path !== 'index.html'),
-      capabilities: {},
+      capabilities: net ? { net: { https: { connect: ['api.example.com:443'] } } } : {},
       ...(integrations.length === 0 ? {} : { integrations })
     })
   }

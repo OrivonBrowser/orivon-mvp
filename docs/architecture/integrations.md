@@ -283,6 +283,23 @@ Main answers `list`, `move`, `setState`, `makeDefault`, `backToBuiltIn`, `remove
 lists the built-ins and the integrations the person allowed there, lets the order and the states change for that window
 only, and offers no add, no remove and no change to the private-windows switch.
 
+## Running for the site alone
+
+A declaration with `onTheFly` is not added to the browser: it is the site's own copy, run for that site only
+([ADR-TBD](../decisions/ADR-TBD-on-the-fly-integrations.md)).
+
+- **When it is offered.** After the person allows a site a code and the browser has no provider for it (per code, per key, a row in
+  any state counting), the missing-provider sheet lists the site's own integration first and selected, with where it runs and the
+  site's score. The same declaration checks as an install apply (`checkDeclaration`), except the private-window refusal.
+- **What is kept.** The choice (origin, declaration id, declaration hash) in `integrations/on-the-fly.json`, in memory in a private
+  window. A site whose declaration changes is checked and chosen again.
+- **Who it answers.** The site and its own on-the-fly integrations, only while one of the site's pages is open, and only for a
+  code the browser has no provider for. The browser's own calls, an installed integration of the site and every other site are
+  told what a browser without the integration tells them.
+- **How it runs.** A sealed host of its own for the declaration, in memory (`integration-otf-<64 hex>`), serving the verified
+  files the site's page loaded. It starts on a call, ends with the site's last page, and its session is cleared each time it ends.
+- **What forgets it.** Delete of the site, and Clear data (site settings forget the choice; cookies and site data end the hosts).
+
 ## The kill switch
 
 Orivon keeps a list of what it has turned off ([ADR-TBD](../decisions/ADR-TBD-the-browser-holds-a-kill-switch-for-integrations.md)).
