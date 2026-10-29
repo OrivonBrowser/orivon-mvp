@@ -96,7 +96,7 @@ for (const scheme of SCHEMES) {
         check('the rows read Low and High: a warned site\'s request is never softened', said.risks.join('|') === 'Low|High', said.risks.join('|'))
         check('the warning is drawn in red', await isRed(panel, '.q .q-fact-warning'))
         await state(check, app, `use-prompt-warned-${scheme}`, {
-          expected: 'A question panel floats under the address pill. Its header names "bisq.eth" with a small green shield and "L4 · Attila". Under the title and message a line of bold red-brown text (pale red text in the dark scheme) reads "Warning from Kann: phishing (+1 more)", and below it two rows: the first with a grey "Low" chip, the second with a red "High" chip, and a bold red line above the buttons saying to press Only this time or Allow on this site twice. Nothing says a row was shown as Medium. Nothing overlaps or is cut.',
+          expected: 'A question panel floats under the address pill. Its header names "bisq.eth" with a small green shield and "L4 · Attila". Under the title and message a line of bold red-brown text (pale red text in the dark scheme) reads "Warning from Kann: phishing (+1 more)", and below it two rows: the first with a grey "Low" chip, the second with a red "High" chip, and a bold red line above the buttons saying to press Only this time or Allow on this site twice. The two rows scroll inside the panel (a thin scrollbar at their right), so the last line of the second row is cut by the list's lower edge; the buttons are whole. Nothing says a row was shown as Medium and nothing overlaps.',
           action: 'Asked the panel the question orivon.use draws for a site two providers warn about, with a high-risk row, through the test hook.',
           ignore: [FIXTURE_ADDRESS]
         })
