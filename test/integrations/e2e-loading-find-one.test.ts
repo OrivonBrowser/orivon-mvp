@@ -1,19 +1,20 @@
 // Integrations > Loading draws a row for each record type nobody gathers, in the real shell: 'Arweave   No source yet   Find one'
-// and the same for the Torrent, with no grip, no mode and no place in the order, and the six sources above them untouched.
+// and the same for the Torrent, each with a grip and no mode, after the six sources. Such a row holds a place in the order: it is
+// dragged or moved with Alt+Up / Alt+Down like a source, the place is kept, and the first source installed for its type takes it.
 // 'Find one' looks the record type up in the person's catalogues, on this computer from the feed already kept: it opens
 // 'Find a source for Arweave records' with an 'Add <name> to the browser' row for each entry that lists the type, and 'Not now'
 // last; Continue on an entry opens the install question of its site; a type no catalogue lists says so and adds nothing. A
 // type a source gathers has no such row. The catalogue, its feed and the entry's site are served by the fixture gateway.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-loading-find-one.test.ts
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import type { Integration } from '../../src/contracts/index.js'
-import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
-import { builtIn, describeBuiltIns, openIntegrations, installedRow, seedInstalled } from '../support/integrations-page-support.js'
+import { builtIn, describeBuiltIns, installRow, openIntegrations, installedRow, seedInstalled } from '../support/integrations-page-support.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { launchPhase, startRig } from '../web3/app-update-support.js'
@@ -27,12 +28,36 @@ const FEED_ROW = 'Fixture catalogue'
 const INSTALL_TIMEOUT_MS = 90_000
 const EMPTY = '.load-order .lo-empty'
 const SOURCES = '.load-order .lo-row'
+const PLACES = '.load-order .lo-list > li'
+const ARW = 'builtin:no-source-arw'
+const SOURCE_IDS = ['owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'https', 'http']
 
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
 const gaps = async (page: Page): Promise<string[]> => await page.locator(EMPTY).evaluateAll((rows) => rows.map((row) => (row as HTMLElement).dataset['recordType'] ?? ''))
+
+/** Every row of the list as drawn, top down: a source by its id, a record type nobody gathers as `gap:<type>`. */
+const placesOf = async (page: Page): Promise<string[]> => await page.locator(PLACES).evaluateAll((rows) =>
+  rows.map((row) => { const item = row as HTMLElement; return item.dataset['recordType'] === undefined ? item.dataset['id'] ?? '' : `gap:${item.dataset['recordType']}` }))
+
+/** The data-gathering rows the registry file keeps for the built-ins, in their order. */
+function keptOrder (userData: string): string[] {
+  const kept = (JSON.parse(readFileSync(join(userData, 'integrations', 'builtins.json'), 'utf8')) as { entries: Array<{ id: string, order: number }> }).entries
+  return kept.filter((entry) => entry.id.startsWith('builtin:load-') || entry.id.startsWith('builtin:no-source-')).sort((a, b) => a.order - b.order).map((entry) => entry.id.replace('builtin:load-', '').replace('builtin:no-source-', 'gap:'))
+}
+
+/** Presses on the grip of the row `id`, moves past the drag threshold and on to the upper edge of the row `onto`, and returns before the release. */
+async function dragAbove (page: Page, id: string, onto: string): Promise<void> {
+  const grip = await page.locator(`${PLACES}[data-id="${id}"] .drag-grip`).boundingBox()
+  const target = await page.locator(`${PLACES}[data-id="${onto}"]`).boundingBox()
+  if (grip === null || target === null) throw new Error('the list is not drawn')
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2 - 12, { steps: 3 })
+  await page.mouse.move(grip.x + grip.width / 2, target.y + 4, { steps: 8 })
+}
 
 /** The question on screen, once its title is the wanted one. */
 async function waitSheet (app: ElectronApplication, title: string): Promise<Page> {
@@ -82,7 +107,8 @@ it('draws a row for each record type nobody gathers, and its Find one lists what
     expect(await gaps(page)).toEqual(['arw', 'magnet'])
     expect(await page.locator(`${EMPTY}[data-record-type="arw"]`).textContent()).toBe('ArweaveNo source yetFind one')
     expect(await page.locator(`${EMPTY}[data-record-type="magnet"]`).textContent()).toBe('TorrentNo source yetFind one')
-    expect(await page.locator(`${EMPTY} .drag-grip, ${EMPTY} .segmented`).count()).toBe(0)
+    expect(await page.locator(`${EMPTY} .segmented`).count()).toBe(0)
+    expect(await page.locator(`${EMPTY} .drag-grip`).evaluateAll((grips) => grips.map((grip) => grip.getAttribute('aria-label')))).toEqual(['Move Arweave, no source yet', 'Move Torrent, no source yet'])
     expect(await page.locator(`${EMPTY}[data-record-type="arw"] .lo-find`).getAttribute('aria-label')).toBe('Find one for Arweave records')
     expect(await page.locator('.load-order > .lo-list > :last-child').getAttribute('data-record-type')).toBe('magnet')
 
@@ -162,3 +188,43 @@ it('takes the row of a record type away when a source for it is added while the 
     await closeElectron(app)
   }
 }, QA_TEST_TIMEOUT_MS)
+
+it('keeps the place of a record type nobody gathers where the person puts it, and a source installed for it takes that place', async () => {
+  const arweave: Integration = { type: 'data-gathering', id: 'arweave-gateway', name: 'Arweave gateway', records: ['arw'] }
+  const { app, chrome } = await launchShell({ seedProfile: (dir: string) => { seedInstalled(dir, [], [], []) } })
+  try {
+    const page = await openIntegrations(app, chrome, '/loading')
+    await page.waitForSelector(EMPTY)
+    expect(await placesOf(page)).toEqual([...SOURCE_IDS, 'gap:arw', 'gap:magnet'])
+    // The pointer reaches only what is on screen: the whole table is brought up under the top of the page.
+    await page.evaluate(() => { document.querySelector('.load-order')?.scrollIntoView({ block: 'start' }) })
+
+    // A drag by the grip puts the Arweave row above HTTPS, between the IPFS rows and the sites' servers, and the registry keeps it there.
+    await dragAbove(page, ARW, 'https')
+    expect(await waitFor(async () => await page.locator(`${PLACES}.drag-lifted`).count() === 1 && await page.locator('.lo-list .drop-line:not([hidden])').count() === 1)).toBe(true)
+    await page.mouse.up()
+    const dragged = ['owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'gap:arw', 'https', 'http', 'gap:magnet']
+    expect(await waitFor(async () => (await placesOf(page)).join() === dragged.join()), `the Arweave row went above HTTPS: ${(await placesOf(page)).join()}`).toBe(true)
+    expect(keptOrder(profileDirOf(app) as string)).toEqual(dragged)
+    expect(await page.locator(`${SOURCES}`).count()).toBe(6)
+
+    // Alt+Up on the Torrent row's grip moves it above HTTP, and says so.
+    await page.locator(`${EMPTY}[data-record-type="magnet"] .drag-grip`).focus()
+    await page.keyboard.press('Alt+ArrowUp')
+    const nudged = ['owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'gap:arw', 'https', 'gap:magnet', 'http']
+    expect(await waitFor(async () => (await placesOf(page)).join() === nudged.join()), `the Torrent row went above HTTP: ${(await placesOf(page)).join()}`).toBe(true)
+    expect(await waitFor(async () => (await page.locator('.load-order > [role="status"]').textContent()) === 'Torrent moved to 7 of 8')).toBe(true)
+    expect(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute('aria-label') ?? '')).toBe('Move Torrent, no source yet')
+
+    // The first source installed for Arweave lands where its row stood: the row is replaced by the source, with its mode control.
+    await installRow(app, installedRow(arweave, 'arw'))
+    const installed = ['owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'https://site.example#arweave-gateway', 'https', 'gap:magnet', 'http']
+    expect(await waitFor(async () => (await placesOf(page)).join() === installed.join()), `the Arweave source took the row's place: ${(await placesOf(page)).join()}`).toBe(true)
+    expect(await page.locator(`${SOURCES}[data-id="https://site.example#arweave-gateway"] .segmented [aria-pressed="true"]`).textContent()).toBe('On')
+    expect(await gaps(page)).toEqual(['magnet'])
+    expect(keptOrder(profileDirOf(app) as string)).toEqual(['owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'gap:arw', 'https', 'gap:magnet', 'http'])
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS * 2)
+

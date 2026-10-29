@@ -65,7 +65,7 @@ for (const scheme of SCHEMES) {
         await showTable(settings)
         check('six rows are drawn', await settings.locator(ROWS).count() === 6)
         await state(check, app, `integrations-loading-${scheme}`, {
-          expected: 'orivon://integrations/loading is open: the Integrations header, the types down the left with "Loading" lit, and on the right the heading "Loading" with a muted paragraph that starts "Load sites from, in this order." Under it "In this order" on the left and the muted hint "Drag", a dotted-grip character and "or press Alt+Up / Alt+Down" on the right, then one framed list of six source rows and two more rows below them, all of the same height; the six sources each start with a small grip of dots. 1 "Site Owner Default" (no badge) with a grey note and the control On | Off with On chosen. 2 an "IPFS" badge, "Orivon\'s IPFS node", a grey note starting "Verified. Runs on this computer", and On | Ask | Off with On chosen. 3 "Swarm", "Orivon\'s Swarm node", On chosen. 4 "IPFS", "Public gateways", Ask chosen. 5 "HTTPS", "The site\'s server", On chosen. 6 "HTTP", "The site\'s server", a red "Unprotected" badge before its note, and the row dimmed with Off chosen. Under them two quieter rows with no grip and no On | Off control: an "Arweave" badge, the grey words "No source yet" and a small button "Find one" at the right edge; then the same for a "Torrent" badge. The sources, notes and controls line up in columns, long notes end in an ellipsis and nothing wraps or overlaps. No red wash, no warning line and no "Restore the recommended order" link are shown.',
+          expected: 'orivon://integrations/loading is open: the Integrations header, the types down the left with "Loading" lit, and on the right the heading "Loading" with a muted paragraph that starts "Load sites from, in this order." Under it "In this order" on the left and the muted hint "Drag", a dotted-grip character and "or press Alt+Up / Alt+Down" on the right, then one framed list of six source rows and two more rows below them, all of the same height; the six sources each start with a small grip of dots. 1 "Site Owner Default" (no badge) with a grey note and the control On | Off with On chosen. 2 an "IPFS" badge, "Orivon\'s IPFS node", a grey note starting "Verified. Runs on this computer", and On | Ask | Off with On chosen. 3 "Swarm", "Orivon\'s Swarm node", On chosen. 4 "IPFS", "Public gateways", Ask chosen. 5 "HTTPS", "The site\'s server", On chosen. 6 "HTTP", "The site\'s server", a red "Unprotected" badge before its note, and the row dimmed with Off chosen. Under them two quieter rows, each starting with the same small grip of dots as the sources above and with no On | Off control: an "Arweave" badge, the grey words "No source yet" and a small button "Find one" at the right edge; then the same for a "Torrent" badge. The sources, notes and controls line up in columns, long notes end in an ellipsis and nothing wraps or overlaps. No red wash, no warning line and no "Restore the recommended order" link are shown.',
           action: 'Opened orivon://integrations/loading on a fresh profile.'
         })
 
@@ -99,6 +99,39 @@ for (const scheme of SCHEMES) {
       await closeElectron(app)
     }
   }, QA_TEST_TIMEOUT_MS * 3)
+
+  it(`Integrations > Loading shows a record type nobody gathers where it is dragged to (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme })
+    try {
+      await runPhase('visual states of a No source yet row that is moved', async (check) => {
+        const page = await openIntegrations(app, chrome, '/loading')
+        await page.waitForSelector('.load-order .lo-empty')
+        await prepareWindow(app)
+        await showTable(page)
+        const grip = await page.locator('.load-order .lo-empty[data-record-type="arw"] .drag-grip').boundingBox()
+        const above = await page.locator(`${ROWS}[data-id="https"]`).boundingBox()
+        if (grip === null || above === null) throw new Error('the table is not drawn')
+        await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
+        await page.mouse.down()
+        await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2 - 12, { steps: 3 })
+        await page.mouse.move(grip.x + grip.width / 2, above.y + 6, { steps: 8 })
+        check('the Arweave row is lifted and a drop line is drawn', await waitFor(async () => await page.locator('.load-order .lo-empty.drag-lifted').count() === 1 && await page.locator('.lo-list .drop-line:not([hidden])').count() === 1))
+        await state(check, app, `integrations-loading-gap-dragging-${scheme}`, {
+          expected: 'orivon://integrations/loading with the "Arweave" "No source yet" row lifted from below the HTTP row: it has a soft shadow and sits above its neighbours, its grip of dots, grey words "No source yet" and "Find one" button still in place, and a thin accent line marks the gap above the "HTTPS" row, between the "Public gateways" row and the HTTPS row. The six sources and the "Torrent" row keep their places and nothing overlaps. The pointer is the grabbing hand.',
+          action: 'Pressed the grip of the Arweave No source yet row, moved it up to the top edge of the HTTPS row and held the button.'
+        })
+        await page.mouse.up()
+        check('the Arweave row sits between the gateways and HTTPS', await waitFor(async () => (await page.locator('.load-order .lo-list > li').evaluateAll((rows) => rows.map((row) => (row as HTMLElement).dataset['id'] ?? ''))).join() === 'owner,ipfs-node,swarm-node,ipfs-gateways,builtin:no-source-arw,https,http,builtin:no-source-magnet'))
+        await showTable(page)
+        await state(check, app, `integrations-loading-gap-moved-${scheme}`, {
+          expected: 'The list after the drop, eight rows of the same height in one frame. In order: the Site Owner Default, "IPFS" "Orivon\'s IPFS node", "Swarm" "Orivon\'s Swarm node", "IPFS" "Public gateways", then the quieter "Arweave" row with a grip of dots, the grey words "No source yet" and a small "Find one" button at the right edge, then "HTTPS", the dimmed red-badged "HTTP" row, and last the "Torrent" "No source yet" row with its grip and "Find one" button. The Arweave row has no On | Off control. Nothing is lifted, no drop line is drawn, no row is hovered, and "Restore the recommended order" is not shown since the six sources are in their recommended sequence.',
+          action: 'Released the Arweave row above HTTPS.'
+        })
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS * 2)
 
   it(`Integrations > Loading offers to find a source for a record type nobody gathers, and the sheet it opens (${scheme})`, async () => {
     const { app, chrome } = await launchShell({ scheme })

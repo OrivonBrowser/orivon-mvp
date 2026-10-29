@@ -2570,3 +2570,18 @@ PT-FX-29-1  The first visit's question for a code the site declares reads a prov
   Evidence:  A screenshot of the question, and the Network list of the report page after step 2 (one connection bucket per provider on)
   Status:    open
 ````
+
+### FX-43 A record type with no source yet keeps its place in the load order until a source takes it
+
+````
+PT-FX-43-1  The place a person gives a record type nobody gathers survives a restart, and a source added through the real flow takes it
+  Added:     2026-10-30, FX-43, branch wip/int-FX-43
+  Check:     The Arweave "No source yet" row dragged above HTTPS is still there after the browser is quit and opened again, and the data gathering integration added for Arweave records through "Find one" lands on that row's place, not at the end of the list
+  Why here:  The end-to-end spec installs the row through the registry's own install call and reads the page it draws; only a real catalogue entry, the real install question and a real restart show that the place is written to the profile and that the install flow lands the row where the registry puts it
+  Setup:     The branch's build on a fresh profile. A catalogue the profile holds whose feed lists, for Arweave records, a data gathering integration offered by a real Web3site, so that "Find a source for Arweave records" has one entry to add
+  Steps:     1. Open orivon://integrations/loading. 2. Drag the Arweave "No source yet" row by its grip above the HTTPS row. 3. Quit the browser and open it again; open Loading. 4. Press "Find one" on the Arweave row, choose the entry, Continue, and answer the install question with "Add to browser". 5. Read the table
+  Expected:  Step 3 draws the Arweave row between "Public gateways" and HTTPS. Step 5 draws the added source in that place with its On | Ask | Off control, no Arweave "No source yet" row, and the Torrent row still last
+  Failure:   The Arweave row back below HTTP after step 3: the place was not kept. The added source below HTTP or above the gateways in step 5: it did not take the place of the row
+  Evidence:  A screenshot of the table after steps 3 and 5
+  Status:    open
+````
