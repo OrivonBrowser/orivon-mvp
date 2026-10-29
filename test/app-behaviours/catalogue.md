@@ -334,6 +334,7 @@ and the spec replaces the line.
 | `BTC_NET_0_1` | `use-null-without-provider` |
 | `BTC_PRICE_0_1` | `use-null-without-provider` |
 | `CRYPTO_ACCESS_0_1` | `crypto-access-code-answers` |
+| `DATA_GATHERING_0_1` | not covered: the gather group is the browser's alone, so no page reaches it (`eth-name-loads-from-installed-page-source` proves it through a name), and the page-visible fetch group is not answered in this build |
 | `ETH_NET_0_1` | `eth-net-readonly-allowlist`, `use-call-shape-checked` |
 | `ETH_PRICE_0_1` | `use-null-without-provider` |
 | `IPFS_0_1` | `ipfs-code-get-verified`, `ipfs-code-add-pin-local`, `use-only-granted-groups` |
