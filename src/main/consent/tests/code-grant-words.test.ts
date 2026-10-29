@@ -17,7 +17,7 @@ const NET: CodeFacts = {
     broadcast: { name: 'dRPC', where: 'a hosted service', connection: 'not rated' }
   }
 }
-const SCORE: CodeFacts = { title: 'Web3 Score', icon: 'code-score', learns: { read: 'the sites you ask about' }, answeredBy: { read: { name: 'Attila', where: 'the provider you chose', connection: { level: 3, by: 'Attila' } } } }
+const SCORE: CodeFacts = { title: 'Web3 Score', icon: 'code-score', learns: { read: 'the sites you ask about' }, answeredBy: { read: { name: 'Attila', where: 'the Web3 Score providers you have on', connection: { level: 3, by: 'Attila' } } } }
 const STORAGE: CodeFacts = { title: 'IPFS', icon: 'code-storage', learns: { read: 'the content you ask for' }, answeredBy: {} }
 const known: Record<string, CodeFacts> = { ETH_NET_0_1: NET, ETH_NET_0_1_READONLY: NET, WEB3_SCORE_0_1: SCORE, IPFS_0_1: STORAGE }
 const factsOf: FactsOf = (name) => known[name]
@@ -142,6 +142,23 @@ describe('describeCodeGrant words', () => {
     const drawn = (spec.choices ?? []).map((choice) => choice.detail ?? '').join('\n')
     for (const line of ['the addresses and contracts this site asks about', 'the transactions you send', 'the content you ask for']) expect(drawn).toContain(line)
     expect(spec.facts).toHaveLength(1)
+  })
+
+  it('leads its facts with a provider\'s warning about the asker, in red where the panel draws it, and never softens a row', () => {
+    const hot = plan(code('ETH_NET_0_1', [group('read', 2), group('broadcast', 8)]))
+    const warnings = [{ by: 'Kann', kind: 'phishing' as const }, { by: 'Mira', kind: 'drainer' as const }]
+    const content = describe_(hot, { ...level4, anyWarning: true })
+    const spec = normaliseSpec(codeGrantQuestion('bisq.eth', content, { level: undefined, badge: { level: 4, by: 'Attila' }, warnings }, []))
+    expect(spec.facts).toEqual(['Warning from Kann: phishing (+1 more)'])
+    expect(content.softened).toBe(false)
+    expect(spec.choices?.[1]?.risk).toBe('high')
+  })
+
+  it('puts the warning before the line that says a row was softened', () => {
+    const hot = plan(code('ETH_NET_0_1', [group('broadcast', 8)]))
+    const spec = normaliseSpec(codeGrantQuestion('bisq.eth', describe_(hot, level4), { level: 4, badge: { level: 4, by: 'Attila' }, warnings: [{ by: 'Kann', kind: 'malware' }] }, []))
+    expect(spec.facts?.[0]).toBe('Warning from Kann: malware')
+    expect(spec.facts).toHaveLength(2)
   })
 
   it('keeps the whole of a long definer code through the tag cut, at the head of the row\'s detail', () => {

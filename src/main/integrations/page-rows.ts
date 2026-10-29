@@ -38,6 +38,8 @@ export interface PageRow {
   readonly builtIn: boolean
   /** The site that offered an installed row, as the address bar would show it; absent for a built-in. */
   readonly site?: string
+  /** The server an installed row of a data-gathering declaration asks for its records, when the declaration names one. */
+  readonly endpoint?: string
   readonly state: EntryState
   /** From 0, within the rows of its group. */
   readonly order: number
@@ -66,6 +68,8 @@ export interface PageGroup {
 export interface PageList {
   readonly rows: readonly PageRow[]
   readonly groups: readonly PageGroup[]
+  /** `web3.scoreMix`, when this build has the switch: whether every Web3 Score provider that is on is asked. Set by the domain, not by `pageList`. */
+  readonly scoreMix?: boolean
 }
 
 /** The words for a row's health when nothing reports it: a switched-off row is off, any other works. */
@@ -174,6 +178,7 @@ export function pageList (
       name: entry.name,
       builtIn: entry.builtIn,
       ...(entry.origin === undefined ? {} : { site: siteOf(entry.origin) }),
+      ...(entry.declaration?.type === 'data-gathering' && entry.declaration.endpoint !== undefined && { endpoint: entry.declaration.endpoint }),
       state: entry.state,
       order: entry.order,
       isDefault: entry.isDefault === true,

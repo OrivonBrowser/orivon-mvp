@@ -36,6 +36,7 @@ describe('the badge on an integration\'s page', () => {
     ['a run that passed and answered something', conformance(), true, 'Verified implementation · 12 tests passed at install'],
     ['a run that passed only refusals', conformance({ answered: 0 }), false, '12 tests passed at install'],
     ['a single test', conformance({ passed: 1, ran: 1, answered: 1 }), true, 'Verified implementation · 1 test passed at install'],
+    ['a run that executed nothing', conformance({ passed: 0, ran: 0, answered: 0 }), false, 'Not checked'],
     ['a run with a failure', conformance({ passed: 10, failed: [{ fn: 'call', reason: 'wrong' }] }), false, '10 of 12 tests passed at install'],
     ['a run where some did not pass', conformance({ passed: 11 }), false, '11 of 12 tests passed at install']
   ])('reads %s', (_name, run, verified, words) => {
@@ -90,6 +91,7 @@ describe('who an integration is and how it connects', () => {
     const failing = detailOf(all, 'builtin:helios', undefined, { healthOf: () => ({ status: 'failing', reason: 'It stopped answering', since, strikes: 3 }), restarts: new Map([['builtin:helios', async () => {}]]) })
     expect(failing.health).toEqual({ status: 'failing', reason: 'It stopped answering', since })
     expect(failing.canRestart).toBe(true)
+    expect(detailOf(all, 'builtin:helios', undefined, { restarts: new Map([['builtin:helios', async () => {}]]) }).canRestart).toBe(true)
     expect(detailOf(all, 'builtin:spare').canRestart).toBe(false)
     expect(detailOf(all, 'builtin:helios', undefined, { healthOf: () => ({ status: 'needs-setup', reason: 'Turned off in Settings' }) }).health).toEqual({ status: 'needs-setup', reason: 'Turned off in Settings' })
   })
@@ -148,6 +150,8 @@ describe('the sites that use an integration', () => {
       { origin: 'https://c.example', code: 'IPFS_0_1', grantedAt: 5 }
     ]
     expect(detailOf(all, 'builtin:helios', undefined, { siteGrants: () => held }).usedBy).toEqual([{ site: 'a.example', grantedAt: 10 }, { site: 'b.example', grantedAt: 30 }])
+    const off = all.map((row) => row.id === 'builtin:helios' ? { ...row, state: 'off' as const } : row)
+    expect(detailOf(off, 'builtin:helios', undefined, { siteGrants: () => held }).usedBy).toEqual([])
   })
 })
 

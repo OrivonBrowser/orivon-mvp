@@ -297,6 +297,22 @@ describe('WEB3_SCORE_0_1 over the chosen score provider', () => {
     expect(asked.calls).toEqual([[SITE, 'ipfs://bafy']])
   })
 
+  it('asks as one caller for a site and for every integration it offered, and as another for another site, so installing integrations multiplies neither a site\'s share of the lookups nor its caches', async () => {
+    const asked = lookup({ provider: 'Web3 Score', level: 3 })
+    const callers = new Map<ProviderContext, string>()
+    const call = async (principal: string): Promise<void> => {
+      const context: ProviderContext = { ...ctx }
+      callers.set(context, principal)
+      const sharedEnv: BuiltinEnvironment = { now: () => NOW, partiesOf: (each) => callers.has(each) ? { caller: callers.get(each) as string } : undefined, routedApp: () => false }
+      await createWeb3ScoreProvider(asked, sharedEnv).call('WEB3_SCORE_0_1', 'websiteScore', ['ipfs://bafy'], context)
+    }
+    await call(SITE)
+    await call(`integration:${SITE}#score`)
+    await call(`integration:${SITE}#another`)
+    await call('integration:https://other.example#score')
+    expect(asked.calls.map(([caller]) => caller)).toEqual([SITE, SITE, SITE, 'https://other.example'])
+  })
+
   it('keeps the provider name within what the module allows', async () => {
     const value = await createWeb3ScoreProvider(lookup({ provider: 'p'.repeat(500), level: null }), env).call('WEB3_SCORE_0_1', 'websiteScore', ['x'], ctx) as { provider: string }
     expect(value.provider).toHaveLength(200)

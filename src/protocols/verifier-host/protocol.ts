@@ -18,8 +18,8 @@ export const MAX_ON_BEHALF_OF = 300
 
 /** The longest URL a pointer may carry, as a browser's own address limit is. */
 export const MAX_POINTER_URL = 2048
-/** The longest source or row identifier a message may carry. */
-export const MAX_SOURCE_ID = 128
+/** The longest source or row identifier a message may carry: the longest id a load-order row can have. */
+export const MAX_SOURCE_ID = 512
 /** The longest message a source failure may carry: a producer clamps to it, or main refuses the whole reply. */
 export const MAX_SOURCE_MESSAGE = 1024
 
@@ -52,12 +52,12 @@ export const MAX_NAME_RECORD_VALUE = 2048
 export const MAX_NAME_PROTOCOL = 32
 export const MAX_ANSWERED_BY = 80
 
-/** The tunnels a website can have: Nym, or the person's own SOCKS5 proxy. */
-export type TunnelRoute = 'nym' | 'socks5'
+/** The tunnels a website can have: Nym, the person's own SOCKS5 proxy, or the active third-party tunnel integration. */
+export type TunnelRoute = 'nym' | 'socks5' | 'integration'
 
 /**
  * How a request's fetches leave this process. `direct`: Electron's `net`, outside the tunnel unless the whole browser is on
- * it. `nym` and `socks5`: a website in that tunnel's profile, which only that profile's front carries
+ * it. `nym`, `socks5` and `integration`: a website in that tunnel's profile, which only that profile's front carries
  * (`HostConfig.profileFronts`).
  */
 export type FetchRoute = 'direct' | TunnelRoute
@@ -98,6 +98,25 @@ export const MAX_HELD_SERVER = 261
 export interface NodeWanted { readonly type: 'node-wanted', readonly node: string }
 /** What main says the local node `node` is doing, as its answer to `node-wanted` and whenever it changes. */
 export interface NodeNotice { readonly type: 'node', readonly node: string, readonly state: LocalNodeState['state'], readonly reason?: string }
+
+/** The most sources installed integrations may bring that the host loads through, and the longest name one is shown under. */
+export const MAX_ENDPOINT_SOURCES = 32
+export const MAX_ENDPOINT_SOURCE_NAME = 80
+
+/**
+ * A source an installed integration brought that the host loads through by asking a server: a trustless IPFS gateway (`ipfs`) or a Bee API (`bzz`),
+ * the `endpoint` its declaration names. The host checks every block and chunk it gets, so the server is trusted for availability only
+ * (`endpoint-sources.ts`).
+ */
+export interface EndpointSource {
+  /** The row of the load order it is: the registry's id for it (`<origin>#<declarationId>`, and `@<record type>` when its declaration lists several). Any id the load order accepts fits `MAX_SOURCE_ID`, since a reply names the row. */
+  readonly row: string
+  readonly record: 'ipfs' | 'bzz'
+  /** An `https:` origin; the host checks it again before every request (`endpoint-fence.ts`). */
+  readonly endpoint: string
+  /** The name the person reads for the row, from the declaration. */
+  readonly name: string
+}
 
 export interface HostConfig {
   readonly port: number
@@ -140,6 +159,8 @@ export interface HostConfig {
    * nothing else carries. A tunnel with none here fails such a website's fetches: they are never made another way.
    */
   readonly profileFronts?: Readonly<Partial<Record<TunnelRoute, { readonly port: number, readonly username: string, readonly password: string }>>>
+  /** The sources installed integrations brought that are loaded by asking a server, one gatherer for each, in the rows the load order names. Absent: none. */
+  readonly endpointSources?: readonly EndpointSource[]
   /** w3name-style services asked for an IPNS record after the gateways. */
   readonly ipnsNameServices: readonly string[]
   readonly dnsOverHttps: readonly string[]
@@ -149,8 +170,16 @@ export interface HostConfig {
   readonly swarmEndpoints: readonly string[]
   /** Highest feed update index seen per feed, as decimal strings keyed `<owner>/<topic>`, from earlier runs. */
   readonly swarmFeedIndexes: Readonly<Record<string, string>>
-  /** `swarmEndpoints` is the Swarm node Orivon runs: before each Swarm mount the host asks main for it (`node-wanted`) and waits for its state. */
+  /** `swarmEndpoints` is the Swarm node Orivon runs: as each Swarm mount begins the host asks main for it (`node-wanted`), and a read waits for its state only where a chunk has to come from it. */
   readonly swarmNode?: boolean
+  /** The person has switched Swarm off. Every Swarm mount is then held for the node's answer, which says so, before it reads anything: a site kept on disk does not open against the switch. */
+  readonly swarmSwitchedOff?: boolean
+  /**
+   * Where verified Swarm chunks are kept between runs (`swarm-chunk-database.ts`): the verifier's directory in the profile, and the
+   * per-profile salt in hex that keys the rows and names the file. Present in every run that reads Swarm, whether or not the IPFS node
+   * is chosen; absent, chunks are kept in memory alone.
+   */
+  readonly swarmChunks?: { readonly dir: string, readonly salt: string }
   /** Present when the person chose to read IPFS from the node Orivon runs: `endpoint` is its origin. Each mount asks main for the node first (`node-wanted`), and a mount the node cannot serve reads from `gateways` and says why. */
   readonly ipfsNode?: {
     readonly endpoint: string

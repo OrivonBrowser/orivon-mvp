@@ -61,14 +61,18 @@ const PAGE = `<!doctype html><meta charset="utf-8"><title>${TITLE}</title>
   // Asked before anyone has touched the page: links at load, the pointer as
   // soon as the page has focus, which pointer lock needs.
   // The notification phase loads this page with ?quiet: a prompt that hands focus back would otherwise let the
-  // page take the pointer, which is what the pointer-lock phase above is about.
-  const untilFocused = location.search === '?quiet' ? 0 : setInterval(() => {
+  // page take the pointer, which is what the pointer-lock phase above is about. Nor does it open links: a link's
+  // question waits in the same place under the address bar as the notification prompt, and nobody answers it there.
+  const quiet = location.search === '?quiet'
+  const untilFocused = quiet ? 0 : setInterval(() => {
     if (!document.hasFocus()) return
     clearInterval(untilFocused)
     document.body.requestPointerLock().then(() => { window.__r.unprompted = 'resolved' }, (e) => { window.__r.unprompted = e.name })
   }, 50)
-  setTimeout(() => { location.href = 'tel:+15555550100' }, 400)
-  setTimeout(() => { location.href = 'tel:+15555550111'; window.__r.secondTel = true }, 1200)
+  if (!quiet) {
+    setTimeout(() => { location.href = 'tel:+15555550100' }, 400)
+    setTimeout(() => { location.href = 'tel:+15555550111'; window.__r.secondTel = true }, 1200)
+  }
   document.getElementById('pl').addEventListener('click', () => {
     document.body.requestPointerLock().then(() => { window.__r.pl = 'resolved' }, (e) => { window.__r.pl = e.name })
   })
@@ -312,7 +316,6 @@ it.skipIf(!sessionBusIsPrivate())('asks a site once about notifications, remembe
 
       const first = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env })
       try {
-        // The fixture opens external links at load; those questions are native boxes and stay stubbed.
         await stubNativeDialogs(first)
         const view = await navigateToFixture(first, QUIET_URL, TITLE)
         const before = await evaluateRetrying(view, async () => [Notification.permission, (await navigator.permissions.query({ name: 'notifications' })).state])

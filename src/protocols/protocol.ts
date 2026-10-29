@@ -3,7 +3,8 @@
 // Rationale, and how to add one: README.md.
 
 import { RESERVED_TOP_LEVEL_DOMAINS } from './reserved-names.js'
-import { BUILTIN_ROW_IDS } from './resolution/load-order.js'
+import { BUILTIN_ROW_IDS, isRowId } from './resolution/load-order.js'
+import type { InstalledRow } from './resolution/load-order.js'
 import type { DataGatherer, NameResolver, Namespace } from './resolution/providers.js'
 
 /**
@@ -32,10 +33,15 @@ export interface ProtocolDescriptor {
   readonly loadingScreen?: LoadingScreen
 }
 
-/** A gatherer offered as one row of the person's load order (`resolution/load-order.ts`): the row's id, and the gatherer that loads the records of the row's type. */
+/**
+ * A gatherer offered as one row of the person's load order (`resolution/load-order.ts`): the row's id, and the gatherer that loads the records of the row's type.
+ * `installed` is present for the row an installed integration brought, whose id is the registry's (`<origin>#<declarationId>`) and whose type and name
+ * are its own; a built-in row has both in `load-order.ts`.
+ */
 export interface LoadSource {
   readonly row: string
   readonly gatherer: DataGatherer
+  readonly installed?: InstalledRow
 }
 
 export interface Protocol {
@@ -118,13 +124,17 @@ export function defineProtocol (descriptor: ProtocolDescriptor, providers: { rea
   }
   const sources = providers.sources ?? []
   for (const [index, source] of sources.entries()) {
-    if (!ID.test(source.row)) throw new Error(`protocol ${checked.id}: source row ${JSON.stringify(source.row)} is not lowercase letters, digits and hyphens`)
-    if (!(BUILTIN_ROW_IDS as readonly string[]).includes(source.row)) throw new Error(`protocol ${checked.id}: ${source.row} is not a row of the load order`)
+    if (source.installed === undefined) {
+      if (!ID.test(source.row)) throw new Error(`protocol ${checked.id}: source row ${JSON.stringify(source.row)} is not lowercase letters, digits and hyphens`)
+      if (!(BUILTIN_ROW_IDS as readonly string[]).includes(source.row)) throw new Error(`protocol ${checked.id}: ${source.row} is not a row of the load order`)
+    } else if (!isRowId(source.row) || (BUILTIN_ROW_IDS as readonly string[]).includes(source.row)) {
+      throw new Error(`protocol ${checked.id}: ${JSON.stringify(source.row)} is not the id of a row an installed integration brought`)
+    }
     if (sources.findIndex((other) => other.row === source.row) !== index) throw new Error(`protocol ${checked.id} declares the row ${source.row} twice`)
   }
   return Object.freeze({
     descriptor: checked,
     resolvers: [...resolvers],
-    sources: Object.freeze(sources.map((source) => Object.freeze({ row: source.row, gatherer: source.gatherer })))
+    sources: Object.freeze(sources.map((source) => Object.freeze({ row: source.row, gatherer: source.gatherer, ...(source.installed !== undefined && { installed: Object.freeze({ ...source.installed }) }) })))
   })
 }

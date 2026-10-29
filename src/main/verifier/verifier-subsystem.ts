@@ -9,10 +9,10 @@ import { join } from 'node:path'
 import { app, session, utilityProcess } from 'electron'
 import type { Subsystem } from '../registry.js'
 import { devEthNames, isDevEthName } from '../dev/eth-resolver.js'
-import type { HostLoadChoice, LightClientState, LoadChoice, NodeNotice } from '../../protocols/verifier-host/protocol.js'
+import type { EndpointSource, HostLoadChoice, LightClientState, LoadChoice, NodeNotice } from '../../protocols/verifier-host/protocol.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
-import { DEFAULT_LOAD_ORDER, isRowId, loadTableOf } from '../../protocols/resolution/load-order.js'
-import type { LoadRow } from '../../protocols/resolution/load-order.js'
+import { DEFAULT_LOAD_ORDER, isRowId } from '../../protocols/resolution/load-order.js'
+import type { InstalledRows, LoadRow } from '../../protocols/resolution/load-order.js'
 import type { RecordType } from '../../protocols/resolution/records.js'
 import { PARTITION_HEADER, ROUTE_HEADER } from '../../loader/fetch/content-root.js'
 import { installFileFailureWatch, installPartitionStamp } from './partition-stamp.js'
@@ -40,6 +40,7 @@ import { EthServersSource } from './eth-servers-source.js'
 import type { EthServers } from './eth-servers.js'
 import { createVerifierView } from './verifier-view.js'
 import { HostLifecycle } from './host-lifecycle.js'
+import { installedSources, isLoadableRow } from './installed-sources.js'
 import { installCertificateCheck, installListeningGate } from './session-hooks.js'
 import type { SessionHookInputs } from './session-hooks.js'
 import { createSiteEvidence } from './site-evidence.js'
@@ -60,6 +61,7 @@ import { SWARM_NODE_IDENTITY } from '../../protocols/swarm-node/protocol.js'
 import type { RouteService } from '../route/route-service.js'
 import type { StandardsService } from '../standards/standards-service.js'
 import { configureNodeRoute } from './node-route.js'
+import { forgetNodeData as forgetNodes } from './forget-node-data.js'
 
 let hostThroughTunnel = false
 /** How long a request to a verifier-served host waits for the host to listen: about three times the slowest start measured (3 s), so a host that never answers still ends in the ordinary error. */
@@ -115,9 +117,10 @@ export function tunnelDefaultChanged (): void {
 }
 
 /** Lets the person's setting, and not only the environment, switch the light client off. Read each time the host builds its config and each time a view is drawn, so a change reaches the next start; `lightClientSettingChanged` makes that next start now. */
-export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], ipfsLookupService?: () => boolean, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean, ethServers?: () => EthServers }): void {
+export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], installedRows?: () => InstalledRows, ipfsLookupService?: () => boolean, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean, ethServers?: () => EthServers }): void {
   if (options.nodesFollowTunnel !== undefined) configureNodeRoute({ followTunnel: options.nodesFollowTunnel, nodesTunnel: () => routesOf()?.defaultKind() ?? 'nym' })
   if (options.loadOrder !== undefined) loadOrderChoice = options.loadOrder
+  installedSources.configure(options)
   if (options.siteKeepsData !== undefined) siteData = createSiteDataHold({ probe: options.siteKeepsData })
   nodeRowWasOff = rowMode('ipfs-node') === 'off'
   if (options.ipfsLookupService !== undefined) ipfsLookupServiceChoice = options.ipfsLookupService
@@ -149,8 +152,8 @@ const rowMode = (id: string): LoadRow['mode'] | undefined => loadOrderChoice().f
 
 /**
  * The load order changed (the registry's data-gathering rows): applied at once. Whether the IPFS node row is Off decides the host's config and whether
- * the node may run, so a flip of it is the source change below. Any other change reaches a running host as the new order,
- * and the node's own reason (it names the gateways row) is drawn again while the node row is Off.
+ * the node may run, so a flip of it is the source change below. A source that loads by asking a server is built into the host when it starts, so
+ * one added, removed or repointed sleeps it. Any other change reaches a running host as the new order, and the node's own reason (it names the gateways row) is drawn again while the node row is Off.
  */
 export function loadOrderChanged (): void {
   const nodeRowOff = rowMode('ipfs-node') === 'off'
@@ -161,7 +164,8 @@ export function loadOrderChanged (): void {
     return
   }
   if (nodeRowOff) ipfsNode.reconsider()
-  supervisor?.send({ type: 'load-order', order: hostLoadOrder() })
+  if (installedSources.changed()) idleHost()
+  else supervisor?.send({ type: 'load-order', order: hostLoadOrder() })
   changed()
 }
 
@@ -179,6 +183,12 @@ export function ipfsSettingsChanged (setting: 'source' | 'lookupService'): void 
   // A running host asks a name service for an IPNS record only while the lookup service is allowed.
   else supervisor?.send({ type: 'ipfs-lookup', allowed: ipfsLookupServiceChoice() })
   changed()
+}
+
+/** Starts the host again, as a person's Restart on the light client's page asks. */
+export async function restartLightClient (): Promise<void> {
+  idleHost()
+  startHost()
 }
 
 /**
@@ -212,13 +222,11 @@ export function swarmSettingChanged (): void {
 
 /**
  * Clearing cached data or all history: the IPFS node stops and its block store is deleted, and the salt its partition
- * keys are made with is replaced, so nothing it kept about the sites visited can be read back or asked for.
+ * keys are made with is replaced, so nothing it kept about the sites visited can be read back or asked for. The Swarm
+ * chunks the host keeps are keyed by the same salt: the host exits, and its files go (`forget-node-data.ts`).
  */
-export async function forgetIpfsNodeData (): Promise<void> {
-  await ipfsNode.forget()
-  verifierStore().rotatePartitionSalt()
-  // The host holds the old salt from its start; its next request rebuilds its config with the new one.
-  idleHost()
+export async function forgetNodeData (): Promise<void> {
+  await forgetNodes({ forgetIpfsNode: async () => { await ipfsNode.forget() }, replaceSalt: () => { verifierStore().rotatePartitionSalt() }, sleepHost: () => { idleHost() }, hostGone: async () => { await supervisor?.whenGone() }, directory: () => verifierStore().directory, currentSalt: () => verifierStore().partitionSalt() })
 }
 
 /** Whether this run was started with the light client forced off from outside (`ORIVON_ETH_LIGHT_CLIENT=off`): no setting changes that. */
@@ -278,6 +286,7 @@ const sessionHooks: SessionHookInputs = { fingerprint: () => fingerprint, hostDo
 
 const hostConfigInputs: HostConfigInputs = {
   loadOrder: () => loadOrderChoice(),
+  installedSources,
   ipfsLookupServiceChoice: () => ipfsLookupServiceChoice(),
   routesOf: () => routesOf(),
   renewal,
@@ -288,7 +297,7 @@ const hostConfigInputs: HostConfigInputs = {
   throughTunnel: (through) => { hostThroughTunnel = through }
 }
 
-const { routeOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), choiceOf: choiceFieldsOf, summary: () => verifierView().summary })
+const { routeOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), choiceOf: choiceFieldsOf, summary: () => verifierView().summary, installedRows: installedSources.rows })
 export { siteProvenance, verifierNameEvidence }
 
 const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsUnpinIn, verifierSwarmGet } = createVerifierRequests({
@@ -351,8 +360,8 @@ export const verifierSubsystem: Subsystem = {
   },
   afterReady: (ctx) => {
     routesOf = () => ctx.routes
-    // A site's chosen source must be a row of the registry's load order; until the registry is there, any row the table can spell.
-    const rowKnown = (row: string): boolean => ctx.integrations === undefined ? isRowId(row) : loadTableOf(ctx.integrations.entries()).some((each) => each.row.id === row)
+    // A site's chosen source must be a row of the registry's load order, and not one Orivon turned off; until the registry is there, any row the table can spell.
+    const rowKnown = (row: string): boolean => ctx.integrations === undefined ? isRowId(row) : isLoadableRow(ctx.integrations.entries(), ctx.integrations.revocationOf, row)
     choices = new LoadChoicesStore(ctx.privateSession ? null : join(app.getPath('userData'), 'verifier', 'load-choices.json'), rowKnown)
     // Whatever the change, from the popover or not: a worker the old source registered must not outlive the choice of another.
     const workers = createChoiceWorkers(websiteSessions)

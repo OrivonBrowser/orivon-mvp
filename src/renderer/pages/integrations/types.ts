@@ -26,6 +26,7 @@ export interface IntegrationRow {
   readonly name: string
   readonly builtIn: boolean
   readonly site?: string
+  readonly endpoint?: string
   readonly state: EntryState
   readonly order: number
   readonly isDefault: boolean
@@ -49,6 +50,8 @@ export interface IntegrationGroup {
 export interface Snapshot {
   readonly rows: readonly IntegrationRow[]
   readonly groups: readonly IntegrationGroup[]
+  /** Whether every Web3 Score provider that is on is asked; absent when this build has no switch for it. */
+  readonly scoreMix?: boolean
 }
 
 /** Why main did not do what was asked, as it answers. */

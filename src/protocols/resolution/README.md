@@ -58,3 +58,10 @@ table is one edit. The text form requires every built-in row once (with a mode t
 (`<origin>#<declarationId>[@type]`, each once, split at the last `:`), because a text that parses to a half-order would
 silently drop a source. The registry's data-gathering rows hold the table; the text form is only what `migrateLoadOrder`
 reads from an old settings file. `ROW_WORDS` names the built-in rows.
+
+**A row an installed integration brought has no words here; its protocol says what it is.** The table holds rows by id, and only the built-in ids have a type and a
+name in this directory. A row an integration brought is named by the protocol that gathers it (`LoadSource.installed`: the type of record it loads and the name its
+declaration gave), which the registry collects into an `InstalledRows` map and hands to the walk (`WalkOptions.installed`), so a row's type is `rowTypeOf(id, installed)`
+and its name `rowNameOf(id, installed)`: the badge of its type and the declaration's name, with no note, offer or hint of its own (the generic ones are used, as for a
+built-in row without words). An installed row of a type the person's order places below the last row of that type is walked in the order like any other: an On row of the
+record's type is tried in table order, an Ask row ends the plan, and an Off row is skipped.

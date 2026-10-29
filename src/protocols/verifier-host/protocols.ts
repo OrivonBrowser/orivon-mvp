@@ -25,6 +25,8 @@ import type { CcipDeps } from './egress.js'
 import { withDnsFallback } from './dns-fallback.js'
 import { lazyLightClient } from './lazy-light-client.js'
 import { createFixtureResolver } from './fixture-resolver.js'
+import { ipfsEndpointRows, swarmEndpointRows } from './endpoint-sources.js'
+import type { EndpointTransport } from './endpoint-fence.js'
 import { loopbackAllowed, withRecordSources } from './record-source.js'
 import type { ByteBudget } from './record-source.js'
 import { BufferBudget } from './serve/send-body.js'
@@ -42,6 +44,8 @@ import type { RoutePace } from '../route-pace.js'
 import { offEthSource } from './eth-rpc.js'
 import type { EthSource } from './eth-rpc.js'
 import { lightClientFetch } from './light-client/lane-fetch.js'
+import { SwarmChunkDatabase } from './swarm-chunk-database.js'
+import { keptIn } from './swarm-chunk-memory.js'
 
 export interface RunningProtocols {
   /** In the order their providers are tried. */
@@ -63,6 +67,8 @@ export interface SharedStores {
   readonly ipnsSequences: SequenceStore
   readonly swarmFeedIndexes: FeedIndexStore
   readonly recordBytes: ByteBudget
+  /** The verified Swarm chunks kept on disk, opened at the first mount in a partition; absent when the profile gave no place for them. */
+  readonly swarmChunks?: SwarmChunkDatabase
 }
 
 export function sequenceStore (initial: Readonly<Record<string, string>>, post: HostDeps['post']): SequenceStore {
@@ -134,16 +140,22 @@ function startIpfs (config: HostConfig, deps: HostDeps, node: NodeLink | undefin
     ipnsNameServices: config.ipnsNameServices,
     ...common
   }
-  if (config.ipfsNode === undefined || node === undefined) return { protocol: ipfsProtocol(viaGateways) }
+  const installed = ipfsEndpointRows(config.endpointSources, { transport: endpointTransport(config, deps), allowLoopback: loopbackAllowed(config, deps), route, resolveTxt: common.resolveTxt, ipnsSequences: stores.ipnsSequences })
+  if (config.ipfsNode === undefined || node === undefined) return { protocol: ipfsProtocol(viaGateways, installed) }
   const nameServiceFetch = allowlisted(config.ipnsNameServices, reach, 'the IPFS gatherer')
   const nodeRow = ipfsNodeSource({ config, ipfsNode: config.ipfsNode, node, nodeFetch: allowlisted([config.ipfsNode.endpoint], deps.fetch, 'the IPFS node'), nameServiceFetch, common, controls, nodeRoute: nodeRouteOf(config, route) })
   return {
     protocol: ipfsProtocolOf({
       node: nodeRow,
       gateways: createIpfsGatherer(viaGateways)
-    }, common.resolveTxt),
+    }, common.resolveTxt, installed),
     node: nodeRow
   }
+}
+
+/** How a source an installed integration brought is reached on the direct route: the way a CCIP-Read request of a page is, through the browser's proxy or tunnel when one applies. */
+function endpointTransport (config: HostConfig, deps: HostDeps): EndpointTransport {
+  return { directFetch: deps.directFetch, fetch: deps.fetch, resolveHost: deps.resolveHost, direct: config.ccipDirect, farEnd: config.front !== undefined }
 }
 
 /** The route a local node's reads wait for: the host's route when the node runs through the tunnel, a direct connection's otherwise. */
@@ -201,14 +213,17 @@ export function ipfsNodeSource (parts: IpfsFromNode): DataGatherer {
 function startSwarm (config: HostConfig, deps: HostDeps, node: NodeLink | undefined, stores: SharedStores, route: RoutePace): Protocol {
   const endpointFetch = allowlisted(config.swarmEndpoints, deps.fetch, 'the Swarm gatherer')
   const read: Fetch = async (url, init) => await endpointFetch(url, init)
+  const log = (line: string): void => { console.error(`[verifier] ${line}`) }
   return swarmProtocol({
     fetch: config.swarmNode === true && node !== undefined ? node.reading(read) : read,
     endpoints: config.swarmEndpoints,
     route: config.swarmNode === true && node !== undefined ? nodeRouteOf(config, route) : route,
     feedIndexes: stores.swarmFeedIndexes,
-    log: (line) => { console.error(`[verifier] ${line}`) },
-    ...(config.swarmNode === true && node !== undefined && { beforeMount: node.ensure })
-  })
+    log,
+    ...(stores.swarmChunks !== undefined && keptIn(stores.swarmChunks, '', deps.chunkChecks)),
+    ...(deps.chunkChecks !== undefined && { checker: deps.chunkChecks }),
+    ...(config.swarmNode === true && node !== undefined && { beforeMount: node.ensure, ...(config.swarmSwitchedOff === true && { holdMounts: true }) })
+  }, swarmEndpointRows(config.endpointSources, { transport: endpointTransport(config, deps), allowLoopback: loopbackAllowed(config, deps), route, feedIndexes: stores.swarmFeedIndexes, log }))
 }
 
 /**
@@ -279,7 +294,12 @@ export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: Node
   const ens = startEns(config, deps, route)
   const ipfsNode = nodes?.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS)
   const swarmNode = nodes?.to(SWARM_NODE_IDENTITY, SWARM_NODE_WORDS)
-  const stores: SharedStores = { ipnsSequences: sequenceStore(config.ipnsSequences, deps.post), swarmFeedIndexes: feedIndexStore(config.swarmFeedIndexes, deps.post), recordBytes: new BufferBudget() }
+  const stores: SharedStores = {
+    ipnsSequences: sequenceStore(config.ipnsSequences, deps.post),
+    swarmFeedIndexes: feedIndexStore(config.swarmFeedIndexes, deps.post),
+    recordBytes: new BufferBudget(),
+    ...(config.swarmChunks !== undefined && { swarmChunks: new SwarmChunkDatabase({ ...config.swarmChunks, log: (line) => { console.error(`[verifier] ${line}`) } }) })
+  }
   const ipfs = startIpfs(config, deps, ipfsNode, controls, stores, route)
   return {
     protocols: [withRecords(config, deps, ens.protocol, stores), ipfs.protocol, startSwarm(config, deps, swarmNode, stores, route)],

@@ -16,7 +16,7 @@ import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, integrationGrantRow } from '
 import type { SofteningAnswer, SofteningLookup } from '../consent/score-softening.js'
 import { governanceRefusals } from './code-governance.js'
 import { cycleRefusal, registryIdOf } from './cycle-check.js'
-import { noIntegrations, notRunnable, privateWindow, revoked, unknownIntegration, unreadable, unsafeOrigin } from './install-refusals.js'
+import { noIntegrations, noPage, notRunnable, onlyDatagrams, privateWindow, revoked, unknownIntegration, unreadable, unsafeOrigin } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { plannedUses } from './planned-uses.js'
@@ -31,10 +31,12 @@ export type { PlannedGroup, PlannedUse, StandardsRead } from './planned-uses.js'
  * hosting not listed is refused until the build can run it, however sound it is.
  */
 const RUNNABLE: Readonly<Partial<Record<IntegrationType, readonly (IntegrationHosting | 'none')[]>>> = {
+  'network-node': ['page'],
   'web3-score': ['data'],
   catalogue: ['data'],
   search: ['data'],
-  standard: ['data']
+  standard: ['data'],
+  tunnel: ['page']
 }
 
 /** What the site's declarations are checked against. */
@@ -54,7 +56,15 @@ export interface DeclarationContext {
 
 function runnableRefusal (declaration: Integration): Refusal | null {
   const hosting = effectiveHosting(declaration) ?? 'none'
-  return RUNNABLE[declaration.type]?.includes(hosting) === true ? null : notRunnable(declaration.type)
+  if (RUNNABLE[declaration.type]?.includes(hosting) !== true) return notRunnable(declaration.type)
+  // A tunnel opens a TCP stream for each connection; no opener for datagrams exists, so one that carries only those has nothing to run.
+  if (declaration.type === 'tunnel' && !declaration.kinds.includes('tcp')) return onlyDatagrams()
+  return null
+}
+
+/** A declaration that runs as a page and names none has nothing to start, whatever this build can run. */
+function pageRefusal (declaration: Integration): Refusal | null {
+  return declaration.type === 'network-node' && effectiveHosting(declaration) === 'page' && declaration.entry === undefined ? noPage(declaration.name) : null
 }
 
 function checksOf (declaration: Integration, context: DeclarationContext, uses: readonly PlannedUse[]): readonly Refusal[] {
@@ -64,8 +74,10 @@ function checksOf (declaration: Integration, context: DeclarationContext, uses: 
   if (turnedOff !== undefined) return [revoked(turnedOff)]
   const gate = context.skipRunnableGate === true ? null : runnableRefusal(declaration)
   const cycle = cycleRefusal(declaration, origin, entries, alongside)
+  const page = pageRefusal(declaration)
   return [
     ...(gate === null ? [] : [gate]),
+    ...(page === null ? [] : [page]),
     ...governanceRefusals(declaration, origin, standards.view),
     ...reachRefusals(declaration, uses),
     ...(cycle === null ? [] : [cycle])

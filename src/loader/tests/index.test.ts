@@ -90,6 +90,23 @@ describe('createLoader: fresh install (TOFU, ADR-0005)', () => {
     expect(loggedText).toContain(hostPath)
   })
 
+  it('a bundle that could not be installed leaves nothing staged behind', async () => {
+    const base = memoryStorage()
+    const storage = { ...base, commitStaged: vi.fn(async (): Promise<void> => { throw new Error('EACCES') }) }
+    const routes: Record<string, RouteSpec> = {
+      [MANIFEST_URL]: { body: utf8(manifestJson()) },
+      [`${ORIGIN}/index.html`]: { body: utf8('<!doctype html>') }
+    }
+    const loader = createLoader({ fetch: stubFetch(routes), storage, now: fixedNow(), resolve: PUBLIC_RESOLVER })
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const result = await loader.load(ORIGIN, NO_GRANTS)
+    logged.mockRestore()
+
+    expect(result.outcome).toBe('rejected')
+    expect(base.staged.size).toBe(0)
+  })
+
   it('a rejected fetch (malformed manifest, oversized asset, missing entry, ...) surfaces as outcome "rejected" and writes nothing', async () => {
     const storage = memoryStorage()
     const routes: Record<string, RouteSpec> = { [MANIFEST_URL]: { body: utf8('{not json') } }

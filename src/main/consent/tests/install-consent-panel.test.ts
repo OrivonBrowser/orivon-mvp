@@ -130,6 +130,12 @@ describe('describeInstallPanel with declared codes', () => {
       expect(questionOf(codes(code('ETH_NET_0_1', [group('read', 2)])), ['fs'])).not.toHaveProperty('doublePress')
     })
 
+    it('leads the facts with the red line when a provider warns about the site', () => {
+      const warned = { level: undefined, badge: undefined, warnings: [{ by: 'Kann', kind: 'phishing' as const }] }
+      const spec = installConsentQuestion(ORIGIN, describeInstallPanel(ORIGIN, MANIFEST, ['fs'], undefined, [], true, codes(NET_CODE)), 'detail', warned)
+      expect(spec.facts?.[0]).toBe('Warning from Kann: phishing')
+    })
+
     it('says the high row was softened, once, in the lines under the message, only when a code row was', () => {
       expect(questionOf(codes(NET_CODE), ['fs'], { level: 4, badge: { level: 4, by: 'Attila' } })).toMatchObject({ facts: [`Shown as Medium because Attila rates ${ORIGIN} Level 4.`] })
       expect(questionOf(codes(NET_CODE), ['fs'])).not.toHaveProperty('facts')

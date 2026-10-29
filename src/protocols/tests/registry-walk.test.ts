@@ -392,8 +392,8 @@ describe('ProtocolRegistry.walk', () => {
 
   it.each([
     ['a different value follows the first value on both rows, and nothing follows the last', ['a', 'b'], ['a:true', 'b:true'], ['a:true', 'b:false']],
-    ['only the same value follows, on another row', ['a'], ['a:false'], ['a:false']]
-  ] as const)('tells a source that a different value follows only then (%s)', async (_case, targets, expectedNode, expectedGateways) => {
+    ['only the same value follows, on another row, which the first row is told and the last is not', ['a'], ['a:true'], ['a:false']]
+  ] as const)('tells a source that another row or a different value follows only then (%s)', async (_case, targets, expectedNode, expectedGateways) => {
     const values = targets.map((cid, index) => ({ type: index === 0 ? 'contenthash' : 'ipfs', key: 'dnslink', pointer: { kind: 'dnslink', domain: 'docs.example', target: `/ipfs/${cid}` }, provenance: { via: 'address' } } as NameRecord))
     const node = source('ipfs-node', fails('unavailable'))
     const gateways = source('ipfs-gateways', fails('unavailable'))
@@ -403,7 +403,7 @@ describe('ProtocolRegistry.walk', () => {
     expect(told(gateways)).toEqual(expectedGateways)
   })
 
-  it('does not count a value already proved absent as one that follows', async () => {
+  it('still tells a row that another row follows with the same value, once the first value is proved absent', async () => {
     const values = ['a', 'b'].map((cid, index) => ({ type: index === 0 ? 'contenthash' : 'ipfs', key: 'dnslink', pointer: { kind: 'dnslink', domain: 'docs.example', target: `/ipfs/${cid}` }, provenance: { via: 'address' } } as NameRecord))
     const node = source('ipfs-node', async (records) => {
       if ((records[0]?.pointer as { target: string }).target === '/ipfs/a') throw new ResolutionError('not-found', 'no such thing')
@@ -411,7 +411,7 @@ describe('ProtocolRegistry.walk', () => {
     })
     const gateways = source('ipfs-gateways', fails('unavailable'))
     await registryOf({ 'ipfs-node': node, 'ipfs-gateways': gateways }).walk('docs.example', values, request({ order: GATEWAYS_ON })).catch(() => undefined)
-    expect(node.calls.map((call) => call.hints?.fallback)).toEqual([true, false])
+    expect(node.calls.map((call) => call.hints?.fallback)).toEqual([true, true])
     expect(gateways.calls.map((call) => (call.records[0]?.pointer as { target: string }).target)).toEqual(['/ipfs/b'])
   })
 
@@ -663,5 +663,90 @@ describe('ProtocolRegistry.walk', () => {
   it('refuses two protocols declaring one row', () => {
     const declare = (id: string): ReturnType<typeof defineProtocol> => defineProtocol({ id, schemes: [], topLevelDomains: [id] }, { sources: [{ row: 'https', gatherer: source('https') }] })
     expect(() => new ProtocolRegistry([declare('one'), declare('two')])).toThrow(/two protocols declare the row https/)
+  })
+})
+
+describe('ProtocolRegistry.walk, through a source an installed integration brought', () => {
+  const FAST = 'https://fast.example#gateway'
+  const installed = { type: 'ipfs', name: 'Fast gateway' } as const
+  const order: LoadRow[] = [{ id: 'owner', mode: 'on' }, { id: 'ipfs-node', mode: 'on' }, { id: 'ipfs-gateways', mode: 'off' }, { id: FAST, mode: 'on' }, { id: 'https', mode: 'on' }, { id: 'http', mode: 'off' }]
+  const registryWith = (node: Source, fast: Source): ProtocolRegistry => new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, {
+    sources: [{ row: 'ipfs-node', gatherer: node }, { row: FAST, gatherer: fast, installed }]
+  })])
+
+  it('takes over when the row above it fails, and the load names it and what it replaced', async () => {
+    const node = source('ipfs-node', fails('unavailable'))
+    const fast = source(FAST)
+    const registry = registryWith(node, fast)
+    const walked = await registry.walk('a.eth', [contenthash()], request({ order }))
+    expect(events).toEqual(['loading ipfs-node', 'mount ipfs-node', `loading ${FAST}`, `mount ${FAST}`])
+    expect(walked.site.servedFrom).toMatchObject({ source: FAST, record: 'ipfs', checks: 'verified' })
+    expect(walked.site.servedFrom?.failed?.map((each) => each.source)).toEqual(['ipfs-node'])
+    expect(registry.typeOfRow(FAST)).toBe('ipfs')
+  })
+
+  it('is never asked when the row above it loads the site', async () => {
+    const fast = source(FAST)
+    await registryWith(source('ipfs-node'), fast).walk('a.eth', [contenthash()], request({ order }))
+    expect(fast.calls).toEqual([])
+  })
+
+  it('gets a share of the load\'s time only after the row above it spent its own', async () => {
+    const node = source('ipfs-node', hangs)
+    const fast = source(FAST)
+    const walking = registryWith(node, fast).walk('a.eth', [contenthash()], request({ order }))
+    await vi.advanceTimersByTimeAsync(TOTAL_MS / 2 + 1)
+    const walked = await walking
+    expect(walked.site.servedFrom?.source).toBe(FAST)
+    expect(fast.calls[0]?.signal?.aborted).toBe(false)
+  })
+
+  it('names the row by its declaration in the reason a load ends with, and a failure of its own moves the walk on', async () => {
+    const error = await registryWith(source('ipfs-node', fails('unavailable')), source(FAST, fails('unavailable'))).walk('a.eth', [contenthash()], request({ order })).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(ResolutionError)
+    expect((error as ResolutionError).message).toContain('IPFS Fast gateway: unavailable here')
+  })
+
+  it('moves on from a row that sent bytes failing their check, and loads from the next', async () => {
+    const lying = source(FAST, fails('unverifiable', true))
+    const https = source('https', async () => mounted('https', null))
+    const registry = new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, {
+      sources: [{ row: FAST, gatherer: lying, installed }, { row: 'https', gatherer: https }]
+    })])
+    const walked = await registry.walk('a.eth', [contenthash(), server('https')], request({ order: order.filter((row) => row.id !== 'ipfs-node') }))
+    expect(walked.site.servedFrom).toMatchObject({ source: 'https' })
+    expect(walked.site.servedFrom?.failed?.[0]).toMatchObject({ source: FAST, failure: 'unverifiable', sourceFault: true })
+  })
+
+  it('is cut at its share of the time when its server does not answer, and the next row loads before the overall deadline', async () => {
+    const stalled = source(FAST, hangs)
+    const https = source('https', async () => mounted('https', null))
+    const registry = new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, {
+      sources: [{ row: FAST, gatherer: stalled, installed }, { row: 'https', gatherer: https }]
+    })])
+    const walking = registry.walk('a.eth', [contenthash(), server('https')], request({ order: order.filter((row) => row.id !== 'ipfs-node') }))
+    await vi.advanceTimersByTimeAsync(TOTAL_MS / 2 - 1)
+    expect(https.calls).toEqual([])
+    await vi.advanceTimersByTimeAsync(1)
+    const walked = await walking
+    expect(walked.site.servedFrom?.source).toBe('https')
+    expect(walked.site.servedFrom?.failed?.[0]).toMatchObject({ source: FAST, failure: 'unavailable', message: 'did not answer within 5 s' })
+    expect(stalled.calls[0]?.signal?.aborted).toBe(true)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('stops to ask at the row when it is set to Ask, offering that row', async () => {
+    const fast = source(FAST)
+    const asked = order.map((row) => row.id === FAST ? { id: FAST, mode: 'ask' as const } : row)
+    const error = await registryWith(source('ipfs-node', fails('unavailable')), fast).walk('a.eth', [contenthash()], request({ order: asked })).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(SourceOffered)
+    expect((error as SourceOffered).row).toBe(FAST)
+    expect(fast.calls).toEqual([])
+  })
+
+  it('mounts it for a comparison by itself, as a built-in row is', async () => {
+    const fast = source(FAST)
+    const site = await registryWith(source('ipfs-node'), fast).mountCandidate('a.eth', { row: FAST, record: contenthash() }, [contenthash()], { signal: new AbortController().signal })
+    expect(site.gatherer).toBe(FAST)
   })
 })

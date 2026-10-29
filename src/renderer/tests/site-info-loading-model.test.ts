@@ -39,6 +39,16 @@ describe('the Load from page words', () => {
     expect(http?.detail).toMatchObject({ checks: 'unprotected', tone: 'danger' })
   })
 
+  it('labels a row an installed integration brought by its type and the name its declaration gave, and notes a choice of it in the same words', () => {
+    const MIRROR = 'https://source.example#mirror'
+    const installed = { [MIRROR]: { type: 'ipfs' as const, name: 'Example mirror' } }
+    const radios = loadFromRadios(loading({ choice: MIRROR, candidates: [{ row: MIRROR, record: 'ipfs', checks: 'verified', off: false }, { row: 'https://source.example#unlisted', record: 'ipfs', checks: 'verified', off: true }], installed }))
+    expect(radios.map((radio) => radio.label)).toEqual([ORDER_RADIO, 'IPFS · Example mirror', 'https://source.example#unlisted (off in your order)'])
+    expect(radios[1]?.checked).toBe(true)
+    expect(choiceNote(loaded({ row: 'ipfs-node' }), MIRROR, installed)).toBe('You chose IPFS Example mirror for this site')
+    expect(choiceNote(loaded({ row: MIRROR }), MIRROR, installed)).toBe('You chose this source for this site')
+  })
+
   it("names the owner's own record the way the Loaded from block does", () => {
     const [, only] = loadFromRadios(loading({ candidates: [{ row: 'ipfs-node', record: 'contenthash', checks: 'verified', off: false }] }))
     expect(only?.detail?.record).toBe('Site Owner Default record')

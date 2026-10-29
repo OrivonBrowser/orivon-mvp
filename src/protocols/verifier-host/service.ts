@@ -9,6 +9,7 @@ import type { Eip1193Provider } from '../ens/resolver.js'
 import { createRunCertificate } from './serve/certificate.js'
 import type { WebFetch } from './egress.js'
 import type { DirectFetch } from './direct-fetch.js'
+import type { ChunkCheckPool } from './chunk-check-pool.js'
 import { startProtocols } from './protocols.js'
 import { startTunnelProtocols } from './tunnel-protocols.js'
 import { NodeLinks } from './node-link.js'
@@ -25,6 +26,7 @@ import { MAX_MOUNTS_PER_PRINCIPAL, mustRemount, RoutedSites, Sites } from './ser
 import { BUILTIN_ROWS, DEFAULT_LOAD_ORDER, withIpfsSource } from '../resolution/load-order.js'
 import type { LoadRow } from '../resolution/load-order.js'
 import { recordTypeOf } from '../resolution/walk.js'
+import type { RecordType } from '../resolution/records.js'
 import type { SiteRecord } from './serve/sites.js'
 import { codeOrderOf, ipfsGet, swarmGet } from './code-reads.js'
 import { ipfsAdd, ipfsPin, ipfsPins, keepDepsOf } from './ipfs-keep.js'
@@ -78,6 +80,11 @@ export interface HostDeps {
    * host with no such path: a light client whose config names a local server then does not start.
    */
   readonly localFetch?: WebFetch
+  /**
+   * Where a Swarm chunk is checked against its address: a few worker threads, so a site read back from disk does not hold the thread
+   * every protocol is served on (`chunk-check-pool.ts`). Absent in a host with none: each chunk is then checked in the thread that asks.
+   */
+  readonly chunkChecks?: ChunkCheckPool
 }
 
 export interface RunningHost {
@@ -98,8 +105,8 @@ export interface RunningHost {
  * The address scheme a row's content lives under, which is the shell's `<scheme>://<host>` for a name: the scheme of the record type it loads.
  * The empty scheme is a row whose records have none (a web server's): the name is then its own plain origin. Undefined for a row that says nothing.
  */
-export function schemeOfRow (row: string): string | undefined {
-  const type = BUILTIN_ROWS.find((builtin) => builtin.id === row)?.type
+export function schemeOfRow (row: string, installedType?: RecordType): string | undefined {
+  const type = installedType ?? BUILTIN_ROWS.find((builtin) => builtin.id === row)?.type
   return type === 'ipfs' ? 'ipfs' : type === 'bzz' ? 'bzz' : type === 'https' || type === 'http' ? '' : undefined
 }
 
@@ -115,7 +122,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const controls = { lookupService: config.ipfsNode?.lookupService !== false }
   let order = config.loadOrder ?? (config.ipfsNode === undefined ? withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways') : DEFAULT_LOAD_ORDER)
   // `code`: the table is the one a principal's code reads in, which never reaches a gateway while the person's node is their IPFS source.
-  const everySites: Array<{ readonly sites: Sites, readonly code: boolean }> = []
+  const everySites: Array<{ readonly sites: Sites, readonly code: boolean, readonly registry: ProtocolRegistry }> = []
   const { protocols, lightClient, stores, route, ens, eth, nodeGatherer } = startProtocols(config, deps, nodes, controls)
   const registry = new ProtocolRegistry(protocols)
   // The protocols of a tunnel are started at the first request of a website in its profile: a person who uses one tunnel never pays for the other's.
@@ -124,10 +131,10 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const sitesOf = (of: ProtocolRegistry, via: RoutePace, code = false): Sites => {
     const made = new Sites(of, Date.now, () => paceOn(via).mountTimeoutMs, (host, row) => {
       const served = of.addresses.servedName(host)
-      const scheme = schemeOfRow(row)
+      const scheme = schemeOfRow(row, of.typeOfRow(row))
       if (served?.namespace.startsWith('.') === true && scheme !== undefined) deps.post({ type: 'name-scheme', host: served.name, scheme })
-    }, (site, partition) => mustRemount(site, consent.pending(partition)), (partition, row) => consent.take(partition, row), code ? codeOrderOf(order) : order, code ? MAX_MOUNTS_PER_PRINCIPAL : undefined)
-    everySites.push({ sites: made, code })
+    }, (site, partition) => mustRemount(site, consent.pending(partition)), (partition, row) => consent.take(partition, row), code ? codeOrderOf(order, of.installedRows()) : order, code ? MAX_MOUNTS_PER_PRINCIPAL : undefined)
+    everySites.push({ sites: made, code, registry: of })
     return made
   }
   const tunnelSet = (tunnel: TunnelRoute): TunnelSet => {
@@ -144,6 +151,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const codeSites = new RoutedSites(sitesOf(registry, route, true), (tunnel) => tunnelSet(tunnel).codeSites)
   const certificate = createRunCertificate()
   const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route }, consent, (held) => { deps.post({ type: 'source-held', ...held }) })
+  server.once('close', () => { deps.chunkChecks?.close() })
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
     server.listen(config.port, '127.0.0.1', () => {
@@ -191,7 +199,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     ipfsLookup: (allowed) => { controls.lookupService = allowed },
     loadOrder: (next) => {
       order = next
-      for (const { sites: table, code } of everySites) table.setOrder(code ? codeOrderOf(next) : next)
+      for (const { sites: table, code, registry: of } of everySites) table.setOrder(code ? codeOrderOf(next, of.installedRows()) : next)
     }
   }
 }
