@@ -2552,6 +2552,9 @@ PT-FX-29-1  The first visit's question for a code the site declares reads a prov
   Expected:  Step 2 reads "Answered by <the integration> (<where>) · Connection L1 · <provider>"
   Failure:   Step 2 reads "Connection not rated" while a second opening of the page reads a level: the question was drawn before the providers were asked
   Evidence:  A screenshot of the question, and the Network list of the report page after step 2 (one connection bucket per provider on)
+  Status:    open
+````
+
 ### FX-25 Two fetches of one Web3site's bundle never share a staging area, so one clearing it cannot delete the other's staged files
 
 ````
