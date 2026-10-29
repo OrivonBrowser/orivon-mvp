@@ -396,6 +396,7 @@ export const verifierSubsystem: Subsystem = {
           hostAsleep = false
           noteVerifierListening(true)
           listeningGate.listening()
+          // orivon:floating-ok -- `createChunkDelivery` catches everything its sends can throw and logs it
           void deliverChunks()
           changed()
         },
