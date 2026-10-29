@@ -6,6 +6,7 @@ export type RunRefusalCode =
   | 'provider-silent'
   | 'provider-malformed'
   | 'feed-unreadable'
+  | 'feed-not-content-addressed'
   | 'bad-search'
   | 'bundle-unavailable'
   | 'file-missing'
@@ -38,6 +39,9 @@ export const providerMalformed = (subject: string): RunRefusal =>
 
 export const feedUnreadable = (): RunRefusal =>
   refusal('feed-unreadable', 'This catalogue did not answer with a feed Orivon can read.')
+
+export const feedNotContentAddressed = (): RunRefusal =>
+  refusal('feed-not-content-addressed', 'This catalogue\'s feed is not at a content address. Orivon reads a feed only by the ipfs:// identifier of its file, so what it lists cannot change after you add it.')
 
 export const badSearch = (): RunRefusal =>
   refusal('bad-search', 'This search engine\'s address cannot be searched with: it has to be an https address with %s where the search goes.')
