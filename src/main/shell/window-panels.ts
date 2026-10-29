@@ -110,6 +110,11 @@ export function createWindowPanels ({ ctx, win, services, tabs, overlays, dirnam
       siteInfo.close()
       openFromActiveTab(tabs, url)
     },
+    // The "Change the order for every site" link: a page of the shell, which the popover gives way to.
+    (page, path) => {
+      siteInfo.close()
+      tabs.openInternal(page, path)
+    },
     dirname
   )
 

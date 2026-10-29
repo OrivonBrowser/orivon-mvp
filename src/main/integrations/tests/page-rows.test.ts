@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { defaultHealth, expectedKeys, headingFor, pageList } from '../page-rows.js'
 import type { ModuleFacts } from '../page-rows.js'
+import type { IntegrationHealth } from '../../../integrations/health.js'
 import { askEachTimeRow } from '../builtins/link-schemes.js'
 import { OTHER_ORIGIN, builtIn, cryptoDeclaration, installed, nodeDeclaration, seeded } from './support.js'
 
@@ -114,5 +115,15 @@ describe('pageList', () => {
     expect(pageList(off, MODULES).rows.find((row) => row.id === 'builtin:ens')?.health).toEqual({ status: 'off' })
     const failing = pageList(entries, MODULES, (entry) => entry.id === 'builtin:ens' ? { status: 'needs-setup', reason: 'no Ethereum node' } : defaultHealth(entry))
     expect(failing.rows.find((row) => row.id === 'builtin:ens')?.health).toEqual({ status: 'needs-setup', reason: 'no Ethereum node' })
+  })
+
+  it('tells the page which code a row lacks a provider of and since when a row fails, and nothing else of its health', () => {
+    const health = (entry: (typeof entries)[number]): IntegrationHealth => entry.id === 'builtin:ens'
+      ? { status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' }
+      : entry.id === 'builtin:ipfs-node' ? { status: 'failing', reason: 'It stopped', since: 1_700_000_000_000, strikes: 3 } : defaultHealth(entry)
+    const rows = pageList(entries, MODULES, health).rows
+    expect(rows.find((row) => row.id === 'builtin:ens')?.health).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
+    expect(rows.find((row) => row.id === 'builtin:ipfs-node')?.health).toEqual({ status: 'failing', reason: 'It stopped', since: 1_700_000_000_000 })
+    expect(rows.find((row) => row.id === 'https://other.example#mynode')?.health).toEqual({ status: 'working' })
   })
 })

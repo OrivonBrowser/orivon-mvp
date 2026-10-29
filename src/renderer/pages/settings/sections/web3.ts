@@ -1,5 +1,5 @@
 import type { Section } from '../model.js'
-import { ipfsNodeInUse, renderLoadOrder } from '../load-order-view.js'
+import { ipfsNodeInUse, loadOrderSummary } from '../../shared/load-order-view.js'
 import { endpointListControl } from '../controls/endpoint-list.js'
 
 export const web3: Section = {
@@ -74,9 +74,9 @@ export const web3: Section = {
     {
       id: 'web3-load-order',
       label: 'Load sites from',
-      help: "Orivon tries these in order and loads a site from the first that has it. A name can carry several records: its owner's default (contenthash) and content.ipfs, content.bzz, content.https or content.http. Each row is one kind of record through one source. Ask: Orivon uses that row only after you say yes on the page, for that one load. A change applies to the next page you open.",
-      keywords: ['ipfs', 'swarm', 'https', 'http', 'gateways', 'order', 'source', 'record', 'contenthash', 'site owner default', 'priority', 'node', 'privacy', 'ipns'],
-      control: { type: 'custom', wide: true, render: renderLoadOrder }
+      help: "Orivon tries these sources in order and loads a site from the first that has it. The order, and what each source does (On, Ask or Off), is set in Integrations, under Loading. A change applies to the next page you open.",
+      keywords: ['ipfs', 'swarm', 'https', 'http', 'gateways', 'order', 'source', 'record', 'contenthash', 'site owner default', 'priority', 'node', 'privacy', 'ipns', 'integrations', 'loading'],
+      control: { type: 'action', label: 'Change in Integrations', shows: loadOrderSummary, wrap: true, run: async (state) => { await state.openPage('integrations', '/loading') } }
     },
     {
       id: 'web3-ipfs-lookup',

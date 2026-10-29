@@ -1,7 +1,6 @@
-/* The "Load sites from" table: one 44px row per source inside one hairline box, each with a grip, a type badge,
+/* The load order table: one 44px row per source inside one hairline box, each with a grip, a type badge,
    the source, a note cut to one line, and the On / Ask / Off control at the right edge. */
 
-.row:has(.load-order) { gap: 12px; }
 .load-order { display: grid; gap: 10px; width: 100%; }
 
 .lo-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }

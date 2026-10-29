@@ -89,12 +89,12 @@ describe('the health of a node', () => {
     expect(of(IPFS_NODE_ID)).toEqual({ status: 'starting' })
   })
 
-  it('needs setup, in the words of Settings, when the person turned it off, and works again when the node answers', () => {
+  it('needs setup, in the words of the load order, when the person turned its row off, and works again when the node answers', () => {
     const w = world()
     const of = healthOver(w)
     w.settings['web3.loadOrder'] = encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', 'off'))
     w.ipfs = { state: 'off', reason: 'Switched off' }
-    expect(of(IPFS_NODE_ID)).toEqual({ status: 'needs-setup', reason: 'Turned off in Settings' })
+    expect(of(IPFS_NODE_ID)).toEqual({ status: 'needs-setup', reason: 'Turned off in Integrations, under Loading' })
     w.settings['web3.loadOrder'] = encodeLoadOrder(DEFAULT_LOAD_ORDER)
     w.ipfs = READY
     expect(of(IPFS_NODE_ID)).toEqual({ status: 'working' })
