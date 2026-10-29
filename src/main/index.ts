@@ -262,6 +262,8 @@ export function boot (runtime: Runtime): void {
     if (ctx.integrations !== undefined) shell.scoreSources.override(migrateScoreProvider({ service: ctx.integrations, settings: shell.settings, isDevEthName }).override)
     // The built-in integrations that mirror a setting or an extension follow it from here, and report the health of the nodes the settings switch.
     startBuiltins(shell.settings, ctx, () => { shell.searchEngines.announce() })
+    // An integration that asked for Background execution starts with the browser, once the standards can make the channel of its host.
+    ctx.integrationHost?.launch().catch((error: unknown) => { console.error('[main] starting the background integrations failed:', error) })
     // The host starts only when a .eth address is needed, by which time the settings have been read: the person's choice reaches it.
     configureVerifier({
       lightClientEnabled: () => shell.settings.get('web3.lightClient'),

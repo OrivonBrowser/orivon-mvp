@@ -16,6 +16,9 @@ import type { HostChannel, HostProcessAdapter } from './host-process.js'
 import { clearHostPartition } from './host-session.js'
 import { openedHostOf, openHostView } from './host-view.js'
 import { installedHostSpec } from './installed-host-spec.js'
+import { createLifetimeManager } from './lifetime-manager.js'
+import type { IntegrationLifetime, LifetimeManager } from './lifetime-manager.js'
+import { testIdleMs } from '../dev/dev-integration-lifetime.js'
 
 /** The pool, and the one way an installed integration's host is started. */
 export interface IntegrationHost extends HostPool {
@@ -23,10 +26,15 @@ export interface IntegrationHost extends HostPool {
   start: (principal: Principal) => Promise<AcquireResult>
   /** Calls `observer` with the principal and the adapter of every host the pool forks, before the document is opened. The channel of the host is made there. */
   onFork: (observer: (principal: Principal, adapter: HostProcessAdapter) => unknown) => void
+  /** How long each host lives and whether the integration behind it is well. */
+  readonly lifetime: IntegrationLifetime
+  /** Starts the host of every integration given Background execution. Once the channels can be made (the standards' providers are installed), and never rejects. */
+  launch: () => Promise<void>
 }
 
 export function createIntegrationHostSubsystem (): Subsystem {
   let pool: HostPool | undefined
+  let lifetime: LifetimeManager | undefined
   return {
     name: 'integration-host',
     afterReady: (ctx) => {
@@ -40,8 +48,10 @@ export function createIntegrationHostSubsystem (): Subsystem {
       const preload = join(import.meta.dirname, '../preload/integration-host.js')
       const observers: Array<(principal: Principal, adapter: HostProcessAdapter) => unknown> = []
       const views = new Set<unknown>()
+      let manager: LifetimeManager | undefined
       const made = createHostPool({
         privateSession: ctx.privateSession,
+        onEvent: (principal, event) => { manager?.onEvent(principal, event) },
         fork: (spec) => {
           const adapter = createHostProcess({
             open: async () => {
@@ -71,13 +81,38 @@ export function createIntegrationHostSubsystem (): Subsystem {
         log: (message) => { console.warn(message) }
       })
       pool = made
+      manager = createLifetimeManager({
+        pool: made,
+        specOf: (principal) => installedHostSpec(integrations, bundles, principal),
+        installed: () => [...new Set(integrations.entries().flatMap((entry) => entry.builtIn || entry.principal === undefined ? [] : [entry.principal]))],
+        ...(testIdleMs() === undefined ? {} : { idleMs: testIdleMs() as number }),
+        log: (message) => { console.warn(message) }
+      })
+      lifetime = manager
+      const kept = manager
       publishIntegrationHost(ctx, {
         ...made,
-        start: async (principal) => await made.acquire(principal, () => installedHostSpec(integrations, bundles, principal)),
-        onFork: (observer) => { observers.push(observer) }
+        start: kept.start,
+        // An integration that is removed leaves nothing behind: not its host, its session, or the record of how it answered.
+        end: async (principal) => {
+          try {
+            await made.end(principal)
+          } finally {
+            kept.forget(principal)
+          }
+        },
+        onFork: (observer) => { observers.push(observer) },
+        launch: kept.launch,
+        lifetime: {
+          stateOf: kept.stateOf, failing: kept.failing, skipped: kept.skipped, conditionOf: kept.conditionOf, refusalOf: kept.refusalOf,
+          strike: kept.strike, outcomes: kept.outcomes, states: kept.states, onChange: kept.onChange
+        }
       })
     },
-    beforeQuit: async () => { await pool?.shutdown() }
+    beforeQuit: async () => {
+      lifetime?.shutdown()
+      await pool?.shutdown()
+    }
   }
 }
 

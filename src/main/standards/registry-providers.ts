@@ -4,6 +4,7 @@
 import type { Principal } from '../../broker/policy/principal.js'
 import { moduleCodeOf as moduleOf } from '../../broker/policy/standard-code.js'
 import { entryProvides } from '../../integrations/dependency-graph.js'
+import { GROUP_BY_TYPE } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import type { CodeProvider, ProviderTable } from './standard-router.js'
@@ -23,6 +24,11 @@ export interface RegistryProvidersOptions {
    * for each row each time the order is read, and the answer is kept while the row's pinned declaration is the same.
    */
   readonly hosted?: (entry: IntegrationEntry) => CodeProvider | undefined
+  /**
+   * Whether the integration behind a principal is left out of the order now because it keeps failing. In a group that tries its rows in
+   * the person's order the row is passed over; in a group with one active row the built-in beside it answers instead, or nothing does.
+   */
+  readonly skip?: (principal: Principal) => boolean
 }
 
 /** A row that serves one namespace or record type answers only for it, whatever else its provider serves. */
@@ -31,7 +37,7 @@ function restrictedTo (entry: IntegrationEntry, provider: CodeProvider): CodePro
   return { id: provider.id, name: provider.name, where: provider.where, codes: provider.codes, keys: [entry.key], call: (code, fn, args, context) => provider.call(code, fn, args, context) }
 }
 
-export function createRegistryProviders ({ integrations, held, coreFor, hosted }: RegistryProvidersOptions): RegistryProviders {
+export function createRegistryProviders ({ integrations, held, coreFor, hosted, skip }: RegistryProvidersOptions): RegistryProviders {
   const bound = new Map<string, string>()
   const hostedKept = new Map<string, { readonly hash: string | undefined, readonly provider: CodeProvider | undefined }>()
 
@@ -55,6 +61,15 @@ export function createRegistryProviders ({ integrations, held, coreFor, hosted }
       .sort((a, b) => a.order - b.order)
   }
 
+  const isSkipped = (entry: IntegrationEntry): boolean => entry.principal !== undefined && skip?.(entry.principal) === true
+
+  /** The built-in the browser ships for a key whose active row is skipped: the person's choice to go back to, if they have not turned it off. */
+  function builtInBeside (entry: IntegrationEntry, code: string): IntegrationEntry | undefined {
+    return integrations.entries().find((row) =>
+      row.builtIn && row.state !== 'off' && row.type === entry.type && row.key === entry.key && bound.has(row.id) && integrations.revocationOf(row) === undefined &&
+      entryProvides(row).some((provided) => moduleOf(provided) === code))
+  }
+
   function overrideFor (caller: Principal | undefined, code: string): string | undefined {
     if (caller === undefined) return undefined
     const overrides = integrations.grants.get(caller)?.providerOverrides
@@ -69,7 +84,10 @@ export function createRegistryProviders ({ integrations, held, coreFor, hosted }
     providersFor (code, caller) {
       const available = held(code)
       const taken = new Set<string>()
-      const answering = rowsFor(code).flatMap((entry) => {
+      const answering = rowsFor(code).flatMap((listed) => {
+        let entry: IntegrationEntry | undefined = listed
+        if (isSkipped(listed)) entry = GROUP_BY_TYPE[listed.type] === 'exclusive' ? builtInBeside(listed, code) : undefined
+        if (entry === undefined) return []
         const hostedProvider = hostedFor(entry)
         // A declaration with several rows answers once for each key it serves, not once for each row.
         if (hostedProvider !== undefined) {

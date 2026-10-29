@@ -1,0 +1,284 @@
+import { describe, expect, it, vi } from 'vitest'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { createStrikes, RETRY_AFTER_MS } from '../../../integrations/strikes.js'
+import type { AcquireResult, HostEvent, HostPool, HostSpec } from '../host-pool.js'
+import { createLifetimeManager } from '../lifetime-manager.js'
+import type { LifetimeManager } from '../lifetime-manager.js'
+
+const ORIGIN = 'https://offer.example'
+const principalOf = (id: string): string => integrationPrincipal(ORIGIN, id)!
+const IDLE = 1_000
+
+function specOf (id: string, background = false): HostSpec {
+  return { principal: principalOf(id), origin: ORIGIN, declarationId: id, kind: 'installed', allowedInPrivate: true, background, entryUrl: `${ORIGIN}/${id}.html`, source: { storage: undefined as never, bundleHash: 'h' } }
+}
+
+interface Rig {
+  readonly manager: LifetimeManager
+  readonly pool: Pick<HostPool, 'acquire' | 'sleep'> & { readonly acquired: string[], readonly slept: string[] }
+  readonly time: { at: number }
+  /** Runs every timer that is due at `time.at`. */
+  readonly fire: () => void
+  readonly timers: Array<{ at: number, run: () => void, cancelled: boolean }>
+  readonly send: (id: string, event: HostEvent) => void
+  readonly changes: string[]
+  readonly logs: string[]
+}
+
+function rig (options: { backgrounds?: string[], refuse?: Record<string, AcquireResult>, installed?: string[] } = {}): Rig {
+  const time = { at: 100_000 }
+  const timers: Rig['timers'] = []
+  const logs: string[] = []
+  const acquired: string[] = []
+  const slept: string[] = []
+  const background = new Set(options.backgrounds ?? [])
+  const pool: Rig['pool'] = {
+    acquired,
+    slept,
+    acquire: vi.fn(async (principal: string, resolve: () => HostSpec | null): Promise<AcquireResult> => {
+      acquired.push(principal)
+      resolve()
+      return options.refuse?.[principal] ?? { ok: true, adapter: {} as never }
+    }),
+    sleep: vi.fn(async (principal: string) => { slept.push(principal) })
+  }
+  const installed = options.installed ?? [...background]
+  const manager = createLifetimeManager({
+    pool,
+    specOf: (principal) => {
+      const id = installed.find((candidate) => principalOf(candidate) === principal)
+      return id === undefined ? null : specOf(id, background.has(id))
+    },
+    installed: () => installed.map(principalOf),
+    strikes: createStrikes({ now: () => time.at }),
+    idleMs: IDLE,
+    now: () => time.at,
+    setTimer: (run, ms) => {
+      const timer = { at: time.at + ms, run, cancelled: false }
+      timers.push(timer)
+      return () => { timer.cancelled = true }
+    },
+    log: (message) => { logs.push(message) }
+  })
+  const changes: string[] = []
+  manager.onChange((principal) => { changes.push(principal) })
+  return {
+    manager,
+    pool,
+    time,
+    timers,
+    logs,
+    changes,
+    fire: () => { for (const timer of timers.filter((candidate) => !candidate.cancelled && candidate.at <= time.at)) { timer.cancelled = true; timer.run() } },
+    send: (id, event) => { manager.onEvent(principalOf(id), event) }
+  }
+}
+
+const settle = async (): Promise<void> => { await new Promise<void>((resolve) => { setImmediate(resolve) }) }
+
+describe('what starts with the browser', () => {
+  it('starts the hosts that run in the background, one after the other, and no other', async () => {
+    const { manager, pool } = rig({ backgrounds: ['a', 'c'], installed: ['a', 'b', 'c'] })
+    await manager.launch()
+    expect(pool.acquired).toEqual([principalOf('a'), principalOf('c')])
+    expect(manager.stateOf(principalOf('a'))).toBe('running')
+    expect(manager.stateOf(principalOf('b'))).toBe('idle')
+  })
+
+  it('starts nothing when no integration asked for Background execution', async () => {
+    const { manager, pool } = rig({ installed: ['a', 'b'] })
+    await manager.launch()
+    expect(pool.acquired).toEqual([])
+  })
+
+  it('says why a background host could not be started past the cap, and keeps going', async () => {
+    const { manager, logs } = rig({ backgrounds: ['a', 'b'], refuse: { [principalOf('a')]: { ok: false, reason: 'at-capacity' } } })
+    await manager.launch()
+    expect(manager.stateOf(principalOf('b'))).toBe('running')
+    expect(manager.refusalOf(principalOf('a'))).toBe('at-capacity')
+    expect(logs.join('\n')).toContain('background')
+  })
+
+  it('never lets a failed launch end the browser', async () => {
+    const { manager, pool, logs } = rig({ backgrounds: ['a', 'b'] })
+    vi.mocked(pool.acquire).mockRejectedValueOnce(new Error('no session'))
+    await expect(manager.launch()).resolves.toBeUndefined()
+    expect(manager.stateOf(principalOf('b'))).toBe('running')
+    expect(logs.join('\n')).toContain('no session')
+  })
+})
+
+describe('an on-demand host', () => {
+  it('sleeps after it has gone unused for the idle time, and no sooner', async () => {
+    const { manager, pool, time, fire } = rig({ installed: ['a'] })
+    await manager.start(principalOf('a'))
+    time.at += IDLE - 1
+    fire()
+    expect(pool.slept).toEqual([])
+    time.at += 1
+    fire()
+    await settle()
+    expect(pool.slept).toEqual([principalOf('a')])
+    expect(manager.stateOf(principalOf('a'))).toBe('sleeping')
+  })
+
+  it('is kept awake by a call: the idle time counts from the last one', async () => {
+    const { manager, pool, time, fire } = rig({ installed: ['a'] })
+    await manager.start(principalOf('a'))
+    time.at += IDLE - 100
+    await manager.start(principalOf('a'))
+    time.at += 100
+    fire()
+    await settle()
+    expect(pool.slept).toEqual([])
+    time.at += IDLE
+    fire()
+    await settle()
+    expect(pool.slept).toEqual([principalOf('a')])
+  })
+
+  it('is idle again when its host has left, and starts afresh on the next call', async () => {
+    const { manager, send } = rig({ installed: ['a'] })
+    await manager.start(principalOf('a'))
+    send('a', { kind: 'exit' })
+    expect(manager.stateOf(principalOf('a'))).toBe('idle')
+    await manager.start(principalOf('a'))
+    expect(manager.stateOf(principalOf('a'))).toBe('running')
+  })
+
+  it('sleeps a host the supervisor started again after a crash, once it goes unused', async () => {
+    const { manager, pool, time, fire, send } = rig({ installed: ['a'] })
+    await manager.start(principalOf('a'))
+    send('a', { kind: 'exit' })
+    send('a', { kind: 'down', reason: 'exited with code 139', restarting: true })
+    send('a', { kind: 'up' })
+    time.at += IDLE
+    fire()
+    await settle()
+    expect(pool.slept).toEqual([principalOf('a')])
+  })
+
+  it('sets no timer for a host that runs in the background', async () => {
+    const { manager, pool, time, fire, timers } = rig({ backgrounds: ['a'] })
+    await manager.start(principalOf('a'))
+    time.at += IDLE * 1000
+    fire()
+    expect(timers).toHaveLength(0)
+    expect(pool.slept).toEqual([])
+  })
+
+  it('stops its timer when the host leaves', async () => {
+    const { manager, timers, send } = rig({ installed: ['a'] })
+    await manager.start(principalOf('a'))
+    send('a', { kind: 'exit' })
+    expect(timers.every((timer) => timer.cancelled)).toBe(true)
+  })
+})
+
+describe('a host that stops', () => {
+  it('is started again by the supervisor, and shows as starting meanwhile', async () => {
+    const { manager, send } = rig({ installed: ['a'] })
+    await manager.start(principalOf('a'))
+    send('a', { kind: 'exit' })
+    send('a', { kind: 'down', reason: 'exited with code 139', restarting: true })
+    expect(manager.stateOf(principalOf('a'))).toBe('starting')
+    send('a', { kind: 'up' })
+    expect(manager.stateOf(principalOf('a'))).toBe('running')
+  })
+
+  it('is failing after three crashes, and is put to sleep so the supervisor stops starting it', async () => {
+    const { manager, pool, send } = rig({ installed: ['a'] })
+    await manager.start(principalOf('a'))
+    for (let crash = 0; crash < 3; crash++) {
+      send('a', { kind: 'exit' })
+      send('a', { kind: 'down', reason: 'exited with code 139', restarting: true })
+    }
+    await settle()
+    expect(manager.failing(principalOf('a'))).toMatchObject({ strikes: 3, kind: 'crash' })
+    expect(manager.stateOf(principalOf('a'))).toBe('failed')
+    expect(pool.slept).toEqual([principalOf('a')])
+  })
+
+  it('counts neither a host put to sleep nor one that was ended as a crash', async () => {
+    const { manager, send } = rig({ installed: ['a'] })
+    await manager.start(principalOf('a'))
+    for (let stop = 0; stop < 5; stop++) {
+      send('a', { kind: 'exit' })
+      send('a', { kind: 'down', reason: 'stopped', restarting: false })
+    }
+    expect(manager.failing(principalOf('a'))).toBeUndefined()
+  })
+})
+
+describe('health', () => {
+  it('is failing after three deadlines missed, skipped for a while, and recovered by a clean answer', async () => {
+    const { manager, time } = rig({ installed: ['a'] })
+    const id = principalOf('a')
+    for (let miss = 0; miss < 3; miss++) manager.outcomes.missed(id)
+    expect(manager.failing(id)).toMatchObject({ strikes: 3, kind: 'deadline' })
+    expect(manager.skipped(id)).toBe(true)
+    time.at += RETRY_AFTER_MS + 1
+    expect(manager.skipped(id)).toBe(false)
+    manager.outcomes.answered(id)
+    expect(manager.failing(id)).toBeUndefined()
+    expect(manager.skipped(id)).toBe(false)
+  })
+
+  it('counts a reply that is not the shape the standard defines as a strike', () => {
+    const { manager } = rig({ installed: ['a'] })
+    const id = principalOf('a')
+    for (let bad = 0; bad < 3; bad++) manager.strike(id, 'malformed', 'getBalance answered something else')
+    expect(manager.failing(id)).toMatchObject({ kind: 'malformed' })
+  })
+
+  it('keeps no record for a provider that is not an integration, such as a built-in node', () => {
+    const { manager } = rig({ installed: ['a'] })
+    for (let miss = 0; miss < 5; miss++) manager.outcomes.missed('ipfs-provider')
+    expect(manager.failing('ipfs-provider')).toBeUndefined()
+    expect(manager.skipped('ipfs-provider')).toBe(false)
+  })
+
+  it('tells its listeners when an integration starts failing, when it recovers and when a host changes state', async () => {
+    const { manager, changes } = rig({ installed: ['a'] })
+    const id = principalOf('a')
+    await manager.start(id)
+    const before = changes.length
+    for (let miss = 0; miss < 3; miss++) manager.outcomes.missed(id)
+    expect(changes.slice(before)).toContain(id)
+    const failed = changes.length
+    manager.outcomes.answered(id)
+    expect(changes.length).toBeGreaterThan(failed)
+  })
+
+  it('logs why an integration started to fail, in words a report can carry', () => {
+    const { manager, logs } = rig({ installed: ['a'] })
+    for (let miss = 0; miss < 3; miss++) manager.outcomes.missed(principalOf('a'))
+    expect(logs.join('\n')).toContain('did not answer 3 times')
+  })
+
+  it('says a host that is up and well works, and one being made is starting', async () => {
+    const { manager } = rig({ installed: ['a'] })
+    const id = principalOf('a')
+    expect(manager.conditionOf(id)).toBeUndefined()
+    const started = manager.start(id)
+    expect(manager.conditionOf(id)).toEqual({ status: 'starting' })
+    await started
+    expect(manager.conditionOf(id)).toBeUndefined()
+  })
+
+  it('says a failing host fails, with when and why', () => {
+    const { manager, time } = rig({ installed: ['a'] })
+    const id = principalOf('a')
+    for (let miss = 0; miss < 3; miss++) manager.outcomes.missed(id)
+    expect(manager.conditionOf(id)).toEqual({ status: 'failing', reason: 'did not answer 3 times', since: time.at, strikes: 3 })
+  })
+
+  it('forgets an integration that is gone', async () => {
+    const { manager } = rig({ installed: ['a'] })
+    const id = principalOf('a')
+    for (let miss = 0; miss < 3; miss++) manager.outcomes.missed(id)
+    manager.forget(id)
+    expect(manager.failing(id)).toBeUndefined()
+    expect(manager.stateOf(id)).toBe('idle')
+  })
+})

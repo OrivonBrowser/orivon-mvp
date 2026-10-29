@@ -6,7 +6,8 @@ what a person accepted when an integration was installed or updated (`grant-reco
 integration needs one that needs it (`dependency-graph.ts`). The kill switch is here as data: the format and parsing of the
 revocation list and what it names (`revocations.ts`), the rows it turns off (`revoked-rows.ts`), and the namespaces and
 codes no integration may claim (`reserved.ts`). The messages a hosted integration and the browser exchange over a host's channel, and
-the checks on each, are `host-protocol.ts`. The design is in
+the checks on each, are `host-protocol.ts`. How long a hosted integration's host lives is `lifetime.ts` (its states, the ten idle
+minutes, who starts with the browser), and what counts against an integration that answers badly is `strikes.ts`. The design is in
 [`integrations.md`](../../docs/architecture/integrations.md), sections Registry and The kill switch.
 
 **What it depends on.** [`src/contracts/`](../contracts/), [`src/broker/policy/`](../broker/policy/) (principals,
@@ -78,3 +79,10 @@ exclusive group hands its place to the built-in that waits beside it, so a code 
 value and of reason, so the largest list stays under the 1 MiB cap of the fetch; it leaves out an entry that does not hold
 and counts it, and refuses a list dated more than a day ahead, which a mistaken clock or a hostile server could use to make
 every later list look older.
+
+**Lifetime and strikes are rules over a clock that comes in.** [`lifetime.ts`](lifetime.ts) steps a host between `idle`, `starting`,
+`running`, `sleeping` and `failed` and says which on-demand host is due to sleep; [`strikes.ts`](strikes.ts) keeps three strikes inside
+ten minutes as the line between working and failing, lets a call through a minute after the last strike, and clears the strikes on a
+clean answer. Neither reads a clock, starts a process or keeps a file: `src/main/integration-host/lifetime-manager.ts` supplies the
+clock and acts on the answers. A document that is up is `running` whatever was expected, because a host started while its
+predecessor was leaving finds the state `idle`.

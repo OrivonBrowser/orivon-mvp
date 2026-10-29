@@ -7,6 +7,7 @@ import { topLevel } from '../../standards/call-context.js'
 import { connectionIdOf } from '../../trust/score-provider.js'
 import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
 import type { PageScoreLookup } from '../browsing/page-score-lookup.js'
+import type { IntegrationLifetime } from '../integration-host/lifetime-manager.js'
 import { ENS_ID } from '../integrations/builtins/name-resolution.js'
 import { HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from '../integrations/builtins/network-nodes.js'
 import { publishWebsiteScore, type SubsystemContext } from '../registry.js'
@@ -60,7 +61,10 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
   // A node or the ENS resolver answers while its row in the registry is on, and in the place the person gave it. The Web3 Score rows are not bound here: the one provider above answers through the lookup, which asks every score row that is on, and it answers after the rows.
   if (ctx.integrations !== undefined) {
     const hosted = createHostedProviders(ctx, standards)
-    const table = createRegistryProviders({ integrations: ctx.integrations, held: (code) => standards.providers.held(code), coreFor: (code) => standards.providers.coreFor(code), hosted: hosted.providerFor })
+    // The record of how each hosted integration answers starts with the hosts, after the standards: it is read at each call.
+    const lifetime = (): IntegrationLifetime | undefined => ctx.integrationHost?.lifetime
+    standards.observe({ answered: (id) => { lifetime()?.outcomes.answered(id) }, missed: (id) => { lifetime()?.outcomes.missed(id) } })
+    const table = createRegistryProviders({ integrations: ctx.integrations, held: (code) => standards.providers.held(code), coreFor: (code) => standards.providers.coreFor(code), hosted: hosted.providerFor, skip: (principal) => lifetime()?.skipped(principal) === true })
     table.bind(HELIOS_ID, ETH_NET_PROVIDER_ID)
     table.bind(ENS_ID, ENS_PROVIDER_ID)
     table.bind(IPFS_NODE_ID, IPFS_PROVIDER_ID)

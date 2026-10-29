@@ -2,6 +2,7 @@
 // and its tracker, the providers that answer, and the connection levels shown beside them. `ctx.standards` is this.
 
 import { parseStandardCode } from '../../broker/policy/standard-code.js'
+import type { ProviderOutcomes } from '../../integrations/strikes.js'
 import type { UseRouter } from '../../broker/use-contracts.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import { createCallTracker, type CallTracker } from './call-tracker.js'
@@ -36,6 +37,8 @@ export interface StandardsService {
   readonly tracker: CallTracker
   readonly connectionLevels: ConnectionLevels
   readonly providers: ProviderBook
+  /** Tells `outcomes` which provider answered each call and which missed its deadline. The router asks at each call; none until this is called. */
+  observe (outcomes: ProviderOutcomes | undefined): void
 }
 
 export interface StandardsServiceOptions {
@@ -97,7 +100,8 @@ function createProviderBook (registry: StandardRegistryView): ProviderBook {
 export function createStandardsService ({ registry = liveRegistry(), now = Date.now }: StandardsServiceOptions = {}): StandardsService {
   const tracker = createCallTracker({ now })
   const providers = createProviderBook(registry.view)
-  const router = createStandardRouter({ registry: registry.view, providers, now, tracker })
+  let watching: ProviderOutcomes | undefined
+  const router = createStandardRouter({ registry: registry.view, providers, now, tracker, outcomes: () => watching })
   return {
     registry,
     view: registry.view,
@@ -105,6 +109,7 @@ export function createStandardsService ({ registry = liveRegistry(), now = Date.
     useRouter: router.forBroker,
     tracker,
     connectionLevels: createConnectionLevels(),
-    providers
+    providers,
+    observe: (outcomes) => { watching = outcomes }
   }
 }

@@ -1,0 +1,59 @@
+// How long a hosted integration runs. One that was given Background execution runs from the browser's start, with a tab of its site open
+// or none, and ends with the browser. One that was not starts when something calls it and sleeps after ten minutes without a call. The
+// states, and the two questions the manager asks of them. Pure: no clock is read and nothing is started.
+
+/** How long an on-demand host may go without a call before it sleeps. */
+export const IDLE_MS = 10 * 60_000
+
+/**
+ * `idle`: no host runs. `starting`: one is being made, or waits on the supervisor's backoff after a crash. `running`: its document is up.
+ * `sleeping`: it was told to leave and has not yet. `failed`: the browser has given up on it until a call answers well.
+ */
+export type LifetimeState = 'idle' | 'starting' | 'running' | 'sleeping' | 'failed'
+
+/** `ask`: something needs the host. `up`: its document is up. `sleep`: it is told to leave. `exit`: it left. `crash`: it left and the supervisor starts it again. `fail`: three strikes. `recover`: a call answered well. */
+export type LifetimeEvent = 'ask' | 'up' | 'sleep' | 'exit' | 'crash' | 'fail' | 'recover'
+
+/** What a host's health is when it is not simply working. */
+export type HostedCondition =
+  | { readonly status: 'starting' }
+  | { readonly status: 'needs-setup', readonly reason: string }
+  | { readonly status: 'failing', readonly reason: string, readonly since: number, readonly strikes: number }
+
+export function lifetimeStep (state: LifetimeState, event: LifetimeEvent): LifetimeState {
+  switch (event) {
+    case 'ask':
+      return state === 'running' ? 'running' : 'starting'
+    case 'up':
+      // A document that is up is a fact whatever was expected: a host started while its predecessor was leaving finds the state idle.
+      return state === 'failed' ? 'failed' : 'running'
+    case 'sleep':
+      return state === 'idle' || state === 'failed' ? state : 'sleeping'
+    case 'exit':
+      return state === 'failed' ? 'failed' : 'idle'
+    case 'crash':
+      return state === 'failed' ? 'failed' : 'starting'
+    case 'fail':
+      return 'failed'
+    case 'recover':
+      return state === 'failed' ? 'running' : state
+  }
+}
+
+export interface IdleFacts {
+  readonly background: boolean
+  /** When the host was last asked for (milliseconds since the epoch). */
+  readonly lastUsed: number
+  readonly now: number
+  readonly idleMs?: number
+}
+
+/** Whether a host has gone unused long enough to sleep. A host that runs in the background never does. */
+export function dueToSleep ({ background, lastUsed, now, idleMs = IDLE_MS }: IdleFacts): boolean {
+  return !background && now - lastUsed >= idleMs
+}
+
+/** The principals whose host starts with the browser: those with Background execution, in the order given. */
+export function wakesAtLaunch (hosts: ReadonlyArray<{ readonly principal: string, readonly background: boolean }>): string[] {
+  return hosts.filter((host) => host.background).map((host) => host.principal)
+}

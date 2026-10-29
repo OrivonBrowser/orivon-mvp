@@ -20,6 +20,8 @@ import { hostedChannelsOf } from '../standards/hosted-providers.js'
 import type { StandardsService } from '../standards/standards-service.js'
 import { conformanceStandIn, createHostCallSeam } from './dev-integration-calls.js'
 import type { HostCallSeam } from './dev-integration-calls.js'
+import { createLifetimeSeam } from './dev-integration-lifetime.js'
+import type { LifetimeSeam } from './dev-integration-lifetime.js'
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
 const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __ORIVON_DEV_GRANT_ENABLED__ === true
@@ -33,7 +35,7 @@ export interface HostFacts {
   readonly storagePath: string | null
 }
 
-export interface IntegrationHostSeam extends HostCallSeam {
+export interface IntegrationHostSeam extends HostCallSeam, LifetimeSeam {
   /** Installs what the site at `url` offers, the question answered Add to browser. */
   install: (url: string, ids?: readonly string[]) => Promise<InstallRunResult>
   /** Starts the host of `principal` and resolves once its document is up. */
@@ -92,6 +94,7 @@ export function installIntegrationHostSeam (install: InstallRunDeps, host: Integ
   watchPages(app, pages)
   globalThis.__orivonDevIntegrationHosting = {
     ...createHostCallSeam({ router: standards.router, providers: standards.providers, tracker: standards.tracker, channels: () => hostedChannelsOf(standards) }),
+    ...createLifetimeSeam(host.lifetime),
     install: async (url, ids) => await runner.install({ hintedUrl: url, ...(ids === undefined ? {} : { ids }) }),
     start: async (principal) => {
       const result = await host.start(principal)

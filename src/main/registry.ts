@@ -178,7 +178,7 @@ export interface SubsystemContext {
    * Published by `integrationInstallSubsystem`, listed below the loader, the broker and the integrations; a reader treats `undefined` as routine early in startup.
    */
   readonly integrationInstall: IntegrationInstall | undefined
-  /** The pool of sealed hosts (`./integration-host/`): starts one on demand, ends one before its integration is removed. Published by `integrationHostSubsystem`; `undefined` is an integration with no host. */
+  /** The pool of sealed hosts (`./integration-host/`) and how long each lives: starts one on demand or, for an integration with Background execution, with the browser; sleeps an idle one; ends one before its integration is removed. Published by `integrationHostSubsystem`; `undefined` is an integration with no host. */
   readonly integrationHost: IntegrationHost | undefined
   /**
    * What each row of the registry reports about itself: working, starting, needs setup or failing. Published once the
