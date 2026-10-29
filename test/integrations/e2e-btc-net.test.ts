@@ -87,12 +87,13 @@ it('[app:btc-net-0-1-reads-utxos-after-the-grant] the read profile answers the r
   // The read profile has no function that sends, however the page names it.
   expect(send).toEqual({ ok: false, code: 'absent' })
 
-  // Only mempool.space was asked, by reads, and a malformed address never left this computer.
-  expect(second.requests).toEqual([])
+  // Only mempool.space was asked, by reads, but for a transaction it does not know, which blockstream.info is asked before the answer is null; a malformed address never left this computer.
+  expect(second.requests.map((request) => `${request.method} ${request.url}`)).toEqual([`GET /tx/${UNKNOWN_TX}/hex`])
   expect(first.requests.every((request) => request.method === 'GET')).toBe(true)
   expect(first.requests.map((request) => request.url).filter((url) => url.includes('not'))).toEqual([])
 
   // With mempool.space down, blockstream.info answers the same read.
+  second.requests.length = 0
   first.down = true
   const failover = await runCode(site, view, READONLY, [{ fn: 'getBlockHeight' }, { fn: 'getUTXOs', args: [KNOWN_ADDRESS] }])
   expect(failover.steps[0]).toEqual({ ok: true, value: TIP_HEIGHT })
