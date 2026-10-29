@@ -180,7 +180,8 @@ function contentOf (provenance: SiteProvenance, pointersVerified: boolean): Cont
   if (refusedReport(provenance) !== undefined) return undefined
   const unprovenBy = unprovenNode(provenance)
   const unproven = unprovenBy === undefined ? {} : { unprovenBy }
-  if ('identity' in root && reportCheck(provenance)?.fixed !== true) return serverEvidence(provenance)
+  const check = 'identity' in root ? reportCheck(provenance) : undefined
+  if ('identity' in root && !(check?.ok === true && check.fixed)) return serverEvidence(provenance)
   if ('identity' in root) return { source: 'live', identity: root.identity, pointersVerified, ...unproven }
   if (root.kind === 'ddoc' && provenance.ddoc.status === 'unchecked') return serverEvidence(provenance)
   const evidence = root.kind === 'ddoc'
