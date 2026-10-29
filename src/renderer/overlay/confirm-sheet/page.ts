@@ -64,6 +64,8 @@ export const confirmSheetPage: OverlayPage = {
     root.setAttribute('role', 'alertdialog')
     root.setAttribute('aria-modal', 'true')
     content.append(root)
+    // The answer is given and the account is signing: Escape must not take the sheet, and the wash with it, off the screen.
+    root.addEventListener('keydown', (event) => { if (event.key === 'Escape' && showing?.phase === 'waiting') event.preventDefault() })
     let armTimer: ReturnType<typeof setTimeout> | undefined
     let againTimer: ReturnType<typeof setTimeout> | undefined
     let drawing = 0

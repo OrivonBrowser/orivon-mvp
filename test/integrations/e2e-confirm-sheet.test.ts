@@ -153,6 +153,11 @@ it('the sheet draws the asker, the facts and the buttons over a dimmed page, sig
     await sheet.waitForSelector('.cs[data-phase="waiting"]')
     expect(await confirmGone(app)).toBe(false)
     expect(await coverShown(app)).toBe(true)
+    // Escape does not take a sheet whose answer is given off the screen while the account signs.
+    await sheet.keyboard.press('Escape')
+    await delay(ABSENCE_SETTLE_MS)
+    expect(await confirmGone(app)).toBe(false)
+    expect(await coverShown(app)).toBe(true)
 
     await failConfirm(app, n, 'No device')
     await sheet.waitForSelector('.cs[data-phase="failed"]')
