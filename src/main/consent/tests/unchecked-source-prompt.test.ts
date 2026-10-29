@@ -89,6 +89,36 @@ describe('uncheckedSourceQuestion', () => {
   })
 })
 
+describe('the groups of standard codes it holds', () => {
+  const OTHERS = [
+    { key: 'use:CRYPTO_ACCESS_0_1:sign', words: 'Sign messages with your keys', detail: 'CRYPTO_ACCESS_0_1', risk: 9, icon: 'code-network' },
+    { key: 'use:ETH_NET_0_1:broadcast', words: 'Send transactions', risk: 8, icon: 'code-network' }
+  ]
+
+  it('has a switch for each after the capability grants, on, with its words, its detail and its risk', () => {
+    const { choices } = uncheckedSourceQuestion(facts({ others: OTHERS }))
+    expect(choices).toHaveLength(GRANTS.length + OTHERS.length)
+    expect(choices?.slice(GRANTS.length)).toEqual([
+      { id: '2', icon: 'code-network', message: 'Sign messages with your keys', detail: 'CRYPTO_ACCESS_0_1', warning: true, on: true, risk: 'high' },
+      { id: '3', icon: 'code-network', message: 'Send transactions', warning: true, on: true, risk: 'high' }
+    ])
+  })
+
+  it('is asked for a site that holds only these, with no capability grant at all', () => {
+    expect(uncheckedSourceQuestion(facts({ grants: [], others: OTHERS })).choices?.map((choice) => choice.id)).toEqual(['0', '1'])
+  })
+
+  it('names the ones switched off beside the capability grants, by key, and never keeps one it did not offer', async () => {
+    askQuestion.mockReset()
+    askQuestion.mockResolvedValueOnce(pressed(LOAD, ['0', '3', '9']))
+    expect(await askAboutUncheckedSource(undefined, facts({ others: OTHERS }))).toEqual({
+      load: true,
+      kept: [GRANTS[0].key, OTHERS[1].key],
+      dropped: [GRANTS[1].key, OTHERS[0].key]
+    })
+  })
+})
+
 describe('long keys', () => {
   it('are kept through the panel\'s cleaning, which cuts a long choice id', async () => {
     const hosts = Array.from({ length: 200 }, (_, i) => `host${i}.example.org:443`)
