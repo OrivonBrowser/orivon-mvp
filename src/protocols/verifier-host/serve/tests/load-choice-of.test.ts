@@ -19,7 +19,9 @@ describe("the person's choice a request carries", () => {
     expect(loadChoiceOf(request({ 'x-orivon-hold-unchecked': 'https' }))).toEqual({ crossCheck: false, holdUnchecked: ['https'] })
     expect(loadChoiceOf(request({ 'x-orivon-hold-unchecked': 'http' }))).toEqual({ crossCheck: false, holdUnchecked: ['http'] })
     expect(loadChoiceOf(request({ 'x-orivon-hold-unchecked': 'https,http' }))).toEqual({ crossCheck: false, holdUnchecked: ['https', 'http'] })
-    for (const forged of ['true', '0', 'yes', '', '1', '1 ', ' https', 'HTTPS', 'http,https', 'https,https', 'https,', 'https, http', 'ftp', 'https,ftp']) expect(loadChoiceOf(request({ 'x-orivon-hold-unchecked': forged })), forged).toEqual({ crossCheck: false })
+    expect(loadChoiceOf(request({ 'x-orivon-hold-unchecked': 'node' }))).toEqual({ crossCheck: false, holdUnchecked: ['node'] })
+    expect(loadChoiceOf(request({ 'x-orivon-hold-unchecked': 'https,http,node' }))).toEqual({ crossCheck: false, holdUnchecked: ['https', 'http', 'node'] })
+    for (const forged of ['true', '0', 'yes', '', '1', '1 ', ' https', 'HTTPS', 'http,https', 'https,https', 'https,', 'https, http', 'ftp', 'https,ftp', 'node,https', 'Node']) expect(loadChoiceOf(request({ 'x-orivon-hold-unchecked': forged })), forged).toEqual({ crossCheck: false })
   })
 
   it('marks a site that keeps data only for the value 1 the shell stamps', () => {
@@ -43,6 +45,7 @@ describe("the person's choice a request of the shell carries", () => {
   it('carries the hold over the transports it names, each once, https first, and over none that is not one', () => {
     expect(choiceOfRequest({ holdUnchecked: ['https', 'http'] })).toEqual({ crossCheck: false, holdUnchecked: ['https', 'http'] })
     expect(choiceOfRequest({ holdUnchecked: ['http'] })).toEqual({ crossCheck: false, holdUnchecked: ['http'] })
+    expect(choiceOfRequest({ holdUnchecked: ['node', 'https'] })).toEqual({ crossCheck: false, holdUnchecked: ['https', 'node'] })
     expect(choiceOfRequest({ holdUnchecked: ['http', 'https', 'http'] })).toEqual({ crossCheck: false, holdUnchecked: ['https', 'http'] })
     expect(choiceOfRequest({ holdUnchecked: ['ftp', 'http', 7] as never })).toEqual({ crossCheck: false, holdUnchecked: ['http'] })
     for (const forged of [true, 'https', 1, null, false, [], ['ftp'], {}]) expect(choiceOfRequest({ holdUnchecked: forged as never }), JSON.stringify(forged)).toEqual({ crossCheck: false })

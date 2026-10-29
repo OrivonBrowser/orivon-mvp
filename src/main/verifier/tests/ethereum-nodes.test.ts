@@ -1,0 +1,92 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { EthProviderEntry } from '../../../protocols/verifier-host/protocol.js'
+import type { CodeProvider } from '../../standards/standard-router.js'
+import { createEthereumNodes } from '../ethereum-nodes.js'
+
+const provider = (id: string, name: string, change: Partial<CodeProvider> = {}): CodeProvider => ({ id, name, where: 'this computer', codes: ['ETH_NET_0_1'], call: async () => null, ...change })
+
+const HELIOS = provider('builtin-ethereum', 'Orivon light client')
+const LONG_ID = `integration:${'a'.repeat(120)}#node`
+
+function setup (initial: CodeProvider[]) {
+  let order = initial
+  const sent: Array<readonly EthProviderEntry[]> = []
+  const nodes = createEthereumNodes({
+    standards: () => ({ providers: { providersFor: () => order }, groupsOf: () => ['read'] }),
+    send: (list) => { sent.push(list) },
+    log: () => {}
+  })
+  return { nodes, sent, move: (next: CodeProvider[]) => { order = next } }
+}
+
+describe('the Ethereum nodes the host is told of', () => {
+  it('lists the nodes in the person\'s order, the light client as itself and the others by a short handle', () => {
+    const { nodes } = setup([provider(LONG_ID, 'dRPC'), HELIOS])
+    const list = nodes.entries()
+    expect(list?.[1]).toEqual({ kind: 'helios' })
+    expect(list?.[0]).toMatchObject({ kind: 'node', name: 'dRPC' })
+    const handle = (list?.[0] as { handle: string }).handle
+    expect(handle).toMatch(/^[a-z0-9]{1,32}$/)
+    expect(nodes.providerOf(handle)).toBe(LONG_ID)
+  })
+
+  it('has no list before the standards exist', () => {
+    const nodes = createEthereumNodes({ standards: () => undefined, send: () => {} })
+    expect(nodes.entries()).toBeUndefined()
+  })
+
+  it('gives the same handle to the same node whatever its place', () => {
+    const { nodes, move } = setup([provider('a', 'A'), HELIOS])
+    const first = nodes.entries()?.[0]
+    move([HELIOS, provider('a', 'A')])
+    expect(nodes.entries()?.[1]).toEqual(first)
+  })
+
+  it('maps no handle that the last list did not give, and forgets the handles of the one before', () => {
+    const { nodes, move } = setup([provider('a', 'A'), HELIOS])
+    const handle = (nodes.entries()?.[0] as { handle: string }).handle
+    expect(nodes.providerOf('nffffffffffff')).toBeUndefined()
+    move([HELIOS])
+    nodes.entries()
+    expect(nodes.providerOf(handle)).toBeUndefined()
+  })
+
+  it('leaves out a node that answers only some of the groups the read-only code keeps', () => {
+    const { nodes } = setup([provider('narrow', 'Narrow', { groups: { ETH_NET_0_1: ['broadcast'] } }), provider('reads', 'Reads', { groups: { ETH_NET_0_1: ['read'] } }), HELIOS])
+    expect(nodes.entries()?.map((entry) => entry.kind === 'node' ? entry.name : 'helios')).toEqual(['Reads', 'helios'])
+  })
+
+  it('names a node as the person can be shown it: no control characters, at most 64 long, and something when it has no name', () => {
+    const { nodes } = setup([provider('a', 'd‮RPC'), provider('b', 'n'.repeat(100)), provider('c', '​'), HELIOS])
+    const names = nodes.entries()?.flatMap((entry) => entry.kind === 'node' ? [entry.name] : [])
+    expect(names).toEqual(['dRPC', 'n'.repeat(64), 'Ethereum node'])
+  })
+
+  it('is not told of a node twice, and holds at most sixteen', () => {
+    const many = Array.from({ length: 20 }, (_, i) => provider(`node-${String(i)}`, `Node ${String(i)}`))
+    const { nodes } = setup([many[0]!, many[0]!, ...many.slice(1), HELIOS])
+    expect(nodes.entries()?.length).toBe(16)
+  })
+
+  it('sends the host a list when the registry changed it, and only then', () => {
+    const { nodes, sent, move } = setup([HELIOS])
+    nodes.entries()
+    nodes.changed()
+    expect(sent).toEqual([])
+    move([provider('a', 'A'), HELIOS])
+    nodes.changed()
+    nodes.changed()
+    expect(sent.length).toBe(1)
+    expect(sent[0]?.[1]).toEqual({ kind: 'helios' })
+    move([HELIOS])
+    nodes.changed()
+    expect(sent.length).toBe(2)
+  })
+
+  it('does not send before it knows what the host holds', () => {
+    const send = vi.fn()
+    const nodes = createEthereumNodes({ standards: () => undefined, send })
+    nodes.changed()
+    expect(send).not.toHaveBeenCalled()
+  })
+})

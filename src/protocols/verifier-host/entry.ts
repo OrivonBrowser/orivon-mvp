@@ -88,6 +88,14 @@ function main (): void {
       host?.then((running) => { running.loadOrder(message.order) }, () => {})
       return
     }
+    if (message.type === 'eth-providers') {
+      host?.then((running) => { running.ethProviders(message.providers) }, () => {})
+      return
+    }
+    if (message.type === 'code-reply') {
+      host?.then((running) => { running.codeReply(message) }, () => {})
+      return
+    }
     if (message.type === 'cancel') {
       requests.cancel(message.id)
       return

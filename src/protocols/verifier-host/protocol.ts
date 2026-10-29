@@ -16,6 +16,14 @@ export const BLOCK_ROOT_PATTERN = /^0x[0-9a-f]{64}$/
 export const ETH_READONLY_CODE = 'ETH_NET_0_1_READONLY'
 export const MAX_ON_BEHALF_OF = 300
 
+/** The most Ethereum nodes the host is told of, the longest handle that names one, and the most arguments and the longest time one call to a node may carry. */
+export const MAX_ETH_PROVIDERS = 16
+export const MAX_ETH_HANDLE = 32
+export const MAX_CODE_CALL_ARGS = 8
+export const MAX_CODE_CALL_MS = 60_000
+/** A handle as main makes it: lower case letters and digits, so it names a node and nothing else. */
+export const ETH_HANDLE_PATTERN = /^[a-z0-9]{1,32}$/
+
 /** The longest URL a pointer may carry, as a browser's own address limit is. */
 export const MAX_POINTER_URL = 2048
 /** The longest source or row identifier a message may carry. */
@@ -98,6 +106,19 @@ export const MAX_HELD_SERVER = 261
 export interface NodeWanted { readonly type: 'node-wanted', readonly node: string }
 /** What main says the local node `node` is doing, as its answer to `node-wanted` and whenever it changes. */
 export interface NodeNotice { readonly type: 'node', readonly node: string, readonly state: LocalNodeState['state'], readonly reason?: string }
+
+/**
+ * One Ethereum node of the person's order, as the host is told of it. `helios` is the light client the host runs itself, wherever it
+ * sits in the order. A `node` is any other provider, which only main can reach: `handle` is the short name main gave it (the host
+ * hands it back to say which node to ask; main refuses one it did not give), `name` what the person sees.
+ */
+export type EthProviderEntry =
+  | { readonly kind: 'helios' }
+  | { readonly kind: 'node', readonly handle: string, readonly name: string }
+
+/** Why a call to a node got no answer: the codes a call through the standards ends in. */
+export type CodeCallFailure = 'unavailable' | 'timeout' | 'denied' | 'limit' | 'invalid' | 'closed'
+export const CODE_CALL_FAILURES: readonly CodeCallFailure[] = ['unavailable', 'timeout', 'denied', 'limit', 'invalid', 'closed']
 
 export interface HostConfig {
   readonly port: number
@@ -183,6 +204,8 @@ export interface HostConfig {
   readonly recordUrlsOnLoopback?: true
   /** Test builds only: the loopback JSON-RPC endpoint that answers an Ethereum read in place of the light client, proving nothing. */
   readonly fixtureEthRpc?: string
+  /** The Ethereum nodes that answer a name, in the person's order (`eth-providers` changes it while the host runs). Absent: the light client alone. */
+  readonly ethProviders?: readonly EthProviderEntry[]
 }
 
 export type LightClientState =
@@ -333,6 +356,11 @@ export type ToHost =
   | { readonly type: 'ipfs-lookup', readonly allowed: boolean }
   /** The person changed the load order: from the next mount, sources are tried in this order. */
   | { readonly type: 'load-order', readonly order: readonly LoadRow[] }
+  /** The person's Ethereum nodes changed: no mount made under the old order is served again, and the next name is read through this one. */
+  | { readonly type: 'eth-providers', readonly providers: readonly EthProviderEntry[] }
+  /** The answer to `code-call` `id`, or why there is none. */
+  | { readonly type: 'code-reply', readonly id: number, readonly ok: true, readonly value: unknown }
+  | { readonly type: 'code-reply', readonly id: number, readonly ok: false, readonly code: CodeCallFailure }
 
 /**
  * A load of `host` reached a row nothing can check while the shell held the site back from one, and was answered with the holding page.
@@ -344,6 +372,8 @@ export interface SourceHeldNotice {
   readonly host: string
   readonly row: string
   readonly server?: string
+  /** The Ethereum node that said where the name points without proving it, for a load held because of that and not because of a server. */
+  readonly node?: string
   readonly navigation: boolean
 }
 
@@ -368,3 +398,10 @@ export type FromHost =
    * `onBehalfOf` says whom the wait serves ("load of bisq.eth"). Only `ETH_NET_0_1_READONLY` is a code the host waits on.
    */
   | { readonly type: 'code-wait', readonly id: number, readonly code: typeof ETH_READONLY_CODE, readonly onBehalfOf: string, readonly state: 'start' | 'end' }
+  /**
+   * The host asks the Ethereum node `provider` (a handle main gave it) to answer one function of the read-only code, for the load `onBehalfOf` names,
+   * within `deadlineMs`. Main answers with `code-reply` of the same `id`, and only for a handle it last sent; it never walks on to another node.
+   */
+  | { readonly type: 'code-call', readonly id: number, readonly code: typeof ETH_READONLY_CODE, readonly fn: string, readonly args: readonly unknown[], readonly deadlineMs: number, readonly onBehalfOf: string, readonly provider: string }
+  /** The host no longer waits for the answer to `code-call` `id`: main stops that call. */
+  | { readonly type: 'code-cancel', readonly id: number }

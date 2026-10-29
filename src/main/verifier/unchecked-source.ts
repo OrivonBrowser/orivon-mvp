@@ -109,15 +109,15 @@ export function createUncheckedSource<Tab extends Reloadable> (deps: UncheckedSo
       return
     }
     await refresh(origin)
-    const transport: HeldTransport = notice.row === 'http' ? 'http' : 'https'
+    const transport: HeldTransport = notice.node !== undefined ? 'node' : notice.row === 'http' ? 'http' : 'https'
     const grants = unconfirmed(origin, transport)
     if (grants.length === 0) {
       // Nothing is held any more (the grants were revoked meanwhile): the page loads as it was asked to.
       reload(origin)
       return
     }
-    console.log(`[verifier] ${origin} holds permissions given while its files were checked, so its ${notice.row} source is held back until the person answers`)
-    const facts: UncheckedSourceFacts = { origin, name: new URL(origin).host, server: notice.server ?? 'its server', scheme: transport, grants }
+    console.log(`[verifier] ${origin} holds permissions given while its files were checked, so ${notice.node === undefined ? `its ${notice.row} source` : `what ${notice.node} said`} is held back until the person answers`)
+    const facts: UncheckedSourceFacts = { origin, name: new URL(origin).host, server: notice.server ?? 'its server', scheme: transport === 'http' ? 'http' : 'https', ...(notice.node !== undefined && { node: notice.node }), grants }
     const answer = await askAboutUncheckedSource(deps.callerFor(tab), facts, signal)
     if (!answer.load) {
       declined.add(origin)

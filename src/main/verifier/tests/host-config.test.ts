@@ -70,6 +70,7 @@ describe('buildHostConfig', () => {
     store: () => store,
     listeningGate: new ListeningGate(1_000),
     lightClientSwitchedOff: () => true,
+    ethProviders: () => undefined,
     throughTunnel: () => {}
   })
 
@@ -102,6 +103,12 @@ describe('buildHostConfig', () => {
     expect((await buildHostConfig(inputs('gateways'))).loadOrder).toEqual(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))
     vi.mocked(ethTestSeam).mockReturnValue(seam())
     expect((await buildHostConfig(inputs('node'))).loadOrder).toEqual(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))
+  })
+
+  it('hands the host the Ethereum nodes in the order main holds them, and none before the standards exist', async () => {
+    const providers = [{ kind: 'node' as const, handle: 'n1', name: 'dRPC' }, { kind: 'helios' as const }]
+    expect((await buildHostConfig({ ...inputs('node'), ethProviders: () => providers })).ethProviders).toEqual(providers)
+    expect(await buildHostConfig(inputs('node'))).not.toHaveProperty('ethProviders')
   })
 
   it('gives the node while its row is Ask, and none while it is Off', async () => {

@@ -588,6 +588,56 @@ describe('ProtocolRegistry.walk', () => {
       await registryOf({ https }).mountCandidate('a.eth', { row: 'https', record: server('https') }, [server('https')], keeps)
       expect(https.calls).toHaveLength(1)
     })
+
+    describe('a load an Ethereum node that does not prove its answers pointed at', () => {
+      const by = (provider: string, proven: boolean): NameRecord['provenance'] => ({ via: 'chain', block: 1, offchain: false, answeredBy: { id: 'n1', provider, proven } })
+      const unproven = (record: NameRecord, provider = 'dRPC'): NameRecord => ({ ...record, provenance: by(provider, false) })
+      const nodeHeld = request({ holdUnchecked: ['node'] })
+
+      it('ends in SourceHeld naming the node at a source that is checked in itself, and fetches nothing from it', async () => {
+        const ipfs = source('ipfs-node')
+        const error = await registryOf({ 'ipfs-node': ipfs }).walk('a.eth', [unproven(contenthash())], nodeHeld).catch((e: unknown) => e)
+        expect(error).toBeInstanceOf(SourceHeld)
+        expect(error).toMatchObject({ failure: 'unavailable', row: 'ipfs-node', node: 'dRPC' })
+        expect((error as SourceHeld).message).toContain('dRPC')
+        expect(ipfs.calls).toEqual([])
+        expect(events).toEqual([])
+      })
+
+      it('holds an https row a DDOC record covers, for the node chose the record that covers it', async () => {
+        const https = source('https', async () => mounted('https', null))
+        const error = await registryOf({ https }).walk('a.eth', [unproven(server('https')), unproven(anchor)], nodeHeld).catch((e: unknown) => e)
+        expect(error).toMatchObject({ row: 'https', node: 'dRPC', server: 'example.com' })
+        expect(https.calls).toEqual([])
+      })
+
+      it('names the node, not a server, for an https server it pointed at: the hold is of the node', async () => {
+        const https = source('https', async () => mounted('https', null))
+        const walkHeld = request({ holdUnchecked: ['https', 'http', 'node'] })
+        const error = await registryOf({ https }).walk('a.eth', [unproven(server('https'))], walkHeld).catch((e: unknown) => e)
+        expect(error).toMatchObject({ row: 'https', node: 'dRPC' })
+      })
+
+      it('loads what the light client proved, a fixed address, and a node when the node is not held', async () => {
+        const ipfs = source('ipfs-node')
+        const proved = contenthash()
+        expect((await registryOf({ 'ipfs-node': ipfs }).walk('a.eth', [proved], nodeHeld)).site.servedFrom?.source).toBe('ipfs-node')
+        const address: NameRecord = { ...contenthash(), provenance: { via: 'address' } }
+        expect((await registryOf({ 'ipfs-node': source('ipfs-node') }).walk('a.eth', [address], nodeHeld)).site.servedFrom?.source).toBe('ipfs-node')
+        const unheld = source('ipfs-node')
+        expect((await registryOf({ 'ipfs-node': unheld }).walk('a.eth', [unproven(contenthash())], request({ holdUnchecked: ['https', 'http'] }))).site.servedFrom?.source).toBe('ipfs-node')
+        expect((await registryOf({ 'ipfs-node': source('ipfs-node') }).walk('a.eth', [unproven(contenthash())], request())).site.servedFrom?.source).toBe('ipfs-node')
+      })
+
+      it('holds the cross-check\'s second source the same way', async () => {
+        const ipfs = source('ipfs-node')
+        const record = unproven(contenthash())
+        await expect(registryOf({ 'ipfs-node': ipfs }).mountCandidate('a.eth', { row: 'ipfs-node', record }, [record], { signal: signal(), holdUnchecked: ['node'] })).rejects.toMatchObject({ node: 'dRPC' })
+        expect(ipfs.calls).toEqual([])
+        await registryOf({ 'ipfs-node': ipfs }).mountCandidate('a.eth', { row: 'ipfs-node', record }, [record], { signal: signal(), holdUnchecked: ['https', 'http'] })
+        expect(ipfs.calls).toHaveLength(1)
+      })
+    })
   })
 
   describe('a site that keeps data in this browser', () => {

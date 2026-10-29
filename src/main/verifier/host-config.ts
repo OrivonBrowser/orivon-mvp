@@ -5,7 +5,7 @@
 
 import { withIpfsSource } from '../../protocols/resolution/load-order.js'
 import type { LoadRow } from '../../protocols/resolution/load-order.js'
-import type { HostConfig } from '../../protocols/verifier-host/protocol.js'
+import type { EthProviderEntry, HostConfig } from '../../protocols/verifier-host/protocol.js'
 import type { RouteService } from '../route/route-service.js'
 import type { CheckpointRenewal } from './checkpoint-renewal.js'
 import { DEFAULT_ENDPOINTS } from './endpoints.js'
@@ -25,6 +25,8 @@ export interface HostConfigInputs {
   readonly loadOrder: () => readonly LoadRow[]
   readonly ipfsLookupServiceChoice: () => boolean
   readonly routesOf: () => RouteService | undefined
+  /** The Ethereum nodes that answer a name, in the person's order; undefined until the standards exist, when the light client answers alone. */
+  readonly ethProviders: () => readonly EthProviderEntry[] | undefined
   readonly renewal: CheckpointRenewal
   readonly store: () => VerifierStore
   readonly listeningGate: ListeningGate
@@ -72,6 +74,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
   }
   const gateways = seam?.gateways ?? DEFAULT_ENDPOINTS.gateways
   const loadOrder = effectiveLoadOrder(inputs.loadOrder(), seam)
+  const ethProviders = inputs.ethProviders()
   return {
     port: loopbackPort(),
     ...lightClient,
@@ -93,6 +96,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     swarmFeedIndexes: stored.swarmFeedIndexes(),
     ...(seam === undefined ? {} : { fixtures: seam.fixtures }),
     ...(seam?.recordUrlsOnLoopback === true && { recordUrlsOnLoopback: true as const }),
-    ...(seam?.ethRpc !== undefined && { fixtureEthRpc: seam.ethRpc })
+    ...(seam?.ethRpc !== undefined && { fixtureEthRpc: seam.ethRpc }),
+    ...(ethProviders !== undefined && { ethProviders })
   }
 }

@@ -307,6 +307,20 @@ describe('the grants a person confirmed for a site', () => {
     expect(store.confirmedGrants(SITE, 'https')).toEqual([KEY])
   })
 
+  it('keeps a confirmation for a load an Ethereum node pointed at apart from the two web transports, and reads it back from the file', async () => {
+    const file = tempFile()
+    const store = new LoadChoicesStore(file)
+    store.confirmGrants(SITE, [KEY], 'node')
+    store.confirmGrants(SITE, [OTHER], 'https')
+    await store.flush()
+    expect(store.confirmedGrants(SITE, 'node')).toEqual([KEY])
+    expect(store.confirmedGrants(SITE, 'https')).toEqual([OTHER])
+    expect(store.confirmedGrants(SITE, 'http')).toEqual([])
+    const again = new LoadChoicesStore(file)
+    expect(again.confirmedGrants(SITE, 'node')).toEqual([KEY])
+    expect(again.confirmedGrants(SITE, 'https')).toEqual([OTHER])
+  })
+
   it('keeps a confirmation for the transport it was given over, and none covers the other', () => {
     const store = new LoadChoicesStore(null)
     store.confirmGrants(SITE, [KEY, OTHER], 'https')
