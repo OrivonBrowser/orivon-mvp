@@ -10,6 +10,7 @@ import { devTurnedOffOf } from '../dev/dev-integrations.js'
 import { detailDeps } from '../integrations/detail-deps.js'
 import { dialogCallerFor } from '../install/dialog-caller.js'
 import { integrationsDomain } from '../integrations/integrations-domain.js'
+import { librariesFacts } from '../libraries/library-rows.js'
 import { OFFICIAL_MODULES } from '../../standards/official/index.js'
 import { readExtensionFacts } from '../extensions/extensions-view-runner.js'
 import { pickExtensionFile, pickExtensionFolder } from '../extensions/extensions-picker-runner.js'
@@ -207,6 +208,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       },
       findOne: (code) => { ctx.catalogue?.findOne(code).catch((error: unknown) => { console.error('[integrations] could not open the sheet that finds a provider:', error) }) },
       ...(health === undefined ? {} : { healthOf: health.healthOf }),
+      ...librariesFacts(ctx),
       ...detailDeps(ctx)
     }),
     pages: pagesDomain(services.windows),

@@ -1,0 +1,72 @@
+// The Libraries list: the shared copies of libraries this computer holds, drawn from the store rather than from the registry's
+// rows (a library is a cache keyed by its hash, with no state and no switch). Each reads its name and version, how many Web3sites
+// use it, its size and the start of its hash, and is removed with two presses: a site that finds none brings its own copy again.
+import { h, replaceChildren } from '../../shared/dom.js'
+import { letterTile } from '../../shared/letter-tile.js'
+import { libraryFacts } from '../library-words.js'
+import type { LibraryRow } from '../library-words.js'
+import type { PageContext, Reply, Snapshot, TypeInfo, TypeView } from '../types.js'
+import { command } from './command.js'
+import { isArmed, press } from './two-press.js'
+
+type Answer = Reply | { readonly ok: true, readonly libraries: readonly LibraryRow[] }
+
+const removeKey = (row: LibraryRow): string => `library:${row.sha256}`
+
+function removeButton (row: LibraryRow, ctx: PageContext, removed: () => void): HTMLElement {
+  const armed = isArmed(removeKey(row))
+  const button = h('button', {
+    className: armed ? 'btn danger small armed' : 'btn danger small',
+    type: 'button',
+    textContent: armed ? 'Press again: sites bring their own copy again' : 'Remove',
+    onclick: () => { press(removeKey(row), () => { command(ctx, 'removeLibrary', { sha256: row.sha256 }, removed) }) }
+  })
+  button.setAttribute('aria-label', armed ? `Confirm removing ${row.name}` : `Remove ${row.name}`)
+  button.dataset['focus'] = `${removeKey(row)}:remove`
+  return button
+}
+
+function libraryItem (row: LibraryRow, ctx: PageContext, removed: () => void): HTMLElement {
+  const facts = h('span', { className: 'row-origin', textContent: libraryFacts(row) })
+  facts.title = `sha256:${row.sha256}`
+  return h('li', { className: 'irow library-row' },
+    letterTile(row.name, 'row-tile', 'div'),
+    h('div', { className: 'row-main' },
+      h('span', { className: 'row-name library-name', textContent: `${row.name} ${row.version}` }),
+      facts),
+    ctx.isPrivate ? null : removeButton(row, ctx, removed))
+}
+
+export function librariesView (): TypeView {
+  /** The rows last drawn and the snapshot they were asked against: the same snapshot needs no new ask. */
+  let held: { readonly snapshot: Snapshot, readonly rows: readonly LibraryRow[] } | null = null
+  let latest = 0
+
+  function ask (ctx: PageContext): void {
+    const turn = ++latest
+    const asked = ctx.snapshot
+    void ctx.request<Answer | undefined>('libraries').then((answer) => {
+      if (turn !== latest) return
+      held = { snapshot: asked, rows: answer !== undefined && answer.ok && 'libraries' in answer ? answer.libraries : [] }
+      ctx.repaint()
+    })
+  }
+
+  return {
+    render: (root: HTMLElement, info: TypeInfo, ctx: PageContext) => {
+      if (held === null || held.snapshot !== ctx.snapshot) ask(ctx)
+      const rows = held?.rows
+      replaceChildren(root,
+        h('h2', { className: 'type-title', textContent: info.label }),
+        h('p', { className: 'type-blurb', textContent: info.blurb }),
+        rows === undefined
+          ? null
+          : rows.length === 0
+            ? h('div', { className: 'empty-state compact' },
+              h('strong', { textContent: 'Nothing here yet' }),
+              h('p', { className: 'muted', textContent: 'A library is kept the first time a Web3site you keep offline loads one.' }))
+            : h('ul', { className: 'rows', role: 'list', 'aria-label': info.label }, ...rows.map((row) => libraryItem(row, ctx, () => { ask(ctx) }))))
+    },
+    leave: () => { held = null; latest += 1 }
+  }
+}
