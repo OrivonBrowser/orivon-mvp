@@ -62,7 +62,7 @@ function routeProfile (userData: string, settings: Record<string, unknown>, rout
   const path = join(userData, 'settings.json')
   const kept = JSON.parse(readFileSync(path, 'utf8')) as { version: number, values: Record<string, unknown> }
   writeFileSync(path, JSON.stringify({ ...kept, values: { ...kept.values, ...settings } }))
-  writeFileSync(join(userData, 'routes.json'), JSON.stringify({ version: 1, profiles: 1, kinds: 1, off: [], apart: [], apartDirect: [], origins: [], ...routes }))
+  writeFileSync(join(userData, 'routes.json'), JSON.stringify({ version: 1, profiles: 1, off: [], apart: [], apartDirect: [], origins: [], ...routes }))
 }
 
 const siteFiles = async (version: string, widened: boolean): Promise<Record<string, string>> => await withDeclaredTree({
@@ -96,9 +96,13 @@ it('[app:integration-update-routed-pause] the look for a new version pauses for 
       await call(app, 'install', `${PLAIN_ORIGIN}/`)
       await answerQuestion(app, 'Add to browser')
       check('the plain site\'s integration is added', (await last(app, 'outcomes', 1)).outcome === 'installed')
-      await call(app, 'install', `${TUNNEL_ORIGIN}/`)
-      await answerQuestion(app, 'Add to browser')
-      check('and the tunnel integration', (await last(app, 'outcomes', 2)).outcome === 'installed')
+      // This build cannot run a tunnel yet, so the real install refuses it; the test build's install seam adds it with the same checks and the same record.
+      const tunnelled = await app.evaluate(async (_electron, url) => {
+        const seam = (globalThis as unknown as { __orivonDevIntegrationHosting?: { install: (url: string, ids?: string[]) => Promise<{ outcome: string }> } }).__orivonDevIntegrationHosting
+        if (seam === undefined) throw new Error('the integration hosting seam is not in this build')
+        return await seam.install(url as string, ['probe'])
+      }, `${TUNNEL_ORIGIN}/`)
+      check(`and the tunnel integration (${JSON.stringify(tunnelled)})`, tunnelled.outcome === 'installed')
       const recorded = readStoredGrants(userData)
       check('both name ALICE as their publisher', recorded.length === 2 && recorded.every((record) => record.publisher?.kind === 'ens' && record.publisher.owner === ALICE))
       await closeElectron(app, { keepProfile: true })
