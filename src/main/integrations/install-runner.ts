@@ -155,7 +155,17 @@ function pinEarly (deps: InstallRunDeps, plan: InstallPlan, bundle: FetchedBundl
 async function checkAll (deps: InstallRunDeps, plan: InstallPlan, items: readonly PlanItem[], bundle: FetchedBundle | undefined, pin: EarlyPin | undefined): Promise<Checked | { readonly refusal: RunRefusal }> {
   const { nodes } = deps
   const conformance: ConformanceDeps = {
-    files: { origin: plan.origin, read: async (path, maxBytes) => bundle === undefined ? undefined : await deps.bundles.readFetched(bundle, path, maxBytes) },
+    files: {
+      origin: plan.origin,
+      // Pinning for a page node's tests moves the staged files into the store, so a later item reads its file from the pin.
+      read: async (path, maxBytes) => {
+        if (bundle === undefined) return undefined
+        const staged = await deps.bundles.readFetched(bundle, path, maxBytes)
+        if (staged !== undefined || pin?.hash() === undefined || !deps.bundles.hasFetched(bundle, path)) return staged
+        const pinned = await deps.bundles.readFile(plan.origin, path)
+        return pinned === undefined || pinned.byteLength > maxBytes ? undefined : pinned
+      }
+    },
     decoders: deps.decoders,
     registry: deps.standards.view,
     invokeFor: deps.invokeFor,

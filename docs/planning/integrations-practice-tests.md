@@ -2079,6 +2079,19 @@ PT-S4-14-1  A real component node in the host's Worker syncs headers from the Bi
 
 ### S5-24 Operation scores for confirmations: CAIP-10 operation-bucket lookup across score
 
+````
+PT-S5-24-1  Attila publishes no operation buckets yet: confirmations read "Operation not rated"
+  Added:     2026-10-29, S5-24, branch wip/int-S5-24
+  Check:     with the Orivon-chosen provider (Attila) as the only provider on, and the provider not yet publishing an `operation/` subject, the confirmation of a signature that names a contract shows "Operation not rated" and is not held up by the lookup; once Attila publishes an operation bucket for that contract the same confirmation shows its level, named
+  Why here:  the unit and end-to-end tests serve operation buckets from a fixture and a fake clock; whether the real provider's IPFS path answers 404 for a bucket it has not published, whether the 1.5 second wait feels like no wait on a cold first lookup, and whether the line reads as "unrated" and not as "broken" to a person, is only seen against the real provider
+  Setup:     the branch's build once the wallet's confirmation exists (S5-12); Attila the only provider on in Integrations, under Scores; a profile with a built-in Account; a site that asks to sign a transaction to a well-known token contract on Ethereum (a loopback fixture page or a Web3site)
+  Steps:     1. Ask for the signature and read the Web3 Score line of the confirmation, noting how long the sheet takes to show. 2. Ask again at once and note the time again. 3. Install a second provider that publishes an operation bucket rating the token Level 4, below Attila in the order, and ask a third time. 4. Move it above Attila and ask a fourth time. 5. Move Attila back above the second provider, turn Mix several providers off at the top of Scores and ask a fifth time
+  Expected:  step 1 the line reads "Operation not rated" and the sheet shows within about two seconds of the request; step 2 as step 1 and no slower; step 3 the line reads "Operation L4" and names the second provider; step 4 the same level; step 5 the line reads "Operation not rated" again, since only Attila is asked
+  Failure:   the sheet waits for a provider for more than two seconds, a provider that did not answer is read as a low or a high level, the line shows a level with no provider's name, or the second provider's level is shown with mixing off
+  Evidence:  screenshots of the confirmation in steps 1, 3 and 5 and the time the sheet took to show in steps 1 and 2
+  Status:    open
+````
+
 ### S6-01 USB/HID as an integration grant usable in the integration's host and panel
 
 ### S6-02 Third-party Account path: AccountProvider proxy over the integration channel, Account
@@ -2748,5 +2761,20 @@ PT-FX-38-1  A page of a site calls a code that a component of its own site provi
   Expected:  Step 2 answers 42. Step 3 rejects with unavailable. Step 4 answers 42 from a host started again by the call
   Failure:   A null handle in step 2: the router has no provider for the component's row. A call that never settles in step 2: the Worker did not start on this system. Step 4 answering unavailable: the host is not started by a call that finds none
   Evidence:  What the page recorded for each call, and the host's log lines for its start and exit
+  Status:    open
+````
+
+### FX-39 A component integration's relayed call brings the provider's answer back, and the consent words name a component host in plain words
+
+````
+PT-FX-39-1  A component that holds no keys returns the text a page of its own site answered, and the first visit's question names the component's host in plain words, on Windows and macOS
+  Added:     2026-10-29, FX-39, branch wip/int-FX-39
+  Check:     A logic component declared as a network node, which uses a code that a hidden page of the same site provides, returns the text that page answered to a call of its own; a text the page refuses reaches the caller as unavailable; the first visit's question and the site's Uses page say "a hidden program of <the site's name>" for the component
+  Why here:  The end-to-end spec runs on Linux; the call crosses two hidden hosts (the component's Worker and the page's document) and whether both start and answer in order on Windows and macOS, and whether the words fit their rows at those systems' fonts, is only seen there
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, run through the headless launcher. The site test/apps/integrations/component-logic/ built with echo: true (the spec test/integrations/e2e-component-integration.test.ts shows how), served as a fixture .eth name and installed with the install seam in two steps: first the ids calc-standard, echo-standard and relay-standard, then calc, echo and relay; then start the Relay integration's host with the seam's start
+  Steps:     1. With the test build's seam call the relay function of the Relay integration, asking ECHO_0_1@component-logic.eth for echo with the text "héllo". 2. Call it again with the text "refuse". 3. Open the site in a tab for the first time and read the dim line under the row of CALC_0_1@component-logic.eth in the question. 4. Answer Grant all, call add from the page, then open the key button and the Uses row
+  Expected:  Step 1 answers "echo:héllo". Step 2 fails with unavailable. Step 3 reads "Answered by Calculator (a hidden program of component-logic.eth)" followed by the connection rating, whole inside the card. Step 4 lists the same words as the provider of the row, inside its row
+  Failure:   Step 1 answering unavailable: the component did not accept the page's text answer, or the router found no provider for the echo code. Step 3 or 4 naming "code of" or "run sealed": the words of an older build. An install refused as "Orivon does not know what it reaches": the standards were not installed first
+  Evidence:  The answers of steps 1 and 2, and a screenshot of the question and of the Uses page
   Status:    open
 ````
