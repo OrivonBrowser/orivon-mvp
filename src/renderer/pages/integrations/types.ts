@@ -29,6 +29,8 @@ export interface IntegrationRow {
   readonly privateWindows: boolean
   /** Why Orivon turned the row off, when it did. */
   readonly turnedOff?: string
+  /** A widget a site offers: a row of the dashboard type that a new tab never opens. */
+  readonly widget?: true
 }
 
 export interface IntegrationGroup {

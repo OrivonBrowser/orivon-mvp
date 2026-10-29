@@ -31,6 +31,12 @@ describe('the words of what a site brings', () => {
     expect(bringsWords(3)).toBe('Brings 3 integrations of its own')
   })
 
+  it('counts the widgets apart from the integrations, since a widget is not one', () => {
+    expect(bringsWords(0, 1)).toBe('Brings 1 widget of its own')
+    expect(bringsWords(0, 2)).toBe('Brings 2 widgets of its own')
+    expect(bringsWords(1, 2)).toBe('Brings 1 integration and 2 widgets of its own')
+  })
+
   it('names the integration and its type on the button for a screen reader', () => {
     expect(addLabel({ id: 'score', name: 'Site score', typeWords: 'Web3 Score', addable: true })).toBe('Add to browser: Site score, Web3 Score')
   })

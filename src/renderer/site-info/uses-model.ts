@@ -24,9 +24,11 @@ export function summaryWords (count: number): string {
   return `Uses ${String(count)} ${count === 1 ? 'thing' : 'things'} from your browser`
 }
 
-/** The main page's row for a site that uses nothing yet but brings integrations of its own. */
-export function bringsWords (count: number): string {
-  return `Brings ${String(count)} ${count === 1 ? 'integration' : 'integrations'} of its own`
+/** The main page's row for a site that uses nothing yet but brings integrations or widgets of its own: a widget is counted apart, since it is not an integration. */
+export function bringsWords (integrations: number, widgets = 0): string {
+  const counted = (count: number, one: string, many: string): string => `${String(count)} ${count === 1 ? one : many}`
+  const parts = [...integrations > 0 ? [counted(integrations, 'integration', 'integrations')] : [], ...widgets > 0 ? [counted(widgets, 'widget', 'widgets')] : []]
+  return `Brings ${parts.join(' and ')} of its own`
 }
 
 /** What the switch of a row is called to a screen reader. */
