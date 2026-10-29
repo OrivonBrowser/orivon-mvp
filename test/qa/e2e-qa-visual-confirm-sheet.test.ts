@@ -34,7 +34,7 @@ const NEUTRAL: ConfirmSpec = {
   asker: { kind: 'site', origin: 'https://bisq.eth', scoreLevel: 4, provider: 'Attila' },
   verb: 'sign a message',
   code: 'SIGN_MESSAGE',
-  facts: { headline: 'Sign a message', rows: [{ label: 'Account', value: 'Main account' }, { label: 'Message', value: 'Log in to Bisq at 14:02', payload: true }], chips: [] },
+  facts: { headline: 'Sign a message', rows: [{ label: 'From', value: 'Main account' }, { label: 'Message', value: 'Log in to Bisq at 14:02', payload: true }], chips: [] },
   operationScore: { level: 4, provider: 'Attila' },
   risk: 'low',
   body: { kind: 'shell' }
@@ -58,7 +58,7 @@ const SEVERE: ConfirmSpec = {
   code: 'ERC20_APPROVE_MAX',
   facts: {
     headline: 'Let 0x9f..21 spend all your USDC, with no limit',
-    rows: [{ label: 'Token', value: 'USDC' }, { label: 'Allowance', value: 'Unlimited' }],
+    rows: [{ label: 'Spender', value: '0x9f4c...a321' }, { label: 'Token', value: 'USDC', payload: true }, { label: 'Allowance', value: 'Unlimited', payload: true }],
     chips: [{ kind: 'danger', text: 'Unlimited allowance' }, { kind: 'danger', text: 'Address never seen before' }]
   },
   operationScore: { level: 1 },
@@ -78,17 +78,17 @@ for (const scheme of SCHEMES) {
           {
             name: `confirm-sheet-neutral-${scheme}`,
             spec: NEUTRAL,
-            expected: 'The page "Bisq exchange" is dimmed under a translucent dark wash that covers the whole tab area and stops at the address bar and the tab strip, which stay clear. On it, centred horizontally and high in the tab area, one sheet in a card with a thin border and a soft shadow. A header: a round letter mark "B", the origin "bisq.eth" and a small shield badge "L4 · Attila" on the right of it, then "asks you to sign a message", and at the right "Operation L4 (Attila)". Under it a framed facts strip with a thin neutral stripe on its left edge: the headline "Sign a message" in bold with the plain word "Low risk" at its right, a two-row list "Account: Main account", and a lighter box captioned "From the request" holding "Message: Log in to Bisq at 14:02". No chips, nothing red or amber anywhere. A Details section reading "Asked by bisq.eth" and "Through SIGN_MESSAGE". A footer: the small line "Only Reject and Confirm here answer" and two buttons on the right, a plain "Reject" and an accent "Sign". The text is sharp, nothing wraps badly or overlaps, and the buttons are not greyed.'
+            expected: 'The page "Bisq exchange" is dimmed under a translucent dark wash that covers the whole tab area (its heading and card still show faintly through) and stops at the address bar and the tab strip, which stay clear. On it, one sheet centred in the tab area, a card with a thin border and a soft shadow. Header: a round grey letter mark "B", the bold origin "https://bisq.eth", a green shield badge "L4 · Attila", the line "asks you to sign a message", and at the right "Operation L4 (Attila)". Under it a framed facts strip with a thin dark stripe on its left edge: the bold headline "Sign a message" with a grey pill "Low risk" at its right, a plain row "From  Main account", and a dashed box captioned "From the request" holding the monospace row "Message  Log in to Bisq at 14:02". No chips, nothing red or amber. A "Details" block reading "Asked by https://bisq.eth" and "Through SIGN_MESSAGE". A footer: the small grey line "Only Reject and Confirm here answer" and two buttons at the right, an outlined "Reject" and an accent-coloured "Sign". Text is sharp, nothing wraps badly or overlaps, no button is greyed.'
           },
           {
             name: `confirm-sheet-red-${scheme}`,
             spec: RED,
-            expected: 'The same page, dimmed the same way, with a sheet whose facts strip has a red stripe on its left edge and the word "High risk" in red at the right of its bold headline "Send 0.50 ETH to 0x12ab...90ef". The header reads "bisq.eth", a badge "L2 · Attila", "asks you to send 0.50 ETH" and "Operation not rated". Two plain rows "Network: Ethereum" and "Fee: about 0.0004 ETH", a lighter box "From the request" with "Note: Order 4471", and one amber chip "First time you pay this address". The accepting button reads "Sign (press twice)" and is drawn in the warning colour, and "Reject" is plain. Nothing overlaps or is cut off.'
+            expected: 'The same page, dimmed the same way, with a sheet whose facts strip has a red stripe on its left edge and a red pill "High risk" at the right of its bold headline "Send 0.50 ETH to 0x12ab...90ef". The header reads "https://bisq.eth", an orange shield badge "L2 · Attila", "asks you to send 0.50 ETH" and, at the right, "Operation not rated". Two plain rows "Network  Ethereum" and "Fee  about 0.0004 ETH", a dashed box "From the request" with the monospace row "Note  Order 4471", and one amber chip "First time you pay this address". The accepting button reads "Sign (press twice)" in the accent colour and "Reject" is outlined. Nothing overlaps or is cut off.'
           },
           {
             name: `confirm-sheet-severe-${scheme}`,
             spec: SEVERE,
-            expected: 'The page dimmed the same way, with a sheet whose stripe is a strong red and whose risk word "Severe risk" is shown with a small stop mark. The header reads "claim-airdrop.example", a "Not rated" badge, "asks you to let it spend all your USDC" and "Operation L1". The bold headline reads "Let 0x9f..21 spend all your USDC, with no limit", then rows "Token: USDC" and "Allowance: Unlimited", then two red chips "Unlimited allowance" and "Address never seen before", each with a stop mark. The accepting button reads "Sign (press twice)" in the strong warning colour. The whole sheet fits in the tab area without a scrollbar and nothing overlaps.'
+            expected: 'The page dimmed the same way, with a sheet whose stripe is red and whose pill "Severe" carries a small circled mark. The header reads "https://claim-airdrop.example", a grey shield badge "Not rated", "asks you to let it spend all your USDC" and, at the right, "Operation L1". The bold headline reads "Let 0x9f..21 spend all your USDC, with no limit", then a plain row "Spender  0x9f4c...a321", a dashed box "From the request" with the monospace rows "Token  USDC" and "Allowance  Unlimited", then two red chips, "Unlimited allowance" and "Address never seen before", each with a small circled mark. The accepting button reads "Sign (press twice)". The whole sheet fits in the tab area without a scrollbar and nothing overlaps.'
           }
         ]
         for (const shape of shapes) {

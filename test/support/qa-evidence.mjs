@@ -213,6 +213,20 @@ export async function windowGeometry (app) {
 /** One PNG per window, views drawn in z-order at their bounds. Views are
  * matched to pages by URL, then by size, so two tabs on one URL can swap: the
  * per-view PNGs are the ground truth and this one is for a quick look. */
+/** Source-over of a translucent view (the wash of a confirmation) onto the canvas: a plain copy would replace the page under it with the wash's own pixels. */
+function blendOver (src, canvas, width, height, dx, dy) {
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (x + dx >= canvas.width || y + dy >= canvas.height) continue
+      const s = (y * src.width + x) * 4
+      const d = ((y + dy) * canvas.width + x + dx) * 4
+      const a = (src.data[s + 3] ?? 0) / 255
+      for (let c = 0; c < 3; c++) canvas.data[d + c] = Math.round((src.data[s + c] ?? 0) * a + (canvas.data[d + c] ?? 0) * (1 - a))
+      canvas.data[d + 3] = 255
+    }
+  }
+}
+
 function compose (geometry, snaps) {
   const pool = snaps.filter((s) => s.png !== undefined).map((s) => ({ snap: s, image: undefined }))
   const decoded = (entry) => { entry.image ??= PNG.sync.read(entry.snap.png); return entry.image }
@@ -237,7 +251,10 @@ function compose (geometry, snaps) {
       try {
         const src = decoded(entry)
         const before = entry.snap.cornerRadius > 0 ? Buffer.from(canvas.data) : undefined
-        PNG.bitblt(src, canvas, 0, 0, Math.min(src.width, view.bounds.width), Math.min(src.height, view.bounds.height), Math.max(0, view.bounds.x), Math.max(0, view.bounds.y))
+        const width = Math.min(src.width, view.bounds.width)
+        const height = Math.min(src.height, view.bounds.height)
+        if (entry.snap.url.includes('surface=clear')) blendOver(src, canvas, width, height, Math.max(0, view.bounds.x), Math.max(0, view.bounds.y))
+        else PNG.bitblt(src, canvas, 0, 0, width, height, Math.max(0, view.bounds.x), Math.max(0, view.bounds.y))
         if (before !== undefined) restoreCorners(canvas, before, view.bounds.x, view.bounds.y, Math.min(src.width, view.bounds.width), Math.min(src.height, view.bounds.height), entry.snap.cornerRadius)
       } catch { /* undecodable view: leave the gap visible */ }
     }
