@@ -69,7 +69,7 @@ a section that has nothing to say returns null. 'Uses from your browser' keeps w
 and stores nothing.
 
 **'Allow in private windows' is a switch in a normal window and words in a private one.** It is off for an installed
-integration until the person turns it on and on for a built-in; the copy it makes is taken when a private window opens, so
+integration until the person turns it on and on for a built-in other than the Account; the copy it makes is taken when a private window opens, so
 the line under the switch says a window already open is not changed. In a private window `setPrivateWindows` is refused, so the
 page shows the answer and 'Change this in a normal window.'. When Orivon turned an integration off, the page says why and
 draws no switch; Remove stays.

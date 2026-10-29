@@ -253,6 +253,8 @@ it('gives a built-in the same page with its switch and no Remove, the sites that
     expect(await box.isChecked()).toBe(true)
     expect(await page.locator('#section-private-windows').textContent()).toContain('Orivon runs it there too.')
 
+    expect(await page.locator('#section-health').getByRole('button', { name: 'Restart' }).count()).toBe(1)
+
     // A node Orivon runs on this computer can be restarted from its page.
     const node = await openEntry(app, chrome, 'builtin:ipfs-node')
     const restart = node.locator('#section-health').getByRole('button', { name: 'Restart' })

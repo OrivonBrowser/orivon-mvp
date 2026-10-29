@@ -187,6 +187,12 @@ export function ipfsSettingsChanged (setting: 'source' | 'lookupService'): void 
  * does after ten idle minutes: each starts again at the next ask. A `.eth` page open now says why it cannot load until the
  * light client is on again.
  */
+/** Starts the host again, as a person's Restart on the light client's page asks. */
+export async function restartLightClient (): Promise<void> {
+  idleHost()
+  startHost()
+}
+
 export function lightClientSettingChanged (): void {
   idleHost()
   changed()

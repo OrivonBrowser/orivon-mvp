@@ -133,7 +133,7 @@ built-in, whichever path asks, and a row that is not described at a start keeps 
 row' is `providerOverrides` in the integration's record (`grants.json`), the field the router already reads for the caller, so
 the page writes no new store and a removal takes it with the record. The choices offered are the rows that provide the code
 and are on, the integration's own left out; the first is always 'the browser's choice', which stores nothing, so a later change
-to the order of providers still reaches it. A private window changes none of it: the record is the person's.
+to the order of providers still reaches it. A change made in a private window lasts until that window closes and is never written.
 
 **The badge is read from one predicate.** The page says 'Verified implementation' only when `isVerifiedImplementation` accepts
 the record the install left (every vector that ran passed and at least one expected a value); a run that passed only refusals
