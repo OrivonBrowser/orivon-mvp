@@ -3,8 +3,12 @@
 // (Playwright's ElectronApplication.evaluate()), never from a renderer-reachable surface, and absent from an ordinary
 // build: same gate and reasoning as ../question/question-test-hook.ts.
 import { requestSlot } from '../../overlays/tab-slots.js'
+import { LOADING_SCREEN_OVERLAY } from '../../loading-screen/loading-screen-watch.js'
 import type { ShellWindow, WindowRegistry } from '../window-registry.js'
+import { openConfirmation, type Confirmation } from './ask-confirmation.js'
 import { CONFIRM_COVER_OVERLAY } from './confirm-cover-overlay.js'
+import { askConfirmationAnchored, type AnchorCaller, type AnchoredAnswer } from './confirm-anchor.js'
+import type { ConfirmAnswer, ConfirmSpec } from './confirm-spec.js'
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
 const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __ORIVON_DEV_GRANT_ENABLED__ === true
@@ -12,6 +16,18 @@ const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __OR
 export interface DevConfirmations {
   /** Puts the wash alone over the tab in front of the focused window, or takes it away: the cover's behaviour without a sheet. */
   readonly cover: (on: boolean) => void
+  /** Asks the loading screen's cover of the tab in front, or takes it away: another cover arriving while a sheet is up. */
+  readonly loading: (on: boolean) => void
+  /** Asks `spec` of the tab in front of the focused window (or of the tab with this id); the answer is appended to `results` when the person gives it. Returns the confirmation's number. */
+  readonly ask: (spec: ConfirmSpec, tabId?: string) => number
+  /** Asks `spec` as a confirmation with no tab; the answer is appended to `anchoredResults`. */
+  readonly askAnchored: (spec: ConfirmSpec, caller: AnchorCaller) => void
+  /** Says on confirmation `n` that the Account could not sign. */
+  readonly fail: (n: number, reason: string) => void
+  /** Ends confirmation `n`, closing its sheet. */
+  readonly finish: (n: number) => void
+  readonly results: ConfirmAnswer[]
+  readonly anchoredResults: AnchoredAnswer[]
 }
 
 declare global {
@@ -22,14 +38,44 @@ declare global {
 export function installConfirmTestHook (windows: Pick<WindowRegistry, 'focused'>): void {
   if (!SEAM_ENABLED) return
   const covers = new Map<ShellWindow, { cancel: () => void }>()
+  const loadings = new Map<ShellWindow, { cancel: () => void }>()
+  const open: Confirmation[] = []
+  const results: ConfirmAnswer[] = []
+  const anchoredResults: AnchoredAnswer[] = []
+  const front = (): { window: ShellWindow, tabId: string } | undefined => {
+    const window = windows.focused()
+    const tabId = window?.tabs.getState().activeTabId
+    return window === undefined || tabId === null || tabId === undefined ? undefined : { window, tabId }
+  }
   globalThis.__orivonDevAskConfirmation = {
+    results,
+    anchoredResults,
     cover: (on) => {
-      const window = windows.focused()
-      const tabId = window?.tabs.getState().activeTabId
-      if (window === undefined || tabId === null || tabId === undefined) return
-      covers.get(window)?.cancel()
-      covers.delete(window)
-      if (on) covers.set(window, requestSlot({ window, tabId, slot: 'cover', overlay: CONFIRM_COVER_OVERLAY, payload: {}, closed: () => {} }))
-    }
+      const place = front()
+      if (place === undefined) return
+      covers.get(place.window)?.cancel()
+      covers.delete(place.window)
+      if (on) covers.set(place.window, requestSlot({ ...place, slot: 'cover', overlay: CONFIRM_COVER_OVERLAY, payload: {}, closed: () => {} }))
+    },
+    loading: (on) => {
+      const place = front()
+      if (place === undefined) return
+      loadings.get(place.window)?.cancel()
+      loadings.delete(place.window)
+      if (on) loadings.set(place.window, requestSlot({ ...place, slot: 'cover', overlay: LOADING_SCREEN_OVERLAY, payload: { url: 'ipfs://loading-check' }, closed: () => {} }))
+    },
+    ask: (spec, tabId) => {
+      const place = front()
+      if (place === undefined) return -1
+      const confirmation = openConfirmation(place.window, tabId ?? place.tabId, spec)
+      const n = open.push(confirmation) - 1
+      void confirmation.answer.then((answer) => { results.push(answer) }).catch((error: unknown) => { console.error('[confirm-sheet] the test hook\'s confirmation failed:', error) })
+      return n
+    },
+    askAnchored: (spec, caller) => {
+      void askConfirmationAnchored(spec, caller).then((answer) => { anchoredResults.push(answer) }).catch((error: unknown) => { console.error('[confirm-sheet] the test hook\'s anchored confirmation failed:', error) })
+    },
+    fail: (n, reason) => { void open[n]?.failed(reason) },
+    finish: (n) => { open[n]?.finish() }
   }
 }

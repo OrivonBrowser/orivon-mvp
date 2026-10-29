@@ -7,11 +7,16 @@ draw the body between them. Nothing here is signed; the caller asks and acts on 
 
 | File | Job |
 |---|---|
+| `confirm-spec.ts` | Pure: the `ConfirmSpec` a caller supplies, its cleaning (line breaks, control and bidirectional characters, runs of space, length), the payload style forced on a row the shell does not know, the risk to double press, and the view the sheet's page is sent |
+| `confirm-gate.ts` | Pure: the guard (500 ms after the page reports itself drawn, and after a key), the pair of presses a high or severe risk needs and the minimum gap between them |
+| `confirm-sheet-overlay.ts` | `confirm-sheet`: the centred sheet that takes focus; what its page may send (drawn, press, close), the phases after Confirm, and the re-arming on a move, a focus and a restore |
 | `confirm-cover-overlay.ts` | `confirm-cover`: a transparent cover over the whole tab area that dims the page and takes the pointer, the wheel and the keys |
 | `input-block.ts` | The second layer of the wash: a tab's `before-input-event` and `before-mouse-event` are dropped while it shows |
+| `ask-confirmation.ts` | `askConfirmation(window, tabId, spec)` answers `confirm`, `reject` or `cancelled`: one sheet at a time per tab, one wash held for all of a tab's sheets, fullscreen left first, every sheet cancelled by the tab's first cross-document navigation or by the wash ending |
+| `confirm-anchor.ts` | `askConfirmationAnchored`: a confirmation with no tab, asked over `orivon://wallet/activity`; `unavailable` in a private session, one waiting ask per integration |
 | `dev-confirm-hook.ts`, `install-confirmations.ts` | The e2e build's test hook (`__orivonDevAskConfirmation`) and the installer that wires it |
 
-**Tied to Electron.** `confirm-cover-overlay.ts` and `input-block.ts` (overlay views, `webContents` events).
+**Tied to Electron.** `confirm-cover-overlay.ts`, `confirm-sheet-overlay.ts`, `ask-confirmation.ts` and `input-block.ts` (overlay views, `webContents` events). `confirm-spec.ts` and `confirm-gate.ts` are durable.
 
 **What it depends on.** `../../overlays/` (the host and the tab slots), `../window-registry.ts`.
 

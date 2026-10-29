@@ -10,6 +10,7 @@ import { certErrorPage } from './cert-error/page.js'
 import { certificatePage } from './certificate/page.js'
 import { chooserPage } from './chooser/page.js'
 import { confirmCoverPage } from './confirm-cover/page.js'
+import { confirmSheetPage } from './confirm-sheet/page.js'
 import { downloadsPage } from './downloads/page.js'
 import { extensionPermissionPage } from './extension-permission/page.js'
 import { extensionsMenuPage } from './extensions-menu/page.js'
@@ -48,6 +49,7 @@ export const OVERLAY_PAGES: Readonly<Record<string, OverlayPage>> = {
   certificate: certificatePage,
   chooser: chooserPage,
   'confirm-cover': confirmCoverPage,
+  'confirm-sheet': confirmSheetPage,
   downloads: downloadsPage,
   'downloads-peek': downloadsPage,
   'extension-permission': extensionPermissionPage,
