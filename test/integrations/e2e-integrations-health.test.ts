@@ -115,14 +115,16 @@ it('opens the sheet that finds a provider for the code when Find one is pressed'
     const page = await openIntegrations(app, chrome, '/health')
     expect(await waitFor(async () => (await buttons(page, NEEDY_ID)).includes('Find one'))).toBe(true)
     await card(page, NEEDY_ID).getByRole('button', { name: 'Find one' }).click()
-    expect(await waitFor(async () => {
+    let seen = ''
+    const opened = await waitFor(async () => {
       try {
-        const title = (await readQuestion(await waitQuestion(app, 3_000))).title
-        return title.startsWith('Your browser has no provider for ') && title.endsWith('(XMR_0_1) yet.')
+        seen = (await readQuestion(await waitQuestion(app, 3_000))).title
+        return seen.startsWith('Your browser has no provider for ') && seen.endsWith('(XMR_0_1) yet.')
       } catch {
         return false
       }
-    }, 30_000)).toBe(true)
+    }, 30_000)
+    expect(opened, `the last question read was "${seen}"`).toBe(true)
     await answerQuestion(app, 'Cancel')
     expect(await waitFor(async () => await questionGone(app))).toBe(true)
     expect(mainOutput(app)).not.toContain('uncaught exception')
