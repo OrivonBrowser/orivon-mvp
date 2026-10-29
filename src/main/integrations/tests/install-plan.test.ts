@@ -119,6 +119,15 @@ describe('the uses a declaration lists', () => {
     expect(result.ok && result.plan.items[0]?.uses[0]?.answeredBy.map((answerer) => answerer.id)).toEqual(['helios', 'dallas'])
   })
 
+  it('names only the providers that answer a group of the use, so a node declared for sending is not named for a read', async () => {
+    const providers = providerTable(
+      { id: 'sender', name: 'Sender', where: 'a server', codes: ['ETH_NET_0_1'], groups: { ETH_NET_0_1: ['broadcast'] }, call: async () => null },
+      { id: 'helios', name: 'Helios', where: 'this computer', codes: ['ETH_NET_0_1'], call: async () => null }
+    )
+    const result = await buildInstallPlan(planDeps(manifestRead([withUses(search, 'ETH_NET_0_1_READONLY')]), { standards: standardsWith(undefined, providers) }).deps, { hintedUrl: ORIGIN })
+    expect(result.ok && result.plan.items[0]?.uses[0]?.answeredBy.map((answerer) => answerer.id)).toEqual(['helios'])
+  })
+
   it('names the browser as the answerer of a code the browser answers itself', async () => {
     const providers = providerTable({ id: 'browser', name: 'Orivon', where: 'this computer', codes: ['CRYPTO_ACCESS_0_1'], call: async () => null }, { id: 'other', name: 'Other', where: 'a server', codes: ['CRYPTO_ACCESS_0_1'], call: async () => null })
     const result = await buildInstallPlan(planDeps(manifestRead([withUses(search, 'CRYPTO_ACCESS_0_1')]), { standards: standardsWith(undefined, providers) }).deps, { hintedUrl: ORIGIN })

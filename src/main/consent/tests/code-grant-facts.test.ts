@@ -92,4 +92,15 @@ describe('connectionsRefresherOf', () => {
     await connectionsRefresherOf(service)(['ETH_NET_0_1'])
     expect(asked).toEqual(['connection:node'])
   })
+
+  it('asks about the first provider that answers each group, so a node placed first for reading leaves the sending to the next', async () => {
+    const service = createStandardsService()
+    service.providers.add(provider('light', ['ETH_NET_0_1'], 'Helios'))
+    service.providers.add({ ...provider('node', ['ETH_NET_0_1'], 'Read node'), groups: { ETH_NET_0_1: ['read'] } })
+    service.providers.order('ETH_NET_0_1', ['node', 'light'])
+    const asked: string[] = []
+    service.connectionLevels.attach({ contentIdOf: (id) => `connection:${id}`, ask: async (id) => { asked.push(id) }, known: () => undefined })
+    await connectionsRefresherOf(service)(['ETH_NET_0_1'])
+    expect(asked.sort()).toEqual(['connection:light', 'connection:node'])
+  })
 })
