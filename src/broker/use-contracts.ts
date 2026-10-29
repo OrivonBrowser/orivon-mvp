@@ -153,11 +153,23 @@ export interface BrokerUseMethods {
    */
   handleFor (origin: string, code: string, options: { readonly provided: boolean, readonly groups?: readonly string[] }): CodeHandleSpec | null
   /**
+   * `handleFor` for the principal of an integration (`integration:<origin>#<id>`), which `handleFor` refuses because it takes a site.
+   * Main's alone, for the host channel; throws `internal` for any other principal. No transport calls it.
+   */
+  handleForPrincipal (principal: Principal, code: string, options: { readonly provided: boolean, readonly groups?: readonly string[] }): CodeHandleSpec | null
+  /**
    * Lets a call through or throws: `denied` when its group is not granted, for any reason, `unavailable` when
    * the browser holds no standards, `invalid` when the arguments break the declared shape, `limit` at
    * `USE_LIMITS.inFlightPerCode` calls in flight on that code for that caller.
    */
   authorize (origin: string, code: string, fn: string, args: readonly unknown[]): UseAuthorization
+  /**
+   * `authorize` for the principal of an integration, with the same refusals. Main's alone, for the host channel; throws `internal`
+   * for any other principal. A call that serves a request holds its in-flight slot per (principal, `chainRoot`, code), so one
+   * site's flood through an integration cannot take the slots another site's calls through it need; `chainRoot` is whom the chain
+   * serves, and absent for a call on the integration's own behalf. No transport calls it.
+   */
+  authorizePrincipal (principal: Principal, code: string, fn: string, args: readonly unknown[], chainRoot?: string): UseAuthorization
   /** Whether a result has the shape the module declared. */
   checkResult (code: string, fn: string, value: unknown): boolean
 }

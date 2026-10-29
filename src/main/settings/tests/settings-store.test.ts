@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_NYM_PRIVACY, NYM_PRIVACY_LEVELS } from '../../../protocols/nym-tunnel/protocol.js'
-import { describeSettings } from '../schema.js'
+import { describeSettings, useChoiceCheck } from '../schema.js'
 import { readSettingBeforeReady } from '../settings-file.js'
 import { SettingsStore } from '../settings-store.js'
 
@@ -293,6 +293,60 @@ describe('where a routed app leaves', () => {
   })
 })
 
+describe('the third-party tunnel as the kind', () => {
+  let dir = ''
+  let file = ''
+  let stop: (() => void) | undefined
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'orivon-settings-third-party-'))
+    file = join(dir, 'settings.json')
+  })
+  afterEach(async () => {
+    stop?.()
+    stop = undefined
+    await rm(dir, { recursive: true, force: true })
+  })
+
+  it('is refused when set while no tunnel integration is active, and accepted while one is', async () => {
+    const store = new SettingsStore(file)
+    await store.load()
+    expect(store.set('network.route.kind', 'integration')).toEqual({ ok: false, reason: 'invalid-value' })
+
+    let active = true
+    stop = useChoiceCheck('network.route.kind', (value) => value !== 'integration' || active)
+    expect(store.set('network.route.kind', 'integration')).toEqual({ ok: true })
+    expect(store.get('network.route.kind')).toBe('integration')
+
+    active = false
+    expect(store.set('network.route.kind', 'socks5')).toEqual({ ok: true })
+    expect(store.set('network.route.kind', 'integration')).toEqual({ ok: false, reason: 'invalid-value' })
+  })
+
+  it('is kept when the file is read before the registry is up, and still after a save: the value is not judged at parse time', async () => {
+    await writeFile(file, JSON.stringify({ version: 2, values: { 'network.route.kind': 'integration' } }))
+    expect(readSettingBeforeReady(file, 'network.route.kind')).toBe('integration')
+    const store = new SettingsStore(file)
+    await store.load()
+    expect(store.get('network.route.kind')).toBe('integration')
+    // Nothing active answers the check, as it does before the registry starts, and an unrelated change is saved.
+    stop = useChoiceCheck('network.route.kind', (value) => value !== 'integration')
+    store.set('appearance.theme', 'dark')
+    await store.flush()
+    expect(JSON.parse(await readFile(file, 'utf8')).values).toEqual({ 'network.route.kind': 'integration', 'appearance.theme': 'dark' })
+    expect(store.get('network.route.kind')).toBe('integration')
+  })
+
+  it('is left out of the options the page is told while none is active', () => {
+    const optionsOf = (): readonly string[] => {
+      const described = describeSettings().find((one) => one.key === 'network.route.kind')
+      return described?.kind === 'enum' ? described.options : []
+    }
+    expect(optionsOf()).toEqual(['nym', 'socks5'])
+    stop = useChoiceCheck('network.route.kind', () => true)
+    expect(optionsOf()).toEqual(['nym', 'socks5', 'integration'])
+  })
+})
+
 describe('the Nym privacy level', () => {
   let dir = ''
   let file = ''
@@ -348,6 +402,16 @@ describe('SettingsStore with a settings file that cannot be used', () => {
     expect(store.fileUnreadable()).toBe(true)
     expect(store.get('network.route.kind')).toBe('nym')
     expect(await readFile(`${file}.unreadable`, 'utf8')).toBe('{ not json')
+  })
+
+  it('logs why the file cannot be read without quoting its text, which may hold a key not yet noted for the scrub', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await mkdir(join(dir, 'nested'), { recursive: true })
+    await writeFile(file, 'FAKE-KEY-0123456789abcdef is not json')
+    await new SettingsStore(file).load()
+    const logged = JSON.stringify(warn.mock.calls.map((call) => call.map((part) => part instanceof Error ? part.message : part)))
+    expect(logged).toContain('settings file unreadable')
+    expect(logged).not.toContain('FAKE')
   })
 
   it('does the same for a file of a version this build does not read', async () => {

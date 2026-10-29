@@ -13,6 +13,7 @@ export const INTERNAL_PAGES = [
   'extensions',
   'history',
   'import',
+  'integrations',
   'private',
   'profiles',
   'reader',

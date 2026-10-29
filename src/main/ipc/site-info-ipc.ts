@@ -14,6 +14,7 @@ import type { IpcMainInvokeEvent, WebContents } from 'electron'
 import { SITE_INFO_COMMAND_CHANNEL } from '../channels.js'
 import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
 import type { CapabilityKind, Pattern } from '../../contracts/index.js'
+import type { AddOneReply } from '../integrations/install-entry-points.js'
 import type { SiteInfo } from '../permissions/site-info.js'
 import { switchedOffUses } from '../permissions/site-uses.js'
 import type { ProxyTestReply } from '../route/route-domain.js'
@@ -58,6 +59,11 @@ export interface UseSwitchResult {
   readonly info: SiteInfo
 }
 
+/** The answer to Add to browser on the Uses page: how the install ended, in words when it was refused, and the info the popup then draws. */
+export interface AddIntegrationResult extends AddOneReply {
+  readonly info: SiteInfo
+}
+
 export interface ApplyResult {
   readonly info: SiteInfo
   /** Capabilities the person tried to turn on whose manifest had changed
@@ -85,6 +91,8 @@ export type SiteInfoCommand =
   | { type: 'revokePickedPath'; pickId: string }
   /** One switch of the Uses page: a group of a standard code the site holds, taken back (off) or given back (on). On is accepted only for a row the person switched off in this popup. */
   | { type: 'useSwitch'; code: string; group: string; on: boolean }
+  /** Adds the integration `id` this popup's site brings (a row of `SiteInfo.brings`), asking the person in the tab that is in front. Main refuses an id the site's manifest does not list as not yet added. */
+  | { type: 'addIntegration'; id: string }
   /** Takes the update offered for this popup's origin: `cid` must name exactly the pending offer, and main refuses any other. */
   | { type: 'applyUpdate'; cid: string }
   /** "Open <home>": a new tab at the `domain` this origin's manifest names. No argument: main reads the name, the popup never supplies one. */
@@ -203,7 +211,7 @@ export function registerSiteInfoIpc (
   siteInfoWebContents.ipc.handle(SITE_INFO_COMMAND_CHANNEL, async (
     event: IpcMainInvokeEvent,
     command: SiteInfoCommand
-  ): Promise<void | boolean | SiteInfo | SiteTrust | null | SiteDataSnapshot | ApplyResult | TunnelResult | ProxyAddressResult | UseSwitchResult | ProxyTestReply | SitePermissionsView | ApplyOutcome> => {
+  ): Promise<void | boolean | SiteInfo | SiteTrust | null | SiteDataSnapshot | ApplyResult | TunnelResult | ProxyAddressResult | UseSwitchResult | AddIntegrationResult | ProxyTestReply | SitePermissionsView | ApplyOutcome> => {
     if (!isFromSiteInfoWindow(event, siteInfoWebContents, popupUrl)) return
 
     switch (command.type) {
@@ -257,6 +265,15 @@ export function registerSiteInfoIpc (
         if (ok && on) switchedOff.on(code, group)
         else if (ok && row !== undefined) switchedOff.off(row)
         return { ok, info: withRoute(await controller.siteInfoFor(origin)) } satisfies UseSwitchResult
+      }
+      case 'addIntegration': {
+        // Only an integration the popup lists is added, whatever id a document sends.
+        const offered = typeof command.id === 'string' && (await controller.siteInfoFor(origin)).brings?.some((row) => row.id === command.id) === true
+        const tab = activeWebContents()
+        const reply: AddOneReply = offered
+          ? await controller.addIntegration(origin, command.id, tab === undefined ? undefined : dialogCallerFor(tab))
+          : { outcome: 'refused', words: 'This site does not bring that.' }
+        return { ...reply, info: withRoute(await controller.siteInfoFor(origin)) } satisfies AddIntegrationResult
       }
       case 'revokePickedPath':
         await controller.revokePickedPath(origin, command.pickId)

@@ -13,7 +13,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, launchElectron, profileDirOf, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, evaluateInShowing, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { runCommand } from '../support/auth-support.js'
 import { activeTabId, closeSiteTab } from '../support/web3site-data-support.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
@@ -106,9 +106,7 @@ it('loads a site from the source the person chose for it, which a page cannot ch
       check('the choice is on disk', await waitFor(() => (choiceIn(userData) as { from?: string } | undefined)?.from === 'swarm-node'))
 
       // A page that sets the header the shell stamps changes nothing: the shell replaces it with the person's choice.
-      const view = findViewShowing(app, first.chrome, `${ORIGIN}/`)
-      if (view === undefined) throw new Error('no view shows pick.eth')
-      const forged = await view.evaluate(async () => (await fetch('/index.html', { headers: { 'x-orivon-load-from': 'ipfs-gateways', 'x-orivon-cross-check': '1' }, cache: 'no-store' })).text())
+      const forged = await evaluateInShowing(app, first.chrome, `${ORIGIN}/`, async () => (await fetch('/index.html', { headers: { 'x-orivon-load-from': 'ipfs-gateways', 'x-orivon-cross-check': '1' }, cache: 'no-store' })).text(), 20_000)
       check('a fetch of the page that names another source is still answered from Swarm', forged.includes('pick swarm') && !forged.includes('pick ipfs'))
 
       const profile = userData

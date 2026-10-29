@@ -11,7 +11,7 @@ import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQ
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { delay } from '../support/smoke-helpers.mjs'
 import { bundleForApp } from '../node-runtime/pinned-app.js'
-import { registerBareSite, startAppServer } from './use-support.js'
+import { dismissMissingProviderSheet, registerBareSite, startAppServer } from './use-support.js'
 import type { AppServer } from './use-support.js'
 import type { WorkerAsk, WorkerReply } from './worker-use-worker-entry.js'
 
@@ -82,6 +82,9 @@ it('[app:use-from-a-worker] a Worker\'s orivon.use opens the same question in th
   expect(asked.settled()).toBe(false)
   await answerQuestion(app, 'Allow on this site')
   expect(await asked.reply).toMatchObject({ list: true, listFrozen: true, handles: [SCORE_HANDLE, null] })
+  // Nothing provides BTC_NET_0_1, so the sheet that offers to look for one follows the answer; it is a second question, shown
+  // when the browser has asked its sources for entries, and the absences below mean something only once it has been dealt with.
+  await dismissMissingProviderSheet(app)
 
   // The handle's function reaches the browser through the page and its answer comes back to the Worker.
   const score = await toWorker(view, { call: { index: 0, name: 'websiteScore', args: [SCORE_ADDRESS] } }).reply
@@ -89,6 +92,7 @@ it('[app:use-from-a-worker] a Worker\'s orivon.use opens the same question in th
 
   // The same ask, again: what was granted is remembered, so no question; one code alone answers one handle.
   expect(await toWorker(view, { use: 'WEB3_SCORE_0_1' }).reply).toMatchObject({ list: false, handles: [SCORE_HANDLE] })
+  await delay(ABSENCE_SETTLE_MS)
   expect(await questionGone(app)).toBe(true)
 
   // The site now holds a code grant, so its next document is served the script policy that stops inline script: the Worker
@@ -96,6 +100,7 @@ it('[app:use-from-a-worker] a Worker\'s orivon.use opens the same question in th
   const next = await leaveAndReturn(site)
   expect(await toWorker(next, { use: ['WEB3_SCORE_0_1'] }).reply).toMatchObject({ list: true, listFrozen: true, handles: [SCORE_HANDLE] })
   expect(await toWorker(next, { call: { index: 0, name: 'websiteScore', args: [SCORE_ADDRESS] } }).reply).toMatchObject({ value: { provider: null, level: null } })
+  await delay(ABSENCE_SETTLE_MS)
   expect(await questionGone(app)).toBe(true)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 2)

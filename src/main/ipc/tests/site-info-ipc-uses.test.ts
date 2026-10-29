@@ -126,3 +126,52 @@ describe('registerSiteInfoIpc -- useSwitch', () => {
     expect(info.uses).toEqual([])
   })
 })
+
+describe('registerSiteInfoIpc -- addIntegration', () => {
+  const BRINGS = [{ id: 'score', name: 'Site score', typeWords: 'Web3 Score', addable: true }]
+
+  function controllerBringing (reply: { outcome: 'installed' | 'cancelled' | 'refused', words?: string } = { outcome: 'installed' }): SiteInfoController {
+    return {
+      siteInfoFor: vi.fn(async () => ({ ...BASE, brings: BRINGS })),
+      inSession: vi.fn((info: SiteInfo) => info),
+      addIntegration: vi.fn(async () => reply)
+    } as unknown as SiteInfoController
+  }
+
+  async function add (command: unknown): Promise<{ outcome: string, words?: string, info: SiteInfo } | undefined> {
+    return await dispatch(command) as unknown as { outcome: string, words?: string, info: SiteInfo } | undefined
+  }
+
+  it('adds an integration the popup lists, for the popup\'s fixed origin, whatever origin the command names', async () => {
+    const controller = controllerBringing()
+    open(controller)
+    const reply = await add({ type: 'addIntegration', id: 'score', origin: 'https://evil.example' })
+    expect(controller.addIntegration).toHaveBeenCalledWith(ORIGIN, 'score', undefined)
+    expect(reply?.outcome).toBe('installed')
+    expect(reply?.info.brings).toEqual(BRINGS)
+  })
+
+  it('refuses an id the popup does not list, and a value that is not an id, without asking the install', async () => {
+    const controller = controllerBringing()
+    open(controller)
+    for (const id of ['other', '', 7, null, undefined, { id: 'score' }]) {
+      const reply = await add({ type: 'addIntegration', id })
+      expect(reply?.outcome).toBe('refused')
+    }
+    expect(controller.addIntegration).not.toHaveBeenCalled()
+  })
+
+  it('answers the install\'s own words when it refuses, and when the person declines', async () => {
+    open(controllerBringing({ outcome: 'refused', words: 'Integrations cannot be added in a private window. Add them in a normal window.' }))
+    expect(await add({ type: 'addIntegration', id: 'score' })).toMatchObject({ outcome: 'refused', words: 'Integrations cannot be added in a private window. Add them in a normal window.' })
+    open(controllerBringing({ outcome: 'cancelled' }))
+    expect((await add({ type: 'addIntegration', id: 'score' }))?.outcome).toBe('cancelled')
+  })
+
+  it('does nothing for a message from another frame', async () => {
+    const controller = controllerBringing()
+    open(controller)
+    expect(await dispatch({ type: 'addIntegration', id: 'score' }, { url: 'https://evil.example/' })).toBeUndefined()
+    expect(controller.addIntegration).not.toHaveBeenCalled()
+  })
+})

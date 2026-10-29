@@ -6,15 +6,16 @@
 // popover (code-guidelines.md Rule 2).
 
 import { NYM_SWITCHED_OFF } from '../route/nym-subsystem.js'
-import type { CapabilityKind, Pattern } from '../../contracts/index.js'
+import type { CapabilityKind, Manifest, Pattern } from '../../contracts/index.js'
 import { isLocalFileKey, isolationKeyFromUrl, originFromUrl } from '../../broker/policy/origin.js'
 import type { SubsystemContext } from '../registry.js'
+import type { AddOneReply } from '../integrations/install-entry-points.js'
 import { buildSiteInfo } from './site-info.js'
 import { declaredCodeNames } from './declared-code-names.js'
 import type { SiteInfo, SiteTunnel, SiteTunnelKind, SiteTunnelProfile, SiteUpdate } from './site-info.js'
 import { isGroupId, parseStandardCode } from '../../broker/policy/standard-code.js'
 import { turnOffCapability, turnOnCapability } from './site-switches.js'
-import { chosenRowsFor, codeUseRows, useFactsOf } from './site-uses.js'
+import { bringsRows, chosenRowsFor, codeUseRows, useFactsOf } from './site-uses.js'
 import type { CodeUseRow } from './site-uses.js'
 import type { TurnOnResult } from './site-switches.js'
 import { buildSiteTrust, providerIdFor, withProviderVerdict } from '../browsing/site-trust.js'
@@ -35,6 +36,7 @@ import type { MixedVerdict } from '../../trust/score-mix.js'
 import type { PinRecord } from '../../broker/policy/pin.js'
 import type { NameEvidence } from '../verifier/name-evidence.js'
 import { canTunnel } from '../route/site-partition.js'
+import { shownAsBuiltIn } from '../route/route-state.js'
 import { isTemporaryRouteSession } from '../route/leaving-routes.js'
 import { parseProxyAddress } from '../settings/proxy-checks.js'
 import type { ProxyTestReply } from '../route/route-domain.js'
@@ -138,6 +140,8 @@ export interface SiteInfoController {
    * cannot read themselves (that file stays broker/loader-free). `null`
    * for an unregistered origin: nothing here to declare. */
   storageDeclarationFor: (url: string) => Promise<StorageDeclaration | null>
+  /** Adds the integration `id` that the site at `origin` brings, asking the person in the tab that asked; the words of a refusal are the install's. */
+  addIntegration: (origin: string, id: string, caller?: DialogCaller) => Promise<AddOneReply>
   /** Takes the update offered for `origin` (`../install/app-updates.ts`): refused for any CID but the pending offer. */
   applyUpdate: (origin: string, cid: string, caller?: DialogCaller) => Promise<ApplyOutcome>
   /** Sends a website or an installed app through the tunnel `kind`, or through none (null): false when it could not be done (no address for that tunnel, Nym switched off, this computer, or the choice could not be kept). */
@@ -169,11 +173,6 @@ export interface SiteInfoController {
 }
 
 type Routes = NonNullable<SubsystemContext['routes']>
-
-/** The tunnel the person chose for everything that has no choice of its own: Nym, or their own address (also while none is set). */
-function tunnelKindOf (routes: Routes): 'nym' | 'socks5' {
-  return routes.defaultKind()
-}
 
 /** The person switched Nym off in Settings, so nothing can be sent through it until it is switched on again. */
 function nymSwitchedOff (routes: Routes): boolean {
@@ -220,14 +219,14 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     // What Nym is doing is asked only for an origin whose route is on and leaves through it.
     const routedKind = route === undefined || route === 'off' ? undefined : ctx.routes?.hub.kindOf(info.origin)
     const nym = routedKind === 'nym' ? ctx.routes?.nym.state() : undefined
-    const kind = ctx.routes === undefined ? undefined : routedKind ?? tunnelKindOf(ctx.routes)
+    const kind = ctx.routes === undefined ? undefined : shownAsBuiltIn(routedKind ?? ctx.routes.defaultKind())
     return { ...info, uses: usesFor(info.origin), chosen: chosenRowsFor(tunnel, ctx.privateTunnel === 'nym'), ...(kind === undefined || ctx.routes === undefined ? {} : { tunnelKind: kind, everywhere: ctx.routes.hub.isEverywhere() }), ...(ctx.privateTunnel === 'nym' ? { tunnelHeld: 'nym' as const } : {}), ...(notLetIn === undefined ? {} : { notLetIn }), ...(codes.length === 0 ? {} : { notLetInCodes: codes }), ...(update === undefined ? {} : { update }), ...(route === undefined || route === 'off' ? {} : { route }), ...(tunnel === undefined ? {} : { tunnel }), ...(nym === undefined ? {} : { nym }) }
   }
 
   /** The profile the website lives in now. */
   function profileOf (origin: string): { readonly profile?: SiteTunnelProfile } {
     const profile = ctx.routes?.hub.profileFor(origin)
-    return profile === undefined ? {} : { profile }
+    return profile === undefined ? {} : { profile: shownAsBuiltIn(profile) }
   }
 
   /** What goes through the person's proxy now: the sites and apps that picked it, and the whole browser when it is on the proxy. */
@@ -247,7 +246,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     const routes = ctx.routes
     const subject = trustSources.isOriginServedFromCacheSync(origin) ? 'app' : 'site'
     if (routes === undefined || (subject === 'site' && !canTunnel(origin))) return undefined
-    const via = routes.hub.kindOf(origin) ?? null
+    const via = shownAsBuiltIn(routes.hub.kindOf(origin)) ?? null
     const blocked: { -readonly [kind in SiteTunnelKind]?: 'no-proxy' | 'nym-off' | 'not-kept' } = {}
     const notices: { -readonly [choice in SiteTunnelKind | 'off']?: SiteTunnelProfile } = {}
     for (const kind of TUNNELS) {
@@ -255,12 +254,12 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
       if (why === 'no-proxy' || why === 'not-cached') blocked[kind] = why === 'no-proxy' ? 'no-proxy' : 'not-kept'
       if (kind !== via) {
         const moves = routes.routeSwitch.noticeFor(origin, kind)
-        if (moves !== undefined) notices[kind] = moves
+        if (moves !== undefined) notices[kind] = shownAsBuiltIn(moves)
       }
     }
     if (via !== null) {
       const leaves = routes.routeSwitch.noticeFor(origin, null)
-      if (leaves !== undefined) notices.off = leaves
+      if (leaves !== undefined) notices.off = shownAsBuiltIn(leaves)
     }
     if (nymSwitchedOff(routes)) blocked.nym = 'nym-off'
     return {
@@ -272,7 +271,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
       ...profileOf(origin),
       swarm: BUILTIN_ADDRESSES.servedName(new URL(origin).hostname)?.namespace === 'bzz:',
       unreadable: routes.hub.unreadable(),
-      defaultKind: routes.defaultKind(),
+      defaultKind: shownAsBuiltIn(routes.defaultKind()),
       proxy: { address: proxySetup.address(), users: proxyUsers(routes) }
     }
   }
@@ -285,8 +284,9 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
   function inSession (info: SiteInfo, session: object | undefined): SiteInfo {
     const routes = ctx.routes
     if (routes === undefined || session === undefined || info.tunnel === undefined) return info
-    const sessionKind = routes.controller.tunnelOf(session)
-    if (sessionKind === 'held') return info
+    const sessionTunnel = routes.controller.tunnelOf(session)
+    if (sessionTunnel === 'held') return info
+    const sessionKind = sessionTunnel === undefined ? undefined : shownAsBuiltIn(sessionTunnel)
     // A page of a tunnelled origin in a session that is not pointed at a tunnel yet (the tab is still moving, or the move failed) is not on its tunnel: it is not shown as if it were.
     if (sessionKind === undefined) return info.tunnel.via === null ? info : { ...info, route: 'moving' }
     const temporary = isTemporaryRouteSession(session)
@@ -308,6 +308,14 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     }
   }
 
+  /** `info` with the integrations the manifest declares that the browser does not have yet. Read from the manifest the broker already holds, so a popover that is only looked at asks no one. */
+  function withBrings (info: SiteInfo, manifest: Manifest): SiteInfo {
+    const integrations = ctx.integrations
+    if (integrations === undefined || manifest.integrations === undefined) return info
+    const brings = bringsRows(info.origin, manifest.integrations, new Set(integrations.entries().filter((entry) => !entry.builtIn).map((entry) => entry.id)), !integrations.privateSession)
+    return brings.length === 0 ? info : { ...info, brings }
+  }
+
   async function builtSiteInfoFor (url: string): Promise<SiteInfo> {
     // A local file is its own key; every other address is its web origin.
     const origin = isolationKeyFromUrl(url)
@@ -326,8 +334,8 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
       const forced = buildSiteInfo(origin, manifest, grants, pickedPaths, true, trustSources.levelOverrideFor(origin), extensionsOnSite)
       // The score is asked only for a page with a warned row: the toolbar asks for every page it shows.
       const warned = forced.capabilityRows.some((row) => row.warning) || forced.pickedPathRows.some((row) => row.warning)
-      if (!warned || trustSources.softeningFor === undefined) return forced
-      return buildSiteInfo(origin, manifest, grants, pickedPaths, true, await trustSources.softeningFor(origin), extensionsOnSite)
+      if (!warned || trustSources.softeningFor === undefined) return withBrings(forced, manifest)
+      return withBrings(buildSiteInfo(origin, manifest, grants, pickedPaths, true, await trustSources.softeningFor(origin), extensionsOnSite), manifest)
     } catch {
       // A registered origin whose manifest read transiently fails -- the
       // same "drop the row rather than throw into a renderer" stance
@@ -384,6 +392,11 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
       }
       const pin = ctx.loader === undefined ? null : await ctx.loader.pinFor(origin)
       return { filesQuotaBytes: manifest.capabilities.fs?.quotaBytes, codeVersion: pin?.version }
+    },
+
+    async addIntegration (origin, id, caller) {
+      const install = ctx.integrationInstall
+      return install === undefined ? { outcome: 'refused', words: 'Adding integrations is not available.' } : await install.addOne(origin, id, caller)
     },
 
     async applyUpdate (origin, cid, caller) {

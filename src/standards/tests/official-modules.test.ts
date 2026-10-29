@@ -43,6 +43,10 @@ describe('the official modules', () => {
     expect(strays).toEqual([])
   })
 
+  it('the Web3 Score module speaks of the providers the person has on, not a chosen one', () => {
+    expect(canonicalJson(byCode('WEB3_SCORE_0_1'))).not.toMatch(/\bchose(n)?\b/)
+  })
+
   it('canonical JSON does not depend on key order or spacing', () => {
     expect(canonicalJson({ b: [1, { d: 2, c: 'x' }], a: null })).toBe('{"a":null,"b":[1,{"c":"x","d":2}]}')
   })

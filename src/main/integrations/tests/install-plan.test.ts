@@ -68,14 +68,14 @@ describe('the plan of a site that offers integrations', () => {
 })
 
 describe('the declarations that need files at run time', () => {
-  it('lists the paths of a page, a component, a runner and a panel, and nothing for a declaration that runs from itself', async () => {
+  it('lists the paths of a page, a component with the glue beside its module, a runner and a panel, and nothing for a declaration that runs from itself', async () => {
     const plan = await planOf([
       { ...score, panel: 'panel.html' },
       { type: 'network-node', id: 'page', name: 'Page', codes: ['BTC_NET_0_1'], entry: 'node.html', runner: 'runner.html' },
       { ...nodeDeclaration('wasm', ['BTC_PRICE_0_1']), hosting: 'component', module: 'node.wasm', hash: SHA },
       search
     ])
-    expect(plan.items.map((item) => item.files)).toEqual([['panel.html'], ['node.html', 'runner.html'], ['node.wasm'], []])
+    expect(plan.items.map((item) => item.files)).toEqual([['panel.html'], ['node.html', 'runner.html'], ['node.wasm', 'node.p2/node.js'], []])
   })
 
   it('lists the module file of a standard, which the browser reads once at install and again when it starts', async () => {
@@ -148,6 +148,17 @@ describe('the refusals on an item', () => {
   it('sit on the item that earns them, and leave the others installable', async () => {
     const plan = await planOf([score, nodeDeclaration('n', ['BTC_NET_0_1']), withUses(search, 'XMR_0_1')])
     expect(plan.items.map((item) => item.refusals.map((refusal) => refusal.code))).toEqual([[], ['not-runnable'], []])
+  })
+
+  it('leaves out the check that this build can run the hosting when a test build asks, and no other', async () => {
+    const page = { ...nodeDeclaration('n', ['BTC_NET_0_1']), entry: 'node.html' }
+    const refusals = async (over: { skipRunnableGate?: boolean }): Promise<string[]> => {
+      const result = await buildInstallPlan(planDeps(manifestRead([page, withUses({ ...score, id: 'asking' }, 'WEB3_SCORE_0_1')]), over).deps, { hintedUrl: ORIGIN })
+      if (!result.ok) throw new Error(result.refusal.words)
+      return result.plan.items.flatMap((item) => item.refusals.map((refusal) => refusal.code))
+    }
+    expect(await refusals({})).toEqual(['not-runnable', 'cycle'])
+    expect(await refusals({ skipRunnableGate: true })).toEqual(['cycle'])
   })
 
   it('refuses a score provider that asks for scores, and not the provider beside it', async () => {

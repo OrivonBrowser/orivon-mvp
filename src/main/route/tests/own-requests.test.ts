@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ownDirectSession, ownFetch, ownRequestsSettled, ownRequestsTunnelled, ownRouteFor, ownSiteSession, setOwnRequests } from '../own-requests.js'
+import { ownDirectSession, ownFetch, ownFetchForTab, ownRequestsSettled, ownRequestsTunnelled, ownRouteFor, ownSiteSession, setOwnRequests } from '../own-requests.js'
 
 const ordinary = vi.fn(async () => new Response('ordinary'))
 const tunnel = vi.fn(async () => new Response('tunnel'))
@@ -118,6 +118,39 @@ describe('where the name of a website with a tunnel of its own is looked up', ()
   })
 })
 
+describe('a request made for a tab with a tunnel choice, about no website', () => {
+  const profileFetch = vi.fn((kind: string) => async () => new Response(`profile ${kind}`))
+  function tabWorld (everywhere = false, withProfile = true): void {
+    setOwnRequests({ everywhere: () => everywhere, isRouted: () => true, tunnel, direct, directSession: () => SESSION, ...(withProfile ? { profileFetch } : {}) })
+  }
+
+  it('is made in the tunnel\'s profile session, whatever the whole browser is set to', async () => {
+    for (const everywhere of [false, true]) {
+      tabWorld(everywhere)
+      expect(await (await ownFetchForTab(ordinary, 'nym')('https://suggest.example/?q=a')).text()).toBe('profile nym')
+      expect(await (await ownFetchForTab(ordinary, 'socks5')('https://suggest.example/?q=a')).text()).toBe('profile socks5')
+    }
+    expect(ordinary).not.toHaveBeenCalled()
+    expect(tunnel).not.toHaveBeenCalled()
+  })
+
+  it('is not made at all when there is no profile session to make it in, and never falls back to the ordinary way', async () => {
+    tabWorld(false, false)
+    await expect(ownFetchForTab(ordinary, 'nym')('https://suggest.example/?q=a')).rejects.toThrow(/tunnel/)
+    setOwnRequests(undefined)
+    await expect(ownFetchForTab(ordinary, 'socks5')('https://suggest.example/?q=a')).rejects.toThrow(/tunnel/)
+    expect(ordinary).not.toHaveBeenCalled()
+  })
+
+  it('is the ordinary own request for a tab with no tunnel choice, or a direct one', async () => {
+    tabWorld(true)
+    expect(await (await ownFetchForTab(ordinary, undefined)('https://suggest.example/?q=a')).text()).toBe('tunnel')
+    tabWorld(false)
+    expect(await (await ownFetchForTab(ordinary, undefined)('https://suggest.example/?q=a')).text()).toBe('ordinary')
+    expect(profileFetch).not.toHaveBeenCalled()
+  })
+})
+
 describe('while the sessions are still following a change of the setting', () => {
   it('waits for them before deciding how to leave, and reads the setting after the wait', async () => {
     let on = false
@@ -141,5 +174,43 @@ describe('while the sessions are still following a change of the setting', () =>
     await expect(ownFetch(ordinary)('https://a.example')).rejects.toThrow('still being applied')
     expect(ordinary).not.toHaveBeenCalled()
     expect(tunnel).not.toHaveBeenCalled()
+  })
+})
+
+describe('an onion address asked for by Orivon itself', () => {
+  const ONION = 'http://abc.onion/suggest?q=x'
+  const carries = (kind: boolean) => (): boolean => kind
+  const refusal = /onion address opens only through a Tor tunnel/
+
+  it('is refused whenever it would leave any way but the person\'s own SOCKS5 tunnel, and nothing is sent', async () => {
+    await expect(ownFetch(ordinary)(ONION)).rejects.toThrow(refusal)
+    world(false)
+    await expect(ownFetch(ordinary)(ONION)).rejects.toThrow(refusal)
+    setOwnRequests({ everywhere: () => true, isRouted: () => true, tunnel, direct, directSession: () => SESSION, carriesOnion: carries(false) })
+    await expect(ownFetch(ordinary)(ONION)).rejects.toThrow(refusal)
+    setOwnRequests({ everywhere: () => true, isRouted: (origin) => origin !== 'https://off.example', tunnel, direct, directSession: () => SESSION, carriesOnion: carries(true) })
+    await expect(ownFetch(ordinary, 'https://off.example')(ONION)).rejects.toThrow(refusal)
+    expect(ordinary).not.toHaveBeenCalled()
+    expect(tunnel).not.toHaveBeenCalled()
+    expect(direct).not.toHaveBeenCalled()
+  })
+
+  it('goes through the tunnel when that is the person\'s own SOCKS5 one', async () => {
+    setOwnRequests({ everywhere: () => true, isRouted: () => true, tunnel, direct, directSession: () => SESSION, carriesOnion: (origin) => origin === undefined })
+    expect(await (await ownFetch(ordinary)(ONION)).text()).toBe('tunnel')
+    await expect(ownFetch(ordinary, 'https://other.example')(ONION)).rejects.toThrow(refusal)
+  })
+
+  it('goes through the tunnel of a website that has one of its own, when that is the SOCKS5 one', async () => {
+    const profile = vi.fn(async () => new Response('through its route'))
+    setOwnRequests({ everywhere: () => false, isRouted: () => true, tunnel, direct, directSession: () => SESSION, through: async () => profile, carriesOnion: (origin) => origin === 'https://mine.example' })
+    expect(await (await ownFetch(ordinary, 'https://mine.example')(ONION)).text()).toBe('through its route')
+    await expect(ownFetch(ordinary, 'https://nym.example')(ONION)).rejects.toThrow(refusal)
+    expect(profile).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves every other address as it was', async () => {
+    world(false)
+    expect(await (await ownFetch(ordinary)('https://abc.onion.example/x')).text()).toBe('ordinary')
   })
 })

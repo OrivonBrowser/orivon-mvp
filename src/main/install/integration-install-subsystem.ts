@@ -4,6 +4,8 @@
 // app-install-subsystem.ts is from app-install.ts.
 //
 // Must be listed after loaderSubsystem, brokerIpcSubsystem, standardsSubsystem and integrationsSubsystem.
+import type { Principal } from '../../broker/policy/principal.js'
+import { installIntegrationHostSeam } from '../dev/dev-integration-install.js'
 import { isDevEthName } from '../dev/eth-resolver.js'
 import { netFetchJson } from '../browsing/score-provider-client.js'
 import { askCaller } from '../consent/ask-caller.js'
@@ -33,7 +35,7 @@ export const integrationInstallSubsystem: Subsystem = {
     const decoders: Pick<DecoderRunner, 'checkVectors'> = {
       checkVectors: async (decoder, wasm) => await (runner ??= createDecoderRunner({ host: createDecoderHost() })).checkVectors(decoder, wasm)
     }
-    const install = createIntegrationInstall({
+    const installDeps = {
       loader,
       integrations,
       standards: { view: standards.view, providers: standards.providers },
@@ -46,11 +48,13 @@ export const integrationInstallSubsystem: Subsystem = {
       provider: { fetchJson: netFetchJson, isDevEthName },
       decoders,
       ask: askCaller,
-      // An integration has no host of its own yet, so there is nothing to stop first.
-      endHost: async () => {}
-    })
+      // Before any grant, record or file of the integration is touched: the host stops, its session is cleared, and only then does the removal go on.
+      endHost: async (principal: Principal) => { await ctx.integrationHost?.end(principal) }
+    } satisfies Parameters<typeof createIntegrationInstall>[0]
+    const install = createIntegrationInstall(installDeps)
     await restoreInstalledStandards({ integrations, bundles, registry: standards.registry })
     publishIntegrationInstall(ctx, install)
     installIntegrationInstallTestHook(install)
+    installIntegrationHostSeam(installDeps, ctx.integrationHost, standards)
   }
 }

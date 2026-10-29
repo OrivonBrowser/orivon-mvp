@@ -2,7 +2,7 @@
 // each answered by the provider bound to it. It sits in charge of `ProviderBook.providersFor`, so the router and the
 // consent facts read one order. Plain TypeScript over the registry's rows.
 import type { Principal } from '../../broker/policy/principal.js'
-import { formatStandardCode, parseStandardCode } from '../../broker/policy/standard-code.js'
+import { moduleCodeOf as moduleOf } from '../../broker/policy/standard-code.js'
 import { entryProvides } from '../../integrations/dependency-graph.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
@@ -18,13 +18,11 @@ export interface RegistryProvidersOptions {
   /** The providers added for a module code (`ProviderBook.held`): those a row answers through, and those no row stands for. */
   readonly held: (code: string) => readonly CodeProvider[]
   readonly coreFor: (code: string) => readonly CodeProvider[]
-}
-
-/** The code a provided code belongs to: the module's, without the profile a row may list. */
-function moduleOf (code: string): string | undefined {
-  const parsed = parseStandardCode(code)
-  if (parsed === null) return undefined
-  return formatStandardCode({ name: parsed.name, major: parsed.major, minor: parsed.minor, ...(parsed.definer === undefined ? {} : { definer: parsed.definer }) })
+  /**
+   * The provider of an installed row whose integration runs as a page or a component in its own host, or undefined for any other row. It is asked
+   * for each row each time the order is read, and the answer is kept while the row's pinned declaration is the same.
+   */
+  readonly hosted?: (entry: IntegrationEntry) => CodeProvider | undefined
 }
 
 /** A row that serves one namespace or record type answers only for it, whatever else its provider serves. */
@@ -33,8 +31,19 @@ function restrictedTo (entry: IntegrationEntry, provider: CodeProvider): CodePro
   return { id: provider.id, name: provider.name, where: provider.where, codes: provider.codes, keys: [entry.key], call: (code, fn, args, context) => provider.call(code, fn, args, context) }
 }
 
-export function createRegistryProviders ({ integrations, held, coreFor }: RegistryProvidersOptions): RegistryProviders {
+export function createRegistryProviders ({ integrations, held, coreFor, hosted }: RegistryProvidersOptions): RegistryProviders {
   const bound = new Map<string, string>()
+  const hostedKept = new Map<string, { readonly hash: string | undefined, readonly provider: CodeProvider | undefined }>()
+
+  /** The provider of a hosted row, made once for the declaration the person accepted: an update the person accepted makes a new one. */
+  function hostedFor (entry: IntegrationEntry): CodeProvider | undefined {
+    if (hosted === undefined || entry.builtIn || entry.principal === undefined) return undefined
+    const kept = hostedKept.get(entry.principal)
+    if (kept !== undefined && kept.hash === entry.declarationHash) return kept.provider
+    const provider = hosted(entry)
+    hostedKept.set(entry.principal, { hash: entry.declarationHash, provider })
+    return provider
+  }
 
   /**
    * The rows that are on, that stand for a provider and provide the module code, in the person's order. Ask rows answer no call:
@@ -42,7 +51,7 @@ export function createRegistryProviders ({ integrations, held, coreFor }: Regist
    */
   function rowsFor (code: string): IntegrationEntry[] {
     return integrations.entries()
-      .filter((entry) => entry.state === 'on' && bound.has(entry.id) && integrations.revocationOf(entry) === undefined && entryProvides(entry).some((provided) => moduleOf(provided) === code))
+      .filter((entry) => entry.state === 'on' && (bound.has(entry.id) || hostedFor(entry) !== undefined) && integrations.revocationOf(entry) === undefined && entryProvides(entry).some((provided) => moduleOf(provided) === code))
       .sort((a, b) => a.order - b.order)
   }
 
@@ -59,8 +68,16 @@ export function createRegistryProviders ({ integrations, held, coreFor }: Regist
     },
     providersFor (code, caller) {
       const available = held(code)
+      const taken = new Set<string>()
       const answering = rowsFor(code).flatMap((entry) => {
-        const provider = available.find((candidate) => candidate.id === bound.get(entry.id))
+        const hostedProvider = hostedFor(entry)
+        // A declaration with several rows answers once for each key it serves, not once for each row.
+        if (hostedProvider !== undefined) {
+          const once = `${hostedProvider.id}\n${entry.type === 'name-resolution' || entry.type === 'data-gathering' ? entry.key : ''}`
+          if (taken.has(once)) return []
+          taken.add(once)
+        }
+        const provider = hostedProvider ?? available.find((candidate) => candidate.id === bound.get(entry.id))
         return provider === undefined ? [] : [{ entry, provider: restrictedTo(entry, provider) }]
       })
       // A row an integration named for its own calls answers them alone; one that is off or gone leaves the person's order.

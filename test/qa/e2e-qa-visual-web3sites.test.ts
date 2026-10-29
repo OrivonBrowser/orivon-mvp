@@ -12,8 +12,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
+import { markColor } from '../../src/renderer/pages/settings/passwords/passwords-model.js'
 import { appManifest, grantApp, pageCall, startAppServer } from '../app-behaviours/app-behaviour-support.js'
-import { markColor } from '../../src/renderer/pages/settings/engines-form.js'
 import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -25,6 +25,7 @@ import { openWeb3site } from '../support/web3sites-support.js'
 import { devGrant, gatewayEnv, grantRequest, keepOffline, keptSiteFiles, manifestOf, openSettings, startVerifierHost } from '../support/web3sites-kept-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
+import { seedInstalledIntegrations } from '../integrations/seed-support.js'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
@@ -34,23 +35,19 @@ if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
-const PINNED_HOST = '127.0.0.1:47000'
-/** The domain a row of a loopback site shows, and so the text its letter tile takes its colour from. */
-const PINNED_DOMAIN = `http://${PINNED_HOST}`
+/** The address every loopback site is shown at. */
+const FIXED_ORIGIN = 'http://127.0.0.1:47000'
 
-/**
- * The port of a loopback site changes with every run and would change the pixels: every page that shows one is shown with the same port.
- * A site's letter tile takes its colour from that text, so the tile of a row showing a loopback port takes the colour the pinned port gives.
- */
+/** The port of a loopback site changes with every run and would change the pixels: every page that shows one is shown with the same port, and a site's mark, whose colour is worked out from its address, wears the colour that address has. */
 async function fixPort (...pages: Page[]): Promise<void> {
   for (const page of pages) {
-    await page.evaluate(([host, domain, tile]) => {
+    await page.evaluate((fixed) => {
       const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
-      for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) node.textContent = (node.textContent ?? '').replace(/127\.0\.0\.1:\d{4,5}/g, host as string)
-      for (const row of document.querySelectorAll('.w3s-site')) {
-        if (row.querySelector('.w3s-domain')?.textContent === domain) row.querySelector<HTMLElement>('.mark')?.setAttribute('data-color', tile as string)
+      for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) node.textContent = (node.textContent ?? '').replace(/127\.0\.0\.1:\d{4,5}/g, fixed.origin.slice('http://'.length))
+      for (const row of document.querySelectorAll<HTMLElement>('.w3s-toggle')) {
+        if (row.querySelector('.w3s-domain')?.textContent === fixed.origin) row.querySelector<HTMLElement>('.w3s-icon.mark')?.setAttribute('data-color', fixed.color)
       }
-    }, [PINNED_HOST, PINNED_DOMAIN, markColor(PINNED_DOMAIN)])
+    }, { origin: FIXED_ORIGIN, color: markColor(FIXED_ORIGIN) })
   }
 }
 
@@ -128,6 +125,40 @@ for (const scheme of SCHEMES) {
       rmSync(exportFolder, { recursive: true, force: true })
     }
   }, QA_TEST_TIMEOUT_MS * 3)
+
+  it(`Settings > Web3sites names what a site added to the browser on its armed Delete (${scheme})`, async () => {
+    const ATLAS = 'https://atlas.example'
+    const { app, chrome } = await launchShell({
+      scheme,
+      seedProfile: async (dir: string) => {
+        seedInstalledIntegrations(dir, ATLAS, [
+          { type: 'web3-score', id: 'score', name: 'Atlas score', address: 'atlas.eth' },
+          { type: 'catalogue', id: 'picks', name: 'Atlas picks', feed: 'https://atlas.example/catalogue.json' }
+        ])
+      }
+    })
+    try {
+      await runPhase('visual state of an armed Delete of a site that added integrations', async (check) => {
+        await devGrant(app, grantRequest(ATLAS, manifestOf('app.orivon.web3sites-visual.atlas', 'Atlas site')))
+        const settings = await openSettings(app, chrome, '/apps')
+        const open = await openWeb3site(settings, 'Atlas site')
+        await open.locator('.w3s-actions').waitFor()
+        const remove = open.locator('.w3s-actions .btn.danger')
+        check('Delete says nothing of integrations before it is pressed', await open.locator('#w3s-armed-integrations').count() === 0)
+        await remove.click()
+        await settings.evaluate(() => { const active = document.activeElement; if (active instanceof HTMLElement) active.blur() })
+        const line = open.locator('#w3s-armed-integrations')
+        check('the armed Delete names what the site added', await waitFor(async () => (await line.textContent().catch(() => null)) === 'Press again to delete. This also removes what atlas.example added to your browser: Atlas score, Atlas picks.', 15_000), String(await line.textContent().catch(() => null)))
+        await scrollTo(settings, '#w3s-armed-integrations')
+        await state(check, app, `web3sites-delete-armed-integrations-${scheme}`, {
+          expected: 'orivon://settings/apps with the row "Atlas site" open. Under the grey stored line, the bar of buttons ("Open folder" dimmed, "Export...", "Import..." and on the right a solid red button with white text "Click again to delete"), and under the bar one line of small red text that reads "Press again to delete. This also removes what atlas.example added to your browser: Atlas score, Atlas picks." It sits whole inside the panel, wraps inside it if it is long, and does not overlap the buttons above it. No row is lit as if the pointer were on it.',
+          action: 'Granted a site a permission with two installed integrations that it offered, opened its row in Settings and pressed Delete once.'
+        }, settings)
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS * 2)
 
   it(`Settings > Web3sites asks what to import and before it replaces or gives back anything (${scheme})`, async () => {
     const folder = mkdtempSync(join(tmpdir(), 'orivon-web3sites-import-visual-'))

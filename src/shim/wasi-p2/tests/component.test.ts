@@ -51,7 +51,7 @@ describe.skipIf(!hasJspi)('a command component', () => {
     let stderr = ''
     const imports = componentImports({
       fs: disk.orivon.fs,
-      net: {} as never,
+      sockets: {} as never,
       preopens: { '/': '/orivon/app' },
       args: ['tour'],
       env: {},
@@ -73,7 +73,7 @@ describe.skipIf(!hasJspi)('a component that opens a socket', () => {
     let stdout = ''
     const imports = componentImports({
       fs: {} as never,
-      net: { connect, listen: vi.fn(), udpBind: vi.fn(), lookup: vi.fn() } as never,
+      sockets: { connect, listen: vi.fn(), udpBind: vi.fn(), lookup: vi.fn() } as never,
       preopens: {},
       args: ['socket'],
       env: {},
@@ -94,7 +94,7 @@ describe.skipIf(!hasJspi)('a component that opens a socket', () => {
     })
     const { code, stdout } = run(connect)
     expect(await code).toBe(0)
-    expect(connect).toHaveBeenCalledWith({ host: '127.0.0.1', port: SOCKET_TARGET.port })
+    expect(connect).toHaveBeenCalledWith({ host: '127.0.0.1', port: SOCKET_TARGET.port, signal: expect.any(AbortSignal) })
     expect(stdout()).toBe(SOCKET_TARGET.message)
   })
 
@@ -113,7 +113,7 @@ describe.skipIf(!hasJspi)('a component that listens', () => {
     let stdout = ''
     const imports = componentImports({
       fs: {} as never,
-      net: { connect: vi.fn(), listen, udpBind: vi.fn(), lookup: vi.fn() } as never,
+      sockets: { connect: vi.fn(), listen, udpBind: vi.fn(), lookup: vi.fn() } as never,
       preopens: {},
       args: ['listener'],
       env: {},

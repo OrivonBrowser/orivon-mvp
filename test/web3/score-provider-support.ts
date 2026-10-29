@@ -26,9 +26,9 @@ export async function startSite (title: string, bundleHash: string): Promise<{ s
   })
 }
 
-/** A bucket file holding one evaluation of `id`; `names` are the names the provider judged it at, absent when it lists none. */
-export const bucketFile = (id: string, level: number, names?: readonly string[]): string => JSON.stringify({
-  standard: 'orivon-web3-score/1', subject: 'website', bucket: bucketOf(id), entries: [{ id, name: 'App', evaluated: '2026-10-03', trustlessity: { level }, ...(names === undefined ? {} : { names }) }]
+/** A bucket file holding one evaluation of `id`; `names` are the names the provider judged it at, absent when it lists none, and `extra` any further field of the evaluation (`warnings`, `security`). */
+export const bucketFile = (id: string, level: number, names?: readonly string[], extra: Readonly<Record<string, unknown>> = {}): string => JSON.stringify({
+  standard: 'orivon-web3-score/1', subject: 'website', bucket: bucketOf(id), entries: [{ id, name: 'App', evaluated: '2026-10-03', trustlessity: { level }, ...(names === undefined ? {} : { names }), ...extra }]
 })
 
 export function findPopup (app: ElectronApplication): Page | undefined {

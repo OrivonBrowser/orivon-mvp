@@ -9,7 +9,7 @@ import type { CodeGrantLedger } from '../grants/code-grant-ledger.js'
 import { parseStandardCode } from '../policy/standard-code.js'
 import { parsePrincipal } from '../policy/principal.js'
 import type { Principal } from '../policy/principal.js'
-import type { BrokerUseMethods, CodeGrantAnswer, CodeGrantPlan, GrantContext, PlanCode, PlanGroup, StandardRegistryView, UseAuthorization } from '../use-contracts.js'
+import type { BrokerUseMethods, CodeGrantAnswer, CodeGrantPlan, CodeHandleSpec, GrantContext, PlanCode, PlanGroup, StandardRegistryView, UseAuthorization } from '../use-contracts.js'
 
 export interface UseCapabilityOptions {
   readonly ledger: CodeGrantLedger
@@ -118,53 +118,59 @@ export function createUseCapability ({ ledger, standards, now, canonical }: UseC
 
     declineFor: (origin, code) => { ledger.declineFor(canonical(origin), code) },
 
-    handleFor (origin, code, { provided, groups }) {
-      if (!provided || standards === undefined) return null
-      const principal = canonical(origin)
-      const granted = pageGroups(code, groups).filter((group) => ledger.has(principal, code, group))
-      if (granted.length === 0) return null
-      const functions = standards.functionsFor(code, granted)
-      return functions.length === 0 ? null : { code, functions }
-    },
+    handleFor: (origin, code, options) => handleOf(canonical(origin), code, options),
 
-    authorize (origin, code, fn, args) {
-      const principal = canonical(origin)
-      if (standards === undefined) throw fail('unavailable', 'this browser holds no standards')
-      const spec = standards.lookup(code)?.functions
-      const group = spec !== undefined && Object.hasOwn(spec, fn) ? spec[fn]?.group : undefined
-      if (group === undefined || !pageGroups(code).includes(group) || !standards.functionsFor(code, [group]).includes(fn) || !ledger.has(principal, code, group)) throw denied()
-      const shape = standards.checkCall(code, fn, args)
-      if (!shape.ok) throw fail('invalid', `${fn}: ${shape.reason}`)
-      const key = `${principal}\n${code}`
-      const openCalls = inFlight.get(key) ?? 0
-      if (openCalls >= USE_LIMITS.inFlightPerCode) throw fail('limit', 'too many calls in flight on this code')
-      inFlight.set(key, openCalls + 1)
-      const held: OpenCall = { code, group, controller: new AbortController() }
-      const calls = open.get(principal) ?? new Set<OpenCall>()
-      calls.add(held)
-      open.set(principal, calls)
-      let released = false
-      const authorization: UseAuthorization = {
-        caller: principal,
-        code,
-        fn,
-        deadlineAt: topLevel(principal, now(), spec?.[fn]?.deadlineMs ?? USE_LIMITS.maxCallMs).deadlineAt,
-        stillGranted: () => ledger.has(principal, code, group),
-        signal: held.controller.signal,
-        release () {
-          if (released) return
-          released = true
-          calls.delete(held)
-          if (calls.size === 0 && open.get(principal) === calls) open.delete(principal)
-          const left = (inFlight.get(key) ?? 1) - 1
-          if (left <= 0) inFlight.delete(key)
-          else inFlight.set(key, left)
-        }
-      }
-      return authorization
-    },
+    handleForPrincipal: (principal, code, options) => handleOf(integrationOnly(principal), code, options),
+
+    authorize: (origin, code, fn, args) => authorizeAs(canonical(origin), code, fn, args, undefined),
+
+    authorizePrincipal: (principal, code, fn, args, chainRoot) => authorizeAs(integrationOnly(principal), code, fn, args, chainRoot),
 
     checkResult: (code, fn, value) => standards?.checkResult(code, fn, value).ok === true
+  }
+
+  function handleOf (principal: Principal, code: string, { provided, groups }: { readonly provided: boolean, readonly groups?: readonly string[] }): CodeHandleSpec | null {
+    if (!provided || standards === undefined) return null
+    const granted = pageGroups(code, groups).filter((group) => ledger.has(principal, code, group))
+    if (granted.length === 0) return null
+    const functions = standards.functionsFor(code, granted)
+    return functions.length === 0 ? null : { code, functions }
+  }
+
+  function authorizeAs (principal: Principal, code: string, fn: string, args: readonly unknown[], chainRoot: string | undefined): UseAuthorization {
+    if (standards === undefined) throw fail('unavailable', 'this browser holds no standards')
+    const spec = standards.lookup(code)?.functions
+    const group = spec !== undefined && Object.hasOwn(spec, fn) ? spec[fn]?.group : undefined
+    if (group === undefined || !pageGroups(code).includes(group) || !standards.functionsFor(code, [group]).includes(fn) || !ledger.has(principal, code, group)) throw denied()
+    const shape = standards.checkCall(code, fn, args)
+    if (!shape.ok) throw fail('invalid', `${fn}: ${shape.reason}`)
+    const key = chainRoot === undefined ? `${principal}\n${code}` : `${principal}\n${chainRoot}\n${code}`
+    const openCalls = inFlight.get(key) ?? 0
+    if (openCalls >= USE_LIMITS.inFlightPerCode) throw fail('limit', 'too many calls in flight on this code')
+    inFlight.set(key, openCalls + 1)
+    const held: OpenCall = { code, group, controller: new AbortController() }
+    const calls = open.get(principal) ?? new Set<OpenCall>()
+    calls.add(held)
+    open.set(principal, calls)
+    let released = false
+    const authorization: UseAuthorization = {
+      caller: principal,
+      code,
+      fn,
+      deadlineAt: topLevel(principal, now(), spec?.[fn]?.deadlineMs ?? USE_LIMITS.maxCallMs).deadlineAt,
+      stillGranted: () => ledger.has(principal, code, group),
+      signal: held.controller.signal,
+      release () {
+        if (released) return
+        released = true
+        calls.delete(held)
+        if (calls.size === 0 && open.get(principal) === calls) open.delete(principal)
+        const left = (inFlight.get(key) ?? 1) - 1
+        if (left <= 0) inFlight.delete(key)
+        else inFlight.set(key, left)
+      }
+    }
+    return authorization
   }
   return methods
 }

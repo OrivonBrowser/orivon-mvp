@@ -69,6 +69,22 @@ const cidAt = (i: number): string => CID.createV1(0x55, Digest.create(0x00, new 
 const ipfsAt = (i: number): string => `/ipfs/${cidAt(i)}`
 const [V1, V2, V3] = [ipfsAt(1), ipfsAt(2), ipfsAt(3)].sort() as [string, string, string]
 
+describe('an onion name', () => {
+  it('is refused by resolveDnslink and dnslinkValues before any resolver is asked for its record', async () => {
+    const asked: string[] = []
+    const txt = async (name: string): Promise<string[][]> => { asked.push(name); return [['dnslink=/ipfs/a']] }
+    await expect(resolveDnslink('abc.onion', txt, new AbortController().signal)).rejects.toMatchObject({ failure: 'invalid-name' })
+    await expect(dnslinkValues('ABC.onion.', txt, signal)).rejects.toMatchObject({ failure: 'invalid-name' })
+    expect(asked).toEqual([])
+  })
+
+  it('has no DDOC record asked for either', async () => {
+    const asked: string[] = []
+    expect(await ddocTxtOf('abc.onion', async (name) => { asked.push(name); return [[`DDOC=0/${'a'.repeat(64)}`]] }, signal)).toBeUndefined()
+    expect(asked).toEqual([])
+  })
+})
+
 describe('resolveDnslink', () => {
   it('joins split strings, ignores other TXT records, and takes the first value in order', async () => {
     const txt = async (): Promise<string[][]> => [['v=spf1'], ['dnslink=/ipns/', 'b.example'], [`dnslink=${V1}`]]

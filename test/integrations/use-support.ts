@@ -2,6 +2,7 @@
 // treats as a Web3site that holds no grant of any kind yet, and a page call that reports what `orivon.use` came to as plain data.
 import { expect } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
+import type { Integration } from '../../src/contracts/index.js'
 import { appManifest, pageCall } from '../app-behaviours/app-behaviour-support.js'
 import { answerQuestion, questionGone, readQuestion, waitQuestion } from '../support/question-support.js'
 import type { AppServer } from '../app-behaviours/app-behaviour-support.js'
@@ -19,9 +20,10 @@ export type UseOutcome = { readonly handles: readonly SeenHandle[] } | { readonl
 /**
  * Registers `origin` as a Web3site through the developer-only hook and leaves it holding nothing: the hook grants one
  * capability with every registration, and that grant is taken off again. Registered before the tab navigates, because
- * whether a tab carries `window.orivon` is fixed when its view is built.
+ * whether a tab carries `window.orivon` is fixed when its view is built. `integrations` are the declarations its manifest
+ * carries, which the site info popover offers under 'Brings its own'.
  */
-export async function registerBareSite (app: ElectronApplication, origin: string, id: string): Promise<void> {
+export async function registerBareSite (app: ElectronApplication, origin: string, id: string, integrations?: readonly Integration[]): Promise<void> {
   const registered = await app.evaluate(async (_electron, request) => {
     const hooks = globalThis as unknown as {
       __orivonDevGrant?: (r: unknown) => Promise<{ id: string }>
@@ -31,7 +33,7 @@ export async function registerBareSite (app: ElectronApplication, origin: string
     const grant = await hooks.__orivonDevGrant({ origin: request.origin, manifest: request.manifest, capability: 'id', patterns: [] })
     await hooks.__orivonDevRevoke(request.origin, grant.id)
     return true
-  }, { origin, manifest: appManifest(id, {}) })
+  }, { origin, manifest: { ...appManifest(id, {}), ...(integrations === undefined ? {} : { integrations }) } })
   if (!registered) throw new Error('globalThis.__orivonDevGrant is missing: run this against the e2e build (node scripts/build-e2e.mjs)')
 }
 

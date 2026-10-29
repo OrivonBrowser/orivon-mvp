@@ -101,10 +101,10 @@ const PAGE_BUFFER_SOURCE = normalizePath(resolve(root, 'src/preload/page-buffer.
  * more layer of function scope around the whole chunk defuses this for any such name, not just
  * `Buffer`.
  */
-export function wrapSandboxedPreloadBody (entries: ReadonlySet<string> = new Set(['child-host'])): Plugin {
+export function wrapSandboxedPreloadBody (entries: ReadonlySet<string> = new Set(['child-host', 'integration-host'])): Plugin {
   return {
     name: 'orivon:wrap-sandboxed-preload-body',
-    // Only the preloads that bundle shim code (today the child host's) need it; every other
+    // Only the preloads that bundle shim code or run in a hidden host need it; every other
     // preload's output stays exactly what it was.
     renderChunk (code, chunk) {
       if (!entries.has(chunk.name)) return null
@@ -281,6 +281,7 @@ export default defineConfig({
           'drop-catcher': resolve(root, 'src/preload/drop-catcher.ts'),
           embed: resolve(root, 'src/preload/embed.ts'),
           'child-host': resolve(root, 'src/preload/child-host.ts'),
+          'integration-host': resolve(root, 'src/preload/integration-host.ts'),
           'extension-api': resolve(root, 'src/preload/extension-api.ts'),
           'web-store': resolve(
             root,
@@ -327,6 +328,7 @@ export default defineConfig({
           'page-downloads': resolve(root, 'src/renderer/pages/downloads/index.html'),
           'page-history': resolve(root, 'src/renderer/pages/history/index.html'),
           'page-import': resolve(root, 'src/renderer/pages/import/index.html'),
+          'page-integrations': resolve(root, 'src/renderer/pages/integrations/index.html'),
           'page-profiles': resolve(root, 'src/renderer/pages/profiles/index.html'),
           'page-private': resolve(root, 'src/renderer/pages/private/index.html'),
           'page-reader': resolve(root, 'src/renderer/pages/reader/index.html'),

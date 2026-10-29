@@ -1,9 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Session } from 'electron'
 import { webRequestOwnerFor } from '../../sessions/web-request-owner.js'
 import { hasOwnProxy } from '../../route/own-proxy.js'
 import { UNREACHABLE_PROXY } from '../../route/route-controller.js'
-import { clearHostStorage, confineHostSession, openHostSession, SEAL_ORDER } from '../host-session.js'
+import { clearHostPartition, clearHostStorage, confineHostSession, openHostSession, SEAL_ORDER } from '../host-session.js'
 import { hostPartition } from '../host-partition.js'
 import { INDEX, pinInto, pinned } from './pinned-bundle.js'
 
@@ -220,5 +223,34 @@ describe('clearHostStorage', () => {
     expect(fake.calls).toEqual(['closeAllConnections', 'clearStorageData', 'clearData'])
     expect(fake.session.clearStorageData).toHaveBeenCalledWith()
     expect(fake.session.clearData).toHaveBeenCalledWith()
+  })
+})
+
+describe('clearHostPartition', () => {
+  let userData = ''
+  beforeEach(() => { userData = mkdtempSync(join(tmpdir(), 'orivon-test-host-partition-')) })
+  afterEach(() => { rmSync(userData, { recursive: true, force: true }) })
+
+  it('clears a persistent partition the profile holds, having marked it as one that sets its own proxy', async () => {
+    mkdirSync(join(userData, 'Partitions', 'integration-abc'), { recursive: true })
+    const fake = fakeSession()
+    electron.fromPartition.mockReturnValue(fake.session)
+    await clearHostPartition('persist:integration-abc', userData)
+    expect(electron.fromPartition).toHaveBeenCalledWith('persist:integration-abc', { cache: false })
+    expect(fake.calls).toEqual(['closeAllConnections', 'clearStorageData', 'clearData'])
+    expect(hasOwnProxy(fake.session)).toBe(true)
+  })
+
+  it('makes no session for a persistent partition no host ever made', async () => {
+    await clearHostPartition('persist:integration-abc', userData)
+    expect(electron.fromPartition).not.toHaveBeenCalled()
+  })
+
+  it('clears an in-memory partition whether or not this run made it', async () => {
+    const fake = fakeSession()
+    electron.fromPartition.mockReturnValue(fake.session)
+    await clearHostPartition('integration-abc', userData)
+    expect(electron.fromPartition).toHaveBeenCalledWith('integration-abc', { cache: false })
+    expect(fake.calls).toEqual(['closeAllConnections', 'clearStorageData', 'clearData'])
   })
 })

@@ -84,7 +84,7 @@ lower-case hexadecimal digits.
 | `extension` | A Chrome extension that acts on websites | `crx`, `hash` | none: it runs as an extension |
 | `library` | A shared WebAssembly module with no state and no grants | `library` (`lib.<name>@<semver>`), `module`, `hash` (all required); `library` and `hash` name the shared copy | `component` |
 | `standard` | The definition of one standard code | `code`, `module`, `hash` | `data` |
-| `catalogue` | Browser-wide suggestions from a signed feed | `feed` | `data` |
+| `catalogue` | Browser-wide suggestions from a content-addressed feed ([catalogue-feed.md](catalogue-feed.md)) | `feed` (`ipfs://<cid>`) | `data` |
 | `dashboard` | The new-tab page | none | `page` |
 | `search` | An address-bar engine | `url` (with `%s` for the query), `suggest?` | `data` |
 | `link-scheme` | Opens links of schemes such as `magnet` | `schemes` | `page` |
@@ -220,7 +220,7 @@ store of their own (`integrations/bundles/<originHash>/`), and are pinned only o
 | Type | What is checked before the question |
 |---|---|
 | Web3 Score provider | `provider.json` answers in the `orivon-web3-score/1` format within 15 seconds, and one bucket of each output it declares parses ('This score provider did not answer.') |
-| Catalogue | The feed answers as a catalogue, with a bounded list of entries that each name an address and a name |
+| Catalogue | The feed is at the content identifier of its file and answers as a catalogue (`orivon-catalogue/1`, at most 2000 entries) |
 | Search | The address is one a search can be made with: `https`, with `%s` where the search goes |
 | Standard | The module is among the site's files, hashes to the declaration's hash, validates, defines the declared code, and a WebAssembly decoder it carries passes its own vectors in the decoder host |
 
@@ -246,6 +246,42 @@ site. Adding another when the site now serves other files is refused ('Update th
 removed, a standard it defined leaves the live registry, and with the site's last integration the bundle is removed.
 A built-in is never removed. At each start the standards of the installed integrations are read again from their site's
 bundle into the live registry.
+
+**Deleting a site that added integrations.** The Delete of a site in Settings > Web3sites takes away what the site added. The
+armed Delete names it: 'Press again to delete. This also removes what <site> added to your browser: <names>.' The second press
+removes each integration through the removal above, after the site's own grants and choices and before its browser storage, so
+nothing it added runs on over data that is gone. A removal that is refused is named *integrations* among what the delete could
+not do, and the others are still removed. A site that added integrations but holds no permission and is not kept offline is
+not listed in Settings > Web3sites: its integrations are removed in the Integrations page.
+
+### Where an install starts
+
+Three places lead to the one install above, and none adds anything itself.
+
+- **The site info popover.** Its Uses page lists, under 'Brings its own', each integration the site's manifest declares that the
+  browser does not have: the name the site gave it, its type in words and an Add to browser button. The list is read from the
+  manifest the browser already holds for the site, so opening the popover asks the site nothing. The button starts an install
+  for that one integration, and the question opens in the tab. In a private window the rows are listed and the button is
+  replaced by 'Not available in a private window'.
+- **The Integrations page.** 'Add from a site...' takes an address typed by the person. It is read as the origin of a site (a
+  name such as `bisq.eth`, or an http or https address; one that carries a user name or a password is not an address), and the
+  install is asked for everything that site offers.
+- **The sheet that finds a provider for a code** adds a catalogue's candidate through the same address.
+
+Each entry point refuses a private window before it reads an address, with the install's own words.
+
+## The page
+
+`orivon://integrations` is where the registry is read and changed. A sidebar lists the types, each with how many integrations
+it holds, and Health last; the main pane shows the chosen type with its rows under a heading for each key, in the person's
+order. A row shows its place, name, who offered it (or 'Built in'), how it is doing, and the control its group asks for: a
+switch, or Default and Make default. Rows of an ordered group are moved by their grip or by Alt+Up and Alt+Down, and each
+exclusive or ordered key can go back to its built-in. A built-in can be switched off and never removed.
+
+Main answers `list`, `move`, `setState`, `makeDefault`, `backToBuiltIn`, `remove`, `installFrom` and `findOne` from the page
+(`src/main/integrations/integrations-domain.ts`) and checks every field again; the page decides nothing. A private window
+lists the built-ins and the integrations the person allowed there, lets the order and the states change for that window
+only, and offers no add, no remove and no change to the private-windows switch.
 
 ## The kill switch
 

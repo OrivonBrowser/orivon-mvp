@@ -5,6 +5,7 @@
 import { ipcMain, MessageChannelMain, net } from 'electron'
 import type { MessagePortMain, WebContents } from 'electron'
 import type { Subsystem, SubsystemContext } from '../../main/registry.js'
+import { holdsEgress } from '../../main/integrations/egress-grant.js'
 import { publishBroker } from '../../main/registry.js'
 import { createBroker } from '../index.js'
 import type { CreateBrokerOptions } from '../broker-contracts.js'
@@ -35,8 +36,8 @@ import { registerBrokerIpc, registerSyncFsIpc } from './ipc.js'
 import type { FsTransport } from './dispatch/fs.js'
 import type { PortLike, PortPair, PortTransport } from './relay/port-transport.js'
 
-/** A real `PortPair`, backed by an actual `MessageChannelMain`. The one place this module constructs one. */
-function realPortPair (): PortPair {
+/** A real `PortPair`, backed by an actual `MessageChannelMain`. The one place this module constructs one; a sealed integration host's sockets are given theirs from here (../../main/integration-host/). */
+export function realPortPair (): PortPair {
   const { port1, port2 } = new MessageChannelMain()
   const wrapped: PortLike = {
     // `transfer` is `readonly unknown[]` at this structural boundary
@@ -102,8 +103,8 @@ export const brokerIpcSubsystem: Subsystem = {
       resolveLookup: resolvers.resolveLookup,
       // An app the person routed is carried by its route and by nothing else; the others keep the direct path and T20.
       routeFor: routes.hub.routeFor,
-      // No integration is served yet: whatever hosts one answers `holds` once it holds a network grant. A test build may reach loopback (the local network never).
-      integrationEgress: { holds: () => false, ...(integrationLoopbackAllowed(process.env) && { allowLoopback: true }) },
+      // An integration reaches the network only while its record holds the grant of its network type, read at every call. A test build may reach loopback (the local network never).
+      integrationEgress: { holds: (principal) => ctx.integrations !== undefined && holdsEgress(ctx.integrations, principal), ...(integrationLoopbackAllowed(process.env) && { allowLoopback: true }) },
       // T20's fail-closed check (security-model.md, docs/open-questions.md
       // A263): does the SYSTEM's proxy apply to this destination? Asked of a
       // session that only ever follows the system (../../main/route/system-proxy.ts),

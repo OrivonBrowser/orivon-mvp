@@ -83,7 +83,7 @@ async function deliverTcpSocket (
     throw fail('internal', reason)
   }
 
-  await deliverPort({
+  await (transport.deliver ?? deliverPort)({
     origin,
     handleId: socket.id,
     frame: event.senderFrame,
@@ -127,7 +127,7 @@ function bindOptions (payload: NetUdpBindParams): { port: number, scope?: BindSc
 
 /** `net.*`'s dispatch cases, unchanged from ../ipc.ts's own switch. */
 export async function dispatchNet (
-  broker: Broker,
+  broker: Pick<Broker, 'net'>,
   origin: string,
   method: NetControlMethod,
   payload: unknown,
