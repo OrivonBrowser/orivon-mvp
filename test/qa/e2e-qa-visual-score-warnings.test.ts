@@ -139,7 +139,7 @@ for (const scheme of SCHEMES) {
         check('and is drawn in red', await isRed(popup, '#main-page .connection-warning'))
         await popup.mouse.move(1, 1)
         await state(check, app, `site-info-score-warning-${scheme}`, {
-          expected: 'The key popup over a page rated Level 4 by two providers. The connection row has its glance line under "Connection is secure" and, under that, a small chip of pale red with dark red bold text (light red text on dark red in the dark scheme) reading "Warning from Orion: phishing (+1 more)", left-aligned and not stretched across the row. The shield is green and the glance does not mention a disagreement. At the right end of the address pill the Web3 mark still reads Web3 and is followed by a small red round sign with a white exclamation mark.',
+          expected: 'The key popup over a page rated Level 4 by two providers. The connection row has its glance line under "Connection is not secure" (the page is plain http) and, under that, a small chip of pale red with dark red bold text (light red text on dark red in the dark scheme) reading "Warning from Orion: phishing (+1 more)", left-aligned and not stretched across the row. The shield is green and the glance does not mention a disagreement. At the right end of the address pill the Web3 mark still reads Web3 and is followed by a small red round sign with a white exclamation mark.',
           action: 'Installed two Web3 Score providers that both rate one page Level 4 and warn about it, visited the page in developer mode and opened the key.',
           ignore: [FIXTURE_ADDRESS, POPUP_ORIGIN]
         })
@@ -150,8 +150,15 @@ for (const scheme of SCHEMES) {
         check('the page lists both warnings, each named', (await popup.locator('.warning-text').allTextContents()).join('|') === 'Warning from Orion: phishing|Warning from Kann: wallet drainer')
         check('and names the lowest Security level and who gave it', security === 'Security: Level 2 (lowest, from Kann)', security ?? '')
         await state(check, app, `site-info-score-warning-page-${scheme}`, {
-          expected: 'The Web3 Score page opens with the small grey heading "WARNINGS" and two rounded rows in pale red (dark red in the dark scheme) with bold dark red text: "Warning from Orion: phishing" with the line "Copies a wallet login page." under it in small type, and "Warning from Kann: wallet drainer". A rule, then "Website level 4" with its four rungs, then a rule and the line "Security: Level 2 (lowest, from Kann)" with "Unaudited admin key." in small grey type under it, then the "Every provider" list of Orion (first) and Kann, both Level 4. Nothing overlaps or is cut, and nothing scrolls sideways.',
+          expected: 'The Web3 Score page opens with the back arrow and the title "Web3 Score", the small grey heading "WARNINGS" and two rounded rows in pale red (dark red in the dark scheme) with bold dark red text: "Warning from Orion: phishing" with the line "Copies a wallet login page." under it in small type, and "Warning from Kann: wallet drainer". A rule, then the heading "WEBSITE LEVEL 4" with its four rungs L1 to L4, and the start of the indigo Developer mode note, which the popup cuts at its lower edge because the page scrolls. Nothing overlaps and nothing scrolls sideways.',
           action: 'Pressed the connection row to open the Web3 Score page.',
+          ignore: [FIXTURE_ADDRESS, PROVIDER_URL]
+        })
+        await popup.locator('.security-line').scrollIntoViewIfNeeded()
+        await popup.mouse.move(1, 1)
+        await state(check, app, `site-info-score-warning-security-${scheme}`, {
+          expected: 'The Web3 Score page scrolled down to its Security line: "Security: Level 2 (lowest, from Kann)" with "Unaudited admin key." under it in small grey type, then the "Every provider" list with Orion marked first and Kann, each saying Level 4 with its own shield. Nothing overlaps or is cut and nothing scrolls sideways.',
+          action: 'Scrolled the Web3 Score page to its Security line.',
           ignore: [FIXTURE_ADDRESS, PROVIDER_URL]
         })
         await closeSiteInfo(app, popup)
