@@ -20,6 +20,21 @@ export interface ScorePart {
   readonly note: string | undefined
 }
 
+/** What a provider warns a page of. A kind this client does not know is read as `other`: a warning is never dropped for being new. */
+export const WARNING_KINDS = ['phishing', 'drainer', 'malware', 'web2', 'other'] as const
+export type WarningKind = typeof WARNING_KINDS[number]
+
+export interface ScoreWarning {
+  readonly kind: WarningKind
+  readonly note: string | undefined
+}
+
+/** The Security level a provider gave a page. Provisional: 1 to 4, until the canonical page defines its levels. */
+export interface ScoreSecurity {
+  readonly level: number
+  readonly note: string | undefined
+}
+
 export interface Evaluation {
   readonly id: string
   readonly name: string
@@ -37,6 +52,10 @@ export interface Evaluation {
    * in a form it does not know. `names` is then empty, yet the evaluation binds to names and not to a manifest.
    */
   readonly namesUnusable?: true
+  /** What the provider warns this page of (website only); absent when it gives none. */
+  readonly warnings?: readonly ScoreWarning[]
+  /** The Security level the provider gives this page (website only); absent when it gives none. */
+  readonly security?: ScoreSecurity
 }
 
 /** Whether an evaluation binds its judgement to names, whether or not this client can read them. */
@@ -80,6 +99,8 @@ const SCALES: Readonly<Record<ScoreSubject, { readonly max: number, readonly pri
 const MAX_PARTS = 32
 const MAX_EVIDENCE = 10
 const MAX_NAMES = 16
+const MAX_WARNINGS = 8
+const SECURITY_LEVELS = 4
 const BUNDLE_HASH = /^sha256:[0-9a-f]{64}$/
 const ARWEAVE_ID = /^[A-Za-z0-9_-]{43}$/
 /** A SHA-256 multihash: code 0x12, length 0x20, then the 32-byte digest. */
@@ -198,6 +219,32 @@ function parseNames (value: unknown): { names: string[], unusable: boolean } {
   return { names, unusable: value.length > 0 && names.length === 0 }
 }
 
+const isWarningKind = (kind: string): kind is WarningKind => (WARNING_KINDS as readonly string[]).includes(kind)
+
+/** The warnings an evaluation gives: none when the field is absent, `undefined` when it breaks the standard. An entry of a kind this client does not know is an `other`. */
+function parseWarnings (value: unknown): ScoreWarning[] | undefined {
+  if (value === undefined) return []
+  if (!Array.isArray(value) || value.length > MAX_WARNINGS) return undefined
+  const warnings: ScoreWarning[] = []
+  for (const item of value) {
+    if (!isFields(item) || typeof item['kind'] !== 'string') return undefined
+    const note = optionalText(item, 'note', 300)
+    if (note === null) return undefined
+    warnings.push({ kind: isWarningKind(item['kind']) ? item['kind'] : 'other', note })
+  }
+  return warnings
+}
+
+/** The Security level an evaluation gives: `undefined` when the field is absent, `null` when it breaks the standard. */
+function parseSecurity (value: unknown): ScoreSecurity | undefined | null {
+  if (value === undefined) return undefined
+  if (!isFields(value)) return null
+  const level = value['level']
+  const note = optionalText(value, 'note', 300)
+  if (typeof level !== 'number' || !Number.isInteger(level) || level < 1 || level > SECURITY_LEVELS || note === null) return null
+  return { level, note }
+}
+
 /** One entry, or undefined when any field breaks the standard: the spec treats that as no evaluation at all. */
 function parseEvaluation (entry: Fields, subject: ScoreSubject, id: string): Evaluation | undefined {
   const name = text(entry['name'], 1, 80)
@@ -209,10 +256,17 @@ function parseEvaluation (entry: Fields, subject: ScoreSubject, id: string): Eva
   const connections = subject === 'website' ? parseParts(entry['connections'], 'connection') : []
   const evidence = parseEvidence(entry['evidence'])
   const { names, unusable } = subject === 'website' ? parseNames(entry['names']) : { names: [], unusable: false }
+  const warnings = subject === 'website' ? parseWarnings(entry['warnings']) : []
+  const security = subject === 'website' ? parseSecurity(entry['security']) : undefined
   if (name === undefined || trustlessity === undefined || version === null || summary === null) return undefined
   if (typeof evaluated !== 'string' || !DATE.test(evaluated) || Number.isNaN(Date.parse(evaluated))) return undefined
-  if (operations === undefined || connections === undefined || evidence === undefined) return undefined
-  return { id, name, version, evaluated, trustlessity, summary, operations, connections, evidence, names, ...(unusable && { namesUnusable: true as const }) }
+  if (operations === undefined || connections === undefined || evidence === undefined || warnings === undefined || security === null) return undefined
+  return {
+    id, name, version, evaluated, trustlessity, summary, operations, connections, evidence, names,
+    ...(unusable && { namesUnusable: true as const }),
+    ...(warnings.length > 0 && { warnings }),
+    ...(security !== undefined && { security })
+  }
 }
 
 /** `id`'s evaluation in the bucket file a provider served for `subject`/`bucket`. */

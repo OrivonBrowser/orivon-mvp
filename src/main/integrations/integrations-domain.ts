@@ -1,5 +1,6 @@
 // What the Integrations page may ask of the registry: the rows with their groups, and the changes a person makes to
-// them (move, switch, make default, go back to the built-in, remove, add from a site). Every request is data from a
+// them (move, switch, make default, go back to the built-in, remove, add from a site) and whether the Web3 Score providers
+// are mixed. Every request is data from a
 // document, so each field is checked here; the registry's own refusals come back as a reason the page puts in words.
 // A private window changes order and state for itself only, and adds or removes nothing.
 import { INTEGRATION_TYPES } from '../../contracts/index.js'
@@ -14,6 +15,7 @@ import { MAX_ROWS } from './entry-codec.js'
 import { entryCommands } from './entry-commands.js'
 import type { DetailFacts } from './entry-detail.js'
 import type { ChangeRefusal, IntegrationsService } from './integrations-service.js'
+import type { RemoveRefusal, RemoveResult } from './remove-integration.js'
 import { forgetHandler, sweepIdleChoices } from './link-scheme-rows.js'
 import { defaultHealth, pageList } from './page-rows.js'
 import type { ModuleFacts } from './page-rows.js'
@@ -27,7 +29,7 @@ const MAX_ADDRESS_LENGTH = 2048
  * Why a request did not change anything. `unavailable` is a control whose feature this build does not have, and
  * `turned-off` a row Orivon switched off, which a person cannot switch on or make the default.
  */
-export type DomainRefusal = ChangeRefusal | 'invalid-request' | 'unavailable' | 'turned-off' | 'failed'
+export type DomainRefusal = ChangeRefusal | RemoveRefusal | 'invalid-request' | 'unavailable' | 'turned-off' | 'failed'
 
 export type DomainReply =
   | { readonly ok: true }
@@ -41,12 +43,16 @@ export interface IntegrationsDomainDeps {
   readonly healthOf?: (entry: Parameters<typeof defaultHealth>[0]) => IntegrationHealth
   /** Why Orivon turned a row off, if it did. Without it no row is. */
   readonly revocationOf?: (entry: Parameters<typeof defaultHealth>[0]) => string | undefined
+  /** Removes an installed integration with everything its install put in the browser (grants, host, standards, bundle), in line with the installs. Without it a removal is unavailable. */
+  readonly remove?: (id: string) => Promise<RemoveResult | { readonly ok: false, readonly reason: 'unavailable' }>
   /** Installs the integrations a site declares. Without it the page offers no 'Add from a site...'. */
   readonly installFrom?: (address: string, caller: InternalCaller) => Promise<DomainReply>
   /** Opens the sheet that finds a provider for a code. Without it an unserved code is only said. */
   readonly findOne?: (code: string, caller: InternalCaller) => void
   /** What an integration's own page reads of the browser. Without it the page has none. */
   readonly detail?: DetailFacts
+  /** The switch of `web3.scoreMix`, which makes every Web3 Score provider that is on be asked. `set` answers whether the setting took it. Without it the page has no switch. */
+  readonly scoreMix?: { readonly get: () => boolean, readonly set: (on: boolean) => boolean }
 }
 
 interface Request {
@@ -111,7 +117,12 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
             canFindOne: deps.findOne !== undefined
           }
         case 'list':
-          return pageList(service.entries(), deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf)
+          return { ...pageList(service.entries(), deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf), ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }) }
+        case 'setScoreMix': {
+          if (typeof request.on !== 'boolean') return INVALID
+          if (deps.scoreMix === undefined) return { ok: false, reason: 'unavailable' }
+          return deps.scoreMix.set(request.on) ? { ok: true } : { ok: false, reason: 'failed' }
+        }
         case 'move': {
           const ref = refOf(request)
           if (ref === undefined || !isPosition(request.toIndex)) return INVALID
@@ -137,8 +148,12 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
         }
         case 'remove': {
           if (!isText(request.id, MAX_ID_LENGTH)) return INVALID
-          const result = service.uninstall(request.id)
-          return result.ok ? { ok: true } : reply(result.reason)
+          if (service.privateSession) return reply('private-session')
+          if (deps.remove === undefined) return { ok: false, reason: 'unavailable' }
+          const result = await deps.remove(request.id)
+          if (result.ok) return { ok: true }
+          if (result.reason === 'unavailable') return { ok: false, reason: 'unavailable' }
+          return result.reason === 'unknown' ? reply('unknown-entry') : { ok: false, reason: result.reason }
         }
         case 'installFrom': {
           if (!isText(request.address, MAX_ADDRESS_LENGTH)) return INVALID

@@ -17,7 +17,7 @@ export type ObservedLevel = 1 | 2
  * reads `WebsiteLevel.level` directly can never claim one either. */
 export type ScoreLevel = ObservedLevel | 3 | 4
 
-function isScoreLevel (level: number): level is ScoreLevel {
+export function isScoreLevel (level: number): level is ScoreLevel {
   return level === 1 || level === 2 || level === 3 || level === 4
 }
 

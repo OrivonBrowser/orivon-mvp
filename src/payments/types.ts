@@ -1,0 +1,145 @@
+/**
+ * The vocabulary of the route planner: what a page asks, what a person holds, what a
+ * facilitator offers for one leg, and the route composed from legs. Pure data; amounts
+ * are `bigint` base units everywhere.
+ */
+
+/** The kinds of funds a payment can leave from; the rules a person sets are kept per type. */
+export type PaymentType = 'ethereum' | 'bitcoin-onchain' | 'lightning'
+
+export const PAYMENT_TYPES: readonly PaymentType[] = ['ethereum', 'bitcoin-onchain', 'lightning']
+
+/** One asset on one network, as the standard codes name them: `{ code: 'ETH_0_1', asset: 'USDC' }`. */
+export interface AssetRef {
+  readonly code: string
+  readonly asset: string
+}
+
+/** Lightning is its own code, so the asset alone never decides which kind of funds leave. */
+const PAYMENT_TYPE_BY_CODE: Readonly<Record<string, PaymentType>> = {
+  ETH_0_1: 'ethereum',
+  BTC_0_1: 'bitcoin-onchain',
+  LN_0_1: 'lightning',
+}
+
+/** The kind of funds an asset is, or `undefined` for a network this build has no rules for. */
+export function paymentTypeOf(asset: AssetRef): PaymentType | undefined {
+  return Object.hasOwn(PAYMENT_TYPE_BY_CODE, asset.code) ? PAYMENT_TYPE_BY_CODE[asset.code] : undefined
+}
+
+export function sameAsset(a: AssetRef, b: AssetRef): boolean {
+  return a.code === b.code && a.asset === b.asset
+}
+
+export function assetKey(asset: AssetRef): string {
+  return `${asset.code}:${asset.asset}`
+}
+
+/** An asset the planner may ask quotes for, with the decimals that turn its decimal strings into units. */
+export interface SupportedAsset {
+  readonly asset: AssetRef
+  readonly decimals: number
+}
+
+/** What the person holds in one asset. It never reaches a facilitator. */
+export interface Holding {
+  readonly asset: AssetRef
+  readonly balance: bigint
+}
+
+/** One way the payee can be paid, with the amount in that asset's own unit as a decimal string. */
+export interface PaymentAskAccept {
+  readonly asset: AssetRef
+  readonly amount: string
+}
+
+/** What the page asked, reduced to what planning needs: no addresses, no reference. */
+export interface PaymentAsk {
+  /** The unit the page priced the ask in (`USD`); fee limits are measured in it. */
+  readonly unit: { readonly symbol: string; readonly decimals: number }
+  readonly accepts: readonly PaymentAskAccept[]
+}
+
+/** A quote request: the pair and the amount of `to` wanted, nothing about who pays or who is paid. */
+export interface LegRequest {
+  readonly from: AssetRef
+  readonly to: AssetRef
+  /** Units of `to` the leg must deliver. */
+  readonly amount: bigint
+}
+
+export const MECHANISMS = ['transfer', 'swap', 'atomic-swap', 'bridge', 'lightning', 'shield', 'unshield'] as const
+export type Mechanism = (typeof MECHANISMS)[number]
+
+/** `network`: held by a network of validators the person did not choose (THORChain's vaults). */
+export const CUSTODIES = ['none', 'time-locked', 'network', 'custodial'] as const
+export type Custody = (typeof CUSTODIES)[number]
+
+export const STOPPERS = ['nobody', 'you', 'provider', 'network'] as const
+export type Stopper = (typeof STOPPERS)[number]
+
+/** A Web3 Score level of an operation, or `not-rated`: never a guessed number. */
+export type LegScore = number | 'not-rated'
+
+export interface Duration {
+  /** Seconds. */
+  readonly expected: number
+  readonly worst: number
+}
+
+export interface LegFee {
+  readonly asset: AssetRef
+  readonly amount: bigint
+}
+
+/** What the sheet shows for a leg nobody has judged. */
+export interface LegInputs {
+  readonly custody: Custody
+  readonly timelockBlocks: number | null
+  readonly whoCanStop: readonly Stopper[]
+}
+
+/** What a quoter answers for one request, before the browser has checked it. */
+export interface QuotedLeg {
+  readonly from: AssetRef
+  readonly to: AssetRef
+  readonly mechanism: Mechanism
+  /** Units of `from` consumed. */
+  readonly input: bigint
+  /** Units of `to` delivered; at least the request's amount. */
+  readonly output: bigint
+  readonly fee: LegFee
+  readonly rate?: string
+  /** Milliseconds since the epoch. */
+  readonly expiresAt: number
+  readonly duration: Duration
+  readonly custody: Custody
+  readonly timelockBlocks?: number
+  readonly whoCanStop: readonly Stopper[]
+  readonly ifItFails: string
+  /** The privacy protocol a shield, unshield or private transfer goes through (`railgun`). */
+  readonly protocol?: string
+  /** The contract or vault a signature will go to, when the facilitator knows it at quote time. */
+  readonly target?: string
+}
+
+/** A quoted leg after the browser checked it; its provider and its inputs are the browser's, not the answer's. */
+export interface Leg extends Omit<QuotedLeg, 'timelockBlocks' | 'whoCanStop'> {
+  /** The registry id of the facilitator that quoted it: the key of the person's order. */
+  readonly facilitator: string
+  /** The facilitator's origin. */
+  readonly provider: string
+  readonly score: LegScore
+  readonly inputs: LegInputs
+}
+
+export interface Route {
+  readonly id: string
+  /** The kind of the funds that leave the person's wallet, which picks the rules. */
+  readonly paymentType: PaymentType
+  readonly legs: readonly Leg[]
+  /** The weakest leg's score. */
+  readonly score: LegScore
+  readonly expiresAt: number
+  readonly duration: Duration
+}

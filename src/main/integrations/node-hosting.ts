@@ -1,0 +1,29 @@
+// What an install needs of the host of a page node it tests before anything of the node is written: a way to start the host over
+// the pinned bundle and reach the node's functions through its channel, and a way to end it that clears everything it kept.
+// Plain types: the pool of hosts and the channel behind them are wired where the install is (`../install/`).
+import type { NetworkNodeIntegration } from '../../contracts/index.js'
+import type { ConformanceInvoke } from '../../standards/conformance.js'
+
+/** One page node to start for its tests. */
+export interface NodeStart {
+  /** The site that offers the node: the origin of its bundle. */
+  readonly origin: string
+  readonly declaration: NetworkNodeIntegration
+  /** The hash of the origin's bundle as it is pinned now, which the host serves and nothing else. */
+  readonly bundleHash: string
+}
+
+export type StartedNode =
+  | {
+    readonly ok: true
+    /** How the vectors of `code` reach the node: through its channel, with the code it reports kept. */
+    readonly invokeFor: (code: string) => ConformanceInvoke
+    /** Stops the host, waits for it to leave, and clears its session. Rejects when the host does not leave. */
+    readonly end: () => Promise<void>
+  }
+  | { readonly ok: false, readonly reason: string }
+
+export interface NodeHosting {
+  /** Starts the host of `start.declaration` with no network and no grant, and resolves once its document is up. */
+  readonly start: (start: NodeStart) => Promise<StartedNode>
+}

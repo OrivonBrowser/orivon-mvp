@@ -13,7 +13,7 @@ that contains a local file until the binary's file-protocol fuse has been read.
 [`../shell/`](../shell/) (types of tabs, windows and hooks; `tab-lifecycle.ts`; `eth-gateway-rule.ts`, the rule that maps a saved gateway address);
 [`../storage/`](../storage/) (the debounced write); [`../browsing/omnibox.ts`](../browsing/omnibox.ts)
 (the one rule for which addresses a tab may open); [`../window-state/placement.ts`](../window-state/placement.ts)
-(where a saved window may open on the displays there are now); [`../pages/internal-pages.ts`](../pages/internal-pages.ts); [`../local-files/file-fuse.ts`](../local-files/file-fuse.ts) and
+(where a saved window may open on the displays there are now); [`../pages/internal-pages.ts`](../pages/internal-pages.ts); [`../route/tab-tunnel.ts`](../route/tab-tunnel.ts) (`isTabTunnelChoice`, the type of the choice a tab's snapshot carries); [`../local-files/file-fuse.ts`](../local-files/file-fuse.ts) and
 [`../../broker/policy/origin.ts`](../../broker/policy/origin.ts) (`fuse-wait.ts`: a saved local file opens only once the fuse is read, so a restore
 or a reopen that holds one waits for it); [`../browsing/local-file-input.ts`](../browsing/local-file-input.ts).
 
@@ -37,6 +37,9 @@ escaping only.
 **Only addresses and titles are kept.** A snapshot holds no form state and no scroll position: the back and
 forward list is reduced to address and title before it leaves `tab-snapshot.ts`. A new-tab page, a private
 start page, a `view-source:` page, a blob and `about:blank` are not recorded, because a tab would not open them.
+A new-tab page is not recorded even when its tunnel button holds a choice: nothing has been loaded through the
+tunnel yet, and a restart shows a new tab whose button says no tunnel is chosen. The choice is written
+with the tab once it has navigated, and a restored tab starts with it.
 
 **A window is built into the file when the file is written, not when it changes.** Windows and tabs change
 many times a second while a page loads; the store asks the recorder for the current state at write time, and

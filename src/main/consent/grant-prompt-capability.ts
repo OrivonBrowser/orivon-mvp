@@ -133,7 +133,7 @@ export function describeCapabilityGrant (capability: CapabilityKind, patterns: r
       return {
         warning: false,
         message: 'See what your Web3 Score provider says about other sites',
-        explanation: 'The provider you chose is asked about sites this Web3site names. It sees which group of sites each one falls in, as when Orivon checks a site for you. With no provider chosen, nothing is asked.'
+        explanation: 'The Web3 Score providers you have on in Integrations are asked about sites this Web3site names. They see which group of sites each one falls in, as when Orivon checks a site for you. With none on, nothing is asked.'
       }
     case 'devices.hid':
       return describeDevicesGrant(capability, patterns)

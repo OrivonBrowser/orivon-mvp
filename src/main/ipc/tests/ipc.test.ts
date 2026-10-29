@@ -38,6 +38,8 @@ function fakeSiteInfo (overrides: Partial<SiteInfoController> = {}): SiteInfoCon
     inSession: vi.fn((info) => info),
     siteTrustFor: vi.fn(async () => null),
     storageDeclarationFor: vi.fn(async () => null),
+    tabInfoFor: vi.fn(() => undefined),
+    setTabTunnel: vi.fn(() => false),
     setTunnel: vi.fn(async () => true),
     setProxyAddress: vi.fn(() => 'ok' as const),
     testTunnel: vi.fn(async () => null),
@@ -251,7 +253,7 @@ describe('registerShellIpc -- web3ScoreFor', () => {
     const result = await dispatch({ type: 'web3ScoreFor', url: 'https://app.example/page' })
 
     expect(siteInfo.siteTrustFor).toHaveBeenCalledWith('https://app.example/page')
-    expect(result).toEqual({ level: 4, overridden: true, judgedBy: undefined, pending: false, delivery: 1, deliveryOverridden: false, localDev: false, unscored: false, noProvider: true, unreachable: false, unprotected: false, server: undefined })
+    expect(result).toEqual({ level: 4, overridden: true, judgedBy: undefined, disagreeing: [], warnings: [], pending: false, asking: false, delivery: 1, deliveryOverridden: false, localDev: false, unscored: false, noProvider: true, unreachable: false, unprotected: false, server: undefined })
   })
 
   it('is null when siteTrustFor has nothing to report', async () => {

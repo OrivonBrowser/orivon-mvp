@@ -217,7 +217,7 @@ it('says why Orivon turned an integration off, and gives it no switch and no way
   try {
     await turnOff(app, { [DESK_ID]: 'It sent addresses away.' })
     const page = await openEntry(app, chrome, DESK_ID)
-    expect(await page.locator('.turned-off').textContent()).toBe('Turned off by Orivon: It sent addresses away.')
+    expect(await page.locator('.entry-turned-off').textContent()).toBe('Turned off by Orivon: It sent addresses away.')
     expect(await page.locator('#section-health .entry-state').count()).toBe(0)
     expect(await page.locator('#section-grants .switch').count()).toBe(0)
     expect(await page.locator('#section-private-windows').count()).toBe(0)
@@ -252,6 +252,8 @@ it('gives a built-in the same page with its switch and no Remove, the sites that
     const box = page.locator('#section-private-windows .private-switch input')
     expect(await box.isChecked()).toBe(true)
     expect(await page.locator('#section-private-windows').textContent()).toContain('Orivon runs it there too.')
+
+    expect(await page.locator('#section-health').getByRole('button', { name: 'Restart' }).count()).toBe(1)
 
     // A node Orivon runs on this computer can be restarted from its page.
     const node = await openEntry(app, chrome, 'builtin:ipfs-node')
