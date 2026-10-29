@@ -13,7 +13,7 @@ import { afterAll, expect, it } from 'vitest'
 import type { Integration } from '../../src/contracts/index.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
-import { openIntegrations, installedRow, seedInstalled } from '../support/integrations-page-support.js'
+import { builtIn, describeBuiltIns, openIntegrations, installedRow, seedInstalled } from '../support/integrations-page-support.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { launchPhase, startRig } from '../web3/app-update-support.js'
@@ -143,6 +143,21 @@ it('draws no row for a record type a source gathers, and names that source\'s ty
     const installed = page.locator(`${SOURCES}[data-id="https://site.example#arweave-gateway"]`)
     expect(await installed.locator('.lo-badge').textContent()).toBe('Arweave')
     expect(await installed.locator('.lo-source').textContent()).toBe('Arweave gateway')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('takes the row of a record type away when a source for it is added while the page is open, and keeps the keyboard where it was', async () => {
+  const { app, chrome } = await launchShell({ seedProfile: (dir: string) => { seedInstalled(dir, [], [], []) } })
+  try {
+    const page = await openIntegrations(app, chrome, '/loading')
+    await page.waitForSelector(EMPTY)
+    expect(await gaps(page)).toEqual(['arw', 'magnet'])
+    await page.locator(`${EMPTY}[data-record-type="magnet"] .lo-find`).focus()
+    await describeBuiltIns(app, [builtIn('Arweave gateway', 'data-gathering', 'arw')])
+    expect(await waitFor(async () => (await gaps(page)).join() === 'magnet'), 'the Arweave row went without a reload').toBe(true)
+    expect(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute('aria-label') ?? '')).toBe('Find one for Torrent records')
   } finally {
     await closeElectron(app)
   }
