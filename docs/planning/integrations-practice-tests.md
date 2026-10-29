@@ -2010,6 +2010,24 @@ PT-S4-14-1  A real component node in the host's Worker syncs headers from the Bi
 
 ### S7-04 Extension site-access list enforced
 
+````
+PT-S7-04-1  uBlock Origin limited to two sites blocks only there
+  Added:     2026-10-29, S7-04, branch wip/int-S7-04
+  Check:     With uBlock Origin set to "Only these sites" and two sites listed, its blocking and cosmetic filtering act on those two sites and on no other.
+  Why here:  The fixture extension proves a content script stops running off the list; whether a real filter engine (request blocking and cosmetic filters, both read from the loaded manifest's host access) stays quiet elsewhere needs the real extension and pages with real ads.
+  Setup:     A fresh profile with the bundled uBlock Origin on. Two fixture pages on two names, each loading a script and an image from a third name the default filter lists block (the profile-run specs under test/extensions show the names). `node scripts/run-headless.mjs` only.
+  Steps:     1. Open both pages; note that the blocked requests are blocked on both (the extension's badge counts them).
+             2. Open orivon://extensions, the details of uBlock Origin; under "Site access" choose "Only these sites" and add the first page's name and the second page's name. Wait for the reload.
+             3. Open both pages again; read the badge and the page's own count of loaded resources.
+             4. Add a third page on another name that loads the same resources; open it.
+             5. Remove the second page's name from the list; open the second page again.
+             6. Choose "All sites"; open the third page.
+  Expected:  Step 3: blocking works on both listed pages, as in step 1. Step 4: nothing is blocked on the third page and the badge is empty. Step 5: nothing is blocked on the second page. Step 6: blocking is back on the third page. The card reads "Changing this reloads the extension." and the list keeps its entries when "All sites" is chosen.
+  Failure:   Blocking on an unlisted page means a consumer of the extension's access still reads the wider manifest (check the loaded manifest's host_permissions and whether a rule answers for the request); nothing blocked on a listed page means the cut-down patterns do not match what the engine asks for (MV2 and MV3 builds spell their host access differently).
+  Evidence:  A screenshot of the details card with two sites, the badge on a listed and an unlisted page, and the loaded manifest's host_permissions read through the main process.
+  Status:    open
+````
+
 ### S7-05a uBlock Origin: S2-04's built-in entry converted in place; extension summary data
 
 ### S7-05b Extensions' views move into orivon://integrations; orivon://extensions redirects there
