@@ -51,7 +51,8 @@ export async function checkItem (declaration: Integration, deps: ItemCheckDeps):
       return checked.ok ? { ok: true, module: checked.module, conformance: checked.conformance } : checked
     }
     case 'network-node': {
-      if (effectiveHosting(declaration) !== 'page') break
+      const hosting = effectiveHosting(declaration)
+      if (hosting !== 'page' && hosting !== 'component') break
       const tested = await checkNode(declaration, deps.conformance)
       return 'refusal' in tested ? { ok: false, refusal: tested.refusal } : { ok: true, module: undefined, conformance: tested.report }
     }

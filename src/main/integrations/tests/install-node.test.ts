@@ -6,10 +6,12 @@ import type { Integration } from '../../../contracts/index.js'
 import { isVerifiedImplementation } from '../../../integrations/grant-record.js'
 import { appRootDirectoryName } from '../../../loader/index.js'
 import type { ConformanceInvoke } from '../../../standards/conformance.js'
+import { moduleJson } from '../../../standards/tests/module-fixture.js'
+import { componentLogicFiles } from '../../../../test/apps/integrations/component-logic/site.mjs'
 import { createInstallRunner } from '../install-runner.js'
 import type { InstallRunResult } from '../install-runner.js'
 import type { NodeHosting, NodeStart, StartedNode } from '../node-hosting.js'
-import { ORIGIN, createRig, standardDeclaration, tradeFile } from './install-rig.js'
+import { ORIGIN, TRADE, createRig, sha256, standardDeclaration, tradeFile } from './install-rig.js'
 import type { Rig } from './install-rig.js'
 
 const READONLY = 'ETH_NET_0_1_READONLY'
@@ -218,5 +220,81 @@ describe('adding a node that runs as a page', () => {
     const fake = fakeNodes(made)
     expect(await runnerOf(made, fake).install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
     expect(fake.started).toEqual([])
+  })
+})
+
+describe('adding a node that runs as a component', () => {
+  const MODULE = 'logic/component-logic.wasm'
+  const committed = componentLogicFiles()
+  /** The site's own standard for the code, with a vector that only the node itself can answer. */
+  const standardFile = (): string => {
+    const module = moduleJson()
+    module.code = TRADE
+    module.behaviour.vectors.push({ fn: 'getBlockHeight', args: [], expect: { kind: 'equals', value: 7 } })
+    return JSON.stringify(module)
+  }
+  const wasm = (over: Record<string, unknown> = {}): Integration =>
+    ({ type: 'network-node', id: 'wasm', name: 'Wasm node', codes: [TRADE], hosting: 'component', module: MODULE, hash: sha256(committed[MODULE] as Uint8Array), ...over }) as Integration
+  const siteOf = (integrations: readonly Integration[]) => ({ integrations, files: { ...committed, 'trade.json': standardFile() } })
+  const standard = (): Integration => standardDeclaration(standardFile())
+  const heightIs = (height: number) => async (_code: string, fn: string): Promise<unknown> => {
+    if (fn === 'getBlockHeight') return height
+    throw Object.assign(new Error(fn), { code: 'invalid' })
+  }
+
+  it('is tested against the code its own site defines in the same install, whichever the order in the manifest', async () => {
+    for (const order of [[standard(), wasm()], [wasm(), standard()]]) {
+      const made = rig({ site: siteOf(order) })
+      const fake = fakeNodes(made, heightIs(7))
+      const result = await runnerOf(made, fake).install({ hintedUrl: ORIGIN })
+      expect(result).toMatchObject({ outcome: 'installed' })
+      expect(fake.asked).toEqual([`wasm:${TRADE}.getBlockHeight`])
+      expect(fake.ended).toEqual(['wasm'])
+      expect(fake.started[0]?.registry?.functionsFor(TRADE)).toContain('getBlockHeight')
+      expect(made.integrations.grants.get(principalOf('wasm'))?.conformance).toEqual({ passed: 2, answered: 1, ran: 2, skipped: 1, failed: [], at: 1234 })
+      expect(isVerifiedImplementation(made.integrations.grants.get(principalOf('wasm'))?.conformance)).toBe(true)
+      expect(made.asked[0]?.facts).toContain('Checked: 2 tests passed')
+      expect(made.registry.view.lookup(TRADE)).not.toBeNull()
+    }
+  })
+
+  it('is refused when the component answers other than the standard says, and nothing of the site is left: no host, no row, no standard, no bundle', async () => {
+    const made = rig({ site: siteOf([standard(), wasm()]) })
+    const fake = fakeNodes(made, heightIs(8))
+    const result = await runnerOf(made, fake).install({ hintedUrl: ORIGIN })
+    expect(refusalCodes(result)).toEqual(['conformance-failed'])
+    expect(result.outcome === 'refused' ? result.refusals[0]?.words : '').toBe(`Wasm node did not pass the tests for ${TRADE}: 1 of 2 failed.`)
+    expect(fake.ended).toEqual(['wasm'])
+    expect(made.asked).toHaveLength(0)
+    expect(made.registry.view.lookup(TRADE)).toBeNull()
+    expectUntouched(made)
+  })
+
+  it('is refused when its module is not the file its declaration names, before any host is started', async () => {
+    const made = rig({ site: siteOf([standard(), wasm({ hash: 'a'.repeat(64) })]) })
+    const fake = fakeNodes(made, heightIs(7))
+    expect(refusalCodes(await runnerOf(made, fake).install({ hintedUrl: ORIGIN }))).toEqual(['module-hash'])
+    expect(fake.started).toEqual([])
+    expectUntouched(made)
+  })
+
+  it('is refused when its host cannot be started, or cannot be ended, and when this build has no way to test it', async () => {
+    const stuck = rig({ site: siteOf([standard(), wasm()]) })
+    expect(refusalCodes(await runnerOf(stuck, fakeNodes(stuck, heightIs(7), { refuseStart: true })).install({ hintedUrl: ORIGIN }))).toEqual(['node-not-started'])
+    expectUntouched(stuck)
+    const lingering = rig({ site: siteOf([standard(), wasm()]) })
+    expect(refusalCodes(await runnerOf(lingering, fakeNodes(lingering, heightIs(7), { failEnd: true })).install({ hintedUrl: ORIGIN }))).toEqual(['node-not-stopped'])
+    expectUntouched(lingering)
+    const blind = rig({ site: siteOf([standard(), wasm()]) })
+    expect(refusalCodes(await runnerOf(blind, undefined).install({ hintedUrl: ORIGIN }))).toEqual(['node-unchecked'])
+    expectUntouched(blind)
+  })
+
+  it('reads the code from the browser\'s own standards when the install brings no standard of it', async () => {
+    const made = rig({ site: siteOf([standard(), wasm()]) })
+    made.registry.install(JSON.parse(standardFile()), { official: false, host: ORIGIN })
+    const fake = fakeNodes(made, heightIs(7))
+    await runnerOf(made, fake).install({ hintedUrl: ORIGIN, ids: ['wasm'] })
+    expect(fake.started[0]?.registry?.list().filter((module) => module.code === TRADE)).toHaveLength(1)
   })
 })

@@ -223,7 +223,7 @@ store of their own (`integrations/bundles/<originHash>/`). They are pinned once 
 | Catalogue | The feed is at the content identifier of its file and answers as a catalogue (`orivon-catalogue/1`, at most 2000 entries) |
 | Search | The address is one a search can be made with: `https`, with `%s` where the search goes |
 | Standard | The module is among the site's files, hashes to the declaration's hash, validates, defines the declared code, and a WebAssembly decoder it carries passes its own vectors in the decoder host |
-| Network node | A node that runs as a page names its page (an entry), and it is started as a host of its own over the files already pinned for it, so its tests run against what would be added. One that runs as a component is refused as a type this version cannot run yet |
+| Network node | A node that runs as a page names its page (an entry), and one that runs as a component names its module. Either is started as a host of its own over the files already pinned for it, so its tests run against what would be added. The standards the site defines in the same install count beside the browser's own, so a node is tested against the code its site defines. A component's Worker is given no sockets in that host, so a component whose glue names sockets answers only the tests that no call of it is needed for |
 
 An integration that provides a code also runs the vectors of the module that defines it. The tests that passed are kept in
 the record and shown as 'Checked: N tests passed'. 'Verified implementation' needs every vector that ran to pass and at
@@ -237,7 +237,7 @@ the adapter that tells an asker only 'unavailable', so a node passes by refusing
 that fails is refused before the question, with the code and the count ('Chain node did not pass the tests for
 ETH_NET_0_1_READONLY: 2 of 2 failed.'), and nothing it needed is kept: the host is stopped and its storage cleared, and the
 files pinned for the tests are released unless another integration of the site runs from them. A build that cannot start the
-host refuses the node rather than add it unchecked.
+host refuses the node rather than add it unchecked. A node that runs as a component is held to the same tests, through the same channel of its host, and a component that answers other than the standard says is refused the same way.
 
 A host is told, when it is started, which codes its declaration provides and the functions of each that a page answers, and `provide` refuses `invalid` for a code the declaration does not provide, a function the module does not define, a defined function the page lacks, and a group the browser answers itself.
 

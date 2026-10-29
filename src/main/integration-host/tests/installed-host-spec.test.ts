@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Integration } from '../../../contracts/index.js'
+import type { Integration, NetworkNodeIntegration } from '../../../contracts/index.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 import { BROWSER_SCOPE } from '../../../integrations/registry-model.js'
@@ -195,5 +195,43 @@ describe('installedHostSpec for a component', () => {
 
   it('never takes the egress path: a component is started without the sockets world', () => {
     expect(calcSpec()?.component?.egress).toBe(false)
+  })
+})
+
+describe('checkedHostSpec for a component', () => {
+  const CODE = 'CALC_0_1@site.example'
+  const wasm: NetworkNodeIntegration = { type: 'network-node', id: 'wasm', name: 'Wasm', codes: [CODE], hosting: 'component', module: 'node/calc.wasm', hash: HASH }
+  const functions = (code: string): readonly string[] => code === CODE ? ['add', 'multiply'] : []
+
+  it('is the host document of its own over the bundle just pinned, with no network granted and none asked for', () => {
+    expect(checkedHostSpec(ORIGIN, wasm, BUNDLES, 'c'.repeat(64), functions)).toEqual({
+      principal: integrationPrincipal(ORIGIN, 'wasm'),
+      origin: ORIGIN,
+      declarationId: 'wasm',
+      kind: 'install-check',
+      allowedInPrivate: false,
+      background: false,
+      egress: false,
+      tunnel: false,
+      entryUrl: `${ORIGIN}/.orivon-integration/component.html`,
+      source: { storage: BUNDLES, bundleHash: 'c'.repeat(64), component: { module: 'node/calc.wasm', hash: HASH } },
+      component: { glue: `${ORIGIN}/node/calc.p2/calc.js`, base: `${ORIGIN}/node/calc.p2/`, egress: false, codes: { [CODE]: ['add', 'multiply'] } }
+    })
+  })
+
+  it('has none when a code it provides has no function the browser knows, a module that is no .wasm of the origin, or no module', () => {
+    expect(checkedHostSpec(ORIGIN, wasm, BUNDLES, HASH)).toBeNull()
+    expect(checkedHostSpec(ORIGIN, { ...wasm, module: 'node/calc.js' }, BUNDLES, HASH, functions)).toBeNull()
+    expect(checkedHostSpec(ORIGIN, { ...wasm, module: 'https://elsewhere.example/calc.wasm' }, BUNDLES, HASH, functions)).toBeNull()
+    const { module: _module, ...bare } = wasm
+    expect(checkedHostSpec(ORIGIN, bare, BUNDLES, HASH, functions)).toBeNull()
+  })
+
+  it('is told no sockets even for a type that reaches the network, which an installed host of the same node is', () => {
+    expect(checkedHostSpec(ORIGIN, wasm, BUNDLES, HASH, functions)?.component?.egress).toBe(false)
+    const grant = grantFor(wasm, ORIGIN, { bundleHash: HASH })
+    const grants = { get: (asked: string) => (asked === grant.principal ? grant : undefined) }
+    const installedSpec = installedHostSpec({ entries: () => seeded(installed(wasm, CODE)), grants } as unknown as Parameters<typeof installedHostSpec>[0], BUNDLES, integrationPrincipal(ORIGIN, 'wasm')!, functions)
+    expect(installedSpec?.component?.egress).toBe(true)
   })
 })

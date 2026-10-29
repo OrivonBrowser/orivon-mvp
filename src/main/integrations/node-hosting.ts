@@ -1,16 +1,22 @@
-// What an install needs of the host of a page node it tests before anything of the node is written: a way to start the host over
+// What an install needs of the host of a network node it tests before anything of the node is written: a way to start the host over
 // the pinned bundle and reach the node's functions through its channel, and a way to end it that clears everything it kept.
 // Plain types: the pool of hosts and the channel behind them are wired where the install is (`../install/`).
 import type { NetworkNodeIntegration } from '../../contracts/index.js'
 import type { ConformanceInvoke } from '../../standards/conformance.js'
+import type { StandardRegistryView } from '../../standards/registry.js'
 
-/** One page node to start for its tests. */
+/** What a node's host reads of its codes: which functions it provides and how long each may take. */
+export type NodeRegistry = Pick<StandardRegistryView, 'lookup' | 'groupsFor' | 'functionsFor' | 'isCoreAnswered'>
+
+/** One network node to start for its tests, a page or a component. */
 export interface NodeStart {
   /** The site that offers the node: the origin of its bundle. */
   readonly origin: string
   readonly declaration: NetworkNodeIntegration
   /** The hash of the origin's bundle as it is pinned now, which the host serves and nothing else. */
   readonly bundleHash: string
+  /** Where the node's codes are read from. Absent, the browser's own standards; an install gives it those with the ones the site defines in the same step. */
+  readonly registry?: NodeRegistry | undefined
 }
 
 export type StartedNode =
@@ -24,6 +30,6 @@ export type StartedNode =
   | { readonly ok: false, readonly reason: string }
 
 export interface NodeHosting {
-  /** Starts the host of `start.declaration` with no network and no grant, and resolves once its document is up. */
+  /** Starts the host of `start.declaration` with no network and no grant, a component's Worker included, and resolves once its document is up. */
   readonly start: (start: NodeStart) => Promise<StartedNode>
 }

@@ -2711,3 +2711,18 @@ PT-FX-38-1  A page of a site calls a code that a component of its own site provi
   Evidence:  What the page recorded for each call, and the host's log lines for its start and exit
   Status:    open
 ````
+
+### FX-42 A network node packaged as a component passes its tests at install, then runs
+
+````
+PT-FX-42-1  A component node is tested in its own host before the question and added only when it passes, on Windows and macOS
+  Added:     2026-10-29, FX-42, branch wip/int-FX-42
+  Check:     Adding a site that offers a network node as a WebAssembly component starts the component's host and Worker with no network, runs the tests of its code against the standard the site defines, shows how many passed, and leaves nothing when the component answers other than the standard says
+  Why here:  The end-to-end spec runs on Linux; whether the hidden host's Worker starts a WebAssembly component over just-pinned files and is ended with its storage cleared, on the file systems and process model of Windows and macOS, is only seen there
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, run through the headless launcher. The sites test/apps/integrations/component-node/ served as the fixture names component-node.eth and component-bad-node.eth (test/integrations/e2e-third-party-component-node.test.ts shows how), and a way to start an install of each, as that spec does
+  Steps:     1. Start the install of component-node.eth and read the question: it should show Checked: 3 tests passed. 2. Press Add to browser. 3. From a page of another site holding the compute group of CALC_NET_0_1@component-node.eth, call add(2, 40) through orivon.use. 4. Start the install of component-bad-node.eth. 5. List the processes of the build and the folders of the profile's integrations/bundles after step 4
+  Expected:  Step 1 shows the question with 3 tests passed. Step 3 answers 42. Step 4 asks nothing and refuses with: Calculator node did not pass the tests for CALC_NET_0_1@component-bad-node.eth: 2 of 3 failed. Step 5 shows no host process of the bad site and no pin or staging folder for it
+  Failure:   A question that never appears in step 1: the component's host did not start on this system; read the log for the host. A host process of the bad site left in step 5: the test host was not ended. A pin folder left for the bad site: the early pin was not released
+  Evidence:  The text of the question and of the refusal, the process list and the folder listing
+  Status:    open
+````

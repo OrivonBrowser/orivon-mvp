@@ -7,6 +7,7 @@ import type { LoaderStorage } from '../../../loader/index.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import type { StandardModule } from '../../../standards/module-format.js'
+import type { NodeRegistry } from '../../integrations/node-hosting.js'
 import { ORIGIN } from '../../integrations/tests/support.js'
 import type { ChannelHub } from '../channel-hub.js'
 import type { InboundCall, IntegrationChannel } from '../channel.js'
@@ -51,6 +52,40 @@ function rig (over: { start?: AcquireResult, channel?: () => Promise<Integration
   })
   return { hosting, events, calls }
 }
+
+const CALC = 'CALC_0_1@site.example'
+const calcModule = {
+  code: CALC,
+  groups: { compute: { words: 'x', risk: 1, section: 'read', learns: 'x', privacy: 'x' } },
+  functions: { add: { group: 'compute', args: [], result: { kind: 'integer', min: 0, max: 9 }, deadlineMs: 1_234, effect: 'none' } }
+}
+const componentNode: NetworkNodeIntegration = { type: 'network-node', id: 'wasm', name: 'Wasm', codes: [CALC], hosting: 'component', module: 'node/calc.wasm', hash: 'b'.repeat(64) }
+
+describe('a component node started for the tests of an install', () => {
+  /** What the browser reads the code from when the site defines it in the same step: not the registry the node hosting was made with. */
+  const siteRegistry = { lookup: () => calcModule, groupsFor: () => ['compute'], functionsFor: () => ['add'], isCoreAnswered: () => false } as unknown as NodeRegistry
+
+  it('is started from the host\'s own document with no network, and is not started for a code the browser knows no function of', async () => {
+    const { hosting, events } = rig()
+    expect(await hosting.start({ origin: ORIGIN, declaration: componentNode, bundleHash: HASH })).toEqual({ ok: false, reason: 'no host can be started for it' })
+    expect(events).toEqual([])
+    const started = await hosting.start({ origin: ORIGIN, declaration: componentNode, bundleHash: HASH, registry: siteRegistry })
+    expect(started.ok).toBe(true)
+    expect(events).toEqual([
+      `expect ${integrationPrincipal(ORIGIN, 'wasm')} ${CALC} | `,
+      `start install-check ${ORIGIN}/.orivon-integration/component.html egress=false`,
+      `channel ${integrationPrincipal(ORIGIN, 'wasm')}`
+    ])
+  })
+
+  it('reads the deadline of a function from the registry it was started with', async () => {
+    const { hosting, calls } = rig()
+    const started = await hosting.start({ origin: ORIGIN, declaration: componentNode, bundleHash: HASH, registry: siteRegistry })
+    if (!started.ok) throw new Error('not started')
+    await started.invokeFor(CALC)('add', [])
+    expect(calls[0]).toMatchObject({ code: CALC, fn: 'add', deadlineAt: 1_000 + 1_234 })
+  })
+})
 
 describe('a page node started for the tests of an install', () => {
   it('is expected before its host is forked, started from the declared entry with no network, and reached through its channel', async () => {
