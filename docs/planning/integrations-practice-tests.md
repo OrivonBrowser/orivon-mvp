@@ -2630,6 +2630,9 @@ PT-FX-34-1  The main page of a Web3site's site info popover is whole in a tall w
   Expected:  Step 2 shows Certificate, Permissions, Cookies and site data and Site settings whole, the popover's lower edge just under Site settings and no scrollbar. Step 3 shows the popover ending above the window's lower edge with its scrollbar, and step 4 reaches Site settings
   Failure:   A last row cut by the popover's lower edge while the window is empty under it, a popover that runs past the window's lower edge, or a scroll that cannot reach the last row
   Evidence:  A screenshot of each window size on each system
+  Status:    open
+````
+
 ### FX-38 An installed component integration answers the codes it provides to a page, through the router
 
 ````
