@@ -1,4 +1,4 @@
-// A network node a site offers as a page, added from a real site at a DNSLink name in the real shell: the browser starts the node's
+// A network node a site offers as a page, added from a real site at an IPFS address in the real shell: the browser starts the node's
 // own host over the files it pinned, runs the tests of its code through that host before it asks, tells the person what passed and
 // how well connected the content is, and adds nothing when the node fails a test. An added node is a row among the providers of its
 // code and answers a site's call once it is first in the person's order. The install is the real one, driven through the test hook,
@@ -14,6 +14,7 @@ import type { ElectronApplication } from 'playwright'
 import { codeGrantStorageFor } from '../../src/broker/grants/node-code-grant-storage.js'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
+import { formatOriginForDisplay } from '../../src/main/consent/grant-prompt-origin.js'
 import { hostKey } from '../../src/main/integration-host/host-partition.js'
 import { isVerifiedImplementation } from '../../src/integrations/grant-record.js'
 import type { IntegrationHostSeam } from '../../src/main/dev/dev-integration-install.js'
@@ -30,11 +31,7 @@ import { openSite, runCode } from './code-support.js'
 import { NODE_ADDRESSES, ethNodePageSiteFiles } from '../apps/integrations/eth-node-page/site.mjs'
 import { badEthNodePageSiteFiles } from '../apps/integrations/bad-eth-node-page/site.mjs'
 
-const GOOD = 'nodesite.example'
-const BAD = 'badnodesite.example'
 const CYCLE = 'cyclenode.eth'
-const GOOD_ORIGIN = `https://${GOOD}`
-const BAD_ORIGIN = `https://${BAD}`
 const CYCLE_ORIGIN = `https://${CYCLE}`
 const READONLY = 'ETH_NET_0_1_READONLY'
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS * 3 + 300_000
@@ -93,8 +90,8 @@ it('[app:integration-node-tested-at-install] a node a site offers as a page is t
     let app: ElectronApplication | undefined
     try {
       rig = await startRig({ good: await withDeclaredTree(ethNodePageSiteFiles({ uses: [] })), bad: await withDeclaredTree(badEthNodePageSiteFiles()), cycle: await withDeclaredTree(ethNodePageSiteFiles({ uses: [] })) }, {})
-      rig.dnslinks[GOOD] = 'good'
-      rig.dnslinks[BAD] = 'bad'
+      const GOOD_ORIGIN = `https://${rig.gateway.roots['good']!}.ipfs.orivon`
+      const BAD_ORIGIN = `https://${rig.gateway.roots['bad']!}.ipfs.orivon`
       app = await launchPhase(rig, { names: { [CYCLE]: 'cycle' } })
       await stubNativeDialogs(app)
       const userData = profileOf(app)
@@ -104,7 +101,7 @@ it('[app:integration-node-tested-at-install] a node a site offers as a page is t
       const page = await waitQuestion(app, 90_000)
       await page.waitForSelector('.q:not(.arming)')
       const asked = await readQuestion(page)
-      check(`the question names the node and where it comes from (${asked.title})`, asked.title === 'Add Chain node to your browser?' && asked.message.includes(GOOD))
+      check(`the question names the node and where it comes from (${asked.title})`, asked.title === 'Add Chain node to your browser?' && asked.message.includes(formatOriginForDisplay(GOOD_ORIGIN)))
       check(`it says how many tests passed (${JSON.stringify(asked.facts)})`, asked.facts.includes('Checked: 2 tests passed'))
       check(`and that nobody rated the content it runs from (${JSON.stringify(asked.facts)})`, asked.facts.includes('Connection: Not rated'))
       check(`the node is not added while the question is open (${JSON.stringify(rowIds(userData))})`, rowIds(userData).length === 0 && readStoredGrants(userData).length === 0)

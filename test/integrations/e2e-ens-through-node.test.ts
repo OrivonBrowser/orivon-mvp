@@ -26,9 +26,6 @@ import { ethNodePageSiteFiles } from '../apps/integrations/eth-node-page/site.mj
 import { callTableFor, nodeQuestion, readNameLines } from './ens-through-node-support.js'
 import { seam } from './channel-support.js'
 
-const NODE_SITE = 'nodesite.example'
-const NODE_ORIGIN = `https://${NODE_SITE}`
-const NODE = integrationPrincipal(NODE_ORIGIN, 'node') ?? ''
 const NODE_NAME = 'Chain node'
 const NAME = 'vianode.eth'
 const SITE_TITLE = 'a site through a node'
@@ -62,8 +59,10 @@ it('[ens-through-node] a .eth name is read through the node the person put first
 
       rig = await startRig({ node: await withDeclaredTree(ethNodePageSiteFiles({ uses: [], table })), site: await withDeclaredTree(siteFiles) }, {})
       check('the rig serves the site at the root the name holds', rig.gateway.roots['site'] === root)
-      rig.dnslinks[NODE_SITE] = 'node'
-      app = await launchPhase(rig, { names: {} })
+      const NODE_ORIGIN = `https://${rig.gateway.roots['node']!}.ipfs.orivon`
+      const NODE = integrationPrincipal(NODE_ORIGIN, 'node') ?? ''
+      // The site stays on the verifier, so what is held is read there and not from a copy kept offline.
+      app = await launchPhase(rig, { names: {}, env: { ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' } })
       const running = app
       const chrome = findChrome(running)
       await stubNativeDialogs(running)
@@ -86,7 +85,8 @@ it('[ens-through-node] a .eth name is read through the node the person put first
       await answerAccepting(running, LOAD_TIMEOUT_MS)
       check('the grant is saved', await waitFor(() => savedGrants(userData, `https://${NAME}`).includes('tcp.connect'), 20_000))
 
-      // It now holds a grant given while nothing about its source was unproven, so what the node says is asked about first.
+      // It now holds a grant given while the node's word was not in question, so a further load is held until the person has answered.
+      await clickAddressBarRetrying(chrome, NAME)
       const held = await nodeQuestion(running, NAME, NODE_NAME)
       check('the question names the node', held !== undefined)
       if (held !== undefined) {
@@ -95,10 +95,10 @@ it('[ens-through-node] a .eth name is read through the node the person put first
         check(`it offers Not now and Load what the node says (${JSON.stringify(said.buttons)})`, said.buttons.join('|') === 'Not now|Load what the node says')
         await pressHeld(held, 'Not now')
       }
+      check('the tab shows the holding page that names the Ethereum node', (await waitForTab(chrome, { title: HOLDING_TITLE }, LOAD_TIMEOUT_MS)).ok)
       await clickAddressBarRetrying(chrome, NAME)
-      check('a further load shows the holding page that names the Ethereum node', (await waitForTab(chrome, { title: HOLDING_TITLE }, LOAD_TIMEOUT_MS)).ok)
       const again = await nodeQuestion(running, NAME, NODE_NAME)
-      check('and asks again', again !== undefined)
+      check('and the question comes back with the next load', again !== undefined)
       if (again !== undefined) await pressHeld(again, 'Load what the node says')
       check('the site loads once the person says to', (await waitForTab(chrome, { title: SITE_TITLE }, LOAD_TIMEOUT_MS)).ok)
       check('with its own files', await waitFor(async () => await pageValue(running, `https://${NAME}/`, 'document.body.dataset.ran') === 'ipfs', 30_000))
