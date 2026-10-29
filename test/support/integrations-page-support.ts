@@ -109,6 +109,9 @@ export async function namesUnder (page: Page, heading: string): Promise<string[]
 
 /** Presses on the grip of the row named `name`, moves past the drag threshold and on to the upper edge of the row named `onto`; returns before the release. */
 export async function dragBefore (page: Page, name: string, onto: string): Promise<void> {
+  // A list above the rows may push them below the window's fold, where a pointer cannot reach them.
+  await page.locator('.irow', { hasText: name }).scrollIntoViewIfNeeded()
+  await page.locator('.irow', { hasText: onto }).scrollIntoViewIfNeeded()
   const grip = await page.locator('.irow', { hasText: name }).locator('.drag-grip').boundingBox()
   const target = await page.locator('.irow', { hasText: onto }).boundingBox()
   if (grip === null || target === null) throw new Error('the list is not drawn')
