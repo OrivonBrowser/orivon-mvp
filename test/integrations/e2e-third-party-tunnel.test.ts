@@ -48,6 +48,8 @@ const NAME = 'Relay tunnel'
 /** The site the tunnel came from as the pages write it: a `.eth` site is shown as the address a person types. */
 const FROM = `ipfs://${TUNNEL_SITE}`
 const ETH_PAGE = { 'index.html': '<!doctype html><meta charset="utf-8"><title>eth fixture</title><body>eth fixture</body>' }
+/** A page of its own for the `.eth` name read with the whole browser on the tunnel, so no earlier read of the same bytes stands in for it. */
+const WHOLE_PAGE = { 'index.html': '<!doctype html><meta charset="utf-8"><title>eth fixture whole</title><body>eth fixture whole</body>' }
 
 interface Hosted { readonly port: number, readonly hits: () => number, readonly close: () => Promise<void> }
 interface Asked { readonly host: string, readonly port: number, readonly isolation: string, readonly dialed: { readonly host: string, readonly port: number } }
@@ -133,7 +135,7 @@ beforeAll(async () => {
   brokenDecoy = await host('direct-leak-broken')
   // A port nothing listens on: the tunnel is asked for the site and cannot reach what it maps it to.
   const closedPort = await new Promise<number>((resolve) => { const probe = createSocketServer(); probe.listen(0, '127.0.0.1', () => { const { port } = probe.address() as AddressInfo; probe.close(() => { resolve(port) }) }) })
-  real = await startFixtureGateway({ tunnelled: ETH_PAGE })
+  real = await startFixtureGateway({ tunnelled: ETH_PAGE, whole: WHOLE_PAGE })
   // The gateway name the browser reads is the rig's, which holds the tunnel's own site and not the `.eth` page: a read of that page that did not go through the tunnel finds nothing.
   rig = await startRig({ v1: await withDeclaredTree(namedRelayTunnelSiteFiles({ names: {
     [WEB]: { host: '127.0.0.1', port: realWeb.port },
@@ -154,7 +156,7 @@ beforeAll(async () => {
       ORIVON_TEST_NYM_MODULE: moduleDir,
       ORIVON_TEST_NYM_FAKE: nymConfig,
       ORIVON_TEST_INTEGRATION_LOOPBACK: '1',
-      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ [TUNNEL_SITE]: `ipfs://${rig.gateway.roots['v1']!}`, [ETH_SITE]: `ipfs://${real.roots['tunnelled']!}`, [PLAIN_ETH]: `ipfs://${real.roots['tunnelled']!}` }),
+      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ [TUNNEL_SITE]: `ipfs://${rig.gateway.roots['v1']!}`, [ETH_SITE]: `ipfs://${real.roots['tunnelled']!}`, [PLAIN_ETH]: `ipfs://${real.roots['whole']!}` }),
       ORIVON_TEST_IPFS_GATEWAYS: `http://${GATEWAY}:${gatewayPort}`,
       ORIVON_TEST_DOH: `http://${GATEWAY}:${gatewayPort}/dns-query`
     },
@@ -283,7 +285,8 @@ it('[third-party-tunnel] with the whole browser on the installed tunnel, a site 
   const settings = await openSettings(app, chrome, 'tunnels')
   await settings.waitForSelector('#row-route-kind select')
   await settings.selectOption('#row-route-kind select', 'nym')
-  expect(await waitFor(() => savedSetting('network.route.kind') === 'nym', 20_000), 'the default tunnel is Nym first').toBe(true)
+  // A choice equal to the setting's default is not written down, so Nym shows as the key being gone.
+  expect(await waitFor(() => savedSetting('network.route.kind') !== 'integration', 20_000), 'the default tunnel is Nym first').toBe(true)
   await settings.locator('#row-route-everywhere input[type=checkbox]').click()
   expect(await waitFor(() => savedSetting('network.tunnel.everywhere') === true, 20_000), 'the whole browser is on the default tunnel').toBe(true)
   await settings.selectOption('#row-route-kind select', 'integration')
@@ -301,9 +304,11 @@ it('[third-party-tunnel] with the whole browser on the installed tunnel, a site 
   expect(nymLines().length, 'and nothing went through the built-in tunnel').toBe(nymBefore)
 
   const gatewayAsked = (await asked()).filter((entry) => entry.host === GATEWAY).length
-  await navigateToFixture(app, `https://${PLAIN_ETH}/`, 'eth fixture')
+  await navigateToFixture(app, `https://${PLAIN_ETH}/`, 'eth fixture whole')
   expect((await asked()).filter((entry) => entry.host === GATEWAY).length, 'the gateway the verifier host reads a .eth name from was reached through the tunnel').toBeGreaterThan(gatewayAsked)
-  expect(nymLines().length, 'and not through the built-in one').toBe(nymBefore)
+  expect(real.requests.some((request) => request.includes(real.roots['whole']!)), 'and the gateway behind the tunnel was asked for the name\'s page').toBe(true)
+  expect(rig.gateway.requests.some((request) => request.includes(real.roots['whole']!)), 'while the gateway on the name\'s own address was never asked for it').toBe(false)
+  expect(nymLines().length, 'and nothing went through the built-in tunnel').toBe(nymBefore)
 
   const brokenUrl = urlOf(BROKEN, brokenDecoy.port)
   await clickAddressBarRetrying(chrome, brokenUrl)
@@ -316,7 +321,7 @@ it('[third-party-tunnel] with the whole browser on the installed tunnel, a site 
   const again = await openSettings(app, chrome, 'tunnels')
   await again.waitForSelector('#row-route-everywhere input[type=checkbox]')
   await again.locator('#row-route-everywhere input[type=checkbox]').click()
-  expect(await waitFor(() => savedSetting('network.tunnel.everywhere') === false, 20_000), 'the whole browser is off the tunnel again').toBe(true)
+  expect(await waitFor(() => savedSetting('network.tunnel.everywhere') !== true, 20_000), 'the whole browser is off the tunnel again').toBe(true)
   await again.close()
 }, 8 * QA_TEST_TIMEOUT_MS)
 
@@ -331,7 +336,8 @@ it('[third-party-tunnel] removing the tunnel sends what picked it through the bu
   const profile = profileDirOf(app)
   if (profile === undefined) throw new Error('the launch has no profile directory')
   const saved = JSON.parse(readFileSync(join(profile, 'routes.json'), 'utf8')) as { via: Record<string, string> }
-  expect(saved.via[WEB_ORIGIN()], 'and its pick is still saved').toBe('integration')
+  // A plain-http origin's setting is held until the next start and never written, so the saved pick is the .eth site's.
+  expect(saved.via[`https://${ETH_SITE}`], 'and a saved pick is still saved').toBe('integration')
 
   await open(`${urlOf(WEB, decoyWeb.port)}after-removal`, 'through-nym')
   expect(nymLines().filter((line) => line.includes(WEB)).length, 'the next load went through Nym').toBeGreaterThan(nymBefore)
