@@ -174,11 +174,6 @@ export interface SiteInfoController {
 
 type Routes = NonNullable<SubsystemContext['routes']>
 
-/** The tunnel the person chose for everything that has no choice of its own: Nym, or their own address (also while none is set). */
-function tunnelKindOf (routes: Routes): SiteTunnelKind {
-  return shownAsBuiltIn(routes.defaultKind())
-}
-
 /** The person switched Nym off in Settings, so nothing can be sent through it until it is switched on again. */
 function nymSwitchedOff (routes: Routes): boolean {
   const nym = routes.nym.state()
@@ -224,7 +219,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     // What Nym is doing is asked only for an origin whose route is on and leaves through it.
     const routedKind = route === undefined || route === 'off' ? undefined : ctx.routes?.hub.kindOf(info.origin)
     const nym = routedKind === 'nym' ? ctx.routes?.nym.state() : undefined
-    const kind = ctx.routes === undefined ? undefined : routedKind === undefined ? tunnelKindOf(ctx.routes) : shownAsBuiltIn(routedKind)
+    const kind = ctx.routes === undefined ? undefined : shownAsBuiltIn(routedKind ?? ctx.routes.defaultKind())
     return { ...info, uses: usesFor(info.origin), chosen: chosenRowsFor(tunnel, ctx.privateTunnel === 'nym'), ...(kind === undefined || ctx.routes === undefined ? {} : { tunnelKind: kind, everywhere: ctx.routes.hub.isEverywhere() }), ...(ctx.privateTunnel === 'nym' ? { tunnelHeld: 'nym' as const } : {}), ...(notLetIn === undefined ? {} : { notLetIn }), ...(codes.length === 0 ? {} : { notLetInCodes: codes }), ...(update === undefined ? {} : { update }), ...(route === undefined || route === 'off' ? {} : { route }), ...(tunnel === undefined ? {} : { tunnel }), ...(nym === undefined ? {} : { nym }) }
   }
 
@@ -251,8 +246,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     const routes = ctx.routes
     const subject = trustSources.isOriginServedFromCacheSync(origin) ? 'app' : 'site'
     if (routes === undefined || (subject === 'site' && !canTunnel(origin))) return undefined
-    const routed = routes.hub.kindOf(origin)
-    const via = routed === undefined ? null : shownAsBuiltIn(routed)
+    const via = shownAsBuiltIn(routes.hub.kindOf(origin)) ?? null
     const blocked: { -readonly [kind in SiteTunnelKind]?: 'no-proxy' | 'nym-off' | 'not-kept' } = {}
     const notices: { -readonly [choice in SiteTunnelKind | 'off']?: SiteTunnelProfile } = {}
     for (const kind of TUNNELS) {
