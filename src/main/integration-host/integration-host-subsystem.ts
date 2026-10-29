@@ -88,6 +88,8 @@ export function createIntegrationHostSubsystem (): Subsystem {
       integrations.grants.onChange(revokeUnheld)
       const made = createHostPool({
         privateSession: ctx.privateSession,
+        // A host carrying open connections is not put to sleep: that would reset them.
+        busy: (principal) => { const adapter = made.adapterOf(principal); return adapter !== undefined && (bridges.get(adapter)?.size() ?? 0) > 0 },
         fork: (spec) => {
           let hostContents: WebContents | undefined
           netAtFork.set(spec.principal, spec.egress)
@@ -140,6 +142,8 @@ export function createIntegrationHostSubsystem (): Subsystem {
               log: (message) => { console.warn(message) }
             })
             bridges.set(adapter, bridge)
+            // The wait for the document to register its opener counts from when the document is open, not from the fork.
+            adapter.opened.then((o) => { if (o.ok) bridge.hostOpened() }).catch(() => undefined)
             adapter.on('message', (data) => { bridge.receive(data) })
             // Every stream ends in the turn the host does, so a connection routed through it never outlives the tunnel.
             adapter.on('exit', () => { bridge.close() })

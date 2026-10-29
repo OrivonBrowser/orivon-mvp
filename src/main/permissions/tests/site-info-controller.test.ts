@@ -59,6 +59,7 @@ function fakeLoader (overrides: Partial<Loader> = {}): Loader {
     load: async (): Promise<LoadResult> => ({ outcome: 'rejected', reason: 'unused' }),
     installFetched: async () => { throw new Error('not stubbed') },
     reconsider: async () => { throw new Error('not stubbed') },
+    discardFetched: async () => {},
     pinFor: async () => null,
     ddocFor: async () => undefined,
     applyUpdate: async () => ({ outcome: 'rejected', reason: 'unused' }),

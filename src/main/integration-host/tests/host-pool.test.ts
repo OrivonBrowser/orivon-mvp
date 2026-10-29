@@ -32,7 +32,7 @@ interface Setup {
   readonly clock: { at: number }
 }
 
-function setup (options: { privateSession?: boolean, exitWaitMs?: number } = {}): Setup {
+function setup (options: { privateSession?: boolean, exitWaitMs?: number, busy?: (principal: string) => boolean } = {}): Setup {
   const forks = forkRig()
   const cleared: string[] = []
   const timers: Array<() => void> = []
@@ -40,6 +40,7 @@ function setup (options: { privateSession?: boolean, exitWaitMs?: number } = {})
   const pool = createHostPool({
     privateSession: options.privateSession ?? false,
     fork: forks.fork,
+    ...(options.busy === undefined ? {} : { busy: options.busy }),
     clearStorage: async (origin, id) => { cleared.push(`${origin}#${id}`) },
     now: () => { clock.at += 1; return clock.at },
     setTimer: (callback) => { timers.push(callback); return 0 },
@@ -106,6 +107,14 @@ describe('the host pool: how many hosts, and which one sleeps', () => {
     expect(await acquire(four.pool, 'e')).toEqual({ ok: false, reason: 'at-capacity' })
     expect(four.forks.fork).toHaveBeenCalledTimes(4)
     expect(forks.fork).toHaveBeenCalledTimes(5)
+  })
+
+  it('never chooses a host that reports itself busy, though it is the least recently used', async () => {
+    const { pool } = setup({ busy: (principal) => principal === principalOf('a') })
+    for (const id of ['a', 'b', 'c', 'd']) await acquire(pool, id)
+    expect((await acquire(pool, 'e')).ok).toBe(true)
+    expect(pool.live()).toContain(principalOf('a'))
+    expect(pool.live()).not.toContain(principalOf('b'))
   })
 
   it('starts a host that was put to sleep afresh the next time it is wanted, without a second live one', async () => {

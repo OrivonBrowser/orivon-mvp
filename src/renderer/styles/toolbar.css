@@ -233,6 +233,23 @@ button.web3-mark:focus-visible { outline: 2px solid var(--tone); outline-offset:
 .web3-mark[data-mark='Unprotected'] { --tone: #dc2626; --ink: #fff; background: #dc2626; box-shadow: none; }
 .web3-mark[data-mark='Unprotected']::before { background: #fff; box-shadow: none; }
 button.web3-mark[data-mark='Unprotected']:hover { background: #b91c1c; }
+/* A provider warns about the page (paintMark's `warned`): a red "!" after the mark, whatever its level. */
+.web3-mark[data-warned]::after {
+  content: '!';
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  margin-right: -2px;
+  border-radius: 50%;
+  background: #dc2626;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+.web3-mark[data-mark='Unprotected'][data-warned]::after { box-shadow: 0 0 0 1.5px #fff; }
 @media (prefers-color-scheme: dark) {
   .web3-mark[data-mark='Web2'] { --ink: #fdba74; }
   .web3-mark[data-mark='Web2.5'] { --ink: #fde047; }

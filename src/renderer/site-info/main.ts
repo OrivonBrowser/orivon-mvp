@@ -229,18 +229,22 @@ async function applyUpdate (cid: string): Promise<void> {
   renderCurrent()
 }
 
+function stillAsking (t: typeof trust): boolean {
+  return t?.judged.status === 'pending' || t?.homePending === true || t?.mix.providers.some((p) => p.says === 'asking') === true
+}
+
 async function ensureTrust (): Promise<void> {
   if (trustFetched) return
   trustFetched = true
   trust = await bridge.trust()
-  if (trust?.judged.status === 'pending' || trust?.homePending === true) setTimeout(() => { void refreshPendingTrust() }, PENDING_RETRY_MS)
+  if (stillAsking(trust)) setTimeout(() => { void refreshPendingTrust() }, PENDING_RETRY_MS)
 }
 
 /** The Web3 Score provider was still being asked: ask again until it answers, then repaint. */
 async function refreshPendingTrust (): Promise<void> {
   trust = await bridge.trust()
   renderCurrent()
-  if (trust?.judged.status === 'pending' || trust?.homePending === true) setTimeout(() => { void refreshPendingTrust() }, PENDING_RETRY_MS)
+  if (stillAsking(trust)) setTimeout(() => { void refreshPendingTrust() }, PENDING_RETRY_MS)
 }
 
 /** Stores where this site loads from and reloads the tab, which closes this popup; one that stays reads what loads the page now. */

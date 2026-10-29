@@ -6,6 +6,10 @@ import { devModeEnabled } from '../dev/dev-mode.js'
 import type { ShellServices } from '../shell/shell-services.js'
 import { extensionsDomain } from '../extensions/extensions-domain.js'
 import { extensionHost } from '../extensions/extension-host.js'
+import { devTurnedOffOf } from '../dev/dev-integrations.js'
+import { dialogCallerFor } from '../install/dialog-caller.js'
+import { integrationsDomain } from '../integrations/integrations-domain.js'
+import { OFFICIAL_MODULES } from '../../standards/official/index.js'
 import { readExtensionFacts } from '../extensions/extensions-view-runner.js'
 import { pickExtensionFile, pickExtensionFolder } from '../extensions/extensions-picker-runner.js'
 import { searchEnginesDomain } from '../browsing/search-engines-domain.js'
@@ -26,7 +30,7 @@ import { routeDomain } from '../route/route-domain.js'
 import { forgetChoicesWhenGrantEnds } from '../scheme-routing/grant-watch.js'
 import { identityKeyStorage } from '../keyring/electron-keychain.js'
 import { forgetKeptProvenance } from '../verifier/kept-provenance.js'
-import { forgetIpfsNodeData, forgetNameSchemes, lightClientForcedOff, loadChoices, onVerifierChange, siteDataForgotten, verifierView } from '../verifier/verifier-subsystem.js'
+import { forgetNameSchemes, forgetNodeData, lightClientForcedOff, loadChoices, onVerifierChange, siteDataForgotten, verifierView } from '../verifier/verifier-subsystem.js'
 import { web3Domain } from '../verifier/web3-domain.js'
 import { appDomain } from './app-domain.js'
 import { telemetryDomain } from './telemetry-domain.js'
@@ -118,6 +122,11 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     throw new Error('startInternalPages requires ctx.extensions -- check extensionsSubsystem\'s position in subsystems.ts')
   }
   const extensions = ctx.extensions
+  if (ctx.integrations === undefined) {
+    throw new Error('startInternalPages requires ctx.integrations -- check integrationsSubsystem\'s position in subsystems.ts')
+  }
+  const integrations = ctx.integrations
+  const health = ctx.integrationHealth
   const routes = ctx.routes
   if (routes === undefined) throw new Error('startInternalPages requires ctx.routes -- check routeSubsystem\'s position in subsystems.ts')
   // An app can be routed once there is a proxy and its files are held here: its updates are not checked while routed, which a first visit has no pin to skip.
@@ -181,6 +190,24 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         return found === null || record === undefined ? undefined : { key: record, tabs: found.window.tabs, tabId: found.tabId, print: () => { services.commands.run('page.print', found.window) } }
       }
     }),
+    integrations: integrationsDomain({
+      service: integrations,
+      modules: OFFICIAL_MODULES,
+      revocationOf: (entry) => integrations.revocationOf(entry) ?? devTurnedOffOf(entry),
+      scoreMix: { get: () => services.settings.get('web3.scoreMix'), set: (on) => services.settings.set('web3.scoreMix', on).ok },
+      // Read at call time: the install and the catalogue are published in afterReady, after this runs.
+      remove: async (id) => {
+        const install = ctx.integrationInstall
+        return install === undefined ? { ok: false, reason: 'unavailable' } : await install.remove(id)
+      },
+      installFrom: async (address, caller) => {
+        const install = ctx.integrationInstall
+        if (install === undefined) return { ok: false, reason: 'unavailable' }
+        return await install.installFrom(address, dialogCallerFor(caller.contents, (sender) => ctx.windowForSender?.(sender as never)))
+      },
+      findOne: (code) => { ctx.catalogue?.findOne(code).catch((error: unknown) => { console.error('[integrations] could not open the sheet that finds a provider:', error) }) },
+      ...(health === undefined ? {} : { healthOf: health.healthOf })
+    }),
     pages: pagesDomain(services.windows),
     passwords: passwordsDomainFor(services),
     extensions: extensionsDomain({
@@ -214,7 +241,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         .map((app) => session.fromPartition(partitionFor(app.origin))),
       forgetNameSchemes,
       forgetLoadChoices: () => { loadChoices().forgetAll(); siteDataForgotten() },
-      forgetNodeData: forgetIpfsNodeData,
+      forgetNodeData,
       forgetEarnedLevels: () => { forgetKeptProvenance(); services.scoreProvider.forget() },
       now: Date.now
     }),
@@ -254,6 +281,11 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   })
   extensions.prefs.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['extensions']) })
   extensions.commandKeys.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['extensions']) })
+  const integrationsChanged = (): void => { services.internalPages.publish('integrations.changed', undefined, ['integrations']) }
+  integrations.onChange(integrationsChanged)
+  health?.onChange(integrationsChanged)
+  // The Scores list shows the switch of `web3.scoreMix`, whoever changed it.
+  services.settings.onChange((change) => { if (change.key === 'web3.scoreMix') integrationsChanged() })
   onVerifierChange(() => { services.internalPages.publish('web3.changed', verifierView(), ['settings']) })
   // Reaches 'extensions' too: it reads and writes 'extensions.developerMode' through this same domain. And 'import',
   // whose history box follows 'history.remember'.

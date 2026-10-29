@@ -6,6 +6,7 @@
 //
 // The one read of the shield also answers the badge a question draws beside its origin (`SofteningAnswer.badge`), so a
 // row softened because a provider rates the site Level 4 and the badge that names that provider cannot disagree.
+import type { MixWarning } from '../../trust/score-mix.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
 import type { QuestionBadge } from '../shell/question/question-rows.js'
 import { shownRisk } from './risk-scale.js'
@@ -17,6 +18,8 @@ export interface ShownScore {
   readonly level: ScoreLevel
   /** Any provider the person has on warns about the page. */
   readonly anyWarning: boolean
+  /** What they warn it of, each named by the provider that gave it; absent when none does. */
+  readonly warnings?: readonly MixWarning[]
   /** What the badge beside the origin says: the level and the provider that judged it, or `Not rated` once a provider answered with nothing. Absent while the score is pending, unreachable or no provider is chosen. */
   readonly badge: QuestionBadge | undefined
 }
@@ -30,6 +33,8 @@ export interface SofteningAnswer {
   readonly level: ScoreLevel | undefined
   /** The badge for the asker's score; absent when it is not known yet. A developer override has a level and no provider. */
   readonly badge: QuestionBadge | undefined
+  /** What the providers warn the asker of: a prompt that draws the score draws these in red, whether or not softening is on. Absent when none does. */
+  readonly warnings?: readonly MixWarning[]
 }
 /** `badge` says the caller draws the score badge, so the shield is read even with softening off. */
 export type SofteningLookup = (origin: string, badge?: boolean) => Promise<SofteningAnswer>
@@ -63,14 +68,19 @@ export function createScoreSoftening (sources: SofteningSources): SofteningLooku
   const waitMs = sources.waitMs ?? DEFAULT_WAIT_MS
   return async (origin, badge = false) => {
     const forced = sources.developerOverride(origin)
-    if (forced !== undefined) return { level: forced, badge: { level: forced } }
+    if (forced !== undefined) {
+      // A developer override changes the level and not the warnings: a provider's warning still leads the question, and nothing softens under it.
+      const shown = badge ? await within((async () => await sources.shownScore(origin))(), waitMs).catch(() => undefined) : undefined
+      const warnings = shown?.warnings ?? []
+      return { level: warnings.length > 0 ? undefined : forced, badge: { level: forced }, ...(warnings.length > 0 ? { warnings } : {}) }
+    }
     const enabled = sources.enabled()
     // A surface that only draws rows at a level has no use for the shield while softening is off.
     if (!enabled && !badge) return NOTHING
     const shown = await within((async () => await sources.shownScore(origin))(), waitMs).catch(() => undefined)
     if (shown === undefined) return NOTHING
     const softened = enabled && shownRisk('high', { enabled, firstPriorityLevel4: shown.judged && shown.level === 4, anyWarning: shown.anyWarning }) !== 'high'
-    return { level: softened ? 4 : undefined, badge: shown.badge }
+    return { level: softened ? 4 : undefined, badge: shown.badge, ...(shown.warnings === undefined || shown.warnings.length === 0 ? {} : { warnings: shown.warnings }) }
   }
 }
 

@@ -18,7 +18,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isolationCredentials } from '../../src/broker/route/socks5.js'
 import { closeElectron, APP_CLOSE_RACE_MS, profileDirOf } from './launch-electron.mjs'
-import { evaluateRetrying, findChrome, findViewShowing, waitFor, waitForChromeReady, waitForTab } from './smoke-helpers.mjs'
+import { delay, evaluateRetrying, findChrome, findViewShowing, waitFor, waitForChromeReady, waitForTab } from './smoke-helpers.mjs'
 
 // Re-exported for a window a spec opens after launch: launchElectron has already waited for the first one.
 export { waitForChromeReady }
@@ -228,6 +228,33 @@ export async function runPhase (
  */
 export async function waitForPageGlobal (view: ReturnType<typeof findChrome>, name: string, timeoutMs = 30_000): Promise<void> {
   await view.waitForFunction((global: string) => (globalThis as Record<string, unknown>)[global] !== undefined, name, { timeout: timeoutMs })
+}
+
+const PAGE_GONE = /Execution context was destroyed|frame was detached|has been closed/i
+
+/**
+ * Runs `fn` in the page the tab shows at `url`, looking the page up again on every try. A tab that reloads, or moves to another
+ * session, is drawn by a new view while the old one, at the same address, is still listed for a moment; an evaluate that lands in
+ * the old one ends with its context destroyed. That is the harness meeting the swap, so it tries again against the view that
+ * shows the address now. Any other error, and the end of `timeoutMs`, still fail.
+ */
+export async function evaluateInShowing<T> (app: ElectronApplication, chrome: ReturnType<typeof findChrome>, url: string, fn: () => T | Promise<T>, timeoutMs = 8_000): Promise<T> {
+  const deadline = Date.now() + timeoutMs
+  for (;;) {
+    const view = findViewShowing(app, chrome, url) as ReturnType<typeof findChrome> | undefined
+    if (view !== undefined && !view.isClosed()) {
+      try {
+        return await Promise.race([
+          view.evaluate(fn),
+          delay(Math.max(0, deadline - Date.now())).then(() => { throw new Error(`evaluateInShowing: the page showing ${url} did not answer within ${String(timeoutMs)}ms`) })
+        ])
+      } catch (error) {
+        if (!PAGE_GONE.test(String(error))) throw error
+      }
+    }
+    if (Date.now() >= deadline) throw new Error(`evaluateInShowing: no page showing ${url} answered within ${String(timeoutMs)}ms`)
+    await delay(50)
+  }
 }
 
 let asPageCounter = 0

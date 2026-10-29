@@ -301,6 +301,22 @@ describe('Loader.serveLive, for where the files come from', () => {
   })
 })
 
+describe('Loader.discardFetched', () => {
+  it('ends the staging area of a fetched result nobody installs', async () => {
+    const storage = memoryStorage()
+    const loader = createLoader({ fetch: stubFetch(routes()), storage, now: () => 1_700_000_000_000, resolve: PUBLIC_RESOLVER })
+    const read = await loader.readManifest(ORIGIN)
+    if (read.kind !== 'app') throw new Error('expected an app')
+    const fetched = await loader.fetchForInstall(read, ORIGIN)
+    if (!fetched.ok) throw new Error(fetched.reason)
+    const area = fetched.entries[0]?.staged.split('/')[0] ?? ''
+    expect(storage.staged.size).toBeGreaterThan(0)
+    await loader.discardFetched(ORIGIN, fetched.entries)
+    expect(storage.clearStaging).toHaveBeenCalledWith(ORIGIN, area)
+    expect(storage.staged.size).toBe(0)
+  })
+})
+
 describe('the consent that outlives a restart', () => {
   const declaration = { bundleHash: `sha256:${'a'.repeat(64)}`, leaves: [{ path: '/index.html', leaf: `sha256:${'b'.repeat(64)}` }] }
 

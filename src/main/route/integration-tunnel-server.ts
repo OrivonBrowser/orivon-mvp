@@ -26,6 +26,9 @@ export function isIntegrationTunnelTarget (target: RouteTarget): boolean {
 /** The SOCKS5 provider's own limit over the server: a connection may take as long as the server and the bridge give a stream to open. */
 export const INTEGRATION_CONNECT_TIMEOUT_MS = 60_000
 
+/** How long the server lets one open take, counted from before the host is acquired: the host start, the provide wait and the bridge's open timeout fit, and the provider's own limit above is longer. */
+export const INTEGRATION_SERVER_CONNECT_TIMEOUT_MS = 58_000
+
 /** How long the broker lets one connection of a routed identity take, where the direct dial gets 30 s: the stream opens in the integration. */
 export const INTEGRATION_DIAL_BUDGET_MS = 70_000
 
@@ -64,6 +67,7 @@ export async function startIntegrationTunnelServer (deps: IntegrationTunnelServe
   const secret = randomBytes(32).toString('hex')
   const server = await startSocksServer(deps.port ?? 0, {
     secret,
+    connectTimeoutMs: INTEGRATION_SERVER_CONNECT_TIMEOUT_MS,
     acquire: async (userName): Promise<Lease> => {
       const isolation = isolationToken(deps.profileSecret, deps.principal, userName)
       const waiting = new AbortController()
