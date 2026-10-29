@@ -40,6 +40,7 @@ import { EthServersSource } from './eth-servers-source.js'
 import type { EthServers } from './eth-servers.js'
 import { createVerifierView } from './verifier-view.js'
 import { HostLifecycle } from './host-lifecycle.js'
+import { installedSources } from './installed-sources.js'
 import { installCertificateCheck, installListeningGate } from './session-hooks.js'
 import type { SessionHookInputs } from './session-hooks.js'
 import { createSiteEvidence } from './site-evidence.js'
@@ -93,11 +94,6 @@ let enabledByPerson: () => boolean = () => true
 /** The person's load order, and whether the node may ask a lookup service. Read at each host start, so a change reaches the next. Until the settings are read, the defaults. */
 let loadOrderChoice: () => readonly LoadRow[] = () => DEFAULT_LOAD_ORDER
 let ipfsLookupServiceChoice: () => boolean = () => true
-/** The installed sources that load by asking a server, and what every installed row is called: read at each host start and each time a view is drawn. */
-let endpointSourcesChoice: () => readonly EndpointSource[] = () => []
-let installedRowsChoice: () => InstalledRows = () => ({})
-/** The endpoint sources the host was configured with, as `endpointSourcesKey` reads them: a change is what restarts it. */
-let endpointSourcesSeen = '[]'
 /** Whether the IPFS node row was Off when the order was last read: a flip is what starts or stops the node. */
 let nodeRowWasOff = false
 /** The Ethereum servers the light client asks: Orivon's, or the person's. Read at each host start and each time a view is drawn. */
@@ -123,9 +119,7 @@ export function tunnelDefaultChanged (): void {
 export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], installedRows?: () => InstalledRows, ipfsLookupService?: () => boolean, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean, ethServers?: () => EthServers }): void {
   if (options.nodesFollowTunnel !== undefined) configureNodeRoute({ followTunnel: options.nodesFollowTunnel, nodesTunnel: () => routesOf()?.defaultKind() ?? 'nym' })
   if (options.loadOrder !== undefined) loadOrderChoice = options.loadOrder
-  if (options.endpointSources !== undefined) endpointSourcesChoice = options.endpointSources
-  if (options.installedRows !== undefined) installedRowsChoice = options.installedRows
-  endpointSourcesSeen = endpointSourcesKey()
+  installedSources.configure(options)
   if (options.siteKeepsData !== undefined) siteData = createSiteDataHold({ probe: options.siteKeepsData })
   nodeRowWasOff = rowMode('ipfs-node') === 'off'
   if (options.ipfsLookupService !== undefined) ipfsLookupServiceChoice = options.ipfsLookupService
@@ -153,37 +147,24 @@ const hostLoadOrder = (): readonly LoadRow[] => effectiveLoadOrder(loadOrderChoi
 /** The order the host loads by now, for the site-info page that offers the rows. */
 export const loadOrderInUse = hostLoadOrder
 
-/** What the rows an installed integration brought are called and load, for the site-info page that offers them. */
-export const installedRowsInUse = (): InstalledRows => installedRowsChoice()
-
-const endpointSourcesKey = (): string => JSON.stringify(endpointSourcesChoice())
-
 const rowMode = (id: string): LoadRow['mode'] | undefined => loadOrderChoice().find((row) => row.id === id)?.mode
 
 /**
  * The load order changed (the registry's data-gathering rows): applied at once. Whether the IPFS node row is Off decides the host's config and whether
- * the node may run, so a flip of it is the source change below. A source that loads by asking a server is built into the host's protocols
- * when it starts, so adding, removing or repointing one sleeps the host, whose next request builds them again. Any other change reaches a
- * running host as the new order, and the node's own reason (it names the gateways row) is drawn again while the node row is Off.
+ * the node may run, so a flip of it is the source change below. A source that loads by asking a server is built into the host when it starts, so
+ * one added, removed or repointed sleeps it. Any other change reaches a running host as the new order, and the node's own reason (it names the gateways row) is drawn again while the node row is Off.
  */
 export function loadOrderChanged (): void {
   const nodeRowOff = rowMode('ipfs-node') === 'off'
   const flipped = nodeRowOff !== nodeRowWasOff
   nodeRowWasOff = nodeRowOff
-  const endpoints = endpointSourcesKey()
-  const endpointsChanged = endpoints !== endpointSourcesSeen
-  endpointSourcesSeen = endpoints
   if (flipped) {
     ipfsSettingsChanged('source')
     return
   }
-  if (endpointsChanged) {
-    idleHost()
-    changed()
-    return
-  }
   if (nodeRowOff) ipfsNode.reconsider()
-  supervisor?.send({ type: 'load-order', order: hostLoadOrder() })
+  if (installedSources.changed()) idleHost()
+  else supervisor?.send({ type: 'load-order', order: hostLoadOrder() })
   changed()
 }
 
@@ -300,7 +281,7 @@ const sessionHooks: SessionHookInputs = { fingerprint: () => fingerprint, hostDo
 
 const hostConfigInputs: HostConfigInputs = {
   loadOrder: () => loadOrderChoice(),
-  endpointSources: () => endpointSourcesChoice(),
+  installedSources,
   ipfsLookupServiceChoice: () => ipfsLookupServiceChoice(),
   routesOf: () => routesOf(),
   renewal,
@@ -311,7 +292,7 @@ const hostConfigInputs: HostConfigInputs = {
   throughTunnel: (through) => { hostThroughTunnel = through }
 }
 
-const { routeOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), choiceOf: choiceFieldsOf, summary: () => verifierView().summary, installedRows: () => installedRowsChoice() })
+const { routeOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), choiceOf: choiceFieldsOf, summary: () => verifierView().summary, installedRows: installedSources.rows })
 export { siteProvenance, verifierNameEvidence }
 
 const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsUnpinIn, verifierSwarmGet } = createVerifierRequests({
