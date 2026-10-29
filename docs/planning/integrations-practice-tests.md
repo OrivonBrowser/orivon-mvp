@@ -1725,6 +1725,19 @@ PT-S4-05a-3  Real names that answer with this machine's or the local network's a
 
 ### S4-05b Egress integrations: sockets over the channel, routed fetch in the host, fixture
 
+````
+PT-S4-05b-1  Nym on for the whole browser: an egress integration's connections use a different SOCKS5 user name than its site's tabs
+  Added:     2026-10-28, S4-05b, branch wip/int-S4-05b
+  Check:     With Send everything through the tunnel on and a real Nym tunnel, the connections of an installed Bitcoin node reach the tunnel's front under a user name of their own, not the user name of the tabs of the site that offered it
+  Why here:  The e2e spec reads the user name at a SOCKS5 fixture that accepts any sign-in; only a real Nym front shows whether it gives the two names separate circuits, and whether a node that runs for hours keeps its circuit apart from the site's tabs
+  Setup:     A build with a Nym tunnel set up and Send everything through the tunnel on; a Web3site that offers a Bitcoin node (test/apps/integrations/btc-node-page/ published, with a real block explorer address in its config.js) and one open tab of that site
+  Steps:     1. Install the node and let it answer a balance request. 2. Open the front log of the tunnel and read the sign-in names of the connections to the explorer and of the connections the site's tab made. 3. Close the tab and ask the node for a balance again
+  Expected:  The explorer is reached under one name that no connection of the tab uses, before and after the tab closes; the tab's connections use another name
+  Failure:   One name for both: the integration shares the circuit of the site's tabs and the explorer can link the node's addresses to the person's browsing. A name that changes between requests of the node: its circuit is rebuilt for each connection and the node is slow
+  Evidence:  The front log lines for both names and the node's two answers
+  Status:    open
+````
+
 ### S4-06 Lifetime manager, Background execution, health strikes, fallback, health surfaces
 
 ````
@@ -2116,6 +2129,9 @@ PT-FX-04-3  A page that embeds another .eth site cannot tell from how it loads w
   Expected:  Step 2 and step 3 record the same thing: the image loads from the source the person's order gives it (IPFS here), the https server's log shows no request during evil.eth's load, and the timing does not differ between the two
   Failure:   The https server was asked while evil.eth loaded, or step 2 differs from step 3: the choice for good.eth reached a request made under evil.eth's partition
   Evidence:  The handlers' records for steps 2 and 3 and the https server's log
+  Status:    open
+````
+
 ### FX-17 Import checks what it shows and swaps only what no tab holds, and refuses every Windows device name
 
 ````
@@ -2154,6 +2170,9 @@ PT-FX-17-3  An export whose manifest understates its storage is asked about with
   Expected:  The line reads "Browser storage: 2 cookies, 1 database, 3 items", and the site holds 2 cookies, 3 items and the database with 5 records
   Failure:   The line reads zeros: the question is built from the manifest again and an export can hide what it plants. A line that matches the zip but a site that holds something else: the copy written differs from the copy checked
   Evidence:  A screenshot of the question and the storage read in step 3
+  Status:    open
+````
+
 ### FX-14 A site or app on a tunnel has every code call and record fetch on that tunnel, and the inventory lists what goes out
 
 ````
@@ -2192,6 +2211,9 @@ PT-FX-14-2  What the Swarm node sends matches its row in the inventory, and a si
   Expected:  Step 2: connections to Swarm peers, started after the address was opened, and none to a public gateway; the row 21 of docs/privacy/outbound-requests.md names these. Step 3: no connection to a peer and the page says Swarm is switched off
   Failure:   Connections to a host the row does not name (a gateway, a telemetry host) mean the row is incomplete or the node leaks. Connections in step 3 mean the switch does not stop the node
   Evidence:  The two destination lists
+  Status:    open
+````
+
 ### FX-15 Bytes no check covered never install, never register a service worker, and never outlive the choice of a checked source
 
 ````
@@ -2230,6 +2252,9 @@ PT-FX-13-1  A page that replicates itself into every window and tab it opens sto
   Expected:  Step 2: no more than 21 tabs and windows in all, some of them tabs of the first window, and exactly one log line beginning "refused a tab or window a page opened by itself". Step 3: the same count and still one line. Step 4: a tab for each, 23 in all. Step 5: the page opens new copies of itself until the count is back to what step 4 left, and the log gets a second line the next time it is refused
   Failure:   The count keeps growing in step 3: a tab or a window is not counted when it opens, or a destroyed tab is freed twice. A tab opened in step 4 is refused: the person's input is not read before the blocker spends it, or the + button reaches the page path. More than one log line before step 5: the line is not once per origin, and a flood fills the report's log
   Evidence:  The two counts, the log line, and the task manager showing the renderer count
+  Status:    open
+````
+
 ### FX-11 The Web3sites page and the load-order table cannot be spoofed by a site's name or version, and say truly what the IPFS node reveals
 
 ````
@@ -2279,6 +2304,9 @@ PT-FX-19-3  A clean checkout fetches the pinned folder by its CID and every file
   Expected:  The command exits 0 and the folder holds the seven files with the sizes and hashes of the manifest
   Failure:   A not-found from every gateway: the folder is not pinned where the gateways look. A size or hash mismatch with a found folder: the manifest and the published folder differ, usually a folder added with other chunker settings or from another build
   Evidence:  The command's output
+  Status:    open
+````
+
 ### FX-20 One Web3site's code reads cannot starve another's: a per-partition share of the local node's block fetches
 
 ````
@@ -2291,6 +2319,9 @@ PT-FX-20-1  A site with sixteen reads of CIDs nobody serves does not keep anothe
   Expected:  Every read of step 2 and 3 is ok in under 3 seconds. Step 4: each of the first page's calls ends unavailable (a lookup that finds nothing ends in 25 to 93 s, and the host asks again within about two minutes), none ok
   Failure:   A read of step 2 or 3 takes about 45 s or ends unavailable: the second page's fetch waited for a slot the first page's lookups held, so the partition does not reach the pool's share (`LOCAL_NODE_PARTITION_CONCURRENCY`, `partition-slots.ts`) or the node lets four hung lookups slow every other request
   Evidence:  The timings of the second page's reads and the node's request log, which shows at most four open requests carrying the first page's partition key at a time
+  Status:    open
+````
+
 ### S1-14b Missing-provider sheet, after Allow and never delaying the answer
 
 ````
@@ -2354,6 +2385,9 @@ PT-FX-22-1  A real extension's Worker on a site that holds a code grant finds no
   Expected:  Both lines print undefined and no question opens
   Failure:   A line that prints object or function means a Worker the extension starts is handed orivon, so an extension reaches the site's code grants without its own: stop and read the file the Worker's scope was built from. A line that never prints means the policy stopped the Worker (the owner's decision keeps these workers running)
   Evidence:  The two console lines and a screenshot of the tab with no question
+  Status:    open
+````
+
 ### FX-23 Delete in Web3sites forgets what a site kept on the IPFS node in every profile, not only outside one
 
 ````
@@ -2403,6 +2437,43 @@ PT-FX-19b-2  A provider record whose relay does not answer delays no load
   Expected:  The loads of step 1 and 2 take no more than a few seconds longer than those of step 3
   Failure:   Every load of step 1 and 2 waits tens of seconds: the dial of the dead relay is attempted before the direct address, or blocks it
   Evidence:  The six timings and the announced addresses (ipfs id)
+  Status:    open
+````
+
+### FX-26 The IPFS node with add and pin, rebuilt on the node source that finds a relayed provider and walks wider
+
+````
+PT-FX-26-1  A file announced a moment ago, whose only provider is behind a relay, opens in seconds through the shipped node on Windows and macOS
+  Added:     2026-10-28, FX-26, branch wip/int-FX-26
+  Check:     With the node folder pinned in resources/ipfs-node/ipfs-node.json running, an ipfs:// address of a file that was announced less than a minute ago, and whose only provider record carries a /p2p-circuit address, loads within about 30 seconds
+  Why here:  The node's native tests find a provider on loopback; how long a fresh announcement takes to reach a node on a home network depends on the public DHT and on a relay, and Windows and macOS differ in how the host opens the node's sockets
+  Setup:     The relay and the Kubo node of PT-FX-19b-1, with the relay limits raised and the Kubo node's ipfs id showing a /p2p-circuit address. Three files of 1 MB with random bytes, each added on the Kubo node and provided (ipfs routing provide <cid>) one after the other, just before it is opened. A Windows computer and a macOS computer with a test build of this branch and the node's files from the manifest; a fresh profile on each, not on the Kubo node's network
+  Steps:     1. Launch through the system's headless launcher. 2. Provide the first file, then at once open ipfs://<its CID> and time the load. 3. Clear the site's data, provide the second file, open it and time the load. 4. Repeat with the third file. 5. Quit Orivon
+  Expected:  Each of the three files shows within about 30 seconds (2 to 7 seconds on GitHub's runners), and none takes minutes
+  Failure:   A load that takes minutes, or never ends while the same address loads from a public gateway: the lookup returned the provider without its relay address and dropped it, so the node is not the build this manifest names. Read the node's log for the lookup it walked
+  Evidence:  The three timings, the provider addresses ipfs routing findprovs prints for each CID, and a screenshot of one loaded page
+  Status:    open
+
+PT-FX-26-2  The wider walk of a lookup that finds no provider stays inside the host's socket limit and leaves Orivon responsive on Windows and macOS
+  Added:     2026-10-28, FX-26, branch wip/int-FX-26
+  Check:     While the node walks the network for a CID nobody provides, its process holds at most 300 sockets (the limit the host sets for it), no UDP socket, and the browser answers clicks and tab switches meanwhile
+  Why here:  The walk asks 10 peers at a time and holds up to 64 connections and 32 dials for each lookup (the earlier build: 3, 16 and 8); the 300-socket limit and the cost of that many sockets differ by system and are not measured by a spec on Windows or macOS
+  Setup:     A Windows computer (netstat -ano) and a macOS computer (lsof -nP -i) with a test build of this branch and the node's files from the manifest; a fresh profile; the network up. A CID that no one provides: ipfs add --only-hash of 1 MB of random bytes
+  Steps:     1. Launch through the system's headless launcher and open ipfs://<that CID> in three tabs at once. 2. Get the node's process id from app.getAppMetrics(), the entry whose serviceName is 'Orivon IPFS node'. 3. Every second for 60 seconds count that process id's TCP sockets and list its UDP sockets, and switch between the tabs twice. 4. Quit Orivon
+  Expected:  The socket count never passes 300, there is no UDP socket in any sample, and every tab switch answers at once
+  Failure:   A count above 300 means the host's limit no longer bounds the walks together. A stuck tab switch means the node's sockets starve the shell on that system. Either one sends the build back to a narrower walk
+  Evidence:  The 60 samples (count and UDP lines) and the process id
+  Status:    open
+
+PT-FX-26-3  The rebuilt node still adds, pins and reads back after a restart on Windows and macOS
+  Added:     2026-10-28, FX-26, branch wip/int-FX-26
+  Check:     The node folder pinned in resources/ipfs-node/ipfs-node.json, now built on the source with the wider walk, answers /health with add and pin in x-orivon-node-features, and a 2 MB file added through POST /orivon/add and pinned reads back from the node's own store after a restart
+  Why here:  PT-FX-19-2 ran this with the earlier build; the WebAssembly differs, and the host's JSPI bridge behaves differently on each system
+  Setup:     A Windows computer and a macOS computer with this branch checked out, npm install run, and the node's files in resources/ipfs-node (copy the rebuilt folder, or set ORIVON_IPFS_NODE_DIR)
+  Steps:     1. On each system run ORIVON_IPFS_NODE_LIVE=1 npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-ipfs-node-live.test.ts through the system's headless launcher. 2. Read the results
+  Expected:  Every test passes on both systems; the add, pin and read-back test needs no network
+  Failure:   The node never answers /health: the component does not instantiate on that system; read the utility process log. A missing pin after the restart: the store or its lock directory behaves differently there
+  Evidence:  The vitest output of each system
   Status:    open
 ````
 

@@ -23,6 +23,8 @@ export interface HostSpec {
   readonly allowedInPrivate: boolean
   /** Whether it keeps running with no tab of its site open, so it is not the one put to sleep for room. */
   readonly background: boolean
+  /** Whether the declaration is of a type that reaches the network and holds that reach: only its host is given `orivonIntegration.net`. */
+  readonly egress: boolean
   /** The declared entry document, as an address; for a component, the host's own document. */
   readonly entryUrl: string
   readonly source: HostSource
