@@ -390,6 +390,12 @@ names content by hash (a CID, a transaction id, an infohash); under a pointer re
 Swarm feed, an ArNS name) the source chooses the identity, which the form's pattern checks and the name binds.
 It is false where another record anchors the identity. A `label` is the few words shown beside an identity that proves less.
 
+The core judges a source's report in one place, `checkReport` (`src/standards/record-identity.ts`): the report must have a
+form its record type lists, and where a form is `fixedByRecord` and the record names the content by hash, it must be that
+identity. The registry applies it as soon as a source has mounted, so a refused report ends the load as a fault of the source
+and the walk moves on, and the shell applies it again to the provenance the host returns. A DDOC bundle is accepted only from
+a web server row, whose files the name's DDOC record checks.
+
 | Record type | Identifier forms |
 |---|---|
 | `ipfs` | `cid:` a base32 CIDv1 of an IPFS codec (a Swarm CID is refused) |
