@@ -60,7 +60,8 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
       declared,
       functionsOf: (code) => deps.registry.functionsFor(code),
       moduleOf: moduleCodeOf,
-      strike: (reason) => { deps.strike(principal, reason) }
+      strike: (reason) => { deps.strike(principal, reason) },
+      connected: adapter.opened
     })
     channels.set(adapter, channel)
     adapter.on('message', (data) => { channel.receive(data) })

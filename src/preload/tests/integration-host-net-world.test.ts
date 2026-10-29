@@ -16,14 +16,16 @@ interface Net {
 /** The installer as the main world gets it: its source text, evaluated afresh with nothing of this module around it. */
 const serialised = new Function(`return (${installHostNet.toString()})`)() as typeof installHostNet
 
-function fakeBridge (): HostNetBridge & { connects: unknown[][], secures: unknown[][] } {
+type Writable<T> = { -readonly [K in keyof T]: T[K] }
+
+function fakeBridge (): Writable<HostNetBridge> & { connects: unknown[][], secures: unknown[][] } {
   const connects: unknown[][] = []
   const secures: unknown[][] = []
   return {
     connects,
     secures,
-    netConnect: async (...args) => { connects.push(args); return await Promise.resolve({ id: 'handle-1' } as never) },
-    netConnectSecure: async (...args) => { secures.push(args); return await Promise.resolve({ id: 'handle-2' } as never) },
+    netConnect: async (...args: unknown[]) => { connects.push(args); return await Promise.resolve({ id: 'handle-1' } as never) },
+    netConnectSecure: async (...args: unknown[]) => { secures.push(args); return await Promise.resolve({ id: 'handle-2' } as never) },
     netLookup: async () => await Promise.resolve([{ address: '93.184.216.34', family: 'IPv4' }])
   }
 }

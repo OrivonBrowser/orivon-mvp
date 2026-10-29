@@ -38,7 +38,8 @@ with one exception: [`../main/channels.ts`](../main/channels.ts), a zero-depende
 string constants, safe in either process and the one neutral home for a channel name shared
 across this boundary; and [`../integrations/host-protocol.ts`](../integrations/host-protocol.ts), the messages of an integration
 host's channel and their checks, which reads a code with the pure parser of
-[`../broker/policy/standard-code.ts`](../broker/policy/standard-code.ts) and holds no state and no Electron.
+[`../broker/policy/standard-code.ts`](../broker/policy/standard-code.ts) and a name with the rule of
+[`../standards/type-spec.ts`](../standards/type-spec.ts) (`isUsableName`), which imports only the contracts' limits, and holds no state and no Electron.
 
 **Owner stream.** `broker` for `app.ts`, `orivon-error.ts`, `surface/`, `ports/` and `routed/`;
 `shell` for `shell.ts` and `newtab.ts`.
