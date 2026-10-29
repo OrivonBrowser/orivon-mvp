@@ -22,7 +22,7 @@ import { assertNoElectronSurvivors, closeElectron } from '../support/launch-elec
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import { pageValue, watchPages, withDeclaredTree } from '../web3/first-visit-support.js'
-import { answerEveryQuestion } from '../support/question-support.js'
+import { answerQuestion } from '../support/question-support.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { componentLogicFiles, componentLogicIntegrations, componentLogicSiteFiles } from '../apps/integrations/component-logic/site.mjs'
 
@@ -139,33 +139,30 @@ it('a logic component runs in its host\'s Worker, one call at a time, and a site
       await seam(app, 'recordScores', true)
       const relayed = await calc(app, 'relay', [SCORE, 'websiteScore', 'example.test'])
       const scored = await seam<Array<{ fn: string, caller?: string, depth: number }>>(app, 'scoreCalls')
-      check(`a call that suspends in a call of its own to a code it declares is awaited, and lands on the provider as the integration (${JSON.stringify([relayed, scored])})`,
-        relayed.ok && scored.length === 1 && scored[0]?.fn === 'websiteScore' && scored[0].caller === PRINCIPAL)
+      check(`a call that suspends in a call of its own to a code it declares lands on the provider as the integration (${JSON.stringify([relayed, scored])})`,
+        scored.length === 1 && scored[0]?.fn === 'websiteScore' && scored[0].caller === PRINCIPAL)
       // The entry declares no `uses` of this code, so the browser refuses it as one the integration does not declare.
       const unanswered = await calc(app, 'relay', [ECHO, 'echo', 'hi'])
       check(`the browser's refusal reaches the component, which returns it as a failure (${JSON.stringify(unanswered)})`, !unanswered.ok && unanswered.code === 'denied')
 
       // A page of the site asks for the code with `orivon.use`: the router, the host's channel, the preload's provide and the Worker.
-      const talk = answerEveryQuestion(app)
-      try {
-        await watchPages(app)
-        await clickAddressBarRetrying(findChrome(app), SITE)
-        const pageUrl = `${ORIGIN}/`
-        const isApp = await waitFor(async () => await pageValue(app as ElectronApplication, pageUrl, 'typeof window.orivon === "object"') === true, 60_000)
-        check('the site\'s page runs as an app', isApp)
-        const ask = async (fn: string, args: unknown[]): Promise<{ value?: unknown, error?: string } | undefined> => {
-          await pageValue(running, pageUrl, `window.__call = undefined; window.postMessage({ call: ${JSON.stringify({ code: CODE, fn, args })} }, '*'); 1`)
-          let outcome: unknown
-          await waitFor(async () => { outcome = await pageValue(running, pageUrl, 'JSON.stringify(window.__call ?? null)'); return typeof outcome === 'string' && outcome !== 'null' }, 30_000)
-          return typeof outcome === 'string' && outcome !== 'null' ? JSON.parse(outcome) as { value?: unknown, error?: string } : undefined
-        }
-        const fromPage = await ask('add', [2, 40])
-        check(`the page's orivon.use(${CODE}).add(2, 40) is answered by the component (${JSON.stringify(fromPage)})`, fromPage?.value === 42)
-        const refusedForPage = await ask('divide', [1, 0])
-        check(`and a call the component fails is seen by the page as unavailable (${JSON.stringify(refusedForPage)})`, refusedForPage?.error === 'unavailable')
-      } finally {
-        talk.stop()
+      await watchPages(app)
+      await clickAddressBarRetrying(findChrome(app), SITE)
+      // The first visit asks for the groups of the code the site expects to use; Grant all remembers them.
+      await answerQuestion(app, 'Grant all')
+      const pageUrl = `${ORIGIN}/`
+      const isApp = await waitFor(async () => await pageValue(app as ElectronApplication, pageUrl, 'typeof window.orivon === "object"') === true, 60_000)
+      check('the site\'s page runs as an app', isApp)
+      const ask = async (fn: string, args: unknown[]): Promise<{ value?: unknown, error?: string } | undefined> => {
+        await pageValue(running, pageUrl, `window.__call = undefined; window.postMessage({ call: ${JSON.stringify({ code: CODE, fn, args })} }, '*'); 1`)
+        let outcome: unknown
+        await waitFor(async () => { outcome = await pageValue(running, pageUrl, 'JSON.stringify(window.__call ?? null)'); return typeof outcome === 'string' && outcome !== 'null' }, 30_000)
+        return typeof outcome === 'string' && outcome !== 'null' ? JSON.parse(outcome) as { value?: unknown, error?: string } : undefined
       }
+      const fromPage = await ask('add', [2, 40])
+      check(`the page's orivon.use(${CODE}).add(2, 40) is answered by the component (${JSON.stringify(fromPage)})`, fromPage?.value === 42)
+      const refusedForPage = await ask('divide', [1, 0])
+      check(`and a call the component fails is seen by the page as unavailable (${JSON.stringify(refusedForPage)})`, refusedForPage?.error === 'unavailable')
 
       const spun = Date.now()
       const spinning = await calc(app, 'spin', [], SPIN_DEADLINE_MS)

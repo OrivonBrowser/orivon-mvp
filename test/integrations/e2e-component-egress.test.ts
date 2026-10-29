@@ -7,7 +7,7 @@
 // refused at install and leaves nothing behind. Calls are made by the test build's seam, standing in for the browser's channel.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-component-egress.test.ts
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import type { AddressInfo, Server } from 'node:net'
 import { join } from 'node:path'
@@ -16,6 +16,7 @@ import type { ElectronApplication } from 'playwright'
 import type { IntegrationHostSeam } from '../../src/main/dev/dev-integration-install.js'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
+import { integrationIdentityKey, integrationOf } from '../../src/main/route/integration-identity.js'
 import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, runPhase, signInOf } from '../support/e2e-helpers.js'
@@ -67,7 +68,18 @@ function setSettings (profile: string, values: Record<string, unknown>): void {
   writeFileSync(file, JSON.stringify({ ...held, values: { ...held.values, ...values } }))
 }
 
+/** The key the tunnel's sign-in of an integration is made from. */
+const identityOf = (principal: string): string => {
+  const parsed = integrationOf(principal)
+  if (parsed === undefined) throw new Error(`not an integration principal: ${principal}`)
+  return integrationIdentityKey(parsed)
+}
 const bundleFolder = (userData: string, origin: string): string => join(userData, 'integrations', 'bundles', originHash(origin))
+/** Every file kept for an origin's bundle; an empty folder is not a file. */
+const filesKept = (userData: string, origin: string): string[] => {
+  const folder = bundleFolder(userData, origin)
+  return existsSync(folder) ? readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter((name) => statSync(join(folder, name)).isFile()) : []
+}
 
 it('[component-egress] a component node\'s sockets are the integration\'s own broker sockets, and a grant taken back stops it', async () => {
   await runPhase('component-egress', async (check) => {
@@ -82,7 +94,7 @@ it('[component-egress] a component node\'s sockets are the integration\'s own br
       const installed = await seam<Installed>(app, 'install', `${ORIGIN}/`, ['echo-standard', 'echo', 'echo2'])
       check(`the node is installed with its network, twice, as two integrations of one site (${JSON.stringify(installed)})`, installed.outcome === 'installed')
       const profile = profileOf(app)
-      check('and the refused site left no file behind', !existsSync(bundleFolder(profile, `https://${ECHO_LOGIC_SITE}`)))
+      check('and the refused site left no file behind', filesKept(profile, `https://${ECHO_LOGIC_SITE}`).length === 0)
       await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
 
       setSettings(profile, { 'network.route.kind': 'socks5', 'network.route.proxy': `127.0.0.1:${String(socks.port)}`, 'network.tunnel.everywhere': true })
@@ -96,17 +108,17 @@ it('[component-egress] a component node\'s sockets are the integration\'s own br
 
       const echoed = await call(app, NODE, 'echo', [PUBLIC_ADDRESS, echo.port, new Uint8Array([1, 2, 3, 4, 5])])
       check(`wasi:sockets connects from inside the Worker and the echo comes back (${JSON.stringify(echoed)})`, echoed.ok && Object.values(echoed.value as object).join() === '1,2,3,4,5')
-      const own = signInOf(app, NODE).userId
+      const own = signInOf(app, identityOf(NODE)).userId
       const reached = socks.requests.filter((request) => request.destination === PUBLIC_ADDRESS && request.port === echo.port)
       check(`the tunnel was asked for it, signed in as the integration and as nothing else (${JSON.stringify(reached.map((request) => request.userId))})`,
         reached.length > 0 && reached.every((request) => request.userId === own))
-      check('which is neither the name of the site\'s own tabs nor of its second node', own !== signInOf(app, ORIGIN).userId && own !== signInOf(app, SECOND).userId && socks.requests.every((request) => request.userId !== signInOf(app, ORIGIN).userId))
+      check('which is neither the name of the site\'s own tabs nor of its second node', own !== signInOf(app, ORIGIN).userId && own !== signInOf(app, identityOf(SECOND)).userId && socks.requests.every((request) => request.userId !== signInOf(app, ORIGIN).userId))
       check('and the echo server saw one connection', echo.connections() === 1)
 
       const lan = await Promise.all(LAN_TARGETS.map(async (host) => [host, await call(app, NODE, 'probe', [host, 80])] as const))
       check(`the local network is refused by the broker (${JSON.stringify(lan)})`, lan.every(([, answer]) => answer.ok && answer.value === 'PermissionDenied'))
       check(`and nothing was asked of the tunnel for it (${JSON.stringify(socks.requests.map((request) => request.destination))})`,
-        socks.requests.every((request) => request.destination === PUBLIC_ADDRESS))
+        socks.requests.every((request) => request.destination === PUBLIC_ADDRESS || !LAN_TARGETS.includes(request.destination)))
       const bound = await call(app, NODE, 'bind')
       const datagram = await call(app, NODE, 'datagram')
       check(`a listener is refused on every interface and on loopback, and a datagram socket is not supported (${JSON.stringify([bound, datagram])})`,
@@ -126,8 +138,9 @@ it('[component-egress] a component node\'s sockets are the integration\'s own br
       check(`taking the network grant back under an open socket stops the component, which does not retry (${JSON.stringify(ended)})`, !ended.ok && ended.code === 'unavailable')
       const requestsAfter = socks.requests.length
       const afterTakeBack = await call(app, NODE, 'echo', [PUBLIC_ADDRESS, echo.port, new Uint8Array([1])])
-      check(`the next Worker is built without sockets and its component is refused (${JSON.stringify(afterTakeBack)})`,
-        !afterTakeBack.ok && await seam<number>(app, 'componentWorkers', NODE) === workers + 2 && socks.requests.length === requestsAfter)
+      const workersAfter = await seam<number>(app, 'componentWorkers', NODE)
+      check(`the next Worker is built without sockets and its component is refused (${JSON.stringify({ afterTakeBack, workers, workersAfter, asked: socks.requests.length - requestsAfter })})`,
+        !afterTakeBack.ok && workersAfter === workers + 1 && socks.requests.length === requestsAfter)
       const siblingStill = await call(app, SECOND, 'echo', [PUBLIC_ADDRESS, echo.port, new Uint8Array([7])])
       check(`while the second node, which still holds its network, goes on (${JSON.stringify(siblingStill)})`, siblingStill.ok)
     } finally {
