@@ -1,0 +1,328 @@
+// An integration a site runs for itself alone, with no install, from real pages in the real shell. The site of
+// test/apps/integrations/onthefly-site/ brings a bitcoin price feed marked to run on the fly: after the person allows the site the
+// price code and nothing in the browser provides it, the sheet offers the site's own feed first and selected; choosing it makes the
+// site's next call answer, from a host that lives while one of the site's pages is open and ends with the last one. Another site is
+// told nothing of it, the choice survives a visit and not a Delete or Clear data, and a private window offers it too and writes nothing.
+//
+//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-on-the-fly.test.ts
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { ElectronApplication, Page } from 'playwright'
+import { afterAll, expect, it } from 'vitest'
+import { originHash } from '../../src/broker/grants/origin-hash.js'
+import { integrationPrincipal } from '../../src/broker/policy/principal.js'
+import type { IntegrationHostSeam } from '../../src/main/dev/dev-integration-install.js'
+import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
+import { DECLARATIONS, onTheFlySiteFiles } from '../apps/integrations/onthefly-site/site.mjs'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
+import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
+import { visit } from '../support/qa-helpers.js'
+import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { findChrome, tabIds, waitFor } from '../support/smoke-helpers.mjs'
+import { activeTabId, deleteButton, userDataOf, visitInNewTab } from '../support/web3site-data-support.js'
+import { devGrant, grantRequest, manifestOf, openSettings } from '../support/web3sites-kept-support.js'
+import { openWeb3site } from '../support/web3sites-support.js'
+import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import type { Rig } from '../web3/app-update-support.js'
+import { pageValue, withDeclaredTree } from '../web3/first-visit-support.js'
+import { closeSiteInfo, openSiteInfo, registerBareSite, waitMissingProviderSheet } from './use-support.js'
+
+const SITE = 'pricesite.eth'
+const ORIGIN = `https://${SITE}`
+const URL_OF_SITE = `${ORIGIN}/`
+const OTHER = 'https://othersite.eth'
+const THIRD = 'https://thirdsite.eth'
+const PRINCIPAL = integrationPrincipal(ORIGIN, 'price') ?? ''
+const PRICE = 'BTC_PRICE_0_1'
+const OWN_ENTRY = 'Use the site\'s own Site price feed'
+const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + APP_CLOSE_RACE_MS * 3 + 900_000
+/** Past the supervisor's first restart backoff, so a host that came back would show. */
+const PAST_RESTART_MS = 2_500
+/** The host of a site's own integration exits within this of the site's last page going away. */
+const HOST_ENDS_MS = 8_000
+
+afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
+
+async function seam<T> (app: ElectronApplication, method: keyof IntegrationHostSeam, ...args: unknown[]): Promise<T> {
+  return await app.evaluate(async (_electron, [name, params]) => {
+    const found = (globalThis as unknown as { __orivonDevIntegrationHosting?: Record<string, (...rest: unknown[]) => unknown> }).__orivonDevIntegrationHosting
+    if (found === undefined) throw new Error('the integration hosting seam is not in this build (npm run test:e2e builds with ORIVON_ENABLE_DEV_GRANT=1)')
+    return await found[name as string]!(...(params as unknown[]))
+  }, [method, args] as const) as T
+}
+
+interface Facts { readonly url: string, readonly pid: number, readonly type: string, readonly storagePath: string | null }
+interface PageState { handles: Array<{ code: string, functions: string[] } | null> | null, price: { value?: { price: string, at: number, sources: number }, error?: string } | null, error: string | null }
+
+const hostsOf = async (app: ElectronApplication): Promise<Facts[]> => await seam<Facts[]>(app, 'hosts')
+const liveOf = async (app: ElectronApplication): Promise<string[]> => await seam<string[]>(app, 'live')
+const choicesFile = (dir: string): string => join(dir, 'integrations', 'on-the-fly.json')
+const bundlesOf = (dir: string): string => join(dir, 'integrations', 'on-the-fly-bundles', originHash(ORIGIN))
+const chosenSites = (dir: string): string[] => existsSync(choicesFile(dir)) ? Object.keys((JSON.parse(readFileSync(choicesFile(dir), 'utf8')) as { sites?: Record<string, unknown> }).sites ?? {}) : []
+
+/** The script the site loaded itself is what reaches `window.orivon`: it answers a message, and leaves what came of it on the page. */
+async function post (app: ElectronApplication, url: string, message: Record<string, unknown>): Promise<void> {
+  const ready = await waitFor(async () => await pageValue(app, url, 'typeof window.orivon === "object" && typeof window.__state === "object"') === true, 30_000)
+  expect(ready, `the page at ${url} runs as an app`).toBe(true)
+  await pageValue(app, url, `window.__state.handles = null; window.__state.price = null; window.__state.error = null; window.postMessage(${JSON.stringify(message)}, '*'); 1`)
+}
+
+async function stateAt (app: ElectronApplication, url: string): Promise<PageState | undefined> {
+  const text = await pageValue(app, url, 'JSON.stringify(window.__state)')
+  return typeof text === 'string' ? JSON.parse(text) as PageState : undefined
+}
+
+async function settled (app: ElectronApplication, url: string, field: 'handles' | 'price'): Promise<PageState | undefined> {
+  let found: PageState | undefined
+  await waitFor(async () => { found = await stateAt(app, url); return found !== undefined && (found[field] !== null || found.error !== null) }, 45_000)
+  return found
+}
+
+/** The page's `orivon.use` for the price code, with the person's Allow when it asks. */
+async function usePrice (app: ElectronApplication, url: string, allow: boolean): Promise<PageState | undefined> {
+  await post(app, url, { op: 'use', codes: [PRICE] })
+  if (allow) {
+    await waitQuestion(app, 30_000)
+    await answerQuestion(app, 'Allow on this site')
+  }
+  return await settled(app, url, 'handles')
+}
+
+async function askPrice (app: ElectronApplication, url: string): Promise<PageState | undefined> {
+  await post(app, url, { op: 'price', fiat: 'USD' })
+  return await settled(app, url, 'price')
+}
+
+/** Closes one tab, whichever is in front, and waits until the strip has lost it. */
+async function closeTabOnly (chrome: Page, id: string): Promise<void> {
+  await chrome.evaluate((tab) => { (window as unknown as { orivonShell: { closeTab: (id: string) => void } }).orivonShell.closeTab(tab) }, id)
+  expect(await waitFor(async () => !(await tabIds(chrome)).includes(id), 15_000)).toBe(true)
+}
+
+const optionDetails = async (panel: Page): Promise<string[]> => await panel.locator('.q .q-option-detail').allTextContents()
+
+async function clearData (settings: Page, options: { siteData: boolean, siteSettings: boolean }): Promise<void> {
+  await settings.click('a.nav-item:has-text("Privacy")')
+  const data = settings.locator('.clear-option', { hasText: 'Cookies and site data' }).locator('input')
+  const own = settings.locator('.clear-option', { hasText: 'Site settings and permissions' }).locator('input')
+  await data.waitFor()
+  await settings.locator('.clear-history input').uncheck()
+  if (options.siteData) await data.check(); else await data.uncheck()
+  if (options.siteSettings) await own.check(); else await own.uncheck()
+  await settings.click('.clear-actions .btn.danger')
+  await settings.click('.clear-actions .btn.danger.armed')
+}
+
+it('[app:integration-on-the-fly] runs a site\'s own integration for that site alone while one of its pages is open, remembers the choice, tells no other site, and forgets it with Delete and Clear data', async () => {
+  await runPhase('on-the-fly', async (record) => {
+    const check = (name: string, pass: boolean, detail?: string): void => {
+      console.log(`[on-the-fly] ${pass ? 'ok' : 'FAILED'}: ${name}${detail === undefined ? '' : ` -- ${detail}`}`)
+      record(name, pass, detail)
+    }
+    let rig: Rig | undefined
+    let app: ElectronApplication | undefined
+    try {
+      rig = await startRig({
+        site: await withDeclaredTree(onTheFlySiteFiles()),
+        other: await withDeclaredTree(onTheFlySiteFiles({ id: 'other.site.example', declare: [] })),
+        third: await withDeclaredTree(onTheFlySiteFiles({ id: 'third.site.example', declare: [] }))
+      }, {})
+      app = await launchPhase(rig, { names: { [SITE]: 'site', 'othersite.eth': 'other', 'thirdsite.eth': 'third' } })
+      const running = app
+      await stubNativeDialogs(app)
+      const chrome = findChrome(app)
+      const userData = profileOf(app)
+      await devGrant(app, grantRequest(ORIGIN, { ...manifestOf('app.orivon.integrations.onthefly', 'Price site'), integrations: [DECLARATIONS.price, DECLARATIONS.plain] } as never))
+      await registerBareSite(app, OTHER, 'onthefly-other')
+      await registerBareSite(app, THIRD, 'onthefly-third')
+      const home = await activeTabId(chrome)
+
+      // 1. A site with nothing of its own is offered Explore and Not now, and so is any other site later, while the first site's feed runs.
+      await visit(app, chrome, `${OTHER}/`)
+      const otherFirst = await usePrice(running, `${OTHER}/`, true)
+      check(`a site with nothing of its own is answered null (${JSON.stringify(otherFirst)})`, otherFirst?.handles?.[0] === null)
+      const bare = await readQuestion(await waitMissingProviderSheet(running))
+      check(`and its sheet offers Explore and Not now only (${JSON.stringify(bare.options)})`, bare.options.join('|') === 'Look for one in Explore|Not now' && bare.picked === 'Not now')
+      await answerQuestion(running, 'Cancel')
+      await waitFor(async () => await questionGone(running))
+
+      // 2. The site that brings the feed: the sheet puts the site's own first and selected.
+      await visit(app, chrome, URL_OF_SITE)
+      const first = await usePrice(running, URL_OF_SITE, true)
+      check(`the site is answered null at first (${JSON.stringify(first)})`, first?.handles?.[0] === null)
+      const sheet = await waitMissingProviderSheet(running)
+      const said = await readQuestion(sheet)
+      const details = await optionDetails(sheet)
+      check(`its own feed comes first and is selected, then Explore and Not now (${JSON.stringify(said.options)})`, said.options.join('|') === `${OWN_ENTRY}|Look for one in Explore|Not now` && said.picked === OWN_ENTRY)
+      check(`and says where it runs (${JSON.stringify(details)})`, details[0]?.startsWith('runs only inside ') === true && details[0].includes(SITE))
+      check('nothing runs yet and nothing is written', (await liveOf(running)).length === 0 && !existsSync(choicesFile(userData)))
+      await answerQuestion(running, 'Continue')
+      check('the choice is written to a file of its own in the profile', await waitFor(() => chosenSites(userData).join() === ORIGIN, 20_000), JSON.stringify(chosenSites(userData)))
+      check('and the registry of installed integrations holds nothing of it', readInstalledEntries(userData).length === 0)
+
+      // 3. The site's next call is answered by its own feed, in a host with a session of its own in memory.
+      const held = await usePrice(running, URL_OF_SITE, false)
+      check(`the site is given a handle with no new question (${JSON.stringify(held)})`, held?.handles?.[0]?.code === PRICE && held.handles[0].functions.join() === 'price' && await questionGone(running))
+      const answered = await askPrice(running, URL_OF_SITE)
+      check(`the price is the feed's (${JSON.stringify(answered)})`, answered?.price?.value?.price === '65000.00' && answered.price.value.sources === 2)
+      const hosts = await hostsOf(running)
+      check(`one host runs for it, a view that is no window, at the feed's page, in a session kept in memory (${JSON.stringify(hosts)})`,
+        (await liveOf(running)).join() === PRINCIPAL && hosts.length === 1 && hosts[0]?.type === 'offscreen' && hosts[0].url === `${ORIGIN}/price.html` && hosts[0].storagePath === null)
+
+      // 4. Another site is told nothing of it while the feed runs: the same null, the same sheet, and no handle to call.
+      const third = await visitInNewTab(running, chrome, `${THIRD}/`)
+      const thirdFirst = await usePrice(running, `${THIRD}/`, true)
+      check(`while the feed runs, another site is answered null as before (${JSON.stringify(thirdFirst)})`, thirdFirst?.handles?.[0] === null)
+      const thirdSheet = await readQuestion(await waitMissingProviderSheet(running))
+      check(`and its sheet is the one it had without the feed (${JSON.stringify(thirdSheet.options)})`, thirdSheet.options.join('|') === bare.options.join('|') && thirdSheet.picked === bare.picked)
+      await answerQuestion(running, 'Cancel')
+      await waitFor(async () => await questionGone(running))
+      const refused = await askPrice(running, `${THIRD}/`)
+      check(`its call of the price has no handle to go through (${JSON.stringify(refused?.price)})`, refused?.price?.error === 'no-handle')
+      check('and the feed is still the only host', (await liveOf(running)).join() === PRINCIPAL)
+      await closeTabOnly(chrome, third.tabId)
+
+      // 5. Two tabs of the site: the feed answers while either is open, and its host exits after the last one is gone.
+      const second = await visitInNewTab(running, chrome, URL_OF_SITE)
+      const both = await usePrice(running, URL_OF_SITE, false)
+      check(`two pages of the site hold the feed's handle (${JSON.stringify(both?.handles)})`, both?.handles?.[0]?.code === PRICE)
+      await closeTabOnly(chrome, second.tabId)
+      const one = await askPrice(running, URL_OF_SITE)
+      check(`with one tab closed the feed still answers (${JSON.stringify(one?.price)})`, one?.price?.value?.price === '65000.00' && (await liveOf(running)).join() === PRINCIPAL)
+      const leftAt = Date.now()
+      await visit(app, chrome, `${OTHER}/`)
+      const ended = await waitFor(async () => (await liveOf(running)).length === 0 && (await hostsOf(running)).length === 0, HOST_ENDS_MS)
+      check(`and the host exits once the last page has gone (${String(Date.now() - leftAt)} ms)`, ended)
+      await new Promise<void>((resolve) => { setTimeout(resolve, PAST_RESTART_MS) })
+      check('and it stays gone past the supervisor\'s restart', (await liveOf(running)).length === 0 && (await hostsOf(running)).length === 0)
+      check('with the site\'s files it ran from', !existsSync(bundlesOf(userData)))
+      check('the choice is kept for the next visit', chosenSites(userData).join() === ORIGIN)
+
+      // 6. The next visit answers from the remembered choice with no sheet.
+      await visit(app, chrome, URL_OF_SITE)
+      const again = await usePrice(running, URL_OF_SITE, false)
+      check(`the next visit is given the handle at once (${JSON.stringify(again?.handles)})`, again?.handles?.[0]?.code === PRICE && await questionGone(running))
+      const next = await askPrice(running, URL_OF_SITE)
+      check(`and the feed answers again (${JSON.stringify(next?.price)})`, next?.price?.value?.price === '65000.00' && (await liveOf(running)).join() === PRINCIPAL)
+
+      // 7. Site info names it among what the site brings, with the code and where it runs.
+      const popup = await openSiteInfo(running, chrome)
+      await popup.click('#uses-summary')
+      await popup.waitForSelector('#brings-list')
+      const rows = await popup.locator('#brings-list .brings-row').evaluateAll((list) => list.map((each) => [each.querySelector('.brings-name')?.textContent ?? '', each.querySelector('.brings-type')?.textContent ?? '', each.querySelector('.brings-scope')?.textContent ?? '', each.querySelector('.brings-add')?.textContent ?? ''].join('|')))
+      check(`the row names the feed, its code and where it runs, beside a node that is not marked (${JSON.stringify(rows)})`, rows.join('/') === 'Site price feed| · BTC_PRICE_0_1| · runs only on this site|Add to browser/Site Bitcoin node| · network node||Add to browser')
+      await closeSiteInfo(running, popup)
+
+      // 8. Clearing site data ends the host and clears what it stored: the feed starts again with nothing.
+      const stored = await seam<{ remembered: string | null }>(running, 'call', PRINCIPAL, 'feedState')
+      check(`the feed holds a value of its own while it runs (${JSON.stringify(stored)})`, typeof stored.remembered === 'string')
+      const settings = await openSettings(running, chrome, '/sites')
+      const settingsTab = await activeTabId(chrome)
+      await clearData(settings, { siteData: true, siteSettings: false })
+      check('clearing site data ends the host', await waitFor(async () => (await liveOf(running)).length === 0, HOST_ENDS_MS))
+      check('and leaves the choice', chosenSites(userData).join() === ORIGIN)
+      const restarted = await askPrice(running, URL_OF_SITE)
+      const fresh = await seam<{ remembered: string | null }>(running, 'call', PRINCIPAL, 'feedState')
+      check(`the next call starts a new host that holds nothing from the first (${JSON.stringify([restarted?.price?.value?.price, fresh])})`, restarted?.price?.value?.price === '65000.00' && fresh.remembered !== stored.remembered)
+
+      // 9. Clearing site settings forgets the choice and ends the host; the site is asked again and offered its feed again.
+      await clearData(settings, { siteData: false, siteSettings: true })
+      check('clearing site settings forgets the choice', await waitFor(() => chosenSites(userData).length === 0, 20_000))
+      check('and ends the host', await waitFor(async () => (await liveOf(running)).length === 0, HOST_ENDS_MS))
+      await closeTabOnly(chrome, settingsTab)
+      const forgotten = await usePrice(running, URL_OF_SITE, false)
+      check(`the site is answered null again (${JSON.stringify(forgotten?.handles)})`, forgotten?.handles?.[0] === null)
+      check('and nothing runs for it', (await liveOf(running)).length === 0)
+      const uses = await openSiteInfo(running, chrome)
+      await uses.click('#uses-summary')
+      await uses.click(`.use-row[data-code="${PRICE}"] .switch`)
+      await closeSiteInfo(running, uses)
+      const asked = await usePrice(running, URL_OF_SITE, true)
+      check(`once the use is switched off the site is asked again (${JSON.stringify(asked?.handles)})`, asked?.handles?.[0] === null)
+      const offered = await readQuestion(await waitMissingProviderSheet(running))
+      check(`and is offered its own feed again (${JSON.stringify(offered.options)})`, offered.options[0] === OWN_ENTRY)
+      await answerQuestion(running, 'Continue')
+      check('chosen again', await waitFor(() => chosenSites(userData).join() === ORIGIN, 20_000))
+      await usePrice(running, URL_OF_SITE, false)
+      check('and it answers', (await askPrice(running, URL_OF_SITE))?.price?.value?.price === '65000.00' && (await liveOf(running)).join() === PRINCIPAL)
+
+      // 10. Delete: with the site's tabs closed, the choice and the host go with the site's data.
+      await visit(app, chrome, `${OTHER}/`)
+      check('the host exits with the last page', await waitFor(async () => (await liveOf(running)).length === 0, HOST_ENDS_MS))
+      check('with the choice still there', chosenSites(userData).join() === ORIGIN)
+      const apps = await openSettings(running, chrome, '/apps')
+      const row = await openWeb3site(apps, 'Price site')
+      await row.locator('.w3s-actions').waitFor()
+      const remove = deleteButton(row)
+      await remove.click()
+      await remove.click()
+      check('the second press deletes the site', await waitFor(async () => await apps.locator('li.w3s-site', { hasText: 'Price site' }).count() === 0, 60_000))
+      check('and the choice is forgotten', await waitFor(() => chosenSites(userData).length === 0, 20_000), JSON.stringify(chosenSites(userData)))
+      check('no host runs, and nothing is in the registry', (await liveOf(running)).length === 0 && (await hostsOf(running)).length === 0 && readInstalledEntries(userData).length === 0)
+      check('the shell opened no native message box', (await noNativeDialogs(running)).length === 0)
+      void home
+    } finally {
+      if (app !== undefined) await closeElectron(app)
+      await rig?.close()
+    }
+  })
+}, TEST_TIMEOUT_MS)
+
+it('[app:integration-on-the-fly-private] offers a site\'s own integration in a private window, runs it while the site is open, and writes nothing to the profile', async () => {
+  await runPhase('on-the-fly-private', async (record) => {
+    const check = (name: string, pass: boolean, detail?: string): void => {
+      console.log(`[on-the-fly-private] ${pass ? 'ok' : 'FAILED'}: ${name}${detail === undefined ? '' : ` -- ${detail}`}`)
+      record(name, pass, detail)
+    }
+    let rig: Rig | undefined
+    let app: ElectronApplication | undefined
+    try {
+      rig = await startRig({
+        site: await withDeclaredTree(onTheFlySiteFiles()),
+        other: await withDeclaredTree(onTheFlySiteFiles({ id: 'other.site.example', declare: [] }))
+      }, {})
+      app = await launchPhase(rig, { names: { [SITE]: 'site', 'othersite.eth': 'other' }, args: ['--orivon-private'] })
+      const running = app
+      await stubNativeDialogs(app)
+      const chrome = findChrome(app)
+      const profile = profileOf(app)
+      const privateData = await userDataOf(app)
+      await registerBareSite(app, ORIGIN, 'onthefly-private', [DECLARATIONS.price, DECLARATIONS.plain])
+      await registerBareSite(app, OTHER, 'onthefly-private-other')
+      await visit(app, chrome, URL_OF_SITE)
+
+      const first = await usePrice(running, URL_OF_SITE, true)
+      check(`the site is answered null at first (${JSON.stringify(first)})`, first?.handles?.[0] === null)
+      const said = await readQuestion(await waitMissingProviderSheet(running))
+      check(`its own feed is offered and selected, and there is no Explore (${JSON.stringify(said.options)})`, said.options.join('|') === `${OWN_ENTRY}|Not now` && said.picked === OWN_ENTRY)
+      check(`the sheet says integrations cannot be added here (${said.message})`, said.message === 'Integrations cannot be added in a private window.')
+      await answerQuestion(running, 'Continue')
+
+      const held = await usePrice(running, URL_OF_SITE, false)
+      check(`the next call is given the handle (${JSON.stringify(held?.handles)})`, held?.handles?.[0]?.code === PRICE)
+      const answered = await askPrice(running, URL_OF_SITE)
+      check(`and the feed answers (${JSON.stringify(answered?.price)})`, answered?.price?.value?.price === '65000.00' && (await liveOf(running)).join() === PRINCIPAL)
+      const hosts = await hostsOf(running)
+      check(`the host's session is in memory (${JSON.stringify(hosts)})`, hosts.length === 1 && hosts[0]?.storagePath === null)
+
+      check('the private window keeps no file of the choice', !existsSync(choicesFile(privateData)))
+      check('and the profile holds no trace of it', !existsSync(choicesFile(profile)) && !existsSync(join(profile, 'integrations', 'on-the-fly-bundles')))
+
+      const popup = await openSiteInfo(running, chrome)
+      await popup.click('#uses-summary')
+      await popup.waitForSelector('#brings-list')
+      const row = popup.locator('#brings-list .brings-row').first()
+      check('site info says the feed runs only on this site and cannot be added here',
+        (await row.locator('.brings-scope').textContent()) === ' · runs only on this site' && await row.locator('.brings-add').count() === 0 && (await row.locator('.brings-private').textContent()) === 'Not available in a private window')
+      await closeSiteInfo(running, popup)
+
+      await visit(app, chrome, `${OTHER}/`)
+      check('the host exits with the last page', await waitFor(async () => (await liveOf(running)).length === 0, HOST_ENDS_MS))
+      check('the profile still holds no trace of it', !existsSync(choicesFile(profile)) && !existsSync(join(profile, 'integrations', 'on-the-fly-bundles')))
+      check('the shell opened no native message box', (await noNativeDialogs(running)).length === 0)
+    } finally {
+      if (app !== undefined) await closeElectron(app)
+      await rig?.close()
+    }
+  })
+}, TEST_TIMEOUT_MS)
