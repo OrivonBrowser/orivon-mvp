@@ -4,14 +4,14 @@
   "kind": "web3-score",
   "title": "Web3 Score",
   "waitWords": "your Web3 Score provider",
-  "description": "Ask the Web3 Score provider the person chose what it says about other sites.",
+  "description": "Ask the Web3 Score providers the person has on what they say about other sites.",
   "groups": {
     "read": {
       "words": "See what your Web3 Score provider says about other sites",
       "risk": 2,
       "section": "score",
       "learns": "the addresses of the sites you ask about",
-      "privacy": "which Web3 Score provider you chose, and how it rates the sites you ask about"
+      "privacy": "which Web3 Score providers you have on in Integrations, and how they rate the sites you ask about"
     }
   },
   "functions": {
