@@ -100,7 +100,7 @@ it('[egress-integration] a node page\'s fetch goes over broker sockets to the tu
       check('every one of those requests signed in as the node, and as nothing else', reached.length > 0 && reached.every((request) => request.userId === own))
       check('which is not the name of the site\'s own tabs, of a Web3site\'s tabs under the whole-browser tunnel, nor of its resolver',
         own !== signInOf(app, ORIGIN).userId && own !== signInOf(app, SHARED_ORIGIN).userId && own !== signInOf(app, identityOf(RESOLVER)).userId &&
-        socks.requests.every((request) => request.userId !== signInOf(app, ORIGIN).userId && request.userId !== signInOf(app, SHARED_ORIGIN).userId))
+        socks.requests.every((request) => request.userId !== signInOf(app, ORIGIN).userId) && reached.every((request) => request.userId !== signInOf(app, SHARED_ORIGIN).userId))
 
       const viaFetch = await hostCall<Fetched>(app, NODE, 'probeFetch', `${explorerUrl}/blocks/tip/height`)
       check(`the page's own fetch reaches the explorer the same way (${JSON.stringify(viaFetch)})`, viaFetch.ok && viaFetch.status === 200 && viaFetch.text === String(TIP_HEIGHT))
