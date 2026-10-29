@@ -24,7 +24,8 @@ function nameCell (row: IntegrationRow, ctx: PageContext): HTMLElement {
   })
   link.dataset['focus'] = `${rowKey(row)}:name`
   return h('div', { className: 'row-main' }, link,
-    h('span', { className: row.builtIn ? 'row-origin built-in' : 'row-origin', textContent: row.builtIn ? 'Built in' : (row.site ?? '') }))
+    h('span', { className: row.builtIn ? 'row-origin built-in' : 'row-origin', textContent: row.builtIn ? 'Built in' : (row.site ?? '') }),
+    blockListCell(row, ctx))
 }
 
 function healthCell (row: IntegrationRow): HTMLElement {
@@ -47,7 +48,7 @@ function switchCell (row: IntegrationRow, ctx: PageContext): HTMLElement {
   return h('label', { className: 'switch' }, input, h('span', { className: 'track' }))
 }
 
-/** A Web3 Score provider's "Use its block list": a switch with what the browser holds of the list beside it. Only a row that is on, since a provider that is not asked gives no list. */
+/** A Web3 Score provider's "Use its block list", under its name, with what the browser holds of the list. Only a row that is on, since a provider that is not asked gives no list. */
 function blockListCell (row: IntegrationRow, ctx: PageContext): HTMLElement | null {
   const list = row.blockList
   if (list === undefined || row.state !== 'on') return null
@@ -58,9 +59,9 @@ function blockListCell (row: IntegrationRow, ctx: PageContext): HTMLElement | nu
   })
   input.setAttribute('aria-label', `${BLOCK_LIST_TITLE}: ${row.name}, ${list.on ? 'on' : 'off'}`)
   input.dataset['focus'] = `${rowKey(row)}:filter`
-  return h('div', { className: 'row-filter' },
-    h('span', { className: 'row-filter-text' }, h('span', { textContent: BLOCK_LIST_TITLE }), list.note === undefined ? null : h('span', { className: 'muted', textContent: list.note })),
-    h('label', { className: 'switch' }, input, h('span', { className: 'track' })))
+  return h('label', { className: 'check row-filter' }, input,
+    h('span', { textContent: BLOCK_LIST_TITLE }),
+    list.note === undefined ? null : h('span', { className: 'muted', textContent: `· ${list.note}` }))
 }
 
 /** The active row of an exclusive group reads Default; the others offer Make default. */
@@ -100,7 +101,6 @@ function controls (row: IntegrationRow, group: IntegrationGroup, ctx: PageContex
   if (group.kind === 'exclusive') return h('div', { className: 'row-control' }, activeCell(row, ctx))
   return h('div', { className: 'row-control' },
     group.keepsDefault ? (row.isDefault ? h('span', { className: 'badge ok default-badge', textContent: 'Default' }) : defaultButton(row, ctx)) : null,
-    blockListCell(row, ctx),
     switchCell(row, ctx))
 }
 

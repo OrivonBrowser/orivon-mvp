@@ -741,7 +741,7 @@ for (const scheme of SCHEMES) {
         await page.waitForSelector('.scores-header')
         await page.mouse.move(1230, 420)
         await state(check, app, `integrations-scores-${scheme}`, {
-          expected: 'The Scores page: under the blurb a "Mix several providers" row with its switch on and the line that the first provider that answers sets the level, then the provider list with Orion, Kann and Mira working and Attila off. Each working provider has a "Use its block list" switch, on, beside its on/off switch.',
+          expected: 'The Scores page: under the blurb a "Mix several providers" row with its switch on and the line that the first provider that answers sets the level, then the provider list with Orion, Kann and Mira working and Attila off. Under each working provider's name a "Use its block list" checkbox, checked, in smaller dim text, apart from the provider's on/off switch at the right.',
           action: 'Opened orivon://integrations on Scores.'
         })
       })

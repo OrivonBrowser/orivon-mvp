@@ -219,13 +219,13 @@ it('counts what the lists cancelled in the site info, and a provider\'s switch u
 
   const page = await openIntegrations(app, chrome, '/type/web3-score')
   const rowOf = (name: string) => page.locator('.irow', { has: page.locator('.row-name', { hasText: name }) })
-  const notes = await Promise.all(NAMES.map(async (name) => await rowOf(name).locator('.row-filter-text .muted').allTextContents()))
-  expect(notes, 'what the browser holds of each list, beside its switch').toEqual([['2 rules'], ['1 rule'], ['none published']])
+  const notes = await Promise.all(NAMES.map(async (name) => await rowOf(name).locator('.row-filter .muted').allTextContents()))
+  expect(notes, 'what the browser holds of each list, beside its switch').toEqual([['· 2 rules'], ['· 1 rule'], ['· none published']])
   const switchOf = (name: string) => rowOf(name).locator('input[aria-label^="Use its block list"]')
   expect(await switchOf(NAMES[0]).isChecked()).toBe(true)
   expect(await switchOf(NAMES[1]).isChecked()).toBe(true)
 
-  await rowOf(NAMES[1]).locator('.row-filter label.switch').click()
+  await rowOf(NAMES[1]).locator('.row-filter').click()
   expect(await waitFor(async () => !(await switchOf(NAMES[1]).isChecked()))).toBe(true)
   expect(await switchOf(NAMES[0]).isChecked(), 'the first provider\'s switch stays on').toBe(true)
 
@@ -233,7 +233,7 @@ it('counts what the lists cancelled in the site info, and a provider\'s switch u
   expect(await blockedLine(), 'only the first list\'s script and image are cancelled').toBe('Blocked 2 requests (Web3 Score block lists)')
 
   const again = await openIntegrations(app, chrome, '/type/web3-score')
-  await again.locator('.irow', { has: again.locator('.row-name', { hasText: NAMES[1] }) }).locator('.row-filter label.switch').click()
+  await again.locator('.irow', { has: again.locator('.row-name', { hasText: NAMES[1] }) }).locator('.row-filter').click()
   expect(await waitFor(async () => await again.locator('.irow', { has: again.locator('.row-name', { hasText: NAMES[1] }) }).locator('input[aria-label^="Use its block list"]').isChecked())).toBe(true)
   expect(await outcomeAt(counted()), 'the second list back on').toEqual(BLOCKED)
   expect(await blockedLine()).toBe('Blocked 3 requests (Web3 Score block lists)')
