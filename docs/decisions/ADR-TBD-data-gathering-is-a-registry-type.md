@@ -27,6 +27,10 @@ the order.
   rows; the verifier host config, the per-site Load from choice and the second source of a cross-check are built from
   the registry's rows; the verifier re-reads the order when the registry's load order changes, and not for any other
   change of the registry. Settings > Web3 shows the order as one line, read from the web3 domain.
+- **An endpoint source is a new egress.** A data-gathering declaration's `endpoint` is a verifier-host egress reached only
+  through its registry row. It is fenced like CCIP-Read and `checkUrl`: https only, public unicast addresses, no
+  credentials, loopback only in test builds, and under the per-row sub-deadline. The endpoint learns the content id of
+  each block it is asked for.
 - **The old setting is migrated, once per start while it exists.** A profile whose `settings.json` holds
   `web3.loadOrder` (or the older `web3.ipfsSource`) has its order and modes written to the registry; the key is dropped
   once the registry has kept the result, and nothing is written in a private window. The key is read through the
@@ -59,8 +63,7 @@ kind of integration, keeps the choice for private windows, and tells every surfa
 
 - A build from before this change does not read the order from the registry and falls back to the default order.
 - The installed rows of the type are part of the order: a source a site brought sits in the table and can be moved above
-  or below the built-ins. Whether such a source's endpoint is reached is the egress rule of its own kind and is settled
-  where that kind is built, not here.
+  or below the built-ins. Whether such a source's endpoint is reached follows the endpoint bullet of the Decision.
 - The text form accepts ids that contain `:` and `#`, so the parser splits at the last `:`; a row id longer than 512
   characters, and a list longer than 8192, are refused.
 - Tests that seed `web3.loadOrder` in a profile keep working through the retired-key path; tests that read the order
