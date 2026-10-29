@@ -35,3 +35,5 @@ export class InstalledSources {
 }
 
 export const installedSources = new InstalledSources()
+
+export { isLoadableRow } from '../integrations/builtins/loading.js'
