@@ -10,12 +10,14 @@ import type { Eip1193Provider } from '../ens/resolver.js'
 import { createRunCertificate } from './serve/certificate.js'
 import type { WebFetch } from './egress.js'
 import type { DirectFetch } from './direct-fetch.js'
+import { createIntegrationNames, withIntegrationNames } from './integration-names.js'
+import { loopbackAllowed } from './record-source.js'
 import { startProtocols } from './protocols.js'
 import { startTunnelProtocols } from './tunnel-protocols.js'
 import { NodeLinks } from './node-link.js'
 import { SourceConsent } from './gateway-consent.js'
 import { MAX_LOAD_ROWS } from './protocol.js'
-import type { FromHost, HostLoadChoice, LoadChoice, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, SiteProvenance, TunnelRoute } from './protocol.js'
+import type { FromHost, HostLoadChoice, LoadChoice, NameResolverEntry, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
 import { createVerifierServer } from './serve/server.js'
 import type { ClientLane, LightClientPace } from './light-client/light-client.js'
 import { paceOn } from './pace.js'
@@ -93,6 +95,10 @@ export interface RunningHost {
   ipfsLookup: (allowed: boolean) => void
   /** The person changed the load order: no mount made under the old one is served again, and the next one follows this. */
   loadOrder: (order: readonly LoadRow[]) => void
+  /** The person's installed name resolvers changed: no mount made under the old list is served again, and the next name is asked of these. */
+  nameResolvers: (resolvers: readonly NameResolverEntry[]) => void
+  /** Main's answer to a call the host made to an installed name resolver. */
+  namesReply: (reply: Extract<ToHost, { type: 'names-reply' }>) => void
 }
 
 /**
@@ -118,7 +124,9 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   // `code`: the table is the one a principal's code reads in, which never reaches a gateway while the person's node is their IPFS source.
   const everySites: Array<{ readonly sites: Sites, readonly code: boolean }> = []
   const { protocols, lightClient, stores, route, ens, eth, nodeGatherer } = startProtocols(config, deps, nodes, controls)
-  const registry = new ProtocolRegistry(withInstalledNames(protocols, config.namespaces))
+  const names = createIntegrationNames(config.nameResolvers, deps.post)
+  const namesOn = (via: RoutePace, tunnelled: boolean): Parameters<typeof withIntegrationNames>[2] => ({ tunnelled, allowLoopback: loopbackAllowed(config, deps), budgetMs: () => paceOn(via).mountTimeoutMs })
+  const registry = new ProtocolRegistry(withIntegrationNames(withInstalledNames(protocols, config.namespaces), names, namesOn(route, false)))
   // The protocols of a tunnel are started at the first request of a website in its profile: a person who uses one tunnel never pays for the other's.
   const tunnelSets = new Map<TunnelRoute, TunnelSet>()
   // A top-level-domain name is shown by where its content lives, which is known once a row is chosen for its records.
@@ -135,7 +143,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     let set = tunnelSets.get(tunnel)
     if (set === undefined) {
       const protocolsOf = startTunnelProtocols(config, deps, stores, nodes, controls, { protocol: ens, eth }, tunnel)
-      const tunnelRegistry = new ProtocolRegistry(withInstalledNames(protocolsOf.protocols, config.namespaces))
+      const tunnelRegistry = new ProtocolRegistry(withIntegrationNames(withInstalledNames(protocolsOf.protocols, config.namespaces), names, namesOn(protocolsOf.route, true)))
       set = { registry: tunnelRegistry, sites: sitesOf(tunnelRegistry, protocolsOf.route), codeSites: sitesOf(tunnelRegistry, protocolsOf.route, true), route: protocolsOf.route, eth: protocolsOf.eth }
       tunnelSets.set(tunnel, set)
     }
@@ -193,6 +201,12 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     loadOrder: (next) => {
       order = next
       for (const { sites: table, code } of everySites) table.setOrder(code ? codeOrderOf(next) : next)
-    }
+    },
+    nameResolvers: (resolvers) => {
+      names.set(resolvers)
+      // A name resolved through a resolver the person has since moved or removed is not served again: the mounts are made anew, under the list as it is.
+      for (const { sites: table, code } of everySites) table.setOrder(code ? codeOrderOf(order) : order)
+    },
+    namesReply: (reply) => { names.asker.reply(reply) }
   }
 }

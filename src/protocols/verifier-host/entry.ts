@@ -92,6 +92,14 @@ function main (): void {
       host?.then((running) => { running.loadOrder(message.order) }, () => {})
       return
     }
+    if (message.type === 'name-resolvers') {
+      host?.then((running) => { running.nameResolvers(message.resolvers) }, () => {})
+      return
+    }
+    if (message.type === 'names-reply') {
+      host?.then((running) => { running.namesReply(message) }, () => {})
+      return
+    }
     if (message.type === 'cancel') {
       requests.cancel(message.id)
       return

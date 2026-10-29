@@ -1,0 +1,144 @@
+// The host serves a name of an installed resolver's namespace by asking that resolver through main: the reply is read as the records of a
+// load, the provenance names the registry row, a change of the list applies to the next name, and a website in a tunnel's profile is
+// refused a resolver that uses codes. The registry's fallback is untouched where no installed resolver is on.
+
+import { request } from 'node:https'
+import { afterEach, describe, expect, it } from 'vitest'
+import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
+import type { FromHost, HostConfig, NameResolverEntry, TunnelRoute } from '../protocol.js'
+import { startHost } from '../service.js'
+import type { HostDeps, RunningHost } from '../service.js'
+
+const dag = await buildDag({ 'index.html': '<h1>from a resolver</h1>' })
+const CID = dag.root.toString()
+const running: RunningHost[] = []
+afterEach(() => { for (const host of running.splice(0)) host.server.close() })
+
+const ENTRY: NameResolverEntry = { namespace: '.fixturens', handle: 'r1', name: 'Fixture names', reaches: false }
+const ETH_ENTRY: NameResolverEntry = { namespace: '.eth', handle: 'r2', name: 'Other eth names', reaches: false }
+const SAID = { ownerDefault: { type: 'ipfs', value: `ipfs://${CID}` }, records: [], provenance: { by: 'Helios', proven: true } }
+
+function config (overrides: Partial<HostConfig> = {}): HostConfig {
+  return { port: 0, lightClient: undefined, gateways: ['https://a.gateway'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {}, namespaces: ['.fixturens'], nameResolvers: [ENTRY], ...overrides }
+}
+
+/** A host whose resolvers answer from `answers` (a handle's answer, or an error code) and whose calls are listed. */
+async function hostWith (configOverrides: Partial<HostConfig> = {}, answers: Record<string, unknown> = { r1: SAID, r2: SAID }): Promise<{ readonly host: RunningHost, readonly calls: Array<Extract<FromHost, { type: 'names-call' }>> }> {
+  const gateways = fakeGateways(dag.blocks)
+  const serve = async (url: string, init?: RequestInit): Promise<Response> => await gateways.fetch(url, { headers: (init?.headers ?? {}) as Record<string, string>, signal: init?.signal ?? new AbortController().signal })
+  const calls: Array<Extract<FromHost, { type: 'names-call' }>> = []
+  let started: RunningHost | undefined
+  const deps: HostDeps = {
+    fetch: serve,
+    routedFetch: () => serve,
+    resolveHost: async () => { throw new Error('no name is resolved in this test') },
+    post: (message) => {
+      if (message.type !== 'names-call') return
+      calls.push(message)
+      const answer = answers[message.provider]
+      queueMicrotask(() => { started?.namesReply(typeof answer === 'string' ? { type: 'names-reply', id: message.id, ok: false, code: answer as 'unavailable' } : { type: 'names-reply', id: message.id, ok: true, value: answer }) })
+    },
+    startLightClient: () => { throw new Error('no light client in this test') },
+    fixturesAllowed: true,
+    directFetch: async () => { throw new Error('no direct fetch in this test') },
+    ccipFetch: async () => { throw new Error('no CCIP fetch in this test') },
+    recordFetch: async () => { throw new Error('no record fetch in this test') }
+  }
+  const host = await startHost(config(configOverrides), deps)
+  started = host
+  running.push(host)
+  return { host, calls }
+}
+
+async function get (port: number, host: string, tunnel?: TunnelRoute, partition = `https://${host}`): Promise<{ readonly status: number, readonly body: string }> {
+  return await new Promise((resolve, reject) => {
+    request({ host: '127.0.0.1', port, path: '/', servername: host, rejectUnauthorized: false, headers: { host, 'x-orivon-partition': partition, ...(tunnel === undefined ? {} : { 'x-orivon-route': tunnel }) } }, (res) => {
+      const chunks: Buffer[] = []
+      res.on('data', (chunk: Buffer) => chunks.push(chunk))
+      res.on('end', () => { resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString() }) })
+    }).on('error', reject).end()
+  })
+}
+
+describe('a name of an installed resolver\'s namespace', () => {
+  it('loads the content the resolver said, with the registry row as the source, unproven whatever the reply claims', async () => {
+    const { host, calls } = await hostWith()
+    const page = await get(host.port, 'site.fixturens')
+    expect(page).toEqual({ status: 200, body: expect.stringContaining('from a resolver') })
+    expect(calls).toHaveLength(1)
+    expect(calls[0]).toMatchObject({ name: 'site.fixturens', provider: 'r1', onBehalfOf: 'load of site.fixturens' })
+    const provenance = await host.answer({ kind: 'mount', host: 'site.fixturens', partition: 'https://site.fixturens' })
+    expect(provenance).toMatchObject({ resolver: 'name-resolver', pointers: [{ step: 'contenthash', provenance: { via: 'integration', provider: 'Fixture names', proven: false } }] })
+  })
+
+  it('is asked of again in each partition, never answered from another\'s', async () => {
+    const { host, calls } = await hostWith()
+    await get(host.port, 'site.fixturens', undefined, 'https://one.example')
+    await get(host.port, 'site.fixturens', undefined, 'https://two.example')
+    expect(calls).toHaveLength(2)
+  })
+
+  it('answers a name the resolver has nothing for as not found, and one it could not answer as unavailable', async () => {
+    const { host } = await hostWith({}, { r1: { ownerDefault: null, records: [] } })
+    expect((await get(host.port, 'site.fixturens')).status).toBe(404)
+    const down = await hostWith({}, { r1: 'unavailable' })
+    expect((await get(down.host.port, 'site.fixturens')).status).not.toBe(200)
+    expect(await down.host.answer({ kind: 'name-records', name: 'site.fixturens' })).toMatchObject({ ok: false, failure: 'unavailable', reason: expect.stringContaining('Fixture names') })
+  })
+
+  it('is read from the next list as soon as the person changes it, with nothing served from the old one', async () => {
+    const { host, calls } = await hostWith()
+    expect((await get(host.port, 'site.fixturens')).status).toBe(200)
+    host.nameResolvers([])
+    expect((await get(host.port, 'site.fixturens')).status).toBe(404)
+    host.nameResolvers([ENTRY])
+    expect((await get(host.port, 'site.fixturens')).status).toBe(200)
+    expect(calls).toHaveLength(2)
+  })
+
+  it('is refused to a tunnel profile\'s website when the resolver uses codes, and served when it uses none', async () => {
+    const uses = await hostWith({ nameResolvers: [{ ...ENTRY, reaches: true }] })
+    for (const tunnel of ['nym', 'socks5'] as const) {
+      expect(await uses.host.answer({ kind: 'name-records', name: 'site.fixturens', route: tunnel })).toMatchObject({ ok: false, failure: 'unavailable', reason: expect.stringContaining('.fixturens names do not open through a tunnel yet') })
+    }
+    expect(uses.calls).toHaveLength(0)
+    expect(await uses.host.answer({ kind: 'name-records', name: 'site.fixturens' })).toMatchObject({ ok: true })
+    const plain = await hostWith()
+    expect((await get(plain.host.port, 'site.fixturens', 'nym')).status).toBe(200)
+  })
+})
+
+describe('a resolver for a namespace a built-in protocol serves', () => {
+  it('is asked only after the built-in resolver has had its turn', async () => {
+    const { host, calls } = await hostWith({ nameResolvers: [ETH_ENTRY], fixtures: { 'fixture.eth': `ipfs://${CID}` } })
+    expect((await get(host.port, 'fixture.eth')).status).toBe(200)
+    expect(calls).toHaveLength(0)
+    expect((await get(host.port, 'other.eth')).status).toBe(200)
+    expect(calls.map((call) => [call.provider, call.name])).toEqual([['r2', 'other.eth']])
+  })
+
+  it('changes nothing for a name when no installed resolver is on: the built-in failure is the one the person reads', async () => {
+    const without = await hostWith({ nameResolvers: [] })
+    const other = await hostWith({ nameResolvers: [ENTRY] })
+    const reply = await without.host.answer({ kind: 'name-records', name: 'other.eth' })
+    expect(reply).toMatchObject({ ok: false, failure: 'unavailable' })
+    expect(await other.host.answer({ kind: 'name-records', name: 'other.eth' })).toEqual(reply)
+    expect(other.calls).toHaveLength(0)
+  })
+})
+
+describe('the list of resolvers in the config', () => {
+  it('keeps a well-formed entry and drops, on its own, one that is not', async () => {
+    const bad = [{ namespace: 'fixturens', handle: 'r5', name: 'No dot', reaches: false }, { namespace: '.fixturens', handle: 'R!', name: 'Bad handle', reaches: false }, { namespace: '.fixturens', handle: 'r6', name: '', reaches: false }, { namespace: '.fixturens', handle: 'r7', name: 'No flag' }, null, 'r8']
+    const { host, calls } = await hostWith({ nameResolvers: [...bad, ENTRY] as unknown as readonly NameResolverEntry[] })
+    expect((await get(host.port, 'site.fixturens')).status).toBe(200)
+    expect(calls.map((call) => call.provider)).toEqual(['r1'])
+  })
+
+  it('shows a resolver called like the light client under a qualified name', async () => {
+    const { host } = await hostWith({ nameResolvers: [{ ...ENTRY, name: 'Helios' }] })
+    await get(host.port, 'site.fixturens')
+    const provenance = await host.answer({ kind: 'mount', host: 'site.fixturens', partition: 'https://site.fixturens' })
+    expect(provenance).toMatchObject({ pointers: [{ provenance: { via: 'integration', provider: 'Helios (installed resolver)', proven: false } }] })
+  })
+})

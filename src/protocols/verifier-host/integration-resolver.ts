@@ -1,0 +1,132 @@
+// The resolver of a namespace an installed name resolver answers (`NAMES_0_1.resolve`): it asks each resolver of the namespace in the
+// person's order, through main, and reads what comes back as the records of a name. A resolver is third-party code, so nothing it
+// says is believed: its records pass the parsers and the URL fence an ENS record passes, its count and sizes are bounded before any
+// of them is read, and the source its records name is the name of its registry row, never a word of its reply.
+
+import { MAX_TEXT_RECORD_LENGTH, parseTextRecord } from '../ens/text-records.js'
+import { RECORD_KEYS } from '../ens/record-keys.js'
+import type { TextRecordType } from '../ens/record-keys.js'
+import { RECORD_TYPES, ResolutionError, integrationSourceName } from '../resolution/records.js'
+import type { ContentPointer, NameRecord, Provenance } from '../resolution/records.js'
+import type { NameResolver, Namespace } from '../resolution/providers.js'
+import { MAX_NAME_RECORDS, MAX_NAMES_CALL_MS } from './protocol.js'
+import type { NameResolverEntry } from './protocol.js'
+import { NamesCallFailed } from './names-asker.js'
+import type { NamesAsker } from './names-asker.js'
+import { checkUrl } from './url-fence.js'
+
+/** The pointer kinds an ENS contenthash can name, which is all a resolver's default may name. */
+const OWNER_POINTER_KINDS: ReadonlySet<ContentPointer['kind']> = new Set(['ipfs', 'swarm', 'ipns-key', 'dnslink', 'arweave'])
+
+/** What a resolver writes a default as (`NAMES_0_1`'s `ownerDefault.type`), and the text record parser and prefix that read it. */
+const OWNER_DEFAULTS: Readonly<Record<string, { readonly text: TextRecordType, readonly prefix: string }>> = {
+  ipfs: { text: 'ipfs', prefix: 'ipfs://' },
+  ipns: { text: 'ipfs', prefix: 'ipns://' },
+  bzz: { text: 'bzz', prefix: 'bzz://' },
+  arw: { text: 'arw', prefix: 'ar://' }
+}
+
+const HOST_NAME = /^[a-z0-9.-]{1,253}$/
+
+export interface IntegrationResolverOptions {
+  readonly namespace: Namespace
+  /** The installed resolvers in the person's order, read at each resolution so a change applies to the next name. */
+  readonly entries: () => readonly NameResolverEntry[]
+  readonly asker: Pick<NamesAsker, 'ask'>
+  /** The host serves a website in a tunnel's profile: a resolver that uses other codes reaches the network by routes that are not the tunnel's. */
+  readonly tunnelled: boolean
+  /** A record naming a server on this computer is honoured: a test build only. */
+  readonly allowLoopback: boolean
+  /** What a name is allowed in all. */
+  readonly budgetMs: () => number
+}
+
+const unusable = (entry: NameResolverEntry): ResolutionError => new ResolutionError('unavailable', `your name resolver, ${entry.name}, answered something Orivon cannot use`)
+
+/** A value a resolver gave as a record's type and text. */
+function textOf (value: unknown): { readonly type: string, readonly value: string } | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const { type, value: text } = value as Record<string, unknown>
+  return typeof type === 'string' && typeof text === 'string' && text.length <= MAX_TEXT_RECORD_LENGTH ? { type, value: text } : undefined
+}
+
+function ownerDefaultOf (value: unknown, provenance: Provenance): NameRecord | undefined {
+  const given = textOf(value)
+  if (given === undefined || !Object.hasOwn(OWNER_DEFAULTS, given.type)) return undefined
+  const { text, prefix } = OWNER_DEFAULTS[given.type] as NonNullable<(typeof OWNER_DEFAULTS)[string]>
+  if (!given.value.startsWith(prefix)) return undefined
+  const pointer = parseTextRecord(text, given.value)
+  return pointer !== undefined && OWNER_POINTER_KINDS.has(pointer.kind) ? { type: 'contenthash', pointer, provenance } : undefined
+}
+
+/** The fence a record's URL passes before it is believed, without a name lookup: the host dials it again under the full fence when a row loads from it. */
+async function fenced (pointer: ContentPointer, allowLoopback: boolean): Promise<boolean> {
+  if (pointer.kind !== 'url') return true
+  const policy = { scheme: pointer.scheme, ports: [pointer.scheme === 'https' ? '443' : '80'], ...(allowLoopback && { allowLoopback: true }) } as const
+  return (await checkUrl(pointer.url, { resolveHost: async () => [], farEnd: true }, policy)).ok
+}
+
+/**
+ * The records of a reply: the default, then up to `MAX_NAME_RECORDS` others. Anything that is not a record of a type ENS has a key for, that
+ * its parser refuses, or whose server the fence refuses, is dropped on its own.
+ */
+export async function recordsOfReply (reply: unknown, entry: NameResolverEntry, allowLoopback: boolean): Promise<NameRecord[]> {
+  if (typeof reply !== 'object' || reply === null || Array.isArray(reply)) throw unusable(entry)
+  const { ownerDefault, records } = reply as Record<string, unknown>
+  if (!Array.isArray(records)) throw unusable(entry)
+  const provenance: Provenance = { via: 'integration', provider: integrationSourceName(entry.name), proven: false }
+  const found: NameRecord[] = []
+  const owner = ownerDefault === null || ownerDefault === undefined ? undefined : ownerDefaultOf(ownerDefault, provenance)
+  if (owner !== undefined) found.push(owner)
+  // Counted before any is read: a reply of thousands costs the same as one of sixteen.
+  for (const item of (records as readonly unknown[]).slice(0, MAX_NAME_RECORDS)) {
+    const given = textOf(item)
+    if (given === undefined || !(RECORD_TYPES as readonly string[]).includes(given.type) || !Object.hasOwn(RECORD_KEYS, given.type) || given.type === 'link') continue
+    const type = given.type as TextRecordType
+    const pointer = parseTextRecord(type, given.value)
+    if (pointer === undefined || !(await fenced(pointer, allowLoopback))) continue
+    found.push({ type, key: RECORD_KEYS[type], pointer, provenance })
+  }
+  return found
+}
+
+function failureWords (entry: NameResolverEntry, error: unknown): ResolutionError {
+  if (error instanceof ResolutionError) return error
+  if (error instanceof NamesCallFailed) return new ResolutionError('unavailable', error.code === 'timeout' ? `your name resolver, ${entry.name}, did not answer in time` : `your name resolver, ${entry.name}, could not answer`)
+  return new ResolutionError('unavailable', error instanceof Error ? error.message : String(error))
+}
+
+export function createIntegrationResolver (options: IntegrationResolverOptions): NameResolver {
+  const { namespace } = options
+  const mine = (): NameResolverEntry[] => options.entries().filter((entry) => entry.namespace === namespace)
+  return {
+    id: 'name-resolver',
+    namespaces: [namespace],
+    available: () => mine().length > 0,
+    async resolve (host, signal = new AbortController().signal) {
+      if (!HOST_NAME.test(host)) throw new ResolutionError('invalid-name', 'that is not a name an installed resolver is asked about')
+      const failures: ResolutionError[] = []
+      let answered = false
+      for (const entry of mine()) {
+        signal.throwIfAborted()
+        if (options.tunnelled && entry.reaches) {
+          failures.push(new ResolutionError('unavailable', `${namespace} names do not open through a tunnel yet`))
+          continue
+        }
+        try {
+          const deadlineMs = Math.min(MAX_NAMES_CALL_MS, options.budgetMs())
+          const reply = await options.asker.ask({ provider: entry.handle, name: host, onBehalfOf: `load of ${host}`, deadlineMs }, signal)
+          const records = await recordsOfReply(reply, entry, options.allowLoopback)
+          if (records.length > 0) return records
+          answered = true
+        } catch (error) {
+          if (signal.aborted) throw error
+          failures.push(failureWords(entry, error))
+        }
+      }
+      // Every resolver that answered said the name has nothing; one that did not answer leaves the name unknown, not absent.
+      if (!answered && failures[0] !== undefined) throw failures[0]
+      return []
+    }
+  }
+}

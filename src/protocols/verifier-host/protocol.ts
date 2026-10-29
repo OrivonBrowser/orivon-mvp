@@ -99,6 +99,28 @@ export interface NodeWanted { readonly type: 'node-wanted', readonly node: strin
 /** What main says the local node `node` is doing, as its answer to `node-wanted` and whenever it changes. */
 export interface NodeNotice { readonly type: 'node', readonly node: string, readonly state: LocalNodeState['state'], readonly reason?: string }
 
+/** The most installed name resolvers the host is told of, the most arguments of one call to a resolver, and the longest a call may wait. */
+export const MAX_NAME_RESOLVERS = 32
+export const MAX_NAMES_CALL_MS = 30_000
+/** A handle as main makes it for a resolver: lower case letters and digits, so it names a resolver of a namespace and nothing else. */
+export const NAME_HANDLE_PATTERN = /^[a-z0-9]{1,32}$/
+
+/**
+ * One installed name resolver, for one namespace, as the host is told of it. The host never learns a provider's id: `handle` is the short
+ * name main gave it (the host hands it back to say whom to ask; main refuses one it did not give), `name` what the person sees in "As <name>
+ * said, not proven", and `reaches` whether its declaration uses other codes, which a website in a tunnel profile cannot let it do.
+ */
+export interface NameResolverEntry {
+  readonly namespace: string
+  readonly handle: string
+  readonly name: string
+  readonly reaches: boolean
+}
+
+/** Why a call to a resolver got no answer: the codes a call through the standards ends in. */
+export type NamesCallFailure = 'unavailable' | 'timeout' | 'denied' | 'limit' | 'invalid' | 'closed'
+export const NAMES_CALL_FAILURES: readonly NamesCallFailure[] = ['unavailable', 'timeout', 'denied', 'limit', 'invalid', 'closed']
+
 export interface HostConfig {
   readonly port: number
   /**
@@ -107,6 +129,8 @@ export interface HostConfig {
    * checked cannot widen what the host serves. Absent: none.
    */
   readonly namespaces?: readonly string[]
+  /** The installed resolvers of those namespaces, and of `.eth`, in the person's order (`name-resolvers` changes it while the host runs). Absent: none. */
+  readonly nameResolvers?: readonly NameResolverEntry[]
   /** Undefined when the light client does not run: every `.eth` name then fails closed. */
   readonly lightClient: LightClientConfig | undefined
   /** Why it does not run, in words for the error page. */
@@ -343,6 +367,11 @@ export type ToHost =
   | { readonly type: 'ipfs-lookup', readonly allowed: boolean }
   /** The person changed the load order: from the next mount, sources are tried in this order. */
   | { readonly type: 'load-order', readonly order: readonly LoadRow[] }
+  /** The person's installed name resolvers changed: no mount made under the old list is served again, and the next name is asked of these. */
+  | { readonly type: 'name-resolvers', readonly resolvers: readonly NameResolverEntry[] }
+  /** The answer to `names-call` `id`, or why there is none. */
+  | { readonly type: 'names-reply', readonly id: number, readonly ok: true, readonly value: unknown }
+  | { readonly type: 'names-reply', readonly id: number, readonly ok: false, readonly code: NamesCallFailure }
 
 /**
  * A load of `host` reached a row nothing can check while the shell held the site back from one, and was answered with the holding page.
@@ -378,3 +407,11 @@ export type FromHost =
    * `onBehalfOf` says whom the wait serves ("load of bisq.eth"). Only `ETH_NET_0_1_READONLY` is a code the host waits on.
    */
   | { readonly type: 'code-wait', readonly id: number, readonly code: typeof ETH_READONLY_CODE, readonly onBehalfOf: string, readonly state: 'start' | 'end' }
+  /**
+   * The host asks the installed resolver `provider` (a handle main gave it) for the records of `name` (`NAMES_0_1.resolve`), for the load `onBehalfOf` names,
+   * within `deadlineMs`. Main answers with `names-reply` of the same `id`, and only for a handle it last sent, for a name of that handle's namespace; it
+   * never walks on to another provider.
+   */
+  | { readonly type: 'names-call', readonly id: number, readonly name: string, readonly deadlineMs: number, readonly onBehalfOf: string, readonly provider: string }
+  /** The host no longer waits for the answer to `names-call` `id`: main stops that call. */
+  | { readonly type: 'names-cancel', readonly id: number }
