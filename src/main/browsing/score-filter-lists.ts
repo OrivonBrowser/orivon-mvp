@@ -20,7 +20,7 @@ export type ListStatus =
   | { readonly kind: 'held', readonly rules: number, readonly updated: string }
   /** The provider publishes no block list. */
   | { readonly kind: 'none' }
-  /** The provider's file breaks the standard, so none of it is used. */
+  /** The provider's new file breaks the standard and is not used; the last list read, if any, is still in use. */
   | { readonly kind: 'unusable', readonly reason: string }
   /** The provider could not be asked; its last list, if it gave one, is still in use. */
   | { readonly kind: 'unreachable', readonly reason: string }
@@ -60,6 +60,8 @@ interface Held {
   readonly status: ListStatus
   /** The list in use; kept through a failed refresh. */
   readonly filters: ScoreFilters | undefined
+  /** Whether asking again soon may change the answer: only a provider that did not get to answer. */
+  readonly retrySoon: boolean
 }
 
 export function createScoreFilterLists (deps: ScoreFilterListsDeps): ScoreFilterLists {
@@ -100,7 +102,7 @@ export function createScoreFilterLists (deps: ScoreFilterListsDeps): ScoreFilter
   function due (source: ScoreSource): boolean {
     const entry = held.get(source.id)
     if (entry === undefined || entry.address !== source.address) return true
-    return now() - entry.at >= (entry.status.kind === 'unreachable' ? RETRY_AFTER_MS : LIST_KEPT_MS)
+    return now() - entry.at >= (entry.retrySoon ? RETRY_AFTER_MS : LIST_KEPT_MS)
   }
 
   async function ask (source: ScoreSource): Promise<void> {
@@ -110,19 +112,19 @@ export function createScoreFilterLists (deps: ScoreFilterListsDeps): ScoreFilter
     let next: Held
     if (described.kind === 'unreachable') {
       const reason = described.verdict.status === 'unreachable' ? described.verdict.reason : 'it could not be asked'
-      next = { address: source.address, at: now(), status: { kind: 'unreachable', reason }, filters: kept }
+      next = { address: source.address, at: now(), status: { kind: 'unreachable', reason }, filters: kept, retrySoon: described.verdict.status === 'unreachable' && described.verdict.retryMs !== undefined }
     } else {
       const url = `${described.base}/${FILTERS_FILE}`
       const fetched = await deps.fetchJson(url)
       if (fetched.kind === 'missing') {
-        next = { address: source.address, at: now(), status: { kind: 'none' }, filters: undefined }
+        next = { address: source.address, at: now(), status: { kind: 'none' }, filters: undefined, retrySoon: false }
       } else if (fetched.kind === 'failed') {
-        next = { address: source.address, at: now(), status: { kind: 'unreachable', reason: fetched.reason }, filters: kept }
+        next = { address: source.address, at: now(), status: { kind: 'unreachable', reason: fetched.reason }, filters: kept, retrySoon: fetched.transient === true }
       } else {
         const read = parseFilters(fetched.body)
         next = read.kind === 'ok'
-          ? { address: source.address, at: now(), status: { kind: 'held', rules: read.filters.rules.length, updated: read.filters.updated }, filters: read.filters }
-          : { address: source.address, at: now(), status: { kind: 'unusable', reason: `${url}: ${read.reason}.` }, filters: undefined }
+          ? { address: source.address, at: now(), status: { kind: 'held', rules: read.filters.rules.length, updated: read.filters.updated }, filters: read.filters, retrySoon: false }
+          : { address: source.address, at: now(), status: { kind: 'unusable', reason: `${url}: ${read.reason}.` }, filters: kept, retrySoon: false }
       }
     }
     held.set(source.id, next)

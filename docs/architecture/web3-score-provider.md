@@ -114,6 +114,7 @@ A rule is `{ "match", "value", "kind", "note"? }`:
 
 A client rejects the whole file for a rule that breaks this, or for a missing or malformed field, as it rejects an
 evaluation that breaks the standard: a list read in part would block by rules the provider did not mean to stand alone.
+A rejected file leaves the last list the client read in use.
 A provider with no block list answers 404, which is "none"; any other failure means "this provider did not answer", and
 a client keeps the last list it read.
 

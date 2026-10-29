@@ -189,6 +189,31 @@ describe('createScoreFilterLists: once a day', () => {
     expect(r.lists.matcher()('https://other.example/')).toBeDefined()
   })
 
+  it('keeps the last list when the provider replaces it with a file that breaks the standard', async () => {
+    const [a] = [provider(1)] as [ScoreSource]
+    const r = rig([a], new Map([[filtersOf(a), ok(list('tracker.example'))]]))
+    await r.lists.refresh()
+    r.files.set(filtersOf(a), ok({ ...(list('other.example') as object), updated: 'yesterday' }))
+    r.later(LIST_KEPT_MS)
+    await r.lists.refresh()
+    expect(r.lists.status('p1')).toMatchObject({ kind: 'unusable' })
+    expect(r.lists.matcher()('https://tracker.example/')).toBeDefined()
+    expect(r.lists.matcher()('https://other.example/')).toBeUndefined()
+  })
+
+  it('asks again after a day, not after a quarter hour, when a failure will not change on a retry', async () => {
+    const [a] = [provider(1)] as [ScoreSource]
+    const r = rig([a], new Map([[filtersOf(a), { kind: 'failed', reason: 'is larger than 1 MiB.' }]]))
+    await r.lists.refresh()
+    expect(r.lists.status('p1')).toMatchObject({ kind: 'unreachable' })
+    r.later(RETRY_AFTER_MS)
+    await r.lists.refresh()
+    expect(r.filterAsks()).toHaveLength(1)
+    r.later(LIST_KEPT_MS - RETRY_AFTER_MS)
+    await r.lists.refresh()
+    expect(r.filterAsks()).toHaveLength(2)
+  })
+
   it('drops the last list when the provider says it now publishes none', async () => {
     const [a] = [provider(1)] as [ScoreSource]
     const r = rig([a], new Map([[filtersOf(a), ok(list('tracker.example'))]]))
