@@ -5,9 +5,6 @@
 // single god-object covering both the grant list and the per-site
 // popover (code-guidelines.md Rule 2).
 
-import { NYM_SWITCHED_OFF } from '../route/nym-subsystem.js'
-import { profileOrigin, SHARED_ORIGIN, unreadableTunnel } from '../route/route-hub.js'
-import { choiceForSwitch } from '../route/tab-tunnel.js'
 import type { CapabilityKind, Manifest, Pattern } from '../../contracts/index.js'
 import { isLocalFileKey, isolationKeyFromUrl, originFromUrl } from '../../broker/policy/origin.js'
 import type { SubsystemContext } from '../registry.js'
@@ -16,7 +13,9 @@ import { buildSiteInfo } from './site-info.js'
 import { declaredCodeNames } from './declared-code-names.js'
 import type { SiteInfo, SiteTunnel, SiteTunnelKind, SiteTunnelProfile, SiteUpdate } from './site-info.js'
 import { isGroupId, parseStandardCode } from '../../broker/policy/standard-code.js'
-import { NO_TABS, tabTunnel, tabVia, THIS_TAB } from './site-info-tab.js'
+import { NO_TABS } from './site-info-tab.js'
+import { createTabTunnelController, nymSwitchedOff } from './site-info-tab-controller.js'
+import type { Routes } from './site-info-tab-controller.js'
 import type { TabTunnels } from './site-info-tab.js'
 import { turnOffCapability, turnOnCapability } from './site-switches.js'
 import { bringsRows, chosenRowsFor, codeUseRows, useFactsOf } from './site-uses.js'
@@ -180,14 +179,6 @@ export interface SiteInfoController {
   afterLoadChoice: (origin: string, front: object | undefined) => Promise<void>
 }
 
-type Routes = NonNullable<SubsystemContext['routes']>
-
-/** The person switched Nym off in Settings, so nothing can be sent through it until it is switched on again. */
-function nymSwitchedOff (routes: Routes): boolean {
-  const nym = routes.nym.state()
-  return nym.state === 'unavailable' && nym.reason === NYM_SWITCHED_OFF
-}
-
 const TUNNELS: readonly SiteTunnelKind[] = ['nym', 'socks5']
 
 export function createSiteInfoController (ctx: SubsystemContext, trustSources: SiteTrustSources, deleteLocalFile: (key: string) => Promise<boolean> = async () => false, entry: AppEntry = NO_ENTRY, proxySetup: ProxySetup = NO_PROXY_SETUP, tabTunnels: TabTunnels = NO_TABS): SiteInfoController {
@@ -249,34 +240,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     return { sites, apps, everything: routes.hub.isEverywhere() && routes.defaultKind() === 'socks5' }
   }
 
-  /** Why each tunnel cannot be chosen for a tab: the proxy has no address, Nym is switched off. */
-  function tabBlocked (routes: Routes): SiteTunnel['blocked'] {
-    return { ...(routes.targetOf('socks5') === undefined ? { socks5: 'no-proxy' as const } : {}), ...(nymSwitchedOff(routes) ? { nym: 'nym-off' as const } : {}) }
-  }
-
-  function tabInfoFor (tabId: string): SiteInfo | undefined {
-    const routes = ctx.routes
-    const tab = tabTunnels.choiceOf(tabId)
-    if (routes === undefined || tab === undefined) return undefined
-    const everywhere = routes.hub.isEverywhere()
-    const defaultKind = routes.defaultKind()
-    // While the settings cannot be read every website is in one tunnel's profile, whatever the tab was told but a tunnel of its own.
-    const unreadableKind = unreadableTunnel(routes.hub)
-    const via = tabVia(tab.choice, everywhere, defaultKind, unreadableKind)
-    // The route the tab's websites share: their tunnel's profile when the tab chose one or the settings cannot be read, the shared one while it follows the browser.
-    const route = via === null ? 'off' : routes.hub.state(tab.choice === undefined && unreadableKind === undefined ? SHARED_ORIGIN : profileOrigin(via))
-    const tunnel = tabTunnel({ choice: tab.choice, everywhere, defaultKind, unreadable: routes.hub.unreadable(), ...(unreadableKind === undefined ? {} : { unreadableKind }), blocked: tabBlocked(routes), proxy: { address: proxySetup.address(), users: proxyUsers(routes) } })
-    return {
-      ...EMPTY_SITE_INFO('', []),
-      displayOrigin: THIS_TAB,
-      tunnelKind: shownAsBuiltIn(via ?? defaultKind),
-      everywhere,
-      tunnel,
-      ...(ctx.privateTunnel === 'nym' ? { tunnelHeld: 'nym' as const } : {}),
-      ...(route === 'off' ? {} : { route }),
-      ...(via === 'nym' ? { nym: routes.nym.state() } : {})
-    }
-  }
+  const tabPart = createTabTunnelController({ ctx, tabTunnels, proxyAddress: () => proxySetup.address(), proxyUsers, empty: () => EMPTY_SITE_INFO('', []) })
 
   /** The tunnel switches of a website or an installed app; not for a local file or this computer. */
   function tunnelFor (origin: string): SiteTunnel | undefined {
@@ -451,18 +415,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
       return ctx.routes === undefined || ctx.privateTunnel === 'nym' ? null : await proxySetup.test(kind)
     },
 
-    tabInfoFor,
-
-    setTabTunnel (tabId, kind) {
-      const routes = ctx.routes
-      if (routes === undefined || tabTunnels.choiceOf(tabId) === undefined || routes.hub.unreadable()) return false
-      // A window held to Nym keeps every switch where it is (the tab refuses any other choice too).
-      if (ctx.privateTunnel === 'nym' && kind !== 'nym') return false
-      if (kind !== null && (routes.targetOf(kind) === undefined || (kind === 'nym' && nymSwitchedOff(routes)))) return false
-      const choice = choiceForSwitch(kind, routes.hub.isEverywhere())
-      tabTunnels.set(tabId, choice)
-      return tabTunnels.choiceOf(tabId)?.choice === (choice ?? undefined)
-    },
+    ...tabPart,
 
     async setTunnel (origin, kind) {
       const routes = ctx.routes
