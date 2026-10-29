@@ -13,6 +13,7 @@ import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { appManifest, grantApp, pageCall, startAppServer } from '../app-behaviours/app-behaviour-support.js'
+import { markColor } from '../../src/renderer/pages/settings/engines-form.js'
 import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -33,13 +34,23 @@ if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
-/** The port of a loopback site changes with every run and would change the pixels: every page that shows one is shown with the same port. */
+const PINNED_HOST = '127.0.0.1:47000'
+/** The domain a row of a loopback site shows, and so the text its letter tile takes its colour from. */
+const PINNED_DOMAIN = `http://${PINNED_HOST}`
+
+/**
+ * The port of a loopback site changes with every run and would change the pixels: every page that shows one is shown with the same port.
+ * A site's letter tile takes its colour from that text, so the tile of a row showing a loopback port takes the colour the pinned port gives.
+ */
 async function fixPort (...pages: Page[]): Promise<void> {
   for (const page of pages) {
-    await page.evaluate(() => {
+    await page.evaluate(([host, domain, tile]) => {
       const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
-      for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) node.textContent = (node.textContent ?? '').replace(/127\.0\.0\.1:\d{4,5}/g, '127.0.0.1:47000')
-    })
+      for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) node.textContent = (node.textContent ?? '').replace(/127\.0\.0\.1:\d{4,5}/g, host as string)
+      for (const row of document.querySelectorAll('.w3s-site')) {
+        if (row.querySelector('.w3s-domain')?.textContent === domain) row.querySelector<HTMLElement>('.mark')?.setAttribute('data-color', tile as string)
+      }
+    }, [PINNED_HOST, PINNED_DOMAIN, markColor(PINNED_DOMAIN)])
   }
 }
 
