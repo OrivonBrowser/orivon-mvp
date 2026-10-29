@@ -25,14 +25,15 @@ const closers: Array<() => Promise<void>> = []
 afterEach(async () => { for (const close of closers.splice(0)) await close() })
 
 /** The integrations as the route layer sees them: one that can be made active, removed or replaced, and the endpoint it is asked for. */
-function tunnels (first: ActiveTunnel | undefined, endpoint: (principal: string) => Promise<{ port: number, secret: string }> = async () => { throw new Error('no server') }) {
+function tunnels (first: ActiveTunnel | undefined, endpoint: (principal: string) => Promise<{ port: number, secret: string }> = async () => { throw new Error('no server') }, installed?: readonly string[]) {
   let current = first
   const listeners = new Set<() => void>()
   const asked: string[] = []
   const source: ThirdPartyTunnels = {
     active: () => current,
     endpoint: async (principal) => { asked.push(principal); return await endpoint(principal) },
-    onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } }
+    onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } },
+    ...(installed === undefined ? {} : { installed: (principal: string) => installed.includes(principal) })
   }
   return { source, asked, set: (next: ActiveTunnel | undefined) => { current = next; for (const listener of [...listeners]) listener() } }
 }
@@ -246,5 +247,55 @@ describe('the third-party tunnel goes away', () => {
     asked.set({ ...TOR })
 
     expect(heard).not.toHaveBeenCalled()
+  })
+})
+
+describe('which tunnel integration is active, as the pages read it', () => {
+  it('is undefined until the registry has said, then the active integration with its name, and undefined again when it goes', () => {
+    const { routes } = service('nym')
+    expect(routes.activeTunnel()).toBeUndefined()
+    const asked = tunnels(TOR)
+    routes.followThirdPartyTunnels(asked.source)
+    expect(routes.activeTunnel()).toEqual(TOR)
+    asked.set(undefined)
+    expect(routes.activeTunnel()).toBeUndefined()
+  })
+
+  it('tells the pages once the routes and the fall back are settled, for another integration and for a new name, and not for nothing', () => {
+    const { routes, store } = service('nym')
+    const asked = tunnels(TOR)
+    routes.followThirdPartyTunnels(asked.source)
+    store.setEntry(SITE, 'integration')
+    const seen: Array<{ active: string | undefined, fallback: string | undefined }> = []
+    const stop = routes.onActiveTunnelChange(() => { seen.push({ active: routes.activeTunnel()?.name, fallback: routes.routeSwitch.fallback()?.name }) })
+
+    asked.set({ ...TOR, name: 'Tor browser tunnel' })
+    asked.set({ ...TOR, name: 'Tor browser tunnel' })
+    asked.set(undefined)
+    asked.set(OTHER)
+    stop()
+    asked.set(TOR)
+
+    expect(seen).toEqual([
+      { active: 'Tor browser tunnel', fallback: undefined },
+      { active: undefined, fallback: 'Tor browser tunnel' },
+      { active: 'Other', fallback: undefined }
+    ])
+  })
+
+  it('says a tunnel that was switched off is still installed, and one that was removed is not', () => {
+    const switchedOff = service('nym', true)
+    switchedOff.store.setEntry(SITE, 'integration')
+    const off = tunnels(TOR, undefined, [TOR.principal])
+    switchedOff.routes.followThirdPartyTunnels(off.source)
+    off.set(undefined)
+    expect(switchedOff.routes.routeSwitch.fallback()).toEqual({ name: 'Tor', builtIn: 'nym', stillInstalled: true })
+
+    const removed = service('nym', true)
+    removed.store.setEntry(SITE, 'integration')
+    const gone = tunnels(TOR, undefined, [])
+    removed.routes.followThirdPartyTunnels(gone.source)
+    gone.set(undefined)
+    expect(removed.routes.routeSwitch.fallback()).toEqual({ name: 'Tor', builtIn: 'nym' })
   })
 })

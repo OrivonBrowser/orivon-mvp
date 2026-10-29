@@ -7,6 +7,7 @@ import type { Socks5Probe } from '../../broker/route/socks5-probe.js'
 import { originFromUrl } from '../../broker/policy/origin.js'
 import type { InternalDomain } from '../pages/internal-ipc.js'
 import { parseProxyAddress } from '../settings/proxy-checks.js'
+import type { ThirdPartyTunnelView, TunnelRemoved } from '../permissions/site-info.js'
 import type { NymState, NymTestResult } from './nym-status.js'
 import type { RouteSwitch } from './route-switch.js'
 
@@ -22,6 +23,10 @@ export interface RouteDomainDeps {
   readonly settingsUnreadable?: () => boolean
   /** Whether this window is held to Nym (a private window that always goes through it): the person's own proxy is not tested from it. */
   readonly heldToNym?: () => boolean
+  /** The tunnel integration that is active, as the page names it; undefined when none is (the page then offers no third tunnel). */
+  readonly thirdParty?: () => ThirdPartyTunnelView | undefined
+  /** The last move from a tunnel integration that went away to a built-in tunnel, until another takes its place. */
+  readonly removed?: () => TunnelRemoved | undefined
 }
 
 export type ProxyTestReply = Socks5Probe | { readonly ok: false, readonly reason: 'no-proxy' } | ({ readonly nym: true } & NymTestResult)
@@ -42,6 +47,10 @@ export interface NymView {
   readonly nym: NymState
   /** The settings file could not be used and the whole browser is on the tunnel for that reason. */
   readonly unreadable?: boolean
+  /** The active tunnel integration: the third choice of the default tunnel. Absent while none is active. */
+  readonly thirdParty?: ThirdPartyTunnelView
+  /** Absent unless a tunnel integration went away and what chose it moved to a built-in tunnel. */
+  readonly removed?: TunnelRemoved
 }
 
 export function routeDomain (deps: RouteDomainDeps): InternalDomain {
@@ -50,8 +59,11 @@ export function routeDomain (deps: RouteDomainDeps): InternalDomain {
     handle: async (command): Promise<ProxyTestReply | NymView | { rows: ReturnType<RouteSwitch['rows']> } | { ok: boolean } | undefined> => {
       const request = (typeof command === 'object' && command !== null ? command : {}) as { type?: unknown, origin?: unknown, kind?: unknown }
       switch (request.type) {
-        case 'status':
-          return { nym: deps.nym.state(), unreadable: deps.settingsUnreadable?.() === true }
+        case 'status': {
+          const thirdParty = deps.thirdParty?.()
+          const removed = thirdParty === undefined ? deps.removed?.() : undefined
+          return { nym: deps.nym.state(), unreadable: deps.settingsUnreadable?.() === true, ...(thirdParty === undefined ? {} : { thirdParty }), ...(removed === undefined ? {} : { removed }) }
+        }
         // The tunnel asked about, or the one chosen for everything when the page names none.
         case 'test': return await testTunnel(request.kind === 'nym' || request.kind === 'socks5' ? request.kind : deps.kind(), deps)
         case 'list':

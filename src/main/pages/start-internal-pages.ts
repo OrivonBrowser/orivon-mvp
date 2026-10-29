@@ -14,6 +14,7 @@ import { startupDomain } from '../startup/startup-domain.js'
 import { shortcutsDomain } from '../shortcuts/shortcuts-domain.js'
 import { pagesDomain } from './pages-domain.js'
 import { appsDomain } from '../permissions/apps-domain.js'
+import { thirdPartyTunnelView, tunnelRemoved } from '../permissions/site-info.js'
 import { web3siteDataDomainFor } from '../web3site-data/web3site-data-runner.js'
 import { createAppSwitches } from '../permissions/app-switches.js'
 import { announceEntryChange } from '../app-setup/entry-changes.js'
@@ -226,7 +227,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     }),
     apps: appsDomain({ permissions, switches: appSwitches, devices: deviceRows, links: services.schemeChoices, userDataPath: app.getPath('userData'), identity: identityKeyStorage, routes: appRoutes, keptOffline: async (origin) => { const pin = await ctx.loader?.pinFor(origin); return pin === null || pin === undefined ? null : { version: pin.version, pinnedAt: pin.pinnedAt } }, iconFor: (address) => services.history.remembering ? knownIcon(services.history, address) : null, keptName: async (origin) => displayableName((await ctx.loader?.manifestFor(origin))?.name) ?? null, pinnedOrigins: async () => await nodeLoaderStorage(app.getPath('userData')).listPinnedOrigins(), changed: announceEntryChange }),
     web3siteData: web3siteDataDomainFor(services, ctx, appSwitches),
-    route: routeDomain({ proxy: () => services.settings.get('network.route.proxy'), kind: () => shownAsBuiltIn(services.settings.get('network.route.kind')), probe: probeSocks5, nym: routes.nym, routeSwitch: routes.routeSwitch, settingsUnreadable: () => services.settings.fileUnreadable(), heldToNym: () => ctx.privateTunnel === 'nym' }),
+    route: routeDomain({ proxy: () => services.settings.get('network.route.proxy'), kind: () => shownAsBuiltIn(services.settings.get('network.route.kind')), probe: probeSocks5, nym: routes.nym, routeSwitch: routes.routeSwitch, settingsUnreadable: () => services.settings.fileUnreadable(), heldToNym: () => ctx.privateTunnel === 'nym', thirdParty: () => thirdPartyTunnelView(routes.activeTunnel()), removed: () => tunnelRemoved(routes.routeSwitch.fallback()) }),
     web3: web3Domain({
       view: verifierView,
       enabled: () => services.settings.get('web3.lightClient'),
@@ -259,6 +260,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   services.settings.onChange((change) => { services.internalPages.publish('settings.changed', change, ['settings', 'extensions', 'import']) })
   // An app's route switch is on its card in Apps: it follows the switch itself, and whether there is a proxy to turn it on for.
   routes.hub.onChange(() => { services.internalPages.publish('apps.changed', undefined, ['settings']); services.internalPages.publish('route.changed', undefined, ['settings']) })
+  routes.onActiveTunnelChange(() => { services.internalPages.publish('route.changed', undefined, ['settings']) })
   services.settings.onChange((change) => { if (change.key === 'network.route.proxy' || change.key === 'network.route.kind') services.internalPages.publish('apps.changed', undefined, ['settings']) })
   routes.nym.onChange(() => {
     services.internalPages.publish('nym.changed', { nym: routes.nym.state() }, ['settings'])

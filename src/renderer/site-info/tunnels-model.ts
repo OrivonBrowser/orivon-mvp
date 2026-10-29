@@ -1,7 +1,8 @@
-import type { SiteInfo, SiteTunnel, SiteTunnelKind } from '../../main/permissions/site-info.js'
+import type { SiteInfo, SiteTunnel, SiteTunnelKind, ThirdPartyTunnelView } from '../../main/permissions/site-info.js'
 import { nymTestingWords, nymTestWords } from '../pages/shared/nym-words.js'
 import { proxyTestWords } from '../pages/shared/proxy-words.js'
 import type { ProxyTestResult } from '../pages/shared/proxy-words.js'
+import { removedTunnelWords } from '../pages/shared/tunnel-words.js'
 import { routeLineWords } from './route-line.js'
 import { extensionsHint, tunnelHint } from './tunnel-view.js'
 
@@ -17,12 +18,25 @@ export interface TunnelKind {
   readonly who: string
   /** The logo's address, or null for the generic tunnel icon. */
   readonly logo: string | null
+  /** Where an installed tunnel came from, as its row says under the name: "from https://tor.example". */
+  readonly from?: string
 }
 
+/** The two tunnels Orivon provides. */
 export const TUNNEL_KINDS: readonly TunnelKind[] = [
   { id: 'nym', name: 'Nym', who: 'Nym', logo: new URL('../assets/tunnels/nym.png', import.meta.url).href },
   { id: 'socks5', name: 'Your proxy', who: 'your proxy', logo: null }
 ]
+
+/** The tunnel integration the person made active, as a row names it: the name it gave itself and the site it came from. */
+export function installedKind (tunnel: ThirdPartyTunnelView): TunnelKind {
+  return { id: 'integration', name: tunnel.name, who: tunnel.name, logo: null, from: `from ${tunnel.origin}` }
+}
+
+/** The tunnels a page can choose among: the two built in, and the installed one while there is one. */
+export function kindsOf (tunnel: Pick<SiteTunnel, 'integration'>): readonly TunnelKind[] {
+  return tunnel.integration === undefined ? TUNNEL_KINDS : [...TUNNEL_KINDS, installedKind(tunnel.integration)]
+}
 
 export interface TunnelLine {
   readonly text: string
@@ -69,6 +83,8 @@ export interface TunnelRowModel {
   readonly testLine: (TunnelLine & { readonly busy: boolean }) | null
   /** The one line under the name: what the tunnel is doing for this page when it is on, why it cannot be chosen when it cannot. */
   readonly state: TunnelLine
+  /** Where the tunnel came from, said under its name; null for a tunnel Orivon provides. */
+  readonly from: string | null
   /** The row carries a link to Tunnels settings, with these words: the tunnel is switched off or has no address there. */
   readonly settingsLink: string | null
 }
@@ -83,6 +99,7 @@ export interface TunnelListModel {
   readonly hint: { readonly text: string, readonly link: string, readonly everywhere: boolean }
 }
 
+export const INSTALLED_UNAVAILABLE_LINE = 'This tunnel is not available.'
 export const NYM_OFF_LINE = 'Nym is switched off in Settings.'
 export const NYM_OFF_LINK = 'Switch it on in Tunnels settings'
 export const PROXY_UNSET_LINE = 'No proxy address is set.'
@@ -91,15 +108,16 @@ export const HELD_LINE = 'This private window always goes through Nym, so this c
 export const NO_SWITCH_NOTE = 'A page from this computer is never sent through a tunnel.'
 export const APP_UPDATES_NOTE = 'This site is kept offline, so its updates are not checked while it goes through a tunnel.'
 
-export function everywhereHint (defaultKind: TunnelKindId): string {
-  return `Every site that has no choice here goes through ${kindOf(defaultKind).who}. Change this in Tunnels settings.`
+export function everywhereHint (defaultKind: TunnelKindId, installed?: ThirdPartyTunnelView): string {
+  return `Every site that has no choice here goes through ${kindOf(defaultKind, installed).who}. Change this in Tunnels settings.`
 }
 
-export function openedLine (via: TunnelKindId): string {
-  return `This page goes through ${kindOf(via).who} because the site that opened it does.`
+export function openedLine (via: TunnelKindId, installed?: ThirdPartyTunnelView): string {
+  return `This page goes through ${kindOf(via, installed).who} because the site that opened it does.`
 }
 
-function kindOf (id: TunnelKindId): TunnelKind {
+function kindOf (id: TunnelKindId, installed?: ThirdPartyTunnelView): TunnelKind {
+  if (id === 'integration') return installed === undefined ? { id, name: 'The tunnel you installed', who: 'the tunnel you installed', logo: null } : installedKind(installed)
   return TUNNEL_KINDS.find((kind) => kind.id === id) ?? TUNNEL_KINDS[0] as TunnelKind
 }
 
@@ -134,7 +152,7 @@ export function tunnelListModel (info: SiteInfo, view: TunnelView): TunnelListMo
   const defaultKind = info.tunnel?.defaultKind ?? info.tunnelKind ?? 'nym'
   // A window held to a tunnel says so on the row; under the list it only leads to Settings, where the same is shown fixed.
   const hint = info.tunnelHeld !== undefined || everywhere
-    ? { text: info.tunnelHeld === undefined ? everywhereHint(defaultKind) : '', link: 'Open Tunnels settings', everywhere: false }
+    ? { text: info.tunnelHeld === undefined ? everywhereHint(defaultKind, info.tunnel?.integration) : '', link: 'Open Tunnels settings', everywhere: false }
     : { text: '', link: ENFORCE_LINK, everywhere: true }
   const tunnel = info.tunnel
   if (tunnel === undefined) return { rows: [], notes: [], empty: NO_SWITCH_NOTE, hint }
@@ -142,12 +160,12 @@ export function tunnelListModel (info: SiteInfo, view: TunnelView): TunnelListMo
   const held = info.tunnelHeld !== undefined
   const shown = view.pending === undefined ? tunnel.via : view.pending
   const fixed = held || tunnel.unreadable || tunnel.fixed !== undefined
-  const rows = TUNNEL_KINDS.map((kind): TunnelRowModel => {
+  const rows = kindsOf(tunnel).map((kind): TunnelRowModel => {
     const on = held ? kind.id === 'nym' : shown === kind.id
     const why = tunnel.blocked[kind.id]
     const blocked: { readonly line: TunnelLine, readonly link: string | null } | undefined = why === 'nym-off'
       ? { line: { text: NYM_OFF_LINE, down: true }, link: NYM_OFF_LINK }
-      : why === 'no-proxy' ? { line: { text: PROXY_UNSET_LINE, down: true }, link: null } : undefined
+      : why === 'no-proxy' ? { line: { text: kind.id === 'integration' ? INSTALLED_UNAVAILABLE_LINE : PROXY_UNSET_LINE, down: true }, link: null } : undefined
     const using = on && kind.id === tunnel.via && view.pending === undefined
     // The proxy has no address: its switch asks for one instead of being held up.
     const pressOpensEditor = kind.id === 'socks5' && why === 'no-proxy' && !on && !fixed
@@ -161,7 +179,7 @@ export function tunnelListModel (info: SiteInfo, view: TunnelView): TunnelListMo
           confirm: view.editor?.confirm === true ? addressChangeWords(tunnel.proxy.users) : null
         }
       : null
-    const canTest = !fixed && (kind.id === 'nym' ? why !== 'nym-off' : tunnel.proxy.address !== '')
+    const canTest = !fixed && kind.id !== 'integration' && (kind.id === 'nym' ? why !== 'nym-off' : tunnel.proxy.address !== '')
     const test = view.test !== undefined && view.test !== null && view.test.kind === kind.id ? view.test : null
     const testLine = test === null || !canTest ? null
       : test.busy ? { text: kind.id === 'nym' ? nymTestingWords() : 'Testing…', down: false, busy: true }
@@ -176,6 +194,7 @@ export function tunnelListModel (info: SiteInfo, view: TunnelView): TunnelListMo
       canTest,
       testLine,
       state: using ? inUseLine(info) : blocked !== undefined && !on && !pressOpensEditor ? blocked.line : { text: '', down: false },
+      from: kind.from ?? null,
       settingsLink: blocked?.link !== undefined && blocked.link !== null && !on && !fixed ? blocked.link : null
     }
   })
@@ -183,7 +202,8 @@ export function tunnelListModel (info: SiteInfo, view: TunnelView): TunnelListMo
   const reach = tunnel.subject === 'site' ? extensionsHint(info.extensionsOnSite, tunnel.profile) : undefined
   const notes: TunnelLine[] = [
     ...(held ? [{ text: HELD_LINE, down: false }] : []),
-    ...(tunnel.fixed === 'opened' && tunnel.via !== null ? [{ text: openedLine(tunnel.via), down: false }] : []),
+    ...(tunnel.fixed === 'opened' && tunnel.via !== null ? [{ text: openedLine(tunnel.via, tunnel.integration), down: false }] : []),
+    ...(tunnel.removed === undefined ? [] : [{ text: removedTunnelWords(tunnel.removed), down: false }]),
     ...(hintText === undefined ? [] : [{ text: hintText, down: tunnel.unreadable }]),
     ...(reach === undefined ? [] : [{ text: reach, down: false }]),
     ...(tunnel.subject === 'app' && shown !== null && !held ? [{ text: APP_UPDATES_NOTE, down: false }] : [])

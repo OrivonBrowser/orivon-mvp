@@ -25,6 +25,8 @@ export interface TunnelFallback {
   /** The name the person read for the integration. */
   readonly name: string
   readonly builtIn: TunnelKind
+  /** Set when the integration is still installed, so it was switched off or turned off by Orivon and not removed. */
+  readonly stillInstalled?: true
 }
 
 /** One origin that has a setting of its own, or storage of its own, for the Settings list. */

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SiteInfo, SiteTunnel } from '../../main/permissions/site-info.js'
+import type { SiteInfo, SiteTunnel, SiteTunnelKind } from '../../main/permissions/site-info.js'
 import type { TunnelCallbacks } from '../site-info/tunnel-view.js'
 import type { TunnelRowModel } from '../site-info/tunnels-model.js'
 
@@ -21,7 +21,7 @@ const infoWith = (patch: Partial<SiteTunnel> = {}): SiteInfo => ({
 function setup (initial: SiteInfo) {
   let info = initial
   const bridge = {
-    setTunnel: vi.fn(async (kind: 'nym' | 'socks5' | null) => ({ ok: true, info: infoWith({ via: kind }) })),
+    setTunnel: vi.fn(async (kind: SiteTunnelKind | null) => ({ ok: true, info: infoWith({ via: kind }) })),
     setProxyAddress: vi.fn(async (text: string) => ({ ok: true, info: infoWith({ proxy: { ...tunnel.proxy, address: text } }) }) as { ok: boolean, reason?: 'invalid' | 'refused', info: SiteInfo }),
     testTunnel: vi.fn(async (): Promise<unknown> => ({ ok: true, authentication: 'none' })),
     openTunnelSettings: vi.fn(async () => {})
