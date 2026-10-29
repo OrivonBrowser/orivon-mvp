@@ -52,6 +52,9 @@ export const MAX_NAME_RECORD_VALUE = 2048
 export const MAX_NAME_PROTOCOL = 32
 export const MAX_ANSWERED_BY = 80
 
+/** The longest IPNS key a name's owner answer may carry. */
+export const MAX_IPNS_KEY = 128
+
 /** The tunnels a website can have: Nym, or the person's own SOCKS5 proxy. */
 export type TunnelRoute = 'nym' | 'socks5'
 
@@ -270,6 +273,15 @@ export interface NameRecordsAnswer {
   readonly provenance: { readonly by: string, readonly proven: boolean, readonly block?: number }
 }
 
+/** Who controls a `.eth` name, as the shell compares it with what it recorded: the account (lower case), whether the NameWrapper holds the name, and the IPNS key the name's contenthash names, if it names one. */
+export interface NameOwnerAnswer {
+  readonly owner: string
+  readonly wrapped: boolean
+  readonly ipnsKey: string | null
+  /** Who answered and whether it checked its answer; proven only when the owner and the key both are. */
+  readonly provenance: { readonly by: string, readonly proven: boolean, readonly block?: number }
+}
+
 /**
  * How one site is mounted: what the person chose for it about where it loads from (the row to load through before the others, `from`,
  * and whether a second source is compared), `only`, the one record, by its own type, that an update check of an installed
@@ -313,6 +325,8 @@ export type HostRequest =
   | { readonly kind: 'eth-rpc', readonly method: string, readonly params: readonly unknown[], readonly route?: TunnelRoute, readonly ccipRead?: boolean }
   /** The records of a top-level-domain name (`vitalik.eth`) a page asked for, read the way a load of the name reads them and never more: a name's resolver and its records, not an Ethereum call a page chooses. */
   | { readonly kind: 'name-records', readonly name: string, readonly route?: TunnelRoute }
+  /** Who controls a `.eth` name and the IPNS key its contenthash names, read at the newest block the light client of the route has verified: what the shell records when an integration is added and compares at each check. */
+  | { readonly kind: 'name-owner', readonly name: string, readonly route?: TunnelRoute }
 
 export interface HostReplies {
   provenance: SiteProvenance | null
@@ -325,6 +339,7 @@ export interface HostReplies {
   'ipfs-pins': CodeReply<{ readonly pins: readonly IpfsPin[] }>
   'swarm-get': CodeReply<{ readonly bytes: Uint8Array }>
   'name-records': CodeReply<NameRecordsAnswer>
+  'name-owner': CodeReply<NameOwnerAnswer>
 }
 
 export type ToHost =

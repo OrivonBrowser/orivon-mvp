@@ -7,6 +7,8 @@ import type { IntegrationHealth } from '../../integrations/health.js'
 import type { HostedCondition } from '../../integrations/lifetime.js'
 import { entryProvides, entryUses } from '../../integrations/dependency-graph.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { STOP_WORDS } from '../../integrations/publisher.js'
+import type { PublisherStop } from '../../integrations/publisher.js'
 import { turnedOffWords } from '../../integrations/revoked-rows.js'
 import type { LocalNodeState } from '../../protocols/local-node/protocol.js'
 import { DEFAULT_LOAD_ORDER, parseLoadOrder } from '../../protocols/resolution/load-order.js'
@@ -27,6 +29,8 @@ export interface HealthSources {
   readonly entries: () => readonly IntegrationEntry[]
   /** Why Orivon turned a row off, if it did (`IntegrationsService.revocationOf`). */
   readonly revocationOf: (entry: IntegrationEntry) => string | undefined
+  /** Why an installed integration is stopped until the person accepts its publisher, or undefined when it is not (`GrantStore.get(principal)?.stopped`). */
+  readonly stopOf?: (principal: Principal) => PublisherStop | undefined
   /** Whether the router has a provider for a code (`UseRouter.hasProvider`). */
   readonly hasProvider: (code: string, caller: Principal) => boolean
   /** How an installed integration's host is doing, when it is not simply working (`IntegrationLifetime.conditionOf`). */
@@ -156,6 +160,11 @@ export function createBuiltinHealth (sources: HealthSources): BuiltinHealth {
   return {
     onChange: sources.onChange,
     healthOf (entry) {
+      const stop = entry.builtIn || entry.principal === undefined ? undefined : sources.stopOf?.(entry.principal)
+      if (stop !== undefined && sources.revocationOf(entry) === undefined) {
+        failingSince.delete(entry.id)
+        return { status: 'needs-ok', reason: STOP_WORDS[stop.reason] }
+      }
       const turnedOff = sources.revocationOf(entry)
       if (turnedOff !== undefined) {
         failingSince.delete(entry.id)

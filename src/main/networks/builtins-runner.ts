@@ -63,6 +63,7 @@ export function startBuiltins (settings: SettingsStore, ctx: SubsystemContext, s
     revocationOf: integrations.revocationOf,
     hasProvider: (code, caller) => ctx.standards?.router.hasProvider(code, caller) ?? false,
     hosted: (principal) => ctx.integrationHost?.lifetime.conditionOf(principal),
+    stopOf: (principal) => integrations.grants.get(principal)?.stopped,
     onChange: (listener) => {
       const stops = [
         settings.onChange(({ key }) => { if (HEALTH_SETTINGS.has(key)) listener() }),

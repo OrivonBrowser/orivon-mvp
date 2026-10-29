@@ -12,6 +12,8 @@ import { INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { IntegrationType, StandardCode } from '../../contracts/index.js'
 import { hasOwnPrincipal } from '../../integrations/grant-record.js'
 import type { GrantConformance, GrantedUse, IntegrationGrant, IntegrationGrantItem } from '../../integrations/grant-record.js'
+import { isPublisher } from '../../integrations/publisher.js'
+import type { PublisherStop, StopReason } from '../../integrations/publisher.js'
 import { BROWSER_SCOPE } from '../../integrations/registry-model.js'
 import type { ConformanceFailure } from '../../standards/conformance.js'
 import type { EntryScope } from '../../integrations/registry-model.js'
@@ -78,10 +80,18 @@ function conformanceOf (value: unknown): GrantConformance | undefined {
   return { passed: value.passed, ran: value.ran, skipped: value.skipped, answered: value.answered, at: value.at, failed }
 }
 
+const STOP_REASONS: readonly StopReason[] = ['new-publisher', 'not-recorded']
+
+function stopOf (value: unknown): PublisherStop | undefined {
+  if (!isRecord(value) || !(STOP_REASONS as readonly unknown[]).includes(value.reason) || !isMoment(value.at)) return undefined
+  if (value.seen !== undefined && !isPublisher(value.seen)) return undefined
+  return { reason: value.reason as StopReason, at: value.at, ...(value.seen === undefined ? {} : { seen: value.seen }) }
+}
+
 /** One stored record, or null. A record that names a principal other than the one its origin and declaration make is no record. */
 export function grantOf (item: unknown): IntegrationGrant | null {
   if (!isRecord(item)) return null
-  const { principal, origin, declarationId, type, declarationHash, bundleHash, grantedAt, conformance } = item
+  const { principal, origin, declarationId, type, declarationHash, bundleHash, grantedAt, conformance, publisher, stopped } = item
   if (typeof principal !== 'string' || typeof origin !== 'string' || typeof declarationId !== 'string') return null
   if (typeof type !== 'string' || !(INTEGRATION_TYPES as readonly string[]).includes(type)) return null
   if (typeof declarationHash !== 'string' || !SHA256.test(declarationHash) || !isMoment(grantedAt)) return null
@@ -92,6 +102,9 @@ export function grantOf (item: unknown): IntegrationGrant | null {
   const providerOverrides = overridesOf(item.providerOverrides)
   const held = conformance === undefined ? undefined : conformanceOf(conformance)
   if (scope === undefined || grants === undefined || uses === undefined || providerOverrides === undefined || (conformance !== undefined && held === undefined)) return null
+  if (publisher !== undefined && !isPublisher(publisher)) return null
+  const stop = stopped === undefined ? undefined : stopOf(stopped)
+  if (stopped !== undefined && stop === undefined) return null
   const grant: IntegrationGrant = {
     principal,
     origin,
@@ -104,6 +117,8 @@ export function grantOf (item: unknown): IntegrationGrant | null {
     declarationHash,
     ...(bundleHash === undefined ? {} : { bundleHash }),
     ...(held === undefined ? {} : { conformance: held }),
+    ...(publisher === undefined ? {} : { publisher }),
+    ...(stop === undefined ? {} : { stopped: stop }),
     grantedAt
   }
   return hasOwnPrincipal(grant) ? grant : null
@@ -148,6 +163,7 @@ export class GrantStore {
   #grants: Map<Principal, IntegrationGrant> | undefined
   #held: string | undefined
   #blocked = false
+  #stopped: ReadonlySet<Principal> | undefined
   readonly #listeners = new Set<(principal: Principal) => void>()
 
   constructor (userData: string, options: GrantStoreOptions) {
@@ -162,6 +178,12 @@ export class GrantStore {
 
   list (): readonly IntegrationGrant[] {
     return [...this.#loaded().values()]
+  }
+
+  /** The principals whose integration waits for the person to accept its publisher. The same set is answered until a record changes. */
+  stopped (): ReadonlySet<Principal> {
+    this.#stopped ??= new Set([...this.#loaded().values()].flatMap((grant) => grant.stopped === undefined ? [] : [grant.principal]))
+    return this.#stopped
   }
 
   /** Keeps `grant`, replacing the record of its principal. Throws `GrantStoreError`, having changed nothing, when it cannot be written. */
@@ -190,6 +212,7 @@ export class GrantStore {
   #commit (next: Map<Principal, IntegrationGrant>, principal: Principal): void {
     this.#write(next)
     this.#grants = next
+    this.#stopped = undefined
     for (const listener of [...this.#listeners]) listener(principal)
   }
 
@@ -201,6 +224,7 @@ export class GrantStore {
     if (parsed.dropped > 0) this.#log(`[integrations] ${String(parsed.dropped)} grant records did not hold and were left out`)
     this.#held = serializeGrants(parsed.grants)
     this.#grants = new Map(parsed.grants.map((grant) => [grant.principal, grant]))
+    this.#stopped = undefined
     return this.#grants
   }
 

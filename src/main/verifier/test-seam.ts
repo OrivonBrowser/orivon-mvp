@@ -86,6 +86,11 @@ export function parseUpdateWatchMs (env: Readonly<Record<string, string | undefi
   return Number.isFinite(every) && every >= 100 ? every : undefined
 }
 
+/** When the sites integrations were added from are first looked at after the start: `ordinary` in an ordinary build, never in a test build, where a spec asks for the look it wants. */
+export function firstLookDelayMs (ordinary: number): number | undefined {
+  return SEAM_ENABLED ? undefined : ordinary
+}
+
 /** Test builds only: how often the apps open in tabs are looked at again; undefined in an ordinary build. */
 export function updateWatchMs (): number | undefined {
   return SEAM_ENABLED ? parseUpdateWatchMs(process.env) : undefined
