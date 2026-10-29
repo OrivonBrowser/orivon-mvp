@@ -180,13 +180,18 @@ The verifier host builds the order it walks from the registry, the Load from pag
 rows the walk can load the site from, and the second source of a cross-check is the next row in the registry that is On and can load the site. The verifier
 re-reads the order when a mode or a place changes, and for no other change of the registry.
 
-A record type a site can be loaded from (`src/standards/record-types/`) that no row gathers is still listed: `list` sends it
-as an empty group of the type, and the Loading view draws it after the sources as a row that reads 'No source yet' with a
-'Find one' button, which has no grip, no mode and no place in the order. 'Find one' (`findSource`) matches the person's
+A record type a site can be loaded from (`src/standards/record-types/`) that no built-in row gathers has a place in the list of its
+own, a placeholder row (`placeholder` on the entry, built in, always Off, never a source): `list` sends the type as an empty group
+and its place as a gap, and the Loading view draws the place where it stands as a row that reads 'No source yet' with a 'Find one'
+button. The row has a grip and no mode, moves like any other and is kept in `builtins.json` with the rest of the order; the order
+the walk follows has no row for it, and it cannot be switched. A profile whose stored order has none gains one for each such type
+after its other rows. The first source of the type that is installed lands right after the placeholder, which is the place the
+row held, and the placeholder is no longer drawn; it stays in the list, so the place is there again if the last source goes.
+'Find one' (`findSource`) matches the person's
 catalogues by record type, on this computer, and opens a single-choice sheet 'Find a source for <name> records' with an
 'Add <name> to the browser' row for each entry that lists the type and 'Not now' last; Continue on an entry asks the install
 question of its site, as every other add does. A type no catalogue lists is said so, and a private window is told that nothing
-can be added there. Once a source for the type is installed its row is a source of the table and the 'No source yet' row is gone.
+can be added there.
 
 ### Built-ins
 

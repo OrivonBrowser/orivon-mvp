@@ -87,6 +87,9 @@ them from the page's snapshot (`registryTable`) and sends each change, a mode (`
 arrangement (`arrangeLoading`), to the integrations domain, which is where the order is kept. `LoadingSettings` follows the two
 settings its notes depend on (the Swarm node's switch and the lookup service's) and writes none, because they are also changed
 from Settings and from the toolbar's Available networks. A redraw that arrives while a row is dragged waits for the drop, as it
-does in a type's list. A record type no row gathers arrives as an empty group of the type (`noSourceTypes`), and the table draws it
-after the sources as a 'No source yet' row, which is not a source: it has no grip, no mode and no place. Its 'Find one' sends
-`findSource` when this build has the sheet (`canFindSource`), and the row is gone once a source for the type is installed.
+does in a type's list. A record type no row gathers keeps a place in the list, which main sends as a gap beside the rows
+(`Snapshot.gaps`, put with the rows by `loadSources`), and the table draws it where it stands as a 'No source yet' row. The row is
+not a source, so it has a grip and no mode, and it moves like any other: the place a drop names counts the rows as drawn, and
+`listIndexFor` turns it into the registry's own count, which also holds the places of types a source gathers now and the table
+does not draw. Its 'Find one' sends `findSource` when this build has the sheet (`canFindSource`), and a source for the type that is
+installed takes the row's place.
