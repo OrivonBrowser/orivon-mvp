@@ -22,7 +22,7 @@ export function rowsOf (snapshot: Snapshot, group: Pick<IntegrationGroup, 'type'
 
 /** Whether any row needs the person: it cannot answer until they act, or it fails. */
 export function needsAttention (snapshot: Snapshot): boolean {
-  return snapshot.rows.some((row) => row.state !== 'off' && (row.health.status === 'needs-setup' || row.health.status === 'failing'))
+  return snapshot.rows.some((row) => row.health.status === 'needs-ok' || (row.state !== 'off' && (row.health.status === 'needs-setup' || row.health.status === 'failing')))
 }
 
 /**
@@ -63,6 +63,7 @@ export function healthWords (health: RowHealth): string {
     case 'starting': return 'Starting'
     case 'off': return health.reason ?? 'Off'
     case 'needs-setup': return health.reason === undefined ? 'Needs setup' : `Needs setup: ${health.reason}`
+    case 'needs-ok': return health.reason === undefined ? 'Needs your OK' : `Needs your OK: ${health.reason}`
     case 'failing': return health.reason === undefined ? 'Failing' : `Failing: ${health.reason}`
   }
 }

@@ -88,11 +88,17 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
   const callerOf = (origin: string, given: DialogCaller | undefined): DialogCaller | undefined => given ?? deps.callerFor?.(origin)
 
   async function stop (grant: IntegrationGrant, reason: StopReason, seen: Publisher | undefined): Promise<void> {
-    deps.integrations.grants.put({ ...grant, stopped: { reason, at: deps.now(), ...(seen === undefined ? {} : { seen }) } })
+    // The host goes first: a disk that refuses the record must not leave the integration running under the new publisher.
     try {
       await deps.hosts.sleep(grant.principal)
     } catch (error) {
       console.warn(`[integrations] the host of ${grant.principal} did not stop when it was stopped: ${String(error)}`)
+    }
+    try {
+      deps.integrations.grants.put({ ...grant, stopped: { reason, at: deps.now(), ...(seen === undefined ? {} : { seen }) } })
+    } catch (error) {
+      console.warn(`[integrations] the stop of ${grant.principal} could not be written, so it is held in memory: ${String(error)}`)
+      deps.integrations.grants.forceStopped(grant.principal)
     }
   }
 
@@ -101,9 +107,10 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
     const grants = held.flatMap((row) => deps.integrations.grants.get(row.principal) ?? [])
     if (grants.length === 0) return 'ok'
     const read = await deps.publisher(origin, signal)
-    let waiting = grants.some((grant) => grant.stopped !== undefined)
+    const isStopped = (grant: IntegrationGrant): boolean => grant.stopped !== undefined || deps.integrations.grants.stopped().has(grant.principal)
+    let waiting = grants.some(isStopped)
     for (const grant of grants) {
-      if (grant.stopped !== undefined) continue
+      if (isStopped(grant)) continue
       const verdict = judgePublisher(grant.publisher, read)
       if (verdict !== 'changed' && verdict !== 'unrecorded') continue
       await stop(grant, verdict === 'changed' ? 'new-publisher' : 'not-recorded', read.ok ? read.publisher : undefined)
@@ -156,6 +163,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
       if (asked.outcome !== 'update') return asked
       // The press moves what was asked about and nothing newer: a name that moved while the question was open is asked about again.
       const done = await turns(async () => {
+        if (await checkPublisher(origin, heldAt(origin), signal) === 'stopped') return { outcome: 'stopped' } as const
         const fresh = await plan(origin, origin)
         return fresh === undefined || !sameBasis(update, fresh) ? undefined : await moveTo(update, asked.answers, origin, callerOf(origin, caller), signal)
       })
@@ -181,8 +189,8 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
   async function review (id: string, caller?: DialogCaller, signal?: AbortSignal): Promise<ReviewOutcome> {
     const row = deps.integrations.entries().find((entry) => entry.id === id && !entry.builtIn)
     const grant = row?.principal === undefined ? undefined : deps.integrations.grants.get(row.principal)
-    if (row?.origin === undefined || grant?.stopped === undefined) return { outcome: 'unknown' }
-    const { origin } = row
+    if (row?.origin === undefined || grant === undefined || row.principal === undefined || !deps.integrations.grants.stopped().has(row.principal)) return { outcome: 'unknown' }
+    const { origin, principal } = row
     const read = await deps.publisher(origin, signal)
     if (!read.ok) {
       await deps.ask(callerOf(origin, caller), notice('Cannot tell who publishes it', `${row.name} stays off: ${read.reason}`), signal).catch(() => undefined)
@@ -207,10 +215,15 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
     const again = await deps.publisher(origin, signal)
     if (!again.ok) return { outcome: 'unproven', reason: again.reason }
     if (judgePublisher(read.publisher, again) !== 'same') return { outcome: 'changed' }
-    const { stopped: _stopped, ...rest } = grant
-    deps.integrations.grants.put({ ...rest, publisher: again.publisher })
-    deps.relaunch().catch((error: unknown) => { console.error('[integrations] starting the background hosts again failed:', error) })
-    return { outcome: 'accepted' }
+    // The press is settled inside the install turn, against the record as it is now: an integration removed meanwhile stays removed.
+    return await turns(async () => {
+      const fresh = deps.integrations.grants.get(principal)
+      if (fresh === undefined || !deps.integrations.grants.stopped().has(fresh.principal) || !deps.integrations.entries().some((entry) => entry.id === id && entry.principal === fresh.principal)) return { outcome: 'unknown' } as const
+      const { stopped: _stopped, ...rest } = fresh
+      deps.integrations.grants.put({ ...rest, publisher: again.publisher })
+      deps.relaunch().catch((error: unknown) => { console.error('[integrations] starting the background hosts again failed:', error) })
+      return { outcome: 'accepted' } as const
+    })
   }
 
   return {
@@ -222,7 +235,8 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
       if (!planned.ok) return 'none'
       const { origin } = planned.plan
       const held = heldAt(origin)
-      if (held.length === 0 || deps.integrations.grants.list().some((grant) => grant.origin === origin && grant.stopped !== undefined)) return 'none'
+      if (held.length === 0 || deps.integrations.grants.list().some((grant) => grant.origin === origin && (grant.stopped !== undefined || deps.integrations.grants.stopped().has(grant.principal)))) return 'none'
+      if (await checkPublisher(origin, held, signal) === 'stopped') return 'none'
       const update = planUpdate(deps, held, planned.plan)
       if (update.refusals.length > 0) return 'none'
       const asked = await ask(update, callerOf(origin, caller), signal)

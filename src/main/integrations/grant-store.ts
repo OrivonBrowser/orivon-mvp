@@ -164,6 +164,8 @@ export class GrantStore {
   #held: string | undefined
   #blocked = false
   #stopped: ReadonlySet<Principal> | undefined
+  /** Principals stopped in memory because the disk refused the record that says so; they read as stopped until a record is kept for them. */
+  readonly #forced = new Set<Principal>()
   readonly #listeners = new Set<(principal: Principal) => void>()
 
   constructor (userData: string, options: GrantStoreOptions) {
@@ -182,7 +184,7 @@ export class GrantStore {
 
   /** The principals whose integration waits for the person to accept its publisher. The same set is answered until a record changes. */
   stopped (): ReadonlySet<Principal> {
-    this.#stopped ??= new Set([...this.#loaded().values()].flatMap((grant) => grant.stopped === undefined ? [] : [grant.principal]))
+    this.#stopped ??= new Set([...this.#loaded().values()].flatMap((grant) => grant.stopped === undefined && !this.#forced.has(grant.principal) ? [] : [grant.principal]))
     return this.#stopped
   }
 
@@ -192,6 +194,23 @@ export class GrantStore {
     const next = new Map(this.#loaded())
     next.set(grant.principal, grant)
     this.#commit(next, grant.principal)
+  }
+
+  /** Reads `principal` as stopped though its record could not be written; the next record kept for it replaces this. */
+  forceStopped (principal: Principal): void {
+    if (!this.#loaded().has(principal)) return
+    this.#forced.add(principal)
+    this.#stopped = undefined
+    for (const listener of [...this.#listeners]) listener(principal)
+  }
+
+  /** Keeps every record of `grants` in one write: all of them change or none does. Throws `GrantStoreError`, having changed nothing, when it cannot be written. */
+  putAll (grants: readonly IntegrationGrant[]): void {
+    if (grants.length === 0) return
+    if (!grants.every(hasOwnPrincipal)) throw new GrantStoreError('a record names a principal its origin and declaration do not make')
+    const next = new Map(this.#loaded())
+    for (const grant of grants) next.set(grant.principal, grant)
+    this.#commit(next, grants[0]!.principal, grants.slice(1).map((grant) => grant.principal))
   }
 
   /** Forgets the record of a principal; false when there was none. Throws `GrantStoreError`, having changed nothing, when it cannot be written. */
@@ -209,11 +228,14 @@ export class GrantStore {
     return () => { this.#listeners.delete(listener) }
   }
 
-  #commit (next: Map<Principal, IntegrationGrant>, principal: Principal): void {
+  #commit (next: Map<Principal, IntegrationGrant>, principal: Principal, others: readonly Principal[] = []): void {
     this.#write(next)
     this.#grants = next
     this.#stopped = undefined
-    for (const listener of [...this.#listeners]) listener(principal)
+    for (const changed of [principal, ...others]) {
+      this.#forced.delete(changed)
+      for (const listener of [...this.#listeners]) listener(changed)
+    }
   }
 
   #loaded (): Map<Principal, IntegrationGrant> {

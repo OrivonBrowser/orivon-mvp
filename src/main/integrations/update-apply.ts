@@ -133,13 +133,25 @@ async function write (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<
       bundleHash = pinned.bundleHash
     }
     const at = deps.now()
+    // Every record is built first and kept in one write, so the origin's records switch together or not at all.
+    const before: IntegrationGrant[] = []
+    const after: IntegrationGrant[] = []
     for (const item of items) {
       const held = deps.integrations.grants.get(item.principal)
       if (held === undefined) continue
+      before.push(held)
+      after.push(recordAfter(held, item, answers.get(item.id), bundleHash, at, checked.reports.get(item.id)))
+    }
+    deps.integrations.grants.putAll(after)
+    const granted: Principal[] = []
+    for (const item of items) {
       const given = answers.get(item.id)
+      if (!after.some((record) => record.principal === item.principal)) continue
       if (item.kind === 'type-changed') deps.use.forgetPrincipal(item.principal)
-      if (given !== undefined && item.next !== undefined) deps.use.grantPrincipal(item.principal, offered(item.uses, origin), answerOf(given), { askedAtInstall: true })
-      deps.integrations.grants.put(recordAfter(held, item, given, bundleHash, at, checked.reports.get(item.id)))
+      if (given !== undefined && item.next !== undefined) {
+        deps.use.grantPrincipal(item.principal, offered(item.uses, origin), answerOf(given), { askedAtInstall: true })
+        granted.push(item.principal)
+      }
     }
     const changed = deps.integrations.change((rows) => {
       let edit: RegistryEdit = { ok: true, entries: rows }
@@ -157,7 +169,15 @@ async function write (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<
       }
       return edit
     })
-    if (!changed.ok) return failed('Orivon could not save the change, so the integrations were not updated.')
+    if (!changed.ok) {
+      try {
+        deps.integrations.grants.putAll(before)
+      } catch (error) {
+        console.warn(`[integrations] the records of ${origin} were not put back: ${String(error)}`)
+      }
+      for (const principal of granted) deps.use.forgetPrincipal(principal)
+      return failed('Orivon could not save the change, so the integrations were not updated.')
+    }
     deps.relaunch().catch((error: unknown) => { console.error('[integrations] starting the background hosts again failed:', error) })
     return { ok: true, bundleHash }
   } catch (error) {

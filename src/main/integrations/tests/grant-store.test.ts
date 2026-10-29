@@ -181,6 +181,28 @@ describe('the publisher and the stop a record carries', () => {
     expect(store.stopped().size).toBe(0)
   })
 
+  it('keeps several records in one write, or none of them', () => {
+    const userData = profile()
+    const store = new GrantStore(userData, { writable: true, log: quiet })
+    const first = grantFor(monero)
+    const second = grantFor(cryptoDeclaration('other', ['BTC_0_1']))
+    store.putAll([first, second])
+    expect(new GrantStore(userData, { writable: true, log: quiet }).list()).toHaveLength(2)
+    const moved = { ...first, bundleHash: 'sha256:new' }
+    expect(() => store.putAll([moved, { ...second, principal: first.principal.replace(/.$/, 'x') as typeof second.principal }])).toThrow()
+    expect(store.get(first.principal)?.bundleHash).toBeUndefined()
+  })
+
+  it('reads a principal as stopped while the disk refuses its stop, until a record is kept for it', () => {
+    const store = new GrantStore(profile(), { writable: true, log: quiet })
+    const grant = grantFor(monero)
+    store.put(grant)
+    store.forceStopped(grant.principal)
+    expect(store.stopped().has(grant.principal)).toBe(true)
+    store.put(grant)
+    expect(store.stopped().has(grant.principal)).toBe(false)
+  })
+
   it('drops a record whose publisher or stop is not what this build writes', () => {
     const base = stored(grantFor(monero))
     expect(grantOf({ ...base, publisher: { kind: 'ens', owner: 'not an address' } })).toBeNull()

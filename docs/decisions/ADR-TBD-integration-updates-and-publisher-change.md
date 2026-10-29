@@ -75,9 +75,11 @@ running behind a router that skips it.
 - **A DNSLink to an IPNS key is not observed.** A DNS answer cannot be proven by the light client, so a DNSLink, an `https` or an
   `http` address records `unobservable` and is never stopped for a change of publisher. A DNSLink may carry the key in a later
   build. *Provisional*: it is settled by a proven DNS read.
-- **One bundle for each site.** The new files replace the pinned ones when the bundle is pinned; the hosts are stopped first, and
-  the bundle is pinned before the records move, so a failure after the pin leaves records that still name the old version, which
-  the next look asks about again.
+- **One bundle for each site.** The new files replace the pinned ones when the bundle is pinned (the loader prunes the old tree,
+  so it is not kept beside the new one); the hosts are stopped first, the bundle is pinned, and every record of the site then
+  switches in one write. A write the disk refuses leaves the records as they were, naming files that are no longer held, so the
+  hosts refuse to start and the next look asks about the version again. *Provisional*: it is settled when the loader can keep a
+  superseded tree while a record names it.
 - **A version that asks for nothing more is not applied.** Its files do not move until a version that asks does, or a new
   integration of the site needs them (then the update is asked first, with no rows). A narrower or renamed declaration keeps the
   accepted snapshot.

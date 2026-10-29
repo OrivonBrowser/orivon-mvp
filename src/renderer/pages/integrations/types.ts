@@ -8,7 +8,7 @@ export type { IntegrationType }
 
 export type GroupKind = 'exclusive' | 'ordered' | 'additive'
 export type EntryState = 'on' | 'off' | 'ask' | 'idle'
-export type HealthStatus = 'working' | 'starting' | 'needs-setup' | 'failing' | 'off'
+export type HealthStatus = 'working' | 'starting' | 'needs-setup' | 'needs-ok' | 'failing' | 'off'
 
 export interface RowHealth {
   readonly status: HealthStatus

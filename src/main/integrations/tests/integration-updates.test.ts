@@ -193,6 +193,43 @@ describe('a new version of the files', () => {
   })
 })
 
+describe('who publishes the site, when the add asks for the update first', () => {
+  const trade = tradeFile()
+  const swap = tradeFile('SWAP_0_1')
+  const swapDeclaration = standardDeclaration(swap, { id: 'swap', name: 'Swap', code: (JSON.parse(swap) as { code: string }).code, module: 'swap.json' })
+
+  it('moves nothing when the name changed hands before an add: it is stopped and the bundle stays', async () => {
+    const made = start({ site: { integrations: [standardDeclaration(trade)], files: { 'trade.json': trade } } })
+    const up = updatesRig(made)
+    up.publishes(ens(ALICE))
+    await up.runner.install({ hintedUrl: ORIGIN })
+    const first = made.integrations.grants.get(principalOf('trade'))?.bundleHash
+    made.asked.length = 0
+    made.serve({ version: '2.0.0', integrations: [standardDeclaration(trade), swapDeclaration], files: { 'trade.json': trade, 'swap.json': swap } })
+    up.publishes(ens(BOB))
+    const result = await up.runner.install({ hintedUrl: ORIGIN, ids: ['swap'] })
+    expect(result).toMatchObject({ outcome: 'refused' })
+    expect(made.asked.map((question) => question.title)).not.toContain('Update Trade?')
+    expect(made.integrations.grants.get(principalOf('trade'))?.stopped).toMatchObject({ reason: 'new-publisher' })
+    expect(made.integrations.grants.get(principalOf('trade'))?.bundleHash).toBe(first)
+  })
+
+  it('reads a stopped integration as stopped even when the disk refuses the record', async () => {
+    const made = start({ site: { integrations: [searchDeclaration()] } })
+    const up = updatesRig(made)
+    up.publishes(ens(ALICE))
+    await up.runner.install({ hintedUrl: ORIGIN })
+    up.publishes(ens(BOB))
+    const put = vi.spyOn(made.integrations.grants, 'put').mockImplementation(() => { throw new Error('disk full') })
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    expect(await up.updates.check(ORIGIN)).toEqual({ outcome: 'stopped' })
+    put.mockRestore()
+    expect(up.sleep).toHaveBeenCalledWith(principalOf('search'))
+    expect(made.integrations.grants.stopped().has(principalOf('search'))).toBe(true)
+    expect(rowOf(made, 'search')?.state).toBe('off')
+  })
+})
+
 describe('who publishes the site', () => {
   it('records the publisher it read when the integrations are added', async () => {
     const made = start({ site: { integrations: [searchDeclaration()] } })
