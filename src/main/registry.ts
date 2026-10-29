@@ -143,7 +143,7 @@ export interface SubsystemContext {
    */
   readonly showNotice: ((notice: { readonly title: string, readonly message: string }) => void) | undefined
   /**
-   * `orivon.trust.websiteScore`'s lookup (ADR-0058), which asks the person's Web3 Score provider through the shell's
+   * `orivon.trust.websiteScore`'s lookup (ADR-0058), which asks the person's Web3 Score providers through the shell's
    * settings and network stack. Published in `main/index.ts` once the shell exists, so a reader treats `undefined` as
    * routine early in startup and reads it at the moment of the call, as `../broker/transport/ipc.ts` does.
    */
