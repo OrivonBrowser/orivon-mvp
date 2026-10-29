@@ -7,7 +7,7 @@ import type { Eip1193Provider, EthNetEntry, EthNetSelection } from '../ens/eth-n
 import { ethNodeProvider } from './eth-node-provider.js'
 import { createNodeAsker } from './node-asker.js'
 import type { NodeAsker } from './node-asker.js'
-import { ETH_HANDLE_PATTERN, MAX_ETH_PROVIDERS } from './protocol.js'
+import { ETH_HANDLE_PATTERN, ETH_NODE_STATES, MAX_ETH_PROVIDERS } from './protocol.js'
 import type { EthProviderEntry, FromHost } from './protocol.js'
 import { MAX_NODE_NAME } from '../resolution/records.js'
 
@@ -31,13 +31,14 @@ function wellFormed (list: readonly unknown[]): EthProviderEntry[] {
   const seen = new Set<string>()
   const kept: EthProviderEntry[] = []
   for (const entry of list.slice(0, MAX_ETH_PROVIDERS)) {
-    const found = entry as Partial<{ kind: string, handle: unknown, name: unknown }> | null
+    const found = entry as Partial<{ kind: string, handle: unknown, name: unknown, state: unknown }> | null
     if (found?.kind === 'helios' && !seen.has('helios')) {
       seen.add('helios')
       kept.push({ kind: 'helios' })
     } else if (found?.kind === 'node' && typeof found.handle === 'string' && ETH_HANDLE_PATTERN.test(found.handle) && !seen.has(found.handle) && typeof found.name === 'string' && found.name.length > 0 && found.name.length <= MAX_NODE_NAME) {
       seen.add(found.handle)
-      kept.push({ kind: 'node', handle: found.handle, name: found.name })
+      const state = ETH_NODE_STATES.find((each) => each === found.state)
+      kept.push({ kind: 'node', handle: found.handle, name: found.name, ...(state !== undefined && { state }) })
     }
   }
   return kept
@@ -53,7 +54,7 @@ export function createEthNodes (initial: readonly EthProviderEntry[] | undefined
     heliosFirst: () => providers[0]?.kind === 'helios',
     selection: (helios) => ({ host }) => providers.flatMap((entry): EthNetEntry[] => {
       if (entry.kind === 'helios') return helios === undefined ? [] : [heliosEntry(helios)]
-      return [{ id: entry.handle, name: entry.name, proven: false, followsOffchain: true, provider: ethNodeProvider({ handle: entry.handle, name: entry.name, onBehalfOf: `load of ${host}` }, asker) }]
+      return [{ id: entry.handle, name: entry.name, proven: false, followsOffchain: true, provider: ethNodeProvider({ handle: entry.handle, name: entry.name, onBehalfOf: `load of ${host}`, ...(entry.state !== undefined && { state: entry.state }) }, asker) }]
     })
   }
 }

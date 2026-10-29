@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { app, session, utilityProcess } from 'electron'
 import type { Subsystem } from '../registry.js'
 import { devEthNames, isDevEthName } from '../dev/eth-resolver.js'
-import type { HostLoadChoice, LightClientState, LoadChoice } from '../../protocols/verifier-host/protocol.js'
+import type { EthNodeState, HostLoadChoice, LightClientState, LoadChoice } from '../../protocols/verifier-host/protocol.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { DEFAULT_LOAD_ORDER } from '../../protocols/resolution/load-order.js'
 import type { LoadRow } from '../../protocols/resolution/load-order.js'
@@ -77,9 +77,11 @@ const logLightClient = lightClientLog()
 let hostDown: string | undefined
 /** The waits on a code the host reported, recorded in the call tracker; read through the standards service once it exists. */
 let standardsOf: () => StandardsService | undefined = () => undefined
+/** Why an Ethereum node of the registry cannot answer yet, read from its row's health; absent while it can, and before the registry exists. */
+let ethNodeStateOf: (providerId: string) => EthNodeState | undefined = () => undefined
 const codeWaits = createCodeWaits({ tracker: () => standardsOf()?.tracker, waitWords: (code) => standardsOf()?.view.lookup(code)?.waitWords })
 /** The Ethereum nodes the host reads names through, in the person's order, and the answers main gives when the host asks one that only main reaches. */
-const { nodes: ethereumNodes, calls: codeCalls } = createEthereumNodeService({ standardsOf: () => standardsOf(), send: (message) => { supervisor?.send(message) } })
+const { nodes: ethereumNodes, calls: codeCalls } = createEthereumNodeService({ standardsOf: () => standardsOf(), send: (message) => { supervisor?.send(message) }, stateOf: (id) => ethNodeStateOf(id) })
 
 /** The person's integrations changed (a node added, moved, turned off or removed): the host is told the order its names are read in, if it changed. */
 export const ethereumNodesChanged = ethereumNodes.changed
@@ -368,6 +370,11 @@ export const verifierSubsystem: Subsystem = {
     choiceWorkers = workers
     choices.onChange((origin) => { if (origin !== null) workers.drop(origin) })
     standardsOf = () => ctx.standards
+    ethNodeStateOf = (id) => {
+      const row = ctx.integrations?.entries().find((entry) => entry.id === id)
+      const health = row === undefined ? undefined : ctx.integrationHealth?.healthOf(row)
+      return health?.status === 'starting' ? 'starting' : health?.status === 'needs-setup' ? 'syncing' : undefined
+    }
     BUILTIN_ADDRESSES.learnSchemes((name) => verifierStore().nameScheme(name))
     installCertificateCheck(session.defaultSession, sessionHooks)
     // The shared session and each session of its own a website gets: any of them can load a `.eth` page.

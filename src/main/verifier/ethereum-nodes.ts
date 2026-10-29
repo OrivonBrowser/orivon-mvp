@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto'
 import { MAX_NODE_NAME } from '../../protocols/resolution/records.js'
 import { MAX_ETH_PROVIDERS } from '../../protocols/verifier-host/protocol.js'
-import type { EthProviderEntry, ToHost } from '../../protocols/verifier-host/protocol.js'
+import type { EthNodeState, EthProviderEntry, ToHost } from '../../protocols/verifier-host/protocol.js'
 import { ETH_NET_PROVIDER_ID } from '../standards/builtin-providers/eth-net.js'
 import type { CodeProvider, ProviderTable } from '../standards/standard-router.js'
 import type { StandardsService } from '../standards/standards-service.js'
@@ -19,6 +19,8 @@ const UNSHOWABLE = /[\p{Cc}\p{Cf}]/gu
 export interface EthereumNodesDeps {
   /** The standards' provider table and the groups the read-only code keeps; undefined until the standards exist. */
   readonly standards: () => { readonly providers: Pick<ProviderTable, 'providersFor'>, readonly groupsOf: (code: string) => readonly string[] } | undefined
+  /** Why the node with this provider id cannot answer yet, when its health says so. */
+  readonly stateOf?: (providerId: string) => EthNodeState | undefined
   /** Tells the running host the new list; false when no host runs, whose next start is given the list in its config. */
   readonly send: (providers: readonly EthProviderEntry[]) => void
   readonly log?: (message: string) => void
@@ -75,7 +77,8 @@ export function createEthereumNodes (deps: EthereumNodesDeps): EthereumNodes {
         continue
       }
       map.set(handle, provider.id)
-      list.push({ kind: 'node', handle, name: nameOf(provider) })
+      const state = deps.stateOf?.(provider.id)
+      list.push({ kind: 'node', handle, name: nameOf(provider), ...(state !== undefined && { state }) })
     }
     return { list, map }
   }
@@ -104,13 +107,14 @@ export function createEthereumNodes (deps: EthereumNodesDeps): EthereumNodes {
 }
 
 /** The nodes and the answerer of the host's calls to them, over the standards as they exist when asked. `send` reaches the host, and says nothing when none runs. */
-export function createEthereumNodeService (deps: { readonly standardsOf: () => StandardsService | undefined, readonly send: (message: ToHost) => void }): { readonly nodes: EthereumNodes, readonly calls: CodeCallAnswerer } {
+export function createEthereumNodeService (deps: { readonly standardsOf: () => StandardsService | undefined, readonly send: (message: ToHost) => void, readonly stateOf?: (providerId: string) => EthNodeState | undefined }): { readonly nodes: EthereumNodes, readonly calls: CodeCallAnswerer } {
   const nodes = createEthereumNodes({
     standards: () => {
       const standards = deps.standardsOf()
       return standards === undefined ? undefined : { providers: standards.providers, groupsOf: (code) => standards.view.groupsFor(code) }
     },
-    send: (providers) => { deps.send({ type: 'eth-providers', providers }) }
+    send: (providers) => { deps.send({ type: 'eth-providers', providers }) },
+    ...(deps.stateOf !== undefined && { stateOf: deps.stateOf })
   })
   return { nodes, calls: createCodeCallAnswerer({ router: () => deps.standardsOf()?.router, providerOf: nodes.providerOf, reply: deps.send }) }
 }

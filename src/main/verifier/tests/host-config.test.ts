@@ -111,6 +111,12 @@ describe('buildHostConfig', () => {
     expect(await buildHostConfig(inputs('node'))).not.toHaveProperty('ethProviders')
   })
 
+  it('reads the Ethereum nodes after everything it awaits, so a change that arrives while it waits is in the list', async () => {
+    let list = [{ kind: 'helios' as const }] as ReturnType<HostConfigInputs['ethProviders']>
+    vi.mocked(recordHttpDirectFor).mockImplementation(async () => { list = [{ kind: 'node' as const, handle: 'n1', name: 'dRPC' }, { kind: 'helios' as const }]; return false })
+    expect((await buildHostConfig({ ...inputs('node'), ethProviders: () => list })).ethProviders).toEqual([{ kind: 'node', handle: 'n1', name: 'dRPC' }, { kind: 'helios' }])
+  })
+
   it('gives the node while its row is Ask, and none while it is Off', async () => {
     const withMode = (mode: 'ask' | 'off'): HostConfigInputs => ({ ...inputs('node'), loadOrder: () => setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', mode) })
     expect((await buildHostConfig(withMode('ask'))).ipfsNode).toBeDefined()

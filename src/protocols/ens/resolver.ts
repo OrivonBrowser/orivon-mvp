@@ -235,16 +235,31 @@ async function readTogether (resolveAll: (data: Hex) => Promise<Hex>, node: Hex)
   return ITEMS.map((item, i) => outcomeOf(item, answers[i]!))
 }
 
-async function readEach (resolveAll: (data: Hex) => Promise<Hex>, node: Hex): Promise<Outcome[]> {
-  return await Promise.all(ITEMS.map(async (item): Promise<Outcome> => {
-    try {
-      return outcomeOf(item, await resolveAll(callFor(item, node)))
-    } catch (error) {
-      const revert = revertOf(error)
-      if (revert === undefined || aboutWholeName(revert)) throw error
-      return revert.name === 'UnsupportedResolverProfile' ? 'absent' : 'failed'
+/** How many records a node is asked for at once: a name's records are not all sent together, since one node serves every name being resolved. */
+const NODE_READS_AT_ONCE = 4
+
+async function readEach (resolveAll: (data: Hex) => Promise<Hex>, node: Hex, atOnce: number): Promise<Outcome[]> {
+  const outcomes: Outcome[] = new Array<Outcome>(ITEMS.length)
+  let next = 0
+  let failed = false
+  const worker = async (): Promise<void> => {
+    while (next < ITEMS.length && !failed) {
+      const index = next++
+      const item = ITEMS[index]!
+      try {
+        outcomes[index] = outcomeOf(item, await resolveAll(callFor(item, node)))
+      } catch (error) {
+        const revert = revertOf(error)
+        if (revert === undefined || aboutWholeName(revert)) {
+          failed = true
+          throw error
+        }
+        outcomes[index] = revert.name === 'UnsupportedResolverProfile' ? 'absent' : 'failed'
+      }
     }
-  }))
+  }
+  await Promise.all(Array.from({ length: Math.min(atOnce, ITEMS.length) }, worker))
+  return outcomes
 }
 
 /**
@@ -253,7 +268,7 @@ async function readEach (resolveAll: (data: Hex) => Promise<Hex>, node: Hex): Pr
  * missing, or that the resolver could not answer, leaves the others; a name none of whose
  * records could be read, because some failed to answer, is unavailable, never absent.
  */
-async function readOutcomes (resolveAll: (data: Hex) => Promise<Hex>, name: string, log: (message: string) => void, resolveEach: (data: Hex) => Promise<Hex> = resolveAll): Promise<Outcome[]> {
+async function readOutcomes (resolveAll: (data: Hex) => Promise<Hex>, name: string, log: (message: string) => void, resolveEach: (data: Hex) => Promise<Hex> = resolveAll, eachAtOnce = ITEMS.length): Promise<Outcome[]> {
   const node = namehash(name)
   try {
     return await readTogether(resolveAll, node)
@@ -262,7 +277,7 @@ async function readOutcomes (resolveAll: (data: Hex) => Promise<Hex>, name: stri
     if (!(error instanceof MulticallUnreadable) && (revert === undefined || aboutWholeName(revert))) throw error
     const why = error instanceof MulticallUnreadable ? error.message : `it reverted with ${revert?.name ?? 'an unknown error'}`
     log(`the Universal Resolver did not answer ${name} as one multicall (${why}); reading each record on its own`)
-    return await readEach(resolveEach, node)
+    return await readEach(resolveEach, node, eachAtOnce)
   }
 }
 
@@ -322,7 +337,7 @@ export function createEnsResolver (options: EnsResolverOptions): NameResolver {
           if (isOffchainLookup(error)) offchain = true
           throw error
         }
-      }, name, log, resolverCall(true))
+      }, name, log, resolverCall(true), NODE_READS_AT_ONCE)
       : await readOutcomes(together, name, log)
     const provenance = { via: 'chain', block: Number(block), offchain, answeredBy: answeredBy(entry) } as const
     const records: NameRecord[] = []

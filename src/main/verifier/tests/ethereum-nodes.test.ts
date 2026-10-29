@@ -89,4 +89,17 @@ describe('the Ethereum nodes the host is told of', () => {
     nodes.changed()
     expect(send).not.toHaveBeenCalled()
   })
+
+  it('tells the host a node is catching up, and sends the list again when that changes', () => {
+    let state: 'syncing' | undefined = 'syncing'
+    const sent: Array<readonly EthProviderEntry[]> = []
+    const nodes = createEthereumNodes({ standards: () => ({ providers: { providersFor: () => [provider('a', 'A'), HELIOS] }, groupsOf: () => ['read'] }), send: (list) => { sent.push(list) }, stateOf: () => state, log: () => {} })
+    expect(nodes.entries()?.[0]).toMatchObject({ kind: 'node', name: 'A', state: 'syncing' })
+    nodes.changed()
+    expect(sent).toEqual([])
+    state = undefined
+    nodes.changed()
+    expect(sent.length).toBe(1)
+    expect(sent[0]?.[0]).not.toHaveProperty('state')
+  })
 })

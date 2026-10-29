@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NodeCallFailed, createNodeAsker } from '../node-asker.js'
 import type { FromHost } from '../protocol.js'
 import { MAX_CODE_CALL_MS } from '../protocol.js'
+import { USE_LIMITS } from '../../../contracts/index.js'
 
 type CodeCall = Extract<FromHost, { type: 'code-call' }>
 
@@ -91,5 +92,53 @@ describe('the host\'s asker of an Ethereum node main reaches', () => {
     asker.ask({ ...ask, deadlineMs: 1_234.9 }).catch(() => {})
     asker.ask({ ...ask, deadlineMs: 10 * MAX_CODE_CALL_MS }).catch(() => {})
     expect(calls().map((call) => call.deadlineMs)).toEqual([1, 1, 1_234, MAX_CODE_CALL_MS])
+  })
+
+  it('keeps no more calls open with main than a code may have in flight, and posts the rest in order as replies come', async () => {
+    const { asker, calls } = setup()
+    const limit = USE_LIMITS.inFlightPerCode
+    const all = Array.from({ length: limit + 3 }, async () => await asker.ask(ask))
+    expect(calls().map((call) => call.id)).toEqual(Array.from({ length: limit }, (_, i) => i + 1))
+    asker.reply({ type: 'code-reply', id: 1, ok: true, value: 'a' })
+    expect(calls().at(-1)?.id).toBe(limit + 1)
+    asker.reply({ type: 'code-reply', id: 2, ok: false, code: 'unavailable' })
+    expect(calls().at(-1)?.id).toBe(limit + 2)
+    await expect(all[0]).resolves.toBe('a')
+    await expect(all[1]).rejects.toBeInstanceOf(NodeCallFailed)
+    for (let id = 3; id <= limit + 3; id++) asker.reply({ type: 'code-reply', id, ok: true, value: id })
+    expect(calls()).toHaveLength(limit + 3)
+    await expect(Promise.all(all)).rejects.toBeInstanceOf(NodeCallFailed)
+  })
+
+  it('lets a call that waits for its place give up without telling main, and gives the time it waited back to its deadline', async () => {
+    const { asker, calls, posted } = setup()
+    const limit = USE_LIMITS.inFlightPerCode
+    for (let i = 0; i < limit; i++) asker.ask({ ...ask, deadlineMs: 60_000 }).catch(() => {})
+    const stopped = new AbortController()
+    const waiting = asker.ask(ask, stopped.signal)
+    waiting.catch(() => {})
+    const late = asker.ask({ ...ask, deadlineMs: 4_000 })
+    late.catch(() => {})
+    stopped.abort(new Error('gone'))
+    await expect(waiting).rejects.toThrow('gone')
+    expect(posted.some((message) => message.type === 'code-cancel')).toBe(false)
+    await vi.advanceTimersByTimeAsync(1_000)
+    asker.reply({ type: 'code-reply', id: 1, ok: true, value: 0 })
+    const sent = calls().at(-1)
+    expect(sent?.deadlineMs).toBe(3_000)
+    await vi.advanceTimersByTimeAsync(10_000)
+    await expect(late).rejects.toMatchObject({ code: 'timeout' })
+  })
+
+  it('counts a call that waited past its deadline as lost without ever posting it', async () => {
+    const { asker, calls, posted } = setup()
+    const limit = USE_LIMITS.inFlightPerCode
+    for (let i = 0; i < limit; i++) asker.ask({ ...ask, deadlineMs: 60_000 }).catch(() => {})
+    const late = asker.ask({ ...ask, deadlineMs: 1_000 })
+    late.catch(() => {})
+    await vi.advanceTimersByTimeAsync(3_001)
+    await expect(late).rejects.toMatchObject({ code: 'timeout' })
+    expect(calls()).toHaveLength(limit)
+    expect(posted.some((message) => message.type === 'code-cancel')).toBe(false)
   })
 })

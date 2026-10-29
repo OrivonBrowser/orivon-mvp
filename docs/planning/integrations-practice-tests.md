@@ -1920,6 +1920,17 @@ PT-S4-08b-1  A real third-party Ethereum node above Helios: the name reads "As <
   Failure:   A name that stays "Proven by Helios" after step 3: the mount made under the old order was served again. A name that reads "not proven" after step 4: the order did not reach the host. A load that fails in step 5: the first node was given all of the time, or its failure was final
   Evidence:  The site information of each name after each step, and the time step 5 took
   Status:    open
+
+PT-S4-08b-2  A real Ethereum node placed above Helios fetches the lookups of an offchain name itself, through its own egress, and no lookup goes out from the browser
+  Added:     2026-10-29, S4-08b, branch wip/int-S4-08b
+  Check:     With a real node first, an offchain name (one whose resolver answers by CCIP-Read) opens, and the lookups it needed were fetched by the node page over https on port 443, not by the browser's own verifier
+  Why here:  The fixture node checks a lookup's address against a table and fetches nothing, so no spec shows that a page-hosted node can reach a CCIP gateway under its egress and the module's fence (POST, https, port 443). Only a real node and a real gateway show it
+  Setup:     The real node of PT-S4-08b-1 above Helios; a name under an offchain resolver; the node's network log or a proxy that shows its outgoing requests
+  Steps:     1. Open the offchain name. 2. Read the requests the node page made and the requests the browser's own verifier made
+  Expected:  The node page made the gateway requests (POST, https, port 443) and the name loads; the verifier made none to the gateway
+  Failure:   The name does not load while the node is first: the node's egress or the module's fence refuses the gateway. A gateway request from the verifier: the browser followed the lookup itself
+  Evidence:  The two request logs and the name's site information
+  Status:    open
 ````
 
 ### S4-09a Third-party data sources: DATA_GATHERING_0_1 module, gather protocol, install gate

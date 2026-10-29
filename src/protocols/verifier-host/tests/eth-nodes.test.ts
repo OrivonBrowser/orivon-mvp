@@ -69,4 +69,13 @@ describe('the Ethereum nodes the host asks, in the person\'s order', () => {
     nodes.asker.reply({ type: 'code-reply', id: call.id, ok: true, value: { number: 1 } })
     await expect(pending).resolves.toEqual({ number: 1 })
   })
+
+  it('keeps the state main gives a node, so its failure is worded by it, and drops a state it does not know', async () => {
+    const nodes = createEthNodes([{ kind: 'node', handle: 'a', name: 'A', state: 'syncing' }, { kind: 'node', handle: 'b', name: 'B', state: 'broken' as never }], (message) => {
+      if (message.type === 'code-call') queueMicrotask(() => { nodes.asker.reply({ type: 'code-reply', id: message.id, ok: false, code: 'unavailable' }) })
+    })
+    const [a, b] = nodes.selection(undefined)({ host: 'x.eth' })
+    await expect(a?.provider.request({ method: 'eth_getBlockByNumber', params: ['latest'] })).rejects.toMatchObject({ failure: 'not-synced', message: 'your Ethereum node, A, is still syncing' })
+    await expect(b?.provider.request({ method: 'eth_getBlockByNumber', params: ['latest'] })).rejects.toMatchObject({ failure: 'unavailable' })
+  })
 })

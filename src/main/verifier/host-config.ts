@@ -74,6 +74,12 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
   }
   const gateways = seam?.gateways ?? DEFAULT_ENDPOINTS.gateways
   const loadOrder = effectiveLoadOrder(inputs.loadOrder(), seam)
+  const unproxiedGateways = front === undefined ? await unproxiedGatewaysFor(gateways, seam !== undefined) : []
+  const ccipDirect = front === undefined && await ccipDirectFor(seam !== undefined)
+  const recordHttpDirect = front === undefined && await recordHttpDirectFor(seam !== undefined)
+  const profileFronts = await tunnelProfileFronts(routesOf())
+  const ethereumOutside = await ethereumOutsideTunnel(front !== undefined)
+  // Read last, with nothing awaited after it: the host is told of a change from the moment it is forked, and a list read before an await could miss one that arrives before 'start'.
   const ethProviders = inputs.ethProviders()
   return {
     port: loopbackPort(),
@@ -81,17 +87,17 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     loadOrder,
     gateways,
     // Through the tunnel nothing is reached around it, whatever the proxy check answers.
-    unproxiedGateways: front === undefined ? await unproxiedGatewaysFor(gateways, seam !== undefined) : [],
-    ccipDirect: front === undefined && await ccipDirectFor(seam !== undefined),
-    ...(front === undefined && await recordHttpDirectFor(seam !== undefined) && { recordHttpDirect: true }),
+    unproxiedGateways,
+    ccipDirect,
+    ...(recordHttpDirect && { recordHttpDirect: true }),
     ...(front === undefined ? {} : { front }),
-    profileFronts: await tunnelProfileFronts(routesOf()),
+    profileFronts,
     ipnsNameServices: seam === undefined ? DEFAULT_ENDPOINTS.ipnsNameServices : [],
     dnsOverHttps: seam?.dnsOverHttps ?? DEFAULT_ENDPOINTS.dnsOverHttps,
     ipnsSequences: stored.ipnsSequences(),
     swarmEndpoints: swarmEndpoints(seam),
     ...(seam === undefined && { swarmNode: true }),
-    tunnelSitesReadNodes: { nym: nodesMayServeTunnelSites('nym'), socks5: nodesMayServeTunnelSites('socks5') }, ...(nodesRunThroughTunnel() && { nodesRouted: true }), ...(await ethereumOutsideTunnel(front !== undefined) && { ethereumOutside: true }),
+    tunnelSitesReadNodes: { nym: nodesMayServeTunnelSites('nym'), socks5: nodesMayServeTunnelSites('socks5') }, ...(nodesRunThroughTunnel() && { nodesRouted: true }), ...(ethereumOutside && { ethereumOutside: true }),
     ...(ipfsNodeRowUsed(loadOrder) && { ipfsNode: { endpoint: ipfsNodeEndpoint(), partitionSalt: stored.partitionSalt(), lookupService: inputs.ipfsLookupServiceChoice(), ...(seam?.ipfsNode?.retryWaitMs !== undefined && { retryWaitMs: seam.ipfsNode.retryWaitMs }) } }),
     swarmFeedIndexes: stored.swarmFeedIndexes(),
     ...(seam === undefined ? {} : { fixtures: seam.fixtures }),

@@ -78,7 +78,7 @@ const hexOf = (value) => typeof value === 'string' ? value.toLowerCase() : `0x${
 const bytesOf = (hex) => Uint8Array.from((hex.slice(2).match(/../g) ?? []), (pair) => Number.parseInt(pair, 16))
 const answer = (fields) => ({ data: null, revert: null, offchainLookup: null, ...fields })
 
-/** What the fixture gateway behind the lookups serves: a lookup to any other address is a gateway that is down. */
+/** Stands in for the fetch of a lookup: the address is checked against the table and nothing goes over a socket. A lookup to an address the table does not list is a gateway that is down. */
 function fetchedFromGateway (url) {
   state.gateway.push(url)
   if (typeof url !== 'string' || !url.startsWith('https://')) throw refuse('invalid', 'a lookup is fetched over https only')

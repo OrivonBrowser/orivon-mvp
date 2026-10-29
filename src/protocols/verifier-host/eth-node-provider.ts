@@ -5,6 +5,7 @@
 import { ResolutionError } from '../resolution/records.js'
 import type { Eip1193Provider, Eip1193Request } from '../ens/eth-net-selection.js'
 import { NodeCallFailed } from './node-asker.js'
+import type { EthNodeState } from './protocol.js'
 import type { NodeAsker } from './node-asker.js'
 
 /** How long a call is given when its caller names no deadline. */
@@ -19,6 +20,8 @@ export interface EthNodeProvider {
   readonly name: string
   /** The load the node is asked on behalf of: "load of bisq.eth". */
   readonly onBehalfOf: string
+  /** Why main says the node cannot answer yet; it words a failure of the node. */
+  readonly state?: EthNodeState
 }
 
 const hexOf = (bytes: Uint8Array): string => `0x${Buffer.from(bytes).toString('hex')}`
@@ -53,6 +56,7 @@ export function ethNodeProvider (node: EthNodeProvider, asker: NodeAsker): Eip11
     } catch (error) {
       if (request.signal?.aborted === true) throw error
       if (error instanceof NodeCallFailed) {
+        if (node.state !== undefined) throw new ResolutionError('not-synced', `your Ethereum node, ${node.name}, is still ${node.state === 'syncing' ? 'syncing' : 'starting'}`)
         throw new ResolutionError('unavailable', error.code === 'timeout' ? `your Ethereum node, ${node.name}, did not answer in time` : `your Ethereum node, ${node.name}, could not answer`)
       }
       throw error

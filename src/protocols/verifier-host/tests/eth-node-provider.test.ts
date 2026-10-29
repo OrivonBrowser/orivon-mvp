@@ -95,4 +95,13 @@ describe('a node main reaches, seen as the provider the ENS resolver reads throu
     await expect(ethNodeProvider(node, asker).request({ method: 'eth_sendRawTransaction', params: ['0x00'] })).rejects.toMatchObject({ failure: 'unavailable' })
     expect(asked).toEqual([])
   })
+
+  it('words a failure of a node main says is catching up as not synced, naming it, and one that is starting likewise', async () => {
+    const failing = asking(() => { throw new NodeCallFailed('unavailable', 'x') }).asker
+    const syncing = ethNodeProvider({ ...node, state: 'syncing' }, failing)
+    await expect(syncing.request({ method: 'eth_getBlockByNumber', params: ['latest'] })).rejects.toMatchObject({ failure: 'not-synced', message: 'your Ethereum node, dRPC, is still syncing' })
+    const starting = ethNodeProvider({ ...node, state: 'starting' }, failing)
+    await expect(starting.request({ method: 'eth_getBlockByNumber', params: ['latest'] })).rejects.toMatchObject({ failure: 'not-synced', message: 'your Ethereum node, dRPC, is still starting' })
+    await expect(providerOf(failing).request({ method: 'eth_getBlockByNumber', params: ['latest'] })).rejects.toMatchObject({ failure: 'unavailable' })
+  })
 })

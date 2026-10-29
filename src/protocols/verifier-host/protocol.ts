@@ -110,11 +110,15 @@ export interface NodeNotice { readonly type: 'node', readonly node: string, read
 /**
  * One Ethereum node of the person's order, as the host is told of it. `helios` is the light client the host runs itself, wherever it
  * sits in the order. A `node` is any other provider, which only main can reach: `handle` is the short name main gave it (the host
- * hands it back to say which node to ask; main refuses one it did not give), `name` what the person sees.
+ * hands it back to say which node to ask; main refuses one it did not give), `name` what the person sees, `state` why it cannot answer yet.
  */
 export type EthProviderEntry =
   | { readonly kind: 'helios' }
-  | { readonly kind: 'node', readonly handle: string, readonly name: string }
+  | { readonly kind: 'node', readonly handle: string, readonly name: string, readonly state?: EthNodeState }
+
+/** What main knows of a node that cannot answer yet, for the words of a failure: it is still catching up with the chain, or still starting. */
+export type EthNodeState = 'syncing' | 'starting'
+export const ETH_NODE_STATES: readonly EthNodeState[] = ['syncing', 'starting']
 
 /** Why a call to a node got no answer: the codes a call through the standards ends in. */
 export type CodeCallFailure = 'unavailable' | 'timeout' | 'denied' | 'limit' | 'invalid' | 'closed'

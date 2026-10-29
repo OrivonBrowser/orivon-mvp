@@ -2,11 +2,15 @@
 // A reply that never comes is the failure to expect, so every call has a deadline here as well as in main, and a caller that gives
 // up tells main to stop (`code-cancel`).
 
+import { USE_LIMITS } from '../../contracts/index.js'
 import { CODE_CALL_FAILURES, ETH_READONLY_CODE, MAX_CODE_CALL_MS } from './protocol.js'
 import type { CodeCallFailure, FromHost, ToHost } from './protocol.js'
 
 /** How long past its own deadline a call waits for main's answer before it counts as lost. */
 const REPLY_GRACE_MS = 2_000
+
+/** The most calls the host has open with main at once: the standards' limit on calls in flight on one code, which all of this host's calls count against. */
+const MAX_OPEN_CALLS = USE_LIMITS.inFlightPerCode
 
 /** Main's answer to a call was a failure, or none came in time. */
 export class NodeCallFailed extends Error {
@@ -39,33 +43,54 @@ interface Pending {
 
 export function createNodeAsker (post: (message: FromHost) => void): NodeAsker {
   let next = 1
+  /** The calls main has been sent and has not answered. */
   const pending = new Map<number, Pending>()
+  /** The calls waiting for a place among `MAX_OPEN_CALLS`, first come first posted. */
+  const queue: Array<() => void> = []
+  const drain = (): void => {
+    while (pending.size < MAX_OPEN_CALLS) {
+      const start = queue.shift()
+      if (start === undefined) return
+      start()
+    }
+  }
   return {
     async ask (call, signal) {
       signal?.throwIfAborted()
       const id = next++
       const deadlineMs = Math.max(1, Math.min(MAX_CODE_CALL_MS, Math.floor(call.deadlineMs)))
+      const askedAt = Date.now()
       return await new Promise<unknown>((resolve, reject) => {
         let timer: ReturnType<typeof setTimeout> | undefined
-        const onAbort = (): void => {
-          if (!pending.delete(id)) return
-          clearTimeout(timer)
-          post({ type: 'code-cancel', id })
-          reject(signal?.reason)
+        let waiting = true
+        const leaveQueue = (): void => {
+          const at = queue.indexOf(start)
+          if (at >= 0) queue.splice(at, 1)
+          waiting = false
         }
         const settle = (finish: () => void): void => {
           clearTimeout(timer)
           signal?.removeEventListener('abort', onAbort)
           finish()
         }
-        pending.set(id, { resolve: (value) => { settle(() => { resolve(value) }) }, reject: (error) => { settle(() => { reject(error) }) } })
-        timer = setTimeout(() => {
-          if (!pending.delete(id)) return
-          post({ type: 'code-cancel', id })
-          settle(() => { reject(new NodeCallFailed('timeout', 'the node did not answer in time')) })
-        }, deadlineMs + REPLY_GRACE_MS)
+        /** Gives up the call: main is told to stop it only when it was sent. */
+        const giveUp = (reason: () => unknown): void => {
+          if (waiting) leaveQueue()
+          else if (pending.delete(id)) post({ type: 'code-cancel', id })
+          else return
+          settle(() => { reject(reason()) })
+          drain()
+        }
+        function onAbort (): void { giveUp(() => signal?.reason) }
+        function start (): void {
+          waiting = false
+          pending.set(id, { resolve: (value) => { settle(() => { resolve(value) }); drain() }, reject: (error) => { settle(() => { reject(error) }); drain() } })
+          post({ type: 'code-call', id, code: ETH_READONLY_CODE, fn: call.fn, args: call.args, deadlineMs: Math.max(1, deadlineMs - (Date.now() - askedAt)), onBehalfOf: call.onBehalfOf, provider: call.provider })
+        }
+        timer = setTimeout(() => { giveUp(() => new NodeCallFailed('timeout', 'the node did not answer in time')) }, deadlineMs + REPLY_GRACE_MS)
         signal?.addEventListener('abort', onAbort, { once: true })
-        post({ type: 'code-call', id, code: ETH_READONLY_CODE, fn: call.fn, args: call.args, deadlineMs, onBehalfOf: call.onBehalfOf, provider: call.provider })
+        queue.push(start)
+        drain()
       })
     },
     reply (message) {
