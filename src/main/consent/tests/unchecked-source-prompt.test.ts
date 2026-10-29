@@ -113,8 +113,8 @@ describe('the groups of standard codes it holds', () => {
     askQuestion.mockResolvedValueOnce(pressed(LOAD, ['0', '3', '9']))
     expect(await askAboutUncheckedSource(undefined, facts({ others: OTHERS }))).toEqual({
       load: true,
-      kept: [GRANTS[0].key, OTHERS[1].key],
-      dropped: [GRANTS[1].key, OTHERS[0].key]
+      kept: [GRANTS[0].key, OTHERS[1]?.key],
+      dropped: [GRANTS[1].key, OTHERS[0]?.key]
     })
   })
 })

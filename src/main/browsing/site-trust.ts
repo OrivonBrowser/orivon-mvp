@@ -97,7 +97,7 @@ export interface Web3Score {
   readonly delivery: DeliveryLevel
   readonly deliveryOverridden: boolean
   /** The name of the source whose own level lowers `level`, when one does. */
-  readonly cappedBy: string | undefined
+  readonly cappedBy?: string | undefined
   /** The level rests on a DDOC counted only because a local origin is running in developer mode. */
   readonly localDev: boolean
   /** The level is the one this browser observed (2) and no provider has judged the page: its mark reads "Web?", not "Web2.5". */
