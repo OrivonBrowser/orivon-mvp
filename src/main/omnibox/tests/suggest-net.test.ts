@@ -19,9 +19,12 @@ function routes (everywhere: boolean, withProfile = true): void {
 }
 afterEach(() => { setOwnRequests(undefined); vi.clearAllMocks() })
 
+/** The request the suggestions use. */
+const asked = (): Parameters<ReturnType<typeof suggestFetchFor>>[1] => ({ credentials: 'omit', redirect: 'error', referrer: '', signal: new AbortController().signal, headers: {} })
+
 /** Asks as the omnibox does, with the request the suggestions use, and reads what came back. */
 async function ask (choice: TabTunnelChoice | undefined): Promise<string> {
-  const response = await suggestFetchFor(choice)(URL_ASKED, { credentials: 'omit', redirect: 'error', referrer: '', signal: new AbortController().signal, headers: {} })
+  const response = await suggestFetchFor(choice)(URL_ASKED, asked())
   return await new Response(response.body).text()
 }
 
@@ -57,7 +60,7 @@ describe('how the address bar asks for suggestions', () => {
     routes(false)
     for (const choice of [undefined, 'direct', 'nym', 'socks5'] as const) {
       for (const address of ['https://192.168.1.1/complete?q=a', 'https://127.0.0.1:8443/complete?q=a', 'https://localhost/complete?q=a']) {
-        await expect(suggestFetchFor(choice)(address, { credentials: 'omit' })).rejects.toThrow(/not public/)
+        await expect(suggestFetchFor(choice)(address, asked())).rejects.toThrow(/not public/)
       }
     }
     expect(netFetch).not.toHaveBeenCalled()
@@ -67,7 +70,7 @@ describe('how the address bar asks for suggestions', () => {
   it('looks a name up here to judge it, except where a tunnel resolves it at its far end', async () => {
     routes(false)
     lookup.mockResolvedValueOnce(['10.0.0.8'])
-    await expect(suggestFetchFor(undefined)(URL_ASKED, { credentials: 'omit' })).rejects.toThrow(/not public/)
+    await expect(suggestFetchFor(undefined)(URL_ASKED, asked())).rejects.toThrow(/not public/)
     expect(lookup).toHaveBeenCalledTimes(1)
     lookup.mockClear()
     expect(await ask('nym')).toBe('profile nym')
