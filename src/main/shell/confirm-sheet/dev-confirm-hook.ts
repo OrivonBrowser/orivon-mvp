@@ -75,7 +75,7 @@ export function installConfirmTestHook (windows: Pick<WindowRegistry, 'focused'>
     askAnchored: (spec, caller) => {
       void askConfirmationAnchored(spec, caller).then((answer) => { anchoredResults.push(answer) }).catch((error: unknown) => { console.error('[confirm-sheet] the test hook\'s anchored confirmation failed:', error) })
     },
-    fail: (n, reason) => { void open[n]?.failed(reason) },
+    fail: (n, reason) => { open[n]?.failed(reason).catch((error: unknown) => { console.error('[confirm-sheet] the test hook\'s failure report failed:', error) }) },
     finish: (n) => { open[n]?.finish() }
   }
 }
