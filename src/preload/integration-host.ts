@@ -14,8 +14,7 @@ if (inMainFrame() && isDeclaredEntry(location.href, declaredEntry(process.argv, 
   const runtime = createHostRuntime()
   const launch = parseComponentLaunch(process.argv)
   if (launch !== undefined) {
-    provideComponent(runtime, launch)
-    installProvidedCallSeam(runtime)
+    installProvidedCallSeam(provideComponent(runtime, launch))
   }
   ipcRenderer.on(INTEGRATION_HOST_PORT_CHANNEL, (event) => {
     const port = event.ports[0]

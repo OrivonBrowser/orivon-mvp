@@ -181,7 +181,7 @@ script of the site. When it starts, the browser reads the module and every file 
 leaf in the pin and the module against the declared hash, and serves exactly those bytes for that run: a file changed on disk
 afterwards never runs, and one changed before it is refused. The document's preload provides each function of each declared code and
 makes the Worker at the first call, from the glue by its own address, so the page policy stays the loader's baseline: no `data:` or
-`blob:` module is ever imported. The Worker's files are the host session's, over its private file system.
+`blob:` module is ever imported. It stands the same `provide` and `use` a page host gets in its main world, on an object only the preload's isolated world holds, so a function is handed the same context and a failure carries its kind the same way. The Worker's files are the host session's, over its private file system.
 
 **What crosses.** A `value` becomes the browser's own: an integer is a safe integer (a number outside that range, or an integer
 beyond it, is `'invalid'`), a number is finite, bytes are a `Uint8Array`, an object is built without a prototype with each name once,

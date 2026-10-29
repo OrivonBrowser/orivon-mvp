@@ -6,6 +6,7 @@ import { createComponentHost } from '../shim/worker/integration-component-host.j
 import type { ComponentHost, ComponentWorker, ProvidedCallContext } from '../shim/worker/integration-component-host.js'
 import { createChildWorker } from '../shim/worker/launch.js'
 import type { HostRuntime } from './integration-host-surface.js'
+import { installHostApi } from './integration-host-world.js'
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
 const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __ORIVON_DEV_GRANT_ENABLED__ === true
@@ -17,14 +18,35 @@ const defaultWorker = (): ComponentWorker => {
   return createChildWorker('integration-component') as unknown as ComponentWorker
 }
 
-/** Provides every code of `launch` on `runtime`, and returns the host that owns the component's Worker. */
-export function provideComponent (runtime: Pick<HostRuntime, 'surface'>, launch: ComponentLaunch, createWorker: () => ComponentWorker = defaultWorker): ComponentHost {
-  const host = createComponentHost({ createWorker, start: { glue: launch.glue, base: launch.base, egress: launch.egress }, use: runtime.surface.use as unknown as OrivonUse })
+/** A function of a provided code, as the page's `provide` takes it. */
+type ProvidedFunction = (context: ProvidedCallContext, ...args: unknown[]) => Promise<unknown>
+
+/** What a component's document holds of its codes: the host that owns the Worker and the function each name is answered by. */
+export interface ProvidedComponent {
+  readonly host: ComponentHost
+  readonly implementations: ReadonlyMap<string, Readonly<Record<string, ProvidedFunction>>>
+  /** `orivon.use` on the integration's own behalf. */
+  readonly use: OrivonUse
+}
+
+/**
+ * Provides every code of `launch` on `runtime`, and returns the host that owns the component's Worker. The surface is made by the
+ * installer a page host gets in its main world, on an object only this isolated world holds: the dispatching, the context a
+ * function is handed and the code a failure carries are the same in both.
+ */
+export function provideComponent (runtime: Pick<HostRuntime, 'bridge'>, launch: ComponentLaunch, createWorker: () => ComponentWorker = defaultWorker): ProvidedComponent {
+  const held: { orivonIntegration?: unknown } = {}
+  installHostApi(runtime.bridge, held)
+  const surface = held.orivonIntegration as { provide: (code: string, implementation: object) => void, use: unknown }
+  const use = surface.use as OrivonUse
+  const host = createComponentHost({ createWorker, start: { glue: launch.glue, base: launch.base, egress: launch.egress }, use })
+  const implementations = new Map<string, Record<string, ProvidedFunction>>()
   for (const [code, names] of Object.entries(launch.codes)) {
-    const implementation = Object.fromEntries(names.map((name) => [name, async (context: ProvidedCallContext, ...args: unknown[]) => await host.call(code, name, args, context)]))
-    runtime.surface.provide(code, implementation)
+    const implementation: Record<string, ProvidedFunction> = Object.fromEntries(names.map((name) => [name, async (context: ProvidedCallContext, ...args: unknown[]) => await host.call(code, name, args, context)]))
+    implementations.set(code, implementation)
+    surface.provide(code, implementation)
   }
-  return host
+  return { host, implementations, use }
 }
 
 declare global {
@@ -37,14 +59,14 @@ declare global {
  * in the isolated world's globals, which the page cannot read, and is reached through `executeJavaScriptInIsolatedWorld`.
  * `answers` stands in for the codes the call may ask for through `use`: each function of a code answers its fixed value.
  */
-export function installProvidedCallSeam (runtime: Pick<HostRuntime, 'provided' | 'surface'>): void {
+export function installProvidedCallSeam (component: Pick<ProvidedComponent, 'implementations' | 'use'>): void {
   if (!SEAM_ENABLED) return
   globalThis.__orivonDevComponent = {
     workers: () => workersStarted,
     call: async (code, fn, args, deadlineMs, answers = {}) => {
-      const implementation = runtime.provided().get(code)?.[fn]
+      const implementation = component.implementations.get(code)?.[fn]
       if (typeof implementation !== 'function') return { ok: false, code: 'unavailable', message: `${code} ${fn} is not provided` }
-      const use = (async (asked: string) => answers[asked] === undefined ? await runtime.surface.use(asked) : Object.fromEntries(Object.entries(answers[asked]).map(([name, value]) => [name, async () => value]))) as unknown as OrivonUse
+      const use = (async (asked: string) => answers[asked] === undefined ? await component.use(asked as never) : Object.fromEntries(Object.entries(answers[asked]).map(([name, value]) => [name, async () => value]))) as unknown as OrivonUse
       const context: ProvidedCallContext = { depth: 1, deadlineAt: Date.now() + deadlineMs, signal: new AbortController().signal, use }
       try {
         return { ok: true, value: await (implementation as (...rest: unknown[]) => Promise<unknown>)(context, ...args) }
