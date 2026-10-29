@@ -110,6 +110,11 @@ describe('the session a tab with a choice gets in a window held to Nym', () => {
     expect(mustLeaveSession(`${SITE}/`, { shared: false, via: 'socks5', temporary: false }, () => false, nym, 'socks5')).toBe(true)
     expect(mustLeaveSession(`${SITE}/`, { shared: false, via: 'nym', temporary: false }, () => false, nym, 'direct')).toBe(false)
   })
+
+  it('lets a website whose own pick is the installed tunnel load in a direct tab while the built-in tunnel carries it', () => {
+    setSiteRoutes({ profileFor: () => 'integration' })
+    expect(mustLeaveSession(`${SITE}/`, { shared: false, via: 'nym', temporary: false }, () => false, () => 'nym', 'direct')).toBe(false)
+  })
 })
 
 describe('recording that a tab\'s choice put a website in a profile', () => {

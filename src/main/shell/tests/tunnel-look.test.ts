@@ -54,6 +54,11 @@ describe('the look of the page in a tab', () => {
     expect(pageTunnelLook(routes({ sessionTunnel: undefined }), page({ choice: 'nym' }))).toEqual({ mark: 'down', via: 'nym' })
   })
 
+  it('shows the real state for a direct tab on a website that picked the installed tunnel while the built-in tunnel carries it', () => {
+    const r = routes({ kindOf: () => 'nym', profileFor: () => 'integration', sessionTunnel: 'nym' })
+    expect(pageTunnelLook(r, page({ choice: 'direct' }))).toEqual({ mark: 'on', via: 'nym' })
+  })
+
   it('is plain for a direct tab even while the whole browser is on a tunnel, which the website would otherwise have gone through', () => {
     expect(pageTunnelLook(routes({ kindOf: () => 'nym', sessionTunnel: undefined }), page({ choice: 'direct' }))).toEqual({ mark: null, via: null })
   })
