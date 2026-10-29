@@ -8,7 +8,7 @@ one sentence on what the node does for the person, and the figures known of it. 
 |---|---|
 | `networks-view.ts` | pure: the facts of the four nodes in, the cards and the toolbar dot out (statuses, notes, figures, the colour of the dot) |
 | `networks-source.ts` | gathers the facts from injected sources, builds the view, and moves a card's switch by the setting Settings uses for the same thing; Electron-free |
-| `nym-watch.ts` | Nym as the popup reads it: joins the routes' Nym on the first read or subscription that finds the routes published, so a subscription made earlier is not lost; Electron-free |
+| `nym-watch.ts` | Nym as the popup reads it: joins the routes' Nym on the first read or subscription that finds the routes published, so a subscription made earlier is not lost; also the default tunnel and the active tunnel integration as the routes read them, which the cards name; Electron-free |
 | `networks-runner.ts` | the one file that touches live things: the verifier, the two nodes, Nym and `app.getAppMetrics()` |
 | `builtins-runner.ts` | the same live things for the built-in integrations: the rows that mirror a setting or an extension, and the health every row reports (`ctx.integrationHealth`) |
 | `networks-panel.ts` | the popup, on `../permissions/popover-view.ts`, with its IPC (`../ipc/networks-ipc.ts`) |
@@ -34,7 +34,7 @@ registry and never a setting.
 `web3.loadOrder` (its switch moves the two IPFS rows, node On and gateways Ask, or node Off and gateways On, and leaves the other rows alone), the Swarm node `web3.swarmNode` and Nym `network.nym.enabled`. The node itself
 follows the setting through the same listener whichever door the change came from, so the popup and Settings never disagree.
 A switch that cannot move is disabled with its reason on the card: the light client while the run was started with it forced
-off, and Nym while the tunnel is the person's own SOCKS5 address.
+off, and Nym while the default tunnel is the person's own SOCKS5 address or the tunnel they installed (the card then says which, and names the installed tunnel too when it carries the sites that chose it). The default tunnel is the one the routes read, so a saved choice of the installed tunnel that is no longer active reads as Nym, as the nodes' traffic does.
 
 **Nodes start when a page needs them and sleep after ten minutes, and the card says so.** A node that is on and not running
 is `Asleep`, never `Off`: `Off` is the person's switch, or a reason (the whole browser goes through the tunnel, a test build

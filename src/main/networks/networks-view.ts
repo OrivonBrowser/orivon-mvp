@@ -48,8 +48,8 @@ export interface ProcessFacts {
 }
 
 export interface NodeFacts {
-  /** Set while the whole browser is on a tunnel, which then carries the node: the tunnel as the person knows it. Absent: the node connects directly. */
-  readonly through?: 'Nym' | 'your tunnel'
+  /** Set while the whole browser is on a tunnel, which then carries the node: the tunnel as the person knows it, and what the node's peers see of it. Absent: the node connects directly. */
+  readonly through?: { readonly name: string, readonly seen: string }
   readonly state: LocalNodeState
   readonly process?: ProcessFacts
   /** Reads in flight and bytes read this session, as the verifier host counted them. */
@@ -72,8 +72,12 @@ export interface NetworkFacts {
   readonly nym: {
     /** The person's switch (`network.nym.enabled`). */
     readonly enabled: boolean
-    /** Whether the tunnel the person chose is Nym, and not their own SOCKS5 address. */
+    /** Whether the default tunnel is Nym, or a site, an app or the node uses it, and it is not only the person's own SOCKS5 address or the tunnel they installed. */
     readonly inUse: boolean
+    /** With Nym not the default: what the default tunnel is, as a sentence names it ("your own SOCKS5 address"). */
+    readonly instead?: string
+    /** The name of the tunnel integration that is active while it is not the default tunnel: the sites that chose it still go through it. */
+    readonly alongside?: string
     /** This is a private window that always goes through Nym: the switch is on and cannot be moved. */
     readonly held?: boolean
     readonly state: NymState
@@ -172,7 +176,7 @@ function nodeCard (kind: 'ipfs' | 'swarm', facts: NodeFacts & { readonly enabled
     return { ...base, status: 'Off', tone: 'idle', note: ipfs ? ipfsOffNote(facts.gatewaysOn === true) : 'Switched off: a bzz:// address says Swarm is off.', metrics: [] }
   }
   const { state, through } = facts
-  const slower = through === undefined ? undefined : `Connected through ${through}: its peers see ${through === 'Nym' ? "Nym's exit" : 'your tunnel'}, not your address. This is slower than a direct connection.`
+  const slower = through === undefined ? undefined : `Connected through ${through.name}: its peers see ${through.seen}, not your address. This is slower than a direct connection.`
   const peers = state.state === 'ready' || state.state === 'starting' ? state.peers : undefined
   const metrics = (): Metric[] => [
     ...(!ipfs && peers !== undefined ? [{ label: 'Peers', value: String(peers) }] : []),
@@ -182,10 +186,10 @@ function nodeCard (kind: 'ipfs' | 'swarm', facts: NodeFacts & { readonly enabled
   ]
   switch (state.state) {
     case 'ready': return { ...base, status: 'Running', tone: 'ok', ...(slower === undefined ? {} : { note: slower }), metrics: metrics() }
-    case 'starting': return { ...base, status: 'Starting', tone: 'busy', ...(through === undefined ? {} : { note: `Starting through ${through}: the first connection takes a little while.` }), metrics: metrics() }
+    case 'starting': return { ...base, status: 'Starting', tone: 'busy', ...(through === undefined ? {} : { note: `Starting through ${through.name}: the first connection takes a little while.` }), metrics: metrics() }
     case 'failed': return { ...base, status: 'Not running', tone: 'bad', note: `${state.reason}.`, metrics: [] }
     case 'off': return state.reason === undefined
-      ? { ...base, status: 'Asleep', tone: 'idle', note: through === undefined ? ASLEEP : `${ASLEEP} It then connects through ${through}.`, metrics: [] }
+      ? { ...base, status: 'Asleep', tone: 'idle', note: through === undefined ? ASLEEP : `${ASLEEP} It then connects through ${through.name}.`, metrics: [] }
       : { ...base, status: 'Off', tone: 'idle', note: `${state.reason}.`, metrics: [] }
   }
 }
@@ -194,7 +198,8 @@ function nymCard (facts: NetworkFacts['nym'], now: number): NetworkCard {
   const does = 'Carries the traffic of every site you set to use the tunnel through the Nym mixnet.'
   const base = { id: 'nym', name: 'Nym tunnel', on: facts.enabled, does: facts.held === true ? `${does} This private window always goes through Nym, so this switch cannot be changed.` : does } as const
   if (!facts.inUse) {
-    return { ...base, disabled: true, status: 'Off', tone: 'idle', note: 'Nym is not in use: your tunnel is your own SOCKS5 address. Choose Nym under Tunnels in Settings to use it.', metrics: [] }
+    const note = `Nym is not in use: your tunnel is ${facts.instead ?? 'your own SOCKS5 address'}.${facts.alongside === undefined ? '' : ` ${facts.alongside}, the tunnel you installed, carries the sites that chose it.`} Choose Nym under Tunnels in Settings to use it.`
+    return { ...base, disabled: true, status: 'Off', tone: 'idle', note, metrics: [] }
   }
   const movable = { ...base, disabled: facts.held === true } as const
   if (!facts.enabled) {

@@ -8,6 +8,7 @@ import type { LoadRow } from '../../protocols/resolution/load-order.js'
 import type { SettingValue } from '../settings/schema.js'
 import type { SetResult } from '../settings/settings-store.js'
 import type { NymState } from '../route/nym-status.js'
+import type { TunnelKind } from '../route/route-state.js'
 import type { ProcessInfo } from '../verifier/process-supervisor.js'
 import type { LightClientView } from '../verifier/status-view.js'
 import { buildNetworksView, dotOf } from './networks-view.js'
@@ -56,6 +57,16 @@ export interface NetworksEnv {
     readonly usedByRoutes?: () => boolean
     /** Called when what goes through Nym may have changed. Returns the removal. */
     readonly onRoutesChange?: (listener: () => void) => () => void
+  }
+  /**
+   * The tunnel the routes send the default through and the tunnel integration that is active. Absent, or reading `undefined` before
+   * the routes are published, the saved choice stands and no tunnel integration is known. A saved choice of the installed tunnel
+   * reads as Nym here while none is active, as it does for the routes.
+   */
+  readonly tunnel?: {
+    readonly defaultKind: () => TunnelKind | undefined
+    readonly integrationName: () => string | undefined
+    readonly onChange: (listener: () => void) => () => void
   }
   /** Reads `app.getAppMetrics()`; asked only when a popup is drawn. */
   readonly metrics: () => readonly ProcessMetric[]
@@ -114,12 +125,33 @@ function processFactsOf (info: ProcessInfo | undefined, serviceName: string, met
   }
 }
 
+/** The tunnel the setting names; anything else reads as Nym, the built-in one. */
+function savedKind (value: SettingValue): TunnelKind {
+  return value === 'socks5' || value === 'integration' ? value : 'nym'
+}
+
+/** The tunnel a node goes through when the default tunnel is `kind`: its name, and what its peers see of it. */
+function throughOf (kind: TunnelKind, integration: string | undefined): { readonly name: string, readonly seen: string } {
+  if (kind === 'nym') return { name: 'Nym', seen: "Nym's exit" }
+  if (kind === 'integration' && integration !== undefined) return { name: integration, seen: integration }
+  return { name: 'your tunnel', seen: 'your tunnel' }
+}
+
+/** What the Nym card says when Nym is not the default: the default tunnel, and the tunnel integration that serves the sites that chose it. */
+function insteadOf (kind: TunnelKind, integration: string | undefined): { readonly instead?: string, readonly alongside?: string } {
+  if (kind === 'nym') return {}
+  if (kind === 'integration') return { instead: integration === undefined ? 'the tunnel you installed' : `${integration}, the tunnel you installed` }
+  return integration === undefined ? {} : { alongside: integration }
+}
+
 export function createNetworksSource (env: NetworksEnv): NetworksSource {
   const now = env.now ?? Date.now
 
   function facts (metrics: readonly ProcessMetric[]): NetworkFacts {
     // The nodes run through the tunnel while the whole browser is on it and the person asked them to follow (ADR-0087); the card says which.
-    const through = env.settings.get('network.tunnel.everywhere') === true && env.settings.get('network.tunnel.nodes') === true ? (env.settings.get('network.route.kind') === 'nym' ? 'Nym' as const : 'your tunnel' as const) : undefined
+    const integration = env.tunnel?.integrationName()
+    const kind = env.tunnel?.defaultKind() ?? savedKind(env.settings.get('network.route.kind'))
+    const through = env.settings.get('network.tunnel.everywhere') === true && env.settings.get('network.tunnel.nodes') === true ? throughOf(kind, integration) : undefined
     const node = (source: LocalNodeSource, traffic: 'ipfs-node' | 'swarm-node', serviceName: string): NodeFacts => {
       const process = processFactsOf(source.processInfo(), serviceName, metrics)
       return { state: source.state(), traffic: env.traffic(traffic), ...(through === undefined ? {} : { through }), ...(process === undefined ? {} : { process }) }
@@ -132,7 +164,7 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
       lightClient: { view: env.lightClient.view(), enabled: env.settings.get('web3.lightClient') === true, forcedOff: env.lightClient.forcedOff(), ...(lightProcess === undefined ? {} : { process: lightProcess }) },
       ipfs: { ...node(env.ipfs, 'ipfs-node', SERVICE_NAMES.ipfs), enabled: order.find((row) => row.id === 'ipfs-node')?.mode !== 'off', gatewaysOn: order.some((row) => row.id === 'ipfs-gateways' && row.mode === 'on') },
       swarm: { ...node(env.swarm, 'swarm-node', SERVICE_NAMES.swarm), enabled: env.settings.get('web3.swarmNode') === true },
-      nym: { enabled: env.settings.get('network.nym.enabled') === true, ...(env.settings.isHeld?.('network.nym.enabled') === true ? { held: true } : {}), inUse: env.settings.get('network.route.kind') === 'nym' || env.nym.usedByRoutes?.() === true, state: env.nym.state(), tunnels: env.nym.tunnels(), ...(nymProcess === undefined ? {} : { process: nymProcess }) }
+      nym: { enabled: env.settings.get('network.nym.enabled') === true, ...(env.settings.isHeld?.('network.nym.enabled') === true ? { held: true } : {}), inUse: kind === 'nym' || env.nym.usedByRoutes?.() === true, ...insteadOf(kind, integration), state: env.nym.state(), tunnels: env.nym.tunnels(), ...(nymProcess === undefined ? {} : { process: nymProcess }) }
     }
   }
 
@@ -146,6 +178,7 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
       env.swarm.onChange(listener),
       env.nym.onChange(listener),
       ...(env.nym.onRoutesChange === undefined ? [] : [env.nym.onRoutesChange(listener)]),
+      ...(env.tunnel === undefined ? [] : [env.tunnel.onChange(listener)]),
       env.settings.onChange(({ key }) => { if (WATCHED.has(key)) listener() })
     ]
     return () => { for (const stop of stops) stop() }
