@@ -188,6 +188,8 @@ hr {
 .connection-glance { color: var(--wink-dim); font-size: 11px; }
 /* The amber words that say providers judged different levels: the Medium risk colours, which hold their contrast in both schemes. */
 .mix-differs { padding: 0 5px; border-radius: 4px; background: var(--wrisk-medium-bg); color: var(--wrisk-medium-fg); font-weight: 600; white-space: nowrap; }
+/* A provider warns about the page: the High risk colours, which hold their contrast in both schemes. Never dimmed like the glance above it. */
+.connection-warning { align-self: flex-start; margin-top: 2px; padding: 0 5px; border-radius: 4px; background: var(--wrisk-high-bg); color: var(--wrisk-high-fg); font-size: 11px; font-weight: 600; overflow-wrap: anywhere; }
 .icon-chevron { width: 16px; height: 16px; flex: none; color: var(--wink-dim); }
 
 /* --- Rows: capability switches, picked paths ----------------------- */
@@ -376,6 +378,14 @@ button.rung-help:hover { color: var(--wink); background: color-mix(in srgb, var(
 .provider-says { flex: none; margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 12px; }
 .provider-says.silent { color: var(--wink-dim); }
 .provider-says .web3-shield { width: 16px; height: 16px; }
+
+/* The Web3 Score page's warnings, one row each in the High risk colours, and the Security line under the level. */
+.warning-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.warning-row { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border-radius: 6px; background: var(--wrisk-high-bg); color: var(--wrisk-high-fg); }
+.warning-text { font-weight: 600; overflow-wrap: anywhere; }
+.warning-note { font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; }
+.security-line { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
+.security-note { margin: 0; color: var(--wink-dim); font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; }
 
 .evidence-list { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 12px; }
 .evidence-list dt { color: var(--wink-dim); }

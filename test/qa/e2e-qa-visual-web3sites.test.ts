@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
+import { markColor } from '../../src/renderer/pages/settings/passwords/passwords-model.js'
 import { appManifest, grantApp, pageCall, startAppServer } from '../app-behaviours/app-behaviour-support.js'
 import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
@@ -34,13 +35,19 @@ if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
-/** The port of a loopback site changes with every run and would change the pixels: every page that shows one is shown with the same port. */
+/** The address every loopback site is shown at. */
+const FIXED_ORIGIN = 'http://127.0.0.1:47000'
+
+/** The port of a loopback site changes with every run and would change the pixels: every page that shows one is shown with the same port, and a site's mark, whose colour is worked out from its address, wears the colour that address has. */
 async function fixPort (...pages: Page[]): Promise<void> {
   for (const page of pages) {
-    await page.evaluate(() => {
+    await page.evaluate((fixed) => {
       const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
-      for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) node.textContent = (node.textContent ?? '').replace(/127\.0\.0\.1:\d{4,5}/g, '127.0.0.1:47000')
-    })
+      for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) node.textContent = (node.textContent ?? '').replace(/127\.0\.0\.1:\d{4,5}/g, fixed.origin.slice('http://'.length))
+      for (const row of document.querySelectorAll<HTMLElement>('.w3s-toggle')) {
+        if (row.querySelector('.w3s-domain')?.textContent === fixed.origin) row.querySelector<HTMLElement>('.w3s-icon.mark')?.setAttribute('data-color', fixed.color)
+      }
+    }, { origin: FIXED_ORIGIN, color: markColor(FIXED_ORIGIN) })
   }
 }
 
