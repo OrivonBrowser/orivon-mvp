@@ -1561,7 +1561,7 @@ PT-S2-14-3  A private window runs on the profile's list and asks for nothing
 
 ### S2-15a Web3 Score Warnings and Security: format note, parser, mixer, UI
 
-```
+````
 PT-S2-15a-1  Two real providers, one warning: the header line, the tooltip, the sign on the mark, the Web3 Score page and the question read clearly and none softens
   Added:     2026-10-28, S2-15a, branch wip/int-S2-15a
   Check:     with two Web3 Score providers on and one warning that a known Level 4 site is phishing, the site info header shows a red "Warning from <provider>: phishing" line, the shield's tooltip ends with the warning, the Web3 mark carries a red "!", the Web3 Score page lists it with its note and names the lowest Security level, and the question the site asks with orivon.use leads with the red line and shows no row softened
@@ -1594,7 +1594,7 @@ PT-S2-15a-3  The question an app asks for its own high-risk grant leads with a p
   Failure:   a row of step 1 is shown as Medium, the red line is missing or cut, or step 3 is not softened (the warning of the first app leaked to the second)
   Evidence:  screenshots of both panels and of the key's rows
   Status:    open
-```
+````
 
 ### S2-15b Filter verdicts: provider block lists, union with a per-provider off switch, enforced
 
