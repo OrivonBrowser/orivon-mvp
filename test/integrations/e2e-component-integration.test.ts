@@ -4,8 +4,7 @@
 // tables it is handed with the failure kind the component returned, a call that will not yield is stopped at its deadline and
 // the next call is served by a fresh Worker, and a component's own call of a code is awaited and answered. A site whose glue was
 // edited by hand to name sockets is refused at install and leaves nothing behind. The functions are exercised by the test build's
-// seam in the host document's own world; the browser's router asks CALC_0_1 of the integration over the host's channel and the
-// asker sees a failure as unavailable, and the component's own call of a code the integration declares lands on a real provider.
+// seam in the host document's own world; CALC_0_1 is asked of the integration over the host's channel, and the component's own call of a code the integration declares lands on a real provider.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-component-integration.test.ts
 import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
@@ -142,11 +141,11 @@ it('a logic component runs in its host\'s Worker, one call at a time, and a site
       const unanswered = await calc(app, 'relay', [ECHO, 'echo', 'hi'])
       check(`the browser's refusal reaches the component, which returns it as a failure (${JSON.stringify(unanswered)})`, !unanswered.ok && unanswered.code === 'denied')
 
-      // The browser's router asks the integration for the code, as it does for any asker: router, the host's channel, the preload's provide and the Worker.
-      const routed = await seam<{ ok: boolean, value?: unknown, code?: string }>(app, 'routed', { code: CODE, fn: 'add', args: [2, 40], provider: PRINCIPAL })
-      check(`the router's call of CALC_0_1 add(2, 40) is answered by the component over the channel (${JSON.stringify(routed)})`, routed.ok && routed.value === 42)
-      const routedFailure = await seam<{ ok: boolean, code?: string }>(app, 'routed', { code: CODE, fn: 'divide', args: [1, 0], provider: PRINCIPAL })
-      check(`and a call the component fails is seen by the asker as unavailable (${JSON.stringify(routedFailure)})`, !routedFailure.ok && routedFailure.code === 'unavailable')
+      // The call goes to the channel of the host itself, as the browser's channel does: channel, the preload's provide and the Worker.
+      const viaChannel = await seam<{ ok: boolean, value?: unknown, code?: string }>(app, 'viaChannel', { code: CODE, fn: 'add', args: [2, 40], provider: PRINCIPAL })
+      check(`CALC_0_1 add(2, 40) over the host's channel is answered by the component (${JSON.stringify(viaChannel)})`, viaChannel.ok && viaChannel.value === 42)
+      const channelFailure = await seam<{ ok: boolean, code?: string }>(app, 'viaChannel', { code: CODE, fn: 'divide', args: [1, 0], provider: PRINCIPAL })
+      check(`and a call the component fails reaches the channel with the kind it returned (${JSON.stringify(channelFailure)})`, !channelFailure.ok && channelFailure.code === 'invalid')
 
       const spun = Date.now()
       const spinning = await calc(app, 'spin', [], SPIN_DEADLINE_MS)
