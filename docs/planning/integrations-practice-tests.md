@@ -1583,6 +1583,17 @@ PT-S2-15a-2  A provider still being asked holds back what a warning would forbid
   Failure:   step 2 shows the row as Medium (a provider that had not answered was taken for one that did not warn), or step 5 shows no warning line
   Evidence:  screenshots of both questions and the time the second provider took to answer
   Status:    open
+
+PT-S2-15a-3  The question an app asks for its own high-risk grant leads with a provider's warning of a Level 4 site, and shows no row softened
+  Added:     2026-10-29, S2-15a, branch wip/int-S2-15a
+  Check:     an app the chosen provider rates Level 4 and warns is a wallet drainer asks for an unrestricted network grant; the panel opens with the red warning line and the rows stay as risky as they are, where the same app without the warning is shown softened
+  Why here:  the end-to-end test serves one short-named provider and reads the panel's text and the rows' warning marks; whether the red line is seen first, whether a provider name of 40 characters fits it, and whether a person reads the unsoftened rows as the provider's doing, is only seen on a real run
+  Setup:     the branch's build; one provider on a public https host with a name of 40 characters, rating a known app Level 4 with a drainer warning, chosen in Integrations under Scores; the setting that softens a Level 4 on (the default); the app's manifest asks for an unrestricted network permission; a second known app the provider rates Level 4 without a warning
+  Steps:     1. Open the warned app and read the panel it opens with. 2. Answer Not now and open the key, then read its rows. 3. Open the second app and read its panel
+  Expected:  step 1 the first fact is a red line "Warning from <the provider>: wallet drainer" that fits the panel on one line or wraps whole, and the network row keeps its High chip and warning colour; step 2 each row of the key carries the warning colour; step 3 the panel shows the rows as Medium with the line saying the provider rates the app Level 4
+  Failure:   a row of step 1 is shown as Medium, the red line is missing or cut, or step 3 is not softened (the warning of the first app leaked to the second)
+  Evidence:  screenshots of both panels and of the key's rows
+  Status:    open
 ```
 
 ### S2-15b Filter verdicts: provider block lists, union with a per-provider off switch, enforced
