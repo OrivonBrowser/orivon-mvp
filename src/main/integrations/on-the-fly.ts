@@ -14,6 +14,8 @@ import { declarationHashOf, effectiveHosting } from '../../loader/manifest/integ
 import type { PageTracker } from '../children/page-tracker.js'
 import type { HostSpec } from '../integration-host/host-pool.js'
 import type { CodeProvider } from '../standards/standard-router.js'
+import { checkDeclaration } from './install-plan.js'
+import type { DeclarationContext } from './install-plan.js'
 import type { Refusal } from './install-refusals.js'
 import type { ScoreLevel } from './catalogue-service.js'
 import type { IntegrationBundles } from './integration-bundles.js'
@@ -33,6 +35,8 @@ export interface OnTheFlyDeps {
   readonly choices: OnTheFlyChoices
   /** The manifest the site's name leads to now, read through the loader; undefined for a site that is not a Web3site or cannot be read. */
   readonly read: (origin: string) => Promise<FirstManifestApp | undefined>
+  /** The root the site's pages are served from now (its pinned root), or undefined when none is known; a host runs only for pages that loaded the files it runs from. */
+  readonly servedRoot: (origin: string) => Promise<string | undefined>
   /** `checkDeclaration` over the registry as it is now: every reason the declaration may not run for its site. */
   readonly check: (declaration: Integration, origin: string) => readonly Refusal[]
   /** Whether the person installed this integration: an installed one answers for the whole browser, and is never run on the fly beside itself. */
@@ -82,9 +86,16 @@ export interface OnTheFly {
 interface Running {
   readonly origin: string
   readonly declarationHash: string
+  /** The root the host's files came from. */
+  readonly root: string | undefined
   readonly declaration: Integration
   readonly spec: HostSpec
   unwatch: () => void
+}
+
+/** The `check` of a site's declaration: `checkDeclaration` for the site's canonical origin, over the registry and standards as they are when it is asked. */
+export function declarationCheck (context: () => Omit<DeclarationContext, 'origin'>): OnTheFlyDeps['check'] {
+  return (declaration, origin) => checkDeclaration(declaration, { ...context(), origin })
 }
 
 const unavailable = (why: string): Error => new Error(`the integration cannot run now: ${why}`)
@@ -167,9 +178,15 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
     // A call still in flight when the last page closes would start a host nothing ends: nothing starts for a site with no page.
     if (deps.pages.countAt(origin) === 0) throw unavailable('its site has no page open')
     const held = running.get(principal)
-    if (held?.declarationHash === choice.declarationHash) return
+    const served = await deps.servedRoot(origin)
+    if (held?.declarationHash === choice.declarationHash) {
+      if (served !== undefined && held.root !== undefined && served !== held.root) throw unavailable('its page loaded other files')
+      return
+    }
     const read = await deps.read(origin)
     if (read === undefined) throw unavailable('its site cannot be read')
+    // A page that loaded one root is never answered by a host running the files of another.
+    if (served !== undefined && read.content?.cid !== undefined && served !== read.content.cid) throw unavailable('its page loaded other files')
     const declaration = read.manifest.integrations?.find((candidate) => candidate.id === declarationId)
     // A site that declares it differently has not been chosen: the choice is forgotten, and the sheet asks again.
     if (declaration === undefined || declarationHashOf(declaration) !== choice.declarationHash) {
@@ -211,7 +228,12 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
       await deps.bundles.release(origin)
       throw unavailable('its site has no page open')
     }
-    running.set(principal, { origin, declarationHash: choice.declarationHash, declaration, spec, unwatch: deps.pages.onceEmpty(origin, () => {
+    // Forgotten while the files were fetched: nothing may keep running for a choice that is gone.
+    if (deps.choices.get(origin, declarationId)?.declarationHash !== choice.declarationHash) {
+      await deps.bundles.release(origin)
+      throw unavailable('it was not chosen')
+    }
+    running.set(principal, { origin, declarationHash: choice.declarationHash, root: read.content?.cid, declaration, spec, unwatch: deps.pages.onceEmpty(origin, () => {
       inTurn(origin, async () => { await endPrincipal(principal) }).catch((error: unknown) => { log(`[on-the-fly] ending ${principal} with its site's last page failed: ${String(error)}`) })
     }) })
   }
@@ -234,6 +256,8 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
     const failures: unknown[] = []
     deps.choices.forget(origin)
     try {
+      // A start in flight finishes first, so the end below sees it.
+      await inTurn(origin, async () => {})
       await endOrigin(origin)
     } catch (error) {
       failures.push(error)

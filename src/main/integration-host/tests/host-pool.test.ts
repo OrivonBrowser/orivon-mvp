@@ -256,6 +256,25 @@ describe('ending a host', () => {
     expect(clearedKinds).toEqual(['on-the-fly', 'installed', undefined])
   })
 
+  it('leaves a host of the other kind alone when told which kind to end, and clears the session of the kind asked for when none runs', async () => {
+    const { pool, clearedKinds, forks } = setup()
+    await acquire(pool, 'x', { kind: 'installed' })
+    await pool.end(principalOf('x'), 'on-the-fly')
+    expect(clearedKinds).toEqual([])
+    expect(forks.hosts[0]?.closes.count).toBe(0)
+    await pool.end(principalOf('never-started'), 'on-the-fly')
+    expect(clearedKinds).toEqual(['on-the-fly'])
+  })
+
+  it('stops a host of the other kind, session cleared, before it starts the one now resolved', async () => {
+    const { pool, clearedKinds, forks } = setup()
+    await acquire(pool, 'x', { kind: 'on-the-fly' })
+    expect((await acquire(pool, 'x', { kind: 'installed' })).ok).toBe(true)
+    expect(clearedKinds).toEqual(['on-the-fly'])
+    expect(forks.hosts).toHaveLength(2)
+    expect(forks.hosts[0]?.closes.count).toBe(1)
+  })
+
   it('clears the session of a declaration that has no host, because a reinstall must start empty', async () => {
     const { pool, cleared, forks } = setup()
     await pool.end(principalOf('never-started'))

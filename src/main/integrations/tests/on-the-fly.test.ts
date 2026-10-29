@@ -4,13 +4,16 @@ import type { Principal } from '../../../broker/policy/principal.js'
 import type { Integration } from '../../../contracts/index.js'
 import type { FirstManifestApp } from '../../../loader/index.js'
 import { declarationHashOf } from '../../../loader/manifest/integrations.js'
+import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
+import type { StandardModule } from '../../../standards/module-format.js'
+import { createStandardRegistry } from '../../../standards/registry.js'
 import { createPageTracker } from '../../children/page-tracker.js'
 import type { HostSpec } from '../../integration-host/host-pool.js'
 import type { CodeProvider } from '../../standards/standard-router.js'
 import type { IntegrationBundles } from '../integration-bundles.js'
 import { createOnTheFlyChoices } from '../on-the-fly-choices.js'
 import type { OnTheFlyChoice } from '../on-the-fly-choices.js'
-import { SCORE_WAIT_MS, createOnTheFly } from '../on-the-fly.js'
+import { SCORE_WAIT_MS, createOnTheFly, declarationCheck } from '../on-the-fly.js'
 import type { OnTheFlyDeps } from '../on-the-fly.js'
 import { OTHER_ORIGIN, ORIGIN } from './support.js'
 
@@ -27,7 +30,7 @@ interface Rig {
   readonly pages: ReturnType<typeof createPageTracker>
   readonly choices: ReturnType<typeof createOnTheFlyChoices>
   readonly calls: string[]
-  readonly site: { integrations: readonly Integration[], cid: string, installed: Set<Principal>, refusals: Array<{ code: string, words: string }> }
+  readonly site: { integrations: readonly Integration[], cid: string, served: string | undefined, installed: Set<Principal>, refusals: Array<{ code: string, words: string }> }
   readonly staging: { fail: boolean, hold: Promise<void> | undefined }
 }
 
@@ -36,7 +39,7 @@ function rig (over: Partial<OnTheFlyDeps> = {}): Rig {
   pages.recordPageOpened(ORIGIN)
   const choices = createOnTheFlyChoices(null)
   const calls: string[] = []
-  const site: Rig['site'] = { integrations: [PRICE, NOT_FLY, RESOLVER], cid: 'bafyroot', installed: new Set(), refusals: [] }
+  const site: Rig['site'] = { integrations: [PRICE, NOT_FLY, RESOLVER], cid: 'bafyroot', served: 'bafyroot', installed: new Set(), refusals: [] }
   const staging: Rig['staging'] = { fail: false, hold: undefined }
   const bundles: OnTheFlyDeps['bundles'] = {
     stage: vi.fn(async () => {
@@ -51,6 +54,7 @@ function rig (over: Partial<OnTheFlyDeps> = {}): Rig {
   } satisfies Pick<IntegrationBundles, 'stage' | 'hasFetched' | 'pin' | 'bundleStorageFor' | 'release'>
   const otf = createOnTheFly({
     choices,
+    servedRoot: async () => site.served,
     read: async () => readOf(site.integrations, site.cid),
     check: () => site.refusals as never,
     isInstalled: (principal) => site.installed.has(principal),
@@ -330,18 +334,54 @@ describe('starting the host', () => {
     await vi.waitFor(() => { expect(r.otf.hostSpecOf(NODE)).toBeNull() })
   })
 
-  it('keeps the files it started with while a page is open, and takes the ones the name leads to after the last page closed', async () => {
+  it('keeps answering the page that loaded its files after the name moves, and refuses a page that loaded the files the name leads to now', async () => {
     const r = rig()
     await chosen(r)
     await r.otf.prepare(NODE)
-    r.site.cid = 'bafynew'
     await r.otf.prepare(NODE)
     expect(r.calls.filter((call) => call === 'stage')).toHaveLength(1)
+    r.site.cid = 'bafynew'
+    r.site.served = 'bafynew'
+    await expect(r.otf.prepare(NODE)).rejects.toThrow('other files')
+    expect(r.calls.filter((call) => call === 'stage')).toHaveLength(1)
+  })
+
+  it('does not start a host from files other than the ones the asking page loaded', async () => {
+    const r = rig()
+    await chosen(r)
+    r.site.cid = 'bafynew'
+    await expect(r.otf.prepare(NODE)).rejects.toThrow('other files')
+    expect(r.calls).toEqual([])
+    expect(r.otf.hostSpecOf(NODE)).toBeNull()
+  })
+
+  it('takes the files the name leads to once the last page closed and a page of them is open', async () => {
+    const r = rig()
+    await chosen(r)
+    await r.otf.prepare(NODE)
     r.pages.recordPageClosed(ORIGIN)
     await vi.waitFor(() => { expect(r.otf.hostSpecOf(NODE)).toBeNull() })
+    r.site.cid = 'bafynew'
+    r.site.served = 'bafynew'
     r.pages.recordPageOpened(ORIGIN)
     await r.otf.prepare(NODE)
     expect(r.calls.filter((call) => call === 'stage')).toHaveLength(2)
+  })
+
+  it('does not keep a host started for a choice forgotten while its files were fetched', async () => {
+    const r = rig()
+    await chosen(r)
+    let release: () => void = () => {}
+    r.staging.hold = new Promise<void>((resolve) => { release = resolve })
+    const starting = r.otf.prepare(NODE)
+    const refused = expect(starting).rejects.toThrow('not chosen')
+    await vi.waitFor(() => { expect(r.calls).toContain('stage') })
+    const forgetting = r.otf.forget(ORIGIN)
+    release()
+    await refused
+    await forgetting
+    expect(r.otf.hostSpecOf(NODE)).toBeNull()
+    expect(r.calls).toContain(`release ${ORIGIN}`)
   })
 
   it('starts over when the person chose the declaration again after the site changed it', async () => {
@@ -429,5 +469,34 @@ describe('forgetting', () => {
     expect(r.choices.get(ORIGIN, 'price')).toBeUndefined()
     expect(r.otf.hostSpecOf(NODE)).toBeNull()
     expect(r.calls).toContain(`end ${NODE}`)
+  })
+})
+
+describe('the declaration check as the browser wires it', () => {
+  const COMMUNITY = 'PRICE_0_1@pricesite.eth'
+  const base = OFFICIAL_MODULES.find((module) => module.code === 'BTC_PRICE_0_1') as StandardModule
+  const view = createStandardRegistry([...OFFICIAL_MODULES, { ...base, code: COMMUNITY } as StandardModule]).asView()
+  const declaration: Integration = { type: 'network-node', id: 'price', name: 'Price node', codes: [COMMUNITY], entry: 'node.html', onTheFly: true }
+  const SITE_ORIGIN = 'https://pricesite.eth'
+  const wired = (origin: string): ReturnType<typeof rig> => {
+    const r = rig({
+      check: declarationCheck(() => ({ entries: [], standards: { view }, revocationFor: () => undefined, skipRunnableGate: true })),
+      read: async () => ({ ...readOf([declaration]), canonicalOrigin: origin })
+    })
+    r.pages.recordPageOpened(origin)
+    return r
+  }
+
+  it('offers a community code to its definer', async () => {
+    const r = wired(SITE_ORIGIN)
+    expect((await r.otf.offersFor(SITE_ORIGIN, COMMUNITY)).map((offer) => offer.declarationId)).toEqual(['price'])
+  })
+
+  it('applies the definer rule with the origin it is given: its own site passes, any other is refused in the governance words', () => {
+    const check = declarationCheck(() => ({ entries: [], standards: { view }, revocationFor: () => undefined, skipRunnableGate: true }))
+    const defining: Integration = { type: 'standard', id: 'std', name: 'Std', code: COMMUNITY, module: 'std.json', hash: 'a'.repeat(64) }
+    expect(check(defining, SITE_ORIGIN)).toEqual([])
+    expect(check(defining, 'https://other.eth').map((refusal) => refusal.words)).toEqual(['PRICE_0_1@pricesite.eth can be defined only by pricesite.eth, and this site is other.eth.'])
+    expect(check(defining, `${SITE_ORIGIN}/`).map((refusal) => refusal.code)).toEqual(['unsafe-origin'])
   })
 })

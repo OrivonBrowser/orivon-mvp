@@ -28,7 +28,8 @@ one of the site's pages is open.
 - **A host of its own for each declaration, in memory.** The host is the one sealed host of ADR-TBD (integration hosting), served
   from the verified tree the site's page loaded and not from the bundles of installed integrations. Its session has no `persist:`
   prefix, in normal and private windows alike, and is cleared each time the host ends, so nothing a site stores in its own copy
-  outlives the pages that ran it.
+  outlives the pages that ran it. A call from a page that loaded other files than the host runs from is answered as if the
+  integration were not there, until the host ends with the last page.
 - **It lives with the site's pages.** The host starts on a call only while the site has a page open, is checked again when it is up,
   and ends when the shared page count of the origin reaches zero. A reload passes through zero and the host starts again. The code
   grants the site's copy was given this time end with it.

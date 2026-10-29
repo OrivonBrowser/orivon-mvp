@@ -217,12 +217,13 @@ export function createIntegrationHostSubsystem (): Subsystem {
         ...made,
         start: kept.start,
         // The server goes first, so no connection is accepted for a host that is on its way out. An integration that is removed leaves nothing behind: not its host, its session, or the record of how it answered.
-        end: async (principal) => {
+        // With a kind, only a host of that kind goes, and the record of an installed integration of the same principal stays.
+        end: async (principal, kind) => {
           try {
-            await tunnels.stop(principal)
-            await made.end(principal)
+            if (kind === undefined) await tunnels.stop(principal)
+            await made.end(principal, kind)
           } finally {
-            kept.forget(principal)
+            if (kind === undefined || specOf(principal) === null) kept.forget(principal)
           }
         },
         onFork: (observer) => { observers.push(observer) },

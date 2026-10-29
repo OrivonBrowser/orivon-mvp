@@ -17,9 +17,8 @@ import { publishOnTheFly } from '../registry.js'
 import type { Subsystem } from '../registry.js'
 import { hostedChannelsOf } from '../standards/hosted-providers.js'
 import { createIntegrationProvider } from '../standards/integration-provider.js'
-import { checkDeclaration } from './install-plan.js'
 import { createIntegrationBundles } from './integration-bundles.js'
-import { createOnTheFly } from './on-the-fly.js'
+import { createOnTheFly, declarationCheck } from './on-the-fly.js'
 import { createOnTheFlyChoices } from './on-the-fly-choices.js'
 import { INTEGRATIONS_DIR } from './stored-file.js'
 
@@ -52,21 +51,21 @@ export const onTheFlySubsystem: Subsystem = {
 
     const onTheFly = createOnTheFly({
       choices,
+      servedRoot: async (origin) => (await loader.pinFor(origin))?.content?.cid,
       read: async (origin) => {
         const read = await loader.readManifest(`${origin}/`)
         return read.kind === 'app' ? read : undefined
       },
-      check: (declaration, origin) => checkDeclaration(declaration, {
-        origin,
+      check: declarationCheck(() => ({
         entries: integrations.entries(),
         standards: { view: standards.view, providers: standards.providers },
         revocationFor: integrations.revocationFor,
         ...(onTheFlySkipsHostingCheck() ? { skipRunnableGate: true } : {})
-      }),
+      })),
       isInstalled: (principal) => integrations.entries().some((entry) => !entry.builtIn && entry.principal === principal),
       pages: pageTracker,
       bundles,
-      endHost: async (principal) => { await ctx.integrationHost?.end(principal) },
+      endHost: async (principal) => { await ctx.integrationHost?.end(principal, 'on-the-fly') },
       endVisit: (principal) => { broker.use.endIntegrationVisit(principal) },
       forgetGrants: (principal) => { broker.use.forgetPrincipal(principal) },
       providerFor: (choice) => createIntegrationProvider({

@@ -298,6 +298,7 @@ A declaration with `onTheFly` is not added to the browser: it is the site's own 
   told what a browser without the integration tells them.
 - **How it runs.** A sealed host of its own for the declaration, in memory (`integration-otf-<64 hex>`), serving the verified
   files the site's page loaded. It starts on a call, ends with the site's last page, and its session is cleared each time it ends.
+  A call from a page that loaded other files is answered as unavailable.
 - **What forgets it.** Delete of the site, and Clear data (site settings forget the choice; cookies and site data end the hosts).
 
 ## The kill switch

@@ -81,9 +81,10 @@ export interface HostPool {
   /**
    * Ends the host of `principal` for good: stops its supervisor (a bare kill would restart it), waits for the process to exit,
    * clears every kind of data of its session, and forgets it, so a later host of the same declaration starts new and empty.
-   * Clears the session when there is no host too. Rejects when the exit does not come.
+   * Clears the session when there is no host too. Rejects when the exit does not come. With `kind`, a host of the other kind is left
+   * alone (an installed integration is not the on-the-fly one of the same declaration).
    */
-  end: (principal: Principal) => Promise<void>
+  end: (principal: Principal, kind?: HostSpec['kind']) => Promise<void>
   /** The principal whose host holds the main end `port` of its channel. The channel takes who is speaking from here, never from a message. */
   principalOfPort: (port: HostPort) => Principal | undefined
   /** The adapter of the process that runs the host of `principal` now, if one does. */
@@ -227,6 +228,11 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
     if (deps.privateSession && spec.kind === 'installed' && !spec.allowedInPrivate) return refused('private-window')
     let entry = entries.get(principal)
     if (entry?.stopping === true) return refused('ending')
+    // A host of the other kind (the site's own copy, once the integration is installed) leaves, its session cleared, before this one starts.
+    if (entry !== undefined && entry.spec.kind !== spec.kind) {
+      await end(principal)
+      entry = undefined
+    }
     if (entry === undefined) {
       entry = make(spec, resolve)
       entries.set(principal, entry)
@@ -258,9 +264,11 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
     await exited(entry)
   }
 
-  const end = async (principal: Principal): Promise<void> => {
+  const end = async (principal: Principal, kind?: HostSpec['kind']): Promise<void> => {
     const parsed = parsePrincipal(principal)
     if (parsed?.kind !== 'integration') throw new Error('only an integration has a host')
+    const present = entries.get(principal)
+    if (kind !== undefined && present !== undefined && present.spec.kind !== kind) return
     const running = endings.get(principal)
     if (running !== undefined) return await running
     const work = (async () => {
@@ -270,7 +278,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
         entry.supervisor.stop()
         await exited(entry)
       }
-      await deps.clearStorage(parsed.origin, parsed.declarationId, entry?.spec.kind)
+      await deps.clearStorage(parsed.origin, parsed.declarationId, entry?.spec.kind ?? kind)
       entries.delete(principal)
     })().finally(() => { endings.delete(principal) })
     endings.set(principal, work)
