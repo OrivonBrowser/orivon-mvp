@@ -74,7 +74,7 @@ const TABLE = window.callTable ?? { head: HEAD, gateways: [], calls: {} }
 /** The most lookups the standard has a node follow in one call. */
 const MAX_LOOKUPS = 4
 
-const hexOf = (bytes) => `0x${Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')}`
+const hexOf = (value) => typeof value === 'string' ? value.toLowerCase() : `0x${Array.from(new Uint8Array(value), (byte) => byte.toString(16).padStart(2, '0')).join('')}`
 const bytesOf = (hex) => Uint8Array.from((hex.slice(2).match(/../g) ?? []), (pair) => Number.parseInt(pair, 16))
 const answer = (fields) => ({ data: null, revert: null, offchainLookup: null, ...fields })
 

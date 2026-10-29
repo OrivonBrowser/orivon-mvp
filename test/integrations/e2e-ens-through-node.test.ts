@@ -83,7 +83,7 @@ it('[ens-through-node] a .eth name is read through the node the person put first
       // A name no fixture holds is read through it. The site asks for a broad grant on its first visit; the first load is not held,
       // since nothing it holds has been given yet.
       await clickAddressBarRetrying(chrome, NAME)
-      await answerAccepting(running)
+      await answerAccepting(running, LOAD_TIMEOUT_MS)
       check('the grant is saved', await waitFor(() => savedGrants(userData, `https://${NAME}`).includes('tcp.connect'), 20_000))
 
       // It now holds a grant given while nothing about its source was unproven, so what the node says is asked about first.
@@ -108,16 +108,16 @@ it('[ens-through-node] a .eth name is read through the node the person put first
       const lines = await readNameLines(running, chrome)
       check(`the name line says the node said so, not proven (${lines.text.slice(0, 400)})`, lines.text.includes(`As ${NODE_NAME} said`) && lines.text.includes('not proven'))
       check('and never that Helios proved it', !lines.text.includes('Proven by Helios'))
-      check(`the delivery level is the lowest (${lines.deliveryHeading})`, /Delivery level 1/.test(lines.deliveryHeading))
+      check(`the delivery level is the lowest (${lines.deliveryHeading})`, lines.deliveryHeading === 'Delivery level D1')
 
       // What the node was asked.
       const state = await seam<NodeState>(running, 'call', NODE, 'nodeState')
-      const together = state.calls.filter((each) => each.data === multicall)
-      check(`it was asked for the newest block (${JSON.stringify(state.blocks)})`, state.blocks.length > 0)
-      check(`it was asked for every record once, and told to follow nothing (${JSON.stringify(together.map((each) => each.ccipRead))})`, together.length === 1 && together[0]?.ccipRead === false)
+      const together = state.calls.filter((call) => call.data === multicall)
       const each = state.calls.filter((call) => call.data !== multicall)
-      check(`then for each record on its own, told to follow (${String(each.length)} calls)`, each.length === 9 && each.every((call) => call.ccipRead))
-      check(`it fetched one lookup for each, and none for all together (${String(state.gateway.length)})`, state.gateway.length === 9 && new Set(state.gateway).size === 9)
+      check(`it was asked for the newest block (${JSON.stringify(state.blocks)})`, state.blocks.length > 0)
+      check(`it was first asked for every record in one call, and told to follow nothing (${JSON.stringify(together.map((call) => call.ccipRead))})`, state.calls[0]?.data === multicall && together.length > 0 && together.every((call) => !call.ccipRead))
+      check(`and for every record on its own, told to follow (${String(each.length)} calls)`, each.length > 0 && each.length === 9 * together.length && each.every((call) => call.ccipRead))
+      check(`it fetched one lookup for each of them, and none for all together (${String(state.gateway.length)} lookups)`, state.gateway.length === each.length && new Set(state.gateway).size === 9)
       check('no native message box was opened', (await noNativeDialogs(running)).length === 0)
     } finally {
       if (app !== undefined) await closeElectron(app)

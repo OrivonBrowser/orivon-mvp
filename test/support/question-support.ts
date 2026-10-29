@@ -217,8 +217,8 @@ export async function answerAndRead (app: App, label: string): Promise<QuestionT
 }
 
 /** Waits for the panel and presses its first listed button, the accepting one in every consent question (`Allow`, or `Grant all` where the question is a panel of switches), returning what it said first. */
-export async function answerAccepting (app: App): Promise<QuestionText> {
-  const page = await waitQuestion(app)
+export async function answerAccepting (app: App, timeoutMs?: number): Promise<QuestionText> {
+  const page = await waitQuestion(app, timeoutMs)
   const said = await readQuestion(page)
   await page.waitForSelector('.q:not(.arming)')
   await pressButton(page, '.q .btn-row .btn[data-button="0"]')
