@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { OrivonUse } from '../../../contracts/standards.js'
 import { createComponentHost } from '../integration-component-host.js'
 import type { ComponentWorker, ProvidedCallContext } from '../integration-component-host.js'
-import type { FromComponent, ToComponent } from '../integration-component-protocol.js'
+import type { NetSession } from '../integration-component-net.js'
+import type { FromComponent, NetOutcome, ToComponent } from '../integration-component-protocol.js'
 import { integer, text } from './support/component-logic.js'
 
 class FakeWorker implements ComponentWorker {
@@ -20,7 +21,7 @@ class FakeWorker implements ComponentWorker {
 
 const settled = async (): Promise<void> => { for (let turn = 0; turn < 6; turn += 1) await Promise.resolve() }
 
-function rig (use: OrivonUse = (async () => null) as unknown as OrivonUse): {
+function rig (use: OrivonUse = (async () => null) as unknown as OrivonUse, network: { egress?: () => Promise<boolean>, net?: () => NetSession } = {}): {
   workers: FakeWorker[]
   host: ReturnType<typeof createComponentHost>
   context: (overrides?: Partial<ProvidedCallContext>) => ProvidedCallContext
@@ -36,8 +37,9 @@ function rig (use: OrivonUse = (async () => null) as unknown as OrivonUse): {
       workers.push(worker)
       return worker
     },
-    start: { glue: 'https://x.example/g.js', base: 'https://x.example/', egress: false },
+    start: { glue: 'https://x.example/g.js', base: 'https://x.example/' },
     use,
+    ...network,
     now: () => clock.now,
     setTimer: (callback, ms) => { const timer = { callback, ms, cleared: false }; timers.push(timer); return timer },
     clearTimer: (timer) => { (timer as { cleared: boolean }).cleared = true }
@@ -315,3 +317,98 @@ describe('a Worker that is still starting', () => {
   })
 })
 
+
+/** A session that answers every request with `outcome` and notes the requests and its own end. */
+function fakeSession (outcome: NetOutcome = { ok: true, value: { kind: 'done' } }): NetSession & { requests: unknown[], closed: boolean } {
+  const session = { requests: [] as unknown[], closed: false, handle: async (request: unknown) => { session.requests.push(request); return outcome }, close: () => { session.closed = true } }
+  return session
+}
+
+describe('a component that holds the network', () => {
+  const netMessage = (id: number, request: unknown = { op: 'lookup', hostname: 'a.example' }): FromComponent => ({ type: 'component-net', id, request } as FromComponent)
+  const netReplies = (worker: FakeWorker): Array<Extract<ToComponent, { type: 'component-net-reply' }>> => worker.posted.filter((message): message is Extract<ToComponent, { type: 'component-net-reply' }> => message.type === 'component-net-reply')
+
+  it('starts the Worker with sockets only when the browser says the integration holds its network at that start', async () => {
+    let holds = true
+    const sessions: Array<ReturnType<typeof fakeSession>> = []
+    const { host, workers, context } = rig(undefined, { egress: async () => holds, net: () => { sessions.push(fakeSession()); return sessions.at(-1)! } })
+    const first = host.call('C', 'add', [1, 1], context())
+    await settled()
+    expect(workers[0]!.posted[0]).toMatchObject({ type: 'integration-component', egress: true })
+    await ready(workers[0]!)
+    holds = false
+    workers[0]!.emit({ type: 'component-failed', reason: 'the browser ended the component' })
+    await expect(first).rejects.toMatchObject({ code: 'unavailable' })
+    host.call('C', 'add', [1, 1], context()).catch(() => undefined)
+    await settled()
+    expect(workers).toHaveLength(2)
+    expect(workers[1]!.posted[0]).toMatchObject({ type: 'integration-component', egress: false })
+    expect(sessions).toHaveLength(1)
+  })
+
+  it('starts every Worker socketless when the document was given no network, whatever the browser would say', async () => {
+    const { host, workers, context } = rig(undefined, { egress: async () => true })
+    host.call('C', 'add', [1, 1], context()).catch(() => undefined)
+    await settled()
+    expect(workers[0]!.posted[0]).toMatchObject({ egress: false })
+  })
+
+  it('starts socketless when the question cannot be answered', async () => {
+    const { host, workers, context } = rig(undefined, { egress: async () => { throw new Error('gone') }, net: () => fakeSession() })
+    host.call('C', 'add', [1, 1], context()).catch(() => undefined)
+    await settled()
+    expect(workers[0]!.posted[0]).toMatchObject({ egress: false })
+  })
+
+  it('answers the Worker\'s requests through the session of that Worker, by the id the Worker gave', async () => {
+    const session = fakeSession({ ok: false, code: 'denied' })
+    const { host, workers, context } = rig(undefined, { egress: async () => true, net: () => session })
+    host.call('C', 'add', [1, 1], context()).catch(() => undefined)
+    await settled()
+    workers[0]!.emit(netMessage(7))
+    await settled()
+    expect(session.requests).toEqual([{ op: 'lookup', hostname: 'a.example' }])
+    expect(netReplies(workers[0]!)).toEqual([{ type: 'component-net-reply', id: 7, outcome: { ok: false, code: 'denied' } }])
+  })
+
+  it('refuses a request from a Worker started without the network, and answers nothing once the Worker is gone', async () => {
+    const { host, workers, context } = rig()
+    host.call('C', 'add', [1, 1], context()).catch(() => undefined)
+    await settled()
+    workers[0]!.emit(netMessage(1))
+    await settled()
+    expect(netReplies(workers[0]!)).toEqual([{ type: 'component-net-reply', id: 1, outcome: { ok: false, code: 'denied' } }])
+  })
+
+  it('closes the session, and so every socket the Worker held, when the Worker is stopped by a deadline, fails, or the host closes', async () => {
+    const sessions: Array<ReturnType<typeof fakeSession>> = []
+    const { host, workers, context, timers } = rig(undefined, { egress: async () => true, net: () => { sessions.push(fakeSession()); return sessions.at(-1)! } })
+    const spinning = host.call('C', 'spin', [], context())
+    await settled()
+    await ready(workers[0]!)
+    timers.find((timer) => timer.ms === 5000)!.callback()
+    await expect(spinning).rejects.toMatchObject({ code: 'timeout' })
+    expect(sessions[0]!.closed).toBe(true)
+    host.call('C', 'add', [1, 1], context()).catch(() => undefined)
+    await settled()
+    workers[1]!.onerror?.({})
+    expect(sessions[1]!.closed).toBe(true)
+    host.call('C', 'add', [1, 1], context()).catch(() => undefined)
+    await settled()
+    host.close()
+    expect(sessions[2]!.closed).toBe(true)
+  })
+
+  it('gives the background instance sockets of its own, and closes them when it stops', async () => {
+    const sessions: Array<ReturnType<typeof fakeSession>> = []
+    const { host, workers } = rig(undefined, { egress: async () => true, net: () => { sessions.push(fakeSession()); return sessions.at(-1)! } })
+    const started = host.background.start()
+    await settled()
+    expect(workers[0]!.posted[0]).toMatchObject({ role: 'background', egress: true })
+    await ready(workers[0]!, true)
+    await started
+    host.background.stop()
+    expect(sessions).toHaveLength(1)
+    expect(sessions[0]!.closed).toBe(true)
+  })
+})

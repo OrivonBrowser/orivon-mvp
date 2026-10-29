@@ -23,6 +23,7 @@ import type { IntegrationsService } from './integrations-service.js'
 import { withAskEachTime } from './link-scheme-rows.js'
 import { checkComponent } from './component-checks.js'
 import { checkItem } from './item-checks.js'
+import { REACH_CLASS_BY_TYPE } from './reach-tables.js'
 import type { ProviderCheckDeps } from './provider-checks.js'
 import { alreadyAdded, bundleUnavailable, declaredDifferently, fileMissing, moduleInvalid, notSaved, otherBundle, tooLarge, tooMany } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
@@ -127,7 +128,7 @@ async function checkAll (deps: InstallRunDeps, plan: InstallPlan, items: readonl
   const modules = new Map<string, StandardModule>()
   const reports = new Map<string, ConformanceReport>()
   for (const item of items) {
-    const refused = await checkComponent(item.declaration, conformance.files)
+    const refused = await checkComponent(item.declaration, conformance.files, REACH_CLASS_BY_TYPE[item.declaration.type] === 'egress')
     if (refused !== undefined) return { refusal: refused }
     const checked = await checkItem(item.declaration, { provider: deps.provider, conformance })
     if (!checked.ok) return { refusal: checked.refusal }
