@@ -49,9 +49,9 @@ function exhausted (what: string, attempts: readonly Attempt[], installed?: Inst
   return new ResolutionError(failure, `${what} (${reasons})`, sourceFault)
 }
 
-/** A web server's files are checked against the DDOC record of the name, so its row is handed that record with the one it loads. */
-function anchorsFor (row: string, records: readonly NameRecord[]): NameRecord[] {
-  return row === 'https' || row === 'http' ? records.filter((record) => record.type === 'ddoc') : []
+/** A web server's files are checked against the DDOC record of the name, so its row is handed that record with the one it loads; so is a source that says it checks files that way. */
+function anchorsFor (row: string, records: readonly NameRecord[], gatherer: DataGatherer | undefined): NameRecord[] {
+  return row === 'https' || row === 'http' || gatherer?.checksDdoc === true ? records.filter((record) => record.type === 'ddoc') : []
 }
 
 /** The host of the first web server a record of `records` names, for the offer to load from it. */
@@ -205,7 +205,7 @@ export class ProtocolRegistry {
       throw new SourceHeld(candidate.row, `${name} keeps data in this browser, and a plain HTTP server is a source Orivon cannot check, so it is not read for a comparison`, serverOf([candidate.record]))
     }
     request.signal.throwIfAborted()
-    return await gatherer.mount(name, [candidate.record, ...anchorsFor(candidate.row, records)], request.signal, request.partition)
+    return await gatherer.mount(name, [candidate.record, ...anchorsFor(candidate.row, records, gatherer)], request.signal, request.partition)
   }
 
   private async walkRecords (name: string, records: readonly NameRecord[], request: WalkRequest): Promise<WalkedSite> {
@@ -277,7 +277,7 @@ export class ProtocolRegistry {
       request.loading?.(step.row)
       const timed = deadlineSignal(signal, budget)
       try {
-        const mounted = await unlessAborted(gatherer.mount(name, [step.record, ...anchorsFor(step.row, records)], timed.signal, partition, { fallback }), timed.timeout)
+        const mounted = await unlessAborted(gatherer.mount(name, [step.record, ...anchorsFor(step.row, records, gatherer)], timed.signal, partition, { fallback }), timed.timeout)
         const report = checkedReport(mounted, type, step.record)
         const reason = consented.has(step.row) ? mounted.servedFrom?.reason ?? rowWordsOf(step.row)?.yes ?? GENERIC_YES : mounted.servedFrom?.reason
         const servedFrom: ServedFrom = { ...mounted.servedFrom, source: step.row, record: type, checks: checksOf(mounted.root, type, report), ...(reason !== undefined && { reason }), failed }

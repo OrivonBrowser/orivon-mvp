@@ -14,7 +14,7 @@ import { startTunnelProtocols } from './tunnel-protocols.js'
 import { NodeLinks } from './node-link.js'
 import { SourceConsent } from './gateway-consent.js'
 import { MAX_LOAD_ROWS } from './protocol.js'
-import type { FromHost, HostLoadChoice, LoadChoice, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, SiteProvenance, TunnelRoute } from './protocol.js'
+import type { FromHost, HostLoadChoice, LoadChoice, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
 import { createVerifierServer } from './serve/server.js'
 import type { ClientLane, LightClientPace } from './light-client/light-client.js'
 import { paceOn } from './pace.js'
@@ -93,6 +93,8 @@ export interface RunningHost {
   ipfsLookup: (allowed: boolean) => void
   /** The person changed the load order: no mount made under the old one is served again, and the next one follows this. */
   loadOrder: (order: readonly LoadRow[]) => void
+  /** Main's answer to a call to a source that runs as a page. */
+  gatherReply: (message: Extract<ToHost, { type: 'gather-reply' }>) => void
 }
 
 /**
@@ -191,6 +193,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     answer,
     node: (notice) => { nodes.notice(notice) },
     ipfsLookup: (allowed) => { controls.lookupService = allowed },
+    gatherReply: (message) => { stores.gather.reply(message) },
     loadOrder: (next) => {
       order = next
       for (const { sites: table, code, registry: of } of everySites) table.setOrder(code ? codeOrderOf(next, of.installedRows()) : next)

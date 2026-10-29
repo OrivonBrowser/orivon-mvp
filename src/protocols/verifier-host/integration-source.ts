@@ -1,0 +1,483 @@
+// The load-order rows installed integrations brought that run as pages: a site is read from the source one 1 MiB chunk at a time, through
+// main (`gather-asker.ts`), and nothing the source says is taken on trust beyond what the core's checks (`standards/record-identity.ts`) allow.
+// Rationale: README.md's Design notes.
+
+import { randomBytes } from 'node:crypto'
+import { canonicalAssetPath } from '../../broker/policy/canonical-path.js'
+import { bundleTreeFromLeaves } from '../../broker/policy/bundle-hash.js'
+import { DDOC_PATH, MAX_DDOC_BYTES, parseDdocDeclaration } from '../../loader/ddoc-declaration.js'
+import { leafOf } from '../../loader/leaf-hash.js'
+import type { LoadSource } from '../protocol.js'
+import { BUILTIN_ROW_IDS, isRowId } from '../resolution/load-order.js'
+import type { ContentPointer, NameRecord, PointerStep } from '../resolution/records.js'
+import { IDENTITY_TEXT, ResolutionError } from '../resolution/records.js'
+import { firstStep } from '../resolution/pointer-chain.js'
+import { recordTypeOf } from '../resolution/walk.js'
+import type { DataGatherer, DdocReport, GatherRange, GatheredFile, MountedSite, Refusal } from '../resolution/providers.js'
+import { GatherCallFailed } from './gather-asker.js'
+import type { GatherAsker } from './gather-asker.js'
+import { partitionStoreKey } from './partition-key.js'
+import { servedContentType } from './record-source.js'
+import type { ByteBudget } from './record-source.js'
+import { BufferBudget, MAX_BUFFERED_BYTES } from './serve/send-body.js'
+import {
+  GATHER_RECORD_TYPES, MAX_ENDPOINT_SOURCES, MAX_ENDPOINT_SOURCE_NAME, MAX_GATHER_HOPS, MAX_GATHER_PATH, MAX_GATHER_READ_BYTES, MAX_GATHER_REFUSALS, MAX_GATHER_VALUE, MAX_MOUNT_ID,
+  clipMessage
+} from './protocol.js'
+import type { GatherCall, GatherRecordType, GatherSource, HostConfig } from './protocol.js'
+
+/** The most one file may weigh, whichever way it is read: a 2 GiB site file is read in 2048 chunks. */
+export const MAX_GATHER_FILE_BYTES = 2 * 1024 * 1024 * 1024
+
+/** How many calls one row has outstanding at once, so a page loading many files at once cannot fill the calls in flight main allows a code. */
+const CALLS_AT_ONCE = 8
+/** The chunks one mount keeps for the request that follows the one that read them (a size query, then a range), and for how long. */
+const KEPT_CHUNKS = 4
+const KEPT_MS = 10_000
+/** How long a file read whole to be checked waits for room in the budget. */
+const BUDGET_WAIT_MS = 10_000
+const MOUNT_DEADLINE_MS = 30_000
+const READ_DEADLINE_MS = 30_000
+const REPORT_DEADLINE_MS = 10_000
+const MOUNT_ID = /^[\x21-\x7e]{1,64}$/
+const SHOWN_TEXT = /^[\x20-\x7e]{1,1024}$/
+const HOP_TEXT = /^[\x21-\x7e]{1,512}$/
+const DECIMAL = /^(?:0|[1-9]\d{0,19})$/
+const INDEX = 'index.html'
+
+/** What the person is told when a source that runs as a page would serve a site that has a tunnel on by itself. */
+export const INTEGRATION_NOT_TUNNELLED = 'this source runs as a page outside the tunnel, and a website that has a tunnel on by itself is not read through it; turn the tunnel off for the site, or put the whole browser on that tunnel, to load it from this source'
+
+const unavailable = (message: string): ResolutionError => new ResolutionError('unavailable', clipMessage(message))
+const fault = (message: string): ResolutionError => new ResolutionError('unverifiable', clipMessage(message), true)
+
+/** The value of `pointer` in the one spelling the record type's identifiers use, which a source is mounted with; undefined when the type does not load this pointer. */
+export function gatherValueOf (type: GatherRecordType, pointer: ContentPointer): string | undefined {
+  switch (type) {
+    case 'arw': return pointer.kind === 'arweave' ? pointer.id : undefined
+    case 'magnet': return pointer.kind === 'magnet' ? (pointer.version === 2 ? `btmh:1220${pointer.infohash}` : `btih:${pointer.infohash}`) : undefined
+    case 'bzz': return pointer.kind === 'swarm' ? pointer.cid : undefined
+    case 'ipfs':
+      if (pointer.kind === 'ipfs') return pointer.cid
+      if (pointer.kind === 'ipns-key') return `/ipns/${pointer.key}`
+      return pointer.kind === 'dnslink' ? `/ipns/${pointer.domain}` : undefined
+  }
+}
+
+/**
+ * The hops a source may say it followed from a record's pointer, which the core cannot see: only a pointer that is itself mutable leaves the content to the
+ * source's word. A record that names content by its hash fixes the identity, and a hop reported for one is dropped, never kept as evidence.
+ */
+function hopsAllowed (pointer: ContentPointer): ReadonlySet<string> {
+  switch (pointer.kind) {
+    case 'ipns-key': return new Set(['ipns-record'])
+    case 'dnslink': return new Set(['dnslink', 'ipns-record'])
+    default: return new Set()
+  }
+}
+
+/** The party a call is made on behalf of: a name cut down to what a metering key and a progress line may carry. */
+function partyOf (name: string): string {
+  return `load of ${name.toLowerCase().replace(/[^a-z0-9.-]/g, '-').slice(0, 253) || 'site'}`
+}
+
+interface Shaped { readonly [key: string]: unknown }
+const isObject = (value: unknown): value is Shaped => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** What a source said of how it checked its files, as far as the host reads it. */
+interface SourceAccount {
+  readonly status: 'met' | 'unchecked' | 'failed'
+  readonly resource?: string
+  readonly refusals: readonly string[]
+}
+
+function accountOf (value: unknown): SourceAccount {
+  if (!isObject(value)) throw fault('it reported on its files in a shape that is not one')
+  const { status, resource, refusals } = value
+  if (status !== 'met' && status !== 'unchecked' && status !== 'failed') throw fault('it reported a status that is not one')
+  if (resource !== undefined && (typeof resource !== 'string' || !SHOWN_TEXT.test(resource))) throw fault('it named a resource that is not text a path can be')
+  if (!Array.isArray(refusals) || refusals.length > MAX_GATHER_REFUSALS || !refusals.every((item) => typeof item === 'string' && SHOWN_TEXT.test(item))) throw fault('it listed refusals that are not a short list of paths')
+  return { status, ...(resource !== undefined && { resource }), refusals: refusals as string[] }
+}
+
+interface Mounted {
+  readonly mountId: string
+  readonly identity: string | undefined
+  readonly hops: readonly Shaped[]
+  readonly account: SourceAccount
+}
+
+function mountedOf (value: unknown): Mounted {
+  if (!isObject(value)) throw fault('it answered a mount in a shape that is not one')
+  const { mountId, identity, pointers, ddoc } = value
+  if (typeof mountId !== 'string' || !MOUNT_ID.test(mountId) || mountId.length > MAX_MOUNT_ID) throw fault('it chose a mount id that is not a short word')
+  if (identity !== null && (typeof identity !== 'string' || !IDENTITY_TEXT.test(identity))) throw fault('it reported an identity that is not text a score provider files content under')
+  if (!Array.isArray(pointers) || pointers.length > MAX_GATHER_HOPS || !pointers.every(isObject)) throw fault('it reported hops in a shape that is not a short list')
+  return { mountId, identity: identity ?? undefined, hops: pointers, account: accountOf(ddoc) }
+}
+
+interface Chunk {
+  readonly found: boolean
+  readonly servedPath: string
+  readonly size: number
+  readonly contentType: string | undefined
+  readonly bytes: Uint8Array
+}
+
+const NOT_FOUND: Chunk = { found: false, servedPath: '', size: 0, contentType: undefined, bytes: new Uint8Array(0) }
+
+/** A read's answer: whole and in bounds, or a source fault. `asked` is what was asked, so a source cannot hand back more. */
+function chunkOf (value: unknown, asked: { readonly offset: number, readonly length: number }): Chunk {
+  if (!isObject(value)) throw fault('it answered a read in a shape that is not one')
+  if (value['found'] === false) return NOT_FOUND
+  const { servedPath, size, contentType, bytes } = value
+  if (value['found'] !== true || typeof servedPath !== 'string' || typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0 || !(bytes instanceof Uint8Array)) throw fault('it answered a read in a shape that is not one')
+  if (servedPath.length > MAX_GATHER_PATH || servedPath.endsWith('/') || canonicalAssetPath(`https://site.invalid${servedPath}`) !== servedPath) throw fault('it served a file under a path that is not one')
+  if (contentType !== undefined && (typeof contentType !== 'string' || contentType.length > 128)) throw fault('it typed a file with text that is not a type')
+  if (size > MAX_GATHER_FILE_BYTES) throw unavailable(`${servedPath} is larger than the ${String(MAX_GATHER_FILE_BYTES)} bytes read of one file`)
+  if (bytes.length > asked.length || bytes.length > Math.max(0, size - asked.offset)) throw fault(`it sent more of ${servedPath} than was asked for or than the file holds`)
+  return { found: true, servedPath, size, contentType, bytes }
+}
+
+const hasExtension = (path: string): boolean => (path.split('/').pop() ?? '').includes('.')
+
+/** At most `max` jobs run at once; the rest wait their turn, and one that stops waiting leaves the line. */
+function limiter (max: number): <T>(job: () => Promise<T>, signal: AbortSignal | undefined) => Promise<T> {
+  let running = 0
+  const waiting: (() => void)[] = []
+  const next = (): void => {
+    const waiter = waiting.shift()
+    if (waiter === undefined) running--
+    else waiter()
+  }
+  return async (job, signal) => {
+    signal?.throwIfAborted()
+    if (running >= max) {
+      await new Promise<void>((resolve, reject) => {
+        const turn = (): void => {
+          signal?.removeEventListener('abort', leave)
+          resolve()
+        }
+        const leave = (): void => {
+          const at = waiting.indexOf(turn)
+          if (at >= 0) waiting.splice(at, 1)
+          reject(signal?.reason)
+        }
+        waiting.push(turn)
+        signal?.addEventListener('abort', leave, { once: true })
+      })
+    } else {
+      running++
+    }
+    try {
+      return await job()
+    } finally {
+      next()
+    }
+  }
+}
+
+export interface IntegrationSourceOptions {
+  readonly source: GatherSource
+  readonly asker: GatherAsker
+  /** The profile's salt, with which the key of a profile space is made. */
+  readonly salt: string
+  /** What a file read whole to be checked is held against, by the partition that mounted the site. */
+  readonly budget?: ByteBudget
+}
+
+/** One gatherer for one installed source: it loads the records of its type from the source and reports only what survives the core's checks. */
+export function createIntegrationSource (options: IntegrationSourceOptions): DataGatherer {
+  const { source, asker, salt } = options
+  const budget = options.budget ?? new BufferBudget()
+  const wholeMax = MAX_BUFFERED_BYTES
+  const turn = limiter(CALLS_AT_ONCE)
+
+  const record = (records: readonly NameRecord[]): NameRecord | undefined =>
+    records.find((candidate) => recordTypeOf(candidate) === source.record && gatherValueOf(source.record, candidate.pointer) !== undefined)
+
+  const ask = async (call: GatherCall, onBehalfOf: string, partition: string, deadlineMs: number, signal: AbortSignal | undefined): Promise<unknown> => {
+    return await turn(async () => {
+      try {
+        return await asker.ask({ row: source.row, call, onBehalfOf, partition, deadlineMs }, signal)
+      } catch (error) {
+        if (error instanceof GatherCallFailed) throw unavailable(`${source.name}: ${error.code === 'timeout' ? 'did not answer in time' : `could not answer (${error.code})`}`)
+        throw error
+      }
+    }, signal)
+  }
+
+  return {
+    id: source.row,
+    checksDdoc: true,
+    supports: (records) => record(records) !== undefined,
+    async mount (name, records, mountSignal, partition): Promise<MountedSite> {
+      const named = record(records)
+      if (named === undefined) throw new ResolutionError('unsupported', `no record of ${name} is one ${source.name} loads`)
+      const value = gatherValueOf(source.record, named.pointer) as string
+      if (value.length > MAX_GATHER_VALUE) throw new ResolutionError('unsupported', `${name}'s ${source.record} record is longer than a source is asked about`)
+      // A load with no profile space keeps nothing: a key that is new every time lets the source file nothing under one it has seen.
+      const key = partition === undefined ? randomBytes(32).toString('base64url') : partitionStoreKey(salt, partition)
+      const party = partyOf(name)
+      mountSignal?.throwIfAborted()
+
+      const mounted = mountedOf(await ask({ fn: 'mount', recordType: source.record, value, partition: key }, party, key, MOUNT_DEADLINE_MS, mountSignal))
+      const allowed = hopsAllowed(named.pointer)
+      const pointers: PointerStep[] = [firstStep(name, named), ...hopsOf(mounted.hops, allowed, source.name)]
+
+      /** What the source says of its checks, lowered only: the host's own checks are the floor it never raises. */
+      let account = mounted.account
+      let reporting: Promise<void> | undefined
+      const refresh = (): void => {
+        reporting ??= (async () => {
+          try {
+            account = accountOf(await ask({ fn: 'report', mountId: mounted.mountId }, party, key, REPORT_DEADLINE_MS, undefined))
+          } catch {
+            // A source that cannot be asked has said nothing new.
+          } finally {
+            reporting = undefined
+          }
+        })()
+      }
+
+      const kept = new Map<string, Chunk>()
+      let forget: ReturnType<typeof setTimeout> | undefined
+      const remember = (id: string, chunk: Chunk): void => {
+        if (kept.size >= KEPT_CHUNKS) kept.delete(kept.keys().next().value as string)
+        kept.set(id, chunk)
+        clearTimeout(forget)
+        forget = setTimeout(() => { kept.clear() }, KEPT_MS)
+        forget.unref()
+      }
+
+      const read = async (path: string, offset: number, length: number, signal: AbortSignal | undefined): Promise<Chunk> => {
+        const id = `${path}\n${String(offset)}\n${String(length)}`
+        const held = kept.get(id)
+        if (held !== undefined) return held
+        const chunk = chunkOf(await ask({ fn: 'read', mountId: mounted.mountId, path, offset, length }, party, key, READ_DEADLINE_MS, signal), { offset, length })
+        if (chunk.found) remember(id, chunk)
+        return chunk
+      }
+
+      const declared = await declaredLeaves(records, read, mountSignal)
+      const hostFailed: { resource?: string } = {}
+      const hostRefusals: Refusal[] = []
+
+      /** The file whose leaf `declared` holds: the path it is served under and its canonical path. */
+      const leafPath = (path: string): { asked: string, canonical: string } | undefined => {
+        const wanted = path.endsWith('/') ? [`${path}${INDEX}`] : hasExtension(path) ? [path] : [path, `${path}/${INDEX}`]
+        for (const asked of wanted) {
+          const canonical = canonicalAssetPath(`https://site.invalid${asked}`)
+          if (canonical !== null && declared?.leaves.has(canonical) === true) return { asked, canonical }
+        }
+        return undefined
+      }
+
+      /** A file read to its end and checked against its leaf, held in memory: only a file that survives is served. */
+      const readChecked = async (found: { asked: string, canonical: string }, signal: AbortSignal | undefined): Promise<{ file: Chunk, bytes: Uint8Array, release: () => void }> => {
+        const first = await read(found.asked, 0, MAX_GATHER_READ_BYTES, signal)
+        if (!first.found) throw new ResolutionError('not-found', clipMessage(`${found.asked} is not on the source`))
+        if (first.size > wholeMax) throw unavailable(`${first.servedPath} is larger than the ${String(wholeMax)} bytes a file is held to when its hash is checked`)
+        const held = 2 * first.size
+        if (!await budget.reserveWithin(partition, held, BUDGET_WAIT_MS)) throw unavailable(`${first.servedPath}: the verifier is holding too many files right now`)
+        const release = (): void => { budget.release(partition, held) }
+        try {
+          const bytes = new Uint8Array(first.size)
+          bytes.set(first.bytes, 0)
+          let have = first.bytes.length
+          while (have < first.size) {
+            const next = await read(first.servedPath, have, Math.min(MAX_GATHER_READ_BYTES, first.size - have), signal)
+            if (!next.found || next.servedPath !== first.servedPath || next.size !== first.size || next.bytes.length === 0) throw fault(`${first.servedPath} changed, or stopped, while it was read`)
+            bytes.set(next.bytes, have)
+            have += next.bytes.length
+          }
+          if (await leafOf(found.canonical, bytes.length, [bytes]) !== declared?.leaves.get(found.canonical)) {
+            hostFailed.resource ??= first.servedPath
+            hostRefusals.push({ source: source.row, resource: first.servedPath })
+            throw fault(`${first.servedPath} is not the file the site's hash tree names`)
+          }
+          return { file: first, bytes, release: () => { release() } }
+        } catch (error) {
+          release()
+          throw error
+        }
+      }
+
+      const openChecked = async (path: string, range: GatherRange | undefined, signal: AbortSignal | undefined): Promise<GatheredFile> => {
+        if (path === DDOC_PATH && declared !== undefined) {
+          const part = range === undefined ? declared.bytes : declared.bytes.subarray(Math.min(range.start, declared.bytes.length), Math.min(range.end + 1, declared.bytes.length))
+          return { servedPath: DDOC_PATH, size: declared.bytes.length, contentType: 'application/json', body: (async function * () { if (part.length > 0) yield part })() }
+        }
+        const found = leafPath(path)
+        if (found === undefined) throw new ResolutionError('not-found', clipMessage(`${path} is not in the site's hash tree`))
+        const { file, bytes, release } = await readChecked(found, signal)
+        const part = range === undefined ? bytes : bytes.subarray(Math.min(range.start, bytes.length), Math.min(range.end + 1, bytes.length))
+        const typed = hasExtension(file.servedPath) ? {} : { contentType: servedContentType(file.contentType ?? null) }
+        return { servedPath: file.servedPath, size: bytes.length, ...typed, body: heldBody(part, release) }
+      }
+
+      const openUnchecked = async (path: string, range: GatherRange | undefined, signal: AbortSignal | undefined): Promise<GatheredFile> => {
+        const requested = path.endsWith('/') ? `${path}${INDEX}` : path
+        if (path.length > MAX_GATHER_PATH || canonicalAssetPath(`https://site.invalid${requested}`) === null) throw new ResolutionError('not-found', clipMessage(`${path} is not a path this site can hold`))
+        const start = range?.start ?? 0
+        const wanted = range === undefined ? MAX_GATHER_READ_BYTES : Math.max(1, Math.min(MAX_GATHER_READ_BYTES, range.end - range.start + 1))
+        const first = await read(path, start, wanted, signal)
+        if (!first.found) throw new ResolutionError('not-found', clipMessage(`${path} is not on the source`))
+        if (first.bytes.length === 0 && start < first.size) throw fault(`${first.servedPath} was read from ${String(start)} and no byte came`)
+        const end = Math.min(range?.end ?? first.size - 1, first.size - 1)
+        const typed = hasExtension(first.servedPath) ? {} : { contentType: servedContentType(first.contentType ?? null) }
+        return { servedPath: first.servedPath, size: first.size, ...typed, body: streamed(first, start, end, signal) }
+      }
+
+      /** The bytes from `start` to `end` inclusive, each chunk read as the one before it is taken, so the source is never waited on for the chunk the page is about to need. */
+      const streamed = (first: Chunk, start: number, end: number, openSignal: AbortSignal | undefined): AsyncIterable<Uint8Array> => (async function * () {
+        if (end < start || first.bytes.length === 0) return
+        const stop = new AbortController()
+        const signal = openSignal === undefined ? stop.signal : AbortSignal.any([openSignal, stop.signal])
+        const after = (offset: number): Promise<Chunk> | undefined => {
+          if (offset > end) return undefined
+          const ahead = read(first.servedPath, offset, Math.min(MAX_GATHER_READ_BYTES, end - offset + 1), signal)
+          ahead.catch(() => undefined)
+          return ahead
+        }
+        try {
+          let chunk = first
+          let offset = start
+          for (;;) {
+            const following = after(offset + chunk.bytes.length)
+            yield chunk.bytes
+            offset += chunk.bytes.length
+            if (following === undefined) break
+            const next = await following
+            if (!next.found || next.servedPath !== first.servedPath || next.size !== first.size || next.bytes.length === 0) throw fault(`${first.servedPath} changed, or stopped, while it was read`)
+            chunk = next
+          }
+        } finally {
+          stop.abort()
+          refresh()
+        }
+      })()
+
+      const root = mounted.identity === undefined ? undefined : { identity: mounted.identity }
+      return {
+        gatherer: source.row,
+        root,
+        pointers,
+        async open (path, range, openSignal) {
+          const signal = openSignal ?? mountSignal
+          return declared === undefined ? await openUnchecked(path, range, signal) : await openChecked(path, range, signal)
+        },
+        ddoc (): DdocReport {
+          const floor: 'met' | 'unchecked' = declared === undefined ? 'unchecked' : 'met'
+          const refusals: Refusal[] = [...hostRefusals, ...account.refusals.map((resource) => ({ source: source.row, resource }))].slice(0, MAX_GATHER_REFUSALS)
+          const failed = hostFailed.resource ?? (account.status === 'failed' ? account.resource ?? '(a file)' : undefined)
+          if (failed !== undefined) return { status: 'failed', resource: failed, refusals }
+          return { status: floor, refusals }
+        }
+      }
+    }
+  }
+}
+
+/** The bytes of a file held in memory until the request that was given them has taken them, and then handed back to the budget. */
+function heldBody (part: Uint8Array, release: () => void): AsyncIterable<Uint8Array> {
+  const timer = setTimeout(release, 1000)
+  timer.unref()
+  return (async function * () {
+    try {
+      if (part.length > 0) yield part
+    } finally {
+      clearTimeout(timer)
+      release()
+    }
+  })()
+}
+
+/** The hops of `reported` that the record's pointer allows, shaped, each one attributed to the source: it was not followed by the core. */
+function hopsOf (reported: readonly Shaped[], allowed: ReadonlySet<string>, by: string): PointerStep[] {
+  const steps: PointerStep[] = []
+  for (const hop of reported) {
+    const { step, subject, target, sequence } = hop
+    if (typeof step !== 'string' || !allowed.has(step)) continue
+    if (typeof subject !== 'string' || !HOP_TEXT.test(subject) || typeof target !== 'string' || !HOP_TEXT.test(target)) throw fault('it reported a hop in a shape that is not one')
+    if (sequence !== undefined && (typeof sequence !== 'string' || !DECIMAL.test(sequence))) throw fault('it reported a sequence that is not a number')
+    if (step === 'ipns-record') steps.push({ step, key: subject, sequence: BigInt(sequence ?? '0'), target, viaSource: by })
+    else steps.push({ step: 'dnslink', domain: subject, target, viaSource: by })
+  }
+  return steps
+}
+
+/** The tree a name's DDOC record anchors, when the source publishes one: the file a leaf is held against, checked to be the tree the record names. None when the name has no such record or the source publishes none. */
+async function declaredLeaves (records: readonly NameRecord[], read: (path: string, offset: number, length: number, signal: AbortSignal | undefined) => Promise<Chunk>, signal: AbortSignal | undefined): Promise<{ leaves: Map<string, string>, bytes: Uint8Array } | undefined> {
+  const anchor = records.find((candidate) => candidate.pointer.kind === 'ddoc-root')
+  if (anchor === undefined || anchor.pointer.kind !== 'ddoc-root') return undefined
+  const { bundleHash } = anchor.pointer
+  const first = await read(DDOC_PATH, 0, MAX_GATHER_READ_BYTES, signal)
+  if (!first.found) return undefined
+  if (first.size > MAX_DDOC_BYTES) throw fault(`${DDOC_PATH} is longer than a hash tree is`)
+  const bytes = new Uint8Array(first.size)
+  bytes.set(first.bytes, 0)
+  let have = first.bytes.length
+  while (have < first.size) {
+    const next = await read(DDOC_PATH, have, Math.min(MAX_GATHER_READ_BYTES, first.size - have), signal)
+    if (!next.found || next.size !== first.size || next.bytes.length === 0) throw fault(`${DDOC_PATH} changed, or stopped, while it was read`)
+    bytes.set(next.bytes, have)
+    have += next.bytes.length
+  }
+  let raw: unknown
+  try {
+    raw = JSON.parse(new TextDecoder().decode(bytes))
+  } catch {
+    raw = undefined
+  }
+  const declaration = parseDdocDeclaration(raw)
+  if (declaration === undefined) throw fault(`${DDOC_PATH} is not a readable hash tree`)
+  let tree: string | undefined
+  try {
+    tree = (await bundleTreeFromLeaves(declaration.leaves.map((leaf) => ({ ...leaf, byteLength: 0 })))).root
+  } catch {
+    tree = undefined
+  }
+  if (declaration.bundleHash !== bundleHash || tree !== bundleHash) throw fault(`the source publishes a hash tree that is not the one the record names (${bundleHash})`)
+  return { leaves: new Map(declaration.leaves.map((leaf) => [leaf.path, leaf.leaf])), bytes }
+}
+
+/** The gatherer of a row in a tunnel's set whose profile may not use it: it claims the records it would load, to say why it does not. */
+function refusedSource (source: GatherSource, why: string): DataGatherer {
+  return {
+    id: source.row,
+    supports: (records) => records.some((candidate) => recordTypeOf(candidate) === source.record && gatherValueOf(source.record, candidate.pointer) !== undefined),
+    mount: async () => { throw unavailable(why) }
+  }
+}
+
+/** The sources the host may build a row from: shaped as `GatherSource` says, on a built-in row's id never, each row once, at most `MAX_ENDPOINT_SOURCES`, the name cut to what a row shows. */
+export function acceptedGatherSources (sources: readonly GatherSource[] | undefined, taken: ReadonlySet<string> = new Set()): GatherSource[] {
+  const accepted: GatherSource[] = []
+  const seen = new Set(taken)
+  for (const entry of sources ?? []) {
+    if (accepted.length >= MAX_ENDPOINT_SOURCES) break
+    if (typeof entry !== 'object' || entry === null) continue
+    const { row, record, name } = entry
+    if (!isRowId(row) || (BUILTIN_ROW_IDS as readonly string[]).includes(row) || seen.has(row)) continue
+    if (!(GATHER_RECORD_TYPES as readonly unknown[]).includes(record)) continue
+    seen.add(row)
+    accepted.push({ row, record, name: typeof name === 'string' && name.trim() !== '' ? name.trim().slice(0, MAX_ENDPOINT_SOURCE_NAME) : row })
+  }
+  return accepted
+}
+
+/**
+ * The rows of the sources that run as pages. `refusal`, set for a tunnel's set unless the whole browser is on that tunnel, makes every row refuse with those words: the source
+ * leaves by the browser's own route, and a tunnelled website's record and paths must not reach it there.
+ */
+export function gatherRows (config: Pick<HostConfig, 'gather' | 'endpointSources'>, asker: GatherAsker, budget: ByteBudget, refusal?: string): LoadSource[] {
+  const { gather } = config
+  if (gather === undefined) return []
+  const taken = new Set((config.endpointSources ?? []).map((endpoint) => endpoint.row))
+  return acceptedGatherSources(gather.sources, taken).map((source) => ({
+    row: source.row,
+    installed: { type: source.record, name: source.name },
+    gatherer: refusal === undefined ? createIntegrationSource({ source, asker, salt: gather.partitionSalt, budget }) : refusedSource(source, refusal)
+  }))
+}

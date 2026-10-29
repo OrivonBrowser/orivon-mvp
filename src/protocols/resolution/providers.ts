@@ -96,6 +96,8 @@ export interface MountedSite {
  */
 export interface DataGatherer {
   readonly id: string
+  /** Set by a gatherer that checks the files it serves against the tree of the name's DDOC record, which the walk then hands it beside the record it loads. */
+  readonly checksDdoc?: true
   supports: (records: readonly NameRecord[]) => boolean
   /**
    * Throws a ResolutionError. `partition` names the cache the mount may

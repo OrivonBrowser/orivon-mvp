@@ -120,6 +120,48 @@ export interface EndpointSource {
   readonly name: string
 }
 
+/** The code the host's calls to a source that runs as a page are made under, and the record types such a source may gather. */
+export const GATHER_CODE = 'DATA_GATHERING_0_1'
+export const GATHER_RECORD_TYPES = ['ipfs', 'bzz', 'arw', 'magnet'] as const
+export type GatherRecordType = typeof GATHER_RECORD_TYPES[number]
+/** The most bytes one read of a source hands back, and the longest text of a mount's id, a record's value, a path and the key of the profile space. */
+export const MAX_GATHER_READ_BYTES = 1024 * 1024
+export const MAX_MOUNT_ID = 64
+export const MAX_GATHER_VALUE = 2048
+export const MAX_GATHER_PATH = 1024
+export const MAX_GATHER_PARTITION = 64
+/** The longest time main waits for one call to a source, and the most hops a mount may report. */
+export const MAX_GATHER_MS = 60_000
+export const MAX_GATHER_HOPS = 4
+export const MAX_GATHER_REFUSALS = 16
+
+/**
+ * A source an installed integration brought that runs as a page: the browser calls it to mount a record, to read the site's files in chunks
+ * and to report how it checked them (`integration-source.ts`). `row` is the registry's id for it, as `EndpointSource.row` is.
+ */
+export interface GatherSource {
+  readonly row: string
+  readonly record: GatherRecordType
+  /** The name the person reads for the row, from the declaration. */
+  readonly name: string
+}
+
+/** What the host needs to call sources that run as pages: the rows, and the per-profile salt the key of a profile space is made with (`partition-key.ts`). Never sent anywhere else. */
+export interface GatherConfig {
+  readonly sources: readonly GatherSource[]
+  readonly partitionSalt: string
+}
+
+/** One call to a source, in the shapes of `DATA_GATHERING_0_1`'s gather group. */
+export type GatherCall =
+  | { readonly fn: 'mount', readonly recordType: GatherRecordType, readonly value: string, readonly partition: string }
+  | { readonly fn: 'read', readonly mountId: string, readonly path: string, readonly offset: number, readonly length: number }
+  | { readonly fn: 'report', readonly mountId: string }
+
+/** Why a call to a source got no answer: the codes a call through the standards ends in. */
+export type GatherFailure = 'unavailable' | 'timeout' | 'denied' | 'limit' | 'invalid' | 'closed'
+export const GATHER_FAILURES: readonly GatherFailure[] = ['unavailable', 'timeout', 'denied', 'limit', 'invalid', 'closed']
+
 export interface HostConfig {
   readonly port: number
   /** Undefined when the light client does not run: every `.eth` name then fails closed. */
@@ -163,6 +205,13 @@ export interface HostConfig {
   readonly profileFronts?: Readonly<Partial<Record<TunnelRoute, { readonly port: number, readonly username: string, readonly password: string }>>>
   /** The sources installed integrations brought that are loaded by asking a server, one gatherer for each, in the rows the load order names. Absent: none. */
   readonly endpointSources?: readonly EndpointSource[]
+  /** The sources installed integrations brought that run as pages, one gatherer for each, in the rows the load order names. Absent: none. */
+  readonly gather?: GatherConfig
+  /**
+   * For each tunnel, whether the sources that run as pages may serve a website whose profile is that tunnel's: they leave by the whole
+   * browser's tunnel or by no tunnel, so only the tunnel the whole browser is on is true. Absent: false for both.
+   */
+  readonly tunnelSitesReadIntegrations?: Readonly<Partial<Record<TunnelRoute, boolean>>>
   /** w3name-style services asked for an IPNS record after the gateways. */
   readonly ipnsNameServices: readonly string[]
   readonly dnsOverHttps: readonly string[]
@@ -369,6 +418,9 @@ export type ToHost =
   | { readonly type: 'ipfs-lookup', readonly allowed: boolean }
   /** The person changed the load order: from the next mount, sources are tried in this order. */
   | { readonly type: 'load-order', readonly order: readonly LoadRow[] }
+  /** The answer to `gather-call` `id`, or why there is none. */
+  | { readonly type: 'gather-reply', readonly id: number, readonly ok: true, readonly value: unknown }
+  | { readonly type: 'gather-reply', readonly id: number, readonly ok: false, readonly code: GatherFailure }
 
 /**
  * A load of `host` reached a row nothing can check while the shell held the site back from one, and was answered with the holding page.
@@ -404,3 +456,10 @@ export type FromHost =
    * `onBehalfOf` says whom the wait serves ("load of bisq.eth"). Only `ETH_NET_0_1_READONLY` is a code the host waits on.
    */
   | { readonly type: 'code-wait', readonly id: number, readonly code: typeof ETH_READONLY_CODE, readonly onBehalfOf: string, readonly state: 'start' | 'end' }
+  /**
+   * The host asks the source of the row `row` (an installed integration that runs as a page) for one step of a load, for the load `onBehalfOf` names
+   * in the profile space whose opaque key is `partition` (the same as a mount's), within `deadlineMs`. Main answers with `gather-reply` of the same `id`, and only for a row that is an installed source and not Off.
+   */
+  | { readonly type: 'gather-call', readonly id: number, readonly row: string, readonly onBehalfOf: string, readonly partition: string, readonly deadlineMs: number, readonly call: GatherCall }
+  /** The host no longer waits for the answer to `gather-call` `id`: main stops that call. */
+  | { readonly type: 'gather-cancel', readonly id: number }
