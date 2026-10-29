@@ -724,8 +724,8 @@ describe('the verifier subsystem', () => {
         registered.beforeRequest.length = 0
         await launchWithRoutes('nym', kind)
         const front = { port: 4242, username: 'orivon', password: 'profile-secret' }
-        expect(sent().find((message) => message.type === 'start')?.config?.profileFronts, kind).toEqual({ nym: front, socks5: front })
-        expect(frontsAsked.sort(), kind).toEqual(['orivon-proxy-profile', 'orivon-tunnel-profile'])
+        expect(sent().find((message) => message.type === 'start')?.config?.profileFronts, kind).toEqual({ nym: front, socks5: front, integration: front })
+        expect(frontsAsked.sort(), kind).toEqual(['orivon-proxy-profile', 'orivon-third-party-tunnel-profile', 'orivon-tunnel-profile'])
       }
     })
 

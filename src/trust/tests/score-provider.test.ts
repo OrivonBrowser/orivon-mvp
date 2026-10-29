@@ -261,10 +261,88 @@ describe('names', () => {
     expect(listsOf(['vitalik.eth', 'bzz://abc'])).toBe(true)
   })
 
-  it('belongs to a website evaluation only, and a reserved security field is ignored', () => {
+  it('belongs to a website evaluation only', () => {
     expect(namesOf(['vitalik.eth'], 'operation')).toEqual([])
-    const file = bucketFile([entry({ names: ['a.eth'], security: { level: 9 } })])
-    expect(findEvaluation(file, 'website', '4c', HASH)).toMatchObject({ kind: 'found', evaluation: { names: ['a.eth'] } })
+  })
+})
+
+describe('warnings', () => {
+  const warningsOf = (warnings: unknown, subject: 'website' | 'connection' = 'website'): unknown => {
+    const result = findEvaluation(bucketFile([entry({ warnings })], { subject }), subject, '4c', HASH)
+    return result.kind === 'found' ? result.evaluation.warnings : result.kind
+  }
+
+  it('is absent from an evaluation that gives none, and from one that gives an empty list', () => {
+    expect(warningsOf(undefined)).toBeUndefined()
+    expect(warningsOf([])).toBeUndefined()
+  })
+
+  it('reads each kind, with the note a provider gave it', () => {
+    expect(warningsOf([{ kind: 'phishing' }, { kind: 'drainer', note: 'Asks for an unlimited approval.' }, { kind: 'malware' }, { kind: 'web2' }, { kind: 'other', note: 'See the report.' }])).toEqual([
+      { kind: 'phishing', note: undefined },
+      { kind: 'drainer', note: 'Asks for an unlimited approval.' },
+      { kind: 'malware', note: undefined },
+      { kind: 'web2', note: undefined },
+      { kind: 'other', note: 'See the report.' }
+    ])
+  })
+
+  it('reads a kind it does not know as other, so a kind added later never silences a warning', () => {
+    expect(warningsOf([{ kind: 'scam' }])).toEqual([{ kind: 'other', note: undefined }])
+  })
+
+  it.each([
+    ['a field that is not a list', { kind: 'phishing' }],
+    ['more than eight', Array.from({ length: 9 }, () => ({ kind: 'phishing' }))],
+    ['an entry that is not an object', ['phishing']],
+    ['a kind that is not text', [{ kind: 3 }]],
+    ['an entry with no kind', [{ note: 'No kind.' }]],
+    ['a note that is not text', [{ kind: 'phishing', note: 4 }]],
+    ['a note past 300 characters', [{ kind: 'phishing', note: 'x'.repeat(301) }]]
+  ])('drops an evaluation whose warnings break the standard: %s', (_name, warnings) => {
+    expect(warningsOf(warnings)).toBe('none')
+  })
+
+  it('reads eight, the most a provider may give', () => {
+    expect(warningsOf(Array.from({ length: 8 }, () => ({ kind: 'phishing' })))).toHaveLength(8)
+  })
+
+  it('belongs to a website evaluation only', () => {
+    expect(warningsOf([{ kind: 'phishing' }], 'connection')).toBeUndefined()
+  })
+})
+
+describe('security', () => {
+  const securityOf = (security: unknown, subject: 'website' | 'connection' = 'website'): unknown => {
+    const result = findEvaluation(bucketFile([entry({ security })], { subject }), subject, '4c', HASH)
+    return result.kind === 'found' ? result.evaluation.security : result.kind
+  }
+
+  it('is absent from an evaluation that gives none', () => {
+    expect(securityOf(undefined)).toBeUndefined()
+  })
+
+  it('reads a level from 1 to 4 and the note a provider gave it', () => {
+    expect(securityOf({ level: 2 })).toEqual({ level: 2, note: undefined })
+    expect(securityOf({ level: 4, note: 'Audited twice.' })).toEqual({ level: 4, note: 'Audited twice.' })
+    expect(securityOf({ level: 1 })).toEqual({ level: 1, note: undefined })
+  })
+
+  it.each([
+    ['a level of 0', { level: 0 }],
+    ['a level of 5', { level: 5 }],
+    ['a level that is not whole', { level: 2.5 }],
+    ['a level that is text', { level: '2' }],
+    ['no level', { note: 'None.' }],
+    ['a value that is not an object', 3],
+    ['a note that is not text', { level: 2, note: 1 }],
+    ['a note past 300 characters', { level: 2, note: 'x'.repeat(301) }]
+  ])('drops an evaluation whose security breaks the standard: %s', (_name, security) => {
+    expect(securityOf(security)).toBe('none')
+  })
+
+  it('belongs to a website evaluation only', () => {
+    expect(securityOf({ level: 2 }, 'connection')).toBeUndefined()
   })
 })
 
@@ -306,8 +384,8 @@ describe('a connection bucket', () => {
     expect(connectionLookup([entry({ trustlessity: { level: 3, privacy: true } })]).kind).toBe('found')
   })
 
-  it('reads only the fields of a connection, leaving a website\'s parts, names and a reserved field unread', () => {
-    const found = connectionLookup([entry({ operations: [{ name: 'Op', trustlessity: { level: 9 } }], names: ['a.eth'], security: { level: 9 }, integration: 'sha256:other' })])
+  it('reads only the fields of a connection, leaving a website\'s parts, names, warnings and security unread', () => {
+    const found = connectionLookup([entry({ operations: [{ name: 'Op', trustlessity: { level: 9 } }], names: ['a.eth'], warnings: [{ kind: 'phishing' }], security: { level: 9 }, integration: 'sha256:other' })])
     expect(found).toMatchObject({ kind: 'found', evaluation: { operations: [], connections: [], names: [] } })
   })
 

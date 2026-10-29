@@ -18,13 +18,23 @@ export interface Provider {
   down: boolean
 }
 
-/** A provider that names itself `name` and rates each page identifier of `levels` at its level. */
-export async function startProvider (tls: { cert: string, key: string }, name: string, levels: Readonly<Record<string, number>>): Promise<Provider> {
+/** What a provider says of a page: its level, and the warnings and Security level it gives it when it does. */
+export interface PageScore {
+  readonly level: number
+  readonly warnings?: readonly { readonly kind: string, readonly note?: string }[]
+  readonly security?: { readonly level: number, readonly note?: string }
+}
+
+/** A provider that names itself `name` and rates each page identifier of `levels` at its level, or as the `PageScore` says. */
+export async function startProvider (tls: { cert: string, key: string }, name: string, levels: Readonly<Record<string, number | PageScore>>): Promise<Provider> {
   const asked: string[] = []
   const provider: Pick<Provider, 'asked' | 'down'> = { asked, down: false }
   const files = new Map<string, string>([
     ['/score/provider.json', JSON.stringify({ standard: 'orivon-web3-score/1', name, bucketHexChars: 2 })],
-    ...Object.entries(levels).map(([id, level]): [string, string] => [`/score/website/${bucketOf(id)}.json`, bucketFile(id, level)])
+    ...Object.entries(levels).map(([id, score]): [string, string] => {
+      const { level, ...extra } = typeof score === 'number' ? { level: score } : score
+      return [`/score/website/${bucketOf(id)}.json`, bucketFile(id, level, undefined, extra)]
+    })
   ])
   const server = createServer(tls, (req, res) => {
     const path = req.url ?? ''

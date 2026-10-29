@@ -33,8 +33,8 @@ session. A row may not name a file that is gone or that the scan no longer match
 - **Not routed.** Goes direct, or through whatever proxy the system gives the default session. An unrouted app
   or a website keeps this too.
 
-A routed origin is an installed app or a website whose entry is a tunnel (Nym, or the person's proxy; a website lives in
-that tunnel's profile), or, while the whole browser is on a tunnel, any app or website with no entry of its own, which goes
+A routed origin is an installed app or a website whose entry is a tunnel (Nym, the person's proxy, or the tunnel integration the
+person made active; a website lives in that tunnel's profile), or, while the whole browser is on a tunnel, any app or website with no entry of its own, which goes
 through the tunnel chosen in Settings ([`ADR-0089`](../decisions/ADR-0089-each-website-and-app-picks-its-own-tunnel-and-an-installed-apps-tunnel-is-set-as-a-websites-is.md),
 [`ADR-0082`](../decisions/ADR-0082-a-websites-tunnel-state-is-kept-per-origin-and-a-website-that-differs-from-the-default-has-storage-of-its-own.md),
 [`ADR-0084`](../decisions/ADR-0084-the-tunnel-can-carry-the-whole-browser-and-a-website-with-an-entry-lives-in-one-of-two-shared-profiles.md));
@@ -160,4 +160,14 @@ passes the name on unresolved and a resolver that is asked for one learns which 
   whose only way out is the browser's sockets under its own principal (the row of `host-session.ts` above), so what leaves this
   computer is what the integration dials. The integration is told an isolation token per identity; the browser cannot check whether
   it isolates its circuits by it, and a Web3 Score judges that.
+- **The third-party tunnel as the browser's tunnel.** `network.route.kind` = `integration` makes the active tunnel integration the
+  tunnel of the whole browser while it is on one. Every row above marked *tunnelled while the whole browser is on it* then leaves
+  through that integration's loopback server, with the same front and the same sign-in as for the proxy, and through nothing
+  else: the self-update check and the revocation fetch (one seam, `src/main/route/own-requests.ts`), the verifier host's fetches,
+  and the local nodes that follow the tunnel (`nodeEndpoint`, which signs in with a name and password of its own). When the
+  integration cannot carry a connection it fails, as a stopped tunnel does; nothing falls back to a built-in tunnel or goes
+  direct. A tunnel integration that is removed, turned off or revoked is the one case that moves traffic: what picked it goes
+  through the built-in tunnel at once, with its pick and its profile unchanged, and an onion address is carried by no tunnel but
+  the person's own SOCKS5 one. A malicious tunnel integration can withhold its own revocation and the update that carries it,
+  since both go through it.
 - **The local nodes' guest code.** What a WebAssembly node does with its sockets goes through `node-net.ts`.

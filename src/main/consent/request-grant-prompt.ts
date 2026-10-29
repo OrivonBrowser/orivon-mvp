@@ -14,6 +14,7 @@ import { takeFirstPromptNote, withFirstPromptLine } from './first-prompt-note.js
 import type { Broker } from '../../broker/broker-contracts.js'
 import { askCaller, holdCaller } from './ask-caller.js'
 import { shownGrantRisk, softenedLine } from './grant-level.js'
+import { warningFacts } from '../../trust/warning-words.js'
 import type { ConsentPrompt } from './request-grant.js'
 import { needsDoublePress } from './risk-scale.js'
 import type { SofteningLookup } from './score-softening.js'
@@ -62,6 +63,7 @@ export function createGrantPrompt (
     const detail = firstOfProfile() ? withFirstPromptLine(content.detail, formatOriginForDisplay(origin)) : content.detail
     const { risk, softened } = shownGrantRisk(capability, patterns, level)
     const display = formatOriginForDisplay(origin)
+    const facts = [...warningFacts(softening.warnings ?? []), ...(softened ? [softenedLine(display, softening.badge)] : [])]
     const release = holdCaller(caller)
     try {
       const { response } = await askCaller(caller, {
@@ -73,7 +75,7 @@ export function createGrantPrompt (
         detail,
         risk,
         ...(softening.badge === undefined ? {} : { badge: softening.badge }),
-        ...(softened ? { facts: [softenedLine(display, softening.badge)] } : {}),
+        ...(facts.length === 0 ? {} : { facts }),
         buttons: ['Allow', 'Deny'],
         cancelId: 1,
         guarded: [0],
