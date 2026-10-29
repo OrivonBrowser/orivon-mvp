@@ -123,6 +123,20 @@ The core enforces, whatever a module says:
 The risk shown and asked at is the module's, raised to the floor of its section, never lowered. Any
 function with effect `account` is confirmed on every call, in any section.
 
+## Sharing resources
+
+A network code may define one group, `share`, for seeding, relaying, or providing storage or bandwidth to the
+network. The module is refused unless the group follows the convention: its id is `share`, it is the only group of
+the `resource-sharing` section (risk floor 4), it is browser-only (the module's flag, or the group's) because a site
+never asks for it, and the module's kind is `network-node`.
+
+An integration that answers such a code is asked about sharing at install, as a grant of its own beside the grant of
+its type: "Shares your bandwidth and storage with the network". The row is optional and on to start with, at the
+risk of the group raised to the floor of its section (the highest among the node's codes when it answers several),
+and the answer is kept in the grant record under the id `share`. A node whose profile leaves the group out is not
+asked. The functions of the group are for the browser to call on the node, and only while that grant is on; nothing
+in this build calls one yet, so the row records the person's answer for the first caller that does.
+
 ## Decoders
 
 A decoder turns a payload into the plain facts the confirmation shows ("25 USDC to 0x12..ab, fee 0.40").

@@ -130,6 +130,12 @@ export const BACKGROUND_GRANT_ID = 'background'
 
 export const BACKGROUND_EXECUTION: IntegrationGrantRow = { risk: 6, words: 'Runs while the browser runs' }
 
+/** The id of the grant to share bandwidth and storage with the network, asked beside the grant of the type when a network node's code defines the group `share`. */
+export const SHARE_GRANT_ID = 'share'
+
+/** The words of that grant; its risk is the group's own, raised to the floor of its section. */
+export const RESOURCE_SHARING_WORDS = 'Shares your bandwidth and storage with the network'
+
 /** Provisional until the first integration of each type is installed from a real site; the account, crypto, address-list and payment rows are refined here. */
 const TYPE_ROWS: Readonly<Record<IntegrationType, IntegrationGrantRow>> = {
   account: { risk: 10, words: 'Holds your keys and signs for you' },

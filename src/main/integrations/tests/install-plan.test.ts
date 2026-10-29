@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { declarationHashOf } from '../../../loader/manifest/integrations.js'
 import { integrationGrantRow } from '../../../standards/risk-table.js'
+import type { StandardModule } from '../../../standards/module-format.js'
+import { sharingModuleJson } from '../../../standards/tests/module-fixture.js'
 import { createLiveRegistry } from '../../standards/live-registry.js'
 import { createStandardsService } from '../../standards/standards-service.js'
 import { buildInstallPlan, checkDeclaration, privateRefusal } from '../install-plan.js'
@@ -50,6 +52,34 @@ describe('the plan of a site that offers integrations', () => {
       { id: 'search', ...integrationGrantRow('search'), optional: false },
       { id: 'background', risk: 6, words: 'Runs while the browser runs', optional: true }
     ])
+  })
+
+  describe('the grant to share resources', () => {
+    const sharing = { ...sharingModuleJson(), profiles: { READONLY: ['read'] } } as unknown as StandardModule
+    const grantsOf = async (declaration: Integration): Promise<InstallPlan['items'][number]['grants']> => {
+      const result = await buildInstallPlan(planDeps(manifestRead([declaration]), { standards: standardsWith([sharing]) }).deps, { hintedUrl: ORIGIN })
+      if (!result.ok) throw new Error(result.refusal.words)
+      return result.plan.items[0]?.grants ?? []
+    }
+
+    it('is its own optional row beside the type\'s when a code the node answers defines the group share, at the floor of its section', async () => {
+      expect(await grantsOf(nodeDeclaration('seed', ['SEED_NET_0_1@seeds.eth']))).toEqual([
+        { id: 'network-node', ...integrationGrantRow('network-node'), optional: false },
+        { id: 'share', risk: 4, words: 'Shares your bandwidth and storage with the network', optional: true }
+      ])
+    })
+
+    it('is asked once for a node that answers several such codes, at the highest risk among them', async () => {
+      const second = { ...sharingModuleJson('SEED_PIN_0_1@seeds.eth'), groups: { ...sharingModuleJson().groups, share: { ...sharingModuleJson().groups.share, risk: 7 } } } as unknown as StandardModule
+      const result = await buildInstallPlan(planDeps(manifestRead([nodeDeclaration('seed', ['SEED_NET_0_1@seeds.eth', 'SEED_PIN_0_1@seeds.eth'])]), { standards: standardsWith([sharing, second]) }).deps, { hintedUrl: ORIGIN })
+      expect(result.ok && result.plan.items[0]?.grants.filter((grant) => grant.id === 'share')).toEqual([{ id: 'share', risk: 7, words: 'Shares your bandwidth and storage with the network', optional: true }])
+    })
+
+    it('is not asked of a node whose profile leaves the group out, of a code without the group, or of a type that is not a network node', async () => {
+      expect((await grantsOf(nodeDeclaration('seed', ['SEED_NET_0_1_READONLY@seeds.eth']))).map((grant) => grant.id)).toEqual(['network-node'])
+      expect((await grantsOf(nodeDeclaration('plain', ['BTC_NET_0_1']))).map((grant) => grant.id)).toEqual(['network-node'])
+      expect((await grantsOf(search)).map((grant) => grant.id)).toEqual(['search'])
+    })
   })
 
   it('carries the root the declarations were read at, and the manifest read there', async () => {

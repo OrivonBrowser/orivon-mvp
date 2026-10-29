@@ -211,6 +211,35 @@ describe('the answer', () => {
   })
 })
 
+describe('the row to share resources', () => {
+  const node: PromptItem = {
+    ...score,
+    name: 'Seed node',
+    type: 'network-node',
+    grants: [
+      { id: 'network-node', risk: 5, words: 'Connects to the network on its own', optional: false },
+      { id: 'share', risk: 4, words: 'Shares your bandwidth and storage with the network', optional: true }
+    ]
+  }
+  const content = describeInstall(model([node]))
+
+  it('is a row of its own, in its own words, on to start with and at the risk of its group', () => {
+    expect(content.question.choices).toEqual([
+      { id: 'r0', icon: 'code-network', message: 'Network node: connects to the network on its own', risk: 'medium', fixed: true, tag: 'Required' },
+      { id: 'r1', icon: 'code-network', message: 'Shares your bandwidth and storage with the network', risk: 'medium', on: true }
+    ])
+  })
+
+  it('is granted only while its switch is left on', () => {
+    const grants = (chosen: string[]): unknown => {
+      const answer = readInstallAnswer(content, pressed(ADD_TO_BROWSER, chosen))
+      return answer.accepted ? answer.items[0]?.grants : undefined
+    }
+    expect(grants(['r1'])).toMatchObject([{ id: 'network-node', on: true }, { id: 'share', on: true }])
+    expect(grants([])).toMatchObject([{ id: 'network-node', on: true }, { id: 'share', on: false }])
+  })
+})
+
 describe('what fits in one question', () => {
   const many: PromptItem = { ...score, grants: [], uses: Array.from({ length: 5 }, (_, n) => ({ ...ipfsStore, code: `COIN${String(n)}_0_1`.replace(/\d/, (digit) => 'ABCDE'[Number(digit)] ?? 'X') })) }
 
