@@ -48,7 +48,7 @@ async function listen (server: Server): Promise<number> {
  * at the CID each root has. A static server, as a built provider is. `listed` (site name -> names) is what a
  * site's evaluation lists: a site with no entry lists none, so only its manifest's `domain` binds it.
  */
-export async function startRig (sites: Record<string, Record<string, string>>, judged: Record<string, number>, listed: Record<string, readonly string[]> = {}): Promise<Rig> {
+export async function startRig (sites: Record<string, Record<string, string | Uint8Array>>, judged: Record<string, number>, listed: Record<string, readonly string[]> = {}): Promise<Rig> {
   const dnslinks: Record<string, string> = {}
   const gateway = await startFixtureGateway(sites, { dnslinks })
   const byBucket = new Map<string, Array<Record<string, unknown>>>()

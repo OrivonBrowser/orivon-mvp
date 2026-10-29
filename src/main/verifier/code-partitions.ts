@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import type { HostReplies } from '../../protocols/verifier-host/protocol.js'
+import { PROFILES } from '../route/site-partition.js'
 import type { Profile } from '../route/site-partition.js'
 
 /** Generations kept at once, the oldest raised dropped first: what a dropped one gives back is blocks the node cached, never a pin, which Delete lets go of first. */
@@ -151,9 +152,12 @@ export interface CodeFilesDeps {
   readonly unpin: (principal: string, profile: Profile | undefined, cid: string, deadlineMs: number) => Promise<HostReplies['ipfs-pin']>
 }
 
+/** Every partition a principal can keep in: undefined for the shared one, then each profile the browser knows. Whatever profile the site runs in now, it may have kept in another before. */
+const EVERY_PARTITION: readonly (Profile | undefined)[] = [undefined, ...PROFILES]
+
 export interface CodeFilesForgetDeps extends CodeFilesDeps {
-  /** Every partition a principal can keep in: undefined for the shared one, then each profile the browser knows. Whatever profile the site runs in now, it may have kept in another before. */
-  readonly profiles: readonly (Profile | undefined)[]
+  /** The partitions to forget in, every one the browser names when left out. */
+  readonly profiles?: readonly (Profile | undefined)[]
 }
 
 /** Why some pins may remain in a partition, and whether the node answered that it is unavailable, which ends a walk of the partitions. */
@@ -188,12 +192,13 @@ async function letGoOfPins (principal: string, profile: Profile | undefined, dep
  * could not be asked or did not let go of a pin.
  */
 export function createCodeFilesForgetter (deps: CodeFilesForgetDeps): (principal: string) => Promise<void> {
+  const profiles = deps.profiles ?? EVERY_PARTITION
   return async (principal) => {
     const partitions = deps.partitions()
     let remains: string | undefined
     try {
       if (partitions.hasKept(principal)) {
-        for (const profile of deps.profiles) {
+        for (const profile of profiles) {
           let left: Remains | undefined
           try {
             left = await letGoOfPins(principal, profile, deps)
@@ -208,7 +213,7 @@ export function createCodeFilesForgetter (deps: CodeFilesForgetDeps): (principal
       }
     } finally {
       // The shared partition last: it is the one that forgets the principal kept anything.
-      for (const profile of [...deps.profiles].sort((a, b) => Number(a === undefined) - Number(b === undefined))) partitions.retire(principal, profile)
+      for (const profile of [...profiles].sort((a, b) => Number(a === undefined) - Number(b === undefined))) partitions.retire(principal, profile)
     }
     if (remains !== undefined) throw new Error(`the IPFS node may still hold files this site kept: ${remains}`)
   }

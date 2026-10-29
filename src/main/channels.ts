@@ -227,3 +227,5 @@ export const INTEGRATION_HOST_PORT_CHANNEL = 'orivon-integration-host:port'
 
 /** The launch argument that tells a sealed integration host's preload which document it is declared to run: the entry's address. */
 export const INTEGRATION_HOST_ENTRY_ARGUMENT = '--orivon-integration-entry='
+/** The launch argument that carries the glue and codes of a component's host document; set by main only, read by the host's preload. */
+export const INTEGRATION_HOST_COMPONENT_ARGUMENT = '--orivon-integration-component='

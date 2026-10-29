@@ -101,7 +101,7 @@ async function prepareProgram (start: SpawnStart, program: Extract<SpawnProgram,
 async function prepareComponent (start: SpawnStart, program: Extract<SpawnProgram, { kind: 'component' }>, orivon: Record<string, unknown>, io: ChildIo, wasm: typeof WebAssembly, loadComponent: LoadComponent): Promise<() => Promise<number>> {
   const imports = componentImports({
     fs: orivon.fs as WasiFs,
-    net: orivon.net as SocketNet,
+    sockets: orivon.net as SocketNet,
     preopens: start.preopens,
     args: start.args,
     env: start.env,

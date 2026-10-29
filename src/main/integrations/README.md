@@ -24,6 +24,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `planned-uses.ts`, `reach-checks.ts`, `reach-tables.ts` | the rows of the codes a declaration uses, the reach-class refusals, and the tables they read (the reach class of each type, the verdict on each official function) |
 | `code-governance.ts`, `cycle-check.ts` | who may define a code and which codes a type may provide; whether a declaration closes a cycle |
 | `conformance-at-install.ts`, `provider-checks.ts` | the vectors of a module a declaration provides, run at install; the check that a score provider answers in its format |
+| `component-checks.ts` | What an install proves of a component before anything is written: the module is the declared file, the glue beside it is jco's output that suspends the imports the host answers asynchronously, publishes every core module it compiles, and names no socket a type of this class is given |
 | `item-checks.ts` | the checks of one declaration before the question: its provider answers, its feed parses, its search address works, its standard's module is the file declared and valid, its decoder passes its vectors |
 | `install-prompt.ts` | the one question of an install: a row for each grant and each use, the facts shown, and the answer read back (nothing is added unless Add to browser was pressed) |
 | `install-runner.ts`, `run-refusals.ts` | `createInstallRunner`: fetch, check, ask, then write in an order that can be taken back; the words and codes of the refusals it adds to the plan's |
@@ -47,7 +48,7 @@ The rest is plain TypeScript over `node:fs` and runs under plain vitest.
 [`src/protocols/resolution/load-order.ts`](../../protocols/resolution/load-order.ts) (the sources of 'Load sites from'). It reads the
 types of the nodes, the light client and Nym from [`../verifier/`](../verifier/), [`../route/`](../route/) and
 [`../../protocols/local-node/`](../../protocols/local-node/), and nothing else of them. The install plan reads the types of
-[`src/loader/`](../../loader/) (the first-visit read of a manifest), the modules and the risk table of [`src/standards/`](../../standards/),
+[`src/loader/`](../../loader/) (the first-visit read of a manifest), [`src/shim/wasi-p2/`](../../shim/wasi-p2/) (`jco-output.ts` only: the glue's checks), the modules and the risk table of [`src/standards/`](../../standards/),
 and the type of the score lookup in [`../consent/score-softening.ts`](../consent/score-softening.ts) and of the providers in
 [`../standards/standard-router.ts`](../standards/standard-router.ts). An install also runs the loader (`fetchForInstall`, `installFetched`, over a store of its own),
 the live registry in [`../standards/live-registry.ts`](../standards/live-registry.ts), the decoder runner in [`../standards/`](../standards/) and the two doors of

@@ -11,7 +11,7 @@ import { appDataRoot, partitionFor } from '../../broker/grants/origin-hash.js'
 import { appRootDirectoryName } from '../../loader/index.js'
 import { nodeLoaderStorage } from '../../loader/cache/node-storage.js'
 import { forgetServingFor, holdsFsGrant, isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
-import { codeFactsOf } from '../consent/code-grant-facts.js'
+import { codeFactsOf, connectionsRefresherOf } from '../consent/code-grant-facts.js'
 import { isIntegrationHost } from '../integration-host/host-view.js'
 import { providedBy } from '../integrations/install-entry-points.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
@@ -167,6 +167,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
     // A browser holding no broker or no standards defines no code: every archived one is then listed as not described.
     codeGrantPlan: (origin, codes) => ctx.broker?.use.plan(origin, codes) ?? { origin, unasked: true, codes: codes.map((code) => ({ code, known: false, groups: [], declined: false })) },
     codeFactsOf: (code) => ctx.standards === undefined ? undefined : codeFactsOf(ctx.standards)(code),
+    refreshConnections: async (codes) => { if (ctx.standards !== undefined) await connectionsRefresherOf(ctx.standards)(codes) },
     giveCodeGrant: (origin, code, groups) => {
       if (ctx.broker === undefined) return false
       try {

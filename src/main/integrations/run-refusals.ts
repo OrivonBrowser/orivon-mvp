@@ -12,6 +12,7 @@ export type RunRefusalCode =
   | 'module-hash'
   | 'module-invalid'
   | 'module-wrong-code'
+  | 'glue-refused'
   | 'decoder-unchecked'
   | 'decoder-failed'
   | 'conformance-failed'
@@ -55,6 +56,9 @@ export const moduleInvalid = (path: string, problem: string): RunRefusal =>
 
 export const moduleWrongCode = (path: string, found: string, wanted: StandardCode): RunRefusal =>
   refusal('module-wrong-code', `${path} defines ${found}, and the site declared ${wanted}.`)
+
+export const glueRefused = (path: string, why: string): RunRefusal =>
+  refusal('glue-refused', `${path} cannot run here: ${why}.`)
 
 export const decoderUnchecked = (path: string): RunRefusal =>
   refusal('decoder-unchecked', `This version of Orivon cannot check the decoder in ${path} yet, so it does not add a standard that carries one.`)

@@ -127,7 +127,7 @@ describe('loadComponent', () => {
     let stdout = ''
     const imports = componentImports({
       fs: await createConfinedFs(data),
-      net: {} as never,
+      sockets: {} as never,
       preopens: { '/': '/orivon/app' },
       args: ['tour'],
       env: {},
