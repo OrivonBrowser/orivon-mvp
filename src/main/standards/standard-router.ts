@@ -7,7 +7,7 @@ import { domainToASCII } from 'node:url'
 import { fail } from '../../broker/errors.js'
 import { isInternalPrincipal, parsePrincipal, type Principal } from '../../broker/policy/principal.js'
 import { USE_LIMITS, type OrivonErrorCode } from '../../contracts/index.js'
-import { MAX_CALL_DEPTH, nested, topLevel, type CallContext } from '../../standards/call-context.js'
+import { MAX_CALL_DEPTH, nested, topLevel, type CallContext, type CallingPage } from '../../standards/call-context.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import type { UseCall, UseRouter } from '../../broker/use-contracts.js'
 import type { CallTracker } from './call-tracker.js'
@@ -68,6 +68,8 @@ export interface InternalCallOptions {
 export interface ServedParties {
   readonly caller: Principal
   readonly onBehalfOf?: string
+  /** The page whose call starts the chain, when a page made it. */
+  readonly page?: CallingPage
 }
 
 export interface StandardRouter extends UseRouter {
@@ -313,7 +315,7 @@ export function createStandardRouter ({ registry, providers, now, tracker }: Sta
     forBroker,
     partiesOf (context) {
       const served = parents.get(context)
-      return served === undefined ? undefined : { caller: served.caller, ...(served.onBehalfOf === undefined ? {} : { onBehalfOf: served.onBehalfOf }) }
+      return served === undefined ? undefined : { caller: served.caller, ...(served.onBehalfOf === undefined ? {} : { onBehalfOf: served.onBehalfOf }), ...(served.page === undefined ? {} : { page: served.page }) }
     },
     hasProvider: (code, caller) => hasProviderFor(code, isInternalPrincipal(caller)),
     async callInternal (principal, code, fn, args, options) {

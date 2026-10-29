@@ -34,7 +34,7 @@ export async function dispatchUse (
     }
     case 'use.call': {
       if (!isUseCallParams(payload)) throw fail('invalid', 'use.call requires { code: string, fn: string, args: unknown[] }')
-      return await call(broker, origin, payload, ctx, abandoned, cancelled)
+      return await call(broker, origin, payload, ctx, abandoned, cancelled, caller)
     }
     case 'use.cancel': {
       if (!isUseCancelParams(payload)) throw fail('invalid', 'use.cancel requires { requestId: string }')
@@ -98,6 +98,7 @@ async function request (broker: Broker, origin: string, params: UseRequestParams
 /**
  * One call to a granted function. The caller is the principal the broker derived from the sending frame, the depth is the
  * page's own call, and the deadline is the one `authorize` computed from the module: nothing in the payload sets any of them.
+ * The tab that sent it goes with the call, built from the sending WebContents, for the browser's own providers (`partiesOf`).
  * The in-flight slot is held until the answer, a cancel, a revoke of its group, or the deadline, whichever comes first, even if the router never answers.
  */
 async function call (
@@ -106,14 +107,16 @@ async function call (
   params: UseCallParams,
   ctx: UseCtx | undefined,
   abandoned: AbortSignal,
-  cancelled: AbortSignal | undefined
+  cancelled: AbortSignal | undefined,
+  caller: CodeGrantCaller
 ): Promise<unknown> {
   const authorization = broker.use.authorize(origin, params.code, params.fn, params.args)
   try {
     const router = ctx?.standards?.useRouter
     if (router === undefined) throw fail('unavailable', 'this browser holds no standards')
     const routed: UseCall = {
-      caller: authorization.caller, depth: 1, deadlineAt: authorization.deadlineAt, code: params.code, fn: params.fn, args: [...params.args]
+      caller: authorization.caller, depth: 1, deadlineAt: authorization.deadlineAt, code: params.code, fn: params.fn, args: [...params.args],
+      page: { contents: () => caller.contents?.(), stillOn: caller.stillOn }
     }
     let value: unknown
     try {

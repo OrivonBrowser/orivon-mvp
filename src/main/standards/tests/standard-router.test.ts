@@ -509,6 +509,19 @@ describe('who a handed context serves', () => {
     expect('partiesOf' in router.forBroker).toBe(false)
   })
 
+  it('tells the browser\'s own code the page that made the call, for the first call of a chain and not for one made inside it', async () => {
+    const inner = provider('inner', () => 3)
+    const only = provider('only', () => 7)
+    const { router } = build(table({ [NET]: [only, inner] }))
+    const page = { contents: () => 'the tab', stillOn: () => true }
+    await router.call({ ...useCall(NET, 'getBlockHeight', []), page }, never)
+    expect(router.partiesOf(only.calls[0]?.ctx as ProviderContext)?.page).toBe(page)
+    await router.call(useCall(NET, 'getBlockHeight', []), never)
+    expect(router.partiesOf(only.calls[1]?.ctx as ProviderContext)?.page).toBeUndefined()
+    await router.callInternal(BROWSER, NET, 'getBlockHeight', [], { provider: 'inner', parent: only.calls[0]?.ctx as ProviderContext })
+    expect(router.partiesOf(inner.calls[0]?.ctx as ProviderContext)).not.toHaveProperty('page')
+  })
+
   it('names the browser\'s caller for a call made inside it, and leaves out a party there is none of', async () => {
     const inner = provider('inner', () => 3)
     const outer = provider('outer', () => 1)
