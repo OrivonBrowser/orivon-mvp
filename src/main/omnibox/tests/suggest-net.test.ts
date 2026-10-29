@@ -52,6 +52,27 @@ describe('how the address bar asks for suggestions', () => {
     await expect(ask('nym')).rejects.toThrow(/tunnel/)
     expect(netFetch).not.toHaveBeenCalled()
   })
+
+  it('only to an address that is public, for a tab with a tunnel choice as for any other', async () => {
+    routes(false)
+    for (const choice of [undefined, 'direct', 'nym', 'socks5'] as const) {
+      for (const address of ['https://192.168.1.1/complete?q=a', 'https://127.0.0.1:8443/complete?q=a', 'https://localhost/complete?q=a']) {
+        await expect(suggestFetchFor(choice)(address, { credentials: 'omit' })).rejects.toThrow(/not public/)
+      }
+    }
+    expect(netFetch).not.toHaveBeenCalled()
+    expect(profileFetch).not.toHaveBeenCalled()
+  })
+
+  it('looks a name up here to judge it, except where a tunnel resolves it at its far end', async () => {
+    routes(false)
+    lookup.mockResolvedValueOnce(['10.0.0.8'])
+    await expect(suggestFetchFor(undefined)(URL_ASKED, { credentials: 'omit' })).rejects.toThrow(/not public/)
+    expect(lookup).toHaveBeenCalledTimes(1)
+    lookup.mockClear()
+    expect(await ask('nym')).toBe('profile nym')
+    expect(lookup).not.toHaveBeenCalled()
+  })
 })
 
 const resolveTo = (...addresses: string[]) => async (): Promise<string[]> => addresses
