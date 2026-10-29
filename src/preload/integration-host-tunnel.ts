@@ -20,7 +20,7 @@ export interface TunnelStreamTarget {
 
 /**
  * What the main world registers for `provideTunnel`: opens the page's stream for one connection over `socket`, calls `opened` with
- * whether it opened, and starts the pipes. It resolves once the pipes are running.
+ * whether it opened, and starts the pipes. It resolves once the connection has ended: both pipes settled and the socket closed.
  */
 export type TunnelRun = (socket: MainWorldSocketBridge, target: TunnelStreamTarget, opened: (ok: boolean) => void) => Promise<void>
 

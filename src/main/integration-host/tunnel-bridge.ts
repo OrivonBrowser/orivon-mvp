@@ -56,6 +56,8 @@ export interface TunnelBridge {
   receive: (data: unknown) => void
   /** Streams that are open or opening now. */
   size: () => number
+  /** The host's document is open: the wait for it to register its opener starts now. Until then an open waits, however long the start takes. */
+  hostOpened: () => void
   /** The host is gone: every stream and every open in progress ends. */
   close: () => void
 }
@@ -272,19 +274,18 @@ export function createTunnelBridge (deps: TunnelBridgeDeps): TunnelBridge {
   const log = deps.log ?? (() => {})
   const streams = new Map<number, Stream>()
   const waiters = new Set<() => void>()
-  const began = Date.now()
+  let began: number | undefined
   let provided = false
   let closed = false
   let nextId = 1
 
-  /** Waits for the document to register its opener, only while the host is young: a later open finds it registered or answers `unavailable`. */
+  /** Waits for the document to register its opener, only while the host is young (counted from when it opened): a later open finds it registered or answers `unavailable`. */
   async function awaitProvided (): Promise<void> {
-    const until = began + limits.provideWaitMs
-    while (!closed && !provided && Date.now() < until) {
+    while (!closed && !provided && (began === undefined || Date.now() < began + limits.provideWaitMs)) {
       await new Promise<void>((resolve) => {
         const wake = (): void => { clearTimeout(timer); waiters.delete(wake); resolve() }
-        const timer = setTimeout(wake, Math.max(0, until - Date.now()))
-        timer.unref?.()
+        const timer = began === undefined ? undefined : setTimeout(wake, Math.max(0, began + limits.provideWaitMs - Date.now()))
+        timer?.unref?.()
         waiters.add(wake)
       })
     }
@@ -361,6 +362,11 @@ export function createTunnelBridge (deps: TunnelBridgeDeps): TunnelBridge {
       }
     },
     size: () => streams.size,
+    hostOpened () {
+      if (began !== undefined || closed) return
+      began = Date.now()
+      for (const wake of [...waiters]) wake()
+    },
     close () {
       if (closed) return
       closed = true
