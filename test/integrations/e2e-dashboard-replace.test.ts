@@ -134,10 +134,12 @@ it('[app:dashboard-integration-gets-no-newtab-bridge] [app:integration-list-0-1-
       const question = await readQuestion(asked)
       check(`the question names the site and what it would see (${question.title})`, question.title.includes(SITE) && /every integration/.test(question.title))
       await answerQuestion(app, 'Not now')
-      await delay(500)
+      check('the page says the dashboard stays as it was', await waitFor(async () => await page.getByText('stays as it was').isVisible().catch(() => false), 20_000))
       check('Not now grants nothing', (codeGrantStorageFor(userData, false).read(ORIGIN) ?? []).length === 0)
       check('and a new tab is still Orivon\'s own', !(await showsPage(app)))
 
+      // The page drew itself again after the refusal: pick the row once more.
+      await row.locator('input').check()
       await page.locator('[data-focus="dashboard:use"]').click()
       await answerQuestion(app, 'Use this dashboard')
       check('the code is granted to the site\'s origin', await waitFor(() => (codeGrantStorageFor(userData, false).read(ORIGIN) ?? []).some((grant) => grant.code === LIST && grant.group === 'read'), 20_000))
