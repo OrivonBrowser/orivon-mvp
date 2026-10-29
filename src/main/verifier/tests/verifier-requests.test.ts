@@ -196,14 +196,22 @@ describe('the reads and keeps for a principal\'s code', () => {
 })
 
 describe('the partition of a principal\'s code, and the record of what it asked the node to keep', () => {
-  function upWith (generationOf: (principal: string) => number, noteKept: (principal: string) => void = () => {}) {
+  function upWith (generationOf: (principal: string) => number, noteKept: (principal: string) => void = () => {}, noteRead?: (principal: string) => void) {
     const gate = new ListeningGate(10_000)
     gate.starting()
     gate.listening()
     const request = vi.fn(async () => ({ ok: true }))
-    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, routeOf: () => ({}), choiceOf: () => ({}), profileOf: () => undefined, throughTunnel: () => false, generationOf, noteKept })
+    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, routeOf: () => ({}), choiceOf: () => ({}), profileOf: () => undefined, throughTunnel: () => false, generationOf, noteKept, ...(noteRead !== undefined && { noteRead }) })
     return { request, requests }
   }
+
+  it('records a principal that reads Swarm content before the read goes out', async () => {
+    const order: string[] = []
+    const { request, requests } = upWith(() => 0, () => {}, (principal) => { order.push(`read ${principal}`) })
+    request.mockImplementation(async () => { order.push('request'); return { ok: true } })
+    await requests.verifierSwarmGet('integration:https://app.example#feed', 'ab'.repeat(32), undefined, 500, 8_000)
+    expect(order).toEqual(['read integration:https://app.example#feed', 'request'])
+  })
 
   it('names generation 0 `code:<principal>`, and a later one apart from every other principal\'s', () => {
     expect(codePartition('https://app.example', 0)).toBe('code:https://app.example')

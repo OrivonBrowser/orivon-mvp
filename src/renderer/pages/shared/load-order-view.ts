@@ -1,15 +1,21 @@
-// The "Load sites from" control: the rows of the load order, each with the mode it has, moved by their grip or by
-// Alt+Up / Alt+Down. One view is kept across redraws (the page draws itself again on every change): a drag, the
+// The "Load sites from, in this order" table: the rows of the load order, each with the mode it has, moved by their grip
+// or by Alt+Up / Alt+Down. One view is kept across redraws (the page draws itself again on every change): a drag, the
 // keyboard on a grip and a mode waiting for its second press have to survive that.
-import { armEnded } from '../shared/armed.js'
-import { h } from '../shared/dom.js'
-import { installListDrag } from '../shared/drag-list.js'
-import { gripIcon } from '../shared/icons.js'
+import { armEnded } from './armed.js'
+import { h } from './dom.js'
+import { installListDrag } from './drag-list.js'
+import { gripIcon } from './icons.js'
 import {
-  BUILTIN_ROWS, BUILTIN_ROW_IDS, DEFAULT_LOAD_ORDER, ROW_WORDS, encodeLoadOrder, moveRow, nudgeRow, parseLoadOrder, setMode
+  BUILTIN_ROWS, BUILTIN_ROW_IDS, DEFAULT_LOAD_ORDER, ROW_WORDS, encodeLoadOrder, moveRow, nudgeRow, parseLoadOrder, rowNameOf, setMode
 } from '../../../protocols/resolution/load-order.js'
 import type { LoadMode, LoadRow } from '../../../protocols/resolution/load-order.js'
-import type { SettingsState } from './state.js'
+
+/** What the table reads and writes of the settings; the page that draws it gives these two. */
+export interface LoadOrderSettings {
+  value: (key: string) => unknown
+  /** Returns why main refused, or null when it took the value. */
+  set: (key: string, value: unknown) => Promise<string | null>
+}
 
 const SETTING = 'web3.loadOrder'
 const ARM_MS = 4000
@@ -36,13 +42,21 @@ export function ipfsNodeNote (lookupOn: boolean): string {
 }
 
 /** The person's order as the page holds it; the default while the page has not read one. */
-export function loadOrderOf (state: SettingsState): readonly LoadRow[] {
+export function loadOrderOf (state: LoadOrderSettings): readonly LoadRow[] {
   const value = state.value(SETTING)
   return (typeof value === 'string' ? parseLoadOrder(value) : undefined) ?? DEFAULT_LOAD_ORDER
 }
 
+/** The sources in use, in the person's order, as one line: a row that is Off is left out and one set to Ask says it asks first. */
+export function loadOrderSummary (state: LoadOrderSettings): string {
+  return loadOrderOf(state)
+    .filter((row) => row.mode !== 'off')
+    .map((row) => row.mode === 'ask' ? `${rowNameOf(row.id)} (asks first)` : rowNameOf(row.id))
+    .join(', then ')
+}
+
 /** Whether the node Orivon runs is in use: its row is not Off, whether On or Ask. */
-export const ipfsNodeInUse = (state: SettingsState): boolean => loadOrderOf(state).find((row) => row.id === 'ipfs-node')?.mode !== 'off'
+export const ipfsNodeInUse = (state: LoadOrderSettings): boolean => loadOrderOf(state).find((row) => row.id === 'ipfs-node')?.mode !== 'off'
 
 interface Entry {
   readonly item: HTMLElement
@@ -53,13 +67,18 @@ interface Entry {
   readonly name: string
 }
 
+/** Holds the page's redraws until the returned release is called: a drag moves a node a redraw would replace. */
+export type HoldRedraws = () => () => void
+
 interface LoadOrderView {
   readonly root: HTMLElement
-  update: (state: SettingsState) => void
+  update: (state: LoadOrderSettings, hold?: HoldRedraws) => void
 }
 
 function createView (): LoadOrderView {
-  let state: SettingsState | null = null
+  let state: LoadOrderSettings | null = null
+  let holdRedraws: HoldRedraws | undefined
+  let releaseDrag: (() => void) | null = null
   let armed: { readonly id: string, readonly mode: LoadMode } | null = null
   let armTimer: ReturnType<typeof setTimeout> | undefined
   const entries = new Map<string, Entry>()
@@ -215,7 +234,12 @@ function createView (): LoadOrderView {
     enabled: () => state !== null,
     grab: (id) => [id],
     badge: false,
-    onEnd: armEnded,
+    onStart: () => { releaseDrag = holdRedraws?.() ?? null },
+    onEnd: () => {
+      releaseDrag?.()
+      releaseDrag = null
+      armEnded()
+    },
     drop: ([id], target) => {
       if (id === undefined || target.kind !== 'between') return
       const rows = rowsNow()
@@ -226,8 +250,9 @@ function createView (): LoadOrderView {
 
   return {
     root,
-    update: (current) => {
+    update: (current, hold) => {
       state = current
+      holdRedraws = hold
       paint(loadOrderOf(current))
     }
   }
@@ -235,8 +260,9 @@ function createView (): LoadOrderView {
 
 let view: LoadOrderView | null = null
 
-export function renderLoadOrder (state: SettingsState): HTMLElement {
+/** The table, one element kept across redraws. `hold` is the page's way to keep its redraws off while a row is dragged. */
+export function renderLoadOrder (state: LoadOrderSettings, hold?: HoldRedraws): HTMLElement {
   view ??= createView()
-  view.update(state)
+  view.update(state, hold)
   return view.root
 }

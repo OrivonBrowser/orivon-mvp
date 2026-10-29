@@ -308,7 +308,7 @@ it('lets go of the pins a site kept in the shared partition and in each profile\
   })
 }, TEST_TIMEOUT_MS)
 
-/** The rows the verifier's chunk file holds under `key` (a partition key) in the table of chunks and in the table that ages them; read from a copy, so the host's own handle is left alone. */
+/** The rows the verifier's chunk file holds under `key` (a partition key) in the table of chunks and in the table that ages them; read through a read-only handle on the live file, which the host holds open in WAL mode. */
 function chunkRows (file: string, key: string): { chunks: number, ages: number } {
   try {
     const database = new DatabaseSync(file, { readOnly: true })

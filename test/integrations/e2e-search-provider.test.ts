@@ -81,7 +81,7 @@ const itemNamed = (page: Page, name: string): ReturnType<Page['locator']> => pag
 it('adds a search engine from a site, lists it with its site, searches with it as the default, keeps it across a restart and drops it when removed', async () => {
   await runPhase('search-provider', async (check) => {
     const site = await withDeclaredTree(scoreSiteFiles({
-      scoreAddress: 'ipfs://unused', feedUrl: 'https://unused.example/catalogue.json', declare: ['search'],
+      scoreAddress: 'ipfs://unused', feedUrl: 'ipfs://unused', declare: ['search'],
       searchUrl: `${ORIGIN}/?q=%s`, suggestUrl: `${ORIGIN}/suggest?q=%s`
     }))
     let rig: Awaited<ReturnType<typeof startRig>> | undefined

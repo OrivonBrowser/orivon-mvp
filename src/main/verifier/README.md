@@ -248,7 +248,7 @@ queues the keys of the site's own page partition, which a retirement does not re
 `verifier/code-partitions.json`: keys only, salted hashes, so the file names no site, and emptied with the salt. Nothing is queued when the
 profile has no chunk file, which is what a profile that never read Swarm content has. `createChunkDelivery` (`swarm-chunk-forgets.ts`) hands
 the queue to the host as `swarm-forget` requests of at most 256 keys, after each retirement and whenever the host starts listening, and
-drops a batch from the queue only once the host has answered it. A host that is not listening is not woken for this: the keys stay on disk and the
+drops a batch from the queue only once the host has answered it. The principals whose code read Swarm content (`CodePartitions.noteRead`, recorded before each `swarm.get`, kept in the `read` list of the same file) count with those that kept pins: Delete walks their partitions, and the removal of a profile's separate storage retires theirs even when they never asked the node to keep anything. A host that is not listening is not woken for this: the keys stay on disk and the
 rows go at its next start, which a visit to any verified site brings, so until then the rows are still in the file (under a partition the site's
 code can no longer ask for, except its page's own). A request that fails is logged and sent again; Delete does not fail for it. The queue holds 8192 keys, the oldest dropped first, and a row it no longer names is aged out by the store's cap.
 The removal of a website's separate storage queues the code partition of that profile alone: what the site's page kept under a tunnel's name

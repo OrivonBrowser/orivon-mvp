@@ -18,8 +18,7 @@ import { PARTITION_HEADER, ROUTE_HEADER } from '../../loader/fetch/content-root.
 import { installFileFailureWatch, installPartitionStamp } from './partition-stamp.js'
 import { forEachWebsiteSession, websiteSessions } from '../sessions/website-sessions.js'
 import { createVerifierRequests } from './verifier-requests.js'
-import { createCodeFilesForgetter, createOriginProfileForgetter } from './code-partitions.js'
-import { createChunkDelivery } from './swarm-chunk-forgets.js'
+import { createKeptInTheNode } from './kept-in-the-node.js'
 import { hostFieldsOf, LoadChoicesStore } from './load-choices.js'
 import { createChoiceWorkers } from './choice-workers.js'
 import type { ChoiceWorkers } from './choice-workers.js'
@@ -183,6 +182,12 @@ export function ipfsSettingsChanged (setting: 'source' | 'lookupService'): void 
   changed()
 }
 
+/** Starts the host again, as a person's Restart on the light client's page asks. */
+export async function restartLightClient (): Promise<void> {
+  idleHost()
+  startHost()
+}
+
 /**
  * The person switched the light client on or off: applied at once. The host builds its config when it starts, so it sleeps
  * and its next request rebuilds it with the new choice. A host that sleeps stops the IPFS and Swarm nodes with it, as it
@@ -301,20 +306,14 @@ const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthR
   pinnedRecordOf: async (origin) => await pinnedRecordChoice(origin),
   throughTunnel: () => hostThroughTunnel,
   generationOf: (principal, profile) => verifierStore().codePartitions.generationOf(principal, profile),
-  noteKept: (principal) => { verifierStore().codePartitions.noteKept(principal) }
+  noteKept: (principal) => { verifierStore().codePartitions.noteKept(principal) },
+  noteRead: (principal) => { verifierStore().codePartitions.noteRead(principal) }
 })
 export { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierSwarmGet }
 
-/** The principals of the site at `origin` whose files in the IPFS node Delete forgets: the site's own, and each integration of it that asked the node to keep something. */
-export const principalsKeepingFor = (origin: string): string[] => verifierStore().codePartitions.principalsOf(origin)
-
-/** Sends the host the Swarm chunk rows a retirement queued for deletion, while it listens; at each start of the host too. */
-const deliverChunks = createChunkDelivery({ partitions: () => verifierStore().codePartitions, listening: () => fingerprint !== undefined, send: verifierSwarmForget, log: (line) => { console.error(`[verifier] ${line}`) } })
-
-/** What Delete and the removal of a profile's storage let go of in the IPFS node: every partition of a principal, and one profile of a site; each throws when something may remain. */
-const keptInTheNode = { partitions: () => verifierStore().codePartitions, pins: verifierIpfsPinsIn, unpin: verifierIpfsUnpinIn, deliverChunks }
-export const forgetCodeFiles = createCodeFilesForgetter(keptInTheNode)
-export const forgetKeptFilesInProfile = createOriginProfileForgetter(keptInTheNode)
+/** What Delete and the removal of a profile's storage let go of in the IPFS node and the Swarm chunk store. */
+const kept = createKeptInTheNode({ partitions: () => verifierStore().codePartitions, listening: () => fingerprint !== undefined, pins: verifierIpfsPinsIn, unpin: verifierIpfsUnpinIn, send: verifierSwarmForget })
+export const { principalsKeepingFor, forgetCodeFiles, forgetKeptFilesInProfile } = kept
 
 /** What the verifier host has read from each local node this session (`traffic-ledger.ts`): reads in flight now, and bytes in all, those of earlier hosts included. */
 const ledger = new TrafficLedger(new Set(NODES.keys()))
@@ -397,7 +396,7 @@ export const verifierSubsystem: Subsystem = {
           noteVerifierListening(true)
           listeningGate.listening()
           // orivon:floating-ok -- `createChunkDelivery` catches everything its sends can throw and logs it
-          void deliverChunks()
+          void kept.deliverChunks()
           changed()
         },
         down: (reason) => {

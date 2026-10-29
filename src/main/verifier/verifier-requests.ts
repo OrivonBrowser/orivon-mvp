@@ -36,6 +36,8 @@ export interface VerifierRequestInputs {
   readonly generationOf: (principal: string, profile?: Profile) => number
   /** Records that the principal's code is about to ask the node to keep something, so that Delete knows to let go of it. Throws when it cannot be recorded. */
   readonly noteKept: (principal: string) => void
+  /** Records that the principal's code is about to read Swarm content, so that Delete finds the chunks the host keeps for its partition. Throws when it cannot be recorded. */
+  readonly noteRead?: (principal: string) => void
 }
 
 export interface VerifierRequests {
@@ -139,6 +141,7 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
   }
 
   async function verifierSwarmGet (principal: string, reference: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal): Promise<HostReplies['swarm-get']> {
+    inputs.noteRead?.(principal)
     const { supervisor, partition, route } = await forCode(principal, origin)
     return await supervisor.request({ kind: 'swarm-get', reference, ...(path !== undefined && { path }), partition, maxBytes, ...route }, deadlineMs, signal)
   }

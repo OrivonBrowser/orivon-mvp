@@ -160,7 +160,7 @@ export function renderRow (row: Row, state: SettingsState): HTMLElement {
       const button = renderAction(control, state)
       if (control.shows === undefined) { field = button; break }
       const shown = control.shows(state)
-      field = h('span', { className: 'action-value' }, h('span', { className: 'value', textContent: shown, title: shown }), button)
+      field = h('span', { className: 'action-value' }, h('span', { className: control.wrap === true ? 'value wrap' : 'value', textContent: shown, title: shown }), button)
       break
     }
     case 'shortcut': field = renderShortcut(control, state); break

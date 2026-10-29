@@ -31,6 +31,8 @@ const MAX_GENERATION = 1_000_000_000
 interface State {
   readonly generations: Map<string, number>
   readonly kept: Set<string>
+  /** Principals whose code read Swarm content: its chunks sit under their partitions, and Delete queues those too. */
+  readonly read: Set<string>
   readonly chunks: Set<string>
 }
 
@@ -92,14 +94,28 @@ export class CodePartitions {
     this.save()
   }
 
+  /** Records that the principal's code is about to read Swarm content, so that Delete finds the chunks the host keeps for its partitions. Throws when it cannot be recorded. */
+  noteRead (principal: string): void {
+    if (!isKeeper(principal)) return
+    const { read } = this.loaded()
+    if (read.has(principal)) return
+    read.add(principal)
+    for (const oldest of read) {
+      if (read.size <= MAX_KEEPING_PRINCIPALS) break
+      read.delete(oldest)
+    }
+    this.save()
+  }
+
   /** Whether the principal has asked the node to keep something since the record was last emptied or the principal retired. */
   hasKept (principal: string): boolean {
     return this.loaded().kept.has(principal)
   }
 
-  /** The principals that run for `origin` and whose files Delete forgets: the site's own, and each integration of it that asked the node to keep something. */
+  /** The principals that run for `origin` and whose files Delete forgets: the site's own, and each integration of it that asked the node to keep something or read Swarm content. */
   principalsOf (origin: string): string[] {
-    return [origin, ...[...this.loaded().kept].filter((principal) => principal !== origin && originOfKeeper(principal) === origin)]
+    const { kept, read } = this.loaded()
+    return [origin, ...new Set([...kept, ...read].filter((principal) => principal !== origin && originOfKeeper(principal) === origin))]
   }
 
   /**
@@ -109,7 +125,7 @@ export class CodePartitions {
    */
   retire (principal: string, profile?: Profile): void {
     const key = this.keyOf(principal, profile)
-    const { generations, kept } = this.loaded()
+    const { generations, kept, read } = this.loaded()
     this.queueChunks(codePartition(principal, generations.get(key) ?? 0, profile))
     const next = Math.min((generations.get(key) ?? 0) + 1, MAX_GENERATION)
     generations.delete(key)
@@ -118,7 +134,10 @@ export class CodePartitions {
       if (generations.size <= MAX_RETIRED_PARTITIONS) break
       generations.delete(oldest)
     }
-    if (profile === undefined) kept.delete(principal)
+    if (profile === undefined) {
+      kept.delete(principal)
+      read.delete(principal)
+    }
     this.save()
   }
 
@@ -142,7 +161,7 @@ export class CodePartitions {
 
   /** Forgets everything, in memory and on disk: the node's database is gone, and so is everything these name. */
   clear (): void {
-    this.state = { generations: new Map(), kept: new Set(), chunks: new Set() }
+    this.state = { generations: new Map(), kept: new Set(), read: new Set(), chunks: new Set() }
     this.salted = undefined
     rmSync(this.path, { force: true })
   }
@@ -177,23 +196,25 @@ export class CodePartitions {
     try {
       stored = JSON.parse(readFileSync(this.path, 'utf8'))
     } catch {
-      return { generations: new Map(), kept: new Set(), chunks: new Set() }
+      return { generations: new Map(), kept: new Set(), read: new Set(), chunks: new Set() }
     }
-    const { generations, kept, chunks } = (typeof stored === 'object' && stored !== null ? stored : {}) as { generations?: unknown, kept?: unknown, chunks?: unknown }
+    const { generations, kept, read, chunks } = (typeof stored === 'object' && stored !== null ? stored : {}) as { generations?: unknown, kept?: unknown, read?: unknown, chunks?: unknown }
     const numbered = typeof generations === 'object' && generations !== null ? Object.entries(generations) : []
     const named = Array.isArray(kept) ? kept : []
+    const reading = Array.isArray(read) ? read : []
     const queued = Array.isArray(chunks) ? chunks : []
     return {
       chunks: new Set(queued.filter((key): key is string => typeof key === 'string' && CHUNK_KEY.test(key)).slice(-MAX_CHUNKS_TO_FORGET)),
       generations: new Map(numbered.filter((entry): entry is [string, number] => KEY.test(entry[0]) && Number.isSafeInteger(entry[1]) && entry[1] >= 1 && entry[1] <= MAX_GENERATION).slice(-MAX_RETIRED_PARTITIONS)),
-      kept: new Set(named.filter((principal): principal is string => typeof principal === 'string' && isKeeper(principal)).slice(-MAX_KEEPING_PRINCIPALS))
+      kept: new Set(named.filter((principal): principal is string => typeof principal === 'string' && isKeeper(principal)).slice(-MAX_KEEPING_PRINCIPALS)),
+      read: new Set(reading.filter((principal): principal is string => typeof principal === 'string' && isKeeper(principal)).slice(-MAX_KEEPING_PRINCIPALS))
     }
   }
 
   private save (): void {
-    const { generations, kept, chunks } = this.loaded()
+    const { generations, kept, read, chunks } = this.loaded()
     mkdirSync(this.dir, { recursive: true })
-    writeFileAtomic(this.path, JSON.stringify({ generations: Object.fromEntries(generations), kept: [...kept], chunks: [...chunks] }))
+    writeFileAtomic(this.path, JSON.stringify({ generations: Object.fromEntries(generations), kept: [...kept], read: [...read], chunks: [...chunks] }))
   }
 }
 
@@ -292,10 +313,9 @@ export function createCodeFilesForgetter (deps: CodeFilesForgetDeps): (principal
 export function createProfileFilesForgetter (deps: CodeFilesDeps): (principal: string, profile: Profile) => Promise<void> {
   return async (principal, profile) => {
     const partitions = deps.partitions()
-    if (!partitions.hasKept(principal)) return
     let remains: Remains | undefined
     try {
-      remains = await letGoOfPins(principal, profile, deps)
+      if (partitions.hasKept(principal)) remains = await letGoOfPins(principal, profile, deps)
     } finally {
       partitions.retire(principal, profile)
     }

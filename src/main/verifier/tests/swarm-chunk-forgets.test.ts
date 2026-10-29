@@ -10,6 +10,7 @@ import { KeptChunkMemory } from '../../../protocols/verifier-host/swarm-chunk-me
 import { chunkStoreKeys } from '../../../protocols/verifier-host/swarm-chunk-sites.js'
 import { PROFILES } from '../../route/site-partition.js'
 import { CodePartitions, MAX_CHUNKS_TO_FORGET, codePartition, createCodeFilesForgetter, createProfileFilesForgetter } from '../code-partitions.js'
+import { createOriginProfileForgetter } from '../code-partitions.js'
 import { createChunkDelivery } from '../swarm-chunk-forgets.js'
 
 // The Swarm chunk rows the verifier host keeps for a partition, and how a retirement and a Delete get them deleted: the queue is
@@ -192,6 +193,32 @@ describe('what Delete and the removal of a profile\'s storage have the host dele
     await createProfileFilesForgetter({ partitions: () => parts, pins: idle, unpin, deliverChunks })(SITE, 'socks5')
     expect(parts.chunksToForget()).toEqual(chunkStoreKeys(SALT, `code:socks5:${SITE}`))
     expect(deliverChunks).toHaveBeenCalledTimes(1)
+  })
+
+  it('are queued for an integration that only read Swarm content, which the site\'s Delete reaches', async () => {
+    const { parts } = fresh()
+    parts.noteRead(INTEGRATION)
+    parts.noteRead(`integration:${OTHER}#feed`)
+    expect(parts.principalsOf(SITE)).toEqual([SITE, INTEGRATION])
+    expect(parts.hasKept(INTEGRATION)).toBe(false)
+    const pins = vi.fn(idle)
+    const forget = createCodeFilesForgetter({ partitions: () => parts, pins, unpin })
+    for (const principal of parts.principalsOf(SITE)) await forget(principal)
+    expect(pins).not.toHaveBeenCalled()
+    const queued = new Set(parts.chunksToForget())
+    for (const profile of [undefined, ...PROFILES]) for (const key of chunkStoreKeys(SALT, codePartition(INTEGRATION, 0, profile))) expect(queued.has(key), String(profile)).toBe(true)
+    expect(parts.generationOf(INTEGRATION)).toBe(1)
+    expect(parts.principalsOf(SITE)).toEqual([SITE])
+  })
+
+  it('are one profile\'s code partition of a Swarm-only reader when that profile\'s storage is removed', async () => {
+    const { parts } = fresh()
+    parts.noteRead(INTEGRATION)
+    const pins = vi.fn(idle)
+    await createOriginProfileForgetter({ partitions: () => parts, pins, unpin })(SITE, 'socks5')
+    expect(pins).not.toHaveBeenCalled()
+    expect(parts.chunksToForget()).toEqual(expect.arrayContaining(chunkStoreKeys(SALT, `code:socks5:${INTEGRATION}`)))
+    expect(parts.generationOf(INTEGRATION, 'socks5')).toBe(1)
   })
 
   it('delete the rows the host keeps, on every route, and no other site\'s', async () => {
