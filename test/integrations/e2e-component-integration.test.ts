@@ -3,8 +3,8 @@
 // starts with no tab of the site open, the Worker starts at the first call and not before, every function answers from the node
 // tables it is handed with the failure kind the component returned, a call that will not yield is stopped at its deadline and
 // the next call is served by a fresh Worker, and a component's own call of a code is awaited and answered. A site whose glue was
-// edited by hand to name sockets is refused at install and leaves nothing behind. The calls are made by the test build's seam in
-// the host document's own world, standing in for the browser's inbound channel.
+// edited by hand to name sockets is refused at install and leaves nothing behind. The functions are exercised by the test build's
+// seam in the host document's own world; CALC_0_1 is asked of the integration over the host's channel, and the component's own call of a code the integration declares lands on a real provider.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-component-integration.test.ts
 import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
@@ -28,7 +28,10 @@ const ORIGIN = `https://${SITE}`
 const EDITED_ORIGIN = `https://${EDITED_SITE}`
 const PRINCIPAL = integrationPrincipal(ORIGIN, 'calc') ?? ''
 const CODE = 'CALC_0_1@component-logic.eth'
+/** A code the browser does not give this integration: the component's call of it is refused. */
 const ECHO = 'ECHO_0_1@component-logic.eth'
+/** A code the integration declares, answered by a recording provider in the browser. */
+const SCORE = 'WEB3_SCORE_0_1'
 const GLUE = 'logic/component-logic.p2/component-logic.js'
 const COMPONENT_DOCUMENT = `${ORIGIN}/.orivon-integration/component.html`
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + APP_CLOSE_RACE_MS * 3 + 600_000
@@ -79,7 +82,7 @@ it('a logic component runs in its host\'s Worker, one call at a time, and a site
     let rig: Awaited<ReturnType<typeof startRig>> | undefined
     let app: ElectronApplication | undefined
     try {
-      rig = await startRig({ v1: await withDeclaredTree(componentLogicSiteFiles()), edited: await withDeclaredTree(editedSite()) }, {})
+      rig = await startRig({ v1: await withDeclaredTree(componentLogicSiteFiles({ uses: [SCORE] })), edited: await withDeclaredTree(editedSite()) }, {})
       app = await launchPhase(rig, { names: { [SITE]: 'v1', [EDITED_SITE]: 'edited' } })
       const running = app
       const userData = profileOf(app)
@@ -129,11 +132,20 @@ it('a logic component runs in its host\'s Worker, one call at a time, and a site
         !failures.zero.ok && failures.zero.code === 'invalid' && !failures.overflow.ok && failures.overflow.code === 'limit' && !failures.wrongType.ok && failures.wrongType.code === 'invalid')
       check('a function the code does not have is refused before the component is asked', !failures.unknown.ok)
 
-      const relayed = await calc(app, 'relay', [ECHO, 'echo', 'hi'], 5_000, { [ECHO]: { echo: 'back' } })
-      check(`a call that suspends in a call of its own to the browser is awaited and comes back with the answer (${JSON.stringify(relayed)})`, relayed.ok && relayed.value === 'back')
-      // The fixture's entry declares no `uses`, so the browser refuses the code it asks for as one the integration does not declare.
+      await seam(app, 'recordScores', true)
+      const relayed = await calc(app, 'relay', [SCORE, 'websiteScore', 'example.test'])
+      const scored = await seam<Array<{ fn: string, caller?: string, depth: number }>>(app, 'scoreCalls')
+      check(`a call that suspends in a call of its own to a code it declares lands on the provider as the integration (${JSON.stringify([relayed, scored])})`,
+        scored.length === 1 && scored[0]?.fn === 'websiteScore' && scored[0].caller === PRINCIPAL)
+      // The entry declares no `uses` of this code, so the browser refuses it as one the integration does not declare.
       const unanswered = await calc(app, 'relay', [ECHO, 'echo', 'hi'])
       check(`the browser's refusal reaches the component, which returns it as a failure (${JSON.stringify(unanswered)})`, !unanswered.ok && unanswered.code === 'denied')
+
+      // The call goes to the channel of the host itself, as the browser's channel does: channel, the preload's provide and the Worker.
+      const viaChannel = await seam<{ ok: boolean, value?: unknown, code?: string }>(app, 'viaChannel', { code: CODE, fn: 'add', args: [2, 40], provider: PRINCIPAL })
+      check(`CALC_0_1 add(2, 40) over the host's channel is answered by the component (${JSON.stringify(viaChannel)})`, viaChannel.ok && viaChannel.value === 42)
+      const channelFailure = await seam<{ ok: boolean, code?: string }>(app, 'viaChannel', { code: CODE, fn: 'divide', args: [1, 0], provider: PRINCIPAL })
+      check(`and a call the component fails reaches the channel with the kind it returned (${JSON.stringify(channelFailure)})`, !channelFailure.ok && channelFailure.code === 'invalid')
 
       const spun = Date.now()
       const spinning = await calc(app, 'spin', [], SPIN_DEADLINE_MS)
