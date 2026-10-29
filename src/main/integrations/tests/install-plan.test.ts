@@ -165,8 +165,8 @@ describe('the refusals on an item', () => {
     const gatherer = (over: Record<string, unknown> = {}): Integration => ({ type: 'data-gathering', id: 'arw', name: 'Arweave', records: ['arw'], ...over }) as Integration
     const codes = async (declaration: Integration): Promise<string[]> => (await planOf([declaration])).items.flatMap((item) => item.refusals.map((refusal) => refusal.code))
 
-    it('lets one that runs as a page be installed, since the host can ask it for a record', async () => {
-      expect(await codes(gatherer({ entry: 'source.html' }))).toEqual([])
+    it('still refuses one that runs as a page, until the install can run its page and put the module\'s vectors to it', async () => {
+      expect(await codes(gatherer({ entry: 'source.html' }))).toEqual(['not-runnable'])
     })
 
     it('still refuses one that runs as a component, with the words every unrunnable hosting has', async () => {

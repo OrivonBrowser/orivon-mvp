@@ -455,12 +455,50 @@ describe('a name whose DDOC record anchors the tree', () => {
     expect(error).toMatchObject({ failure: 'unverifiable', sourceFault: true })
   })
 
-  it('carries on unchecked when the source publishes no tree at all', async () => {
+  it('refuses a source that says it publishes no tree for a record that names one, as a source fault', async () => {
     const { root } = await publish({ '/index.html': 'hello' })
     const test = rig(holding({ files: { '/index.html': TEXT.encode('hello') } }))
-    const site = await createIntegrationSource({ source: SOURCE, asker: test.asker, salt: SALT }).mount('site.eth', [arweave(), anchor(root)], undefined, 'p')
+    const error = await failure(createIntegrationSource({ source: SOURCE, asker: test.asker, salt: SALT }).mount('site.eth', [arweave(), anchor(root)], undefined, 'p'))
+    expect(error).toMatchObject({ failure: 'unverifiable', sourceFault: true })
+  })
+
+  it('carries on unchecked for a name with no DDOC record', async () => {
+    const test = rig(holding({ files: { '/index.html': TEXT.encode('hello') } }))
+    const site = await createIntegrationSource({ source: SOURCE, asker: test.asker, salt: SALT }).mount('site.eth', [arweave()], undefined, 'p')
     expect(site.ddoc().status).toBe('unchecked')
     expect(new TextDecoder().decode(await bytesOf(await site.open('/index.html')))).toBe('hello')
+  })
+
+  it('refuses a read answered under another path than the leaf it was asked for, so the tree\'s non-script file is never served as a page', async () => {
+    const { declaration, root } = await publish({ '/data.json': '{}' })
+    const files = { [DDOC_PATH]: TEXT.encode(JSON.stringify(declaration)), '/data.json': TEXT.encode('{}'), '/data.html': TEXT.encode('{}') }
+    const test = rig(holding({ files }, (ask) => ask.call.fn === 'read' && ask.call.path === '/data.json' ? { found: true, servedPath: '/data.html', size: 2, bytes: TEXT.encode('{}') } : undefined))
+    const site = await createIntegrationSource({ source: SOURCE, asker: test.asker, salt: SALT }).mount('site.eth', [arweave(), anchor(root)], undefined, 'p')
+    expect(await failure(site.open('/data.json'))).toMatchObject({ failure: 'unverifiable', sourceFault: true })
+  })
+
+  it('serves a checked file with no extension under the path asked for, typed inertly whatever the source says', async () => {
+    const { declaration, root } = await publish({ '/notes': 'plain' })
+    const files = { [DDOC_PATH]: TEXT.encode(JSON.stringify(declaration)), '/notes': TEXT.encode('plain') }
+    const test = rig(holding({ files }, (ask) => ask.call.fn === 'read' && ask.call.path === '/notes' ? { found: true, servedPath: '/notes', size: 5, contentType: 'text/html', bytes: TEXT.encode('plain') } : undefined))
+    const site = await createIntegrationSource({ source: SOURCE, asker: test.asker, salt: SALT }).mount('site.eth', [arweave(), anchor(root)], undefined, 'p')
+    const file = await site.open('/notes')
+    expect(file.servedPath).toBe('/notes')
+    expect(file.contentType).toBe('application/octet-stream')
+    expect(new TextDecoder().decode(await bytesOf(file))).toBe('plain')
+  })
+
+  it('hands the budget back once, whether the timer or the end of the body comes first', async () => {
+    const released: number[] = []
+    const budget = { reserveWithin: async () => true, release: (_partition: string | undefined, bytes: number) => { released.push(bytes) } }
+    const { declaration, root } = await publish({ '/index.html': 'hello' })
+    const files = { [DDOC_PATH]: TEXT.encode(JSON.stringify(declaration)), '/index.html': TEXT.encode('hello') }
+    const test = rig(holding({ files }))
+    const site = await createIntegrationSource({ source: SOURCE, asker: test.asker, salt: SALT, budget }).mount('site.eth', [arweave(), anchor(root)], undefined, 'p')
+    const file = await site.open('/index.html')
+    await new Promise((resolve) => setTimeout(resolve, 1100))
+    await bytesOf(file)
+    expect(released).toEqual([10])
   })
 
   it('refuses a file larger than the host holds to check', async () => {

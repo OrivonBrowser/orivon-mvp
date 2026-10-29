@@ -17,7 +17,7 @@ import type { DataGatherer, DdocReport, GatherRange, GatheredFile, MountedSite, 
 import { GatherCallFailed } from './gather-asker.js'
 import type { GatherAsker } from './gather-asker.js'
 import { partitionStoreKey } from './partition-key.js'
-import { servedContentType } from './record-source.js'
+import { inertContentType, servedContentType } from './record-source.js'
 import type { ByteBudget } from './record-source.js'
 import { BufferBudget, MAX_BUFFERED_BYTES } from './serve/send-body.js'
 import {
@@ -26,10 +26,10 @@ import {
 } from './protocol.js'
 import type { GatherCall, GatherRecordType, GatherSource, HostConfig } from './protocol.js'
 
-/** The most one file may weigh, whichever way it is read: a 2 GiB site file is read in 2048 chunks. */
-export const MAX_GATHER_FILE_BYTES = 2 * 1024 * 1024 * 1024
+/** The most one file may weigh, whichever way it is read: 512 MiB is 512 chunks, which one load's bucket of internal calls (1024) holds with room for the calls around it. */
+export const MAX_GATHER_FILE_BYTES = 512 * 1024 * 1024
 
-/** How many calls one row has outstanding at once, so a page loading many files at once cannot fill the calls in flight main allows a code. */
+/** How many calls one row has outstanding at once, so a page loading many files at once cannot fill the calls in flight main allows one provider of the code. */
 const CALLS_AT_ONCE = 8
 /** The chunks one mount keeps for the request that follows the one that read them (a size query, then a range), and for how long. */
 const KEPT_CHUNKS = 4
@@ -277,10 +277,17 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
       const readChecked = async (found: { asked: string, canonical: string }, signal: AbortSignal | undefined): Promise<{ file: Chunk, bytes: Uint8Array, release: () => void }> => {
         const first = await read(found.asked, 0, MAX_GATHER_READ_BYTES, signal)
         if (!first.found) throw new ResolutionError('not-found', clipMessage(`${found.asked} is not on the source`))
+        const sameFile = (served: string): boolean => canonicalAssetPath(`https://site.invalid${served}`) === found.canonical
+        if (!sameFile(first.servedPath)) throw fault(`${first.servedPath} was served for ${found.asked}, and is not the file the site's hash tree names for it`)
         if (first.size > wholeMax) throw unavailable(`${first.servedPath} is larger than the ${String(wholeMax)} bytes a file is held to when its hash is checked`)
         const held = 2 * first.size
         if (!await budget.reserveWithin(partition, held, BUDGET_WAIT_MS)) throw unavailable(`${first.servedPath}: the verifier is holding too many files right now`)
-        const release = (): void => { budget.release(partition, held) }
+        let holding = true
+        const release = (): void => {
+          if (!holding) return
+          holding = false
+          budget.release(partition, held)
+        }
         try {
           const bytes = new Uint8Array(first.size)
           bytes.set(first.bytes, 0)
@@ -312,8 +319,8 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
         if (found === undefined) throw new ResolutionError('not-found', clipMessage(`${path} is not in the site's hash tree`))
         const { file, bytes, release } = await readChecked(found, signal)
         const part = range === undefined ? bytes : bytes.subarray(Math.min(range.start, bytes.length), Math.min(range.end + 1, bytes.length))
-        const typed = hasExtension(file.servedPath) ? {} : { contentType: servedContentType(file.contentType ?? null) }
-        return { servedPath: file.servedPath, size: bytes.length, ...typed, body: heldBody(part, release) }
+        const typed = hasExtension(found.asked) ? {} : { contentType: inertContentType(file.contentType ?? null) }
+        return { servedPath: found.asked, size: bytes.length, ...typed, body: heldBody(part, release) }
       }
 
       const openUnchecked = async (path: string, range: GatherRange | undefined, signal: AbortSignal | undefined): Promise<GatheredFile> => {
@@ -407,13 +414,13 @@ function hopsOf (reported: readonly Shaped[], allowed: ReadonlySet<string>, by: 
   return steps
 }
 
-/** The tree a name's DDOC record anchors, when the source publishes one: the file a leaf is held against, checked to be the tree the record names. None when the name has no such record or the source publishes none. */
+/** The tree a name's DDOC record anchors, when the source publishes one: the file a leaf is held against, checked to be the tree the record names. None when the name has no such record; a source that publishes none for a record that names one is at fault. */
 async function declaredLeaves (records: readonly NameRecord[], read: (path: string, offset: number, length: number, signal: AbortSignal | undefined) => Promise<Chunk>, signal: AbortSignal | undefined): Promise<{ leaves: Map<string, string>, bytes: Uint8Array } | undefined> {
   const anchor = records.find((candidate) => candidate.pointer.kind === 'ddoc-root')
   if (anchor === undefined || anchor.pointer.kind !== 'ddoc-root') return undefined
   const { bundleHash } = anchor.pointer
   const first = await read(DDOC_PATH, 0, MAX_GATHER_READ_BYTES, signal)
-  if (!first.found) return undefined
+  if (!first.found) throw fault('the source does not publish the hash tree its record names')
   if (first.size > MAX_DDOC_BYTES) throw fault(`${DDOC_PATH} is longer than a hash tree is`)
   const bytes = new Uint8Array(first.size)
   bytes.set(first.bytes, 0)

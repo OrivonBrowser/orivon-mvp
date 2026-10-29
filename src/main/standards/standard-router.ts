@@ -251,7 +251,7 @@ export function createStandardRouter ({ registry, providers, now, tracker }: Sta
     // calls in flight then bounds the work that can be started, not only the calls being waited for. The browser's own calls are
     // counted by principal and code, whatever request each serves, because a page can drive an internal caller (a payment or a
     // signing sheet) and the requests are as many as the page makes them.
-    const heldKey = internal ? `internal\n${principal}\n${found.moduleCode}` : `page\n${principal}\n${rooted}${found.moduleCode}`
+    const heldKey = internal ? `internal\n${principal}\n${only ?? ''}\n${found.moduleCode}` : `page\n${principal}\n${rooted}${found.moduleCode}`
 
     const ticket = tracker?.start({
       caller: context.caller,

@@ -671,6 +671,21 @@ describe('work that outlives the page\'s interest', () => {
       expect(stuck.calls).toHaveLength(USE_LIMITS.inFlightPerCode)
     })
 
+    it('are counted per named provider, so a provider that hangs does not starve another', async () => {
+      const stuck = provider('stuck', () => new Promise(() => {}))
+      const fine = provider('fine', () => 5)
+      const { router } = build(table({ [NET]: [stuck, fine] }))
+      const serveBy = (named: string): Promise<string> => {
+        const left = new AbortController()
+        const settled = code(router.callInternal('internal:verifier', NET, 'getBlockHeight', [], { onBehalfOf: 'the load of a.eth', provider: named, signal: left.signal }))
+        left.abort()
+        return settled
+      }
+      for (let index = 0; index < USE_LIMITS.inFlightPerCode; index++) expect(await serveBy('stuck')).toBe('closed')
+      expect(await serveBy('stuck')).toBe('limit')
+      await expect(router.callInternal('internal:verifier', NET, 'getBlockHeight', [], { onBehalfOf: 'the load of b.eth', provider: 'fine' })).resolves.toBe(5)
+    })
+
     it('count a call that serves no request as well', async () => {
       const stuck = provider('stuck', () => new Promise(() => {}))
       const { router } = build(table({ [NET]: [stuck] }))

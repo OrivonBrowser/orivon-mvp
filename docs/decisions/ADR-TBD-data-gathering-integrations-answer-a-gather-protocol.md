@@ -20,7 +20,7 @@ name's record through the source by calling it over main, and trusts nothing the
   existing check (`checkReport`) decides. A source's root is always an identity, never a content root, because a content root
   would count as proved.
 - **A report only lowers.** When a site anchors a DDOC tree, the host checks each file against it itself; what the source
-  reports of its own checks can lower the result and never raise it. A site with no tree carries on unchecked.
+  reports of its own checks can lower the result and never raise it. A name with no DDOC record carries on unchecked; a source that says it has no tree for a record that names one is refused as a source fault, so it cannot strip the check by saying the tree is absent.
 - **Each range is checked.** A read is bounded (at most 1 MiB), must come back within the bytes asked and the size claimed,
   under a canonical served path, and a file may not change its size or served path between reads.
 - **Main binds, per call.** Main answers a call as the verifier, on behalf of the load, to the provider of the row alone, and
@@ -35,9 +35,12 @@ name's record through the source by calling it over main, and trusts nothing the
 - **A tunnel never lends its name to a page outside it.** A website in a tunnel's profile is not read through such a source
   unless the whole browser is on that tunnel, because the page's own connection is not that tunnel otherwise. The load fails
   with a message that says so.
-- **The install gate.** The install plan accepts a data-gathering entry hosted as a page. Such an entry provides the code, so
-  its install runs the module's behaviour vectors against it, the conformance every integration that provides a code
-  passes. A component-hosted entry stays refused until the build can run a component for the type.
+- **The install gate.** Such an entry provides the code, so its install must run the module's behaviour vectors against the
+  running page, the conformance every integration that provides a code passes. Running them needs the page host at install,
+  which this build does not start there, so the install plan still refuses a data-gathering entry with the words every
+  unrunnable hosting has; a test build's developer install seam stands in for the page's answers. The gate is lifted for a page
+  host when the install starts it and calls mount, read and report through it, and for a component host when a component can be
+  run for the type.
 
 The same module declares a **fetch group** the browser answers itself: a page asks for the bytes of one record and gets them
 with the identity checked, and never learns which source answered. Nothing in this decision depends on it.
@@ -62,7 +65,8 @@ stranger, and treat each limit (bytes, time, calls, mounts) as a way a stranger 
   tunnel's route unless the whole browser is on it. Refusing, with the reason, keeps a tunnelled load from reaching a party
   it chose not to.
 - **A call budget of the code's default.** Rejected: 64 calls refilling at 8 a second would stop a site of 150 files part
-  way, and an 80 MiB file in 1 MiB ranges has 80 calls on its own.
+  way, and an 80 MiB file in 1 MiB ranges has 80 calls on its own. A file is held to 512 MiB, so one file never uses more than
+  half a load's bucket.
 
 ## Reasoning
 
@@ -79,8 +83,8 @@ built into the browser, and a source that does nothing wrong costs the person no
   passes on is its own doing. The outbound-requests inventory lists it (row 25) and the notice says so.
 - A page-hosted source's own connection is outside a tunnel unless the whole browser is on it, so a website in a tunnel's
   profile cannot use one in the ordinary case. This is a limit of this build.
-- The module's behaviour vectors are error vectors (a good answer depends on a network): an install proves the page answers a
-  bad call with the code the module names, not that it fetches a real transaction.
+- The module's behaviour vectors are error vectors (a good answer depends on a network): once the install runs them against
+  the page, it proves the page answers a bad call with the code the module names, not that it fetches a real transaction.
 
 ## Reversibility
 
