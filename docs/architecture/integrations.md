@@ -215,7 +215,7 @@ verdict in `OFFICIAL_FUNCTION_REACH`, and one without a verdict counts as sendin
 
 After the plan, an install fetches the site's files if any item needs them, checks what each integration claims, asks the
 person once and then writes. The files are fetched and verified by the loader against the root the plan read, into a
-store of their own (`integrations/bundles/<originHash>/`), and are pinned only once the person agrees. The checks:
+store of their own (`integrations/bundles/<originHash>/`). They are pinned once the person agrees, except that a page node's bundle is pinned for its tests before the question and released on any refusal or cancel (unless another integration of the site runs from it). The checks:
 
 | Type | What is checked before the question |
 |---|---|
@@ -238,6 +238,8 @@ that fails is refused before the question, with the code and the count ('Chain n
 ETH_NET_0_1_READONLY: 2 of 2 failed.'), and nothing it needed is kept: the host is stopped and its storage cleared, and the
 files pinned for the tests are released unless another integration of the site runs from them. A build that cannot start the
 host refuses the node rather than add it unchecked.
+
+A host is told, when it is started, which codes its declaration provides and the functions of each that a page answers, and `provide` refuses `invalid` for a code the declaration does not provide, a function the module does not define, a defined function the page lacks, and a group the browser answers itself.
 
 The question also says how well connected the node's content is: the level the person's Web3 Score providers give the
 content the node was pinned from, or 'Not rated'. The node's own claim about itself is never shown as a level.

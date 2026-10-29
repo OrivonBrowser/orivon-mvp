@@ -77,6 +77,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
                 declarationId: spec.declarationId,
                 source: spec.source,
                 entryUrl: spec.entryUrl,
+                ...(spec.provides === undefined ? {} : { provides: spec.provides }),
                 preload,
                 tunnelOf: (target) => routes.controller.tunnelOf(target),
                 egress: spec.egress,
@@ -109,7 +110,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
       const testing = new Map<Principal, HostSpec>()
       publishIntegrationHost(ctx, {
         ...made,
-        start: async (principal) => await made.acquire(principal, () => testing.get(principal) ?? installedHostSpec(integrations, bundles, principal)),
+        start: async (principal) => await made.acquire(principal, () => testing.get(principal) ?? installedHostSpec(integrations, bundles, principal, ctx.standards?.view)),
         startUnderTest: async (spec) => {
           testing.set(spec.principal, spec)
           return await made.acquire(spec.principal, () => testing.get(spec.principal) ?? null)

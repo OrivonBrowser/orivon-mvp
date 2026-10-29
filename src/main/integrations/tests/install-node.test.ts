@@ -9,7 +9,7 @@ import type { ConformanceInvoke } from '../../../standards/conformance.js'
 import { createInstallRunner } from '../install-runner.js'
 import type { InstallRunResult } from '../install-runner.js'
 import type { NodeHosting, NodeStart, StartedNode } from '../node-hosting.js'
-import { ORIGIN, createRig } from './install-rig.js'
+import { ORIGIN, createRig, standardDeclaration, tradeFile } from './install-rig.js'
 import type { Rig } from './install-rig.js'
 
 const READONLY = 'ETH_NET_0_1_READONLY'
@@ -96,8 +96,9 @@ describe('what the question says about a node\'s connection', () => {
     }
   })
 
-  it('does not ask about the content of an integration that is not a node', async () => {
-    const made = rig({ site: { integrations: [{ type: 'search', id: 'search', name: 'Search', url: 'https://search.example/?q=%s' }] } })
+  it('does not ask about the content of an integration that is not a node, even when it brings files', async () => {
+    const file = tradeFile()
+    const made = rig({ site: { integrations: [standardDeclaration(file)], files: { 'trade.json': file } } })
     const asked: string[] = []
     await createInstallRunner({ ...made.deps, connectionOf: async (bundleHash) => { asked.push(bundleHash); return ATTILA } }).install({ hintedUrl: ORIGIN })
     expect(asked).toEqual([])

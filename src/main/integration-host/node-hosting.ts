@@ -22,7 +22,7 @@ export interface NodeHostingDeps {
   readonly hub: () => Pick<ChannelHub, 'channelFor' | 'expecting'> | undefined
   /** Where the host reads the origin's pinned bundle. */
   readonly storage: (origin: string) => LoaderStorage
-  readonly registry: Pick<StandardRegistryView, 'lookup'>
+  readonly registry: Pick<StandardRegistryView, 'lookup' | 'groupsFor' | 'functionsFor' | 'isCoreAnswered'>
   readonly now?: () => number
 }
 
@@ -34,7 +34,7 @@ export function createNodeHosting (deps: NodeHostingDeps): NodeHosting {
     async start ({ origin, declaration, bundleHash }) {
       const host = deps.host()
       const hub = deps.hub()
-      const spec = checkedHostSpec(origin, declaration, deps.storage(origin), bundleHash)
+      const spec = checkedHostSpec(origin, declaration, deps.storage(origin), bundleHash, deps.registry)
       if (host === undefined || hub === undefined || spec === null) return { ok: false, reason: 'no host can be started for it' }
       const { principal } = spec
       // Given before the host is forked, which is when its channel is made.

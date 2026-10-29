@@ -5,18 +5,18 @@
 // A host the browser launched with INTEGRATION_HOST_NET_ARGUMENT, because its own declaration reaches the network and holds that
 // reach, is given `net` as well, and the routed fetch over it.
 import { contextBridge, ipcRenderer } from 'electron'
-import { INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_NET_ARGUMENT, INTEGRATION_HOST_PORT_CHANNEL, INTEGRATION_HOST_READY_CHANNEL } from '../main/channels.js'
+import { INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_NET_ARGUMENT, INTEGRATION_HOST_PORT_CHANNEL, INTEGRATION_HOST_PROVIDES_ARGUMENT, INTEGRATION_HOST_READY_CHANNEL } from '../main/channels.js'
 import { LIMITS } from '../contracts/index.js'
 import { exposeHostRoutedNetwork } from './expose-fetch-route.js'
 import { inMainFrame } from './frame.js'
 import { createHostNetBridge } from './integration-host-net.js'
 import { installHostNet } from './integration-host-net-world.js'
 import { installHostApi } from './integration-host-world.js'
-import { createHostRuntime, declaredEntry, isDeclaredEntry } from './integration-host-surface.js'
+import { createHostRuntime, declaredEntry, declaredProvides, isDeclaredEntry } from './integration-host-surface.js'
 import { installStreamBuilders } from './surface/main-world-streams.js'
 
 if (inMainFrame() && isDeclaredEntry(location.href, declaredEntry(process.argv, INTEGRATION_HOST_ENTRY_ARGUMENT))) {
-  const runtime = createHostRuntime()
+  const runtime = createHostRuntime(declaredProvides(process.argv, INTEGRATION_HOST_PROVIDES_ARGUMENT))
   ipcRenderer.on(INTEGRATION_HOST_PORT_CHANNEL, (event) => {
     const port = event.ports[0]
     if (port !== undefined) runtime.accept(port as unknown as Parameters<typeof runtime.accept>[0])

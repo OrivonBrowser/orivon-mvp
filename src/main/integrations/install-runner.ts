@@ -276,7 +276,7 @@ async function installOnce (deps: InstallRunDeps, request: InstallRunRequest): P
   try {
     const checked = await checkAll(deps, plan, items, bundle, pin)
     if ('refusal' in checked) return refused(checked.refusal)
-    const connection = bundle === undefined ? 'not rated' : await connectionOf(deps, bundle.tree.root)
+    const connection = bundle !== undefined && items.some((item) => item.declaration.type === 'network-node') ? await connectionOf(deps, bundle.tree.root) : 'not rated'
     const shown: PromptItem[] = items.map((item) => ({
       id: item.id,
       name: item.declaration.name,

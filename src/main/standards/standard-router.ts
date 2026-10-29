@@ -99,7 +99,7 @@ export const REFILL_PER_SECOND = 8
 const BURST_BY_CODE: Readonly<Record<string, number>> = { WEB3_SCORE_0_1: 128 }
 
 /** Whether `provider` answers the functions of `group` of the module `moduleCode`. */
-function answersGroup (provider: CodeProvider, moduleCode: string, group: string): boolean {
+export function answersGroup (provider: CodeProvider, moduleCode: string, group: string): boolean {
   const groups = provider.groups !== undefined && Object.hasOwn(provider.groups, moduleCode) ? provider.groups[moduleCode] : undefined
   return groups === undefined || groups.includes(group)
 }

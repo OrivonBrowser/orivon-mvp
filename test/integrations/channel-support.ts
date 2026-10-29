@@ -41,6 +41,8 @@ export interface NodeRun {
   roundTrips: (request: Omit<RoutedRequest, 'provider'>, count: number, via: 'router' | 'channel') => Promise<{ readonly durations: readonly number[], readonly failures: readonly string[] }>
   /** What the page recorded of what happened to it. */
   pageState: () => Promise<{ started: string[], aborted: Array<{ address: string, depth: number, at: number }>, nested: Array<{ site: string, outcome: string, deadlineAt: number }> }>
+  /** What the page's `provide` threw (`invalid`) or `ok`, for an implementation of the names given. */
+  tryProvide: (request: { readonly code: string, readonly names: readonly string[] }) => Promise<string>
   scoreCalls: () => Promise<readonly ScoreCall[]>
   tracked: () => Promise<readonly TrackedWait[]>
   close: () => Promise<void>
@@ -72,6 +74,7 @@ export async function launchNode (options: { readonly recordScores?: boolean } =
     viaChannel: async (request) => await seam<Routed>(running, 'viaChannel', { ...request, provider: NODE }),
     roundTrips: async (request, count, via) => await seam(running, 'roundTrips', { ...request, provider: NODE }, count, via),
     pageState: async () => await seam(running, 'call', NODE, 'nodeState'),
+    tryProvide: async (request) => await seam<string>(running, 'call', NODE, 'tryProvide', request),
     scoreCalls: async () => await seam<ScoreCall[]>(running, 'scoreCalls'),
     tracked: async () => await seam<TrackedWait[]>(running, 'tracked'),
     close: async () => {
