@@ -123,6 +123,7 @@ describe('installedHostSpec for a component', () => {
       allowedInPrivate: false,
       background: false,
       egress: false,
+      tunnel: false,
       entryUrl: `${ORIGIN}/.orivon-integration/component.html`,
       source: { storage: BUNDLES, bundleHash: HASH, component: { module: 'logic/calc.wasm', hash: HASH } },
       component: { glue: `${ORIGIN}/logic/calc.p2/calc.js`, base: `${ORIGIN}/logic/calc.p2/`, egress: false, codes: { [CODE]: ['add', 'multiply'] } }
