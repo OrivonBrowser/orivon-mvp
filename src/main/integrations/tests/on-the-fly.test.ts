@@ -1,0 +1,419 @@
+import { describe, expect, it, vi } from 'vitest'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import type { Principal } from '../../../broker/policy/principal.js'
+import type { Integration } from '../../../contracts/index.js'
+import type { FirstManifestApp } from '../../../loader/index.js'
+import { declarationHashOf } from '../../../loader/manifest/integrations.js'
+import { createPageTracker } from '../../children/page-tracker.js'
+import type { HostSpec } from '../../integration-host/host-pool.js'
+import type { CodeProvider } from '../../standards/standard-router.js'
+import type { IntegrationBundles } from '../integration-bundles.js'
+import { createOnTheFlyChoices } from '../on-the-fly-choices.js'
+import type { OnTheFlyChoice } from '../on-the-fly-choices.js'
+import { createOnTheFly } from '../on-the-fly.js'
+import type { OnTheFlyDeps } from '../on-the-fly.js'
+import { OTHER_ORIGIN, ORIGIN } from './support.js'
+
+const PRICE: Integration = { type: 'network-node', id: 'price', name: 'Price node', codes: ['BTC_PRICE_0_1'], entry: 'node.html', onTheFly: true }
+const NOT_FLY: Integration = { type: 'network-node', id: 'plain', name: 'Plain node', codes: ['BTC_NET_0_1'], entry: 'node.html' }
+const RESOLVER: Integration = { type: 'name-resolution', id: 'names', name: 'Names', namespaces: ['.sol', '.bonk'], entry: 'names.html', onTheFly: true }
+const NODE = integrationPrincipal(ORIGIN, 'price') ?? ''
+
+const readOf = (integrations: readonly Integration[], cid = 'bafyroot'): FirstManifestApp =>
+  ({ kind: 'app', canonicalOrigin: ORIGIN, manifest: { integrations } as never, bytes: new Uint8Array([1]), content: { cid, via: 'ipfs', pointersVerified: true } })
+
+interface Rig {
+  readonly otf: ReturnType<typeof createOnTheFly>
+  readonly pages: ReturnType<typeof createPageTracker>
+  readonly choices: ReturnType<typeof createOnTheFlyChoices>
+  readonly calls: string[]
+  readonly site: { integrations: readonly Integration[], cid: string, installed: Set<Principal>, refusals: Array<{ code: string, words: string }> }
+  readonly staging: { fail: boolean, hold: Promise<void> | undefined }
+}
+
+function rig (over: Partial<OnTheFlyDeps> = {}): Rig {
+  const pages = createPageTracker()
+  pages.recordPageOpened(ORIGIN)
+  const choices = createOnTheFlyChoices(null)
+  const calls: string[] = []
+  const site: Rig['site'] = { integrations: [PRICE, NOT_FLY, RESOLVER], cid: 'bafyroot', installed: new Set(), refusals: [] }
+  const staging: Rig['staging'] = { fail: false, hold: undefined }
+  const bundles: OnTheFlyDeps['bundles'] = {
+    stage: vi.fn(async () => {
+      calls.push('stage')
+      await staging.hold
+      return (staging.fail ? { ok: false, reason: 'offline' } : { ok: true, discard: async () => { calls.push('discard') } }) as never
+    }),
+    hasFetched: vi.fn(() => true),
+    pin: vi.fn(async () => ({ ok: true as const, bundleHash: 'f'.repeat(64) })),
+    bundleStorageFor: vi.fn(() => ({}) as never),
+    release: vi.fn(async (origin: string) => { calls.push(`release ${origin}`) })
+  } satisfies Pick<IntegrationBundles, 'stage' | 'hasFetched' | 'pin' | 'bundleStorageFor' | 'release'>
+  const otf = createOnTheFly({
+    choices,
+    read: async () => readOf(site.integrations, site.cid),
+    check: () => site.refusals as never,
+    isInstalled: (principal) => site.installed.has(principal),
+    pages,
+    bundles,
+    endHost: async (principal) => { calls.push(`end ${principal}`) },
+    endVisit: (principal) => { calls.push(`visit ${principal}`) },
+    forgetGrants: (principal) => { calls.push(`forget ${principal}`) },
+    providerFor: (choice): CodeProvider => ({ id: `integration:${choice.origin}#${choice.declarationId}`, name: choice.name, where: 'here', codes: choice.codes, call: async () => 'answer' }),
+    levelOf: async () => 3,
+    ...over
+  })
+  return { otf, pages, choices, calls, site, staging }
+}
+
+const none = (): boolean => false
+const SITE = ORIGIN
+async function chosen (r: Rig, integration: Integration = PRICE): Promise<void> {
+  const [offer] = await r.otf.offersFor(ORIGIN, integration.type === 'name-resolution' ? 'NAMES_0_1' : 'BTC_PRICE_0_1')
+  if (offer === undefined) throw new Error('no offer')
+  r.otf.choose(ORIGIN, offer)
+}
+
+describe('what a site offers to run on the fly', () => {
+  it('offers the declarations marked onTheFly that answer the code, with the site\'s score', async () => {
+    const r = rig()
+    expect(await r.otf.offersFor(ORIGIN, 'BTC_PRICE_0_1')).toEqual([{ declarationId: 'price', declarationHash: declarationHashOf(PRICE), name: 'Price node', codes: ['BTC_PRICE_0_1'], level: 3 }])
+  })
+
+  it('offers a code asked with a profile for its module', async () => {
+    const r = rig({ levelOf: async () => null })
+    r.site.integrations = [{ ...PRICE, codes: ['BTC_PRICE_0_1'] }]
+    expect((await r.otf.offersFor(ORIGIN, 'BTC_PRICE_0_1_READONLY')).map((offer) => offer.level)).toEqual([null])
+  })
+
+  it('keeps the keys of a resolver, which the router matches one by one', async () => {
+    const r = rig()
+    expect((await r.otf.offersFor(ORIGIN, 'NAMES_0_1'))[0]?.keys).toEqual(['.sol', '.bonk'])
+  })
+
+  it.each([
+    ['a declaration that is not marked onTheFly', (r: Rig) => { r.site.integrations = [NOT_FLY] }, 'BTC_NET_0_1'],
+    ['a declaration that is not a page', (r: Rig) => { r.site.integrations = [{ ...PRICE, hosting: 'component', module: 'a.wasm', hash: 'a'.repeat(64) } as Integration] }, 'BTC_PRICE_0_1'],
+    ['a code it does not answer', () => undefined, 'ETH_NET_0_1'],
+    ['a declaration the checks refuse', (r: Rig) => { r.site.refusals.push({ code: 'not-runnable', words: 'no' }) }, 'BTC_PRICE_0_1'],
+    ['an integration the person installed', (r: Rig) => { r.site.installed.add(NODE) }, 'BTC_PRICE_0_1'],
+    ['a site with no page open', (r: Rig) => { r.pages.recordPageClosed(ORIGIN) }, 'BTC_PRICE_0_1']
+  ])('offers nothing for %s', async (_what, set, code) => {
+    const r = rig()
+    set(r)
+    expect(await r.otf.offersFor(ORIGIN, code)).toEqual([])
+  })
+
+  it('offers nothing when the site cannot be read', async () => {
+    const r = rig({ read: async () => undefined })
+    expect(await r.otf.offersFor(ORIGIN, 'BTC_PRICE_0_1')).toEqual([])
+  })
+})
+
+describe('who is answered by a choice', () => {
+  it('answers the site and its own on-the-fly integration, for a code no browser-wide provider has', async () => {
+    const r = rig()
+    await chosen(r)
+    expect(r.otf.providersFor('BTC_PRICE_0_1', SITE, none).map((provider) => provider.id)).toEqual([NODE])
+    expect(r.otf.providersFor('BTC_PRICE_0_1', NODE, none).map((provider) => provider.id)).toEqual([NODE])
+  })
+
+  it.each([
+    ['another site', OTHER_ORIGIN],
+    ['the browser', 'internal:browser'],
+    ['the verifier', 'internal:verifier'],
+    ['an installed integration of the same site', integrationPrincipal(ORIGIN, 'installed') ?? ''],
+    ['an integration of another site with the same id', integrationPrincipal(OTHER_ORIGIN, 'price') ?? ''],
+    ['no caller', undefined],
+    ['something that only looks like the site', `${ORIGIN}#x`]
+  ])('does not answer %s', async (_who, caller) => {
+    const r = rig()
+    await chosen(r)
+    expect(r.otf.providersFor('BTC_PRICE_0_1', caller, none)).toEqual([])
+  })
+
+  it('does not answer an installed integration that holds the principal of the choice, and never again once it is installed', async () => {
+    const r = rig()
+    await chosen(r)
+    r.site.installed.add(NODE)
+    expect(r.otf.providersFor('BTC_PRICE_0_1', SITE, none)).toEqual([])
+    expect(r.otf.providersFor('BTC_PRICE_0_1', NODE, none)).toEqual([])
+  })
+
+  it('does not answer for another module code', async () => {
+    const r = rig()
+    await chosen(r)
+    expect(r.otf.providersFor('BTC_NET_0_1', SITE, none)).toEqual([])
+  })
+
+  it('leaves a code to the browser-wide provider, in whatever state that provider is in', async () => {
+    const r = rig()
+    await chosen(r)
+    const asked: Array<string | undefined> = []
+    expect(r.otf.providersFor('BTC_PRICE_0_1', SITE, (key) => { asked.push(key); return true })).toEqual([])
+    expect(asked).toEqual([undefined])
+  })
+
+  it('answers a keyed code only for the keys the browser has nobody for', async () => {
+    const r = rig()
+    await chosen(r, RESOLVER)
+    const [only] = r.otf.providersFor('NAMES_0_1', SITE, (key) => key === '.sol')
+    expect(only?.keys).toEqual(['.bonk'])
+    expect(r.otf.providersFor('NAMES_0_1', SITE, () => true)).toEqual([])
+    expect(r.otf.providersFor('NAMES_0_1', SITE, none)[0]?.keys).toEqual(['.sol', '.bonk'])
+  })
+
+  it('answers nobody while the site has no page', async () => {
+    const r = rig()
+    await chosen(r)
+    r.pages.recordPageClosed(ORIGIN)
+    expect(r.otf.providersFor('BTC_PRICE_0_1', SITE, none)).toEqual([])
+  })
+
+  it('is the same to a site that has no choice, whether or not another site has one', async () => {
+    const r = rig()
+    r.pages.recordPageOpened(OTHER_ORIGIN)
+    const before = r.otf.providersFor('BTC_PRICE_0_1', OTHER_ORIGIN, none)
+    await chosen(r)
+    expect(r.otf.providersFor('BTC_PRICE_0_1', OTHER_ORIGIN, none)).toEqual(before)
+    r.pages.recordPageClosed(ORIGIN)
+    expect(r.otf.providersFor('BTC_PRICE_0_1', OTHER_ORIGIN, none)).toEqual(before)
+  })
+})
+
+describe('starting the host', () => {
+  it('reads the declaration, checks it again, fetches the files and hands the pool a spec of an on-the-fly host', async () => {
+    const r = rig()
+    await chosen(r)
+    expect(r.otf.hostSpecOf(NODE)).toBeNull()
+    await r.otf.prepare(NODE)
+    const spec = r.otf.hostSpecOf(NODE) as HostSpec
+    expect(spec).toMatchObject({ principal: NODE, origin: ORIGIN, declarationId: 'price', kind: 'on-the-fly', allowedInPrivate: true, background: false, egress: false, entryUrl: `${ORIGIN}/node.html` })
+    expect(spec.source.bundleHash).toBe('f'.repeat(64))
+    expect(r.otf.declaredOf(NODE)).toEqual({ provides: ['BTC_PRICE_0_1'], uses: [] })
+  })
+
+  it('does not fetch the files again for a host that is prepared', async () => {
+    const r = rig()
+    await chosen(r)
+    await r.otf.prepare(NODE)
+    await r.otf.prepare(NODE)
+    expect(r.calls.filter((call) => call === 'stage')).toHaveLength(1)
+  })
+
+  it('refuses an integration nobody chose, and one that is not an integration', async () => {
+    const r = rig()
+    await expect(r.otf.prepare(NODE)).rejects.toThrow('was not chosen')
+    await expect(r.otf.prepare(ORIGIN)).rejects.toThrow('not an integration')
+  })
+
+  it('refuses while the site has no page open, and starts nothing', async () => {
+    const r = rig()
+    await chosen(r)
+    r.pages.recordPageClosed(ORIGIN)
+    await expect(r.otf.prepare(NODE)).rejects.toThrow('no page open')
+    expect(r.calls).toEqual([])
+    expect(r.otf.hostSpecOf(NODE)).toBeNull()
+  })
+
+  it('refuses a declaration the checks refuse now, such as one the kill switch turned off', async () => {
+    const r = rig()
+    await chosen(r)
+    r.site.refusals.push({ code: 'revoked', words: 'Orivon turned it off.' })
+    await expect(r.otf.prepare(NODE)).rejects.toThrow('Orivon turned it off.')
+    expect(r.otf.hostSpecOf(NODE)).toBeNull()
+  })
+
+  it('forgets the choice of a site that declares the integration differently now, so it is chosen again and never started unasked', async () => {
+    const r = rig()
+    await chosen(r)
+    r.site.integrations = [{ ...PRICE, name: 'Price node 2' }]
+    await expect(r.otf.prepare(NODE)).rejects.toThrow('differently')
+    expect(r.choices.get(ORIGIN, 'price')).toBeUndefined()
+    expect(r.otf.providersFor('BTC_PRICE_0_1', SITE, none)).toEqual([])
+    expect(r.calls).toEqual([])
+  })
+
+  it('forgets the choice when the declaration is gone, and refuses a site that cannot be read', async () => {
+    const r = rig()
+    await chosen(r)
+    r.site.integrations = []
+    await expect(r.otf.prepare(NODE)).rejects.toThrow('differently')
+    const unread = rig({ read: async () => undefined })
+    unread.choices.put({ origin: ORIGIN, declarationId: 'price', declarationHash: declarationHashOf(PRICE), name: 'x', codes: ['BTC_PRICE_0_1'] })
+    await expect(unread.otf.prepare(NODE)).rejects.toThrow('cannot be read')
+  })
+
+  it('refuses a declaration that is no longer a page or no longer marked onTheFly', async () => {
+    const changed: Integration = { ...PRICE, onTheFly: false }
+    const r = rig()
+    await chosen(r)
+    r.choices.put({ ...r.choices.get(ORIGIN, 'price') as OnTheFlyChoice, declarationHash: declarationHashOf(changed) })
+    r.site.integrations = [changed]
+    await expect(r.otf.prepare(NODE)).rejects.toThrow('it is not one that runs on the fly')
+  })
+
+  it('refuses a failed fetch and starts nothing', async () => {
+    const r = rig()
+    await chosen(r)
+    r.staging.fail = true
+    await expect(r.otf.prepare(NODE)).rejects.toThrow('offline')
+    expect(r.otf.hostSpecOf(NODE)).toBeNull()
+  })
+
+  it('answers while a page is open and not after the last one closes: the host is ended, its grants and files with it', async () => {
+    const r = rig()
+    await chosen(r)
+    await r.otf.prepare(NODE)
+    r.pages.recordPageClosed(ORIGIN)
+    await vi.waitFor(() => { expect(r.calls).toContain(`release ${ORIGIN}`) })
+    expect(r.calls.slice(-3)).toEqual([`end ${NODE}`, `visit ${NODE}`, `release ${ORIGIN}`])
+    expect(r.otf.hostSpecOf(NODE)).toBeNull()
+    expect(r.otf.providersFor('BTC_PRICE_0_1', SITE, none)).toEqual([])
+    expect(r.choices.get(ORIGIN, 'price')).toBeDefined()
+  })
+
+  it('ends only when the last of two pages closes', async () => {
+    const r = rig()
+    r.pages.recordPageOpened(ORIGIN)
+    await chosen(r)
+    await r.otf.prepare(NODE)
+    r.pages.recordPageClosed(ORIGIN)
+    await Promise.resolve()
+    expect(r.otf.hostSpecOf(NODE)).not.toBeNull()
+    r.pages.recordPageClosed(ORIGIN)
+    await vi.waitFor(() => { expect(r.otf.hostSpecOf(NODE)).toBeNull() })
+  })
+
+  it('does not start a host for a call still in flight when the last page closed', async () => {
+    const r = rig()
+    await chosen(r)
+    let release: () => void = () => {}
+    r.staging.hold = new Promise<void>((resolve) => { release = resolve })
+    const starting = r.otf.prepare(NODE)
+    const refused = expect(starting).rejects.toThrow('no page open')
+    await vi.waitFor(() => { expect(r.calls).toContain('stage') })
+    r.pages.recordPageClosed(ORIGIN)
+    release()
+    await refused
+    expect(r.otf.hostSpecOf(NODE)).toBeNull()
+    expect(r.calls).toContain(`release ${ORIGIN}`)
+  })
+
+  it('stops at a reload, which passes through zero, and starts cleanly for the page after it', async () => {
+    const r = rig()
+    await chosen(r)
+    await r.otf.prepare(NODE)
+    r.pages.recordPageClosed(ORIGIN)
+    r.pages.recordPageOpened(ORIGIN)
+    await vi.waitFor(() => { expect(r.calls).toContain(`end ${NODE}`) })
+    expect(r.otf.hostSpecOf(NODE)).toBeNull()
+    await r.otf.prepare(NODE)
+    expect(r.otf.hostSpecOf(NODE)).not.toBeNull()
+    expect(r.calls.filter((call) => call === 'stage')).toHaveLength(2)
+    // Armed again: the second page ends it too.
+    r.pages.recordPageClosed(ORIGIN)
+    await vi.waitFor(() => { expect(r.otf.hostSpecOf(NODE)).toBeNull() })
+  })
+
+  it('keeps the files it started with while a page is open, and takes the ones the name leads to after the last page closed', async () => {
+    const r = rig()
+    await chosen(r)
+    await r.otf.prepare(NODE)
+    r.site.cid = 'bafynew'
+    await r.otf.prepare(NODE)
+    expect(r.calls.filter((call) => call === 'stage')).toHaveLength(1)
+    r.pages.recordPageClosed(ORIGIN)
+    await vi.waitFor(() => { expect(r.otf.hostSpecOf(NODE)).toBeNull() })
+    r.pages.recordPageOpened(ORIGIN)
+    await r.otf.prepare(NODE)
+    expect(r.calls.filter((call) => call === 'stage')).toHaveLength(2)
+  })
+
+  it('starts over when the person chose the declaration again after the site changed it', async () => {
+    const r = rig()
+    await chosen(r)
+    await r.otf.prepare(NODE)
+    r.site.integrations = [{ ...PRICE, name: 'Price node 2' }]
+    await chosen(r)
+    await r.otf.prepare(NODE)
+    expect(r.calls.filter((call) => call === `end ${NODE}`)).toHaveLength(1)
+    expect(r.calls.filter((call) => call === 'stage')).toHaveLength(2)
+    expect(r.otf.hostSpecOf(NODE)).not.toBeNull()
+  })
+
+  it('keeps the bundle of a site while another of its integrations runs', async () => {
+    const r = rig()
+    r.site.integrations = [PRICE, { ...PRICE, id: 'price2', codes: ['BTC_PRICE_0_1'] }]
+    const [first, second] = await r.otf.offersFor(ORIGIN, 'BTC_PRICE_0_1')
+    r.otf.choose(ORIGIN, first as never)
+    r.otf.choose(ORIGIN, second as never)
+    const other = integrationPrincipal(ORIGIN, 'price2') ?? ''
+    await r.otf.prepare(NODE)
+    await r.otf.prepare(other)
+    await r.otf.forget(ORIGIN)
+    expect(r.calls.filter((call) => call.startsWith('release'))).toEqual([`release ${ORIGIN}`])
+    expect(r.calls.filter((call) => call.startsWith('end'))).toHaveLength(2)
+  })
+})
+
+describe('forgetting', () => {
+  it('forget takes a site\'s choices, ends its hosts and waits for them', async () => {
+    const r = rig()
+    await chosen(r)
+    await r.otf.prepare(NODE)
+    await r.otf.forget(ORIGIN)
+    expect(r.choices.ofSite(ORIGIN)).toEqual([])
+    expect(r.calls).toContain(`end ${NODE}`)
+    expect(r.calls).toContain(`forget ${NODE}`)
+    expect(r.otf.hostSpecOf(NODE)).toBeNull()
+    expect(r.otf.providersFor('BTC_PRICE_0_1', SITE, none)).toEqual([])
+  })
+
+  it('forget takes back the grants of a chosen integration that never ran, and leaves an installed one\'s alone', async () => {
+    const r = rig()
+    await chosen(r)
+    r.site.installed.add(NODE)
+    await r.otf.forget(ORIGIN)
+    expect(r.calls.filter((call) => call.startsWith('forget'))).toEqual([])
+    r.site.installed.delete(NODE)
+    await chosen(r)
+    await r.otf.forget(ORIGIN)
+    expect(r.calls.filter((call) => call.startsWith('forget'))).toEqual([`forget ${NODE}`])
+  })
+
+  it('forgetAll takes every site\'s choices and endAll keeps them', async () => {
+    const r = rig()
+    await chosen(r)
+    await r.otf.prepare(NODE)
+    await r.otf.endAll()
+    expect(r.calls).toContain(`end ${NODE}`)
+    expect(r.choices.ofSite(ORIGIN)).toHaveLength(1)
+    r.choices.put({ origin: OTHER_ORIGIN, declarationId: 'x', declarationHash: 'a'.repeat(64), name: 'x', codes: ['BTC_PRICE_0_1'] })
+    await r.otf.forgetAll()
+    expect(r.choices.sites()).toEqual([])
+  })
+
+  it('a failure to end a host is reported, after the others were tried', async () => {
+    let first = true
+    const r = rig({ endHost: async () => { if (first) { first = false; throw new Error('did not exit') } } })
+    r.site.integrations = [PRICE, { ...PRICE, id: 'price2' }]
+    const offers = await r.otf.offersFor(ORIGIN, 'BTC_PRICE_0_1')
+    for (const offer of offers) r.otf.choose(ORIGIN, offer)
+    await r.otf.prepare(NODE)
+    await r.otf.prepare(integrationPrincipal(ORIGIN, 'price2') ?? '')
+    await expect(r.otf.forget(ORIGIN)).rejects.toThrow('did not exit')
+    expect(r.choices.ofSite(ORIGIN)).toEqual([])
+  })
+
+  it('an integration that is installed after its choice leaves the choice and ends the host', async () => {
+    const r = rig()
+    await chosen(r)
+    await r.otf.prepare(NODE)
+    r.site.installed.add(NODE)
+    await r.otf.reconcile()
+    expect(r.choices.get(ORIGIN, 'price')).toBeUndefined()
+    expect(r.otf.hostSpecOf(NODE)).toBeNull()
+    expect(r.calls).toContain(`end ${NODE}`)
+  })
+})

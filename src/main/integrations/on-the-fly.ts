@@ -1,0 +1,321 @@
+// An integration a site runs for itself alone, with no install: the integrations of its manifest marked `onTheFly` that answer a
+// code the browser has nobody for. The person chooses one in the missing-provider sheet; the choice is remembered for the site, and
+// the integration's host starts on the first call of the site and ends with the site's last page. Nothing here answers anyone but
+// the site (and its own on-the-fly integrations): `providersFor` is the one door the router reads, and it hands a provider out only
+// to a caller in the choice's scope. No Electron: the loader, the pool, the page count and the bundle store come in as functions.
+import { integrationPrincipal, parsePrincipal } from '../../broker/policy/principal.js'
+import type { Principal } from '../../broker/policy/principal.js'
+import { moduleCodeOf } from '../../broker/policy/standard-code.js'
+import type { Integration } from '../../contracts/index.js'
+import { providesOf, usesOf } from '../../integrations/dependency-graph.js'
+import type { FirstManifestApp } from '../../loader/index.js'
+import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
+import { declarationHashOf, effectiveHosting } from '../../loader/manifest/integrations.js'
+import type { PageTracker } from '../children/page-tracker.js'
+import type { HostSpec } from '../integration-host/host-pool.js'
+import type { CodeProvider } from '../standards/standard-router.js'
+import type { Refusal } from './install-refusals.js'
+import type { ScoreLevel } from './catalogue-service.js'
+import type { IntegrationBundles } from './integration-bundles.js'
+import type { OnTheFlyChoice, OnTheFlyChoices } from './on-the-fly-choices.js'
+
+/** What the sheet offers for one declaration of the site. `level` is the site's Web3 Score level: null when it is not rated, undefined when it is not known. */
+export interface OnTheFlyOffer {
+  readonly declarationId: string
+  readonly declarationHash: string
+  readonly name: string
+  readonly codes: readonly string[]
+  readonly keys?: readonly string[]
+  readonly level: ScoreLevel | null | undefined
+}
+
+export interface OnTheFlyDeps {
+  readonly choices: OnTheFlyChoices
+  /** The manifest the site's name leads to now, read through the loader; undefined for a site that is not a Web3site or cannot be read. */
+  readonly read: (origin: string) => Promise<FirstManifestApp | undefined>
+  /** `checkDeclaration` over the registry as it is now: every reason the declaration may not run for its site. */
+  readonly check: (declaration: Integration, origin: string) => readonly Refusal[]
+  /** Whether the person installed this integration: an installed one answers for the whole browser, and is never run on the fly beside itself. */
+  readonly isInstalled: (principal: Principal) => boolean
+  readonly pages: Pick<PageTracker, 'countAt' | 'onceEmpty'>
+  /** The store the site's files are held in while its integration runs: the loader's own fetch, verify and pin, apart from the bundles of installed integrations. */
+  readonly bundles: Pick<IntegrationBundles, 'stage' | 'hasFetched' | 'pin' | 'bundleStorageFor' | 'release'>
+  /** Ends the host of `principal`: stopped, its exit awaited, its session cleared. */
+  readonly endHost: (principal: Principal) => Promise<void>
+  /** Ends the code grants the principal was given this time; the ones it was given to keep stay. */
+  readonly endVisit: (principal: Principal) => void
+  /** Takes back everything the broker holds for the principal, the grants it was given to keep included. */
+  readonly forgetGrants: (principal: Principal) => void
+  /** The provider that answers for a choice, over the channel of its host. */
+  readonly providerFor: (choice: OnTheFlyChoice) => CodeProvider
+  readonly levelOf: (origin: string) => Promise<ScoreLevel | null | undefined>
+  readonly log?: (message: string) => void
+}
+
+export interface OnTheFly {
+  /** The integrations of `origin` the person could run on the fly for `code`, in the order the manifest lists them. Empty while the site has no page open. */
+  offersFor: (origin: string, code: string) => Promise<readonly OnTheFlyOffer[]>
+  /** Remembers the choice of `offer` for `origin`. */
+  choose: (origin: string, offer: OnTheFlyOffer) => void
+  /**
+   * The providers `caller` is given for the module code `moduleCode`: only a caller in the scope of a choice (the site, and its own
+   * on-the-fly integrations) is given one, and only for what no browser-wide provider answers. `wide` says whether one does, for the
+   * key given (a namespace or record type) or for the code alone.
+   */
+  providersFor: (moduleCode: string, caller: Principal | undefined, wide: (key: string | undefined) => boolean) => readonly CodeProvider[]
+  /** Reads the manifest, checks the declaration again and fetches the site's files; the host is started after this and only while the site has a page. Rejects when the integration cannot run now. */
+  prepare: (principal: Principal) => Promise<void>
+  /** What starts the host of `principal`, or null when none is prepared. */
+  hostSpecOf: (principal: Principal) => HostSpec | null
+  /** What the pinned declaration of a running on-the-fly integration provides and uses. */
+  declaredOf: (principal: Principal) => { readonly provides: readonly string[], readonly uses: readonly string[] } | undefined
+  /** Ends what an installed integration now answers for: its on-the-fly choice and host. */
+  reconcile: () => Promise<void>
+  /** Forgets the site's choices and ends its hosts. */
+  forget: (origin: string) => Promise<void>
+  /** Forgets every choice and ends every host. */
+  forgetAll: () => Promise<void>
+  /** Ends every host and keeps the choices. */
+  endAll: () => Promise<void>
+}
+
+interface Running {
+  readonly origin: string
+  readonly declarationHash: string
+  readonly declaration: Integration
+  readonly spec: HostSpec
+  unwatch: () => void
+}
+
+const unavailable = (why: string): Error => new Error(`the integration cannot run now: ${why}`)
+
+export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
+  const log = deps.log ?? (() => {})
+  const running = new Map<Principal, Running>()
+  /** Providers are made once for a choice; a choice made again for a changed declaration makes a new one. */
+  const providers = new Map<Principal, { readonly hash: string, readonly provider: CodeProvider }>()
+  /** One thing at a time for a site: a start never runs between the checks and the end of another. */
+  const tails = new Map<string, Promise<unknown>>()
+
+  function inTurn<T> (origin: string, run: () => Promise<T>): Promise<T> {
+    const result = (tails.get(origin) ?? Promise.resolve()).then(run)
+    const tail = result.catch(() => undefined)
+    tails.set(origin, tail)
+    void tail.then(() => { if (tails.get(origin) === tail) tails.delete(origin) })
+    return result
+  }
+
+  /** The site a caller speaks for: the site itself, or one of its own on-the-fly integrations. Never an installed integration, never the browser. */
+  function scopeOf (caller: Principal | undefined): string | undefined {
+    const parsed = caller === undefined ? null : parsePrincipal(caller)
+    if (parsed?.kind === 'site') return parsed.origin
+    if (parsed?.kind !== 'integration' || caller === undefined) return undefined
+    return deps.choices.get(parsed.origin, parsed.declarationId) !== undefined && !deps.isInstalled(caller) ? parsed.origin : undefined
+  }
+
+  function providerOf (choice: OnTheFlyChoice, principal: Principal): CodeProvider {
+    const kept = providers.get(principal)
+    if (kept?.hash === choice.declarationHash) return kept.provider
+    const provider = deps.providerFor(choice)
+    providers.set(principal, { hash: choice.declarationHash, provider })
+    return provider
+  }
+
+  async function endPrincipal (principal: Principal): Promise<void> {
+    const held = running.get(principal)
+    running.delete(principal)
+    held?.unwatch()
+    try {
+      await deps.endHost(principal)
+    } finally {
+      deps.endVisit(principal)
+    }
+    if (held !== undefined && ![...running.values()].some((other) => other.origin === held.origin)) await deps.bundles.release(held.origin)
+  }
+
+  async function endOrigin (origin: string): Promise<void> {
+    const principals = [...running].filter(([, held]) => held.origin === origin).map(([principal]) => principal)
+    const failures: unknown[] = []
+    for (const principal of principals) {
+      try {
+        await inTurn(origin, async () => { await endPrincipal(principal) })
+      } catch (error) {
+        failures.push(error)
+      }
+    }
+    if (failures.length > 0) throw failures[0]
+  }
+
+  async function startFor (principal: Principal, origin: string, declarationId: string): Promise<void> {
+    const choice = deps.choices.get(origin, declarationId)
+    if (choice === undefined || deps.isInstalled(principal)) throw unavailable('it was not chosen')
+    // A call still in flight when the last page closes would start a host nothing ends: nothing starts for a site with no page.
+    if (deps.pages.countAt(origin) === 0) throw unavailable('its site has no page open')
+    const held = running.get(principal)
+    if (held?.declarationHash === choice.declarationHash) return
+    const read = await deps.read(origin)
+    if (read === undefined) throw unavailable('its site cannot be read')
+    const declaration = read.manifest.integrations?.find((candidate) => candidate.id === declarationId)
+    // A site that declares it differently has not been chosen: the choice is forgotten, and the sheet asks again.
+    if (declaration === undefined || declarationHashOf(declaration) !== choice.declarationHash) {
+      deps.choices.forget(origin, declarationId)
+      if (held !== undefined) await endPrincipal(principal)
+      throw unavailable('its site declares it differently now')
+    }
+    const refusals = deps.check(declaration, origin)
+    if (declaration.onTheFly !== true || effectiveHosting(declaration) !== 'page' || refusals.length > 0) throw unavailable(refusals[0]?.words ?? 'it is not one that runs on the fly')
+    // A host chosen again for a declaration that changed starts over, from the files the name leads to now.
+    if (held !== undefined) await endPrincipal(principal)
+    const entry = declaration.entry === undefined ? null : entryCanonicalPath(origin, declaration.entry)
+    if (entry === null) throw unavailable('it has no page to run')
+    const staged = await deps.bundles.stage(read, `${origin}/`)
+    if (!staged.ok) throw unavailable(`its files cannot be fetched (${staged.reason})`)
+    if (!deps.bundles.hasFetched(staged, declaration.entry ?? '')) {
+      await staged.discard()
+      throw unavailable('its page is not among its files')
+    }
+    const pinned = await deps.bundles.pin(staged)
+    if (!pinned.ok) {
+      await staged.discard()
+      throw unavailable(pinned.reason)
+    }
+    const spec: HostSpec = {
+      principal,
+      origin,
+      declarationId,
+      kind: 'on-the-fly',
+      allowedInPrivate: true,
+      background: false,
+      egress: false,
+      entryUrl: `${origin}${entry}`,
+      source: { storage: deps.bundles.bundleStorageFor(origin), bundleHash: pinned.bundleHash }
+    }
+    // The page may have closed while the files were fetched.
+    if (deps.pages.countAt(origin) === 0) {
+      await deps.bundles.release(origin)
+      throw unavailable('its site has no page open')
+    }
+    running.set(principal, { origin, declarationHash: choice.declarationHash, declaration, spec, unwatch: deps.pages.onceEmpty(origin, () => {
+      inTurn(origin, async () => { await endPrincipal(principal) }).catch((error: unknown) => { log(`[on-the-fly] ending ${principal} with its site's last page failed: ${String(error)}`) })
+    }) })
+  }
+
+  async function endAll (): Promise<void> {
+    const failures: unknown[] = []
+    for (const origin of new Set([...running.values()].map((held) => held.origin))) {
+      try {
+        await endOrigin(origin)
+      } catch (error) {
+        failures.push(error)
+      }
+    }
+    if (failures.length > 0) throw failures[0]
+  }
+
+  /** Forgets the site's choices, ends its hosts and takes back every grant its integrations were given, whatever fails first being reported once the rest was tried. */
+  async function forget (origin: string): Promise<void> {
+    const principals = deps.choices.ofSite(origin).flatMap((choice) => integrationPrincipal(origin, choice.declarationId) ?? [])
+    const failures: unknown[] = []
+    deps.choices.forget(origin)
+    try {
+      await endOrigin(origin)
+    } catch (error) {
+      failures.push(error)
+    }
+    for (const principal of principals) {
+      providers.delete(principal)
+      if (deps.isInstalled(principal)) continue
+      try {
+        deps.forgetGrants(principal)
+      } catch (error) {
+        failures.push(error)
+      }
+    }
+    if (failures.length > 0) throw failures[0]
+  }
+
+  return {
+    async offersFor (origin, code) {
+      const wanted = moduleCodeOf(code)
+      if (wanted === undefined || deps.pages.countAt(origin) === 0) return []
+      const read = await deps.read(origin)
+      if (read === undefined) return []
+      const offers: OnTheFlyOffer[] = []
+      let level: ScoreLevel | null | undefined
+      for (const declaration of read.manifest.integrations ?? []) {
+        const principal = integrationPrincipal(origin, declaration.id)
+        const codes = providesOf(declaration).filter((provided) => moduleCodeOf(provided) === wanted)
+        if (principal === null || declaration.onTheFly !== true || effectiveHosting(declaration) !== 'page' || codes.length === 0 || deps.isInstalled(principal)) continue
+        if (deps.check(declaration, origin).length > 0) continue
+        level ??= await deps.levelOf(origin).catch(() => undefined)
+        offers.push({
+          declarationId: declaration.id,
+          declarationHash: declarationHashOf(declaration),
+          name: declaration.name,
+          codes: providesOf(declaration),
+          ...(declaration.type === 'name-resolution' ? { keys: declaration.namespaces } : {}),
+          level
+        })
+      }
+      return offers
+    },
+
+    choose (origin, offer) {
+      deps.choices.put({ origin, declarationId: offer.declarationId, declarationHash: offer.declarationHash, name: offer.name, codes: offer.codes, ...(offer.keys === undefined ? {} : { keys: offer.keys }) })
+    },
+
+    providersFor (moduleCode, caller, wide) {
+      const origin = scopeOf(caller)
+      if (origin === undefined || deps.pages.countAt(origin) === 0) return []
+      return deps.choices.ofSite(origin).flatMap((choice) => {
+        const principal = integrationPrincipal(origin, choice.declarationId)
+        if (principal === null || deps.isInstalled(principal) || !choice.codes.some((code) => moduleCodeOf(code) === moduleCode)) return []
+        const provider = providerOf(choice, principal)
+        if (choice.keys === undefined) return wide(undefined) ? [] : [provider]
+        // Per (code, key): a key the browser has a provider for stays with it, even while that provider is failing.
+        const open = choice.keys.filter((key) => !wide(key))
+        return open.length === 0 ? [] : [{ ...provider, keys: open, call: (code, fn, args, context) => provider.call(code, fn, args, context) }]
+      })
+    },
+
+    prepare: async (principal) => {
+      const parsed = parsePrincipal(principal)
+      if (parsed?.kind !== 'integration') throw unavailable('it is not an integration')
+      await inTurn(parsed.origin, async () => { await startFor(principal, parsed.origin, parsed.declarationId) })
+    },
+
+    hostSpecOf: (principal) => running.get(principal)?.spec ?? null,
+
+    declaredOf: (principal) => {
+      const held = running.get(principal)
+      return held === undefined ? undefined : { provides: providesOf(held.declaration), uses: usesOf(held.declaration).map((use) => use.code) }
+    },
+
+    async reconcile () {
+      for (const principal of [...running.keys()]) {
+        if (!deps.isInstalled(principal)) continue
+        const parsed = parsePrincipal(principal)
+        if (parsed?.kind !== 'integration') continue
+        deps.choices.forget(parsed.origin, parsed.declarationId)
+        await inTurn(parsed.origin, async () => { await endPrincipal(principal) })
+      }
+    },
+
+    forget,
+
+    async forgetAll () {
+      const failures: unknown[] = []
+      for (const origin of new Set([...deps.choices.sites(), ...[...running.values()].map((held) => held.origin)])) {
+        try {
+          await forget(origin)
+        } catch (error) {
+          failures.push(error)
+        }
+      }
+      deps.choices.forgetAll()
+      if (failures.length > 0) throw failures[0]
+    },
+
+    endAll
+  }
+}
