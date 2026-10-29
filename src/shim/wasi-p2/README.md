@@ -37,7 +37,7 @@ them synchronously, naming each.
 component whose world is `orivon:integration`, which names no `wasi:sockets` and no `wasi:http`. Its
 host is `componentImports` with `sockets: false`, which has no `wasi:sockets/*` member at all and
 never serves `wasi:http`; a component of a type that holds its egress grant is given a
-`SocketBinding` instead. `glue-check.ts` reads the glue's text and refuses one that names either
+`SocketBinding` instead (`../worker/socket-binding.ts`, which carries each call to the host document). `glue-check.ts` reads the glue's text and refuses one that names either
 interface (a socket only for such a type), at install and again at each start. It reads the text
 rather than trusting jco's trampoline lines alone, because a hand-edited glue can name an interface
 without one; the host's imports are the belt behind it, since glue that evades the text check still

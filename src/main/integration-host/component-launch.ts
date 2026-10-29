@@ -7,7 +7,7 @@ export interface ComponentLaunch {
   readonly glue: string
   /** The folder of the glue's core modules. */
   readonly base: string
-  /** Whether the component's type holds its egress grant. */
+  /** Whether the component's type reaches the network. Whether it holds that reach now is asked at each start of its Worker. */
   readonly egress: boolean
   /** The functions the component answers for each code it provides, by the names the code's module defines. */
   readonly codes: Readonly<Record<string, readonly string[]>>

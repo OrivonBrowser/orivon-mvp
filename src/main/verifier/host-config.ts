@@ -17,6 +17,7 @@ import type { ListeningGate } from './listening-gate.js'
 import { loopbackPort } from './loopback-port.js'
 import { swarmEndpoints } from './node-endpoints.js'
 import { ethereumOutsideTunnel, nodesMayServeTunnelSites, nodesRunThroughTunnel } from './node-route.js'
+import { swarmSwitchedOff } from './swarm-node-subsystem.js'
 import { ethTestSeam } from './test-seam.js'
 import type { EthTestSeam } from './test-seam.js'
 import type { VerifierStore } from './verifier-store.js'
@@ -78,6 +79,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     ipnsSequences: stored.ipnsSequences(),
     swarmEndpoints: swarmEndpoints(seam),
     ...(seam === undefined && { swarmNode: true }),
+    ...(swarmSwitchedOff() && { swarmSwitchedOff: true }),
     tunnelSitesReadNodes: { nym: nodesMayServeTunnelSites('nym'), socks5: nodesMayServeTunnelSites('socks5'), integration: nodesMayServeTunnelSites('integration') }, ...(nodesRunThroughTunnel() && { nodesRouted: true }), ...(await ethereumOutsideTunnel(front !== undefined) && { ethereumOutside: true }),
     ...(ipfsNodeRowUsed(loadOrder) && { ipfsNode: { endpoint: ipfsNodeEndpoint(), partitionSalt: stored.partitionSalt(), lookupService: inputs.ipfsLookupServiceChoice(), ...(seam?.ipfsNode?.retryWaitMs !== undefined && { retryWaitMs: seam.ipfsNode.retryWaitMs }) } }),
     swarmFeedIndexes: stored.swarmFeedIndexes(),

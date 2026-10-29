@@ -38,6 +38,8 @@ export interface CodeProvider {
   readonly codes: readonly string[]
   /** For a keyed code, the namespaces or record types it serves; absent, every key. */
   readonly keys?: readonly string[]
+  /** For a module code, the groups of its functions it answers (a node declared for a profile); a code not named here is answered in every group. */
+  readonly groups?: Readonly<Record<string, readonly string[]>>
   call (code: string, fn: string, args: readonly unknown[], context: ProviderContext): Promise<unknown>
 }
 
@@ -97,6 +99,12 @@ export const BUCKET_CAPACITY = 64
 export const REFILL_PER_SECOND = 8
 /** Codes whose bucket holds more: a page that lists sites asks the Web3 Score about some sixty of them on one load. */
 const BURST_BY_CODE: Readonly<Record<string, number>> = { WEB3_SCORE_0_1: 128 }
+
+/** Whether `provider` answers the functions of `group` of the module `moduleCode`. */
+export function answersGroup (provider: CodeProvider, moduleCode: string, group: string): boolean {
+  const groups = provider.groups !== undefined && Object.hasOwn(provider.groups, moduleCode) ? provider.groups[moduleCode] : undefined
+  return groups === undefined || groups.includes(group)
+}
 
 const FORWARDED: ReadonlySet<string> = new Set<OrivonErrorCode>(['unavailable', 'timeout', 'denied', 'limit', 'invalid'])
 
@@ -192,6 +200,7 @@ export function createStandardRouter ({ registry, providers, now, tracker }: Sta
     }
     return table.filter((provider) =>
       provider.codes.includes(moduleCode) &&
+      answersGroup(provider, moduleCode, group) &&
       (only === undefined || provider.id === only) &&
       (key === null || provider.keys === undefined || provider.keys.some((served) => served.toLowerCase() === key))
     )
@@ -299,7 +308,7 @@ export function createStandardRouter ({ registry, providers, now, tracker }: Sta
     return registry.groupsFor(code).some((group) => {
       if (!internal && registry.isBrowserOnly(code, group)) return false
       const table = registry.isCoreAnswered(code, group) ? providers.coreFor(module.code) : providers.providersFor(module.code)
-      return table.some((provider) => provider.codes.includes(module.code))
+      return table.some((provider) => provider.codes.includes(module.code) && answersGroup(provider, module.code, group))
     })
   }
 

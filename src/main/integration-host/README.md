@@ -17,13 +17,15 @@ them, and ends one for good when its integration is removed.
 | `channel.ts` | `createChannel`: the browser's end of one host's channel. A call to the integration with a timer at its deadline, and the `use` and `call-code` requests it makes back, each wrapped in the broker's doors for its principal. No Electron |
 | `channel-hub.ts` | `createChannelHub`: gives each host the pool forks its channel, closes it when the host exits, and finds the channel of an installed integration's host, starting the host when none runs. No Electron |
 | `component-handler.ts`, `component-launch.ts` | A component's host: `createComponentHandler` holds the module and the files of its jco output once, checks each against the pin and the module against the declared hash, and answers only those bytes, with the document of its own at `COMPONENT_DOCUMENT_PATH` (No Electron); `ComponentLaunch`, what main tells that document through a launch argument |
-| `installed-host-spec.ts` | `installedHostSpec`: what starts the host of an installed integration, read from the registry and the record of what the person accepted, and whether it is started with the network (`egress`). No Electron |
+| `component-egress.ts` | `answerEgressAsks`: a component host's question whether its integration holds its network now, answered from the browser's record at each start of the component's Worker and only to the host's main frame (No Electron) |
+| `installed-host-spec.ts` | `installedHostSpec`: what starts the host of an installed integration, read from the registry and the record of what the person accepted, and whether it is started with the network (`egress`); `checkedHostSpec`, the same for a node an install is testing, which has no row or record yet and runs with no network. No Electron |
+| `node-hosting.ts` | `createNodeHosting`: the host an install starts to test a page node over the bundle it just pinned, its channel expected before the host forks, and the end that stops the host and clears its storage. No Electron |
 | `net-bridge.ts` | `createHostNet`: the browser's end of `orivonIntegration.net` for one host of an egress integration. A request on the host's own web contents is answered for the principal the pool bound to the host, from its main frame only; each socket is the broker's own, filed under that principal, and its bytes travel on a port of its own. No Electron |
 | `tunnel-bridge.ts` | `createTunnelBridge`: the browser's end of the connections routed through one tunnel integration's host. Opens a stream with `tunnel-open`, hands the host's main frame the port of that stream, and relays its bytes behind the socket relay's credit windows, trusting nothing the document sends: an overrun, an oversize frame or a frame of another kind errors the stream. Streams are capped apart from the channel's calls. No Electron |
 | `integration-host-subsystem.ts` | Publishes `ctx.integrationHost`, the pool over this process's registry and routes, and stops every host when the browser quits |
 | `seal-test-seam.ts`, `install-seal-seam.ts` | Test builds only: opens the seal probe's page in a host or in a control session with none of its belts, for `test/integrations/e2e-host-seal.test.ts` |
 
-**Tied to Electron?** Every file but `host-partition.ts`, `host-handler.ts`, `component-handler.ts`, `component-launch.ts`, `host-process.ts`, `host-pool.ts`, `installed-host-spec.ts`, `net-bridge.ts`, `tunnel-bridge.ts`, `channel.ts` and `channel-hub.ts`, which run under plain vitest. The host itself
+**Tied to Electron?** Every file but `host-partition.ts`, `host-handler.ts`, `component-handler.ts`, `component-launch.ts`, `component-egress.ts`, `host-process.ts`, `host-pool.ts`, `installed-host-spec.ts`, `node-hosting.ts`, `net-bridge.ts`, `tunnel-bridge.ts`, `channel.ts` and `channel-hub.ts`, which run under plain vitest. The host itself
 is a page, a message channel and a session policy, which an engine without Electron can supply
 ([`integration-hosting.md`](../../../docs/architecture/integration-hosting.md)).
 
@@ -120,7 +122,9 @@ host (`web3site-data-runner.ts`), so a site whose integration runs in the backgr
 the preload exposes `window.orivonIntegration` only in the main frame of exactly that address, through closures in the isolated
 world, and reports ready from there. Main also checks the address the view settled at, so a host whose document was replaced
 is closed. The channel's protocol is in `channel.ts`; the preload keeps its isolated half and installs `provide` and `use` in the
-main world, where the page's functions run and where the code they throw is read.
+main world, where the page's functions run and where the code they throw is read. A second launch argument names each code the
+declaration provides with the functions of the groups a page answers (`hostProvides`), and `provide` refuses `invalid` for any
+other code or function, a function the page lacks, and a group the browser answers itself, before it records anything.
 
 **The subsystem keeps each host's view referenced until its contents are destroyed.** The adapter holds the web contents and a way to close
 them, and nothing holds the `WebContentsView` that owns them; a view that is collected takes its contents with it, and a host would vanish

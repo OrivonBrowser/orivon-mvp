@@ -7,7 +7,8 @@ the type the address names. `main.ts` draws the header, the sidebar and the curr
 dragged. `types.ts` says what a view, an integration's section and a sidebar line are, and `registry.ts` lists them:
 `TYPES`, `SIDEBAR`, `TYPE_VIEWS`, `ENTRY_SECTIONS` and `PAGE_VIEWS`, one line each. `views/` holds the sidebar, the
 generic list of a type (`type-list.ts`), the Scores list with its mixing switch above it (`scores-header.ts`), its row (`row.ts`), 'Add from a site...', the two presses a removal and a way
-back ask for, and the page of one integration. The main side is
+back ask for, and the page of one integration (`entry.ts`, with one file for each of its sections in `sections/`). The
+words the page puts around what main sends are in `entry-words.ts`. The main side is
 [`../../../main/integrations/`](../../../main/integrations/)'s `integrations-domain.ts`.
 
 **Tied to Electron, entirely.** A sandboxed page; it reaches main only through the internal bridge.
@@ -29,7 +30,8 @@ need more than a name, a state and a switch (Accounts, Crypto, Address lists) ge
 domain's commands; the types the page hides are the ones `TYPES` leaves out.
 
 **Every request is answered in main.** A page asks for a thing by name (`context`, `list`, `move`, `setState`,
-`makeDefault`, `backToBuiltIn`, `remove`, `installFrom`, `findOne`, `setScoreMix`) and main validates each field again and answers
+`makeDefault`, `backToBuiltIn`, `remove`, `installFrom`, `findOne`, `setScoreMix`, and for one integration's page `entry`, `override`,
+`setGrant`, `setPrivateWindows`, `restart`) and main validates each field again and answers
 `{ ok: true }` or a reason; the page decides nothing about what an integration may do. A refusal is put in words by
 `refusalWords`, never shown as a code.
 
@@ -58,3 +60,16 @@ Default or Make default, and shows Remove on the row itself when it is installed
 **A private window lists what runs there and changes none of it for good.** The page then draws a banner saying
 'Integrations are added, removed and allowed in a normal window.', the rows without Remove and no 'Add from a site...'.
 Moves and switches still work and last until that window closes.
+
+**An integration's page draws what main sends and decides nothing.** `entry` returns the whole detail (the words for its grants
+and uses, the verdict on its install tests, who answers each code for it, the sites that use it), and the page asks again
+whenever the registry changes, drawing the last one meanwhile. Its sections are lines in `ENTRY_SECTIONS` ordered by `order`;
+a section that has nothing to say returns null. 'Uses from your browser' keeps which line has its list open outside the view
+(`views/sections/choosing.ts`) so a redraw does not close it under the person; the first choice of the list is the browser's own
+and stores nothing.
+
+**'Allow in private windows' is a switch in a normal window and words in a private one.** It is off for an installed
+integration until the person turns it on and on for a built-in other than the Account; the copy it makes is taken when a private window opens, so
+the line under the switch says a window already open is not changed. In a private window `setPrivateWindows` is refused, so the
+page shows the answer and 'Change this in a normal window.'. When Orivon turned an integration off, the page says why and
+draws no switch; Remove stays.

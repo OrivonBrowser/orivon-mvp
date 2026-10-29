@@ -1373,6 +1373,33 @@ PT-S2-06-2  A row Orivon turned off reads its reason at a glance and offers only
 
 ### S2-07a Integration detail page with provider overrides, verified badge, connection level
 
+```
+PT-S2-07a-1  Helios's detail page reads right while syncing, after sync, and with the light client off
+  Added:     2026-10-28, S2-07a, branch wip/int-S2-07a
+  Check:     the page of the built-in Ethereum light client tells the truth about the node as it starts, as it is ready and as it is switched off, and its Health, connection line and private-windows answer follow
+  Why here:  the specs pin the words for a given health; only the real light client shows how long each state lasts, whether the page keeps up with it, and whether the connection line is still on screen when the rating comes back late
+  Setup:     the ordinary build with ORIVON_ETH_LIGHT_CLIENT=on, a profile that has never run the light client; the Integrations page open on the entry for the Ethereum light client
+  Steps:     1. Open orivon://integrations, choose Network nodes and open the Ethereum light client. Read Health at once. 2. Wait until the client has synced and read it again, and the connection line. 3. Turn the switch in Health off and read the page. 4. Turn it on again. 5. Open the page in a private window and read the Private windows part
+  Expected:  step 1 says it is starting and the switch is on; step 2 says Working, and the connection line names a level and who rated it (or says not rated); step 3 says Off, the line about what it provides stays, Restart is gone; step 4 goes back through starting to Working; step 5 says Orivon runs it there too and offers no switch
+  Failure:   the page keeps saying starting after the client is ready, the connection line is blank or shows an old level, Restart stays after the switch is off, or a private window offers the switch
+  Evidence:  a screenshot of the page in each state
+  Status:    open
+```
+
+```
+PT-S2-07a-2  A real private window opened from a profile with an allowed score provider: the provider answers for a site, and nothing changed there is in the profile after it closes
+  Added:     2026-10-28, S2-07a, branch wip/int-S2-07a
+  Check:     the provider the person allowed in private windows answers for a site there, and a move or a switch made there is gone with the window
+  Why here:  the spec proves the copy and the files; only a real window shows a score answered by the copy's provider for a real site, and that closing the window leaves the profile as it was
+  Setup:     the ordinary build; a profile with a Web3 Score provider installed from a site and allowed on its page, another installed integration of the same site left not allowed, and a reachable site to open
+  Steps:     1. Open a private window from the menu. 2. Open orivon://integrations, choose Scores and read the list. 3. Move the provider above the built-in and switch the built-in off. 4. Open the site and read its shield. 5. Close the private window and open a normal one on the profile. 6. Open the same list
+  Expected:  step 2 lists the built-in provider and the allowed one and no other integration of the site; step 4 shows a shield answered by the first provider; step 6 lists the providers in the order they had, with the built-in on, and the integration that was not allowed is listed
+  Failure:   the provider is missing in the private window, the engine of the same site is listed there, or the move or the switch is still there in the normal window
+  Evidence:  a screenshot of the list in each window, and the profile's integrations folder compared before and after
+  Status:    open
+```
+
+
 ### S2-07b Health view, Loading view moved, Settings 'Integrations' entry
 
 ### S2-08a Several Web3 Score providers: registry list, per-provider clients, pure mixer
@@ -1855,6 +1882,58 @@ PT-S4-12a-3  A real Tor circuit per identity when the tunnel integration speaks 
 
 ### S4-08a Network nodes from third parties: install gate lifted, conformance at install
 
+````
+PT-S4-08a-1  A real third-party Ethereum node: it passes the offline tests, answers from the first place, and the badge is not shown for refusals alone
+  Added:     2026-10-29, S4-08a, branch wip/int-S4-08a
+  Check:     A page node that reads a real Ethereum endpoint is added from a site, passes the tests of ETH_NET_0_1_READONLY at install, is moved above the browser's own node, and answers a wallet's balance read
+  Why here:  The fixture answers from a static map. Only a real endpoint shows the codes a real node reports for a wide range of logs and for text that is no address, and whether the page's own fetch is routed as the install expects
+  Setup:     A site at a name of its own that offers test/apps/integrations/eth-node-page/ reading a public Ethereum JSON-RPC endpoint in place of its static map; the person's Web3 Score providers off
+  Steps:     1. Add the node from the site and read the question. 2. Add it. 3. In Settings > Integrations move it above the browser's own Ethereum node. 4. Open a site that reads a balance
+  Expected:  The question says 'Checked: 2 tests passed' and 'Connection: Not rated'. The detail page shows no 'Verified implementation' chip. The balance the site reads is the endpoint's
+  Failure:   A refusal with a count such as '1 of 2 failed': the endpoint reports another code for a range that is too wide, and the page must map it. A chip shown for refusals alone: the predicate lost its 'answered' count
+  Evidence:  The question's facts, the detail page, and the balance the site shows
+  Status:    open
+````
+
+````
+PT-S4-08a-2  The install's test host on Windows and macOS: it starts over the pinned files, ends, and leaves nothing when the node fails
+  Added:     2026-10-29, S4-08a, branch wip/int-S4-08a
+  Check:     On a Windows and a macOS build, adding the passing node and the failing node of the spec leaves what the spec checks on Linux: no host, no row, no record and no files for the failing node, and a cleared session for both test hosts
+  Why here:  The spec runs on this machine's Electron only. Clearing a session and removing the folder of a pinned bundle behave differently where a file is held open, so a leftover partition or folder shows only on those systems
+  Setup:     node scripts/ci/cross-os.mjs for the branch with test/integrations/e2e-third-party-node.test.ts added to its run
+  Steps:     1. Run the spec on each system. 2. Read the checks named 'it is refused for failing its tests', 'none of its files were kept' and 'no host of it is left'. 3. Look in the profile for a Partitions folder named for the failing node
+  Expected:  Every check passes on each system, and no folder of the failing node is in the profile
+  Failure:   A folder of the bundle left on Windows: a file held by the closing host stopped its removal, and a later add of the same site is refused as 'Update the integrations of <site> first'
+  Evidence:  The spec's JSON report from each system and the profile folder listing
+  Status:    open
+````
+
+````
+PT-S4-08a-3  A node page that never provides its code, or hangs a call: the install refuses it in about the call's deadline and does not wait for ever
+  Added:     2026-10-29, S4-08a, branch wip/int-S4-08a
+  Check:     A node whose page never calls provide, and one whose getBalance never settles, are each refused at install with the count of tests that failed, and the person is never asked
+  Why here:  The unit tests drive the host with a fake that answers at once. A page that is silent shows how long a person waits behind 'Adding...' and whether the host is stopped when the install gives up
+  Setup:     The e2e build; two copies of the eth-node-page fixture, one whose node.js never calls provide and one whose getBalance returns a promise that never settles; each offered by a site at a name of its own
+  Steps:     1. Start an install of the first site through __orivonDevIntegrationInstall and time it. 2. Do the same for the second. 3. List the hosts with __orivonDevIntegrationHosting.hosts
+  Expected:  Each install ends as refused ('did not pass the tests for ETH_NET_0_1_READONLY') within the function's deadline plus the wait for a young host, no question opens, and the list of hosts is empty
+  Failure:   An install that outlives the deadline: the channel waits for the page and the install holds its turn, so no other add or removal can run. A host left in the list: the end of the test host was skipped on the way out
+  Evidence:  The two outcomes with their durations and the list of hosts
+  Status:    open
+````
+
+````
+PT-S4-08a-4  A node whose content a Web3 Score provider rated: the question shows that level and who gave it
+  Added:     2026-10-29, S4-08a, branch wip/int-S4-08a
+  Check:     With a Web3 Score provider on that files a connection evaluation under the hash of the node's bundle, the question for the node says 'Connection: L<n> by <provider>', and the row of the added node shows the same level in the Integrations page
+  Why here:  The unit tests hand the runner a rating. Only a real provider, asked over the network while the files are fetched, shows whether the three-second wait is enough and whether the level comes back for the hash the files are pinned under
+  Setup:     A score provider whose connection bucket holds an entry for the sha256 hash of test/apps/integrations/eth-node-page/ as published, switched on in Settings; the eth-node-page site
+  Steps:     1. Add the node and read the question's facts. 2. Add it and open its row in the Integrations page
+  Expected:  The fact reads the provider's level and name in the question, and the row reads the same level. With the provider off, both read 'Not rated'
+  Failure:   'Not rated' with the provider on: the ask is made under another identifier than the one the provider files the content under, or the wait is shorter than the provider's answer
+  Evidence:  The question's facts and the row, with the provider on and off
+  Status:    open
+````
+
 ### S4-08b ENS reads through the person's first Ethereum node; CCIP-Read in the node path
 
 ### S4-09a Third-party data sources: DATA_GATHERING_0_1 module, gather protocol, install gate
@@ -1889,6 +1968,19 @@ PT-S4-12b-1  A real Tor tunnel integration carries a website, and the site's oth
 ### S4-13b Verifier resolves installed namespaces through NAMES_0_1 via S4-13a's fixture resolver
 
 ### S4-14 Component-hosted egress: wasi:sockets bound to broker sockets under the integration
+
+````
+PT-S4-14-1  A real component node in the host's Worker syncs headers from the Bitcoin network through broker sockets, under the whole-browser tunnel
+  Added:     2026-10-29, S4-14, branch wip/int-S4-14
+  Check:     A Bitcoin node built as a WebAssembly component, installed from a site and holding its network grant, connects to public peers from inside the host's Worker, downloads block headers and answers BTC_NET_0_1 getBlockHeight from them, with every connection signed in to the tunnel as the integration
+  Why here:  The unit tests and the fixture drive the binding against a loopback echo; only a real peer-to-peer protocol with many connections, long reads and a real tunnel shows the throughput of a read and a write that each cost a round trip between the Worker and the host document, and whether a node can keep up with a few thousand headers
+  Setup:     A light Bitcoin node as a WASI 0.2 component of the orivon:integration world with jco output beside it (for example a rust-bitcoin header-sync client built for wasm32-wasip2), offered by a site as a network-node integration with hosting component. The e2e build with Send everything through the tunnel on and a SOCKS5 proxy that logs the user name of each sign-in and the destination. Network access to Bitcoin mainnet peers
+  Steps:     1. Install the site, grant its network and start the host. 2. Call getBlockHeight and wait for the node to report a height. 3. Note the time it took to download the first 5,000 headers and the number of connections it opened. 4. Read the proxy's log. 5. Take the network grant back in Settings while it syncs, then call getBlockHeight again
+  Expected:  Step 2 reports a height above 0 and rising. Step 3 gives a headers-per-second figure to put in the hosting document, to compare with the same node run directly. Step 4 shows every connection under one user name, the integration's, and no destination on the local network. Step 5 ends the sockets with revoked, the node stops instead of retrying, and the next call starts a Worker with no sockets
+  Failure:   A figure so low that a sync takes days: a round trip per read and write is too slow and the Worker needs a transferred stream or a larger read. A connection under another user name: the sockets are not filed under the integration. A node that keeps connecting after step 5: the take-back did not reach the Worker
+  Evidence:  The proxy's log, the figures of steps 2 and 3, and the node's answer after step 5
+  Status:    open
+````
 
 ### S4-15 Node-runner panel and the resource-sharing group convention
 
@@ -2617,5 +2709,19 @@ PT-FX-36-1  A page's IPFS read in a tab set to a real tunnel leaves by that tunn
   Expected:  Step 3 shows the file's bytes. The proxy log of step 5 lists the gateway host once for the first tab's read; the second tab has no choice, so its read leaves direct: the firewall rule drops it, its script logs unavailable, and the log lists the gateway host once in all. Step 6 lists the website once, as storage kept in the proxy's profile
   Failure:   Step 3 logs unavailable while the proxy log shows no connection to the gateway: the read was sent direct and the firewall dropped it, so the tab's choice did not reach the verifier request. Step 3 shows the bytes with no proxy log entry for the gateway: a direct path is open on that system, so the rule was not in force; fix the rule and rerun
   Evidence:  The page script's log for both tabs, the proxy's connection log and the firewall's drop log
+  Status:    open
+````
+### FX-38 An installed component integration answers the codes it provides to a page, through the router
+
+````
+PT-FX-38-1  A page of a site calls a code that a component of its own site provides, on Windows and macOS, and a failure of the component reaches it as unavailable
+  Added:     2026-10-29, FX-38, branch wip/int-FX-38
+  Check:     A page of a Web3site that defines a code and offers a logic component that provides it gets a handle from orivon.use, calls a function on it and is answered by the component; a call the component fails rejects with unavailable
+  Why here:  The end-to-end spec runs on Linux; whether a hidden host's Worker starts a WebAssembly component at the first call that arrives through the router, with the page's tab open, on Windows and macOS, is only seen there
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, run through the headless launcher. The site test/apps/integrations/component-logic/ served as a fixture .eth name (the spec test/integrations/e2e-component-integration.test.ts shows how), installed with the test build's install seam
+  Steps:     1. Open the site in a tab and answer Grant all on the first visit; wait until the tab has reloaded as the app. 2. From the tab's page script call orivon.use for CALC_0_1@component-logic.eth and call add(2, 40) on the handle. 3. Call divide(1, 0) on the same handle. 4. End the integration's host with the seam and call add(20, 22) again
+  Expected:  Step 2 answers 42. Step 3 rejects with unavailable. Step 4 answers 42 from a host started again by the call
+  Failure:   A null handle in step 2: the router has no provider for the component's row. A call that never settles in step 2: the Worker did not start on this system. Step 4 answering unavailable: the host is not started by a call that finds none
+  Evidence:  What the page recorded for each call, and the host's log lines for its start and exit
   Status:    open
 ````
