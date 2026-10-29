@@ -1,0 +1,60 @@
+# `src/renderer/pages/integrations/`: the `orivon://integrations` page
+
+**What lives here.** The page's renderer side: a sidebar of types with how many integrations each holds, and the list of
+the type the address names. `main.ts` draws the header, the sidebar and the current view, `router.ts` turns an address
+(`/`, `/type/<type>`, `/entry/<id>`, `/health`, `/loading`) into a place and back, `state.ts` holds what main last sent,
+`model.ts` is what the views work out from it with no DOM, and `redraw-gate.ts` holds a redraw while a row is being
+dragged. `types.ts` says what a view, an integration's section and a sidebar line are, and `registry.ts` lists them:
+`TYPES`, `SIDEBAR`, `TYPE_VIEWS`, `ENTRY_SECTIONS` and `PAGE_VIEWS`, one line each. `views/` holds the sidebar, the
+generic list of a type (`type-list.ts`), the Scores list with its mixing switch above it (`scores-header.ts`), its row (`row.ts`), 'Add from a site...', the two presses a removal and a way
+back ask for, and the page of one integration. The main side is
+[`../../../main/integrations/`](../../../main/integrations/)'s `integrations-domain.ts`.
+
+**Tied to Electron, entirely.** A sandboxed page; it reaches main only through the internal bridge.
+
+**What it depends on.** [`../shared/`](../shared/) (the DOM helpers, the vertical drag engine, the row menu, the letter
+tile and the kit styles) and the list of integration types in [`../../../contracts/integrations.ts`](../../../contracts/integrations.ts).
+The row and group types in `types.ts` are a copy of the ones in main's `page-rows.ts`, because a page imports types, never
+values, from main; a change to one is made in both.
+
+**What it must never import.** `electron`, `node:*`, or a value from [`../../../main/`](../../../main/).
+
+**Owner stream.** `shell`.
+
+## Design notes
+
+**A feature adds a line, not a branch.** A line in the sidebar, a view for a type that needs more than the list, a
+section on an integration's page and a view for Health or Loading are each one entry in `registry.ts`. A type whose rows
+need more than a name, a state and a switch (Accounts, Crypto, Address lists) gets a `TYPE_VIEWS` line and keeps the
+domain's commands; the types the page hides are the ones `TYPES` leaves out.
+
+**Every request is answered in main.** A page asks for a thing by name (`context`, `list`, `move`, `setState`,
+`makeDefault`, `backToBuiltIn`, `remove`, `installFrom`, `findOne`, `setScoreMix`) and main validates each field again and answers
+`{ ok: true }` or a reason; the page decides nothing about what an integration may do. A refusal is put in words by
+`refusalWords`, never shown as a code.
+
+**A row is told apart from the others of its integration by its key.** One integration answers several codes,
+namespaces or schemes, with one row each and one id, so the page names a row by both (`rowKey`), counts an integration
+once in the sidebar however many keys it answers, and moves a row only among the rows of its own key.
+
+**The page is drawn from one read of the registry.** The sidebar and the view are drawn together from the same
+snapshot, and a change main announces fetches it again. A redraw replaces the nodes, so two things keep it from taking
+something from the person: a drag holds the redraws that arrive until the drop (`redraw-gate.ts`), and every control
+carries a `data-focus` key, so the keyboard comes back to it. The armed state of a removal or a way back lives in
+`views/two-press.ts`, not in a view, and a redraw that lands while it waits draws it still armed.
+
+**The order is the person's, kept by main.** A drop or an Alt+Up / Alt+Down names the place the row should land among the
+rows of its key (`dropIndex` counts it once the row is lifted out) and main renumbers the group; the page waits for the
+registry to say where the row went before it moves anything, and takes one keyboard move at a time.
+
+**A built-in is turned off, never removed.** A built-in row has a switch and a menu without Remove, and the domain's
+`remove` refuses it, so no one can lock themselves out of the ecosystem from this page.
+
+**A row Orivon turned off cannot be turned on from here.** A row that carries `turnedOff` (main's `revocationOf` dep of
+the domain, the reason the revocation list gave) reads 'Turned off by Orivon: <reason>' in full strength, has no switch,
+Default or Make default, and shows Remove on the row itself when it is installed and the window is normal. Main refuses
+`setState` to on and `makeDefault` for it (`turned-off`), whatever a page asks.
+
+**A private window lists what runs there and changes none of it for good.** The page then draws a banner saying
+'Integrations are added, removed and allowed in a normal window.', the rows without Remove and no 'Add from a site...'.
+Moves and switches still work and last until that window closes.

@@ -15,7 +15,7 @@ const ANCHOR = { x: 1, y: 2, width: 30, height: 20 }
 const siteTab = { url: 'https://a.example/', isNewTab: false, isInternal: false }
 
 function score (overrides: Partial<Web3Score> = {}): Web3Score {
-  return { level: 2, unscored: false, overridden: false, localDev: false, pending: false, unreachable: false, noProvider: false, unprotected: false, server: undefined, ...overrides } as Web3Score
+  return { level: 2, unscored: false, overridden: false, judgedBy: undefined, disagreeing: [], localDev: false, pending: false, unreachable: false, noProvider: false, unprotected: false, server: undefined, ...overrides } as Web3Score
 }
 
 async function mount (answer: Web3Score) {
