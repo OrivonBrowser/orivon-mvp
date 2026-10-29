@@ -84,6 +84,12 @@ resolved in the caller's own verifier partition for the same reason (A256). Each
 `limit`. Every other failure, a provider that is down, a name that does not resolve, an address that names no
 content, answers `level: null`, because none of them is the page's fault.
 
+**An integration asks for scores as the site it came from.** `builtin-providers/web3-score.ts` passes the calling origin, and for
+an integration's principal that is the origin that offered it, so a site and every integration it offered share one token
+bucket and one client. The origin is the key because the route and the tunnel are the origin's, and because a site that
+could install integrations to get a bucket for each would multiply its share of the lookups and the clients kept for it (sixteen).
+A site and the integrations it offers are one publisher, so nothing is learned across a boundary by sharing.
+
 **A page's score answers the question the shield answers, through the same rules.** A judged Level 3 or 4 describes
 a CID, and any name can point at that CID, so a level counts only where `name-binding.ts` allows it (`ADR-TBD-a-web3-score-counts-only-at-the-names-its-evaluation-lists`): at a
 name the evaluation lists and at the content's own address, `ipfs://` or `bzz://`, which `page-score-lookup.ts` answers

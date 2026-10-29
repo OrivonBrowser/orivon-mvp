@@ -13,6 +13,8 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `grant-store.ts` | `integrations/grants.json`, the record of what the person accepted, by principal |
 | `registry-assembly.ts` | puts the files and the built-ins this build ships together at start-up, and repairs what a hand-edited file would break |
 | `integrations-service.ts` | `IntegrationsService`: the rows, `providersFor`, `onChange`, `seedBuiltIns`, `change`, `install`, `uninstall`, `setPrivateWindows` and the grant store |
+| `page-rows.ts` | the rows of the registry as `orivon://integrations` is sent them: each with its health, its place and why Orivon turned it off, if it did, and one record per group with its heading and whether it can go back to the built-in |
+| `integrations-domain.ts` | what that page may ask: list, move, switch, make default, go back to the built-in, remove, add from a site, and turn the mixing of Web3 Score providers on or off. Each field is checked here; the registry's refusals come back as a reason. A row Orivon turned off is not switched on or made the default, and a link scheme's default or way back also forgets the rows that only remembered a choice |
 | `integrations-subsystem.ts` | creates the service, publishes it as `ctx.integrations` and registers the built-ins |
 | `egress-grant.ts` | `holdsEgress`: whether an installed integration may use the browser's sockets now (its type reaches the network, a row of it is on and its record holds the grant of that type), read at every call |
 | `builtins/` | the rows this build ships, one source for each feature (`network-nodes`, `name-resolution`, `tunnels`, `loading`, `dashboard`, `catalogue`, `extensions`, `search`, `standards`, `scores`, `link-schemes`); `index.ts` lists them in `BUILTIN_SOURCES`, where a feature that ships a built-in appends one line |
@@ -48,7 +50,8 @@ checks, keeps and announces every change. The model, the changes and the record'
 
 **Tied to Electron?** Only `integrations-subsystem.ts` and `catalogue-subsystem.ts`, which publish into the subsystem context (the second also hands `net.fetch` to the feeds), and
 `revocation-subsystem.ts`, which starts the fetch and reads the list through `netFetchJson`, the route Orivon's own requests take.
-The rest is plain TypeScript over `node:fs` and runs under plain vitest.
+The rest is plain TypeScript over `node:fs` and runs under plain vitest; `integrations-domain.ts` takes the page bridge's types from
+[`../pages/internal-ipc.ts`](../pages/internal-ipc.ts) and nothing else of Electron.
 
 **What it depends on.** [`src/integrations/`](../../integrations/) (the model, the changes, the record),
 [`src/contracts/`](../../contracts/), [`src/broker/policy/`](../../broker/policy/) (principals, origins, the standard-code rules),

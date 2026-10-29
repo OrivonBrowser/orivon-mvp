@@ -1,0 +1,102 @@
+// What an end-to-end spec uses to drive orivon://integrations: the built-ins a spec describes through the dev hook, the
+// installed integrations a profile starts with, the page opened and drawn, and the rows read back.
+import type { ElectronApplication, Page } from 'playwright'
+import { expect } from 'vitest'
+import type { Integration } from '../../src/contracts/index.js'
+import type { NewBuiltIn, NewInstalled } from '../../src/integrations/registry-edit.js'
+import { declarationHashOf } from '../../src/loader/manifest/integrations.js'
+import { createIntegrationsService } from '../../src/main/integrations/integrations-service.js'
+import { waitFor } from './smoke-helpers.mjs'
+
+export const SITE = 'https://site.example'
+
+/** A built-in's id is `builtin:` and its name in lower case with dashes between the words. */
+export const builtIn = (name: string, type: NewBuiltIn['type'], key: string): NewBuiltIn =>
+  ({ builtIn: true, id: `builtin:${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, type, key, name, installedAt: 1 })
+
+/** The code the specs list rows under: a price feed, which the browser ships no provider of, so a spec's rows are alone in their group. */
+export const CODE = 'BTC_PRICE_0_1'
+/** What the page heads that group with: the title of the code's module, then the code. */
+export const FEEDS = `Bitcoin price \u00b7 ${CODE}`
+
+/** Three ordered built-ins answering one code, then a resolver and two dashboards: what the page lists in the specs. */
+export const NODES: readonly NewBuiltIn[] = [
+  builtIn('Alpha feed', 'network-node', CODE),
+  builtIn('Beta feed', 'network-node', CODE),
+  builtIn('Gamma feed', 'network-node', CODE)
+]
+export const RESOLVER: NewBuiltIn = builtIn('Second resolver', 'name-resolution', '.eth')
+export const DASHBOARDS: readonly NewBuiltIn[] = [builtIn('Quiet tab', 'dashboard', 'dashboard'), builtIn('Calm tab', 'dashboard', 'dashboard')]
+export const ALL_BUILT_INS: readonly NewBuiltIn[] = [...NODES, RESOLVER, ...DASHBOARDS]
+
+/** An installed network node for CODE offered by SITE. */
+export const MINE: Integration = { type: 'network-node', id: 'mine', name: 'My feed', codes: [CODE] }
+
+export const installedRow = (declaration: Integration, key: string, origin = SITE): NewInstalled =>
+  ({ builtIn: false, origin, declaration, declarationHash: declarationHashOf(declaration), key, installedAt: 2 })
+
+/** Writes installed integrations into a profile folder, as the browser would have after the person added them. */
+export function seedInstalled (dir: string, rows: readonly NewInstalled[], privateWindows: readonly string[] = [], builtIns: readonly NewBuiltIn[] = ALL_BUILT_INS): void {
+  const service = createIntegrationsService({ userData: dir, privateSession: false, log: () => {} })
+  // The browser describes its built-ins before a person installs anything, so they stand above what is installed.
+  service.seedBuiltIns(builtIns)
+  expect(service.entries().length).toBe(builtIns.length)
+  for (const row of rows) expect(service.install(row).ok).toBe(true)
+  for (const id of privateWindows) expect(service.setPrivateWindows(id, true).ok).toBe(true)
+}
+
+/** Describes built-ins to the running browser, as it does at start, and waits until the registry holds them. */
+export async function describeBuiltIns (app: ElectronApplication, builtIns: readonly NewBuiltIn[]): Promise<void> {
+  await app.evaluate((_, list) => {
+    const hook = (globalThis as unknown as { __orivonDevIntegrations?: { seedBuiltIns: (rows: unknown) => void } }).__orivonDevIntegrations
+    if (hook === undefined) throw new Error('the integrations hook is not in this build -- run node scripts/build-e2e.mjs')
+    hook.seedBuiltIns(list)
+  }, builtIns)
+}
+
+/** Marks rows as turned off by Orivon, by id with the reason, as a revocation list would; the page shows it when it draws again. */
+export async function turnOff (app: ElectronApplication, reasons: Readonly<Record<string, string>>): Promise<void> {
+  await app.evaluate((_, marked) => {
+    const hook = (globalThis as unknown as { __orivonDevIntegrations?: { turnOff: (reasons: unknown) => void } }).__orivonDevIntegrations
+    if (hook === undefined) throw new Error('the integrations hook is not in this build -- run node scripts/build-e2e.mjs')
+    hook.turnOff(marked)
+  }, reasons)
+}
+
+/** Draws the page again, as a new document, once it is open. */
+export async function redraw (page: Page): Promise<void> {
+  await page.reload()
+  await page.waitForSelector('.layout .side-item')
+}
+
+/** How many integrations of `type` the browser holds, one for each id: what the sidebar counts. */
+export async function countHeld (app: ElectronApplication, type: string): Promise<number> {
+  return await app.evaluate((_, wanted) => new Set((globalThis as unknown as { __orivonDevIntegrations: { entries: () => Array<{ id: string, type: string }> } }).__orivonDevIntegrations
+    .entries().filter((entry) => entry.type === wanted).map((entry) => entry.id)).size, type)
+}
+
+/** Opens orivon://integrations at `path` from the chrome and returns the page, drawn. */
+export async function openIntegrations (app: ElectronApplication, chrome: Page, path = '/'): Promise<Page> {
+  await chrome.evaluate((at) => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('integrations', at) }, path)
+  expect(await waitFor(() => app.windows().some((window) => window.url().startsWith('orivon://integrations')))).toBe(true)
+  const page = app.windows().find((window) => window.url().startsWith('orivon://integrations')) as Page
+  await page.waitForLoadState('load')
+  await page.waitForSelector('.layout .side-item')
+  return page
+}
+
+/** The names of the rows under the heading that holds `key`, in the order drawn. */
+export async function namesUnder (page: Page, heading: string): Promise<string[]> {
+  return await page.locator('section.group', { has: page.locator('h3.group-head', { hasText: heading }) }).locator('.irow .row-name').allTextContents()
+}
+
+/** Presses on the grip of the row named `name`, moves past the drag threshold and on to the upper edge of the row named `onto`; returns before the release. */
+export async function dragBefore (page: Page, name: string, onto: string): Promise<void> {
+  const grip = await page.locator('.irow', { hasText: name }).locator('.drag-grip').boundingBox()
+  const target = await page.locator('.irow', { hasText: onto }).boundingBox()
+  if (grip === null || target === null) throw new Error('the list is not drawn')
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2 - 12, { steps: 3 })
+  await page.mouse.move(grip.x + grip.width / 2, target.y + 4, { steps: 8 })
+}
