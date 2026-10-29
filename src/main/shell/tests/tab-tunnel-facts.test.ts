@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { kindShowing, noteTabVisit, tabChoiceCounts, tabsWithChoice } from '../tab-tunnel-facts.js'
+import { choiceShowing, kindShowing, noteTabVisit, tabChoiceCounts, tabsWithChoice } from '../tab-tunnel-facts.js'
 import { setSiteRoutes } from '../../route/site-routes.js'
 
 const SITE = 'https://news.example'
@@ -77,6 +77,19 @@ describe('what the routes ask of the tabs', () => {
     const tabs = [shown('nym', `${SITE}/a`)]
     expect(kindShowing(tabs, SITE, (origin) => origin === SITE)).toBeUndefined()
     expect(kindShowing(tabs, SITE, (origin) => origin === 'https://app.example')).toBe('nym')
+  })
+
+  it('names the choice of a tab that shows the website, a direct one too, and a tunnel before direct when two tabs differ', () => {
+    expect(choiceShowing([shown('direct', `${SITE}/a`)], SITE)).toBe('direct')
+    expect(choiceShowing([shown('nym', 'https://other.example/', `${SITE}/b`)], SITE)).toBe('nym')
+    expect(choiceShowing([shown('direct', `${SITE}/a`), shown('socks5', `${SITE}/b`)], SITE)).toBe('socks5')
+    expect(choiceShowing([shown('socks5', `${SITE}/a`), shown('nym', `${SITE}/b`)], SITE)).toBe('socks5')
+  })
+
+  it('names no choice for a tab with none, a tab on another website, and an installed app', () => {
+    expect(choiceShowing([shown(undefined, `${SITE}/a`), shown('nym', 'https://other.example/')], SITE)).toBeUndefined()
+    expect(choiceShowing([], SITE)).toBeUndefined()
+    expect(choiceShowing([shown('nym', `${SITE}/a`), shown('direct', `${SITE}/b`)], SITE, (origin) => origin === SITE)).toBeUndefined()
   })
 
   function windowsWith (...tabs: Array<{ id: string, choice?: 'nym' | 'socks5' | 'direct', url?: string, inflight?: string }>): never {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { choiceUnderHold, isTabTunnelChoice, profileForTab, setTabTunnelSource, tabChoiceOfContents, tabKindShowing, tunnelOfChoice } from '../tab-tunnel.js'
+import { choiceUnderHold, isTabTunnelChoice, profileForTab, setTabTunnelSource, tabChoiceOfContents, tabChoiceShowing, tabKindShowing, tunnelOfChoice } from '../tab-tunnel.js'
 import type { TabTunnelChoice } from '../tab-tunnel.js'
 import type { Profile } from '../site-partition.js'
 
@@ -75,15 +75,19 @@ describe('what the shell tells the routes about its tabs', () => {
   it('answers nothing until the shell supplies it', () => {
     expect(tabChoiceOfContents(7)).toBeUndefined()
     expect(tabKindShowing(SITE)).toBeUndefined()
+    expect(tabChoiceShowing(SITE)).toBeUndefined()
   })
 
   it('answers from what the shell supplied, and nothing once it is taken away', () => {
-    setTabTunnelSource({ choiceOfContents: (id) => id === 7 ? 'nym' : undefined, kindShowing: (origin) => origin === SITE ? 'socks5' : undefined })
+    setTabTunnelSource({ choiceOfContents: (id) => id === 7 ? 'nym' : undefined, kindShowing: (origin) => origin === SITE ? 'socks5' : undefined, choiceShowing: (origin) => origin === SITE ? 'socks5' : undefined })
     expect(tabChoiceOfContents(7)).toBe('nym')
     expect(tabChoiceOfContents(8)).toBeUndefined()
     expect(tabKindShowing(SITE)).toBe('socks5')
     expect(tabKindShowing('https://other.example')).toBeUndefined()
+    expect(tabChoiceShowing(SITE)).toBe('socks5')
+    expect(tabChoiceShowing('https://other.example')).toBeUndefined()
     setTabTunnelSource(undefined)
     expect(tabChoiceOfContents(7)).toBeUndefined()
+    expect(tabChoiceShowing(SITE)).toBeUndefined()
   })
 })
