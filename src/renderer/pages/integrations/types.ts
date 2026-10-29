@@ -1,0 +1,118 @@
+// What the page holds of the registry, and what a view, an entry section and a sidebar item are. The row and group
+// types are a copy of the ones main sends (`src/main/integrations/page-rows.ts`): a page imports types, never values,
+// from main, so a change to one is made in both.
+import type { IntegrationType } from '../../../contracts/integrations.js'
+import type { Place } from './router.js'
+
+export type { IntegrationType }
+
+export type GroupKind = 'exclusive' | 'ordered' | 'additive'
+export type EntryState = 'on' | 'off' | 'ask' | 'idle'
+export type HealthStatus = 'working' | 'starting' | 'needs-setup' | 'failing' | 'off'
+
+export interface RowHealth {
+  readonly status: HealthStatus
+  readonly reason?: string
+}
+
+export interface IntegrationRow {
+  readonly id: string
+  readonly key: string
+  readonly type: IntegrationType
+  readonly name: string
+  readonly builtIn: boolean
+  readonly site?: string
+  readonly state: EntryState
+  readonly order: number
+  readonly isDefault: boolean
+  readonly health: RowHealth
+  readonly privateWindows: boolean
+  /** Why Orivon turned the row off, when it did. */
+  readonly turnedOff?: string
+}
+
+export interface IntegrationGroup {
+  readonly type: IntegrationType
+  readonly key: string
+  readonly kind: GroupKind
+  readonly keepsDefault: boolean
+  readonly heading: string | null
+  readonly empty: boolean
+  readonly canGoBack: boolean
+  readonly backWords: 'Back to built-in' | 'Ask each time'
+}
+
+export interface Snapshot {
+  readonly rows: readonly IntegrationRow[]
+  readonly groups: readonly IntegrationGroup[]
+}
+
+/** Why main did not do what was asked, as it answers. */
+export interface Refusal {
+  readonly ok: false
+  readonly reason: string
+  readonly detail?: string
+}
+export type Reply = { readonly ok: true } | Refusal
+
+export interface PageContext {
+  readonly snapshot: Snapshot
+  readonly isPrivate: boolean
+  readonly canAddFromSite: boolean
+  readonly canFindOne: boolean
+  /** One request to the integrations domain in main, `type` first. */
+  request: <T = Reply>(type: string, body?: object) => Promise<T>
+  /** A path of this page, such as `/type/network-node`. */
+  navigate: (path: string) => void
+  /** Fetches the registry again and draws; a view calls it once main has changed something. */
+  refresh: () => void
+  /** Draws again from what the page holds, for a change that is only the page's own (an armed button). */
+  repaint: () => void
+  /** Holds redraws that arrive from elsewhere while the person is dragging; returns the release. */
+  holdRedraws: () => () => void
+  /** Says something to a screen reader. */
+  announce: (words: string) => void
+  /** The words for the last thing main refused, shown above the list. */
+  say: (words: string | null) => void
+}
+
+export interface TypeInfo {
+  readonly type: IntegrationType
+  /** In the sidebar and over the list. */
+  readonly label: string
+  /** The line under the label. */
+  readonly blurb: string
+}
+
+/** A type's list. A type without its own view in `TYPE_VIEWS` is drawn by the generic one. */
+export interface TypeView {
+  render: (root: HTMLElement, info: TypeInfo, ctx: PageContext) => void
+  /** Called when the page moves to another view. */
+  leave?: () => void
+}
+
+/** A view that is not a type's list: an integration's page, Health, Loading. */
+export interface PageView {
+  render: (root: HTMLElement, place: Place, ctx: PageContext) => void
+  leave?: () => void
+}
+
+/** A part of an integration's page. Null leaves it out. */
+export interface EntrySection {
+  readonly id: string
+  readonly title: string
+  /** Sections run top to bottom by this number; the first is 10. */
+  readonly order: number
+  render: (rows: readonly IntegrationRow[], ctx: PageContext) => HTMLElement | null
+}
+
+/** A line of the sidebar. */
+export interface SidebarItem {
+  readonly id: string
+  readonly label: string
+  readonly place: Place
+  /** A number shown beside the label; null shows none. */
+  count?: (snapshot: Snapshot) => number | null
+  /** True draws the amber dot. */
+  attention?: (snapshot: Snapshot) => boolean
+}
