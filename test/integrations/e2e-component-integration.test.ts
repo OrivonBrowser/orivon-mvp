@@ -17,9 +17,11 @@ import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import type { IntegrationHostSeam } from '../../src/main/dev/dev-integration-install.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
-import { withDeclaredTree } from '../web3/first-visit-support.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
+import { answerQuestion, answeringWith } from '../support/question-support.js'
+import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
+import { eventually, launchPhase, profileOf, runsAsApp, startRig } from '../web3/app-update-support.js'
+import { pageLog, pageValue, watchPages, withDeclaredTree } from '../web3/first-visit-support.js'
 import { componentLogicFiles, componentLogicIntegrations, componentLogicSiteFiles } from '../apps/integrations/component-logic/site.mjs'
 
 const SITE = 'component-logic.eth'
@@ -141,11 +143,24 @@ it('a logic component runs in its host\'s Worker, one call at a time, and a site
       const unanswered = await calc(app, 'relay', [ECHO, 'echo', 'hi'])
       check(`the browser's refusal reaches the component, which returns it as a failure (${JSON.stringify(unanswered)})`, !unanswered.ok && unanswered.code === 'denied')
 
-      // The call goes to the channel of the host itself, as the browser's channel does: channel, the preload's provide and the Worker.
-      const viaChannel = await seam<{ ok: boolean, value?: unknown, code?: string }>(app, 'viaChannel', { code: CODE, fn: 'add', args: [2, 40], provider: PRINCIPAL })
-      check(`CALC_0_1 add(2, 40) over the host's channel is answered by the component (${JSON.stringify(viaChannel)})`, viaChannel.ok && viaChannel.value === 42)
-      const channelFailure = await seam<{ ok: boolean, code?: string }>(app, 'viaChannel', { code: CODE, fn: 'divide', args: [1, 0], provider: PRINCIPAL })
-      check(`and a call the component fails reaches the channel with the kind it returned (${JSON.stringify(channelFailure)})`, !channelFailure.ok && channelFailure.code === 'invalid')
+      // A page of the site asks for the code with `orivon.use`: the router, the host's channel, the preload's provide and the Worker.
+      await watchPages(app)
+      await clickAddressBarRetrying(findChrome(app), SITE)
+      // The first visit asks for the groups of the code the site expects to use; Grant all remembers them.
+      await answerQuestion(app, 'Grant all')
+      const pageUrl = `${ORIGIN}/`
+      // The first visit's page is an ordinary website until it is allowed; the call is attributed once it has reloaded as the app.
+      check('the site\'s page runs as an app', await eventually(async () => await runsAsApp(running, pageUrl), 60_000))
+      const ask = async (fn: string, args: unknown[]): Promise<{ value?: unknown, error?: string, message?: string } | undefined> => {
+        await pageValue(running, pageUrl, `window.__call = undefined; window.postMessage({ call: ${JSON.stringify({ code: CODE, fn, args })} }, '*'); 1`)
+        let outcome: unknown
+        await waitFor(async () => { outcome = await pageValue(running, pageUrl, 'JSON.stringify(window.__call ?? null)'); return typeof outcome === 'string' && outcome !== 'null' }, 30_000)
+        return typeof outcome === 'string' && outcome !== 'null' ? JSON.parse(outcome) as { value?: unknown, error?: string, message?: string } : undefined
+      }
+      const fromPage = await answeringWith(running, 'Allow on this site', ask('add', [2, 40]))
+      check(`the page's orivon.use(${CODE}).add(2, 40) is answered by the component (${JSON.stringify(fromPage)}${fromPage?.value === 42 ? '' : ` ${JSON.stringify((await pageLog(running)).slice(-8))}`})`, fromPage?.value === 42)
+      const failedForPage = await ask('divide', [1, 0])
+      check(`and a call the component fails is seen by the page as unavailable (${JSON.stringify(failedForPage)})`, failedForPage?.error === 'unavailable')
 
       const spun = Date.now()
       const spinning = await calc(app, 'spin', [], SPIN_DEADLINE_MS)
