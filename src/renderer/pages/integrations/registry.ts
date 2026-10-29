@@ -1,0 +1,76 @@
+// The one place a feature plugs into the Integrations page: a line in the sidebar, a view for a type that needs more
+// than the generic list, a section on an integration's page, a view for the places that are not a type's list. Add a
+// line to the list that fits, in order; no other file changes.
+import { countOf, needsAttention } from './model.js'
+import type { Place } from './router.js'
+import type { EntrySection, IntegrationType, PageView, SidebarItem, TypeInfo, TypeView } from './types.js'
+import { entryView } from './views/entry-shell.js'
+import { pendingView } from './views/pending.js'
+import { scoresView } from './views/scores-header.js'
+import { typeListView } from './views/type-list.js'
+
+export type { EntrySection, PageContext, PageView, SidebarItem, TypeInfo, TypeView } from './types.js'
+
+/** The types the page lists, in the sidebar's order. A type left out is hidden: its rows are not drawn and its address shows the first type. */
+export const TYPES: readonly TypeInfo[] = [
+  { type: 'network-node', label: 'Network nodes', blurb: 'Network nodes reach blockchains and storage networks for your sites. The first one that answers is used.' },
+  { type: 'name-resolution', label: 'Name resolution', blurb: 'Name resolvers turn names such as vitalik.eth into the records that say where a site is. The first one that answers is used.' },
+  { type: 'web3-score', label: 'Scores', blurb: 'Web3 Score providers judge sites. Their verdicts are the shields you see beside an address.' },
+  { type: 'tunnel', label: 'Tunnel', blurb: 'A tunnel carries your traffic. One is used for the whole browser, and a site can have its own.' },
+  { type: 'catalogue', label: 'Catalogue', blurb: 'Catalogues suggest sites and apps to open. Every one that is on is read.' },
+  { type: 'search', label: 'Search', blurb: 'Search engines answer what you type in the address bar. One is the default.' },
+  { type: 'dashboard', label: 'Dashboard', blurb: 'The dashboard is the page a new tab opens. One is shown at a time.' },
+  { type: 'link-scheme', label: 'Link schemes', blurb: 'Links such as mailto: and magnet: open in the one you choose here, or the browser asks each time.' },
+  { type: 'standard', label: 'Standards', blurb: 'Standards define the codes sites use to ask for things, such as ETH_NET_0_1. Every one that is on can be asked for.' },
+  { type: 'extension', label: 'Extensions', blurb: 'Extensions add features to the pages you visit. Every one that is on runs.' }
+]
+
+const typeLine = (type: IntegrationType): SidebarItem => {
+  const info = TYPES.find((each) => each.type === type) as TypeInfo
+  return { id: type, label: info.label, place: { view: 'type', type }, count: (snapshot) => countOf(snapshot, type) }
+}
+
+/** One per line, top to bottom; 'separator' draws a hairline. */
+export const SIDEBAR: ReadonlyArray<SidebarItem | 'separator'> = [
+  typeLine('network-node'),
+  typeLine('name-resolution'),
+  { id: 'loading', label: 'Loading', place: { view: 'loading' } },
+  typeLine('web3-score'),
+  typeLine('tunnel'),
+  typeLine('catalogue'),
+  typeLine('search'),
+  typeLine('dashboard'),
+  typeLine('link-scheme'),
+  typeLine('standard'),
+  typeLine('extension'),
+  'separator',
+  { id: 'health', label: 'Health', place: { view: 'health' }, attention: needsAttention }
+]
+
+/** A type that needs more than the generic list gets its own view here, one line each. */
+export const TYPE_VIEWS: Readonly<Partial<Record<IntegrationType, TypeView>>> = {
+  'web3-score': scoresView
+}
+
+/** One per line; shown sorted by `order`. */
+export const ENTRY_SECTIONS: readonly EntrySection[] = []
+
+const sortedSections = [...ENTRY_SECTIONS].sort((a, b) => a.order - b.order)
+
+type OtherView = Exclude<Place['view'], 'type'>
+
+/** The views that are not a type's list. */
+export const PAGE_VIEWS: Readonly<Record<OtherView, PageView>> = {
+  entry: entryView(sortedSections),
+  health: pendingView('Health'),
+  loading: pendingView('Loading')
+}
+
+/** What a type is called and says, or undefined for one the page hides. */
+export function infoFor (type: IntegrationType | null): TypeInfo | undefined {
+  return type === null ? TYPES[0] : TYPES.find((each) => each.type === type)
+}
+
+export function viewFor (type: IntegrationType): TypeView {
+  return TYPE_VIEWS[type] ?? typeListView
+}

@@ -3,7 +3,7 @@
 // the front it fetches through. Read once per start, so the host restarts when any of it changes.
 import { app } from 'electron'
 import type { RouteService } from '../route/route-service.js'
-import { NYM_PROFILE_ORIGIN, PROXY_PROFILE_ORIGIN, SHARED_ORIGIN } from '../route/route-hub.js'
+import { NYM_PROFILE_ORIGIN, PROXY_PROFILE_ORIGIN, SHARED_ORIGIN, THIRD_PARTY_PROFILE_ORIGIN } from '../route/route-hub.js'
 import type { HostConfig, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import { answersFront, unproxiedGateways } from './proxy-check.js'
 import { RefusedToStart } from './process-supervisor.js'
@@ -67,7 +67,7 @@ export async function tunnelFront (routes: RouteService | undefined): Promise<No
 export async function tunnelProfileFronts (routes: RouteService | undefined): Promise<NonNullable<HostConfig['profileFronts']>> {
   const fronts: Partial<Record<TunnelRoute, { port: number, username: string, password: string }>> = {}
   if (routes === undefined) return fronts
-  for (const [tunnel, origin] of [['nym', NYM_PROFILE_ORIGIN], ['socks5', PROXY_PROFILE_ORIGIN]] as const) {
+  for (const [tunnel, origin] of [['nym', NYM_PROFILE_ORIGIN], ['socks5', PROXY_PROFILE_ORIGIN], ['integration', THIRD_PARTY_PROFILE_ORIGIN]] as const) {
     try {
       const front = await routes.hub.front(origin)
       fronts[tunnel] = { port: front.port, username: front.username, password: front.secret }

@@ -1,9 +1,11 @@
 // Visual QA of what the Integrations work adds to the question panel: a risk chip on every row (Low grey, Medium amber,
 // High red, Severe black on red with a stop icon, never green), the asker's score beside the origin, short fact lines, the
 // line that says a high-risk row makes a button need two presses, a pick-one list, and the sheet for a code nothing provides;
-// and of the site info popover's Uses page, reached by a site's real asks. Each question state is reached by asking the
-// panel through the e2e build's test hook, in light and in dark, audited, compared with a machine-local pixel
-// baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them). The address pill's
+// and of orivon://integrations with the network nodes (an ordered list under a code, a row switched off, a code nobody
+// answers) and the link schemes (a built-in and an installed integration for one scheme, and what going back looks like),
+// and of the site info popover's Uses page, reached by a site's real asks. A question is asked through the e2e build's
+// test hook and the page's rows are described through its own, in light and in dark, audited, compared with a machine-local
+// pixel baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them). The address pill's
 // status chip is drawn while a .eth name's resolution is held.
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
@@ -31,6 +33,7 @@ import { describeInstall } from '../../src/main/integrations/install-prompt.js'
 import type { PromptItem } from '../../src/main/integrations/install-prompt.js'
 import type { ElectronApplication } from 'playwright'
 import type { Integration } from '../../src/contracts/index.js'
+import { ALL_BUILT_INS, MINE, CODE, FEEDS, builtIn, describeBuiltIns, installedRow, namesUnder, openIntegrations, redraw, seedInstalled, turnOff } from '../support/integrations-page-support.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { declarationHashOf } from '../../src/loader/manifest/integrations.js'
 import { serializeBuiltInChoices } from '../../src/main/integrations/entry-codec.js'
@@ -60,6 +63,8 @@ afterAll(async () => {
   await server.close()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
+
+const row = (page: Page, name: string) => page.locator('.irow', { hasText: name })
 
 async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec): Promise<void> {
   await prepareWindow(app)
@@ -175,7 +180,7 @@ function firstVisitCodeQuestion (): QuestionSpec {
       broadcast: { name: 'Helios', where: 'this computer', connection: { level: 2, by: 'Orivon' } }
     }
   }
-  const score: CodeFacts = { title: 'Web3 Score', icon: 'code-score', learns: { read: 'the sites you ask about' }, answeredBy: { read: { name: 'Attila', where: 'the provider you chose', connection: { level: 3, by: 'Attila' } } } }
+  const score: CodeFacts = { title: 'Web3 Score', icon: 'code-score', learns: { read: 'the sites you ask about' }, answeredBy: { read: { name: 'Attila', where: 'the Web3 Score providers you have on', connection: { level: 3, by: 'Attila' } } } }
   const content = describeInstallPanel('https://bisq.eth', { ...manifestWith({ fs: {} }), name: 'Bisq' }, ['fs'], undefined, [], true, { plan, factsOf: (code) => code === 'ETH_NET_0_1' ? network : score })
   return installConsentQuestion(content.title, content, content.detail, { level: undefined, badge: { level: 4, by: 'Attila' } })
 }
@@ -376,6 +381,78 @@ for (const scheme of SCHEMES) {
       await closeElectron(app)
     }
   }, QA_TEST_TIMEOUT_MS * 2)
+
+  it(`orivon://integrations lists the network nodes in their order, with one switched off and a code nobody answers (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme, seedProfile: (dir: string) => { seedInstalled(dir, [installedRow(MINE, CODE)]) } })
+    try {
+      await runPhase('visual state of the network nodes on the Integrations page', async (check) => {
+        await describeBuiltIns(app, ALL_BUILT_INS)
+        const page = await openIntegrations(app, chrome)
+        await row(page, 'Beta feed').locator('.switch').click()
+        check('the second row reads Off', await waitFor(async () => (await row(page, 'Beta feed').locator('.row-health').textContent()) === 'Off'))
+        check('the four rows are in order under the code', (await namesUnder(page, FEEDS)).join() === 'Alpha feed,Beta feed,Gamma feed,My feed', (await namesUnder(page, FEEDS)).join())
+        // The browser ships rows of its own above these, so the list is scrolled to the group the state is about.
+        await page.locator('h3.group-head', { hasText: FEEDS }).evaluate((heading) => { heading.scrollIntoView({ block: 'start' }); window.scrollBy(0, -96) })
+        await page.mouse.move(1230, 420)
+        await state(check, app, `integrations-network-nodes-${scheme}`, {
+          expected: 'orivon://integrations is open on "Network nodes", scrolled down so that the heading "Bitcoin price · BTC_PRICE_0_1" sits near the top of the page; the window, its tab strip and the address "orivon://integrations/" stay as they are. At the left a column of types that stays in place while the page scrolls: Network nodes selected (highlighted), then Name resolution, Loading, Scores, Tunnel, Catalogue, Search, Dashboard, Link schemes, Standards, Extensions, a hairline, and Health; each but Loading and Health has a small count at its right end. The heading "Bitcoin price · BTC_PRICE_0_1" holds four rows one under another: each has a grip of six dots at its left, the number 1 to 4, a round coloured letter tile, the name ("Alpha feed", "Beta feed", "Gamma feed", "My feed") over a small grey line ("Built in" for the first three, "site.example" for the last), a status ("Working", "Off", "Working", "Working") with a small coloured dot, a switch (on and filled, except the second, which is off) and a round "more" button with three dots at the right end. The second row is drawn dimmer than the others, and no row is lit as if the pointer were on it. Under the four rows a small link "Back to built-in" at the left (the second row is off, so there is something to go back to). Below it come the headings of the codes nothing answers, such as "Bitcoin network · BTC_NET_0_1_READONLY", each over a dashed box with the grey words "Nobody provides this yet" in place of rows. There is no "Add from a site" button. Rows share the same left and right edges, nothing overlaps and nothing is cut',
+          action: 'Described three built-ins for one code, started with an installed integration for it, opened orivon://integrations and switched the second built-in off.'
+        })
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
+  it(`orivon://integrations reads a row Orivon turned off with its reason, a Remove in place of the switch, and no way to turn it on (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme, seedProfile: (dir: string) => { seedInstalled(dir, [installedRow(MINE, CODE)]) } })
+    try {
+      await runPhase('visual state of a row Orivon turned off on the Integrations page', async (check) => {
+        await describeBuiltIns(app, ALL_BUILT_INS)
+        const page = await openIntegrations(app, chrome)
+        await turnOff(app, { 'https://site.example#mine': 'It sent addresses away.', 'builtin:beta-feed': 'Its provider was compromised.' })
+        await redraw(page)
+        check('the installed row reads why Orivon turned it off', (await row(page, 'My feed').locator('.row-health').textContent()) === 'Turned off by Orivon: It sent addresses away.')
+        check('only the two rows Orivon left on have a switch', (await page.locator('.irow', { hasText: /feed/ }).locator('.switch').count()) === 2)
+        check('only the installed row has a Remove', (await page.getByRole('button', { name: /^Remove/ }).count()) === 1)
+        await page.locator('h3.group-head', { hasText: FEEDS }).evaluate((heading) => { heading.scrollIntoView({ block: 'start' }); window.scrollBy(0, -96) })
+        await page.mouse.move(1230, 420)
+        await state(check, app, `integrations-turned-off-${scheme}`, {
+          expected: 'orivon://integrations is open on "Network nodes", scrolled down so that the heading "Bitcoin price · BTC_PRICE_0_1" sits near the top of the page. The heading holds four rows one under another, each with a grip, its number 1 to 4, a round letter tile, its name ("Alpha feed", "Beta feed", "Gamma feed", "My feed") over a small grey line ("Built in" for the first three, "site.example" for the last) and a round "more" button at the right end. "Alpha feed" and "Gamma feed" read "Working" with a green dot and have an on switch. "Beta feed" reads "Turned off by Orivon: Its provider was compromised." and "My feed" reads "Turned off by Orivon: It sent addresses away.", each in full-strength text (not dimmed like an off row) that wraps onto a second line inside the same status column as the other rows, with a grey dot, never green; neither has a switch. "My feed" has a small red-outlined button "Remove" where a switch would be; "Beta feed" has nothing there. No row is lit as if the pointer were on it, rows share the same left and right edges, nothing overlaps and nothing is cut.',
+          action: 'Described three built-ins for one code, started with an installed integration for it, opened orivon://integrations, marked the second built-in and the installed integration as turned off by Orivon, and drew the page again.'
+        })
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
+  it(`orivon://integrations lists the link schemes with the active one marked and what going back says (${scheme})`, async () => {
+    const seedbox: Integration = { type: 'link-scheme', id: 'seedbox', name: 'Seedbox', schemes: ['magnet'] }
+    const relay: Integration = { type: 'link-scheme', id: 'relay-client', name: 'Relay client', schemes: ['nostr'] }
+    const { app, chrome } = await launchShell({
+      scheme,
+      seedProfile: (dir: string) => { seedInstalled(dir, [installedRow(seedbox, 'magnet'), installedRow(relay, 'nostr', 'https://relay.example')], [], [builtIn('Torrents in Orivon', 'link-scheme', 'magnet')]) }
+    })
+    try {
+      await runPhase('visual state of the link schemes on the Integrations page', async (check) => {
+        await describeBuiltIns(app, [builtIn('Torrents in Orivon', 'link-scheme', 'magnet')])
+        const page = await openIntegrations(app, chrome, '/type/link-scheme')
+        await row(page, 'Seedbox').getByRole('button', { name: 'Make Seedbox the default' }).click()
+        check('Seedbox reads Default', await waitFor(async () => (await row(page, 'Seedbox').locator('.default-badge').count()) === 1))
+        check('Relay client, the only app for its scheme, reads Default from the start', await row(page, 'Relay client').locator('.default-badge').count() === 1)
+        await page.mouse.move(1230, 420)
+        check('each group offers its way back: the built-in, and asking each time', (await page.locator('.back-to').allTextContents()).join('|') === 'Back to built-in|Ask each time', (await page.locator('.back-to').allTextContents()).join('|'))
+        await state(check, app, `integrations-link-schemes-${scheme}`, {
+          expected: 'orivon://integrations is open on "Link schemes", selected in the column at the left (count 6). The pane shows the title "Link schemes" and the sentence "Links such as mailto: and magnet: open in the one you choose here, or the browser asks each time." Groups, each under a small heading. "magnet: links" holds three rows: "Seedbox" (small grey "site.example", status "Working") with a green "Default" badge where a button would be, then "Torrents in Orivon" and "Ask each time" (small grey "Built in", status "Not the one in use" with a grey dot), each with a small outlined button "Make default"; no row is lit as if the pointer were on it; each row ends with a round "more" button. Under that group a small link "Back to built-in". "nostr: links" holds "Relay client" ("relay.example", "Working") with the green "Default" badge, then "Ask each time" with "Make default", and under it a small link "Ask each time". A third group, "bitcoin: links", starts at the bottom edge with one row "Ask each time" ("Built in", "Working") and the green "Default" badge, and may be cut by the window. There is no grip and no number on the rows (the choice is one, not an order) and no switch. Nothing overlaps and nothing is cut except by the window edge.',
+          action: 'Described one built-in for the magnet scheme, started with an installed integration for magnet and one for nostr, opened the Link schemes list and pressed Make default on the one for magnet.'
+        })
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
   it(`the install question draws the integration's own grants, the codes it uses, the score and the tests that ran (${scheme})`, async () => {
     const { app, chrome } = await launchShell({ scheme })
     try {
@@ -493,7 +570,7 @@ for (const scheme of SCHEMES) {
         const bottom = await panel.evaluate(() => { const list = document.querySelector('.q-choice-list') as HTMLElement; return list.scrollTop + list.clientHeight >= list.scrollHeight - 1 })
         check('scrolling the rows to the end shows the last row, and the buttons stay in view', bottom && (await panelFits(panel)).fits)
         await state(check, app, `first-visit-code-rows-scrolled-${scheme}`, {
-          expected: 'The same panel with its list of rows scrolled to the end. The rows now in view are "Send transactions you have signed" (network icon, the code "ETH_NET_0_1", the dim line "Answered by Helios (this computer) · Connection L2 · Orivon" and "What it learns: the transactions you send", an amber "Medium" chip) and "See what your Web3 Score provider says about sites" (a score icon, the code "WEB3_SCORE_0_1", the dim lines "Answered by Attila (the provider you chose) · Connection L3 · Attila" and "What it learns: the sites you ask about", a grey "Low" chip). Every switch is off. The lines below the list and the Close and Grant all buttons are in the same place as before, inside the card.',
+          expected: 'The same panel with its list of rows scrolled to the end. The rows now in view are "Send transactions you have signed" (network icon, the code "ETH_NET_0_1", the dim line "Answered by Helios (this computer) · Connection L2 · Orivon" and "What it learns: the transactions you send", an amber "Medium" chip) and "See what your Web3 Score provider says about sites" (a score icon, the code "WEB3_SCORE_0_1", the dim lines "Answered by Attila (the Web3 Score providers you have on) · Connection L3 · Attila" and "What it learns: the sites you ask about", a grey "Low" chip). Every switch is off. The lines below the list and the Close and Grant all buttons are in the same place as before, inside the card.',
           action: 'Scrolled the rows of the same question to the end.',
           pointer: 'keep',
           ignore: [FIXTURE_ADDRESS]

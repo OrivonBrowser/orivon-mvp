@@ -3,7 +3,9 @@
 // free variables, no imports. It leaves two things on `target`, both read in the same synchronous preload turn and removed, so no
 // script of the page gets a turn while they exist: `orivon.integration-net`, which `installHostApi` takes as `orivonIntegration.net`, and
 // `orivon.internal-net`, the dialling path the routed fetch, XMLHttpRequest, EventSource and WebSocket installers read (src/preload/routed/).
-// The stream builders are the ones a page's `orivon.net` uses, taken from the slot `installStreamBuilders` left.
+// The stream builders are the ones a page's `orivon.net` uses, taken from the slot `installStreamBuilders` left. In the host of a tunnel
+// integration it leaves a third, `orivon.integration-tunnel`, which `installHostApi` takes as `orivonIntegration.provideTunnel`: the
+// page's opener and the streams it returns stay in this world, and what crosses to the isolated side is the bytes of a socket.
 import type { OrivonErrorCode } from '../contracts/errors.js'
 import type { HostNetBridge } from './integration-host-net.js'
 import type { MakeStreamBuilders } from './surface/main-world-streams.js'
@@ -66,6 +68,65 @@ export function installHostNet (
   const connect = async (opts: unknown): Promise<unknown> => await dial(bridge.netConnect as never, opts)
   const connectSecure = async (opts: unknown): Promise<unknown> => await dial(bridge.netConnectSecure as never, opts)
   const lookup = async (opts: unknown): Promise<unknown> => await callRevived(bridge.netLookup(opts as { hostname: string }))
+
+  /** A real `Error` from what the bridge threw: a plain object carrying the code. */
+  function revive (error: unknown): Error {
+    let code = 'invalid'
+    let message = 'the browser could not do this'
+    try {
+      const candidate = error as { code?: unknown, message?: unknown } | null
+      if (typeof candidate?.code === 'string') code = candidate.code
+      if (typeof candidate?.message === 'string') message = candidate.message
+    } catch { /* a getter that throws leaves the fallback */ }
+    const revived = new Error(message) as Error & { code: string }
+    revived.name = 'OrivonError'
+    revived.code = code
+    return revived
+  }
+
+  const tunnel = bridge.tunnel
+  if (tunnel !== undefined) {
+    const provideTunnel = (open: unknown): void => {
+      if (typeof open !== 'function') throw toOrivonError('invalid', { message: 'provideTunnel takes a function that opens a stream' })
+      const opener = open as (target: unknown) => Promise<unknown>
+      /** One connection: opens the page's stream over the browser's socket, then pipes the two together until either ends. */
+      const run = async (socket: Parameters<typeof streams.buildSocket>[0], target: { host: string, port: number, isolation: string }, opened: (ok: boolean) => void): Promise<void> => {
+        const tcp = streams.buildSocket(socket) as { readable: ReadableStream<Uint8Array>, writable: WritableStream<Uint8Array>, closed: Promise<void>, close: () => Promise<void> }
+        let released: Promise<void> | undefined
+        const release = async (): Promise<void> => { released ??= tcp.close().catch(() => {}); await released }
+        let gone = false
+        tcp.closed.then(() => { gone = true }, () => { gone = true })
+        let stream = null as { readable?: unknown, writable?: unknown } | null
+        try {
+          stream = await opener(Object.freeze({ host: target.host, port: target.port, isolation: target.isolation })) as { readable?: unknown, writable?: unknown } | null
+        } catch { /* the page could not open it */ }
+        const readable = stream?.readable
+        const writable = stream?.writable
+        if (gone || !(readable instanceof ReadableStream) || !(writable instanceof WritableStream)) {
+          // A stream that came too late is cancelled, so the tunnel does not keep a connection nobody holds.
+          if (readable instanceof ReadableStream) readable.cancel().catch(() => {})
+          if (writable instanceof WritableStream) writable.abort().catch(() => {})
+          opened(false)
+          await release()
+          return
+        }
+        opened(true)
+        const toIntegration = tcp.readable.pipeTo(writable)
+        const toBrowser = (readable as ReadableStream<Uint8Array>).pipeTo(tcp.writable)
+        // One side failing ends the other: the socket's close errors the writable, which cancels the page's readable.
+        toIntegration.catch(() => { release().catch(() => {}) })
+        toBrowser.catch(() => { release().catch(() => {}) })
+        await Promise.allSettled([toIntegration, toBrowser])
+        await release()
+      }
+      try {
+        tunnel.provide(run as never)
+      } catch (error) {
+        throw revive(error)
+      }
+    }
+    Reflect.defineProperty(target, Symbol.for('orivon.integration-tunnel'), { value: provideTunnel, writable: false, configurable: true, enumerable: false })
+  }
 
   const net = Object.freeze({ connect, connectSecure, lookup })
   Reflect.defineProperty(target, Symbol.for('orivon.integration-net'), { value: net, writable: false, configurable: true, enumerable: false })

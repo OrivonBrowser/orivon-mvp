@@ -138,7 +138,9 @@ rating". No field is added to version 1, and a version 1 reader that finds the e
     { "name": "Blockchain data APIs", "trustlessity": { "level": 1, "privacy": false }, "note": "Answers are not checked against the chain." }
   ],
   "evidence": ["https://github.com/asgardex/asgardex-desktop"],
-  "names": ["asgardex.eth", "ipns://docs.asgardex.example"]
+  "names": ["asgardex.eth", "ipns://docs.asgardex.example"],
+  "warnings": [{ "kind": "phishing", "note": "Copies the login page of another wallet." }],
+  "security": { "level": 2, "note": "An admin key can change the contracts." }
 }
 ```
 
@@ -154,6 +156,8 @@ rating". No field is added to version 1, and a version 1 reader that finds the e
 | `connections` | no | Website only: at most 32 parts on the connection scale |
 | `evidence` | no | At most 10 addresses a person can check the judgement against |
 | `names` | no | Website only: the names the content was judged at, [below](#names). Absent means the evaluation lists none |
+| `warnings` | no | Website only: at most 8 warnings about the content, [below](#warnings-and-security). Absent means the provider warns of nothing |
+| `security` | no | Website only: `{ "level": n, "note"? }` with `n` from 1 to 4 and a `note` of at most 300 characters, [below](#warnings-and-security). Absent means the provider gives no Security level |
 
 A part is `{ "name", "trustlessity", "note"?, "id"? }`: `name` 1 to 80 characters, `note` at most
 300, and `id` an identifier of the part's own subject when it has one.
@@ -193,10 +197,20 @@ The meaning of each level is the canonical page's. A client rejects an evaluatio
 off its scale, or which claims privacy where the scale does not allow it, and treats the bucket as
 holding no evaluation for that identifier.
 
-The canonical page also names a Security score, with no levels defined yet. This standard has no
-field for it: once the levels exist, a new optional field carries them, and a version 1 reader
-ignores it. The field name `security` is reserved for that, and a reader ignores it until the levels
-are defined.
+### Warnings and security
+
+A website evaluation may warn of its content, and may give it a Security level. Both are optional fields of
+version 1, and a reader that does not know them ignores them.
+
+`warnings` is a list of at most 8 entries `{ "kind", "note"? }`. `kind` is one of `phishing`, `drainer`, `malware`,
+`web2` (the site presents itself as Web3 and is not) and `other`; `note` is at most 300 characters, for a person.
+A client reads a `kind` it does not know as `other`, so a kind added later is still shown as a warning and
+never hides one. A warning is about the content the evaluation names, whatever level the evaluation gives it.
+
+`security` is `{ "level", "note"? }`. Its levels, 1 to 4, are *provisional*: the canonical page names a Security
+score without defining its levels yet, and defining them settles the scale. A client rejects an evaluation whose
+`security` is off that scale, as it rejects a `trustlessity` that is, and one whose `warnings` is not a list of at
+most 8 entries of this shape. Neither field is read from a connection evaluation.
 
 ## Compatibility
 
@@ -308,11 +322,28 @@ say is mixed (`src/trust/score-mix.ts`).
 - **Showing takes one voice.** The level shown is the first provider in the order that judged the page, named. A provider
   that is unreachable, has no score for the page, or has not answered yet is passed over; while the first is still being
   asked, the shield asks again soon. The Web3 Score page and the site's mark name the provider whose level they show.
+- **Disagreement is shown, never settled.** The shield stays the colour of the level shown. The site info header says how the
+  providers that judged stand: "Attila (+1 agrees)" when they agree, "1 of 3 says L2" in amber when one judged another level
+  (counting only providers that judged the page; the agreeing words need the level shown to be a provider's claim, Level 3 or 4, and the amber count also shows beside a level this browser
+  observes that the first provider shares). The shield's tooltip adds each provider that judged another level ("judged by
+  Attila; Kann says L2", or "Kann says L4" when no provider's claim is shown), and the Web3 Score page lists every provider asked, the first marked, with its level, or "not judged"
+  or "did not answer".
 - **Unlocking takes agreement.** What a mix may loosen (a high-risk colour shown softer) needs the first provider in the order to
-  have judged Level 4 and no provider to warn. A Level 4 from a later provider, shown because the first did not answer, loosens
-  nothing. An update at a name is verified by the first provider alone.
+  have judged Level 4, no provider to warn, and none to be still asking, since it may yet warn. A Level 4 from a later provider,
+  shown because the first did not answer, loosens nothing. An update at a name is verified by the first provider alone.
+- **A warning from any provider shows, named.** Warnings are the union of every provider's, in the order of the providers, each
+  named by the provider that gave it, and none is folded into a level or hidden by one: a page that every provider rates Level 4
+  still shows a warning one of them gives, and a developer override changes the level and not the warnings. The site info header
+  has a red line under the glance, "Warning from Attila: phishing", with "(+1 more)" when others follow; the Web3 Score page lists
+  every warning with its note; the shield's tooltip ends with "Warning: phishing (Attila)"; the Web3 mark carries a red "!"; and
+  the code-grant and install questions lead their facts with the same red line, and show no row softened. A warning is shown
+  wherever the page is shown, including at an address the evaluation's names do not list: a judgement that does not count there
+  is still a provider's word that the files are bad. With `web3.scoreMix` off only the first provider's warnings show.
+- **Security is the lowest.** The Web3 Score page names the lowest Security level any provider gave and whose it is ("Security:
+  Level 2 (lowest, from Kann)", without "lowest" when one provider gave one), the first provider in the order when two tie. It
+  changes no colour and unlocks nothing.
 - **Mixing can be turned off.** With `web3.scoreMix` off only the first provider is asked, so a second one learns nothing, and
-  the level shown is the first's or none.
+  the level shown is the first's or none. The switch "Mix several providers" is at the top of Scores in Integrations.
 - **What each provider learns.** Each provider that is asked learns what the one provider did: a bucket, and the address the
   request came from, for every page looked up ([What the provider learns](#what-the-provider-learns)). A page that holds
   `trust.score` makes every provider on learn the pattern of buckets one page load produces.

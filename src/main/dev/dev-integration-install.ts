@@ -40,6 +40,8 @@ export interface IntegrationHostSeam extends HostCallSeam {
   start: (principal: Principal) => Promise<{ readonly ok: boolean, readonly reason?: string, readonly detail?: string }>
   /** Ends it as removing the integration does. */
   end: (principal: Principal) => Promise<void>
+  /** Where the loopback SOCKS5 server of a tunnel integration listens, and the password it takes; starts it when it does not run. */
+  tunnelServer: (principal: Principal) => Promise<{ readonly port: number, readonly secret: string }>
   /** The principals whose host holds a view now. */
   live: () => readonly Principal[]
   /** Every web contents the process holds that is an integration's, whatever the pool says. */
@@ -115,6 +117,7 @@ export function installIntegrationHostSeam (install: InstallRunDeps, host: Integ
       return result.ok ? { ok: true } : { ok: false, reason: result.reason, ...(result.detail === undefined ? {} : { detail: result.detail }) }
     },
     end: async (principal) => { await host.end(principal) },
+    tunnelServer: async (principal) => await host.tunnels.endpoint(principal),
     live: () => host.live(),
     hosts: () => webContents.getAllWebContents().filter((candidate) => isIntegrationHost(candidate) && !candidate.isDestroyed()).map((candidate) => ({
       url: candidate.getURL(),
