@@ -16,11 +16,12 @@ them, and ends one for good when its integration is removed.
 | `host-pool.ts` | `createHostPool`: the hosts that are live, one per hosted declaration, the cap, which one sleeps for room, the private-window rule and the end of a host. No Electron |
 | `channel.ts` | `createChannel`: the browser's end of one host's channel. A call to the integration with a timer at its deadline, and the `use` and `call-code` requests it makes back, each wrapped in the broker's doors for its principal. No Electron |
 | `channel-hub.ts` | `createChannelHub`: gives each host the pool forks its channel, closes it when the host exits, and finds the channel of an installed integration's host, starting the host when none runs. No Electron |
+| `component-handler.ts`, `component-launch.ts` | A component's host: `createComponentHandler` holds the module and the files of its jco output once, checks each against the pin and the module against the declared hash, and answers only those bytes, with the document of its own at `COMPONENT_DOCUMENT_PATH` (No Electron); `ComponentLaunch`, what main tells that document through a launch argument |
 | `installed-host-spec.ts` | `installedHostSpec`: what starts the host of an installed integration, read from the registry and the record of what the person accepted. No Electron |
 | `integration-host-subsystem.ts` | Publishes `ctx.integrationHost`, the pool over this process's registry and routes, and stops every host when the browser quits |
 | `seal-test-seam.ts`, `install-seal-seam.ts` | Test builds only: opens the seal probe's page in a host or in a control session with none of its belts, for `test/integrations/e2e-host-seal.test.ts` |
 
-**Tied to Electron?** Every file but `host-partition.ts`, `host-handler.ts`, `host-process.ts`, `host-pool.ts`, `installed-host-spec.ts`, `channel.ts` and `channel-hub.ts`, which run under plain vitest. The host itself
+**Tied to Electron?** Every file but `host-partition.ts`, `host-handler.ts`, `component-handler.ts`, `component-launch.ts`, `host-process.ts`, `host-pool.ts`, `installed-host-spec.ts`, `channel.ts` and `channel-hub.ts`, which run under plain vitest. The host itself
 is a page, a message channel and a session policy, which an engine without Electron can supply
 ([`integration-hosting.md`](../../../docs/architecture/integration-hosting.md)).
 
@@ -120,8 +121,8 @@ is closed. The channel's protocol is in `channel.ts`; the preload keeps its isol
 main world, where the page's functions run and where the code they throw is read.
 
 **The subsystem keeps each host's view referenced until its contents are destroyed.** The adapter holds the web contents and a way to close
-them, and nothing holds the `WebContentsView` that owns them; a view that is collected takes its contents with it, and a host then vanishes
-while calls are in flight (a thousand calls in a row showed it). The set the subsystem keeps is the only reference.
+them, and nothing holds the `WebContentsView` that owns them; a view that is collected takes its contents with it, and a host would vanish
+while calls are in flight. The set the subsystem keeps is the only reference.
 
 **A channel is made when the pool forks the host, not when a call asks for it.** `IntegrationHost.onFork` hands each observer the principal
 the pool forked the host for and the adapter, before the document runs, so the first `ready` it sends is read. `channel-hub.ts` keeps the
@@ -134,3 +135,10 @@ directory that holds only the copies of the integrations the person allowed in p
 installed integration whose rows are not all allowed there as well (`private-window`). A spec of kind `on-the-fly` (an
 integration its own site used with no install) never reads that switch; nothing resolves one yet. The host's sessions live in
 the private directory and go with it; a host never writes into the profile.
+
+**A component's host serves the bytes it checked, not the bundle.** The loader's handler hashes the pinned tree when it is built and
+does not hash again per request, which is right for a page and leaves a window for a component: its glue is code the browser runs
+in a Worker. `createComponentHandler` therefore reads the module and the output folder once when the host starts, checks every file
+against its leaf in the pin and the module against the hash the declaration states, and answers from those bytes alone. A path
+outside the output folder, and the module itself, are not served; the document is the browser's own and is not the bundle's file of
+the same name. The policy is the baseline for a bundle that holds nothing, so `script-src` stays `'self'`.

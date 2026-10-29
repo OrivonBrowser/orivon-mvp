@@ -7,7 +7,11 @@ thread, sharing `runtime-fork.ts`'s `setupChildProcess` for the Node process a c
 page-side server and Worker-side client that carry the Worker's `orivon.*` calls to the page
 (`orivon-server.ts`, `orivon-client.ts`), the shared-memory channel for its synchronous calls
 (`sync-channel.ts`), `node-port.ts` (a web `MessagePort` in Node's shape: `worker_threads`'
-`parentPort`, `MessageChannel` and `MessagePort`), and `launch.ts`, which starts a Worker.
+`parentPort`, `MessageChannel` and `MessagePort`), and `launch.ts`, which starts a Worker. A logic component has its own pair: `integration-component.ts`
+runs inside the Worker (its dependencies are `integration-component-runtime.ts`, and its files
+`integration-opfs.ts`, over the origin's private file system), `integration-component-host.ts`
+runs in the host document that owns the Worker, `integration-component-protocol.ts` is what they say
+to each other, and `integration-value.ts` turns the component's node tables into values and back.
 [`../child-process/`](../child-process/) is the one user today: `child.ts`'s `ChildProcess` and
 `spawn.ts`'s launch routing back `fork` and `thread.ts`'s `Worker` alike. A Worker reaches exactly
 what its page could, since it is the app's own code
@@ -182,3 +186,24 @@ dispatches `'close'` to a listener added either way, but under plain Node -- whi
 file's own unit tests (`tests/host.test.ts`) run a `MessagePort` pair under -- only
 `addEventListener` ever fires it; `.onclose = ...` is silently never called. `addEventListener`
 is what both agree on, so that is the only form used here.
+
+**The Worker of a component holds one instance, and one call is in flight in it.** A call that
+suspends in `uses.call` (or a poll) leaves linear memory and the compiler's shadow-stack pointer
+where it stopped; a second entry would run on top of that and corrupt it or trap. So the host
+document queues calls (`integration-component-host.ts`) and posts the next only when the last has
+answered, and the Worker answers `limit` to a second one that arrives anyway, which only a host that
+is not this one could send. A call that passes its deadline cannot be asked to stop, because a loop
+in WebAssembly never yields: the document terminates the Worker, rejects that call `timeout`, and
+starts a fresh Worker for the next. A queued call whose deadline passes is dropped without being
+sent. A stopped Worker costs a restart: its instance, memory and anything it held but did not write
+to its files are gone, and the first call after it pays the start again.
+
+**The background instance is a second Worker, not a second call.** A component that exports
+`background.run` is started there once the person's Background execution switch is on. It shares
+the files of the host's session and nothing else: it serves no call, and the calls it makes
+through `uses` are made on the integration's own behalf, never for a call another instance serves.
+
+**A component's answer is untrusted until its table is checked whole.** `integration-value.ts`
+checks the table rule (every node but the root listed exactly once, by a container at a lower
+index) before expanding any node, so a cycle, a shared node or a table past `MAX_NODES` is refused
+`invalid` and never walked.

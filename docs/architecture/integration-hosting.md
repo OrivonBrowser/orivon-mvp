@@ -91,7 +91,7 @@ checked against the module's shape:
 `depth` is 1 for a call a site or the browser made and one more for each call made inside it. This is everything the router hands any provider (`ProviderContext`). The integration is told neither
 the site, nor whom the chain serves, nor the code as the asker wrote it, so it learns what its own call
 carries and nothing of what the person browses. The browser checks the result against the shape the
-module defines before the asker sees it. A function that throws is answered `'unavailable'`, and so is a failure a component returns, of any kind: `'invalid'`, `'timeout'` and `'limit'` come only from the browser's own checks, so the router walks on to the next provider and a provider can never pass a `'denied'` off as the asker's revoked grant. The adapters that host a provider collapse its errors this way before they reach the router. Beneath the adapter the channel carries the code the function threw, as one of `OrivonError`'s spellings and `'unavailable'` for anything else, so the vectors the browser runs at install read a function's `'invalid'` or `'limit'` as it reported it, while an asker only ever reads `'unavailable'`.
+module defines before the asker sees it. A function that throws is answered `'unavailable'`, and so is a failure a component returns, of any kind: `'invalid'`, `'timeout'` and `'limit'` come only from the browser's own checks, so the router walks on to the next provider and a provider can never pass a `'denied'` off as the asker's revoked grant. The adapters that host a provider collapse its errors this way before they reach the router. Beneath the adapter the channel carries the code the function threw (the kind a component returned, for a component), as one of `OrivonError`'s spellings and `'unavailable'` for anything else, so the vectors the browser runs at install read a function's `'invalid'` or `'limit'` as it reported it, while an asker only ever reads `'unavailable'`.
 
 **Using codes.** `use` has the rules of `orivon.use` (capability-api.md, section `orivon.use`) and one
 difference: the grants are the integration's own, the codes of its entry's `uses` as the person
@@ -166,6 +166,38 @@ recursive types. Every node except `root` is listed exactly once, by a container
 grants. The world imports no `wasi:sockets`: a component of a logic type has no way out but codes. A component of
 an egress type that holds its grant is given sockets that run through the browser's socket path, as `net` does for a
 page, and never ones of its own.
+
+**Where the files sit.** A component's `module` is a `.wasm` file of the offering site's bundle, and the jco output that runs it sits
+beside it: for `logic/calc.wasm`, the glue is `logic/calc.p2/calc.js` and the core modules it compiles are in `logic/calc.p2/`. The
+output is made as `reactorTranspileCommand` in `src/shim/wasi-p2/jco-output.ts` says (`jco transpile logic/calc.wasm --name calc -o calc.p2`, with the
+asynchronous imports and exports of the world named); a component that exports `background.run` names that export asynchronous too.
+`hash` is the SHA-256 of the module alone, so the output is held to the bundle's own tree: an install refuses a component whose
+module is not the file its declaration names, whose glue is not jco's output, lowers an import the host answers asynchronously as
+a synchronous one, names a core module the site does not publish, or names `wasi:sockets` or `wasi:http` (a socket only for a type
+that holds its egress grant), and a refusal leaves no row, no record and no file.
+
+**How it starts.** The host of a component is a document of the browser's own, `/.orivon-integration/component.html`, that runs no
+script of the site. When it starts, the browser reads the module and every file of the output folder once, checks each against its
+leaf in the pin and the module against the declared hash, and serves exactly those bytes for that run: a file changed on disk
+afterwards never runs, and one changed before it is refused. The document's preload provides each function of each declared code and
+makes the Worker at the first call, from the glue by its own address, so the page policy stays the loader's baseline: no `data:` or
+`blob:` module is ever imported. It stands the same `provide` and `use` a page host gets in its main world, on an object only the preload's isolated world holds, so a function is handed the same context and a failure carries its kind the same way. The Worker's files are the host session's, over its private file system.
+
+**What crosses.** A `value` becomes the browser's own: an integer is a safe integer (a number outside that range, or an integer
+beyond it, is `'invalid'`), a number is finite, bytes are a `Uint8Array`, an object is built without a prototype with each name once,
+and a table is walked to a depth of eight and at most 65,536 nodes. The provider's failure kind reaches the host document as the
+code of the rejection, unchanged.
+
+**One call at a time.** A component has one instance, and a call that waits on `uses.call` leaves memory mid-call, so the host
+document queues calls and sends the next only when the last has answered. A call that passes its deadline cannot be stopped from
+inside (a loop in WebAssembly never yields), so the Worker is terminated, the call is `'timeout'`, and the next call starts a
+fresh Worker; a queued call whose deadline passes is dropped unsent. `serving` on `uses.call` names the call being served: it is
+answered through the `use` bound to that call, and any other value is `'invalid'`.
+
+A component may also export `orivon:integration/background`, `run`, which keeps it working between calls. The browser starts it once, only
+under the integration's Background execution grant, in a second instance that shares the host's files with the instance serving
+`provider.call` and nothing else: no memory, no handle and no message crosses between them. A component without the export runs only inside calls,
+and its world is `integration`; one that has it is built against `integration-with-background`.
 
 ## Errors
 

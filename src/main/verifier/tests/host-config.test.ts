@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CheckpointRenewal } from '../checkpoint-renewal.js'
 import { DEFAULT_LOAD_ORDER, setMode, withIpfsSource } from '../../../protocols/resolution/load-order.js'
-import { buildHostConfig, effectiveLoadOrder, ipfsNodeRowUsed, swarmEndpoints } from '../host-config.js'
+import { buildHostConfig, effectiveLoadOrder, ipfsNodeRowUsed } from '../host-config.js'
+import { swarmEndpoints } from '../node-endpoints.js'
 import type { HostConfigInputs } from '../host-config.js'
+import { EthServersSource } from '../eth-servers-source.js'
+import { effectiveEthServers } from '../eth-servers.js'
 import { ListeningGate } from '../listening-gate.js'
 import { swarmNodeEndpoint } from '../swarm-node-subsystem.js'
 import { recordHttpDirectFor, tunnelFront } from '../host-proxy.js'
@@ -68,6 +71,7 @@ describe('buildHostConfig', () => {
     routesOf: () => undefined,
     namespaces: () => ['.fixturens'],
     renewal: { start: () => undefined } as unknown as CheckpointRenewal,
+    ethServers: new EthServersSource(),
     store: () => store,
     listeningGate: new ListeningGate(1_000),
     lightClientSwitchedOff: () => true,
@@ -96,6 +100,16 @@ describe('buildHostConfig', () => {
   it('hands the host the namespaces main learned at launch, the same list the resolver rules were composed from', async () => {
     expect((await buildHostConfig(inputs('node'))).namespaces).toEqual(['.fixturens'])
     expect((await buildHostConfig({ ...inputs('node'), namespaces: () => [] })).namespaces).toEqual([])
+  })
+
+  it('starts the light client on the servers the person named, and remembers them for the next change', async () => {
+    const ethServers = new EthServersSource()
+    ethServers.configure(() => effectiveEthServers({ choice: 'custom', rpcs: 'https://rpc.example.com/x', beacon: '' }))
+    const renewal = { start: () => undefined, chooseForStart: () => ({ ok: true, checkpoint: { root: `0x${'a'.repeat(64)}`, timestamp: 0 }, source: 'release', ageSeconds: 1 }), problem: () => undefined } as unknown as CheckpointRenewal
+    const config = await buildHostConfig({ ...inputs('node'), ethServers, renewal, lightClientSwitchedOff: () => false })
+    expect(config.lightClient?.executionRpcs).toEqual(['https://rpc.example.com/x'])
+    expect(config.lightClient?.ownServers).toEqual({ execution: true, consensus: false })
+    expect(ethServers.changed(), 'the host was built with these servers').toBe(false)
   })
 
   it('gives the node its endpoint in an ordinary build that reads IPFS from it', async () => {

@@ -20,7 +20,7 @@ import { join } from 'node:path'
 import { DeclinedApps, installDeclinedApps } from './declined-apps.js'
 import { createFirstVisit } from './first-visit.js'
 import { installFromHint } from './app-install.js'
-import { codeFactsOf } from '../consent/code-grant-facts.js'
+import { codeFactsOf, connectionsRefresherOf } from '../consent/code-grant-facts.js'
 import type { FactsOf } from '../consent/code-grant-words.js'
 import { createInstallConsentPrompt } from '../consent/install-consent-prompt.js'
 import { FirstPromptNote, installFirstPromptNote, takeFirstPromptNote } from '../consent/first-prompt-note.js'
@@ -128,7 +128,8 @@ export const appInstallSubsystem: Subsystem = {
     installFirstPromptNote(new FirstPromptNote(ctx.privateSession ? null : join(ctx.app.getPath('userData'), 'consent-notes.json')))
     // What the question says of each code a manifest declares, read from the standards at every ask (`../consent/code-grant-facts.ts`); a browser that holds none names none.
     const codeFacts: FactsOf = (code) => ctx.standards === undefined ? undefined : codeFactsOf(ctx.standards)(code)
-    const consent = createInstallConsentPrompt(softeningLookupFromContext(ctx, scoreLevelOverrideFor), extensionsOnSite, takeFirstPromptNote, (origin) => !grantableWithoutInstall(origin, devModeEnabled()), codeFacts)
+    const rateConnections = async (codes: readonly string[]): Promise<void> => { if (ctx.standards !== undefined) await connectionsRefresherOf(ctx.standards)(codes) }
+    const consent = createInstallConsentPrompt(softeningLookupFromContext(ctx, scoreLevelOverrideFor), extensionsOnSite, takeFirstPromptNote, (origin) => !grantableWithoutInstall(origin, devModeEnabled()), codeFacts, rateConnections)
     const reconsentPrompt = createReconsentPrompt()
     const capabilityPrompt = createCapabilityPrompt(softeningFromContext(ctx, scoreLevelOverrideFor))
     const rollbackChoicePrompt = createRollbackChoicePrompt()
