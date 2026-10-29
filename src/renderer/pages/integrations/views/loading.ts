@@ -72,9 +72,12 @@ export const loadingView: PageView = {
     settings ??= new LoadingSettings(internalBridge(), () => { ctx.refresh() })
     // A read that fails leaves the table out, which is what the page shows until it has the settings.
     void settings.load().catch(() => {})
+    const focused = root.contains(document.activeElement) ? document.activeElement as HTMLElement : null
     replaceChildren(root,
       h('h2', { className: 'type-title', textContent: 'Loading' }),
       h('p', { className: 'type-blurb', textContent: BLURB }),
       settings.loaded ? renderLoadOrder(settings, ctx.holdRedraws) : null)
+    // The table is one element kept across redraws, and putting it back drops the keyboard from the control that had it.
+    if (focused !== null && document.activeElement !== focused && root.contains(focused)) focused.focus({ preventScroll: true })
   }
 }
