@@ -182,7 +182,7 @@ export function createEsploraClient ({ fetch, endpoints, attemptMs = ATTEMPT_MS,
     let missing = false
     for (const [at, base] of endpoints.entries()) {
       // The servers still to be asked share what is left of the call.
-      const share = call?.deadlineAt === undefined ? attemptMs : Math.max(1, Math.min(attemptMs, (call.deadlineAt - now()) / (endpoints.length - at)))
+      const share = call?.deadlineAt === undefined ? attemptMs : Math.max(1, Math.floor(Math.min(attemptMs, (call.deadlineAt - now()) / (endpoints.length - at))))
       try {
         const text = await once(base, path, call, share)
         if (text === null) { missing = true; continue }

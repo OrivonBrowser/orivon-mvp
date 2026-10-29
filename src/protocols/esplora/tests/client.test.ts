@@ -25,7 +25,7 @@ function rig (answers: Record<string, Reply>): { fetch: EsploraFetch, requests: 
       const answer = answers[url]
       if (answer === undefined) return new Response('not found', { status: 404 })
       if (answer instanceof Error) throw answer
-      const canned = typeof answer === 'function' ? answer({ url, init }) : answer
+      const canned = typeof answer === 'function' ? answer({ url, ...(init !== undefined && { init }) }) : answer
       return new Response(canned.body, { status: canned.status })
     }
   }
@@ -140,7 +140,8 @@ describe('time', () => {
         return new Response('850000')
       }
     })
-    expect(await esplora.tip({ deadlineAt: 1000 + 80 })).toBe(850_000)
+    // An odd number of milliseconds left splits into a half: a timer takes whole milliseconds only.
+    expect(await esplora.tip({ deadlineAt: 1000 + 81 })).toBe(850_000)
     expect(seen).toEqual([2])
   })
 
