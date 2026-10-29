@@ -12,15 +12,20 @@ import { hostPartition } from './host-partition.js'
 import { createHostPool } from './host-pool.js'
 import type { AcquireResult, HostPool } from './host-pool.js'
 import { createHostProcess } from './host-process.js'
-import type { HostChannel } from './host-process.js'
+import type { HostChannel, HostProcessAdapter } from './host-process.js'
 import { clearHostPartition } from './host-session.js'
 import { openedHostOf, openHostView } from './host-view.js'
 import { installedHostSpec } from './installed-host-spec.js'
+import type { FunctionsOf } from './installed-host-spec.js'
 
 /** The pool, and the one way an installed integration's host is started. */
 export interface IntegrationHost extends HostPool {
   /** Starts the host of an installed integration, or finds it live; resolves once its document is up. */
   start: (principal: Principal) => Promise<AcquireResult>
+  /** Calls `observer` with the principal and the adapter of every host the pool forks, before the document is opened. The channel of the host is made there. */
+  onFork: (observer: (principal: Principal, adapter: HostProcessAdapter) => unknown) => void
+  /** Sets how the functions a standard names for a code are read, which a component's host needs to know what to provide. The standards hand it over: this subsystem never reaches them. */
+  functionsFrom: (read: FunctionsOf) => void
 }
 
 export function createIntegrationHostSubsystem (): Subsystem {
@@ -36,21 +41,34 @@ export function createIntegrationHostSubsystem (): Subsystem {
       const userData = app.getPath('userData')
       const bundles = nodeLoaderStorageIn(bundlesRoot(userData))
       const preload = join(import.meta.dirname, '../preload/integration-host.js')
+      const observers: Array<(principal: Principal, adapter: HostProcessAdapter) => unknown> = []
+      let functionsOf: FunctionsOf = () => []
+      const views = new Set<unknown>()
       const made = createHostPool({
         privateSession: ctx.privateSession,
-        fork: (spec) => createHostProcess({
-          open: async () => openedHostOf(await openHostView({
-            origin: spec.origin,
-            declarationId: spec.declarationId,
-            source: spec.source,
-            entryUrl: spec.entryUrl,
-            preload,
-            ...(spec.component === undefined ? {} : { component: spec.component }),
-            tunnelOf: (target) => routes.controller.tunnelOf(target)
-          })),
-          channel: () => new MessageChannelMain() as unknown as HostChannel,
-          log: (message) => { console.warn(message) }
-        }),
+        fork: (spec) => {
+          const adapter = createHostProcess({
+            open: async () => {
+              const host = await openHostView({
+                origin: spec.origin,
+                declarationId: spec.declarationId,
+                source: spec.source,
+                entryUrl: spec.entryUrl,
+                preload,
+                ...(spec.component === undefined ? {} : { component: spec.component }),
+                tunnelOf: (target) => routes.controller.tunnelOf(target)
+              })
+              // Nothing else refers to the view, and a view that is collected takes its contents with it: the host would vanish while in use.
+              views.add(host.view)
+              host.webContents.once('destroyed', () => { views.delete(host.view) })
+              return openedHostOf(host)
+            },
+            channel: () => new MessageChannelMain() as unknown as HostChannel,
+            log: (message) => { console.warn(message) }
+          })
+          for (const observe of observers) observe(spec.principal, adapter)
+          return adapter
+        },
         clearStorage: async (origin, declarationId) => {
           const partition = hostPartition(origin, declarationId)
           if (partition !== null) await clearHostPartition(partition, userData)
@@ -58,13 +76,12 @@ export function createIntegrationHostSubsystem (): Subsystem {
         log: (message) => { console.warn(message) }
       })
       pool = made
-      const registry = ctx.standards?.registry.view
-      const functionsOf = (code: string): readonly string[] => {
-        if (registry === undefined) return []
-        const own = (registry.describe(code)?.groups ?? []).filter((group) => !group.coreAnswered).map((group) => group.id)
-        return registry.functionsFor(code, own)
-      }
-      publishIntegrationHost(ctx, { ...made, start: async (principal) => await made.acquire(principal, () => installedHostSpec(integrations, bundles, principal, functionsOf)) })
+      publishIntegrationHost(ctx, {
+        ...made,
+        start: async (principal) => await made.acquire(principal, () => installedHostSpec(integrations, bundles, principal, (code) => functionsOf(code))),
+        onFork: (observer) => { observers.push(observer) },
+        functionsFrom: (read) => { functionsOf = read }
+      })
     },
     beforeQuit: async () => { await pool?.shutdown() }
   }

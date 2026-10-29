@@ -143,3 +143,81 @@ describe('the providers of the registry', () => {
     expect(ids(standards)).toEqual(['a', 'b', 'c'])
   })
 })
+
+describe('the providers of rows that run as a page', () => {
+  /** A registry with one built-in node and a factory that makes a provider for each installed row, counting how often it is asked. */
+  function hostedSetup (): Setup & { readonly made: string[] } {
+    const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
+    service.seedBuiltIns([node('a')])
+    const standards = createStandardsService({ now: Date.now })
+    const made: string[] = []
+    const table = createRegistryProviders({
+      integrations: service,
+      held: (code) => standards.providers.held(code),
+      coreFor: (code) => standards.providers.coreFor(code),
+      hosted: (entry) => {
+        if (entry.principal === undefined) return undefined
+        made.push(`${entry.principal}@${entry.declarationHash ?? ''}`)
+        return provider(entry.principal, 500)
+      }
+    })
+    standards.providers.govern(table)
+    standards.providers.add(provider('a', 100))
+    table.bind('builtin:a', 'a')
+    return { service, standards, table, made }
+  }
+
+  const principalOf = (id: string): string => integrationPrincipal(ORIGIN, id) ?? ''
+
+  it('answer in the place of their row, with no provider bound, and leave the order when the row is off', () => {
+    const { service, standards } = hostedSetup()
+    const declaration = nodeDeclaration('mine', [READ])
+    expect(service.install(installed(declaration, READ)).ok).toBe(true)
+    expect(ids(standards)).toEqual(['a', principalOf('mine')])
+    service.change((entries) => move(entries, { id: `${ORIGIN}#mine`, key: READ }, 0))
+    expect(ids(standards)).toEqual([principalOf('mine'), 'a'])
+    service.change((entries) => setState(entries, { id: `${ORIGIN}#mine`, key: READ }, 'off'))
+    expect(ids(standards)).toEqual(['a'])
+  })
+
+  it('make a provider once for the declaration the person accepted, and another for one they accepted after', () => {
+    const { service, standards, made } = hostedSetup()
+    const first = nodeDeclaration('mine', [READ])
+    service.install(installed(first, READ))
+    ids(standards)
+    ids(standards)
+    expect(made).toHaveLength(1)
+    service.uninstall(`${ORIGIN}#mine`)
+    expect(ids(standards)).toEqual(['a'])
+    service.install(installed(nodeDeclaration('mine', [READ, 'ETH_NET_0_1_FULL']), READ))
+    ids(standards)
+    expect(made).toHaveLength(2)
+    expect(made[0]).not.toBe(made[1])
+  })
+
+  it('answer once however many rows one declaration has, and each declaration for itself', () => {
+    const { service, standards } = hostedSetup()
+    const declaration = nodeDeclaration('mine', [READ, 'ETH_NET_0_1'])
+    service.install(installed(declaration, READ))
+    service.install(installed(declaration, 'ETH_NET_0_1'))
+    service.install(installed(nodeDeclaration('other', [READ]), READ))
+    expect(ids(standards)).toEqual(['a', principalOf('mine'), principalOf('other')])
+  })
+
+  it('skip a row Orivon turned off, as it does for any other', () => {
+    const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
+    const standards = createStandardsService({ now: Date.now })
+    let turnedOff: string | undefined
+    const table = createRegistryProviders({
+      integrations: { ...service, revocationOf: (entry) => entry.id === turnedOff ? 'It sent addresses away.' : undefined },
+      held: (code) => standards.providers.held(code),
+      coreFor: (code) => standards.providers.coreFor(code),
+      hosted: (entry) => entry.principal === undefined ? undefined : provider(entry.principal, 500)
+    })
+    standards.providers.govern(table)
+    service.install(installed(nodeDeclaration('mine', [READ]), READ))
+    expect(ids(standards)).toEqual([principalOf('mine')])
+    turnedOff = `${ORIGIN}#mine`
+    expect(ids(standards)).toEqual([])
+  })
+})

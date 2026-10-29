@@ -131,8 +131,9 @@ it('a logic component runs in its host\'s Worker, one call at a time, and a site
 
       const relayed = await calc(app, 'relay', [ECHO, 'echo', 'hi'], 5_000, { [ECHO]: { echo: 'back' } })
       check(`a call that suspends in a call of its own to the browser is awaited and comes back with the answer (${JSON.stringify(relayed)})`, relayed.ok && relayed.value === 'back')
+      // The fixture's entry declares no `uses`, so the browser refuses the code it asks for as one the integration does not declare.
       const unanswered = await calc(app, 'relay', [ECHO, 'echo', 'hi'])
-      check(`the browser's refusal reaches the component, which returns it as a failure (${JSON.stringify(unanswered)})`, !unanswered.ok && unanswered.code === 'unavailable')
+      check(`the browser's refusal reaches the component, which returns it as a failure (${JSON.stringify(unanswered)})`, !unanswered.ok && unanswered.code === 'denied')
 
       const spun = Date.now()
       const spinning = await calc(app, 'spin', [], SPIN_DEADLINE_MS)

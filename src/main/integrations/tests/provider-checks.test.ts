@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CatalogueIntegration, SearchIntegration, Web3ScoreIntegration } from '../../../contracts/index.js'
 import type { FetchedJson } from '../../browsing/score-provider-client.js'
+import { servedFeedUrl } from '../catalogue-feed-url.js'
 import { checkCatalogueFeed, checkScoreProvider, checkSearchTemplate } from '../provider-checks.js'
 import type { ProviderCheckDeps } from '../provider-checks.js'
 
@@ -81,18 +82,19 @@ describe('checkScoreProvider', () => {
 })
 
 describe('checkCatalogueFeed', () => {
-  const catalogue: CatalogueIntegration = { type: 'catalogue', id: 'cat', name: 'Cat', feed: 'ipfs://bafyfeed' }
-  const feed = (body: unknown): ProviderCheckDeps => depsOver({ 'ipfs://bafyfeed': served(body) })
+  const FEED = `ipfs://bafy${'f'.repeat(50)}`
+  const catalogue: CatalogueIntegration = { type: 'catalogue', id: 'cat', name: 'Cat', feed: FEED }
+  const feed = (body: unknown): ProviderCheckDeps => depsOver({ [servedFeedUrl(FEED)]: served(body) })
 
   it('passes a feed in the catalogue format', async () => {
-    expect(await checkCatalogueFeed(catalogue, feed({ format: 'orivon-catalogue/1', name: 'Cat', entries: [{ address: 'ipfs://bafy', name: 'A node' }] }))).toEqual({ ok: true })
+    expect(await checkCatalogueFeed(catalogue, feed({ format: 'orivon-catalogue/1', name: 'Cat', entries: [{ address: 'node.eth', name: 'A node' }] }))).toEqual({ ok: true })
   })
 
   it.each([
-    ['another format', { format: 'x/1', entries: [] }],
-    ['no entries', { format: 'orivon-catalogue/1' }],
-    ['an entry with no address', { format: 'orivon-catalogue/1', entries: [{ name: 'A' }] }],
-    ['too many entries', { format: 'orivon-catalogue/1', entries: Array.from({ length: 2001 }, () => ({ address: 'a', name: 'b' })) }],
+    ['another format', { format: 'x/1', name: 'x', entries: [] }],
+    ['no name', { format: 'orivon-catalogue/1', entries: [] }],
+    ['no entries', { format: 'orivon-catalogue/1', name: 'x' }],
+    ['too many entries', { format: 'orivon-catalogue/1', name: 'x', entries: Array.from({ length: 2001 }, () => ({ address: 'a.eth', name: 'b' })) }],
     ['a list', []]
   ])('refuses a feed with %s', async (_what, body) => {
     expect(await checkCatalogueFeed(catalogue, feed(body))).toMatchObject({ ok: false, refusal: { code: 'feed-unreadable' } })
@@ -100,6 +102,17 @@ describe('checkCatalogueFeed', () => {
 
   it('refuses a feed that is not there', async () => {
     expect(await checkCatalogueFeed(catalogue, depsOver({}))).toMatchObject({ ok: false, refusal: { code: 'feed-unreadable' } })
+  })
+
+  it.each([
+    ['an IPNS key', 'ipns://k51qzi5uqu5dh'],
+    ['a web address', 'https://feed.example/list.json'],
+    ['an ENS name', 'catalogue.eth']
+  ])('refuses a feed at %s without asking for it', async (_what, address) => {
+    const asked: string[] = []
+    const deps: ProviderCheckDeps = { fetchJson: (url) => { asked.push(url); return Promise.resolve(served({ format: 'orivon-catalogue/1', name: 'x', entries: [] })) }, isDevEthName: () => false }
+    expect(await checkCatalogueFeed({ ...catalogue, feed: address }, deps)).toMatchObject({ ok: false, refusal: { code: 'feed-not-content-addressed' } })
+    expect(asked).toEqual([])
   })
 })
 

@@ -84,7 +84,7 @@ lower-case hexadecimal digits.
 | `extension` | A Chrome extension that acts on websites | `crx`, `hash` | none: it runs as an extension |
 | `library` | A shared WebAssembly module with no state and no grants | `library` (`lib.<name>@<semver>`), `module`, `hash` (all required); `library` and `hash` name the shared copy | `component` |
 | `standard` | The definition of one standard code | `code`, `module`, `hash` | `data` |
-| `catalogue` | Browser-wide suggestions from a signed feed | `feed` | `data` |
+| `catalogue` | Browser-wide suggestions from a content-addressed feed ([catalogue-feed.md](catalogue-feed.md)) | `feed` (`ipfs://<cid>`) | `data` |
 | `dashboard` | The new-tab page | none | `page` |
 | `search` | An address-bar engine | `url` (with `%s` for the query), `suggest?` | `data` |
 | `link-scheme` | Opens links of schemes such as `magnet` | `schemes` | `page` |
@@ -220,7 +220,7 @@ store of their own (`integrations/bundles/<originHash>/`), and are pinned only o
 | Type | What is checked before the question |
 |---|---|
 | Web3 Score provider | `provider.json` answers in the `orivon-web3-score/1` format within 15 seconds, and one bucket of each output it declares parses ('This score provider did not answer.') |
-| Catalogue | The feed answers as a catalogue, with a bounded list of entries that each name an address and a name |
+| Catalogue | The feed is at the content identifier of its file and answers as a catalogue (`orivon-catalogue/1`, at most 2000 entries) |
 | Search | The address is one a search can be made with: `https`, with `%s` where the search goes |
 | Standard | The module is among the site's files, hashes to the declaration's hash, validates, defines the declared code, and a WebAssembly decoder it carries passes its own vectors in the decoder host |
 

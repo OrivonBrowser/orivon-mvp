@@ -7,7 +7,7 @@ import type { HostProcess, ProcessDeps, ProcessEvents } from '../verifier/proces
 /** The main end of the channel: the slice of `MessagePortMain` this file uses. */
 export interface HostPort {
   postMessage: (message: unknown) => void
-  on: (event: 'message', listener: (event: { readonly data: unknown }) => void) => unknown
+  on: (event: 'message', listener: (event: { readonly data: unknown, readonly ports?: ReadonlyArray<{ readonly close: () => void }> }) => void) => unknown
   start: () => void
   close: () => void
 }
@@ -93,6 +93,13 @@ export function createHostProcess (deps: HostProcessDeps): HostProcessAdapter {
     const channel = deps.channel()
     channel.port1.on('message', (event) => {
       if (exited) return
+      // The channel carries plain data: a message that brings a port is dropped and the port closed, so the document cannot open a second way in.
+      if (event.ports !== undefined && event.ports.length > 0) {
+        for (const extra of event.ports) {
+          try { extra.close() } catch { /* already closed */ }
+        }
+        return
+      }
       for (const listener of messageListeners) listener(event.data)
     })
     channel.port1.start()
