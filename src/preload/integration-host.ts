@@ -3,9 +3,10 @@
 // run, so a host that was ever navigated elsewhere gets nothing. The main end of the channel is handed over as a port the
 // page cannot reach: it stays in this isolated world behind the closures that are handed to the main-world installer (T17).
 // A host the browser launched with INTEGRATION_HOST_NET_ARGUMENT, because its own declaration reaches the network and holds that
-// reach, is given `net` as well, and the routed fetch over it.
+// reach, is given `net` as well, and the routed fetch over it; a component's document, which runs no page script, holds the same
+// sockets for its Worker only.
 import { contextBridge, ipcRenderer } from 'electron'
-import { INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_NET_ARGUMENT, INTEGRATION_HOST_PORT_CHANNEL, INTEGRATION_HOST_READY_CHANNEL } from '../main/channels.js'
+import { INTEGRATION_HOST_EGRESS_CHANNEL, INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_NET_ARGUMENT, INTEGRATION_HOST_PORT_CHANNEL, INTEGRATION_HOST_READY_CHANNEL } from '../main/channels.js'
 import { LIMITS } from '../contracts/index.js'
 import { exposeHostRoutedNetwork } from './expose-fetch-route.js'
 import { parseComponentLaunch } from '../main/integration-host/component-launch.js'
@@ -21,8 +22,12 @@ if (inMainFrame() && isDeclaredEntry(location.href, declaredEntry(process.argv, 
   const runtime = createHostRuntime()
   const launch = parseComponentLaunch(process.argv)
   if (launch !== undefined) {
-    provideComponent(runtime, launch)
-    installProvidedCallSeam(runtime)
+    // Only a component of a type that reaches the network, in a host started with that reach, can be given sockets; each start of its
+    // Worker asks the browser again whether the integration holds them now.
+    const network = launch.egress && process.argv.includes(INTEGRATION_HOST_NET_ARGUMENT)
+      ? { bridge: createHostNetBridge(), holds: async () => await ipcRenderer.invoke(INTEGRATION_HOST_EGRESS_CHANNEL) === true }
+      : undefined
+    installProvidedCallSeam(provideComponent(runtime, launch, undefined, network))
   }
   ipcRenderer.on(INTEGRATION_HOST_PORT_CHANNEL, (event) => {
     const port = event.ports[0]

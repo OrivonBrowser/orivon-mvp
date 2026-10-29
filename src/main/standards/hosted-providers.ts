@@ -40,6 +40,11 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
   })
   hubs.set(standards, hub)
   ctx.integrationHost?.onFork(hub.attach)
+  // What a component's host document is to provide: the functions of the groups the browser does not answer itself.
+  ctx.integrationHost?.functionsFrom((code) => {
+    const own = (standards.view.describe(code)?.groups ?? []).filter((group) => !group.coreAnswered).map((group) => group.id)
+    return standards.view.functionsFor(code, own)
+  })
   return {
     hub,
     providerFor (entry) {
