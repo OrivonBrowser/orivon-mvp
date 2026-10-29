@@ -278,7 +278,7 @@ it('lets go of the pins a site kept in the shared partition and in each profile\
       await grantApp(app, first.origin, manifest('delete-pins-first'), [{ capability: 'fs', patterns: [] }])
       await grantApp(app, second.origin, manifest('delete-pins-second'), [{ capability: 'fs', patterns: [] }])
       const held = (origin: string): number => profiles.reduce((count, profile) => count + node.pinsOf(keyOf(origin, profile)).length, 0)
-      check('the node holds the seeded pins: two in each of four partitions for one site and one for the other', held(first.origin) === 8 && held(second.origin) === 4, `${String(held(first.origin))} ${String(held(second.origin))}`)
+      check('the node holds the seeded pins: two in each partition for one site and one for the other', held(first.origin) === 2 * profiles.length && held(second.origin) === profiles.length, `${String(held(first.origin))} ${String(held(second.origin))}`)
 
       const page = await openSettings(app, chrome, '/apps')
       const row = await openWeb3site(page, 'Behaviour delete-pins-first')
