@@ -75,7 +75,8 @@ describe('the Web mark in the address bar', () => {
         activeTab: () => siteTab,
         anchorFor: () => ANCHOR
       } as unknown as ChromeContext
-      vi.stubGlobal('document', { querySelector: () => new FakeNode('button') })
+      const permissions = Object.assign(new FakeNode('button'), { toggleAttribute: () => {} })
+      vi.stubGlobal('document', { querySelector: (selector: string) => selector === '#site-permissions-btn' ? permissions : new FakeNode('button') })
       const badges = createSiteBadges()
       badges.init(ctx)
       badges.render?.({} as never, ctx)
