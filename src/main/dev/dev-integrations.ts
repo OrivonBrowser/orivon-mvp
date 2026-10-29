@@ -3,6 +3,8 @@
 // prove what the Integrations page does with them; the ones a build ships are the browser's own. Never wired to a page, an IPC channel or a preload, and compiled
 // out of an ordinary build: the same flag and reasoning as ./dev-grant.ts. scripts/check-dev-grant-absent.mjs looks for
 // `__orivonDevIntegrations`.
+import type { IntegrationWidget } from '../../contracts/index.js'
+import { addWidget } from '../../integrations/registry-edit.js'
 import type { NewBuiltIn } from '../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
@@ -24,6 +26,8 @@ export interface DevIntegrationsHook {
   /** Describes built-ins as the browser does at start: a row already there keeps the person's choices. */
   seedBuiltIns: (builtIns: readonly NewBuiltIn[]) => void
   entries: () => readonly IntegrationEntry[]
+  /** Adds the widget a site offers as the person's Add would, without reading the site's manifest (a loopback site cannot be read). Returns whether the row was added. */
+  addWidget: (origin: string, widget: IntegrationWidget) => boolean
   /** Present once the standards have started. */
   routing?: DevRoutingHook
   /** Marks rows as Orivon turned them off, by id with the reason, as a revocation list would; replaces the earlier marks. */
@@ -45,6 +49,7 @@ export function devIntegrationsHook (service: IntegrationsService): DevIntegrati
   return {
     seedBuiltIns: (builtIns) => { service.seedBuiltIns(builtIns) },
     entries: () => service.entries(),
+    addWidget: (origin, widget) => service.change((entries) => addWidget(entries, { origin, widget, installedAt: Date.now() })).ok,
     turnOff: (reasons) => {
       turnedOff.clear()
       for (const [id, reason] of Object.entries(reasons)) turnedOff.set(id, reason)

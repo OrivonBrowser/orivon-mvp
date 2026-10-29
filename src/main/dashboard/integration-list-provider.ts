@@ -34,7 +34,8 @@ export interface IntegrationListSource {
 /** The rows of the registry grouped by integration, in the person's order: a declaration with several keys is one record. */
 export function listIntegrations (source: IntegrationListSource): readonly ListedIntegration[] {
   const seen = new Map<string, IntegrationEntry[]>()
-  for (const entry of source.entries()) seen.set(entry.id, [...(seen.get(entry.id) ?? []), entry])
+  // A widget is told of by WIDGETS_0_1, not as a dashboard.
+  for (const entry of source.entries()) if (entry.widget === undefined) seen.set(entry.id, [...(seen.get(entry.id) ?? []), entry])
   const listed: ListedIntegration[] = []
   for (const rows of seen.values()) {
     const first = rows[0]
