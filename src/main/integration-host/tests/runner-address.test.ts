@@ -46,6 +46,10 @@ describe('the runner page of an installed network node', () => {
     expect(pageOf([{ ...row!, builtIn: true } as unknown as IntegrationEntry])).toBeNull()
   })
 
+  it('is none for a node that runs as a component, whose host answers only the component\'s own files', () => {
+    expect(pageOf(rows({ ...node, hosting: 'component' }))).toBeNull()
+  })
+
   it('is none for a row the registry does not know, with no record of what was accepted, or with no bundle pinned', () => {
     expect(pageOf(rows(), undefined, `${ORIGIN}#other`)).toBeNull()
     expect(pageOf(rows(), { ...grantOf(), principal: 'integration:https://other.example#node' })).toBeNull()

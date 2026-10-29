@@ -1,0 +1,101 @@
+// The node runner of a network node that is a page: the detail page offers Open node runner, a sheet the browser draws opens over the
+// tab, and the integration's own runner page is laid over its body as a view in the session of the node's host. That page and the host
+// document speak on a BroadcastChannel and nothing else, so the status they draw proves the two share one session; the panel is one of
+// the integration's views and no page of the site, it cannot be navigated away, and it ends with the sheet.
+//
+//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-node-runner.test.ts
+import type { ElectronApplication } from 'playwright'
+import { afterAll, expect, it } from 'vitest'
+import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
+import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { waitFor } from '../support/smoke-helpers.mjs'
+import { NODE_STATUS } from '../apps/integrations/runner-node/site.mjs'
+import { seam } from './channel-support.js'
+import { RUNNER_NODE, RUNNER_ORIGIN, RUNNER_URL, drawn, hostsOf, launchRunnerSite, openRunner, pageAt, sheetOf } from './runner-support.js'
+
+afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
+
+interface NodeState { readonly heard: readonly string[], readonly paused: boolean, readonly sent: number }
+
+const nodeState = async (run: { readonly app: ElectronApplication }): Promise<NodeState> => await seam<NodeState>(run.app, 'call', RUNNER_NODE, 'nodeState')
+
+it('opens the runner of a node in a view of the host\'s own session, which hears the host on a BroadcastChannel and draws what it says', async () => {
+  const run = await launchRunnerSite()
+  try {
+    const entry = await run.openEntry()
+    expect(await entry.locator('#section-runner h3').textContent()).toBe('Node runner')
+    expect(await seam<readonly string[]>(run.app, 'live')).toEqual([])
+
+    const panel = await openRunner(run, entry)
+    const sheet = sheetOf(run.app)
+    expect(sheet).toBeDefined()
+    expect(await sheet!.locator('.runner-title').textContent()).toBe('Chain node · Node runner')
+    expect(await sheet!.getByRole('button', { name: 'Close' }).isVisible()).toBe(true)
+
+    // The host came up for it, and what it said on the channel is what the page draws.
+    expect(await seam<readonly string[]>(run.app, 'live')).toEqual([RUNNER_NODE])
+    expect(await waitFor(async () => (await drawn(panel)).percent === String(NODE_STATUS.percent))).toBe(true)
+    expect(await drawn(panel)).toEqual({ state: 'Syncing', percent: String(NODE_STATUS.percent), blocks: NODE_STATUS.blocks, peers: NODE_STATUS.peers, disk: NODE_STATUS.disk, limit: NODE_STATUS.limit, toggle: 'Pause syncing' })
+    expect(await panel.evaluate(() => (window as unknown as { runnerState: () => { statuses: number } }).runnerState().statuses)).toBeGreaterThan(0)
+    expect((await nodeState(run)).heard).toContain('hello')
+
+    // The reverse way: a press in the panel reaches the host document, and its answer comes back.
+    await panel.locator('#toggle').click()
+    expect(await waitFor(async () => (await nodeState(run)).paused)).toBe(true)
+    expect(await waitFor(async () => (await drawn(panel)).state === 'Paused')).toBe(true)
+    expect((await drawn(panel)).toggle).toBe('Resume syncing')
+
+    // The panel is the integration's, so it is held with the hosts and counts as no page of the site.
+    const hosts = await hostsOf(run.app)
+    const hostView = hosts.find((each) => each.url === `${RUNNER_ORIGIN}/index.html` || each.url === `${RUNNER_ORIGIN}/`)
+    const panelView = hosts.find((each) => each.url === RUNNER_URL)
+    expect(hostView).toBeDefined()
+    expect(panelView).toBeDefined()
+    expect(panelView?.storagePath).toBe(hostView?.storagePath)
+    expect(panelView?.storagePath).not.toBeNull()
+    expect(await seam<number>(run.app, 'pagesAt', RUNNER_ORIGIN)).toBe(0)
+    expect(mainOutput(run.app)).not.toContain('uncaught exception')
+  } finally {
+    await run.close()
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('keeps the panel where it is put: it cannot be navigated away, and it ends with the sheet while the host goes on', async () => {
+  const run = await launchRunnerSite()
+  try {
+    const entry = await run.openEntry()
+    const panel = await openRunner(run, entry)
+    expect(await waitFor(async () => (await drawn(panel)).percent === String(NODE_STATUS.percent))).toBe(true)
+
+    await panel.evaluate(() => { window.location.href = `${location.origin}/index.html` }).catch(() => undefined)
+    await panel.evaluate(() => { window.open('https://example.org/', '_blank') }).catch(() => undefined)
+    expect(await waitFor(async () => pageAt(run.app, 'https://example.org') !== undefined, 1_500)).toBe(false)
+    expect(panel.url()).toBe(RUNNER_URL)
+    expect((await hostsOf(run.app)).filter((each) => each.url === RUNNER_URL)).toHaveLength(1)
+
+    await sheetOf(run.app)!.getByRole('button', { name: 'Close' }).click()
+    expect(await waitFor(async () => !(await hostsOf(run.app)).some((each) => each.url === RUNNER_URL))).toBe(true)
+    expect(await waitFor(() => pageAt(run.app, RUNNER_URL) === undefined && sheetOf(run.app) === undefined)).toBe(true)
+    expect(await seam<readonly string[]>(run.app, 'live')).toEqual([RUNNER_NODE])
+
+    // Opened again, it begins afresh and hears the host again.
+    const again = await openRunner(run, entry)
+    expect(await waitFor(async () => (await drawn(again)).percent === String(NODE_STATUS.percent))).toBe(true)
+    expect(mainOutput(run.app)).not.toContain('uncaught exception')
+  } finally {
+    await run.close()
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('offers no runner for a node whose declaration names none', async () => {
+  const run = await launchRunnerSite({ runner: null })
+  try {
+    const entry = await run.openEntry()
+    expect(await entry.locator('.entry-head').count()).toBe(1)
+    expect(await entry.locator('#section-runner').count()).toBe(0)
+    const reply = await entry.evaluate(async () => await (window as unknown as { orivonInternal: { request: (domain: string, body: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', { type: 'openRunner', id: 'builtin:none' }))
+    expect(reply).toMatchObject({ ok: false })
+  } finally {
+    await run.close()
+  }
+}, QA_TEST_TIMEOUT_MS)

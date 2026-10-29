@@ -184,7 +184,11 @@ export const runnerSheetOverlay: OverlayDef = {
     async function openPanel (entry: Held): Promise<void> {
       const mine = turn
       try {
-        const opened = await entry.open(placement, (reason) => { if (reason !== 'closed') panel = null })
+        const opened = await entry.open(placement, (reason) => {
+          if (reason === 'closed') return
+          panel = null
+          if (reason === 'gone') send({ type: 'failed' } satisfies RunnerSheetEvent)
+        })
         if (mine !== turn) { opened.close(); return }
         panel = opened
         opened.reposition()

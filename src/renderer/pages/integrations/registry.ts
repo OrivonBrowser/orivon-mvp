@@ -7,6 +7,7 @@ import type { EntrySection, IntegrationType, PageView, SidebarItem, TypeInfo, Ty
 import { entryView } from './views/entry-shell.js'
 import { pendingView } from './views/pending.js'
 import { scoresView } from './views/scores-header.js'
+import { runnerSection } from './views/sections/runner.js'
 import { typeListView } from './views/type-list.js'
 
 export type { EntrySection, PageContext, PageView, SidebarItem, TypeInfo, TypeView } from './types.js'
@@ -53,7 +54,9 @@ export const TYPE_VIEWS: Readonly<Partial<Record<IntegrationType, TypeView>>> = 
 }
 
 /** One per line; shown sorted by `order`. */
-export const ENTRY_SECTIONS: readonly EntrySection[] = []
+export const ENTRY_SECTIONS: readonly EntrySection[] = [
+  runnerSection
+]
 
 const sortedSections = [...ENTRY_SECTIONS].sort((a, b) => a.order - b.order)
 
