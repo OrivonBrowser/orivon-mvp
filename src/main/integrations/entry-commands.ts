@@ -1,0 +1,100 @@
+// What the page of one integration may ask: its detail, the row that answers a code for this integration alone, one of its
+// optional grants switched, and a restart of a built-in node. The record of what the person accepted is the shell's own, so
+// a change here is the person's, made on a page main served; nothing the integration or a site says reaches it.
+import { formatStandardCode, parseStandardCode } from '../../broker/policy/standard-code.js'
+import { entryUses } from '../../integrations/dependency-graph.js'
+import type { IntegrationGrant } from '../../integrations/grant-record.js'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { entryDetail, optionsFor } from './entry-detail.js'
+import type { DetailFacts, EntryDetail, LevelFact } from './entry-detail.js'
+import type { ChangeRefusal, IntegrationsService } from './integrations-service.js'
+
+export type EntryReply =
+  | { readonly ok: true }
+  | { readonly ok: false, readonly reason: ChangeRefusal | 'invalid-request' | 'unavailable' | 'failed' }
+
+export type DetailReply = EntryReply | { readonly ok: true, readonly entry: EntryDetail }
+
+const OK: EntryReply = { ok: true }
+const INVALID: EntryReply = { ok: false, reason: 'invalid-request' }
+const refused = (reason: ChangeRefusal): EntryReply => ({ ok: false, reason })
+
+/** The code a use is answered under: the module's, without a profile. */
+function moduleOf (code: string): string | undefined {
+  const parsed = parseStandardCode(code)
+  if (parsed === null) return undefined
+  return formatStandardCode({ name: parsed.name, major: parsed.major, minor: parsed.minor, ...(parsed.definer === undefined ? {} : { definer: parsed.definer }) })
+}
+
+export interface EntryCommands {
+  entry: (id: string) => Promise<DetailReply>
+  /** `chosen` is the id of the row to answer `code` for the integration `id` alone; null puts the browser's choice back. */
+  override: (id: string, code: string, chosen: string | null) => EntryReply
+  setGrant: (id: string, grant: string, on: boolean) => EntryReply
+  restart: (id: string) => EntryReply
+}
+
+export function entryCommands (service: IntegrationsService, facts: DetailFacts | undefined, log: (message: string) => void = console.warn): EntryCommands {
+  /** The row of an installed integration and the record of what the person accepted for it. */
+  const recordOf = (id: string): { row: IntegrationEntry, grant: IntegrationGrant } | undefined => {
+    const row = service.entries().find((each) => each.id === id)
+    const grant = row?.principal === undefined ? undefined : service.grants.get(row.principal)
+    return row === undefined || grant === undefined ? undefined : { row, grant }
+  }
+
+  const keep = (grant: IntegrationGrant): EntryReply => {
+    try {
+      service.grants.put(grant)
+      return OK
+    } catch (error) {
+      log(`[integrations] a change to the record of ${grant.principal} was not kept: ${String(error)}`)
+      return refused('not-saved')
+    }
+  }
+
+  return {
+    async entry (id) {
+      if (facts === undefined) return { ok: false, reason: 'unavailable' }
+      const first = service.entries().find((row) => row.id === id)
+      if (first === undefined) return refused('unknown-entry')
+      const [connection, score] = await Promise.all([
+        facts.connectionOf(first).catch((): 'not rated' => 'not rated'),
+        first.origin === undefined || facts.scoreOf === undefined ? Promise.resolve(undefined) : facts.scoreOf(first.origin).catch((): LevelFact | undefined => undefined)
+      ])
+      const all = service.entries()
+      const detail = entryDetail({ all, id, grant: first.principal === undefined ? undefined : service.grants.get(first.principal), facts, resolved: { connection, score } })
+      return detail === undefined ? refused('unknown-entry') : { ok: true, entry: detail }
+    },
+
+    override (id, code, chosen) {
+      const held = recordOf(id)
+      if (held === undefined) return refused('unknown-entry')
+      if (!entryUses(held.row).some((use) => use.code === code)) return INVALID
+      const all = service.entries()
+      const options = optionsFor(all, code, id)
+      if (chosen !== null && !options.some((option) => option.id === chosen)) return INVALID
+      const module = moduleOf(code)
+      const rest = Object.entries(held.grant.providerOverrides).filter(([each]) => each !== code && moduleOf(each) !== module)
+      const providerOverrides = Object.fromEntries(chosen === null ? rest : [...rest, [code, chosen]])
+      return keep({ ...held.grant, providerOverrides })
+    },
+
+    setGrant (id, grant, on) {
+      const held = recordOf(id)
+      if (held === undefined) return refused('unknown-entry')
+      const item = held.grant.grants.find((each) => each.id === grant)
+      // A grant the person cannot do without is a label, not a switch.
+      if (item === undefined || !item.optional) return INVALID
+      if (item.on === on) return OK
+      return keep({ ...held.grant, grants: held.grant.grants.map((each) => each === item ? { ...item, on } : each) })
+    },
+
+    restart (id) {
+      const restart = facts?.restarts.get(id)
+      if (restart === undefined) return { ok: false, reason: 'unavailable' }
+      // The node reports how it is doing as it starts, which the page reads from its health; the press does not wait for it.
+      restart().catch((error: unknown) => { log(`[integrations] restarting ${id} failed: ${String(error)}`) })
+      return OK
+    }
+  }
+}

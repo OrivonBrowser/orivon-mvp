@@ -215,7 +215,7 @@ verdict in `OFFICIAL_FUNCTION_REACH`, and one without a verdict counts as sendin
 
 After the plan, an install fetches the site's files if any item needs them, checks what each integration claims, asks the
 person once and then writes. The files are fetched and verified by the loader against the root the plan read, into a
-store of their own (`integrations/bundles/<originHash>/`), and are pinned only once the person agrees. The checks:
+store of their own (`integrations/bundles/<originHash>/`). They are pinned once the person agrees, except that a page node's bundle is pinned for its tests before the question and released on any refusal or cancel (unless another integration of the site runs from it). The checks:
 
 | Type | What is checked before the question |
 |---|---|
@@ -223,10 +223,26 @@ store of their own (`integrations/bundles/<originHash>/`), and are pinned only o
 | Catalogue | The feed is at the content identifier of its file and answers as a catalogue (`orivon-catalogue/1`, at most 2000 entries) |
 | Search | The address is one a search can be made with: `https`, with `%s` where the search goes |
 | Standard | The module is among the site's files, hashes to the declaration's hash, validates, defines the declared code, and a WebAssembly decoder it carries passes its own vectors in the decoder host |
+| Network node | A node that runs as a page names its page (an entry), and it is started as a host of its own over the files already pinned for it, so its tests run against what would be added. One that runs as a component is refused as a type this version cannot run yet |
 
 An integration that provides a code also runs the vectors of the module that defines it. The tests that passed are kept in
 the record and shown as 'Checked: N tests passed'. 'Verified implementation' needs every vector that ran to pass and at
 least one of them to have expected a value or a shape, so a run that passed only refusals does not earn it.
+
+A node is held to the vectors of the groups it declares, not to those of the whole module. A code on a profile
+(`ETH_NET_0_1_READONLY`) covers the groups of that profile only, so a node declared for it is not asked to broadcast, and the
+router never hands it a call for a group it did not declare. The vectors that run offline (the refusals of an address that
+is none, of a range too wide, of a transaction that is no transaction) go through the channel of the node's own host, below
+the adapter that tells an asker only 'unavailable', so a node passes by refusing with the code the standard names. A node
+that fails is refused before the question, with the code and the count ('Chain node did not pass the tests for
+ETH_NET_0_1_READONLY: 2 of 2 failed.'), and nothing it needed is kept: the host is stopped and its storage cleared, and the
+files pinned for the tests are released unless another integration of the site runs from them. A build that cannot start the
+host refuses the node rather than add it unchecked.
+
+A host is told, when it is started, which codes its declaration provides and the functions of each that a page answers, and `provide` refuses `invalid` for a code the declaration does not provide, a function the module does not define, a defined function the page lacks, and a group the browser answers itself.
+
+The question also says how well connected the node's content is: the level the person's Web3 Score providers give the
+content the node was pinned from, or 'Not rated'. The node's own claim about itself is never shown as a level.
 
 The question has one row for each grant of the integration itself and each group of each code it uses. A row the
 integration cannot work without has no switch and reads 'Required'; the others start on. A button that adds needs a

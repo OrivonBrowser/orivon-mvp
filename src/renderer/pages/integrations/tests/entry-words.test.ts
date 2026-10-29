@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest'
+import { dayWords, defaultChoice, scoreWords, shortHash, sinceWords, updateWords, useLine } from '../entry-words.js'
+import type { DetailUse } from '../types.js'
+
+const NOON = new Date(2026, 9, 21, 12, 0).getTime()
+
+const use = (extra: Partial<DetailUse> = {}): DetailUse => ({ code: 'ETH_NET_0_1_READONLY', words: 'Ethereum network (read)', optional: false, options: [], changeable: false, ...extra })
+
+describe('the words around the detail of an integration', () => {
+  it('says since the clock time for today and the day too for an earlier one', () => {
+    expect(sinceWords(new Date(2026, 9, 21, 10, 42).getTime(), NOON)).toBe('since 10:42')
+    expect(sinceWords(new Date(2026, 9, 3, 9, 5).getTime(), NOON)).toBe('since 3 Oct 2026, 09:05')
+    expect(sinceWords(new Date(2025, 9, 21, 10, 42).getTime(), NOON)).toBe('since 21 Oct 2025, 10:42')
+  })
+
+  it('shortens a hash to eight characters and words the version with the day it was added', () => {
+    expect(shortHash('3fa9c01d77aa51b0c2')).toBe('3fa9c01d')
+    expect(dayWords(new Date(2026, 9, 3).getTime())).toBe('3 Oct 2026')
+    expect(updateWords({ hash: '3fa9c01d77aa51b0c2', installedAt: new Date(2026, 9, 3).getTime() })).toBe('Version 3fa9c01d · added 3 Oct 2026')
+    expect(updateWords({ installedAt: 1 })).toBe('Ships with Orivon')
+  })
+
+  it('words the score, who answers a code, and the first choice of the list', () => {
+    expect(scoreWords({ level: 3, by: 'Attila' })).toBe('Web3 Score L3 · Attila')
+    expect(useLine(use({ answeredBy: 'Helios' }))).toBe('Ethereum network (read) · answered by Helios')
+    expect(useLine(use())).toBe('Ethereum network (read) · no provider yet')
+    expect(defaultChoice(use({ browserDefault: 'Helios' }))).toBe('Browser default (Helios)')
+    expect(defaultChoice(use())).toBe('Browser default')
+  })
+})

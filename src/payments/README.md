@@ -1,0 +1,38 @@
+# `src/payments/`: the route planner for a payment
+
+**What lives here.** The vocabulary of a payment route (`types.ts`: the ask, what a person holds, a quote request, a leg, a
+route), the two halves of a facilitator (`facilitator.ts`: `quote` for ranking and every render of the sheet, `prepare` for the
+moment after Pay), the check on every answer a quoter gives (`check-quote.ts`), the composition of legs into routes
+(`compose.ts`), the weakest-leg score (`weakest-leg.ts`), the rules a person sets per payment type (`rules.ts`), the ranking
+(`rank.ts`) and the decimal-to-base-unit arithmetic they share (`units.ts`). The design is in
+[`ADR-TBD-a-payment-route-is-as-trustworthy-as-its-weakest-leg-and-rules-are-allow-and-deny-lists`](../../docs/decisions/ADR-TBD-a-payment-route-is-as-trustworthy-as-its-weakest-leg-and-rules-are-allow-and-deny-lists.md).
+
+**What it depends on.** The pure modules of `src/wallet/`: the pinned token table (`src/wallet/eth/tokens.ts`, the only source of
+a token and its decimals) and the encoders it needs from `src/wallet/eth`, the one place that may use `viem`. Nothing else.
+
+**What it must never import.** `electron`, `node:*`, `src/main/`, `src/broker/`, `src/loader/`, or anything that performs I/O. A
+quoter, a clock and a price source are handed in. `src/wallet/` never imports this directory; the direction is one way.
+
+**Tied to Electron?** No: pure data and decisions.
+
+**Owner stream.** `broker`, as for [`src/integrations/`](../integrations/).
+
+**Amounts are `bigint` base units.** A decimal string becomes units with the asset's decimals and is refused when it would have
+to be rounded, is zero or does not fit; nothing passes through `Number` or `parseFloat`.
+
+## Design notes
+
+**A quote request names a pair and an amount, nothing else.** `compose.ts` derives every request from the accepts and the list of
+supported assets, so the same ask makes the same requests whatever the person holds. Holdings are read only after the quotes have
+returned. An address, a refund key or an invoice never goes into a quote; they go to `prepare`, which main calls after Pay.
+
+**The browser checks every answer.** `check-quote.ts` drops a leg whose pair differs from the request, whose output is below the
+amount asked, that has expired, or whose mechanism the quoter did not declare. The provider of a leg is the quoter's origin, never
+a field of the answer. The work is bounded before any call: a fixed number of quote calls per ask, and a few legs kept per answer.
+
+**Rules are an allow list and a deny list, and the funds that leave pick them.** A route is judged by the rules of the payment type
+of its first leg's source, never of the accept, so a page cannot choose which rules apply by listing a different accept.
+`ignoreOnce` is a parameter of one call and is never part of the stored rules.
+
+**The ranking is a total order.** `not-rated` is a value of its own in the comparator, a NaN or a missing number is read as the
+worst value, and ties end on the route id, so the same routes in any input order rank the same.

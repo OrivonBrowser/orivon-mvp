@@ -3,6 +3,7 @@
 import type { Integration, StandardCode } from '../../contracts/index.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import type { Section } from '../../standards/floors.js'
+import { answersGroup } from '../standards/standard-router.js'
 import type { ProviderTable } from '../standards/standard-router.js'
 import { CHANNEL_WORDS, OFFICIAL_FUNCTION_REACH, REACH_CLASS_BY_TYPE, isOfficialModule } from './reach-tables.js'
 import type { Reach } from './reach-tables.js'
@@ -77,8 +78,11 @@ function flagsOf (code: StandardCode, moduleCode: string | undefined, groups: re
 /** Who answers the code now, as the router picks: the browser for a code or group it answers itself, else the providers in the person's order. */
 function answerersOf (view: StandardRegistryView, providers: ProviderTable | undefined, moduleCode: string, code: StandardCode, groups: readonly PlannedGroup[]): readonly Answerer[] {
   if (providers === undefined) return []
-  const asks = groups.length === 0 ? [view.isCoreAnswered(code)] : groups.map((group) => view.isCoreAnswered(code, group.id))
-  const rows = asks.flatMap((core) => core ? providers.coreFor(moduleCode) : providers.providersFor(moduleCode))
+  const ids = groups.length === 0 ? [undefined] : groups.map((group) => group.id)
+  const rows = ids.flatMap((group) => {
+    const table = view.isCoreAnswered(code, group) ? providers.coreFor(moduleCode) : providers.providersFor(moduleCode)
+    return group === undefined ? table : table.filter((provider) => answersGroup(provider, moduleCode, group))
+  })
   const seen = new Set<string>()
   return rows.filter(({ id }) => !seen.has(id) && seen.add(id)).map(({ id, name, where }) => ({ id, name, where }))
 }
