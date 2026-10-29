@@ -3,7 +3,7 @@
 // disk is trusted no more than the node. Everything here is an optimisation: an error is logged once and the
 // chunk is fetched again. README.md's Design notes say why the file is shaped as it is.
 
-import { mkdirSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { StatementSync } from 'node:sqlite'
@@ -43,6 +43,8 @@ const WAL_LIMIT_BYTES = 8 * 1024 * 1024
 const SCHEMA_VERSION = 1
 const MINUTE_MS = 60_000
 const ADDRESS = /^[0-9a-f]{64}$/
+/** A partition key as `partitionStoreKey` makes it: base64url of a sha256. */
+const SITE_KEY = /^[A-Za-z0-9_-]{43}$/
 /** SQLite's primary result codes for a file that is not, or is no longer, a sound database (SQLITE_CORRUPT, SQLITE_NOTADB). */
 const DAMAGED = [11, 26]
 
@@ -67,6 +69,9 @@ interface Statements {
   readonly removeChunk: StatementSync
   readonly removeAge: StatementSync
   readonly oldest: StatementSync
+  readonly siteBytes: StatementSync
+  readonly removeSiteAge: StatementSync
+  readonly removeSiteChunks: StatementSync
 }
 
 interface Waiting {
@@ -143,7 +148,10 @@ function attach (path: string): { db: DatabaseSync, statements: Statements, byte
       touchKey: db.prepare('UPDATE age SET used = ? WHERE id = (SELECT id FROM chunk WHERE site = ? AND address = ?)'),
       removeChunk: db.prepare('DELETE FROM chunk WHERE id = ?'),
       removeAge: db.prepare('DELETE FROM age WHERE id = ?'),
-      oldest: db.prepare('SELECT id, size FROM age ORDER BY used, id LIMIT ?')
+      oldest: db.prepare('SELECT id, size FROM age ORDER BY used, id LIMIT ?'),
+      siteBytes: db.prepare('SELECT coalesce(sum(size), 0) AS total FROM age WHERE id IN (SELECT id FROM chunk WHERE site = ?)'),
+      removeSiteAge: db.prepare('DELETE FROM age WHERE id IN (SELECT id FROM chunk WHERE site = ?)'),
+      removeSiteChunks: db.prepare('DELETE FROM chunk WHERE site = ?')
     }
     return { db, statements, ...counters(db) }
   } catch (error) {
@@ -263,6 +271,38 @@ export class SwarmChunkDatabase {
     if (this.touched.size > 0) this.schedule()
   }
 
+  /**
+   * Deletes every row kept under the partition keys `sites` (`partitionStoreKey`), and what still waits to be written for them, and says how
+   * many rows went. Unlike the rest of this class it throws when rows may remain: the person asked for them gone. A file that is damaged or
+   * of another layout is made again, which deletes them as well.
+   */
+  forget (sites: readonly string[]): number {
+    if (!sites.every((site) => SITE_KEY.test(site))) throw new Error('a site to forget is not a partition key')
+    const keys = new Set(sites)
+    this.dropWaiting(keys)
+    if (keys.size === 0 || (this.statements === undefined && !existsSync(join(this.options.dir, swarmChunkFile(this.options.salt))))) return 0
+    const statements = this.use()
+    if (statements === undefined) throw new Error('the chunk store could not be opened')
+    try {
+      const { removed, freed } = this.write(() => {
+        let removed = 0
+        let freed = 0
+        for (const site of keys) {
+          freed += Number((statements.siteBytes.get(site) as { total: number }).total)
+          statements.removeSiteAge.run(site)
+          removed += Number(statements.removeSiteChunks.run(site).changes)
+        }
+        return { removed, freed }
+      })
+      this.bytes = Math.max(0, this.bytes - freed)
+      return removed
+    } catch (error) {
+      this.fail('write', error)
+      if (!isDamage(error)) throw error
+      return 0
+    }
+  }
+
   /** Writes what waits and lets go of the file; a later use opens it again. */
   close (): void {
     this.flush()
@@ -292,6 +332,13 @@ export class SwarmChunkDatabase {
       this.clockWall = now
     }
     return this.clock
+  }
+
+  /** Forgets what is queued, written or marked, for the partition keys in `keys`. */
+  private dropWaiting (keys: ReadonlySet<string>): void {
+    for (const [id, row] of this.waiting) if (keys.has(row.site)) this.waiting.delete(id)
+    for (const [id, touch] of this.touched) if (keys.has(touch.site)) this.touched.delete(id)
+    for (const id of this.noted.keys()) if (keys.has(id.slice(0, id.indexOf('\n')))) this.noted.delete(id)
   }
 
   /** Queues the mark of a row as used now, at most once in a minute for the same row. */

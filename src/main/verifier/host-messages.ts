@@ -291,6 +291,7 @@ export function isHostReplyValue<K extends HostRequest['kind']> (kind: K, value:
     case 'ipfs-add': return isCodeReply(value, (reply) => typeof reply['cid'] === 'string' && CID_TEXT.test(reply['cid']))
     case 'ipfs-pin': return isCodeReply(value, (reply) => isPin(reply['pin']))
     case 'ipfs-pins': return isCodeReply(value, (reply) => Array.isArray(reply['pins']) && reply['pins'].length <= MAX_PINS && reply['pins'].every(isPin))
+    case 'swarm-forget': return isRecord(value) && isCount(value['removed'])
     case 'name-records': return isCodeReply(value, isNameRecordsAnswer)
     default: return false
   }

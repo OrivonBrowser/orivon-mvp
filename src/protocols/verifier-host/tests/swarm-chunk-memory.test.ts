@@ -17,6 +17,7 @@ import { A, fakeSwarm, text } from '../../swarm/tests/swarm.test-helpers.js'
 import { SwarmChunkDatabase } from '../swarm-chunk-database.js'
 import { swarmChunkFile } from '../swarm-chunk-files.js'
 import { KeptChunkMemory } from '../swarm-chunk-memory.js'
+import { chunkStoreKeys } from '../swarm-chunk-sites.js'
 
 const SALT = 'ab'.repeat(32)
 const SITE = 'https://one.example'
@@ -287,5 +288,22 @@ describe('a Swarm gatherer over the chunk database', () => {
     expect(text(await read(site, '/style.css'))).toBe('body{}')
     expect(asked(second.swarm.requests).length).toBeGreaterThan(0)
     expect(databases[1]!.refused).toBeGreaterThan(0)
+  })
+})
+
+describe('forgetting a partition\'s chunks', () => {
+  it('reaches what the direct route and each tunnel kept for it, and no other partition\'s', () => {
+    const store = new Map<string, Uint8Array>()
+    const refs = Array.from({ length: 5 }, (_, i) => buildFile(new Uint8Array(4096).fill(i + 1), store).ref)
+    const disk = database()
+    const routes = ['', 'nym', 'socks5', 'integration'] as const
+    routes.forEach((route, at) => { new KeptChunkMemory(disk, route).remember(SITE, refs[at]!, store.get(refs[at]!)!) })
+    new KeptChunkMemory(disk).remember('https://two.example', refs[4]!, store.get(refs[4]!)!)
+    disk.flush()
+
+    expect(disk.forget(chunkStoreKeys(SALT, SITE))).toBe(4)
+
+    routes.forEach((route, at) => { expect(disk.get(route === '' ? SITE : `${route}\n${SITE}`, refs[at]!), route).toBeUndefined() })
+    expect(disk.get('https://two.example', refs[4]!)).toEqual(store.get(refs[4]!))
   })
 })

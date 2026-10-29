@@ -1,10 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { request } from 'node:https'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
 import type { FromHost, HostConfig } from '../protocol.js'
 import { schemeOfRow, startHost } from '../service.js'
 import { startProtocols } from '../protocols.js'
 import { partitionStoreKey } from '../partition-key.js'
+import { chunkStoreKeys } from '../swarm-chunk-sites.js'
 import { DEFAULT_LOAD_ORDER, setMode, withIpfsSource } from '../../resolution/load-order.js'
 import { BUILTIN_PROTOCOLS } from '../../builtin.js'
 import type { HostDeps, RunningHost } from '../service.js'
@@ -210,6 +214,55 @@ describe('startHost with Swarm', () => {
 /** A page the person is looking at, and a link on it that the person pressed. */
 const DOCUMENT = { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }
 const PRESS = { 'sec-fetch-mode': 'navigate', 'sec-fetch-user': '?1' }
+
+describe('startHost with the Swarm chunk store', () => {
+  const ENDPOINT = 'https://swarm.endpoint'
+  const SALT = 'ab'.repeat(32)
+  const dirs: string[] = []
+  afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
+
+  /** A host that reads Swarm from `chunks` and keeps what it reads in `dir`. */
+  async function hostOver (dir: string, chunks: Map<string, Uint8Array>): Promise<RunningHost> {
+    const swarm = fakeSwarm(chunks)
+    const host = await startHost(config({ swarmEndpoints: [ENDPOINT], swarmChunks: { dir, salt: SALT } }), deps({ fetch: async (url, init) => await swarm.fetch(url, { headers: {}, signal: init?.signal ?? new AbortController().signal }) }))
+    running.push(host)
+    return host
+  }
+
+  it('serves a site from disk after the node is gone, and from nowhere once the shell asked it to forget the site\'s partition', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orivon-service-chunks-'))
+    dirs.push(dir)
+    const chunks = new Map<string, Uint8Array>()
+    const cid = referenceCid(buildSite({ 'index.html': '<h1>kept</h1>' }, chunks))
+    const name = `${cid}.bzz.orivon`
+    const partition = `https://${name}`
+
+    expect(await get((await hostOver(dir, chunks)).port, name), 'read from the node').toEqual({ status: 200, body: '<h1>kept</h1>' })
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    const offline = await hostOver(dir, new Map())
+    expect(await get(offline.port, name), 'kept on disk').toEqual({ status: 200, body: '<h1>kept</h1>' })
+
+    const reply = await offline.answer({ kind: 'swarm-forget', sites: chunkStoreKeys(SALT, partition) })
+    expect(reply).toEqual({ removed: expect.any(Number) })
+    expect((reply as { removed: number }).removed).toBeGreaterThan(0)
+    const forgotten = await hostOver(dir, new Map())
+    expect((await get(forgotten.port, name)).status, 'nothing kept').not.toBe(200)
+  })
+
+  it('refuses a list of more partitions than a request may carry, and a key that is no partition\'s', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orivon-service-chunks-'))
+    dirs.push(dir)
+    const host = await hostOver(dir, new Map())
+    await expect(host.answer({ kind: 'swarm-forget', sites: Array.from({ length: 257 }, () => chunkStoreKeys(SALT, 'x')[0]!) })).rejects.toThrow(/at once/)
+    await expect(host.answer({ kind: 'swarm-forget', sites: ['https://one.example'] })).rejects.toThrow(/partition key/)
+  })
+
+  it('has nothing to forget when the profile keeps no chunks', async () => {
+    const host = await startHost(config(), deps())
+    running.push(host)
+    expect(await host.answer({ kind: 'swarm-forget', sites: chunkStoreKeys(SALT, 'https://one.example') })).toEqual({ removed: 0 })
+  })
+})
 
 describe('startHost with the IPFS node', () => {
   const NODE = 'http://127.0.0.1:20123'

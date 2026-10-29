@@ -5,6 +5,7 @@ import { BlockCache } from '../gateways/cache.js'
 import type { BlockMemory, SharedFetch } from '../gateways/cache.js'
 import type { Refusal } from '../resolution/providers.js'
 import type { SwarmChunkDatabase } from './swarm-chunk-database.js'
+import { chunkSite } from './swarm-chunk-sites.js'
 
 export class KeptChunkMemory implements BlockMemory {
   private readonly memory = new BlockCache()
@@ -60,6 +61,6 @@ export class KeptChunkMemory implements BlockMemory {
   }
 
   private site (partition: string): string {
-    return this.namespace === '' ? partition : `${this.namespace}\n${partition}`
+    return chunkSite(this.namespace, partition)
   }
 }
