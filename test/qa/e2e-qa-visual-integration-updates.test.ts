@@ -110,7 +110,7 @@ for (const scheme of SCHEMES) {
         const fit = await panelFits(panel)
         check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
         await state(check, app, `integration-update-prompt-${scheme}`, {
-          expected: `A question panel floats under the address pill. Its header names "${ORIGIN}" and, at the right end of the same line, a small amber shield outline with "L3 · Attila". The title reads "Update 2 integrations from ${ORIGIN}?" and the message "${ORIGIN} has a new version of these integrations that asks for more." One dim fact line, "Web3 Score: L3 by Attila". Two rows, each with a small icon, its words and a rounded risk chip at the right: "Ethereum network (read) · answered by Helios" with the code "ETH_NET_0_1_READONLY" in small grey type and two dim lines under it, and "Runs while the browser runs" with a switch that is on. Every row is named under the integration it belongs to, Site score and Site search. Below the rows two buttons: Keep the old version as plain text and Update filled. Nothing is cut or overlaps.`,
+          expected: `A question panel floats under the address pill. Its header names "${ORIGIN}" and, at the right end of the same line, a small amber shield outline with "L3 · Attila". The title reads "Update 2 integrations from ${ORIGIN}?" and the message "${ORIGIN} has a new version of these integrations that asks for more." One dim fact line, "Web3 Score: L3 by Attila". Two rows, each with a small icon, its words and a rounded risk chip at the right: "Ethereum network (read) · answered by Helios" with the dim word "Required" under it, the integration it belongs to ("Site score"), the code "ETH_NET_0_1_READONLY" in small grey type and two more dim lines, and no switch; and "Runs while the browser runs" with a Medium chip, a switch that is on and the integration it belongs to ("Site search") under its words. Below the rows two buttons: Keep the old version as plain text and Update filled. Nothing is cut or overlaps.`,
           action: 'Asked the panel the question an update of two integrations draws, through the test hook.',
           ignore: [FIXTURE_ADDRESS]
         })
@@ -146,10 +146,18 @@ for (const scheme of SCHEMES) {
         check('one card names the integration, what it is and why it waits', cards[0]?.name === 'Site search' && cards[0].state === 'Needs your OK: new publisher', JSON.stringify(cards))
         const buttons = await popup.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>('#integrations .integration-card button')).filter((button) => button.offsetParent !== null).map((button) => button.textContent ?? ''))
         check('it offers Review and Remove, and not the button into the Integrations page', buttons.join('|') === 'Review|Remove', JSON.stringify(buttons))
+        // The window is short for five groups of cards, so the popup scrolls inside itself: it is read at its end, where the group is.
+        await popup.evaluate(() => { const page = document.querySelector('.page'); page?.scrollTo(0, page.scrollHeight) })
         await popup.mouse.move(1, 1)
+        const seen = await popup.evaluate(() => {
+          const card = document.querySelector('#integrations .integration-card')?.getBoundingClientRect()
+          const actions = document.querySelector('#integrations .stop-actions')?.getBoundingClientRect()
+          return { whole: card !== undefined && actions !== undefined && card.top >= 0 && actions.bottom <= window.innerHeight }
+        })
+        check('the card and its buttons are whole inside the popup once it is scrolled to its end', seen.whole, JSON.stringify(seen))
         await state(check, app, `health-new-publisher-${scheme}`, {
-          expected: 'The Available networks popup hangs under the toolbar button. The four node cards (Ethereum light client, IPFS node, Swarm node, Nym tunnel) are as in the plain popup. Under them a heading "Integrations" with the grey line "Installed from a site, and not working now." and one card: the name "Site search" on the left and "search engine" in grey on the right, under them in amber "Needs your OK: new publisher", and under that two small outlined buttons side by side, "Review" in the accent colour and "Remove" in red. There is no "Open in Integrations" button. Nothing overlaps and no text is cut.',
-          action: 'Added a site\'s search integration, restarted the browser with the site\'s name controlled by another account, let the standing look at the site run, and opened the Available networks popup from the toolbar.',
+          expected: 'The Available networks popup hangs under the toolbar button and is scrolled to its end, so its own scrollbar thumb sits at the bottom of the right edge. The four node cards (Ethereum light client, IPFS node, Swarm node, Nym tunnel) are as in the plain popup. Under them a heading "Integrations" with the grey line "Installed from a site, and not working now." and one card: the name "Site search" on the left and "search" in grey on the right, under them in bold amber-brown "Needs your OK: new publisher", and under that two small outlined buttons side by side, "Review" in the accent colour and "Remove" in red, both whole and above the popup\'s bottom edge. There is no "Open in Integrations" button. Nothing overlaps and no text is cut.',
+          action: 'Added a site\'s search integration, restarted the browser with the site\'s name controlled by another account, let the standing look at the site run, opened the Available networks popup from the toolbar and scrolled it to its end.',
           pointer: 'keep'
         })
       })
