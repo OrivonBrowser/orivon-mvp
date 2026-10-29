@@ -82,9 +82,9 @@ read and is not a task of the queue, so it runs beside the question being answer
 fetches again when it follows the app to a new version, after discarding the first result; a keeper's cancel discards
 while a download is landing; an update check, `applyUpdate` and the name check's same-manifest fetch run when no visit
 holds the queue; and two integration installs of one origin share the integration store's own folder, which no queue
-covers. A result its owner neither installs nor discards keeps its area until the next start, when
-`restorePinnedServing` sweeps every area no fetch holds; `beginStaging` sweeps before it issues an area too, so a crashed
-run's leftovers never outlive the next fetch of their origin.
+covers. A result its owner declines is ended with `discardFetched`. A crashed run's leftovers are swept: `restorePinnedServing`
+sweeps every area no fetch holds at the next start, and `beginStaging` sweeps before it issues an area too, so they never
+outlive the next fetch of their origin.
 
 **A staged file is hashed by reading it back, not as its bytes arrive**, because the leaf
 preimage puts the content's length before the content, and a declared `Content-Length` is

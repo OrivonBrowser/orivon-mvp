@@ -31,6 +31,7 @@ import type { Fetch, StagedAsset } from './fetch/bundle.js'
 import { installAndNotify } from './cache/install.js'
 import { parseDdocDeclaration } from './ddoc-declaration.js'
 import type { DdocDeclaration } from './ddoc-declaration.js'
+import { clearStagingOf } from './cache/storage.js'
 import type { LoaderStorage } from './cache/storage.js'
 import { originFromUrl } from '../broker/policy/origin.js'
 import { checkRecord, checkedRecently, loadCheckRecord, pinnedManifestLeaf, saveCheckRecord, validatorsForPin } from './fetch/update-check.js'
@@ -226,6 +227,9 @@ export interface Loader extends AppUpdateApi, FirstVisitApi {
    */
   reconsider(canonicalOrigin: string, manifest: Manifest, tree: BundleTree, entries: readonly StagedAsset[], declaration: DdocDeclaration | undefined, content: ContentAddress | undefined, context: LoadContext): Promise<LoadResult>
 
+  /** Ends the staging area of a fetched result its owner declines to install, so a declined update leaves no bundle on disk. */
+  discardFetched(canonicalOrigin: string, entries: readonly StagedAsset[]): Promise<void>
+
   /**
    * The pin currently on disk for `origin`, or `null` if never pinned or
    * unreadable -- `../main/browsing/site-trust.js`'s own read of what is
@@ -305,6 +309,12 @@ export function createLoader (options: CreateLoaderOptions): Loader {
     return await decideAndRoute(options, fetched.canonicalOrigin, fetched.manifest, fetched.tree, fetched.entries, fetched.declaration, content, context)
   }
 
+  async function discardFetched (canonicalOrigin: string, entries: readonly StagedAsset[]): Promise<void> {
+    await clearStagingOf(options.storage, canonicalOrigin, entries).catch((error: unknown) => {
+      console.error('[loader] could not clear a declined bundle\'s staging area', canonicalOrigin, error)
+    })
+  }
+
   async function reconsider (
     canonicalOrigin: string,
     manifest: Manifest,
@@ -352,5 +362,5 @@ export function createLoader (options: CreateLoaderOptions): Loader {
 
   const manifestAt = rememberingManifestReader(options.fetch, options.resolve)
 
-  return { ...createFirstVisit(options, contentOf, manifestAt), load, reconsider, installFetched, applyUpdate, pinFor, ddocFor, quietOffers: async (origin) => await readQuietOffers(options.storage, origin), keepQuiet: async (origin, offer) => { await writeQuietOffer(options.storage, origin, offer) }, manifestFor, manifestAt }
+  return { ...createFirstVisit(options, contentOf, manifestAt), load, reconsider, installFetched, discardFetched, applyUpdate, pinFor, ddocFor, quietOffers: async (origin) => await readQuietOffers(options.storage, origin), keepQuiet: async (origin, offer) => { await writeQuietOffer(options.storage, origin, offer) }, manifestFor, manifestAt }
 }
