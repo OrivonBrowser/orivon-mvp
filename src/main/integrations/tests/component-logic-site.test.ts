@@ -33,7 +33,7 @@ describe('the logic component\'s site', () => {
 
   it('lists every file it ships as an asset, so an install fetches the glue and each core module beside the module', () => {
     const manifest = JSON.parse(site['.well-known/orivon.json'] as string) as { assets: string[] }
-    expect(manifest.assets.sort()).toEqual([...Object.keys(componentLogicFiles()), 'app.js'].sort())
+    expect(manifest.assets.sort()).toEqual(Object.keys(componentLogicFiles()).sort())
     expect(manifest.assets).toEqual(expect.arrayContaining(['logic/component-logic.wasm', 'logic/component-logic.p2/component-logic.js', 'logic/component-logic.p2/component-logic.core.wasm']))
   })
 

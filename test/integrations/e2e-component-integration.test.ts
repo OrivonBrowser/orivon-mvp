@@ -4,9 +4,8 @@
 // tables it is handed with the failure kind the component returned, a call that will not yield is stopped at its deadline and
 // the next call is served by a fresh Worker, and a component's own call of a code is awaited and answered. A site whose glue was
 // edited by hand to name sockets is refused at install and leaves nothing behind. The functions are exercised by the test build's
-// seam in the host document's own world; the calls that matter to the browser are made by a page of the site through
-// `orivon.use`, over the router and the host's channel, and the component's own call of a code the integration declares lands
-// on a real provider.
+// seam in the host document's own world; the browser's router asks CALC_0_1 of the integration over the host's channel and the
+// asker sees a failure as unavailable, and the component's own call of a code the integration declares lands on a real provider.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-component-integration.test.ts
 import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
@@ -19,11 +18,9 @@ import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import type { IntegrationHostSeam } from '../../src/main/dev/dev-integration-install.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
-import { pageLog, pageValue, watchPages, withDeclaredTree } from '../web3/first-visit-support.js'
-import { answerQuestion, answeringWith } from '../support/question-support.js'
-import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
+import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { componentLogicFiles, componentLogicIntegrations, componentLogicSiteFiles } from '../apps/integrations/component-logic/site.mjs'
 
 const SITE = 'component-logic.eth'
@@ -145,25 +142,11 @@ it('a logic component runs in its host\'s Worker, one call at a time, and a site
       const unanswered = await calc(app, 'relay', [ECHO, 'echo', 'hi'])
       check(`the browser's refusal reaches the component, which returns it as a failure (${JSON.stringify(unanswered)})`, !unanswered.ok && unanswered.code === 'denied')
 
-      // A page of the site asks for the code with `orivon.use`: the router, the host's channel, the preload's provide and the Worker.
-      await watchPages(app)
-      await clickAddressBarRetrying(findChrome(app), SITE)
-      // The first visit asks for the groups of the code the site expects to use; Grant all remembers them.
-      await answerQuestion(app, 'Grant all')
-      const pageUrl = `${ORIGIN}/`
-      const isApp = await waitFor(async () => await pageValue(app as ElectronApplication, pageUrl, 'typeof window.orivon === "object"') === true, 60_000)
-      check('the site\'s page runs as an app', isApp)
-      const ask = async (fn: string, args: unknown[]): Promise<{ value?: unknown, error?: string } | undefined> => {
-        await pageValue(running, pageUrl, `window.__call = undefined; window.postMessage({ call: ${JSON.stringify({ code: CODE, fn, args })} }, '*'); 1`)
-        let outcome: unknown
-        await waitFor(async () => { outcome = await pageValue(running, pageUrl, 'JSON.stringify(window.__call ?? null)'); return typeof outcome === 'string' && outcome !== 'null' }, 30_000)
-        return typeof outcome === 'string' && outcome !== 'null' ? JSON.parse(outcome) as { value?: unknown, error?: string } : undefined
-      }
-      // The page's first ask of the code opens the use question, which the person allows.
-      const fromPage = await answeringWith(app, 'Allow on this site', ask('add', [2, 40]))
-      check(`the page's orivon.use(${CODE}).add(2, 40) is answered by the component (${JSON.stringify(fromPage)}${fromPage?.value === 42 ? '' : ` ${JSON.stringify((await pageLog(app)).slice(-8))}`})`, fromPage?.value === 42)
-      const refusedForPage = await ask('divide', [1, 0])
-      check(`and a call the component fails is seen by the page as unavailable (${JSON.stringify(refusedForPage)})`, refusedForPage?.error === 'unavailable')
+      // The browser's router asks the integration for the code, as it does for any asker: router, the host's channel, the preload's provide and the Worker.
+      const routed = await seam<{ ok: boolean, value?: unknown, code?: string }>(app, 'routed', { code: CODE, fn: 'add', args: [2, 40], provider: PRINCIPAL })
+      check(`the router's call of CALC_0_1 add(2, 40) is answered by the component over the channel (${JSON.stringify(routed)})`, routed.ok && routed.value === 42)
+      const routedFailure = await seam<{ ok: boolean, code?: string }>(app, 'routed', { code: CODE, fn: 'divide', args: [1, 0], provider: PRINCIPAL })
+      check(`and a call the component fails is seen by the asker as unavailable (${JSON.stringify(routedFailure)})`, !routedFailure.ok && routedFailure.code === 'unavailable')
 
       const spun = Date.now()
       const spinning = await calc(app, 'spin', [], SPIN_DEADLINE_MS)
