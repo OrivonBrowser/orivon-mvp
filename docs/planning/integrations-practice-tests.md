@@ -2414,6 +2414,43 @@ PT-FX-19b-2  A provider record whose relay does not answer delays no load
   Status:    open
 ````
 
+### FX-26 The IPFS node with add and pin, rebuilt on the node source that finds a relayed provider and walks wider
+
+````
+PT-FX-26-1  A file announced a moment ago, whose only provider is behind a relay, opens in seconds through the shipped node on Windows and macOS
+  Added:     2026-10-28, FX-26, branch wip/int-FX-26
+  Check:     With the node folder pinned in resources/ipfs-node/ipfs-node.json running, an ipfs:// address of a file that was announced less than a minute ago, and whose only provider record carries a /p2p-circuit address, loads within about 30 seconds
+  Why here:  The node's native tests find a provider on loopback; how long a fresh announcement takes to reach a node on a home network depends on the public DHT and on a relay, and Windows and macOS differ in how the host opens the node's sockets
+  Setup:     The relay and the Kubo node of PT-FX-19b-1, with the relay limits raised and the Kubo node's ipfs id showing a /p2p-circuit address. Three files of 1 MB with random bytes, each added on the Kubo node and provided (ipfs routing provide <cid>) one after the other, just before it is opened. A Windows computer and a macOS computer with a test build of this branch and the node's files from the manifest; a fresh profile on each, not on the Kubo node's network
+  Steps:     1. Launch through the system's headless launcher. 2. Provide the first file, then at once open ipfs://<its CID> and time the load. 3. Clear the site's data, provide the second file, open it and time the load. 4. Repeat with the third file. 5. Quit Orivon
+  Expected:  Each of the three files shows within about 30 seconds (2 to 7 seconds on GitHub's runners), and none takes minutes
+  Failure:   A load that takes minutes, or never ends while the same address loads from a public gateway: the lookup returned the provider without its relay address and dropped it, so the node is not the build this manifest names. Read the node's log for the lookup it walked
+  Evidence:  The three timings, the provider addresses ipfs routing findprovs prints for each CID, and a screenshot of one loaded page
+  Status:    open
+
+PT-FX-26-2  The wider walk of a lookup that finds no provider stays inside the host's socket limit and leaves Orivon responsive on Windows and macOS
+  Added:     2026-10-28, FX-26, branch wip/int-FX-26
+  Check:     While the node walks the network for a CID nobody provides, its process holds at most 300 sockets (the limit the host sets for it), no UDP socket, and the browser answers clicks and tab switches meanwhile
+  Why here:  The walk asks 10 peers at a time and holds up to 64 connections and 32 dials for each lookup (the earlier build: 3, 16 and 8); the 300-socket limit and the cost of that many sockets differ by system and are not measured by a spec on Windows or macOS
+  Setup:     A Windows computer (netstat -ano) and a macOS computer (lsof -nP -i) with a test build of this branch and the node's files from the manifest; a fresh profile; the network up. A CID that no one provides: ipfs add --only-hash of 1 MB of random bytes
+  Steps:     1. Launch through the system's headless launcher and open ipfs://<that CID> in three tabs at once. 2. Get the node's process id from app.getAppMetrics(), the entry whose serviceName is 'Orivon IPFS node'. 3. Every second for 60 seconds count that process id's TCP sockets and list its UDP sockets, and switch between the tabs twice. 4. Quit Orivon
+  Expected:  The socket count never passes 300, there is no UDP socket in any sample, and every tab switch answers at once
+  Failure:   A count above 300 means the host's limit no longer bounds the walks together. A stuck tab switch means the node's sockets starve the shell on that system. Either one sends the build back to a narrower walk
+  Evidence:  The 60 samples (count and UDP lines) and the process id
+  Status:    open
+
+PT-FX-26-3  The rebuilt node still adds, pins and reads back after a restart on Windows and macOS
+  Added:     2026-10-28, FX-26, branch wip/int-FX-26
+  Check:     The node folder pinned in resources/ipfs-node/ipfs-node.json, now built on the source with the wider walk, answers /health with add and pin in x-orivon-node-features, and a 2 MB file added through POST /orivon/add and pinned reads back from the node's own store after a restart
+  Why here:  PT-FX-19-2 ran this with the earlier build; the WebAssembly differs, and the host's JSPI bridge behaves differently on each system
+  Setup:     A Windows computer and a macOS computer with this branch checked out, npm install run, and the node's files in resources/ipfs-node (copy the rebuilt folder, or set ORIVON_IPFS_NODE_DIR)
+  Steps:     1. On each system run ORIVON_IPFS_NODE_LIVE=1 npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-ipfs-node-live.test.ts through the system's headless launcher. 2. Read the results
+  Expected:  Every test passes on both systems; the add, pin and read-back test needs no network
+  Failure:   The node never answers /health: the component does not instantiate on that system; read the utility process log. A missing pin after the restart: the store or its lock directory behaves differently there
+  Evidence:  The vitest output of each system
+  Status:    open
+````
+
 ### FX-29 Every question that draws a connection line waits for the providers' rating first
 
 ````
