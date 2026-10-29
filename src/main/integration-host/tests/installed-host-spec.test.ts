@@ -6,7 +6,7 @@ import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { LoaderStorage } from '../../../loader/index.js'
 import { BACKGROUND_GRANT_ID } from '../../../standards/risk-table.js'
 import { ORIGIN, grantFor, installed, seeded } from '../../integrations/tests/support.js'
-import { checkedHostSpec, installedHostSpec } from '../installed-host-spec.js'
+import { checkedHostSpec, hostProvides, installedHostSpec } from '../installed-host-spec.js'
 
 const HASH = 'b'.repeat(64)
 const BUNDLES = {} as unknown as LoaderStorage
@@ -32,6 +32,7 @@ describe('installedHostSpec', () => {
       allowedInPrivate: false,
       background: false,
       egress: true,
+      provides: {},
       entryUrl: `${ORIGIN}/node.html`,
       source: { storage: BUNDLES, bundleHash: HASH }
     })
@@ -102,6 +103,7 @@ describe('checkedHostSpec', () => {
       allowedInPrivate: false,
       background: false,
       egress: false,
+      provides: {},
       entryUrl: `${ORIGIN}/node.html`,
       source: { storage: BUNDLES, bundleHash: HASH }
     })
@@ -116,5 +118,23 @@ describe('checkedHostSpec', () => {
   it('has none for an origin or an id that cannot name a host', () => {
     expect(checkedHostSpec('not an origin', node, BUNDLES, HASH)).toBeNull()
     expect(checkedHostSpec(ORIGIN, { ...node, id: 'not an id!' }, BUNDLES, HASH)).toBeNull()
+  })
+})
+
+describe('hostProvides', () => {
+  const registry = {
+    groupsFor: () => ['read', 'broadcast', 'core'],
+    isCoreAnswered: (_code: string, group: string) => group === 'core',
+    functionsFor: (_code: string, groups?: readonly string[]) => (groups ?? []).flatMap((group) => group === 'read' ? ['getBalance'] : group === 'broadcast' ? ['sendRawTransaction'] : ['answeredByCore'])
+  }
+
+  it('lists, for each declared code, the functions of its groups except the ones the browser answers itself', () => {
+    expect(hostProvides(node, registry)).toEqual({ BTC_NET_0_1: ['getBalance', 'sendRawTransaction'] })
+  })
+
+  it('lists nothing without a registry, so the page may provide nothing', () => {
+    expect(hostProvides(node, undefined)).toEqual({})
+    expect(checkedHostSpec(ORIGIN, node, BUNDLES, HASH)?.provides).toEqual({})
+    expect(checkedHostSpec(ORIGIN, node, BUNDLES, HASH, registry)?.provides).toEqual({ BTC_NET_0_1: ['getBalance', 'sendRawTransaction'] })
   })
 })

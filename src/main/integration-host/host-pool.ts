@@ -27,6 +27,8 @@ export interface HostSpec {
   readonly background: boolean
   /** Whether the declaration is of a type that reaches the network and holds that reach: only its host is given `orivonIntegration.net`. */
   readonly egress: boolean
+  /** What its page may provide: each code its declaration provides, with the functions the module defines for the groups a page answers. */
+  readonly provides?: Readonly<Record<string, readonly string[]>>
   /** The declared entry document, as an address. */
   readonly entryUrl: string
   readonly source: HostSource

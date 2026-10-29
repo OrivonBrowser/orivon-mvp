@@ -6,25 +6,27 @@
 // test/apps/integrations/bad-eth-node-page/.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-node.test.ts
-import { existsSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { codeGrantStorageFor } from '../../src/broker/grants/node-code-grant-storage.js'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
+import { hostKey } from '../../src/main/integration-host/host-partition.js'
 import { isVerifiedImplementation } from '../../src/integrations/grant-record.js'
-import type { Routed } from '../../src/main/dev/dev-integration-calls.js'
 import type { IntegrationHostSeam } from '../../src/main/dev/dev-integration-install.js'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { waitFor } from '../support/smoke-helpers.mjs'
+import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
+import { callCode } from './use-support.js'
+import { openSite } from './code-support.js'
 import { NODE_ADDRESSES, ethNodePageSiteFiles } from '../apps/integrations/eth-node-page/site.mjs'
 import { badEthNodePageSiteFiles } from '../apps/integrations/bad-eth-node-page/site.mjs'
 
@@ -72,6 +74,15 @@ async function seam<T> (app: ElectronApplication, method: keyof IntegrationHostS
 
 const bundleDirectory = (userData: string, origin: string): string => join(userData, 'integrations', 'bundles', originHash(origin))
 const rowIds = (userData: string): string[] => readInstalledEntries(userData).filter((entry) => !entry.builtIn).map((entry) => entry.id).sort()
+/** Whether any file under `directory` holds `marker`: the data a page wrote that its partition still has. */
+function holdsMarker (directory: string, marker: string): boolean {
+  if (!existsSync(directory)) return false
+  return readdirSync(directory).some((name) => {
+    const path = join(directory, name)
+    return statSync(path).isDirectory() ? holdsMarker(path, marker) : readFileSync(path).includes(marker)
+  })
+}
+const partitionDirectory = (userData: string, origin: string): string => join(userData, 'Partitions', `integration-${hostKey(origin, 'node') ?? ''}`)
 const codesHeld = (userData: string, origin: string): number => (codeGrantStorageFor(userData, false).read(principalOf(origin)) ?? []).length
 
 it('[app:integration-node-tested-at-install] a node a site offers as a page is tested through its own host before the person is asked, added among the providers of its code, and turned away when it fails', async () => {
@@ -105,13 +116,19 @@ it('[app:integration-node-tested-at-install] a node a site offers as a page is t
       check('the files it runs from are pinned for it', existsSync(join(bundleDirectory(userData, GOOD_ORIGIN), 'pin.json')) && record?.bundleHash === added.bundleHash)
       check('no host runs for it yet', !(await seam<string[]>(app, 'live')).includes(principalOf(GOOD_ORIGIN)))
 
-      // Placed first among the providers of its code, it answers a call a site makes; its host starts when it is first asked.
+      // Placed first among the providers of its code, a call a site makes; its host starts when it is first asked.
       const row = readInstalledEntries(userData).find((entry) => entry.id === `${GOOD_ORIGIN}#node`)
       check(`its row is in the registry (${JSON.stringify(row)})`, row !== undefined)
       const placed = await seam<{ ok: boolean, reason?: string }>(app, 'place', `${GOOD_ORIGIN}#node`, row?.key ?? '', 0)
       check(`it is moved to the first place (${JSON.stringify(placed)})`, placed.ok)
-      const answered = await seam<Routed>(app, 'routed', { code: 'ETH_NET_0_1', fn: 'getBalance', args: [NODE_ADDRESSES.known] })
-      check(`a call for a balance is answered by the node (${JSON.stringify(answered)})`, answered.ok && answered.value === '0x2a')
+      // A site holding the read group of the code asks through orivon.use; the node answers it.
+      const reader = await openSite(app, findChrome(app), 'node-reader', [{ code: 'ETH_NET_0_1', groups: ['read'] }])
+      try {
+        const answered = await callCode(reader.site, reader.view, 'ETH_NET_0_1', 'getBalance', [NODE_ADDRESSES.known])
+        check(`a site's call for a balance is answered by the node (${JSON.stringify(answered)})`, 'value' in answered && answered.value === '0x2a')
+      } finally {
+        await reader.site.close()
+      }
       check('and its host is the one that is running', (await seam<string[]>(app, 'live')).includes(principalOf(GOOD_ORIGIN)))
 
       // A node that answers where the standard has it refuse is turned away before anyone is asked, and leaves nothing.
@@ -126,6 +143,7 @@ it('[app:integration-node-tested-at-install] a node a site offers as a page is t
       check('none of its files were kept', !existsSync(join(bundleDirectory(userData, BAD_ORIGIN), 'pin.json')) && !existsSync(join(bundleDirectory(userData, BAD_ORIGIN), 'staging')))
       check('no host of it is left: only the node that passed has one', !(await seam<string[]>(app, 'live')).includes(principalOf(BAD_ORIGIN)) && (await seam<unknown[]>(app, 'hosts')).length === 1)
       check('the node that passed is as it was', existsSync(join(bundleDirectory(userData, GOOD_ORIGIN), 'pin.json')) && rowIds(userData).includes(`${GOOD_ORIGIN}#node`))
+      check('and the storage its host kept is gone', !holdsMarker(partitionDirectory(userData, BAD_ORIGIN), 'bad-node-left-this-behind'))
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
     } finally {
       if (app !== undefined) await closeElectron(app)

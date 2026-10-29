@@ -22,6 +22,13 @@ An integration's logic runs in a sealed hidden host, and each hosted declaration
   points at a port nothing listens on with the loopback bypass taken away. WebSockets are cancelled whatever the host. Navigation,
   popups, dialogs, downloads, permissions, devices are refused, WebRTC is limited to proxied UDP (so with the discard proxy it reaches nothing), the spellchecker is off and its dictionary address is on the
   dead port, and a service worker's script is refused.
+- **An install tests a page node in a host of its own, before the question.** The host is of kind install-check: it has no network and no
+  grant, runs over the bundle the install pinned for the purpose, and is ended with its session cleared before the install goes on.
+  The bundle is pinned before the person is asked, so the node's tests run against the files that would be added; a refusal or a
+  cancel releases it unless another integration of the origin holds it, and leaves no row, record or code grant.
+- **A host is told what its page may provide.** Its launch carries each code its declaration provides with the functions the official
+  module defines for the groups a page answers (never a group the browser answers itself), and `provide` refuses `invalid` for
+  anything else, before anything is recorded.
 - **Components are socketless.** A WebAssembly component runs in a Worker of the host and its world imports no `wasi:sockets`.
 - **Egress is on broker sockets.** A type that has the network (network node, data gathering, tunnel) reaches it only through the
   browser's socket path, under the integration's own route identity, never from the host's session. A host's session never carries a

@@ -80,6 +80,18 @@ function logs (_context, filter) {
   return unknown()
 }
 
+/** What `provide` says to an attempt, for a spec to read with the host seam's `call`: the code it threw, or `ok`. */
+window.tryProvide = ({ code, names }) => {
+  const implementation = {}
+  for (const name of names) implementation[name] = () => 0
+  try {
+    window.orivonIntegration.provide(code, implementation)
+    return 'ok'
+  } catch (error) {
+    return typeof error?.code === 'string' ? error.code : 'unknown'
+  }
+}
+
 window.orivonIntegration.provide('ETH_NET_0_1_READONLY', {
   chainId: () => CHAIN_ID,
   blockNumber: () => HEAD,
