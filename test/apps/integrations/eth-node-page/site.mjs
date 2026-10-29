@@ -36,6 +36,7 @@ export function ethNodePageFiles ({ table } = {}) {
 
 /**
  * The files of a site that offers the page as a network node that also reads the Web3 Score, so a call it answers can ask for another.
+ * @param {{ version?: string, uses?: Array<{ code: string, why: string }>, table?: { head: number, gateways: string[], calls: Record<string, unknown> } }} [options] `table`: the calls the node answers, replacing the empty one
  * @returns {Record<string, string>} path -> content
  */
 export function ethNodePageSiteFiles ({ version = '1.0.0', uses = [{ code: 'WEB3_SCORE_0_1', why: 'To rate the sites a name it reads points at.' }], table } = {}) {
