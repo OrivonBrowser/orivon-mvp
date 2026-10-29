@@ -10,7 +10,6 @@ import { app, session, utilityProcess } from 'electron'
 import type { Subsystem } from '../registry.js'
 import { devEthNames, isDevEthName } from '../dev/eth-resolver.js'
 import type { EndpointSource, HostLoadChoice, LightClientState, LoadChoice, NodeNotice } from '../../protocols/verifier-host/protocol.js'
-import { isLoadableRow } from '../integrations/builtins/loading.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { DEFAULT_LOAD_ORDER, isRowId } from '../../protocols/resolution/load-order.js'
 import type { InstalledRows, LoadRow } from '../../protocols/resolution/load-order.js'
@@ -41,7 +40,7 @@ import { EthServersSource } from './eth-servers-source.js'
 import type { EthServers } from './eth-servers.js'
 import { createVerifierView } from './verifier-view.js'
 import { HostLifecycle } from './host-lifecycle.js'
-import { installedSources } from './installed-sources.js'
+import { installedSources, isLoadableRow } from './installed-sources.js'
 import { installCertificateCheck, installListeningGate } from './session-hooks.js'
 import type { SessionHookInputs } from './session-hooks.js'
 import { createSiteEvidence } from './site-evidence.js'
@@ -356,8 +355,7 @@ export const verifierSubsystem: Subsystem = {
   },
   afterReady: (ctx) => {
     routesOf = () => ctx.routes
-    // A site's chosen source must be a row of the registry's load order; until the registry is there, any row the table can spell.
-    // A row Orivon turned off is no longer a source to choose: a stored choice of it falls back to the order.
+    // A site's chosen source must be a row of the registry's load order, and not one Orivon turned off; until the registry is there, any row the table can spell.
     const rowKnown = (row: string): boolean => ctx.integrations === undefined ? isRowId(row) : isLoadableRow(ctx.integrations.entries(), ctx.integrations.revocationOf, row)
     choices = new LoadChoicesStore(ctx.privateSession ? null : join(app.getPath('userData'), 'verifier', 'load-choices.json'), rowKnown)
     // Whatever the change, from the popover or not: a worker the old source registered must not outlive the choice of another.

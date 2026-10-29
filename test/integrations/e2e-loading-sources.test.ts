@@ -59,6 +59,17 @@ async function drawnRows (view: Page): Promise<LoadingRow[]> {
   })), ROWS)
 }
 
+/** Moves the installed row, by keyboard, to the place right below the IPFS gateways row. */
+async function moveBelowGateways (view: Page): Promise<void> {
+  await view.locator(`${ROWS}[data-id="${ROW}"] .drag-grip`).focus()
+  for (let presses = 0; presses < MOVE_LIMIT; presses++) {
+    const before = (await drawnRows(view)).map((row) => row.id)
+    if (before.indexOf(ROW) === before.indexOf('ipfs-gateways') + 1) break
+    await view.keyboard.press('Alt+ArrowDown')
+    await waitFor(async () => (await drawnRows(view)).map((row) => row.id).join() !== before.join(), 10_000)
+  }
+}
+
 it('[app:eth-name-loads-from-installed-source] loads a name from the IPFS source an installed integration brought when the rows above it cannot serve its IPNS key, checks every block, and asks its server for nothing once its row is Off', async () => {
   await runPhase('loading-sources', async (check) => {
     const dir = mkdtempSync(join(tmpdir(), 'orivon-loading-sources-'))
@@ -93,13 +104,7 @@ it('[app:eth-name-loads-from-installed-source] loads a name from the IPFS source
 
       // The row is drawn the way a source is, and the person moves it below the last IPFS row.
       const loading = await openIntegrations(app, chrome, '/loading')
-      await loading.locator(`${ROWS}[data-id="${ROW}"] .drag-grip`).focus()
-      for (let presses = 0; presses < MOVE_LIMIT; presses++) {
-        const before = (await drawnRows(loading)).map((row) => row.id)
-        if (before.indexOf(ROW) === before.indexOf('ipfs-gateways') + 1) break
-        await loading.keyboard.press('Alt+ArrowDown')
-        await waitFor(async () => (await drawnRows(loading)).map((row) => row.id).join() !== before.join(), 10_000)
-      }
+      await moveBelowGateways(loading)
       const rows = await drawnRows(loading)
       const ids = rows.map((row) => row.id)
       check(`the installed row sits right below the IPFS gateways row (${ids.join(', ')})`, ids.indexOf(ROW) >= 0 && ids.indexOf(ROW) === ids.indexOf('ipfs-gateways') + 1)
@@ -166,6 +171,7 @@ it('[app:eth-name-loads-from-installed-source] hands a content id the gateways r
       await waitFor(() => app.windows().length === 2)
       const chrome = findChrome(app)
       await waitForAddressBarStable(chrome)
+      await moveBelowGateways(await openIntegrations(app, chrome, '/loading'))
       await clickAddressBarRetrying(chrome, 'pinned.eth')
       const loaded = await waitFor(async () => String((await activeTabInfo(chrome)).title) === 'pinned page', LOAD_TIMEOUT_MS)
       check('pinned.eth loads from the installed source', loaded)

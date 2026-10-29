@@ -411,7 +411,7 @@ describe('ProtocolRegistry.walk', () => {
     expect(told(gateways)).toEqual(expectedGateways)
   })
 
-  it('does not count a value already proved absent as one that follows', async () => {
+  it('still tells a row that another row follows with the same value, once the first value is proved absent', async () => {
     const values = ['a', 'b'].map((cid, index) => ({ type: index === 0 ? 'contenthash' : 'ipfs', key: 'dnslink', pointer: { kind: 'dnslink', domain: 'docs.example', target: `/ipfs/${cid}` }, provenance: { via: 'address' } } as NameRecord))
     const node = source('ipfs-node', async (records) => {
       if ((records[0]?.pointer as { target: string }).target === '/ipfs/a') throw new ResolutionError('not-found', 'no such thing')
@@ -419,7 +419,7 @@ describe('ProtocolRegistry.walk', () => {
     })
     const gateways = source('ipfs-gateways', fails('unavailable'))
     await registryOf({ 'ipfs-node': node, 'ipfs-gateways': gateways }).walk('docs.example', values, request({ order: GATEWAYS_ON })).catch(() => undefined)
-    expect(node.calls.map((call) => call.hints?.fallback)).toEqual([true, false])
+    expect(node.calls.map((call) => call.hints?.fallback)).toEqual([true, true])
     expect(gateways.calls.map((call) => (call.records[0]?.pointer as { target: string }).target)).toEqual(['/ipfs/b'])
   })
 
