@@ -61,14 +61,18 @@ export const readInstalledEntries = (userData: string, log: Log = () => {}): rea
  * command-line switch). The file is a person's file, so each row is checked again here: one that is off, that
  * `revocations` turn off, or whose namespace is reserved or one Orivon cannot route is left out on its own, never the list.
  */
-export function readInstalledNamespacesBeforeReady (userData: string, revocations: RevocationList): readonly string[] {
+export function readInstalledNamespacesBeforeReady (userData: string, revocations: RevocationList, log: Log = () => {}): readonly string[] {
   const index = indexRevocations(revocations)
   const namespaces = new Set<string>()
-  for (const entry of readInstalledEntries(userData)) {
+  const dropped = (entry: IntegrationEntry, reason: string): void => { log(`[integrations] the namespace ${entry.key} of ${entry.id} was not routed at launch: ${reason}`) }
+  for (const entry of readInstalledEntries(userData, log)) {
     if (entry.type !== 'name-resolution' || entry.builtIn || entry.state === 'off') continue
     const subject = subjectOfEntry(entry)
-    if (subject === undefined || index.reasonFor(subject) !== undefined) continue
-    if (isReservedNamespace(entry.key) || installedNamesDescriptor([entry.key], []) === undefined) continue
+    const revoked = subject === undefined ? undefined : index.reasonFor(subject)
+    if (subject === undefined) { dropped(entry, 'it has no publisher to check against the revocation list'); continue }
+    if (revoked !== undefined) { dropped(entry, `it is revoked (${revoked})`); continue }
+    if (isReservedNamespace(entry.key)) { dropped(entry, 'the name is reserved'); continue }
+    if (installedNamesDescriptor([entry.key], []) === undefined) { dropped(entry, 'Orivon cannot route that name'); continue }
     namespaces.add(entry.key)
   }
   return [...namespaces]

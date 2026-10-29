@@ -26,7 +26,10 @@ export interface LaunchRuleInputs {
 export function setLaunchRules (app: Pick<App, 'getPath' | 'commandLine'>, inputs: LaunchRuleInputs = {}): void {
   const addresses = inputs.addresses ?? BUILTIN_ADDRESSES
   const userData = app.getPath('userData')
-  addresses.learnNamespaces(installedNamesDescriptor(readInstalledNamespacesBeforeReady(userData, revocationsInForce(userData, bundledRevocations()))))
+  const log = (message: string): void => { console.warn(message) }
+  const learned = readInstalledNamespacesBeforeReady(userData, revocationsInForce(userData, bundledRevocations(), log), log)
+  if (learned.length > 0) log(`[integrations] namespaces routed at launch: ${learned.join(', ')}`)
+  addresses.learnNamespaces(installedNamesDescriptor(learned))
   const dev = devEthNames()
   const existing = app.commandLine.getSwitchValue('host-resolver-rules')
   app.commandLine.appendSwitch('host-resolver-rules', composeResolverRules({ devClauses: dev.rules, port: (inputs.port ?? loopbackPort)(), suffixes: addresses.routedSuffixes(), existing }))

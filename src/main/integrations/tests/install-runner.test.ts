@@ -11,6 +11,7 @@ import { goodDecoder } from '../../standards/decoder-host/tests/wasm-fixtures.js
 import { conformanceStandIn } from '../../dev/dev-integration-calls.js'
 import { CANCEL } from '../install-prompt.js'
 import { createInstallRunner } from '../install-runner.js'
+import { createTurns } from '../turns.js'
 import { LATER, RESTART_NOW } from '../restart-offer.js'
 import type { InstallRunResult } from '../install-runner.js'
 import { ORIGIN, SCORE_BASE, TRADE, createRig, pressed, scoreDeclaration, searchDeclaration, sha256, standardDeclaration, tradeFile } from './install-rig.js'
@@ -317,6 +318,22 @@ describe('adding a name resolver for a namespace that is not routed yet', () => 
     const last = withRestart(cancelled, RESTART_NOW)
     expect(await last.runner.install({ hintedUrl: ORIGIN })).toEqual({ outcome: 'cancelled' })
     expect(last.restart).not.toHaveBeenCalled()
+  })
+
+  it('lets a removal on the same turns run while the restart question is still open', async () => {
+    const made = rig({ site: { integrations: [resolver], files } })
+    let open: (() => void) | undefined
+    const asked: Promise<void> = new Promise((resolve) => { open = resolve })
+    const ask: typeof made.deps.ask = async (caller, spec, signal) => {
+      if (spec.buttons[0] !== 'Later') return await made.deps.ask(caller, spec, signal)
+      open?.()
+      return await new Promise<never>(() => {})
+    }
+    const turns = createTurns()
+    const runner = createInstallRunner({ ...made.deps, ask, invokeFor: conformanceStandIn(made.registry.view), restartOffer: { routed: () => false, restart: vi.fn() } }, turns)
+    void runner.install({ hintedUrl: ORIGIN })
+    await asked
+    expect(await turns(async () => 'ran')).toBe('ran')
   })
 
   it('offers nothing in a build that cannot restart', async () => {

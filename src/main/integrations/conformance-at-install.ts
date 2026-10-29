@@ -4,6 +4,7 @@
 // the module that defines it. Nothing here writes; the caller installs what passed.
 import { createHash } from 'node:crypto'
 import type { Integration, StandardIntegration } from '../../contracts/index.js'
+import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import { providesOf } from '../../integrations/dependency-graph.js'
 import { runConformance } from '../../standards/conformance.js'
 import type { ConformanceInvoke, ConformanceReport } from '../../standards/conformance.js'
@@ -12,6 +13,7 @@ import type { StandardRegistryView } from '../../standards/registry.js'
 import { validateModule } from '../../standards/validate-module.js'
 import { MAX_DECODER_BYTES, checkWasmLimits } from '../../standards/wasm-limits.js'
 import type { DecoderRunner } from '../standards/decoder-runner.js'
+import { notRunnable } from './install-refusals.js'
 import { conformanceFailed, decoderFailed, decoderUnchecked, fileMissing, moduleHash, moduleInvalid, moduleWrongCode } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 
@@ -95,7 +97,12 @@ export async function checkProvides (declaration: Integration, name: string, dep
   for (const code of providesOf(declaration)) {
     const module = deps.registry.lookup(code)
     if (module === null) continue
-    const report = await runConformance(module, deps.invokeFor?.(declaration, code) ?? unavailable)
+    const invoke = deps.invokeFor?.(declaration, code)
+    // A page or component cannot be reached in a build with no way to invoke it, so its vectors would blame the publisher.
+    if (invoke === undefined && module.behaviour.vectors.length > 0 && ['page', 'component'].includes(effectiveHosting(declaration) ?? '')) {
+      return { refusal: { code: 'not-runnable', words: notRunnable(declaration.type).words } }
+    }
+    const report = await runConformance(module, invoke ?? unavailable)
     total = total === undefined ? report : {
       passed: total.passed + report.passed,
       answered: total.answered + report.answered,

@@ -7,7 +7,9 @@ import { BUILTIN_PROTOCOLS } from '../../../protocols/builtin.js'
 import { REVOCATION_FORMAT } from '../../../integrations/revocations.js'
 import { declarationHashOf } from '../../../loader/manifest/integrations.js'
 import { RegistryStore } from '../../integrations/registry-store.js'
-import { builtIn, installed, resolverDeclaration, seeded } from '../../integrations/tests/support.js'
+import { setPrivateWindows } from '../../../integrations/registry-edit.js'
+import { ORIGIN, builtIn, installed, resolverDeclaration, seeded } from '../../integrations/tests/support.js'
+import { copyPrivateIntegrations } from '../../launch/private-integrations.js'
 import { setLaunchRules } from '../launch-rules.js'
 
 const PORT = 41_234
@@ -53,6 +55,19 @@ describe('the rules a launch sets', () => {
     const run = launch(mkdtempSync(join(tmpdir(), 'orivon-launch-')))
     expect(run.addresses.learnedNamespaces()).toEqual([])
     expect(rulesOf(run)).toContain('MAP *.eth')
+  })
+
+  it('learn in a private session only the namespaces of the resolvers allowed in private windows', () => {
+    const home = mkdtempSync(join(tmpdir(), 'orivon-launch-'))
+    const added = seeded(builtIn('ens', 'name-resolution', '.eth'), installed(resolverDeclaration('shown', ['.sol']), '.sol'), installed(resolverDeclaration('hidden', ['.bonk']), '.bonk'))
+    const allowed = setPrivateWindows(added, `${ORIGIN}#shown`, true)
+    if (!allowed.ok) throw new Error('refused')
+    new RegistryStore(home, { writable: true, log: () => {} }).save([], allowed.entries)
+    const privateDir = mkdtempSync(join(tmpdir(), 'orivon-launch-private-'))
+    expect(copyPrivateIntegrations(home, privateDir)).toEqual([`${ORIGIN}#shown`])
+    const run = launch(privateDir)
+    expect(run.addresses.learnedNamespaces()).toEqual(['.sol'])
+    expect(rulesOf(run)).not.toContain('*.bonk')
   })
 
   it('leave out what is reserved or unroutable, each on its own, and never put a clause that is not a plain mapping in the switch', () => {

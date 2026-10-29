@@ -62,10 +62,16 @@ describe('the namespaces installed resolvers claim', () => {
   })
 
   it('drop a reserved or malformed entry on its own and keep the rest', async () => {
-    const host = await startHost(config({ namespaces: ['.localhost', '.123', '.onion', '.com', 'sol', '.fixturens', '.lan', 'a,b'] }), deps())
+    const host = await startHost(config({ namespaces: ['.localhost', '.123', '.onion', 'sol', '.fixturens', '.lan', 'a,b'] }), deps())
     running.push(host)
     expect(await status(host.port, 'site.fixturens')).toBe(404)
     for (const name of ['host.123', 'x.onion', 'router.lan']) expect(await status(host.port, name)).toBe(NOT_SERVED)
+  })
+
+  it('leave the check for a name ICANN delegates to main, which filters before it hands the snapshot over', async () => {
+    const host = await startHost(config({ namespaces: ['.com'] }), deps())
+    running.push(host)
+    expect(await status(host.port, 'x.com')).toBe(404)
   })
 
   it('leave a name a built-in protocol serves to that protocol', async () => {

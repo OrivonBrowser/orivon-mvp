@@ -283,7 +283,7 @@ under them. Chromium maps the names a protocol serves to the verifier once, when
 refuse each namespace Orivon cannot route: the label starts with a letter, holds letters, digits and hyphens, and does not end in
 a hyphen, so `.123` is refused, since a host such as `10.0.0.123` would then be a routed name and fail the certificate check. A
 namespace a built-in serves (`.eth`) may be claimed; the resolver's row lands below the built-in's in the person's order. The
-checks run for an install, for use on the fly and for an update alike.
+checks run for an install.
 
 **At launch.** Before Electron is ready, the browser reads the namespaces of the profile's installed resolver rows
 (`readInstalledNamespacesBeforeReady`). The file is a person's, and its value ends up in a command-line switch where one stray

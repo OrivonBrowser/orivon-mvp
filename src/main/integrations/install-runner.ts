@@ -210,22 +210,29 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
   return { outcome: 'installed', ids: items.map((item) => item.id), bundleHash }
 }
 
-async function installOnce (deps: InstallRunDeps, request: InstallRunRequest): Promise<InstallRunResult> {
+/** What one turn of an install produced; `items` is what was written, so the restart question can be asked once the turn is released. */
+interface Done {
+  readonly result: InstallRunResult
+  readonly items: readonly PlanItem[]
+}
+
+async function installOnce (deps: InstallRunDeps, request: InstallRunRequest): Promise<Done> {
+  const done = (result: InstallRunResult, items: readonly PlanItem[] = []): Done => ({ result, items })
   const planned = await buildInstallPlan(deps, request)
-  if (!planned.ok) return refused(planned.refusal)
+  if (!planned.ok) return done(refused(planned.refusal))
   const { plan } = planned
   const blocked = plan.items.flatMap((item) => item.refusals)
-  if (blocked.length > 0) return refused(...blocked)
+  if (blocked.length > 0) return done(refused(...blocked))
   const fresh = newItems(deps, plan)
-  if (fresh.refusals.length > 0) return refused(...fresh.refusals)
+  if (fresh.refusals.length > 0) return done(refused(...fresh.refusals))
   const { items } = fresh
   const fetched = await fetchFiles(deps, plan, items, request)
-  if ('refusal' in fetched) return refused(fetched.refusal)
+  if ('refusal' in fetched) return done(refused(fetched.refusal))
   const { bundle } = fetched
   let handedOver = false
   try {
     const checked = await checkAll(deps, plan, items, bundle)
-    if ('refusal' in checked) return refused(checked.refusal)
+    if ('refusal' in checked) return done(refused(checked.refusal))
     const shown: PromptItem[] = items.map((item) => ({
       id: item.id,
       name: item.declaration.name,
@@ -237,21 +244,21 @@ async function installOnce (deps: InstallRunDeps, request: InstallRunRequest): P
     }))
     if (!fits(shown)) {
       const alone = shown.find((item) => !fits([item]))
-      return refused(alone === undefined ? tooMany(shown.map((item) => item.name)) : tooLarge(alone.name))
+      return done(refused(alone === undefined ? tooMany(shown.map((item) => item.name)) : tooLarge(alone.name)))
     }
     const content = describeInstall({ origin: plan.origin, score: plan.score, items: shown })
     const answer = readInstallAnswer(content, await deps.ask(request.caller, content.question, request.signal))
-    if (!answer.accepted || request.signal?.aborted === true) return { outcome: 'cancelled' }
+    if (!answer.accepted || request.signal?.aborted === true) return done({ outcome: 'cancelled' })
     const undo: (() => void | Promise<void>)[] = []
     handedOver = true
     try {
       const result = await write(deps, { plan, items, answers: new Map(answer.items.map((given) => [given.id, given])), bundle, checked }, undo)
       if (result.outcome !== 'installed') await takeBack(undo)
-      return result.outcome === 'installed' ? await withRestartOffer(deps, request, items, result) : result
+      return done(result, items)
     } catch (error) {
       console.warn(`[integrations] an install was taken back: ${String(error)}`)
       await takeBack(undo)
-      return refused(notSaved())
+      return done(refused(notSaved()))
     }
   } finally {
     if (bundle !== undefined && !handedOver) await bundle.discard()
@@ -277,5 +284,10 @@ async function takeBack (undo: readonly (() => void | Promise<void>)[]): Promise
 
 /** `turns` is shared with the removals of the same profile, so an install and a removal never overlap. */
 export function createInstallRunner (deps: InstallRunDeps, turns: Turns = createTurns()): InstallRunner {
-  return { install: async (request) => await turns(async () => await installOnce(deps, request)) }
+  return {
+    install: async (request) => {
+      const finished = await turns(async () => await installOnce(deps, request))
+      return finished.result.outcome === 'installed' ? await withRestartOffer(deps, request, finished.items, finished.result) : finished.result
+    }
+  }
 }
