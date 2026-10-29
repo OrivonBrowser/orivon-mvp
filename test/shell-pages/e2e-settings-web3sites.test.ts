@@ -34,7 +34,7 @@ async function devRevoke (app: ElectronApplication, origin: string, grantId: Gra
 const siteOf = (page: Page, list: 'kept' | 'permissions', text: string): ReturnType<Page['locator']> =>
   page.locator(`.w3s-list[data-list="${list}"] li.w3s-site`, { hasText: text })
 
-interface RowFit { nameInside: boolean, chevronInside: boolean, rowInsideList: boolean, nameCut: boolean, summaryWhole: boolean, widths: number[], pageScrolls: boolean, text: string | null }
+interface RowFit { nameInside: boolean, chevronInside: boolean, rowInsideList: boolean, nameCut: boolean, summaryWhole: boolean, widths: [number, number, number], pageScrolls: boolean, text: string | null }
 
 /** How a row sits in its list, read in one evaluate so every figure belongs to the same layout. */
 const measureRow = async (row: Locator): Promise<RowFit> => await row.locator('.w3s-toggle').evaluate((toggle) => {
@@ -43,7 +43,7 @@ const measureRow = async (row: Locator): Promise<RowFit> => await row.locator('.
   const name = toggle.querySelector('.w3s-name') as HTMLElement
   const pane = document.querySelector('main.content') as HTMLElement
   const list = toggle.closest('.w3s-list') as HTMLElement
-  return { nameInside: inside('.w3s-name'), chevronInside: inside('.w3s-chevron'), rowInsideList: box.right <= list.getBoundingClientRect().right + 0.5, nameCut: name.scrollWidth > name.clientWidth, summaryWhole: (() => { const summary = toggle.querySelector('.w3s-summary') as HTMLElement; return summary.scrollWidth <= summary.clientWidth })(), widths: [name.scrollWidth, name.clientWidth, box.width], pageScrolls: pane.scrollWidth > pane.clientWidth, text: name.textContent }
+  return { nameInside: inside('.w3s-name'), chevronInside: inside('.w3s-chevron'), rowInsideList: box.right <= list.getBoundingClientRect().right + 0.5, nameCut: name.scrollWidth > name.clientWidth, summaryWhole: (() => { const summary = toggle.querySelector('.w3s-summary') as HTMLElement; return summary.scrollWidth <= summary.clientWidth })(), widths: [name.scrollWidth, name.clientWidth, box.width] as [number, number, number], pageScrolls: pane.scrollWidth > pane.clientWidth, text: name.textContent }
 })
 
 it('lists a site that holds a permission with its name and domain, opens it onto its switch, keeps it open while the page is drawn again, and opens it from the keyboard', async () => {
