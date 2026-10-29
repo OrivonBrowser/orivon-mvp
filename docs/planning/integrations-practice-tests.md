@@ -2030,6 +2030,9 @@ PT-FX-04-3  A page that embeds another .eth site cannot tell from how it loads w
   Expected:  Step 2 and step 3 record the same thing: the image loads from the source the person's order gives it (IPFS here), the https server's log shows no request during evil.eth's load, and the timing does not differ between the two
   Failure:   The https server was asked while evil.eth loaded, or step 2 differs from step 3: the choice for good.eth reached a request made under evil.eth's partition
   Evidence:  The handlers' records for steps 2 and 3 and the https server's log
+  Status:    open
+````
+
 ### FX-17 Import checks what it shows and swaps only what no tab holds, and refuses every Windows device name
 
 ````
@@ -2068,6 +2071,9 @@ PT-FX-17-3  An export whose manifest understates its storage is asked about with
   Expected:  The line reads "Browser storage: 2 cookies, 1 database, 3 items", and the site holds 2 cookies, 3 items and the database with 5 records
   Failure:   The line reads zeros: the question is built from the manifest again and an export can hide what it plants. A line that matches the zip but a site that holds something else: the copy written differs from the copy checked
   Evidence:  A screenshot of the question and the storage read in step 3
+  Status:    open
+````
+
 ### FX-14 A site or app on a tunnel has every code call and record fetch on that tunnel, and the inventory lists what goes out
 
 ````
@@ -2106,6 +2112,9 @@ PT-FX-14-2  What the Swarm node sends matches its row in the inventory, and a si
   Expected:  Step 2: connections to Swarm peers, started after the address was opened, and none to a public gateway; the row 21 of docs/privacy/outbound-requests.md names these. Step 3: no connection to a peer and the page says Swarm is switched off
   Failure:   Connections to a host the row does not name (a gateway, a telemetry host) mean the row is incomplete or the node leaks. Connections in step 3 mean the switch does not stop the node
   Evidence:  The two destination lists
+  Status:    open
+````
+
 ### FX-15 Bytes no check covered never install, never register a service worker, and never outlive the choice of a checked source
 
 ````
@@ -2144,6 +2153,9 @@ PT-FX-13-1  A page that replicates itself into every window and tab it opens sto
   Expected:  Step 2: no more than 21 tabs and windows in all, some of them tabs of the first window, and exactly one log line beginning "refused a tab or window a page opened by itself". Step 3: the same count and still one line. Step 4: a tab for each, 23 in all. Step 5: the page opens new copies of itself until the count is back to what step 4 left, and the log gets a second line the next time it is refused
   Failure:   The count keeps growing in step 3: a tab or a window is not counted when it opens, or a destroyed tab is freed twice. A tab opened in step 4 is refused: the person's input is not read before the blocker spends it, or the + button reaches the page path. More than one log line before step 5: the line is not once per origin, and a flood fills the report's log
   Evidence:  The two counts, the log line, and the task manager showing the renderer count
+  Status:    open
+````
+
 ### FX-11 The Web3sites page and the load-order table cannot be spoofed by a site's name or version, and say truly what the IPFS node reveals
 
 ````
@@ -2193,6 +2205,9 @@ PT-FX-19-3  A clean checkout fetches the pinned folder by its CID and every file
   Expected:  The command exits 0 and the folder holds the seven files with the sizes and hashes of the manifest
   Failure:   A not-found from every gateway: the folder is not pinned where the gateways look. A size or hash mismatch with a found folder: the manifest and the published folder differ, usually a folder added with other chunker settings or from another build
   Evidence:  The command's output
+  Status:    open
+````
+
 ### FX-20 One Web3site's code reads cannot starve another's: a per-partition share of the local node's block fetches
 
 ````
@@ -2205,6 +2220,46 @@ PT-FX-20-1  A site with sixteen reads of CIDs nobody serves does not keep anothe
   Expected:  Every read of step 2 and 3 is ok in under 3 seconds. Step 4: each of the first page's calls ends unavailable (a lookup that finds nothing ends in 25 to 93 s, and the host asks again within about two minutes), none ok
   Failure:   A read of step 2 or 3 takes about 45 s or ends unavailable: the second page's fetch waited for a slot the first page's lookups held, so the partition does not reach the pool's share (`LOCAL_NODE_PARTITION_CONCURRENCY`, `partition-slots.ts`) or the node lets four hung lookups slow every other request
   Evidence:  The timings of the second page's reads and the node's request log, which shows at most four open requests carrying the first page's partition key at a time
+  Status:    open
+````
+
+### S1-14b Missing-provider sheet, after Allow and never delaying the answer
+
+````
+PT-S1-14b-1  In a real private window the sheet says integrations cannot be added and offers no search
+  Added:     2026-10-27, S1-14b, branch wip/int-S1-14b
+  Check:     A site allowed a standard nothing provides, in a private window, is answered null and then shown a notice with the words "Integrations cannot be added in a private window.", with no Explore entry anywhere
+  Why here:  The e2e launcher cannot start the separate private process a private window is; the unit tests build the question from a flag and the visual spec draws it through the test hook, so only a real private window shows the sheet reaching a real tab
+  Setup:     A test build. A fixture Web3site on a loopback origin whose page calls orivon.use(['BTC_NET_0_1']) on a button. Start the browser with the new-private-window launch switch
+  Steps:     1. In the private window open the fixture site. 2. Press its button and answer Allow on this site. 3. Read what the page printed. 4. Read the panel that follows. 5. Press OK
+  Expected:  The page prints [null] without waiting for step 4. The panel's heading reads "<site> needs Bitcoin network (BTC_NET_0_1). Your browser has none yet." with the line "Integrations cannot be added in a private window." under it, one button OK, no radio rows. No new tab opens
+  Failure:   A radio row "Look for one in Explore" means the private flag did not reach the sheet. No panel at all means the sheet was dropped with the asking tab (check the tab did not navigate). The page waiting on step 4 means the sheet runs before the answer is returned
+  Evidence:  A screenshot of the panel and the page's printed value
+  Status:    open
+
+PT-S1-14b-2  The published Explore accepts the code in the address the sheet opens
+  Added:     2026-10-27, S1-14b, branch wip/int-S1-14b
+  Check:     The new tab "Look for one in Explore" opens, on the real explore.orivonstack.eth, shows its search view with the code in the search box and a result list or an empty-result message
+  Why here:  The e2e proves the tab is sent to https://explore.orivonstack.eth/#/search?q=BTC_NET_0_1; the page itself needs the real ENS name, the IPFS route and the published Explore, which the e2e build does not reach. The parameter was checked against the source of Explore in the ports checkout, not against what is published
+  Setup:     A normal profile with the light client and secure DNS on (ORIVON_ETH_LIGHT_CLIENT=on, ORIVON_SECURE_DNS=on) and network access
+  Steps:     1. Open a fixture Web3site that calls orivon.use(['BTC_NET_0_1']), allow it. 2. In the sheet pick Look for one in Explore and press Continue. 3. Wait for the new tab to load
+  Expected:  The new tab is in front, its address reads ipfs://explore.orivonstack.eth/#/search?q=BTC_NET_0_1, and Explore's search box holds BTC_NET_0_1 with its results (or its empty-result message) under it. The fixture site's tab is still open behind it
+  Failure:   Explore's start page with an empty box means the published Explore does not read q from the hash (the template in the browser's Web3 search engines is wrong for it too). An error page means the name or the route failed, which is not this sheet
+  Evidence:  A screenshot of the new tab and its address
+  Status:    open
+
+PT-S1-14b-3  A sheet for a tab the person has left waits for the tab and is shown when they come back
+  Added:     2026-10-27, S1-14b, branch wip/int-S1-14b
+  Check:     After Allow, switching to another tab before the sheet opens leaves the sheet waiting for its own tab, and it is drawn when the person returns to that tab; it is never drawn over the other tab
+  Why here:  The e2e answers the sheet in the tab it was asked in; the wait for a background tab is the question panel's, and only a real switch shows it holds for a sheet that arrives after the answer
+  Setup:     A test build and a fixture Web3site whose page calls orivon.use(['BTC_NET_0_1']) on a button, open in two tabs of the window: the site, and a second tab on any page
+  Steps:     1. In the site's tab press the button and press Allow on this site. 2. At once press Ctrl+Tab to the second tab and wait three seconds. 3. Return to the site's tab
+  Expected:  Step 2: no panel over the second tab. Step 3: the sheet for BTC_NET_0_1 appears in the site's tab. The page's printed value is [null] from step 1 on
+  Failure:   A panel over the second tab names the wrong tab as its asker. No sheet on return means the wait for the tab ended it. A page still waiting means the sheet is held to the answer
+  Evidence:  Screenshots of the second tab at step 2 and of the site's tab at step 3
+  Status:    open
+````
+
 ### FX-24 A private window hands an exclusive group back to its built-in only when the row the person had active was left out
 
 ```
@@ -2231,6 +2286,9 @@ PT-FX-22-1  A real extension's Worker on a site that holds a code grant finds no
   Expected:  Both lines print undefined and no question opens
   Failure:   A line that prints object or function means a Worker the extension starts is handed orivon, so an extension reaches the site's code grants without its own: stop and read the file the Worker's scope was built from. A line that never prints means the policy stopped the Worker (the owner's decision keeps these workers running)
   Evidence:  The two console lines and a screenshot of the tab with no question
+  Status:    open
+````
+
 ### FX-23 Delete in Web3sites forgets what a site kept on the IPFS node in every profile, not only outside one
 
 ````
