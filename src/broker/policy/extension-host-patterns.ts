@@ -63,7 +63,7 @@ function hostMatches (patternHost: string, urlHost: string): boolean {
  * forward `indexOf` scan that never backtracks -- unlike `.*` chained
  * through `RegExp`, whose backtracking on a pattern with many `*`s against
  * a long, mostly-matching `text` is exponential in the number of `*`s. */
-export function globMatches (glob: string, text: string): boolean {
+function globMatches (glob: string, text: string): boolean {
   const parts = glob.split('*')
   if (parts.length === 1) return glob === text
   const first = parts[0] as string

@@ -1,7 +1,7 @@
 // The match-pattern arithmetic behind an extension's site-access list: what a person types as a site
 // becomes one pattern, and a pattern an extension declares is cut down to the part a listed site covers.
 // Pure: no electron, no I/O. The grammar is the one extension-host-patterns.ts matches with.
-import { globMatches } from '../../broker/policy/extension-host-patterns.js'
+import { matchesHostPattern } from '../../broker/policy/extension-host-patterns.js'
 import type { ExtensionPrefs } from './extension-prefs.js'
 
 /** How many sites one extension's list holds. */
@@ -70,6 +70,11 @@ function isPrefixGlob (path: string): boolean {
 /** True when every path `inner` matches, `outer` matches too, as far as a plain prefix glob can show. */
 function pathCovers (outer: string, inner: string): boolean {
   return outer === inner || (isPrefixGlob(outer) && inner.startsWith(outer.slice(0, -1)))
+}
+
+/** Whether the path glob `glob` matches the plain path `path`, through the matcher the host-access checks use. */
+function globMatches (glob: string, path: string): boolean {
+  return matchesHostPattern(`https://site.test${glob}`, `https://site.test${path}`)
 }
 
 /** The narrower of two path globs when one covers the other, or the exact path one of them is. A pair with
