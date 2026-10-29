@@ -2414,6 +2414,9 @@ PT-FX-26-3  The rebuilt node still adds, pins and reads back after a restart on 
   Expected:  Every test passes on both systems; the add, pin and read-back test needs no network
   Failure:   The node never answers /health: the component does not instantiate on that system; read the utility process log. A missing pin after the restart: the store or its lock directory behaves differently there
   Evidence:  The vitest output of each system
+  Status:    open
+````
+
 ### FX-29 Every question that draws a connection line waits for the providers' rating first
 
 ````

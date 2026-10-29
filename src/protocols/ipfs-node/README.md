@@ -29,7 +29,7 @@ site's partition only. It does not serve other peers or provide content to the n
 announced to no one: it opens connections out and listens only on loopback ([`../local-node/node-net.ts`](../local-node/node-net.ts)).
 
 **Add and pin are a feature of the build, not of the source.** The pinned build is the public `orivon-ipfs-node` repository
-at `f05db0f` (its fetching side is a circuit relay client that keeps the relay address of a provider's record and walks wider) with the add and pin routes on top (commit `d443478` on the branch `integrations-add-pin-f05db0f`, not yet in that repository's `main`; provisional: the pin is a local build until it is). The manifest names what the pinned build can do
+at `f05db0f` (its fetching side is a circuit relay client that keeps the relay address of a provider's record) with the add and pin routes on top (commit `d443478` on the branch `integrations-add-pin-f05db0f`, not yet in that repository's `main`; provisional: the pin is a local build until it is). The manifest names what the pinned build can do
 (`features`, `add` and `pin`), and `featureOptions` hands that to the kind, which passes `--store-cap-bytes`
 (`STORE_CAP_BYTES`, 1 GiB) and `--pin-cap-bytes` (`PIN_CAP_BYTES`, 32 MiB) only when `pin` is named: a node built without pinning refuses
 flags it does not know. The pins of all sites together may hold half the store, so one site's cap is a sixteenth of that
