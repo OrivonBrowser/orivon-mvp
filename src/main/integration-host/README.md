@@ -17,12 +17,13 @@ execution) and when it is let go (ten idle minutes).
 | `host-pool.ts` | `createHostPool`: the hosts that are live, one per hosted declaration, the cap, which one sleeps for room, the private-window rule and the end of a host. No Electron |
 | `channel.ts` | `createChannel`: the browser's end of one host's channel. A call to the integration with a timer at its deadline, and the `use` and `call-code` requests it makes back, each wrapped in the broker's doors for its principal. No Electron |
 | `channel-hub.ts` | `createChannelHub`: gives each host the pool forks its channel, closes it when the host exits, and finds the channel of an installed integration's host, starting the host when none runs. No Electron |
+| `component-handler.ts`, `component-launch.ts` | A component's host: `createComponentHandler` holds the module and the files of its jco output once, checks each against the pin and the module against the declared hash, and answers only those bytes, with the document of its own at `COMPONENT_DOCUMENT_PATH` (No Electron); `ComponentLaunch`, what main tells that document through a launch argument |
 | `installed-host-spec.ts` | `installedHostSpec`: what starts the host of an installed integration, read from the registry and the record of what the person accepted. No Electron |
 | `lifetime-manager.ts` | `createLifetimeManager`: when each host starts, sleeps and is given up on. Starts the hosts with Background execution at launch, sleeps an on-demand host after ten idle minutes, turns the pool's events and the router's outcomes into strikes, and tells the rest of the browser whether an integration is failing, starting or waiting. No Electron |
 | `integration-host-subsystem.ts` | Publishes `ctx.integrationHost`, the pool and the lifetime over this process's registry and routes, and stops every host when the browser quits |
 | `seal-test-seam.ts`, `install-seal-seam.ts` | Test builds only: opens the seal probe's page in a host or in a control session with none of its belts, for `test/integrations/e2e-host-seal.test.ts` |
 
-**Tied to Electron?** Every file but `host-partition.ts`, `host-handler.ts`, `host-process.ts`, `host-pool.ts`, `installed-host-spec.ts`, `channel.ts`, `channel-hub.ts` and `lifetime-manager.ts`, which run under plain vitest. The host itself
+**Tied to Electron?** Every file but `host-partition.ts`, `host-handler.ts`, `component-handler.ts`, `component-launch.ts`, `host-process.ts`, `host-pool.ts`, `installed-host-spec.ts`, `channel.ts`, `channel-hub.ts` and `lifetime-manager.ts`, which run under plain vitest. The host itself
 is a page, a message channel and a session policy, which an engine without Electron can supply
 ([`integration-hosting.md`](../../../docs/architecture/integration-hosting.md)).
 
@@ -152,3 +153,10 @@ second, and also when the provider's own timer ended the call at the deadline be
 standards register, so `launch()` is called from `src/main/index.ts` once `installStandards` has run, not from the subsystem's
 `afterReady`. It starts the hosts one after the other and never rejects: a host that does not start is logged and shown as needing setup
 when the cap refused it.
+
+**A component's host serves the bytes it checked, not the bundle.** The loader's handler hashes the pinned tree when it is built and
+does not hash again per request, which is right for a page and leaves a window for a component: its glue is code the browser runs
+in a Worker. `createComponentHandler` therefore reads the module and the output folder once when the host starts, checks every file
+against its leaf in the pin and the module against the hash the declaration states, and answers from those bytes alone. A path
+outside the output folder, and the module itself, are not served; the document is the browser's own and is not the bundle's file of
+the same name. The policy is the baseline for a bundle that holds nothing, so `script-src` stays `'self'`.

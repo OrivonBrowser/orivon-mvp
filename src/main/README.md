@@ -6,6 +6,7 @@ subsystem registry every other stream plugs into, one directory per job
 (the process entry: it takes the single-instance lock before `index.ts`, the rest of the browser, is loaded),
 `index.ts`, `registry.ts`, `subsystems.ts` and `channels.ts` stay at the top level: `registry.ts` and
 `channels.ts` are the seam other packages import as values; `published-slot.ts` is the one-time slot behind each field `registry.ts` lists;
+`registry-integrations.ts` holds the integrations' six fields of that list (standards, integrations, host, install, catalogue, health), their slots and their `publish*` functions, which `registry.ts` re-exports;
 `subsystem-run.ts` runs the subsystems' lifecycle hooks and reports their failures (`registry.ts` re-exports it).
 
 **Tied to Electron, entirely.** Only the pure `<name>.ts` files run under plain vitest.

@@ -50,6 +50,7 @@ function setup (options: { ownerOfPort?: Principal | undefined } = {}) {
     broker: { use: { handleForPrincipal: () => null, authorizePrincipal: () => { throw new Error('not reached') }, checkResult: () => true } },
     integrationHost: {
       onFork: (observer: (principal: Principal, adapter: HostProcessAdapter) => unknown) => { observers.push(observer) },
+      functionsFrom: () => {},
       start: async (principal: Principal): Promise<AcquireResult> => { started.push(principal); return { ok: true, adapter: doc.adapter } },
       principalOfPort: () => 'ownerOfPort' in options ? options.ownerOfPort : PRINCIPAL
     }

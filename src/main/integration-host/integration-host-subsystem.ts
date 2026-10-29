@@ -19,6 +19,7 @@ import { installedHostSpec } from './installed-host-spec.js'
 import { createLifetimeManager } from './lifetime-manager.js'
 import type { IntegrationLifetime, LifetimeManager } from './lifetime-manager.js'
 import { testIdleMs } from '../dev/dev-integration-lifetime.js'
+import type { FunctionsOf } from './installed-host-spec.js'
 
 /** The pool, and the one way an installed integration's host is started. */
 export interface IntegrationHost extends HostPool {
@@ -30,6 +31,8 @@ export interface IntegrationHost extends HostPool {
   readonly lifetime: IntegrationLifetime
   /** Starts the host of every integration given Background execution. Once the channels can be made (the standards' providers are installed), and never rejects. */
   launch: () => Promise<void>
+  /** Sets how the functions a standard names for a code are read, which a component's host needs to know what to provide. The standards hand it over: this subsystem never reaches them. */
+  functionsFrom: (read: FunctionsOf) => void
 }
 
 export function createIntegrationHostSubsystem (): Subsystem {
@@ -47,6 +50,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
       const bundles = nodeLoaderStorageIn(bundlesRoot(userData))
       const preload = join(import.meta.dirname, '../preload/integration-host.js')
       const observers: Array<(principal: Principal, adapter: HostProcessAdapter) => unknown> = []
+      let functionsOf: FunctionsOf = () => []
       const views = new Set<unknown>()
       let manager: LifetimeManager | undefined
       const made = createHostPool({
@@ -61,6 +65,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
                 source: spec.source,
                 entryUrl: spec.entryUrl,
                 preload,
+                ...(spec.component === undefined ? {} : { component: spec.component }),
                 tunnelOf: (target) => routes.controller.tunnelOf(target)
               })
               // Nothing else refers to the view, and a view that is collected takes its contents with it: the host would vanish while in use.
@@ -83,7 +88,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
       pool = made
       manager = createLifetimeManager({
         pool: made,
-        specOf: (principal) => installedHostSpec(integrations, bundles, principal),
+        specOf: (principal) => installedHostSpec(integrations, bundles, principal, (code) => functionsOf(code)),
         installed: () => [...new Set(integrations.entries().flatMap((entry) => entry.builtIn || entry.principal === undefined ? [] : [entry.principal]))],
         ...(testIdleMs() === undefined ? {} : { idleMs: testIdleMs() as number }),
         log: (message) => { console.warn(message) }
@@ -103,6 +108,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
         },
         onFork: (observer) => { observers.push(observer) },
         launch: kept.launch,
+        functionsFrom: (read) => { functionsOf = read },
         lifetime: {
           stateOf: kept.stateOf, failing: kept.failing, skipped: kept.skipped, conditionOf: kept.conditionOf, refusalOf: kept.refusalOf,
           strike: kept.strike, outcomes: kept.outcomes, states: kept.states, onChange: kept.onChange

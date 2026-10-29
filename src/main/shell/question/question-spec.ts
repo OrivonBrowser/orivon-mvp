@@ -194,7 +194,7 @@ function cleanChoices (choices: readonly QuestionChoice[]): readonly QuestionCho
 /** At most MAX_OPTIONS entries with a clean, unique id and words, exactly one of them selected: the first marked, else the first. None when none is left. */
 function cleanOptions (options: readonly QuestionOption[]): readonly QuestionOption[] | undefined {
   const seen = new Set<string>()
-  const kept: Array<{ id: string, message: string, detail?: string, tag?: string, marked: boolean }> = []
+  const kept: Array<{ id: string, message: string, detail?: string, tag?: string, score?: Exclude<QuestionOption['score'], undefined>, marked: boolean }> = []
   for (const option of options) {
     const id = cleanText(option.id, MAX_CHOICE_ID)
     if (id === '' || seen.has(id) || kept.length >= MAX_OPTIONS) continue
@@ -205,6 +205,7 @@ function cleanOptions (options: readonly QuestionOption[]): readonly QuestionOpt
       message: cleanText(option.message, MAX_CHOICE_MESSAGE),
       ...(option.detail === undefined ? {} : { detail: cleanText(option.detail, MAX_CHOICE_MESSAGE) }),
       ...(tag === '' ? {} : { tag }),
+      ...(option.score === null || LEVELS.includes(option.score) ? { score: option.score } : {}),
       marked: option.selected === true
     })
   }

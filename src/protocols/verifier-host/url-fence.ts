@@ -2,7 +2,9 @@
 // URL a resolver contract picked, or a record that names a web server.
 
 import { classifyAddress, isPublicUnicast } from '../../broker/policy/address.js'
+import { isOnionHost } from '../../broker/route/onion.js'
 import { BUILTIN_ADDRESSES } from '../builtin.js'
+import { LOCAL_NAME } from './light-client/server-address.js'
 
 /** What the fence needs of the route a request travels. */
 export interface FenceHost {
@@ -22,9 +24,6 @@ export interface FencePolicy {
 
 export type UrlCheck = { readonly ok: true, readonly addresses: readonly string[] } | { readonly ok: false, readonly refusal: string }
 
-/** Names that only mean something on a local network: a tunnel's far end would resolve them on its own side. */
-const LOCAL_NAME = /\.(?:local|lan|internal|home\.arpa|corp|home|intranet|private)$/i
-
 const isLocalhostName = (host: string): boolean => host === 'localhost' || host.endsWith('.localhost')
 
 /** The host of a URL as the checks below read it: no brackets round an IPv6 address, and a trailing dot, which names the same host and would slip past the suffix checks, dropped. */
@@ -41,16 +40,6 @@ export function namesItsAddress (raw: string, policy: Pick<FencePolicy, 'allowLo
   } catch {
     return false
   }
-}
-
-/**
- * Whether a server's host, address literal or name, could be on the internet: no loopback, private, link-local or reserved literal, and no name that is this
- * computer's, a local network's, a single label or a spelling with a trailing dot (which `hostNameOf` would read as the name without it, so a server list must not).
- */
-export function isInternetHost (host: string): boolean {
-  const bare = host.replace(/^\[|\]$/g, '')
-  if (classifyAddress(bare) !== 'unparseable') return isPublicUnicast(bare)
-  return !isLocalhostName(bare) && !BUILTIN_ADDRESSES.routesToVerifier(bare) && !LOCAL_NAME.test(bare) && bare.includes('.') && !bare.endsWith('.')
 }
 
 const portsText = (ports: readonly string[]): string => ports.length === 1 ? `port ${ports[0] ?? ''} is` : `ports ${ports.join(', ')} are`
@@ -75,6 +64,8 @@ export async function checkUrl (raw: string, host: FenceHost, policy: FencePolic
   }
   // A protocol host resolves to the verifier itself, never to a public server.
   if (BUILTIN_ADDRESSES.routesToVerifier(name)) return { ok: false, refusal: `${name} is not a public name` }
+  // No resolver is asked about an onion name, here or at the far end of a tunnel: its answer would tell it which hidden service a name points at.
+  if (isOnionHost(name)) return { ok: false, refusal: `${name} is an onion address, which no resolver is asked about` }
   if (onThisComputer) return { ok: true, addresses: ['127.0.0.1'] }
   if (isLocalhostName(name)) return { ok: false, refusal: `${name} is not a public name` }
   // Through the tunnel the far end resolves the name: resolving it here as well would be a lookup from this computer that the tunnel was set to hide, and its answer is not the address that gets dialled. Any other proxy keeps the check on what this computer resolves.

@@ -30,7 +30,7 @@ export async function runProgram (program: Transpiled, name: string, mode: strin
   let stdout = ''
   const imports = componentImports({
     fs: fs as never,
-    net,
+    sockets: net,
     preopens: { '/': '/orivon/app', '.': '/orivon/app' },
     args: [name, mode, target],
     env: {},
