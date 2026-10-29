@@ -33,7 +33,7 @@ const MINE_PRINCIPAL = integrationPrincipal(SITE, 'mine') ?? ''
 const withMineGranted = {
   seedProfile: (dir: string) => {
     seedInstalled(dir, [installedRow(MINE, CODE)])
-    codeGrantStorageFor(dir, false).write(MINE_PRINCIPAL, [{ code: 'BTC_NET_0_1', group: 'read', grantedAt: 1 }])
+    codeGrantStorageFor(dir, false).write(MINE_PRINCIPAL, [{ code: 'BTC_NET_0_1', group: 'read', grantedAt: 1, askedAtInstall: true }])
   }
 }
 
