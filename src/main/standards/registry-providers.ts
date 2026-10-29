@@ -20,7 +20,7 @@ export interface RegistryProvidersOptions {
   readonly held: (code: string) => readonly CodeProvider[]
   readonly coreFor: (code: string) => readonly CodeProvider[]
   /**
-   * The provider of an installed row whose integration runs as a page in its own host, or undefined for any other row. It is asked
+   * The provider of an installed row whose integration runs as a page or a component in its own host, or undefined for any other row. It is asked
    * for each row each time the order is read, and the answer is kept while the row's pinned declaration is the same.
    */
   readonly hosted?: (entry: IntegrationEntry) => CodeProvider | undefined

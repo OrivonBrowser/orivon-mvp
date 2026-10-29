@@ -5,7 +5,7 @@
 function has no effect) and a `crypto` integration with `hosting: "component"` that provides it from
 `logic/component-logic.wasm`, with jco's output beside it in `logic/component-logic.p2/`. The component implements `add`,
 `multiply`, `divide`, `sum`, `describe`, `reverse`, a `relay` that makes a call of its own through `uses`, and a `spin` that
-never returns. `site.mjs` returns the files, the declarations (the hashes they state are worked out from the bytes) and the site as
+never returns. The entry page runs a script that calls a function of a code through `orivon.use` when it is sent a message, so a spec can ask as a page does. `site.mjs` returns the files, the declarations (the hashes they state are worked out from the bytes) and the site as
 a bundle. `BUILD.md` says how the binaries were made and lists their hashes.
 
 **What it depends on.** Nothing at runtime beyond the page's own files.
