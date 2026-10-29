@@ -347,7 +347,7 @@ for (const scheme of SCHEMES) {
         expect(await waitFor(() => app.windows().some((w) => w.url().includes('/intro/index.html')))).toBe(true)
         const intro = app.windows().find((w) => w.url().includes('/intro/index.html')) as Page
         await intro.waitForLoadState('load')
-        // The picture of the browser behind the popup is taken the moment Enter is pressed and left out if it takes too long: with the new tab already drawn, there is nothing for a slow machine to run out of time on.
+        // Settled before Enter, so the capture runs on an idle page. The capture still has its own time budget, and a picture it drops is reported by the check below, not by the pixel diff.
         expect(await waitFor(async () => { const page = dashboardOf(app); return page !== undefined && await page.locator('html[data-settled="1"]').count() === 1 && await page.locator('#featured-grid .tile').count() > 0 }, 30_000)).toBe(true)
         await intro.click('#enter')
         await intro.waitForSelector('#consent:not([hidden])')
