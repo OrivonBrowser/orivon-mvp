@@ -90,6 +90,7 @@ function provenLine (provenance: Provenance): string {
   switch (provenance.via) {
     case 'chain': return nodeWords(provenance.answeredBy, provenance.block, offchainTail(provenance.offchain, provenance.answeredBy))
     case 'fixture': return 'A test fixture, not proven'
+    case 'integration': return `As ${provenance.provider} said, not proven`
     case 'dns': return `Read from DNS (${provenance.domain}), unverified`
     case 'address': return 'Read from the address itself'
   }
@@ -139,10 +140,12 @@ function serverEvidence (provenance: SiteProvenance): ContentEvidence | undefine
   return server === undefined ? undefined : { source: 'live', server: server.host, protected: server.scheme === 'https' }
 }
 
-/** The Ethereum node that said where the name points without proving it, when the first hop came from one. */
+/** The Ethereum node or the installed name resolver that said where the name points without proving it, when the first hop came from one. */
 function unprovenNode (provenance: SiteProvenance): string | undefined {
   const first = provenance.pointers[0]
-  return first?.step === 'contenthash' && first.provenance.via === 'chain' && !first.provenance.answeredBy.proven ? first.provenance.answeredBy.provider : undefined
+  if (first?.step !== 'contenthash') return undefined
+  if (first.provenance.via === 'integration') return first.provenance.provider
+  return first.provenance.via === 'chain' && !first.provenance.answeredBy.proven ? first.provenance.answeredBy.provider : undefined
 }
 
 /** A CID, a DDOC hash tree that was checked, or only the web server the record named. A root-less mount, and one whose source reported only an identity (`arw:`, `btmh:`, `btih:`), is not content evidence of anything else. */
@@ -245,6 +248,7 @@ function liveLine (provenance: SiteProvenance, now: number): string {
     const how = named.pointer.kind === 'ipns-key' ? 'names a key whose signed record was checked' : viaFeed ? 'names a feed whose signed update was checked' : "is the content's own hash"
     return `Address verified: it ${how}, ${ago(now - provenance.mountedAt)}`
   }
+  if (named?.step === 'contenthash' && named.provenance.via === 'integration') return `Name not verified: ${named.provenance.provider} said so, and cannot prove its answers, ${ago(now - provenance.mountedAt)}`
   if (named?.step !== 'contenthash' || named.provenance.via !== 'chain') return 'Name from a test fixture, not verified'
   const { answeredBy, block } = named.provenance
   if (!answeredBy.proven) return `Name not verified: ${answeredBy.provider} said so at block ${blockNumber(block)}, and cannot prove its answers, ${ago(now - provenance.mountedAt)}`

@@ -50,6 +50,7 @@ function sourceOf (provenance: Provenance): NameRecordsAnswer['provenance'] {
     case 'chain': return { by: provenance.answeredBy.provider.slice(0, MAX_ANSWERED_BY), proven: provenance.answeredBy.proven, block: provenance.block }
     case 'dns': return { by: 'DNS', proven: false }
     case 'fixture': return { by: 'fixture', proven: false }
+    case 'integration': return { by: provenance.provider.slice(0, MAX_ANSWERED_BY), proven: false }
     case 'address': return { by: 'the address', proven: true }
   }
 }

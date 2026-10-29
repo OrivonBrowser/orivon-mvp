@@ -109,7 +109,7 @@ export class ProtocolRegistry {
   }
 
   private resolversFor (namespace: Namespace): NameResolver[] {
-    return this.resolvers.filter((r) => r.namespaces.includes(namespace))
+    return this.resolvers.filter((r) => r.namespaces.includes(namespace) && r.available?.() !== false)
   }
 
   /** Whether any resolver answers the namespace this host is in. */

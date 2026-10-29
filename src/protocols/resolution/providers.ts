@@ -23,6 +23,8 @@ export interface NameResolver {
   canonicalName?: (name: string) => string
   /** Throws a ResolutionError; an empty list means the name has no usable record. */
   resolve: (name: string, signal?: AbortSignal) => Promise<NameRecord[]>
+  /** False while the resolver has nothing to ask (no installed resolver is on for its namespace): the registry then does not count it among the resolvers that failed. Absent: always available. */
+  available?: () => boolean
 }
 
 /** Inclusive offsets, as an HTTP Range and src/loader/serve/range.ts's ByteRange are. */
