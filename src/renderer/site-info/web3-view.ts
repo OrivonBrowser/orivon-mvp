@@ -2,6 +2,7 @@ import type { SiteTrust } from '../../main/browsing/site-trust.js'
 import type { DdocVerdict } from '../../trust/ddoc.js'
 import { evaluationListsNames } from '../../trust/score-provider.js'
 import type { ProviderVerdict, ScorePart } from '../../trust/score-provider.js'
+import { sourceCapNote } from '../../trust/website-level.js'
 import type { AssessableKind } from '../../trust/website-level.js'
 import { backIcon } from './icons.js'
 import { homeElsewhereNote } from '../../trust/domain-binding.js'
@@ -188,6 +189,7 @@ function levelSection (trust: SiteTrust, onHelp: OnHelp): HTMLElement[] {
       ? [paragraph('level-because', becauseText)]
       : overridden || judged !== undefined ? [localDevNote(), paragraph('level-because', `Observed by this browser: Level ${String(level)}.`)] : [localDevNote()]),
     paragraph('disclaimer', disclaimer),
+    ...(trust.cappedBySource && trust.sourceCap !== undefined ? [paragraph('level-capped', sourceCapNote(trust.sourceCap))] : []),
     ...(summary === undefined ? [] : [paragraph('judged-summary', summary)]),
     paragraph('assessable', `A provider would assess: ${assessed}`)
   ]

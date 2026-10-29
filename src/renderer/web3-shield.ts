@@ -73,5 +73,6 @@ export function shieldLabel (score: Web3Score | null): string {
     : `Website level ${String(score.level)} (${mark})${mark === 'Web?' ? unscoredNote(score) : ''}`
   if (score.overridden) return `${base} (developer override)`
   const judged = score.judgedBy === undefined ? base : `${base}, judged by ${score.judgedBy}`
-  return score.localDev ? `${judged} (developer mode)` : judged
+  const capped = score.cappedBy === undefined ? judged : `${judged}, capped by its source (${score.cappedBy})`
+  return score.localDev ? `${capped} (developer mode)` : capped
 }
