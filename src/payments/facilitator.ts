@@ -1,0 +1,54 @@
+import type { Leg, LegFee, LegRequest, Mechanism, QuotedLeg } from './types.js'
+
+/**
+ * What the route planner asks of a facilitator. `quote` takes the pair and the amount and
+ * nothing else, so it serves ranking and every render of the sheet without telling the
+ * facilitator who pays or who is paid.
+ */
+export interface FacilitatorQuoter {
+  /** The registry id of the integration; the key the person's facilitator order uses. */
+  readonly id: string
+  /** The facilitator's origin; every leg it quotes is attributed to this, whatever the answer says. */
+  readonly origin: string
+  readonly mechanisms: readonly Mechanism[]
+  quote(request: LegRequest, signal?: AbortSignal): Promise<readonly QuotedLeg[]>
+}
+
+/** Where the funds go and how a failed leg comes back; known only once the person has paid. */
+export interface PrepareDetails {
+  readonly destination: string
+  readonly refund?: { readonly kind: 'address'; readonly address: string } | { readonly kind: 'public-key'; readonly key: string }
+}
+
+/** The final answer for a leg, made with the destination. */
+export interface PreparedLeg {
+  readonly input: bigint
+  readonly output: bigint
+  readonly fee: LegFee
+  readonly target: string
+}
+
+/**
+ * The second half of a facilitator. Main calls `prepare` after Pay and before the leg's first
+ * signature (for a later leg, when the runner reaches it), never while ranking.
+ */
+export interface FacilitatorPreparer {
+  prepare(leg: Leg, details: PrepareDetails, signal?: AbortSignal): Promise<PreparedLeg>
+}
+
+export type Facilitator = FacilitatorQuoter & FacilitatorPreparer
+
+export type PreparedChange = 'input' | 'output' | 'fee' | 'target'
+
+/**
+ * What a prepared answer changes against the quoted leg. A quote that named no target does not
+ * make the target a change. An empty list means the sheet the person confirmed still holds.
+ */
+export function changesOnPrepare(quoted: Leg, prepared: PreparedLeg): readonly PreparedChange[] {
+  const changes: PreparedChange[] = []
+  if (prepared.input !== quoted.input) changes.push('input')
+  if (prepared.output < quoted.output) changes.push('output')
+  if (prepared.fee.amount !== quoted.fee.amount || prepared.fee.asset.code !== quoted.fee.asset.code || prepared.fee.asset.asset !== quoted.fee.asset.asset) changes.push('fee')
+  if (quoted.target !== undefined && prepared.target !== quoted.target) changes.push('target')
+  return changes
+}
