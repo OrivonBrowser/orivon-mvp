@@ -76,9 +76,10 @@ export interface PopoverSpec {
   readonly registerIpc: (webContents: WebContents, url: string, onContentHeight: (height: number) => void) => () => void
   /** The largest this popup may grow to before its own content scrolls,
    * independent of `room` below (which still applies on top of this): a
-   * fixed cap for a popup whose list can run long (permissions, site-info),
-   * or `Number.POSITIVE_INFINITY` for one that should simply show all of its
-   * content, so only the window's own height ever makes it scroll. Defaults to `MAX_HEIGHT`, the fixed cap a popup that does not set this field gets. */
+   * fixed cap for a popup whose list can run long, or
+   * `Number.POSITIVE_INFINITY` for one that should simply show all of its
+   * content, so only the window's own height ever makes it scroll (the
+   * site-info and networks popups). Defaults to `MAX_HEIGHT`, the fixed cap a popup that does not set this field gets. */
   readonly maxHeight?: number
   /** This popup's own `--wbg` token, literally, both themes -- what the view
    * is painted BEFORE its own page has loaded that CSS, so nothing white
