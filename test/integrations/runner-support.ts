@@ -23,7 +23,7 @@ export interface RunnerRun {
   readonly app: ElectronApplication
   readonly chrome: Page
   readonly rig: Rig
-  /** The integration's page in the Integrations tab, its runner not yet opened. */
+  /** The Integrations tab on the integration's own page, its runner not yet opened. */
   openEntry: () => Promise<Page>
   close: () => Promise<void>
 }
@@ -52,19 +52,25 @@ export async function launchRunnerSite (options: { readonly scheme?: 'light' | '
     chrome,
     rig,
     openEntry: async () => {
-      const list = await openIntegrations(running, chrome)
-      const snapshot = await list.evaluate(async () => await (window as unknown as { orivonInternal: { request: (domain: string, body: unknown) => Promise<{ rows: Array<{ id: string, name: string, builtIn: boolean }> }> } }).orivonInternal.request('integrations', { type: 'list' }))
-      const row = snapshot.rows.find((each) => !each.builtIn && each.name === NODE_NAME)
-      if (row === undefined) throw new Error('the node is not in the registry')
-      const entry = await openIntegrations(running, chrome, `/entry/${encodeURIComponent(row.id)}`)
-      await entry.waitForSelector('.entry-head')
-      return entry
+      const page = await openIntegrations(running, chrome)
+      await page.locator('.irow', { hasText: NODE_NAME }).locator('.btn.icon').click()
+      await page.locator('.row-menu .row-menu-item', { hasText: 'Details' }).click()
+      await page.waitForSelector('.entry-head')
+      return page
     },
     close: async () => {
       await closeElectron(running)
       await rig.close()
     }
   }
+}
+
+/** The id the registry gives the integration whose page `entry` shows, which the address carries. */
+export const entryIdOf = (entry: Page): string => decodeURIComponent(new URL(entry.url()).pathname.split('/').pop() ?? '')
+
+/** What the integrations domain answers to `body`, asked from `page`. */
+export async function askDomain (page: Page, body: object): Promise<unknown> {
+  return await page.evaluate(async (command) => await (window as unknown as { orivonInternal: { request: (domain: string, body: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', command), body)
 }
 
 /** Presses Open node runner on the integration's page and returns the panel's page once it has the runner loaded. */

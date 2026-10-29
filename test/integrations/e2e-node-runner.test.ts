@@ -11,7 +11,7 @@ import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { NODE_STATUS } from '../apps/integrations/runner-node/site.mjs'
 import { seam } from './channel-support.js'
-import { RUNNER_NODE, RUNNER_ORIGIN, RUNNER_URL, drawn, hostsOf, launchRunnerSite, openRunner, pageAt, sheetOf } from './runner-support.js'
+import { RUNNER_NODE, RUNNER_ORIGIN, RUNNER_URL, askDomain, drawn, entryIdOf, hostsOf, launchRunnerSite, openRunner, pageAt, sheetOf } from './runner-support.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -24,6 +24,7 @@ it('opens the runner of a node in a view of the host\'s own session, which hears
   try {
     const entry = await run.openEntry()
     expect(await entry.locator('#section-runner h3').textContent()).toBe('Node runner')
+    expect(await askDomain(entry, { type: 'runner', id: entryIdOf(entry) })).toEqual({ ok: true, runner: true })
     expect(await seam<readonly string[]>(run.app, 'live')).toEqual([])
 
     const panel = await openRunner(run, entry)
@@ -87,14 +88,16 @@ it('keeps the panel where it is put: it cannot be navigated away, and it ends wi
   }
 }, QA_TEST_TIMEOUT_MS)
 
-it('offers no runner for a node whose declaration names none', async () => {
+it('offers no runner for a node whose declaration names none, and refuses to open one', async () => {
   const run = await launchRunnerSite({ runner: null })
   try {
     const entry = await run.openEntry()
-    expect(await entry.locator('.entry-head').count()).toBe(1)
+    const id = entryIdOf(entry)
+    expect(await askDomain(entry, { type: 'runner', id })).toEqual({ ok: true, runner: false })
+    expect(await askDomain(entry, { type: 'openRunner', id })).toEqual({ ok: false, reason: 'unavailable' })
     expect(await entry.locator('#section-runner').count()).toBe(0)
-    const reply = await entry.evaluate(async () => await (window as unknown as { orivonInternal: { request: (domain: string, body: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', { type: 'openRunner', id: 'builtin:none' }))
-    expect(reply).toMatchObject({ ok: false })
+    expect(sheetOf(run.app)).toBeUndefined()
+    expect(await seam<readonly string[]>(run.app, 'live')).toEqual([])
   } finally {
     await run.close()
   }

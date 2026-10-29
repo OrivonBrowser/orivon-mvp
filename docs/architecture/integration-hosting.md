@@ -93,6 +93,8 @@ keeps the host counted as in use while it shows, so the idle timer does not put 
 node with Background execution runs with or without the sheet, and the sheet says so. Closing the sheet closes the panel and does
 not stop the host. A node that is removed or has no `runner` offers no sheet, and an open sheet closes when the node's record changes
 to one without it.
+In this build a node that runs as a component offers no runner either: its host answers only the component's checked files, so
+a page of the bundle cannot be loaded in its session, and nothing carries its state to a page.
 
 ### Sharing resources
 
