@@ -124,7 +124,7 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
 
   function facts (metrics: readonly ProcessMetric[]): NetworkFacts {
     // The nodes run through the tunnel while the whole browser is on it and the person asked them to follow (ADR-0087); the card says which.
-    const through = env.settings.get('network.tunnel.everywhere') === true && env.settings.get('network.tunnel.nodes') === true ? (env.settings.get('network.route.kind') === 'socks5' ? 'your tunnel' as const : 'Nym' as const) : undefined
+    const through = env.settings.get('network.tunnel.everywhere') === true && env.settings.get('network.tunnel.nodes') === true ? (env.settings.get('network.route.kind') === 'nym' ? 'Nym' as const : 'your tunnel' as const) : undefined
     const node = (source: LocalNodeSource, traffic: 'ipfs-node' | 'swarm-node', serviceName: string): NodeFacts => {
       const process = processFactsOf(source.processInfo(), serviceName, metrics)
       return { state: source.state(), traffic: env.traffic(traffic), ...(through === undefined ? {} : { through }), ...(process === undefined ? {} : { process }) }
@@ -138,7 +138,7 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
       lightClient: { view: env.lightClient.view(), enabled: env.settings.get('web3.lightClient') === true, forcedOff: env.lightClient.forcedOff(), ...(lightProcess === undefined ? {} : { process: lightProcess }) },
       ipfs: { ...node(env.ipfs, 'ipfs-node', SERVICE_NAMES.ipfs), enabled: order.find((row) => row.id === 'ipfs-node')?.mode !== 'off', gatewaysOn: order.some((row) => row.id === 'ipfs-gateways' && row.mode === 'on') },
       swarm: { ...node(env.swarm, 'swarm-node', SERVICE_NAMES.swarm), enabled: env.settings.get('web3.swarmNode') === true },
-      nym: { enabled: env.settings.get('network.nym.enabled') === true, ...(env.settings.isHeld?.('network.nym.enabled') === true ? { held: true } : {}), inUse: env.settings.get('network.route.kind') !== 'socks5' || env.nym.usedByRoutes?.() === true, state: env.nym.state(), tunnels: env.nym.tunnels(), ...(nymProcess === undefined ? {} : { process: nymProcess }) }
+      nym: { enabled: env.settings.get('network.nym.enabled') === true, ...(env.settings.isHeld?.('network.nym.enabled') === true ? { held: true } : {}), inUse: env.settings.get('network.route.kind') === 'nym' || env.nym.usedByRoutes?.() === true, state: env.nym.state(), tunnels: env.nym.tunnels(), ...(nymProcess === undefined ? {} : { process: nymProcess }) }
     }
   }
 

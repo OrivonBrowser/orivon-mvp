@@ -1,11 +1,11 @@
 // What the person set for the tunnel, per origin, kept across restarts in `routes.json` under the profile (memory only in
-// a private session): the origins that go through a tunnel (Nym, or the person's proxy), the ones that are `off`, and the
-// websites that have storage in each of the three profiles.
+// a private session): the origins that go through a tunnel (Nym, the person's proxy, or the active third-party tunnel), the ones that are `off`, and the
+// websites that have storage in each profile.
 // The proxy itself lives in the settings. Disposable: plain JSON, tied to nothing but Node. A file that is there but
 // cannot be trusted is not "nothing set": see `unreadable`.
 //
 // The file stays at version 1 so that an older build still reads it: `origins` lists every origin that goes through either
-// tunnel (an older build routes them all, never direct), and `via` names the ones that use the proxy (absent: Nym).
+// tunnel (an older build routes them all, never direct), and `via` names the ones that use another than Nym (absent: Nym, which is what an older build reads a third-party tunnel as).
 import { copyFileSync, readFileSync } from 'node:fs'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { isPersistableOrigin, originFromUrl } from '../../broker/policy/origin.js'
@@ -40,7 +40,7 @@ export interface ParsedRoutes {
 export const MOVE_ATTEMPTS = 3
 
 /** The file's key for the websites that have storage in each profile. */
-const APART_KEY: Readonly<Record<Profile, string>> = { nym: 'apart', socks5: 'apartProxy', direct: 'apartDirect' }
+const APART_KEY: Readonly<Record<Profile, string>> = { nym: 'apart', socks5: 'apartProxy', integration: 'apartIntegration', direct: 'apartDirect' }
 
 /** The origins of `listed` that are exactly the origin the broker would derive; undefined when `listed` is present but not a list. */
 function originsOf (listed: unknown): Set<string> | undefined {
@@ -366,7 +366,7 @@ export class RouteStore {
     const written = (origins: Iterable<string>): string[] => [...origins].filter(isPersistableOrigin)
     const entries = [...routes.entries]
     const via: Record<string, TunnelKind> = {}
-    for (const [origin, entry] of entries) if (entry === 'socks5' && isPersistableOrigin(origin)) via[origin] = entry
+    for (const [origin, entry] of entries) if (entry !== 'nym' && entry !== 'off' && isPersistableOrigin(origin)) via[origin] = entry
     // A file still waiting for its migration would read every origin as the legacy choice, so it says outright which tunnel each picked.
     const pendingVia: Record<string, TunnelKind> = {}
     if (!routes.kinds) for (const [origin, entry] of entries) if (entry !== 'off' && isPersistableOrigin(origin)) pendingVia[origin] = entry
@@ -381,6 +381,7 @@ export class RouteStore {
         off: written(entries.filter(([, entry]) => entry === 'off').map(([origin]) => origin)),
         apart: written(routes.apart.nym),
         apartProxy: written(routes.apart.socks5),
+        apartIntegration: written(routes.apart.integration),
         apartDirect: written(routes.apart.direct),
         apartForeign: routes.foreign.size === 0 ? undefined : written(routes.foreign),
         moveAttempts: routes.moveAttempts === 0 ? undefined : routes.moveAttempts
@@ -393,5 +394,5 @@ export class RouteStore {
 }
 
 function emptyApart (): Record<Profile, Set<string>> {
-  return { nym: new Set(), socks5: new Set(), direct: new Set() }
+  return { nym: new Set(), socks5: new Set(), integration: new Set(), direct: new Set() }
 }

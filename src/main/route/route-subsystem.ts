@@ -224,7 +224,7 @@ export const routeSubsystem: Subsystem = {
     const temporary = createTemporaryRoutes({
       isolationSecret,
       controller: routes.controller,
-      targetOf: routes.targetOf,
+      targetOf: routes.presentTargetOf,
       providerFor: routes.providerFor,
       sessionFor: (partition) => session.fromPartition(partition),
       announce: (target) => { announceWebsiteSession(target as unknown as Session) },
