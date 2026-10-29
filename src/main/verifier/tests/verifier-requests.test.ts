@@ -134,7 +134,7 @@ describe('the reads and keeps for a principal\'s code', () => {
   it('reads in the partition of the principal and no other, on the route of the origin it runs for', async () => {
     const { request, requests } = up((origin) => origin === 'https://tunnelled.eth' ? 'nym' : undefined)
     await requests.verifierIpfsGet('app.example', 'bafy', 'docs/b.txt', 1000, 9_000, 'https://tunnelled.eth')
-    expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-get', cid: 'bafy', path: 'docs/b.txt', partition: 'code:app.example', maxBytes: 1000, route: 'nym' }, 9_000, undefined)
+    expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-get', cid: 'bafy', path: 'docs/b.txt', partition: 'code:nym:app.example', maxBytes: 1000, route: 'nym' }, 9_000, undefined)
     await requests.verifierSwarmGet('app.example', 'ab'.repeat(32), undefined, 500, 8_000)
     expect(request).toHaveBeenLastCalledWith({ kind: 'swarm-get', reference: 'ab'.repeat(32), partition: 'code:app.example', maxBytes: 500 }, 8_000, undefined)
   })

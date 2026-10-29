@@ -109,7 +109,7 @@ describe('installing the standards', () => {
   it('serves a read of Ethereum through the profile a page asks for, as the site that asked', async () => {
     const { standards, verifier } = setup()
     expect(await standards.useRouter.call(call('ETH_NET_0_1_READONLY', 'chainId'), never)).toBe(1)
-    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_chainId', [], expect.any(Number), undefined, expect.any(AbortSignal))
+    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_chainId', [], expect.any(Number), undefined, expect.any(AbortSignal), undefined)
   })
 
   it('answers a read of Ethereum, IPFS or Swarm for an installed app on a tunnel as unavailable, and reaches the host for no one else', async () => {
@@ -132,7 +132,7 @@ describe('installing the standards', () => {
   it('looks a .eth name up as the site that asked, and lists no cryptocurrency code before an integration brings one', async () => {
     const { standards, verifier } = setup()
     expect(await standards.useRouter.call(call('NAMES_0_1', 'resolve', ['bisq.eth']), never)).toEqual({ ownerDefault: null, records: [], provenance: { by: 'Helios', proven: true, block: 3 } })
-    expect(verifier.verifierNameRecords).toHaveBeenCalledWith(SITE, 'bisq.eth', expect.any(Number), expect.any(AbortSignal))
+    expect(verifier.verifierNameRecords).toHaveBeenCalledWith(SITE, 'bisq.eth', expect.any(Number), expect.any(AbortSignal), undefined)
     expect(await standards.useRouter.call(call('CRYPTO_ACCESS_0_1', 'supported'), never)).toEqual([])
   })
 
