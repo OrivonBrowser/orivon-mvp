@@ -52,7 +52,7 @@ export const web3: Section = {
       label: 'Load sites from',
       help: "Orivon tries these sources in order and loads a site from the first that has it. The order, and what each source does (On, Ask or Off), is set in Integrations, under Loading. A change applies to the next page you open.",
       keywords: ['ipfs', 'swarm', 'https', 'http', 'gateways', 'order', 'source', 'record', 'contenthash', 'site owner default', 'priority', 'node', 'privacy', 'ipns', 'integrations', 'loading'],
-      control: { type: 'action', label: 'Change in Integrations', shows: loadOrderSummary, run: async (state) => { await state.openPage('integrations', '/loading') } }
+      control: { type: 'action', label: 'Change in Integrations', shows: loadOrderSummary, wrap: true, run: async (state) => { await state.openPage('integrations', '/loading') } }
     },
     {
       id: 'web3-ipfs-lookup',

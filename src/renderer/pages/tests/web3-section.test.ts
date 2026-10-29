@@ -116,6 +116,7 @@ describe('the IPFS rows', () => {
     expect(control.type).toBe('action')
     if (control.type !== 'action') return
     expect(control.label).toBe('Change in Integrations')
+    expect(control.wrap).toBe(true)
     expect(control.shows?.(withSource('node'))).toBe("Site Owner Default, then Orivon's IPFS node, then Orivon's Swarm node, then IPFS Public gateways (asks first), then HTTPS The site's server")
     const state = withSource('node')
     const openPage = vi.spyOn(state, 'openPage').mockResolvedValue()
