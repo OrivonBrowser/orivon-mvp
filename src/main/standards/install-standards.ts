@@ -5,7 +5,9 @@
 import type { WebsiteScore } from '../../contracts/index.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { topLevel } from '../../standards/call-context.js'
+import { createIntegrationListProvider } from '../dashboard/integration-list-provider.js'
 import { exposeRoutingForTests } from '../dev/dev-integrations.js'
+import { defaultHealth } from '../integrations/page-rows.js'
 import { connectionIdOf } from '../../trust/score-provider.js'
 import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
 import type { PageScoreLookup } from '../browsing/page-score-lookup.js'
@@ -54,6 +56,8 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
   }
   // The code of the cryptocurrencies this browser supports is answered by the browser and by no provider an integration adds.
   standards.providers.add(createCryptoAccessProvider(() => cryptoCodesOn(ctx)), { core: true })
+  // The list of what is installed is answered by the browser too; the health is read at each call, as it is published after the standards.
+  standards.providers.add(createIntegrationListProvider({ entries: () => ctx.integrations?.entries() ?? [], healthOf: (row) => ctx.integrationHealth?.healthOf(row) ?? defaultHealth(row) }), { core: true })
   rateBuiltins(standards.connectionLevels)
   standards.connectionLevels.attach(connectionSourceOf(ctx, connectionScores))
 

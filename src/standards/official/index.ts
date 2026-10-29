@@ -10,6 +10,7 @@ import btcPrice from './btc-price-0-1.json'
 import cryptoAccess from './crypto-access-0-1.json'
 import ethNet from './eth-net-0-1.json'
 import ethPrice from './eth-price-0-1.json'
+import integrationList from './integration-list-0-1.json'
 import ipfs from './ipfs-0-1.json'
 import names from './names-0-1.json'
 import swarm from './swarm-0-1.json'
@@ -17,7 +18,7 @@ import web3Score from './web3-score-0-1.json'
 
 /** The official modules as parsed JSON; the registry validates them when it takes them. */
 export const OFFICIAL_MODULES: readonly StandardModule[] = [
-  web3Score, ipfs, swarm, ethNet, btcNet, btcPrice, ethPrice, names, cryptoAccess
+  web3Score, ipfs, swarm, ethNet, btcNet, btcPrice, ethPrice, names, cryptoAccess, integrationList
 ] as unknown as readonly StandardModule[]
 
 /** SHA-256 of each module's canonical JSON (`canonicalJson`), by code. A test recomputes them; an edit to a file re-pins its line. */
@@ -27,6 +28,7 @@ export const OFFICIAL_MODULE_SHA256: Readonly<Record<string, string>> = {
   CRYPTO_ACCESS_0_1: 'e816705bc4253bdf8b443ead3dde5efbe1d12bc7e329bffab865eecf791336ae',
   ETH_NET_0_1: '3d1ab0f9d8899f6b33e94a023e2b12603fc7e779f03a4803e1b7130118d54c3a',
   ETH_PRICE_0_1: '9287ede28ebae3abb6a0f65961ab76c48b6b6bceb92bc89c94a4b8b226edeb76',
+  INTEGRATION_LIST_0_1: '10c0f0d89624d183912adde52110f3ea4af48b7dd6c4289c8bd37a70556248c1',
   IPFS_0_1: '1d59aa7bb074f406e3419157e58db5be6fa5d9181fe8bd7703554ab1b5ca12d5',
   NAMES_0_1: 'af1cf7e2a5ef9fe03bb61eadff3a25d396cd58ef91ad83df76704fe69d514d05',
   SWARM_0_1: '9d188c5d16d02cf360ab14f36eda4a1a95bd807e4e81af65bb5801ef1078de20',
