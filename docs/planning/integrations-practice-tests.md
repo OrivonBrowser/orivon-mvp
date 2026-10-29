@@ -2116,6 +2116,9 @@ PT-FX-04-3  A page that embeds another .eth site cannot tell from how it loads w
   Expected:  Step 2 and step 3 record the same thing: the image loads from the source the person's order gives it (IPFS here), the https server's log shows no request during evil.eth's load, and the timing does not differ between the two
   Failure:   The https server was asked while evil.eth loaded, or step 2 differs from step 3: the choice for good.eth reached a request made under evil.eth's partition
   Evidence:  The handlers' records for steps 2 and 3 and the https server's log
+  Status:    open
+````
+
 ### FX-17 Import checks what it shows and swaps only what no tab holds, and refuses every Windows device name
 
 ````
@@ -2154,6 +2157,9 @@ PT-FX-17-3  An export whose manifest understates its storage is asked about with
   Expected:  The line reads "Browser storage: 2 cookies, 1 database, 3 items", and the site holds 2 cookies, 3 items and the database with 5 records
   Failure:   The line reads zeros: the question is built from the manifest again and an export can hide what it plants. A line that matches the zip but a site that holds something else: the copy written differs from the copy checked
   Evidence:  A screenshot of the question and the storage read in step 3
+  Status:    open
+````
+
 ### FX-14 A site or app on a tunnel has every code call and record fetch on that tunnel, and the inventory lists what goes out
 
 ````
@@ -2192,6 +2198,9 @@ PT-FX-14-2  What the Swarm node sends matches its row in the inventory, and a si
   Expected:  Step 2: connections to Swarm peers, started after the address was opened, and none to a public gateway; the row 21 of docs/privacy/outbound-requests.md names these. Step 3: no connection to a peer and the page says Swarm is switched off
   Failure:   Connections to a host the row does not name (a gateway, a telemetry host) mean the row is incomplete or the node leaks. Connections in step 3 mean the switch does not stop the node
   Evidence:  The two destination lists
+  Status:    open
+````
+
 ### FX-15 Bytes no check covered never install, never register a service worker, and never outlive the choice of a checked source
 
 ````
@@ -2230,6 +2239,9 @@ PT-FX-13-1  A page that replicates itself into every window and tab it opens sto
   Expected:  Step 2: no more than 21 tabs and windows in all, some of them tabs of the first window, and exactly one log line beginning "refused a tab or window a page opened by itself". Step 3: the same count and still one line. Step 4: a tab for each, 23 in all. Step 5: the page opens new copies of itself until the count is back to what step 4 left, and the log gets a second line the next time it is refused
   Failure:   The count keeps growing in step 3: a tab or a window is not counted when it opens, or a destroyed tab is freed twice. A tab opened in step 4 is refused: the person's input is not read before the blocker spends it, or the + button reaches the page path. More than one log line before step 5: the line is not once per origin, and a flood fills the report's log
   Evidence:  The two counts, the log line, and the task manager showing the renderer count
+  Status:    open
+````
+
 ### FX-11 The Web3sites page and the load-order table cannot be spoofed by a site's name or version, and say truly what the IPFS node reveals
 
 ````
@@ -2279,6 +2291,9 @@ PT-FX-19-3  A clean checkout fetches the pinned folder by its CID and every file
   Expected:  The command exits 0 and the folder holds the seven files with the sizes and hashes of the manifest
   Failure:   A not-found from every gateway: the folder is not pinned where the gateways look. A size or hash mismatch with a found folder: the manifest and the published folder differ, usually a folder added with other chunker settings or from another build
   Evidence:  The command's output
+  Status:    open
+````
+
 ### FX-20 One Web3site's code reads cannot starve another's: a per-partition share of the local node's block fetches
 
 ````
@@ -2291,6 +2306,9 @@ PT-FX-20-1  A site with sixteen reads of CIDs nobody serves does not keep anothe
   Expected:  Every read of step 2 and 3 is ok in under 3 seconds. Step 4: each of the first page's calls ends unavailable (a lookup that finds nothing ends in 25 to 93 s, and the host asks again within about two minutes), none ok
   Failure:   A read of step 2 or 3 takes about 45 s or ends unavailable: the second page's fetch waited for a slot the first page's lookups held, so the partition does not reach the pool's share (`LOCAL_NODE_PARTITION_CONCURRENCY`, `partition-slots.ts`) or the node lets four hung lookups slow every other request
   Evidence:  The timings of the second page's reads and the node's request log, which shows at most four open requests carrying the first page's partition key at a time
+  Status:    open
+````
+
 ### S1-14b Missing-provider sheet, after Allow and never delaying the answer
 
 ````
@@ -2354,6 +2372,9 @@ PT-FX-22-1  A real extension's Worker on a site that holds a code grant finds no
   Expected:  Both lines print undefined and no question opens
   Failure:   A line that prints object or function means a Worker the extension starts is handed orivon, so an extension reaches the site's code grants without its own: stop and read the file the Worker's scope was built from. A line that never prints means the policy stopped the Worker (the owner's decision keeps these workers running)
   Evidence:  The two console lines and a screenshot of the tab with no question
+  Status:    open
+````
+
 ### FX-23 Delete in Web3sites forgets what a site kept on the IPFS node in every profile, not only outside one
 
 ````
