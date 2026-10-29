@@ -1,0 +1,136 @@
+// A source an installed integration brought is a row of the load order below the last row of its type, and a name whose earlier rows
+// cannot load it loads from that row: an IPFS endpoint the integration names is asked for blocks, every block checked against its hash.
+//   - the Loading view lists the row below the IPFS gateways, with the IPFS badge, the name its declaration gave, a note that says it is
+//     verified and which server sees what is opened, and On;
+//   - a name the gateways do not have loads from the installed source, and the site info names that source as the one that loaded it and
+//     the gateways as tried first;
+//   - a block the installed source changed is refused and its bytes never reach the page;
+//   - with the row set to Off the next load does not ask the server at all.
+// The sources are fixtures: the gateways row is a plain gateway on loopback that has no site of the mirror's, and the installed source is a
+// TLS gateway on loopback (a test build lets an endpoint be on this computer, and Chromium is told to trust that gateway's key).
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { ElectronApplication, Page } from 'playwright'
+import { afterAll, expect, it } from 'vitest'
+import type { Integration } from '../../src/contracts/index.js'
+import { ROW_WORDS } from '../../src/protocols/resolution/load-order.js'
+import { loadingSource } from '../../src/main/integrations/builtins/loading.js'
+import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
+import { activeTabInfo, evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { installedRow, openIntegrations, SITE, seedInstalled } from '../support/integrations-page-support.js'
+import { selfSigned } from '../support/self-signed.js'
+import { readSiteInfo } from '../web3/record-server-support.js'
+
+const ROWS = '.load-order .lo-row'
+const LOAD_TIMEOUT_MS = 90_000
+const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 16 + APP_CLOSE_RACE_MS * 2 + LOAD_TIMEOUT_MS * 4
+const ROW = `${SITE}#mirror`
+const SOURCE_NAME = 'Example mirror'
+
+const page = (title: string): string => `<!doctype html><meta charset="utf-8"><title>${title}</title><body>${title}</body>`
+
+afterAll(async () => {
+  expect(await assertNoElectronSurvivors()).toEqual([])
+})
+
+interface LoadingRow {
+  readonly id: string
+  readonly badge: string
+  readonly source: string
+  readonly note: string
+  readonly mode: string
+}
+
+/** The rows the Loading view draws, in the order drawn. */
+async function drawnRows (view: Page): Promise<LoadingRow[]> {
+  await view.waitForSelector(ROWS)
+  return await view.evaluate((selector) => Array.from(document.querySelectorAll<HTMLElement>(selector), (row) => ({
+    id: row.dataset['id'] ?? '',
+    badge: row.querySelector('.lo-badge')?.textContent ?? '',
+    source: row.querySelector('.lo-source')?.textContent ?? '',
+    note: row.querySelector('.lo-note-text')?.textContent ?? '',
+    mode: row.querySelector('.segmented button[aria-pressed="true"]')?.textContent ?? ''
+  })), ROWS)
+}
+
+it('[app:eth-name-loads-from-installed-source] loads a name from the IPFS source an installed integration brought when the rows above it cannot, checks every block, and asks its server for nothing once its row is Off', async () => {
+  await runPhase('loading-sources', async (check) => {
+    const dir = mkdtempSync(join(tmpdir(), 'orivon-loading-sources-'))
+    const tls = selfSigned(dir, ['127.0.0.1'])
+    const mirror = await startFixtureGateway({ mirrored: { 'index.html': page('mirrored page') }, tampered: { 'index.html': page('tampered page') } }, { tls })
+    const gateways = await startFixtureGateway({ elsewhere: { 'index.html': page('elsewhere page') } })
+    const declaration: Integration = { type: 'data-gathering', id: 'mirror', name: SOURCE_NAME, records: ['ipfs'], endpoint: mirror.url }
+    const fixtures = JSON.stringify({
+      'mirrored.eth': { contenthash: `ipfs://${mirror.roots['mirrored']!}` },
+      'tampered.eth': { contenthash: `ipfs://${mirror.roots['tampered']!}` }
+    })
+    let running: ElectronApplication | undefined
+    try {
+      running = await launchElectron({
+        appPath: '.',
+        args: [HERMETIC_RESOLVER, `--ignore-certificate-errors-spki-list=${tls.spki}`],
+        seedProfile: async (profile: string) => { seedInstalled(profile, [installedRow(declaration, 'ipfs')], [], loadingSource()) },
+        env: { ORIVON_TEST_ETH_FIXTURES: fixtures, ORIVON_TEST_IPFS_GATEWAYS: gateways.url, ORIVON_TEST_DOH: `${gateways.url}/dns-query`, ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '1' }
+      })
+      const app = running
+      await waitFor(() => app.windows().length === 2)
+      const chrome = findChrome(app)
+      await waitForAddressBarStable(chrome)
+      const open = async (name: string, title: string | RegExp): Promise<{ ok: boolean, title: string }> => {
+        await clickAddressBarRetrying(chrome, name)
+        const matches = (value: string): boolean => typeof title === 'string' ? value === title : title.test(value)
+        let seen = ''
+        const ok = await waitFor(async () => { seen = String((await activeTabInfo(chrome)).title); return matches(seen) }, LOAD_TIMEOUT_MS)
+        return { ok, title: seen }
+      }
+
+      // The row is below the last IPFS row, drawn the way a source is.
+      const loading = await openIntegrations(app, chrome, '/loading')
+      const rows = await drawnRows(loading)
+      const ids = rows.map((row) => row.id)
+      check(`the installed row is the one right below the IPFS gateways row (${ids.join(', ')})`, ids.indexOf(ROW) >= 0 && ids.indexOf(ROW) === ids.indexOf('ipfs-gateways') + 1)
+      const drawn = rows.find((row) => row.id === ROW)
+      const host = new URL(mirror.url).host
+      check(`it reads the IPFS badge, the name its declaration gave, a verified note naming the server, and On (${JSON.stringify(drawn)})`, drawn?.badge === 'IPFS' && drawn.source === SOURCE_NAME && drawn.note.startsWith('Verified.') && drawn.note.includes(host) && drawn.mode === 'On')
+      check('the server was asked for nothing before a name needed it', mirror.requests.length === 0, JSON.stringify(mirror.requests))
+
+      // A name the gateways do not have loads from the installed source.
+      const loaded = await open('mirrored.eth', 'mirrored page')
+      check(`mirrored.eth loads (${loaded.title})`, loaded.ok)
+      check('the gateways row was asked first, and had no block of it', gateways.requests.some((request) => request.startsWith('/ipfs/')), JSON.stringify(gateways.requests))
+      check(`the installed source was asked for blocks only (${JSON.stringify(mirror.requests.slice(0, 4))})`, mirror.requests.length > 0 && mirror.requests.every((request) => request.startsWith('/ipfs/')))
+      const view = findViewShowing(app, chrome, 'https://mirrored.eth/')
+      check('the page runs at the name\'s own origin', view !== undefined && await evaluateRetrying(view, () => location.origin) === 'https://mirrored.eth')
+      const info = await readSiteInfo(app, chrome)
+      const brought = `IPFS ${SOURCE_NAME}`
+      check(`the site info names the installed source as the one that loaded the page, verified (${info.slice(0, 300).replaceAll('\n', ' | ')})`, info.includes('Loaded from') && info.includes(`${brought} · verified`))
+      check('and the gateways as tried first', info.includes('Tried first') && info.includes(`${ROW_WORDS['ipfs-gateways'].name} could not load it`))
+
+      // A block the installed source changed is refused.
+      mirror.tamper('tampered', 'index.html')
+      const requestsBefore = mirror.requests.length
+      const refused = await open('tampered.eth', /^Cannot (verify|check) this site/)
+      check(`tampered.eth ends in an error page, not the site (${refused.title})`, refused.ok)
+      check('and the server was asked for the block it changed', mirror.requests.length > requestsBefore)
+      const errorView = findViewShowing(app, chrome, 'https://tampered.eth/')
+      const shown = errorView === undefined ? '' : await evaluateRetrying(errorView, () => document.body.innerText)
+      check(`its bytes never reach the page (${shown.slice(0, 200).replaceAll('\n', ' | ')})`, !shown.includes('tampered page'))
+
+      // Off: the next load does not ask the server.
+      await loading.locator(`${ROWS}[data-id="${ROW}"] .segmented button`, { hasText: 'Off' }).click()
+      check('the row reads Off', await waitFor(async () => (await drawnRows(loading)).find((row) => row.id === ROW)?.mode === 'Off', 10_000))
+      const requestsOff = mirror.requests.length
+      const offLoad = await open('mirrored.eth', /^(Nothing here|Cannot check this site)/)
+      check(`with the row Off mirrored.eth does not load (${offLoad.title})`, offLoad.ok)
+      check('and the server was asked for nothing', mirror.requests.length === requestsOff, JSON.stringify(mirror.requests.slice(requestsOff)))
+    } finally {
+      if (running !== undefined) await closeElectronApp(running)
+      await mirror.close()
+      await gateways.close()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+}, TEST_TIMEOUT_MS)

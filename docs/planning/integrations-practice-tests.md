@@ -1582,6 +1582,19 @@ PT-S3-01a-1  A profile written before the registry owned the load order keeps it
 
 ### S3-01b Endpoint sources: data-kind data-gathering integrations served through the verifier host
 
+````
+PT-S3-01b-1  A second IPFS source takes over when the first stalls, and site info names it
+  Added:     2026-10-29, S3-01b, branch wip/int-S3-01b
+  Check:     A site loads from the IPFS row an installed integration brought when the IPFS node cannot find the content, within the first-load deadline, and the site info panel names that row, the IPFS node as tried first, and says the bytes were verified
+  Why here:  The unit tests give the walk a stalled source and the e2e spec a fixture gateway that fails at once; only a real node with its peers blocked shows whether the walk waits out the whole first-load deadline before moving on, and whether the real endpoint passes the fence (public address, port 443, a real certificate)
+  Setup:     A fresh profile; the built-in IPFS node On; a site that offers a data-gathering integration for IPFS with an https endpoint of a real trustless gateway, installed from that site, which puts its row below the IPFS gateways row; the node's peers blocked (a firewall rule on the node's swarm port, removed afterwards); the light client and secure DNS on; a .eth name whose contenthash is IPFS content the chosen gateway serves (bisq.eth)
+  Steps:     1. Open orivon://integrations/loading and read the new row's badge, name, note and mode. 2. Open bisq.eth. 3. Wait for the page. 4. Open the site info panel and read Loaded from, Tried first and the Load from choices. 5. Set the new row to Off, open the name in a new tab and read the panel again
+  Expected:  Step 1 reads IPFS, the integration's name, a note that says Verified, who brought it and which server sees which content you open, and On. Step 3 shows the page within the first-load deadline. Step 4 names the new row as the source and the IPFS node as tried first, with the node's reason, and lists the new row among the Load from choices. Step 5 loads through the gateways row if it is On, or says no source could load it and names every source tried, never the new row
+  Failure:   A blank tab past the deadline: the walk waited out the node's whole deadline, or the endpoint was refused (the panel's tried line names the fence's refusal). The panel naming the IPFS node: the row did not load it. The new row loading while it is Off: the order was not read
+  Evidence:  A screenshot of the Loading row and of the panel, and the load's timing line from the main-process log
+  Status:    open
+````
+
 ### S3-01c 'No source yet [Find one]' rows for record types nobody gathers
 
 ### S3-02 Source reports checked, level capped by the source, re-ask extended to code grants
