@@ -1373,6 +1373,33 @@ PT-S2-06-2  A row Orivon turned off reads its reason at a glance and offers only
 
 ### S2-07a Integration detail page with provider overrides, verified badge, connection level
 
+```
+PT-S2-07a-1  Helios's detail page reads right while syncing, after sync, and with the light client off
+  Added:     2026-10-28, S2-07a, branch wip/int-S2-07a
+  Check:     the page of the built-in Ethereum light client tells the truth about the node as it starts, as it is ready and as it is switched off, and its Health, connection line and private-windows answer follow
+  Why here:  the specs pin the words for a given health; only the real light client shows how long each state lasts, whether the page keeps up with it, and whether the connection line is still on screen when the rating comes back late
+  Setup:     the ordinary build with ORIVON_ETH_LIGHT_CLIENT=on, a profile that has never run the light client; the Integrations page open on the entry for the Ethereum light client
+  Steps:     1. Open orivon://integrations, choose Network nodes and open the Ethereum light client. Read Health at once. 2. Wait until the client has synced and read it again, and the connection line. 3. Turn the switch in Health off and read the page. 4. Turn it on again. 5. Open the page in a private window and read the Private windows part
+  Expected:  step 1 says it is starting and the switch is on; step 2 says Working, and the connection line names a level and who rated it (or says not rated); step 3 says Off, the line about what it provides stays, Restart is gone; step 4 goes back through starting to Working; step 5 says Orivon runs it there too and offers no switch
+  Failure:   the page keeps saying starting after the client is ready, the connection line is blank or shows an old level, Restart stays after the switch is off, or a private window offers the switch
+  Evidence:  a screenshot of the page in each state
+  Status:    open
+```
+
+```
+PT-S2-07a-2  A real private window opened from a profile with an allowed score provider: the provider answers for a site, and nothing changed there is in the profile after it closes
+  Added:     2026-10-28, S2-07a, branch wip/int-S2-07a
+  Check:     the provider the person allowed in private windows answers for a site there, and a move or a switch made there is gone with the window
+  Why here:  the spec proves the copy and the files; only a real window shows a score answered by the copy's provider for a real site, and that closing the window leaves the profile as it was
+  Setup:     the ordinary build; a profile with a Web3 Score provider installed from a site and allowed on its page, another installed integration of the same site left not allowed, and a reachable site to open
+  Steps:     1. Open a private window from the menu. 2. Open orivon://integrations, choose Scores and read the list. 3. Move the provider above the built-in and switch the built-in off. 4. Open the site and read its shield. 5. Close the private window and open a normal one on the profile. 6. Open the same list
+  Expected:  step 2 lists the built-in provider and the allowed one and no other integration of the site; step 4 shows a shield answered by the first provider; step 6 lists the providers in the order they had, with the built-in on, and the integration that was not allowed is listed
+  Failure:   the provider is missing in the private window, the engine of the same site is listed there, or the move or the switch is still there in the normal window
+  Evidence:  a screenshot of the list in each window, and the profile's integrations folder compared before and after
+  Status:    open
+```
+
+
 ### S2-07b Health view, Loading view moved, Settings 'Integrations' entry
 
 ### S2-08a Several Web3 Score providers: registry list, per-provider clients, pure mixer
