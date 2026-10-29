@@ -10,6 +10,9 @@ export const INTEGRATIONS_DIR = 'integrations'
 export const BUILTINS_FILE = 'builtins.json'
 export const INSTALLED_FILE = 'installed.json'
 export const GRANTS_FILE = 'grants.json'
+/** The newest revocation list fetched, and when the fetch last got an answer. */
+export const REVOCATIONS_FILE = 'revocations.json'
+export const REVOCATIONS_CHECKED_FILE = 'revocations-checked.json'
 
 /** A file larger than this is neither read nor set aside: nothing the stores keep comes near it. */
 export const MAX_FILE_BYTES = 8 * 1024 * 1024

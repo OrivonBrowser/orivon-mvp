@@ -19,6 +19,38 @@ export function confirmedGrantsStep (forget: (origin: string) => void): DeleteSt
   return { name: 'permissions confirmed for loading from its server', run: forget }
 }
 
+export interface ProvidedIntegrationsDeps {
+  /** The integrations the origin added to the browser, each by the id the removal takes. */
+  readonly providedBy: (origin: string) => ReadonlyArray<{ readonly id: string }>
+  /** `removeIntegration`, through the one queue installs share; a refusal comes back as a reason. */
+  readonly remove: (id: string) => Promise<{ readonly ok: true } | { readonly ok: false, readonly reason: string }>
+}
+
+/**
+ * The step that takes away what the site added to the browser: each integration it installed goes through the removal an
+ * install is taken back by (its host, its code grants, its record and rows, the standard it defined, and with the last one the
+ * files it ran from), so a deleted site leaves nothing of its own running or granted. Every integration is tried even when
+ * one is refused, and the step fails when any was, so the person is told. Runs after the site's own grants and choices and
+ * before its storage, so no integration is left running over data that is gone.
+ */
+export function integrationsStep (deps: ProvidedIntegrationsDeps): DeleteStep {
+  return {
+    name: 'integrations',
+    run: async (origin) => {
+      const failures: string[] = []
+      for (const { id } of deps.providedBy(origin)) {
+        try {
+          const removed = await deps.remove(id)
+          if (!removed.ok) failures.push(`${id} (${removed.reason})`)
+        } catch (error) {
+          failures.push(`${id} (${String(error)})`)
+        }
+      }
+      if (failures.length > 0) throw new Error(`could not remove ${failures.join(', ')}`)
+    }
+  }
+}
+
 /**
  * Everything a session keeps for an origin except its cookies. Electron removes cookies filtered by origin for the whole
  * registrable domain, which would sign the person out of every sibling site, so they are removed by exact host instead.

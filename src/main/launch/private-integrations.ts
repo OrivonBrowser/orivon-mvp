@@ -17,7 +17,7 @@ import type { GroupRef } from '../integrations/entry-codec.js'
 import { readStoredGrants, serializeGrants } from '../integrations/grant-store.js'
 import { readInstalledFile } from '../integrations/registry-store.js'
 import type { InstalledFile } from '../integrations/registry-store.js'
-import { GRANTS_FILE, INSTALLED_FILE, INTEGRATIONS_DIR } from '../integrations/stored-file.js'
+import { GRANTS_FILE, INSTALLED_FILE, INTEGRATIONS_DIR, REVOCATIONS_FILE } from '../integrations/stored-file.js'
 
 export interface PrivateIntegrationsOptions {
   readonly log?: (message: string) => void
@@ -61,6 +61,19 @@ function copyBundle (from: string, to: string): void {
   })
 }
 
+/** The newest revocation list the profile fetched, so a private session turns off what the profile does. Without it the session starts on the build's list. */
+function copyRevocations (from: string, into: string, copy: (from: string, to: string) => void, log: (message: string) => void): void {
+  const source = join(from, INTEGRATIONS_DIR, REVOCATIONS_FILE)
+  if (!isFile(source)) return
+  const target = join(into, INTEGRATIONS_DIR, REVOCATIONS_FILE)
+  try {
+    copy(source, target)
+  } catch (error) {
+    rmSync(target, { force: true })
+    log(`[private] the revocation list could not be copied, so this private window starts on the list the build carries: ${String(error)}`)
+  }
+}
+
 /** The exclusive groups whose active installed row is not in the copy, with those the source already names (a private session's own copies carry them on). */
 function groupsLeftOut (source: InstalledFile, kept: ReadonlyMap<string, { readonly rows: readonly IntegrationEntry[] }>): GroupRef[] {
   const left = source.entries.filter((entry) => entry.state === 'on' && GROUP_BY_TYPE[entry.type] === 'exclusive' && kept.get(entry.id)?.rows.includes(entry) !== true)
@@ -69,15 +82,16 @@ function groupsLeftOut (source: InstalledFile, kept: ReadonlyMap<string, { reado
 
 /**
  * Gives the private session folder `into` the installed integrations of the profile folder `from` that allow private
- * windows and are not off. Returns the ids copied and never throws. An integration whose code grants cannot be copied is
- * left out whole, and when the files that list the rest cannot be written none is carried over. The file also names the
- * exclusive groups whose active row stayed behind; a group the person left with nothing active is not named.
+ * windows and are not off, and the revocation list the profile fetched. Returns the ids copied and never throws. An integration
+ * whose code grants cannot be copied is left out whole, and when the files that list the rest cannot be written none is carried over.
+ * The file also names the exclusive groups whose active row stayed behind; a group the person left with nothing active is not named.
  */
 export function copyPrivateIntegrations (from: string, into: string, options: PrivateIntegrationsOptions = {}): string[] {
   const log = options.log ?? ((message: string) => { console.warn(message) })
   const copy = options.copyFile ?? copyOne
   const copyFolder = options.copyFolder ?? copyBundle
   try {
+    copyRevocations(from, into, copy, log)
     const kept = new Map<string, { readonly principal: string, readonly rows: IntegrationEntry[] }>()
     const installed = readInstalledFile(from, log)
     for (const entry of installed.entries) {

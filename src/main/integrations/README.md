@@ -18,6 +18,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `entry-detail.ts`, `entry-commands.ts` | the page of one integration, sent whole (who it is, what it provides and whether its install tests earn the badge, its health, grants, uses and who answers each, the sites that use it, its update and its private-windows answer), built from the rows, its record and the facts handed in; and the changes that page makes to its record |
 | `detail-facts.ts`, `detail-deps.ts` | the browser's facts the detail reads (a code's title, the connection levels, the offering site's score, the codes sites hold, health, which nodes restart), and the wiring that takes them from the running subsystems |
 | `integrations-subsystem.ts` | creates the service, publishes it as `ctx.integrations` and registers the built-ins |
+| `egress-grant.ts` | `holdsEgress`: whether an installed integration may use the browser's sockets now (its type reaches the network, a row of it is on and its record holds the grant of that type), read at every call |
 | `builtins/` | the rows this build ships, one source for each feature (`network-nodes`, `name-resolution`, `tunnels`, `loading`, `dashboard`, `catalogue`, `extensions`, `search`, `standards`, `scores`, `link-schemes`); `index.ts` lists them in `BUILTIN_SOURCES`, where a feature that ships a built-in appends one line |
 | `link-scheme-rows.ts` | What the rows of the `link-scheme` type mean: the app chosen for a scheme, choosing one, taking the choice back, and the installed integrations that declare a scheme |
 | `migrate-score-provider.ts` | brings the Web3 Score provider an older settings file held into the registry at each start, and says when the key may leave the file |
@@ -29,13 +30,17 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `planned-uses.ts`, `reach-checks.ts`, `reach-tables.ts` | the rows of the codes a declaration uses, the reach-class refusals, and the tables they read (the reach class of each type, the verdict on each official function) |
 | `code-governance.ts`, `cycle-check.ts` | who may define a code and which codes a type may provide; whether a declaration closes a cycle |
 | `conformance-at-install.ts`, `provider-checks.ts` | the vectors of a module a declaration provides, run at install; the check that a score provider answers in its format |
+| `component-checks.ts` | What an install proves of a component before anything is written: the module is the declared file, the glue beside it is jco's output that suspends the imports the host answers asynchronously, publishes every core module it compiles, and names no socket a type of this class is given |
 | `item-checks.ts` | the checks of one declaration before the question: its provider answers, its feed parses, its search address works, its standard's module is the file declared and valid, its decoder passes its vectors |
 | `install-prompt.ts` | the one question of an install: a row for each grant and each use, the facts shown, and the answer read back (nothing is added unless Add to browser was pressed) |
 | `install-runner.ts`, `run-refusals.ts` | `createInstallRunner`: fetch, check, ask, then write in an order that can be taken back; the words and codes of the refusals it adds to the plan's |
 | `integration-bundles.ts`, `bundle-folder.ts` | the loader over the store of the bundles integrations run from, one folder for each offering origin, and where that folder is |
 | `remove-integration.ts` | `removeIntegration`: the host first, then the code grants, rows, record and the defined standard, and the bundle with the site's last integration |
 | `restore-standards.ts` | at each start, reads the standards of the installed integrations again from their bundle into the live registry |
-| `turns.ts`, `integration-install.ts` | one queue for the installs and removals of a profile, and the pair (`install`, `remove`) the rest of the browser is given |
+| `install-entry-points.ts` | where an install starts: the typed address of 'Add from a site...' read as a site's origin, the one integration the popover adds, both refused first in a private window; the integrations a site added, which its Delete names and removes |
+| `revocation-feed.ts`, `revocation-store.ts`, `bundled-revocations.ts` | the daily fetch of the revocation list through the function it is handed, the profile's copy of the newest list (`integrations/revocations.json`) and the time of the last answer, and the list the build carries (`resources/integrations/revocations.json`) |
+| `revocation-subsystem.ts`, `revocation-test-seam.ts`, `revoked-standards.ts` | starts the fetch for a normal window (a private window starts none) with the address and schedule of the build, which a test build takes from `ORIVON_TEST_REVOCATIONS_URL`; takes the standards a list names out of the live registry |
+| `turns.ts`, `integration-install.ts` | one queue for the installs and removals of a profile, and what the rest of the browser is given: `install`, `remove` and the entry points (`installFrom`, `addOne`) |
 | `catalogue-feed-url.ts` | the address a feed at `ipfs://<cid>` is fetched at, since a request from the main process reaches no `ipfs:` handler |
 | `catalogue-feeds.ts` | `createCatalogueFeeds`: the feed files of the catalogue rows, fetched by content identifier ahead of any need, kept as `integrations/feeds/<cid>.json`, and handed to the matcher; a file no row names any more is deleted |
 | `catalogue-service.ts` | `createCatalogueService`: who provides a code, record type, namespace or type, matched on this computer, scored by the Web3 Score level of the matches and ranked; the object published as `ctx.catalogue` |
@@ -43,8 +48,9 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `find-source-sheet.ts` | the sheet a 'Find one' on a 'no source yet' row of Loading opens: the sources the catalogues list for a record type as a pick-one list with 'Not now' last, or a notice when none is listed or the window is private |
 | `catalogue-subsystem.ts`, `catalogue-test-hook.ts` | starts the feeds and the service, publishes `ctx.catalogue`, and the dev-only hook `__orivonDevCatalogue` the end-to-end specs read the cache and a card's 'Find one' through |
 
-**Tied to Electron?** Only `integrations-subsystem.ts` and `catalogue-subsystem.ts`, which publish into the subsystem context (the second also hands `net.fetch` to the feeds). The rest is plain
-TypeScript over `node:fs` and runs under plain vitest; `integrations-domain.ts` takes the page bridge's types from
+**Tied to Electron?** Only `integrations-subsystem.ts` and `catalogue-subsystem.ts`, which publish into the subsystem context (the second also hands `net.fetch` to the feeds), and
+`revocation-subsystem.ts`, which starts the fetch and reads the list through `netFetchJson`, the route Orivon's own requests take.
+The rest is plain TypeScript over `node:fs` and runs under plain vitest; `integrations-domain.ts` takes the page bridge's types from
 [`../pages/internal-ipc.ts`](../pages/internal-ipc.ts) and nothing else of Electron.
 
 **What it depends on.** [`src/integrations/`](../../integrations/) (the model, the changes, the record),
@@ -52,10 +58,10 @@ TypeScript over `node:fs` and runs under plain vitest; `integrations-domain.ts` 
 [`src/broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts), and
 [`src/loader/manifest/integrations.ts`](../../loader/manifest/integrations.ts) (the reader of a pinned declaration and its hash),
 [`src/standards/official/`](../../standards/official/) (the modules a row is registered for), [`src/standards/record-types/`](../../standards/record-types/) (the record types Loading lists even when no source gathers one) and
-[`src/protocols/resolution/load-order.ts`](../../protocols/resolution/load-order.ts) (the sources of the load order, under Loading in Integrations) and [`src/protocols/builtin.ts`](../../protocols/builtin.ts) (the address a content identifier is served at). It reads the
+[`src/protocols/resolution/load-order.ts`](../../protocols/resolution/load-order.ts) (the sources of the load order, under Loading in Integrations) with [`record-type-words.ts`](../../protocols/resolution/record-type-words.ts) beside it (the name of a record type), and [`src/protocols/builtin.ts`](../../protocols/builtin.ts) (the address a content identifier is served at). It reads the
 types of the nodes, the light client and Nym from [`../verifier/`](../verifier/), [`../route/`](../route/) and
 [`../../protocols/local-node/`](../../protocols/local-node/), and nothing else of them. The install plan reads the types of
-[`src/loader/`](../../loader/) (the first-visit read of a manifest), the modules and the risk table of [`src/standards/`](../../standards/),
+[`src/loader/`](../../loader/) (the first-visit read of a manifest), [`src/shim/wasi-p2/`](../../shim/wasi-p2/) (`jco-output.ts` only: the glue's checks), the modules and the risk table of [`src/standards/`](../../standards/),
 and the type of the score lookup in [`../consent/score-softening.ts`](../consent/score-softening.ts) and of the providers in
 [`../standards/standard-router.ts`](../standards/standard-router.ts). An install also runs the loader (`fetchForInstall`, `installFetched`, over a store of its own),
 the live registry in [`../standards/live-registry.ts`](../standards/live-registry.ts), the decoder runner in [`../standards/`](../standards/) and the two doors of
@@ -189,4 +195,23 @@ one queue, so a removal cannot run between the checks and the writes of an insta
 **What an install does not yet cover.** A standard defined in the same install is not in the registry while the plan and the conformance of the
 code it defines are judged. The code grants other principals hold on a standard that is removed and then defined again differently are not dropped.
 
-**A catalogue feed is read ahead of any need, by content identifier, and matched here.** `catalogue-feeds.ts` fetches the file a catalogue row names a while after start and when the rows change, keeps it as `integrations/feeds/<cid>.json`, and a need is answered from those files, so nothing is asked of a publisher when a site needs something. A feed at an IPNS key, a web address or an ENS name is refused where a site offers the catalogue (`provider-checks.ts`) and again where the row is read, because each can say something else tomorrow. A private session keeps nothing on disk and has no rows. The sheet names a catalogue by the registry row's name, never the feed's own word for itself, so a feed cannot pass for another catalogue. `ctx.catalogue.findOne(code)` opens the same sheet for a code alone; in this build only the test hook calls it. An entry at `ipfs://<cid>` is matched and not offered, because adding a site reads a manifest at an https origin. Design: [`catalogue-feed.md`](../../../docs/architecture/catalogue-feed.md).
+**An entry point only chooses which site to ask.** `installFrom` and `addOne` read the address or the id they are given, refuse a private
+window before anything else, and hand the install a request; the plan, the checks, the one question and the writes are the
+runner's, so every way in asks the same question. `installAddress` accepts a bare name or an http or https address and answers
+the origin with a slash: anything else, a user name or a password, a blank or a control character is not an address. A person
+who declines the question has done nothing wrong, so `installFrom` answers `ok` and nothing was added. `providedBy` lists what an
+origin added from the registry's rows, once for each integration, never a built-in; a site's Delete names them and removes them
+through `remove`.
+
+**A revoked row is off in the service, not only on the page.** `IntegrationsService` applies the list when it is created and
+whenever `setRevocations` takes a newer one, and `apply` refuses any change that would leave a revoked row running as
+`not-switchable`, so no caller (a page, an install, the domain command) can switch one on. The providers of the standards
+registry and the router read `revocationOf`, so a row Orivon turned off is skipped even in the moment before a change reaches
+it. `setRevocations` takes only a list issued after the one in force, so an older list cannot lift a revocation, and a private
+session applies a later list in memory and writes nothing.
+
+**The test build asks fast, the ordinary build once a day.** `revocation-test-seam.ts` hands the feed a loopback address and a
+schedule of a second when `ORIVON_TEST_REVOCATIONS_URL` names one, and nothing when it names none, so a test run starts no
+fetch it did not set up. The variable is one of the markers `check:dev-grant-absent` looks for in an ordinary build.
+
+**A catalogue feed is read ahead of any need, by content identifier, and matched here.** `catalogue-feeds.ts` fetches the file a catalogue row names a while after start and when the rows change, keeps it as `integrations/feeds/<cid>.json`, and a need is answered from those files, so nothing is asked of a publisher when a site needs something. A feed at an IPNS key, a web address or an ENS name is refused where a site offers the catalogue (`provider-checks.ts`) and again where the row is read, because each can say something else tomorrow. A private session keeps nothing on disk and has no rows. The sheet names a catalogue by the registry row's name, never the feed's own word for itself, so a feed cannot pass for another catalogue. `ctx.catalogue.findOne(code)` opens the same sheet for a code alone; a Health card's 'Find one' calls it. An entry at `ipfs://<cid>` is matched and not offered, because adding a site reads a manifest at an https origin. Design: [`catalogue-feed.md`](../../../docs/architecture/catalogue-feed.md).

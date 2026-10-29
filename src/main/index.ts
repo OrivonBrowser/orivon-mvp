@@ -1,3 +1,4 @@
+import { provideHistoryToHostSeam } from './dev/dev-integration-install.js'
 import { join } from 'node:path'
 import { app, BaseWindow, dialog, nativeTheme, screen, session } from 'electron'
 import { createShellWindow, resolveDashboardUrl } from './shell/window.js'
@@ -45,10 +46,9 @@ import { copyPrivateExtensions } from './launch/private-extensions.js'
 import { copyPrivatePicture } from './launch/private-picture.js'
 import { loadFetchStack } from './startup/fetch-stack.js'
 import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
-import { runUpdateCheck } from './self-update/update-check-runner.js'
-import { scheduleUpdateChecks, updateChecksEnabled, updateChecksForcedOff } from './self-update/update-schedule.js'
-import { isStoreInstall } from './os/windows-store.js'
-import { configureUncheckedSource, configureVerifier, ipfsSettingsChanged, lightClientSettingChanged, loadOrderChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsAdd, verifierIpfsGet, verifierIpfsPin, verifierIpfsPins, verifierNameRecords, verifierSwarmGet } from './verifier/verifier-subsystem.js'
+import { configureUncheckedSource, configureVerifier, ethServersChanged, ipfsSettingsChanged, lightClientSettingChanged, loadOrderChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsAdd, verifierIpfsGet, verifierIpfsPin, verifierIpfsPins, verifierNameRecords, verifierSwarmGet } from './verifier/verifier-subsystem.js'
+import { effectiveEthServers, noteEthSecrets } from './verifier/eth-servers.js'
+import { noteSecret } from './diagnostics/secret-scrub.js'
 import { dialogCallerFor } from './install/dialog-caller.js'
 import { DEFAULT_LOAD_ORDER } from '../protocols/resolution/load-order.js'
 import { createPageScoreLookup } from './browsing/page-score-lookup.js'
@@ -269,6 +269,10 @@ export function boot (runtime: Runtime): void {
     }
     // The built-in integrations that mirror a setting or an extension follow it from here, and report the health of the nodes the settings switch.
     startBuiltins(shell.settings, ctx, () => { shell.searchEngines.announce() })
+    // The Ethereum servers the person chose. Their addresses may hold a key: whatever the choice is now, each is noted for the log and report scrub before anything is printed.
+    const ethServers = (choice = shell.settings.get('web3.ethServers')): ReturnType<typeof effectiveEthServers> => effectiveEthServers({ choice, rpcs: shell.settings.get('web3.ethRpcs'), beacon: shell.settings.get('web3.ethBeacon') })
+    const noteEthServers = (): void => { noteEthSecrets(ethServers('custom'), noteSecret) }
+    noteEthServers()
     // The host starts only when a .eth address is needed, by which time the settings have been read: the person's choice reaches it.
     configureVerifier({
       lightClientEnabled: () => shell.settings.get('web3.lightClient'),
@@ -278,7 +282,8 @@ export function boot (runtime: Runtime): void {
       loadOrder: () => ctx.integrations === undefined ? DEFAULT_LOAD_ORDER : loadOrderOf(ctx.integrations.entries()),
       ipfsLookupService: () => shell.settings.get('web3.ipfsLookupService'),
       swarmNodeEnabled: () => shell.settings.get('web3.swarmNode'),
-      nodesFollowTunnel: () => shell.settings.get('network.tunnel.nodes')
+      nodesFollowTunnel: () => shell.settings.get('network.tunnel.nodes'),
+      ethServers: () => ethServers()
     })
     // A site holding a broad grant it was not asked about for a server's files is held back from one, and asked about when it is opened: the broker exists now.
     if (ctx.broker !== undefined) configureUncheckedSource({ broker: ctx.broker, tabsOn: (origin) => shell.windows.liveTabsOn(origin), callerFor: (tab) => dialogCallerFor(tab, (sender) => ctx.windowForSender?.(sender as never)) })
@@ -287,6 +292,8 @@ export function boot (runtime: Runtime): void {
     shell.settings.onChange(({ key }) => {
       if (key === 'web3.ipfsLookupService') ipfsSettingsChanged('lookupService')
       else if (key === 'web3.lightClient') lightClientSettingChanged()
+      // The exact keys: `web3.ethGatewayRedirect` starts with the same letters and has nothing to do with the servers.
+      else if (key === 'web3.ethServers' || key === 'web3.ethRpcs' || key === 'web3.ethBeacon') { noteEthServers(); ethServersChanged() }
       else if (key === 'web3.swarmNode') swarmSettingChanged()
       else if (key === 'network.tunnel.nodes') tunnelDefaultChanged()
     })
@@ -304,19 +311,11 @@ export function boot (runtime: Runtime): void {
     installShellStyle(app, shell.settings, { shellSession: session.fromPartition(SHELL_PARTITION), internalSession, dashboardUrl: resolveDashboardUrl() })
     installSpellcheck(app, shell.windows, shell.settings)
     installHistory(app, shell.windows, shell.internalPages, shell.history)
+    provideHistoryToHostSeam(shell.history)
     runShellInstallers(app, shell, ctx, runtime)
     installDownloads(app, { windows: shell.windows, downloads: shell.downloads, defaultSession: session.defaultSession, discardHeldAtQuit: runtime.isPrivate })
     installDownloadsPeek(shell)
     registerNewTabIpc(resolveDashboardUrl(), shell.windows, shell.bookmarks, shell.featured, shell.newTabBackground)
-    // Looks for a newer release once a day when the person has said it may, from the moment they say so; installs nothing.
-    if (!runtime.isPrivate) {
-      const stopUpdateChecks = scheduleUpdateChecks({
-        enabled: () => updateChecksEnabled(shell.settings.get('updates.check'), isStoreInstall(), updateChecksForcedOff()),
-        onEnabledChange: (listener) => shell.settings.onChange((change) => { if (change.key === 'updates.check') listener() }),
-        run: async () => { await runUpdateCheck(app).catch((error: unknown) => { console.error('[orivon] the update check failed:', error) }) }
-      })
-      app.once('will-quit', stopUpdateChecks)
-    }
     if (!runtime.isPrivate) {
       app.once('will-quit', () => { runtime.profiles.clearRunning(runtime.profileId) })
       setTimeout(() => { sweepPrivateDirs(); runtime.profiles.sweepDeleted() }, SWEEP_DELAY_MS).unref()

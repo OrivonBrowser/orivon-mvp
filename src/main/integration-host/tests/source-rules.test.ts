@@ -10,6 +10,9 @@ function withoutComments (text: string): string {
   return text.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((line) => !line.trim().startsWith('//')).join('\n')
 }
 
+/** The one file that names whom a chain serves: it keeps the root of the chain for the slots and the status line, and sends the document none of it. */
+const KEEPS_CHAIN_ROOT = ['channel.ts']
+
 describe('what the files of the integration host never do', () => {
   it('finds the files it checks', () => {
     expect(sources.map((source) => source.name)).toEqual(expect.arrayContaining(['host-session.ts', 'host-view.ts', 'host-handler.ts']))
@@ -20,7 +23,15 @@ describe('what the files of the integration host never do', () => {
   })
 
   it('reach the standard router or the caller of a call: a hosted integration is told what its own call carries and nothing more', () => {
-    for (const { name, code } of sources) expect(code, name).not.toMatch(/partiesOf|StandardRouter|ctx\.standards|onBehalfOf/)
+    for (const { name, code } of sources) expect(code, name).not.toMatch(/partiesOf|StandardRouter|ctx\.standards/)
+    for (const { name, code } of sources.filter((source) => !KEEPS_CHAIN_ROOT.includes(source.name))) expect(code, name).not.toMatch(/onBehalfOf/)
+  })
+
+  it('send the document a party: the messages to it are built from the call\'s code, function, arguments, depth and deadline', () => {
+    const channel = sources.find((source) => source.name === 'channel.ts')?.code ?? ''
+    const sends = channel.match(/send\(\{[^}]*\}\)/g) ?? []
+    expect(sends.length).toBeGreaterThan(0)
+    for (const sent of sends) expect(sent, sent).not.toMatch(/onBehalfOf|caller|origin|principal|serves/)
   })
 
   it('hand the broker, the grants or a reach to the handler that serves the bundle', () => {

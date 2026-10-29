@@ -87,6 +87,17 @@ describe('checkUrl', () => {
   })
 })
 
+describe('checkUrl, an onion name', () => {
+  it('is refused without resolving it, under either scheme, on the far end of the tunnel and where loopback is allowed', async () => {
+    const dns = { 'abc.onion': ['93.184.216.34'] }
+    for (const [url, policy, farEnd] of [['https://abc.onion/x', HTTPS, undefined], ['https://ABC.onion./x', HTTPS, undefined], ['http://abc.onion/x', HTTP, undefined], ['https://abc.onion/x', HTTPS, true as const], ['http://abc.onion/x', { ...HTTP, allowLoopback: true }, undefined]] as const) {
+      const h = host(dns, farEnd)
+      expect(await refusal(url, h, policy), url).toMatch(/is an onion address/)
+      expect(h.asked, url).toEqual([])
+    }
+  })
+})
+
 describe('namesItsAddress', () => {
   it('is true for an IP address, however it is written, and false for any name', () => {
     for (const url of ['http://93.184.216.34/', 'http://[2606:2800:220:1::1]/', 'http://93.184.216.34./', 'http://0x5db8d822/']) expect(namesItsAddress(url, {}), url).toBe(true)

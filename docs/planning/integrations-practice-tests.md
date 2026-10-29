@@ -1330,6 +1330,19 @@ PT-S2-05b-1  Installing a second real score provider shows its badge, no network
 
 ### S2-05c Install entry points: site info 'Brings its own', Add from a site, Delete of a site
 
+```
+PT-S2-05c-1  Deleting a real site that provides a score provider names the provider on the armed Delete, and then neither the site's data nor the provider remains
+  Added:     2026-10-28, S2-05c, branch wip/int-S2-05c
+  Check:     With a real site's Web3 Score provider added from that site, the armed Delete in Settings > Web3sites names the provider, and after the second press neither the site's data nor the provider is left in the browser.
+  Why here:  The end-to-end spec uses a fixture site and a provider the test serves on this computer; only a provider published at a real name shows the removal against the host, the files and the grants a real site leaves.
+  Setup:     The ordinary build; a real site that offers a Web3 Score provider, opened once and allowed so that Settings > Web3sites lists it; the provider added from the site's panel (the key, Uses, Brings its own, Add to browser).
+  Steps:     1. Open Settings > Web3sites and open the site's row with no tab of the site open. 2. Press Delete once and read the line under the buttons. 3. Press it again. 4. Open the Integrations page, and look in the folder the browser keeps for the site.
+  Expected:  Step 2: the button reads 'Click again to delete' and one red line reads 'Press again to delete. This also removes what <site> added to your browser: <the provider's name>.' Step 3: the row leaves the list. Step 4: the provider is not listed, Web3 Score settings no longer offer it, and the site's folder and its files held for the provider are gone.
+  Failure:   The line does not name the provider, the provider stays listed or still answers, or its files remain.
+  Evidence:  A screenshot of the armed row and of the Integrations page afterwards
+  Status:    open
+```
+
 ### S2-06 orivon://integrations page: types sidebar, per-type lists with drag order, back to
 
 ````
@@ -1421,8 +1434,8 @@ PT-S2-07b-3  The load order changed in Integrations and read in Settings, a seco
   Check:     an order set by dragging in Integrations, under Loading, is the line Settings shows under Web3, shows in a second window without reloading, survives a restart, and Settings' 'Change in Integrations' and the site info's link both open the Loading view
   Why here:  the specs use one window and one launch; a second window and a restart show whether the table and the line read the one stored value, and a real display shows whether the line is readable and the button sits where a person looks for the setting
   Setup:     the ordinary build, a fresh profile, two windows, one on orivon://integrations/loading and one on orivon://settings/web3
-  Steps:     1. Read the line under Web3 ('Load sites from' with the sources in order). 2. In the first window drag the HTTPS row above the IPFS node and set HTTP to On. 3. Read the line in the second window without reloading. 4. Press 'Change in Integrations' there. 5. Quit and start the browser, open Settings under Web3 and Loading. 6. Open a site and press 'Load sites from' in its site info.
-  Expected:  step 3 shows the new order and HTTP in the line; step 4 opens the Loading view with the same order; step 5 shows the same order in both; step 6 opens the Loading view.
+  Steps:     1. Read the line under Web3 ('Load sites from' with the sources in order). 2. In the first window drag the HTTPS row above the IPFS node and set HTTP to On. 3. Read the line in the second window without reloading. 4. Press 'Change in Integrations' there. 5. Quit and start the browser, open Settings under Web3 and Loading. 6. Open a .eth site, open its site info, press Load from, then press Change the order for every site.
+  Expected:  step 3 shows the new order and HTTP in the line; step 4 opens the Loading view with the same order; step 5 shows the same order in both; step 6 opens Integrations, under Loading.
   Failure:   the line keeps the old order until a reload, the button opens Settings or an empty page, the order is lost after the restart, or a link opens Settings, Web3 as before
   Evidence:  a screenshot of the line before and after, and settings.json after step 2
   Status:    open
@@ -1560,6 +1573,45 @@ PT-S2-13-1  The first-visit question with declared codes reads well beside capab
 
 ### S2-14 Kill switch: revocation list of hashes, origins and codes; reserved namespaces
 
+```
+PT-S2-14-1  The real revocation name answers, and the browser takes the list it serves
+  Added:     2026-10-28, S2-14, branch wip/int-S2-14
+  Check:     The browser fetches the revocation list from the Orivon name it is built to ask, through the light client and IPFS, and keeps it.
+  Why here:  The end-to-end spec serves the list from a loopback address in the test build; only the real name shows the light client proving it, the content read from IPFS gateways and checked against its hash, and the route Orivon's own requests take.
+  Setup:     The ordinary build (no test environment variables), a profile with the light client on, the name `revocations.orivonstack.eth` published with a list newer than the one in `resources/integrations/revocations.json`, and a way to read the profile's `integrations/` folder.
+  Steps:     1. Start the browser. 2. Wait two minutes. 3. Read `integrations/revocations.json` and `integrations/revocations-checked.json` in the profile folder. 4. Turn the whole browser to a tunnel in Settings and restart. 5. Wait two minutes and read the same two files.
+  Expected:  Step 3: `revocations.json` holds the published list (same `issued` date and entries) and `revocations-checked.json` holds a recent `answeredAt`. Step 5: the files are unchanged, or newer if the publisher issued a newer list; the browser shows no question and no error about the list.
+  Failure:   No file after two minutes means the name or the fetch did not work (read the log for 'the revocation list could not be fetched'); a file whose `issued` is older than the published list means a stale gateway answer was accepted; a question about the list means the person was asked something they should not be.
+  Evidence:  The two files, and the log lines about the revocation list
+  Status:    open
+```
+
+```
+PT-S2-14-2  An installed integration the list names is off with the reason, and cannot be switched on
+  Added:     2026-10-28, S2-14, branch wip/int-S2-14
+  Check:     A revoked integration shows as turned off by Orivon with its reason, its switch does not turn it on, and adding it again is refused with the same words.
+  Why here:  The unit tests and the end-to-end spec read the registry files and the hook outcome; only a person looking at the Integrations page sees the wording, the switch that will not move and that no question opens on a refused add.
+  Setup:     The ordinary build, an integration installed from a real site, a revocation list that names its declaration hash with a reason (published at the real name, or placed in the profile's `integrations/revocations.json` with a newer `issued` date than the one in the build before the browser starts), and the Integrations page and health view present.
+  Steps:     1. Start the browser. 2. Open the Integrations page and find the integration. 3. Try to switch it on. 4. Open its detail page and read its health. 5. Open the site that offers it and use Add to browser on it again.
+  Expected:  Step 2: the row is off. Step 3: the switch stays off and the page says it cannot be turned on. Step 4: the health reads 'Turned off by Orivon: <reason>'. Step 5: no question opens and the refusal reads 'Orivon has turned this integration off: <reason>'. Other integrations of the same site are untouched.
+  Failure:   The row is on or idle, the switch turns it on, the health shows another reason, or a question opens for an integration the list names.
+  Evidence:  Screenshots of the row, the detail page and the refusal
+  Status:    open
+```
+
+```
+PT-S2-14-3  A private window runs on the profile's list and asks for nothing
+  Added:     2026-10-28, S2-14, branch wip/int-S2-14
+  Check:     A private window turns off what the profile's kept list names without fetching a list of its own.
+  Why here:  The end-to-end spec counts requests to a loopback server and compares files; only a real private window with a revoked integration allowed in it shows the integration missing from the page that uses it.
+  Setup:     The ordinary build, an integration allowed in private windows, and the profile's `integrations/revocations.json` naming it. A way to watch the network (a proxy log or the log of the machine's firewall) to see which names the process looks up.
+  Steps:     1. Open a private window. 2. Use the feature that integration provides in a private window. 3. Watch the network for two minutes.
+  Expected:  The feature that integration provides is not available in the private window (its code is answered by the built-in or by nothing, as when the integration is off). No request for `revocations.orivonstack.eth` leaves the private window's process.
+  Failure:   The integration answers in the private window, or the private window's process looks up the revocation name.
+  Evidence:  The network log and a screenshot of the feature in the private window
+  Status:    open
+```
+
 ### S2-15a Web3 Score Warnings and Security: format note, parser, mixer, UI
 
 ### S2-15b Filter verdicts: provider block lists, union with a per-provider off switch, enforced
@@ -1652,9 +1704,87 @@ PT-S4-02a-1  The seal probe under a whole-browser Nym tunnel: the discard proxy 
 
 ### S4-02b Host pool, HostProcess adapter, cap, preload entry check, never attributed, busy check
 
+````
+PT-S4-02b-1  Memory of an idle host with four hosts live stays under 100 MB each
+  Added:     2026-10-28, S4-02b, branch wip/int-S4-02b
+  Check:     With the cap of four hosts reached and nothing running in any of them, each host's renderer holds under 100 MB, so the cap is a limit the machine can carry
+  Why here:  The unit tests count hosts and the e2e spec runs one; only a real run of four renderers on the person's machine, with a page like a real integration's, shows what the cap costs in memory
+  Setup:     The e2e build; a profile with four installed integrations that host a page, from the probe site or four sites, installed through __orivonDevIntegrationHosting.install; a system monitor, or app.getAppMetrics() read through Playwright
+  Steps:     1. Start the host of each of the four with __orivonDevIntegrationHosting.start. 2. Wait a minute with no call into any. 3. Read the working set of each host's process (the pid from __orivonDevIntegrationHosting.hosts) and of the browser process. 4. Start a fifth and read __orivonDevIntegrationHosting.live
+  Expected:  Step 3 shows each host under 100 MB. Step 4 shows four hosts live, the one used least recently gone
+  Failure:   A host over 100 MB at rest: the cap is too high for a machine with little memory, or the host page loads more than the integration's own files, and MAX_LIVE_HOSTS or the page needs changing. A fifth host live beside four: the cap does not hold
+  Evidence:  The working set of each process and the list of live principals
+  Status:    open
+````
+
 ### S4-03 Inbound channel over a port; nested calls with on-behalf-of, remaining deadline, depth
 
+````
+PT-S4-03-1  The channel on Windows and macOS: a page function's error code, the abort signal and a withdrawn nested call behave as on Linux
+  Added:     2026-10-28, S4-03, branch wip/int-S4-03
+  Check:     On a Windows and a macOS build, a function of a hosted page that throws 'invalid' reaches the channel as 'invalid', its context.signal fires at the browser's deadline and when the asker leaves, and a request it made inside the call is withdrawn
+  Why here:  The e2e spec runs on this machine's Electron only; contextBridge's copying of errors and AbortSignals and the silence of a MessagePortMain are platform behaviours that Electron's issues describe differently per system, and only a run on each shows them
+  Setup:     node scripts/ci/cross-os.mjs for the branch with the spec test/integrations/e2e-inbound-channel.test.ts added to its run (its evidence comes back to qa-artifacts); the page node of test/apps/integrations/eth-node-page/
+  Steps:     1. Run the spec on each system. 2. Read the checks named 'a function that throws invalid reaches the channel as invalid', 'the page's signal fires at that deadline' and 'withdraws the request the page made inside it'
+  Expected:  Every check passes on each system, with the browser's timeout within two seconds of the deadline
+  Failure:   A code read as 'unavailable' where the page threw 'invalid': the main world's wrapper does not run on that system, and a node fails conformance at install. A signal that never fires: the cancel message is not delivered and a slot is held until the host ends
+  Evidence:  The spec's JSON report from each system
+  Status:    open
+````
+
+````
+PT-S4-03-2  A page that provides its code late: the first call waits only while the host is young
+  Added:     2026-10-28, S4-03, branch wip/int-S4-03
+  Check:     A node whose page calls provide a few seconds after load is asked at once, and the browser answers 'unavailable' to the asker once the host is no longer young, then answers when the page has provided
+  Why here:  The wait is bounded by the host's age and the call's deadline, which a unit test drives with a fake clock; the real cost of a heavy page load, and what the person sees while the wait runs, needs a real renderer with a slow script
+  Setup:     The e2e build; a copy of the eth-node-page fixture whose node.js waits four seconds before it calls provide; installed through __orivonDevIntegrationHosting.install
+  Steps:     1. Start the host. 2. At once, route a chainId call with __orivonDevIntegrationHosting.routed and note how long it takes and what it answers. 3. After eight seconds, route it again
+  Expected:  Step 2 answers 'unavailable' after about three seconds (the wait for a young host), not at the call's deadline. Step 3 answers 1
+  Failure:   Step 2 waiting for the call's whole deadline: a slow page blocks every asker for fifteen seconds. Step 3 answering 'unavailable': the late provide was not read
+  Evidence:  The two results with their durations
+  Status:    open
+````
+
+````
+PT-S4-03-3  The hop cost on a busy machine
+  Added:     2026-10-28, S4-03, branch wip/int-S4-03
+  Check:     With ten tabs loading and a download running, the 95th percentile of a request and reply between the browser and a hosted page stays under 50 ms, and the idle figures match the ones the ADR records
+  Why here:  The e2e spec measures with nothing else running and bounds the result loosely; the cost that decides whether an integration can serve a page's burst of lookups is the one a person's busy machine pays
+  Setup:     The e2e build, launched by hand through node scripts/run-headless.mjs on a machine that is not shared with other work; the eth-node-page fixture installed; ten tabs of a heavy site; a large download
+  Steps:     1. Run __orivonDevIntegrationHosting.roundTrips for a thousand chainId calls through the channel. 2. Compute the median and the 95th percentile. 3. Repeat with the machine idle
+  Expected:  The idle figures are within a factor of two of the ADR's; the busy 95th percentile is under 50 ms
+  Failure:   A busy 95th percentile far above the idle one: the channel shares the main thread with work that starves it, and a resolver that asks several lookups per page load needs the work moved
+  Evidence:  The two sets of figures
+  Status:    open
+````
+
+````
+PT-S4-03-4  A hostile page tries to speak as another declaration, forge a reply and reach the bridge
+  Added:     2026-10-28, S4-03, branch wip/int-S4-03
+  Check:     A page in a host document that patches Function.prototype, Promise.prototype.then, Error and the structured clone of its own objects cannot read or change what the main-world installer hands the browser, cannot call a code its entry does not declare in uses, and cannot answer a call it was not sent
+  Why here:  The unit tests run the installer in a plain realm; only a real isolated world and main world, with a page that is out to break the bridge, show what a page can reach of the objects the bridge copies
+  Setup:     The e2e build; a copy of the eth-node-page fixture whose node.js, before it calls provide, replaces Function.prototype.call and apply, Promise.prototype.then, Object.prototype getters for 'code', 'serving' and 'ok', and Error.prepareStackTrace, then provides the code and keeps the objects it was handed; installed through __orivonDevIntegrationHosting.install, with a second declaration of the same site beside it
+  Steps:     1. Start both hosts and call each through __orivonDevIntegrationHosting.routed. 2. In the hostile page, try use('ETH_NET_0_1') with the code not in its uses, a handle call with a made-up serving, and a second provide. 3. Read the browser's log of struck messages and the answers of the second declaration's calls
+  Expected:  The patches change nothing in the answers; the undeclared code is denied; a made-up serving makes a call on the page's own behalf at depth 1; the second declaration's answers are unchanged
+  Failure:   An answer changed by a patched prototype: the installer uses a primitive the page can replace, and it must keep its own reference to it. A call served as another declaration: the principal is read from something the page controls
+  Evidence:  The routed answers, the strike log and the hostile page's own record of what it saw
+  Status:    open
+````
+
 ### S4-04 Socketless WASI component runner in the host's Worker
+
+````
+PT-S4-04-1  A hand-edited glue that names a socket is refused at install, and a component that reads and writes many files answers in the Worker within a call's deadline
+  Added:     2026-10-28, S4-04, branch wip/int-S4-04
+  Check:     Glue edited by hand to import wasi:sockets or wasi:http is refused when the site is installed, whatever the component's hash says, and a component that does many file operations per call still answers inside the deadline of its function when it runs in the host's Worker over the origin's private file system
+  Why here:  The unit tests read the glue as text and run the committed fixture, which touches no file; only a real site with a real component that does disk work shows whether a refusal is reached in a real install and what a file operation costs in a Worker over OPFS
+  Setup:     The e2e build, __orivonDevIntegrationHosting, the site test/apps/integrations/component-logic/ served as a fixture .eth name, and a second copy of it whose glue has one line added that reads imports['wasi:sockets/tcp']. A component that stores and reads back a few hundred small files per call (any component built against the integration WIT that uses wasi:filesystem), installed the same way
+  Steps:     1. Install the edited copy with install and read the refusal. 2. Install the disk-heavy component and start its host. 3. Call its function that writes and reads 300 files, ten times, through callProvided, and note each call's time. 4. Read the host's time to answer the first call (the Worker starting) and the calls after it
+  Expected:  Step 1 is outcome refused with code glue-refused, the edited glue named, and no row, no record and no folder of the site. Step 3 answers every call, each well inside the function's deadlineMs. Step 4 gives the cost of starting the Worker and of a call, to put in the hosting document
+  Failure:   Step 1 installs: the check reads only part of what the glue can name and a socket reaches the Worker. A call past its deadline in step 3: file operations over OPFS cost more than a deadline of a few seconds allows, and a component that stores a database needs a deadline, a cache or a batch call decided before one is published
+  Evidence:  The refusal's words, the list of installed ids, and the time of each call
+  Status:    open
+````
 
 ### S4-05a Integration principal on the broker net path: egress reach rule and own route identity
 
@@ -1699,6 +1829,19 @@ PT-S4-05a-3  Real names that answer with this machine's or the local network's a
 
 
 ### S4-05b Egress integrations: sockets over the channel, routed fetch in the host, fixture
+
+````
+PT-S4-05b-1  Nym on for the whole browser: an egress integration's connections use a different SOCKS5 user name than its site's tabs
+  Added:     2026-10-28, S4-05b, branch wip/int-S4-05b
+  Check:     With Send everything through the tunnel on and a real Nym tunnel, the connections of an installed Bitcoin node reach the tunnel's front under a user name of their own, not the user name of the tabs of the site that offered it
+  Why here:  The e2e spec reads the user name at a SOCKS5 fixture that accepts any sign-in; only a real Nym front shows whether it gives the two names separate circuits, and whether a node that runs for hours keeps its circuit apart from the site's tabs
+  Setup:     A build with a Nym tunnel set up and Send everything through the tunnel on; a Web3site that offers a Bitcoin node (test/apps/integrations/btc-node-page/ published, with a real block explorer address in its config.js) and one open tab of that site
+  Steps:     1. Install the node and let it answer a balance request. 2. Open the front log of the tunnel and read the sign-in names of the connections to the explorer and of the connections the site's tab made. 3. Close the tab and ask the node for a balance again
+  Expected:  The explorer is reached under one name that no connection of the tab uses, before and after the tab closes; the tab's connections use another name
+  Failure:   One name for both: the integration shares the circuit of the site's tabs and the explorer can link the node's addresses to the person's browsing. A name that changes between requests of the node: its circuit is rebuilt for each connection and the node is slow
+  Evidence:  The front log lines for both names and the node's two answers
+  Status:    open
+````
 
 ### S4-06 Lifetime manager, Background execution, health strikes, fallback, health surfaces
 
@@ -2065,6 +2208,9 @@ PT-FX-04-3  A page that embeds another .eth site cannot tell from how it loads w
   Expected:  Step 2 and step 3 record the same thing: the image loads from the source the person's order gives it (IPFS here), the https server's log shows no request during evil.eth's load, and the timing does not differ between the two
   Failure:   The https server was asked while evil.eth loaded, or step 2 differs from step 3: the choice for good.eth reached a request made under evil.eth's partition
   Evidence:  The handlers' records for steps 2 and 3 and the https server's log
+  Status:    open
+````
+
 ### FX-17 Import checks what it shows and swaps only what no tab holds, and refuses every Windows device name
 
 ````
@@ -2103,6 +2249,9 @@ PT-FX-17-3  An export whose manifest understates its storage is asked about with
   Expected:  The line reads "Browser storage: 2 cookies, 1 database, 3 items", and the site holds 2 cookies, 3 items and the database with 5 records
   Failure:   The line reads zeros: the question is built from the manifest again and an export can hide what it plants. A line that matches the zip but a site that holds something else: the copy written differs from the copy checked
   Evidence:  A screenshot of the question and the storage read in step 3
+  Status:    open
+````
+
 ### FX-14 A site or app on a tunnel has every code call and record fetch on that tunnel, and the inventory lists what goes out
 
 ````
@@ -2141,6 +2290,9 @@ PT-FX-14-2  What the Swarm node sends matches its row in the inventory, and a si
   Expected:  Step 2: connections to Swarm peers, started after the address was opened, and none to a public gateway; the row 21 of docs/privacy/outbound-requests.md names these. Step 3: no connection to a peer and the page says Swarm is switched off
   Failure:   Connections to a host the row does not name (a gateway, a telemetry host) mean the row is incomplete or the node leaks. Connections in step 3 mean the switch does not stop the node
   Evidence:  The two destination lists
+  Status:    open
+````
+
 ### FX-15 Bytes no check covered never install, never register a service worker, and never outlive the choice of a checked source
 
 ````
@@ -2179,6 +2331,9 @@ PT-FX-13-1  A page that replicates itself into every window and tab it opens sto
   Expected:  Step 2: no more than 21 tabs and windows in all, some of them tabs of the first window, and exactly one log line beginning "refused a tab or window a page opened by itself". Step 3: the same count and still one line. Step 4: a tab for each, 23 in all. Step 5: the page opens new copies of itself until the count is back to what step 4 left, and the log gets a second line the next time it is refused
   Failure:   The count keeps growing in step 3: a tab or a window is not counted when it opens, or a destroyed tab is freed twice. A tab opened in step 4 is refused: the person's input is not read before the blocker spends it, or the + button reaches the page path. More than one log line before step 5: the line is not once per origin, and a flood fills the report's log
   Evidence:  The two counts, the log line, and the task manager showing the renderer count
+  Status:    open
+````
+
 ### FX-11 The Web3sites page and the load-order table cannot be spoofed by a site's name or version, and say truly what the IPFS node reveals
 
 ````
@@ -2228,6 +2383,9 @@ PT-FX-19-3  A clean checkout fetches the pinned folder by its CID and every file
   Expected:  The command exits 0 and the folder holds the seven files with the sizes and hashes of the manifest
   Failure:   A not-found from every gateway: the folder is not pinned where the gateways look. A size or hash mismatch with a found folder: the manifest and the published folder differ, usually a folder added with other chunker settings or from another build
   Evidence:  The command's output
+  Status:    open
+````
+
 ### FX-20 One Web3site's code reads cannot starve another's: a per-partition share of the local node's block fetches
 
 ````
@@ -2240,6 +2398,9 @@ PT-FX-20-1  A site with sixteen reads of CIDs nobody serves does not keep anothe
   Expected:  Every read of step 2 and 3 is ok in under 3 seconds. Step 4: each of the first page's calls ends unavailable (a lookup that finds nothing ends in 25 to 93 s, and the host asks again within about two minutes), none ok
   Failure:   A read of step 2 or 3 takes about 45 s or ends unavailable: the second page's fetch waited for a slot the first page's lookups held, so the partition does not reach the pool's share (`LOCAL_NODE_PARTITION_CONCURRENCY`, `partition-slots.ts`) or the node lets four hung lookups slow every other request
   Evidence:  The timings of the second page's reads and the node's request log, which shows at most four open requests carrying the first page's partition key at a time
+  Status:    open
+````
+
 ### S1-14b Missing-provider sheet, after Allow and never delaying the answer
 
 ````
@@ -2303,6 +2464,9 @@ PT-FX-22-1  A real extension's Worker on a site that holds a code grant finds no
   Expected:  Both lines print undefined and no question opens
   Failure:   A line that prints object or function means a Worker the extension starts is handed orivon, so an extension reaches the site's code grants without its own: stop and read the file the Worker's scope was built from. A line that never prints means the policy stopped the Worker (the owner's decision keeps these workers running)
   Evidence:  The two console lines and a screenshot of the tab with no question
+  Status:    open
+````
+
 ### FX-23 Delete in Web3sites forgets what a site kept on the IPFS node in every profile, not only outside one
 
 ````
@@ -2352,5 +2516,57 @@ PT-FX-19b-2  A provider record whose relay does not answer delays no load
   Expected:  The loads of step 1 and 2 take no more than a few seconds longer than those of step 3
   Failure:   Every load of step 1 and 2 waits tens of seconds: the dial of the dead relay is attempted before the direct address, or blocks it
   Evidence:  The six timings and the announced addresses (ipfs id)
+  Status:    open
+````
+
+### FX-26 The IPFS node with add and pin, rebuilt on the node source that finds a relayed provider and walks wider
+
+````
+PT-FX-26-1  A file announced a moment ago, whose only provider is behind a relay, opens in seconds through the shipped node on Windows and macOS
+  Added:     2026-10-28, FX-26, branch wip/int-FX-26
+  Check:     With the node folder pinned in resources/ipfs-node/ipfs-node.json running, an ipfs:// address of a file that was announced less than a minute ago, and whose only provider record carries a /p2p-circuit address, loads within about 30 seconds
+  Why here:  The node's native tests find a provider on loopback; how long a fresh announcement takes to reach a node on a home network depends on the public DHT and on a relay, and Windows and macOS differ in how the host opens the node's sockets
+  Setup:     The relay and the Kubo node of PT-FX-19b-1, with the relay limits raised and the Kubo node's ipfs id showing a /p2p-circuit address. Three files of 1 MB with random bytes, each added on the Kubo node and provided (ipfs routing provide <cid>) one after the other, just before it is opened. A Windows computer and a macOS computer with a test build of this branch and the node's files from the manifest; a fresh profile on each, not on the Kubo node's network
+  Steps:     1. Launch through the system's headless launcher. 2. Provide the first file, then at once open ipfs://<its CID> and time the load. 3. Clear the site's data, provide the second file, open it and time the load. 4. Repeat with the third file. 5. Quit Orivon
+  Expected:  Each of the three files shows within about 30 seconds (2 to 7 seconds on GitHub's runners), and none takes minutes
+  Failure:   A load that takes minutes, or never ends while the same address loads from a public gateway: the lookup returned the provider without its relay address and dropped it, so the node is not the build this manifest names. Read the node's log for the lookup it walked
+  Evidence:  The three timings, the provider addresses ipfs routing findprovs prints for each CID, and a screenshot of one loaded page
+  Status:    open
+
+PT-FX-26-2  The wider walk of a lookup that finds no provider stays inside the host's socket limit and leaves Orivon responsive on Windows and macOS
+  Added:     2026-10-28, FX-26, branch wip/int-FX-26
+  Check:     While the node walks the network for a CID nobody provides, its process holds at most 300 sockets (the limit the host sets for it), no UDP socket, and the browser answers clicks and tab switches meanwhile
+  Why here:  The walk asks 10 peers at a time and holds up to 64 connections and 32 dials for each lookup (the earlier build: 3, 16 and 8); the 300-socket limit and the cost of that many sockets differ by system and are not measured by a spec on Windows or macOS
+  Setup:     A Windows computer (netstat -ano) and a macOS computer (lsof -nP -i) with a test build of this branch and the node's files from the manifest; a fresh profile; the network up. A CID that no one provides: ipfs add --only-hash of 1 MB of random bytes
+  Steps:     1. Launch through the system's headless launcher and open ipfs://<that CID> in three tabs at once. 2. Get the node's process id from app.getAppMetrics(), the entry whose serviceName is 'Orivon IPFS node'. 3. Every second for 60 seconds count that process id's TCP sockets and list its UDP sockets, and switch between the tabs twice. 4. Quit Orivon
+  Expected:  The socket count never passes 300, there is no UDP socket in any sample, and every tab switch answers at once
+  Failure:   A count above 300 means the host's limit no longer bounds the walks together. A stuck tab switch means the node's sockets starve the shell on that system. Either one sends the build back to a narrower walk
+  Evidence:  The 60 samples (count and UDP lines) and the process id
+  Status:    open
+
+PT-FX-26-3  The rebuilt node still adds, pins and reads back after a restart on Windows and macOS
+  Added:     2026-10-28, FX-26, branch wip/int-FX-26
+  Check:     The node folder pinned in resources/ipfs-node/ipfs-node.json, now built on the source with the wider walk, answers /health with add and pin in x-orivon-node-features, and a 2 MB file added through POST /orivon/add and pinned reads back from the node's own store after a restart
+  Why here:  PT-FX-19-2 ran this with the earlier build; the WebAssembly differs, and the host's JSPI bridge behaves differently on each system
+  Setup:     A Windows computer and a macOS computer with this branch checked out, npm install run, and the node's files in resources/ipfs-node (copy the rebuilt folder, or set ORIVON_IPFS_NODE_DIR)
+  Steps:     1. On each system run ORIVON_IPFS_NODE_LIVE=1 npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-ipfs-node-live.test.ts through the system's headless launcher. 2. Read the results
+  Expected:  Every test passes on both systems; the add, pin and read-back test needs no network
+  Failure:   The node never answers /health: the component does not instantiate on that system; read the utility process log. A missing pin after the restart: the store or its lock directory behaves differently there
+  Evidence:  The vitest output of each system
+  Status:    open
+````
+
+### FX-29 Every question that draws a connection line waits for the providers' rating first
+
+````
+PT-FX-29-1  The first visit's question for a code the site declares reads a provider's connection rating, named, on the first draw
+  Added:     2026-10-28, FX-29, branch wip/int-FX-29
+  Check:     When a site declares a code that an installed integration answers, the first visit's question draws the row's line as "Connection L1 · <provider>" the first time it opens, not "Connection not rated" until a later one
+  Why here:  The unit tests give the question a rating that arrives when asked; whether a provider on a public host answers inside the wait the question allows (1.5 seconds), with the question in a real tab, is only seen on the network
+  Setup:     The branch's build on a fresh profile. A Web3 Score provider on a public https host whose connection bucket rates the bundle hash of a real Web3site's integration at Level 1, installed and on. That integration installed from its Web3site. A test page whose manifest declares, in `standards`, the code the integration answers
+  Steps:     1. Open the test page for the first time. 2. Read the row the question draws for that code
+  Expected:  Step 2 reads "Answered by <the integration> (<where>) · Connection L1 · <provider>"
+  Failure:   Step 2 reads "Connection not rated" while a second opening of the page reads a level: the question was drawn before the providers were asked
+  Evidence:  A screenshot of the question, and the Network list of the report page after step 2 (one connection bucket per provider on)
   Status:    open
 ````

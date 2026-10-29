@@ -726,7 +726,7 @@ for (const scheme of SCHEMES) {
         await popup.mouse.move(1, 1)
         check('three rows, the two Bitcoin ones for this visit only', (await readUses(popup)).map((row) => `${row.code} ${row.once ? 'once' : 'kept'}`).join('|') === 'BTC_NET_0_1 once|BTC_NET_0_1 once|WEB3_SCORE_0_1 kept')
         await state(check, app, `site-info-uses-${scheme}`, {
-          expected: 'The site info popup under the key button is open on its Uses page: a back arrow and the bold title "Uses from your browser", the grey sentence "Switch off anything you do not want this site to use. It can ask again.", then three rounded rows with an icon, two lines of text and a switch that is on at the right. 1 "Bitcoin network (broadcast)" with a small indigo "Only this time" tag, which sits under the words when it does not fit beside them, and under it in grey "BTC_NET_0_1 · No provider yet". 2 "Bitcoin network (read)" with the same tag beside it and the same grey line. 3 "Web3 Score (read)" with no tag, and under it in grey "WEB3_SCORE_0_1 · Your Web3 Score provider (the provider you chose)", which wraps onto a second line. Under the list a rule, the small grey heading "CHOSEN FOR THIS SITE" and one row "Tunnel: None (browser default)" with the underlined link "Change" at its right end. Nothing overlaps, nothing is cut at the popup edge, there is no Revoke button, and the page does not scroll sideways.',
+          expected: 'The site info popup under the key button is open on its Uses page: a back arrow and the bold title "Uses from your browser", the grey sentence "Switch off anything you do not want this site to use. It can ask again.", then three rounded rows with an icon, two lines of text and a switch that is on at the right. 1 "Bitcoin network (broadcast)" with a small indigo "Only this time" tag, which sits under the words when it does not fit beside them, and under it in grey "BTC_NET_0_1 · No provider yet". 2 "Bitcoin network (read)" with the same tag beside it and the same grey line. 3 "Web3 Score (read)" with no tag, and under it in grey "WEB3_SCORE_0_1 · Your Web3 Score provider (the Web3 Score providers you have on)", which wraps onto a second line. Under the list a rule, the small grey heading "CHOSEN FOR THIS SITE" and one row "Tunnel: None (browser default)" with the underlined link "Change" at its right end. Nothing overlaps, nothing is cut at the popup edge, there is no Revoke button, and the page does not scroll sideways.',
           action: 'Visited a website on a mapped name, allowed Web3 Score on the site and the Bitcoin network for this time only, opened the key and pressed the Uses row.',
           ignore: [NAMED_ADDRESS]
         })
@@ -737,6 +737,43 @@ for (const scheme of SCHEMES) {
         await state(check, app, `site-info-uses-switched-off-${scheme}`, {
           expected: 'The same Uses page after the Web3 Score switch was pressed: the "Web3 Score (read)" row is still listed, its switch is off (grey track, knob at the left) and its words and icon are dimmer and not bold. The two Bitcoin rows are as before with their switches on. The Tunnel row is unchanged. Nothing moved or overlaps, and no row was removed.',
           action: 'Pressed the switch of the Web3 Score row.',
+          ignore: [NAMED_ADDRESS]
+        })
+        await closeSiteInfo(app, popup)
+      })
+    } finally {
+      await closeElectron(app)
+      await served.close()
+    }
+  }, QA_TEST_TIMEOUT_MS * 3)
+
+  it(`the Uses page lists the integrations a site brings of its own, each with a button that adds it (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme, args: [NAMED_HOST_RULES] })
+    const served = await startAppServer()
+    try {
+      await stubNativeDialogs(app)
+      await runPhase('visual state of the Brings its own section', async (check) => {
+        const site = underName(served)
+        await registerBareSite(app, site.origin, 'visual-brings', [
+          { type: 'web3-score', id: 'score', name: 'Atlas score', address: 'atlas.eth' },
+          { type: 'catalogue', id: 'picks', name: 'Atlas picks, a catalogue with a name long enough to wrap onto a second line', feed: 'https://atlas.example/catalogue.json' },
+          { type: 'search', id: 'find', name: 'Atlas search', url: 'https://search.example/?q=%s' }
+        ])
+        const view = await visit(app, chrome, `${site.origin}/`)
+        const score = askUseTracked(site, view, ['WEB3_SCORE_0_1'])
+        await waitQuestion(app)
+        await answerQuestion(app, 'Allow on this site')
+        await score.outcome
+        const popup = await openSiteInfo(app, chrome)
+        check('the main page counts the one use the site holds', await popup.locator('#uses-summary').textContent() === 'Uses 1 thing from your browser')
+        await popup.click('#uses-summary')
+        await popup.waitForSelector('#brings-list')
+        await popup.mouse.move(1, 1)
+        const brings = await popup.locator('#brings-list .brings-row').evaluateAll((rows) => rows.map((row) => `${row.querySelector('.brings-name')?.textContent ?? ''}${row.querySelector('.brings-type')?.textContent ?? ''}|${row.querySelector('.brings-add')?.textContent ?? ''}`))
+        check(`three rows, each with its type in words and a button (${JSON.stringify(brings)})`, brings.join('/') === 'Atlas score · Web3 Score|Add to browser/Atlas picks, a catalogue with a name long enough to wrap onto a second line · catalogue|Add to browser/Atlas search · search|Add to browser')
+        await state(check, app, `site-info-brings-its-own-${scheme}`, {
+          expected: 'The site info popup under the key button is open on its Uses page: the back arrow and the bold title "Uses from your browser", the grey sentence, one rounded row "Web3 Score (read)" with its switch on, a rule, the small grey capitals "CHOSEN FOR THIS SITE" over the row "Tunnel: None (browser default)" with the link "Change", then a second rule and the small grey capitals "BRINGS ITS OWN" in the same style. Under that heading three rounded rows with no icon. 1 "Atlas score" with " · Web3 Score" after it in grey and, at the right end, a bordered button "Add to browser". 2 "Atlas picks, a catalogue with a name long enough to wrap onto a second line" with " · catalogue" in grey, wrapped onto two lines, and the same button at the right, centred on the height of the row. 3 "Atlas search" with " · search" in grey and the same button. The buttons are whole and on the same right edge, and nothing is cut at the popup edge, overlaps or scrolls sideways.',
+          action: 'Visited a website on a mapped name whose manifest declares a Web3 Score provider, a catalogue and a search engine, allowed Web3 Score on the site, opened the key and pressed the Uses row.',
           ignore: [NAMED_ADDRESS]
         })
         await closeSiteInfo(app, popup)

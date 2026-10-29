@@ -127,12 +127,12 @@ async function raceTimeout<T> (promise: Promise<ResponseEnvelope<T>>, timeoutMs:
 }
 
 /** Sends the cancel of `method`'s kind (`use.cancel` for a `use.*` call, `net.cancel` for a dial) for `requestId` when the page abandons it. Best effort: a cancel that fails leaves the request to run to its own timeout. */
-function watchForAbandon (onAbandon: OnAbandon, method: string, requestId: string): void {
+function watchForAbandon (channel: string, onAbandon: OnAbandon, method: string, requestId: string): void {
   const cancelMethod = method.startsWith('use.') ? 'use.cancel' : 'net.cancel'
   try {
     onAbandon(() => {
       const cancel: RequestEnvelope<unknown> = { id: `r${++nextRequestId}`, method: cancelMethod, payload: { requestId }, timeoutMs: TIMEOUT_MS.metadata }
-      try { (ipcRenderer.invoke(CONTROL_CHANNEL, cancel) as Promise<unknown>).catch(() => {}) } catch { /* the call runs to its own timeout */ }
+      try { (ipcRenderer.invoke(channel, cancel) as Promise<unknown>).catch(() => {}) } catch { /* the call runs to its own timeout */ }
     })
   } catch { /* a page-side listener that throws must not fail the call */ }
 }
@@ -153,16 +153,25 @@ let nextRequestId = 0
  */
 export type OnAbandon = (listener: () => void) => void
 
-/** One CONTROL_CHANNEL round trip: builds the envelope, races it against `timeoutMs`, and throws the real `OrivonError` on any failure shape. Every `orivon.*` method, here and in ./net.ts alike, calls through here. */
-export async function call<TResult> (method: string, payload: unknown, timeoutMs: number, onAbandon?: OnAbandon): Promise<TResult> {
+/**
+ * One round trip on `channel`: builds the envelope, races it against `timeoutMs`, and throws the real `OrivonError` on any failure shape.
+ * The channel is CONTROL_CHANNEL for every page, through `call` below; a sealed integration host speaks the same envelope on a channel
+ * of its own (../integration-host-net.ts).
+ */
+export async function callOn<TResult> (channel: string, method: string, payload: unknown, timeoutMs: number, onAbandon?: OnAbandon): Promise<TResult> {
   const envelope: RequestEnvelope<unknown> = { id: `r${++nextRequestId}`, method, payload, timeoutMs }
-  if (onAbandon !== undefined) watchForAbandon(onAbandon, method, envelope.id)
+  if (onAbandon !== undefined) watchForAbandon(channel, onAbandon, method, envelope.id)
   let pending: Promise<ResponseEnvelope<TResult>>
   // A serialisation refusal may be thrown rather than rejected; both take the same path.
-  try { pending = ipcRenderer.invoke(CONTROL_CHANNEL, envelope) as Promise<ResponseEnvelope<TResult>> } catch (error) { pending = Promise.reject(error) }
+  try { pending = ipcRenderer.invoke(channel, envelope) as Promise<ResponseEnvelope<TResult>> } catch (error) { pending = Promise.reject(error) }
   const response = await raceTimeout(pending, timeoutMs, method)
   if (response.ok) return response.result
   throw toOrivonError(response.code, response.platformCode === undefined
     ? { message: response.message }
     : { message: response.message, platformCode: response.platformCode })
+}
+
+/** One CONTROL_CHANNEL round trip. Every `orivon.*` method, here and in ./net.ts alike, calls through here. */
+export async function call<TResult> (method: string, payload: unknown, timeoutMs: number, onAbandon?: OnAbandon): Promise<TResult> {
+  return await callOn<TResult>(CONTROL_CHANNEL, method, payload, timeoutMs, onAbandon)
 }

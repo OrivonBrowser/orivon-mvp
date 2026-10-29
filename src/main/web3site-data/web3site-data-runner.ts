@@ -11,7 +11,9 @@ import { appDataRoot, partitionFor } from '../../broker/grants/origin-hash.js'
 import { appRootDirectoryName } from '../../loader/index.js'
 import { nodeLoaderStorage } from '../../loader/cache/node-storage.js'
 import { forgetServingFor, holdsFsGrant, isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
-import { codeFactsOf } from '../consent/code-grant-facts.js'
+import { codeFactsOf, connectionsRefresherOf } from '../consent/code-grant-facts.js'
+import { isIntegrationHost } from '../integration-host/host-view.js'
+import { providedBy } from '../integrations/install-entry-points.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import { firstVisitNow } from '../app-setup/tab-setup-ref.js'
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
@@ -28,7 +30,7 @@ import { siteSettingsControllerFor } from '../site-settings/site-settings-runner
 import { checkSiteStorage, exportSiteStorage, importSiteStorage, removeHostCookies } from '../site-storage/site-storage-runner.js'
 import { isStorageDocument, storageDocumentOpen } from '../site-storage/storage-document.js'
 import { storageSessionFor } from '../site-storage/storage-session.js'
-import { browserStorageStep, confirmedGrantsStep, deleteSiteData, keptFilesStep, loadChoicesStep } from './delete-site-data.js'
+import { browserStorageStep, confirmedGrantsStep, deleteSiteData, integrationsStep, keptFilesStep, loadChoicesStep } from './delete-site-data.js'
 import type { DeletePlan, DeleteRefusal, DeleteStep } from './delete-site-data.js'
 import { createExporter } from './export-site.js'
 import { replaceFilesFolder } from './files-swap.js'
@@ -52,8 +54,8 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
   const routes = ctx.routes
   if (routes === undefined) throw new Error('web3siteDataDomainFor requires ctx.routes -- check routeSubsystem\'s position in subsystems.ts')
 
-  // Hidden documents Orivon opened itself are not a page the person has open.
-  const ignoredViews: Array<IgnoredView<WebContents>> = [isStorageDocument]
+  // Hidden documents Orivon opened itself are not a page the person has open: the storage copy, and the sealed host of an integration the site offers.
+  const ignoredViews: Array<IgnoredView<WebContents>> = [isStorageDocument, isIntegrationHost]
   const busy = createBusy({
     views: () => webContents.getAllWebContents(),
     ignoredViews,
@@ -69,6 +71,9 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       return now === 'open' || now === 'copying' ? BUSY_REFUSAL[now] : null
     }
   ]
+
+  // Read at call time: the registry and the install are published after the shell exists.
+  const addedBy = (origin: string): ReturnType<typeof providedBy> => ctx.integrations === undefined ? [] : providedBy(ctx.integrations, origin)
 
   // Whether a handler was serving the origin before the first step ended it: its partition then holds data the origin's pin does not name.
   const servedBefore = new Set<string>()
@@ -91,6 +96,8 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
     },
     loadChoicesStep((origin) => { loadChoices().forget(origin) }),
     confirmedGrantsStep((origin) => { loadChoices().forgetConfirmedGrants(origin); siteDataForgotten() }),
+    // Through the removal an install is taken back by, and before the storage: what a site added never runs on over data that is gone.
+    integrationsStep({ providedBy: addedBy, remove: async (id) => ctx.integrationInstall === undefined ? { ok: false, reason: 'not available' } : await ctx.integrationInstall.remove(id) }),
     browserStorageStep({
       // Only an origin that has a partition: asking for any other would make an empty one.
       ownSession: async (origin) => servedBefore.delete(origin) || (await nodeLoaderStorage(userDataPath).listPinnedOrigins()).includes(origin) ? session.fromPartition(partitionFor(origin)) : undefined,
@@ -160,6 +167,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
     // A browser holding no broker or no standards defines no code: every archived one is then listed as not described.
     codeGrantPlan: (origin, codes) => ctx.broker?.use.plan(origin, codes) ?? { origin, unasked: true, codes: codes.map((code) => ({ code, known: false, groups: [], declined: false })) },
     codeFactsOf: (code) => ctx.standards === undefined ? undefined : codeFactsOf(ctx.standards)(code),
+    refreshConnections: async (codes) => { if (ctx.standards !== undefined) await connectionsRefresherOf(ctx.standards)(codes) },
     giveCodeGrant: (origin, code, groups) => {
       if (ctx.broker === undefined) return false
       try {
@@ -176,7 +184,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
   })
 
   return web3siteDataDomain({
-    status: async (origin) => ({ busy: await busy(origin), filesFolder: filesFolderState(userDataPath, origin), private: services.isPrivate }),
+    status: async (origin) => ({ busy: await busy(origin), filesFolder: filesFolderState(userDataPath, origin), private: services.isPrivate, providedIntegrations: addedBy(origin) }),
     openFolder: async (origin) => {
       if (services.isPrivate) return { ok: false, reason: 'A private window deletes its files when it closes' }
       if (filesFolderState(userDataPath, origin) === 'none' && !(ctx.broker !== undefined && await holdsFsGrant(ctx.broker, origin))) return { ok: false, reason: 'This site keeps no files' }
