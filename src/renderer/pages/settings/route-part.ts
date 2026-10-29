@@ -1,10 +1,12 @@
 // What Settings knows about the tunnel: what Nym is doing, whether a test is under way and what the last one found. The
 // tests are main's (the one of Nym brings it up; the one of an address sends a SOCKS5 greeting); this keeps the answer
 // for the row to draw.
+import type { ThirdPartyTunnelView, TunnelRemoved } from '../../../main/permissions/site-info.js'
 import type { NymState } from '../../../main/route/nym-status.js'
 import type { OrivonInternal } from '../shared/bridge.js'
 import { resultOf } from '../shared/proxy-words.js'
 import type { ProxyTestResult } from '../shared/proxy-words.js'
+import { removedOf, thirdPartyOf } from '../shared/tunnel-words.js'
 import type { SettingsPart } from './settings-parts.js'
 
 const NYM_STATES = ['off', 'idle', 'connecting', 'ready', 'failed', 'unavailable'] as const
@@ -28,28 +30,30 @@ export interface TunnelRowView {
   readonly origin: string
   readonly kind: 'app' | 'site'
   /** The tunnel the person chose for it, `off`, or none (kept only for its storage). */
-  readonly entry: 'nym' | 'socks5' | 'off' | undefined
+  readonly entry: 'nym' | 'socks5' | 'integration' | 'off' | undefined
   readonly state: 'off' | 'no-proxy' | 'idle' | 'ok' | 'down'
   /** The profile its entry puts a website in. */
-  readonly profile: 'nym' | 'socks5' | 'direct' | undefined
+  readonly profile: 'nym' | 'socks5' | 'integration' | 'direct' | undefined
   readonly apart: boolean
   /** The profiles it has storage in. */
-  readonly apartIn: readonly ('nym' | 'socks5' | 'direct')[]
+  readonly apartIn: readonly ('nym' | 'socks5' | 'integration' | 'direct')[]
 }
 
 /** How a sentence names a tunnel's profile and the tunnel itself. */
-export const PROFILE_NAMES = { nym: 'Nym', socks5: 'proxy', direct: 'direct' } as const
+export const PROFILE_NAMES = { nym: 'Nym', socks5: 'proxy', integration: 'installed tunnel', direct: 'direct' } as const
 const TUNNEL_NAMES = { nym: 'Nym', socks5: 'your proxy' } as const
 
-/** What a row says about the origin's tunnel, in words that name the tunnel. */
-export function tunnelRowWords (row: TunnelRowView): string {
+/** What a row says about the origin's tunnel, in words that name the tunnel. `installed` is the tunnel integration that is active, `fellBackTo` the built-in tunnel a site that chose one goes through while none is. */
+export function tunnelRowWords (row: TunnelRowView, installed: ThirdPartyTunnelView | null = null, fellBackTo: 'nym' | 'socks5' = 'nym'): string {
   if (row.entry === undefined) {
     const kept = row.apartIn.length === 0 ? '' : ` What it stored in your ${row.apartIn.map((profile) => PROFILE_NAMES[profile]).join(' and ')} profile is kept.`
     return `This site follows your browser's tunnel setting.${kept}`
   }
   if (row.entry === 'off') return `The tunnel is off for this site.${row.kind === 'site' ? ' It lives in your direct profile.' : ''}`
-  const tunnel = TUNNEL_NAMES[row.entry]
   const where = row.kind === 'site' ? ` It lives in your ${PROFILE_NAMES[row.entry]} profile.` : ''
+  // The tunnel integration is whichever one is active, so a site that chose it has no tunnel of its own to name while none is.
+  if (row.entry === 'integration' && installed === null) return `It chose the tunnel you installed, which is not there, so this site's traffic goes through ${TUNNEL_NAMES[fellBackTo]} until you choose again.${where}`
+  const tunnel = row.entry === 'integration' ? (installed?.name ?? '') : TUNNEL_NAMES[row.entry]
   switch (row.state) {
     case 'no-proxy': return `Through ${tunnel}, but no address is set for it, so this site's traffic is stopped.${where}`
     case 'down': return `Through ${tunnel}, but it is not answering, so this site's traffic is stopped.${where}`
@@ -77,6 +81,12 @@ export class RoutePart implements SettingsPart {
   nym: NymState = { state: 'off' }
   /** The settings file could not be used, so the whole browser is on the tunnel until the person turns that off. */
   heldOn = false
+  /** The tunnel integration that is active, offered as a third choice of the default tunnel; null while none is. */
+  thirdParty: ThirdPartyTunnelView | null = null
+  /** The last move from a tunnel integration that went away to a built-in tunnel, while main still tells it. */
+  removed: TunnelRemoved | null = null
+  /** The choice of the third-party tunnel as the default was made and is waiting for the person to confirm it, with what that means said first. */
+  confirming = false
   /** The last answer, the tunnel it was for and what that tunnel was then (Nym, or the address it asked): it is shown only while the setting still holds that. */
   last: { readonly kind: 'nym' | 'socks5', readonly subject: string, readonly result: ProxyTestResult } | null = null
 
@@ -91,13 +101,19 @@ export class RoutePart implements SettingsPart {
         const reply = await this.bridge.request('route', { type: 'list' }) as { rows?: unknown } | undefined
         this.rows = Array.isArray(reply?.rows) ? reply.rows as TunnelRowView[] : []
         try {
-          const status = await this.bridge.request('route', { type: 'status' }) as { nym?: unknown, unreadable?: unknown } | undefined
+          const status = await this.bridge.request('route', { type: 'status' }) as { nym?: unknown, unreadable?: unknown, thirdParty?: unknown, removed?: unknown } | undefined
           this.nym = nymStateOf(status?.nym)
           this.heldOn = status?.unreadable === true
+          this.thirdParty = thirdPartyOf(status?.thirdParty)
+          this.removed = removedOf(status?.removed)
         } catch {
           this.nym = { state: 'off' }
           this.heldOn = false
+          this.thirdParty = null
+          this.removed = null
         }
+        // The question is about a tunnel that is no longer there.
+        if (this.thirdParty === null) this.confirming = false
       } while (this.reloadAgain)
     } finally {
       this.loading = false
@@ -115,6 +131,18 @@ export class RoutePart implements SettingsPart {
     if (topic !== 'route.changed') return false
     void this.load()
     return true
+  }
+
+  /** The installed tunnel was picked as the default: what that makes Orivon's own requests depend on is said before it is saved. */
+  askThirdParty (): void {
+    this.confirming = true
+    this.notify()
+  }
+
+  /** The question was answered; the caller saves the choice when it was yes. */
+  answerThirdParty (): void {
+    this.confirming = false
+    this.notify()
   }
 
   /** Clears a website's own storage; the row stays while the site has a setting of its own. */
