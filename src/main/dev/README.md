@@ -25,7 +25,7 @@ needs no developer mode for that.
 
 **Tied to Electron.** `local-ddoc.ts`, importing `net` lazily, and `webauthn-probe-install.ts`.
 
-**What it depends on.** `node:fs`, `node:crypto` and `node:net` (`webauthn-probe-authenticator.ts`), `electron` (`local-ddoc.ts` and `webauthn-probe-install.ts`; a type in `dev-display-chooser.ts`),
+**What it depends on.** `node:fs`, `node:crypto` (`webauthn-probe-authenticator.ts`), `electron` (`local-ddoc.ts` and `webauthn-probe-install.ts`; a type in `dev-display-chooser.ts`),
 [`../display-capture/`](../display-capture/) (`dev-display-chooser.ts`: the chooser binding and the choice types),
 [`../../contracts/`](../../contracts/),
 [`../../loader/ddoc-declaration.ts`](../../loader/ddoc-declaration.ts),

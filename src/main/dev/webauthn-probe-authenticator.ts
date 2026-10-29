@@ -5,7 +5,6 @@
 
 import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto'
 import type { KeyObject } from 'node:crypto'
-import { isIP } from 'node:net'
 import { isLocalhostName } from '../../broker/policy/origin.js'
 
 export type ProbeKind = 'create' | 'get' | 'cancel'
@@ -21,6 +20,8 @@ const ES256 = -7
 const FLAG_UP = 0x01
 const FLAG_UV = 0x04
 const FLAG_AT = 0x40
+/** The URL parser writes every IPv4 spelling as four dotted numbers and brackets every IPv6 address. */
+const ADDRESS_HOST = /^(?:\d{1,3}(?:\.\d{1,3}){3}|\[.*\])$/
 
 class ProbeError extends Error {
   constructor (readonly domName: string, message: string) {
@@ -74,7 +75,7 @@ export function resolveRpId (origin: string, requested: unknown): string {
   const host = url.hostname
   const secure = url.protocol === 'https:' || (url.protocol === 'http:' && isLocalhostName(host))
   if (!secure) throw new ProbeError('SecurityError', 'WebAuthn needs a secure context.')
-  if (isIP(host.replace(/^\[|\]$/g, '')) !== 0) throw new ProbeError('SecurityError', 'The relying party id cannot be an address.')
+  if (ADDRESS_HOST.test(host)) throw new ProbeError('SecurityError', 'The relying party id cannot be an address.')
   if (requested === undefined) return host
   if (typeof requested !== 'string') throw new ProbeError('TypeError', 'The relying party id is not a string.')
   const rpId = requested.toLowerCase()

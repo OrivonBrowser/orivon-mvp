@@ -66,7 +66,7 @@ describe('the engine with no help', () => {
     const capabilities = await call<Record<string, unknown>>(page, 'window.rp.capabilities()')
     const registration = await call<Outcome>(page, 'window.rp.register("alice", 4000)')
     const login = await call<Outcome>(page, 'window.rp.login(4000)')
-    const fired = await app.evaluate(() => (globalThis as Record<string, { fired: number }>)['__selectWebauthnAccountSeen']?.fired)
+    const fired = await app.evaluate(() => (globalThis as unknown as Record<string, { fired: number }>)['__selectWebauthnAccountSeen']?.fired)
     // Recorded in docs/planning/spike-results/webauthn-account-passkeys.md.
     console.info('engine baseline', JSON.stringify({ capabilities, registration, login, selectWebauthnAccountFired: fired }))
 

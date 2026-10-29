@@ -39,9 +39,9 @@ export function installWebauthnProbeShim (bridge: WebauthnProbeBridge, target: W
   const descriptors = (list: readonly PublicKeyCredentialDescriptor[] | undefined): unknown =>
     (list ?? []).map((entry) => ({ type: entry.type, id: encode(entry.id), transports: entry.transports }))
   const define = (object: object, fields: Record<string, unknown>, enumerable: boolean): void => {
-    for (const name of Object.keys(fields)) {
-      Object.defineProperty(object, name, { value: fields[name], writable: true, configurable: true, enumerable })
-    }
+    const descriptors: PropertyDescriptorMap = {}
+    for (const name of Object.keys(fields)) descriptors[name] = { value: fields[name], writable: true, configurable: true, enumerable }
+    Object.defineProperties(object, descriptors)
   }
   const refusal = (name: string, message: string): Error => new target.DOMException(message, name)
 
