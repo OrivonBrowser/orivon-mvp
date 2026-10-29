@@ -47,13 +47,19 @@ describe('the plan of a library', () => {
     expect(item?.refusals.map((refusal) => refusal.code)).toEqual(['library-source'])
   })
 
-  it.each([
-    ['kept offline', { kept: true }],
-    ['an integration of the site is added in the same step', {}, [library(), nodeDeclaration('n', ['BTC_NET_0_1'])]],
-    ['an integration of the site is added already', { entries: [installed(scoreDeclaration(), 'web3-score')] }]
-  ] as const)('is not refused when the site is %s', async (_name, over, declarations) => {
-    const plan = await planOf([...(declarations ?? [library()])], over as never)
-    expect(plan.items.find((item) => item.declaration.type === 'library')?.refusals.map((refusal) => refusal.code)).not.toContain('library-source')
+  const refusalsOfLibrary = async (declarations: readonly Integration[], over: Parameters<typeof planOf>[1] = {}): Promise<string[]> =>
+    (await planOf(declarations, over)).items.find((item) => item.declaration.type === 'library')?.refusals.map((refusal) => refusal.code) ?? []
+
+  it('is not refused when the site is kept offline', async () => {
+    expect(await refusalsOfLibrary([library()], { kept: true })).not.toContain('library-source')
+  })
+
+  it('is not refused when an integration of the site is added in the same step', async () => {
+    expect(await refusalsOfLibrary([library(), nodeDeclaration('n', ['BTC_NET_0_1'])])).not.toContain('library-source')
+  })
+
+  it('is not refused when an integration of the site is added already', async () => {
+    expect(await refusalsOfLibrary([library()], { entries: [installed(scoreDeclaration(), 'web3-score')] })).not.toContain('library-source')
   })
 })
 

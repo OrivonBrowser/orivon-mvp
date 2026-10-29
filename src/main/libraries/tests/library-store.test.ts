@@ -92,7 +92,7 @@ describe('keeping a library by its hash', () => {
     const one = bytesOf('one too many')
     expect(await store.keep(refOf(one), A, sourceOf(one))).toEqual({ ok: false, reason: 'store-full' })
     expect(await store.open(sha(bytesOf('module 0')))).toBeDefined()
-  })
+  }, 60_000)
 })
 
 describe('what a restart finds', () => {

@@ -65,7 +65,7 @@ export function librariesView (): TypeView {
             ? h('div', { className: 'empty-state compact' },
               h('strong', { textContent: 'Nothing here yet' }),
               h('p', { className: 'muted', textContent: 'A library is kept the first time a Web3site you keep offline loads one.' }))
-            : h('ul', { className: 'rows', role: 'list', 'aria-label': info.label }, ...rows.map((row) => libraryItem(row, ctx, () => { ask(ctx) }))))
+            : h('ul', { className: 'rows', role: 'list', ariaLabel: info.label }, ...rows.map((row) => libraryItem(row, ctx, () => { ask(ctx) }))))
     },
     leave: () => { held = null; latest += 1 }
   }
