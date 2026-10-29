@@ -162,7 +162,7 @@ const plural = (count: number, word: string): string => `${String(count)} ${word
 /** The line about the tests that ran at install: 'Verified implementation' only when the record earns it (`isVerifiedImplementation`). */
 export function verificationOf (grant: IntegrationGrant | undefined): DetailVerification {
   const run = grant?.conformance
-  if (run === undefined) return { verified: false, words: 'Not checked' }
+  if (run === undefined || run.ran === 0) return { verified: false, words: 'Not checked' }
   if (isVerifiedImplementation(run)) return { verified: true, words: `Verified implementation · ${plural(run.passed, 'test')} passed at install` }
   if (run.failed.length > 0 || run.passed < run.ran) return { verified: false, words: `${String(run.passed)} of ${plural(run.ran, 'test')} passed at install` }
   return { verified: false, words: `${plural(run.passed, 'test')} passed at install` }
@@ -303,7 +303,7 @@ export function entryDetail (request: DetailRequest): EntryDetail | undefined {
     canRestart: facts.restarts.has(id) && rows.some((row) => row.state !== 'off'),
     grants: grantsOf(first.type, grant),
     uses: usesOf(first, all, grant, facts.titleOf),
-    usedBy: sitesUsing(provided, facts.siteGrants()),
+    usedBy: rows.every((row) => row.state === 'off') ? [] : sitesUsing(provided, facts.siteGrants()),
     update: { ...(first.declarationHash === undefined ? {} : { hash: first.declarationHash }), installedAt: first.installedAt },
     privateWindows: { settable: first.type !== 'payment', allowed: allowedInPrivateWindows(first), words: privateWindowsWords(first) },
     ...(revoked === undefined ? {} : { turnedOffByOrivon: revoked }),

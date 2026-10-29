@@ -29,6 +29,7 @@ import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { providerFiles, scoreSiteFiles } from '../apps/integrations/score-site/site.mjs'
+import { feedCid, feedText } from './catalogue-support.js'
 
 const SITE = 'scoresite.eth'
 const PROVIDER = 'scoreprov.eth'
@@ -69,11 +70,13 @@ it('[app:integration-remove-clears-grants] names what a site added on its armed 
     module.code = TRADE
     const body = JSON.stringify(module)
     const standard = { code: TRADE, file: 'trade.json', body, hash: sha256(body) }
+    const feed = feedText('Fixture feed', [{ address: 'fixture.eth', name: 'Fixture entry' }])
+    const feedUrl = `ipfs://${await feedCid(feed)}`
     let rig: Rig | undefined
     let app: ElectronApplication | undefined
     try {
-      const site = await withDeclaredTree(scoreSiteFiles({ scoreAddress: PROVIDER, feedUrl: `https://${PROVIDER}/catalogue.json`, standard, declare: ['score', 'catalogue', 'trade'] }))
-      rig = await startRig({ v1: site, provider: providerFiles() }, {})
+      const site = await withDeclaredTree(scoreSiteFiles({ scoreAddress: PROVIDER, feedUrl, standard, declare: ['score', 'catalogue', 'trade'] }))
+      rig = await startRig({ v1: site, provider: providerFiles(), feed }, {})
       app = await launchPhase(rig, { names: { [SITE]: 'v1', [PROVIDER]: 'provider' } })
       await stubNativeDialogs(app)
       const userData = profileOf(app)
@@ -124,14 +127,15 @@ it('[app:integration-remove-clears-grants] a visitor granted a code the site def
     delete moved.groups.broadcast
     const movedBody = JSON.stringify(moved)
     const standardOf = (body: string): { code: string, file: string, body: string, hash: string } => ({ code: TRADE, file: 'trade.json', body, hash: sha256(body) })
+    const feed = feedText('Fixture feed', [{ address: 'fixture.eth', name: 'Fixture entry' }])
     let rig: Rig | undefined
     let app: ElectronApplication | undefined
     const visitor = await startAppServer()
     try {
-      const options = { scoreAddress: PROVIDER, feedUrl: `https://${PROVIDER}/catalogue.json`, declare: ['trade'] }
+      const options = { scoreAddress: PROVIDER, feedUrl: `ipfs://${await feedCid(feed)}`, declare: ['trade'] }
       const v1 = await withDeclaredTree(scoreSiteFiles({ ...options, standard: standardOf(firstBody) }))
       const v2 = await withDeclaredTree(scoreSiteFiles({ ...options, version: '2.0.0', standard: standardOf(movedBody) }))
-      rig = await startRig({ v1, v2, provider: providerFiles() }, {})
+      rig = await startRig({ v1, v2, provider: providerFiles(), feed }, {})
       app = await launchPhase(rig, { names: { [SITE]: 'v1', [PROVIDER]: 'provider' } })
       await stubNativeDialogs(app)
       const chrome = findChrome(app)

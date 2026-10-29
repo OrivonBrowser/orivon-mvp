@@ -85,20 +85,26 @@ export interface PhaseOptions {
   /** The profile a former phase kept; absent for the first launch. */
   readonly reuse?: string
   readonly env?: Record<string, string>
+  /** Writes more into the new profile before the shell starts: an installed integration, a kept file. */
+  readonly seed?: (dir: string) => void | Promise<void>
+  /** The colour scheme the shell runs in; a launch with none follows the system. */
+  readonly scheme?: 'light' | 'dark'
 }
 
 /** One run of the shell on the rig, with the verifier host listening. */
-export async function launchPhase (rig: Rig, { names, reuse, env = {} }: PhaseOptions): Promise<ElectronApplication> {
+export async function launchPhase (rig: Rig, { names, reuse, env = {}, seed, scheme }: PhaseOptions): Promise<ElectronApplication> {
   const pointerTo = (target: string): string => target.startsWith('dnslink://') ? target : `ipfs://${rig.gateway.roots[target]!}`
   const fixtures = Object.fromEntries(Object.entries(names).map(([name, to]) => [name, typeof to === 'string' ? pointerTo(to) : Object.fromEntries(Object.entries(to).map(([key, target]) => [key, pointerTo(target)]))]))
   const app = await launchElectron({
     appPath: '.',
     args: [HERMETIC_RESOLVER],
+    ...(scheme === undefined ? {} : { scheme }),
     ...(reuse === undefined ? {} : { reuseProfile: reuse }),
     seedProfile: async (dir: string) => {
       if (reuse !== undefined) return
       await mkdir(dir, { recursive: true })
       await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.scoreProvider': rig.providerAddress } }))
+      await seed?.(dir)
     },
     env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify(fixtures), ORIVON_TEST_IPFS_GATEWAYS: rig.gateway.url, ORIVON_TEST_DOH: `${rig.gateway.url}/dns-query`, ...env }
   })

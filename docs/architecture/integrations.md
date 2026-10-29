@@ -180,6 +180,14 @@ The verifier host builds the order it walks from the registry, the Load from pag
 rows the walk can load the site from, and the second source of a cross-check is the next row in the registry that is On and can load the site. The verifier
 re-reads the order when a mode or a place changes, and for no other change of the registry.
 
+A record type a site can be loaded from (`src/standards/record-types/`) that no row gathers is still listed: `list` sends it
+as an empty group of the type, and the Loading view draws it after the sources as a row that reads 'No source yet' with a
+'Find one' button, which has no grip, no mode and no place in the order. 'Find one' (`findSource`) matches the person's
+catalogues by record type, on this computer, and opens a single-choice sheet 'Find a source for <name> records' with an
+'Add <name> to the browser' row for each entry that lists the type and 'Not now' last; Continue on an entry asks the install
+question of its site, as every other add does. A type no catalogue lists is said so, and a private window is told that nothing
+can be added there. Once a source for the type is installed its row is a source of the table and the 'No source yet' row is gone.
+
 ### Built-ins
 
 The browser registers the rows below at each start; a row that is already there keeps the order, state and answers the
@@ -242,7 +250,7 @@ verdict in `OFFICIAL_FUNCTION_REACH`, and one without a verdict counts as sendin
 
 After the plan, an install fetches the site's files if any item needs them, checks what each integration claims, asks the
 person once and then writes. The files are fetched and verified by the loader against the root the plan read, into a
-store of their own (`integrations/bundles/<originHash>/`), and are pinned only once the person agrees. The checks:
+store of their own (`integrations/bundles/<originHash>/`). They are pinned once the person agrees, except that a page node's bundle is pinned for its tests before the question and released on any refusal or cancel (unless another integration of the site runs from it). The checks:
 
 | Type | What is checked before the question |
 |---|---|
@@ -250,10 +258,26 @@ store of their own (`integrations/bundles/<originHash>/`), and are pinned only o
 | Catalogue | The feed is at the content identifier of its file and answers as a catalogue (`orivon-catalogue/1`, at most 2000 entries) |
 | Search | The address is one a search can be made with: `https`, with `%s` where the search goes |
 | Standard | The module is among the site's files, hashes to the declaration's hash, validates, defines the declared code, and a WebAssembly decoder it carries passes its own vectors in the decoder host |
+| Network node | A node that runs as a page names its page (an entry), and it is started as a host of its own over the files already pinned for it, so its tests run against what would be added. One that runs as a component is refused as a type this version cannot run yet |
 
 An integration that provides a code also runs the vectors of the module that defines it. The tests that passed are kept in
 the record and shown as 'Checked: N tests passed'. 'Verified implementation' needs every vector that ran to pass and at
 least one of them to have expected a value or a shape, so a run that passed only refusals does not earn it.
+
+A node is held to the vectors of the groups it declares, not to those of the whole module. A code on a profile
+(`ETH_NET_0_1_READONLY`) covers the groups of that profile only, so a node declared for it is not asked to broadcast, and the
+router never hands it a call for a group it did not declare. The vectors that run offline (the refusals of an address that
+is none, of a range too wide, of a transaction that is no transaction) go through the channel of the node's own host, below
+the adapter that tells an asker only 'unavailable', so a node passes by refusing with the code the standard names. A node
+that fails is refused before the question, with the code and the count ('Chain node did not pass the tests for
+ETH_NET_0_1_READONLY: 2 of 2 failed.'), and nothing it needed is kept: the host is stopped and its storage cleared, and the
+files pinned for the tests are released unless another integration of the site runs from them. A build that cannot start the
+host refuses the node rather than add it unchecked.
+
+A host is told, when it is started, which codes its declaration provides and the functions of each that a page answers, and `provide` refuses `invalid` for a code the declaration does not provide, a function the module does not define, a defined function the page lacks, and a group the browser answers itself.
+
+The question also says how well connected the node's content is: the level the person's Web3 Score providers give the
+content the node was pinned from, or 'Not rated'. The node's own claim about itself is never shown as a level.
 
 The question has one row for each grant of the integration itself and each group of each code it uses. A row the
 integration cannot work without has no switch and reads 'Required'; the others start on. A button that adds needs a
@@ -297,6 +321,19 @@ Three places lead to the one install above, and none adds anything itself.
 
 Each entry point refuses a private window before it reads an address, with the install's own words.
 
+## The page
+
+`orivon://integrations` is where the registry is read and changed. A sidebar lists the types, each with how many integrations
+it holds, and Health last; the main pane shows the chosen type with its rows under a heading for each key, in the person's
+order. A row shows its place, name, who offered it (or 'Built in'), how it is doing, and the control its group asks for: a
+switch, or Default and Make default. Rows of an ordered group are moved by their grip or by Alt+Up and Alt+Down, and each
+exclusive or ordered key can go back to its built-in. A built-in can be switched off and never removed.
+
+Main answers `list`, `move`, `setState`, `makeDefault`, `backToBuiltIn`, `remove`, `installFrom`, `findOne` and `findSource` from the page
+(`src/main/integrations/integrations-domain.ts`) and checks every field again; the page decides nothing. A private window
+lists the built-ins and the integrations the person allowed there, lets the order and the states change for that window
+only, and offers no add, no remove and no change to the private-windows switch.
+
 ## The kill switch
 
 Orivon keeps a list of what it has turned off ([ADR-TBD](../decisions/ADR-TBD-the-browser-holds-a-kill-switch-for-integrations.md)).
@@ -323,18 +360,6 @@ beside the integrations allowed there.
 `RESERVED_NAMESPACES` and `isReservedCode` (`src/integrations/reserved.ts`) say what an integration cannot claim: every ICANN
 top-level domain, the special-use names and `.orivon` as a namespace, and any code only Orivon may define. They are built on
 `RESERVED_TOP_LEVEL_DOMAINS` of `src/protocols/reserved-names.ts`, the one special-use list of the protocol layer.
-## The page
-
-`orivon://integrations` is where the registry is read and changed. A sidebar lists the types, each with how many integrations
-it holds, and Health last; the main pane shows the chosen type with its rows under a heading for each key, in the person's
-order. A row shows its place, name, who offered it (or 'Built in'), how it is doing, and the control its group asks for: a
-switch, or Default and Make default. Rows of an ordered group are moved by their grip or by Alt+Up and Alt+Down, and each
-exclusive or ordered key can go back to its built-in. A built-in can be switched off and never removed.
-
-Main answers `list`, `move`, `setState`, `makeDefault`, `backToBuiltIn`, `remove`, `installFrom` and `findOne` from the page
-(`src/main/integrations/integrations-domain.ts`) and checks every field again; the page decides nothing. A private window
-lists the built-ins and the integrations the person allowed there, lets the order and the states change for that window
-only, and offers no add, no remove and no change to the private-windows switch.
 
 ## Hosting shapes
 

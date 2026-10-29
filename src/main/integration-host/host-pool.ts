@@ -17,14 +17,21 @@ export interface HostSpec {
   readonly principal: Principal
   readonly origin: string
   readonly declarationId: string
-  /** `installed`: a row of the registry. `on-the-fly`: an integration its own site used with no install. */
-  readonly kind: 'installed' | 'on-the-fly'
+  /**
+   * `installed`: a row of the registry. `on-the-fly`: an integration its own site used with no install. `install-check`: a page node
+   * an install is testing before it writes anything; it never outlives the install.
+   */
+  readonly kind: 'installed' | 'on-the-fly' | 'install-check'
   /** Whether a private window may run it: the person's switch for an installed row. Not read for an on-the-fly host. */
   readonly allowedInPrivate: boolean
   /** Whether it keeps running with no tab of its site open, so it is not the one put to sleep for room. */
   readonly background: boolean
   /** Whether the declaration is of a type that reaches the network and holds that reach: only its host is given `orivonIntegration.net`. */
   readonly egress: boolean
+  /** What its page may provide: each code its declaration provides, with the functions the module defines for the groups a page answers. */
+  readonly provides?: Readonly<Record<string, readonly string[]>>
+  /** Whether it is a tunnel that holds that reach: only its host is given `orivonIntegration.provideTunnel`, and the browser opens streams in it. */
+  readonly tunnel: boolean
   /** The declared entry document, as an address; for a component, the host's own document. */
   readonly entryUrl: string
   readonly source: HostSource
@@ -43,6 +50,8 @@ export interface HostPoolDeps {
   readonly privateSession: boolean
   readonly fork: (spec: HostSpec) => HostProcessAdapter
   /** Takes everything the declaration's session holds, of every kind. */
+  /** Whether the host of `principal` is carrying work that sleeping it would cut off; such a host is never the one put to sleep. */
+  readonly busy?: (principal: Principal) => boolean
   readonly clearStorage: (origin: string, declarationId: string) => Promise<void>
   readonly onMessage?: (principal: Principal, message: HostMessage) => void
   readonly log?: (message: string) => void
@@ -181,7 +190,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
 
   /** Puts the least recently used host that may sleep to sleep. False when every live host is a background one. */
   const sleepOne = async (except: Principal): Promise<boolean> => {
-    const candidates = [...entries.values()].filter((entry) => counts(entry) && !entry.spec.background && !entry.stopping && entry.spec.principal !== except)
+    const candidates = [...entries.values()].filter((entry) => counts(entry) && !entry.spec.background && !entry.stopping && entry.spec.principal !== except && deps.busy?.(entry.spec.principal) !== true)
     const victim = candidates.sort((a, b) => a.lastUsed - b.lastUsed)[0]
     if (victim === undefined) return false
     victim.supervisor.idle()

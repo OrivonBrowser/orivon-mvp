@@ -192,6 +192,11 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     res.writeHead(400, { 'content-type': 'text/plain' }).end('the expected leaf is not a leaf')
     return
   }
+  const route = routeOf(req)
+  if (route === undefined) {
+    res.writeHead(400, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end('the route this request was marked with is not one this verifier knows')
+    return
+  }
   const shown = registry.addresses.displayOrigin(`https://${host}`)
   // Whatever this request set going stops when its client leaves.
   const left = new AbortController()
@@ -207,12 +212,12 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     // while a page's own requests go on being served from the root its document came from.
     const expected = req.headers[CONTENT_ROOT_HEADER]
     // An update check of an installed app held its mount to the record the app came from, and the reads of that release name its root.
-    const named = typeof expected === 'string' && partition !== undefined ? await sites.held?.(host, partition, routeOf(req), expected) : undefined
+    const named = typeof expected === 'string' && partition !== undefined ? await sites.held?.(host, partition, route, expected) : undefined
     // Only the shell's own reads (no fetch metadata) may ask where the name points now: a page's request names a root it chose, and is held to the one its document came from.
     const fromShell = req.headers['sec-fetch-site'] === undefined || req.headers['sec-fetch-site'] === 'none'
     const { site, crossCheck } = named ?? (typeof expected === 'string' && fromShell
-      ? await sites.latest(host, partition, routeOf(req), isNavigation(req), choice)
-      : await sites.get(host, partition, routeOf(req), isNavigation(req), isDocumentLoad(req), choice))
+      ? await sites.latest(host, partition, route, isNavigation(req), choice)
+      : await sites.get(host, partition, route, isNavigation(req), isDocumentLoad(req), choice))
     // The root names the page in a header and an ETag, so an identity a source chose is text before it is used as one.
     if (site.root !== undefined && 'identity' in site.root && !IDENTITY_TEXT.test(site.root.identity)) throw new ResolutionError('unverifiable', 'the source named its content in a way a score provider cannot file it', true)
     root = site.root === undefined ? undefined : rootId(site.root)
@@ -237,7 +242,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
       return
     }
     // A page's file is read again when nothing answered. The page itself is not, since its error page offers Try again and the person's own request starts anew; nor is an install's read, which has its own way to try again.
-    const plan: ReadPlan = { route: paceOf(routeOf(req), routes), left: left.signal, retries: isNavigation(req) || typeof expected === 'string' ? 0 : FILE_RETRIES }
+    const plan: ReadPlan = { route: paceOf(route, routes), left: left.signal, retries: isNavigation(req) || typeof expected === 'string' ? 0 : FILE_RETRIES }
     file = await readWithRetries(async () => await site.open(url.pathname, undefined, left.signal), plan.route, plan.left, plan.retries)
     // A directory is served at its slash form, whether as its index.html or as a listing of its entries.
     if (!url.pathname.endsWith('/') && ((file.servedPath.length > 1 && file.servedPath.endsWith('/')) || (file.servedPath.endsWith('/index.html') && !url.pathname.endsWith('/index.html')))) {
@@ -295,7 +300,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     else {
       // Told to the shell before the page is sent, so the question is on its way as the holding page arrives.
       if (error instanceof SourceHeld) onHeld({ host, row: error.row, ...(error.server !== undefined && { server: error.server }), navigation: asksForPage(req) })
-      sendError(res, shown, error, root, gatewayOffer(consent, req.headers, url, partition, error, servedByNode, routeOf(req) !== 'direct'))
+      sendError(res, shown, error, root, gatewayOffer(consent, req.headers, url, partition, error, servedByNode, route !== 'direct'))
     }
   }
 }

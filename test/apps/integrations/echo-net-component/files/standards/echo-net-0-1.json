@@ -1,0 +1,207 @@
+{
+  "format": "orivon-standard/1",
+  "code": "ECHO_NET_0_1@echo-net-component.eth",
+  "kind": "network-node",
+  "title": "Echo network",
+  "waitWords": "the echo test node",
+  "description": "Opens a TCP connection from inside a component, and reports what the browser's sockets did. A fixture of Orivon's own tests: it answers nothing a person would ask.",
+  "groups": {
+    "echo": {
+      "words": "Open connections to test servers",
+      "risk": 2,
+      "section": "read",
+      "learns": "the address of the server the site asks it to reach",
+      "privacy": "which server the site asked about"
+    },
+    "state": {
+      "words": "Keep a note in its own files",
+      "risk": 3,
+      "section": "write",
+      "learns": "the text the site gives it to keep",
+      "privacy": "nothing leaves this computer"
+    }
+  },
+  "functions": {
+    "echo": {
+      "group": "echo",
+      "args": [
+        {
+          "name": "host",
+          "type": {
+            "kind": "string",
+            "maxLength": 255
+          }
+        },
+        {
+          "name": "port",
+          "type": {
+            "kind": "integer",
+            "min": 1,
+            "max": 65535
+          }
+        },
+        {
+          "name": "payload",
+          "type": {
+            "kind": "bytes",
+            "maxBytes": 4096
+          }
+        }
+      ],
+      "result": {
+        "kind": "bytes",
+        "maxBytes": 4096
+      },
+      "deadlineMs": 10000,
+      "effect": "network"
+    },
+    "probe": {
+      "group": "echo",
+      "args": [
+        {
+          "name": "host",
+          "type": {
+            "kind": "string",
+            "maxLength": 255
+          }
+        },
+        {
+          "name": "port",
+          "type": {
+            "kind": "integer",
+            "min": 1,
+            "max": 65535
+          }
+        }
+      ],
+      "result": {
+        "kind": "string",
+        "maxLength": 64
+      },
+      "deadlineMs": 10000,
+      "effect": "network"
+    },
+    "hold": {
+      "group": "echo",
+      "args": [
+        {
+          "name": "host",
+          "type": {
+            "kind": "string",
+            "maxLength": 255
+          }
+        },
+        {
+          "name": "port",
+          "type": {
+            "kind": "integer",
+            "min": 1,
+            "max": 65535
+          }
+        }
+      ],
+      "result": {
+        "kind": "string",
+        "maxLength": 64
+      },
+      "deadlineMs": 15000,
+      "effect": "network"
+    },
+    "bind": {
+      "group": "echo",
+      "args": [],
+      "result": {
+        "kind": "string",
+        "maxLength": 200
+      },
+      "deadlineMs": 5000,
+      "effect": "network"
+    },
+    "datagram": {
+      "group": "echo",
+      "args": [],
+      "result": {
+        "kind": "string",
+        "maxLength": 64
+      },
+      "deadlineMs": 5000,
+      "effect": "network"
+    },
+    "resolve": {
+      "group": "echo",
+      "args": [
+        {
+          "name": "name",
+          "type": {
+            "kind": "string",
+            "maxLength": 255
+          }
+        }
+      ],
+      "result": {
+        "kind": "string",
+        "maxLength": 1000
+      },
+      "deadlineMs": 10000,
+      "effect": "network"
+    },
+    "put": {
+      "group": "state",
+      "args": [
+        {
+          "name": "text",
+          "type": {
+            "kind": "string",
+            "maxLength": 1000
+          }
+        }
+      ],
+      "result": {
+        "kind": "boolean"
+      },
+      "deadlineMs": 5000,
+      "effect": "local"
+    },
+    "get": {
+      "group": "state",
+      "args": [],
+      "result": {
+        "kind": "nullable",
+        "of": {
+          "kind": "string",
+          "maxLength": 1000
+        }
+      },
+      "deadlineMs": 5000,
+      "effect": "local"
+    }
+  },
+  "behaviour": {
+    "text": "echo writes the bytes to the server and answers the same number of bytes it reads back. probe answers connected, or the kind of error the connection ended in. hold answers when the server ends the connection. bind and datagram answer what the component was given when it tried to listen and to open a datagram socket. resolve answers the addresses of a name. put keeps a text in the component's files and get answers it, or null.",
+    "vectors": [
+      {
+        "fn": "probe",
+        "args": [
+          5,
+          80
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "echo",
+        "args": [
+          "echo.example",
+          7,
+          "00"
+        ],
+        "expect": {
+          "kind": "shape"
+        },
+        "live": true
+      }
+    ]
+  }
+}
