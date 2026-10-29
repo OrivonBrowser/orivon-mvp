@@ -237,8 +237,10 @@ Search suggestions as you type send nothing until you switch them on in Settings
 text goes to your search engine; never in a private window). Checking a site against a second
 source sends nothing until you switch it on for that site: Orivon then reads each file of the page
 again from the next source in your order that is On, never one set to Ask, so that source learns
-which site you opened. The Do Not Track and Global Privacy
-Control signals send no data of their own; Global Privacy Control is on by default.
+which site you opened. Ethereum test networks (Sepolia and Hoodi) in the wallet send nothing until you
+switch them on in Settings, Developer; Orivon then reads those networks from their own public servers,
+which see that your wallet read a test network and nothing about the sites you visit. The Do Not Track
+and Global Privacy Control signals send no data of their own; Global Privacy Control is on by default.
 
 We do not control what those servers do with the connection. They see your IP address, as any
 server you connect to does, and they have their own privacy policies.

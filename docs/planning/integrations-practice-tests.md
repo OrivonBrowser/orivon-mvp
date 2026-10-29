@@ -1963,6 +1963,41 @@ PT-S5-08a-1  With the light client on, a send through the real execution RPC is 
 
 ### S5-08b Sepolia and Hoodi behind a developer setting: one lazy Helios per network, checkpoints
 
+````
+PT-S5-08b-1  A transaction signed for Sepolia with the owner's test funds is seen once by one execution server, and an error of the server reaches the page and is not sent again, on Windows and macOS
+  Added:     2026-10-30, S5-08b, branch wip/int-S5-08b
+  Check:     With Settings > Developer > "Ethereum test networks in the wallet (Sepolia, Hoodi)" on, a site granted the broadcast group of ETH_NET_0_1 sends a Sepolia transaction through the test network's light client; one of Sepolia's execution servers sees the transaction once, the page is answered the hash of the raw bytes, the transaction is mined, and a transaction the network refuses (a nonce already used) is the page's invalid and is not sent to a second server
+  Why here:  The end-to-end specs send to a fixture endpoint and, opt-in, to a local anvil node; only a public test network shows which of Sepolia's execution servers the browser picks, what its error texts say, and that the transaction is mined by a network the browser does not control. The owner's test funds are not available to a test run
+  Setup:     A test build of this branch on a Windows and a macOS computer with a fresh profile, the light client on and the test networks setting on. A Sepolia account holding test ether, its key in a script outside Orivon that signs two EIP-1559 transactions for chain id 11155111: a small transfer at the account's next nonce, and the same bytes at a nonce already used. A tunnel front or logging proxy that records each request's host and method, with the whole browser on it
+  Steps:     1. Wait until a read of Sepolia answers. 2. Send the first transaction from a site granted the broadcast group and note the page's answer and the log. 3. Read its receipt from the page. 4. Send the second transaction and note the page's answer and the log
+  Expected:  Step 2: the page gets the hash equal to the keccak-256 of the signed bytes, and the log shows one eth_sendRawTransaction at one Sepolia execution host and none at the others. Step 3: a receipt with status 1. Step 4: the page gets code invalid, and the log shows one eth_sendRawTransaction and at most one eth_getTransactionReceipt at the same host
+  Failure:   The same eth_sendRawTransaction at two hosts: a failover repeats the send. A request to a mainnet server in the log: the read and the send of two networks share a client. Code timeout in step 4: a refusal reached the page as a lost reply
+  Evidence:  The log of eth_sendRawTransaction and eth_getTransactionReceipt requests by host for each step, the page's answer in each, and the transaction on a Sepolia block explorer
+  Status:    open
+
+PT-S5-08b-2  A real Sepolia and a real Hoodi light client reach a verified block from a shipped checkpoint, and the time it takes is recorded, on Windows and macOS
+  Added:     2026-10-30, S5-08b, branch wip/int-S5-08b
+  Check:     With the setting on and a checkpoint at most a few days old, each test network's light client syncs from the shipped checkpoint and answers a balance and the chain id (11155111 for Sepolia, 560048 for Hoodi) as proven by the light client; when it cannot (the pinned Helios refuses a network, or the consensus server cannot bootstrap that checkpoint), the answer is unavailable with a reason that names which
+  Why here:  The unit and end-to-end tests cannot sync a test network: no fixture stands for Helios's own verification of a beacon chain. The pinned Helios (0.11.1) refuses hoodi and cannot read Sepolia's current bootstrap, and Sepolia's consensus server answers a bootstrap only for a checkpoint finalized in the last minutes; Helios 0.12.0 syncs Hoodi from the shipped checkpoint and Sepolia from a fresh one in about two seconds on a developer machine. Only a run against the real networks says how long the first verified block takes on each system, and whether the Helios release and the checkpoint rule in use settle it
+  Setup:     The same builds, on a connection that reaches the test networks' servers (TESTNET_ENDPOINTS), with the setting on. Run `node scripts/refresh-eth-checkpoint.mjs --network sepolia --write` and `--network hoodi --write` first, then rebuild. The opt-in unit test (ORIVON_LIVE_ETH=1 on src/protocols/verifier-host/light-client/tests/live-testnets.test.ts) records the same timing without the shell
+  Steps:     1. Launch and switch the row on. 2. Ask eth_chainId and a balance on Sepolia and note the time to the first answer. 3. Do the same on Hoodi. 4. Repeat after the checkpoint is a week old
+  Expected:  Steps 2 and 3: each answers its chain id, proven, within two minutes, or is unavailable with "invalid network" or "not available" in the reason and the reads of mainnet unaffected. Step 4: the answer is unavailable and the reason names the checkpoint's age once it is past 14 days, never a stalled sync
+  Failure:   A hang of more than two minutes with no reason: the sync was not given up. A chain id of another network: the endpoints of two networks are mixed
+  Evidence:  The time to the first verified block for each network and system, the reasons seen, and the live test's output
+  Status:    open
+
+PT-S5-08b-3  The test networks setting starts off, switches Sepolia and Hoodi on and off for a real wallet read, and leaves mainnet's status alone, on Windows and macOS
+  Added:     2026-10-30, S5-08b, branch wip/int-S5-08b
+  Check:     With Settings > Developer > "Ethereum test networks in the wallet (Sepolia, Hoodi)" off, a read of Sepolia or Hoodi is answered unavailable with "test networks are off" and no test network server is asked; switched on, the read starts that network's own light client and is answered by it or says why it cannot; the status page of the light client keeps reporting mainnet only; switched off, the answers stop and the memory of the test network clients is freed
+  Why here:  The end-to-end spec answers a network from fixture endpoints on Linux; whether a second and third Helios in the verifier host stay out of the shell's status, start only at the first read, and are freed when the host restarts depends on the system's memory accounting and on the real servers the network answers from
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, run through the headless launcher, the light client on and Orivon's own servers chosen in Settings > Web3. A wallet page, or the developer console of an app granted ETH_NET_0_1_READONLY, that can ask a read of a named network. The system's process monitor open on the verifier host
+  Steps:     1. Open Settings > Developer and read the row; it is off. 2. Ask a balance on Sepolia and on Hoodi. 3. Switch the row on and ask again for each, waiting up to two minutes. 4. Open the light client's status page. 5. Note the verifier host's memory, switch the row off, ask Sepolia again, and note the memory again
+  Expected:  Step 1: the row is off. Step 2: both reads are unavailable with "test networks are off" and the connection log shows no request to a test network server. Step 3: each read is answered by that network's light client (a balance, answeredBy naming the network) or is unavailable with the light client's reason; never an answer from another network. Step 4: the page reports mainnet's sync and checkpoint only. Step 5: the reads are unavailable again and the verifier host's memory drops by the test networks' clients
+  Failure:   A test network's answer carrying no network name, or a Sepolia read that reaches mainnet's servers: lanes shared between networks. The status page showing a test network's block: the client reports to the shell. Memory not dropping: the host was not restarted by the setting
+  Evidence:  The page's answer to each read, the connection log's hosts for steps 2 and 3, the status page after step 4, and the host's memory before and after step 5
+  Status:    open
+````
+
 ### S5-09a BTC_NET_0_1 over Esplora: durable client, built-in 'mempool.space' node, routed
 
 ### S5-09b ETH_PRICE_0_1 / BTC_PRICE_0_1 from Chainlink read through the person's Ethereum node

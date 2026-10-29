@@ -233,6 +233,9 @@ forgotten.
       Release workflow refuses a checkpoint over 7 days old, because the app refuses one over 14;
       an install of a release past that fetches a fresh one from two beacon servers when they are
       reachable and agree, and verifies no `.eth` name when they are not.
+- [ ] **The test networks' checkpoints are under 14 days old.** `node scripts/refresh-eth-checkpoint.mjs --network sepolia --write`
+      and `--network hoodi`, then commit both files; a release past that ships the test networks off. No scheduled
+      workflow proposes them.
 - [ ] `npm run typecheck && npm test && npm run check:natives && npm run check:contracts` green.
 - [ ] CI green on `main`. The Release workflow's `ublock` job runs the uBlock Origin spec before any package is built; a red one means the Electron this release ships does not run the extension ([`testing.md`](testing.md) section Electron upgrades).
 - [ ] After publishing: the Release workflow is green and the release carries the deb, the
