@@ -71,13 +71,13 @@ const unknown = () => { throw refuse('unavailable', 'this node does not hold tha
 /** The widest range of blocks one log query may cover. */
 const MAX_LOG_RANGE = 1024
 
-/** It holds no logs, and it refuses a range wider than it will scan: the refusal the standard's tests ask of a node. */
+/** It holds no logs, and it refuses a range wider than it will scan before it says so: the refusal the standard's tests ask of a node. */
 function logs (_context, filter) {
   const from = Number.parseInt(filter?.fromBlock ?? '0x0', 16)
   const to = Number.parseInt(filter?.toBlock ?? '0x0', 16)
   if (!Number.isFinite(from) || !Number.isFinite(to)) throw refuse('invalid', 'not a block range')
   if (to - from > MAX_LOG_RANGE) throw refuse('limit', 'that range is wider than this node scans')
-  return []
+  return unknown()
 }
 
 window.orivonIntegration.provide('ETH_NET_0_1_READONLY', {

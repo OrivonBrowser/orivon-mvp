@@ -16,7 +16,7 @@ import { createNodeHosting } from '../node-hosting.js'
 
 const HASH = 'sha256:' + 'b'.repeat(64)
 const STORAGE = {} as unknown as LoaderStorage
-const declaration: NetworkNodeIntegration = { type: 'network-node', id: 'node', name: 'Node', codes: ['ETH_NET_0_1_READONLY'], entry: 'node.html', uses: [{ code: 'WEB3_SCORE_0_1', optional: true }] }
+const declaration: NetworkNodeIntegration = { type: 'network-node', id: 'node', name: 'Node', codes: ['ETH_NET_0_1_READONLY'], entry: 'node.html', uses: [{ code: 'WEB3_SCORE_0_1', optional: true, why: 'to rate the sites a name points at' }] }
 const principal = integrationPrincipal(ORIGIN, 'node') as Principal
 const registry = createStandardRegistry(OFFICIAL_MODULES as readonly StandardModule[])
 
