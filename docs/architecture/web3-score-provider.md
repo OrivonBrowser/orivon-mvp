@@ -308,11 +308,17 @@ say is mixed (`src/trust/score-mix.ts`).
 - **Showing takes one voice.** The level shown is the first provider in the order that judged the page, named. A provider
   that is unreachable, has no score for the page, or has not answered yet is passed over; while the first is still being
   asked, the shield asks again soon. The Web3 Score page and the site's mark name the provider whose level they show.
+- **Disagreement is shown, never settled.** The shield stays the colour of the level shown. The site info header says how the
+  providers that judged stand: "Attila (+1 agrees)" when they agree, "1 of 3 says L2" in amber when one judged another level
+  (counting only providers that judged the page; the agreeing words need the level shown to be a provider's claim, Level 3 or 4, and the amber count also shows beside a level this browser
+  observes that the first provider shares). The shield's tooltip adds each provider that judged another level ("judged by
+  Attila; Kann says L2", or "Kann says L4" when no provider's claim is shown), and the Web3 Score page lists every provider asked, the first marked, with its level, or "not judged"
+  or "did not answer".
 - **Unlocking takes agreement.** What a mix may loosen (a high-risk colour shown softer) needs the first provider in the order to
   have judged Level 4 and no provider to warn. A Level 4 from a later provider, shown because the first did not answer, loosens
   nothing. An update at a name is verified by the first provider alone.
 - **Mixing can be turned off.** With `web3.scoreMix` off only the first provider is asked, so a second one learns nothing, and
-  the level shown is the first's or none.
+  the level shown is the first's or none. The switch "Mix several providers" is at the top of Scores in Integrations.
 - **What each provider learns.** Each provider that is asked learns what the one provider did: a bucket, and the address the
   request came from, for every page looked up ([What the provider learns](#what-the-provider-learns)). A page that holds
   `trust.score` makes every provider on learn the pattern of buckets one page load produces.
@@ -324,8 +330,10 @@ say is mixed (`src/trust/score-mix.ts`).
 ## Connection levels
 
 What follows bounds this build of Orivon, not the standard. A connection level says how well connected an integration is: the
-code-grant prompt shows it as "Connection L1 · Attila", or as "Connection not rated". The install prompt and the integration's page
-will show it too (*provisional*: the install prompt draws no connection line yet, and the integration's page does not exist yet).
+code-grant prompt shows it as "Connection L1 · Attila", or as "Connection not rated", and so do the first visit's rows for the codes a
+site declares and the question that gives back an archive's code grants. Each asks the providers first, so the line it draws is a
+settled level. An integration's install prompt and its page will show it too (*provisional*: the install prompt draws no connection
+line yet, and the integration's page does not exist yet).
 
 - **What Orivon ships keeps Orivon's own level**, named "Orivon": the Ethereum light client, the IPFS node and the Swarm node, set
   after reading what each connects to. In this build they have no pinned content a provider could file a rating under, so no

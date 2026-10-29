@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CodeUseRow } from '../../main/permissions/site-uses.js'
-import { summaryWords, switchLabel, usesOn } from '../site-info/uses-model.js'
+import { addLabel, bringsWords, notAddedWords, summaryWords, switchLabel, usesOn } from '../site-info/uses-model.js'
 
 // The words of the Uses page; the DOM is covered by the end-to-end spec that switches a use off and on.
 
@@ -22,5 +22,21 @@ describe('the name of a switch', () => {
   it('is the words and the code, and says when it lasts for this visit only', () => {
     expect(switchLabel(row())).toBe('Ethereum network (read), ETH_NET_0_1')
     expect(switchLabel(row({ duration: 'this-time' }))).toBe('Ethereum network (read), ETH_NET_0_1, only this time')
+  })
+})
+
+describe('the words of what a site brings', () => {
+  it('counts the integrations on the main page\'s row for a site that uses nothing yet', () => {
+    expect(bringsWords(1)).toBe('Brings 1 integration of its own')
+    expect(bringsWords(3)).toBe('Brings 3 integrations of its own')
+  })
+
+  it('names the integration and its type on the button for a screen reader', () => {
+    expect(addLabel({ id: 'score', name: 'Site score', typeWords: 'Web3 Score', addable: true })).toBe('Add to browser: Site score, Web3 Score')
+  })
+
+  it('says why an integration was not added in the install\'s words, or the browser\'s own', () => {
+    expect(notAddedWords('Site score', 'This score provider did not answer.')).toBe('Site score was not added. This score provider did not answer.')
+    expect(notAddedWords('Site score', undefined)).toBe('Site score was not added. Orivon could not add it.')
   })
 })

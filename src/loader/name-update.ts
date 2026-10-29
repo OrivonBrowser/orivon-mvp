@@ -13,6 +13,7 @@ import type { ManifestAtRoot } from './fetch/manifest-at-root.js'
 import type { QuietOffer, UpdateOfferRecord } from './update-offer.js'
 import type { LoadResult } from './load-result.js'
 import { fetchBundle } from './fetch/bundle.js'
+import { clearStagingOf } from './cache/storage.js'
 import type { StagedAsset } from './fetch/bundle.js'
 import { pinnedToRoot } from './fetch/content-root.js'
 import { fetchManifestAtRoot } from './fetch/manifest-at-root.js'
@@ -104,7 +105,7 @@ export function createNameUpdates (
       if (fetched.tree.root === pin.bundleHash) {
         return await decideAndRoute(fetched.canonicalOrigin, fetched.manifest, fetched.tree, fetched.entries, fetched.declaration, content, context)
       }
-      await options.storage.clearStaging(origin).catch(() => {})
+      await clearStagingOf(options.storage, origin, fetched.entries).catch(() => {})
     }
     const pinned = await pinnedManifest(options.storage, origin, pin)
     const facts = integrationFactsAgainst(pinned, read.manifest)

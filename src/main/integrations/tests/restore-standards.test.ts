@@ -50,4 +50,21 @@ describe('the standards put back at start', () => {
     await removeIntegration({ integrations: made.integrations, bundles: made.bundles, registry: made.registry, use: made.use, endHost: async () => {} }, `${ORIGIN}#trade`)
     expect(await restoreInstalledStandards({ integrations: made.integrations, bundles: made.bundles, registry: createLiveRegistry() })).toEqual([])
   })
+
+  it('put nothing back for a standard Orivon turned off, and say why, until the turning off is lifted', async () => {
+    const made = await installedTrade()
+    const reason = 'It answered with a fake price.'
+    let turnedOff: string | undefined = reason
+    const integrations = { entries: () => made.integrations.entries(), revocationOf: () => turnedOff }
+    const logged: string[] = []
+    const first = createLiveRegistry()
+    expect(await restoreInstalledStandards({ integrations, bundles: made.bundles, registry: first, log: (message) => logged.push(message) })).toEqual([])
+    expect(first.view.lookup(TRADE)).toBeNull()
+    expect(logged).toHaveLength(1)
+    expect(logged[0]).toContain(reason)
+    turnedOff = undefined
+    const second = createLiveRegistry()
+    expect(await restoreInstalledStandards({ integrations, bundles: made.bundles, registry: second })).toEqual([`${ORIGIN}#trade`])
+    expect(second.view.lookup(TRADE)?.code).toBe(TRADE)
+  })
 })

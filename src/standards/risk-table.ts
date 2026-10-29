@@ -137,7 +137,7 @@ const TYPE_ROWS: Readonly<Record<IntegrationType, IntegrationGrantRow>> = {
   'address-list': { risk: 5, words: 'Chooses the addresses your sites see' },
   payment: { risk: 6, words: 'Carries out payments for you' },
   'network-node': { risk: 5, words: 'Connects to the network on its own' },
-  tunnel: { risk: 9, words: 'Carries all of your browser\'s traffic' },
+  tunnel: { risk: 9, words: 'Carries the traffic of the sites you send through it' },
   'name-resolution': { risk: 6, words: 'Looks up the records of names' },
   'data-gathering': { risk: 5, words: 'Fetches the files of sites from the network on its own' },
   'web3-score': { risk: 6, words: 'Judges every site you visit' },

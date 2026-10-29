@@ -1,0 +1,97 @@
+// What the specs of the host's channel share: a site that offers the page node of test/apps/integrations/eth-node-page/, a launch
+// that installs it through the test build's seam and starts its host, and the seam's calls typed.
+import type { ElectronApplication } from 'playwright'
+import { integrationPrincipal } from '../../src/broker/policy/principal.js'
+import type { Routed, RoutedRequest, ScoreCall, TrackedWait } from '../../src/main/dev/dev-integration-calls.js'
+import type { IntegrationHostSeam } from '../../src/main/dev/dev-integration-install.js'
+import { closeElectron } from '../support/launch-electron.mjs'
+import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'
+import { launchPhase, startRig } from '../web3/app-update-support.js'
+import type { Rig } from '../web3/app-update-support.js'
+import { withDeclaredTree } from '../web3/first-visit-support.js'
+import { ethNodePageSiteFiles } from '../apps/integrations/eth-node-page/site.mjs'
+
+export const SITE = 'nodesite.eth'
+export const ORIGIN = `https://${SITE}`
+export const NODE = integrationPrincipal(ORIGIN, 'node') ?? ''
+/** The sites whose chains the specs serve. */
+export const CONSUMER = 'https://consumer.eth'
+export const OTHER_CONSUMER = 'https://other-consumer.eth'
+export const ETH = 'ETH_NET_0_1'
+export const SCORE = 'WEB3_SCORE_0_1'
+/** The browser's pause between a hop and the next, and the depth past which it refuses. */
+export const HOP_MS = 250
+export const MAX_DEPTH = 4
+
+export async function seam<T> (app: ElectronApplication, method: keyof IntegrationHostSeam, ...args: unknown[]): Promise<T> {
+  return await app.evaluate(async (_electron, [name, params]) => {
+    const found = (globalThis as unknown as { __orivonDevIntegrationHosting?: Record<string, (...rest: unknown[]) => unknown> }).__orivonDevIntegrationHosting
+    if (found === undefined) throw new Error('the integration hosting seam is not in this build (npm run test:e2e builds with ORIVON_ENABLE_DEV_GRANT=1)')
+    return await found[name as string]!(...(params as unknown[]))
+  }, [method, args] as const) as T
+}
+
+export interface NodeRun {
+  readonly app: ElectronApplication
+  readonly rig: Rig
+  routed: (request: Omit<RoutedRequest, 'provider'>) => Promise<Routed>
+  viaChannel: (request: Omit<RoutedRequest, 'provider'>) => Promise<Routed>
+  /** `count` calls one after the other: the milliseconds each took, and the codes of those that failed. */
+  roundTrips: (request: Omit<RoutedRequest, 'provider'>, count: number, via: 'router' | 'channel') => Promise<{ readonly durations: readonly number[], readonly failures: readonly string[] }>
+  /** What the page recorded of what happened to it. */
+  pageState: () => Promise<{ started: string[], aborted: Array<{ address: string, depth: number, at: number }>, nested: Array<{ site: string, outcome: string, deadlineAt: number }> }>
+  scoreCalls: () => Promise<readonly ScoreCall[]>
+  tracked: () => Promise<readonly TrackedWait[]>
+  close: () => Promise<void>
+}
+
+/** Launches the shell, installs the page node of a site, starts its host, and says whether the page has provided its code. */
+export async function launchNode (options: { readonly recordScores?: boolean } = {}): Promise<NodeRun> {
+  const rig = await startRig({ v1: await withDeclaredTree(ethNodePageSiteFiles()) }, {})
+  let app: ElectronApplication | undefined
+  try {
+    app = await launchPhase(rig, { names: { [SITE]: 'v1' } })
+    await devGrant(app, grantRequest(ORIGIN, manifestOf('app.orivon.integrations.channel', 'Node site')))
+    const installed = await seam<{ outcome: string }>(app, 'install', `${ORIGIN}/`, ['node'])
+    if (installed.outcome !== 'installed') throw new Error(`the node was not installed: ${JSON.stringify(installed)}`)
+    const started = await seam<{ ok: boolean, reason?: string, detail?: string }>(app, 'start', NODE)
+    if (!started.ok) throw new Error(`the host did not start: ${JSON.stringify(started)}`)
+    if (options.recordScores === true) await seam(app, 'recordScores', true)
+  } catch (error) {
+    if (app !== undefined) await closeElectron(app)
+    await rig.close()
+    throw error
+  }
+  const running = app
+  return {
+    app: running,
+    rig,
+    routed: async (request) => await seam<Routed>(running, 'routed', { ...request, provider: NODE }),
+    viaChannel: async (request) => await seam<Routed>(running, 'viaChannel', { ...request, provider: NODE }),
+    roundTrips: async (request, count, via) => await seam(running, 'roundTrips', { ...request, provider: NODE }, count, via),
+    pageState: async () => await seam(running, 'call', NODE, 'nodeState'),
+    scoreCalls: async () => await seam<ScoreCall[]>(running, 'scoreCalls'),
+    tracked: async () => await seam<TrackedWait[]>(running, 'tracked'),
+    close: async () => {
+      await closeElectron(running)
+      await rig.close()
+    }
+  }
+}
+
+/** The median and the 95th percentile of `values`, in the unit they are in. */
+export function percentiles (values: readonly number[]): { readonly median: number, readonly p95: number } {
+  const sorted = [...values].sort((a, b) => a - b)
+  const at = (fraction: number): number => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * fraction))] ?? Number.NaN
+  return { median: at(0.5), p95: at(0.95) }
+}
+
+/** Waits until `read` returns something other than undefined, or the time is up. */
+export async function until<T> (read: () => Promise<T | undefined>, timeoutMs = 15_000, everyMs = 100): Promise<T | undefined> {
+  const end = Date.now() + timeoutMs
+  for (;;) {
+    const value = await read()
+    if (value !== undefined || Date.now() >= end) return value
+    await new Promise<void>((resolve) => { setTimeout(resolve, everyMs) })
+  }
+}

@@ -1,26 +1,29 @@
 // Transcribed from docs/architecture/capability-api.md's "v0 surface" section.
 //
-// trust.ts - Asking the person's Web3 Score provider about other sites (ADR-0058)
+// trust.ts - Asking the person's Web3 Score providers about other sites (ADR-0058)
 //
 // Held in its own file so capability-api.ts stays under the source-size
 // limit; `Orivon.trust` there is the only member that points here.
 
 /**
- * `orivon.trust`: what the Web3 Score provider the person chose in Settings
- * says about a site. Needs the `trust.score` grant; ungranted, the call
- * rejects `'denied'`.
+ * `orivon.trust`: what the Web3 Score providers the person has on in
+ * Integrations say about a site. Their answers are mixed, and the answer
+ * names the provider that gave it. Needs the `trust.score` grant; ungranted,
+ * the call rejects `'denied'`.
  */
 export interface OrivonTrust {
   /**
-   * The provider's judged Website level for the content `address` names.
+   * The Website level the person's Web3 Score providers judged for the content
+   * `address` names: the first provider in the person's order that judged it
+   * gives it, or only the first provider when the person turned mixing off.
    *
    * `address` is what a page would open: `ipfs://<cid>[/...]`,
    * `bzz://<reference>[/...]`, `https://<name>.eth[/...]`, or a bare
    * `<name>.eth`. A `.eth` name is resolved to its content first, which a
    * cold light client can take seconds to tens of seconds to do.
    *
-   * Never rejects because the provider could not help: no provider chosen,
-   * an address that names no content, no evaluation, a provider that is
+   * Never rejects because the providers could not help: no provider on,
+   * an address that names no content, no evaluation, providers that are
    * down or slow, and a name that did not resolve all resolve with
    * `level: null`. Rejects `'denied'` with no live `trust.score` grant,
    * `'invalid'` for a value that is not a string, and `'limit'` past the
@@ -31,10 +34,11 @@ export interface OrivonTrust {
 
 export interface WebsiteScore {
   /**
-   * The chosen provider's own name from its `provider.json`, or its address
-   * when that file could not be read; `null` when the person chose none.
-   * Naming the provider is a fingerprint of the person's setting, which is
-   * why the call needs a grant.
+   * The provider that answered: its own name from its `provider.json`, or its
+   * address when that file could not be read. When none judged the content,
+   * one of the providers the person has on; `null` when the person has no
+   * Web3 Score provider on. Naming the provider is a fingerprint of the
+   * person's settings, which is why the call needs a grant.
    */
   readonly provider: string | null
   /**

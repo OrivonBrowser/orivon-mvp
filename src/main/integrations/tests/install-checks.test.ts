@@ -9,7 +9,7 @@ import type { RefusalCode } from '../install-refusals.js'
 import { SHA, standardsWith, withUses } from './plan-support.js'
 import { ORIGIN, builtIn, installed, nodeDeclaration, resolverDeclaration, seeded } from './support.js'
 
-const CTX: DeclarationContext = { origin: ORIGIN, entries: [], standards: standardsWith() }
+const CTX: DeclarationContext = { origin: ORIGIN, entries: [], standards: standardsWith(), revocationFor: () => undefined }
 const codesOf = (declaration: Integration, context: Partial<DeclarationContext> = {}): RefusalCode[] =>
   checkDeclaration(declaration, { ...CTX, ...context }).map((refusal) => refusal.code)
 const score = (id = 'score'): Integration => ({ type: 'web3-score', id, name: id, address: 'ipfs://bafy' })
@@ -38,7 +38,6 @@ describe('the runnable gate', () => {
       nodeDeclaration('n', ['BTC_NET_0_1']),
       resolverDeclaration('r', ['.sol']),
       { type: 'data-gathering', id: 'd', name: 'D', records: ['arw'] },
-      { type: 'tunnel', id: 't', name: 'T', kinds: ['tcp'] },
       { type: 'account', id: 'a', name: 'A', descriptors: [] },
       { type: 'crypto', id: 'c', name: 'C', codes: ['XMR_0_1'] },
       { type: 'address-list', id: 'l', name: 'L', codes: ['XMR_0_1'] },
@@ -52,6 +51,28 @@ describe('the runnable gate', () => {
       expect(codesOf(declaration), declaration.type).toContain('not-runnable')
     }
     expect(checkDeclaration(nodeDeclaration('n', ['BTC_NET_0_1']), CTX)[0]?.words).toBe('This version of Orivon cannot run network node integrations yet.')
+  })
+
+  it('lets in a tunnel that a page hosts and carries TCP', () => {
+    const tunnel: Integration = { type: 'tunnel', id: 't', name: 'T', kinds: ['tcp'], entry: 'tunnel.html' }
+
+    expect(checkDeclaration(tunnel, CTX)).toEqual([])
+    expect(checkDeclaration({ ...tunnel, kinds: ['tcp', 'udp'] }, CTX)).toEqual([])
+    expect(checkDeclaration({ ...tunnel, hosting: 'page' }, CTX)).toEqual([])
+  })
+
+  it('still refuses a tunnel a component hosts, with the words of a build that cannot run it yet', () => {
+    const tunnel: Integration = { type: 'tunnel', id: 't', name: 'T', kinds: ['tcp'], hosting: 'component', module: 't.wasm', hash: SHA }
+
+    expect(codesOf(tunnel)).toEqual(['not-runnable'])
+    expect(checkDeclaration(tunnel, CTX)[0]?.words).toBe('This version of Orivon cannot run tunnel integrations yet.')
+  })
+
+  it('refuses a tunnel that carries only datagrams, because no opener for them exists', () => {
+    const tunnel: Integration = { type: 'tunnel', id: 't', name: 'T', kinds: ['udp'], entry: 'tunnel.html' }
+
+    expect(codesOf(tunnel)).toEqual(['not-runnable'])
+    expect(checkDeclaration(tunnel, CTX)[0]?.words).toContain('only datagrams')
   })
 
   it('refuses a component-hosted node, and a runnable type hosted another way', () => {

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import { keyedModuleJson, moduleJson } from '../../../standards/tests/module-fixture.js'
 import type { StandardModule } from '../../../standards/module-format.js'
+import { USE_LIMITS } from '../../../contracts/index.js'
 import { fail } from '../../errors.js'
 import { CodeGrantLedger } from '../../grants/code-grant-ledger.js'
 import { integrationPrincipal } from '../../policy/principal.js'
@@ -82,6 +83,63 @@ describe('the doors that take the principal of an integration', () => {
   it('leaves the door for a site closed to an integration: grant still refuses the principal of one', () => {
     const { use } = build()
     expect(() => { use.grant(INTEGRATION, use.plan(SITE, [NET]), allowRead) }).toThrow(expect.objectContaining({ code: 'internal' }))
+  })
+})
+
+describe('the doors that read and authorize as an integration', () => {
+  const granted = (): ReturnType<typeof build> => {
+    const built = build()
+    built.use.grantPrincipal(INTEGRATION, built.use.plan(SITE, [NET]), allowRead)
+    return built
+  }
+
+  it('builds a handle from what the integration was granted, and from nothing of its site', () => {
+    const { use } = granted()
+    expect(use.handleForPrincipal(INTEGRATION, NET, { provided: true })).toEqual({ code: NET, functions: expect.arrayContaining(['getBlockHeight']) })
+    expect(use.handleForPrincipal(INTEGRATION, NET, { provided: false })).toBeNull()
+    expect(use.handleForPrincipal(integrationPrincipal(SITE, 'other') ?? '', NET, { provided: true })).toBeNull()
+    expect(use.handleFor(SITE, NET, { provided: true })).toBeNull()
+  })
+
+  it('lets a granted call through with the function\'s own deadline, and answers denied for a group never granted, declined or revoked', () => {
+    const { use, ledger } = granted()
+    const call = use.authorizePrincipal(INTEGRATION, NET, 'getBlockHeight', [])
+    expect(call).toMatchObject({ caller: INTEGRATION, code: NET, fn: 'getBlockHeight' })
+    expect(call.deadlineAt).toBeGreaterThan(1000)
+    expect(call.stillGranted()).toBe(true)
+    call.release()
+    expect(() => use.authorizePrincipal(INTEGRATION, NET, 'broadcastTransaction', [new Uint8Array(1)])).toThrow(expect.objectContaining({ code: 'denied' }))
+    expect(() => use.authorizePrincipal(integrationPrincipal(SITE, 'other') ?? '', NET, 'getBlockHeight', [])).toThrow(expect.objectContaining({ code: 'denied' }))
+    const open = use.authorizePrincipal(INTEGRATION, NET, 'getBlockHeight', [])
+    ledger.revoke(INTEGRATION, NET, 'read')
+    expect(open.stillGranted()).toBe(false)
+    expect(open.signal.aborted).toBe(true)
+    open.release()
+    expect(() => use.authorizePrincipal(INTEGRATION, NET, 'getBlockHeight', [])).toThrow(expect.objectContaining({ code: 'denied' }))
+  })
+
+  it('keeps the slots of a chain apart: one site\'s flood through an integration leaves another site\'s calls their own', () => {
+    const { use } = granted()
+    const flood = Array.from({ length: USE_LIMITS.inFlightPerCode }, () => use.authorizePrincipal(INTEGRATION, NET, 'getBlockHeight', [], 'https://a.example'))
+    expect(() => use.authorizePrincipal(INTEGRATION, NET, 'getBlockHeight', [], 'https://a.example')).toThrow(expect.objectContaining({ code: 'limit' }))
+    const other = use.authorizePrincipal(INTEGRATION, NET, 'getBlockHeight', [], 'https://b.example')
+    const own = use.authorizePrincipal(INTEGRATION, NET, 'getBlockHeight', [])
+    other.release()
+    own.release()
+    for (const held of flood) held.release()
+    use.authorizePrincipal(INTEGRATION, NET, 'getBlockHeight', [], 'https://a.example').release()
+  })
+
+  it.each([SITE, 'internal:browser', 'internal:verifier', 'integration:not-an-origin#x', '', 'chrome-extension://abc'])('throws internal for %j', (principal) => {
+    const { use } = build()
+    expect(() => use.handleForPrincipal(principal, NET, { provided: true })).toThrow(expect.objectContaining({ code: 'internal' }))
+    expect(() => use.authorizePrincipal(principal, NET, 'getBlockHeight', [])).toThrow(expect.objectContaining({ code: 'internal' }))
+  })
+
+  it('leaves the doors for a site closed to an integration', () => {
+    const { use } = granted()
+    expect(() => use.handleFor(INTEGRATION, NET, { provided: true })).toThrow(expect.objectContaining({ code: 'internal' }))
+    expect(() => use.authorize(INTEGRATION, NET, 'getBlockHeight', [])).toThrow(expect.objectContaining({ code: 'internal' }))
   })
 })
 

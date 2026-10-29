@@ -153,7 +153,7 @@ field is ignored, and the loader logs a warning naming it. An unknown field anyw
     "media": { "camera": true, "microphone": true },  // ADR-0032; omit a flag to not ask for it
     "clipboard": { "read": true },                    // ADR-0032
     "secrets": {},                                    // ADR-0033; presence alone is the ask
-    "trust": { "score": true },                       // ADR-0058; what the person's Web3 Score provider says
+    "trust": { "score": true },                       // ADR-0058; what the Web3 Score providers the person has on say
                                                        // about other sites
     "devices": {                                      // ADR-0068; USB HID devices, used through navigator.hid
       "hid": [{ "vendorId": 11415 }]                  // each filter needs a vendorId (0..65535); 16 filters at most
@@ -366,7 +366,7 @@ orivon.secrets.available()           // => Promise<boolean>  false if ungranted,
 orivon.secrets.encrypt(plaintext)    // => Promise<Uint8Array>  bytes in, bytes out, no encoding option
 orivon.secrets.decrypt(ciphertext)   // => Promise<Uint8Array>  'invalid' for bytes this origin's key did not produce
 
-// --- trust: what the person's Web3 Score provider says about other sites (ADR-0058) ---
+// --- trust: what the Web3 Score providers the person has on say about other sites (ADR-0058) ---
 orivon.trust.websiteScore(address)   // => Promise<{ provider: string | null, level: 1 | 2 | 3 | 4 | null }>
                                       //   the provider's judged Website level for the content `address`
                                       //   names; needs the `trust.score` grant
@@ -400,7 +400,7 @@ orivon.web.setEmbedScript(source)    // => Promise<void>  the script that runs f
 > with at most 20 notices a second, and the rest are dropped. A page shown from a local pattern
 > is closed when the app's last listener on its port closes.
 
-> **`trust.score` (ADR-0058) lets an app ask the person's Web3 Score provider about other
+> **`trust.score` (ADR-0058) lets an app ask the Web3 Score providers the person has on about other
 > sites.** It is granted like any other capability, on visit, under the app's
 > `consentGranularity`, and the call checks what was granted, not what the manifest declares;
 > ungranted, `websiteScore` rejects `denied`. `address` is what a page would open: an
@@ -545,7 +545,7 @@ time grant ended with the visit, or the site was forgotten) is withdrawn: the pr
 rejects `'denied'`, as every later call of that group does.
 
 **Scores.** `orivon.trust.websiteScore` keeps working as it is. The browser routes it as the Web3 Score code
-`WEB3_SCORE_0_1`, so the person's chosen provider answers whichever name the page uses.
+`WEB3_SCORE_0_1`, so the providers the person has on in Integrations answer, mixed, whichever name the page uses.
 
 ### `window.orivonIntegration`: the other side of `orivon.use`
 

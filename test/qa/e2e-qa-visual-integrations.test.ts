@@ -180,7 +180,7 @@ function firstVisitCodeQuestion (): QuestionSpec {
       broadcast: { name: 'Helios', where: 'this computer', connection: { level: 2, by: 'Orivon' } }
     }
   }
-  const score: CodeFacts = { title: 'Web3 Score', icon: 'code-score', learns: { read: 'the sites you ask about' }, answeredBy: { read: { name: 'Attila', where: 'the provider you chose', connection: { level: 3, by: 'Attila' } } } }
+  const score: CodeFacts = { title: 'Web3 Score', icon: 'code-score', learns: { read: 'the sites you ask about' }, answeredBy: { read: { name: 'Attila', where: 'the Web3 Score providers you have on', connection: { level: 3, by: 'Attila' } } } }
   const content = describeInstallPanel('https://bisq.eth', { ...manifestWith({ fs: {} }), name: 'Bisq' }, ['fs'], undefined, [], true, { plan, factsOf: (code) => code === 'ETH_NET_0_1' ? network : score })
   return installConsentQuestion(content.title, content, content.detail, { level: undefined, badge: { level: 4, by: 'Attila' } })
 }
@@ -617,7 +617,7 @@ for (const scheme of SCHEMES) {
         const bottom = await panel.evaluate(() => { const list = document.querySelector('.q-choice-list') as HTMLElement; return list.scrollTop + list.clientHeight >= list.scrollHeight - 1 })
         check('scrolling the rows to the end shows the last row, and the buttons stay in view', bottom && (await panelFits(panel)).fits)
         await state(check, app, `first-visit-code-rows-scrolled-${scheme}`, {
-          expected: 'The same panel with its list of rows scrolled to the end. The rows now in view are "Send transactions you have signed" (network icon, the code "ETH_NET_0_1", the dim line "Answered by Helios (this computer) · Connection L2 · Orivon" and "What it learns: the transactions you send", an amber "Medium" chip) and "See what your Web3 Score provider says about sites" (a score icon, the code "WEB3_SCORE_0_1", the dim lines "Answered by Attila (the provider you chose) · Connection L3 · Attila" and "What it learns: the sites you ask about", a grey "Low" chip). Every switch is off. The lines below the list and the Close and Grant all buttons are in the same place as before, inside the card.',
+          expected: 'The same panel with its list of rows scrolled to the end. The rows now in view are "Send transactions you have signed" (network icon, the code "ETH_NET_0_1", the dim line "Answered by Helios (this computer) · Connection L2 · Orivon" and "What it learns: the transactions you send", an amber "Medium" chip) and "See what your Web3 Score provider says about sites" (a score icon, the code "WEB3_SCORE_0_1", the dim lines "Answered by Attila (the Web3 Score providers you have on) · Connection L3 · Attila" and "What it learns: the sites you ask about", a grey "Low" chip). Every switch is off. The lines below the list and the Close and Grant all buttons are in the same place as before, inside the card.',
           action: 'Scrolled the rows of the same question to the end.',
           pointer: 'keep',
           ignore: [FIXTURE_ADDRESS]
@@ -633,7 +633,7 @@ for (const scheme of SCHEMES) {
     }
   }, QA_TEST_TIMEOUT_MS)
 
-  it(`the missing-provider sheet offers Explore beside a selected Not now, and in a private window says nothing can be added (${scheme})`, async () => {
+  it(`the missing-provider sheet offers Explore beside a selected Not now, lists a catalogue's candidates with their shields above them, and in a private window says nothing can be added (${scheme})`, async () => {
     const { app, chrome } = await launchShell({ scheme })
     try {
       await stubNativeDialogs(app)
@@ -662,6 +662,29 @@ for (const scheme of SCHEMES) {
         expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
         check('Continue answers with the entry picked', (await devQuestionResults(app))[0]?.option === 'not-now')
 
+        const candidate = (id: string, name: string, detail: string, score: 1 | 2 | 3 | 4 | null): { option: { id: string, message: string, detail: string, score: 1 | 2 | 3 | 4 | null }, choose: () => void } =>
+          ({ option: { id, message: `Add ${name} to the browser`, detail, score }, choose: () => {} })
+        await askDevQuestion(app, missingProviderQuestion(request, [
+          candidate('catalogue-0', 'Bitcoin node', 'from Orivon Featured · Score L4', 4),
+          candidate('catalogue-1', 'Second node', 'from Orivon Featured · Score L2', 2),
+          candidate('catalogue-2', 'Unrated node', 'from Orivon Featured · Not rated', null)
+        ]))
+        const listed = await waitQuestion(app)
+        await listed.waitForSelector('.q:not(.arming)')
+        const offered = await readQuestion(listed)
+        check('three candidates come first, then Explore and Not now', offered.options.join('|') === 'Add Bitcoin node to the browser|Add Second node to the browser|Add Unrated node to the browser|Look for one in Explore|Not now', JSON.stringify(offered.options))
+        check('each candidate carries a shield', await listed.locator('.q-option[data-option^="catalogue-"] .q-badge').count() === 3)
+        const listedFit = await panelFits(listed)
+        check('the longer list sits inside its view, uncut and unscrolled', listedFit.fits, listedFit.detail)
+        await state(check, app, `missing-provider-sheet-candidates-${scheme}`, {
+          expected: 'A question panel floats under the address pill. Its heading reads "https://bisq.eth needs Bitcoin network (BTC_NET_0_1). Your browser has none yet." and under it five radio rows: three "Add ... to the browser" rows each with a dim line "from Orivon Featured" and the score, and a small shield at the right in the colour of its level (L4 green, L2 amber, not rated grey), then "Look for one in Explore" and "Not now" with Not now selected. Cancel and Continue sit at the bottom. Nothing is cut or scrolled.',
+          action: 'Asked the panel the question the missing-provider sheet draws when three catalogue entries provide the code, through the test hook.',
+          pointer: 'keep',
+          ignore: [FIXTURE_ADDRESS]
+        })
+        await answerQuestion(app, 'Continue')
+        expect(await waitFor(async () => (await devQuestionResults(app)).length === 2)).toBe(true)
+
         await askDevQuestion(app, missingProviderQuestion({ ...request, isPrivate: true }, []))
         const notice = await waitQuestion(app)
         await notice.waitForSelector('.q:not(.arming)')
@@ -674,7 +697,7 @@ for (const scheme of SCHEMES) {
           ignore: [FIXTURE_ADDRESS]
         })
         await answerQuestion(app, 'OK')
-        expect(await waitFor(async () => (await devQuestionResults(app)).length === 2)).toBe(true)
+        expect(await waitFor(async () => (await devQuestionResults(app)).length === 3)).toBe(true)
         check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
       })
     } finally {
@@ -713,7 +736,7 @@ for (const scheme of SCHEMES) {
         await popup.mouse.move(1, 1)
         check('three rows, the two Bitcoin ones for this visit only', (await readUses(popup)).map((row) => `${row.code} ${row.once ? 'once' : 'kept'}`).join('|') === 'BTC_NET_0_1 once|BTC_NET_0_1 once|WEB3_SCORE_0_1 kept')
         await state(check, app, `site-info-uses-${scheme}`, {
-          expected: 'The site info popup under the key button is open on its Uses page: a back arrow and the bold title "Uses from your browser", the grey sentence "Switch off anything you do not want this site to use. It can ask again.", then three rounded rows with an icon, two lines of text and a switch that is on at the right. 1 "Bitcoin network (broadcast)" with a small indigo "Only this time" tag, which sits under the words when it does not fit beside them, and under it in grey "BTC_NET_0_1 · No provider yet". 2 "Bitcoin network (read)" with the same tag beside it and the same grey line. 3 "Web3 Score (read)" with no tag, and under it in grey "WEB3_SCORE_0_1 · Your Web3 Score provider (the provider you chose)", which wraps onto a second line. Under the list a rule, the small grey heading "CHOSEN FOR THIS SITE" and one row "Tunnel: None (browser default)" with the underlined link "Change" at its right end. Nothing overlaps, nothing is cut at the popup edge, there is no Revoke button, and the page does not scroll sideways.',
+          expected: 'The site info popup under the key button is open on its Uses page: a back arrow and the bold title "Uses from your browser", the grey sentence "Switch off anything you do not want this site to use. It can ask again.", then three rounded rows with an icon, two lines of text and a switch that is on at the right. 1 "Bitcoin network (broadcast)" with a small indigo "Only this time" tag, which sits under the words when it does not fit beside them, and under it in grey "BTC_NET_0_1 · No provider yet". 2 "Bitcoin network (read)" with the same tag beside it and the same grey line. 3 "Web3 Score (read)" with no tag, and under it in grey "WEB3_SCORE_0_1 · Your Web3 Score provider (the Web3 Score providers you have on)", which wraps onto a second line. Under the list a rule, the small grey heading "CHOSEN FOR THIS SITE" and one row "Tunnel: None (browser default)" with the underlined link "Change" at its right end. Nothing overlaps, nothing is cut at the popup edge, there is no Revoke button, and the page does not scroll sideways.',
           action: 'Visited a website on a mapped name, allowed Web3 Score on the site and the Bitcoin network for this time only, opened the key and pressed the Uses row.',
           ignore: [NAMED_ADDRESS]
         })
@@ -724,6 +747,43 @@ for (const scheme of SCHEMES) {
         await state(check, app, `site-info-uses-switched-off-${scheme}`, {
           expected: 'The same Uses page after the Web3 Score switch was pressed: the "Web3 Score (read)" row is still listed, its switch is off (grey track, knob at the left) and its words and icon are dimmer and not bold. The two Bitcoin rows are as before with their switches on. The Tunnel row is unchanged. Nothing moved or overlaps, and no row was removed.',
           action: 'Pressed the switch of the Web3 Score row.',
+          ignore: [NAMED_ADDRESS]
+        })
+        await closeSiteInfo(app, popup)
+      })
+    } finally {
+      await closeElectron(app)
+      await served.close()
+    }
+  }, QA_TEST_TIMEOUT_MS * 3)
+
+  it(`the Uses page lists the integrations a site brings of its own, each with a button that adds it (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme, args: [NAMED_HOST_RULES] })
+    const served = await startAppServer()
+    try {
+      await stubNativeDialogs(app)
+      await runPhase('visual state of the Brings its own section', async (check) => {
+        const site = underName(served)
+        await registerBareSite(app, site.origin, 'visual-brings', [
+          { type: 'web3-score', id: 'score', name: 'Atlas score', address: 'atlas.eth' },
+          { type: 'catalogue', id: 'picks', name: 'Atlas picks, a catalogue with a name long enough to wrap onto a second line', feed: 'https://atlas.example/catalogue.json' },
+          { type: 'search', id: 'find', name: 'Atlas search', url: 'https://search.example/?q=%s' }
+        ])
+        const view = await visit(app, chrome, `${site.origin}/`)
+        const score = askUseTracked(site, view, ['WEB3_SCORE_0_1'])
+        await waitQuestion(app)
+        await answerQuestion(app, 'Allow on this site')
+        await score.outcome
+        const popup = await openSiteInfo(app, chrome)
+        check('the main page counts the one use the site holds', await popup.locator('#uses-summary').textContent() === 'Uses 1 thing from your browser')
+        await popup.click('#uses-summary')
+        await popup.waitForSelector('#brings-list')
+        await popup.mouse.move(1, 1)
+        const brings = await popup.locator('#brings-list .brings-row').evaluateAll((rows) => rows.map((row) => `${row.querySelector('.brings-name')?.textContent ?? ''}${row.querySelector('.brings-type')?.textContent ?? ''}|${row.querySelector('.brings-add')?.textContent ?? ''}`))
+        check(`three rows, each with its type in words and a button (${JSON.stringify(brings)})`, brings.join('/') === 'Atlas score · Web3 Score|Add to browser/Atlas picks, a catalogue with a name long enough to wrap onto a second line · catalogue|Add to browser/Atlas search · search|Add to browser')
+        await state(check, app, `site-info-brings-its-own-${scheme}`, {
+          expected: 'The site info popup under the key button is open on its Uses page: the back arrow and the bold title "Uses from your browser", the grey sentence, one rounded row "Web3 Score (read)" with its switch on, a rule, the small grey capitals "CHOSEN FOR THIS SITE" over the row "Tunnel: None (browser default)" with the link "Change", then a second rule and the small grey capitals "BRINGS ITS OWN" in the same style. Under that heading three rounded rows with no icon. 1 "Atlas score" with " · Web3 Score" after it in grey and, at the right end, a bordered button "Add to browser". 2 "Atlas picks, a catalogue with a name long enough to wrap onto a second line" with " · catalogue" in grey, wrapped onto two lines, and the same button at the right, centred on the height of the row. 3 "Atlas search" with " · search" in grey and the same button. The buttons are whole and on the same right edge, and nothing is cut at the popup edge, overlaps or scrolls sideways.',
+          action: 'Visited a website on a mapped name whose manifest declares a Web3 Score provider, a catalogue and a search engine, allowed Web3 Score on the site, opened the key and pressed the Uses row.',
           ignore: [NAMED_ADDRESS]
         })
         await closeSiteInfo(app, popup)
