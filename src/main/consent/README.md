@@ -32,6 +32,8 @@ question.
 [`../permissions/README.md`](../permissions/README.md)'s controller takes injected),
 [`../local-files/local-file-apps.ts`](../local-files/local-file-apps.ts) (`isUnrecordedLocalFile`, which `request-grant.ts` asks so a file nobody allowed cannot ask for a grant),
 [`../../trust/website-level.ts`](../../trust/website-level.ts) (`ScoreLevel` type only),
+[`../verifier/`](../verifier/) (`name-evidence.ts`'s `loadedUnder` and `verifier-subsystem.ts`, which `code-grant-subsystem.ts` and `code-grant-request.ts` ask whether the load was checked; with [`../../loader/fetch/verifier-origin.ts`](../../loader/fetch/verifier-origin.ts), the origin a verifier load is named by),
+[`../../broker/grants/code-grant-storage.ts`](../../broker/grants/code-grant-storage.ts) (type only, `GivenUnder`),
 [`../../trust/app-update-trust.ts`](../../trust/app-update-trust.ts) (`reasonText`),
 [`../../trust/home-line.ts`](../../trust/home-line.ts) (`homeLine`, `originHost`, the manifest's home as information on a question),
 [`../../protocols/builtin.ts`](../../protocols/builtin.ts) (the displayed address of a protocol

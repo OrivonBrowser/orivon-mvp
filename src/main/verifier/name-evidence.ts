@@ -15,6 +15,7 @@ import { RECORD_KEYS } from '../../protocols/ens/record-keys.js'
 import type { ContentEvidence } from '../../trust/website-level.js'
 import type { GivenUnder } from '../../broker/grants/code-grant-storage.js'
 import { checkReport } from '../../standards/record-identity.js'
+import type { ReportCheck } from '../../standards/record-identity.js'
 import type { CrossCheckReport, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 import { ago } from './status-view.js'
 
@@ -157,13 +158,16 @@ function unprovenNode (provenance: SiteProvenance): string | undefined {
  * Why the identity the source reported is not one the record allows, checked here as the host checked it, since a report is the source's word
  * and the host is a process that parses what sources send (`../../standards/record-identity.ts`); undefined when it is.
  */
-function refusedReport (provenance: SiteProvenance): string | undefined {
+function reportCheck (provenance: SiteProvenance): ReportCheck | undefined {
   const first = provenance.pointers[0]
   if (first?.step !== 'contenthash') return undefined
   const type = recordTypeOf({ type: first.record ?? 'contenthash', pointer: first.pointer, provenance: first.provenance })
-  if (type === undefined) return undefined
-  const check = checkReport(type, first, provenance.root, provenance.pointers)
-  return check.ok ? undefined : check.reason
+  return type === undefined ? undefined : checkReport(type, first, provenance.root, provenance.pointers)
+}
+
+function refusedReport (provenance: SiteProvenance): string | undefined {
+  const check = reportCheck(provenance)
+  return check === undefined || check.ok ? undefined : check.reason
 }
 
 /**
@@ -176,6 +180,7 @@ function contentOf (provenance: SiteProvenance, pointersVerified: boolean): Cont
   if (refusedReport(provenance) !== undefined) return undefined
   const unprovenBy = unprovenNode(provenance)
   const unproven = unprovenBy === undefined ? {} : { unprovenBy }
+  if ('identity' in root && reportCheck(provenance)?.fixed !== true) return serverEvidence(provenance)
   if ('identity' in root) return { source: 'live', identity: root.identity, pointersVerified, ...unproven }
   if (root.kind === 'ddoc' && provenance.ddoc.status === 'unchecked') return serverEvidence(provenance)
   const evidence = root.kind === 'ddoc'

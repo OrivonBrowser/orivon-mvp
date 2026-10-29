@@ -71,6 +71,16 @@ describe('a source that reported what its record does not allow', () => {
     expect(refused(provenance({ root: { kind: 'ddoc', bundleHash: `sha256:${HEX_64}` } })).content).toBeUndefined()
   })
 
+  it('gives a web server only server evidence when it reports an identity the record did not fix', () => {
+    const url = 'https://files.example/site'
+    const served = provenance({
+      root: { identity: `sha256:${HEX_64}` },
+      pointers: [{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'url', scheme: 'https', url }, provenance: chain(), record: 'https' }],
+      servedFrom: { source: 'https', record: 'https', checks: 'unchecked' }
+    })
+    expect(refused(served).content).toEqual({ source: 'live', server: 'files.example', protected: true })
+  })
+
   it('accepts what the record names, and says nothing', () => {
     expect(refused(provenance({})).row).toBeUndefined()
     expect(refused(provenance({})).content).toMatchObject({ cid: CID })

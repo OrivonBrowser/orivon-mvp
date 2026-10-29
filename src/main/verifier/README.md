@@ -26,6 +26,9 @@ import `electron`; the rest are `<name>.ts` decisions ([`../README.md`](../READM
 [`../../broker/`](../../broker/) (`grants/node-ledger-storage.ts`'s atomic write,
 `policy/pin.ts`, `policy/principal.ts`), [`../../loader/fetch/`](../../loader/fetch/) (`verifier-origin.ts`,
 `content-root.ts`), [`../../trust/website-level.ts`](../../trust/website-level.ts),
+[`../../standards/`](../../standards/) (`record-identity.ts`, which checks a source's report against its record again after the host did; `risk-table.ts`, the risk a grant is held at; `registry.ts`, type only),
+[`../../broker/use-contracts.ts`](../../broker/use-contracts.ts) and [`../../broker/grants/code-grant-storage.ts`](../../broker/grants/code-grant-storage.ts) (type only, `GivenUnder`),
+[`../standards/standards-service.ts`](../standards/standards-service.ts) (type only) and [`../browsing/site-trust.ts`](../browsing/site-trust.ts) (type only, the evidence a page's trust is built from),
 [`../sessions/web-request-owner.ts`](../sessions/web-request-owner.ts), [`../route/site-partition.ts`](../route/site-partition.ts) (the profile names, and `PROFILES` for the partitions a forget walks), [`../auth/note-certificate.ts`](../auth/note-certificate.ts) (told which certificate each connection presented, from the verify proc), [`../consent/`](../consent/) (`broad-grants.ts`, `unchecked-source-prompt.ts` and `request-grant.ts`'s `DialogCaller`, for the question a held load asks), [`../install/dialog-caller.ts`](../install/dialog-caller.ts) (handed in through `index.ts`, never imported here), the broker's types ([`../../broker/broker-contracts.ts`](../../broker/broker-contracts.ts), `policy/request-grant.ts`'s `isCapabilityKind`), the top-level
 `registry.ts`, `node:fs`, `node:fs/promises`, `node:net`, `node:path`, and `multiformats` (`cid`,
 `bases/base36`) for the same IPNS-key shape check `ipfs/ipns.ts` applies, never that file itself

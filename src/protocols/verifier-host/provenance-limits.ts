@@ -31,6 +31,7 @@ export function clampRows (rows: Rows): Rows {
 
 /** The source of the row `row` as a mount's provenance names it: the row, whether Orivon ships it, and its name cut to the cap. */
 export function sourceOf (row: string, installed: InstalledRows): SiteSource {
-  const name = rowNameOf(row, installed)
-  return { id: row.slice(0, MAX_SOURCE_ID), builtIn: (BUILTIN_ROW_IDS as readonly string[]).includes(row), name: name.slice(0, MAX_SOURCE_NAME) }
+  const name = rowNameOf(row, installed).replace(/[\p{Cc}\p{Cf}]/gu, '').slice(0, MAX_SOURCE_NAME).trim()
+  const id = row.slice(0, MAX_SOURCE_ID)
+  return { id, builtIn: (BUILTIN_ROW_IDS as readonly string[]).includes(row), name: name === '' ? id : name }
 }
