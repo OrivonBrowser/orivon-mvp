@@ -308,6 +308,7 @@ last run. All three launch Electron headless, like `test:e2e`.
 | [`e2e-qa-visual-web3sites`](../../test/qa/e2e-qa-visual-web3sites.test.ts) | Settings > Web3sites in light and in dark, with the same checks as `e2e-qa-visual`: both lists filled, a row open onto its panel, and both lists empty |
 | [`e2e-qa-visual-loading`](../../test/qa/e2e-qa-visual-loading.test.ts) | Settings > Web3 > Load sites from and what it sets, in light and in dark, with the same checks as `e2e-qa-visual`: the table at its default order, a row lifted mid-drag with the drop line, and the HTTP row switched on; the site info's Loaded from block, its Load from page and the block with a source that failed first; the line that names a second source that sent different bytes; a name loaded from its server record (the red Unprotected mark) and the page that offers a server set to Ask; and a site held back from its server (the question and the holding page) |
 | [`e2e-qa-visual-integrations`](../../test/qa/e2e-qa-visual-integrations.test.ts) | The question panel in light and in dark, with the same checks as `e2e-qa-visual`: a row of each risk level with the asker's score badge, the panel with a severe row on and a double-press button half pressed, and a pick-one list |
+| [`e2e-qa-visual-integration-entry`](../../test/qa/e2e-qa-visual-integration-entry.test.ts) | The page of one installed integration in light and in dark, with the same checks as `e2e-qa-visual`: who offered it, its verified badge, health, grants, what it uses and who answers each, and the switch for private windows |
 | [`e2e-qa-visual-scores`](../../test/qa/e2e-qa-visual-scores.test.ts) | Three score providers that do not agree, in light and in dark, with the same checks as `e2e-qa-visual`: the site info header's amber "1 of 3 says L2", the Web3 Score page's list of every provider with the first marked, and the Scores list on orivon://integrations led by the mixing switch |
 | [`e2e-qa-visual-score-warnings`](../../test/qa/e2e-qa-visual-score-warnings.test.ts) | What a Web3 Score provider's warning adds, in light and in dark, with the same checks as `e2e-qa-visual`: the code-grant question leading with a red warning line and keeping a high-risk row high, the site info header's red line with the sign on the Web3 mark, and the Web3 Score page's Warnings list with the lowest Security level |
 | [`e2e-qa-visual-restart`](../../test/qa/e2e-qa-visual-restart.test.ts) | The question an install raises after it adds name resolvers for namespaces the browser does not route yet, in light and in dark, with the same checks as `e2e-qa-visual`: the namespaces named, and Later beside a guarded Restart now |
@@ -385,6 +386,14 @@ screenshot of each view (measured behaviour in the `orivon-electron` skill). An 
 in the main process raises a blocking error dialog, so no spec provokes one. Malformed calls to
 `window.orivon.*` are not covered yet.
 
+**A popup counts as shown once its view is attached, not once its page has loaded.** The main menu takes focus, so
+the overlay host attaches its view as soon as it is asked to open (`overlay-host.ts`, `show`), and `popoverShown` is
+true once Playwright lists the page. The pointer entering the menu button builds the view ahead of the click, and
+`chrome.click('#menu')` moves the pointer onto the button before it presses, so the press can land while the page is
+still loading. Until the page's stylesheet applies (`surface.css` sets the body margin to 0), a read of its layout sees
+the browser's default 8px margin. A spec that measures the menu therefore waits for the page's `load` and for its first
+`.menu-row`, as `e2e-qa-visual` does before it checks the menu card's width.
+
 **Real pointer input, when a spec's synthetic input is not enough.** Playwright's mouse is a debugger
 call: it sends no window-manager focus change and never meets the window's own hit test, so a bug that
 depends on what a real press does to focus (the main menu's hold-the-button reopen is one), or on a
@@ -397,6 +406,8 @@ focus needs `openbox` in the virtual display as well (`test/support/with-window-
 a short probe, read the outcome with `popoverShown`, and finish with `assertNoElectronSurvivors`. A
 page's own coordinates become screen coordinates by adding the window's content bounds and the view's
 bounds. Nothing reaches the owner's screen.
+
+**Press a key in a popup once it has drawn, not as soon as its bridge answers.** A popup's bridge (`window.orivonSiteInfo`) exists from the page's first moment, but its Escape listener is registered only when its script runs, so an Escape pressed on the bridge alone can reach a page that is not listening yet, and nothing presses it again. The popup's first draw follows its listener: `pressEscapeOnceDrawn` in `test/shell-pages/e2e-shell-scheme.test.ts` is the worked example.
 
 **A page under Playwright is never hidden.** A debugger attached to a page keeps it shown, so a bug in whether a
 view's page is visible (a view removed from its window and added back stays hidden) cannot fail an ordinary spec, and `document.visibilityState` read through Playwright answers `visible`. Such a
